@@ -13,7 +13,221 @@ the two files is normal as scope clarifies; see
 [`conventions.md → Followups vs parked`](./conventions.md#followups-vs-parked)
 for the placement rule.
 
+## Data-model
+
+- **Window-level token accounting and classifier prompt budget (M7.2).**
+  [`retrieval.md → Structural floor takes budget first`](./memory/retrieval.md#structural-floor-takes-budget-first)
+  wants floor, overhead reservation, and retrieval budgets derived from
+  the per-model context window, while Story Settings currently exposes
+  five plain number inputs with no link to the window and retrieval runs
+  before Liquid renders prompt scaffolding. Beside it, the periodic
+  classifier's entity, happening, and relationship lists grow unbounded
+  beyond `classifierWindowMaxEntries`
+  ([`architecture.md → Settings`](./architecture.md#settings-strict-types-defaults-at-load),
+  [`classifier.md → Failure policy`](./memory/classifier.md#failure-policy)).
+  Design the window-derived retrieval budget contract, pre-assembly
+  overhead estimation, and classifier prompt budget ahead of M7
+  planning. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **`Regenerate summary` pipeline and lifecycle contract (M7.2).**
+  [`chapter-timeline.md → Per-card actions`](./ui/screens/chapter-timeline/chapter-timeline.md#per-card-actions)
+  names `Regenerate summary` (shipped disabled in Slice 5.7), but canon
+  defines no pipeline kind, concurrency gate (the Edit restrictions list
+  omits it while the wireframe draws it live mid-run), cancel behavior,
+  toast, delta source, undo/redo semantics, or behavior for chapters
+  closed in parts. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Chapter-close `single` conversation and `shared` tools drivers
+  (M7.1).** `closeConversation` and `closeTools`
+  ([`chapter-close.md → Conversations`](./memory/chapter-close.md#conversations))
+  sit on `ModelSettings` and surface in M7.1's profile editor and story
+  overrides, but M5 ran `split` and `separate` only. Settle what the
+  `single` driver does when it outgrows the context window and how the
+  read check after that behaves. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Non-embedder retrieval failure capture taxonomy (M7.3 / M7.5).**
+  `runRetrieval` captures only `VectorInvariantError` because
+  `failure_reason` is coupled to `EmbedderErrorKind` (the IPC envelope
+  tag), so SQLite, vec0, IPC, and ranker faults rethrow before capture
+  ([`probe.md`](./memory/probe.md)). Design a separate capture-failure
+  taxonomy threaded through `RetrievalPartial` plus capture-then-rethrow
+  semantics. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Electron main-process unhandled-rejection and IPC observability emit
+  path (M7.3).** Main owns SQLite and the local embedder, has no
+  `process.on('unhandledRejection')`, and cannot write to the renderer's
+  diagnostics store directly. Design the main-to-renderer IPC emit
+  contract anticipated by
+  [`observability.md → Cross-platform`](./observability.md#cross-platform).
+  Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Provider detected-value staleness, explicit-`false` overrides, and
+  failure-entry model target (M7.1).** Three coupled provider-metadata
+  contracts before M7.1's providers tab: settle when endpoint edits or
+  catalog refreshes drop cached detected `n_ctx` and `toolCalling: false`
+  ([`architecture.md → The window figure`](./architecture.md#the-window-figure));
+  canonize storing explicit `false` when disabling a detected capability
+  flag so refreshes do not re-enable it; and extend
+  [`data-model.md → Entry metadata shape`](./data-model.md#entry-metadata-shape)
+  to persist the model target on failure entries and cut-off marks so
+  `Set window` works across turn, pass, and close failures and the
+  [truncation toast](./architecture.md#truncation-cross-check) names the
+  provider. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Pass vs attempt timeouts, reconcile embed timeout, and per-provider
+  embed token budget (M7.1).** Today a classifier or close pass arms its
+  whole-pass timeout with the same value as each attempt's timeout, so
+  timeout retries never run; reconcile's description embeds have no
+  timeout ([`classifier.md → Failure policy`](./memory/classifier.md#failure-policy));
+  and provider embed batches split at 2,048 rows with no per-provider
+  token budget. Design the timeout hierarchy and per-provider embed
+  token limit. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Matryoshka user-assertion contract and dim ladder (M7.1).** MRL
+  support cannot be safely probed over OpenAI-compatible endpoints.
+  Design the manual override and user-supplied dim-ladder contract
+  (replacing the hardcoded `[512, 1024, 2048]` fallback) and whether a
+  rank-preservation sweep sits beside it as user-facing evidence
+  ([`retrieval.md → Capability flags`](./memory/retrieval.md#capability-flags--provider-side)).
+  Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Local embedder custom-import manifest, missing-files health, and
+  custom-model dim source (M7.1).**
+  [`model-management.md → Custom file import`](./memory/model-management.md#custom-file-import)
+  specifies three files while desktop's transformers.js requires
+  `config.json` (native may not); `resolveEmbedderConfig` never checks
+  on-disk files
+  ([`model-management.md → Removal`](./memory/model-management.md#removal)),
+  allowing the non-dismissible swap-resume dialog to trap the user with
+  no failure reason; and `InstalledModelInfo` carries no dim for custom
+  imports. Settle the manifest, health pre-flight, and dim-source
+  contracts. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Memory Probe `structural_floor` source field and `CAPTURE_VERSION`
+  bump (M7.5).** `structural_floor` rows carry only
+  `{ target_kind, target_id, tokens }`, so the Selected tab cannot split
+  "Their factions" and "Held and loose items" from in-scene entities
+  ([`memory-probe.md → Selected tab`](./ui/screens/memory-probe/memory-probe.md#selected-tab)).
+  Spec the `source` field and `CAPTURE_VERSION` bump. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Per-template vs per-group `required` variables in
+  `templateContextMap` (M7.2).** `templateContextMap.ts` currently
+  declares `required` per group, falsely promising `entries`, `mode`,
+  `lead`, and `narration` to chapter-close tasks and metadata merge
+  templates that never receive them. Settle the registry shape before
+  M7.2's Pack tab exposes it
+  ([`architecture.md → Variable registry`](./architecture.md#variable-registry-for-the-prompt-editor)).
+  Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
 ## UX
+
+- **Diagnostics delta log: remaining tables' diff prose and `All
+branches` duplicate-id shape (M7.3).** Specify diff-cache prose for
+  tables only Diagnostics lists (`story_entries` including whole-prose
+  edits, `chapters`, `translations`, `branch_era_flips`,
+  `entry_assets`) plus sideless prose for `character_relationships`
+  ([`architecture.md → Delta history diff resolution`](./architecture.md#delta-history-diff-resolution),
+  [`world.md → Change prose`](./ui/screens/world/world.md#change-prose));
+  and specify row identity and branch attribution in `All branches`
+  scope, where copied pre-fork deltas share a `delta.id`
+  ([`diagnostics.md → Tab 5`](./ui/screens/diagnostics/diagnostics.md#tab-5--delta-log)).
+  Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Diagnostics `HTTP_CALLS_CAP` sizing and close turn-capture anchor
+  (M7.3).** Decide `HTTP_CALLS_CAP` (currently 200 vs 168 calls per
+  part on a 7-task close) against the memory ceiling and define the
+  close capture's `beginTurn` anchor and `ch. 3` run summary shape for
+  [`diagnostics.md`](./ui/screens/diagnostics/diagnostics.md). Lifted
+  from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Provider deletion impact on story model overrides (M7.1).** Decide
+  whether the provider-deletion confirm-with-impact dialog counts
+  stories whose overrides name the deleted provider (canon currently
+  says it does not:
+  [`app-settings.md → Provider menu`](./ui/screens/app-settings/app-settings.md#provider-menu-),
+  [`story-settings.md → Models tab`](./ui/screens/story-settings/story-settings.md#models-tab--overrides-only)).
+  Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Accent override `--landed-tint-share` mix space and derivation
+  (M7.1).** Gamma-encoded vs linear RGB mixing each fail the OKLab ΔE
+  4.7 floor on opposite modes (light vs dark). Settle the mix space in
+  [`color.md → Accent-derivation algorithm`](./ui/foundations/color.md#accent-derivation-algorithm)
+  and JS derivation of `--landed-tint-share`
+  ([`tokens.md → Color slots`](./ui/foundations/tokens.md#color-slots)).
+  Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Story Settings → Memory embedder block vs canon (M7.2).**
+  Reconcile the shipped `MemoryPanel` (unconditional stale count, raw
+  model id, `Reindex now`) against
+  [`story-settings.md → Memory tab`](./ui/screens/story-settings/story-settings.md#memory-tab)
+  (gated Embedding status section, rich display fields, no `Reindex
+now`). Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **Memory Probe Queries-tab redundancy threshold and out-of-range
+  rendering (M7.5).** Settle the warn threshold left unset in
+  [`memory-probe.md → Queries tab`](./ui/screens/memory-probe/memory-probe.md#queries-tab)
+  and the rendering rule for out-of-range `redundancy` / `redundancy_k`
+  values. Lifted from
+  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+  2026-11-26.
+
+- **M7.1 / M7.2 small settings and UX rulings.** Eight quick
+  single-decision items to settle before M7 promotion:
+  - Compact-density 44 px phone touch floor on `Chip` and `IconAction`
+    ([`touch.md`](./ui/foundations/mobile/touch.md)).
+  - App Settings `default_calendar_id`: seed a built-in default vs
+    require an explicit pick.
+  - Independent date-time format setting vs parking it
+    ([`calendar-systems/spec.md`](./calendar-systems/spec.md)).
+  - App Settings key and placement for the chapter-close lore cap of 3
+    ([`chapter-close.md → 3a`](./memory/chapter-close.md#3a--lore-creation)).
+  - App Settings Data tab backup/restore invocation seam vs stubbing
+    ahead of M9.3.
+  - Story Settings mode switch: whether switching mode re-seeds
+    composer defaults such as wrap POV
+    ([`story-settings.md → Generation tab`](./ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)).
+  - Classifier status block and close-failure toast wording ("It runs
+    again before your next turn") plus unifying prefixed vs bare
+    `lastError`
+    ([`classifier.md → Status block`](./memory/classifier.md#status-block)).
+  - `ProviderModelPicker` broken-state scroll wording ("scoped to" vs
+    scrolled or filtered)
+    ([`provider-model-picker.md → Trigger`](./ui/patterns/provider-model-picker.md#trigger)).
+    Lifted from
+    [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
+    2026-11-26.
 
 - **Measure the encoder build and a CJK count on a phone.** Slice 5.1
   measured the build on an x86_64 emulator's debug build, 942 to 1,325 ms
