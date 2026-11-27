@@ -623,12 +623,18 @@ sections, bound to `app_settings.default_story_settings.*` instead
 of `stories.settings.*`. Form components literally reused; only
 data binding differs.
 
-Two intentional differences from the per-story version:
+Three intentional differences from the per-story version:
 
 - **No classifier status block, no piggyback record, no `Run classifier
 now` button.** Those are per-story operational state (live progress,
   failures, a branch's turns, manual override), not seedable defaults.
   The piggyback toggle itself is here, off as shipped, never disabled.
+- **No live prompt-baseline estimator under Retrieval budgets.** App
+  Settings has no story, branch, scene, or history buffer, so the
+  dry-run estimator does not run. The section shows `Total: <T> tokens`,
+  plus `of <W> default narrative window (before scene, history & prompt
+overhead)` when the default narrative profile's model has a known
+  window, with a non-blocking warning only if `budgetTotal > W` alone.
 - **Embedder default is the selection only — backend toggle plus a
   model picker.** Picker source switches with the backend toggle:
   - **`local`** — lists installed local models from

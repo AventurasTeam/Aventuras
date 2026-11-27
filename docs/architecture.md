@@ -1054,10 +1054,12 @@ server accepts.
 The figure belongs to the model, not to a profile, because a story
 override swaps a profile's model. A user who lowers it, as a cost
 ceiling say, caps every role on that model, and turns stop once the
-story's prompt outgrows it: nothing fits the prompt to the figure.
-Fitting it is the window-relative accounting of
-[`memory/retrieval.md → Structural floor takes budget first`](./memory/retrieval.md#structural-floor-takes-budget-first),
-not yet implemented.
+story's prompt outgrows it: runtime never silently shrinks retrieval
+budgets to fit the figure. Window-relative accounting lives in Story
+Settings as live headroom guidance against the model's window
+([`memory/retrieval.md → Structural floor takes budget first`](./memory/retrieval.md#structural-floor-takes-budget-first),
+[`story-settings.md → Retrieval budgets`](./ui/screens/story-settings/story-settings.md#retrieval-budgets)),
+while the pre-send check enforces the limit.
 
 ### Detection
 
@@ -1423,8 +1425,10 @@ depends on.
 
 ### Structural floor — always inject
 
-These structural injects bypass the ranker; they consume budget
-unconditionally before per-type retrieval allocates the remainder:
+These structural injects bypass the ranker; they consume context
+unconditionally alongside prompt scaffolding, and literal per-type
+retrieval budgets fill on top of that baseline (Story Settings surfaces
+the remaining window headroom):
 
 - **Prompt buffer.** Mode-dependent injection:
   - **Partial mode** (`fullChapterInBuffer = false`): last

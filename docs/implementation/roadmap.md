@@ -665,32 +665,24 @@ code before it moved; resolve with the slice it names.
   empty. The editor is the first reader of `required`, so it picks the
   shape, beside the `validateRegistry` entry above. Raised in 5.8's slice
   review; routed from triage 2026-11-14.
-- **M7.2 — Nothing implements the window-level accounting canon
-  describes.** Routed from the Slice 3.12 split (2026-08-19).
-  [`retrieval.md → Structural floor takes budget first`](../memory/retrieval.md#structural-floor-takes-budget-first)
-  wants floor-then-reservation-then-budgets over a tracked context
-  window. The window figure is implemented, per model with its source
-  ([`architecture.md → Model context window`](../architecture.md#model-context-window)),
-  detected only until M7.1, but nothing derives budgets from it, and no
-  prompt-overhead
-  reservation exists (`promptBufferTokens` is computed only for probe
-  captures). The budget editor the original entry
-  described ships since Slice 4.4 as five plain
-  number inputs with no relationship to any window. Most stories still
-  run on the conservative 5,500-token defaults, but the editor shipping
-  makes
-  the failure mode — budgets with no relationship to the model's
-  window overflowing the prompt — reachable by hand today. It lands
-  with M7.2's Memory tab rather than sooner because the accounting
-  needs the per-model window, which the user can set only once M7.1's
-  providers tab ships.
-  It is also an ordering problem, not just arithmetic: retrieval runs
-  before the prompt is assembled, so overhead has to be estimated ahead
-  of assembly or a pre-pass has to render the scaffolding; and changing
-  what budgets mean moves Slice 3.5's parity test, since captures echo
-  the pre-derivation values. Surfaced by M3.4 Task 17 review
-  (2026-08-02); verified 2026-08-19; re-scoped by Slice 4.4
-  (2026-09-15).
+- **M7.2 — Window-level headroom accounting in Story Settings · Memory.**
+  Routed from the Slice 3.12 split (2026-08-19); settled by the
+  2026-11-27 design
+  ([`2026-11-27-narrative-window-accounting.md`](../explorations/2026-11-27-narrative-window-accounting.md),
+  [`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets)).
+  Runtime keeps `stories.settings.retrievalBudgets` literal (no silent
+  scaling/clamping; pre-send check stays the sole gate; probe parity
+  untouched). Story Settings · Memory adds the read-only dry-run
+  empty-retrieval baseline estimator (SQLite `readPromptBuffer` +
+  structural floor + Liquid render counted via `countWithStoredProse`)
+  and renders live remaining headroom, full-chapter peak projection,
+  non-blocking warnings, and the `Set window` link under the five
+  `NumberInput`s; App Settings · Story Defaults shows the sum against
+  the default narrative window without running the estimator. Lands with
+  M7.2's Memory tab once M7.1's providers tab makes the per-model window
+  user-editable. Surfaced by M3.4 Task 17 review (2026-08-02); verified
+  2026-08-19; re-scoped by Slice 4.4 (2026-09-15); contract settled
+  2026-11-27.
 - **M7.1 — Provider deletion must decide how it treats story model
   overrides.** Story overrides are provider-qualified since Slice 4.4,
   and deleting the provider one names leaves the override in place,
@@ -855,9 +847,10 @@ code before it moved; resolve with the slice it names.
   classifier-prompt budget;
   [`architecture.md → Settings`](../architecture.md#settings-strict-types-defaults-at-load)
   names app-scope "classifier truncation caps", of which only the entry
-  cap was built. A token-accurate budget needs budgets derived from
-  the per-model window figure, which the window-level accounting entry
-  above still lacks, so the two land together. A window-free interim
+  cap was built. A token-accurate budget needs rules against the
+  classifier model's per-model window figure (designed separately from
+  narrative headroom accounting above, which keeps runtime budgets
+  literal). A window-free interim
   (drop retired entities, cap each
   description) is there if a long story reaches a provider's prompt
   limit first, which fails the pass and so every Send on the branch

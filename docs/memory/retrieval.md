@@ -1580,19 +1580,21 @@ story. Gives explicit control over context allocation.
 
 ### Additive UI
 
-User adjusts individual sliders for each type's allocation; the total
-emerges as the sum. **No "set total budget, then assign percentages"
-gymnastics** — sliders show absolute token counts, total appears
-beneath them.
+User adjusts individual numeric inputs for each type's allocation; the
+total emerges as the sum. **No "set total budget, then assign
+percentages" gymnastics** — inputs show absolute token counts, and the
+total plus model-window headroom appears beneath them (numeric inputs
+rather than dynamic sliders, since the model window may be `unknown` or
+span 8k–1M tokens).
 
 ```
-Entities:    [====      ]  1200 tokens
-Lore:        [======    ]  1800 tokens
-Happenings:  [=====     ]  1500 tokens
-Threads:     [==        ]   400 tokens
-Chapters:    [===       ]   600 tokens
-                          ─────
-Total:                    5500 tokens
+Entities:    [ 1200 ] tokens
+Lore:        [ 1800 ] tokens
+Happenings:  [ 1500 ] tokens
+Threads:     [  400 ] tokens
+Chapters:    [  600 ] tokens
+             ────────
+Total:         5500 tokens · ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)
 ```
 
 These five are the shipped `stories.settings.retrievalBudgets`
@@ -1601,7 +1603,7 @@ migration `0007_retrieval_budget_tokens` rewrites the row-count
 values stories carried before that.
 
 The user feels the cost directly per type. Tuning is "I want more
-lore in retrieval; drag the slider up" — not "I want lore at 35% of
+lore in retrieval; raise the lore budget" — not "I want lore at 35% of
 an abstract whole."
 
 ### Hard partitions in v1
@@ -1616,15 +1618,27 @@ without breaking changes.
 The numbers in per-type budgets apply to **what's left after the
 structural floor seats**. Recent buffer, active+in-scene entities with
 their factions and the items they hold, their location with the items
-lying there, active threads, and the location map beside them consume
-tokens unconditionally. Then
-prompt-overhead reservation. Then the per-type retrieval budgets
-allocate the remainder.
+lying there, active threads, `injection_mode='always'` rows, and the
+location map beside them consume tokens unconditionally, along with
+prompt scaffolding and output directives. Per-type retrieval budgets
+fill on top of that baseline.
 
-UI shows allocations as **"of remaining ~X tokens after structural
-inject"**, not "of full window." Cast-heavy scenes shrink the
-available pool dramatically; misleading the user about the relative
-cost would let them paint into a corner.
+**Literal at runtime; UI-guided in Story Settings.** `runRetrieval`
+uses `stories.settings.retrievalBudgets` literally and never silently
+scales or clamps them against the model's context window at turn time
+(keeping behavior predictable and probe replay exact). The
+[pre-send check](../architecture.md#the-pre-send-check) remains the
+sole enforcement gate when a rendered prompt exceeds a known window.
+
+Instead, Story Settings computes a live dry-run empty-retrieval
+estimate of the branch's current non-retrieval prompt and shows
+allocations as **"of remaining ~X tokens after scene, history & prompt
+overhead"**, with non-blocking warnings when budgets exceed remaining
+headroom (or are projected to exceed at `chapterTokenThreshold` in
+full-chapter mode). Cast-heavy scenes shrink the available pool
+dramatically; surfacing remaining headroom directly keeps the user
+from painting into a corner. Full UI and estimator contract in
+[`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets).
 
 ### Keyword injection budget
 
@@ -1726,7 +1740,7 @@ The ranker turns per-type candidate pools into the actual injected
 slice for each turn. **Inputs** are settled per the rest of this doc:
 the live query vectors with weighted-average blending, per-type candidate
 pools with the three-sub-pool entity model, per-type token budgets
-(additive sliders, hard partitions in v1), and per-row signals
+(additive numeric inputs, hard partitions in v1), and per-row signals
 (`decay_resistance` on awareness, `priority` on lore, recency
 markers, `injection_mode='always'` overrides).
 

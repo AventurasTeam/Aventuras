@@ -15,19 +15,17 @@ for the placement rule.
 
 ## Data-model
 
-- **Window-level token accounting and classifier prompt budget (M7.2).**
-  [`retrieval.md → Structural floor takes budget first`](./memory/retrieval.md#structural-floor-takes-budget-first)
-  wants floor, overhead reservation, and retrieval budgets derived from
-  the per-model context window, while Story Settings currently exposes
-  five plain number inputs with no link to the window and retrieval runs
-  before Liquid renders prompt scaffolding. Beside it, the periodic
-  classifier's entity, happening, and relationship lists grow unbounded
-  beyond `classifierWindowMaxEntries`
+- **Classifier prompt budget (M7.2).** The periodic classifier's
+  entity, happening, and relationship lists grow unbounded beyond
+  `classifierWindowMaxEntries`
   ([`architecture.md → Settings`](./architecture.md#settings-strict-types-defaults-at-load),
-  [`classifier.md → Failure policy`](./memory/classifier.md#failure-policy)).
-  Design the window-derived retrieval budget contract, pre-assembly
-  overhead estimation, and classifier prompt budget ahead of M7
-  planning. Lifted from
+  [`classifier.md → Failure policy`](./memory/classifier.md#failure-policy)),
+  and when the rendered prompt exceeds a known window, the pre-send
+  check refuses the pass and stops turns on the branch. Design the
+  classifier prompt budget and truncation contract ahead of M7
+  planning (the narrative window-accounting half landed 2026-11-27 in
+  [`story-settings.md → Retrieval budgets`](./ui/screens/story-settings/story-settings.md#retrieval-budgets)).
+  Lifted from
   [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
   2026-11-26.
 
@@ -373,13 +371,14 @@ breakdown under [UX](#ux).
   the characters a user invested in most become the ones retrieval
   can't seat. The budgets can rise now that the
   [context window check](./architecture.md#model-context-window)
-  refuses a prompt over a known window rather than sending it, and the
+  refuses a prompt over a known window rather than sending it, the
   [truncation cross-check](./architecture.md#truncation-cross-check)
-  flags a server that cut one; until the
-  [window-relative accounting](./memory/retrieval.md#structural-floor-takes-budget-first)
-  fits a prompt to the window, a story whose prompt outgrows it stops
-  its turns where the window is known or the server rejects the prompt,
-  and is cut silently, with a warning toast, where neither holds. The
+  flags a server that cut one, and Story Settings'
+  [window headroom accounting](./memory/retrieval.md#structural-floor-takes-budget-first)
+  surfaces remaining tokens before a turn runs; runtime keeps budgets
+  literal, so a story whose prompt outgrows the window stops its turns
+  where the window is known or the server rejects the prompt, and is
+  cut silently, with a warning toast, where neither holds. The
   [Tier-2 knob surface](./parked.md#tier-2-retrieval-ranker-knob-tuning-surface)
   waits on these defaults settling. Raised 2026-10-19 by the
   entity-state design (the budgets).

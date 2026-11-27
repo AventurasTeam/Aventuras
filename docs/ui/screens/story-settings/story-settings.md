@@ -599,7 +599,8 @@ contract in
 ### Retrieval budgets
 
 Per-type token budgets for retrieval
-(`stories.settings.retrievalBudgets`). Five number inputs / sliders:
+(`stories.settings.retrievalBudgets`). Five additive numeric inputs
+(`NumberInput`):
 
 - entities
 - lore
@@ -608,11 +609,81 @@ Per-type token budgets for retrieval
 - chapter summaries
 
 Defaults seed from `app_settings.default_story_settings` at story
-creation. Hard partitions in v1 — no cross-type spillover. See
+creation. Budgets stay literal at runtime with hard partitions in v1 —
+no cross-type spillover and no silent runtime clamping against the
+model window. See
 [`memory/retrieval.md → Per-type retrieval budgets`](../../../memory/retrieval.md#per-type-retrieval-budgets)
 for the design and
 [`parked.md → Spillover policy`](../../../parked.md#spillover-policy-on-per-type-budgets)
 for the post-v1 spillover question.
+
+**Live window headroom.** Beneath the five inputs (shown whenever all
+five pass numeric validation), Story Settings compares the budget sum
+against the narrative model's context window after subtracting a live
+dry-run estimate of the active branch's non-retrieval prompt:
+
+- **Dry-run baseline estimator.** A read-only async helper in `lib/`
+  reads the prompt buffer via `readPromptBuffer` and selects the real
+  structural floor (in-scene active entities + factions + held items +
+  current location + loose items + active threads +
+  `injection_mode='always'` rows + location map) straight from SQLite,
+  assembles the `per-turn` narrative context using Story Settings'
+  current unsaved draft (`fullChapterInBuffer`, `partialChapterBuffer`,
+  `protectedBuffer`, `piggybackMode`, `definition`, suggestions, active
+  pack, calendar) with **empty retrieved buckets**, renders it through
+  the Liquid engine, and counts it via `countWithStoredProse` and the
+  `promptCounts` LRU cache. Returns `baselineTokens` (`o200k` estimate
+  right now, excluding the next untyped user action) and `bufferTokens`
+  (`historyProseOf(buffer).tokens`, read from the buffer directly so
+  custom packs without `{% section 'history' %}` still project
+  accurately).
+- **Triggering and synchronous math.** The dry-run render fires on
+  Memory tab mount, `branchId` change, or branch head-entry change, and
+  debounced (~200 ms) when prompt-affecting draft fields change
+  (skipping while `partialChapterBuffer` or `protectedBuffer` is
+  temporarily invalid, and discarding stale async responses by request
+  sequence id). Editing any of the five budget inputs,
+  `chapterTokenThreshold`, or the draft narrative model on the Models
+  tab recomputes synchronously without re-rendering Liquid:
+  - `window`: resolved via `generationWindow()` from the draft
+    narrative target (override if set, else default narrative profile).
+  - `remainingNow = window.tokens - baselineTokens`.
+  - **Full-chapter peak projection:** when `fullChapterInBuffer` is on,
+    `chapterTokenThreshold` is valid, and
+    `chapterTokenThreshold > bufferTokens`, compute
+    `remainingAtThreshold = window.tokens - (Math.max(0, baselineTokens - bufferTokens) + chapterTokenThreshold)`.
+- **Summary and non-blocking warnings.** Warnings reuse the
+  `Tag tone="warning"` + muted explanation treatment from the cadence
+  indicator and **never block Save**:
+  - _Known window, fits:_ `Total: <T> tokens · ~<R> remaining after
+scene, history & prompt overhead (of <W> window)`.
+  - _Known window, fits now but full-chapter peak exceeds
+    (`budgetTotal > remainingAtThreshold`):_ Same total line +
+    `May exceed before chapter close` warning noting that at the
+    `<threshold>`-token chapter threshold only `~<Rp>` remain (phrased
+    around the threshold rather than promising auto-close, so it stays
+    accurate when `chapterAutoClose` is off).
+  - _Known window, over budget (`remainingNow > 0`,
+    `budgetTotal > remainingNow`):_ Same total line +
+    `Over model window` warning noting budgets exceed remaining `~<R>`
+    by `~<O>` and turns that fill them will be refused.
+  - _Known window, baseline alone over (`remainingNow <= 0`):_
+    `~0 remaining` with `Over model window` noting scene, history &
+    prompt overhead alone (`~<B>`) already exceed `<W>`.
+  - _Unknown window (`window.source === 'unknown'`):_
+    `Total: <T> tokens · ~<B> tokens used by scene, history & prompt
+overhead` + muted line with an inline `Set window` link to App
+    Settings → Providers for that provider/model (routed through Story
+    Settings' unsaved-changes guard when dirty; returning updates
+    `window` reactively from `appSettingsStore`).
+  - _Unconfigured / missing narrative target:_ `Total: <T> tokens ·
+~<B> tokens used by scene, history & prompt overhead · narrative
+model not configured` (no `Set window` link).
+  - _Loading / recomputing / template error:_ First load shows muted
+    `Estimating prompt headroom…`; recomputes hold the previous figure
+    without layout jump; a Liquid render error degrades to a muted
+    fallback note (`Couldn't estimate prompt overhead`), still warning
+    if `budgetTotal > window.tokens` alone.
 
 ### Keyword retrieval
 

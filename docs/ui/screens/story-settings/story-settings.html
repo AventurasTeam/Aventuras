@@ -967,6 +967,21 @@
           <div class="field-label">chapter summaries</div>
           <div><input class="input-text" value="600" style="width: 90px;"> <span style="font-size: 10px; color: var(--ink-faint);">tokens</span></div>
         </div>
+        <div class="field-row">
+          <div class="field-label"></div>
+          <div>
+            <div id="budget-headroom-line" style="font-size: 12px; color: var(--ink); font-weight: 500;">
+              Total: 4,600 tokens &middot; ~52,400 remaining after scene, history &amp; prompt overhead (of 65,536 window)
+            </div>
+            <div id="budget-headroom-warn" style="display: none; margin-top: 6px; padding: 6px 10px; background: #fdf6e7; border: 1px solid #d8c79b; border-left: 3px solid #b89540; border-radius: 3px; font-size: 11px; color: #6b5520;">
+              <strong id="budget-headroom-tag" style="display: inline-block; padding: 1px 6px; border: 1px solid #d8c79b; border-radius: 999px; background: #fff; font-size: 10px; margin-bottom: 4px;"></strong>
+              <div id="budget-headroom-detail" style="color: var(--ink-muted); line-height: 1.45;"></div>
+            </div>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">
+              preview: <a href="#" id="budget-headroom-cycle" style="color: var(--ink-faint);">fits</a>
+            </div>
+          </div>
+        </div>
 
         <!-- KEYWORD RETRIEVAL — stories.settings.keywordRetrieval. Mode select and scan
              depth always visible; the three tuning fields (budget share, cascade, max
@@ -1515,6 +1530,61 @@
       const open = stalenessPreview.style.display !== 'none';
       stalenessPreview.style.display = open ? 'none' : 'block';
       stalenessToggle.textContent = open ? 'show preview' : 'hide preview';
+    });
+  }
+
+  const budgetCycle = document.getElementById('budget-headroom-cycle');
+  const budgetLine = document.getElementById('budget-headroom-line');
+  const budgetWarn = document.getElementById('budget-headroom-warn');
+  const budgetTag = document.getElementById('budget-headroom-tag');
+  const budgetDetail = document.getElementById('budget-headroom-detail');
+  if (budgetCycle && budgetLine && budgetWarn && budgetTag && budgetDetail) {
+    const states = [
+      {
+        label: 'fits',
+        line: 'Total: 4,600 tokens \u00b7 ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)',
+        warn: false
+      },
+      {
+        label: 'peak warning',
+        line: 'Total: 4,600 tokens \u00b7 ~14,200 remaining after scene, history & prompt overhead (of 32,768 window)',
+        warn: true,
+        tag: 'May exceed before chapter close',
+        detail: 'Fits now, but at the 24,000-token chapter threshold only ~3,100 remain (~1,500 over).'
+      },
+      {
+        label: 'over window',
+        line: 'Total: 4,600 tokens \u00b7 ~2,800 remaining after scene, history & prompt overhead (of 16,384 window)',
+        warn: true,
+        tag: 'Over model window',
+        detail: 'Budgets exceed remaining ~2,800 tokens by ~1,800. Turns that fill them will be refused until budgets, history buffer, or model window change.'
+      },
+      {
+        label: 'unknown window',
+        line: 'Total: 4,600 tokens \u00b7 ~13,100 tokens used by scene, history & prompt overhead',
+        warn: false,
+        extra: 'Model context window unknown \u2014 Set window in App Settings \u2192 Providers'
+      }
+    ];
+    let idx = 0;
+    budgetCycle.addEventListener('click', function (e) {
+      e.preventDefault();
+      idx = (idx + 1) % states.length;
+      const s = states[idx];
+      budgetCycle.textContent = s.label;
+      budgetLine.textContent = s.line;
+      if (s.warn) {
+        budgetWarn.style.display = 'block';
+        budgetTag.style.display = 'inline-block';
+        budgetTag.textContent = s.tag;
+        budgetDetail.textContent = s.detail;
+      } else if (s.extra) {
+        budgetWarn.style.display = 'block';
+        budgetTag.style.display = 'none';
+        budgetDetail.textContent = s.extra;
+      } else {
+        budgetWarn.style.display = 'none';
+      }
     });
   }
 })();
