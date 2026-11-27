@@ -547,17 +547,17 @@ buried in code that isn't reachable from a template.
 Different surfaces need different variable sets. The template registry
 maps every `templateId` to exactly one group:
 
-| Group               | Consumers                                                                                                                                                                                     |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `generationContext` | Pipeline + post-pipeline generation templates: fallback classifier, narrative, suggestions, action-choices, translate-\*, style-reviewer, agentic-retrieval, image-prompt-analysis, ...       |
-| `classifierContext` | The periodic classifier: the unclassified turn window with each turn's saved scene, the branch's entity, relationship and thread rosters, its places as a tree, and a bounded happenings list |
-| `wizard`            | Story-creation flow: setting expansion, character elaboration, opening generation, supporting characters                                                                                      |
-| `vault`             | Vault (reusable library) AI interactions                                                                                                                                                      |
-| `chapter`           | Chapter-close templates: boundary selection, metadata and the lore-management agent's tasks, over a whole chapter or part                                                                     |
-| `import`            | Character-card imports, vault imports, lorebook classifiers                                                                                                                                   |
-| `portrait`          | Character portrait generation                                                                                                                                                                 |
-| `translateWizard`   | Translation-wizard flow                                                                                                                                                                       |
-| `staticContent`     | Variable-free macros (output-format directives, boilerplate blocks) — includable from any group                                                                                               |
+| Group               | Consumers                                                                                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generationContext` | Pipeline + post-pipeline generation templates: fallback classifier, narrative, suggestions, action-choices, translate-\*, style-reviewer, agentic-retrieval, image-prompt-analysis, ...                           |
+| `classifierContext` | The periodic classifier: the unclassified turn window with each turn's saved scene, relevance-tiered and budgeted entity, place-tree, relationship, thread, and happening lists (`classifier.md → Prompt budget`) |
+| `wizard`            | Story-creation flow: setting expansion, character elaboration, opening generation, supporting characters                                                                                                          |
+| `vault`             | Vault (reusable library) AI interactions                                                                                                                                                                          |
+| `chapter`           | Chapter-close templates: boundary selection, metadata and the lore-management agent's tasks, over a whole chapter or part                                                                                         |
+| `import`            | Character-card imports, vault imports, lorebook classifiers                                                                                                                                                       |
+| `portrait`          | Character portrait generation                                                                                                                                                                                     |
+| `translateWizard`   | Translation-wizard flow                                                                                                                                                                                           |
+| `staticContent`     | Variable-free macros (output-format directives, boilerplate blocks) — includable from any group                                                                                                                   |
 
 V1 ships `generationContext`, `classifierContext`, `wizard` and `chapter`. The
 others land with their corresponding features. The group system itself is day-one
@@ -759,7 +759,7 @@ Several shapes feed into it:
      `kind: 'narrative'` profile. Embedders are not agents either
      and never route through `assignments` (no LLM-profile shape).
    - **App-only settings** — global concerns that never appear
-     per-story (API keys, classifier truncation caps, diagnostics
+     per-story (API keys, classifier window entry cap, diagnostics
      toggles). The diagnostics toggles are special: they persist in
      `app_settings` and their in-memory home is the
      `useAppSettingsStore` mirror alongside the rest of the row, but
@@ -1053,13 +1053,17 @@ server accepts.
 
 The figure belongs to the model, not to a profile, because a story
 override swaps a profile's model. A user who lowers it, as a cost
-ceiling say, caps every role on that model, and turns stop once the
-story's prompt outgrows it: runtime never silently shrinks retrieval
-budgets to fit the figure. Window-relative accounting lives in Story
-Settings as live headroom guidance against the model's window
-([`memory/retrieval.md → Structural floor takes budget first`](./memory/retrieval.md#structural-floor-takes-budget-first),
-[`story-settings.md → Retrieval budgets`](./ui/screens/story-settings/story-settings.md#retrieval-budgets)),
-while the pre-send check enforces the limit.
+ceiling say, caps every role on that model: narrative turns stop once
+the story's prompt outgrows it (runtime never silently shrinks retrieval
+budgets to fit the figure; window-relative accounting lives in Story
+Settings as live headroom guidance —
+[`memory/retrieval.md → Structural floor takes budget first`](./memory/retrieval.md#structural-floor-takes-budget-first),
+[`story-settings.md → Retrieval budgets`](./ui/screens/story-settings/story-settings.md#retrieval-budgets)
+— while the pre-send check enforces the limit), while a small window
+splits chapter closes into parts
+([`memory/chapter-close.md → Parts`](./memory/chapter-close.md#parts))
+and shrinks or trims periodic classifier passes
+([`memory/classifier.md → Prompt budget`](./memory/classifier.md#prompt-budget)).
 
 ### Detection
 

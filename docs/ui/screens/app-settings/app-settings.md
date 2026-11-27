@@ -274,12 +274,14 @@ by model id on the provider, not on the catalog row. Embedding models
 have no chip: the embedder's input window is its own user-supplied
 `maxInputTokens`
 ([`retrieval.md → Capability flags — provider-side`](../../../memory/retrieval.md#capability-flags--provider-side)),
-whose editor lands with the embedder tab in M7.1. Lowering a figure below the
-model's maximum caps every role using the model and refuses calls
-past it rather than shortening them. A small window also splits a
-chapter close into parts, which can lower its quality, since no single
-call then sees the whole chapter
-([`chapter-close.md → Parts`](../../../memory/chapter-close.md#parts)).
+whose editor lands with the embedder tab in M7.1. Lowering a figure below the model's maximum caps every role using the
+model: narrative calls past it are refused rather than shortened. A
+small window also splits a chapter close into parts
+([`chapter-close.md → Parts`](../../../memory/chapter-close.md#parts))
+and shrinks or trims periodic classifier passes
+([`classifier.md → Prompt budget`](../../../memory/classifier.md#prompt-budget)),
+which can lower their quality, since no single call then sees the whole
+chapter or full roster.
 
 ### Override semantic — trust-the-user
 

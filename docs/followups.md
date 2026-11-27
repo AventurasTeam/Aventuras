@@ -15,20 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Classifier prompt budget (M7.2).** The periodic classifier's
-  entity, happening, and relationship lists grow unbounded beyond
-  `classifierWindowMaxEntries`
-  ([`architecture.md → Settings`](./architecture.md#settings-strict-types-defaults-at-load),
-  [`classifier.md → Failure policy`](./memory/classifier.md#failure-policy)),
-  and when the rendered prompt exceeds a known window, the pre-send
-  check refuses the pass and stops turns on the branch. Design the
-  classifier prompt budget and truncation contract ahead of M7
-  planning (the narrative window-accounting half landed 2026-11-27 in
-  [`story-settings.md → Retrieval budgets`](./ui/screens/story-settings/story-settings.md#retrieval-budgets)).
-  Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **`Regenerate summary` pipeline and lifecycle contract (M7.2).**
   [`chapter-timeline.md → Per-card actions`](./ui/screens/chapter-timeline/chapter-timeline.md#per-card-actions)
   names `Regenerate summary` (shipped disabled in Slice 5.7), but canon
@@ -519,9 +505,9 @@ breakdown under [UX](#ux).
   `create_lore` and `update_lore`, land every term they send. Retrieval
   already bounds what keywords cost injection
   ([`Keyword injection budget`](./memory/retrieval.md#keyword-injection-budget)),
-  but every entity's keywords render in each periodic pass's Known
-  entities and in the close's upkeep rows, so a list that only grows
-  grows those prompts. Chapter metadata caps its browse keywords at 8
+  but every active/staged entity's keywords (plus mentioned retired
+  ones) render in each periodic pass's Known entities and in the
+  close's upkeep rows, so a list that only grows grows those prompts. Chapter metadata caps its browse keywords at 8
   (`CHAPTER_KEYWORDS_MAX`). A starting guess to test is 50 terms a row,
   the classifier dropping the overflow and a close refusing a longer
   list only when it is longer than the stored one, as the soft caps do

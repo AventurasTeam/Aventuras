@@ -836,29 +836,24 @@ code before it moved; resolve with the slice it names.
   can't hold. Reseed it with an eras calendar or drop the rows. Raised
   by the 2026-10-24 triage pass's verification; filed by its slice
   review.
-- **M7.2 — The classifier prompt has no token budget beyond
-  `classifierWindowMaxEntries`.** That knob bounds only the turns
-  block; the entity, happening and relationship lists grow unbounded
-  with the branch — every entity, staged and retired included, with its
-  full description — and `generateStructured` (`lib/ai/generate.ts`)
-  refuses the rendered prompt unsent over a known window; with an
-  unknown one (the server publishes none, and the user can't set one
-  until M7.1) it is sent unchecked. No memory doc sets a
-  classifier-prompt budget;
-  [`architecture.md → Settings`](../architecture.md#settings-strict-types-defaults-at-load)
-  names app-scope "classifier truncation caps", of which only the entry
-  cap was built. A token-accurate budget needs rules against the
-  classifier model's per-model window figure (designed separately from
-  narrative headroom accounting above, which keeps runtime budgets
-  literal). A window-free interim
-  (drop retired entities, cap each
-  description) is there if a long story reaches a provider's prompt
-  limit first, which fails the pass and so every Send on the branch
-  until the prompt fits
-  ([`classifier.md → Failure policy`](../memory/classifier.md#failure-policy)).
-  Revisit trigger: the
-  first long-story prompt-size or cost signal. Routed from triage
-  2026-09-27.
+- **M7.2 — Implement periodic classifier prompt budget and lean
+  baseline.** Wire
+  [`classifier.md → Prompt budget`](../memory/classifier.md#prompt-budget)
+  into `periodic-classifier`: automatic `targetBudget` from
+  `generationWindow()` (with `maxOutput` / 25% reply headroom when
+  known, 32k ceiling when unknown), exact parity counting with
+  `promptContract` + `countPromptText`, always-on relevance-tiered lean
+  baseline (full descriptions on window-relevant rows only, compact
+  active/staged roster, retired rows only when mentioned or place
+  ancestors, relationships scoped to listed pairs with at least one
+  relevant character, closed threads scoped to recent/title-matched),
+  the four-stage progressive trim ladder (turn-window shrink with
+  `user_action`/`ai_reply` pair preservation → non-relevant compact
+  pruning → relevant detail & auxiliary-list trim → 1-turn hard floor
+  before pre-send check refusal), and `classifier.prompt_trimmed`
+  diagnostics logging. Designed 2026-11-27
+  ([exploration](../explorations/2026-11-27-classifier-prompt-budget.md));
+  originally routed from triage 2026-09-27.
 - **M7.3 — Reader jump-to-entry from the Diagnostics delta log.**
   [Slice 5.3](./milestones/05-chapters-chapter-close/slices/03-reader-chapters.md)
   ships the jump and History's entry link, moved in from here at M5's
