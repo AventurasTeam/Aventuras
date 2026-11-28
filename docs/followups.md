@@ -15,16 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Electron main-process unhandled-rejection and IPC observability emit
-  path (M7.3).** Main owns SQLite and the local embedder, has no
-  `process.on('unhandledRejection')`, and cannot write to the renderer's
-  diagnostics store directly. Design the main-to-renderer IPC emit
-  contract anticipated by
-  [`observability.md → Cross-platform`](./observability.md#cross-platform).
-  Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Provider detected-value staleness, explicit-`false` overrides, and
   failure-entry model target (M7.1).** Three coupled provider-metadata
   contracts before M7.1's providers tab: settle when endpoint edits or

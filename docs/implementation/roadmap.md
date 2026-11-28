@@ -336,17 +336,19 @@ code before it moved; resolve with the slice it names.
   the tab's side
   ([`world.md → Change prose`](../ui/screens/world/world.md#change-prose)).
 - **M7.3 — Electron main has no unhandled-rejection handler.**
-  Slice 3.12a installed one in the renderer (`lib/boot/rejection-handler.ts`),
-  but `electron/main.ts` registers no `process.on('unhandledRejection')` —
-  and main is where SQLite and the local embedder actually run, so a
-  rejection escaping a `db:transaction` or `embedder:embed` handler is
-  invisible on the process that owns the data. Not a renderer fix: main
-  has no access to the renderer's diagnostics store, so the entry has to
-  travel over IPC.
-  [`observability.md → Cross-platform`](../observability.md#cross-platform)
-  already anticipates a main-process emit path, which is where the design
-  should start. Surfaced by Slice 3.12a review (2026-08-19), routed
-  2026-08-20.
+  Settled by the 2026-11-28 design
+  ([`2026-11-28-electron-main-observability-ipc.md`](../explorations/2026-11-28-electron-main-observability-ipc.md),
+  [`observability.md → Main-process emit (Electron)`](../observability.md#main-process-emit-electron)).
+  Adds a general renderer-gated `mainLog` emitter with a 100-entry
+  pre-attach FIFO buffer over `window.native` (`onMainLog` + single-channel
+  drain-on-subscribe handshake), registers `process.on('unhandledRejection')`
+  and `process.on('rejectionHandled')` before `boot()` (reusing
+  `app.unhandled_rejection` / `app.rejection_handled_late` with
+  `'main:<n>'` ids and `fields.process = 'main'`, leaving
+  `uncaughtException` to Electron's fatal handling), and drains into
+  `ingestMainLog` once `app/_layout.tsx` finishes settings hydration.
+  Surfaced by Slice 3.12a review (2026-08-19), routed 2026-08-20,
+  contract settled 2026-11-28.
 - **M7.1 — A chip's hit slop misses the phone floor at compact
   density.** `CHIP_HIT_SLOP` (`components/ui/chip.tsx`) gives 32 + 8 =
   40 px at compact on phone, Browse included, under
