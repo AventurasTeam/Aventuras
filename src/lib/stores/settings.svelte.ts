@@ -2570,8 +2570,9 @@ class SettingsStore {
   }
 
   async saveCustomThemeCss(css: string) {
-    this.uiSettings.customThemeCss = css
+    // Stored first, so a failed write leaves no unsaved sheet for the next Custom pick to reuse.
     await database.setSetting('custom_theme_css', css)
+    this.uiSettings.customThemeCss = css
   }
 
   /** The current theme's CSS, its selector pointed at the Custom theme so it imports as one. */

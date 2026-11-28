@@ -237,7 +237,10 @@
     <Select.Root
       type="single"
       value={settings.uiSettings.theme}
-      onValueChange={(v) => settings.setTheme(v)}
+      onValueChange={(v) =>
+        settings
+          .setTheme(v)
+          .catch((err) => ui.showToast(`Changing the theme failed: ${errMessage(err)}`, 'error'))}
     >
       <Select.Trigger class="h-10 w-full">
         {THEMES.find((t) => t.id === settings.uiSettings.theme)?.label ?? 'Select theme'}

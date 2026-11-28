@@ -50,7 +50,7 @@ describe('editor colours', () => {
     css = withEditorColor(css, '--background', '#111111')
     css = withEditorColor(css, '--primary', '#222222')
     css = withEditorColor(css, '--background', '#333333')
-    expect(css.match(/\/\* Colours set in Aventura\./g)).toHaveLength(1)
+    expect(css.match(/\/\* Colours set in Aventuras\./g)).toHaveLength(1)
     expect(css.startsWith(`${S} { --background: red; }`)).toBe(true)
     expect(Object.fromEntries(readEditorColors(css))).toEqual({
       '--background': '#333333',
@@ -70,23 +70,6 @@ describe('editor colours', () => {
     expect(css).toContain('--text-secondary: #eeeeee;')
     expect(css).not.toContain('@layer')
     expect([...readEditorColors(css).keys()]).toEqual(['--foreground'])
-  })
-
-  it('takes a block without its end marker to be the mark and one rule', () => {
-    const old = `${S} { --x: 1; }\n\n/* Colours set in Aventura */\n:root${S} {\n  --primary: #111111;\n}\n\n.mine {}\n`
-    const css = withEditorColor(old, '--background', '#222222')
-    expect(css.match(/\/\* Colours set in Aventura/g)).toHaveLength(1)
-    expect(css).toContain('.mine {}')
-    expect(Object.fromEntries(readEditorColors(css))).toEqual({
-      '--primary': '#111111',
-      '--background': '#222222',
-    })
-  })
-
-  it('does not take a current block that lost its end marker for the bare form', () => {
-    const block = withEditorColor('', '--primary', '#111111')
-    const css = block.replace('/* End of colours set in Aventura */\n', '')
-    expect(readEditorColors(css).size).toBe(0)
   })
 
   it('reads nothing from a sheet without the block', () => {
@@ -158,6 +141,14 @@ describe('isRemote', () => {
     expect(isRemote('\\FFFFFFF')).toBe(false)
     expect(isRemote('url("data:image/png;base64,AA")')).toBe(false)
     expect(isRemote('#ffffff')).toBe(false)
+  })
+
+  it("ignores url() inside a data: URL's own text, but not inside any other string", () => {
+    const noise = `url("data:image/svg+xml,%3Csvg%3E%3Crect filter='url(%23noise)'/%3E%3C/svg%3E")`
+    expect(isRemote(noise)).toBe(false)
+    expect(isRemote('url("data:image/png;base64,iVBORw0KGgo=")')).toBe(false)
+    expect(isRemote('url("data:x"), url(https://x.example/a.png)')).toBe(true)
+    expect(isRemote(`"url('data:" url("https://x.example/a.png") "')"`)).toBe(true)
   })
 })
 

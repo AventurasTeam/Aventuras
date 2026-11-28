@@ -135,7 +135,8 @@ function scanAppUtilities(): AppUtility[] {
  * Variants are unlayered, so a hover colour also beats a theme's unlayered override of the base.
  */
 function utilitySheet(roles: ReadonlySet<CustomColorName>): CSSStyleSheet {
-  appUtilities ??= scanAppUtilities()
+  // An empty scan isn't kept, so a sheet that wasn't readable yet is found next time.
+  appUtilities = appUtilities?.length ? appUtilities : scanAppUtilities()
   const set = appUtilities.filter(({ role }) => roles.has(role))
   const recolor = ({ role, palette, css }: AppUtility) => css.replaceAll(palette, `var(${role})`)
   const bare = set.filter((u) => !u.variant).map(recolor)
@@ -201,11 +202,10 @@ export function scopeSelector(list: string): string {
 }
 
 const EDITOR_MARK =
-  '/* Colours set in Aventura. Rewritten whenever a colour is picked: edit outside this block. */'
-const EDITOR_END = '/* End of colours set in Aventura */'
-// The second form, a bare mark and one rule, is how blocks were stored before the end marker.
+  '/* Colours set in Aventuras. Rewritten whenever a colour is picked: edit outside this block. */'
+const EDITOR_END = '/* End of colours set in Aventuras */'
 const EDITOR_BLOCK =
-  /\/\* Colours set in Aventura(?:\.[\s\S]*?\/\* End of colours set in Aventura \*\/| \*\/\s*[^{}]*\{[^}]*\})\n?/
+  /\/\* Colours set in Aventuras\.[\s\S]*?\/\* End of colours set in Aventuras \*\/\n?/
 const DECLARATION = /(--[\w-]+)\s*:\s*([^;}]+);/g
 
 /** The colours set through the in-app editor, read from the first rule of the block it adds. */
@@ -250,12 +250,16 @@ export async function loadThemeCss(id: string): Promise<string | null> {
 }
 
 const COLOR_PROPERTY = /color$|^background/
-const REMOTE_URL = /(?:url|src)\(\s*(?!['"]?data:)/i
+const STRING = /(['"])(?:\\[\s\S]|(?!\1)[^\\])*\1?/g
+// After masking, a data: URL is `url(data:…)` or `url("data:")`.
+const REMOTE_URL = /(?:url|src)\(\s*(?!"data:"|data:)/i
 const IMAGE_SET = /image-set\(((?:[^()]|\([^()]*\))*)\)/gi
 
 /** Whether a value loads from outside the file, with CSS escapes such as `\75 rl(` decoded. */
 export function isRemote(value: string): boolean {
-  const decoded = value
+  // Strings are emptied first, so nothing inside one, such as a data: SVG's own url(), reads as CSS.
+  const masked = value.replace(STRING, (s) => (/^.data:/i.test(s) ? '"data:"' : '""'))
+  const decoded = masked
     .replace(/\\([\da-f]{1,6})\s?/gi, (_, hex: string) =>
       String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)),
     )
@@ -433,7 +437,8 @@ export function attachCustomTheme(css: string) {
   const roles = new Set(readEditorColors(css).keys())
   const rest = css.replace(EDITOR_BLOCK, '')
   const key = `${[...roles].join()}\n${rest}`
-  if (base?.key !== key) base = { key, sheets: [scopedSheet(rest, roles), utilitySheet(roles)] }
+  if (base?.key !== key || !appUtilities?.length)
+    base = { key, sheets: [scopedSheet(rest, roles), utilitySheet(roles)] }
   const sheets = [...base.sheets, scopedSheet(block, new Set())]
   document.adoptedStyleSheets = [
     ...document.adoptedStyleSheets.filter((s) => !attached.includes(s)),

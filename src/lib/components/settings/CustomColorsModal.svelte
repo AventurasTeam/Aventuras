@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import ActionModal from '#lib/components/shared/ActionModal.svelte'
   import ColorPicker from '#lib/components/shared/ColorPicker.svelte'
   import { Label } from '#lib/components/ui/label/index.ts'
@@ -16,6 +17,7 @@
   let open = $state(true)
   let saving = $state(false)
   const original = settings.uiSettings.customThemeCss
+  let saved = false
 
   /** The colours as the app resolves them, so unset ones show the theme's own. */
   const colors = $derived.by(() => {
@@ -33,6 +35,7 @@
     saving = true
     try {
       await settings.saveCustomThemeCss(settings.uiSettings.customThemeCss)
+      saved = true
       open = false
     } catch (err) {
       ui.showToast(`Saving the colours failed: ${errMessage(err)}`, 'error')
@@ -45,6 +48,13 @@
     settings.previewCustomThemeCss(original)
     open = false
   }
+
+  // Every dismissal goes through cancel(); this covers the modal being unmounted unsaved.
+  onDestroy(() => {
+    if (!saved && settings.uiSettings.customThemeCss !== original) {
+      settings.previewCustomThemeCss(original)
+    }
+  })
 </script>
 
 <ActionModal
