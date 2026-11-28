@@ -555,7 +555,7 @@
         <span class="pp-mode">light</span>
         <span class="pp-meta">4 KB</span>
       </div>
-      <div class="cc-failure">Failed: embedder unavailable (init returned null)</div>
+      <div class="cc-failure">Failed (unexpected &middot; KNN &amp; pools): SQLITE_BUSY: database is locked</div>
     </div>
 
     <div class="capture-card">
@@ -652,7 +652,7 @@
 
     <div class="insp-banner failure">
       <span class="ib-icon">&#9888;</span>
-      <span>Retrieval failed at capture time &middot; reason: embedder unavailable (init returned null) &middot; partial state: queries embedded, pool retrieval skipped.</span>
+      <span>Retrieval failed at capture time &middot; Reason: Unexpected fault at KNN &amp; pools &mdash; SQLITE_BUSY: database is locked &middot; Captured state: floor &amp; queries assembled &middot; pools incomplete.</span>
     </div>
 
     <div class="insp-actions">

@@ -330,7 +330,7 @@ whole story on floor-only context without ever being told retrieval had
 stopped. One failure cannot tell a transient blip from a dead embedder,
 and refusing the degrade is what keeps the block self-enforcing. The
 observability consequence: the keyword pre-pass runs after the query
-embed, so a failed capture carries no keyword injections
+embed, so a query-embed failure capture carries no keyword injections
 ([`probe.md → Failed captures`](./probe.md#failed-captures)).
 
 A worker drains dirty rows opportunistically between turns when

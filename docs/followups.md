@@ -15,16 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Non-embedder retrieval failure capture taxonomy (M7.3 / M7.5).**
-  `runRetrieval` captures only `VectorInvariantError` because
-  `failure_reason` is coupled to `EmbedderErrorKind` (the IPC envelope
-  tag), so SQLite, vec0, IPC, and ranker faults rethrow before capture
-  ([`probe.md`](./memory/probe.md)). Design a separate capture-failure
-  taxonomy threaded through `RetrievalPartial` plus capture-then-rethrow
-  semantics. Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Electron main-process unhandled-rejection and IPC observability emit
   path (M7.3).** Main owns SQLite and the local embedder, has no
   `process.on('unhandledRejection')`, and cannot write to the renderer's

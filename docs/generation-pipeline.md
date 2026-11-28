@@ -2597,9 +2597,11 @@ query embed beside it, per
 Distinct from `provider`, whose retry story is the LLM's: this one
 offers **Switch embedder**, so only a genuine embedder fault may
 carry it. A failure inside the retrieval pass that says nothing about
-the stored vectors — a locked database, a bug — escapes as
-`orchestrator` instead, which surfaces the generic message with no
-misleading fix action.
+the stored vectors — a locked database, a vec0/IPC fault, a ranker
+bug — still escapes as `orchestrator` instead (generic message with no
+misleading fix action), after `retrievalPhase` writes a best-effort
+`'unexpected'` probe capture when probe mode is active
+([`probe.md → When a capture is written`](./memory/probe.md#when-a-capture-is-written)).
 
 **`context-window`** is a prompt larger than the model's window,
 caught by the pre-send check or recognized in the provider's

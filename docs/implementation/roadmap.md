@@ -516,21 +516,21 @@ code before it moved; resolve with the slice it names.
   also leaves unset; the likely answer is to render the raw value and mark it
   out of range, since a producer bug is precisely what the screen exists to
   expose. Surfaced by the query-stack Q4 review (2026-09-08).
-- **M7.3 — A non-embedder retrieval fault writes no capture, which is the
-  case the probe most wants.** `runRetrieval` converts only
-  `VectorInvariantError` into a captured failure and rethrows
-  everything else — correctly, since routing a SQL fault to the
-  "Switch embedder" surface would offer a re-index as the fix for a
-  locked database. But the rethrow escapes `retrievalPhase` before the
-  capture site, so a vec0/SQLite error, a dead IPC bridge or a ranker
-  bug produces no capture at all. `failure_reason` is an
-  `EmbedderErrorKind`, and `lib/embedder/types.ts` deliberately ties
-  that union to the IPC envelope's own tag, so a third tier cannot be
-  added to one side only — closing this needs a **capture-failure
-  taxonomy separate from the embedder's**, threaded through
-  `RetrievalPartial`, plus a capture-then-rethrow in the phase.
-  `probe.md` was narrowed to state the gap rather than promise the
-  behavior. Surfaced by the Slice 3.5 review (2026-08-09).
+- **M7.3 — Non-embedder retrieval fault capture.** Settled by the
+  2026-11-28 design
+  ([`2026-11-28-retrieval-failure-capture-taxonomy.md`](../explorations/2026-11-28-retrieval-failure-capture-taxonomy.md),
+  [`probe.md → Failed captures`](../memory/probe.md#failed-captures)).
+  Decouples `CaptureFailureReason` (`'init' | 'call' | 'unexpected'`)
+  from `EmbedderErrorKind`, adds `failure_stage` (10 ordered stages;
+  in-pass `RetrievalStage` tracked on `RetrievalPartial.stage`) and
+  `failure_detail` (1,000-char cap) to `ProbeCapturePayload` (bumping
+  `CAPTURE_VERSION` 7 → 8), throws `RetrievalFaultError` for
+  non-`VectorInvariantError` throws in `runRetrieval`, and runs whole-
+  phase capture-then-rethrow in `retrievalPhase` (covering `resolve`,
+  `pre_read`, and the bounded-timeout capture bug) while keeping
+  non-embedder faults routed to `orchestrator` rather than **Switch
+  embedder**. Surfaced by the Slice 3.5 review (2026-08-09); contract
+  settled 2026-11-28.
 - **M7.5 — The classifier's tuning signal is `unresolvedRefs`, not
   `window_head_fallback`.**
   [Slice 3.3](./milestones/03-memory-floor/slices/03-classifier.md) called

@@ -121,7 +121,19 @@ Card states:
 
 - **Default** — clickable, hover lifts.
 - **Failed capture** — red left-edge accent, replaces the budget
-  line with `Failed: <reason>`.
+  line with a single truncated line showing reason, stage, and
+  detail:
+  - `init` → `Failed (embedder init · <stage>): <detail>`
+  - `call` → `Failed (embedder call · <stage>): <detail>`
+  - `unexpected` → `Failed (unexpected · <stage>): <detail>`
+    Stage display labels map 1:1 from `CaptureFailureStage`
+    ([`memory/probe.md → Failed captures`](../../../memory/probe.md#failed-captures)):
+    `embedder config` (`resolve`), `pre-pass read` (`pre_read`),
+    `embedding sync` (`sync`), `source load` (`source_load`),
+    `floor & queries` (`floor_queries`), `query embed`
+    (`query_embed`), `KNN & pools` (`knn`), `chapter rank`
+    (`rank_chapters`), `happenings pool` (`happenings_pool`),
+    `ranking` (`rank_all`).
 - **Deep capture** — small `deep` badge after the mode marker.
 - **From other branch** — gray dim, branch pill `(branch: <name>)`
   in pointer line; clicking opens read-only inspect with a "switch
@@ -647,18 +659,29 @@ Story-level flag flips off: same behavior, scoped to one story.
 
 ### Failed retrieval capture
 
-A capture with a non-null `failure_reason` renders with a banner at
-the top of inspect:
+A capture with a non-null `failure_reason` (`init`, `call`, or
+`unexpected`) renders with a red banner at the top of inspect showing
+the reason label (`Embedder init`, `Embedder call`, or `Unexpected
+fault`), the stage display label (same 1:1 map as
+[Capture cards](#capture-cards)), the verbatim `failure_detail`
+(wrapping onto multiple lines as needed), and a partial-state summary
+derived from populated payload fields:
 
 ```
 ⚠ Retrieval failed at capture time
-Reason: embedder unavailable (init returned null)
-Captured state: queries embedded · pool retrieval skipped
+Reason: Unexpected fault at KNN & pools — SQLITE_BUSY: database is locked
+Captured state: floor & queries assembled · pools incomplete
 ```
 
-Tabs render whatever partial data exists (Queries usually populated
-even on failure; per-type tabs may be empty). The Simulate button
-is disabled.
+Tabs render whatever partial data exists (e.g., `no partial state
+reached` for failures at `resolve` / `pre_read` / `sync` /
+`source_load`, queries populated at `query_embed`, or chapters ranked
+when `happenings_pool` / `rank_all` failed). The `Simulate` button is
+disabled for every `failure_reason !== null` capture; `Re-capture`
+stays enabled. No embedder-remediation CTA is shown for `'unexpected'`
+captures, and drift / branch-mismatch banners stay hidden on failed
+captures (which also avoids showing a model-mismatch line when
+`embedding_model_id` is `null` on a `resolve` failure).
 
 ### Capture write failure
 
@@ -697,7 +720,7 @@ Exported capture is a JSON file:
   "capture_mode": "light",
   "embedding_model_id": "...",
   "failure_reason": null,
-  "payload": { /* the gzipped payload, decompressed */ }
+  "payload": { /* the gzipped payload, decompressed; includes failure_stage and failure_detail */ }
 }
 ```
 
