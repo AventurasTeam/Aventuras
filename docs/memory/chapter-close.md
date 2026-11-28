@@ -84,7 +84,8 @@ tasks; the bound to keep is six tools a task.
 
 ### Conversations
 
-Each task is its own conversation. The system half holds the
+By default (`split`), each task is its own conversation (`single` shares
+one per part across its prose tasks, below). The system half holds the
 instructions every task shares, including that this is an automated
 system no one answers, and for a prose task the chapter or part (the
 Happenings and Awareness tasks, which don't read the prose, hold the
@@ -107,8 +108,9 @@ with it, hold across a part's tasks. On a template that puts the tools first (GL
 MiMo and Kimi among those checked) a task's own tool list already costs
 it, which the switches below trade against.
 
-A task ends when a reply finishes normally with no tool call, and the
-next task arrives as a user message. The model's own message goes back
+A task ends when a reply finishes normally with no tool call; under
+`single`, the next non-empty prose task in that part arrives as a user
+message (barring an empty finish, below). The model's own message goes back
 as the provider SDK returned it, keeping its reasoning and calls, so the
 reasoning goes back on every step with no per-model logic. A step's
 answers, the SDK's and the loop's, go back as one tool message in the
@@ -116,22 +118,85 @@ order of the calls, since a provider's chat template may label a result
 by its tool alone.
 
 Two switches on the agent profile, under a "Chapter close" label, choose
-the shape:
+the shape (resolved once per close from `lore-mgmt`'s profile or story
+override):
 
 - **`closeConversation`**: `split` (default), a conversation per task,
-  or `single`, one conversation holding every task. A single conversation
-  needs a large window, and keeps only the model's memory of what it
-  read: split sends fewer input tokens under any pricing. If it outgrows
-  the window it carries on in a fresh one with the list of writes so
-  far.
+  or `single`, one conversation per [part](#parts) across that part's
+  five prose tasks (`Lore`, `Identity`, `Threads`, `Upkeep`,
+  `Lifecycle`), which share the same prose-bearing system half.
+  `Happenings` and `Awareness` hold no prose in their system half and
+  always run in their own conversations. A single conversation needs a
+  large window, and keeps only the model's memory of what it read: split
+  sends fewer input tokens under any pricing.
 - **`closeTools`**: `separate` (default), each task's own tools, or
-  `shared`, every tool on every task, which keeps the chapter cached on
-  any template at some cost to a weak model. Disabled under `single`,
-  where a list that changed would invalidate everything after it. Code
-  refuses a tool outside the task and hands that back.
+  `shared`, the 14-tool union of the per-part prose tasks' tools (in
+  canonical task order, first-seen deduplicated) on every prose task,
+  which keeps the chapter cached on tools-first templates at some cost
+  to a weak model. `Happenings` (3 tools) and `Awareness` (2 tools)
+  always keep their own tool lists so non-prose tools (`read_turns`,
+  `merge_happenings`, `set_pin`) are never offered to prose tasks.
+  Disabled under `single` (where effective tool mode is always `shared`:
+  a list that changed mid-conversation would invalidate everything after
+  it). Code dispatches only the active task's own tools and refuses any
+  outside-task tool call with the active task's allowed tool names; the
+  refusal consumes the step and counts as a tool call (`noToolCalls`
+  clears), logs `memory.close_tool_outside_task` (`debug`), and stays
+  out of `close_report.calls` (it is a tool-scope slip, not a proposed
+  write for Review).
+
+**`single` conversation lifecycle and window overflow.** Under `single`,
+each part opens one conversation shared across its non-empty prose tasks
+(a task with nothing to start from appends nothing). Each task renders
+its existing template unchanged — `# Writes so far` stays present so
+writes from `Happenings`, earlier parts, and pre-reset steps stay
+visible. On normal finish (a reply with no tool calls), the final
+assistant message appends to the conversation so the next task's user
+message follows an assistant turn; if a provider anomalously finishes
+with no non-empty assistant message, the conversation clears before the
+next task. If a custom prompt pack renders a different system half for
+one prose task than the active part conversation's, the conversation
+resets before that task so its system half takes effect.
+
+When a task runs on a conversation carrying earlier tasks' history, a
+context-window overflow (from the pre-send check or a server 4xx) resets
+the conversation rather than failing or stopping the task:
+
+- **At task start (step 1, carried history):** the conversation resets to
+  the task's own prompt and step 1 retries immediately without spending
+  a step. Only if that fresh step 1 still overflows does it fail the
+  close (matching `split`).
+- **Mid-task (step `s > 1`, carried history):** `start` re-runs against
+  current SQLite state (reflecting writes landed in steps `1..s-1`). If
+  nothing remains to start from, the task finishes cleanly and the
+  conversation clears. Otherwise the task re-renders with updated
+  `# Writes so far`, resets its conversation, and continues at the same
+  step `s` within its remaining 64-step budget. A task resets at most
+  once: if the fresh conversation still overflows on a later call, the
+  task stops early as `window` (keeping what landed) and the
+  conversation clears for the next task.
+- **After any early stop (`budget`, `cut-off`, or a fresh-conversation
+  `window`):** the task records its stop in `close_report.stopped` as in
+  `split`, and the conversation clears before the next task so no
+  dangling `tool` or `user` turn leaks across tasks.
+
+Transparent conversation resets log `memory.close_conversation_reset`
+(`info`) and do not appear in `close_report.stopped` or the Review
+window.
+
+**Read check under `single`.** Every task starts with a fresh read set
+seeded only from its own starting rows: reads and creates never carry
+across tasks even inside one `single` conversation, because each task's
+`read_row` exposes disjoint writable fields on the same entity. On a
+mid-task conversation reset, the read set discards earlier `read_row`
+and create entries and re-seeds solely from the fresh start's rows, so a
+row counts as read if and only if all of the active task's writable
+fields for it are present in the active conversation. Chapter-wide short
+handles (`CloseIds`) never reset.
 
 A story's `lore-mgmt` override carries the two switches itself, copied
-from the assigned profile when the override was made
+from the assigned profile when the override was made; narrative and
+other agent overrides omit them
 ([`story-settings.md → An override row`](../ui/screens/story-settings/story-settings.md#an-override-row)).
 
 ### Parts
@@ -260,9 +325,11 @@ the window (vLLM) refuses a call whose prompt plus it exceeds the
 window. That refusal reads as an overflow (its "maximum context length"
 wording is among the overflow keywords; that wording is the server's
 known behaviour, not checked live) and becomes a context-window error:
-on the boundary call or a task's first step it fails the close, and on a
-later step it stops the task as `window`, which the review reads as
-"outgrew the context window". It isn't confined to small windows: any
+on the boundary call or a task's first step on a fresh conversation it
+fails the close, and on a later step on a fresh conversation it stops
+the task as `window`, which the review reads as "outgrew the context
+window" (under `single` with carried history, the conversation resets
+once first; see [Conversations](#conversations)). It isn't confined to small windows: any
 call whose prompt passes the window less 16,384 is refused (49,152 on a
 65,536 window), which a late step under the 64-step budget can reach,
 and a window under roughly 47k refuses even a full part's first step.
@@ -282,8 +349,10 @@ Three things stop a task early. It keeps what landed and the review says
 so:
 
 - It reaches its budget.
-- Its conversation outgrows the window partway through. A task's first
-  call not fitting is a failed call instead.
+- Its conversation outgrows the window partway through on a fresh
+  conversation. A task's first call on a fresh conversation not fitting
+  is a failed call instead (under `single` with carried history, the
+  conversation resets once first; see [Conversations](#conversations)).
 - A reply is cut off or stopped by a filter, and again on its one
   retry. Neither counts as a finished task, whatever it holds.
 

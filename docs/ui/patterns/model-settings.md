@@ -66,11 +66,14 @@ Used by:
   since the right shape depends on it
   ([`chapter-close.md → Conversations`](../../memory/chapter-close.md#conversations)):
   - **Conversation** (`split` / `single`): one conversation per task,
-    or one for all of them. `single` needs a large window.
-  - **Tools** (`separate` / `shared`): each task's own tools, or all of
-    them on every task. `shared` keeps the chapter cached on more
-    models, at some cost to a weak one. Disabled under `single`, where
-    it has no effect.
+    or one shared conversation per chapter part across its prose tasks
+    (`Happenings` and `Awareness` stay separate). `single` needs a large
+    window.
+  - **Tools** (`separate` / `shared`): each task's own tools, or the
+    shared per-part prose tool list (14 tools) on every prose task
+    (`Happenings` and `Awareness` keep their own tools). `shared` keeps
+    the chapter cached on more models, at some cost to a weak one.
+    Disabled under `single`, where it has no effect.
 - **Advanced — custom JSON payload** — collapsed by default. Per-field
   override merged on top of the constructed request payload. Any
   parameters we don't surface in UI (`top_k`, `seed`,

@@ -984,14 +984,23 @@ code before it moved; resolve with the slice it names.
 - **M7.1 — A close's two profile switches.** `closeConversation` and
   `closeTools`
   ([`chapter-close.md → Conversations`](../memory/chapter-close.md#conversations)),
-  with their `single` and `shared` drivers. M5 runs `split` and
-  `separate` only, since nothing can set either switch before the
-  profile editor. `single` is a second driver and only the default was
-  tuned, so what it does on outgrowing the window, and the read check
-  after that, need settling first. The switches sit on `ModelSettings`,
-  so a story's `lore-mgmt` override carries them too
+  with their `single` and `shared` drivers. M5 ran `split` and
+  `separate` only; contract settled 2026-11-28
+  ([exploration](../explorations/2026-11-28-close-conversation-tools.md)).
+  Add both optional keys to `modelSettingsSchema` and tag them
+  `'lore-mgmt'` in `FIELD_SLOTS` (`lib/ai/model-settings.ts`) so agent
+  profiles and `lore-mgmt` story overrides carry them while narrative
+  and other agent overrides do not
   ([`story-settings.md → An override row`](../ui/screens/story-settings/story-settings.md#an-override-row)).
-  Moved here at M5's promotion (2026-11-01).
+  Wire the per-part 14-tool `offeredTools` union and `PartConversation`
+  carrier through `chapter-close-agent.ts` and `run-task.ts` (Happenings
+  and Awareness stay separate with their own tools; outside-task refusal
+  lists the active task's tools and logs `memory.close_tool_outside_task`;
+  carried-history overflows reset at `task-start` or `mid-task` with
+  re-run `start` and re-seeded `readSet`, early stops / empty finishes /
+  system-half divergence clear before the next task, and resets log
+  `memory.close_conversation_reset`). Moved here at M5's promotion
+  (2026-11-01).
 - **M7.1 — The override form on Story Settings' Models tab.** Each
   override row mounts the
   [model settings form](../ui/patterns/model-settings.md), as

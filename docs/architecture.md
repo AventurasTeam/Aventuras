@@ -1178,10 +1178,13 @@ on its existing failure path:
 - a pass's failure, which stops the branch's turns until the figure or
   the model changes
   ([`memory/classifier.md → Failure policy`](./memory/classifier.md#failure-policy));
-- a close's failure when a task's first call doesn't fit, which stops
-  the turns the same way; a conversation that outgrows the window later
-  only stops its task
-  ([`memory/chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops));
+- a close's failure when a task's first call on a fresh conversation
+  doesn't fit, which stops the turns the same way; a fresh conversation
+  that outgrows the window later only stops its task (under `single`
+  with carried history, the conversation resets once before either
+  outcome; see
+  [`memory/chapter-close.md → Conversations`](./memory/chapter-close.md#conversations)
+  and [`When a task stops`](./memory/chapter-close.md#when-a-task-stops));
 - suggestion refresh and wizard-assist on their own, each naming the
   remedy that fits what its prompt holds: the suggestion prompt has no
   memory pools, so its copy names the history buffer, and the wizard

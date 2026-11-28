@@ -15,16 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Chapter-close `single` conversation and `shared` tools drivers
-  (M7.1).** `closeConversation` and `closeTools`
-  ([`chapter-close.md → Conversations`](./memory/chapter-close.md#conversations))
-  sit on `ModelSettings` and surface in M7.1's profile editor and story
-  overrides, but M5 ran `split` and `separate` only. Settle what the
-  `single` driver does when it outgrows the context window and how the
-  read check after that behaves. Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Non-embedder retrieval failure capture taxonomy (M7.3 / M7.5).**
   `runRetrieval` captures only `VectorInvariantError` because
   `failure_reason` is coupled to `EmbedderErrorKind` (the IPC envelope
@@ -539,7 +529,7 @@ breakdown under [UX](#ux).
     bound and the prompts both need a measure;
   - a rule refined in a later part, which landed as a second lore row in
     3 of 10 runs that dropped reasoning, and needs repeating with it;
-  - the profile switches on a few models: whether a list of 17 tools
+  - the profile switches on a few models: whether a list of 14 tools
     costs a weak model what fewer tools are said to save, and whether a
     single conversation does better anywhere;
   - part size, half the window, and how a chapter cut in parts reads;
