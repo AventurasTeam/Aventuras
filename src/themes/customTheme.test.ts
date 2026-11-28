@@ -99,6 +99,8 @@ describe('utilityRole', () => {
     expect(utilityRole('[data-theme="custom"] .bg-surface-900')).toBe('--background')
     expect(utilityRole('[data-theme="custom"] .hover\\:bg-surface-600:hover')).toBe('--muted')
     expect(utilityRole('[data-theme="custom"] .text-accent-400')).toBe('--primary')
+    expect(utilityRole('[data-theme="custom"] .bg-surface-800\\/50')).toBe('--card')
+    expect(utilityRole('[data-theme="custom"] .hover\\:bg-surface-700\\/50:hover')).toBe('--muted')
   })
 
   it('ignores anything else', () => {
@@ -145,6 +147,7 @@ describe('isRemote', () => {
     expect(isRemote('\\69 mage-set("a.png" 1x)')).toBe(true)
     expect(isRemote('image-set("data:image/png;base64,AA" 1x, "b.png" 2x)')).toBe(true)
     expect(isRemote('image-set("data:image/png;base64,AA" type("image/png") 1x)')).toBe(false)
+    expect(isRemote('image-set(var(--asset) 1x)')).toBe(true)
     expect(isRemote('\\FFFFFFF')).toBe(false)
     expect(isRemote('url("data:image/png;base64,AA")')).toBe(false)
     expect(isRemote('#ffffff')).toBe(false)

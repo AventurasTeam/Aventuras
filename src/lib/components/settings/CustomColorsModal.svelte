@@ -63,14 +63,17 @@
   }}
   size="lg"
 >
-  <div class="flex flex-col gap-2">
+  <!-- Inert while saving, so the colours shown stay the ones being saved. -->
+  <div class="flex flex-col gap-2" inert={saving}>
     {#each CUSTOM_COLORS as color (color.name)}
       <div class="flex items-center justify-between gap-3">
         <Label class="text-sm">{color.label}</Label>
         <ColorPicker
           label={color.label}
           value={colors.get(color.name) ?? '#888888'}
-          onChange={(c) => settings.setCustomColor(color.name, c)}
+          onChange={(c) => {
+            if (!saving) settings.setCustomColor(color.name, c)
+          }}
         />
       </div>
     {/each}

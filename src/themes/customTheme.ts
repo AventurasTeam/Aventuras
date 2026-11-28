@@ -69,7 +69,7 @@ function roleOf(prefix: string, scale: string, shade: number): CustomColorName |
 /** The picker that owns a `surface-*` or `accent-*` utility selector, with any variant, or null. */
 export function utilityRole(selector: string): CustomColorName | null {
   const m = selector.match(
-    /^\S+ \.(?:[\w-]+\\:)*(bg|text|border)-(surface|accent)-(\d+)(?::[\w-]+)?$/,
+    /^\S+ \.(?:[\w-]+\\:)*(bg|text|border)-(surface|accent)-(\d+)(?:\\\/\d+)?(?::[\w-]+)?$/,
   )
   return m ? roleOf(m[1], m[2], Number(m[3])) : null
 }
@@ -249,9 +249,10 @@ export function isRemote(value: string): boolean {
     )
     .replace(/\\(.)/g, '$1')
   if (REMOTE_URL.test(decoded)) return true
-  // image-set() also takes bare strings as images; any that is not a data: URL is remote.
+  // image-set() also takes bare strings as images, and var() can hand it one: anything but a data:
+  // URL is remote.
   return Array.from(decoded.matchAll(IMAGE_SET)).some(([, candidates]) =>
-    /['"]/.test(candidates.replace(/type\([^)]*\)|(['"])data:[^'"]*\1/gi, '')),
+    /['"]|var\(/i.test(candidates.replace(/type\([^)]*\)|(['"])data:[^'"]*\1/gi, '')),
   )
 }
 
@@ -314,6 +315,11 @@ function scopeRules(
       if (variables.has(property) || (color && replaced) || hides) style.removeProperty(property)
     }
   }
+  // A rule on one utility whose picker is set; its colours give way to the picker's.
+  const isReplaced = (selectors: string[]) => {
+    const role = selectors.length === 1 ? utilityRole(selectors[0]) : null
+    return role !== null && roles.has(role)
+  }
   for (let i = rules.cssRules.length - 1; i >= 0; i--) {
     const rule = rules.cssRules[i]
     if (rule instanceof CSSStyleRule) {
@@ -334,19 +340,20 @@ function scopeRules(
         i += selectors.length
         continue
       }
-      const role = utilityRole(selectors[0])
-      dropReplaced(
-        rule.style,
-        selectors,
-        selectors.length === 1 && role !== null && roles.has(role),
-      )
+      // A nested selector is read as the full selector it stands for, `&` being its parent.
+      const full = parent
+        ? parent.flatMap((p) =>
+            selectors.map((s) => (s.includes('&') ? s.replaceAll('&', p) : `${p} ${s}`)),
+          )
+        : selectors
+      dropReplaced(rule.style, full, isReplaced(full))
       // Browsers without CSS nesting give a style rule no cssRules.
-      if ('cssRules' in rule) scopeRules(rule, roles, selectors)
+      if ('cssRules' in rule) scopeRules(rule, roles, full)
     } else if (rule instanceof CSSGroupingRule) {
       scopeRules(rule, roles, parent)
     } else if (parent && 'style' in rule && rule.style instanceof CSSStyleDeclaration) {
       // Declarations written after a nested rule, which belong to the parent.
-      dropReplaced(rule.style, parent)
+      dropReplaced(rule.style, parent, isReplaced(parent))
     } else if (!(
       rule instanceof CSSKeyframesRule ||
       rule instanceof CSSFontFaceRule ||
