@@ -2560,9 +2560,12 @@ class SettingsStore {
       const source = (await loadThemeCss(this.uiSettings.theme)) ?? (await loadThemeCss('dark'))
       // A later choice or import made while the Custom sheet was being seeded wins.
       if (request !== this.themeRequest) return
-      await this.saveCustomThemeCss(renameThemeSelector(source ?? ''))
+      const css = renameThemeSelector(source ?? '')
+      await database.setSetting('custom_theme_css', css)
+      // Checked again before memory, which a request made during the write has already set.
+      if (request !== this.themeRequest) return
+      this.uiSettings.customThemeCss = css
     }
-    if (request !== this.themeRequest) return
     // Applied before the await, so anything reading computed styles sees the new theme.
     this.uiSettings.theme = theme
     this.applyTheme(theme)
