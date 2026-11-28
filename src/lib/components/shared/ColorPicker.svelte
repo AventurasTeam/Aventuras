@@ -95,7 +95,10 @@
   <Popover.Trigger>
     {#snippet child({ props })}
       <Button variant="outline" size="icon" class="size-8" aria-label={label} {...props}>
-        <div class="size-4 rounded-sm" style:background-color={value}></div>
+        <div
+          class="border-foreground/30 size-4 rounded-sm border"
+          style:background-color={value}
+        ></div>
       </Button>
     {/snippet}
   </Popover.Trigger>
