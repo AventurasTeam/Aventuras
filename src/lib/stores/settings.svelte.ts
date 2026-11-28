@@ -2530,6 +2530,8 @@ class SettingsStore {
     if (theme === CUSTOM_THEME_ID) attachCustomTheme(this.uiSettings.customThemeCss)
     else detachCustomTheme()
     root.setAttribute('data-theme', theme)
+    // Read with `.dark` off, so a sheet with light and dark variants always resolves the same way.
+    if (theme === CUSTOM_THEME_ID) root.classList.remove('dark')
     root.classList.toggle(
       'dark',
       theme === CUSTOM_THEME_ID ? isCustomDark() : !!getTheme(theme)?.isDark,
@@ -2561,24 +2563,51 @@ class SettingsStore {
 
   /** Previews `css` as the Custom theme and keeps it only if the user confirms. */
   async importCustomTheme(css: string): Promise<boolean> {
+    if (!css.trim()) throw new Error('The file is empty.')
+    // A pending save would otherwise store the preview while the question is open.
+    await this.flushCustomThemeSave()
     const previous = this.uiSettings.customThemeCss
-    this.uiSettings.customThemeCss = css
-    this.applyTheme(CUSTOM_THEME_ID)
-    // A native dialog, so it still shows if the imported sheet hides the app.
-    const keep = await ask('Keep this theme?', { title: 'Import theme', kind: 'info' })
-    if (!keep) {
-      this.uiSettings.customThemeCss = previous
-      this.applyTheme(this.uiSettings.theme)
-      return false
+    let keep = false
+    try {
+      this.uiSettings.customThemeCss = css
+      this.applyTheme(CUSTOM_THEME_ID)
+      // A native dialog, so it still shows if the imported sheet hides the app.
+      keep = await ask(
+        previous
+          ? 'Keep this theme? It replaces your current Custom theme; export that first to keep a copy.'
+          : 'Keep this theme?',
+        { title: 'Import theme', kind: 'info' },
+      )
+    } finally {
+      if (!keep) {
+        this.uiSettings.customThemeCss = previous
+        this.applyTheme(this.uiSettings.theme)
+      }
     }
+    if (!keep) return false
     await this.saveCustomThemeCss(css)
     await this.setTheme(CUSTOM_THEME_ID)
     return true
   }
 
-  async setCustomColor(name: CustomColorName, color: string) {
+  private customThemeSaveTimer: ReturnType<typeof setTimeout> | undefined
+
+  /** Repaints at once; saves once a picker drag settles, since it fires on every input event. */
+  setCustomColor(name: CustomColorName, color: string) {
     this.uiSettings.customThemeCss = withEditorColor(this.uiSettings.customThemeCss, name, color)
     this.applyTheme(this.uiSettings.theme)
+    clearTimeout(this.customThemeSaveTimer)
+    this.customThemeSaveTimer = setTimeout(() => {
+      this.flushCustomThemeSave().catch((err) =>
+        console.error('[Settings] Failed to save the custom theme:', err),
+      )
+    }, 400)
+  }
+
+  private async flushCustomThemeSave() {
+    if (this.customThemeSaveTimer === undefined) return
+    clearTimeout(this.customThemeSaveTimer)
+    this.customThemeSaveTimer = undefined
     await database.setSetting('custom_theme_css', this.uiSettings.customThemeCss)
   }
 

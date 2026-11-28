@@ -38,12 +38,13 @@
   /**
    * What the swatch and the preview should show. An empty stored colour means "the
    * theme's accent", so resolve it from CSS rather than showing an empty swatch.
-   * Reading `theme` keeps this in step with a theme switch.
+   * Reading `theme` and the custom sheet keeps this in step with a theme or Primary change.
    */
   const effectiveDialogueColor = $derived.by(() => {
     const stored = settings.uiSettings.dialogueColor
     if (stored) return stored
     void settings.uiSettings.theme
+    void settings.uiSettings.customThemeCss
     if (typeof document === 'undefined') return '#888888'
     const accent = getComputedStyle(document.documentElement)
       .getPropertyValue('--text-accent')
@@ -274,11 +275,12 @@
       <Button variant="outline" size="sm" onclick={importTheme}>Import CSS</Button>
     </div>
     {#if settings.uiSettings.theme === CUSTOM_THEME_ID}
-      <div class="mt-3 space-y-2 pl-1">
+      <div class="mt-3 flex flex-col gap-2 ps-1">
         {#each CUSTOM_COLORS as color (color.name)}
           <div class="flex items-center justify-between gap-3">
             <Label class="text-sm">{color.label}</Label>
             <ColorPicker
+              label={color.label}
               value={customColors.get(color.name) ?? '#888888'}
               onChange={(c) => settings.setCustomColor(color.name, c)}
             />
@@ -411,6 +413,7 @@
             </Button>
           {/if}
           <ColorPicker
+            label="Dialogue colour"
             value={effectiveDialogueColor}
             onChange={(c) => settings.setDialogueColor(c)}
           />

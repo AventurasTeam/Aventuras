@@ -8,9 +8,11 @@
   interface Props {
     value: string
     onChange: (color: string) => void
+    /** Names the swatch button for screen readers. */
+    label?: string
   }
 
-  let { value, onChange }: Props = $props()
+  let { value, onChange, label }: Props = $props()
 
   let open = $state(false)
   let customHex = $state('')
@@ -92,7 +94,7 @@
 <Popover.Root bind:open>
   <Popover.Trigger>
     {#snippet child({ props })}
-      <Button variant="outline" size="icon" class="h-8 w-8" {...props}>
+      <Button variant="outline" size="icon" class="h-8 w-8" aria-label={label} {...props}>
         <div class="h-4 w-4 rounded-sm" style:background-color={value}></div>
       </Button>
     {/snippet}
