@@ -1229,6 +1229,14 @@ function isCustomDark(): boolean {
   return hex ? isDarkHex(hex) : true
 }
 
+/** Whether the attached Custom sheet gives the app a background and a text colour. */
+function customColorsDefined(): boolean {
+  const style = getComputedStyle(document.documentElement)
+  return ['--background', '--foreground'].every((name) =>
+    CSS.supports('color', style.getPropertyValue(name).trim()),
+  )
+}
+
 export function getDefaultUISettings(): UISettings {
   return {
     theme: 'dark',
@@ -1563,11 +1571,14 @@ class SettingsStore {
       const spellcheckEnabled = await database.getSetting('spellcheck_enabled')
 
       if (theme) {
-        // Custom with no stylesheet stored would leave every colour undefined.
-        this.uiSettings.theme =
-          theme === CUSTOM_THEME_ID && !this.uiSettings.customThemeCss ? 'dark' : theme
+        this.uiSettings.theme = theme
         // Apply theme immediately to prevent FOUC
-        this.applyTheme(this.uiSettings.theme)
+        this.applyTheme(theme)
+        // A Custom sheet that is missing or sets no colours would leave the app unreadable.
+        if (theme === CUSTOM_THEME_ID && !customColorsDefined()) {
+          this.uiSettings.theme = 'dark'
+          this.applyTheme('dark')
+        }
       }
       if (fontSize) this.uiSettings.fontSize = fontSize as FontSizeOption
       // Apply font size immediately (uses default 'medium' if not stored)
@@ -2571,12 +2582,13 @@ class SettingsStore {
   /** Previews `css` as the Custom theme and keeps it only if the user confirms. */
   async importCustomTheme(css: string): Promise<boolean> {
     if (!hasStyles(css)) throw new Error('The file has no styles to use.')
-    ++this.themeRequest
+    const request = ++this.themeRequest
     const previous = this.uiSettings.customThemeCss
     let saved = false
     try {
       this.uiSettings.customThemeCss = css
       this.applyTheme(CUSTOM_THEME_ID)
+      if (!customColorsDefined()) throw new Error('The file sets no background or text colour.')
       // A native dialog, so it still shows if the imported sheet hides the app.
       const keep = await ask(
         previous
@@ -2584,7 +2596,8 @@ class SettingsStore {
           : 'Keep this theme?',
         { title: 'Import theme', kind: 'info' },
       )
-      if (!keep) return false
+      // A theme chosen while the question was open wins.
+      if (!keep || request !== this.themeRequest) return false
       await database.setSettings([
         ['custom_theme_css', css],
         ['theme', CUSTOM_THEME_ID],

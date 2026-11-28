@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   forcedOwners,
   isDarkHex,
+  isRemote,
   readEditorColors,
   renameThemeSelector,
   scopeSelector,
@@ -64,11 +65,10 @@ describe('editor colours', () => {
     expect([...readEditorColors(edited).keys()]).toEqual(['--background', '--primary'])
   })
 
-  it("sets linked variables and only the set pickers' utilities, and reads back only pickers", () => {
+  it('sets linked variables, and reads back only pickers', () => {
     const css = withEditorColor('', '--foreground', '#eeeeee')
     expect(css).toContain('--text-secondary: #eeeeee;')
-    expect(css).toMatch(/@layer utilities[^]*\.text-surface-50[^{]*\{\s*color: var\(--foreground\)/)
-    expect(css).not.toContain('bg-surface-900')
+    expect(css).not.toContain('@layer')
     expect([...readEditorColors(css).keys()]).toEqual(['--foreground'])
   })
 
@@ -81,6 +81,12 @@ describe('editor colours', () => {
       '--primary': '#111111',
       '--background': '#222222',
     })
+  })
+
+  it('does not take a current block that lost its end marker for the bare form', () => {
+    const block = withEditorColor('', '--primary', '#111111')
+    const css = block.replace('/* End of colours set in Aventura */\n', '')
+    expect(readEditorColors(css).size).toBe(0)
   })
 
   it('reads nothing from a sheet without the block', () => {
@@ -110,6 +116,18 @@ describe('forcedOwners', () => {
     expect(forcedOwners(`${S} .group`, 'border-left-color')).toEqual(['--border'])
     expect(forcedOwners(`${S} [class*='focus:ring']`, '--tw-ring-color')).toEqual(['--primary'])
     expect(forcedOwners(`${S} input::placeholder`, 'color')).toEqual(['--muted-foreground'])
+  })
+})
+
+describe('isRemote', () => {
+  it('finds remote loads, escaped or not, and lets data URLs through', () => {
+    expect(isRemote('url(https://x.example/a.png)')).toBe(true)
+    expect(isRemote('\\75 rl(https://x.example/a.png)')).toBe(true)
+    expect(isRemote('u\\rl(https://x.example/a.png)')).toBe(true)
+    expect(isRemote('\\69 mage-set("a.png" 1x)')).toBe(true)
+    expect(isRemote('\\FFFFFFF')).toBe(false)
+    expect(isRemote('url("data:image/png;base64,AA")')).toBe(false)
+    expect(isRemote('#ffffff')).toBe(false)
   })
 })
 

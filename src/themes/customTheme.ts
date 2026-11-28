@@ -39,8 +39,15 @@ const LINKED: Record<CustomColorName, string[]> = {
   '--primary-foreground': [],
 }
 
+type UtilityRole = readonly [
+  prefix: 'bg' | 'text' | 'border',
+  scale: 'surface' | 'accent',
+  shades: readonly number[],
+  role: CustomColorName,
+]
+
 /** The utility classes, numbered in dark-theme terms, that each picker repaints once it is set. */
-const UTILITY_ROLES = [
+const UTILITY_ROLES: readonly UtilityRole[] = [
   ['bg', 'surface', [950, 900], '--background'],
   ['bg', 'surface', [850, 800], '--card'],
   ['bg', 'surface', [700, 600, 500, 400], '--muted'],
@@ -50,38 +57,81 @@ const UTILITY_ROLES = [
   ['bg', 'accent', [500, 600, 700, 800], '--primary'],
   ['text', 'accent', [200, 300, 400, 500, 600], '--primary'],
   ['border', 'accent', [400, 500, 600, 700], '--primary'],
-] as const
+]
 
-const PROPERTY = { bg: 'background-color', text: 'color', border: 'border-color' } as const
+function roleOf(prefix: string, scale: string, shade: number): CustomColorName | null {
+  const row = UTILITY_ROLES.find(
+    ([p, sc, shades]) => p === prefix && sc === scale && shades.includes(shade),
+  )
+  return row?.[3] ?? null
+}
 
 /** The picker that owns a `surface-*` or `accent-*` utility selector, with any variant, or null. */
 export function utilityRole(selector: string): CustomColorName | null {
   const m = selector.match(
     /^\S+ \.(?:[\w-]+\\:)*(bg|text|border)-(surface|accent)-(\d+)(?::[\w-]+)?$/,
   )
-  if (!m) return null
-  const shade = Number(m[3])
-  const row = UTILITY_ROLES.find(
-    ([prefix, scale, shades]) =>
-      prefix === m[1] && scale === m[2] && (shades as readonly number[]).includes(shade),
-  )
-  return row?.[3] ?? null
+  return m ? roleOf(m[1], m[2], Number(m[3])) : null
+}
+
+type AppUtility = { role: CustomColorName; palette: string; css: string }
+let appUtilities: AppUtility[] | undefined
+
+/**
+ * Tailwind's compiled rules for every `surface-*` and `accent-*` utility the app uses, with any
+ * variant or opacity, in their at-rule wrappers and in source order.
+ */
+function scanAppUtilities(): AppUtility[] {
+  const found: AppUtility[] = []
+  const walk = (rules: CSSRuleList, wrap: (css: string) => string) => {
+    for (const rule of Array.from(rules)) {
+      if (rule instanceof CSSStyleRule) {
+        const name = rule.selectorText.match(/^\.((?:[\w-]|\\.)+)/)?.[1].replace(/\\(.)/g, '$1')
+        const m = name?.match(/(?:^|:)(bg|text|border)-(surface|accent)-(\d+)(?:\/\d+)?$/)
+        const role = m && roleOf(m[1], m[2], Number(m[3]))
+        if (m && role && !rule.selectorText.includes(',')) {
+          const css = wrap(`:where(${SCOPE}) ${rule.cssText}`)
+          found.push({ role, palette: `var(--color-${m[2]}-${m[3]})`, css })
+        }
+      } else if (rule instanceof CSSMediaRule) {
+        walk(rule.cssRules, (css) => wrap(`@media ${rule.conditionText} {\n${css}\n}`))
+      } else if (rule instanceof CSSSupportsRule) {
+        walk(rule.cssRules, (css) => wrap(`@supports ${rule.conditionText} {\n${css}\n}`))
+      } else if (rule instanceof CSSLayerBlockRule) {
+        walk(rule.cssRules, wrap)
+      } else if (rule instanceof CSSImportRule && rule.styleSheet) {
+        walk(rule.styleSheet.cssRules, wrap)
+      }
+    }
+  }
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      walk(sheet.cssRules, (css) => css)
+    } catch {
+      // A cross-origin sheet (a web font's) can't be read, and holds no utilities.
+    }
+  }
+  return found
 }
 
 /**
- * The utilities of the pickers that are set, in Tailwind's utilities layer at the specificity of a
- * bare utility, so `hover:` and other variants still win over them.
+ * The app's utilities for the pickers that are set, repainted with the picker's colour. They sit in
+ * Tailwind's utilities layer after its own rules at the same specificity, so a variant still beats
+ * its bare utility. A variant of a picker not set is Tailwind's own and comes earlier, so a set
+ * picker's bare utility wins over an unset one's media variant (`md:`) on the same element.
  */
-function utilityRules(roles: ReadonlySet<CustomColorName>): string {
-  const rules = UTILITY_ROLES.filter(([, , , role]) => roles.has(role)).map(
-    ([prefix, scale, shades, role]) =>
-      `  ${shades.map((n) => `:where(${SCOPE}) .${prefix}-${scale}-${n}`).join(', ')} {\n    ${PROPERTY[prefix]}: var(${role});\n  }`,
-  )
+function utilitySheet(roles: ReadonlySet<CustomColorName>): CSSStyleSheet {
+  appUtilities ??= scanAppUtilities()
+  const rules = appUtilities
+    .filter(({ role }) => roles.has(role))
+    .map(({ role, palette, css }) => css.replaceAll(palette, `var(${role})`))
   // A theme's !important placeholder colours are dropped with the pickers; this restores one.
   if (roles.has('--muted-foreground')) {
-    rules.push(`  :where(${SCOPE}) ::placeholder {\n    color: var(--muted-foreground);\n  }`)
+    rules.push(`:where(${SCOPE}) ::placeholder { color: var(--muted-foreground); }`)
   }
-  return rules.length ? `@layer utilities {\n${rules.join('\n')}\n}\n` : ''
+  const sheet = new CSSStyleSheet()
+  sheet.replaceSync(rules.length ? `@layer utilities {\n${rules.join('\n')}\n}` : '')
+  return sheet
 }
 
 const THEME_ATTR = /\[data-theme=(["']?)[^\]"']*\1\]/g
@@ -134,9 +184,9 @@ export function scopeSelector(list: string): string {
 const EDITOR_MARK =
   '/* Colours set in Aventura. Rewritten whenever a colour is picked: edit outside this block. */'
 const EDITOR_END = '/* End of colours set in Aventura */'
-// Without its end marker, the block is taken to be the mark and the one rule after it.
+// The second form, a bare mark and one rule, is how blocks were stored before the end marker.
 const EDITOR_BLOCK =
-  /\/\* Colours set in Aventura(?:[\s\S]*?\/\* End of colours set in Aventura \*\/|[^*]*\*\/\s*[^{}]*\{[^}]*\})\n?/
+  /\/\* Colours set in Aventura(?:\.[\s\S]*?\/\* End of colours set in Aventura \*\/| \*\/\s*[^{}]*\{[^}]*\})\n?/
 const DECLARATION = /(--[\w-]+)\s*:\s*([^;}]+);/g
 
 /** The colours set through the in-app editor, read from the first rule of the block it adds. */
@@ -157,7 +207,7 @@ export function withEditorColor(css: string, name: CustomColorName, value: strin
     .flat()
     .join('\n')
   // `:root` matches the specificity `scopeSelector` gives imported root rules, so the later block wins.
-  const block = `${EDITOR_MARK}\n:root${SCOPE} {\n${lines}\n}\n${utilityRules(new Set(colors.keys()))}${EDITOR_END}\n`
+  const block = `${EDITOR_MARK}\n:root${SCOPE} {\n${lines}\n}\n${EDITOR_END}\n`
   return EDITOR_BLOCK.test(css)
     ? css.replace(EDITOR_BLOCK, () => block)
     : `${css.trimEnd()}\n\n${block}`
@@ -181,7 +231,17 @@ export async function loadThemeCss(id: string): Promise<string | null> {
 }
 
 const COLOR_PROPERTY = /color$|^background/
-const REMOTE_URL = /url\(\s*(?!['"]?data:)|image-set\(/i
+const REMOTE_URL = /(?:url|src)\(\s*(?!['"]?data:)|image-set\(/i
+
+/** Whether a value loads from outside the file, with CSS escapes such as `\75 rl(` decoded. */
+export const isRemote = (value: string) =>
+  REMOTE_URL.test(
+    value
+      .replace(/\\([\da-f]{1,6})\s?/gi, (_, hex: string) =>
+        String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)),
+      )
+      .replace(/\\(.)/g, '$1'),
+  )
 
 /** Outside utility rules, the pickers a forced colour property stands in for. */
 const FORCED_OWNERS: [RegExp, CustomColorName[]][] = [
@@ -210,13 +270,14 @@ function scopeRules(
   parent?: string[],
 ) {
   const variables = new Set([...roles].flatMap((role) => [role, ...LINKED[role]]))
-  const dropReplaced = (style: CSSStyleDeclaration, selectors: string[]) => {
+  const dropReplaced = (style: CSSStyleDeclaration, selectors: string[], replaced = false) => {
     for (const property of Array.from(style)) {
+      const color = COLOR_PROPERTY.test(property)
       const hides =
+        color &&
         style.getPropertyPriority(property) === 'important' &&
-        COLOR_PROPERTY.test(property) &&
         selectors.some((s) => forcedOwners(s, property).some((role) => roles.has(role)))
-      if (variables.has(property) || hides) style.removeProperty(property)
+      if (variables.has(property) || (color && replaced) || hides) style.removeProperty(property)
     }
   }
   for (let i = rules.cssRules.length - 1; i >= 0; i--) {
@@ -227,15 +288,24 @@ function scopeRules(
       const selectors = splitSelectorList(rule.selectorText)
       // An assignment the parser rejects is ignored, which would leave the rule unscoped.
       const scoped = !!parent || selectors.every((s) => s.includes('data-theme'))
-      const replaced = selectors.every((s) => {
-        const role = utilityRole(s)
-        return role !== null && roles.has(role)
-      })
-      if (!scoped || replaced) {
+      if (!scoped) {
         rules.deleteRule(i)
         continue
       }
-      dropReplaced(rule.style, selectors)
+      // The selectors of a list can belong to different pickers, so each is decided on its own.
+      if (roles.size > 0 && selectors.length > 1 && rule.cssText.startsWith(rule.selectorText)) {
+        const body = rule.cssText.slice(rule.selectorText.length)
+        rules.deleteRule(i)
+        for (const selector of selectors.toReversed()) rules.insertRule(selector + body, i)
+        i += selectors.length
+        continue
+      }
+      const role = utilityRole(selectors[0])
+      dropReplaced(
+        rule.style,
+        selectors,
+        selectors.length === 1 && role !== null && roles.has(role),
+      )
       // Browsers without CSS nesting give a style rule no cssRules.
       if ('cssRules' in rule) scopeRules(rule, roles, selectors)
     } else if (rule instanceof CSSGroupingRule) {
@@ -259,10 +329,10 @@ function stripRemote(rule: CSSStyleSheet | CSSRule) {
   if ('style' in rule && rule.style instanceof CSSStyleDeclaration) {
     const { style } = rule
     for (const property of Array.from(style)) {
-      if (REMOTE_URL.test(style.getPropertyValue(property))) style.removeProperty(property)
+      if (isRemote(style.getPropertyValue(property))) style.removeProperty(property)
     }
     // A shorthand holding var() lists its longhands with empty values, so only cssText shows a url.
-    if (REMOTE_URL.test(style.cssText)) style.cssText = ''
+    if (isRemote(style.cssText)) style.cssText = ''
   }
   if ('cssRules' in rule && rule.cssRules instanceof CSSRuleList) {
     for (const child of Array.from(rule.cssRules)) stripRemote(child)
@@ -285,7 +355,7 @@ export function hasStyles(css: string): boolean {
 }
 
 let attached: CSSStyleSheet[] = []
-let base: { key: string; sheet: CSSStyleSheet } | null = null
+let base: { key: string; sheets: CSSStyleSheet[] } | null = null
 
 /**
  * Attach `css`, scoped to the Custom theme, replacing any sheet attached before. The editor's block
@@ -296,8 +366,8 @@ export function attachCustomTheme(css: string) {
   const roles = new Set(readEditorColors(css).keys())
   const rest = css.replace(EDITOR_BLOCK, '')
   const key = `${[...roles].join()}\n${rest}`
-  if (base?.key !== key) base = { key, sheet: scopedSheet(rest, roles) }
-  const sheets = [base.sheet, scopedSheet(block, new Set())]
+  if (base?.key !== key) base = { key, sheets: [scopedSheet(rest, roles), utilitySheet(roles)] }
+  const sheets = [...base.sheets, scopedSheet(block, new Set())]
   document.adoptedStyleSheets = [
     ...document.adoptedStyleSheets.filter((s) => !attached.includes(s)),
     ...sheets,
@@ -312,7 +382,7 @@ export function detachCustomTheme() {
 
 let canvas: CanvasRenderingContext2D | null = null
 
-/** Any CSS colour as sRGB `#rrggbb` (alpha dropped), or null if the browser can't parse it. */
+/** Any CSS colour as sRGB `#rrggbb` (alpha dropped), or null if it is invalid or transparent. */
 export function cssColorToHex(value: string): string | null {
   canvas ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   if (!canvas || !value) return null
@@ -327,6 +397,8 @@ export function cssColorToHex(value: string): string | null {
   // Painting a pixel converts oklch, lab and display-p3 alike, which the fillStyle text does not.
   canvas.clearRect(0, 0, 1, 1)
   canvas.fillRect(0, 0, 1, 1)
-  const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data
+  const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data
+  // A transparent colour reads back as black, which says nothing about how dark it looks.
+  if (a === 0) return null
   return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`
 }
