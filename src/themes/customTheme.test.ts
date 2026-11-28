@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  forcedOwners,
   isDarkHex,
   readEditorColors,
   renameThemeSelector,
@@ -98,6 +99,17 @@ describe('utilityRole', () => {
     expect(utilityRole('[data-theme="custom"] .bg-surface-900 p')).toBeNull()
     expect(utilityRole('[data-theme="custom"] .sidebar')).toBeNull()
     expect(utilityRole('[data-theme="custom"] .bg-surface-50')).toBeNull()
+  })
+})
+
+describe('forcedOwners', () => {
+  it('gives a utility its own picker, and other rules the pickers for that property', () => {
+    expect(forcedOwners(`${S} .bg-surface-600`, 'background-color')).toEqual(['--muted'])
+    expect(forcedOwners(`${S} .text-surface-300`, 'color')).toEqual(['--muted-foreground'])
+    expect(forcedOwners(`${S} .sidebar`, 'background-color')).toContain('--background')
+    expect(forcedOwners(`${S} .group`, 'border-left-color')).toEqual(['--border'])
+    expect(forcedOwners(`${S} [class*='focus:ring']`, '--tw-ring-color')).toEqual(['--primary'])
+    expect(forcedOwners(`${S} input::placeholder`, 'color')).toEqual(['--muted-foreground'])
   })
 })
 

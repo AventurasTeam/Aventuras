@@ -181,14 +181,31 @@ export async function loadThemeCss(id: string): Promise<string | null> {
 }
 
 const COLOR_PROPERTY = /color$|^background/
-const REMOTE_URL = /url\(\s*(?!['"]?data:)/i
+const REMOTE_URL = /url\(\s*(?!['"]?data:)|image-set\(/i
+
+/** Outside utility rules, the pickers a forced colour property stands in for. */
+const FORCED_OWNERS: [RegExp, CustomColorName[]][] = [
+  [/^background/, ['--background', '--card', '--muted']],
+  [/^border.*color$/, ['--border']],
+  [/^color$/, ['--foreground', '--muted-foreground']],
+  [/color$/, ['--primary']],
+]
+
+/** The pickers whose colour an `!important` `property` in a rule on `selector` would hide. */
+export function forcedOwners(selector: string, property: string): readonly CustomColorName[] {
+  const role = utilityRole(selector)
+  if (role) return [role]
+  if (selector.includes('::placeholder')) return ['--muted-foreground']
+  return FORCED_OWNERS.find(([pattern]) => pattern.test(property))?.[1] ?? []
+}
 
 /**
- * Scope every rule to the Custom theme and drop what may load remote resources. With pickers set,
- * also drop the theme's overrides they replace: its utility rules for those pickers, and every
- * `!important` colour, which no picker could otherwise beat.
+ * Scope every rule to the Custom theme. With pickers set, also drop the theme's overrides they
+ * replace: its utility rules and variables for those pickers, and `!important` colours that would
+ * hide them.
  */
 function scopeRules(rules: CSSStyleSheet | CSSGroupingRule, roles: ReadonlySet<CustomColorName>) {
+  const variables = new Set([...roles].flatMap((role) => [role, ...LINKED[role]]))
   for (let i = rules.cssRules.length - 1; i >= 0; i--) {
     const rule = rules.cssRules[i]
     if (rule instanceof CSSStyleRule) {
@@ -205,22 +222,37 @@ function scopeRules(rules: CSSStyleSheet | CSSGroupingRule, roles: ReadonlySet<C
         continue
       }
       for (const property of Array.from(rule.style)) {
-        const forced = roles.size > 0 && rule.style.getPropertyPriority(property) === 'important'
-        if (
-          REMOTE_URL.test(rule.style.getPropertyValue(property)) ||
-          (forced && COLOR_PROPERTY.test(property))
-        ) {
-          rule.style.removeProperty(property)
-        }
+        const hides =
+          rule.style.getPropertyPriority(property) === 'important' &&
+          COLOR_PROPERTY.test(property) &&
+          selectors.some((s) => forcedOwners(s, property).some((role) => roles.has(role)))
+        if (variables.has(property) || hides) rule.style.removeProperty(property)
       }
     } else if (rule instanceof CSSGroupingRule) {
       scopeRules(rule, roles)
-    } else if (rule instanceof CSSFontFaceRule) {
-      if (REMOTE_URL.test(rule.style.getPropertyValue('src'))) rules.deleteRule(i)
-    } else if (!(rule instanceof CSSKeyframesRule || rule instanceof CSSNamespaceRule)) {
+    } else if (!(
+      rule instanceof CSSKeyframesRule ||
+      rule instanceof CSSFontFaceRule ||
+      rule instanceof CSSNamespaceRule
+    )) {
       // A namespace rule can't be deleted while other rules follow it, and is harmless.
       rules.deleteRule(i)
     }
+  }
+}
+
+/** Drop every declaration, at any depth, that would load a resource from outside the file. */
+function stripRemote(rule: CSSStyleSheet | CSSRule) {
+  if ('style' in rule && rule.style instanceof CSSStyleDeclaration) {
+    const { style } = rule
+    for (const property of Array.from(style)) {
+      if (REMOTE_URL.test(style.getPropertyValue(property))) style.removeProperty(property)
+    }
+    // A shorthand holding var() lists its longhands with empty values, so only cssText shows a url.
+    if (REMOTE_URL.test(style.cssText)) style.cssText = ''
+  }
+  if ('cssRules' in rule && rule.cssRules instanceof CSSRuleList) {
+    for (const child of Array.from(rule.cssRules)) stripRemote(child)
   }
 }
 
@@ -228,7 +260,15 @@ function scopedSheet(css: string, roles: ReadonlySet<CustomColorName>): CSSStyle
   const sheet = new CSSStyleSheet()
   sheet.replaceSync(css)
   scopeRules(sheet, roles)
+  stripRemote(sheet)
   return sheet
+}
+
+/** Whether `css` keeps any rule once scoped, so it can stand as the Custom theme. */
+export function hasStyles(css: string): boolean {
+  return Array.from(scopedSheet(css, new Set()).cssRules).some(
+    (rule) => !(rule instanceof CSSNamespaceRule),
+  )
 }
 
 let attached: CSSStyleSheet[] = []

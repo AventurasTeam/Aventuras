@@ -53,6 +53,7 @@ import {
   attachCustomTheme,
   cssColorToHex,
   detachCustomTheme,
+  hasStyles,
   isDarkHex,
   loadThemeCss,
   renameThemeSelector,
@@ -2538,11 +2539,16 @@ class SettingsStore {
     )
   }
 
+  private themeRequest = 0
+
   async setTheme(theme: ThemeId) {
+    const request = ++this.themeRequest
     if (theme === CUSTOM_THEME_ID && !this.uiSettings.customThemeCss) {
       const source = (await loadThemeCss(this.uiSettings.theme)) ?? (await loadThemeCss('dark'))
       await this.saveCustomThemeCss(renameThemeSelector(source ?? ''))
     }
+    // A later choice made while the Custom sheet was being seeded wins.
+    if (request !== this.themeRequest) return
     // Applied before the await, so anything reading computed styles sees the new theme.
     this.uiSettings.theme = theme
     this.applyTheme(theme)
@@ -2563,31 +2569,36 @@ class SettingsStore {
 
   /** Previews `css` as the Custom theme and keeps it only if the user confirms. */
   async importCustomTheme(css: string): Promise<boolean> {
-    if (!css.trim()) throw new Error('The file is empty.')
+    if (!hasStyles(css)) throw new Error('The file has no styles to use.')
     // A pending save would otherwise store the preview while the question is open.
     await this.flushCustomThemeSave()
     const previous = this.uiSettings.customThemeCss
-    let keep = false
+    let saved = false
     try {
       this.uiSettings.customThemeCss = css
       this.applyTheme(CUSTOM_THEME_ID)
       // A native dialog, so it still shows if the imported sheet hides the app.
-      keep = await ask(
+      const keep = await ask(
         previous
           ? 'Keep this theme? It replaces your current Custom theme; export that first to keep a copy.'
           : 'Keep this theme?',
         { title: 'Import theme', kind: 'info' },
       )
+      if (!keep) return false
+      ++this.themeRequest
+      await database.setSettings([
+        ['custom_theme_css', css],
+        ['theme', CUSTOM_THEME_ID],
+      ])
+      this.uiSettings.theme = CUSTOM_THEME_ID
+      saved = true
+      return true
     } finally {
-      if (!keep) {
+      if (!saved) {
         this.uiSettings.customThemeCss = previous
         this.applyTheme(this.uiSettings.theme)
       }
     }
-    if (!keep) return false
-    await this.saveCustomThemeCss(css)
-    await this.setTheme(CUSTOM_THEME_ID)
-    return true
   }
 
   private customThemeSaveTimer: ReturnType<typeof setTimeout> | undefined
