@@ -1569,11 +1569,6 @@ class SettingsStore {
         // Apply theme immediately to prevent FOUC
         this.applyTheme(this.uiSettings.theme)
       }
-      // A colour picked just before the app is hidden or closed would otherwise wait on its timer.
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') this.saveCustomThemeNow()
-      })
-      window.addEventListener('pagehide', () => this.saveCustomThemeNow())
       if (fontSize) this.uiSettings.fontSize = fontSize as FontSizeOption
       // Apply font size immediately (uses default 'medium' if not stored)
       this.applyFontSize(this.uiSettings.fontSize)
@@ -2561,7 +2556,7 @@ class SettingsStore {
     await database.setSetting('theme', theme)
   }
 
-  private async saveCustomThemeCss(css: string) {
+  async saveCustomThemeCss(css: string) {
     this.uiSettings.customThemeCss = css
     await database.setSetting('custom_theme_css', css)
   }
@@ -2577,8 +2572,6 @@ class SettingsStore {
   async importCustomTheme(css: string): Promise<boolean> {
     if (!hasStyles(css)) throw new Error('The file has no styles to use.')
     ++this.themeRequest
-    // A pending save would otherwise store the preview while the question is open.
-    await this.flushCustomThemeSave()
     const previous = this.uiSettings.customThemeCss
     let saved = false
     try {
@@ -2607,27 +2600,14 @@ class SettingsStore {
     }
   }
 
-  private customThemeSaveTimer: ReturnType<typeof setTimeout> | undefined
-
-  /** Repaints at once; saves once a picker drag settles, since it fires on every input event. */
+  /** Shows one colour without saving it; the colours dialog saves or puts back the sheet. */
   setCustomColor(name: CustomColorName, color: string) {
-    this.uiSettings.customThemeCss = withEditorColor(this.uiSettings.customThemeCss, name, color)
+    this.previewCustomThemeCss(withEditorColor(this.uiSettings.customThemeCss, name, color))
+  }
+
+  previewCustomThemeCss(css: string) {
+    this.uiSettings.customThemeCss = css
     this.applyTheme(this.uiSettings.theme)
-    clearTimeout(this.customThemeSaveTimer)
-    this.customThemeSaveTimer = setTimeout(() => this.saveCustomThemeNow(), 400)
-  }
-
-  private saveCustomThemeNow() {
-    this.flushCustomThemeSave().catch((err) =>
-      console.error('[Settings] Failed to save the custom theme:', err),
-    )
-  }
-
-  private async flushCustomThemeSave() {
-    if (this.customThemeSaveTimer === undefined) return
-    clearTimeout(this.customThemeSaveTimer)
-    this.customThemeSaveTimer = undefined
-    await database.setSetting('custom_theme_css', this.uiSettings.customThemeCss)
   }
 
   /**

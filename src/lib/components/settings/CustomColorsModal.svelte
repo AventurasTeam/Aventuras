@@ -1,0 +1,78 @@
+<script lang="ts">
+  import ActionModal from '#lib/components/shared/ActionModal.svelte'
+  import ColorPicker from '#lib/components/shared/ColorPicker.svelte'
+  import { Label } from '#lib/components/ui/label/index.ts'
+  import { settings } from '#lib/stores/settings.svelte.ts'
+  import { ui } from '#lib/stores/ui.svelte.ts'
+  import { errMessage } from '#lib/utils/error.ts'
+  import { CUSTOM_COLORS, cssColorToHex } from '../../../themes/customTheme'
+
+  interface Props {
+    onClosed: () => void
+  }
+
+  let { onClosed }: Props = $props()
+
+  let open = $state(true)
+  let saving = $state(false)
+  const original = settings.uiSettings.customThemeCss
+
+  /** The colours as the app resolves them, so unset ones show the theme's own. */
+  const colors = $derived.by(() => {
+    void settings.uiSettings.customThemeCss
+    const style = getComputedStyle(document.documentElement)
+    return new Map(
+      CUSTOM_COLORS.map(({ name }) => [
+        name,
+        cssColorToHex(style.getPropertyValue(name).trim()) ?? '#888888',
+      ]),
+    )
+  })
+
+  async function save() {
+    saving = true
+    try {
+      await settings.saveCustomThemeCss(settings.uiSettings.customThemeCss)
+      open = false
+    } catch (err) {
+      ui.showToast(`Saving the colours failed: ${errMessage(err)}`, 'error')
+    } finally {
+      saving = false
+    }
+  }
+
+  function cancel() {
+    settings.previewCustomThemeCss(original)
+    open = false
+  }
+</script>
+
+<ActionModal
+  bind:open
+  {onClosed}
+  onCancel={cancel}
+  title="Edit the Custom theme's colours"
+  description="Changes show as you pick. Anything else is edited in an exported CSS file."
+  action={{ label: 'Save', onConfirm: () => void save() }}
+  busy={saving}
+  dirty={settings.uiSettings.customThemeCss !== original}
+  requireChange
+  discardQuestion={{
+    title: 'Discard your colour changes?',
+    description: 'The colours go back to how they were.',
+  }}
+  size="lg"
+>
+  <div class="flex flex-col gap-2">
+    {#each CUSTOM_COLORS as color (color.name)}
+      <div class="flex items-center justify-between gap-3">
+        <Label class="text-sm">{color.label}</Label>
+        <ColorPicker
+          label={color.label}
+          value={colors.get(color.name) ?? '#888888'}
+          onChange={(c) => settings.setCustomColor(color.name, c)}
+        />
+      </div>
+    {/each}
+  </div>
+</ActionModal>

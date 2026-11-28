@@ -5,12 +5,8 @@
   import { database } from '#lib/services/database.ts'
   import { grammarService } from '#lib/services/grammar.ts'
   import { THEMES } from '../../../../themes/themes'
-  import {
-    CUSTOM_COLORS,
-    CUSTOM_THEME_ID,
-    cssColorToHex,
-    type CustomColorName,
-  } from '../../../../themes/customTheme'
+  import { CUSTOM_THEME_ID } from '../../../../themes/customTheme'
+  import CustomColorsModal from '#lib/components/settings/CustomColorsModal.svelte'
   import { open } from '@tauri-apps/plugin-dialog'
   import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
   import { resolveSaveTarget } from '#lib/services/exportTarget.ts'
@@ -52,20 +48,7 @@
     return accent || '#888888'
   })
 
-  /** The Custom theme's colours as the app resolves them, so unset ones show the theme's own. */
-  const customColors = $derived.by(() => {
-    void settings.uiSettings.customThemeCss
-    if (settings.uiSettings.theme !== CUSTOM_THEME_ID || typeof document === 'undefined') {
-      return new Map<CustomColorName, string>()
-    }
-    const style = getComputedStyle(document.documentElement)
-    return new Map(
-      CUSTOM_COLORS.map(({ name }) => [
-        name,
-        cssColorToHex(style.getPropertyValue(name).trim()) ?? '#888888',
-      ]),
-    )
-  })
+  let editingColors = $state(false)
 
   const CSS_FILTER = [{ name: 'CSS', extensions: ['css'] }]
 
@@ -273,20 +256,14 @@
     <div class="mt-2 flex gap-2">
       <Button variant="outline" size="sm" onclick={exportTheme}>Export CSS</Button>
       <Button variant="outline" size="sm" onclick={importTheme}>Import CSS</Button>
+      {#if settings.uiSettings.theme === CUSTOM_THEME_ID}
+        <Button variant="outline" size="sm" onclick={() => (editingColors = true)}>
+          Edit colours
+        </Button>
+      {/if}
     </div>
-    {#if settings.uiSettings.theme === CUSTOM_THEME_ID}
-      <div class="mt-3 flex flex-col gap-2 ps-1">
-        {#each CUSTOM_COLORS as color (color.name)}
-          <div class="flex items-center justify-between gap-3">
-            <Label class="text-sm">{color.label}</Label>
-            <ColorPicker
-              label={color.label}
-              value={customColors.get(color.name) ?? '#888888'}
-              onChange={(c) => settings.setCustomColor(color.name, c)}
-            />
-          </div>
-        {/each}
-      </div>
+    {#if editingColors}
+      <CustomColorsModal onClosed={() => (editingColors = false)} />
     {/if}
   </div>
 
