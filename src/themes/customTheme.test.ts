@@ -117,6 +117,24 @@ describe('forcedOwners', () => {
     expect(forcedOwners(`${S} [class*='focus:ring']`, '--tw-ring-color')).toEqual(['--primary'])
     expect(forcedOwners(`${S} input::placeholder`, 'color')).toEqual(['--muted-foreground'])
   })
+
+  it('reads the utility a class-attribute selector names', () => {
+    expect(forcedOwners(`${S} [class*='bg-surface-900\\/']`, 'background-color')).toEqual([
+      '--background',
+    ])
+    expect(forcedOwners(`${S} div[class*='bg-surface']`, 'background-color')).toEqual([
+      '--background',
+      '--card',
+      '--muted',
+    ])
+  })
+
+  it('gives a see-through page background to cards, not the page', () => {
+    expect(forcedOwners(`${S} .main`, 'background-color', '#000000')).toEqual(['--background'])
+    expect(forcedOwners(`${S} .group`, 'background-color', 'rgba(20, 20, 20, 0.5)')).toEqual([
+      '--card',
+    ])
+  })
 })
 
 describe('isRemote', () => {
@@ -125,6 +143,8 @@ describe('isRemote', () => {
     expect(isRemote('\\75 rl(https://x.example/a.png)')).toBe(true)
     expect(isRemote('u\\rl(https://x.example/a.png)')).toBe(true)
     expect(isRemote('\\69 mage-set("a.png" 1x)')).toBe(true)
+    expect(isRemote('image-set("data:image/png;base64,AA" 1x, "b.png" 2x)')).toBe(true)
+    expect(isRemote('image-set("data:image/png;base64,AA" type("image/png") 1x)')).toBe(false)
     expect(isRemote('\\FFFFFFF')).toBe(false)
     expect(isRemote('url("data:image/png;base64,AA")')).toBe(false)
     expect(isRemote('#ffffff')).toBe(false)

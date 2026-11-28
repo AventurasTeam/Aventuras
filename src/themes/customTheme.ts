@@ -74,7 +74,7 @@ export function utilityRole(selector: string): CustomColorName | null {
   return m ? roleOf(m[1], m[2], Number(m[3])) : null
 }
 
-type AppUtility = { role: CustomColorName; palette: string; css: string }
+type AppUtility = { role: CustomColorName; palette: string; css: string; variant: boolean }
 let appUtilities: AppUtility[] | undefined
 
 /**
@@ -86,12 +86,14 @@ function scanAppUtilities(): AppUtility[] {
   const walk = (rules: CSSRuleList, wrap: (css: string) => string) => {
     for (const rule of Array.from(rules)) {
       if (rule instanceof CSSStyleRule) {
-        const name = rule.selectorText.match(/^\.((?:[\w-]|\\.)+)/)?.[1].replace(/\\(.)/g, '$1')
+        const token = rule.selectorText.match(/^\.((?:[\w-]|\\.)+)/)?.[1]
+        const name = token?.replace(/\\(.)/g, '$1')
         const m = name?.match(/(?:^|:)(bg|text|border)-(surface|accent)-(\d+)(?:\/\d+)?$/)
         const role = m && roleOf(m[1], m[2], Number(m[3]))
         if (m && role && !rule.selectorText.includes(',')) {
           const css = wrap(`:where(${SCOPE}) ${rule.cssText}`)
-          found.push({ role, palette: `var(--color-${m[2]}-${m[3]})`, css })
+          const variant = (name ?? '').includes(':') || rule.selectorText !== `.${token}`
+          found.push({ role, palette: `var(--color-${m[2]}-${m[3]})`, css, variant })
         }
       } else if (rule instanceof CSSMediaRule) {
         walk(rule.cssRules, (css) => wrap(`@media ${rule.conditionText} {\n${css}\n}`))
@@ -115,22 +117,27 @@ function scanAppUtilities(): AppUtility[] {
 }
 
 /**
- * The app's utilities for the pickers that are set, repainted with the picker's colour. They sit in
- * Tailwind's utilities layer after its own rules at the same specificity, so a variant still beats
- * its bare utility. A variant of a picker not set is Tailwind's own and comes earlier, so a set
- * picker's bare utility wins over an unset one's media variant (`md:`) on the same element.
+ * The app's utilities for the pickers that are set, repainted with the picker's colour. A bare
+ * utility sits in Tailwind's utilities layer after Tailwind's own, so any variant still beats it; a
+ * set picker's bare utility does win over an unset one's media variant (`md:`) on the same element.
+ * Variants are unlayered, so a hover colour also beats a theme's unlayered override of the base.
  */
 function utilitySheet(roles: ReadonlySet<CustomColorName>): CSSStyleSheet {
   appUtilities ??= scanAppUtilities()
-  const rules = appUtilities
-    .filter(({ role }) => roles.has(role))
-    .map(({ role, palette, css }) => css.replaceAll(palette, `var(${role})`))
+  const set = appUtilities.filter(({ role }) => roles.has(role))
+  const recolor = ({ role, palette, css }: AppUtility) => css.replaceAll(palette, `var(${role})`)
+  const bare = set.filter((u) => !u.variant).map(recolor)
   // A theme's !important placeholder colours are dropped with the pickers; this restores one.
   if (roles.has('--muted-foreground')) {
-    rules.push(`:where(${SCOPE}) ::placeholder { color: var(--muted-foreground); }`)
+    bare.push(`:where(${SCOPE}) ::placeholder { color: var(--muted-foreground); }`)
   }
   const sheet = new CSSStyleSheet()
-  sheet.replaceSync(rules.length ? `@layer utilities {\n${rules.join('\n')}\n}` : '')
+  sheet.replaceSync(
+    [
+      bare.length ? `@layer utilities {\n${bare.join('\n')}\n}` : '',
+      ...set.filter((u) => u.variant).map(recolor),
+    ].join('\n'),
+  )
   return sheet
 }
 
@@ -153,10 +160,10 @@ function topLevelIndex(s: string, test: (ch: string) => boolean, from = 0): numb
   return -1
 }
 
-function splitSelectorList(list: string): string[] {
+function splitSelectorList(list: string, separator = ','): string[] {
   const parts: string[] = []
   let start = 0
-  for (let i; (i = topLevelIndex(list, (ch) => ch === ',', start)) !== -1; start = i + 1) {
+  for (let i; (i = topLevelIndex(list, (ch) => ch === separator, start)) !== -1; start = i + 1) {
     parts.push(list.slice(start, i))
   }
   parts.push(list.slice(start))
@@ -231,32 +238,55 @@ export async function loadThemeCss(id: string): Promise<string | null> {
 }
 
 const COLOR_PROPERTY = /color$|^background/
-const REMOTE_URL = /(?:url|src)\(\s*(?!['"]?data:)|image-set\(/i
+const REMOTE_URL = /(?:url|src)\(\s*(?!['"]?data:)/i
+const IMAGE_SET = /image-set\(((?:[^()]|\([^()]*\))*)\)/gi
 
 /** Whether a value loads from outside the file, with CSS escapes such as `\75 rl(` decoded. */
-export const isRemote = (value: string) =>
-  REMOTE_URL.test(
-    value
-      .replace(/\\([\da-f]{1,6})\s?/gi, (_, hex: string) =>
-        String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)),
-      )
-      .replace(/\\(.)/g, '$1'),
+export function isRemote(value: string): boolean {
+  const decoded = value
+    .replace(/\\([\da-f]{1,6})\s?/gi, (_, hex: string) =>
+      String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff)),
+    )
+    .replace(/\\(.)/g, '$1')
+  if (REMOTE_URL.test(decoded)) return true
+  // image-set() also takes bare strings as images; any that is not a data: URL is remote.
+  return Array.from(decoded.matchAll(IMAGE_SET)).some(([, candidates]) =>
+    /['"]/.test(candidates.replace(/type\([^)]*\)|(['"])data:[^'"]*\1/gi, '')),
   )
+}
 
-/** Outside utility rules, the pickers a forced colour property stands in for. */
-const FORCED_OWNERS: [RegExp, CustomColorName[]][] = [
-  [/^background/, ['--background', '--card', '--muted']],
-  [/^border.*color$/, ['--border']],
-  [/^color$/, ['--foreground', '--muted-foreground']],
-  [/color$/, ['--primary']],
+/** Outside utility rules, the picker a forced colour property stands in for. */
+const FORCED_OWNERS: [RegExp, CustomColorName][] = [
+  [/^background/, '--background'],
+  [/^border.*color$/, '--border'],
+  [/^color$/, '--foreground'],
+  [/color$/, '--primary'],
 ]
 
-/** The pickers whose colour an `!important` `property` in a rule on `selector` would hide. */
-export function forcedOwners(selector: string, property: string): readonly CustomColorName[] {
+const TRANSLUCENT =
+  /transparent|(?:rgba|hsla)\([^)]*,\s*0?\.\d+\s*\)|\/\s*(?:0?\.\d+|\d{1,2}(?:\.\d+)?%)\s*\)/i
+
+/** The pickers whose colour an `!important` `property: value` in a rule on `selector` would hide. */
+export function forcedOwners(
+  selector: string,
+  property: string,
+  value = '',
+): readonly CustomColorName[] {
   const role = utilityRole(selector)
   if (role) return [role]
+  // `[class*='bg-surface-900\/']` names one shade; `[class*='bg-surface']` names them all.
+  const named = selector.match(/\[class\*=['"]?(bg|text|border)-(surface|accent)(?:-(\d+))?/)
+  if (named) {
+    return UTILITY_ROLES.filter(
+      ([prefix, scale, shades]) =>
+        prefix === named[1] && scale === named[2] && (!named[3] || shades.includes(+named[3])),
+    ).map(([, , , owner]) => owner)
+  }
   if (selector.includes('::placeholder')) return ['--muted-foreground']
-  return FORCED_OWNERS.find(([pattern]) => pattern.test(property))?.[1] ?? []
+  const owner = FORCED_OWNERS.find(([pattern]) => pattern.test(property))?.[1]
+  if (!owner) return []
+  // A see-through background tints whatever lies under it, like a card, not the page.
+  return [owner === '--background' && TRANSLUCENT.test(value) ? '--card' : owner]
 }
 
 /**
@@ -276,7 +306,11 @@ function scopeRules(
       const hides =
         color &&
         style.getPropertyPriority(property) === 'important' &&
-        selectors.some((s) => forcedOwners(s, property).some((role) => roles.has(role)))
+        selectors.some((s) =>
+          forcedOwners(s, property, style.getPropertyValue(property)).some((role) =>
+            roles.has(role),
+          ),
+        )
       if (variables.has(property) || (color && replaced) || hides) style.removeProperty(property)
     }
   }
@@ -332,6 +366,12 @@ function stripRemote(rule: CSSStyleSheet | CSSRule) {
       if (isRemote(style.getPropertyValue(property))) style.removeProperty(property)
     }
     // A shorthand holding var() lists its longhands with empty values, so only cssText shows a url.
+    for (const declaration of isRemote(style.cssText)
+      ? splitSelectorList(style.cssText, ';')
+      : []) {
+      if (isRemote(declaration))
+        style.removeProperty(declaration.slice(0, declaration.indexOf(':')).trim())
+    }
     if (isRemote(style.cssText)) style.cssText = ''
   }
   if ('cssRules' in rule && rule.cssRules instanceof CSSRuleList) {

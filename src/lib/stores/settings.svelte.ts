@@ -1576,6 +1576,8 @@ class SettingsStore {
         this.applyTheme(theme)
         // A Custom sheet that is missing or sets no colours would leave the app unreadable.
         if (theme === CUSTOM_THEME_ID && !customColorsDefined()) {
+          // Cleared so choosing Custom again starts from a fresh copy rather than this sheet.
+          this.uiSettings.customThemeCss = ''
           this.uiSettings.theme = 'dark'
           this.applyTheme('dark')
         }
@@ -2602,8 +2604,13 @@ class SettingsStore {
         ['custom_theme_css', css],
         ['theme', CUSTOM_THEME_ID],
       ])
-      this.uiSettings.theme = CUSTOM_THEME_ID
       saved = true
+      if (request === this.themeRequest) {
+        this.uiSettings.theme = CUSTOM_THEME_ID
+      } else {
+        // A theme chosen during the write is already showing; store it over the import's choice.
+        await database.setSetting('theme', this.uiSettings.theme)
+      }
       return true
     } finally {
       if (!saved) {
