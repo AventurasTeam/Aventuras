@@ -22,7 +22,10 @@ pipeline concern in `architecture.md`).
 ## Pipelines, unified
 
 The framework drives the v1 pipeline kinds — `per-turn`,
-`periodic-classifier`, `chapter-close`, `suggestion-refresh`
+`periodic-classifier`, `chapter-close`, `chapter-summary-regen`
+(user-triggered metadata refresh from Chapter Timeline; full contract at
+[`chapter-close.md → Regenerating a chapter summary`](./memory/chapter-close.md#regenerating-a-chapter-summary)),
+`suggestion-refresh`
 (user-triggered chip re-roll from the reader; full contract at
 [`reader-composer.md → Next-turn suggestions`](./ui/screens/reader-composer/reader-composer.md#next-turn-suggestions))
 and `translation-retry` — all of them gated, and is structured so that
@@ -54,7 +57,7 @@ type ConcurrencyPolicy = {
 }
 
 interface Pipeline {
-  kind: string // 'per-turn' | 'periodic-classifier' | 'chapter-close' | 'suggestion-refresh' | 'translation-retry' in v1
+  kind: string // 'per-turn' | 'periodic-classifier' | 'chapter-close' | 'chapter-summary-regen' | 'suggestion-refresh' | 'translation-retry' in v1
   phases: readonly PhaseNode[]
   affordance: 'invisible' | 'pill-only' | 'pill-and-banner'
   gateBehavior: 'hard-gate' | 'no-gate' // 'scoped-gate' deferred; no v1 kind declares 'no-gate'
@@ -144,6 +147,7 @@ type PipelineEvent =
   | { type: 'recoverable_error'; error: PipelineError }
   // phase-emitted specific — grows additively
   | { type: 'close_task_start'; task: CloseTask; part: number; index: number; total: number }
+  | { type: 'metadata_progress'; part: number; total: number; stage: 'part' | 'merge' }
   | { type: 'retrieval_stage'; stage: 'embedding' | 'ranking' | 'budget-fill' }
 ```
 
@@ -237,16 +241,14 @@ The orchestrator hands each phase its run's typed context —
 
 **What shipped for `inputs` instead of the sketch above.** The base
 `PhaseContext` (`lib/pipeline/types.ts`) carries an untyped
-`inputs?: unknown` rather than a typed field landing per milestone.
-Slice 3.7a is the first milestone to give a phase caller-supplied
-inputs — `suggestion-refresh`'s `refreshGuidance` —
-and the phase narrows `unknown` with its own type guard
-(`readRefreshInput` in
-`lib/pipeline/definitions/suggestion-refresh.ts`) rather than reading
-a typed `PerTurnContext`/`ClassifierContext`-shaped field; neither of
-those types exists in the codebase yet. Adequate for one consumer; a
-second pipeline kind needing caller inputs is the trigger to revisit
-a generic seam.
+`inputs?: unknown` rather than a typed field landing per milestone,
+paired with `PipelineInputMap` at the call site so `runPipeline`
+type-checks caller parameters for kinds that require them:
+`suggestion-refresh` (`{ refreshGuidance: string }`) and
+`chapter-summary-regen` (`{ chapterId: string }`). Each phase narrows
+`unknown` with its own runtime type guard rather than reading a typed
+`PerTurnContext`/`ClassifierContext`-shaped field; neither of those
+types exists in the codebase yet.
 
 **What shipped for intermediates.** The chapter close's run-scoped
 state (its range, the shared missing-range failure, its ledger, its
@@ -750,7 +752,9 @@ of those two calls fires, so it adds nothing to the per-turn
 pre-flight; the dedicated `suggestion` agent belongs to the
 `suggestion-refresh` pipeline kind and is pre-flighted independently
 when that pipeline runs. The chapter-close pipeline validates the
-chapter-close agent's resolved config and its tool calling; the periodic classifier
+chapter-close agent's resolved config and its tool calling;
+`chapter-summary-regen` validates `lore-mgmt`'s resolved config without
+requiring tool calling; the periodic classifier
 validates classifier's config at the start of each pass. The memory
 probe is not a pipeline — it captures as a side-effect of the
 per-turn pipeline's retrieval phase, covered by that pipeline's
@@ -780,6 +784,9 @@ or, for a close, the close modal's confirm, which pre-flights before it
 starts anything and raises the system entry with a toast, since the
 entry may be out of view
 ([`memory/chapter-close.md → Manual user-triggered close`](./memory/chapter-close.md#manual-user-triggered-close)).
+Pre-flight failure on `chapter-summary-regen` starts nothing, owes
+nothing, and surfaces as an error toast naming the `lore-mgmt` config
+issue (no reader system entry).
 
 **Runtime resolver failure is the safety net.** A race between
 pre-flight pass and the actual LLM call (config changed mid-turn)
@@ -1397,6 +1404,9 @@ action and kind-aware copy naming the affected story:
 - `periodic-classifier` → _"An interrupted shutdown was detected
   in `{storyName}`. A memory update was reverted; your story content
   is intact."_
+- `chapter-summary-regen` → _"An interrupted shutdown was detected
+  in `{storyName}`. A chapter summary regeneration was reverted; your
+  story content is intact."_
 
 `{storyName}` resolves from the orphan's `story_id`; if NULL,
 copy substitutes a non-named variant. Multi-orphan modals
@@ -1561,7 +1571,9 @@ const perTurnPipeline: Pipeline = {
   phases: [...],
   gateBehavior: 'hard-gate',
   affordance: 'pill-and-banner',
-  concurrencyPolicy: { blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close'] },
+  concurrencyPolicy: {
+    blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'chapter-summary-regen'],
+  },
   chainsTo: perTurnChainsTo,
 }
 
@@ -2724,7 +2736,9 @@ starts the run).
 const perTurnPipeline: Pipeline = {
   kind: 'per-turn',
   gateBehavior: 'hard-gate',
-  concurrencyPolicy: { blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close'] },
+  concurrencyPolicy: {
+    blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'chapter-summary-regen'],
+  },
   // chainsTo: a pass or a close; see chainsTo on predecessor
 }
 
@@ -2733,7 +2747,13 @@ const periodicClassifierPipeline: Pipeline = {
   gateBehavior: 'hard-gate',
   interruptible: 'pass',
   concurrencyPolicy: {
-    blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'translation-retry'],
+    blockedBy: [
+      'per-turn',
+      'periodic-classifier',
+      'chapter-close',
+      'chapter-summary-regen',
+      'translation-retry',
+    ],
   },
   // started by a chain, by Send as its owed pass, by Run now, by a pass-failure entry's Retry,
   // or as the first run of a manual close or of a close entry's Retry
@@ -2744,16 +2764,40 @@ const chapterClosePipeline: Pipeline = {
   gateBehavior: 'hard-gate',
   interruptible: 'close',
   concurrencyPolicy: {
-    blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'translation-retry'],
+    blockedBy: [
+      'per-turn',
+      'periodic-classifier',
+      'chapter-close',
+      'chapter-summary-regen',
+      'translation-retry',
+    ],
   },
   // chained start bypasses (orchestrator-internal); no chainsTo: a further close waits for a turn
+}
+
+const chapterSummaryRegenPipeline: Pipeline = {
+  kind: 'chapter-summary-regen',
+  affordance: 'pill-and-banner',
+  gateBehavior: 'hard-gate',
+  concurrencyPolicy: {
+    blockedBy: [
+      'per-turn',
+      'periodic-classifier',
+      'chapter-close',
+      'chapter-summary-regen',
+      'suggestion-refresh',
+      'translation-retry',
+    ],
+  },
+  // user-triggered metadata refresh on any closed chapter; non-interruptible,
+  // defers nothing on Cancel, no chainsTo; see memory/chapter-close.md → Regenerating a chapter summary
 }
 
 const suggestionRefreshPipeline: Pipeline = {
   kind: 'suggestion-refresh',
   gateBehavior: 'hard-gate', // chips are delta-logged state built from a context snapshot
   concurrencyPolicy: {
-    blockedBy: ['per-turn', 'suggestion-refresh'],
+    blockedBy: ['per-turn', 'chapter-summary-regen', 'suggestion-refresh'],
     yieldsTo: ['per-turn'],
   },
   // The gate is what keeps a reversal from racing the write: undo, redo,
@@ -2774,7 +2818,13 @@ const translationRetryPipeline: Pipeline = {
   kind: 'translation-retry',
   gateBehavior: 'hard-gate',
   concurrencyPolicy: {
-    blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'translation-retry'],
+    blockedBy: [
+      'per-turn',
+      'periodic-classifier',
+      'chapter-close',
+      'chapter-summary-regen',
+      'translation-retry',
+    ],
   },
   // reuses display-translation phase against an explicit work-list
   // populated from the outstanding-miss selector at run-start; see
@@ -2800,6 +2850,8 @@ const translationRetryPipeline: Pipeline = {
 | periodic-classifier   | suggestion-refresh      | refresh's blockedBy lacks the classifier → starts; both run, refresh writing only the head entry's chips                                               |
 | chapter-close         | suggestion-refresh      | refresh's blockedBy lacks chapter-close → starts; both run                                                                                             |
 | suggestion-refresh    | periodic-classifier     | Run now: classifier's blockedBy lacks refresh → starts; both run                                                                                       |
+| any running kind      | chapter-summary-regen   | regen's blockedBy includes every kind → blocked (and the UI disables `Regenerate summary` while any hard-gate run is in flight)                        |
+| chapter-summary-regen | any other kind          | every other kind's blockedBy includes chapter-summary-regen → blocked (hard-gate disables triggers; head reversals wait until it ends or is cancelled) |
 | per-turn              | translation-retry       | retry's blockedBy includes per-turn → blocked                                                                                                          |
 | periodic-classifier   | translation-retry       | retry's blockedBy includes the classifier → blocked                                                                                                    |
 | chapter-close         | translation-retry       | retry's blockedBy includes chapter-close → blocked                                                                                                     |

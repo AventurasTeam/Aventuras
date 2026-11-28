@@ -23,11 +23,13 @@ Cross-cutting principles that govern this screen are in
   per-row edit affordances.
 - [Edit restrictions during in-flight generation](../../principles.md#edit-restrictions-during-in-flight-generation) —
   while a generation pipeline is in flight, an expanded card's fields
-  and Save, `Re-run close…`, `Delete…`, `Close chapter…` and the
-  review window's `Re-run…` disable with the principle's tooltip. `Discard`, `Jump to chapter →` and expanding or
-  collapsing a card stay live: a draft can always be thrown away, and
-  navigation and reads aren't gated. The chapter-close pipeline
-  itself surfaces the banner affordance specified in the principle.
+  and Save, `Regenerate summary`, `Re-run close…`, `Delete…`,
+  `Close chapter…` and the review window's `Re-run…` disable with the
+  principle's tooltip. `Discard`, `Jump to chapter →`, `Review changes`
+  and expanding or collapsing a card stay live: a draft can always be
+  thrown away, and navigation and reads aren't gated. The chapter-close
+  and chapter-summary-regeneration pipelines surface the banner
+  affordance specified in the principle.
 - [Actions menu (contextual zone)](../../patterns/actions-menu.md#contextual-zone) —
   the zone is empty here. `Close chapter…` is a `STORY TOOLS` entry
   on every in-story surface, and a card's `Jump to chapter →` is the
@@ -109,8 +111,10 @@ The full editor. **One card expanded at a time** — expanding
 another card with the current one dirty fires the
 [navigate-away guard](../../patterns/save-sessions.md#navigate-away-guard--global-intercept)
 (Save / Discard / Cancel), and so do collapsing the dirty card,
-`Re-run close…` / Review's `Re-run…`, and `Delete…`, since unsaved edits
-must settle before a delete removes the chapter or a re-run forks off it.
+`Regenerate summary`, `Re-run close…` / Review's `Re-run…`, and
+`Delete…`, since unsaved edits must settle before a delete removes the
+chapter, a re-run forks off it, or a summary regeneration overwrites
+those fields.
 
 Editable fields (zod-validated; types per
 [data-model → chapters](../../../data-model.md)):
@@ -151,10 +155,12 @@ the others:
 - **Jump to chapter →** — routes back to the reader scrolled to the
   chapter's start entry. No state mutation.
 - **Regenerate summary** — re-runs only the LLM metadata-generation
-  step (title / summary / theme / keywords) on the chapter's
-  existing range. Idempotent for the metadata layer; the lore work is
-  [`Re-run close…`](#re-run-a-close)'s. Confirm modal
-  warns "this overwrites the current title/summary/theme/keywords."
+  step (title / summary / theme / keywords) on the chapter's existing
+  range via `chapter-summary-regen`. Available on every closed chapter
+  card, disabled while a generation pipeline is in flight or the branch
+  is held until restart; lore work stays
+  [`Re-run close…`](#re-run-a-close)'s. Opens the
+  [regenerate summary confirm](#regenerate-summary).
 - **Review changes** — opens the [review window](#review-window) for
   this chapter's close. Hidden on a chapter no close wrote.
 - **Re-run close…** — on the latest chapter's card only, hidden on a
@@ -362,6 +368,72 @@ generation pipeline is in flight:
 While it runs, the reader's banner shows a close's progress, and its
 commit banner and toasts are
 [`reader-composer.md → During a memory update`](../reader-composer/reader-composer.md#during-a-memory-update)'s.
+
+### Regenerate summary
+
+Re-runs metadata generation (`title`, `summary`, `theme`, `keywords`)
+for any closed chapter on the branch without touching lore, world state,
+or `close_report`
+([`chapter-close.md → Regenerating a chapter summary`](../../../memory/chapter-close.md#regenerating-a-chapter-summary)).
+Gated through the Timeline's save-session guard before opening the
+confirm: choosing `Save` commits the dirty draft as its own `user_edit`
+delta before regeneration overwrites it (so CTRL-Z restores the user's
+edited version), `Discard` drops the draft and opens the confirm, and
+`Cancel` stays on the card. An
+[AlertDialog](../../patterns/alert-dialog.md), disabled while a
+generation pipeline is in flight:
+
+```
+┌──── Regenerate chapter 2's summary? ─────────────┐
+│                                                  │
+│  Re-runs metadata generation on <model> for      │
+│  chapter 2's range (12,140 tok). This overwrites │
+│  the current title, summary, theme, and          │
+│  keywords.                                       │
+│                                                  │
+│  Lore and world state aren't changed. CTRL-Z in  │
+│  the reader restores the previous metadata.      │
+│                                                  │
+│                       [ Cancel ]  [ Regenerate ] │
+└──────────────────────────────────────────────────┘
+```
+
+- **Buttons & model line.** `Cancel` (secondary) and `Regenerate`
+  (primary, not destructive — reversible via CTRL-Z in the reader). Esc
+  cancels. The framing names the resolved `lore-mgmt` model (omitting
+  `on <model>` when unresolved, letting confirm surface the pre-flight
+  failure toast) and the chapter's token count.
+- **Live gating.** `Regenerate` disables with the gate's tooltip if a
+  run starts while the confirm is open; leaving the Timeline closes the
+  confirm; pressing `Regenerate` closes the confirm immediately and
+  starts the `chapter-summary-regen` pipeline.
+- **In-flight chrome (`pill-and-banner`).** The top-bar status pill
+  shows `regenerating summary…` (`Cancel summary regeneration`), and the
+  universal in-story banner shows
+  `Regenerating chapter <N> summary… [Cancel]` — or for multi-part
+  chapters, `Regenerating chapter <N> summary: part <k> of <M>… [Cancel]`
+  and `Regenerating chapter <N> summary: merging parts… [Cancel]`. The
+  banner dismisses immediately when the run ends (no `[Review]` done
+  state; any prior close's done banner underneath returns).
+- **Live card refresh.** Because the card is clean at start and locked
+  during the run, committing the new metadata updates the expanded
+  card's fields in place without collapsing or marking it dirty. If the
+  user navigated to another in-story surface mid-run, the run still
+  completes and posts its toast there.
+- **Outcomes & toasts.** Never writes a reader system entry and never
+  defers work to the next turn:
+  - **Pre-flight failure** — starts nothing, owes nothing; error toast
+    naming the `lore-mgmt` config issue.
+  - **Commit (updated)** — success toast:
+    `Chapter <N> summary regenerated.`
+  - **Commit (unchanged)** — no delta emitted; info toast:
+    `Chapter <N> summary unchanged.`
+  - **Cancel** — aborts and reverse-replays any uncommitted deltas; info
+    toast: `Summary regeneration cancelled. Chapter <N> is as it was.`
+    (no toast if Cancel lands after commit).
+  - **Mid-run failure** — reverse-replays any partial writes; warning
+    toast: `Couldn't regenerate chapter <N>'s summary.` with the failure
+    reason.
 
 ## In-progress chapter card
 

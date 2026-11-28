@@ -15,16 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **`Regenerate summary` pipeline and lifecycle contract (M7.2).**
-  [`chapter-timeline.md → Per-card actions`](./ui/screens/chapter-timeline/chapter-timeline.md#per-card-actions)
-  names `Regenerate summary` (shipped disabled in Slice 5.7), but canon
-  defines no pipeline kind, concurrency gate (the Edit restrictions list
-  omits it while the wireframe draws it live mid-run), cancel behavior,
-  toast, delta source, undo/redo semantics, or behavior for chapters
-  closed in parts. Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Chapter-close `single` conversation and `shared` tools drivers
   (M7.1).** `closeConversation` and `closeTools`
   ([`chapter-close.md → Conversations`](./memory/chapter-close.md#conversations))

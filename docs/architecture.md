@@ -1294,7 +1294,8 @@ relative to classifier-piggyback work. Direction is
 - Lore `title` and `body` when created or edited.
 - Thread `title` and `description`.
 - Happening `title` and `description`.
-- Chapter `title` and `summary` on chapter close.
+- Chapter `title` and `summary` on chapter close or summary
+  regeneration.
 - Next-turn suggestion chip text — rides the `narrative` granular
   toggle; cached by content-hash of chip text so re-rolls and CTRL-Z
   reuse existing rows naturally.
@@ -1305,9 +1306,10 @@ tuple succeeds or fails on its own; the phase always returns
 [Graceful degradation contract](#graceful-degradation-contract) below.
 
 The phase is reused by `chapter-close` (translates the chapter title
-and summary, and the translatable fields the close wrote) and by
-`translation-retry` (translates the outstanding-miss
-set on explicit user retry). All three contexts populate
+and summary, and the translatable fields the close wrote), by
+`chapter-summary-regen` (translates the updated chapter title and
+summary), and by `translation-retry` (translates the outstanding-miss
+set on explicit user retry). Each context populates
 `intermediates.intendedTranslations` differently at phase entry; the
 phase iterates that single shape.
 

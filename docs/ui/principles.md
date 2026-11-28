@@ -301,6 +301,13 @@ Implementation contract is in
   for its full duration with a banner affordance (no streaming surface
   to anchor attention). Phase detail in
   [`memory/chapter-close.md`](../memory/chapter-close.md).
+- **Chapter summary regeneration** (`chapter-summary-regen`) —
+  user-triggered metadata-only refresh on any closed chapter
+  (`chapter-metadata` → `display-translation`) under one `actionId`.
+  A **blocking pipeline** with the banner affordance; not
+  interruptible by head reversals, and Cancel aborts cleanly with
+  nothing deferred to the next turn. Contract in
+  [`memory/chapter-close.md → Regenerating a chapter summary`](../memory/chapter-close.md#regenerating-a-chapter-summary).
 
 **Head reversals pass through a pass or a close.** While either holds
 the gate, regenerate, swipe, an edit of the head turn, CTRL-Z of the
@@ -336,7 +343,8 @@ state, `injection_mode`), happenings, awareness links, lore,
 threads, branch operations (rollback, switch, branch creation and
 delete),
 chapter metadata edits (title, theme, summary, keywords), chapter
-delete and re-run, translations, story settings, app settings that feed
+summary regeneration, chapter delete and re-run, translations, story
+settings, app settings that feed
 `generationContext`, calendar swap, lead switch, mode switch,
 narration switch, manual `worldTime` correction, story-level
 backup / export when reachable from inside the story (the Actions
@@ -381,14 +389,17 @@ menu, Story Settings; see
 [Top-bar design rule](#top-bar-design-rule)
 gains click-to-cancel: clicking the active pill opens a small
 popover with `Cancel generation` (or `Cancel memory update`,
-`Cancel chapter close`) as its single action; one click triggers
+`Cancel chapter close`, `Cancel summary regeneration`,
+`Cancel suggestion refresh`) as its single action; one click triggers
 abort. Pill dimensions stay
 stable (no inline X chevron) so layout doesn't flicker on
 transaction start / end.
 
-**Banner (below chrome — memory runs).** A sticky banner appears
-below the top bar for the duration of a pass or a chapter-close
-transaction; dismissed on abort and on a pass's commit. **Rendered on every
+**Banner (below chrome — memory & chapter-metadata runs).** A sticky
+banner appears below the top bar for the duration of any
+`pill-and-banner` transaction (a pass, a chapter close, or a chapter
+summary regeneration); dismissed on abort, on a pass's commit, and on a
+summary regeneration's commit or failure. **Rendered on every
 in-story surface** (reader-composer, world, plot, story-settings,
 chapter-timeline) — the banner is universal in-story chrome that
 the surface itself doesn't have to opt into; whatever screen the
@@ -397,6 +408,8 @@ user is on when the run starts shows it.
 ```
 Updating memory… [Cancel]
 Closing chapter: 3 of 7 — Identity… [Cancel]
+Regenerating chapter 2 summary… [Cancel]
+Regenerating chapter 2 summary: part 2 of 3… [Cancel]
 Chapter closed: The Tithe of Hours [Review] [×]
 ⚠ Chapter closed, but 2 tasks stopped early [Review] [×]
 ```
@@ -412,7 +425,14 @@ close that hasn't reached a step yet reads `Closing chapter before your
 turn…`. A close's re-run reads `Reversing the chapter's close…` while it
 reverses the close it replaces, and plain `Closing chapter…` before
 that, since it neither chooses an end nor writes a summary; from its
-first task it reads as a close. It never runs before a turn.
+first task it reads as a close. It never runs before a turn. A chapter
+summary regeneration reads `Regenerating chapter <N> summary…` for a
+single-part chapter (or before the first part event),
+`Regenerating chapter <N> summary: part <k> of <M>…` during multi-part
+summary calls, and `Regenerating chapter <N> summary: merging parts…`
+from the merge call through commit; its `Cancel` aborts the run without
+deferring anything, and its end dismisses the banner (no done state,
+returning any close done state that sat beneath it).
 
 A close's commit, or its re-run's, leaves the banner in a done state
 instead of dismissing it: `Chapter closed: <title>`, or
@@ -421,9 +441,8 @@ early, with `Review`, which opens the
 [review window](./screens/chapter-timeline/chapter-timeline.md#review-window),
 and ×. Pressing either ends it, and so do its chapter stopping being
 current (the chapter reversing, or another branch opening), a newer
-close committing, and the story closing. A
-later pass's or close's progress takes the banner while it runs, and
-the done state comes back after. The banner sits under every Sheet and
+close committing, and the story closing. A later pass's, close's or summary regeneration's progress takes the
+banner while it runs, and the done state comes back after. The banner sits under every Sheet and
 scrim, so its `Review` never opens the review over another surface.
 
 Per-turn pipelines do not use the banner — the streaming narrative
@@ -436,14 +455,15 @@ editable control disables when a transaction is in flight,
 including form save buttons (so the user doesn't draft an edit
 they can't submit). Hover/focus reveals a uniform tooltip:
 
-| Pipeline             | Tooltip copy                                                                   |
-| -------------------- | ------------------------------------------------------------------------------ |
-| Per-turn             | `Generation is in flight. Cancel to edit.`                                     |
-| Periodic classifier  | `Updating memory. Cancel to edit.`                                             |
-| Chapter-close        | `Chapter close in progress. Cancel to edit.`                                   |
-| Chapter-close re-run | `Re-running the chapter's close. Cancel to edit.`                              |
-| Suggestion refresh   | `Refreshing suggestions. Cancel to edit.`                                      |
-| Held until restart   | `A re-run couldn't be undone. Restart the app to restore its chapter's close.` |
+| Pipeline              | Tooltip copy                                                                   |
+| --------------------- | ------------------------------------------------------------------------------ |
+| Per-turn              | `Generation is in flight. Cancel to edit.`                                     |
+| Periodic classifier   | `Updating memory. Cancel to edit.`                                             |
+| Chapter-close         | `Chapter close in progress. Cancel to edit.`                                   |
+| Chapter-close re-run  | `Re-running the chapter's close. Cancel to edit.`                              |
+| Chapter summary regen | `Regenerating chapter summary. Cancel to edit.`                                |
+| Suggestion refresh    | `Refreshing suggestions. Cancel to edit.`                                      |
+| Held until restart    | `A re-run couldn't be undone. Restart the app to restore its chapter's close.` |
 
 The last row is no run: a re-run whose own undo failed without
 committing holds its branch until the app restarts, with no pill and no

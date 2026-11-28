@@ -525,8 +525,9 @@ So each press says what it reverses.
 its result in place: a turn, or a group tagged with `$undoKind` by one
 of four writers. Those writers are the entry text, scene and world-time
 edits and a suggestion refresh. Every other target is _unseen_: a
-chapter close, its re-run or the work it kept, a World or Plot save or
-merge, a Timeline chapter edit, an era flip. An era flip confirms even
+chapter close, its re-run or the work it kept, a chapter summary
+regeneration, a World or Plot save or merge, a Timeline chapter edit, an
+era flip. An era flip confirms even
 when it was made in the reader, since it changes every date on display.
 A writer that doesn't tag its group is unseen by default.
 
@@ -598,6 +599,7 @@ deltas, or from the redo snapshot's, and the first match wins:
 | `chapter_close` with a `chapters` create                                       | chapter N's close                                                                                                                                     | unseen |
 | `chapter_close` with a `chapters` update and no create                         | chapter N's re-run                                                                                                                                    | unseen |
 | `chapter_close` with no `chapters` delta, the work a divider-only removal kept | the kept close work at entry #N, the end entry its deltas anchor on                                                                                   | unseen |
+| `lore_agent` with a `chapters` update and no create                            | regenerating chapter N's summary                                                                                                                      | unseen |
 | A user group writing `is_lead`, besides a delete                               | making `<name>` the lead, the row it sets; removing `<name>` as lead, the row it clears, when it sets none                                            | unseen |
 | Any other user group on one row besides entries                                | adding, deleting or your edit to `<name>`, by the delta's op                                                                                          | unseen |
 | Any other user group on several rows                                           | your changes to `<name>` and N more, `<name>` being the first row besides entries it wrote                                                            | unseen |

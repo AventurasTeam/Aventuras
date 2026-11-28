@@ -508,6 +508,10 @@ loss. A create or stamp that doesn't land fails the close too: the
 create and the stamps land as one group, and a chapter row must sit
 over a fully stamped range.
 
+Re-running metadata alone on an existing closed chapter is owned by
+[`chapter-summary-regen`](#regenerating-a-chapter-summary), which reuses
+this phase's part cutting, prompt templates, and structured schema.
+
 ## Phase 3 — lore management
 
 The substantive phase: six sub-jobs, run as the [tasks](#the-agent)
@@ -1187,8 +1191,8 @@ under it: after a turn or an edit, CTRL-Z reaches it only through them,
 and after such a rollback it undoes the close altogether. A re-run reverses what the chapter's
 close did to the world and runs phases 3 and 4 again. The chapter row,
 its end, stamps, title and summary stay: metadata is
-`Regenerate summary`'s
-([`chapter-timeline.md → Per-card actions`](../ui/screens/chapter-timeline/chapter-timeline.md#per-card-actions)).
+[`Regenerate summary`](#regenerating-a-chapter-summary)'s
+([`chapter-timeline.md → Regenerate summary`](../ui/screens/chapter-timeline/chapter-timeline.md#regenerate-summary)).
 Like a delete, it takes only the latest chapter, since later closes
 build on an earlier one's merges, and only one a close wrote. It runs
 on the `lore-mgmt` assignment or the story's override, as a close does.
@@ -1331,3 +1335,97 @@ On the same model a re-run is mostly a reroll.
 [re-running one task](../parked.md#re-running-one-close-task)
 and [comparing runs or trading one back later](../parked.md#comparing-close-runs-and-trading-one-back-later)
 are parked.
+
+## Regenerating a chapter summary
+
+Re-runs only [Phase 2's metadata generation](#phase-2--chapter-metadata)
+(`title`, `summary`, `theme`, `keywords`) for any existing closed chapter
+on the branch, without running catch-up passes, touching lore or world
+state, or modifying `close_report`, `token_count`, `closed_at`, or entry
+`chapter_id` stamps. The surface is
+[`chapter-timeline.md → Regenerate summary`](../ui/screens/chapter-timeline/chapter-timeline.md#regenerate-summary).
+
+**Pipeline contract.** Registered as its own v1 pipeline kind,
+`chapter-summary-regen`
+([`generation-pipeline.md → V1 declarations`](../generation-pipeline.md#v1-declarations)),
+with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
+`gateBehavior: 'hard-gate'`, and no `interruptible`, `runSlot`, or
+`chainsTo`:
+
+- **Model target & pre-flight.** Resolves `{ target: 'lore-mgmt' }` (same
+  assignment and story override as Phase 2), **without**
+  `requires: 'toolCalling'` — metadata generation is structured output,
+  not a tool-calling loop. A pre-flight failure starts nothing, owes
+  nothing, and toasts the config issue (no reader system entry).
+- **Concurrency.** Mutually exclusive (`blockedBy`) with every other
+  mutating pipeline on the branch (`per-turn`, `periodic-classifier`,
+  `chapter-close`, `translation-retry`, `chapter-summary-regen`, and
+  `suggestion-refresh`). Not `interruptible`, so head reversals wait
+  until it finishes or the user cancels it. Unlike
+  [Re-running a close](#re-running-a-close), an owed close on the open
+  region does not block regenerating metadata on an already-closed
+  chapter.
+- **Cancel & failure.** Cancel aborts cleanly, reverse-replays any
+  uncommitted writes under the run's `action_id`, and defers nothing to
+  the next turn. A provider, timeout, parse, cut-off, or context-window
+  failure after retries fails the run the same way — reverse-replaying
+  partial writes, deferring nothing, and toasting the reason (no reader
+  system entry).
+
+**Inputs and chapters closed in parts.**
+
+1. After taking the gate, phase 1 (`chapter-metadata`) reads the target
+   `chapters` row and its non-`system` entries (`start_entry_id`..`end_entry_id`)
+   from SQLite; a missing chapter or empty range fails `phase-logic`.
+2. `previousChapterSummary` is the `summary` of the immediately preceding
+   closed chapter (`MAX(sequence_number) < target.sequence_number`), or
+   `null` for Chapter 1. `threads` holds the branch's current open
+   (`pending` / `active`) threads; `mode`, `narration`, `lead`, and
+   character names come from the open story and branch stores, with
+   `buildChapterContext` walking each entry's persisted lead stamp for
+   historical lead marks.
+3. Chapters do not persist original part cuts. Like a close re-run,
+   `chapter-summary-regen` cuts the chapter's entries dynamically against
+   the current `lore-mgmt` model's `generationWindow()` via
+   [Parts](#parts) (at most half the window per part, or 32k when
+   unknown): one `chapter-metadata` call when it fits in a single part,
+   or one `chapter-metadata-part` call per part followed by one
+   `chapter-metadata-merge` call when split into `N > 1` parts, polling
+   `abortSignal` before each call and emitting
+   `metadata_progress` events (`{ part, total, stage: 'part' | 'merge' }`)
+   for the banner.
+4. Phase 2 (`display-translation`) populates
+   `intermediates.intendedTranslations` for the chapter's updated `title`
+   and `summary` when `translation.targetLanguage` is set, with the
+   standard per-call graceful degradation
+   ([`architecture.md → display-translation`](../architecture.md#display-translation-post-narrative)).
+
+**Writes, delta source, and undo/redo.**
+
+- **Delta source:** `source = 'lore_agent'` (not `chapter_close`, so
+  chapter-delete and close-re-run group queries never conflate a summary
+  refresh with a close or close re-run).
+- **Survival anchor:** `deltas.entry_id = chapter.end_entry_id` on both
+  `updateChapter` and any `display-translation` deltas, so rolling back
+  to or after `end_entry_id` spares the regenerated summary while rolling
+  back into the chapter sweeps both the chapter row and its regenerated
+  summary deltas together.
+- **No-op guard & embedding staleness:** If the normalized
+  `{ title, summary, theme, keywords }` match the stored row verbatim,
+  no delta is emitted and `display-translation` is skipped. Otherwise
+  `updateChapter` lands under the run's `action_id` and flips
+  `chapters.embedding_stale = 1` when `title` or `summary` changed (pre-retrieval
+  sync re-embeds before the next turn).
+- **Undo & redo:** One atomic `action_id` (`updateChapter` + optional
+  translations). Reader CTRL-Z treats it as an **unseen** undo target
+  (`regenerating chapter N's summary`) with full CTRL-Shift-Z redo
+  ([`reader-composer.md → Undo and redo`](../ui/screens/reader-composer/reader-composer.md#undo-and-redo)).
+  Prior user edits overwritten by a confirmed regeneration are restored
+  on CTRL-Z.
+- **Delete, re-run close & crash recovery:** Deleting the latest chapter
+  prunes any later `updateChapter` deltas on that chapter via row closure
+  without inflating close-write impact counts; re-running the latest
+  chapter's close leaves the regenerated metadata intact and regenerating
+  after a re-run never drops the re-run's reversal journal; a mid-run
+  crash reverse-replays the `action_id` on boot via `pipeline_runs`
+  ([`generation-pipeline.md → Recovery modal`](../generation-pipeline.md#recovery-modal)).

@@ -145,7 +145,8 @@ expandable to its **run children**. Default **collapsed**.
     in-flight (`endedAt` undefined) → neutral pulsing dot (same 1.5s
     ease used by the Tab 3 status pulse).
   - **Kind** — `per-turn` / `classifier` / `chapter close` /
-    `suggestions` / `translation retry`, from the capture's `kind`.
+    `summary regen` / `suggestions` / `translation retry`, from the
+    capture's `kind`.
   - **Duration** — `8.4s`, or `——` for in-flight.
   - **Summary** — for a per-turn run, `→ entry #<index>`
     (`targetEntryId`); for a background run, a kind-appropriate hint

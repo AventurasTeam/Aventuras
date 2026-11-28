@@ -889,7 +889,7 @@ per-turn inspector at
 ```ts
 type TurnCapture = {
   actionId: string
-  kind: string                     // pipeline kind: 'per-turn' | 'chapter-close' | 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'
+  kind: string                     // pipeline kind: 'per-turn' | 'chapter-close' | 'chapter-summary-regen' | 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'
   branchId: string
   anchorEntryId?: string           // the turn this run is attributed to; undefined for an aborted per-turn run that never produced an entry (singleton turn keyed on actionId)
   targetEntryId?: string           // the entry THIS run produced (per-turn: its reply entry; background runs: undefined). For a per-turn run, === anchorEntryId
@@ -922,9 +922,9 @@ cases, stamped generically so every pipeline kind groups for free
 - **Per-turn run** → its own reply entry, via `recordTargetEntry`
   when the AI entry lands.
 - **Every other run** (periodic-classifier, chapter-close whether
-  chained or manual, suggestion-refresh, translation-retry) → the
-  branch's **head reply/opening entry at run start**, passed to
-  `beginTurn`.
+  chained or manual, chapter-summary-regen, suggestion-refresh,
+  translation-retry) → the branch's **head reply/opening entry at run
+  start**, passed to `beginTurn`.
 
 A chained pass or chapter close starts after the turn's commit, so at
 its run start the head _is_ that turn's reply entry — it inherits the

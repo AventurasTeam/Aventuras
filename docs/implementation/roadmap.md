@@ -1014,18 +1014,12 @@ code before it moved; resolve with the slice it names.
   makes the cap of 3 creates per chapter tunable in app settings. Slice
   5.8 ships a constant, and the setting has no key yet. Raised
   2026-11-01 by the M5 promotion.
-- **M7.2 — `Regenerate summary`.** Slice 5.7 renders it disabled.
-  [`chapter-timeline.md → Per-card actions`](../ui/screens/chapter-timeline/chapter-timeline.md#per-card-actions)
-  names it, but the run has no kind, gate, cancel, toast, delta source
-  or undo story, and no answer for a chapter closed in parts. Moved here at M5's promotion (2026-11-01).
-  On the gate, the in-flight list (the Edit restrictions bullet atop
-  [`chapter-timeline.md`](../ui/screens/chapter-timeline/chapter-timeline.md))
-  splits the card's actions into disabled and live and names neither
-  for it, and the wireframe draws it live mid-run. It starts a
-  metadata write, and
-  [`principles.md → What's gated`](../ui/principles.md#whats-gated)
-  gates chapter metadata edits. Raised 2026-11-07 by Slice 5.7's doc
-  review. Routed from triage 2026-11-07.
+- **M7.2 — `Regenerate summary`.** Slice 5.7 renders it disabled. Wire
+  the `chapter-summary-regen` pipeline and Timeline confirm/chrome
+  contract
+  ([`chapter-close.md → Regenerating a chapter summary`](../memory/chapter-close.md#regenerating-a-chapter-summary),
+  [`chapter-timeline.md → Regenerate summary`](../ui/screens/chapter-timeline/chapter-timeline.md#regenerate-summary)).
+  Designed 2026-11-28.
 - **M7.2 — `Set lead character…` in the Actions menu.**
   [`actions-menu.md → Curated core`](../ui/patterns/actions-menu.md#curated-core)
   lists it and only the lead picker names it, so it lands with the
