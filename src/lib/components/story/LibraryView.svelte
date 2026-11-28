@@ -8,6 +8,7 @@
   import SetupWizard from '../wizard/SetupWizard.svelte'
   import STImportWizard from '../wizard/STImportWizard.svelte'
   import PackMappingDialog from './PackMappingDialog.svelte'
+  import { loadStoryTemplate, type StoryTemplate } from '#lib/services/storyTemplate/index.ts'
   import type { PresetPack } from '#lib/services/packs/index.ts'
   import { planPackBinding } from '#lib/services/import/index.ts'
   import type { PackBindingContext, PackBindingResolution } from '#lib/services/import/index.ts'
@@ -28,6 +29,9 @@
   } | null>(null)
   let showSetupWizard = $state(false)
   let setupWizardKey = $state(0)
+  /** What the open setup wizard started from; raw, since it is only ever replaced. */
+  let setupTemplate = $state.raw<StoryTemplate | null>(null)
+  let isLoadingTemplate = false
   let showSTImportWizard = $state(false)
   let stImportWizardKey = $state(0)
   /** The story whose edit dialog is open, as it was when opened. */
@@ -38,9 +42,22 @@
     story.loadAllStories()
   })
 
-  function openSetupWizard() {
+  function openSetupWizard(template: StoryTemplate | null = null) {
+    setupTemplate = template
     setupWizardKey += 1
     showSetupWizard = true
+  }
+
+  async function useAsTemplate(storyId: string) {
+    if (isLoadingTemplate) return
+    isLoadingTemplate = true
+    try {
+      openSetupWizard(await loadStoryTemplate(storyId))
+    } catch (error) {
+      ui.showToast(errMessage(error), 'error')
+    } finally {
+      isLoadingTemplate = false
+    }
   }
 
   function openSTImportWizard() {
@@ -183,7 +200,7 @@
           icon={Plus}
           label="New Story"
           title="New Story"
-          onclick={openSetupWizard}
+          onclick={() => openSetupWizard()}
         />
       </div>
     </div>
@@ -195,7 +212,7 @@
         title="No stories yet"
         description="Create your first adventure to get started."
         actionLabel="Create Story"
-        onAction={openSetupWizard}
+        onAction={() => openSetupWizard()}
         class="pb-20"
       />
     {:else}
@@ -204,6 +221,7 @@
           <StoryCard
             story={s}
             onOpen={openStory}
+            onUseAsTemplate={useAsTemplate}
             onDelete={deleteStory}
             onEdit={(s) => (editingStory = s)}
           />
@@ -232,7 +250,7 @@
 <!-- Setup Wizard -->
 {#if showSetupWizard}
   {#key setupWizardKey}
-    <SetupWizard onClose={() => (showSetupWizard = false)} />
+    <SetupWizard template={setupTemplate} onClose={() => (showSetupWizard = false)} />
   {/key}
 {/if}
 

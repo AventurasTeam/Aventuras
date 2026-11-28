@@ -440,6 +440,24 @@ each carrying a `position` and a `branchId`. Almost everything else hangs off th
   expected to say so rather than treat the untouched story as a completed edit. **Switching
   branches is refused on the same grounds**, for as long as a generation holds the branch.
 
+## Story templates
+
+A library card's **Use as template** opens the setup wizard filled from that story
+(`services/storyTemplate/`). Every step stays editable, creation is the wizard's own, and the
+source story is only read.
+
+The template is the story's **beginning**, on the main branch. Cast, locations and lorebook come
+from the earliest checkpoint on the last entry that creation or a chat import wrote
+(`isStoryStartEntry`), which includes edits made before playing. A story with no such checkpoint
+gives its current rows instead, less the characters and locations the classifier created and the
+lorebook entries the AI created; what play changed on the other rows comes with them. The opening
+is the first narration as it reads now, filled in as a written opening, with its starting location.
+
+Also carried: the writing and image settings, pack and its variable values, portraits and visual
+descriptors, genre colour and the per-story prompt override. Not carried, since the wizard has no
+step for them: items, story beats, chapters, branches, memory settings, translations, and any
+location other than the starting one.
+
 ## Generation Pipeline
 
 A narrator turn is a sequence of phases under `src/lib/services/generation/phases/`, each an async

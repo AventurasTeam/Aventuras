@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { WizardStore } from '#lib/stores/wizard/wizard.svelte.ts'
   import * as ResponsiveModal from '#lib/components/ui/responsive-modal/index.ts'
   import { releaseOrphanScrollLock, blurFocusedElement } from '#lib/utils/scrollLock.ts'
@@ -16,6 +16,7 @@
     type NarratorSettingReasons,
   } from '#lib/services/context/index.ts'
   import type { VaultCharacter } from '#lib/types/index.ts'
+  import type { StoryTemplate } from '#lib/services/storyTemplate/index.ts'
 
   import DiscardConfirm from '#lib/components/shared/DiscardConfirm.svelte'
   import { beginStoryBlocker } from '#lib/components/wizard/beginStory.ts'
@@ -37,9 +38,11 @@
 
   interface Props {
     onClose: () => void
+    /** An existing story to start from; read once, when the wizard mounts. */
+    template?: StoryTemplate | null
   }
 
-  let { onClose }: Props = $props()
+  let { onClose, template = null }: Props = $props()
 
   const isMobile = createIsMobile()
 
@@ -66,6 +69,9 @@
 
   // Initialize Wizard Store
   const wizard = new WizardStore(() => handleClose())
+  untrack(() => {
+    if (template) wizard.applyTemplate(template)
+  })
 
   /**
    * Past the first step the wizard holds answers that exist nowhere else, so a stray tap on

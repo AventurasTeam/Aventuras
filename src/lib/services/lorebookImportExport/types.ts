@@ -13,6 +13,8 @@ export type ImportedEntry = {
   description: string
   keywords: string[]
   aliases: string[]
+  /** An empty alias list is deliberate, so keywords do not fill it. */
+  aliasesStated?: boolean
   injectionMode: EntryInjectionMode
   priority: number
   /** Story-side, from an Aventura export: kept by a story import, dropped by the vault. */

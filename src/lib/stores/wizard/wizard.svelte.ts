@@ -15,9 +15,11 @@ import {
   scenarioOpeningStart,
 } from '#lib/services/storyTime/index.ts'
 import { replaceUserPlaceholders } from '#lib/components/wizard/wizardTypes.ts'
-import type { VaultScenario } from '#lib/types/index.ts'
+import type { StorySettings, VaultScenario } from '#lib/types/index.ts'
 import { lorebookVault } from '#lib/stores/lorebookVault.svelte.ts'
-import { stringToDescriptors } from '#lib/utils/visualDescriptors.ts'
+import { descriptorsToString, stringToDescriptors } from '#lib/utils/visualDescriptors.ts'
+import { storyPov, storyTense } from '#lib/utils/storySettings.ts'
+import type { StoryTemplate } from '#lib/services/storyTemplate/index.ts'
 import { uniqueTerms } from '#lib/utils/text.ts'
 import { packService } from '#lib/services/packs/pack-service.ts'
 import { database } from '#lib/services/database.ts'
@@ -48,6 +50,9 @@ export class WizardStore {
   packVariables = $state<CustomVariable[]>([])
   customVariableValues = $state<Record<string, string>>({})
   packsLoaded = $state(false)
+
+  // What a story template brings that no step edits.
+  private template: StoryTemplate | null = null
 
   // Track auto-linked lorebook IDs so they can be removed when source is cleared
   private _scenarioLinkedLorebookVaultId = $state<string | null>(null)
@@ -106,6 +111,9 @@ export class WizardStore {
     if (this.packsLoaded) return
     this.availablePacks = await packService.getAllPacks()
     this.packsLoaded = true
+    if (!this.availablePacks.some((pack) => pack.id === this.selectedPackId)) {
+      this.selectedPackId = 'default-pack'
+    }
     await this.loadPackVariables(this.selectedPackId)
   }
 
@@ -113,7 +121,9 @@ export class WizardStore {
     this.packVariables = await database.getPackVariables(packId)
     const newValues: Record<string, string> = {}
     for (const v of this.packVariables) {
-      newValues[v.variableName] = v.defaultValue ?? ''
+      const templated =
+        packId === this.template?.packId ? this.template.variables[v.variableName] : undefined
+      newValues[v.variableName] = templated ?? v.defaultValue ?? ''
     }
     this.customVariableValues = newValues
   }
@@ -136,6 +146,70 @@ export class WizardStore {
   }
 
   // Orchestrations
+
+  /** Fills every step from an existing story, all of it editable before the new one is created. */
+  applyTemplate(template: StoryTemplate) {
+    this.template = template
+    if (template.packId) this.selectedPackId = template.packId
+
+    const { narrative, character, image, setting } = this
+    const { settings: storySettings } = template
+    narrative.selectedMode = template.mode
+    if (template.genre) narrative.setCustomGenre(template.genre)
+    narrative.selectedPOV = storyPov(template)
+    narrative.selectedTense = storyTense(template)
+    narrative.tone = storySettings.tone ?? narrative.tone
+    narrative.visualProseMode = storySettings.visualProseMode ?? narrative.visualProseMode
+    narrative.imageGenerationMode =
+      storySettings.imageGenerationMode ?? narrative.imageGenerationMode
+    narrative.backgroundImagesEnabled =
+      storySettings.backgroundImagesEnabled ?? narrative.backgroundImagesEnabled
+    narrative.referenceMode = storySettings.referenceMode ?? narrative.referenceMode
+    narrative.targetLength = storySettings.targetLength ?? narrative.targetLength
+    narrative.narratorReinforcement =
+      storySettings.narratorReinforcement ?? narrative.narratorReinforcement
+    narrative.storyTitle = template.title
+
+    if (template.setting) {
+      setting.settingSeed = template.setting
+      setting.useSettingAsIs()
+      if (setting.expandedSetting) {
+        setting.expandedSetting.themes = [...(storySettings.themes ?? [])]
+      }
+    }
+
+    const { protagonist } = template
+    if (protagonist) {
+      character.manualCharacterName = protagonist.name
+      character.manualCharacterDescription = protagonist.description
+      character.manualCharacterTraits = uniqueTerms(protagonist.traits)
+      character.useManualCharacter()
+      image.protagonistVisualDescriptors = descriptorsToString(protagonist.visualDescriptors)
+      image.protagonistPortrait = protagonist.portrait
+    }
+
+    character.supportingCharacters = template.characters.map((c) => ({
+      name: c.name,
+      role: '',
+      description: c.description,
+      relationship: c.relationship,
+      traits: [...c.traits],
+    }))
+    for (const c of template.characters) {
+      image.supportingCharacterVisualDescriptors[c.name] = descriptorsToString(c.visualDescriptors)
+      image.supportingCharacterPortraits[c.name] = c.portrait
+    }
+
+    if (template.lorebookEntries.length > 0) {
+      narrative.addStoryLorebook(template.title, template.lorebookEntries)
+    }
+
+    if (template.opening) {
+      narrative.manualOpeningText = template.opening.text
+      const { start } = template.opening
+      narrative.manualStartText = start ? formatStoryTime(start) : ''
+    }
+  }
 
   // Select Scenario (Cross-store)
   selectScenario(scenarioId: string) {
@@ -345,6 +419,13 @@ export class WizardStore {
     await this.narrative.refineOpeningScene(wizardData)
   }
 
+  /** The template's story settings that no step offers. */
+  private carriedSettings(): Pick<StorySettings, 'genreColor' | 'customSystemPrompt'> {
+    if (!this.template) return {}
+    const { genreColor, customSystemPrompt } = this.template.settings
+    return { genreColor, customSystemPrompt }
+  }
+
   // Create Story
   async createStory() {
     if (this.isCreatingStory) return
@@ -364,7 +445,7 @@ export class WizardStore {
         opening = {
           scene: this.narrative.manualOpeningText.trim(),
           title: this.narrative.storyTitle || 'Untitled Story',
-          initialLocation: {
+          initialLocation: this.template?.startingLocation ?? {
             name: 'Starting Location',
             description: 'The place where your journey begins.',
           },
@@ -624,6 +705,7 @@ export class WizardStore {
 
       const newStory = await story.createStoryFromWizard({
         ...storyData,
+        settings: { ...storyData.settings, ...this.carriedSettings() },
         startingTime,
         importedEntries: processedEntries.length > 0 ? processedEntries : undefined,
         translations,

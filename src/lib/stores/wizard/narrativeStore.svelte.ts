@@ -165,6 +165,31 @@ export class NarrativeStore {
     ]
   }
 
+  /** The lorebook of the story a template was made from. */
+  addStoryLorebook(name: string, entries: ImportedLorebookItem['entries']) {
+    this.importedLorebooks = [
+      ...this.importedLorebooks,
+      {
+        id: crypto.randomUUID(),
+        filename: `${name} (from story)`,
+        result: {
+          success: true,
+          entries,
+          errors: [],
+          warnings: [],
+          metadata: {
+            format: 'aventura',
+            totalEntries: entries.length,
+            importedEntries: entries.length,
+            skippedEntries: 0,
+          },
+        },
+        entries,
+        expanded: false,
+      },
+    ]
+  }
+
   removeLorebook(id: string) {
     this.importedLorebooks = this.importedLorebooks.filter((lb) => lb.id !== id)
     if (this.importedLorebooks.length === 0) {

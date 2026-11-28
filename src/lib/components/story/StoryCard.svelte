@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Trash2, Clock, Pencil } from '@lucide/svelte'
+  import { Trash2, Clock, Pencil, Copy } from '@lucide/svelte'
   import { Button } from '#lib/components/ui/button/index.ts'
   import * as Card from '#lib/components/ui/card/index.ts'
   import TagBadge from '#lib/components/tags/TagBadge.svelte'
@@ -11,9 +11,10 @@
     onOpen: (id: string) => void
     onDelete: (id: string, event: MouseEvent) => void
     onEdit: (story: Story) => void
+    onUseAsTemplate: (id: string) => void
   }
 
-  let { story: s, onOpen, onDelete, onEdit }: Props = $props()
+  let { story: s, onOpen, onDelete, onEdit, onUseAsTemplate }: Props = $props()
 
   function formatDate(timestamp: number): string {
     return new Date(timestamp).toLocaleDateString('en-US', {
@@ -25,7 +26,7 @@
 </script>
 
 <!--
-  Enter opens the story only when the card itself has focus: Enter on the edit or delete button
+  Enter opens the story only when the card itself has focus: Enter on one of its buttons
   bubbles here too, and must not open the story behind the dialog it opened.
 -->
 <div
@@ -54,6 +55,17 @@
               onEdit(s)
             }}
             title="Edit story"
+          />
+          <Button
+            icon={Copy}
+            variant="ghost"
+            class="text-muted-foreground hover:text-foreground size-8 hover:bg-transparent"
+            size="icon"
+            onclick={(e) => {
+              e.stopPropagation()
+              onUseAsTemplate(s.id)
+            }}
+            title="Use as template for a new story"
           />
           <Button
             icon={Trash2}
