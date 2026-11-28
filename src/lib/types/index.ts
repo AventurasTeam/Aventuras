@@ -807,6 +807,8 @@ export type FontSizeOption = 'small' | 'medium' | 'large' | 'xlarge' | 'xxlarge'
 
 export interface UISettings {
   theme: ThemeId
+  /** The Custom theme's stylesheet as the user wrote it; scoped when applied. */
+  customThemeCss: string
   fontSize: FontSizeOption
   fontFamily: string
   fontSource: FontSource

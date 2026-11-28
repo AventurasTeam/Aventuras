@@ -5,6 +5,17 @@
   import { database } from '#lib/services/database.ts'
   import { grammarService } from '#lib/services/grammar.ts'
   import { THEMES } from '../../../../themes/themes'
+  import {
+    CUSTOM_COLORS,
+    CUSTOM_THEME_ID,
+    cssColorToHex,
+    type CustomColorName,
+  } from '../../../../themes/customTheme'
+  import { open } from '@tauri-apps/plugin-dialog'
+  import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
+  import { resolveSaveTarget } from '#lib/services/exportTarget.ts'
+  import { openFilters } from '#lib/utils/dialogFilters.ts'
+  import { errMessage } from '#lib/utils/error.ts'
   import { Switch } from '#lib/components/ui/switch/index.ts'
   import { Slider } from '#lib/components/ui/slider/index.ts'
   import { Label } from '#lib/components/ui/label/index.ts'
@@ -39,6 +50,49 @@
       .trim()
     return accent || '#888888'
   })
+
+  /** The Custom theme's colours as the app resolves them, so unset ones show the theme's own. */
+  const customColors = $derived.by(() => {
+    void settings.uiSettings.customThemeCss
+    if (settings.uiSettings.theme !== CUSTOM_THEME_ID || typeof document === 'undefined') {
+      return new Map<CustomColorName, string>()
+    }
+    const style = getComputedStyle(document.documentElement)
+    return new Map(
+      CUSTOM_COLORS.map(({ name }) => [
+        name,
+        cssColorToHex(style.getPropertyValue(name).trim()) ?? '#888888',
+      ]),
+    )
+  })
+
+  const CSS_FILTER = [{ name: 'CSS', extensions: ['css'] }]
+
+  async function exportTheme() {
+    try {
+      const target = await resolveSaveTarget(
+        `aventura-theme-${settings.uiSettings.theme}.css`,
+        CSS_FILTER,
+      )
+      if (!target) return
+      await writeTextFile(target.destPath, await settings.exportThemeCss())
+      ui.showToast('Theme exported')
+    } catch (err) {
+      ui.showToast(`Export failed: ${errMessage(err)}`, 'error')
+    }
+  }
+
+  async function importTheme() {
+    try {
+      const path = await open({ filters: openFilters(CSS_FILTER) })
+      if (typeof path !== 'string') return
+      if (await settings.importCustomTheme(await readTextFile(path))) {
+        ui.showToast('Theme imported')
+      }
+    } catch (err) {
+      ui.showToast(`Import failed: ${errMessage(err)}`, 'error')
+    }
+  }
 
   const storyWidthIndex = $derived(
     Math.max(
@@ -215,6 +269,23 @@
     <p class="text-muted-foreground mt-1 text-xs">
       {THEMES.find((t) => t.id === settings.uiSettings.theme)?.description ?? ''}
     </p>
+    <div class="mt-2 flex gap-2">
+      <Button variant="outline" size="sm" onclick={exportTheme}>Export CSS</Button>
+      <Button variant="outline" size="sm" onclick={importTheme}>Import CSS</Button>
+    </div>
+    {#if settings.uiSettings.theme === CUSTOM_THEME_ID}
+      <div class="mt-3 space-y-2 pl-1">
+        {#each CUSTOM_COLORS as color (color.name)}
+          <div class="flex items-center justify-between gap-3">
+            <Label class="text-sm">{color.label}</Label>
+            <ColorPicker
+              value={customColors.get(color.name) ?? '#888888'}
+              onChange={(c) => settings.setCustomColor(color.name, c)}
+            />
+          </div>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   <!-- Font Size -->
