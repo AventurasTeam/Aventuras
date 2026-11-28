@@ -38,6 +38,7 @@
     showSupportingCharacterForm: boolean
     editingSupportingCharacterIndex: number | null
     supportingCharacterName: string
+    supportingNameTaken: boolean
     supportingCharacterRole: string
     supportingCharacterDescription: string
     supportingCharacterRelationship: string
@@ -76,6 +77,7 @@
     showSupportingCharacterForm,
     editingSupportingCharacterIndex,
     supportingCharacterName,
+    supportingNameTaken,
     supportingCharacterRole,
     supportingCharacterDescription,
     supportingCharacterRelationship,
@@ -264,6 +266,11 @@
             placeholder="e.g., ally, antagonist..."
           />
         </div>
+        {#if supportingNameTaken}
+          <p class="text-sm text-amber-400" role="status">
+            Another cast member already has this name. Choose a different one.
+          </p>
+        {/if}
 
         <div class="space-y-1.5">
           <Label for="supp-desc" class="text-xs">Description</Label>
@@ -333,7 +340,9 @@
               size="sm"
               class="w-full gap-2"
               onclick={onElaborateSupportingCharacter}
-              disabled={isElaboratingSupportingCharacter || !supportingCharacterName.trim()}
+              disabled={isElaboratingSupportingCharacter ||
+                !supportingCharacterName.trim() ||
+                supportingNameTaken}
             >
               {#if isElaboratingSupportingCharacter}
                 <Loader2 class="h-3.5 w-3.5 animate-spin" />
@@ -353,7 +362,7 @@
           <Button
             class="gap-2"
             onclick={onUseSupportingAsIs}
-            disabled={!supportingCharacterName.trim()}
+            disabled={!supportingCharacterName.trim() || supportingNameTaken}
           >
             <Check class="h-4 w-4" />
             {editingSupportingCharacterIndex !== null ? 'Update' : 'Add Character'}

@@ -384,6 +384,7 @@
           showSupportingCharacterForm={wizard.character.showSupportingCharacterForm}
           editingSupportingCharacterIndex={wizard.character.editingSupportingCharacterIndex}
           supportingCharacterName={wizard.character.supportingCharacterName}
+          supportingNameTaken={wizard.character.supportingNameTaken}
           supportingCharacterRole={wizard.character.supportingCharacterRole}
           supportingCharacterDescription={wizard.character.supportingCharacterDescription}
           supportingCharacterRelationship={wizard.character.supportingCharacterRelationship}
@@ -424,12 +425,13 @@
               wizard.narrative.customGenre,
             )}
           onSelectSupportingFromVault={(c) => {
-            wizard.character.handleSelectSupportingFromVault(
+            const added = wizard.character.handleSelectSupportingFromVault(
               c,
               (name, v) => (wizard.image.supportingCharacterVisualDescriptors[name] = v),
               (name, v) => (wizard.image.supportingCharacterPortraits[name] = v),
             )
-            autoLinkCharacterLorebook(c)
+            if (added) autoLinkCharacterLorebook(c)
+            else ui.showToast(`${c.name} is already in the cast`, 'error')
           }}
           onNavigateToVault={() => {
             ui.setActivePanel('vault')

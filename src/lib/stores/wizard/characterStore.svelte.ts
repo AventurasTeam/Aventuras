@@ -5,7 +5,7 @@ import { settings } from '#lib/stores/settings.svelte.ts'
 import { characterVault } from '#lib/stores/characterVault.svelte.ts'
 import type { StoryMode, POV, TimeTracker, VaultCharacter } from '#lib/types/index.ts'
 import { descriptorsToString, stringToDescriptors } from '#lib/utils/visualDescriptors.ts'
-import { parseTerms, uniqueTerms } from '#lib/utils/text.ts'
+import { parseTerms, sameEntityName, uniqueTerms } from '#lib/utils/text.ts'
 import { CharacterCardImport } from '#lib/services/characterCardImport/index.ts'
 import type {
   ExpandedSetting,
@@ -61,6 +61,9 @@ export class CharacterStore {
   isElaboratingSupportingCharacter = $state(false)
   supportingCharacterGuidance = $state('')
   supportingCharacterVaultId = $state<string | null>(null)
+
+  /** Appearance and portraits are keyed by name, so two cast members cannot share one. */
+  supportingNameTaken = $derived(this.isSupportingNameTaken(this.supportingCharacterName))
 
   // Vault Integration
   showProtagonistVaultPicker = $state(false)
@@ -321,8 +324,19 @@ export class CharacterStore {
     this.supportingCharacterVaultId = null
   }
 
+  /** Whether adding, or renaming the edited character to, `name` would collide with another. */
+  private isSupportingNameTaken(name: string): boolean {
+    const next = name.trim()
+    const index = this.editingSupportingCharacterIndex
+    // An edit that keeps its name stays allowed, whatever else the cast already holds.
+    if (!next || (index !== null && this.supportingCharacters[index]?.name === next)) return false
+    return this.supportingCharacters.some(
+      (c, i) => i !== index && (c.name === next || sameEntityName(c.name, next)),
+    )
+  }
+
   useSupportingCharacterAsIs() {
-    if (!this.supportingCharacterName.trim()) return
+    if (!this.supportingCharacterName.trim() || this.supportingNameTaken) return
 
     const newChar: GeneratedCharacter = {
       name: this.supportingCharacterName.trim(),
@@ -368,7 +382,7 @@ export class CharacterStore {
       this.supportingCharacterDescription.trim() ||
       this.supportingCharacterRelationship.trim()
 
-    if (!hasInput) return
+    if (!hasInput || this.supportingNameTaken) return
 
     this.isElaboratingSupportingCharacter = true
 
@@ -397,6 +411,16 @@ export class CharacterStore {
         description: elaborated.description,
         relationship: this.supportingCharacterRelationship.trim() || elaborated.background || '',
         traits: elaborated.traits || [],
+      }
+
+      if (this.isSupportingNameTaken(newChar.name)) {
+        // Left in the form, so the result survives while the reader picks another name.
+        this.supportingCharacterName = newChar.name
+        this.supportingCharacterRole = newChar.role
+        this.supportingCharacterDescription = newChar.description
+        this.supportingCharacterRelationship = newChar.relationship
+        this.supportingCharacterTraits = uniqueTerms(newChar.traits)
+        return
       }
 
       this.saveSupportingCharacter(newChar)
@@ -461,7 +485,10 @@ export class CharacterStore {
     vaultCharacter: VaultCharacter,
     visualDescriptorsSetter: (name: string, v: string) => void,
     portraitSetter: (name: string, v: string | null) => void,
-  ) {
+  ): boolean {
+    // Checked before the setters, which would overwrite the other character's images.
+    if (this.isSupportingNameTaken(vaultCharacter.name)) return false
+
     this.supportingCharacterName = vaultCharacter.name
     const metadata = (vaultCharacter.metadata as Record<string, any>) || {}
     this.supportingCharacterRole = (metadata.role as string) || ''
@@ -480,6 +507,7 @@ export class CharacterStore {
     this.showSupportingVaultPicker = false
     this.showSupportingCharacterForm = true
     this.useSupportingCharacterAsIs()
+    return true
   }
 
   // Translation helpers

@@ -51,8 +51,11 @@
   async function useAsTemplate(storyId: string) {
     if (isLoadingTemplate) return
     isLoadingTemplate = true
+    const wizardsOpened = setupWizardKey + stImportWizardKey
     try {
-      openSetupWizard(await loadStoryTemplate(storyId))
+      const template = await loadStoryTemplate(storyId)
+      // A wizard opened meanwhile holds what the reader has entered since.
+      if (setupWizardKey + stImportWizardKey === wizardsOpened) openSetupWizard(template)
     } catch (error) {
       ui.showToast(errMessage(error), 'error')
     } finally {
