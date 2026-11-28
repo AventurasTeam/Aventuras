@@ -100,8 +100,6 @@ export function docsCheck(
     .filter((a): a is Adr => a !== null)
     .sort(byFilename)
   const bySlug = indexAdrs(adrs, errors)
-  // An ADR that failed to parse may have lost its scope, so no block is removed until all parse.
-  const unparsed = errors.length > 0
   if (base) checkMergedSummaries(root, base, bySlug, errors, notices)
 
   const scoped = new Map<string, Adr[]>()
@@ -154,7 +152,7 @@ export function docsCheck(
           ? `${heading}\n\n${scopeBlock}\n`
           : spliceBlock(current, scopeBlock, file, true, errors),
       ])
-    } else if (current !== null && !unparsed) {
+    } else if (current !== null) {
       const rest = spliceBlock(current, null, file, false, errors)
       if (rest === null) continue
       // Only what --write itself created is deleted; any hand-written text keeps the file.
@@ -163,24 +161,29 @@ export function docsCheck(
     }
   }
 
-  for (const [file, content] of outputs) {
-    if (content === null) continue
-    const target = path.join(root, file)
-    const current = existsSync(target) ? readFileSync(target, 'utf8') : null
-    if (current === content) continue
-    if (write) {
-      writeFileSync(target, content)
-      written.push(file)
-    } else {
-      errors.push(`${file} is stale or was edited by hand; ${REGENERATE}`)
+  // Outputs rendered while an ADR is invalid could leave it out, so none is written or removed.
+  if (errors.length === 0) {
+    for (const [file, content] of outputs) {
+      if (content === null) continue
+      const target = path.join(root, file)
+      const current = existsSync(target) ? readFileSync(target, 'utf8') : null
+      if (current === content) continue
+      if (write) {
+        writeFileSync(target, content)
+        written.push(file)
+      } else {
+        errors.push(`${file} is stale or was edited by hand; ${REGENERATE}`)
+      }
     }
-  }
-  for (const file of removals) {
-    if (write) {
-      unlinkSync(path.join(root, file))
-      removed.push(file)
-    } else {
-      errors.push(`${file} holds only a generated block that no ADR scopes any more; ${REGENERATE}`)
+    for (const file of removals) {
+      if (write) {
+        unlinkSync(path.join(root, file))
+        removed.push(file)
+      } else {
+        errors.push(
+          `${file} holds only a generated block that no ADR scopes any more; ${REGENERATE}`,
+        )
+      }
     }
   }
   if (written.length > 0 || removed.length > 0) files = listFiles(root)

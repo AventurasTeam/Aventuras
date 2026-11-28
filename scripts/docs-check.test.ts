@@ -634,6 +634,23 @@ describe('scope', () => {
     expect(existsSync(path.join(root, nested))).toBe(true)
   })
 
+  it('writes nothing while an ADR sharing the scope fails to parse', () => {
+    const other = 'docs/decisions/2026-01-02-b.md'
+    const root = repo({
+      [file]: scoped(),
+      [other]: adr('summary: B.\ntags: [cache]\nscope: [src/x]'),
+      ...source,
+    })
+    expect(check(root).errors).toEqual([])
+    const before = [read(root, nested), read(root, 'docs/README.md')]
+    expect(before[0]).toContain('- B. [b]')
+    writeFileSync(path.join(root, other), adr('summary: [B.\ntags: [cache]\nscope: [src/x]'))
+    const result = docsCheck(root, { write: true })
+    expect(result.errors).toContainEqual(expect.stringContaining('frontmatter is not valid YAML'))
+    expect(result.written).toEqual([])
+    expect([read(root, nested), read(root, 'docs/README.md')]).toEqual(before)
+  })
+
   it('finds an orphaned block in a directory no ADR scopes', () => {
     const orphan = 'src/y/AGENTS.md'
     const root = repo({
