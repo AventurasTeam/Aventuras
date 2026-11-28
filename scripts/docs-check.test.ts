@@ -760,12 +760,33 @@ describe('merged summaries', () => {
     expect(result).toMatchObject({ errors: [], warnings: [], notices: [] })
   })
 
-  it('notes a base it cannot resolve and checks nothing', () => {
-    const result = against({ [file]: merged }, (root) => rmSync(path.join(root, file)), 'nope')
-    expect(result.errors).toEqual([])
-    expect(result.notices).toEqual([
-      'no merge-base with nope, so merged summaries were not checked; fetch nope',
-    ])
+  describe('a base it cannot resolve', () => {
+    const missing = 'no merge-base with nope, so merged summaries were not checked; fetch nope'
+    const committed = () => {
+      const root = repo({ [file]: merged })
+      docsCheck(root, { write: true })
+      commit(root)
+      return root
+    }
+
+    it('warns, which fails only under --strict', () => {
+      const root = committed()
+      expect(docsCheck(root, { base: 'nope' })).toMatchObject({
+        ok: true,
+        errors: [],
+        warnings: [missing],
+        notices: [],
+      })
+      expect(docsCheck(root, { base: 'nope', strict: true }).ok).toBe(false)
+    })
+
+    it('fails when the base is required', () => {
+      expect(docsCheck(committed(), { base: 'nope', requireBase: true })).toMatchObject({
+        ok: false,
+        errors: [missing],
+        warnings: [],
+      })
+    })
   })
 
   it('skips the check without a base', () => {

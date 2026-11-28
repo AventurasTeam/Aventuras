@@ -8,6 +8,8 @@
  *   node scripts/docs-check.ts --write       regenerate the outputs, then validate
  *   node scripts/docs-check.ts --strict      validate; warnings fail too, except notices (CI)
  *   node scripts/docs-check.ts --base <ref>  compare merged summaries with <ref> (origin/master)
+ *
+ * A base git cannot resolve fails the run when given with --base, and warns when it is the default.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
@@ -80,11 +82,13 @@ export interface Options {
   strict?: boolean
   /** The ref whose merged ADRs' summaries must not change. Without one, that check is skipped. */
   base?: string
+  /** A `base` git cannot resolve is an error, not a warning: the caller named it. */
+  requireBase?: boolean
 }
 
 export function docsCheck(
   root: string,
-  { write = false, strict = false, base }: Options = {},
+  { write = false, strict = false, base, requireBase = false }: Options = {},
 ): Result {
   const errors: string[] = []
   const warnings: string[] = []
@@ -101,7 +105,7 @@ export function docsCheck(
     .filter((a): a is Adr => a !== null)
     .sort(byFilename)
   const bySlug = indexAdrs(adrs, errors)
-  if (base) checkMergedSummaries(root, base, bySlug, errors, notices)
+  if (base) checkMergedSummaries(root, base, bySlug, errors, requireBase ? errors : warnings)
 
   const scoped = new Map<string, Adr[]>()
   const { dirs } = indexFiles(files)
@@ -654,7 +658,7 @@ function checkMergedSummaries(
   base: string,
   bySlug: Map<string, Adr>,
   errors: string[],
-  notices: string[],
+  unresolved: string[],
 ): void {
   const git = (...args: string[]) =>
     execFileSync('git', args, {
@@ -666,7 +670,9 @@ function checkMergedSummaries(
   try {
     mergeBase = git('merge-base', 'HEAD', base).trim()
   } catch {
-    notices.push(`no merge-base with ${base}, so merged summaries were not checked; fetch ${base}`)
+    unresolved.push(
+      `no merge-base with ${base}, so merged summaries were not checked; fetch ${base}`,
+    )
     return
   }
   const merged = git('ls-tree', '-r', '-z', '--name-only', mergeBase, '--', DECISIONS_DIR)
@@ -860,7 +866,7 @@ if (import.meta.main) {
         options: {
           write: { type: 'boolean' },
           strict: { type: 'boolean' },
-          base: { type: 'string', default: 'origin/master' },
+          base: { type: 'string' },
         },
       }).values
     } catch (error) {
@@ -868,12 +874,13 @@ if (import.meta.main) {
     }
   }
   const values = parse()
-  if (!values.base) usage('--base needs a ref, such as --base origin/master')
+  if (values.base === '') usage('--base needs a ref, such as --base origin/master')
   const root = path.resolve(import.meta.dirname, '..')
   const result = docsCheck(root, {
     write: values.write,
     strict: values.strict,
-    base: values.base,
+    base: values.base ?? 'origin/master',
+    requireBase: values.base !== undefined,
   })
   for (const file of result.written) console.log(`docs-check: wrote ${file}`)
   for (const file of result.removed) console.log(`docs-check: removed ${file}`)
