@@ -109,6 +109,10 @@ description wrapping to that width. Its props are the action modal's minus the b
 `cancelLabel`. Everything else about the shell holds, the ways out and the busy lock included. A
 confirmation that grows a body becomes an `ActionModal`.
 
+The one exception is the question that keeps an imported theme. It asks while that theme is
+already applied, and a broken stylesheet can hide or unstyle any modal drawn in the app, so it is
+the native `ask` from `@tauri-apps/plugin-dialog`.
+
 A deletion is the usual case: the title names the object, the description says what is lost, and
 the action is "Delete" with the trash icon in the `delete` tone. The lorebook's "Delete all entries"
 and the prompt pack's deletion in `PromptPackList` are the models. When something already known

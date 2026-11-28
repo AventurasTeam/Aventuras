@@ -204,15 +204,29 @@ export function forcedOwners(selector: string, property: string): readonly Custo
  * replace: its utility rules and variables for those pickers, and `!important` colours that would
  * hide them.
  */
-function scopeRules(rules: CSSStyleSheet | CSSGroupingRule, roles: ReadonlySet<CustomColorName>) {
+function scopeRules(
+  rules: CSSStyleSheet | CSSGroupingRule,
+  roles: ReadonlySet<CustomColorName>,
+  parent?: string[],
+) {
   const variables = new Set([...roles].flatMap((role) => [role, ...LINKED[role]]))
+  const dropReplaced = (style: CSSStyleDeclaration, selectors: string[]) => {
+    for (const property of Array.from(style)) {
+      const hides =
+        style.getPropertyPriority(property) === 'important' &&
+        COLOR_PROPERTY.test(property) &&
+        selectors.some((s) => forcedOwners(s, property).some((role) => roles.has(role)))
+      if (variables.has(property) || hides) style.removeProperty(property)
+    }
+  }
   for (let i = rules.cssRules.length - 1; i >= 0; i--) {
     const rule = rules.cssRules[i]
     if (rule instanceof CSSStyleRule) {
-      rule.selectorText = scopeSelector(rule.selectorText)
+      // A nested rule is relative to its parent, which is already scoped.
+      if (!parent) rule.selectorText = scopeSelector(rule.selectorText)
       const selectors = splitSelectorList(rule.selectorText)
       // An assignment the parser rejects is ignored, which would leave the rule unscoped.
-      const scoped = selectors.every((s) => s.includes('data-theme'))
+      const scoped = !!parent || selectors.every((s) => s.includes('data-theme'))
       const replaced = selectors.every((s) => {
         const role = utilityRole(s)
         return role !== null && roles.has(role)
@@ -221,15 +235,14 @@ function scopeRules(rules: CSSStyleSheet | CSSGroupingRule, roles: ReadonlySet<C
         rules.deleteRule(i)
         continue
       }
-      for (const property of Array.from(rule.style)) {
-        const hides =
-          rule.style.getPropertyPriority(property) === 'important' &&
-          COLOR_PROPERTY.test(property) &&
-          selectors.some((s) => forcedOwners(s, property).some((role) => roles.has(role)))
-        if (variables.has(property) || hides) rule.style.removeProperty(property)
-      }
+      dropReplaced(rule.style, selectors)
+      // Browsers without CSS nesting give a style rule no cssRules.
+      if ('cssRules' in rule) scopeRules(rule, roles, selectors)
     } else if (rule instanceof CSSGroupingRule) {
-      scopeRules(rule, roles)
+      scopeRules(rule, roles, parent)
+    } else if (parent && 'style' in rule && rule.style instanceof CSSStyleDeclaration) {
+      // Declarations written after a nested rule, which belong to the parent.
+      dropReplaced(rule.style, parent)
     } else if (!(
       rule instanceof CSSKeyframesRule ||
       rule instanceof CSSFontFaceRule ||
@@ -303,9 +316,14 @@ let canvas: CanvasRenderingContext2D | null = null
 export function cssColorToHex(value: string): string | null {
   canvas ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })
   if (!canvas || !value) return null
-  canvas.fillStyle = '#010203'
-  canvas.fillStyle = value
-  if (canvas.fillStyle === '#010203' && value !== '#010203') return null
+  // An invalid value leaves fillStyle as it was, so it fails to replace either of two sentinels.
+  const ctx = canvas
+  const kept = ['#010203', '#030201'].every((sentinel) => {
+    ctx.fillStyle = sentinel
+    ctx.fillStyle = value
+    return ctx.fillStyle === sentinel
+  })
+  if (kept) return null
   // Painting a pixel converts oklch, lab and display-p3 alike, which the fillStyle text does not.
   canvas.clearRect(0, 0, 1, 1)
   canvas.fillRect(0, 0, 1, 1)

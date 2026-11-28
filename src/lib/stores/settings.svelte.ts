@@ -1569,6 +1569,11 @@ class SettingsStore {
         // Apply theme immediately to prevent FOUC
         this.applyTheme(this.uiSettings.theme)
       }
+      // A colour picked just before the app is hidden or closed would otherwise wait on its timer.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') this.saveCustomThemeNow()
+      })
+      window.addEventListener('pagehide', () => this.saveCustomThemeNow())
       if (fontSize) this.uiSettings.fontSize = fontSize as FontSizeOption
       // Apply font size immediately (uses default 'medium' if not stored)
       this.applyFontSize(this.uiSettings.fontSize)
@@ -2545,9 +2550,10 @@ class SettingsStore {
     const request = ++this.themeRequest
     if (theme === CUSTOM_THEME_ID && !this.uiSettings.customThemeCss) {
       const source = (await loadThemeCss(this.uiSettings.theme)) ?? (await loadThemeCss('dark'))
+      // A later choice or import made while the Custom sheet was being seeded wins.
+      if (request !== this.themeRequest) return
       await this.saveCustomThemeCss(renameThemeSelector(source ?? ''))
     }
-    // A later choice made while the Custom sheet was being seeded wins.
     if (request !== this.themeRequest) return
     // Applied before the await, so anything reading computed styles sees the new theme.
     this.uiSettings.theme = theme
@@ -2570,6 +2576,7 @@ class SettingsStore {
   /** Previews `css` as the Custom theme and keeps it only if the user confirms. */
   async importCustomTheme(css: string): Promise<boolean> {
     if (!hasStyles(css)) throw new Error('The file has no styles to use.')
+    ++this.themeRequest
     // A pending save would otherwise store the preview while the question is open.
     await this.flushCustomThemeSave()
     const previous = this.uiSettings.customThemeCss
@@ -2585,7 +2592,6 @@ class SettingsStore {
         { title: 'Import theme', kind: 'info' },
       )
       if (!keep) return false
-      ++this.themeRequest
       await database.setSettings([
         ['custom_theme_css', css],
         ['theme', CUSTOM_THEME_ID],
@@ -2608,11 +2614,13 @@ class SettingsStore {
     this.uiSettings.customThemeCss = withEditorColor(this.uiSettings.customThemeCss, name, color)
     this.applyTheme(this.uiSettings.theme)
     clearTimeout(this.customThemeSaveTimer)
-    this.customThemeSaveTimer = setTimeout(() => {
-      this.flushCustomThemeSave().catch((err) =>
-        console.error('[Settings] Failed to save the custom theme:', err),
-      )
-    }, 400)
+    this.customThemeSaveTimer = setTimeout(() => this.saveCustomThemeNow(), 400)
+  }
+
+  private saveCustomThemeNow() {
+    this.flushCustomThemeSave().catch((err) =>
+      console.error('[Settings] Failed to save the custom theme:', err),
+    )
   }
 
   private async flushCustomThemeSave() {

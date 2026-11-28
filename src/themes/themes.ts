@@ -172,7 +172,7 @@ export const THEMES: ThemeMetadata[] = [
   {
     id: 'custom',
     label: 'Custom',
-    description: 'Your own colours: set them below, or import an edited CSS file',
+    description: 'Your own colours, set in Settings > Interface or imported as a CSS file',
     // Read from the custom background at apply time.
     isDark: true,
   },
