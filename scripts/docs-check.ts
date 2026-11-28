@@ -538,9 +538,15 @@ function entry(adr: Adr, from: string, bySlug: Map<string, Adr>): string {
   return `- ${mark}${adr.summary} [${adr.slug}](${href(adr)})`
 }
 
-/** A repository path as a link target, so a `#` or space in a directory name stays part of it. */
+/**
+ * A repository path as a link target, so a `#`, space or parenthesis in a directory name stays part
+ * of it.
+ */
 function urlPath(file: string): string {
-  return file.split('/').map(encodeURIComponent).join('/')
+  return file
+    .split('/')
+    .map((s) => encodeURIComponent(s).replaceAll('(', '%28').replaceAll(')', '%29'))
+    .join('/')
 }
 
 function renderReadme(adrs: Adr[], tags: Map<string, string>, bySlug: Map<string, Adr>): string {
