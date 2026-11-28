@@ -166,7 +166,8 @@ export function docsCheck(
     }
   }
 
-  // Outputs rendered while an ADR is invalid could leave it out, so none is written or removed.
+  // Outputs rendered from invalid inputs could leave an ADR out, so none is written or removed.
+  // The checks below validate the files as written, links into the outputs included.
   if (errors.length === 0) {
     for (const [file, content] of outputs) {
       if (content === null) continue
