@@ -208,7 +208,9 @@
     <div class="flex flex-col border-b p-4 pb-4" inert={exitQuestion.open}>
       <div class="mb-4 flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <ResponsiveModal.Title class="text-xl">Create New Story</ResponsiveModal.Title>
+          <ResponsiveModal.Title class="text-xl">
+            {template ? 'Clone Story' : 'Create New Story'}
+          </ResponsiveModal.Title>
           <ResponsiveModal.Description>
             Step {wizard.currentStep} of {wizard.totalSteps}: {stepTitles[wizard.currentStep - 1]}
           </ResponsiveModal.Description>
