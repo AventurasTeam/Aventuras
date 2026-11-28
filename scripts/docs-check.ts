@@ -12,6 +12,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { parseArgs } from 'node:util'
 import { Lexer, marked, type Token, type Tokens } from 'marked'
 import { parse as parseYaml } from 'yaml'
 
@@ -847,28 +848,32 @@ function firstLine(error: unknown): string {
 }
 
 if (import.meta.main) {
-  const args = process.argv.slice(2)
-  let base = 'origin/master'
-  const flags: string[] = []
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--base') base = args[++i] ?? ''
-    else if (args[i].startsWith('--base=')) base = args[i].slice('--base='.length)
-    else flags.push(args[i])
-  }
-  if (!base || base.startsWith('-')) {
-    console.error('docs-check: --base needs a ref, such as --base origin/master')
+  const usage = (message: string): never => {
+    console.error(`docs-check: ${message}\nusage: docs-check [--write] [--strict] [--base <ref>]`)
     process.exit(2)
   }
-  const unknown = flags.find((a) => a !== '--write' && a !== '--strict')
-  if (unknown) {
-    console.error(`docs-check: unknown argument ${unknown}; use --write, --strict and --base <ref>`)
-    process.exit(2)
+  const parse = () => {
+    try {
+      return parseArgs({
+        strict: true,
+        allowPositionals: false,
+        options: {
+          write: { type: 'boolean' },
+          strict: { type: 'boolean' },
+          base: { type: 'string', default: 'origin/master' },
+        },
+      }).values
+    } catch (error) {
+      return usage(firstLine(error))
+    }
   }
+  const values = parse()
+  if (!values.base) usage('--base needs a ref, such as --base origin/master')
   const root = path.resolve(import.meta.dirname, '..')
   const result = docsCheck(root, {
-    write: flags.includes('--write'),
-    strict: flags.includes('--strict'),
-    base,
+    write: values.write,
+    strict: values.strict,
+    base: values.base,
   })
   for (const file of result.written) console.log(`docs-check: wrote ${file}`)
   for (const file of result.removed) console.log(`docs-check: removed ${file}`)

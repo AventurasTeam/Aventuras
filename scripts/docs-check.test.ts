@@ -833,14 +833,18 @@ describe('command line', () => {
       encoding: 'utf8',
     })
 
-  it.each([[['--base', '--strict']], [['--strict', '--base']], [['--base=']]])(
-    'rejects %j as a missing ref',
-    (args) => {
-      const result = run(...args)
-      expect(result.status).toBe(2)
-      expect(result.stderr).toContain('--base needs a ref')
-    },
-  )
+  it.each([
+    [['--base', '--strict']],
+    [['--strict', '--base']],
+    [['--base=']],
+    [['--base', '--strict', '--base', 'HEAD']],
+    [['--bogus']],
+    [['extra']],
+  ])('rejects %j', (args) => {
+    const result = run(...args)
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('usage: docs-check')
+  })
 })
 
 describe('slugify', () => {
