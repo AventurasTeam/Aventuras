@@ -1,0 +1,3 @@
+# ripgrep skips these in searches that sweep the repository, including Claude Code's Grep tool.
+# Evidence is reached through the ADR that links it. Details: docs/evidence/keeping-agents-out-of-evidence.md
+docs/evidence/

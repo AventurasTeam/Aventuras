@@ -35,7 +35,7 @@ Chosen option: "ADRs with a generated index, code anchors and a validating scrip
   * An `ADR(slug)` comment ties a decision to the code it governs. Anchors to a superseded, retired or missing ADR fail the check. Only anchors in source files count, not ones in `docs/` or in Markdown.
   * An active ADR with no tag, no scope and no anchor draws a warning, which `--strict` turns into a CI failure. Cross-cutting ADRs are exempt, because `AGENTS.md` lists them.
 * `docs/README.md`, the cross-cutting block in `AGENTS.md` and the scoped blocks are generated from frontmatter by `npm run docs:gen` and never edited by hand.
-* Raw material goes in `docs/evidence/`, as a file or a folder, and an ADR must link it or a folder above it. Coverage goes by link, not by name; name evidence for its topic, since a successor ADR links the same material.
+* Raw material goes in `docs/evidence/`, as a file or a folder, and an ADR must link it or a folder above it. Coverage goes by link, not by name; name evidence for its topic, since a successor ADR links the same material. `.ignore` lists the folder so repository-wide searches skip it; an agent reaches evidence through the ADR's link, and a search aimed at the folder still works.
 * `docs/ARCHITECTURE.md` is the one human-owned map: areas, boundaries and invariants, revisited a few times a year.
 * `AGENTS.md` is the only agent instruction file. Nothing vendor-specific is committed.
 * `scripts/docs-check.ts` validates all of it in the pre-push hook and, with `--strict`, in CI on every pull request.
@@ -73,6 +73,8 @@ Chosen option: "ADRs with a generated index, code anchors and a validating scrip
 * Bad, because they were measured to lower agent task success while raising cost (Gloaguen et al., "Evaluating AGENTS.md", 2026, https://arxiv.org/abs/2602.11988).
 
 ## More Information
+
+Measured on Claude Code 2.1.332: what loads a nested `AGENTS.md` ([nested-agents-md-loading](../evidence/nested-agents-md-loading.md)), and why `docs/evidence/` is hidden from search with `.ignore` and has no hook or instruction file ([keeping-agents-out-of-evidence](../evidence/keeping-agents-out-of-evidence.md)).
 
 Rejected details, from the design review:
 
