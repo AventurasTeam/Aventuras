@@ -59,19 +59,31 @@ const UTILITY_ROLES: readonly UtilityRole[] = [
   ['border', 'accent', [400, 500, 600, 700], '--primary'],
 ]
 
-function roleOf(prefix: string, scale: string, shade: number): CustomColorName | null {
-  const row = UTILITY_ROLES.find(
-    ([p, sc, shades]) => p === prefix && sc === scale && shades.includes(shade),
+const rowOf = (prefix: string, scale: string, shade: number) =>
+  UTILITY_ROLES.find(([p, sc, shades]) => p === prefix && sc === scale && shades.includes(shade))
+
+const roleOf = (prefix: string, scale: string, shade: number) =>
+  rowOf(prefix, scale, shade)?.[3] ?? null
+
+/** The properties each utility prefix colours. */
+const PREFIX_PROPERTY: Record<UtilityRole[0], RegExp> = {
+  bg: /^background/,
+  text: /^color$/,
+  border: /^border(?:-\w+)*-color$/,
+}
+
+/** The `surface-*` or `accent-*` utility a selector is on, with any variant or opacity, or null. */
+function utilityOf(selector: string) {
+  const m = selector.match(
+    /^\S+ \.(?:[\w-]+\\:)*(bg|text|border)-(surface|accent)-(\d+)(?:\\\/\d+)?(?::[\w-]+)?$/,
   )
-  return row?.[3] ?? null
+  const row = m && rowOf(m[1], m[2], Number(m[3]))
+  return row ? { role: row[3], property: PREFIX_PROPERTY[row[0]] } : null
 }
 
 /** The picker that owns a `surface-*` or `accent-*` utility selector, with any variant, or null. */
 export function utilityRole(selector: string): CustomColorName | null {
-  const m = selector.match(
-    /^\S+ \.(?:[\w-]+\\:)*(bg|text|border)-(surface|accent)-(\d+)(?:\\\/\d+)?(?::[\w-]+)?$/,
-  )
-  return m ? roleOf(m[1], m[2], Number(m[3])) : null
+  return utilityOf(selector)?.role ?? null
 }
 
 type AppUtility = { role: CustomColorName; palette: string; css: string; variant: boolean }
@@ -273,8 +285,9 @@ export function forcedOwners(
   property: string,
   value = '',
 ): readonly CustomColorName[] {
-  const role = utilityRole(selector)
-  if (role) return [role]
+  // A utility's picker owns only the property it colours; anything else in its rule is general.
+  const utility = utilityOf(selector)
+  if (utility?.property.test(property)) return [utility.role]
   // `[class*='bg-surface-900\/']` names one shade; `[class*='bg-surface']` names them all.
   const named = selector.match(/\[class\*=['"]?(bg|text|border)-(surface|accent)(?:-(\d+))?/)
   if (named) {
@@ -301,7 +314,7 @@ function scopeRules(
   parent?: string[],
 ) {
   const variables = new Set([...roles].flatMap((role) => [role, ...LINKED[role]]))
-  const dropReplaced = (style: CSSStyleDeclaration, selectors: string[], replaced = false) => {
+  const dropReplaced = (style: CSSStyleDeclaration, selectors: string[], replaced?: RegExp) => {
     for (const property of Array.from(style)) {
       const color = COLOR_PROPERTY.test(property)
       const hides =
@@ -312,13 +325,15 @@ function scopeRules(
             roles.has(role),
           ),
         )
-      if (variables.has(property) || (color && replaced) || hides) style.removeProperty(property)
+      if (variables.has(property) || replaced?.test(property) || hides) {
+        style.removeProperty(property)
+      }
     }
   }
-  // A rule on one utility whose picker is set; its colours give way to the picker's.
-  const isReplaced = (selectors: string[]) => {
-    const role = selectors.length === 1 ? utilityRole(selectors[0]) : null
-    return role !== null && roles.has(role)
+  // On one utility whose picker is set, the property it colours gives way to the picker's.
+  const replacedProperty = (selectors: string[]) => {
+    const utility = selectors.length === 1 ? utilityOf(selectors[0]) : null
+    return utility && roles.has(utility.role) ? utility.property : undefined
   }
   for (let i = rules.cssRules.length - 1; i >= 0; i--) {
     const rule = rules.cssRules[i]
@@ -332,12 +347,17 @@ function scopeRules(
         rules.deleteRule(i)
         continue
       }
-      // The selectors of a list can belong to different pickers, so each is decided on its own.
-      if (roles.size > 0 && selectors.length > 1 && rule.cssText.startsWith(rule.selectorText)) {
-        const body = rule.cssText.slice(rule.selectorText.length)
-        rules.deleteRule(i)
-        for (const selector of selectors.toReversed()) rules.insertRule(selector + body, i)
-        i += selectors.length
+      // The selectors of a list can belong to different pickers, so each gets its own copy of the
+      // declarations. Nested rules stay under the whole list, whose specificity `&` takes.
+      if (roles.size > 0 && selectors.length > 1 && rule.style.length > 0) {
+        const declarations = rule.style.cssText
+        const nested = 'cssRules' in rule && rule.cssRules.length > 0
+        if (nested) rule.style.cssText = ''
+        else rules.deleteRule(i)
+        for (const selector of selectors.toReversed()) {
+          rules.insertRule(`${selector} { ${declarations} }`, i)
+        }
+        i += selectors.length + (nested ? 1 : 0)
         continue
       }
       // A nested selector is read as the full selector it stands for, `&` being its parent.
@@ -346,14 +366,14 @@ function scopeRules(
             selectors.map((s) => (s.includes('&') ? s.replaceAll('&', p) : `${p} ${s}`)),
           )
         : selectors
-      dropReplaced(rule.style, full, isReplaced(full))
+      dropReplaced(rule.style, full, replacedProperty(full))
       // Browsers without CSS nesting give a style rule no cssRules.
       if ('cssRules' in rule) scopeRules(rule, roles, full)
     } else if (rule instanceof CSSGroupingRule) {
       scopeRules(rule, roles, parent)
     } else if (parent && 'style' in rule && rule.style instanceof CSSStyleDeclaration) {
       // Declarations written after a nested rule, which belong to the parent.
-      dropReplaced(rule.style, parent, isReplaced(parent))
+      dropReplaced(rule.style, parent, replacedProperty(parent))
     } else if (!(
       rule instanceof CSSKeyframesRule ||
       rule instanceof CSSFontFaceRule ||

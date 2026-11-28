@@ -120,6 +120,13 @@ describe('forcedOwners', () => {
     expect(forcedOwners(`${S} input::placeholder`, 'color')).toEqual(['--muted-foreground'])
   })
 
+  it("gives a utility's picker only the property that utility colours", () => {
+    expect(forcedOwners(`${S} .text-surface-200:hover`, 'color')).toEqual(['--foreground'])
+    expect(forcedOwners(`${S} .text-surface-200:hover`, 'background-color')).toEqual([
+      '--background',
+    ])
+  })
+
   it('reads the utility a class-attribute selector names', () => {
     expect(forcedOwners(`${S} [class*='bg-surface-900\\/']`, 'background-color')).toEqual([
       '--background',
