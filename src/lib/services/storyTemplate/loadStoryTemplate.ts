@@ -1,4 +1,5 @@
 import { database } from '#lib/services/database.ts'
+import { DEFAULT_PACK_ID } from '#lib/services/packs/index.ts'
 import { buildStoryTemplate, type StoryTemplate } from './buildStoryTemplate'
 
 export async function loadStoryTemplate(storyId: string): Promise<StoryTemplate> {
@@ -21,7 +22,7 @@ export async function loadStoryTemplate(storyId: string): Promise<StoryTemplate>
     characters,
     locations,
     lorebookEntries,
-    packId,
+    packId: packId ?? DEFAULT_PACK_ID,
     variables,
   })
 }

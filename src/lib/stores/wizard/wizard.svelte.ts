@@ -15,13 +15,14 @@ import {
   scenarioOpeningStart,
 } from '#lib/services/storyTime/index.ts'
 import { replaceUserPlaceholders } from '#lib/components/wizard/wizardTypes.ts'
-import type { StorySettings, VaultScenario } from '#lib/types/index.ts'
+import type { VaultScenario } from '#lib/types/index.ts'
 import { lorebookVault } from '#lib/stores/lorebookVault.svelte.ts'
 import { descriptorsToString, stringToDescriptors } from '#lib/utils/visualDescriptors.ts'
 import { storyPov, storyTense } from '#lib/utils/storySettings.ts'
 import type { StoryTemplate } from '#lib/services/storyTemplate/index.ts'
 import { uniqueTerms } from '#lib/utils/text.ts'
 import { packService } from '#lib/services/packs/pack-service.ts'
+import { DEFAULT_PACK_ID } from '#lib/services/packs/index.ts'
 import { database } from '#lib/services/database.ts'
 import type { PresetPack, CustomVariable } from '#lib/services/packs/types.ts'
 
@@ -36,7 +37,10 @@ export class WizardStore {
   // Sub-stores
   narrative = new NarrativeStore(() => this.selectedPackId)
   setting = new SettingStore(() => this.selectedPackId)
-  character = new CharacterStore(() => this.selectedPackId)
+  character = new CharacterStore(
+    () => this.selectedPackId,
+    (from, to) => this.image.renameSupportingCharacter(from, to),
+  )
   image = new ImageStore(() => this.selectedPackId)
 
   // Wizard State
@@ -45,13 +49,13 @@ export class WizardStore {
   isCreatingStory = $state(false)
 
   // Pack selection state
-  selectedPackId = $state<string>('default-pack')
+  selectedPackId = $state<string>(DEFAULT_PACK_ID)
   availablePacks = $state<PresetPack[]>([])
   packVariables = $state<CustomVariable[]>([])
   customVariableValues = $state<Record<string, string>>({})
   packsLoaded = $state(false)
 
-  // What a story template brings that no step edits.
+  /** The story template applied, for what it brings that no step holds. */
   private template: StoryTemplate | null = null
 
   // Track auto-linked lorebook IDs so they can be removed when source is cleared
@@ -112,7 +116,7 @@ export class WizardStore {
     this.availablePacks = await packService.getAllPacks()
     this.packsLoaded = true
     if (!this.availablePacks.some((pack) => pack.id === this.selectedPackId)) {
-      this.selectedPackId = 'default-pack'
+      this.selectedPackId = DEFAULT_PACK_ID
     }
     await this.loadPackVariables(this.selectedPackId)
   }
@@ -150,7 +154,7 @@ export class WizardStore {
   /** Fills every step from an existing story, all of it editable before the new one is created. */
   applyTemplate(template: StoryTemplate) {
     this.template = template
-    if (template.packId) this.selectedPackId = template.packId
+    this.selectedPackId = template.packId
 
     const { narrative, character, image, setting } = this
     const { settings: storySettings } = template
@@ -190,7 +194,7 @@ export class WizardStore {
 
     character.supportingCharacters = template.characters.map((c) => ({
       name: c.name,
-      role: '',
+      role: 'supporting',
       description: c.description,
       relationship: c.relationship,
       traits: [...c.traits],
@@ -201,7 +205,7 @@ export class WizardStore {
     }
 
     if (template.lorebookEntries.length > 0) {
-      narrative.addStoryLorebook(template.title, template.lorebookEntries)
+      narrative.addStoryLorebook(template.sourceTitle, template.lorebookEntries)
     }
 
     if (template.opening) {
@@ -211,11 +215,25 @@ export class WizardStore {
     }
   }
 
+  /**
+   * A new world takes the template's starting location with it, and its opening unless edited,
+   * since an opening left in place outranks the new world's own.
+   */
+  private releaseTemplateWorld() {
+    if (!this.template) return
+    if (this.narrative.manualOpeningText === this.template.opening?.text) {
+      this.narrative.manualOpeningText = ''
+      this.narrative.manualStartText = ''
+    }
+    this.template = { ...this.template, startingLocation: null }
+  }
+
   // Select Scenario (Cross-store)
   selectScenario(scenarioId: string) {
     const scenario = QUICK_START_SEEDS.find((s) => s.id === scenarioId)
     if (!scenario) return
 
+    this.releaseTemplateWorld()
     this.setting.selectedScenarioId = scenarioId
     this.setting.loadedVaultScenario = null
 
@@ -273,6 +291,7 @@ export class WizardStore {
   }
 
   selectScenarioFromVault(scenario: VaultScenario) {
+    this.releaseTemplateWorld()
     this.setting.selectedScenarioId = null
     this.setting.loadedVaultScenario = { id: scenario.id, name: scenario.name }
     // 1. Setting
@@ -419,11 +438,12 @@ export class WizardStore {
     await this.narrative.refineOpeningScene(wizardData)
   }
 
-  /** The template's story settings that no step offers. */
-  private carriedSettings(): Pick<StorySettings, 'genreColor' | 'customSystemPrompt'> {
-    if (!this.template) return {}
-    const { genreColor, customSystemPrompt } = this.template.settings
-    return { genreColor, customSystemPrompt }
+  /** The template's own narrator prompt, kept only with the mode and pack it was used with. */
+  get promptOverride(): string | undefined {
+    const { template } = this
+    const fits =
+      template?.mode === this.narrative.selectedMode && template.packId === this.selectedPackId
+    return fits ? template?.settings.customSystemPrompt : undefined
   }
 
   // Create Story
@@ -705,7 +725,11 @@ export class WizardStore {
 
       const newStory = await story.createStoryFromWizard({
         ...storyData,
-        settings: { ...storyData.settings, ...this.carriedSettings() },
+        settings: {
+          ...storyData.settings,
+          genreColor: this.template?.settings.genreColor,
+          customSystemPrompt: this.promptOverride,
+        },
         startingTime,
         importedEntries: processedEntries.length > 0 ? processedEntries : undefined,
         translations,

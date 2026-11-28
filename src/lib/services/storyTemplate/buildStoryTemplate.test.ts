@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Character, Checkpoint, Entry, Story, StoryEntry } from '#lib/types/index.ts'
-import { convertToEntries } from '#lib/services/lorebookImportExport/import/convert.ts'
+import type { Character, Checkpoint, Entry, Location, Story, StoryEntry } from '#lib/types/index.ts'
 import { buildStoryTemplate, type StoryTemplateSource } from './buildStoryTemplate'
 
 const time = (hours: number) => ({ years: 0, days: 0, hours, minutes: 0 })
@@ -65,7 +64,7 @@ function source(extra: Partial<StoryTemplateSource> = {}): StoryTemplateSource {
     ],
     locations: [],
     lorebookEntries: [lore('Old Law'), lore('New Rumour', { createdBy: 'ai' })],
-    packId: null,
+    packId: 'default-pack',
     variables: null,
     ...extra,
   }
@@ -108,9 +107,31 @@ describe('buildStoryTemplate', () => {
     expect(buildStoryTemplate(source({ checkpoints: [edited] })).opening?.start).toEqual(time(21))
   })
 
-  it('keeps an entry without aliases that way', () => {
-    const [entry] = convertToEntries(buildStoryTemplate(source()).lorebookEntries)
+  it('reads a clock edit off an unplayed story without a checkpoint', () => {
+    const story = { title: 'Gate', mode: 'adventure', timeTracker: time(21) } as Story
 
-    expect(entry.aliases).toEqual([])
+    expect(buildStoryTemplate(source({ story, entries: [opening] })).opening?.start).toEqual(
+      time(21),
+    )
+    expect(buildStoryTemplate(source({ story })).opening?.start).toEqual(time(8))
+  })
+
+  it('starts where creation put the scene, not where play moved it', () => {
+    const locations = [
+      { name: 'Harbour', current: false, metadata: { source: 'wizard' } },
+      { name: 'Cellar', current: true, metadata: null },
+    ] as unknown as Location[]
+
+    expect(buildStoryTemplate(source({ locations })).startingLocation?.name).toBe('Harbour')
+    expect(
+      buildStoryTemplate(source({ locations, entries: [opening] })).startingLocation?.name,
+    ).toBe('Cellar')
+  })
+
+  it('marks an entry without aliases as stating that', () => {
+    expect(buildStoryTemplate(source()).lorebookEntries[0]).toMatchObject({
+      aliases: [],
+      aliasesStated: true,
+    })
   })
 })

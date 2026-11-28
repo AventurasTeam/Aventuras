@@ -148,7 +148,7 @@
     const mode = wizard.narrative.selectedMode
     let cancelled = false
     // A failed lookup leaves both controls enabled rather than locking them on a read error.
-    resolveNarratorSettingAvailability(packId, mode, undefined)
+    resolveNarratorSettingAvailability(packId, mode, wizard.promptOverride)
       .then((reasons) => {
         if (!cancelled) narratorSettings = reasons
       })

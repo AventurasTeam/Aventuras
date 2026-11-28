@@ -56,6 +56,15 @@ export class ImageStore {
   uploadingCharacterName = $state<string | null>(null)
 
   // Actions
+  /** Appearance and portrait are keyed by name, so a renamed character takes them along. */
+  renameSupportingCharacter(from: string, to: string) {
+    const { [from]: descriptors = '', ...otherDescriptors } =
+      this.supportingCharacterVisualDescriptors
+    const { [from]: portrait = null, ...otherPortraits } = this.supportingCharacterPortraits
+    this.supportingCharacterVisualDescriptors = { ...otherDescriptors, [to]: descriptors }
+    this.supportingCharacterPortraits = { ...otherPortraits, [to]: portrait }
+  }
+
   async generateProtagonistPortrait(protagonist: GeneratedProtagonist | null) {
     if (!protagonist || this.isGeneratingProtagonistPortrait) return
 

@@ -7,22 +7,22 @@ import type {
   StoryEntry,
   StorySettings,
   TimeTracker,
-  VisualDescriptors,
 } from '#lib/types/index.ts'
 import type { LorebookImportExport } from '#lib/services/lorebookImportExport/index.ts'
-import { isStoryStartEntry } from '#lib/utils/storyEntries.ts'
+import { isStoryStartEntry, OPENING_SOURCE } from '#lib/utils/storyEntries.ts'
 
-export interface TemplateCharacter {
-  name: string
+export type TemplateCharacter = Pick<
+  Character,
+  'name' | 'traits' | 'visualDescriptors' | 'portrait'
+> & {
   description: string
   relationship: string
-  traits: string[]
-  visualDescriptors: VisualDescriptors
-  portrait: string | null
 }
 
 /** What an existing story hands the setup wizard to start a new one from. */
 export interface StoryTemplate {
+  sourceTitle: string
+  /** Suggested for the new story. */
   title: string
   mode: Story['mode']
   genre: string
@@ -33,7 +33,7 @@ export interface StoryTemplate {
   lorebookEntries: LorebookImportExport.ImportedEntry[]
   startingLocation: { name: string; description: string } | null
   opening: { text: string; start: TimeTracker | null } | null
-  packId: string | null
+  packId: string
   variables: Record<string, string>
 }
 
@@ -45,7 +45,7 @@ export interface StoryTemplateSource {
   characters: Character[]
   locations: Location[]
   lorebookEntries: Entry[]
-  packId: string | null
+  packId: string
   variables: Record<string, string> | null
 }
 
@@ -55,16 +55,24 @@ interface WorldAtStart {
   lorebookEntries: Entry[]
 }
 
-/** The earliest checkpoint on the last entry that creation or a chat import wrote. */
-function startCheckpoint(entries: StoryEntry[], checkpoints: Checkpoint[]): Checkpoint | undefined {
+/** Where the story stood when creation, or a chat import, was done with it. */
+interface Beginning {
+  /** The last entry written before any turn. */
+  anchor: StoryEntry | undefined
+  played: boolean
+  /** The earliest checkpoint on the anchor. */
+  checkpoint: Checkpoint | undefined
+}
+
+function findBeginning({ entries, checkpoints }: StoryTemplateSource): Beginning {
   const firstTurn = entries.findIndex((entry) => !isStoryStartEntry(entry))
-  const startEntries = firstTurn === -1 ? entries : entries.slice(0, firstTurn)
-  const anchor = startEntries.at(-1)
-  if (!anchor) return undefined
-  return checkpoints
-    .filter((checkpoint) => checkpoint.lastEntryId === anchor.id)
+  const played = firstTurn !== -1
+  const anchor = (played ? entries.slice(0, firstTurn) : entries).at(-1)
+  const checkpoint = checkpoints
+    .filter((c) => c.lastEntryId === anchor?.id)
     .toSorted((a, b) => a.createdAt - b.createdAt)
     .at(0)
+  return { anchor, played, checkpoint }
 }
 
 /**
@@ -73,9 +81,8 @@ function startCheckpoint(entries: StoryEntry[], checkpoints: Checkpoint[]): Chec
  */
 function worldAtStart(
   source: StoryTemplateSource,
-  checkpoint: Checkpoint | undefined,
+  { played, checkpoint }: Beginning,
 ): WorldAtStart {
-  const played = source.entries.some((entry) => !isStoryStartEntry(entry))
   const fromStart = (row: Character | Location) => !played || row.metadata?.source !== 'classifier'
   const current: WorldAtStart = {
     characters: source.characters.filter(fromStart),
@@ -89,6 +96,30 @@ function worldAtStart(
     // A checkpoint from before lorebooks were captured has none to give.
     lorebookEntries: checkpoint.lorebookEntriesSnapshot ?? current.lorebookEntries,
   }
+}
+
+function startingLocation(
+  locations: Location[],
+  { played, checkpoint }: Beginning,
+): StoryTemplate['startingLocation'] {
+  // In a played story's current rows, `current` is wherever play has moved the scene.
+  const created =
+    played && !checkpoint ? locations.find((l) => l.metadata?.source === OPENING_SOURCE) : undefined
+  const location = created ?? locations.find((l) => l.current) ?? locations.at(0)
+  return location ? { name: location.name, description: location.description ?? '' } : null
+}
+
+function openingStart(
+  story: Story,
+  opening: StoryEntry,
+  { anchor, played, checkpoint }: Beginning,
+): TimeTracker | null {
+  const written = opening.metadata?.timeStart ?? null
+  if (anchor?.id !== opening.id) return written
+  // A clock edit made before the first turn is not on the entry: its checkpoint holds it, or,
+  // with none yet, the story does.
+  if (checkpoint) return checkpoint.timeTrackerSnapshot ?? written
+  return played ? written : (story.timeTracker ?? written)
 }
 
 function toTemplateCharacter(character: Character): TemplateCharacter {
@@ -119,19 +150,14 @@ function toImportedEntry(entry: Entry): LorebookImportExport.ImportedEntry {
 
 export function buildStoryTemplate(source: StoryTemplateSource): StoryTemplate {
   const { story, entries } = source
-  const checkpoint = startCheckpoint(entries, source.checkpoints)
-  const world = worldAtStart(source, checkpoint)
+  const beginning = findBeginning(source)
+  const world = worldAtStart(source, beginning)
   const characters = world.characters.filter((c) => !c.deleted && c.name)
   const protagonist = characters.find((c) => c.relationship === 'self')
-  const locations = world.locations.filter((l) => !l.deleted)
-  const location = locations.find((l) => l.current) ?? locations.at(0)
   const opening = entries.find((entry) => entry.type === 'narration')
 
-  // A checkpoint on the opening holds any clock edit made before the first turn.
-  const editedStart =
-    checkpoint && checkpoint.lastEntryId === opening?.id ? checkpoint.timeTrackerSnapshot : null
-
   return {
+    sourceTitle: story.title,
     title: `${story.title} (Copy)`,
     mode: story.mode,
     genre: story.genre ?? '',
@@ -140,11 +166,12 @@ export function buildStoryTemplate(source: StoryTemplateSource): StoryTemplate {
     protagonist: protagonist ? toTemplateCharacter(protagonist) : null,
     characters: characters.filter((c) => c !== protagonist).map(toTemplateCharacter),
     lorebookEntries: world.lorebookEntries.filter((e) => !e.deleted).map(toImportedEntry),
-    startingLocation: location
-      ? { name: location.name, description: location.description ?? '' }
-      : null,
+    startingLocation: startingLocation(
+      world.locations.filter((l) => !l.deleted),
+      beginning,
+    ),
     opening: opening
-      ? { text: opening.content, start: editedStart ?? opening.metadata?.timeStart ?? null }
+      ? { text: opening.content, start: openingStart(story, opening, beginning) }
       : null,
     packId: source.packId,
     variables: { ...source.variables },

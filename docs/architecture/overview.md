@@ -442,7 +442,7 @@ each carrying a `position` and a `branchId`. Almost everything else hangs off th
 
 ## Story templates
 
-A library card's **Use as template** opens the setup wizard filled from that story
+A library card's **Use as template** opens the setup wizard, titled **Clone Story**, filled from that story
 (`services/storyTemplate/`). Every step stays editable, creation is the wizard's own, and the
 source story is only read.
 
@@ -452,10 +452,14 @@ from the earliest checkpoint on the last entry that creation or a chat import wr
 gives its current rows instead, less the characters and locations the classifier created and the
 lorebook entries the AI created; what play changed on the other rows comes with them. The opening
 is the first narration as it reads now, filled in as a written opening, with its starting location.
+A clock edit made before playing comes from that checkpoint, or from the story while it has none.
+Loading a quick start or vault scenario drops the starting location, and the opening unless it was
+edited.
 
 Also carried: the writing and image settings, pack and its variable values, portraits and visual
-descriptors, genre colour and the per-story prompt override. Not carried, since the wizard has no
-step for them: items, story beats, chapters, branches, memory settings, translations, and any
+descriptors, genre colour and the per-story prompt override. The override replaces the pack's
+narrator template, so it is kept only while the mode and pack are the source's. Not carried, since
+the wizard has no step for them: character status, items, story beats, chapters, branches, memory settings, translations, and any
 location other than the starting one.
 
 ## Generation Pipeline

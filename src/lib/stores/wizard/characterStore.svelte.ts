@@ -18,8 +18,14 @@ export class CharacterStore {
   /** The pack the wizard has selected; read live, since the user can change it mid-wizard. */
   private packId: () => string | undefined
 
-  constructor(packId: () => string | undefined) {
+  private onSupportingRename: (from: string, to: string) => void
+
+  constructor(
+    packId: () => string | undefined,
+    onSupportingRename: (from: string, to: string) => void,
+  ) {
     this.packId = packId
+    this.onSupportingRename = onSupportingRename
   }
 
   // Protagonist State
@@ -327,15 +333,23 @@ export class CharacterStore {
       vaultId: this.supportingCharacterVaultId ?? undefined,
     }
 
-    if (this.editingSupportingCharacterIndex !== null) {
-      this.supportingCharacters[this.editingSupportingCharacterIndex] = newChar
-      // Trigger update
-      this.supportingCharacters = [...this.supportingCharacters]
-    } else {
-      this.supportingCharacters = [...this.supportingCharacters, newChar]
-    }
-
+    this.saveSupportingCharacter(newChar)
     this.cancelSupportingCharacterForm()
+  }
+
+  /** Replaces the character being edited, or adds a new one. */
+  private saveSupportingCharacter(next: GeneratedCharacter) {
+    const index = this.editingSupportingCharacterIndex
+    const previous = index === null ? undefined : this.supportingCharacters[index]
+    if (index === null || !previous) {
+      this.supportingCharacters = [...this.supportingCharacters, next]
+      return
+    }
+    // A vault pick is someone else, who brings their own portrait.
+    if (!next.vaultId && previous.name !== next.name) {
+      this.onSupportingRename(previous.name, next.name)
+    }
+    this.supportingCharacters = this.supportingCharacters.with(index, next)
   }
 
   deleteSupportingCharacter(index: number) {
@@ -385,13 +399,7 @@ export class CharacterStore {
         traits: elaborated.traits || [],
       }
 
-      if (this.editingSupportingCharacterIndex !== null) {
-        this.supportingCharacters[this.editingSupportingCharacterIndex] = newChar
-        this.supportingCharacters = [...this.supportingCharacters]
-      } else {
-        this.supportingCharacters = [...this.supportingCharacters, newChar]
-      }
-
+      this.saveSupportingCharacter(newChar)
       this.supportingCharacterGuidance = ''
       this.cancelSupportingCharacterForm()
     } catch (error) {

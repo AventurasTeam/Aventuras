@@ -48,6 +48,11 @@ describe('lorebookImportExport / convertToEntries aliases', () => {
     expect(entry.aliases).toEqual(['pell', 'ferry', 'boat'])
   })
 
+  it('keeps an empty alias list the entry states', () => {
+    const [entry] = convertToEntries([{ ...vaultEntry, aliasesStated: true }])
+    expect(entry.aliases).toEqual([])
+  })
+
   it('keeps the empty alias list of an Aventura export', () => {
     const [entry] = convertToEntries([vaultEntry], 'import', { keywordAliases: false })
     expect(entry.aliases).toEqual([])
