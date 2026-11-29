@@ -169,6 +169,13 @@ export const THEMES: ThemeMetadata[] = [
     description: 'Light variant with cream backgrounds and warm earthy accents',
     isDark: false,
   },
+  {
+    id: 'custom',
+    label: 'Custom',
+    description: 'Your own colours, set in Settings > Interface or imported as a CSS file',
+    // Read from the custom background at apply time.
+    isDark: true,
+  },
 ]
 
 /**

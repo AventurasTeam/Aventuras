@@ -8,7 +8,8 @@ The shape of the repository, the data the app is built around, and the path a tu
 aventuras/
 ├── src/                     # SvelteKit frontend source
 │   ├── routes/              # SvelteKit pages (+page.svelte, +layout.svelte)
-│   ├── themes/              # Theme definitions (dark, light, solarized, ...)
+│   ├── themes/              # Theme definitions; customTheme.ts is the user-edited Custom theme,
+│   │                        #   a stored sheet (custom_theme_css) scoped to data-theme=custom
 │   └── lib/                 # Shared application logic and components
 │       ├── components/      # UI components (PascalCase.svelte)
 │       ├── services/        # Business logic modules (AI, generation, import/export, etc.)

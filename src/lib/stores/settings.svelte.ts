@@ -48,6 +48,19 @@ import {
 } from '#lib/stores/ui.svelte.ts'
 import { LANDMARK_FILTER_GROUPS } from '#lib/utils/storyNavigation.ts'
 import { getTheme } from '../../themes/themes'
+import {
+  CUSTOM_THEME_ID,
+  attachCustomTheme,
+  cssColorToHex,
+  detachCustomTheme,
+  hasStyles,
+  isDarkHex,
+  loadThemeCss,
+  renameThemeSelector,
+  withEditorColor,
+  type CustomColorName,
+} from '../../themes/customTheme'
+import { ask } from '@tauri-apps/plugin-dialog'
 import { LLM_TIMEOUT_DEFAULT, LLM_TIMEOUT_MIN, LLM_TIMEOUT_MAX } from '#lib/constants/timeout.ts'
 import { MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH } from '#lib/constants/layout.ts'
 import { SvelteSet } from 'svelte/reactivity'
@@ -1209,9 +1222,25 @@ export const STORY_WIDTH_OPTIONS = [
 
 const VALID_STORY_WIDTH_KEYS: string[] = STORY_WIDTH_OPTIONS.map((o) => o.key)
 
+/** Read once the custom sheet is attached, so the dark variants follow its background. */
+function isCustomDark(): boolean {
+  const background = getComputedStyle(document.documentElement).getPropertyValue('--background')
+  const hex = cssColorToHex(background.trim())
+  return hex ? isDarkHex(hex) : true
+}
+
+/** Whether the attached Custom sheet gives the app a background and a text colour. */
+function customColorsDefined(): boolean {
+  const style = getComputedStyle(document.documentElement)
+  return ['--background', '--foreground'].every((name) =>
+    CSS.supports('color', style.getPropertyValue(name).trim()),
+  )
+}
+
 export function getDefaultUISettings(): UISettings {
   return {
     theme: 'dark',
+    customThemeCss: '',
     fontSize: 'medium',
     fontFamily: 'default',
     fontSource: 'default',
@@ -1535,15 +1564,23 @@ class SettingsStore {
 
       // Load UI settings
       const theme = await database.getSetting('theme')
+      this.uiSettings.customThemeCss = (await database.getSetting('custom_theme_css')) ?? ''
       const fontSize = await database.getSetting('font_size')
       const showWordCount = await database.getSetting('show_word_count')
       const autoSave = await database.getSetting('auto_save')
       const spellcheckEnabled = await database.getSetting('spellcheck_enabled')
 
       if (theme) {
-        this.uiSettings.theme = theme as ThemeId
+        this.uiSettings.theme = theme
         // Apply theme immediately to prevent FOUC
-        this.applyTheme(theme as ThemeId)
+        this.applyTheme(theme)
+        // A Custom sheet that is missing or sets no colours would leave the app unreadable.
+        if (theme === CUSTOM_THEME_ID && !customColorsDefined()) {
+          // Cleared so choosing Custom again starts from a fresh copy rather than this sheet.
+          this.uiSettings.customThemeCss = ''
+          this.uiSettings.theme = 'dark'
+          this.applyTheme('dark')
+        }
       }
       if (fontSize) this.uiSettings.fontSize = fontSize as FontSizeOption
       // Apply font size immediately (uses default 'medium' if not stored)
@@ -2502,22 +2539,99 @@ class SettingsStore {
    * Apply theme to the DOM using data-theme attribute and legacy dark class
    */
   private applyTheme(theme: ThemeId) {
-    // Set data-theme attribute for CSS custom properties
-    document.documentElement.setAttribute('data-theme', theme)
+    const root = document.documentElement
+    // Attached only while active, so a broken custom sheet can't reach the built-in themes.
+    if (theme === CUSTOM_THEME_ID) attachCustomTheme(this.uiSettings.customThemeCss)
+    else detachCustomTheme()
+    root.setAttribute('data-theme', theme)
+    // Read with `.dark` off, so a sheet with light and dark variants always resolves the same way.
+    if (theme === CUSTOM_THEME_ID) root.classList.remove('dark')
+    root.classList.toggle(
+      'dark',
+      theme === CUSTOM_THEME_ID ? isCustomDark() : !!getTheme(theme)?.isDark,
+    )
+  }
 
-    // Get theme metadata and apply dark class if needed
-    const themeMetadata = getTheme(theme)
-    if (themeMetadata?.isDark) {
-      document.documentElement.classList.add('dark')
-    } else {
-      document.documentElement.classList.remove('dark')
+  private themeRequest = 0
+
+  async setTheme(theme: ThemeId) {
+    const request = ++this.themeRequest
+    if (theme === CUSTOM_THEME_ID && !this.uiSettings.customThemeCss) {
+      const source = (await loadThemeCss(this.uiSettings.theme)) ?? (await loadThemeCss('dark'))
+      // A later choice or import made while the Custom sheet was being seeded wins.
+      if (request !== this.themeRequest) return
+      const css = renameThemeSelector(source ?? '')
+      await database.setSetting('custom_theme_css', css)
+      // Checked again before memory, which a request made during the write has already set.
+      if (request !== this.themeRequest) return
+      this.uiSettings.customThemeCss = css
+    }
+    // Applied before the await, so anything reading computed styles sees the new theme.
+    this.uiSettings.theme = theme
+    this.applyTheme(theme)
+    await database.setSetting('theme', theme)
+  }
+
+  async saveCustomThemeCss(css: string) {
+    // Stored first, so a failed write leaves no unsaved sheet for the next Custom pick to reuse.
+    await database.setSetting('custom_theme_css', css)
+    this.uiSettings.customThemeCss = css
+  }
+
+  /** The current theme's CSS, its selector pointed at the Custom theme so it imports as one. */
+  async exportThemeCss(): Promise<string> {
+    const { theme, customThemeCss } = this.uiSettings
+    if (theme === CUSTOM_THEME_ID) return customThemeCss
+    return renameThemeSelector((await loadThemeCss(theme)) ?? '')
+  }
+
+  /** Previews `css` as the Custom theme and keeps it only if the user confirms. */
+  async importCustomTheme(css: string): Promise<boolean> {
+    if (!hasStyles(css)) throw new Error('The file has no styles to use.')
+    const request = ++this.themeRequest
+    const previous = this.uiSettings.customThemeCss
+    let saved = false
+    try {
+      this.uiSettings.customThemeCss = css
+      this.applyTheme(CUSTOM_THEME_ID)
+      if (!customColorsDefined()) throw new Error('The file sets no background or text colour.')
+      // A native dialog, so it still shows if the imported sheet hides the app.
+      const keep = await ask(
+        previous
+          ? 'Keep this theme? It replaces your current Custom theme; export that first to keep a copy.'
+          : 'Keep this theme?',
+        { title: 'Import theme', kind: 'info' },
+      )
+      // A theme chosen while the question was open wins.
+      if (!keep || request !== this.themeRequest) return false
+      await database.setSettings([
+        ['custom_theme_css', css],
+        ['theme', CUSTOM_THEME_ID],
+      ])
+      saved = true
+      if (request === this.themeRequest) {
+        this.uiSettings.theme = CUSTOM_THEME_ID
+      } else {
+        // A theme chosen during the write is already showing; store it over the import's choice.
+        await database.setSetting('theme', this.uiSettings.theme)
+      }
+      return true
+    } finally {
+      if (!saved) {
+        this.uiSettings.customThemeCss = previous
+        this.applyTheme(this.uiSettings.theme)
+      }
     }
   }
 
-  async setTheme(theme: ThemeId) {
-    this.uiSettings.theme = theme
-    await database.setSetting('theme', theme)
-    this.applyTheme(theme)
+  /** Shows one colour without saving it; the colours dialog saves or puts back the sheet. */
+  setCustomColor(name: CustomColorName, color: string) {
+    this.previewCustomThemeCss(withEditorColor(this.uiSettings.customThemeCss, name, color))
+  }
+
+  previewCustomThemeCss(css: string) {
+    this.uiSettings.customThemeCss = css
+    this.applyTheme(this.uiSettings.theme)
   }
 
   /**
@@ -3162,6 +3276,7 @@ class SettingsStore {
     await database.setSetting('main_reasoning_effort', this.apiSettings.reasoningEffort)
     await database.setSetting('main_manual_body', this.apiSettings.manualBody)
     await database.setSetting('theme', this.uiSettings.theme)
+    await database.setSetting('custom_theme_css', this.uiSettings.customThemeCss)
     await database.setSetting('font_size', this.uiSettings.fontSize)
     await database.setSetting('show_word_count', this.uiSettings.showWordCount.toString())
     await database.setSetting('auto_save', this.uiSettings.autoSave.toString())

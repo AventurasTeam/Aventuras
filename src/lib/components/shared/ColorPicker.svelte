@@ -8,9 +8,11 @@
   interface Props {
     value: string
     onChange: (color: string) => void
+    /** Names the swatch button for screen readers. */
+    label?: string
   }
 
-  let { value, onChange }: Props = $props()
+  let { value, onChange, label }: Props = $props()
 
   let open = $state(false)
   let customHex = $state('')
@@ -92,8 +94,11 @@
 <Popover.Root bind:open>
   <Popover.Trigger>
     {#snippet child({ props })}
-      <Button variant="outline" size="icon" class="h-8 w-8" {...props}>
-        <div class="h-4 w-4 rounded-sm" style:background-color={value}></div>
+      <Button variant="outline" size="icon" class="size-8" aria-label={label} {...props}>
+        <div
+          class="border-foreground/30 size-4 rounded-sm border"
+          style:background-color={value}
+        ></div>
       </Button>
     {/snippet}
   </Popover.Trigger>
@@ -103,14 +108,14 @@
         <button
           type="button"
           class={cn(
-            'flex h-6 w-6 items-center justify-center rounded-full transition-transform hover:scale-110',
+            'flex size-6 items-center justify-center rounded-full transition-transform hover:scale-110',
             value === color && 'ring-primary ring-2 ring-offset-1',
           )}
           style:background-color={color}
           onclick={() => handleSelect(color)}
         >
           {#if value === color}
-            <Check class="h-3 w-3 text-white drop-shadow-sm" />
+            <Check class="size-3 text-white drop-shadow-sm" />
           {/if}
         </button>
       {/each}
@@ -120,20 +125,20 @@
       <label class="relative shrink-0 cursor-pointer">
         <div
           class={cn(
-            'flex h-6 w-6 items-center justify-center rounded-full',
+            'flex size-6 items-center justify-center rounded-full',
             isCustom && 'ring-primary ring-2 ring-offset-1',
           )}
           style:background-color={value}
         >
           {#if isCustom}
-            <Check class="h-3 w-3 text-white drop-shadow-sm" />
+            <Check class="size-3 text-white drop-shadow-sm" />
           {/if}
         </div>
         <input
           type="color"
           {value}
           oninput={handleNativeColor}
-          class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          class="absolute inset-0 size-full cursor-pointer opacity-0"
         />
       </label>
       <Input
