@@ -5,6 +5,13 @@
   import { database } from '#lib/services/database.ts'
   import { grammarService } from '#lib/services/grammar.ts'
   import { THEMES } from '../../../../themes/themes'
+  import { CUSTOM_THEME_ID } from '../../../../themes/customTheme'
+  import CustomColorsModal from '#lib/components/settings/CustomColorsModal.svelte'
+  import { open } from '@tauri-apps/plugin-dialog'
+  import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
+  import { resolveSaveTarget } from '#lib/services/exportTarget.ts'
+  import { openFilters } from '#lib/utils/dialogFilters.ts'
+  import { errMessage } from '#lib/utils/error.ts'
   import { Switch } from '#lib/components/ui/switch/index.ts'
   import { Slider } from '#lib/components/ui/slider/index.ts'
   import { Label } from '#lib/components/ui/label/index.ts'
@@ -27,18 +34,49 @@
   /**
    * What the swatch and the preview should show. An empty stored colour means "the
    * theme's accent", so resolve it from CSS rather than showing an empty swatch.
-   * Reading `theme` keeps this in step with a theme switch.
+   * Reading `theme` and the custom sheet keeps this in step with a theme or Primary change.
    */
   const effectiveDialogueColor = $derived.by(() => {
     const stored = settings.uiSettings.dialogueColor
     if (stored) return stored
     void settings.uiSettings.theme
+    void settings.uiSettings.customThemeCss
     if (typeof document === 'undefined') return '#888888'
     const accent = getComputedStyle(document.documentElement)
       .getPropertyValue('--text-accent')
       .trim()
     return accent || '#888888'
   })
+
+  let editingColors = $state(false)
+
+  const CSS_FILTER = [{ name: 'CSS', extensions: ['css'] }]
+
+  async function exportTheme() {
+    try {
+      const target = await resolveSaveTarget(
+        `aventura-theme-${settings.uiSettings.theme}.css`,
+        CSS_FILTER,
+      )
+      if (!target) return
+      await writeTextFile(target.destPath, await settings.exportThemeCss())
+      ui.showToast('Theme exported')
+    } catch (err) {
+      ui.showToast(`Export failed: ${errMessage(err)}`, 'error')
+    }
+  }
+
+  async function importTheme() {
+    try {
+      const path = await open({ filters: openFilters(CSS_FILTER) })
+      if (typeof path !== 'string') return
+      if (await settings.importCustomTheme(await readTextFile(path))) {
+        ui.showToast('Theme imported')
+      }
+    } catch (err) {
+      ui.showToast(`Import failed: ${errMessage(err)}`, 'error')
+    }
+  }
 
   const storyWidthIndex = $derived(
     Math.max(
@@ -199,7 +237,10 @@
     <Select.Root
       type="single"
       value={settings.uiSettings.theme}
-      onValueChange={(v) => settings.setTheme(v)}
+      onValueChange={(v) =>
+        settings
+          .setTheme(v)
+          .catch((err) => ui.showToast(`Changing the theme failed: ${errMessage(err)}`, 'error'))}
     >
       <Select.Trigger class="h-10 w-full">
         {THEMES.find((t) => t.id === settings.uiSettings.theme)?.label ?? 'Select theme'}
@@ -215,6 +256,18 @@
     <p class="text-muted-foreground mt-1 text-xs">
       {THEMES.find((t) => t.id === settings.uiSettings.theme)?.description ?? ''}
     </p>
+    <div class="mt-2 flex gap-2">
+      <Button variant="outline" size="sm" onclick={exportTheme}>Export CSS</Button>
+      <Button variant="outline" size="sm" onclick={importTheme}>Import CSS</Button>
+      {#if settings.uiSettings.theme === CUSTOM_THEME_ID}
+        <Button variant="outline" size="sm" onclick={() => (editingColors = true)}>
+          Edit colours
+        </Button>
+      {/if}
+    </div>
+    {#if editingColors}
+      <CustomColorsModal onClosed={() => (editingColors = false)} />
+    {/if}
   </div>
 
   <!-- Font Size -->
@@ -340,6 +393,7 @@
             </Button>
           {/if}
           <ColorPicker
+            label="Dialogue colour"
             value={effectiveDialogueColor}
             onChange={(c) => settings.setDialogueColor(c)}
           />

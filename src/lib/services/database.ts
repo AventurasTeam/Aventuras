@@ -419,6 +419,16 @@ class DatabaseService {
     await db.execute('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', [key, value])
   }
 
+  /** Writes every setting or, on an error, none. */
+  async setSettings(entries: [key: string, value: string][]): Promise<void> {
+    await this.transaction(
+      entries.map(([key, value]) => ({
+        sql: 'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+        params: [key, value],
+      })),
+    )
+  }
+
   /** Every setting whose key starts with `prefix`, keyed by the rest of the key. */
   async getSettingsWithPrefix(prefix: string): Promise<Map<string, string>> {
     const db = await this.getDb()
