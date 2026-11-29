@@ -249,7 +249,9 @@
           selectedMode={wizard.narrative.selectedMode}
           onModeChange={(mode) => (wizard.narrative.selectedMode = mode)}
           rulesEnabled={!!wizard.narrative.rules}
-          onRulesChange={(on) => (wizard.narrative.rules = on ? defaultStoryRules() : null)}
+          onRulesChange={(on) => {
+            wizard.narrative.rules = on ? defaultStoryRules() : null
+          }}
         />
       {:else if wizard.currentStep === 2}
         <StepPackSelection
@@ -386,7 +388,9 @@
             <RulesCreation
               ruleset={wizard.narrative.rulesRuleset}
               choices={wizard.narrative.rulesChoices}
-              onChoicesChange={(choices) => (wizard.narrative.rulesChoices = choices)}
+              onChoicesChange={(choices) => {
+                wizard.narrative.rulesChoices = choices
+              }}
             />
           </div>
         {/if}
