@@ -5703,14 +5703,15 @@ class StoryStore {
    * opens it derives the same, so this write is not an edit to sync.
    */
   private async applyRestoredClock(target: TimeTracker | null): Promise<void> {
-    if (!this.currentStory || sameClock(this.currentStory.timeTracker, target)) return
-    const id = this.currentStory.id
+    const scope = this.currentScope
+    if (!scope || sameClock(this.currentStory?.timeTracker, target)) return
     await database.withoutSyncCounting('clock restore', [
       target
-        ? database.saveTimeTrackerStatement(id, target)
-        : database.clearTimeTrackerStatement(id),
+        ? database.saveTimeTrackerStatement(scope.storyId, target)
+        : database.clearTimeTrackerStatement(scope.storyId),
     ])
-    this.currentStory = { ...this.currentStory, timeTracker: target }
+    if (!this.isOpen(scope)) return
+    this.patchCurrentStory(scope.storyId, { timeTracker: target })
     log('Time tracker restored on load:', target)
   }
 
