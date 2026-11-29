@@ -997,7 +997,7 @@ class StoryStore {
 
     // Bump the story's updatedAt so the library view reflects the import
     await database.updateStory(storyId, {})
-    this.currentStory.updatedAt = Date.now()
+    if (!this.patchCurrentStory(storyId, { updatedAt: Date.now() })) return
 
     // Reload entries into the store
     await this.reloadEntriesForCurrentBranch()
@@ -1030,11 +1030,12 @@ class StoryStore {
    */
   async resetWorldStateAfterImport(): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
-    await database.resetWorldStateForImport(this.currentStory.id)
+    const storyId = this.currentStory.id
+    await database.resetWorldStateForImport(storyId)
+    if (!this.patchCurrentStory(storyId, { timeTracker: null })) return
     this.locations = []
     this.items = []
     this.storyBeats = []
-    this.currentStory = { ...this.currentStory, timeTracker: null }
   }
 
   // Add a new story entry
@@ -1114,6 +1115,18 @@ class StoryStore {
   private isOpen(scope: BranchScope): boolean {
     const current = this.currentScope
     return !!current && sameBranchScope(current, scope)
+  }
+
+  /**
+   * Merges `patch` into the open story if it is still `storyId`, and reports whether it did.
+   * Capture the id before awaiting: a close or another load can replace the story while the
+   * write is pending, and spreading whatever is open then would revive a closed story as a stub
+   * or give one story another's fields.
+   */
+  private patchCurrentStory(storyId: string, patch: Partial<Story>): boolean {
+    if (this.currentStory?.id !== storyId) return false
+    this.currentStory = { ...this.currentStory, ...patch }
+    return true
   }
 
   // Update a story entry
@@ -1682,21 +1695,15 @@ class StoryStore {
    */
   async updateCurrentBackgroundImage(imageData: string | null): Promise<void> {
     if (!this.currentStory) return
+    const { id: storyId, currentBranchId } = this.currentStory
 
     log('Updating background image...', { hasData: !!imageData })
     this.currentBgImage = imageData
 
     // Keep the currentStory object in sync to prevent any potential inconsistency
-    if (this.currentStory) {
-      this.currentStory.currentBgImage = imageData
-    }
+    this.patchCurrentStory(storyId, { currentBgImage: imageData })
 
-    await database.saveBackground(
-      this.currentStory.id,
-      this.currentStory.currentBranchId,
-      null,
-      imageData,
-    )
+    await database.saveBackground(storyId, currentBranchId, null, imageData)
     log('Background image updated and persisted')
   }
 
@@ -1992,7 +1999,7 @@ class StoryStore {
     }
 
     if (plan.clock && this.currentStory) {
-      this.currentStory = { ...this.currentStory, timeTracker: plan.clock }
+      this.patchCurrentStory(this.currentStory.id, { timeTracker: plan.clock })
     }
 
     this.invalidateChapterCache()
@@ -3829,9 +3836,10 @@ class StoryStore {
   // Update story mode
   async setStoryMode(mode: StoryMode): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
-    await database.updateStory(this.currentStory.id, { mode })
-    this.currentStory = { ...this.currentStory, mode }
+    await database.updateStory(storyId, { mode })
+    if (!this.patchCurrentStory(storyId, { mode })) return
     log('Story mode updated:', mode)
 
     // Emit event
@@ -3841,9 +3849,10 @@ class StoryStore {
   // Update memory configuration
   async setMemoryConfig(config: MemoryConfig): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
-    await database.updateStory(this.currentStory.id, { memoryConfig: config })
-    this.currentStory = { ...this.currentStory, memoryConfig: config }
+    await database.updateStory(storyId, { memoryConfig: config })
+    this.patchCurrentStory(storyId, { memoryConfig: config })
     log('Memory config updated:', config)
   }
 
@@ -4118,20 +4127,22 @@ class StoryStore {
   // Update memory configuration (partial updates)
   async updateMemoryConfig(updates: Partial<MemoryConfig>): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const newConfig = { ...this.memoryConfig, ...updates }
-    await database.updateStory(this.currentStory.id, { memoryConfig: newConfig })
-    this.currentStory = { ...this.currentStory, memoryConfig: newConfig }
+    await database.updateStory(storyId, { memoryConfig: newConfig })
+    this.patchCurrentStory(storyId, { memoryConfig: newConfig })
     log('Memory config updated via updateMemoryConfig:', updates)
   }
 
   // Update story settings (partial updates)
   async updateStorySettings(updates: Partial<StorySettings>): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const newSettings = { ...(this.currentStory.settings ?? {}), ...updates }
-    await database.updateStory(this.currentStory.id, { settings: newSettings })
-    this.currentStory = { ...this.currentStory, settings: newSettings }
+    await database.updateStory(storyId, { settings: newSettings })
+    this.patchCurrentStory(storyId, { settings: newSettings })
     log('Story settings updated via updateStorySettings:', updates)
   }
 
@@ -4191,16 +4202,18 @@ class StoryStore {
   // Set time tracker directly
   async setTimeTracker(time: TimeTracker): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const normalized = this.normalizeTime(time)
-    await database.saveTimeTracker(this.currentStory.id, normalized)
-    this.currentStory = { ...this.currentStory, timeTracker: normalized }
+    await database.saveTimeTracker(storyId, normalized)
+    this.patchCurrentStory(storyId, { timeTracker: normalized })
     log('Time tracker set:', normalized)
   }
 
   // Update time tracker with partial values (adds to current time)
   async addTime(updates: Partial<TimeTracker>): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const current = this.timeTracker
     const newTime: TimeTracker = {
@@ -4211,8 +4224,8 @@ class StoryStore {
     }
 
     const normalized = this.normalizeTime(newTime)
-    await database.saveTimeTracker(this.currentStory.id, normalized)
-    this.currentStory = { ...this.currentStory, timeTracker: normalized }
+    await database.saveTimeTracker(storyId, normalized)
+    this.patchCurrentStory(storyId, { timeTracker: normalized })
     log('Time added:', updates, '→', normalized)
   }
 
@@ -4243,17 +4256,18 @@ class StoryStore {
   async restoreTimeTrackerSnapshot(snapshot: TimeTracker | null | undefined): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
     if (snapshot === undefined) return
+    const storyId = this.currentStory.id
 
     if (snapshot === null) {
-      await database.clearTimeTracker(this.currentStory.id)
-      this.currentStory = { ...this.currentStory, timeTracker: null }
+      await database.clearTimeTracker(storyId)
+      this.patchCurrentStory(storyId, { timeTracker: null })
       log('Time tracker cleared from snapshot')
       return
     }
 
     const normalized = this.normalizeTime(snapshot)
-    await database.saveTimeTracker(this.currentStory.id, normalized)
-    this.currentStory = { ...this.currentStory, timeTracker: normalized }
+    await database.saveTimeTracker(storyId, normalized)
+    this.patchCurrentStory(storyId, { timeTracker: normalized })
     log('Time tracker restored from snapshot:', normalized)
   }
 
@@ -6063,9 +6077,7 @@ class StoryStore {
       s.id === storyId ? { ...s, ...updates, updatedAt } : s,
     )
 
-    if (this.currentStory?.id === storyId) {
-      this.currentStory = { ...this.currentStory, ...updates, updatedAt }
-    }
+    this.patchCurrentStory(storyId, { ...updates, updatedAt })
   }
 
   /**
