@@ -1129,6 +1129,12 @@ class StoryStore {
     return true
   }
 
+  /** Reloads the stored clock into the open story, after a rewind wrote it in the database. */
+  private async refreshStoredClock(storyId: string): Promise<void> {
+    const stored = await database.getStory(storyId)
+    if (stored) this.patchCurrentStory(storyId, { timeTracker: stored.timeTracker })
+  }
+
   // Update a story entry
   async updateEntry(entryId: string, content: string): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
@@ -1465,6 +1471,7 @@ class StoryStore {
     opts?: { keep?: RevertKeep; rollback?: boolean },
   ): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const existingEntry = this.assertEntryDeletable(entryId, holder)
 
@@ -1494,12 +1501,7 @@ class StoryStore {
 
       // Reload all entities from DB to ensure in-memory state is consistent
       await this.reloadEntriesForCurrentBranch()
-
-      // Also reload time tracker from the story record
-      const freshStory = await database.getStory(this.currentStory.id)
-      if (freshStory) {
-        this.currentStory = { ...this.currentStory, timeTracker: freshStory.timeTracker }
-      }
+      await this.refreshStoredClock(storyId)
 
       this.postDeleteCleanup()
 
@@ -1544,7 +1546,7 @@ class StoryStore {
     this.invalidateChapterCache()
 
     // Update story's updatedAt
-    await database.updateStory(this.currentStory.id, {})
+    await database.updateStory(storyId, {})
 
     this.postDeleteCleanup()
   }
@@ -1574,6 +1576,7 @@ class StoryStore {
     keep: RevertKeep = KEEP_ALL,
   ): Promise<{ entitiesUndone: boolean; timeUndone: boolean }> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
     this.assertNotBusy('regenerate', holder)
 
     const entry = this.entries.find((e) => e.id === entryId)
@@ -1625,11 +1628,7 @@ class StoryStore {
     // start/end reference it, which the single-entry path does not.
     await this.deleteEntriesFromPosition(entry.position, { skipRollback: true })
     await this.reloadEntriesForCurrentBranch()
-
-    const freshStory = await database.getStory(this.currentStory.id)
-    if (freshStory) {
-      this.currentStory = { ...this.currentStory, timeTracker: freshStory.timeTracker }
-    }
+    await this.refreshStoredClock(storyId)
 
     this.postDeleteCleanup()
 
@@ -5834,15 +5833,13 @@ class StoryStore {
    */
   async rewindForRetry(position: number, keep: RevertKeep): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
     this.assertNoBranchForkAtOrAfter(position)
     const summary = await this.rollbackFrom(position, keep)
     log('Retry rollback summary:', summary)
     await this.deleteEntriesFromPosition(position, { skipRollback: true })
     await this.reloadEntriesForCurrentBranch()
-    const freshStory = await database.getStory(this.currentStory.id)
-    if (freshStory) {
-      this.currentStory = { ...this.currentStory, timeTracker: freshStory.timeTracker }
-    }
+    await this.refreshStoredClock(storyId)
   }
 
   /**
