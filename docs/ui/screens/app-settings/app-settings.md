@@ -151,6 +151,19 @@ Each provider carries:
   `customModelIds`, and `favoriteModelIds`.
 - **Custom headers** — optional key/value pairs for proxy auth or
   custom routing. Collapsed by default.
+- **Embedding batch limit** — collapsed disclosure below Custom headers,
+  rendered only on embedding-capable provider types
+  (`providerTypeSupportsEmbedding`, e.g. OpenAI-compatible; omitted on
+  Anthropic). Summary shows the configured figure when set
+  (`▸ Embedding batch limit · 8,192 tokens`). Expands to one positive-
+  integer `NumberInput` (**Max tokens per request**, placeholder
+  `64,000 (default)`), writing `providers[].embedBatchTokenLimit`
+  (clearing deletes the key back to the 64,000 default; survives catalog
+  refreshes and endpoint edits). Helper text notes that counts are
+  estimated with `o200k_base`, batches also cap at 96 items per request,
+  lowering it accommodates tight self-hosted servers (e.g. `llama.cpp
+-b 8192`), and a single item over the limit is still sent alone.
+  Participates in the tab's Save / Discard session.
 - **Models** — visible list defaults to **favorites only** (a curated
   short-list of the user's working set). Below it: a `View all N
 models →` toggle that expands to a search + filter view of the

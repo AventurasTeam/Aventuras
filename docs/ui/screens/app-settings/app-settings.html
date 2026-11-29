@@ -725,6 +725,19 @@
                 </div>
               </details>
 
+              <details class="advanced">
+                <summary>Embedding batch limit</summary>
+                <div class="body">
+                  <div class="field-row" style="margin-bottom: 6px;">
+                    <div class="field-label">Max tokens per request</div>
+                    <input class="input-text" style="width: 180px;" placeholder="64,000 (default)" />
+                  </div>
+                  <div style="font-size: 11px; color: var(--ink-muted);">
+                    Estimated with <code>o200k_base</code> (batches also cap at 96 items). Lower this if a local or custom server rejects large batches (e.g. <code>llama.cpp -b 8192</code>). A single item over the limit is still sent alone.
+                  </div>
+                </div>
+              </details>
+
               <!-- MODEL LIST — split by capability, manual entry emphasized -->
               <div class="model-section" data-mcap-section="ollama-text">
                 <div class="model-list-head" data-mcap-toggle="ollama-text" style="cursor: pointer;">

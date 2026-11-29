@@ -1986,6 +1986,7 @@ app_settings.providers: Array<{
   displayName: string                        // user-chosen; e.g. 'Anthropic (work)'
   apiKey: string                             // see encryption note below
   endpoint?: string                          // override default; required for openai-compatible
+  embedBatchTokenLimit?: number              // positive integer; max estimated o200k_base tokens packed into one provider embedding HTTP request (unset = 64,000; requests also cap at 96 rows). User-authored: survives catalog refreshes and endpoint edits; orthogonal to per-model maxInputTokens. See docs/memory/model-management.md → Embed failure is blocking
   favoriteModelIds: string[]                 // user's working set; floats to top of selectors
   cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only. Wiped (with cachedAt) when the provider's normalized endpoint changes; survives offline restarts otherwise
     id: string

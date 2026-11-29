@@ -432,8 +432,13 @@ failed LLM call**: blocking, must be resolved, no ignore path.
 **There is no per-row half-commit.** The sync stage hands the whole
 dirty batch to the embedder in one call and applies its ops in one
 transaction, so it writes every row or none. The local backend sends
-that as a single request; a provider one may be split by the SDK at
-`maxEmbeddingsPerCall`, which changes the request count and not the
+that as a single request; a provider one packs texts greedily in input
+order into chunks bounded by both `providers[].embedBatchTokenLimit`
+(defaulting to `64,000` estimated `o200k_base` tokens; single-item calls
+skip token counting, and any single item exceeding the limit goes alone
+as a 1-item chunk) and `96` items per request, running at most `2`
+chunks concurrently (aborting the sibling on first failure), which
+changes the request count and not the
 all-or-nothing commit. The "5 rows
 emitted, 3 embed and 2 fail — 3 in vec0, 2 stale-flagged" state
 this section once described is unreachable under the no-inline-embed

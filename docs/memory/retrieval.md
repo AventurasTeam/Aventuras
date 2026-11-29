@@ -774,6 +774,11 @@ dominant hosted models — and labels it `assumed`, which a surface must
 not render as the endpoint's own answer. A local model's window needs
 no such guess: it comes from the catalog, and an uncatalogued custom
 import stays `unknown` rather than inheriting a ceiling nobody set.
+Per-model `maxInputTokens` governs a single input's truncation window
+and is independent of the per-provider `embedBatchTokenLimit`
+([`data-model.md → App settings storage`](../data-model.md#app-settings-storage)),
+which caps the total estimated tokens packed across items in one
+embedding HTTP request.
 
 The same gap applies to counting. A provider model has no tokenizer to
 load, so the composer's counter falls back to an estimate and marks

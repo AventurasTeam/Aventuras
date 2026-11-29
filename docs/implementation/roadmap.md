@@ -632,17 +632,22 @@ code before it moved; resolve with the slice it names.
   the resolved params rather than the profile.
   Raised by the coordinator from the cut-off replies Task 15 smoke.
 - **M7.1 — The blocking embed path has no per-request token budget.**
-  Routed from the Slice 3.12 split (2026-08-19), which keeps the cheap
-  halves (a `maxParallelCalls` cap, chunking the local backend) in
-  Slice 3.12a. What remains: provider chunks split at 2048 rows with
-  no token bound, so a batch of long rows can 413 — and because the
-  sync stage is blocking by design, that fails the turn outright. A
-  real budget needs a per-provider token limit no settings surface
-  carries, which makes M7.1's providers tab the owner; the estimator
-  is free (`countTokens` exists) but sits across a lint-enforced
-  module boundary from `lib/embedder`, so it needs relocating or
-  re-exporting. Surfaced by M3.4 Task 12 review (2026-08-02);
-  narrowed 2026-08-19.
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-provider-embed-token-budget.md`](../explorations/2026-11-29-provider-embed-token-budget.md),
+  [`data-model.md → App settings storage`](../data-model.md#app-settings-storage),
+  [`model-management.md → Embed failure is blocking`](../memory/model-management.md#embed-failure-is-blocking)).
+  Adds optional `providers[].embedBatchTokenLimit` (positive integer,
+  unset = `DEFAULT_EMBED_BATCH_TOKEN_LIMIT = 64_000` estimated
+  `o200k_base` tokens; exposed under a collapsed `Embedding batch limit`
+  disclosure on embedding-capable providers in App Settings · Providers).
+  `embedViaProvider` (`lib/ai/embedding.ts`, importing `countTokens`
+  directly from the leaf `lib/tokens` module with a `texts.length <= 1`
+  fast path) packs texts greedily by token budget and
+  `MAX_EMBED_BATCH_ROWS = 96` (sending any single oversized item alone),
+  runs up to `2` chunks concurrently with sibling abort on first error,
+  and preserves all-or-nothing sync commit semantics. Surfaced by M3.4
+  Task 12 review (2026-08-02); narrowed 2026-08-19; contract settled
+  2026-11-29.
 - **M7.2 — `validateRegistry` cannot catch a template using an
   undeclared variable.** Routed from the Slice 3.12 split
   (2026-08-19). It validates template ids and display groups but

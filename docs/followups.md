@@ -15,17 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Per-provider embed token budget (M7.1).** Provider embed batches
-  currently split only at `@ai-sdk/openai-compatible`'s 2,048-row cap
-  with no per-provider token bound, so a blocking sync batch of long
-  rows can 413 and fail the turn. Design the per-provider embed token
-  limit (the timeout-hierarchy and reconcile-embed halves of the
-  original entry are settled in
-  [`2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md`](./explorations/2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md)).
-  Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Matryoshka user-assertion contract and dim ladder (M7.1).** MRL
   support cannot be safely probed over OpenAI-compatible endpoints.
   Design the manual override and user-supplied dim-ladder contract
