@@ -50,6 +50,8 @@ vi.mock('./sdk/generate', () => ({
 import { TranslationService } from './utils/TranslationService'
 import { SuggestionsService } from './generation/SuggestionsService'
 import { ActionChoicesService } from './generation/ActionChoicesService'
+import { ActionAdjudicatorService } from './generation/ActionAdjudicatorService'
+import { buildRuleset, coreModule, createRules } from '#lib/services/rules/index.ts'
 import { TimelineFillService } from './retrieval/TimelineFillService'
 import { ImageAnalysisService } from './image/ImageAnalysisService'
 import { StyleReviewerService } from './generation/StyleReviewerService'
@@ -102,6 +104,22 @@ describe('absorbed failures', () => {
       tense: 'present',
     } as any)
     expect(result).toEqual({ choices: [], failure: 'provider down' })
+  })
+
+  it('adjudication returns no answer, with the reason', async () => {
+    const service = new ActionAdjudicatorService('actionAdjudicator')
+    const ruleset = buildRuleset([coreModule], ['core'])
+    const result = await service.adjudicate({
+      storyId: 's',
+      ruleset,
+      actor: { characterId: 'h', name: 'Mira', rules: createRules(ruleset, 'sheet') },
+      scene: [],
+      userAction: 'Climb',
+      recentEntries: [],
+      mustRoll: false,
+      activityParentId: 'step',
+    })
+    expect(result).toEqual({ adjudication: null, failure: 'provider down' })
   })
 
   it('timeline fill planning returns no questions, with the reason', async () => {

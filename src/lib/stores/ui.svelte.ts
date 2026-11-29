@@ -154,6 +154,12 @@ export function isExplanationFoldId(id: string): id is ExplanationFoldId {
 export interface RegenerateRequest {
   entryId: string
   retry: boolean
+  /** Roll the action's check again instead of reusing it. */
+  reroll?: boolean
+}
+
+export interface ReplayOptions {
+  reroll?: boolean
 }
 class UIStore {
   activePanel = $state<ActivePanel>('story')
@@ -284,7 +290,7 @@ class UIStore {
   // RPG action choices (displayed after narration)
   actionChoices = $state<ActionChoice[]>([])
   actionChoicesLoading = $state(false)
-  pendingActionChoice = $state<string | null>(null)
+  pendingActionChoice = $state<ActionChoice | null>(null)
 
   // Creative writing suggestions (displayed after narration)
   suggestions = $state<Suggestion[]>([])
@@ -389,13 +395,14 @@ class UIStore {
   private retryCallback: (() => Promise<void>) | null = null
 
   // Retry last message callback - set by ActionInput for edit-and-retry feature
-  private retryLastMessageCallback: ((keep: RevertKeep) => Promise<void>) | null = null
+  private retryLastMessageCallback:
+    ((keep: RevertKeep, options?: ReplayOptions) => Promise<void>) | null = null
 
   // Regenerate narration callback - set by ActionInput. Lighter-weight fallback used when
   // no full retry backup is available (e.g. the latest narration survived a manual delete
   // of the entries that came after it).
   private regenerateNarrationCallback:
-    ((entryId: string, keep?: RevertKeep) => Promise<void>) | null = null
+    ((entryId: string, keep?: RevertKeep, options?: ReplayOptions) => Promise<void>) | null = null
 
   // Generate from action callback - set by ActionInput, for an action nothing answers.
   private generateFromActionCallback: ((entryId: string) => Promise<void>) | null = null
@@ -1327,10 +1334,9 @@ class UIStore {
     }
   }
 
-  setPendingActionChoice(text: string, _storyId?: string) {
-    // Only set the pending choice text - don't clear action choices yet
-    // They will be cleared when the message is actually sent (in handleSubmit)
-    this.pendingActionChoice = text
+  setPendingActionChoice(choice: ActionChoice) {
+    // Choices stay listed until the message is actually sent (in handleSubmit).
+    this.pendingActionChoice = choice
   }
 
   clearPendingActionChoice() {
@@ -1504,16 +1510,18 @@ class UIStore {
   }
 
   // Retry last message callback management (for edit-and-retry feature)
-  setRetryLastMessageCallback(callback: ((keep: RevertKeep) => Promise<void>) | null) {
+  setRetryLastMessageCallback(
+    callback: ((keep: RevertKeep, options?: ReplayOptions) => Promise<void>) | null,
+  ) {
     this.retryLastMessageCallback = callback
   }
 
-  async triggerRetryLastMessage(keep: RevertKeep) {
+  async triggerRetryLastMessage(keep: RevertKeep, options?: ReplayOptions) {
     console.log('[UI] triggerRetryLastMessage called', {
       hasCallback: !!this.retryLastMessageCallback,
     })
     if (this.retryLastMessageCallback) {
-      await this.retryLastMessageCallback(keep)
+      await this.retryLastMessageCallback(keep, options)
       console.log('[UI] retryLastMessageCallback completed')
     } else {
       console.log('[UI] No retry last message callback registered!')
@@ -1522,14 +1530,15 @@ class UIStore {
 
   // Regenerate narration callback management (fallback when no retry backup exists)
   setRegenerateNarrationCallback(
-    callback: ((entryId: string, keep?: RevertKeep) => Promise<void>) | null,
+    callback:
+      ((entryId: string, keep?: RevertKeep, options?: ReplayOptions) => Promise<void>) | null,
   ) {
     this.regenerateNarrationCallback = callback
   }
 
-  async triggerRegenerateNarration(entryId: string, keep?: RevertKeep) {
+  async triggerRegenerateNarration(entryId: string, keep?: RevertKeep, options?: ReplayOptions) {
     if (this.regenerateNarrationCallback) {
-      await this.regenerateNarrationCallback(entryId, keep)
+      await this.regenerateNarrationCallback(entryId, keep, options)
     } else {
       console.log('[UI] No regenerate narration callback registered!')
     }

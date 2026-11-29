@@ -19,9 +19,14 @@
     snapshots: number[]
   } | null>(null)
 
+  // The request's own choice, read when the regenerate runs; not something the view shows.
+  let reroll = false
+
   $effect(() => {
     const request = ui.takeRegenerateRequest()
-    if (request) void start(request.entryId, request.retry)
+    if (!request) return
+    reroll = request.reroll ?? false
+    void start(request.entryId, request.retry)
   })
 
   // Set on teardown: a preparation still awaiting its previews must not act or settle again.
@@ -35,8 +40,8 @@
   // Settled first: the handler takes the lease in the same tick, and the claim would refuse it.
   function regenerate(entryId: string, retry: boolean) {
     ui.settleRegenerate()
-    if (retry) void ui.triggerRetryLastMessage(KEEP_NONE)
-    else void ui.triggerRegenerateNarration(entryId, KEEP_NONE)
+    if (retry) void ui.triggerRetryLastMessage(KEEP_NONE, { reroll })
+    else void ui.triggerRegenerateNarration(entryId, KEEP_NONE, { reroll })
   }
 
   async function start(entryId: string, retry: boolean) {

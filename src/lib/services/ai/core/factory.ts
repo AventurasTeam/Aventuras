@@ -11,6 +11,7 @@ import { ClassifierService } from '../generation/ClassifierService'
 import { MemoryService } from '../generation/MemoryService'
 import { SuggestionsService } from '../generation/SuggestionsService'
 import { ActionChoicesService } from '../generation/ActionChoicesService'
+import { ActionAdjudicatorService } from '../generation/ActionAdjudicatorService'
 import { StyleReviewerService } from '../generation/StyleReviewerService'
 import { WorldStateInjector, type WorldStateInjectorConfig } from '../generation/WorldStateInjector'
 import { LoreManagementService } from '../lorebook/LoreManagementService'
@@ -68,6 +69,10 @@ export class ServiceFactory {
    */
   createActionChoicesService(): ActionChoicesService {
     return new ActionChoicesService('actionChoices')
+  }
+
+  createActionAdjudicatorService(): ActionAdjudicatorService {
+    return new ActionAdjudicatorService('actionAdjudicator')
   }
 
   /**

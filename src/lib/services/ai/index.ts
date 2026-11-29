@@ -97,6 +97,14 @@ import type {
 import { EntryRetrievalService, getEntryRetrievalConfigFromSettings } from './retrieval'
 export { clearTier3SelectionCache } from './retrieval'
 export { TranslationService } from './utils'
+import type { AdjudicationRequest } from './generation'
+export type { AdjudicationRequest } from './generation'
+export type { ActionChoice } from './sdk/schemas/actionchoices'
+
+const ACTION_CHOICE_CHECK_GUIDANCE = `
+
+## Dice
+This story settles risky actions with dice. For a choice whose outcome is uncertain and worth rolling for (climbing a wall, slipping past a guard, persuading someone wary), add a \`check\` naming the skill it tests and a DC: 10 easy, 15 medium, 20 hard. Leave \`check\` out of safe or trivial choices.`
 export {
   planCharacterResponse,
   type CharacterResponsePlan,
@@ -469,9 +477,17 @@ class AIService {
         (b) => b.status === 'pending' || b.status === 'active',
       ),
       lorebookEntries,
+      checkGuidance: promptContext?.rulesActive ? ACTION_CHOICE_CHECK_GUIDANCE : '',
     }
 
     return actionChoicesService.generateChoices(context)
+  }
+
+  /** Asks the adjudicator whether an action in a D&D-lite story needs a roll. */
+  async adjudicateAction(
+    request: AdjudicationRequest,
+  ): Promise<{ adjudication: unknown; failure?: string }> {
+    return serviceFactory.createActionAdjudicatorService().adjudicate(request)
   }
 
   /**

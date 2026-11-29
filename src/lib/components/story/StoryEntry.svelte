@@ -42,7 +42,10 @@
     MoreVertical,
     MilestoneIcon,
     CornerLeftUp,
+    Dices,
   } from '@lucide/svelte'
+  import CheckLine from '#lib/components/rules/CheckLine.svelte'
+  import { checkForNarration } from '#lib/services/rules/index.ts'
   import { aiService } from '#lib/services/ai/index.ts'
   import { aiTTSService } from '#lib/services/ai/utils/TTSService.ts'
   import {
@@ -268,6 +271,11 @@
   )
 
   const canGenerate = $derived(trailingAction(story.entries)?.id === entry.id && !entriesLocked)
+
+  /** The roll behind this narration, in a story that still plays by rules. */
+  const answeredCheck = $derived(
+    entry.type === 'narration' && story.ruleset ? checkForNarration(story.entries, entry.id) : null,
+  )
 
   /**
    * Dismiss/delete this error entry from the story.
@@ -1650,6 +1658,23 @@
             <Send class="h-4 w-4" />
           </Button>
         {/if}
+        {#if answeredCheck && (canRetry || canSimpleRegenerate)}
+          <Button
+            variant="text"
+            size="icon"
+            onclick={() =>
+              ui.requestRegenerate({ entryId: entry.id, retry: !!canRetry, reroll: true })}
+            class={cn(
+              'size-7',
+              FEATURE_COLORS.regenerate.text,
+              FEATURE_COLORS.regenerate.hoverText,
+            )}
+            title="Roll the dice again and generate a new response"
+            aria-label="Roll again"
+          >
+            <Dices class="h-4 w-4" />
+          </Button>
+        {/if}
         {#if canBranch}
           <Button
             variant="text"
@@ -2035,6 +2060,9 @@
                Rendered with the story renderer so the player's own dialogue is
                highlighted too, which is what makes a scene scannable at a glance. -->
           {@html parseStoryMarkdown(entry.originalInput ?? entry.content)}
+          {#if story.ruleset && entry.metadata?.check}
+            <CheckLine record={entry.metadata.check} />
+          {/if}
         {:else}
           {@html parseMarkdown(entry.content)}
         {/if}

@@ -229,6 +229,10 @@ export interface EntryMetadata {
   retrievalSnapshot?: RetrievalSnapshot
   /** The roll made for a player action; reused by every replay of that action. */
   check?: CheckRecord
+  /** The player chose not to roll for this action; replays keep to that. */
+  checkDeclined?: boolean
+  /** The check's effects have been applied, for a replay that cannot undo them. */
+  checkApplied?: boolean
 }
 
 export interface Character {

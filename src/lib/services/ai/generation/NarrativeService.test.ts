@@ -17,7 +17,21 @@ vi.mock('#lib/stores/settings.svelte.ts', () => ({
   },
 }))
 
-import { buildChapterSummariesBlock, joinReinforcement, narrativeChunks } from './NarrativeService'
+import {
+  buildChapterSummariesBlock,
+  checkHistoryNote,
+  currentCheckSection,
+  joinReinforcement,
+  narrativeChunks,
+} from './NarrativeService'
+import {
+  buildRuleset,
+  coreModule,
+  createRules,
+  resolveAdjudication,
+  type CheckRecord,
+} from '#lib/services/rules/index.ts'
+import type { StoryEntry } from '#lib/types/index.ts'
 import { APICallError } from 'ai'
 import { STREAM_FAILURE } from '../core/types'
 
@@ -181,5 +195,33 @@ describe('narrativeChunks', () => {
     await expect(collect([{ type: 'error', error }])).rejects.toThrow(
       '502 · Upstream provider stopped responding',
     )
+  })
+})
+
+describe('the dice check in the narrator prompt', () => {
+  const ruleset = buildRuleset([coreModule], ['core'])
+  const actor = { characterId: 'hero', name: 'Mira', rules: createRules(ruleset, 'sheet') }
+  const outcome = resolveAdjudication(
+    ruleset,
+    { needsCheck: true, reason: 'r', kind: 'check', skill: 'stealth', dc: 15 },
+    { actor, present: [actor], rng: () => 0.001 },
+  )
+  const check = (outcome.type === 'check' ? outcome.record : null) as CheckRecord
+  const action = { type: 'user_action', content: 'Sneak', metadata: { check } } as StoryEntry
+
+  it('gives the current action its roll in full, with the instruction not to soften it', () => {
+    const section = currentCheckSection(action, ruleset)
+    expect(section).toContain('already rolled; the outcome is fixed')
+    expect(section).toContain('Stealth (DEX) check: d20 1 + 2 = 3 vs DC 15 — FAILURE.')
+    expect(section).toContain('Do not soften or reverse the failure.')
+  })
+
+  it('notes a past action’s roll in one line', () => {
+    expect(checkHistoryNote(action, ruleset)).toBe('\n[CHECK] Stealth (DEX) check: failure')
+  })
+
+  it('says nothing about rolls in a story whose rules are off', () => {
+    expect(currentCheckSection(action, null)).toBe('')
+    expect(checkHistoryNote(action, null)).toBe('')
   })
 })

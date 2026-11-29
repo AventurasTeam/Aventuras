@@ -1,7 +1,7 @@
 <script lang="ts">
   import { story } from '#lib/stores/story.svelte.ts'
   import { ui } from '#lib/stores/ui.svelte.ts'
-  import { Sword, MessageCircle, Search, MapPin, Loader2 } from '@lucide/svelte'
+  import { Sword, MessageCircle, Search, MapPin, Loader2, Dices } from '@lucide/svelte'
   import type { ActionChoice } from '#lib/services/ai/sdk/schemas/actionchoices.ts'
   import { Button } from '#lib/components/ui/button/index.ts'
   import { cn } from '#lib/utils/cn.ts'
@@ -24,7 +24,7 @@
 
   function handleChoiceClick(choice: ActionChoice) {
     // Set the pending action choice - ActionInput will pick this up and submit
-    ui.setPendingActionChoice(choice.text, story.currentStory?.id)
+    ui.setPendingActionChoice(choice)
   }
 
   // Key bindings for quick selection (1-4)
@@ -91,6 +91,15 @@
         >
           {choice.text}
         </span>
+        {#if story.ruleset && choice.check}
+          <span
+            class="text-muted-foreground ml-auto flex shrink-0 items-center gap-1 pl-2 text-xs"
+            title="This choice calls for a roll"
+          >
+            <Dices class="size-3.5" />
+            {choice.check.skill ?? choice.check.ability ?? 'check'} · DC {choice.check.dc}
+          </span>
+        {/if}
       </Button>
     {/each}
   </div>

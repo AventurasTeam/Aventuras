@@ -24,6 +24,12 @@ export const runtimeSamples: Record<string, string> = {
   tieredContextBlock: '[Lorebook entries injected by tiered retrieval...]',
   chapterSummaries: '[Formatted chapter summaries from memory system...]',
   styleGuidance: '[Style guidance from repetition analysis...]',
+  rulesGuidance: '[How to call for rolls under the enabled rules modules...]',
+  protagonistStats:
+    'STR 15 (+2) DEX 14 (+2) CON 13 (+1) INT 12 (+1) WIS 10 (+0) CHA 8 (−1) · HP 9/9 · AC 12',
+  sceneCharacters: '• Guard — HP 11/11 · AC 16',
+  mustRoll: 'false',
+  checkGuidance: '[How to mark an action choice that needs a roll...]',
   retrievedChapterContext: '[Retrieved chapter context from memory...]',
   inlineImageInstructions: '[Instructions for inline image generation...]',
   visualProseInstructions: '[Instructions for visual prose mode...]',

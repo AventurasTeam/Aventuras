@@ -439,6 +439,43 @@ export const RUNTIME_VARIABLES: VariableDefinition[] = [
     required: false,
   },
 
+  // === Action Adjudicator ===
+  {
+    name: 'rulesGuidance',
+    type: 'text',
+    category: 'runtime',
+    description: 'How to call for rolls under the rules modules the story has switched on',
+    required: false,
+  },
+  {
+    name: 'protagonistStats',
+    type: 'text',
+    category: 'runtime',
+    description: "The player character's rules stats line",
+    required: false,
+  },
+  {
+    name: 'sceneCharacters',
+    type: 'text',
+    category: 'runtime',
+    description: 'Characters in the scene, with their rules stats where they have them',
+    required: false,
+  },
+  {
+    name: 'mustRoll',
+    type: 'boolean',
+    category: 'runtime',
+    description: 'True when the player asked for a roll on this action',
+    required: false,
+  },
+  {
+    name: 'checkGuidance',
+    type: 'text',
+    category: 'runtime',
+    description: 'In a D&D-lite story, how to mark an action choice that needs a roll',
+    required: false,
+  },
+
   // === Action Choices Service ===
   {
     name: 'npcsPresent',

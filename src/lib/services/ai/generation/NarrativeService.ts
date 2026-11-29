@@ -22,6 +22,7 @@ import { stripPicTags } from '#lib/utils/inlineImageParser.ts'
 import { formatTimeSpan } from '#lib/utils/storyTime.ts'
 import { storyImageMode } from '#lib/utils/image.ts'
 import { storyPov, storyTense } from '#lib/utils/storySettings.ts'
+import { formatCheck, storyRuleset, type Ruleset } from '#lib/services/rules/index.ts'
 import { STREAM_FAILURE, type StreamChunk } from '../core/types'
 import type {
   Story,
@@ -253,6 +254,24 @@ export function buildTimelineFillBlock(timelineFillResult?: TimelineFillResult |
   return block
 }
 
+/** A past action's roll, as one line after it in the history. */
+export function checkHistoryNote(entry: StoryEntry, ruleset: Ruleset | null): string {
+  const check = ruleset ? entry.metadata?.check : undefined
+  return check ? `\n[CHECK] ${check.label}: ${check.outcome}` : ''
+}
+
+/** The current action's roll, in full, for the narrator to honour. */
+export function currentCheckSection(action: StoryEntry, ruleset: Ruleset | null): string {
+  const check = ruleset ? action.metadata?.check : undefined
+  if (!ruleset || !check) return ''
+  return `## Dice Check (already rolled; the outcome is fixed):\n${formatCheck(ruleset, check)}\n\n`
+}
+
+/** The rules the narrator honours: none in creative writing, where input is direction. */
+function narratorRuleset(story: Story | null | undefined): Ruleset | null {
+  return story?.mode === 'creative-writing' ? null : storyRuleset(story?.settings?.rules)
+}
+
 /**
  * Options for narrative generation.
  */
@@ -377,7 +396,7 @@ export class NarrativeService {
     // Build the user prompt from entries
     const mode = story?.mode ?? 'adventure'
     const inlineImageMode = storyImageMode(story?.settings) === 'inline'
-    const userPrompt = this.buildUserPrompt(entries, mode, inlineImageMode)
+    const userPrompt = this.buildUserPrompt(entries, mode, inlineImageMode, narratorRuleset(story))
 
     try {
       // Stream using the main narrative profile
@@ -427,7 +446,7 @@ export class NarrativeService {
 
     const mode = story?.mode ?? 'adventure'
     const inlineImageMode = storyImageMode(story?.settings) === 'inline'
-    const userPrompt = this.buildUserPrompt(entries, mode, inlineImageMode)
+    const userPrompt = this.buildUserPrompt(entries, mode, inlineImageMode, narratorRuleset(story))
 
     return generateNarrative({
       system: systemPrompt,
@@ -580,6 +599,7 @@ export class NarrativeService {
     entries: StoryEntry[],
     mode: 'adventure' | 'creative-writing',
     inlineImageMode: boolean = false,
+    ruleset: Ruleset | null = null,
   ): string {
     // Use all entries passed - these are already the visible (non-summarized) entries
     // Truncation/context management happens upstream via the memory system
@@ -592,7 +612,7 @@ export class NarrativeService {
 
       if (entry.type === 'user_action') {
         const prefix = mode === 'creative-writing' ? '[DIRECTION]' : '[ACTION]'
-        historyParts.push(`${prefix} ${content}`)
+        historyParts.push(`${prefix} ${content}${checkHistoryNote(entry, ruleset)}`)
       } else if (entry.type === 'narration') {
         historyParts.push(`[NARRATIVE]\n${content}`)
       }
@@ -619,6 +639,7 @@ export class NarrativeService {
     prompt += '## Current Action:\n'
     prompt += currentAction
     prompt += '\n\n'
+    if (lastUserAction) prompt += currentCheckSection(lastUserAction, ruleset)
     prompt += 'Continue the narrative:'
 
     return prompt

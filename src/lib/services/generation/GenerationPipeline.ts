@@ -1,6 +1,6 @@
 /**
  * GenerationPipeline - Orchestrates narrative generation phases
- * Order: pre → retrieval → narrative → [(classification ‖ translation → image) ‖ background ‖ post]
+ * Order: pre → (retrieval ‖ adjudication) → narrative → [(classification ‖ translation → image) ‖ background ‖ post]
  */
 
 import { createLogger } from '#lib/log.ts'
@@ -10,6 +10,7 @@ const log = createLogger('GenerationPipeline')
 import type { GenerationEvent, GenerationContext, ErrorEvent, RetrievalResult } from './types'
 import type {
   ActionInputType,
+  StoryEntry,
   TranslationSettings,
   Character,
   StoryBeat,
@@ -20,12 +21,17 @@ import type { ActivationTracker } from '#lib/services/ai/retrieval/EntryRetrieva
 import {
   PreGenerationPhase,
   RetrievalPhase,
+  AdjudicationPhase,
   NarrativePhase,
   ClassificationPhase,
   TranslationPhase,
   ImagePhase,
   PostGenerationPhase,
   type RetrievalDependencies,
+  type AdjudicationDependencies,
+  type AdjudicationResult,
+  type CheckHint,
+  type RollMode,
   type NarrativeDependencies,
   type ClassificationDependencies,
   type TranslationDependencies,
@@ -49,10 +55,12 @@ import {
 import { mergeGenerators } from '#lib/utils/async.ts'
 import { NO_ACTIVITY, trackPhase, type ActivityReporter } from '#lib/services/activity/index.ts'
 import { planCharacterResponse } from '#lib/services/ai/index.ts'
+import type { CheckRecord, Rng, Ruleset } from '#lib/services/rules/index.ts'
 
 export interface PipelineDependencies
   extends
     RetrievalDependencies,
+    AdjudicationDependencies,
     NarrativeDependencies,
     BackgroundImageDependencies,
     ClassificationDependencies,
@@ -76,10 +84,18 @@ export interface PipelineConfig {
   disableSuggestions: boolean
   activeThreads: StoryBeat[]
   cachedRetrievalResult?: RetrievalResult | null
+  /** Absent, or with a null ruleset, for a story that plays by no rules. */
+  adjudication?: {
+    ruleset: Ruleset | null
+    mode: RollMode
+    hint?: CheckHint | null
+    rng: Rng
+  }
 }
 
 export interface PipelineResult {
   preGeneration: PreGenerationResult | null
+  adjudication: AdjudicationResult | null
   narrative: NarrativeResult | null
   background: BackgroundImageResult | null
   classification: ClassificationPhaseResult | null
@@ -103,9 +119,26 @@ const switchedOff = (result: unknown) => {
   return reason === 'disabled' || reason === 'inline_mode'
 }
 
+async function* noAdjudication(): AsyncGenerator<GenerationEvent, AdjudicationResult | null> {
+  return null
+}
+
+/** The narrator reads the action's check off its entry; this is the copy it is given this turn. */
+function withCheck(
+  entries: StoryEntry[],
+  actionEntryId: string,
+  check: CheckRecord | null | undefined,
+): StoryEntry[] {
+  if (!check) return entries
+  return entries.map((e) =>
+    e.id === actionEntryId ? { ...e, metadata: { ...e.metadata, check } } : e,
+  )
+}
+
 export class GenerationPipeline {
   private prePhase = new PreGenerationPhase()
   private retrievalPhase = new RetrievalPhase()
+  private adjudicationPhase: AdjudicationPhase
   private narrativePhase: NarrativePhase
   private backgroundPhase: BackgroundImagePhase
   private classificationPhase: ClassificationPhase
@@ -133,6 +166,7 @@ export class GenerationPipeline {
   }
 
   constructor(private deps: PipelineDependencies) {
+    this.adjudicationPhase = new AdjudicationPhase(deps)
     this.narrativePhase = new NarrativePhase(deps)
     this.backgroundPhase = new BackgroundImagePhase(deps)
     this.classificationPhase = new ClassificationPhase(deps)
@@ -141,12 +175,41 @@ export class GenerationPipeline {
     this.postPhase = new PostGenerationPhase(deps)
   }
 
+  private adjudicate(
+    ctx: GenerationContext,
+    cfg: PipelineConfig,
+  ): AsyncGenerator<GenerationEvent, AdjudicationResult | null> {
+    const rules = cfg.adjudication
+    const actionEntry = ctx.allEntries.find((e) => e.id === ctx.userAction.entryId)
+    if (!rules?.ruleset || !actionEntry) return noAdjudication()
+    return this.tracked(
+      'Adjudication',
+      (parentId) =>
+        this.adjudicationPhase.execute({
+          activityParentId: parentId,
+          storyId: ctx.story.id,
+          storyMode: cfg.storyMode,
+          ruleset: rules.ruleset,
+          actionEntry,
+          actionType: cfg.actionType,
+          characters: ctx.worldState.characters,
+          recentEntries: ctx.visibleEntries,
+          mode: rules.mode,
+          hint: rules.hint,
+          rng: rules.rng,
+          abortSignal: ctx.abortSignal,
+        }),
+      (result) => (result.skippedReason === 'no_sheet' ? 'the protagonist has no sheet' : null),
+    )
+  }
+
   async *execute(
     ctx: GenerationContext,
     cfg: PipelineConfig,
   ): AsyncGenerator<GenerationEvent, PipelineResult> {
     const r: PipelineResult = {
       preGeneration: null,
+      adjudication: null,
       narrative: null,
       background: null,
       classification: null,
@@ -167,6 +230,7 @@ export class GenerationPipeline {
       })
       if (ctx.abortSignal?.aborted) return { ...r, aborted: true }
 
+      const adjudication = this.adjudicate(ctx, cfg)
       let retrieval: RetrievalResult
       if (cfg.cachedRetrievalResult) {
         log('Using cached retrieval result (regenerate)')
@@ -177,18 +241,28 @@ export class GenerationPipeline {
         yield { type: 'phase_start', phase: 'retrieval' } as GenerationEvent
         retrieval = cfg.cachedRetrievalResult
         yield { type: 'phase_complete', phase: 'retrieval', result: retrieval } as GenerationEvent
+        r.adjudication = yield* adjudication
       } else {
-        retrieval = yield* this.retrievalPhase.execute({
-          context: ctx,
-          dependencies: this.deps,
-          memoryRetrievalEnabled: cfg.memoryRetrievalEnabled,
-          activationTracker: cfg.activationTracker,
+        const both = yield* mergeGenerators({
+          retrieval: this.retrievalPhase.execute({
+            context: ctx,
+            dependencies: this.deps,
+            memoryRetrievalEnabled: cfg.memoryRetrievalEnabled,
+            activationTracker: cfg.activationTracker,
+          }),
+          adjudication,
         })
+        retrieval = both.retrieval
+        r.adjudication = both.adjudication
       }
       if (ctx.abortSignal?.aborted) return { ...r, aborted: true }
 
       r.narrative = yield* this.narrativePhase.execute({
-        visibleEntries: ctx.visibleEntries,
+        visibleEntries: withCheck(
+          ctx.visibleEntries,
+          ctx.userAction.entryId,
+          r.adjudication?.record,
+        ),
         worldState: ctx.worldState,
         story: ctx.story,
         retrievalResult: retrieval,

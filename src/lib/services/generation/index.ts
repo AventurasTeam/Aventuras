@@ -45,6 +45,8 @@ export type {
   RetryBackupData as PhaseRetryBackupData,
   PreGenerationResult,
   PreGenerationInput,
+  CheckHint,
+  RollMode,
 } from './phases'
 
 // Retry service

@@ -39,6 +39,8 @@ export interface PromptContext {
   settingDescription?: string
   tone?: string
   themes?: string[]
+  /** The story plays by dice rules, so choices may carry the roll they would call for. */
+  rulesActive?: boolean
 }
 
 /** World state for action choices */

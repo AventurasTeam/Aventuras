@@ -42,6 +42,7 @@ export {
 export { SuggestionsService } from './SuggestionsService'
 
 export { ActionChoicesService } from './ActionChoicesService'
+export { ActionAdjudicatorService, type AdjudicationRequest } from './ActionAdjudicatorService'
 
 // Style analysis
 export {

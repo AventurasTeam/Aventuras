@@ -46,7 +46,7 @@ Keep each choice concise but specific - typically 5-15 words.
 - action: Physical actions (fight, take, use, give, etc.)
 - dialogue: Speaking to someone
 - examine: Looking at or investigating something
-- move: Going somewhere or leaving`,
+- move: Going somewhere or leaving{{ checkGuidance }}`,
 }
 
 const timelineFillPromptTemplate: PromptTemplate = {

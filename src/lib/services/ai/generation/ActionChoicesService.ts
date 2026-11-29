@@ -36,6 +36,8 @@ export interface ActionChoicesContext {
   inventory?: Item[]
   activeQuests?: StoryBeat[]
   lorebookEntries?: Entry[]
+  /** Set in a story with dice rules: how to mark a choice that needs a roll. */
+  checkGuidance?: string
 }
 
 /**
@@ -155,6 +157,7 @@ export class ActionChoicesService extends BaseAIService {
       protagonistDescription,
       styleGuidance,
       povInstruction,
+      checkGuidance: context.checkGuidance ?? '',
     })
 
     // Render through the action-choices template

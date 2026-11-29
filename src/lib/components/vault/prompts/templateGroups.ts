@@ -38,6 +38,7 @@ const TEMPLATE_GROUP_MAP: Record<string, GroupName> = {
   'style-reviewer': 'Analysis',
   'lorebook-classifier': 'Analysis',
   'tier3-entry-selection': 'Analysis',
+  'action-adjudicator': 'Analysis',
 
   // Memory
   'chapter-analysis': 'Memory',

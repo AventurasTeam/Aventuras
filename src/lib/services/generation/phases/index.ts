@@ -9,6 +9,15 @@ export type { RetryBackupData, PreGenerationResult, PreGenerationInput } from '.
 export { RetrievalPhase } from './RetrievalPhase'
 export type { RetrievalDependencies, RetrievalInput } from './RetrievalPhase'
 
+export { AdjudicationPhase } from './AdjudicationPhase'
+export type {
+  AdjudicationDependencies,
+  AdjudicationInput,
+  AdjudicationResult,
+  CheckHint,
+  RollMode,
+} from './AdjudicationPhase'
+
 export { NarrativePhase } from './NarrativePhase'
 export type { NarrativeDependencies, NarrativeInput, NarrativeResult } from './NarrativePhase'
 

@@ -12,6 +12,7 @@ import type {
   MemoryConfig,
   StoryMode,
   StorySettings,
+  EntryMetadata,
   StoryDetails,
   Entry,
   TimeTracker,
@@ -123,8 +124,8 @@ export type TimelineReconciliationPreview =
     }
 import { settings } from './settings.svelte'
 import {
+  actionForNarration,
   applyTurn,
-  checkForNarration,
   completeRules,
   createRules,
   defaultStoryRules,
@@ -132,6 +133,7 @@ import {
   rulesActors,
   storyRuleset,
   writeRulesMetadata,
+  type CheckRecord,
   type ModuleId,
   type RulesMetadata,
   type StoryRules,
@@ -1158,7 +1160,12 @@ class StoryStore {
 
     // Recalculate token count when content changes
     const tokenCount = countTokens(content)
-    const updatedMetadata = { ...existingEntry.metadata, tokenCount }
+    const updatedMetadata: EntryMetadata = { ...existingEntry.metadata, tokenCount }
+    // A roll belongs to the action it was made for; edited, it is a different action.
+    if (existingEntry.type === 'user_action' && content !== existingEntry.content) {
+      delete updatedMetadata.check
+      delete updatedMetadata.checkDeclined
+    }
 
     await database.updateStoryEntry(entryId, { content, metadata: updatedMetadata })
     this.entries = this.entries.map((e) =>
@@ -4247,13 +4254,22 @@ class StoryStore {
   private async applyRulesTurn(narrationId: string, minutes: number): Promise<void> {
     const ruleset = this.ruleset
     if (!ruleset) return
+    const action = actionForNarration(this.entries, narrationId)
+    const check = action?.metadata?.check?.v === 1 ? action.metadata.check : null
+    // A replay that could not undo the first application must not apply it again.
+    const alreadyLanded =
+      !!action?.metadata?.checkApplied && !settings.experimentalFeatures.stateTracking
+    const record = check && !alreadyLanded ? check : null
     const { changed, skipped } = applyTurn(ruleset, {
-      record: checkForNarration(this.entries, narrationId),
+      record,
       actors: rulesActors(this.characters),
       minutes,
       turns: 1,
     })
     for (const reason of skipped) log('Rules effect skipped:', reason)
+    if (action && record && record.effects.length > 0) {
+      await this.patchEntryMetadata(action.id, { checkApplied: true })
+    }
     for (const actor of changed) {
       const existing = this.characters.find((c) => c.id === actor.characterId)
       if (!existing) continue
@@ -4264,6 +4280,27 @@ class StoryStore {
         this.characters = this.characters.map((c) => (c.id === owned.id ? { ...c, metadata } : c))
       })
     }
+  }
+
+  /** Stores the roll for a player action, or that the player chose not to roll. */
+  async setActionCheck(
+    entryId: string,
+    check: CheckRecord | null,
+    declined = false,
+  ): Promise<void> {
+    await this.patchEntryMetadata(entryId, {
+      check: check ?? undefined,
+      checkDeclined: declined || undefined,
+      checkApplied: undefined,
+    })
+  }
+
+  private async patchEntryMetadata(entryId: string, patch: Partial<EntryMetadata>): Promise<void> {
+    const entry = this.entries.find((e) => e.id === entryId)
+    if (!entry) return
+    const metadata: EntryMetadata = { ...entry.metadata, ...patch }
+    await database.updateStoryEntry(entryId, { metadata })
+    this.entries = this.entries.map((e) => (e.id === entryId ? { ...e, metadata } : e))
   }
 
   /** Saves one character's rules data as a user edit. */

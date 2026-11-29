@@ -14,7 +14,10 @@
   import { joinPromptBlocks } from '#lib/utils/promptBlocks.ts'
   import { countTokens } from '#lib/services/tokenizer.ts'
   import { story } from '#lib/stores/story.svelte.ts'
-  import { characterStatsLookup } from '#lib/services/rules/index.ts'
+  import { characterStatsLookup, cryptoRng } from '#lib/services/rules/index.ts'
+  import type { CheckHint, RollMode } from '#lib/services/generation/index.ts'
+  import type { ReplayOptions } from '#lib/stores/ui.svelte.ts'
+  import type { ActionChoice } from '#lib/services/ai/index.ts'
   import type { RevertKeep } from '#lib/services/stateTracking/index.ts'
   import { settings } from '#lib/stores/settings.svelte.ts'
   import type { EntryMetadata, Story } from '#lib/types/index.ts'
@@ -22,7 +25,17 @@
   import { database } from '#lib/services/database.ts'
   import { SimpleActivationTracker } from '#lib/services/ai/retrieval/EntryRetrievalService.ts'
   import { TranslationService } from '#lib/services/ai/utils/TranslationService.ts'
-  import { Send, Wand2, MessageSquare, Brain, Sparkles, PenLine, Square } from '@lucide/svelte'
+  import {
+    Send,
+    Wand2,
+    MessageSquare,
+    Brain,
+    Sparkles,
+    PenLine,
+    Square,
+    Dices,
+    Ban,
+  } from '@lucide/svelte'
   import Suggestions from './Suggestions.svelte'
   import GrammarCheck from './GrammarCheck.svelte'
   import {
@@ -141,6 +154,18 @@
   let inputValue = $state('')
   let actionType = $state<'do' | 'say' | 'think' | 'story' | 'free'>('do')
   let isRawActionChoice = $state(false)
+  // The choice the input came from; its check applies only while the text is still the choice's.
+  let chosenAction = $state<ActionChoice | null>(null)
+  let rollMode = $state<RollMode>('auto')
+  const NEXT_ROLL_MODE = { auto: 'roll', roll: 'skip', skip: 'auto' } as const satisfies Record<
+    RollMode,
+    RollMode
+  >
+  const ROLL_MODE_TITLES = {
+    auto: 'Dice: the referee decides whether this needs a roll',
+    roll: 'Dice: roll for this action',
+    skip: 'Dice: no roll for this action',
+  } as const satisfies Record<RollMode, string>
   let stopRequested = false
   let activeAbortController: AbortController | null = null
   // Set once the narration is complete: what follows does not honour the abort, and a Stop
@@ -262,8 +287,9 @@
   $effect(() => {
     const pendingAction = ui.pendingActionChoice
     if (pendingAction && !ui.isGenerating) {
-      inputValue = pendingAction
+      inputValue = pendingAction.text
       isRawActionChoice = true
+      chosenAction = pendingAction
       ui.clearPendingActionChoice()
     }
   })
@@ -343,6 +369,8 @@
       generateSuggestions: aiService.generateSuggestions.bind(aiService),
       translateSuggestions: aiService.translateSuggestions.bind(aiService),
       generateActionChoices: aiService.generateActionChoices.bind(aiService),
+      adjudicateAction: aiService.adjudicateAction.bind(aiService),
+      saveActionCheck: (entryId, check, declined) => story.setActionCheck(entryId, check, declined),
       translateActionChoices: aiService.translateActionChoices.bind(aiService),
       analyzeBackgroundChangeAndGenerateImage: (storyId, visibleEntries, activityParentId) =>
         aiService.analyzeBackgroundChangeAndGenerateImage(
@@ -577,6 +605,9 @@
       styleReviewSource?: string
       cachedRetrievalResult?: RetrievalResult | null
       inputTranslation?: InputTranslationTiming
+      /** The player's say over a fresh action's roll; replays reuse what is stored. */
+      rollMode?: RollMode
+      checkHint?: CheckHint | null
     },
   ) {
     const countStyleReview = options?.countStyleReview ?? true
@@ -721,10 +752,17 @@
           settingDescription: currentStoryRef.description ?? undefined,
           tone: currentStoryRef.settings?.tone ?? undefined,
           themes: currentStoryRef.settings?.themes ?? undefined,
+          rulesActive: !!story.ruleset,
         },
         disableSuggestions: settings.uiSettings.disableSuggestions,
         activeThreads: story.pendingQuests,
         cachedRetrievalResult: options?.cachedRetrievalResult ?? null,
+        adjudication: {
+          ruleset: story.ruleset,
+          mode: options?.rollMode ?? 'auto',
+          hint: options?.checkHint ?? null,
+          rng: cryptoRng,
+        },
       }
 
       const deps = buildPipelineDependencies(lease)
@@ -1173,6 +1211,7 @@
             settingDescription: story.currentStory.description ?? undefined,
             tone: story.currentStory.settings?.tone ?? undefined,
             themes: story.currentStory.settings?.themes ?? undefined,
+            rulesActive: !!story.ruleset,
           }
 
         const worldState = {
@@ -1275,6 +1314,11 @@
 
       const rawInput = inputValue.trim()
       const wasRawActionChoice = isRawActionChoice
+      const checkHint =
+        chosenAction?.check && chosenAction.text.trim() === rawInput ? chosenAction.check : null
+      const submittedRollMode = rollMode
+      chosenAction = null
+      rollMode = 'auto'
       const forceFreeMode = settings.uiSettings.disableActionPrefixes
 
       let content: string
@@ -1325,7 +1369,11 @@
       // entry the narrator reads holds `promptContent`. Passing the raw text here left
       // retrieval and classification working from a different wording than the narration —
       // and the retry path already passes `promptContent`, so the two disagreed.
-      await generateResponse(lease, userActionEntry.id, promptContent, { inputTranslation })
+      await generateResponse(lease, userActionEntry.id, promptContent, {
+        inputTranslation,
+        rollMode: submittedRollMode,
+        checkHint: submittedRollMode === 'skip' ? null : checkHint,
+      })
     })
   }
 
@@ -1346,6 +1394,20 @@
     // The stopped turn kept none of its activations, so the next one runs retrieval again.
     ui.setLastRetrievalResult(null)
     ui.setLastLorebookRetrieval(null)
+  }
+
+  /** Drops an action's stored roll, so the replay that follows rolls again. */
+  async function forgetCheck(actionEntryId: string) {
+    const metadata = story.entries.find((e) => e.id === actionEntryId)?.metadata
+    if (!metadata?.check && !metadata?.checkDeclined) return
+    if (metadata.checkApplied && !settings.experimentalFeatures.stateTracking) {
+      ui.showToast(
+        'Rolling again: the earlier roll’s effects could not be undone, because State Tracking ' +
+          'is off. Correct the sheet by hand if they should not stand.',
+        'warning',
+      )
+    }
+    await story.setActionCheck(actionEntryId, null)
   }
 
   async function handleRetry() {
@@ -1390,7 +1452,11 @@
    * classification stay applied while the replacement's was added on top: story time
    * advanced twice for one user action, and entities it invented outlived it.
    */
-  async function handleRegenerateNarration(entryId: string, keep?: RevertKeep) {
+  async function handleRegenerateNarration(
+    entryId: string,
+    keep?: RevertKeep,
+    options?: ReplayOptions,
+  ) {
     if (ui.isGenerating) return
 
     const userActionEntry = findPrecedingUserAction(story.entries, entryId)
@@ -1421,6 +1487,7 @@
       // After the undo: a regenerated imported reply is the story's first turn, and a checkpoint
       // on that reply would go with it.
       await story.ensureStartCheckpoint(lease)
+      if (options?.reroll) await forgetCheck(userActionEntry.id)
 
       // The rewind above put the story back exactly where the previous turn's retrieval was
       // computed, so that result is still the right one — same branch, same position, same
@@ -1451,7 +1518,7 @@
     })
   }
 
-  async function handleRetryLastMessage(keep: RevertKeep) {
+  async function handleRetryLastMessage(keep: RevertKeep, options?: ReplayOptions) {
     const backup = ui.retryBackup
     console.log('[handleRetryLastMessage] called', {
       hasBackup: !!backup,
@@ -1464,6 +1531,16 @@
     }
 
     const storyId = story.currentStory.id
+    // The rewind deletes the action entry and re-adds it, so its roll is carried across by hand.
+    const replayed = story.entries.find(
+      (e) => e.type === 'user_action' && e.position === backup.entryCountBeforeAction,
+    )
+    const carried = options?.reroll
+      ? null
+      : {
+          check: replayed?.metadata?.check ?? null,
+          declined: !!replayed?.metadata?.checkDeclined,
+        }
 
     // Claimed before the rewind, which deletes entries and entities on this generation's
     // behalf before the model is ever called.
@@ -1509,6 +1586,10 @@
       if (originalInput) {
         await database.updateStoryEntry(userActionEntry.id, { originalInput })
         await story.refreshEntry(userActionEntry.id)
+      }
+
+      if (carried && (carried.check || carried.declined)) {
+        await story.setActionCheck(userActionEntry.id, carried.check, carried.declined)
       }
 
       emitUserInput(backup.userActionContent, isCreativeMode ? 'direction' : backup.actionType)
@@ -1646,6 +1727,22 @@
         </div>
       {/if}
       <div class="mb-3 flex items-center gap-1 sm:mb-0 sm:items-end sm:p-1">
+        {#if story.ruleset && !isCreativeMode}
+          <button
+            type="button"
+            class={cn(
+              'flex size-8 shrink-0 items-center justify-center self-center rounded-md transition-colors',
+              rollMode === 'auto' && 'text-muted-foreground hover:text-foreground',
+              rollMode === 'roll' && 'bg-primary/15 text-primary',
+              rollMode === 'skip' && 'bg-muted text-muted-foreground',
+            )}
+            title={ROLL_MODE_TITLES[rollMode]}
+            aria-label={ROLL_MODE_TITLES[rollMode]}
+            onclick={() => (rollMode = NEXT_ROLL_MODE[rollMode])}
+          >
+            {#if rollMode === 'skip'}<Ban class="size-4" />{:else}<Dices class="size-4" />{/if}
+          </button>
+        {/if}
         <div class="relative min-w-0 flex-1 self-center">
           <textarea
             bind:value={inputValue}

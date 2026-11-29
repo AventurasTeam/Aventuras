@@ -31,6 +31,7 @@
     Copy,
     AlertCircle,
     AlertTriangle,
+    Dices,
   } from '@lucide/svelte'
   import { fetchModelsFromProvider } from '#lib/services/ai/sdk/providers/index.ts'
   import {
@@ -111,6 +112,12 @@
       label: 'Action Choices',
       icon: ListChecks,
       description: 'Generates RPG choices',
+    },
+    {
+      id: 'actionAdjudicator',
+      label: 'Action Adjudicator',
+      icon: Dices,
+      description: 'Decides when D&D-lite actions need a roll',
     },
     {
       id: 'styleReviewer',

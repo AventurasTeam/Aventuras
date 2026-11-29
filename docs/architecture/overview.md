@@ -472,7 +472,9 @@ generator that yields typed events and returns a result. Dependencies are inject
 them testable without a provider.
 
 `Retrieval → Narrative → Classification → Translation → Image / BackgroundImage → PostGeneration`, with
-`PreGeneration` preparing the retry backup first.
+`PreGeneration` preparing the retry backup first. In a story with dice rules, `Adjudication` runs
+alongside retrieval and settles the action's roll before the narrative
+([dnd-mode.md](dnd-mode.md#the-adjudication-phase)).
 
 Only the narrative phase is fatal on failure — there is no turn without a narration. Every other phase
 degrades: a failed classification leaves world state untouched, a failed translation keeps the original

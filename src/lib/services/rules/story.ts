@@ -97,21 +97,27 @@ export function rulesActor(character: RulesCharacter): RulesActor | null {
   return rulesActors([character])[0] ?? null
 }
 
+/** The player action a narration answers, if it answers one. */
+export function actionForNarration(
+  entries: readonly StoryEntry[],
+  narrationId: string,
+): StoryEntry | null {
+  const index = entries.findIndex((e) => e.id === narrationId)
+  for (let i = index - 1; i >= 0; i--) {
+    const entry = entries[i]
+    if (entry.type === 'narration') return null
+    if (entry.type === 'user_action') return entry
+  }
+  return null
+}
+
 /** The check rolled for the action a narration answers, if one was. */
 export function checkForNarration(
   entries: readonly StoryEntry[],
   narrationId: string,
 ): CheckRecord | null {
-  const index = entries.findIndex((e) => e.id === narrationId)
-  for (let i = index - 1; i >= 0; i--) {
-    const entry = entries[i]
-    if (entry.type === 'narration') return null
-    if (entry.type === 'user_action') {
-      const check = entry.metadata?.check
-      return check?.v === 1 ? check : null
-    }
-  }
-  return null
+  const check = actionForNarration(entries, narrationId)?.metadata?.check
+  return check?.v === 1 ? check : null
 }
 
 /** The narrator's stats line for each character, for `WorldStateInjector`. */

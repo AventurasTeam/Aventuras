@@ -23,6 +23,7 @@ import type { WorldStateInjectionResult } from '#lib/services/ai/generation/Worl
 export type GenerationPhase =
   | 'pre' // Retry state backup, time tracking init
   | 'retrieval' // Memory retrieval, lorebook retrieval
+  | 'adjudication' // Whether the action needs a roll, and the roll
   | 'narrative' // Streaming narrative generation
   | 'classification' // World state extraction
   | 'translation' // Narration and world state translation

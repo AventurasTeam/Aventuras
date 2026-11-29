@@ -7,6 +7,7 @@ import { generationTemplates } from './generation'
 import { wizardTemplates } from './wizard'
 import { translationTemplates } from './translation'
 import { imageTemplates } from './image'
+import { rulesTemplates } from './rules'
 
 export const PROMPT_TEMPLATES: PromptTemplate[] = [
   ...storyTemplates,
@@ -17,6 +18,7 @@ export const PROMPT_TEMPLATES: PromptTemplate[] = [
   ...wizardTemplates,
   ...translationTemplates,
   ...imageTemplates,
+  ...rulesTemplates,
 ]
 
 export { narratorSettingReasons, type NarratorSettingReasons } from './narratorSettingReasons'

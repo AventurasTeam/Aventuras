@@ -1284,6 +1284,7 @@ export const DEFAULT_SERVICE_PRESET_ASSIGNMENTS = {
   timelineFill: 'memory',
   suggestions: 'suggestions',
   actionChoices: 'suggestions',
+  actionAdjudicator: 'classification',
   styleReviewer: 'suggestions',
   loreManagement: 'agentic',
   agenticRetrieval: 'agentic',

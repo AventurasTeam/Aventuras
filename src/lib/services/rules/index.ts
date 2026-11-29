@@ -52,6 +52,7 @@ export {
   rulesActors,
   rulesActor,
   checkForNarration,
+  actionForNarration,
   characterStatsLookup,
   type StoryRules,
 } from './story'

@@ -7,7 +7,7 @@ How a task picks its model, and where the numbers that govern it live.
 Every AI task is a `ServiceId` — the keys of `DEFAULT_SERVICE_PRESET_ASSIGNMENTS` in
 `src/lib/stores/settings.svelte.ts`: `classifier`, `lorebookClassifier`, `entryRetrieval`,
 `worldStateInjection`, `characterCardImport`, `memory`, `chapterQuery`, `timelineFill`,
-`suggestions`, `actionChoices`, `styleReviewer`, `loreManagement`, `agenticRetrieval`,
+`suggestions`, `actionChoices`, `actionAdjudicator`, `styleReviewer`, `loreManagement`, `agenticRetrieval`,
 `interactiveVault`, `imageGeneration`, `bgImageGeneration`, plus the namespaced
 `wizard:*` and `translation:*` families.
 

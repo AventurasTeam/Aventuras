@@ -102,6 +102,41 @@ Effects carry their rolled amounts in the record, so applying it again gives the
 Regenerate, retry and generate-from-action reuse the stored record. Only an explicit reroll rolls
 again, because otherwise regenerating would be a free second chance at every failed roll.
 
+### The adjudication phase
+
+`AdjudicationPhase` runs between pre-generation and the narrative, alongside retrieval
+(`mergeGenerators`), so its model call costs no wall time unless it is the slower of the two. It runs
+on the `actionAdjudicator` service, which defaults to the `classification` profile because the
+judgement is short and structured. It makes no call when:
+
+- the story has no rules, or is creative writing;
+- the action already carries a check (every replay), or the player chose **No roll**, which is
+  stored as `checkDeclined` so replays keep to it;
+- the input is a thought or story direction and the player did not ask for a roll;
+- the protagonist has no sheet;
+- a tagged action choice settles the check itself. A tag that does not resolve falls back to the
+  adjudicator.
+
+A failed or unusable answer means no roll, recorded as a failed **Roll** step; it never fails the
+turn. The pipeline hands the narrator a copy of the action entry with the check on it, and
+`NarrativeService` builds the check section from the entry and the story's ruleset, so a replay
+needs no plumbing: the stored check is already on the entry.
+
+How each replay keeps or drops the roll:
+
+| Path                        | Roll                                                                     |
+| --------------------------- | ------------------------------------------------------------------------ |
+| Regenerate                  | kept: the action entry, and its check, survive                           |
+| Generate a response / Retry | kept, for the same reason                                                |
+| Retry the last message      | kept: the rewind deletes the entry, so the handler copies the check over |
+| **Roll again** (narration)  | dropped, then rolled afresh                                              |
+| Editing the action's text   | dropped: `updateEntry` clears it, since it is now a different action     |
+
+With State Tracking off, a plain regenerate cannot undo the first application of a check's effects.
+`checkApplied` on the action entry marks that they landed, and `applyRulesTurn` then skips them, so
+damage is not dealt twice. **Roll again** with tracking off warns that the earlier roll's effects
+stand.
+
 ### Dice
 
 `host/dice.ts` owns all rolling, because only the host interprets `RollMod`. Advantage and
@@ -135,13 +170,21 @@ Minutes are measured off the story clock either side of the classifier's time pr
 are exactly what the turn added. A retry snapshot now keeps each character's `metadata`, so a retry
 after a restart with State Tracking off undoes rules changes too (and runtime variables with them).
 
+## Prompt packs
+
+`action-adjudicator` is a new template and is backfilled into every pack. The **Action Choices**
+User part gained `{{ checkGuidance }}` at its end, which asks for a `check` on risky choices in a
+story with rules. A pack whose template was edited before this does not get it; its choices then
+carry no tag and the adjudicator decides alone, so the step is optional. When this branch becomes a
+PR, its description needs the `## Updating your prompt pack` section for it.
+
 ## Status
 
 | Slice                                                                                       | State       |
 | ------------------------------------------------------------------------------------------- | ----------- |
 | Host and `core`: contract, registry, composition, resolve, apply, dice, subset test         | done        |
 | Seams: the story flag, sheet and creation UI, stats line, effects applied with the world    | done        |
-| Adjudicator service, phase and `[CHECK]` in the narrator prompt; check reuse and reroll     | not started |
+| Adjudicator service, phase and `[CHECK]` in the narrator prompt; check reuse and reroll     | done        |
 | Modules: advantage, crits, races, classes, features, conditions, rests, NPC blocks, attacks | not started |
 | UI modules: dice animation, roll log                                                        | not started |
 | Evaluation of the adjudicator, written up in `docs/explorations/`                           | not started |
