@@ -135,12 +135,16 @@ describe('buildStoryTemplate', () => {
     expect(buildStoryTemplate(source({ entries })).opening).toBeNull()
   })
 
-  it('keeps the opening an older built-in template wrote', () => {
+  it('treats the opening an older built-in template wrote as the start', () => {
     const legacy = { ...opening, metadata: { source: 'template' } }
+    const saved = checkpoint({
+      charactersSnapshot: [character('Cato')],
+      timeTrackerSnapshot: time(21),
+    })
+    const template = buildStoryTemplate(source({ entries: [legacy, action], checkpoints: [saved] }))
 
-    expect(buildStoryTemplate(source({ entries: [legacy, action] })).opening?.text).toBe(
-      'The gate stands open.',
-    )
+    expect(template.characters.map((c) => c.name)).toEqual(['Cato'])
+    expect(template.opening).toEqual({ text: 'The gate stands open.', start: time(21) })
   })
 
   it('marks an entry without aliases as stating that', () => {

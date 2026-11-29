@@ -55,6 +55,12 @@ interface WorldAtStart {
   lorebookEntries: Entry[]
 }
 
+/** Whether creation or a chat import wrote the entry, rather than a turn. */
+function wroteStart(entry: StoryEntry): boolean {
+  // Older versions marked the opening of a story made from a built-in template this way.
+  return entry.metadata?.source === 'template' || isStoryStartEntry(entry)
+}
+
 /** Where the story stood when creation, or a chat import, was done with it. */
 interface Beginning {
   /** The last entry written before any turn. */
@@ -65,7 +71,7 @@ interface Beginning {
 }
 
 function findBeginning({ entries, checkpoints }: StoryTemplateSource): Beginning {
-  const firstTurn = entries.findIndex((entry) => !isStoryStartEntry(entry))
+  const firstTurn = entries.findIndex((entry) => !wroteStart(entry))
   const played = firstTurn !== -1
   const anchor = (played ? entries.slice(0, firstTurn) : entries).at(-1)
   const checkpoint = checkpoints
@@ -107,13 +113,6 @@ function startingLocation(
     played && !checkpoint ? locations.find((l) => l.metadata?.source === OPENING_SOURCE) : undefined
   const location = created ?? locations.find((l) => l.current) ?? locations.at(0)
   return location ? { name: location.name, description: location.description ?? '' } : null
-}
-
-/** A narration creation or a chat import wrote; a turn's is not an opening. */
-function isOpening(entry: StoryEntry): boolean {
-  // Older versions marked the opening of a story made from a built-in template this way.
-  const legacy = entry.metadata?.source === 'template'
-  return entry.type === 'narration' && (legacy || isStoryStartEntry(entry))
 }
 
 function openingStart(
@@ -161,7 +160,7 @@ export function buildStoryTemplate(source: StoryTemplateSource): StoryTemplate {
   const world = worldAtStart(source, beginning)
   const characters = world.characters.filter((c) => !c.deleted && c.name)
   const protagonist = characters.find((c) => c.relationship === 'self')
-  const opening = entries.find(isOpening)
+  const opening = entries.find((entry) => entry.type === 'narration' && wroteStart(entry))
 
   return {
     sourceTitle: story.title,
