@@ -142,25 +142,40 @@ export class NarrativeStore {
     const metadata = {
       format: baseMetadata.format,
       totalEntries: baseMetadata.totalEntries,
-      importedEntries: entries.length,
-      skippedEntries: 0,
     }
 
+    this.appendLorebook(
+      {
+        vaultId: vaultLorebook.id,
+        filename: `${vaultLorebook.name} (from Vault)`,
+        expanded: true,
+      },
+      entries,
+      metadata,
+    )
+  }
+
+  /** The lorebook of the story a template was made from. */
+  addStoryLorebook(storyTitle: string, entries: ImportedLorebookItem['entries']) {
+    this.appendLorebook({ filename: `${storyTitle} (from story)`, expanded: false }, entries, {
+      format: 'aventura',
+      totalEntries: entries.length,
+    })
+  }
+
+  private appendLorebook(
+    item: Pick<ImportedLorebookItem, 'filename' | 'vaultId' | 'expanded'>,
+    entries: ImportedLorebookItem['entries'],
+    source: Pick<ImportedLorebookItem['result']['metadata'], 'format' | 'totalEntries'>,
+  ) {
+    const metadata = { ...source, importedEntries: entries.length, skippedEntries: 0 }
     this.importedLorebooks = [
       ...this.importedLorebooks,
       {
+        ...item,
         id: crypto.randomUUID(),
-        vaultId: vaultLorebook.id,
-        filename: `${vaultLorebook.name} (from Vault)`,
-        result: {
-          success: true,
-          entries: entries,
-          errors: [],
-          warnings: [],
-          metadata: metadata,
-        },
-        entries: entries,
-        expanded: true,
+        result: { success: true, entries, errors: [], warnings: [], metadata },
+        entries,
       },
     ]
   }

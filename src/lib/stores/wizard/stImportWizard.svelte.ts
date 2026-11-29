@@ -659,13 +659,9 @@ export class STImportWizardStore {
     try {
       const protagonistName = this.protagonist?.name || 'the protagonist'
 
-      // Find the first narration message index once for reuse
-      const firstNarrationIndex =
-        this.importChatAsEntries && this.chatParseResult
-          ? this.chatParseResult.messages.findIndex((m) => m.type === 'narration')
-          : -1
-      const firstNarration =
-        firstNarrationIndex !== -1 ? this.chatParseResult!.messages[firstNarrationIndex] : undefined
+      const firstNarration = this.importChatAsEntries
+        ? this.chatParseResult?.messages.find((m) => m.type === 'narration')
+        : undefined
 
       // Build opening
       let opening: GeneratedOpening
@@ -775,28 +771,23 @@ export class STImportWizardStore {
       // Import chat messages as entries if selected
       if (this.importChatAsEntries && this.chatParseResult) {
         await story.loadStory(newStory.id)
-        // Skip the first narration message since it was used as the opening scene
-        const messagesToImport =
-          firstNarrationIndex !== -1
-            ? [
-                ...this.chatParseResult.messages.slice(0, firstNarrationIndex),
-                ...this.chatParseResult.messages.slice(firstNarrationIndex + 1),
-              ]
-            : this.chatParseResult.messages
+        // The import replaces every entry, the opening included, so it takes the whole chat.
+        await story.importSTChat(
+          this.chatParseResult.messages.map((m) => ({
+            ...m,
+            content: replaceUserPlaceholders(m.content, protagonistName),
+          })),
+        )
 
-        if (messagesToImport.length > 0) {
-          await story.importSTChat(messagesToImport)
-
-          if (this.chapterizeAfterImport) {
-            try {
-              await story.chapterizeFromBeginning({
-                includeLorebook: this.chapterizeIncludeLorebook,
-                includeTimeline: this.chapterizeIncludeTimeline,
-                includeClassification: this.chapterizeIncludeClassification,
-              })
-            } catch (chapterErr) {
-              console.error('Chapterization failed, but import succeeded:', chapterErr)
-            }
+        if (this.chapterizeAfterImport) {
+          try {
+            await story.chapterizeFromBeginning({
+              includeLorebook: this.chapterizeIncludeLorebook,
+              includeTimeline: this.chapterizeIncludeTimeline,
+              includeClassification: this.chapterizeIncludeClassification,
+            })
+          } catch (chapterErr) {
+            console.error('Chapterization failed, but import succeeded:', chapterErr)
           }
         }
       }
