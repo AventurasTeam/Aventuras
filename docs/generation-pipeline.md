@@ -2609,13 +2609,18 @@ rejection, per
 [`architecture.md → Model context window`](./architecture.md#model-context-window).
 Distinct from `provider` because its remedy is the user's: a larger
 window figure, a shorter prompt or a larger model, which a retry can't
-supply. `providerId` and `modelId` route its `Set window` action to
-the model's row in App Settings.
+supply. `providerId` and `modelId` are persisted as
+`systemFailure.modelRef`
+([`data-model.md → Entry metadata shape`](./data-model.md#entry-metadata-shape))
+so `Set window` routes across restarts on turn, pass, and close failure
+entries to the model's row in App Settings
+([`app-settings.md → Context window`](./ui/screens/app-settings/app-settings.md#context-window)).
 
 **`reply-cut-off`** is a reply the server stopped at its limit that the
 caller couldn't use: a structured reply, or a narrative reply with no
 prose ([Cut-off replies](#cut-off-replies)). Its remedy is the reply's
-limit, so its surfaces route to the model's window (`Set window`) for
+limit, so its surfaces route to the model's window (`Set window`, via
+persisted `systemFailure.modelRef` or `cutOff.modelRef`) for
 `window`, and to the profile (`Fix profile`) for `max-output` and
 `unknown`, where a max output overrides the server's default.
 An `unknown` cut short of a max output the call sent keeps

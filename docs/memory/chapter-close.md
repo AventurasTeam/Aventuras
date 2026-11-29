@@ -374,12 +374,17 @@ A close writes no story entries.
 
 `toolCalling` is a capability flag
 ([`data-model.md → App settings storage`](../data-model.md#app-settings-storage)),
-detected where a catalog publishes it: a fetch that publishes it
-replaces the stored value on each refresh, and one that doesn't keeps
-it. Which catalogs publish it, and in which field, is in
+detected where a catalog publishes it: on the same normalized endpoint,
+a fetch that publishes it replaces the stored detected value on each
+refresh and one that doesn't keeps it; editing the provider's endpoint
+or running `Clear model cache` wipes `cachedModels` and `cachedAt`
+together. Which catalogs publish it, and in which field, is in
 [`architecture.md → Detection`](../architecture.md#detection). A user's
-own setting arrives in M7.1 beside the detected one, as
-`contextWindowOverrides` does for the window. A close runs unless the
+own setting lives in `capabilityOverrides[modelId].toolCalling` beside
+`contextWindowOverrides` (explicit `false` disables a detected-on flag;
+deleting the key inherits detection again), so it survives refreshes,
+endpoint edits, and cache clears and applies to `customModelIds` as
+well. A close runs unless the
 flag is off, since many servers publish nothing about tools. Off stops
 the close at pre-flight, which surfaces as any close's pre-flight
 failure does: the system entry when it fails a Send, the system entry

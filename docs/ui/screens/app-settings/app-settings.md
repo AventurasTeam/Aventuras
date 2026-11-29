@@ -142,7 +142,13 @@ Each provider carries:
   OpenRouter, NanoGPT). Expand only to override (proxy, regional
   endpoint, etc.). **Exception**: OpenAI-compatible type renders the
   endpoint inline (not collapsed) since it's required — there's no
-  default URL for "any compatible endpoint."
+  default URL for "any compatible endpoint." Changing or clearing a
+  provider's normalized endpoint (`trim`, trailing slashes stripped)
+  atomically clears `cachedModels` and `cachedAt` (dropping stale
+  detected windows, `toolCalling`, and probed `embeddingDim`, plus its
+  truncation-toast session dedupe entries) while preserving user
+  overrides (`contextWindowOverrides`, `capabilityOverrides`),
+  `customModelIds`, and `favoriteModelIds`.
 - **Custom headers** — optional key/value pairs for proxy auth or
   custom routing. Collapsed by default.
 - **Models** — visible list defaults to **favorites only** (a curated
@@ -216,24 +222,39 @@ empty state. The section isn't hidden — explicit empty surface is
 more discoverable than a missing one.
 
 Both sections are populated from the same `/models` endpoint at
-fetch time; capability metadata in
-`app_settings.providers[].cachedModels[].capabilities` carries the
-classification. Capabilities are detected from the provider but
-always user-overridable (per the global pattern; some providers
-report inconsistently, custom endpoints may run models the
+fetch time; detected capability metadata lives in
+`app_settings.providers[].cachedModels[].capabilities` (detected and
+probed facts only), while all user overrides live in the sibling
+`capabilityOverrides[modelId]` map beside `contextWindowOverrides`
+([`data-model.md → App settings storage`](../../../data-model.md#app-settings-storage)).
+`resolveModelCapabilities` merges `{ ...detected, ...override }`, so
+user overrides survive catalog refreshes and endpoint wipes and apply
+identically to `customModelIds`. Capabilities are detected from the
+provider but always user-overridable (per the global pattern; some
+providers report inconsistently, custom endpoints may run models the
 provider's metadata doesn't recognize).
 
 **Capability badges per category.** Each model row shows the
 capability badges relevant to its category as small clickable
-chips. Click toggles the user override; visual state distinguishes
-detected-on (filled), user-overridden-on (filled, marked), and
-off (outline). `toolCalling` has a fourth, unknown (dashed outline), since
-a close runs on an unknown model and refuses one flagged off; most models
-sit there until a catalog publishes the capability or the user sets it. A
-catalog's fresh value replaces a stored one, so the user's `toolCalling`
-setting lives beside the detected value, as `contextWindowOverrides` does,
-or a refresh replaces it (M7.1 builds it;
-[Detection](../../../architecture.md#detection)).
+chips. Click toggles the user override in
+`capabilityOverrides[modelId]`; disabling a detected-on flag stores an
+**explicit `false`** so future refreshes do not re-enable it, while
+deleting the override key (and pruning empty per-model override
+objects) inherits detection again. For 2-state flags (`reasoning`,
+`structuredOutput`, `embedding`, `matryoshkaSupported`), clicking flips
+the effective boolean and stores only values that differ from detection
+(writing `true` or `false`, or deleting the key when returning to the
+detected state). For 3-state `toolCalling` (where `unknown` allows
+closes and `false` blocks them at pre-flight), clicking when detected
+is `undefined` cycles `unknown` (no override) → `user-on` (`true`) →
+`user-off` (`false`) → `unknown` (delete key); when detected is `true`,
+clicking toggles `detected-on` ↔ `user-off` (`false`); when detected is
+`false`, clicking toggles `detected-off` ↔ `user-on` (`true`). Visual
+state distinguishes **detected-on** (filled), **user-overridden-on**
+(filled, marked), **off** (outline), **user-overridden-off** (outline,
+marked — suppressing a detected-on flag or explicitly blocking
+`toolCalling`), and `toolCalling`'s fifth **unknown** (dashed outline)
+([Detection](../../../architecture.md#detection)).
 
 | Category         | Badge | Capability                                                                                                                                                                   |
 | ---------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -268,8 +289,13 @@ It reads in the badges' visual states:
 
 Clicking the chip opens a [Popover](../../patterns/overlays.md) (a
 Sheet at phone width) with a number input, the detected value when
-there is one (`Server reports 65,536`), and `Reset to detected` or
-`Clear`. Custom model ids carry the chip too: their figure is stored
+there is one (`Server reports 65,536`), and a secondary action matching
+the current state: **`Reset to detected`** when a user override is set
+over a detected value, **`Clear`** when a user override is set with no
+detected value, or **`Clear detected`** when only a detected value is
+present (deleting `cachedModels[i].capabilities.contextWindow` back to
+`ctx ?` so a stale router figure can be dropped without hardcoding an
+override). Custom model ids carry the chip too: their figure is stored
 by model id on the provider, not on the catalog row. Embedding models
 have no chip: the embedder's input window is its own user-supplied
 `maxInputTokens`
@@ -282,6 +308,22 @@ and shrinks or trims periodic classifier passes
 ([`classifier.md → Prompt budget`](../../../memory/classifier.md#prompt-budget)),
 which can lower their quality, since no single call then sees the whole
 chapter or full roster.
+
+**Deep-link routing (`Set window`).** Every `Set window` surface
+(reader failure entries, `ai_reply` window cut-off notices, suggestion
+strip failures, Story Settings · Memory, and the truncation toast)
+pushes `/settings?tab=providers&providerId=<id>&modelId=<id>&edit=window`
+(or `/settings?tab=providers` when a legacy pre-M7.1 entry has no
+`modelRef` and its fallback slot is unconfigured). Providers consumes
+the params once on landing: if the provider exists and `modelId` is in
+**Text models** (`cachedModels` not classified as embedding, or
+`customModelIds`), it expands the provider card and **Text models**
+(and `View all` if not pinned), scrolls to `modelId`, and opens its
+window Popover/Sheet; if the provider exists but `modelId` is not in
+**Text models**, it expands the provider card and shows an
+informational toast naming the model and provider; if the provider no
+longer exists, it lands on the Providers tab with an informational
+toast.
 
 ### Override semantic — trust-the-user
 
@@ -331,6 +373,13 @@ override's instead
 - **Set as default** — moves the ⭐ to this provider; replaces the
   current default (one default total). Triggers update of any
   "App default" sentinel resolutions.
+- **Clear model cache** — non-destructive (no confirmation dialog).
+  Clears `cachedModels` and `cachedAt` on this provider (dropping
+  stale detected `contextWindow`, `toolCalling`, and probed
+  `embeddingDim` after a same-URL server swap, and resetting this
+  provider's truncation-toast session dedupe) while preserving
+  `contextWindowOverrides`, `capabilityOverrides`, `customModelIds`,
+  and `favoriteModelIds`.
 - **Remove** — confirmation flow per the
   [deletion-semantics design](../../../data-model.md#app-settings-storage).
   Both shapes are

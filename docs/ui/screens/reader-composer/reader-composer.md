@@ -854,11 +854,15 @@ part to shorten
 ([`entry-card.md → System entry`](../../patterns/entry-card.md#system-entry)). `Retry`
 stays, since it resends the held text once something has changed;
 `Set window` opens the model's row in
-[App Settings](../app-settings/app-settings.md#context-window). A
-**Memory update failed** entry whose cause is the window gives the same
-numbers and gains `Set window`; its remedies are a larger window or a
-classifier model with one, since the memory budgets don't reach a
-pass's prompt.
+[App Settings](../app-settings/app-settings.md#context-window) via the
+persisted `systemFailure.modelRef`
+([`data-model.md → Entry metadata shape`](../../../data-model.md#entry-metadata-shape)),
+falling back to the failing slot's current model on pre-M7.1 entries. A
+**Memory update failed** or **Chapter close failed** entry whose cause
+is the window gives the same numbers and gains `Set window` through the
+same persisted `modelRef`; its remedies are a larger window or a
+classifier / lore-mgmt model with one, since the memory budgets don't
+reach a pass's or close's prompt.
 
 The cut-off entry names the limit the reply hit: the narrative
 profile's max output, with how much of it reasoning used when the
@@ -1254,7 +1258,11 @@ state — it is not an anchor, so the previous reply's chips hold.
   suggestion override, the model's window, or the server's own limit,
   with the max output it stopped short of when the call sent one
   ([`generation-pipeline.md → Cut-off replies`](../../../generation-pipeline.md#cut-off-replies)).
-  It keeps Retry and gains no fix action
+  A `max-output` or `unknown` cut-off keeps `Retry` and gains no fix
+  action; a `context-window` error or `window` cut-off keeps `Retry`
+  and gains `Set window` beside it (routed from the in-memory error's
+  `providerId` and `modelId` to
+  [App Settings](../app-settings/app-settings.md#context-window))
 - `collapsed` — user hid the list via chevron; chrome remains
 - `hidden` — user disabled suggestions in Story Settings
   (`stories.settings.suggestionsEnabled = false`); panel never

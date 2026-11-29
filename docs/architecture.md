@@ -1035,15 +1035,25 @@ places
 ([`data-model.md → App settings storage`](./data-model.md#app-settings-storage)):
 
 - **Detected**: `cachedModels[].capabilities.contextWindow`, written
-  only by the catalog fetch. A fresh value replaces the stored one, as
-  it does for `toolCalling` ([Detection](#detection)) and unlike every
-  other capability, whose stored value wins; a fetch that
-  reports none keeps the last seen, since a llama.cpp router model
-  unloaded at refresh publishes nothing and its window hasn't changed.
+  only by the catalog fetch. On the **same** normalized endpoint
+  (`(endpoint ?? '').trim().replace(/\/+$/, '')`), a fresh value
+  replaces the stored one, as it does for `toolCalling`
+  ([Detection](#detection)); a fetch that reports none keeps the last
+  seen, since a llama.cpp router model unloaded at refresh publishes
+  nothing and its window hasn't changed. Editing or clearing a
+  provider's normalized `endpoint` wipes `cachedModels` and `cachedAt`
+  atomically in the same write (dropping stale detected `contextWindow`,
+  `toolCalling`, and probed `embeddingDim` while preserving user
+  overrides, `customModelIds`, and `favoriteModelIds`); an unsaved
+  endpoint edit in a form never merges fresh catalog entries against
+  the old endpoint's `cachedModels`. On the same endpoint, a stale
+  detected value can also be cleared via `Clear detected` in the
+  model's window popover or `Clear model cache` in the provider `⋯`
+  menu ([`app-settings.md → Context window`](./ui/screens/app-settings/app-settings.md#context-window)).
 - **Configured**: `contextWindowOverrides[modelId]` on the provider,
   for any model id on it, listed by the catalog or added by hand. A
-  refresh never touches it; removing the key falls back to the
-  detected value.
+  refresh, endpoint edit, or cache clear never touches it; removing the
+  key falls back to the detected value.
 
 `generationWindow` resolves the figure as `{ tokens, source }`: the
 configured value, else the detected one, else `tokens: null` with
@@ -1095,11 +1105,23 @@ takes tools), llama.cpp and Ollama publish nothing about tools on
 `/models`, Google, vLLM, LM Studio and NVIDIA NIM by their docs' silence
 rather than a published schema, and NanoGPT only under
 `?detailed=true`, which the fetch doesn't send, so their models stay
-unknown, which a close runs on. As with the window, a published value
-replaces the stored one, `false` included, and a fetch that publishes
-none keeps it. No settings surface sets the flag yet (M7.1); a user's
-setting there has to live beside the detected value, as
-`contextWindowOverrides` does, or the next refresh would replace it.
+unknown, which a close runs on. As with the window, on the same endpoint a published value replaces
+the stored detected one, `false` included, and a fetch that publishes
+none keeps it; editing the provider's normalized `endpoint` or running
+`Clear model cache` wipes `cachedModels` and `cachedAt` together.
+User-set capability flags — `toolCalling`, `reasoning`,
+`structuredOutput`, `embedding`, `taggedBlockReliable`,
+`matryoshkaSupported`, `matryoshkaDims`, and `maxInputTokens` — live
+in the provider's sibling `capabilityOverrides[modelId]` map beside
+`contextWindowOverrides`, never in `cachedModels`
+([`data-model.md → App settings storage`](./data-model.md#app-settings-storage)).
+`resolveModelCapabilities` merges `{ ...detected, ...override }`
+(guarded with `Object.hasOwn`), so user overrides survive refreshes and
+endpoint edits and apply equally to `customModelIds`. Disabling a
+detected-on capability writes an explicit `false` in
+`capabilityOverrides[modelId]`; deleting the key inherits detection
+again. Legacy rows that stored flags or `maxInputTokens` directly in
+`cachedModels[].capabilities` continue resolving cleanly.
 
 ### The pre-send check
 
@@ -1229,8 +1251,18 @@ After a call whose provider reported input tokens, the reported count
 pre-send estimate. Below `0.5`, the server likely dropped part of the
 prompt, or a configured figure is above the real window. `lib/ai`
 signals it; the app shows a warning toast once per provider and model
-per app session, naming both counts with a `Set window` action, and
-logs a warning. The committed result is untouched and nothing is stored. The
+per app session, naming the model, the provider's display name (falling
+back to model-only if the provider is missing or blank rather than
+printing a raw id), and both counts, with a `Set window` action opening
+that model's row in App Settings
+([`app-settings.md → Context window`](./ui/screens/app-settings/app-settings.md#context-window)),
+and logs a warning. Tapping `Set window` from a story-scoped screen
+routes through the focused screen's unsaved-edit and story-leave guards
+so an active run or unsaved edit prompts before leaving; editing a
+provider's endpoint or running `Clear model cache` clears that
+provider's entries from the session dedupe set so a new server on the
+same model id warns once. The committed result is untouched and nothing
+is stored. The
 threshold sits well clear of tokenizer differences and is a starting
 value for tuning. The ratio itself is logged at debug level on every
 call, the evidence a calibration of the estimate would start from

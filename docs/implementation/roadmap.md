@@ -203,14 +203,15 @@ the underlying configuration surfaces.
   gives the model's window, per
   [`app-settings.md → Context window`](../ui/screens/app-settings/app-settings.md#context-window);
   and `Set window` wired on the surfaces the context window check left
-  without it (the turn and pass `context-window` entries, a
-  `window` cut-off's notice and entries, the
+  without it (the turn, pass, and close `context-window` and `window`
+  cut-off entries, `ai_reply` `window` cut-off notices, suggestion-strip
+  failures, and the
   [truncation toast](../architecture.md#truncation-cross-check), which
-  should also name the provider, since it shows once per provider and
-  model and one model id on two providers reads as a repeat),
-  which needs the model target persisted on failure entries and the
-  cut-off mark (a change to both shapes in
-  [`data-model.md → Entry metadata shape`](../data-model.md#entry-metadata-shape)))
+  names the provider's display name and routes through the focused
+  screen's edit/leave guards), backed by persisted `modelRef` on
+  `systemFailure` and `cutOff` per
+  [`data-model.md → Entry metadata shape`](../data-model.md#entry-metadata-shape)
+  and [`2026-11-29-provider-metadata-overrides-and-window-target.md`](../explorations/2026-11-29-provider-metadata-overrides-and-window-target.md))
   — deletion runs the full embedding-story
   block + `assignments` key removal + `providers[].length ≥ 1`
   invariant per
@@ -706,34 +707,33 @@ code before it moved; resolve with the slice it names.
   routing, when `Fix profile` stops landing on the interim providers
   tab. Raised by the cut-off replies slice review (2026-10-26).
 - **M7.1 — A detected window can go stale and lock a model out.**
-  Canon keeps
-  the last detected figure when a fetch publishes none
-  ([`architecture.md → The window figure`](../architecture.md#the-window-figure)),
-  so after a
-  llama.cpp router restarts the model with a larger context, a prompt
-  between the old and new figures is refused before it is sent. If the
-  router loads a model only on a request (believed, not checked), the
-  model never loads, a refresh never sees its new `meta.n_ctx`, and
-  until M7.1's override the user's only exit is another model. Pointing
-  a saved provider at another server keeps the first server's figures
-  too: a model id the new server lists without a window inherits the
-  old one. A detected `toolCalling: false` carries over the same way
-  (`normalizeModelCatalog` keeps a stored flag when a fetch publishes
-  none), and pre-flight refuses every close whose `lore-mgmt` model is
-  flagged off, so after an endpoint change a stale `false` blocks closes
-  on that model until the user picks another; the flag has no editor
-  before this slice. The providers tab owns endpoint edits and the
-  override, so it decides when a detected figure is dropped. The
-  `toolCalling` case was added by Slice 5.10's slice review
-  (2026-11-18). Raised by the context
-  window check and its slice review (2026-10-27).
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-provider-metadata-overrides-and-window-target.md`](../explorations/2026-11-29-provider-metadata-overrides-and-window-target.md),
+  [`architecture.md → The window figure`](../architecture.md#the-window-figure),
+  [`app-settings.md → Context window`](../ui/screens/app-settings/app-settings.md#context-window)).
+  Editing or clearing a provider's normalized `endpoint` atomically
+  wipes `cachedModels` and `cachedAt` (and clears its truncation-toast
+  session dedupe) while preserving `contextWindowOverrides`,
+  `capabilityOverrides`, `customModelIds`, and `favoriteModelIds`.
+  Same-endpoint refreshes keep last-seen `contextWindow`, `toolCalling`,
+  and `embeddingDim` when omitted, with user overrides, per-model
+  `Clear detected` in the window popover, and provider-level
+  `Clear model cache` in the `⋯` menu as escape hatches. Raised by the
+  context window check and its slice review (2026-10-27); `toolCalling`
+  case added by Slice 5.10 review (2026-11-18); contract settled
+  2026-11-29.
 - **M7.1 — A capability editor must store an explicit `false`.**
-  `normalizeModelCatalog` (`lib/ai/catalog.ts`) lets a stored capability
-  key, `false` included, beat detection, and re-detects a key the stored
-  entry lacks on every fetch. The M7 settings editor must therefore
-  write `false` to turn a detected flag off; deleting the key turns it
-  back on at the next refresh. No canon says so. Raised by the context
-  window check (2026-10-27).
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-provider-metadata-overrides-and-window-target.md`](../explorations/2026-11-29-provider-metadata-overrides-and-window-target.md),
+  [`data-model.md → App settings storage`](../data-model.md#app-settings-storage),
+  [`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability)).
+  `cachedModels[].capabilities` stays detected/probed-only while all
+  user capability overrides (including `toolCalling`, `embedding`, and
+  `maxInputTokens`) live in sibling `capabilityOverrides[modelId]`
+  merged by `resolveModelCapabilities`. Disabling a detected-on flag
+  writes explicit `false`; deleting the key (and pruning empty entries)
+  inherits detection again. Raised by the context window check
+  (2026-10-27); contract settled 2026-11-29.
 - **M7.2 — Story Settings → Memory's embedder block departs from
   canon.** [`story-settings.md → Memory tab`](../ui/screens/story-settings/story-settings.md#memory-tab)
   puts [Embedding status](../ui/screens/story-settings/story-settings.md#embedding-status)

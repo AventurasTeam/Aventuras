@@ -1987,23 +1987,33 @@ app_settings.providers: Array<{
   apiKey: string                             // see encryption note below
   endpoint?: string                          // override default; required for openai-compatible
   favoriteModelIds: string[]                 // user's working set; floats to top of selectors
-  cachedModels?: Array<{                     // result of /models fetch; survives offline restarts
+  cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only. Wiped (with cachedAt) when the provider's normalized endpoint changes; survives offline restarts otherwise
     id: string
     capabilities?: {
       reasoning?: boolean
       structuredOutput?: boolean
-      toolCalling?: boolean                  // model takes native tool calls; chapter close's agent refuses a model flagged off and runs on an unknown one. Detected where a catalog publishes it (OpenRouter's supported_parameters, Mistral's capabilities.function_calling): a fresh value replaces it, false included, a fetch without one keeps it. See docs/architecture.md → Detection and docs/memory/chapter-close.md → Tool calling
-      embedding?: boolean                    // model serves the provider's embedding endpoint; drives the Providers-tab Embedding models split and the Memory-tab embedder picker. Detected from /models metadata where reported; user-overridable
-      embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected
+      toolCalling?: boolean                  // model takes native tool calls; chapter close's agent refuses a model flagged off and runs on an unknown one. Detected where a catalog publishes it (OpenRouter's supported_parameters, Mistral's capabilities.function_calling): a fresh value replaces it, false included, a fetch without one keeps it on the same endpoint. See docs/architecture.md → Detection and docs/memory/chapter-close.md → Tool calling
+      embedding?: boolean                    // model serves the provider's embedding endpoint; drives the Providers-tab Embedding models split and the Memory-tab embedder picker. Detected from /models metadata (or /embed/i id pattern) where reported; user-overridable via capabilityOverrides
+      embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected; probed server fact only, never user-overridden
       matryoshkaSupported?: boolean          // NEW: model supports Matryoshka representation truncation. See docs/memory/retrieval.md → Matryoshka effective dim
       matryoshkaDims?: number[]              // NEW: curated dim ladder declared by the model card (e.g., [256, 512, 1024, 1536, 2048, 3072]). Picker surfaces these first; Custom… accepts any N up to native.
-      maxInputTokens?: number                // embedder input window; user-supplied. See docs/memory/retrieval.md → Capability flags — provider-side
-      contextWindow?: number                 // generation window as the server published it (max_model_len, meta.n_ctx; Anthropic's max_input_tokens once its adapter lands, M7.1). Detected only: a fresh value replaces it, a fetch without one keeps it. See docs/architecture.md → Model context window
+      maxInputTokens?: number                // legacy storage for embedder input window; M7.1 writes user-supplied maxInputTokens to capabilityOverrides[modelId] so it survives endpoint wipes and works on customModelIds (resolveModelCapabilities reads both). See docs/memory/retrieval.md → Capability flags — provider-side
+      contextWindow?: number                 // generation window as the server published it (max_model_len, meta.n_ctx; Anthropic's max_input_tokens once its adapter lands, M7.1). Detected only: a fresh value replaces it, a fetch without one keeps it on the same endpoint, and `Clear detected` removes it. See docs/architecture.md → Model context window
     }
   }>
-  customModelIds?: string[]                  // user-added model ids not in the fetched catalog (custom OpenAI-compatible deployments, fine-tunes). Bare ids without capability data; picker walks cachedModels + customModelIds to compose its row source.
-  contextWindowOverrides?: Record<string, number>  // user-set generation window per model id, listed or custom; wins over the detected contextWindow and survives catalog refresh
-  cachedAt?: number                          // last successful /models fetch timestamp
+  customModelIds?: string[]                  // user-added model ids not in the fetched catalog (custom OpenAI-compatible deployments, fine-tunes). Picker walks cachedModels + customModelIds; user overrides in contextWindowOverrides and capabilityOverrides apply identically to listed and custom ids.
+  contextWindowOverrides?: Record<string, number>  // user-set generation window per model id, listed or custom; wins over detected contextWindow and survives catalog refresh and endpoint edits
+  capabilityOverrides?: Record<string, {     // user-set capability overrides per model id, listed or custom; wins over cachedModels[].capabilities via resolveModelCapabilities and survives catalog refresh and endpoint edits. Explicit `false` disables a detected-on flag (absent key = inherit detected; empty per-model objects are pruned).
+    reasoning?: boolean
+    structuredOutput?: boolean
+    toolCalling?: boolean
+    embedding?: boolean
+    taggedBlockReliable?: boolean
+    matryoshkaSupported?: boolean
+    matryoshkaDims?: number[]
+    maxInputTokens?: number                  // embedder input window; user-supplied only. See docs/memory/retrieval.md → Capability flags — provider-side
+  }>
+  cachedAt?: number                          // last successful /models fetch timestamp; cleared with cachedModels on endpoint change or `Clear model cache`
 }>
 ```
 
@@ -2363,7 +2373,8 @@ story_entries.metadata: {
         cause: 'max-output' | 'window'
         outputTokens?: number       // as the provider reported
         limit: number               // the max output the call sent, or the model's window, that the cause names
-        fromOverride?: true         // the call's settings came from the story's narrative override, not the profile; absent = the profile
+        fromOverride?: true         // max-output only: the call's settings came from the story's narrative override, not the profile; absent = the profile (tolerated on pre-M7.1 window rows)
+        modelRef?: { providerId: string; modelId: string }  // window only: the provider and model whose window was reached, routing `Set window` across restarts; absent on pre-M7.1 entries
       }
     | {
         cause: 'unknown'            // no limit the call knew of was reached
@@ -2424,6 +2435,7 @@ story_entries.metadata: {
     failure?: string                // provider- or pipeline-supplied failure tag, when one was given
     detail?: string                 // diagnostic cause, shown behind the entry's Details disclosure
     target?: string                 // the agent the error named (config-resolver, reply-cut-off, context-window): the slot a fix action follows, since a turn entry can carry the classifier's pre-flight failure. Open, as `kind` is; absent on an error that names none, where the slot is a pass's classifier, a close's lore-mgmt, else the narrative
+    modelRef?: { providerId: string; modelId: string }  // the provider and model that failed (written on `context-window` and `reply-cut-off` across turn, pass, and close entries), routing `Set window` across restarts; absent on other kinds and pre-M7.1 entries
     submission?: {                  // the turn's text, kept across a restart and shown on the entry as its held-text quote: a turn entry's Retry resends it; on a pass entry it is custody only (always on a Send refused held; on a Retry come back held, the entry's own text, else the composer's draft; when failed, only when the composer couldn't take it back: the draft was occupied, or the user left the branch)
       content: string
       composerMode: string
@@ -2496,7 +2508,13 @@ stream closed with no finish signal
 The card shows it as a notice
 ([`entry-card.md → Cut-off notice`](./ui/patterns/entry-card.md#cut-off-notice)),
 whose copy names whose max output it was; `fromOverride` keeps that,
-since the story's override can come or go after the reply.
+since the story's override can come or go after the reply. For
+`cause: 'window'`, `modelRef` keeps the provider and model whose window
+was reached so `Set window` opens that model's row across restarts even
+if the narrative profile or story override later switches models
+(absent on pre-M7.1 rows, which fall back to the current narrative
+model); new `window` writes omit `fromOverride` while the schema
+continues tolerating it on pre-M7.1 rows.
 A content edit removes it in the same delta as the new content, so an
 undo of the edit restores both; a regenerate replaces the entry and the
 mark with it. Untranslated, like `model`.

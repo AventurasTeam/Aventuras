@@ -15,9 +15,10 @@ same memory algorithm:
 
 - **Provider embedding endpoint.** Self-hosted or cloud, depending on
   the user's configured provider. Anthropic doesn't expose
-  embeddings; OpenAI, Voyage, Google do. The
-  `app_settings.providers[].cachedModels[].capabilities` schema
-  carries embedding capability per model.
+  embeddings; OpenAI, Voyage, Google do. Detected embedding capability
+  lives in `app_settings.providers[].cachedModels[].capabilities` and
+  user overrides in `capabilityOverrides[modelId]`, merged by
+  `resolveModelCapabilities`.
 - **Bundled local embedder.** A quantized small ONNX model
   (`all-MiniLM-L6-v2` or similar; selection lands at implementation),
   ~25MB bundle, ~384-dim, runs on CPU. Cross-platform via Electron on
@@ -699,18 +700,34 @@ stories.settings.effectiveDim?: number
 
 #### Capability flags — provider-side
 
-The provider-model capability JSON carries:
+The provider-model capability JSON splits detected/probed facts from
+user overrides (merged by `resolveModelCapabilities`; see
+[`data-model.md → App settings storage`](../data-model.md#app-settings-storage)):
 
 ```ts
+// Detected / probed server facts only (wiped with cachedModels on endpoint change)
 app_settings.providers[].cachedModels[].capabilities = {
   reasoning?: boolean,
   structuredOutput?: boolean,
   toolCalling?: boolean,            // chapter-close.md → Tool calling
-  embeddingDim?: number,             // native output dimension learned by a probe
+  embedding?: boolean,              // /models metadata or /embed/i id pattern
+  embeddingDim?: number,            // native output dimension learned by a probe; never user-overridden
   matryoshkaSupported?: boolean,
   matryoshkaDims?: number[],        // curated ladder, e.g. [256, 512, 1024, 1536, 2048, 3072]
-  maxInputTokens?: number,          // longest accepted input; user-supplied, never detected
+  maxInputTokens?: number,          // legacy read-fallback only; M7.1 writes to capabilityOverrides
   contextWindow?: number,           // generation window, detected; not the embedder's (architecture.md → Model context window)
+}
+
+// User-supplied overrides per model id (listed or custom; survive refresh and endpoint change)
+app_settings.providers[].capabilityOverrides[modelId] = {
+  reasoning?: boolean,
+  structuredOutput?: boolean,
+  toolCalling?: boolean,
+  embedding?: boolean,
+  taggedBlockReliable?: boolean,
+  matryoshkaSupported?: boolean,
+  matryoshkaDims?: number[],
+  maxInputTokens?: number,          // longest accepted input; user-supplied, never detected
 }
 ```
 
@@ -723,9 +740,16 @@ actual storage family as `min(effectiveDim, embeddingDim)` when a
 story truncates.
 
 Capability flags are detected from the provider's `/models`
-metadata where available and **always user-overridable** in App
-Settings · Providers · Models — same pattern as
-`reasoning` and `structuredOutput`. A user setting
+metadata where available (stored on `cachedModels[].capabilities` as
+detected/probed facts only) and **always user-overridable** in App
+Settings · Providers · Models via the provider's sibling
+`capabilityOverrides[modelId]` map — same pattern as `reasoning`,
+`structuredOutput`, `toolCalling`, and `embedding`
+([`data-model.md → App settings storage`](../data-model.md#app-settings-storage)).
+`resolveModelCapabilities` merges `{ ...detected, ...override }`, so
+user overrides survive catalog refreshes and endpoint wipes and apply
+equally to `customModelIds`; explicit `false` disables a detected-on
+flag while deleting the key inherits detection again. A user setting
 `matryoshkaSupported = true` on a model the provider didn't
 declare is a power-user assertion: the system honors it, and
 quality is the user's problem if the model wasn't actually
@@ -740,8 +764,11 @@ which the generation window reads
 ([`architecture.md → Detection`](../architecture.md#detection)); the
 embedder doesn't read them yet
 ([`parked.md → Pre-filling the embedder's window from the catalog`](../parked.md#pre-filling-the-embedders-window-from-the-catalog)).
-So the field is user-supplied only, and its absence means
-unestablished rather than unlimited. Until it is set,
+So the field is user-supplied only — written to
+`capabilityOverrides[modelId].maxInputTokens` (with legacy values on
+`cachedModels[].capabilities.maxInputTokens` still read during merge)
+so it survives endpoint wipes and works on `customModelIds` — and its
+absence means unestablished rather than unlimited. Until it is set,
 `embedderInputWindow` answers with an assumption — 8192, matching the
 dominant hosted models — and labels it `assumed`, which a surface must
 not render as the endpoint's own answer. A local model's window needs

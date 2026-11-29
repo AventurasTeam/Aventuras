@@ -15,21 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Provider detected-value staleness, explicit-`false` overrides, and
-  failure-entry model target (M7.1).** Three coupled provider-metadata
-  contracts before M7.1's providers tab: settle when endpoint edits or
-  catalog refreshes drop cached detected `n_ctx` and `toolCalling: false`
-  ([`architecture.md → The window figure`](./architecture.md#the-window-figure));
-  canonize storing explicit `false` when disabling a detected capability
-  flag so refreshes do not re-enable it; and extend
-  [`data-model.md → Entry metadata shape`](./data-model.md#entry-metadata-shape)
-  to persist the model target on failure entries and cut-off marks so
-  `Set window` works across turn, pass, and close failures and the
-  [truncation toast](./architecture.md#truncation-cross-check) names the
-  provider. Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Pass vs attempt timeouts, reconcile embed timeout, and per-provider
   embed token budget (M7.1).** Today a classifier or close pass arms its
   whole-pass timeout with the same value as each attempt's timeout, so

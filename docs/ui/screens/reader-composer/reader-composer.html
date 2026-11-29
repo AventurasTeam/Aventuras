@@ -2013,7 +2013,7 @@
   // Truncation cross-check: the provider counted far fewer input tokens than were sent.
   document.querySelectorAll('[data-truncated]').forEach(b => {
     b.addEventListener('click', () => {
-      showToast('⚠ qwen2.5-coder:32b may have dropped part of the prompt: it counted 4,096 tokens where about 12,300 were sent. Set its context window.   [Set window]');
+      showToast('⚠ qwen2.5-coder:32b on Ollama (local) may have dropped part of the prompt: it counted 4,096 tokens where about 12,300 were sent. Set its context window.   [Set window]');
     });
   });
 
