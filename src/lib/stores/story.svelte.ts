@@ -4981,6 +4981,15 @@ class StoryStore {
     checkpointId: string,
   ): Promise<Branch> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
+    // Determine parent branch (current branch, or null for main)
+    // IMPORTANT: Ensure it's explicitly null, not undefined
+    const parentBranchId = this.currentStory.currentBranchId ?? null
+    const storyChanged =
+      'The story was closed or switched while a branch was being created from it.'
+    const assertStillOpen = () => {
+      if (this.currentStory?.id !== storyId) throw new Error(storyChanged)
+    }
 
     // Verify the checkpoint exists in memory
     const checkpoint = this.checkpoints.find((cp) => cp.id === checkpointId)
@@ -5004,14 +5013,10 @@ class StoryStore {
       throw new Error(`Fork entry ${forkEntryId} not found in database`)
     }
 
-    const dbStory = await database.getStory(this.currentStory.id)
+    const dbStory = await database.getStory(storyId)
     if (!dbStory) {
-      throw new Error(`Story ${this.currentStory.id} not found in database`)
+      throw new Error(`Story ${storyId} not found in database`)
     }
-
-    // Determine parent branch (current branch, or null for main)
-    // IMPORTANT: Ensure it's explicitly null, not undefined
-    const parentBranchId = this.currentStory.currentBranchId ?? null
 
     // If there's a parent branch, verify it exists
     if (parentBranchId !== null) {
@@ -5024,7 +5029,7 @@ class StoryStore {
     // Create the branch
     const branch: Branch = {
       id: crypto.randomUUID(),
-      storyId: this.currentStory.id,
+      storyId,
       name,
       parentBranchId,
       forkEntryId,
@@ -5032,17 +5037,16 @@ class StoryStore {
       createdAt: Date.now(),
     }
 
+    assertStillOpen()
     await database.addBranch(branch)
+    assertStillOpen()
     this.branches = [...this.branches, branch]
 
     // Inherit background from checkpoint
-    const checkpointBg = await database.getBackgroundForCheckpoint(
-      this.currentStory.id,
-      checkpointId,
-    )
+    const checkpointBg = await database.getBackgroundForCheckpoint(storyId, checkpointId)
     if (checkpointBg) {
       log('Inheriting background from checkpoint for new branch:', branch.name)
-      await database.saveBackground(this.currentStory.id, branch.id, null, checkpointBg)
+      await database.saveBackground(storyId, branch.id, null, checkpointBg)
     }
 
     // Copy world state from checkpoint into database with the new branch_id
@@ -5122,6 +5126,7 @@ class StoryStore {
 
       // Mark branch as snapshot-complete so loading uses direct queries (no lineage resolution)
       await database.setBranchSnapshotComplete(branch.id)
+      assertStillOpen()
       this.branches = this.branches.map((b) =>
         b.id === branch.id ? { ...b, snapshotComplete: true } : b,
       )
@@ -5139,7 +5144,7 @@ class StoryStore {
         try {
           const snapshot: WorldStateSnapshot = {
             id: crypto.randomUUID(),
-            storyId: this.currentStory.id,
+            storyId,
             branchId: branch.id,
             entryId: forkEntryId,
             entryPosition: dbEntry.position,
@@ -5218,17 +5223,16 @@ class StoryStore {
     // Switch to the new branch. This reloads entries and world state from the database,
     // pulling the copied items into memory — so subscribers of BranchSwitched (and the
     // suggested-action restore inside switchBranch) see the new branch's entries.
+    assertStillOpen()
     await this.switchBranch(branch.id)
+    if (!this.isOpen({ storyId, branchId: branch.id })) {
+      throw new Error(storyChanged)
+    }
 
     // Restore time tracker from checkpoint
     if (checkpoint.timeTrackerSnapshot) {
-      this.currentStory = {
-        ...this.currentStory!,
-        timeTracker: { ...checkpoint.timeTrackerSnapshot },
-      }
-      await database.updateStory(this.currentStory!.id, {
-        timeTracker: checkpoint.timeTrackerSnapshot,
-      })
+      await database.updateStory(storyId, { timeTracker: checkpoint.timeTrackerSnapshot })
+      this.patchCurrentStory(storyId, { timeTracker: { ...checkpoint.timeTrackerSnapshot } })
       log('Time tracker restored from checkpoint:', checkpoint.timeTrackerSnapshot)
     }
 
