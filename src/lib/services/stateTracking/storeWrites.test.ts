@@ -199,3 +199,13 @@ describe('regenerate', () => {
     expect(body).not.toContain('rollbackOnDelete')
   })
 })
+
+describe('the open story', () => {
+  it('is patched only through patchCurrentStory, which checks it is still the same story', () => {
+    const helper = bodyOf('patchCurrentStory')
+    expect(helper).toContain('this.currentStory?.id !== storyId')
+    const rest = source.replace(helper, '')
+    expect(rest).not.toMatch(/this\.currentStory = \{/)
+    expect(rest).not.toMatch(/this\.currentStory\.\w+ =[^=]/)
+  })
+})
