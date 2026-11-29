@@ -5409,7 +5409,8 @@ class StoryStore {
       throw new Error(this.generationBusyMessage('switch branches'))
     }
 
-    if (!this.currentStory) throw new Error('No story loaded')
+    if (!this.currentStory || storyId === null) throw new Error('No story loaded')
+    const scope = { storyId, branchId }
 
     // Validate branch exists (if not null)
     if (branchId !== null) {
@@ -5418,14 +5419,15 @@ class StoryStore {
     }
 
     // Update story's current branch in database
-    await database.setStoryCurrentBranch(this.currentStory.id, branchId)
-    this.currentStory = { ...this.currentStory, currentBranchId: branchId }
+    await database.setStoryCurrentBranch(storyId, branchId)
+    if (!this.patchCurrentStory(storyId, { currentBranchId: branchId })) return
 
     // Follow the branch: each keeps its own snapshot, offered only on itself.
-    ui.setCurrentRetryScope(this.currentStory.id, branchId)
+    ui.setCurrentRetryScope(storyId, branchId)
 
     // Reload entries from the database for the target branch
     await this.reloadEntriesForCurrentBranch()
+    if (!this.isOpen(scope)) return
 
     // Invalidate caches
     this.invalidateWordCountCache()
@@ -5443,7 +5445,9 @@ class StoryStore {
     eventBus.emit<BranchSwitchedEvent>({ type: 'BranchSwitched', branchId })
 
     // Reload background from database for the branch
-    this.currentBgImage = await database.getBackgroundForBranch(this.currentStory.id, branchId)
+    const backgroundImage = await database.getBackgroundForBranch(storyId, branchId)
+    if (!this.isOpen(scope)) return
+    this.currentBgImage = backgroundImage
 
     // Restore suggested actions from the new branch's last narration entry
     // Without this, stale actions from the previous branch persist in the UI
