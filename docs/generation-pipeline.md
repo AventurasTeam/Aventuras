@@ -2252,15 +2252,30 @@ transparent — the phase eventually returns success or fatal; no
 user surfacing in between.
 
 The `timeout` a call's settings set, a profile's or a story
-override's, bounds each attempt of a structured call, and a
-streamed reply as a whole, by the app's own signal rather than the
-SDK's `timeout` option, which builds `AbortSignal.timeout` and React
-Native's `AbortSignal` has no `timeout`. An expired attempt is a provider
-timeout. An expired stream closes the way a cancel does, so the
-narrative phase fails it as a provider timeout instead of committing
-the reply so far. Its detail names the bound, and the stream error
-the SDK reported before the stall when there was one: a provider can
-send an error part and then go quiet.
+override's, is strictly a **per-attempt** bound on every LLM request —
+each attempt of `generateStructured` or `generateToolStep`, and a
+`streamText` reply as a whole — enforced by the app's own `boundedSignal`
+rather than the SDK's `timeout` option, which builds
+`AbortSignal.timeout` and React Native's `AbortSignal` has no `timeout`.
+When `timeout` is unset, `streamText` has no limit (the user watches
+prose stream live and has Stop), while every non-streaming agent call
+(`generateStructured` and `generateToolStep`) defaults to **300 s
+(5 minutes) per attempt** (`ATTEMPT_TIMEOUT_DEFAULT_MS = 300_000`),
+overridden longer or shorter when `timeout` is set. No outer call-level
+timer wraps `callWithRetry`: the finite attempt budgets
+(`maxProviderAttempts = 2`, `maxParseAttempts = 2` on structured calls;
+`maxProviderAttempts = 2` per run on tool steps) bound total call
+duration by construction, so an expired attempt throws
+`ProviderTimeoutError` carrying `<target>: timeout after <ms>ms` in
+`detail`, yields a `recoverable_error` on attempt 1, and retries with a
+fresh attempt window before failing terminally on attempt 2. User cancel
+or interrupt aborts the outer signal, which `callWithRetry` checks before
+classifying errors so cancellation is never misread as a timeout. An
+expired stream closes the way a cancel does, so the narrative phase fails
+it as a provider timeout instead of committing the reply so far. Its
+detail names the bound, and the stream error the SDK reported before the
+stall when there was one: a provider can send an error part and then go
+quiet.
 
 ```ts
 type CallRetryError =
@@ -2347,8 +2362,8 @@ A `reply-cut-off` failure isn't retried either: the same prompt and
 limit cut the reply again ([Cut-off replies](#cut-off-replies)). A
 close's tool step is the exception: `generateToolStep` runs a step cut
 off, or stopped by a filter, once more, as a second `callWithRetry`
-under a fresh bound, and `callWithRetry` itself still fails a cut at
-once.
+whose attempts each get the full per-attempt bound, and `callWithRetry`
+itself still fails a cut at once.
 
 ### Cut-off replies
 

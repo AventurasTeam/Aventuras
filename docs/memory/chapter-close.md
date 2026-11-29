@@ -337,13 +337,15 @@ The remedy for both cases is the profile's max output, or the story's
 override, set to what the model and server accept
 ([`model-settings.md`](../ui/patterns/model-settings.md)); clamping a
 default to the window is
-[parked](../parked.md#clamp-a-default-max-output-to-the-window). Each
-call is bounded as a pass's is
-([`classifier.md → Failure policy`](./classifier.md#failure-policy)),
-and a step's one retry after a cut-off or a filter stop is bounded
-afresh: the cut attempt is the one most likely to have spent the first
-bound, and a second cut only stops the task where an expiry would fail
-the close.
+[parked](../parked.md#clamp-a-default-max-output-to-the-window). Each attempt of a close's boundary, metadata, summary-regen, or tool-step
+call takes the per-attempt timeout rule (profile/override `timeout` when
+set, else 300 s per attempt, retrying once on a provider timeout with a
+fresh attempt window; see
+[`generation-pipeline.md → Two retry tiers`](../generation-pipeline.md#two-retry-tiers-both-at-phase-level)),
+and a step's one retry after a cut-off or a filter stop starts a fresh
+`callWithRetry` run whose attempts each get the full per-attempt bound:
+the cut attempt is the one most likely to have spent the first bound,
+and a second cut only stops the task where a timeout fails the close.
 
 Three things stop a task early. It keeps what landed and the review says
 so:

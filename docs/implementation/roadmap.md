@@ -917,8 +917,10 @@ code before it moved; resolve with the slice it names.
   block renders `classifier_status.lastError`. The pass's hooks
   (`onPreflightFailure`, `onPhaseException` in
   `lib/pipeline/definitions/periodic-classifier.ts`) write it as
-  `classifier: <detail>`, while a failed call writes the bare cause
-  (`passFailure`, e.g. `timeout after 600000ms`). The panel slice picks
+  `classifier: <detail>`, while a failed call writes the bare cause for
+  non-timeout failures (`passFailure`, e.g. network or parse details;
+  timeouts carry the `classifier:` prefix once the 2026-11-29 timeout
+  hierarchy lands). The panel slice picks
   one form. Predates the pass failure policy slice; raised 2026-10-23
   by its slice review.
 - **M7.2 — Build piggyback as the user's switch.** Designed 2026-11-17
@@ -951,38 +953,34 @@ code before it moved; resolve with the slice it names.
   ([`followups.md → Tuning and play testing`](../followups.md#tuning-and-play-testing)).
 
 - **M7.1 — Reconcile's embeds have no timeout of their own.**
-  Reconcile's description embeds (`scoreDescriptions` in
-  `lib/classifier/reconcile.ts`, through `embedClassifierDescriptions`
-  in `lib/embedder-swap/app-deps.ts`) end on a cancel but nothing bounds
-  them:
-  [`classifier.md → Failure policy`](../memory/classifier.md#failure-policy)
-  bounds only the pass's structured call, so a hung remote embedder
-  holds the pass, and the gate, until it returns or the user cancels.
-  Retrieval's embeds and a close's
-  [3e embed](../memory/chapter-close.md#3e--happenings-consolidation)
-  take a fixed 300 s bound (`EMBED_TIMEOUT_MS`). Options: extend the
-  pass bound over reconcile, one deadline for the call and its matching,
-  or an embed timeout read from the embedder profile, which the embedder
-  settings would carry and which would replace the fixed bound too.
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md`](../explorations/2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md),
+  [`classifier.md → Disambiguation on new-character mentions`](../memory/classifier.md#disambiguation-on-new-character-mentions)).
+  Embed timeouts stay code-owned (no new settings knob): `scoreDescriptions`
+  (`lib/classifier/reconcile.ts`, shared by `periodic-classifier` and
+  `per-turn-creates`) bounds each description-embed call with
+  `RECONCILE_EMBED_TIMEOUT_MS = 30_000` (30 s), logs
+  `classifier.description_embed_failed` on expiry without failing the
+  pass or turn, and degrades to unscored; `periodic-classifier`'s
+  sequential loop trips a pass-local circuit breaker on the first
+  timeout so remaining candidates in the same pass skip straight to
+  unscored. Retrieval and close 3e keep `EMBED_TIMEOUT_MS = 300_000`.
   Raised 2026-10-23 by the pass failure policy slice review; routed by
-  the 2026-10-24 triage pass; narrowed to reconcile by Slice 5.9, which
-  bounded the 3e embed.
-- **M7.1 — The pass's retry after a timeout can never run.** A
-  classifier profile's `timeout` bounds each attempt of the structured
-  call (`lib/ai/generate.ts`) and, armed with the same value before the
-  call starts, the whole pass (`periodic-classifier.ts`). An attempt
-  that times out therefore ends the pass, and the retry its
-  `ProviderTimeoutError` is classified for never starts. Predates the
-  2026-10-24 triage pass, which routed it here and lost it; filed by
-  its slice review. Options: a pass bound longer than one attempt's,
-  or a per-attempt share of the pass bound. A chapter close's calls
-  have the same shape, so the fix covers them too. The per-attempt
-  timer still bounds the callers that arm no bound of their own
-  (`suggestion-refresh.ts`, the piggyback's fallback classifier, the
-  wizard's assist), so it can't simply go; its comment's "a retry gets
-  the whole bound again" holds only for them. A close's tool step keeps
-  no per-attempt timer
-  ([Slice 5.4](./milestones/05-chapters-chapter-close/slices/04-tool-step.md#implementation-notes)).
+  the 2026-10-24 triage pass; narrowed to reconcile by Slice 5.9;
+  contract settled 2026-11-29.
+- **M7.1 — The pass's retry after a timeout can never run.**
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md`](../explorations/2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md),
+  [`generation-pipeline.md → Two retry tiers`](../generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
+  Profile/override `timeout` is strictly per-attempt; `generateStructured`
+  and `generateToolStep` enforce `resolved.timeoutMs ?? ATTEMPT_TIMEOUT_DEFAULT_MS`
+  (`300_000` ms, replacing `CALL_TIMEOUT_DEFAULT_MS = 600_000`) inside
+  `callFn`, throw `ProviderTimeoutError(providerTimeoutDetail(...))`
+  (with `classifyProviderError` propagating `detail`), and drop the
+  duplicate outer call-level `boundedSignal` in `boundedStructuredCall`
+  and `generateToolStep` so attempt-2 retries run uniformly while
+  `streamText` keeps unset = no limit. Predates the 2026-10-24 triage
+  pass; contract settled 2026-11-29.
 - **M7.1 — A close's two profile switches.** `closeConversation` and
   `closeTools`
   ([`chapter-close.md → Conversations`](../memory/chapter-close.md#conversations)),

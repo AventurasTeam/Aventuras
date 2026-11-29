@@ -277,8 +277,8 @@ convention, and the expectation that subsystems route through
   [`classifier.md → Prompt budget`](./memory/classifier.md#prompt-budget)),
   `failure_record_retried` (warn: the first attempt to record a failed
   pass threw, and the hook tried once more), `description_embed_failed`
-  (warn: the description embed call threw, so every namesake went
-  unscored)
+  (warn: the description embed call threw or hit its 30 s
+  `RECONCILE_EMBED_TIMEOUT_MS` bound, so every namesake went unscored)
 - `retrieval.*` — `row_skipped_stale`, `empty_pool`, `knn_error`
 - `provider.*` — `url_redaction_failed`
   (the URL pass failed to parse a span and left it unredacted —

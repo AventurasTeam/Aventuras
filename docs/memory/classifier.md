@@ -668,11 +668,18 @@ contains another, so it matches only exactly or through a keyword.
 
 - **Similarity** — every namesake's description is embedded with the
   candidate's in one call and compared by cosine, so the decision
-  never depends on whether a vec0 row has drained. A namesake with a
+  never depends on whether a vec0 row has drained. Each description-embed
+  call takes a code-owned 30 s bound (`RECONCILE_EMBED_TIMEOUT_MS = 30_000`
+  in `scoreDescriptions`, shared by periodic-classifier entity
+  reconciliation and per-turn item matching). A namesake with a
   blank description has no score. No namesake has one when the
   candidate's own description is blank (no call is made), when the
-  call fails, or when its vectors don't line up (an embedder swap in
-  progress).
+  call fails or times out (logged as `classifier.description_embed_failed`),
+  or when its vectors don't line up (an embedder swap in
+  progress). During a periodic pass's sequential reconciliation loop, the
+  first description-embed timeout trips a pass-local circuit breaker so
+  remaining candidates in that same pass skip calling the embedder and
+  degrade directly to unscored rather than stalling `30 s × N`.
 - **Scene presence** — whether the namesake is in the saved
   `sceneEntities` of the candidate's `sourceTurn`. Ignored when that
   handle fell back to the window head, since the head's scene isn't
@@ -1104,8 +1111,9 @@ Translation retry and chapter close wait for it.
 **Pill.** A pass shows on the generation indicator pill with the
 banner, as chapter close does, reading `Updating memory…`, and
 `Updating memory before your turn…` when it runs as Send's owed pass.
-No ETA, since run length isn't predictable; the classifier's timeout
-bounds the whole structured call, retries included
+No ETA, since run length isn't predictable; each attempt of the
+structured call is bounded by the classifier's per-attempt timeout (300 s
+default when unset), and finite retry budgets bound total call duration
 ([Failure policy](#failure-policy)). The pill's popover carries
 Cancel.
 
@@ -1246,13 +1254,22 @@ model removed from the catalog) stops the branch's turns until the user
 fixes it at the source. A failure while the pass applies its planned
 writes (a rejected write rolls the whole pass back) is a failed run too.
 
-The structured call is bounded by the `timeout` of the classifier
-profile, or of the story's classifier override, when the user set one, longer or shorter, and by ten minutes otherwise,
-so a hung provider ends in an error the user can act on. A `timeout`
-the user set also bounds each attempt inside the call
-([`generation-pipeline.md → Two retry tiers`](../generation-pipeline.md#two-retry-tiers-both-at-phase-level)),
-with the same number of ms, so an attempt that runs out ends the pass
-as well, and no retry follows it.
+Each attempt of the structured call is bounded by the `timeout` of the
+classifier profile, or of the story's classifier override, when the user
+set one (longer or shorter), and by 300 s (5 minutes,
+`ATTEMPT_TIMEOUT_DEFAULT_MS`) otherwise
+([`generation-pipeline.md → Two retry tiers`](../generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
+No outer whole-pass timer wraps `callWithRetry`, so an attempt-1 timeout
+retries once with a fresh attempt window (two consecutive timeouts total
+about ten minutes under the default) before failing the pass with
+`classifier: timeout after <ms>ms`. Reconcile's transient description
+embeds are bounded independently at 30 s per call
+(`RECONCILE_EMBED_TIMEOUT_MS`); an expiry logs
+`classifier.description_embed_failed`, degrades that candidate to
+unscored without failing the pass or discarding the classifier reply, and
+trips a pass-local circuit breaker so remaining candidates in the same
+pass degrade straight to unscored
+([Disambiguation on new-character mentions](#disambiguation-on-new-character-mentions)).
 
 A branch held `running`, a pass left unfinished whose reversal hasn't
 committed, can't run a pass, so its Send fails with the recovery error,

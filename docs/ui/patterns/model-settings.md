@@ -51,10 +51,11 @@ Used by:
   The rules follow the model the form holds, so picking another model
   re-evaluates them; the stored value stays.
 
-- **timeout** — 5–300s slider, `[✎ custom]` for outliers. Unset by
-  default: no limit, except the ten minutes of a classifier pass or a
-  chapter close's call
-  ([`memory/classifier.md → Failure policy`](../../memory/classifier.md#failure-policy)).
+- **timeout** — 5–300s per-attempt slider, `[✎ custom]` for outliers.
+  Unset by default: no limit on streamed narrative replies; 300 s per
+  attempt on agent calls (`generateStructured` and `generateToolStep`,
+  so two provider attempts stay within ~10 minutes; see
+  [`generation-pipeline.md → Two retry tiers`](../../generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
 - **structured output** — agents only; not on narrative. `auto` /
   `force on` / `force off`:
   - **`auto`** uses capability data: model supports → force-on; model

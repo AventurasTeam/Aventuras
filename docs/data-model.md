@@ -2029,7 +2029,7 @@ type ModelSettings = {
   temperature?: number                       // 0-2 (provider-dependent; Anthropic caps at 1, OpenAI/Google allow 2)
   maxOutput?: number                         // a positive whole number
   thinking?: number                          // reasoning slider; conditional on model capability; a whole number, 0 turns it off
-  timeout?: number                           // seconds; unset = no limit, except a classifier pass's or a chapter close's call's ten minutes
+  timeout?: number                           // seconds per attempt; unset = no limit on narrative streams, 300 s per attempt on agent calls
   structuredOutput?: 'auto' | 'force-on' | 'force-off'  // agents only
   closeConversation?: 'split' | 'single'     // agents only; chapter close's shape, default split. See docs/memory/chapter-close.md → Conversations
   closeTools?: 'separate' | 'shared'         // agents only; default separate; has no effect under closeConversation 'single'
@@ -2052,7 +2052,7 @@ type ModelOverride = { providerId: string; modelId: string } & ModelSettings
 
 An unset field means the same on both owners: the call's own fallback
 applies (a close step's or the boundary call's 16,384-token output cap,
-a pass's or a close's ten-minute timeout, otherwise the provider's
+an agent call's 300 s per-attempt timeout, otherwise the provider's
 default). The fields, controls and
 per-slot rules are
 [`patterns/model-settings.md`](./ui/patterns/model-settings.md).

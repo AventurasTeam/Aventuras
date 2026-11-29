@@ -15,14 +15,14 @@ for the placement rule.
 
 ## Data-model
 
-- **Pass vs attempt timeouts, reconcile embed timeout, and per-provider
-  embed token budget (M7.1).** Today a classifier or close pass arms its
-  whole-pass timeout with the same value as each attempt's timeout, so
-  timeout retries never run; reconcile's description embeds have no
-  timeout ([`classifier.md → Failure policy`](./memory/classifier.md#failure-policy));
-  and provider embed batches split at 2,048 rows with no per-provider
-  token budget. Design the timeout hierarchy and per-provider embed
-  token limit. Lifted from
+- **Per-provider embed token budget (M7.1).** Provider embed batches
+  currently split only at `@ai-sdk/openai-compatible`'s 2,048-row cap
+  with no per-provider token bound, so a blocking sync batch of long
+  rows can 413 and fail the turn. Design the per-provider embed token
+  limit (the timeout-hierarchy and reconcile-embed halves of the
+  original entry are settled in
+  [`2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md`](./explorations/2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md)).
+  Lifted from
   [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
   2026-11-26.
 
