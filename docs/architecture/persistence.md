@@ -63,7 +63,7 @@ The database, the native layer that moves bytes around it, and the settings blob
   an object reads as the default, and vault `entries` that are not a list read as `[]`.
 - **`stories.retry_state` is a JSON blob**, so fields are added inside it rather than by migration —
   `embeddedImageIds`, `characterSnapshots`, `timeTracker` and now `branchId` all arrived that way,
-  as did a character snapshot's `name`, `description` and `translations`. A restore leaves a
+  as did a character snapshot's `name`, `description`, `translations` and `metadata`. A restore leaves a
   field the snapshot lacks as it is, and puts a saved translation back only with a text it
   changes, so a translation that finished after the snapshot stays.
   `branchId` names the branch the snapshot was taken on, and a restore onto any other branch is

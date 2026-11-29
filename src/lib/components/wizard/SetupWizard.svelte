@@ -21,6 +21,8 @@
   import DiscardConfirm from '#lib/components/shared/DiscardConfirm.svelte'
   import { beginStoryBlocker } from '#lib/components/wizard/beginStory.ts'
   import { cn } from '#lib/utils/cn.ts'
+  import RulesCreation from '#lib/components/rules/RulesCreation.svelte'
+  import { defaultStoryRules } from '#lib/services/rules/index.ts'
   import { PendingQuestion } from '#lib/components/shared/pendingQuestion.svelte.ts'
 
   // Step components
@@ -246,6 +248,8 @@
         <Step1Mode
           selectedMode={wizard.narrative.selectedMode}
           onModeChange={(mode) => (wizard.narrative.selectedMode = mode)}
+          rulesEnabled={!!wizard.narrative.rules}
+          onRulesChange={(on) => (wizard.narrative.rules = on ? defaultStoryRules() : null)}
         />
       {:else if wizard.currentStep === 2}
         <StepPackSelection
@@ -377,6 +381,15 @@
             onClose()
           }}
         />
+        {#if wizard.narrative.rulesRuleset}
+          <div class="mt-4">
+            <RulesCreation
+              ruleset={wizard.narrative.rulesRuleset}
+              choices={wizard.narrative.rulesChoices}
+              onChoicesChange={(choices) => (wizard.narrative.rulesChoices = choices)}
+            />
+          </div>
+        {/if}
       {:else if wizard.currentStep === 5}
         <Step5SupportingCast
           protagonist={wizard.character.protagonistDisplay}

@@ -361,6 +361,19 @@ describe('WorldStateInjector', () => {
       expect(present).toContain('Aria')
     })
 
+    it('carries a rules stats line when the story plays by rules, and none otherwise', async () => {
+      const stats = (id: string) => (id === 'me' ? 'HP 9/12 · AC 16' : null)
+      const ruled = await injector.buildContext(withPlayer, '', [], {
+        storyId: undefined,
+        characterStats: stats,
+      })
+      const protagonist = ruled.contextBlock.slice(ruled.contextBlock.indexOf('[PROTAGONIST]'))
+      expect(protagonist).toContain('Stats: HP 9/12 · AC 16')
+
+      const plain = await injector.buildContext(withPlayer, '', [], { storyId: undefined })
+      expect(plain.contextBlock).not.toContain('Stats:')
+    })
+
     it('carries traits and appearance, which image generation depends on', async () => {
       const result = await injector.buildContext(withPlayer, '', [], { storyId: undefined })
       expect(result.contextBlock).toContain('stubborn')

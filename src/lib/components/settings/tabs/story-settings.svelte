@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RulesSettings from '#lib/components/rules/RulesSettings.svelte'
   import { onDestroy } from 'svelte'
   import { story } from '#lib/stores/story.svelte.ts'
   import { hasRequiredCredentials } from '#lib/services/ai/image/index.ts'
@@ -271,6 +272,10 @@
     disabledReason="Cannot be changed mid-story. Set during story creation."
     voiceDisabledReason="Change it with Edit story, on the story's card in the library."
   />
+
+  {#if story.storyMode === 'adventure'}
+    <RulesSettings />
+  {/if}
 
   <!-- ── Custom System Prompt ─────────────────────────────────────────────── -->
   <div class="border-t pt-4">

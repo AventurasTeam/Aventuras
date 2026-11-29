@@ -19,6 +19,7 @@ import type { VaultScenario } from '#lib/types/index.ts'
 import { lorebookVault } from '#lib/stores/lorebookVault.svelte.ts'
 import { descriptorsToString, stringToDescriptors } from '#lib/utils/visualDescriptors.ts'
 import { storyPov, storyTense } from '#lib/utils/storySettings.ts'
+import { createRules } from '#lib/services/rules/index.ts'
 import type { StoryTemplate } from '#lib/services/storyTemplate/index.ts'
 import { uniqueTerms } from '#lib/utils/text.ts'
 import { packService } from '#lib/services/packs/pack-service.ts'
@@ -723,13 +724,18 @@ export class WizardStore {
         })
       }
 
+      const ruleset = this.narrative.rulesRuleset
       const newStory = await story.createStoryFromWizard({
         ...storyData,
         settings: {
           ...storyData.settings,
           genreColor: this.template?.settings.genreColor,
           customSystemPrompt: this.promptOverride,
+          rules: ruleset ? (this.narrative.rules ?? undefined) : undefined,
         },
+        protagonistRules: ruleset
+          ? createRules(ruleset, 'sheet', this.narrative.rulesChoices)
+          : undefined,
         startingTime,
         importedEntries: processedEntries.length > 0 ? processedEntries : undefined,
         translations,

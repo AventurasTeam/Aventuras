@@ -24,3 +24,19 @@ export function createRules(
   }
   return rules
 }
+
+/**
+ * Initialises the slices `rules` lacks, e.g. for a module switched on after the character was
+ * made. Existing slices are kept as they are, and nothing is granted to them.
+ */
+export function completeRules(ruleset: Ruleset, rules: RulesMetadata): RulesMetadata {
+  const fresh = createRules(ruleset, rules.kind)
+  let completed = rules
+  for (const module of ruleset.modules) {
+    const state = fresh.modules[module.id]
+    if (completed.modules[module.id] === undefined && state !== undefined) {
+      completed = withSlice(completed, module.id, state as ModuleStates[typeof module.id])
+    }
+  }
+  return completed
+}

@@ -1,5 +1,6 @@
 import type { RetrievalSnapshot } from '#lib/services/ai/retrieval/retrievalSnapshot.ts'
 import type { ImageOutputFormat } from '#lib/utils/imageOutput.ts'
+import type { CheckRecord, StoryRules } from '#lib/services/rules/index.ts'
 // Core entity types for Aventura
 export type StoryMode = 'adventure' | 'creative-writing'
 export type POV = 'first' | 'second' | 'third'
@@ -99,6 +100,8 @@ export interface PersistentCharacterSnapshot {
   relationship: string | null
   visualDescriptors: VisualDescriptors
   portrait: string | null // Data URL (data:image/...) or legacy base64
+  /** Absent in snapshots taken before it was kept; a restore then leaves metadata alone. */
+  metadata?: Record<string, unknown> | null
   /** The translations of the text above, so a restore can put them back with it. */
   translations?: Partial<
     Pick<
@@ -176,6 +179,7 @@ export interface StorySettings {
   narratorReinforcement?: NarratorReinforcement
   customSystemPrompt?: string // Per-story Liquid template override; bypasses pack template when set
   genreColor?: string // Library badge colour: a key of GENRE_COLORS; absent = colour by genre name
+  rules?: StoryRules
 }
 
 /** The fields a story's library card edits. */
@@ -223,6 +227,8 @@ export interface EntryMetadata {
   originalInput?: string // For translateInput: original user text before translation to English
   /** What retrieval put in the prompt for this turn. Diagnostic only — nothing reads it back. */
   retrievalSnapshot?: RetrievalSnapshot
+  /** The roll made for a player action; reused by every replay of that action. */
+  check?: CheckRecord
 }
 
 export interface Character {

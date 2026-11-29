@@ -29,6 +29,7 @@
   } from '#lib/services/ai/image/index.ts'
   import { database } from '#lib/services/database.ts'
   import RuntimeVariableDisplay from './RuntimeVariableDisplay.svelte'
+  import RulesSheet from '#lib/components/rules/RulesSheet.svelte'
   import { ContextBuilder } from '#lib/services/context/index.ts'
   import { normalizeImageDataUrl } from '#lib/utils/image.ts'
   import { createLogger } from '#lib/log.ts'
@@ -838,6 +839,8 @@
                 {/if}
               </div>
             </div>
+
+            <RulesSheet {character} />
 
             <!-- Swap Protagonist UI -->
             {#if pendingProtagonistId === character.id}

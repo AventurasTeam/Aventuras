@@ -864,6 +864,7 @@ class UIStore {
       relationship: c.relationship ?? null,
       visualDescriptors: { ...(c.visualDescriptors ?? {}) },
       portrait: c.portrait,
+      metadata: c.metadata ? $state.snapshot(c.metadata) : null,
       translations: {
         translatedName: c.translatedName ?? null,
         translatedDescription: c.translatedDescription ?? null,

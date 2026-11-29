@@ -122,6 +122,20 @@ export type TimelineReconciliationPreview =
       }
     }
 import { settings } from './settings.svelte'
+import {
+  applyTurn,
+  checkForNarration,
+  completeRules,
+  createRules,
+  defaultStoryRules,
+  readRulesMetadata,
+  rulesActors,
+  storyRuleset,
+  writeRulesMetadata,
+  type ModuleId,
+  type RulesMetadata,
+  type StoryRules,
+} from '#lib/services/rules/index.ts'
 import { extractInlineCustomVars } from '#lib/services/ai/sdk/schemas/runtime-variables.ts'
 import type { ClassificationResult } from '#lib/services/ai/sdk/schemas/classifier.ts'
 import type { RuntimeVariable } from '#lib/services/packs/types.ts'
@@ -449,6 +463,13 @@ class StoryStore {
   get storyMode(): StoryMode {
     return this.currentStory?.mode || 'adventure'
   }
+
+  /** The rules the open story plays by; null when it has none, or is not an adventure. */
+  ruleset = $derived(
+    this.currentStory?.mode === 'creative-writing'
+      ? null
+      : storyRuleset(this.currentStory?.settings?.rules),
+  )
 
   get timeTracker(): TimeTracker {
     return this.currentStory?.timeTracker || { years: 0, days: 0, hours: 0, minutes: 0 }
@@ -3743,9 +3764,12 @@ class StoryStore {
     }
 
     // Apply time progression from scene data
+    const minutesBefore = toMinutes(this.timeTracker)
     if (result.scene.timeProgression && result.scene.timeProgression !== 'none') {
       await this.applyTimeProgression(result.scene.timeProgression)
     }
+    // Before the diff below, so State Tracking records the rules' changes with the turn's.
+    if (entryId) await this.applyRulesTurn(entryId, toMinutes(this.timeTracker) - minutesBefore)
 
     if (recordCtx && stateBefore && this.currentStory) {
       try {
@@ -4219,6 +4243,64 @@ class StoryStore {
    * Apply time progression from classifier result.
    * Adds a default amount based on the progression type.
    */
+  /** The roll this narration answers, and the time it covered, applied to rules data. */
+  private async applyRulesTurn(narrationId: string, minutes: number): Promise<void> {
+    const ruleset = this.ruleset
+    if (!ruleset) return
+    const { changed, skipped } = applyTurn(ruleset, {
+      record: checkForNarration(this.entries, narrationId),
+      actors: rulesActors(this.characters),
+      minutes,
+      turns: 1,
+    })
+    for (const reason of skipped) log('Rules effect skipped:', reason)
+    for (const actor of changed) {
+      const existing = this.characters.find((c) => c.id === actor.characterId)
+      if (!existing) continue
+      await this.wrapUpdate('Update rules', existing.name, async () => {
+        const { entity: owned } = await this.cowTracked('character', existing)
+        const metadata = writeRulesMetadata(owned.metadata, actor.rules)
+        await database.updateCharacter(owned.id, { metadata })
+        this.characters = this.characters.map((c) => (c.id === owned.id ? { ...c, metadata } : c))
+      })
+    }
+  }
+
+  /** Saves one character's rules data as a user edit. */
+  async updateCharacterRules(characterId: string, rules: RulesMetadata): Promise<void> {
+    const existing = this.characters.find((c) => c.id === characterId)
+    if (!existing) throw new Error('Character not found')
+    await this.updateCharacter(characterId, {
+      metadata: writeRulesMetadata(existing.metadata, rules),
+    })
+  }
+
+  /**
+   * Switches the open story's rules on or off. Switching on gives the protagonist a sheet, and
+   * each existing sheet the slices of modules it lacks. Switching off keeps every sheet.
+   */
+  async setStoryRules(rules: StoryRules | null): Promise<void> {
+    await this.updateStorySettings({ rules: rules ?? undefined })
+    const ruleset = this.ruleset
+    if (!ruleset) return
+    for (const character of this.characters) {
+      const current = readRulesMetadata(character.metadata)
+      const next = current
+        ? completeRules(ruleset, current)
+        : character.relationship === 'self'
+          ? createRules(ruleset, 'sheet')
+          : null
+      if (next && next !== current) await this.updateCharacterRules(character.id, next)
+    }
+  }
+
+  async setRulesModules(modules: ModuleId[]): Promise<void> {
+    await this.setStoryRules({
+      ...(this.currentStory?.settings?.rules ?? defaultStoryRules()),
+      modules,
+    })
+  }
+
   async applyTimeProgression(progression: 'none' | 'minutes' | 'hours' | 'days'): Promise<void> {
     if (progression === 'none') return
 
@@ -5998,6 +6080,7 @@ class StoryStore {
           relationship,
           visualDescriptors: snapshot.visualDescriptors ?? {},
           portrait: snapshot.portrait, // null means no portrait
+          ...(snapshot.metadata !== undefined && { metadata: snapshot.metadata }),
         }
         const translations = translationsToRestore(character, restored, snapshot.translations)
         return [[character.id, { ...restored, ...translations }]]
@@ -6074,6 +6157,8 @@ class StoryStore {
     mode: StoryMode
     settings: StorySettings
     protagonist: Partial<Character>
+    /** The protagonist's rules sheet, when the story plays by rules. */
+    protagonistRules?: RulesMetadata
     startingLocation: Partial<Location>
     initialItems: Partial<Item>[]
     openingScene: string
@@ -6147,7 +6232,9 @@ class StoryStore {
         relationship: 'self',
         traits: data.protagonist.traits ?? [],
         status: 'active',
-        metadata: { source: 'wizard' },
+        metadata: data.protagonistRules
+          ? writeRulesMetadata({ source: 'wizard' }, data.protagonistRules)
+          : { source: 'wizard' },
         visualDescriptors: data.protagonist.visualDescriptors ?? {},
         portrait: data.protagonist.portrait ?? null,
         branchId: null, // New stories start on main branch

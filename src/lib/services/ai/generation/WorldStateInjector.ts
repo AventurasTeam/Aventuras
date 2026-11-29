@@ -117,6 +117,8 @@ export interface WorldStateInjectorOptions {
   onSceneEntities?: (entities: SceneEntity[]) => void
   /** Step the Tier 3 selection nests under in the activity record, when reporting is on. */
   activityParentId?: string
+  /** The rules stats line for a character, in a story that plays by rules. */
+  characterStats?: (characterId: string) => string | null
 }
 
 export const DEFAULT_WORLD_STATE_INJECTOR_CONFIG: WorldStateInjectorConfig = {
@@ -327,6 +329,14 @@ export class WorldStateInjector extends BaseAIService {
     // the narrator has a scene-present character and a two-turns-stale one in whatever
     // order the four source arrays happened to be walked.
     const all = [...tier1, ...tier2, ...tier3].sort((a, b) => b.priority - a.priority)
+
+    const stats = options.characterStats
+    if (stats) {
+      for (const entry of all) {
+        const line = entry.type === 'character' ? stats(entry.id) : null
+        if (line) entry.metadata = { ...entry.metadata, rulesStats: line }
+      }
+    }
 
     // Build the context block
     const contextBlock = this.buildContextBlock(tier1, tier2, tier3)
@@ -836,6 +846,9 @@ export class WorldStateInjector extends BaseAIService {
     if (Array.isArray(traits) && traits.length > 0) {
       details.push(`Traits: ${traits.join(', ')}`)
     }
+
+    const rulesStats = char.metadata?.rulesStats
+    if (typeof rulesStats === 'string' && rulesStats) details.push(`Stats: ${rulesStats}`)
 
     if (details.length > 0) {
       out += ` — ${details.join(' | ')}`

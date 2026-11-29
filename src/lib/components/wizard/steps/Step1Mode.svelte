@@ -1,14 +1,18 @@
 <script lang="ts">
-  import { Sword, Feather } from '@lucide/svelte'
+  import { Sword, Feather, Dices } from '@lucide/svelte'
   import * as Card from '#lib/components/ui/card/index.ts'
+  import { Switch } from '#lib/components/ui/switch/index.ts'
+  import { Label } from '#lib/components/ui/label/index.ts'
   import type { StoryMode } from '#lib/types/index.ts'
 
   interface Props {
     selectedMode: StoryMode
     onModeChange: (mode: StoryMode) => void
+    rulesEnabled: boolean
+    onRulesChange: (on: boolean) => void
   }
 
-  let { selectedMode, onModeChange }: Props = $props()
+  let { selectedMode, onModeChange, rulesEnabled, onRulesChange }: Props = $props()
 </script>
 
 <div class="space-y-4">
@@ -70,4 +74,18 @@
       </Card.Root>
     </button>
   </div>
+
+  {#if selectedMode === 'adventure'}
+    <div class="border-border flex items-start gap-3 rounded-lg border p-4">
+      <Dices class="text-primary mt-0.5 size-5 shrink-0" />
+      <div class="grid flex-1 gap-1">
+        <Label for="wizard-rules" class="font-medium">D&D-lite rules</Label>
+        <p class="text-muted-foreground text-sm">
+          Give your character stats, and let dice decide risky actions. You can change this later in
+          the story's settings.
+        </p>
+      </div>
+      <Switch id="wizard-rules" checked={rulesEnabled} onCheckedChange={onRulesChange} />
+    </div>
+  {/if}
 </div>

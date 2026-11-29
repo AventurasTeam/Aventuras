@@ -14,6 +14,7 @@
   import { joinPromptBlocks } from '#lib/utils/promptBlocks.ts'
   import { countTokens } from '#lib/services/tokenizer.ts'
   import { story } from '#lib/stores/story.svelte.ts'
+  import { characterStatsLookup } from '#lib/services/rules/index.ts'
   import type { RevertKeep } from '#lib/services/stateTracking/index.ts'
   import { settings } from '#lib/stores/settings.svelte.ts'
   import type { EntryMetadata, Story } from '#lib/types/index.ts'
@@ -319,7 +320,10 @@
           story.chapterReadBudget,
         ),
       buildWorldStateContext: (worldState, userInput, recentEntries, options) =>
-        aiService.buildWorldStateContext(worldState, userInput, recentEntries, undefined, options),
+        aiService.buildWorldStateContext(worldState, userInput, recentEntries, undefined, {
+          ...options,
+          characterStats: characterStatsLookup(story.ruleset, worldState.characters),
+        }),
       getRelevantLorebookEntries: aiService.getRelevantLorebookEntries.bind(aiService),
       streamNarrative: aiService.streamNarrative.bind(aiService),
       classifyResponse: aiService.classifyResponse.bind(aiService),

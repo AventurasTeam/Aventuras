@@ -116,12 +116,31 @@ the `natural-crits` modifier, so the `crits` module can be switched off. Every r
 1 day ([story time](story-time.md)), so a rule keyed to time passing should be phrased in those
 steps. A long rest of 8 hours happens only on a "1 day" turn.
 
+## Where the rules meet the app
+
+Each place is one call into `services/rules/index.ts`; none of them names a module.
+
+| Place                                            | What it does                                                                                 |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `StorySettings.rules`                            | `{ system, modules }`. `storyRuleset` drops ids no longer shipped, then what needed them     |
+| `story.ruleset`                                  | derived from the open story; null for a story without rules or a creative-writing one        |
+| `story.applyClassificationResult`                | `applyRulesTurn`: the turn's check and minutes, applied before State Tracking diffs the turn |
+| `story.setStoryRules` / `setRulesModules`        | gives the protagonist a sheet, and fills in slices a newly enabled module adds               |
+| `story.createStoryFromWizard`                    | writes the wizard's `protagonistRules` into the protagonist's metadata                       |
+| `WorldStateInjector` (`characterStats`)          | a `Stats:` detail on each character with rules data, protagonist and NPCs alike              |
+| `components/rules/registry.ts`                   | `MODULE_UI`: each module's sheet section and creation step, by id                            |
+| `RulesSheet` / `RulesCreation` / `RulesSettings` | the character panel's sheet, the wizard's sheet step, the story settings checklist           |
+
+Minutes are measured off the story clock either side of the classifier's time progression, so they
+are exactly what the turn added. A retry snapshot now keeps each character's `metadata`, so a retry
+after a restart with State Tracking off undoes rules changes too (and runtime variables with them).
+
 ## Status
 
 | Slice                                                                                       | State       |
 | ------------------------------------------------------------------------------------------- | ----------- |
 | Host and `core`: contract, registry, composition, resolve, apply, dice, subset test         | done        |
-| Seams: the story flag, sheet and creation UI, stats line, effects applied with the world    | not started |
+| Seams: the story flag, sheet and creation UI, stats line, effects applied with the world    | done        |
 | Adjudicator service, phase and `[CHECK]` in the narrator prompt; check reuse and reroll     | not started |
 | Modules: advantage, crits, races, classes, features, conditions, rests, NPC blocks, attacks | not started |
 | UI modules: dice animation, roll log                                                        | not started |

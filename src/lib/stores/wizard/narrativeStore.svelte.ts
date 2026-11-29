@@ -5,6 +5,7 @@ import {
   scenarioService,
 } from '#lib/services/ai/wizard/ScenarioService.ts'
 import { aiService } from '#lib/services/ai/index.ts'
+import { storyRuleset, type CreationChoices, type StoryRules } from '#lib/services/rules/index.ts'
 import { TranslationService } from '#lib/services/ai/utils/TranslationService.ts'
 import { settings } from '#lib/stores/settings.svelte.ts'
 import type {
@@ -32,6 +33,10 @@ import {
 export class NarrativeStore {
   // Step 1: Mode
   selectedMode = $state<StoryMode>('adventure')
+  /** The rules an adventure plays by; ignored for creative writing. */
+  rules = $state<StoryRules | null>(null)
+  rulesChoices = $state<CreationChoices>({})
+  rulesRuleset = $derived(this.selectedMode === 'adventure' ? storyRuleset(this.rules) : null)
 
   // Step 2: Lorebook
   importedLorebooks = $state<ImportedLorebookItem[]>([])
