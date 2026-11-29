@@ -693,10 +693,9 @@ stories.settings.effectiveDim?: number
   embedding model doesn't declare Matryoshka support.
 - `<N>` — store and query at N dim, truncated from the model's
   native output. Set at story creation; **locked thereafter** with
-  the same lock semantics as `embedding_model_id`. Changing it
-  would invalidate every stored vector under the old dim and force
-  a full re-index — same trade-off as a model swap, exposed
-  through the same UX path.
+  the same lock semantics as `embedding_model_id` (not a per-swap
+  picker in v1; cross-model swap drop rules live in
+  [Edge cases](#edge-cases)).
 
 #### Capability flags — provider-side
 
@@ -713,7 +712,7 @@ app_settings.providers[].cachedModels[].capabilities = {
   embedding?: boolean,              // /models metadata or /embed/i id pattern
   embeddingDim?: number,            // native output dimension learned by a probe; never user-overridden
   matryoshkaSupported?: boolean,
-  matryoshkaDims?: number[],        // curated ladder, e.g. [256, 512, 1024, 1536, 2048, 3072]
+  matryoshkaDims?: number[],        // detected dim ladder, e.g. [256, 512, 1024, 1536, 2048]
   maxInputTokens?: number,          // legacy read-fallback only; M7.1 writes to capabilityOverrides
   contextWindow?: number,           // generation window, detected; not the embedder's (architecture.md → Model context window)
 }
@@ -725,19 +724,25 @@ app_settings.providers[].capabilityOverrides[modelId] = {
   toolCalling?: boolean,
   embedding?: boolean,
   taggedBlockReliable?: boolean,
-  matryoshkaSupported?: boolean,
-  matryoshkaDims?: number[],
+  matryoshkaSupported?: boolean,    // user-asserted MRL support (edited via 🪆 Popover/Sheet)
+  matryoshkaDims?: number[],        // user-asserted positive integers (required ≥ 1 rung when enabled, < embeddingDim once probed)
   maxInputTokens?: number,          // longest accepted input; user-supplied, never detected
 }
 ```
 
-Selecting a provider embedding model in App Settings or the
-per-story swap picker runs a native, untruncated probe when
-`embeddingDim` is not already cached. A successful probe persists the
-positive dimension on that cached model. Provider config resolution
-then threads it into the service's dimension guard and derives the
-actual storage family as `min(effectiveDim, embeddingDim)` when a
-story truncates.
+Selecting a provider embedding model in App Settings → Memory or the
+per-story swap picker runs a mandatory native, untruncated probe
+(`ensureProviderEmbeddingDim`) **before** committing the selection when
+`embeddingDim` is not already cached. If the probe fails, the surface
+blocks selection and reports the typed error inline so no active app
+default or swap target lands without a known `embeddingDim`. A
+successful probe persists the positive dimension on that cached model
+(and same-endpoint `/models` refreshes preserve probed `embeddingDim`
+entries for `customModelIds` so launch refreshes do not strip them;
+endpoint edits and `Clear model cache` still wipe them cleanly).
+Provider config resolution then threads `embeddingDim` into the
+service's dimension guard and derives the actual storage family as
+`min(effectiveDim, embeddingDim)` when a story truncates.
 
 Capability flags are detected from the provider's `/models`
 metadata where available (stored on `cachedModels[].capabilities` as
@@ -749,11 +754,26 @@ Settings · Providers · Models via the provider's sibling
 `resolveModelCapabilities` merges `{ ...detected, ...override }`, so
 user overrides survive catalog refreshes and endpoint wipes and apply
 equally to `customModelIds`; explicit `false` disables a detected-on
-flag while deleting the key inherits detection again. A user setting
-`matryoshkaSupported = true` on a model the provider didn't
-declare is a power-user assertion: the system honors it, and
-quality is the user's problem if the model wasn't actually
-trained for it.
+flag while deleting the key inherits detection again.
+
+**Matryoshka is a manual user assertion — never auto-probed.**
+OpenAI-compatible `/models` endpoints do not advertise MRL training,
+and probing by sending `dimensions: N` is a false-positive trap: any
+server that naively slices a non-MRL model's vector passes the probe
+while silently destroying retrieval quality. True MRL verification
+requires rank-correlating pairwise similarity matrices across a probe
+set against a judgment threshold, which is parked until user signal
+([`parked.md → Matryoshka rank-preservation sweep`](../parked.md#matryoshka-rank-preservation-sweep)).
+In v1, a user asserts `matryoshkaSupported = true` and supplies the
+model's supported dim ladder directly through the `🪆` Popover/Sheet on
+App Settings · Providers · Embedding models
+([`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability)).
+Enabling Matryoshka requires **at least one valid rung** (positive
+integers, deduplicated and sorted ascending; strictly `< embeddingDim`
+once probed, or positive integers when edited offline before probing);
+disabling clears any user `matryoshkaDims` override so orphaned rungs
+never linger behind a disabled flag. Quality is the user's
+responsibility if the model wasn't actually trained for MRL.
 
 **`maxInputTokens` is the exception to detection.** The
 OpenAI-compatible surface has no standard field for it: most servers'
@@ -790,11 +810,21 @@ a tokenizer assigned there is a plain `tokenizer.json`, which is
 sufficient on its own — `tokenizer_config.json` contributes only
 `model_max_length`, which is what the window field supplies instead.
 
-`matryoshkaDims` is the **curated** ladder — the dims the
-provider explicitly endorses. The story-creation picker lists
-those first, plus a `Custom…` option for any N from 1 up to
-native. Dims off the ladder may exhibit quality cliffs; that's
-the user's call.
+`matryoshkaDims` is the **declared or user-asserted** ladder — there is
+no hardcoded `[512, 1024, 2048]` fallback. `dimLadder` returns sorted,
+unique positive integers from `capabilities.matryoshkaDims`, filtered
+strictly to `d < embeddingDim` whenever `embeddingDim` is known (so a
+ladder ending in the native dimension never renders a duplicate radio
+beside `Native`). The wizard and App Settings · Memory effective-dim
+picker render only when `embeddingBackend === 'provider'`,
+`matryoshkaSupported === true`, `embeddingDim != null`, and
+`dimLadder(capabilities).length > 0`; they list those rungs first, then
+`<nativeDim> dim (native)`, plus a `Custom…` option for any integer
+`1 ≤ N < nativeDim` (values `≥ nativeDim` are rejected — `Native` covers
+untruncated storage). `validateCustomDim` and `clampEffectiveDim` both
+require a known `embeddingDim` and normalize `null`, unprobed, or
+`≥ nativeDim` values to `null` (native). Dims off the ladder may exhibit
+quality cliffs; that's the user's call.
 
 #### Truncation contract
 
@@ -831,14 +861,15 @@ indistinguishable.
 
 #### Defaults — platform-aware suggestion
 
-At story creation, the wizard suggests an effective dim based on
-the platform the user is creating on:
+At story creation, the wizard pre-selects `app_settings.default_story_settings.effectiveDim`
+when set and valid (`1 ≤ d < nativeDim`), and otherwise falls back to
+a platform-aware suggestion:
 
-- **Mobile** — smallest curated dim that's `≥ 512` (typical:
-  1024). Mobile-tier devices benefit most from the storage
-  reduction (smaller on-disk footprint matters more on phones than
-  on desktop).
-- **Desktop** — model native dim (no truncation). Desktop has
+- **Mobile** — smallest ladder rung `≥ 512` (typical: 1024; falls back
+  to `Math.max(...ladder)` if every rung is `< 512`). Mobile-tier
+  devices benefit most from the storage reduction (smaller on-disk
+  footprint matters more on phones than on desktop).
+- **Desktop** — model native dim (`null`, no truncation). Desktop has
   enough headroom that the quality tail outweighs the
   cost reduction.
 
@@ -883,17 +914,36 @@ the load-bearing axis.
   toggles `matryoshkaSupported = false` on a model that already
   has stories with non-null `effectiveDim`. Existing stories'
   vectors stay where they are — the flag only governs new-story
-  creation. Trust the stored data over the flag.
+  creation. Trust the stored data over the flag. With
+  `matryoshkaSupported` off, `resolveEmbedderConfig` sets
+  `serverSide = false`, so the app stops sending the `dimensions`
+  parameter and truncates + L2-normalizes client-side from native
+  vectors — keeping existing `*_vec_<dim>` tables consistent without
+  re-indexing.
+- **Offline-entered rungs invalidated after a probe.** If a user
+  asserted `matryoshkaDims` before probing and a later probe discovers
+  `embeddingDim` smaller than or equal to some or all rungs,
+  `dimLadder` filters out rungs `≥ embeddingDim` (hiding the picker if
+  none survive so new stories fall back cleanly to native), and the `🪆`
+  badge/popover in App Settings · Providers flags the mismatch so the
+  user can edit or clear them.
 - **Provider redeploys a different model under the same id.**
   Same as the existing model-swap-mismatch hazard. The
   [model swap UX](#model-swap-ux) covers it; the `Skip with
 relabel` path is already user-attested-only. Effective dim
   joins `embedding_model_id` in the locked-set the relabel
   asserts unchanged.
-- **Bulk re-index (model swap).** Re-index uses the story's
-  current `effectiveDim` (the one stored at creation, not a
-  per-swap input). A model swap that changes the underlying model
-  doesn't re-pick the dim; it rebuilds at the same N.
+- **Bulk re-index and cross-model swap.** `effectiveDim` is locked at
+  story creation (not a per-swap picker in v1). A same-model re-index
+  keeps the story's stored `effectiveDim`. On a **cross-model swap**
+  (`target.modelId !== story.embedding_model_id` or backend switch),
+  `resolveStorySwapConfig` drops `effectiveDim` to `null` (native)
+  whenever the target is `local`, non-Matryoshka
+  (`matryoshkaSupported !== true`), or has `nativeDim ≤ effectiveDim`
+  — preventing silent truncation of a non-Matryoshka target — and Phase
+  2 (`setEmbeddingTargetOp`) deletes `stories.settings.effectiveDim`
+  whenever `targetConfig.truncation === null` so Phase 1 and Phase 2
+  never diverge.
 
 ---
 

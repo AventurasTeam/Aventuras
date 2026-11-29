@@ -766,8 +766,10 @@
 
       <!--
         Memory cost (Matryoshka effective dim) — conditional on
-        `default_story_settings.embeddingBackend === 'provider'` AND
-        the picked default model has `capabilities.matryoshkaSupported = true`.
+        `default_story_settings.embeddingBackend === 'provider'`,
+        `capabilities.matryoshkaSupported === true`, probed
+        `capabilities.embeddingDim != null`, and at least one rung
+        `< embeddingDim` in `capabilities.matryoshkaDims`.
         Hidden otherwise. Collapsed-disclosure pattern; expanded here
         for layout demo. See wizard.md → Memory cost section.
       -->
@@ -810,7 +812,7 @@
         </div>
         <div style="font-size: 10px; color: var(--ink-faint); margin-top: 8px; line-height: 1.5;">
           Storage estimate assumes a 30-chapter story at the default chapter-token threshold; scales linearly with story length.<br>
-          Custom dims off the model's curated ladder may exhibit quality cliffs.
+          Custom dims not on the model's supported ladder may exhibit quality cliffs.
         </div>
       </div>
 

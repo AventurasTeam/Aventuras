@@ -588,12 +588,11 @@ model id are displayed together — see
 [`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)
 for the `embedding_provider_id` schema.
 
-Changing the effective dim post-creation requires the same
-[Model swap UX](../../../memory/retrieval.md#model-swap-ux) ramp
-as a model change — a different dim invalidates every stored
-vector under the old dim. The `[Switch embedder]` button covers
-both axes (model id and effective dim) in the same dialog; full
-contract in
+`effectiveDim` is locked at story creation (not a per-swap picker in
+v1). A same-model re-index keeps the story's stored `effectiveDim`; a
+cross-model swap via `[Switch embedder]` drops `effectiveDim` to native
+when targeting a local, non-Matryoshka, or smaller-dim
+(`nativeDim ≤ effectiveDim`) provider model. Full contract in
 [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim).
 
 ### Retrieval budgets

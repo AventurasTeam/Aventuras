@@ -29,7 +29,9 @@ Cross-cutting principles that govern this surface are in
   (the global broken-config / unconfigured banners route to this
   surface)
 - [Sheet and Popover](../../patterns/overlays.md) (the
-  [context-window](#context-window) editor on a text model row)
+  [context-window](#context-window) editor on a text model row and the
+  [Matryoshka truncation](#models--split-by-capability) editor on an
+  embedding model row)
 
 ## Layout
 
@@ -249,40 +251,84 @@ provider's metadata doesn't recognize).
 
 **Capability badges per category.** Each model row shows the
 capability badges relevant to its category as small clickable
-chips. Click toggles the user override in
-`capabilityOverrides[modelId]`; disabling a detected-on flag stores an
-**explicit `false`** so future refreshes do not re-enable it, while
-deleting the override key (and pruning empty per-model override
-objects) inherits detection again. For 2-state flags (`reasoning`,
-`structuredOutput`, `embedding`, `matryoshkaSupported`), clicking flips
-the effective boolean and stores only values that differ from detection
-(writing `true` or `false`, or deleting the key when returning to the
-detected state). For 3-state `toolCalling` (where `unknown` allows
-closes and `false` blocks them at pre-flight), clicking when detected
-is `undefined` cycles `unknown` (no override) → `user-on` (`true`) →
-`user-off` (`false`) → `unknown` (delete key); when detected is `true`,
-clicking toggles `detected-on` ↔ `user-off` (`false`); when detected is
-`false`, clicking toggles `detected-off` ↔ `user-on` (`true`). Visual
-state distinguishes **detected-on** (filled), **user-overridden-on**
-(filled, marked), **off** (outline), **user-overridden-off** (outline,
-marked — suppressing a detected-on flag or explicitly blocking
-`toolCalling`), and `toolCalling`'s fifth **unknown** (dashed outline)
+chips. User overrides persist in `capabilityOverrides[modelId]`;
+disabling a detected-on flag stores an **explicit `false`** so future
+refreshes do not re-enable it, while deleting the override key (and
+pruning empty per-model override objects) inherits detection again.
+For 2-state click-to-toggle flags (`reasoning`, `structuredOutput`,
+`embedding`), clicking flips the effective boolean and stores only
+values that differ from detection (writing `true` or `false`, or
+deleting the key when returning to the detected state). For 3-state
+`toolCalling` (where `unknown` allows closes and `false` blocks them
+at pre-flight), clicking when detected is `undefined` cycles `unknown`
+(no override) → `user-on` (`true`) → `user-off` (`false`) → `unknown`
+(delete key); when detected is `true`, clicking toggles `detected-on`
+↔ `user-off` (`false`); when detected is `false`, clicking toggles
+`detected-off` ↔ `user-on` (`true`). Visual state distinguishes
+**detected-on** (filled), **user-overridden-on** (filled, marked),
+**off** (outline), **user-overridden-off** (outline, marked —
+suppressing a detected-on flag or explicitly blocking `toolCalling`),
+and `toolCalling`'s fifth **unknown** (dashed outline)
 ([Detection](../../../architecture.md#detection)).
 
-| Category         | Badge | Capability                                                                                                                                                                   |
-| ---------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Text models      | 🧠    | `reasoning` — model exposes thinking-tokens API                                                                                                                              |
-| Text models      | ⚙     | `structuredOutput` — model supports the JSON-schema / structured-output mode                                                                                                 |
-| Text models      | 🔧    | `toolCalling` — model takes native tool calls, which chapter close needs                                                                                                     |
-| Embedding models | 🪆    | `matryoshkaSupported` — model trained for representation truncation (per [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim)) |
+| Category         | Badge | Capability                                                                                                                                                                                      |
+| ---------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Text models      | 🧠    | `reasoning` — model exposes thinking-tokens API                                                                                                                                                 |
+| Text models      | ⚙     | `structuredOutput` — model supports the JSON-schema / structured-output mode                                                                                                                    |
+| Text models      | 🔧    | `toolCalling` — model takes native tool calls, which chapter close needs                                                                                                                        |
+| Embedding models | 🪆    | `matryoshkaSupported` + `matryoshkaDims` — model trained for representation truncation (per [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim)) |
 
-When the Matryoshka badge is on, the tooltip shows the model's
-curated dim ladder (`capabilities.matryoshkaDims`); a user-
-overridden-on without a declared ladder falls back to a sensible
-defaults set (`[512, 1024, 2048, native]` clamped to native).
-The badge itself is the only knob here — actual per-story dim
-selection happens at [story creation](../wizard/wizard.md#memory-cost--matryoshka-effective-dim);
-Models tab is just the capability-toggle layer.
+**Matryoshka editor (Popover / Sheet).** Unlike the 1-click Text
+boolean chips, `🪆` on an Embedding model row (listed or custom) opens
+a [Popover](../../patterns/overlays.md) on desktop/tablet (a bottom
+Sheet on phone) — mirroring the [context-window](#context-window)
+editor and committing independently without dirtying the Providers
+save bar. Tooltip states match the badge vocabulary:
+`Matryoshka · <rungs> (detected)`, `Matryoshka · <rungs> (set by you)`
+(or a warning tooltip when a later probe reveals all configured rungs
+are `≥ nativeDim`), `Matryoshka — click to configure`, and
+`Matryoshka disabled by you — click to configure`.
+
+Inside the Popover/Sheet:
+
+- **Native dim row** — shows `Native dim: <N> (probed)` when
+  `embeddingDim` is cached, or `Native dim: not probed` with an inline
+  `Probe now` button calling `probeProviderEmbeddingDim` (`dim: null,
+truncation: null`). A successful probe persists `embeddingDim`
+  immediately and re-validates the draft rungs; a failure surfaces the
+  typed error inline without closing or clearing draft input. Disabled
+  with `Save provider changes before probing` while the provider card
+  has unsaved endpoint or API-key edits.
+- **Enable switch + assertion disclaimer** — `Supports Matryoshka
+truncation` (`SwitchRow`) paired with muted warning copy: _"Only
+  enable if this model was trained for Matryoshka representation
+  learning. Truncating a non-Matryoshka model silently degrades
+  retrieval quality."_
+- **Supported dimensions input** (shown when the switch is on) — text
+  input (`e.g. 256, 512, 1024`) seeded from effective
+  `matryoshkaDims`, parsing comma- and/or whitespace-separated
+  positive integers, deduplicated and sorted ascending on save.
+  - **At least one valid rung is required** to save with Matryoshka
+    enabled (there is no `[512, 1024, 2048]` fallback).
+  - When `embeddingDim` is known, every rung must be strictly
+    `< embeddingDim` (entering `≥ embeddingDim` blocks `Save` with
+    inline copy noting `Native` is included automatically).
+  - When `embeddingDim` is not yet probed, positive integers are
+    accepted for offline configuration with a muted hint that
+    dimensions `≥ native` will be ignored once probed; reopening the
+    popover after a probe highlights any now-invalid rungs immediately.
+- **Footer actions** — primary `Save` (disabled while invalid or
+  unchanged; toggling off + `Save` clears `override.matryoshkaDims`
+  and writes explicit `matryoshkaSupported: false` if detected-on, or
+  deletes the override if undetected), plus a state-dependent
+  secondary action when a user override exists: `Reset to detected`
+  (when detected Matryoshka metadata exists) or `Clear` (when none
+  exists), deleting both keys and pruning empty override objects.
+
+Actual per-story dim selection happens in
+[App Settings · Memory](#memory) (default for new stories) and
+[story creation](../wizard/wizard.md#memory-cost--matryoshka-effective-dim);
+Providers is the capability-assertion layer.
 
 ### Context window
 
@@ -708,23 +754,34 @@ overhead)` when the default narrative profile's model has a known
   - **`provider`** — lists embedding-capable models grouped by
     provider, sourced from each provider's Embedding models list
     in [Providers](#generation--providers). No separate config
-    surface; the picker IS the selection.
+    surface; the picker IS the selection. Selecting a provider model
+    runs `ensureProviderEmbeddingDim` **before** committing; while
+    probing, shows an inline probing state, and if the probe fails,
+    blocks committing and surfaces the typed error inline so no active
+    default lands without a cached `embeddingDim`. Switching backend
+    to `local` or picking a different `(providerId, modelId)` clears
+    `app_settings.default_story_settings.effectiveDim` so a prior
+    model's dim never carries over.
 
   `Test embedder` button next to the picker runs init + smoke-test
   embed against whatever's currently selected.
 
 - **Effective-dim default.** Conditional row, only when the
-  selected default backend is `provider` AND the picked model has
-  `capabilities.matryoshkaSupported = true`. Surfaces the same
+  selected default backend is `provider`, the picked model has
+  `capabilities.matryoshkaSupported === true`, its probed
+  `embeddingDim` is known, and `dimLadder(capabilities)` contains at
+  least one valid rung strictly `< embeddingDim`. Surfaces the same
   picker shape as the wizard's
   [Memory cost section](../wizard/wizard.md#memory-cost--matryoshka-effective-dim)
-  (curated ladder + Custom… + storage / latency preview), bound to
+  (user-asserted/declared ladder + `<nativeDim> dim (native)` +
+  `Custom…` (`1 ≤ N < nativeDim`) + storage preview), bound to
   `app_settings.default_story_settings.effectiveDim`. Hidden for
-  non-Matryoshka models and for `local` backends. Default
-  pre-selection follows the wizard's platform-aware rule (mobile
-  → smaller dim, desktop → native). Editing this default does not
-  propagate to existing stories — they're locked at their
-  creation-time dim.
+  non-Matryoshka models, unprobed models, models with no rungs
+  `< nativeDim`, and `local` backends. Default pre-selection follows
+  the wizard's platform-aware rule (mobile → smallest rung `≥ 512`,
+  desktop → native). Editing this default seeds new stories in the
+  wizard and does not propagate to existing stories — they're locked
+  at their creation-time dim.
 
 ### Translation
 

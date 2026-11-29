@@ -1613,6 +1613,28 @@ confirm's counts visibly differing from what the re-run did. Parked
 
 ### Memory pipeline (parked)
 
+#### Matryoshka rank-preservation sweep
+
+OpenAI-compatible `/models` endpoints do not advertise Matryoshka
+representation learning (MRL) support, and a naive `dimensions: N`
+probe is a false-positive trap — any server that slices a non-MRL
+vector passes while silently degrading retrieval quality. v1 therefore
+ships manual user assertion only (the `🪆` Popover/Sheet on App
+Settings → Providers → Embedding models; see
+[`retrieval.md → Capability flags — provider-side`](./memory/retrieval.md#capability-flags--provider-side)
+and
+[`2026-11-30-matryoshka-assertion-and-dim-ladder.md`](./explorations/2026-11-30-matryoshka-assertion-and-dim-ladder.md)).
+
+If built later, a rank-preservation sweep embeds a small fixed probe
+corpus at native dimension and candidate truncation rungs, computes the
+rank correlation of the pairwise similarity matrices at each rung
+against native, and presents the scores beside the manual override as
+advisory evidence (with optional one-click ladder fill) — never as an
+automatic boolean gate. **Revisit signal:** users routinely adopting
+self-hosted or uncatalogued MRL embedding models without clear
+model-card dim ladders, or asking for in-app MRL verification before
+truncating. Parked 2026-11-30 (developer decision).
+
 #### A failed store refresh after a swap hides its marker from the guard
 
 `isStorySwapPending` (`lib/embedder-swap/app-deps.ts`) reads the

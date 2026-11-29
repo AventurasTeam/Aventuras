@@ -809,17 +809,22 @@ identity at the end.
 ### Memory cost — Matryoshka effective dim
 
 Conditional disclosure section, collapsed by default. Visible only
-when both:
+when all four hold:
 
 - `app_settings.default_story_settings.embeddingBackend === 'provider'`
   (story will use provider embeddings, not local).
 - The default-provider's selected embedding model has
-  `capabilities.matryoshkaSupported === true`
-  ([data-model · cachedModels capabilities](../../../data-model.md#diagram)).
+  `capabilities.matryoshkaSupported === true` (via
+  `resolveModelCapabilities`; see
+  [data-model · App settings storage](../../../data-model.md#app-settings-storage)).
+- The model's native dimension (`capabilities.embeddingDim`) has been
+  probed.
+- `dimLadder(capabilities)` has at least one valid rung strictly
+  `< embeddingDim`.
 
 Hidden otherwise — local-mode stories use the bundled small model
-where truncation isn't worth the quality tail; non-Matryoshka
-provider models don't expose the lever.
+where truncation isn't worth the quality tail; non-Matryoshka,
+unprobed, or empty-ladder provider models don't expose the lever.
 
 Disclosure header (collapsed by default):
 
@@ -845,26 +850,33 @@ Effective dim
          chapter-token threshold; scales linearly with story length.
 ```
 
-**Suggested default by platform.** At wizard load, the platform
-the user is creating on drives the pre-selected option:
+**Pre-selection hierarchy.** At wizard load (while the user has not
+touched the picker in this session):
 
-- Mobile → smallest curated dim that's `≥ 512` (typical: 1024).
-- Desktop → model native dim (no truncation suggested).
+1. If `app_settings.default_story_settings.effectiveDim` is set and
+   valid (`1 ≤ d < nativeDim`), pre-select that app default.
+2. Otherwise fall back to the platform-aware suggestion:
+   - Mobile → smallest ladder rung `≥ 512` (else `Math.max(...ladder)`).
+   - Desktop → model native dim (`null`, no truncation suggested).
 
 Aventuras is local; a story stays on the device where it was
-created. The suggestion reflects that reality. The pre-selection
-shows a `← suggested` annotation on the matching row; the user can
-override either way.
+created. The suggestion reflects that reality. The platform-suggested
+row carries a `← suggested` annotation; the user can override either
+way.
 
-**Curated ladder.** The radios listed mirror the
-`capabilities.matryoshkaDims` array from the provider's model
-metadata. Models without an explicit ladder fall back to a
-sensible defaults set (`[512, 1024, 2048, native]` clamped to
-native).
+**Declared / user-asserted ladder.** The radios listed mirror
+`dimLadder(capabilities)` — sorted, deduplicated positive integers
+from `capabilities.matryoshkaDims` filtered strictly `< nativeDim`
+(so `<nativeDim> dim (native)` is never duplicated by a ladder row).
+There is **no hardcoded `[512, 1024, 2048]` fallback**: users assert
+the model's supported rungs explicitly in App Settings → Providers
+([`app-settings.md → Models — split by capability`](../app-settings/app-settings.md#models--split-by-capability)).
 
 **Custom dim.** The `Custom…` option opens a number input
-constrained to `1 ≤ N ≤ native_dim`. Footer caveat: "Custom dims
-not on the model's curated ladder may exhibit quality cliffs."
+constrained strictly to `1 ≤ N < native_dim` (entering `≥ native_dim`
+rejects with inline copy pointing to `Native` for `native_dim`
+itself). Footer caveat: "Custom dims not on the model's supported
+ladder may exhibit quality cliffs."
 
 **Cost preview math — storage only.** Storage is the only cost
 axis the preview claims. Math is precise: `dim × 4 bytes` per row
@@ -881,13 +893,11 @@ sub-second across all reasonable choices — storage is the
 load-bearing axis for the user's decision.
 
 **Lock semantics.** The chosen dim writes to
-`stories.settings.effectiveDim` at Finish, locked thereafter
-along with `embedding_model_id`. Same re-index ramp applies if
-the user later wants a different dim —
-exposed via the
-[Model swap UX](../../../memory/retrieval.md#model-swap-ux)
-since dim changes have the same vector-space invalidation
-properties as model changes.
+`stories.settings.effectiveDim` at Finish (clamped via
+`clampEffectiveDim` to `null` whenever `!disclosureVisible`,
+`nativeDim == null`, or `effectiveDim ≥ nativeDim`), locked
+thereafter along with `embedding_model_id`. See
+[`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim).
 
 ### Validation gate on `Finish`
 
@@ -897,8 +907,8 @@ properties as model changes.
 - `description` optional (library card has muted "(no description
   yet)" fallback).
 - If the Memory-cost section is shown and the user picked
-  `Custom…`, the custom-dim input must be a positive integer
-  ≤ model native dim. Empty / out-of-range blocks Finish with an
+  `Custom…`, the custom-dim input must be a positive integer strictly
+  `< model native dim`. Empty / out-of-range blocks Finish with an
   inline error on that input.
 
 ### What `Finish` does — atomic commit

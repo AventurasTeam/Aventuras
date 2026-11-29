@@ -448,55 +448,49 @@ code before it moved; resolve with the slice it names.
   (2026-07-25).
 - **M7.1 — Native-dim-dependent M7 validation remains.** M3.1b now persists a
   provider model's successful native probe as `embeddingDim` and threads
-  it through production config resolution. The wizard still does not bound
-  Custom by that value; an over-declared dim can therefore make its storage
-  preview overpromise even though the service clamps to native. The local
-  side also still needs a dim source for future custom imports:
-  `InstalledModelInfo` carries only `id` and `sizeBytes`, so a non-catalog
-  model cannot be tested. M7 owns both UI-facing gaps. The original provider
+  it through production config resolution. The wizard Custom-dim bound
+  is now settled by the 2026-11-30 Matryoshka design below (`1 ≤ dim <
+nativeDim` once probed); the local side still needs a dim source for
+  future custom imports (`InstalledModelInfo` carries only `id` and
+  `sizeBytes`, so a non-catalog model cannot be tested — tracked in
+  [`followups.md`](../followups.md#data-model)). The original provider
   persistence defect was surfaced by M3.1b manual smoke (2026-07-25) and
   resolved by the 2026-07-28 review followup.
 - **M7.1 — Matryoshka support is not detectable, so M7 should let the user
-  assert it.** No OpenAI-compatible endpoint advertises MRL training, and
-  the obvious probe is a false-positive machine: sending `dimensions: N`
-  and getting N floats back proves only that the _server_ honoured the
-  parameter, which a naive slice of a non-MRL model satisfies identically
-  while returning quality-destroyed vectors. The property that actually
-  distinguishes MRL is rank preservation under truncation, which is
-  measurable — embed a fixed probe set at native and at candidate dims,
-  then rank-correlate the pairwise-similarity matrices — but it yields a
-  statistical result against a judgment threshold, not a boolean, and a
-  wrong answer degrades retrieval silently. So the contract stays capability
-  flag plus user assertion (matching the relabel disclaimer this slice
-  already ships), with **manual override as the primary path**: an advanced
-  user who knows a model is Matryoshka-trained enables the flag and fills in
-  the dims directly. A rank-preservation sweep, if built, belongs beside that
-  control as evidence shown to the user rather than a gate that decides for
-  them — and the sweep is also how the curated ladder's rungs would be found
-  rather than assumed. Deferred to **M7** (developer decision 2026-07-25):
-  the override needs the model-capability editing surface to host it, and
-  most users will never touch the feature. Note for whoever builds it:
-  `dimLadder`'s hardcoded `[512, 1024, 2048]` fallback becomes wrong under
-  a user-assertion model, since enabling the flag would always come with
-  user-supplied dims — the fallback currently fabricates rungs nobody
-  asserted, and can offer dims above the model's native size. Surfaced by
-  M3.1b manual smoke (2026-07-25).
+  assert it.** Settled by the 2026-11-30 design
+  ([`2026-11-30-matryoshka-assertion-and-dim-ladder.md`](../explorations/2026-11-30-matryoshka-assertion-and-dim-ladder.md),
+  [`retrieval.md → Capability flags — provider-side`](../memory/retrieval.md#capability-flags--provider-side),
+  [`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability)).
+  Manual assertion only in v1 (rank-preservation sweep parked in
+  [`parked.md`](../parked.md#matryoshka-rank-preservation-sweep)):
+  clicking `🪆` on an Embedding model row in App Settings · Providers
+  opens a Popover/Sheet with the enable switch, assertion disclaimer,
+  native-dim status + inline `Probe now`, and required comma/space-
+  separated `Supported dimensions` input persisted to
+  `capabilityOverrides[modelId]` (`matryoshkaSupported` +
+  `matryoshkaDims`; disabling clears user `matryoshkaDims`). Delete
+  `FALLBACK_LADDER = [512, 1024, 2048]` from `dimLadder`, filter rungs
+  strictly `< embeddingDim` once probed, preserve probed `embeddingDim`
+  for `customModelIds` across same-endpoint `/models` refreshes, and
+  drop `effectiveDim` on cross-model swaps targeting local / non-MRL /
+  `nativeDim ≤ effectiveDim` providers. Surfaced by M3.1b manual smoke
+  (2026-07-25); contract settled 2026-11-30.
 - **M7.1 — Tighten the unprobed-dim escape hatches once M7 makes probing
-  mandatory.** `validateCustomDim` skips its `above-native` check and
-  `clampEffectiveDim` returns the value untouched whenever the model's
-  native dim is unknown (`components/wizard/memory-cost-logic.ts`),
-  both deliberately — rejecting on a ceiling nobody has measured would
-  block valid picks. The cost is one representable cell: an unprobed
-  provider with `effectiveDim` above native. There the pass reads the
-  dim family named by `effectiveDim` while the embed service clamps
-  the vectors it writes to the native dim, so the sync commits one
-  family and clears the flags before the query embed refuses on the
-  mismatch. The story has no in-app recovery — no post-creation
-  `effectiveDim` editor exists, and a swap reuses the locked dim. M7
-  is slated to force a probe before a model is selectable, which
-  removes the cell; when it lands, both permissive branches should go
-  with it rather than being left as a latent re-opening. Surfaced by
-  the M3.4 review (2026-08-07).
+  mandatory.** Settled by the 2026-11-30 design
+  ([`2026-11-30-matryoshka-assertion-and-dim-ladder.md`](../explorations/2026-11-30-matryoshka-assertion-and-dim-ladder.md),
+  [`retrieval.md → Capability flags — provider-side`](../memory/retrieval.md#capability-flags--provider-side),
+  [`wizard.md → Memory cost`](../ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)).
+  App Settings · Memory and the swap picker run mandatory
+  `ensureProviderEmbeddingDim` before committing a provider model
+  (clearing `defaultStorySettings.effectiveDim` on backend/model
+  switch); `disclosureVisible` requires `embeddingDim != null` and
+  `dimLadder.length > 0`; `validateCustomDim` requires known
+  `nativeDim` and `1 ≤ dim < nativeDim`; `clampEffectiveDim` maps
+  `null`, unprobed `nativeDim == null`, and `effectiveDim ≥ nativeDim`
+  to `null`; and Wizard Step 5 seeds from
+  `default_story_settings.effectiveDim` before falling back to
+  platform suggestion. Surfaced by the M3.4 review (2026-08-07);
+  contract settled 2026-11-30.
 - **M7.5 — `RankAllInput` carries no `capturedTokens`, so a whole-bundle probe
   replay is impossible.** `rankPerType` takes it; `rankAll` does not,
   and object-literal excess-property checking rejects passing it

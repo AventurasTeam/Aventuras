@@ -1995,9 +1995,9 @@ app_settings.providers: Array<{
       structuredOutput?: boolean
       toolCalling?: boolean                  // model takes native tool calls; chapter close's agent refuses a model flagged off and runs on an unknown one. Detected where a catalog publishes it (OpenRouter's supported_parameters, Mistral's capabilities.function_calling): a fresh value replaces it, false included, a fetch without one keeps it on the same endpoint. See docs/architecture.md → Detection and docs/memory/chapter-close.md → Tool calling
       embedding?: boolean                    // model serves the provider's embedding endpoint; drives the Providers-tab Embedding models split and the Memory-tab embedder picker. Detected from /models metadata (or /embed/i id pattern) where reported; user-overridable via capabilityOverrides
-      embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected; probed server fact only, never user-overridden
-      matryoshkaSupported?: boolean          // NEW: model supports Matryoshka representation truncation. See docs/memory/retrieval.md → Matryoshka effective dim
-      matryoshkaDims?: number[]              // NEW: curated dim ladder declared by the model card (e.g., [256, 512, 1024, 1536, 2048, 3072]). Picker surfaces these first; Custom… accepts any N up to native.
+      embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected or probed; probed server fact only, never user-overridden. Same-endpoint /models refreshes preserve probed embeddingDim for customModelIds; endpoint edits and `Clear model cache` wipe it
+      matryoshkaSupported?: boolean          // detected model support for Matryoshka representation truncation (rarely published; user assertions live in capabilityOverrides). See docs/memory/retrieval.md → Matryoshka effective dim
+      matryoshkaDims?: number[]              // detected positive-integer dim ladder (e.g., [256, 512, 1024, 1536, 2048]); no fabricated fallback ladder. Consumers filter strictly < embeddingDim; Custom… accepts 1 ≤ N < embeddingDim.
       maxInputTokens?: number                // legacy storage for embedder input window; M7.1 writes user-supplied maxInputTokens to capabilityOverrides[modelId] so it survives endpoint wipes and works on customModelIds (resolveModelCapabilities reads both). See docs/memory/retrieval.md → Capability flags — provider-side
       contextWindow?: number                 // generation window as the server published it (max_model_len, meta.n_ctx; Anthropic's max_input_tokens once its adapter lands, M7.1). Detected only: a fresh value replaces it, a fetch without one keeps it on the same endpoint, and `Clear detected` removes it. See docs/architecture.md → Model context window
     }
@@ -2010,8 +2010,8 @@ app_settings.providers: Array<{
     toolCalling?: boolean
     embedding?: boolean
     taggedBlockReliable?: boolean
-    matryoshkaSupported?: boolean
-    matryoshkaDims?: number[]
+    matryoshkaSupported?: boolean            // user-asserted MRL support (edited via the 🪆 Popover/Sheet); disabling also clears user matryoshkaDims
+    matryoshkaDims?: number[]                // positive integers (deduplicated, sorted ascending; required ≥ 1 rung when enabling Matryoshka, strictly < embeddingDim once probed)
     maxInputTokens?: number                  // embedder input window; user-supplied only. See docs/memory/retrieval.md → Capability flags — provider-side
   }>
   cachedAt?: number                          // last successful /models fetch timestamp; cleared with cachedModels on endpoint change or `Clear model cache`

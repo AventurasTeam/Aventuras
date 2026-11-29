@@ -15,16 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Matryoshka user-assertion contract and dim ladder (M7.1).** MRL
-  support cannot be safely probed over OpenAI-compatible endpoints.
-  Design the manual override and user-supplied dim-ladder contract
-  (replacing the hardcoded `[512, 1024, 2048]` fallback) and whether a
-  rank-preservation sweep sits beside it as user-facing evidence
-  ([`retrieval.md → Capability flags`](./memory/retrieval.md#capability-flags--provider-side)).
-  Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Local embedder custom-import manifest, missing-files health, and
   custom-model dim source (M7.1).**
   [`model-management.md → Custom file import`](./memory/model-management.md#custom-file-import)

@@ -817,22 +817,39 @@
                       <span class="pin on">&#9733;</span>
                       <span class="m-name">nomic-embed-text</span>
                       <span class="m-caps">
-                        <span class="cap-badge" title="Matryoshka — click to override (capability not detected)">&#129738;</span>
+                        <span class="cap-badge" data-mrl="nomic" style="cursor: pointer;" title="Matryoshka — click to configure">&#129738;</span>
                       </span>
                       <span class="remove">&times;</span>
+                    </div>
+                    <div class="win-popover" data-mrl-popover="nomic" hidden>
+                      <div class="win-title">Matryoshka truncation &middot; nomic-embed-text</div>
+                      <div class="win-note" style="margin-bottom: 6px;">Native dim: not probed &nbsp;<span class="cta" style="padding: 1px 6px; font-size: 10px;">Probe now</span></div>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11px; margin-bottom: 4px;"><input type="checkbox" /> Supports Matryoshka truncation</label>
+                      <div class="win-note">Only enable if this model was trained for Matryoshka representation learning. Truncating a non-Matryoshka model silently degrades retrieval quality.</div>
+                      <div style="margin-top: 6px; font-size: 11px;">Supported dimensions <input class="win-input" style="width: 140px;" placeholder="e.g. 256, 512" disabled /></div>
+                      <div class="win-actions"><span class="disabled">Save</span></div>
                     </div>
                     <div class="model-row">
                       <span class="pin">&#9734;</span>
                       <span class="m-name">mxbai-embed-large</span>
                       <span class="m-caps">
-                        <span class="cap-badge on" title="Matryoshka supported &middot; ladder: [256, 512, 1024]">&#129738;</span>
+                        <span class="cap-badge on" data-mrl="mxbai" style="cursor: pointer;" title="Matryoshka &middot; 256, 512 (set by you)">&#129738;&bull;</span>
                       </span>
                       <span class="remove">&times;</span>
+                    </div>
+                    <div class="win-popover" data-mrl-popover="mxbai" hidden>
+                      <div class="win-title">Matryoshka truncation &middot; mxbai-embed-large</div>
+                      <div class="win-note" style="margin-bottom: 6px;">Native dim: 1,024 (probed)</div>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11px; margin-bottom: 4px;"><input type="checkbox" checked /> Supports Matryoshka truncation</label>
+                      <div class="win-note">Only enable if this model was trained for Matryoshka representation learning. Truncating a non-Matryoshka model silently degrades retrieval quality.</div>
+                      <div style="margin-top: 6px; font-size: 11px;">Supported dimensions <input class="win-input" style="width: 140px;" value="256, 512" /></div>
+                      <div class="win-note">Enter dims smaller than 1,024. Native (1,024) is always included automatically.</div>
+                      <div class="win-actions"><span>Save</span> &middot; <span>Clear</span></div>
                     </div>
                   </div>
                   <span class="add-custom-model">+ Add custom model id</span>
                   <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px; font-style: italic;">
-                    🪆 = Matryoshka representation &mdash; click badge to override detection. Picker for per-story dim lives in story creation.
+                    🪆 = Matryoshka truncation &mdash; click to assert MRL support and set supported dims (🪆&bull; = set by you). Default and per-story dim pickers live in Memory and story creation.
                   </div>
                 </div>
               </div>
@@ -1267,12 +1284,13 @@
 
           <!--
             Effective dim default — only renders when default backend is
-            'provider' AND the picked model has Matryoshka capability.
+            'provider', the picked model has `matryoshkaSupported === true`,
+            probed `embeddingDim != null`, and at least one rung `< embeddingDim`.
             Hidden for the local default above; shown here as reference shape.
           -->
           <div class="field-row" style="opacity: 0.55;">
             <div class="field-label">effective dim default
-              <span class="hint">conditional &mdash; only when backend = provider and model is Matryoshka-supported. Picker mirrors the wizard's Memory cost section. Editing this default does NOT propagate to existing stories.</span>
+              <span class="hint">conditional &mdash; only when backend = provider, model is Matryoshka-supported, native dim is probed, and at least one rung is &lt; native. Picker mirrors the wizard's Memory cost section. Editing this default does NOT propagate to existing stories.</span>
             </div>
             <div>
               <div class="input-select" style="min-width: 200px; margin-bottom: 6px;"><span>1024 dim &middot; 📦 ~10 MB / 30 ch</span> <span style="color: var(--ink-faint);">&#9662;</span></div>
@@ -1856,6 +1874,14 @@
         document.querySelectorAll('[data-win]').forEach((chip) => {
           chip.addEventListener('click', () => {
             const pop = document.querySelector('[data-win-popover="' + chip.dataset.win + '"]');
+            if (pop) pop.hidden = !pop.hidden;
+          });
+        });
+
+        // Matryoshka badge → its editor popover
+        document.querySelectorAll('[data-mrl]').forEach((badge) => {
+          badge.addEventListener('click', () => {
+            const pop = document.querySelector('[data-mrl-popover="' + badge.dataset.mrl + '"]');
             if (pop) pop.hidden = !pop.hidden;
           });
         });
