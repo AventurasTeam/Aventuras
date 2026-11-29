@@ -451,7 +451,8 @@ from the earliest checkpoint on the last entry that creation or a chat import wr
 (`isStoryStartEntry`), which includes edits made before playing. A story with no such checkpoint
 gives its current rows instead, less the characters and locations the classifier created and the
 lorebook entries the AI created; what play changed on the other rows comes with them. The opening
-is the first narration as it reads now, filled in as a written opening, with its starting location.
+is the first narration creation or a chat import wrote, as it reads now, filled in as a written
+opening, with its starting location. A story whose opening was deleted clones without one.
 A clock edit made before playing comes from that checkpoint, or from the story while it has none.
 Loading a quick start or vault scenario drops the starting location, and the opening unless it was
 edited.

@@ -109,6 +109,13 @@ function startingLocation(
   return location ? { name: location.name, description: location.description ?? '' } : null
 }
 
+/** A narration creation or a chat import wrote; a turn's is not an opening. */
+function isOpening(entry: StoryEntry): boolean {
+  // Older versions marked the opening of a story made from a built-in template this way.
+  const legacy = entry.metadata?.source === 'template'
+  return entry.type === 'narration' && (legacy || isStoryStartEntry(entry))
+}
+
 function openingStart(
   story: Story,
   opening: StoryEntry,
@@ -154,7 +161,7 @@ export function buildStoryTemplate(source: StoryTemplateSource): StoryTemplate {
   const world = worldAtStart(source, beginning)
   const characters = world.characters.filter((c) => !c.deleted && c.name)
   const protagonist = characters.find((c) => c.relationship === 'self')
-  const opening = entries.find((entry) => entry.type === 'narration')
+  const opening = entries.find(isOpening)
 
   return {
     sourceTitle: story.title,

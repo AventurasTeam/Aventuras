@@ -128,6 +128,21 @@ describe('buildStoryTemplate', () => {
     ).toBe('Cellar')
   })
 
+  it('takes no opening from a turn when the opening was deleted', () => {
+    const reply = { id: 'reply', type: 'narration', content: 'You enter.', metadata: null }
+    const entries = [action, reply as StoryEntry]
+
+    expect(buildStoryTemplate(source({ entries })).opening).toBeNull()
+  })
+
+  it('keeps the opening an older built-in template wrote', () => {
+    const legacy = { ...opening, metadata: { source: 'template' } }
+
+    expect(buildStoryTemplate(source({ entries: [legacy, action] })).opening?.text).toBe(
+      'The gate stands open.',
+    )
+  })
+
   it('marks an entry without aliases as stating that', () => {
     expect(buildStoryTemplate(source()).lorebookEntries[0]).toMatchObject({
       aliases: [],
