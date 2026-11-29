@@ -23,6 +23,7 @@ comments stay short and say only what the next reader cannot infer — see
 | [exchange-format.md](architecture/exchange-format.md)       | `services/exchange/`, exporting or importing a vault character, scenario or lorebook, the Aventura JSON format                          |
 | [state-tracking.md](architecture/state-tracking.md)         | `services/stateTracking/`, `rollbackService`, the store's write methods, checkpoints at past entries, the Labs State Tracking switch    |
 | [narration-cleaning.md](architecture/narration-cleaning.md) | `utils/narrationClean.ts`, or sending story entries to a model that should not read `<pic>` tags, HTML or layout markup                 |
+| [dnd-mode.md](architecture/dnd-mode.md)                     | `services/rules/`, a rules module, the adjudicator, or DnD stats on a character                                                         |
 
 ## Development
 

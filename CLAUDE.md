@@ -132,6 +132,7 @@ that area, and update it in the same commit when behaviour it describes changes.
 | `services/stateTracking/`, `rollbackService`, a store write method, past checkpoints | [docs/architecture/state-tracking.md](docs/architecture/state-tracking.md)         |
 | `services/sync/`, `src-tauri/src/sync/`, version vectors, the edit triggers          | [docs/architecture/sync.md](docs/architecture/sync.md)                             |
 | `utils/narrationClean.ts`, the Style Reviewer's input                                | [docs/architecture/narration-cleaning.md](docs/architecture/narration-cleaning.md) |
+| `services/rules/`, a rules module, the adjudicator, DnD stats                        | [docs/architecture/dnd-mode.md](docs/architecture/dnd-mode.md)                     |
 | a modal, a confirmation, a feature colour, `components/shared/`                      | [docs/development/ui-components.md](docs/development/ui-components.md)             |
 | a new JS, CSS or Web API, or the bundle minimums                                     | [docs/development/platform-support.md](docs/development/platform-support.md)       |
 | tests                                                                                | [docs/development/testing.md](docs/development/testing.md)                         |
