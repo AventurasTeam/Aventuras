@@ -234,4 +234,15 @@ describe('the open story', () => {
       "this.generationLease?.kind === 'generation'",
     )
   })
+
+  it('shows the checkpoint clock on a created branch before writing it, while it is open', () => {
+    const body = bodyOf('performBranchCreation')
+    const check = body.indexOf('if (!this.isOpen({ storyId, branchId: branch.id }))')
+    const patch = body.indexOf('this.patchCurrentStory(storyId, { timeTracker')
+    const write = body.indexOf('await database.updateStory(storyId, { timeTracker')
+    expect(check).toBeGreaterThan(-1)
+    expect(check).toBeLessThan(patch)
+    expect(patch).toBeLessThan(write)
+    expect(body.slice(check, patch)).not.toContain('await ')
+  })
 })

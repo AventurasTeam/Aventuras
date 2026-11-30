@@ -5271,10 +5271,12 @@ class StoryStore {
       throw new Error(storyChanged)
     }
 
-    // Restore time tracker from checkpoint
+    // Restore time tracker from checkpoint. Shown before the write, while this branch is known to
+    // be open: a switch queued behind this one compares its own clock against the shown one
+    // and skips its write when they match, which must mean the stored one matches too.
     if (checkpoint.timeTrackerSnapshot) {
-      await database.updateStory(storyId, { timeTracker: checkpoint.timeTrackerSnapshot })
       this.patchCurrentStory(storyId, { timeTracker: { ...checkpoint.timeTrackerSnapshot } })
+      await database.updateStory(storyId, { timeTracker: checkpoint.timeTrackerSnapshot })
       log('Time tracker restored from checkpoint:', checkpoint.timeTrackerSnapshot)
     }
 
