@@ -64,7 +64,7 @@ export function convertToEntries(
     description: imported.description,
     hiddenInfo: imported.hiddenInfo ?? null,
     aliases:
-      imported.aliases.length > 0 || !keywordAliases
+      imported.aliases.length > 0 || imported.aliasesStated || !keywordAliases
         ? imported.aliases
         : imported.keywords.slice(0, 5),
     state: defaultEntryState(imported.type),

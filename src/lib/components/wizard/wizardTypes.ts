@@ -106,7 +106,8 @@ export function styleUserPlaceholders(text: string): string {
  */
 export function replaceUserPlaceholders(text: string, name: string): string {
   if (!text) return text
-  return text.replace(/\{\{user\}\}/gi, name)
+  // A function, so `$` sequences in a name stay literal.
+  return text.replace(/\{\{user\}\}/gi, () => name)
 }
 
 /**

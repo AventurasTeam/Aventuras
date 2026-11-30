@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { WizardStore } from '#lib/stores/wizard/wizard.svelte.ts'
   import * as ResponsiveModal from '#lib/components/ui/responsive-modal/index.ts'
   import { releaseOrphanScrollLock, blurFocusedElement } from '#lib/utils/scrollLock.ts'
@@ -16,6 +16,7 @@
     type NarratorSettingReasons,
   } from '#lib/services/context/index.ts'
   import type { VaultCharacter } from '#lib/types/index.ts'
+  import type { StoryTemplate } from '#lib/services/storyTemplate/index.ts'
 
   import DiscardConfirm from '#lib/components/shared/DiscardConfirm.svelte'
   import { beginStoryBlocker } from '#lib/components/wizard/beginStory.ts'
@@ -37,9 +38,11 @@
 
   interface Props {
     onClose: () => void
+    /** An existing story to start from; read once, when the wizard mounts. */
+    template?: StoryTemplate | null
   }
 
-  let { onClose }: Props = $props()
+  let { onClose, template = null }: Props = $props()
 
   const isMobile = createIsMobile()
 
@@ -66,6 +69,9 @@
 
   // Initialize Wizard Store
   const wizard = new WizardStore(() => handleClose())
+  untrack(() => {
+    if (template) wizard.applyTemplate(template)
+  })
 
   /**
    * Past the first step the wizard holds answers that exist nowhere else, so a stray tap on
@@ -142,7 +148,7 @@
     const mode = wizard.narrative.selectedMode
     let cancelled = false
     // A failed lookup leaves both controls enabled rather than locking them on a read error.
-    resolveNarratorSettingAvailability(packId, mode, undefined)
+    resolveNarratorSettingAvailability(packId, mode, wizard.promptOverride)
       .then((reasons) => {
         if (!cancelled) narratorSettings = reasons
       })
@@ -202,7 +208,9 @@
     <div class="flex flex-col border-b p-4 pb-4" inert={exitQuestion.open}>
       <div class="mb-4 flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <ResponsiveModal.Title class="text-xl">Create New Story</ResponsiveModal.Title>
+          <ResponsiveModal.Title class="text-xl">
+            {template ? 'Clone Story' : 'Create New Story'}
+          </ResponsiveModal.Title>
           <ResponsiveModal.Description>
             Step {wizard.currentStep} of {wizard.totalSteps}: {stepTitles[wizard.currentStep - 1]}
           </ResponsiveModal.Description>
@@ -376,6 +384,7 @@
           showSupportingCharacterForm={wizard.character.showSupportingCharacterForm}
           editingSupportingCharacterIndex={wizard.character.editingSupportingCharacterIndex}
           supportingCharacterName={wizard.character.supportingCharacterName}
+          supportingNameTaken={wizard.character.supportingNameTaken}
           supportingCharacterRole={wizard.character.supportingCharacterRole}
           supportingCharacterDescription={wizard.character.supportingCharacterDescription}
           supportingCharacterRelationship={wizard.character.supportingCharacterRelationship}
@@ -416,12 +425,13 @@
               wizard.narrative.customGenre,
             )}
           onSelectSupportingFromVault={(c) => {
-            wizard.character.handleSelectSupportingFromVault(
+            const added = wizard.character.handleSelectSupportingFromVault(
               c,
               (name, v) => (wizard.image.supportingCharacterVisualDescriptors[name] = v),
               (name, v) => (wizard.image.supportingCharacterPortraits[name] = v),
             )
-            autoLinkCharacterLorebook(c)
+            if (added) autoLinkCharacterLorebook(c)
+            else ui.showToast(`${c.name} is already in the cast`, 'error')
           }}
           onNavigateToVault={() => {
             ui.setActivePanel('vault')
