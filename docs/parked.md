@@ -227,15 +227,20 @@ can drift from the set. Routed from triage 2026-10-24.
 
 #### Pack validation contract
 
-[`architecture.md → Prompt templates and authoring`](./architecture.md#prompt-templates-and-authoring)
-mentions that "a runtime validator catches macro include
-mismatches on pack load" without specifying:
+The structural and static-analysis foundation — macro include
+compatibility (including macro→macro chains and cycles via
+`validatePackIncludes`), Liquid parse errors, per-template undeclared
+variable reads against `TEMPLATE_VARIABLES`, and unknown filter names
+against `engine.filters` (`validatePackVariables`) — is settled for M7.2
+([`architecture.md → Variable registry`](./architecture.md#variable-registry-for-the-prompt-editor),
+[`2026-11-30-template-context-map-and-validator.md`](./explorations/2026-11-30-template-context-map-and-validator.md)).
 
-- **When it runs** — pack activation (story creation,
-  story-settings swap, app start with active pack)? Per-call?
-- **What it validates** — macro resolution, Liquid parse,
-  required-variable presence in each template's targeted
-  context-kind. Plus:
+What remains parked for the post-v1 pack-editor / custom-pack pass:
+
+- **When the full linter runs** — pack activation (story creation,
+  story-settings swap, app start with active pack) vs live in the
+  editor?
+- **Additional author-contract lints** beyond `validatePackVariables`:
   - **Empty-bundle guards** — any `{% for x in retrieved* %}`
     has a sibling or wrapping `{% if size > 0 %}` (or
     equivalent guard). Catches the dangling-section-header
@@ -254,20 +259,17 @@ mismatches on pack load" without specifying:
     the vocabulary
     ([`architecture.md → Prompt sections`](./architecture.md#prompt-sections)),
     which counts as Other at runtime.
-- **What it surfaces — severity: warnings, not errors.** The
-  validator surfaces issues as warnings in the editor; never
-  blocks save or pack activation on user-authored packs. User
-  freedom takes precedence — if a user deliberately breaks an
-  invariant in their own pack, that's their call. The bundled
-  pack is held to a higher bar via its own test suite (see
-  A7's bundled-pack test scope).
+- **What it surfaces — severity: warnings, not errors.** Non-structural
+  issues (`validatePackVariables` and the lints above) surface as
+  warnings in the editor; never blocks save or pack activation on
+  user-authored packs (only structural include errors / id collisions
+  fail `loadPack`). User freedom takes precedence — if a user
+  deliberately breaks an invariant in their own pack, that's their call.
+  The bundled pack is held to a higher bar via its own test suite
+  (`validatePackVariables(bundledPack)` must return `[]`).
 
-Applies even with v1's bundled / vault-only pack workflow —
-whenever a pack is loaded, malformed templates surface as
-runtime generation failures with no actionable path back to
-"the pack's template is broken." Owned by the first pack
-design pass (editor or pack-format, whichever lands first);
-cross-references the
+Owned by the first post-v1 pack design pass (editor or pack-format,
+whichever lands first); cross-references the
 [Prompt-pack editor entry](#prompt-pack-editor-desktop-spec--mobile-retrofit).
 
 #### Bulk operations on entities

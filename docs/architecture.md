@@ -182,13 +182,15 @@ Every macro is created with a **context group tag**. The group drives:
 1. **Editor awareness** — the Liquid editor's autocomplete shows the
    group's variables when editing the macro (same registry that powers
    template autocomplete)
-2. **Include compatibility** — a template in group G can only include
-   macros tagged with G or `staticContent` (the fallback for
+2. **Include compatibility** — a template or macro in group G (`G !== 'staticContent'`)
+   can only include macros tagged with G or `staticContent` (the fallback for
    group-free macros that read no context variable, only what an
-   include passes them, like output-format directives). The
-   editor flags mismatches at author time; a runtime validator catches
-   them on pack load. Full validator contract (when it runs, what it
-   validates, failure surface) lands with pack-design — see
+   include passes them, like output-format directives); a `staticContent`
+   macro can only include other `staticContent` macros. Local edge validity
+   guarantees transitive group safety across macro→macro chains, and
+   `validatePackIncludes` also rejects include cycles (`include-cycle`). The
+   editor flags mismatches at author time; `loadPack` rejects them at load
+   time. Full post-v1 linter and editor UX lands with pack-design — see
    [`parked.md → Pack validation contract`](./parked.md#pack-validation-contract)
 
 Example built-in macros:
@@ -566,34 +568,73 @@ or validate references.
 
 ### Variable registry (for the prompt editor)
 
-A registry file (`src/ai/prompts/templateContextMap.ts` in v2) exists
-**specifically to give the prompt editor shape awareness** — autocomplete,
-inline variable docs, display-group organization in the sidebar. It is
+A registry file (`lib/prompts/templateContextMap.ts`) exists
+**specifically to give the prompt editor and pack validator shape
+awareness** — autocomplete, inline variable docs, display-group
+organization in the sidebar, and per-template variable validation. It is
 **not** the runtime source of truth for what gets injected into a
-template; that's the actual `generationContext` object computed by code.
+template; that's the actual context object computed by code.
 
 What the registry contains:
 
-- **Variable definitions per group**: `name`, type, `category`,
-  `description`, optional `infoFields` documenting nested structure,
-  optional `enumValues`, `required` flag — consumed by CodeMirror's
-  Liquid mode for autocomplete and hover docs
-- **Template → group map**: every `.liquid` template ID mapped to
-  exactly one group so the editor knows which variable set to show
-- **Display groups**: UI-level semantic grouping (Story Config, Entities,
-  World State, Generation Results, Time, ...) — powers sidebar/autocomplete
-  organization in the prompt editor
-- **Integrity validator**: test-accessible function that reports
-  unmapped template IDs and display-group variables that don't match
-  any defined variable. Catches obvious drift but does not enforce that
-  the registry and the runtime shape agree — that discipline sits with
-  the authors of both sides.
+- **Variable definitions per group (`VARIABLES`):** `name`, `type`,
+  `category` (typed as `DisplayGroupName`), `description`, and optional
+  `infoFields` documenting nested structure — consumed by CodeMirror's
+  Liquid mode for autocomplete and hover docs, and by macro authoring
+  when editing a macro tagged with that group. There is no `required`
+  flag on `VariableDef`: exact per-template presence lives in
+  `TEMPLATE_VARIABLES`, and nullability or emptiness lives in `type`
+  (`string | null`, `Entity[]`, etc.).
+- **Template → group map (`TEMPLATE_GROUPS`):** every `TemplateId`
+  mapped to exactly one coarse `ContextGroup` (compile-time exhaustive),
+  driving macro include compatibility.
+- **Template → exact variable map (`TEMPLATE_VARIABLES`):** every
+  `TemplateId` mapped to the exact variable names its runtime caller
+  supplies (compile-time exhaustive), with `variablesForTemplate(id)`
+  and `variableNamesForTemplate(id)` resolving them against
+  `VARIABLES[TEMPLATE_GROUPS[id]]`. Uniform groups (`generationContext`,
+  `classifierContext`) expose their full group list; heterogeneous
+  groups (`wizard` base/list/refine and `chapter`
+  boundary/metadata/merge/close tasks) declare each template's exact
+  keys without hand-maintained exclusion lists. Refine wizard templates
+  omit `guidance` both here and in `wizardTemplateContext`.
+- **Display groups (`DISPLAY_GROUPS`):** UI-level semantic grouping
+  (`Story`, `Entities`, `Plot`, `Retrieval`, `Story Config`,
+  `Generation Results`), derived directly from `VariableDef.category` so
+  sidebar grouping and variable categories cannot drift.
+- **Three-layer validation:**
+  1. `validateRegistry` (`lib/prompts/templateContextMap.ts`) — pure
+     registry self-consistency check covering unmapped templates in
+     `TEMPLATE_GROUPS` or `TEMPLATE_VARIABLES`, unknown or duplicate
+     template/group variables, orphaned group variables unused by any
+     template in their group, and bidirectional `DISPLAY_GROUPS` ↔
+     `VARIABLES` parity.
+  2. `validatePackIncludes` (`lib/prompts/validate-includes.ts`) —
+     structural include validation across template→macro and
+     macro→macro edges (`missing-macro`, `group-mismatch`,
+     `include-cycle`); `loadPack` fails fast with `PackLoadError` on
+     violations.
+  3. `validatePackVariables` (`lib/prompts/validate-pack.ts`) — pure,
+     non-throwing Liquid static analysis built on LiquidJS's
+     `templateGlobals` (`engine.globalVariablesSync`, which tracks
+     `for`/`assign`/`capture`/`section` scopes, follows `{% include %}`
+     chains, and binds include hash parameters) and AST filter walking
+     (`Template.arguments()` + `Template.children(true, true)` against
+     `engine.filters`). Checks every template's `system` and `user`
+     halves against `variableNamesForTemplate(id)` (plus any custom
+     pack-declared variables), flagging `parse-error`,
+     `undeclared-variable`, `unknown-filter`, `unmapped-template`,
+     `template-group-mismatch`, `include-violation`, and `id-collision`.
+     CI holds the bundled pack to zero issues across all 28 templates;
+     user-authored packs surface issues as non-blocking warnings.
 
-The runtime shape of `generationContext` is whatever
-`buildGenerationContext` emits; a parity test pins its keys to the
-registry's variable names, and TypeScript types on the runtime side
-are the safety net for the values. The registry mirrors that surface
-for authoring ergonomics.
+The runtime shape of each context is whatever its builder emits;
+bidirectional parity tests pin every template's runtime keys to
+`TEMPLATE_VARIABLES[templateId]` (across `generationContext`,
+`classifierContext`, `wizard` generate/list/refine, and all `chapter`
+boundary, metadata, merge, and close-task renders), and TypeScript types
+on the runtime side are the safety net for the values. The registry
+mirrors that surface for authoring ergonomics and pack validation.
 
 **Every context is a projection, never a spread.** Both
 `buildGenerationContext` and the wizard's `wizardTemplateContext` list
@@ -605,8 +646,8 @@ wizard cast and lore rows minus `tags`. Handing a template a whole DB
 row or a whole working state makes every present and future field part
 of the authoring surface, and a field a user's pack can reach is a
 field that can't be withdrawn. Parity tests run in both directions: the
-registry's variables must all be emitted, and nothing outside the
-registry may be.
+registry's variables for a template must all be emitted, and nothing
+outside `TEMPLATE_VARIABLES[templateId]` may be.
 
 ### Entity state on the template surface
 

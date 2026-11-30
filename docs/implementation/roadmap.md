@@ -256,7 +256,7 @@ the underlying configuration surfaces.
   edit, buffer-aware cadence indicator, status block,
   `[Run classifier now]`) per
   [`memory/classifier.md → Settings · Memory · Classifier panel`](../memory/classifier.md#settings--memory--classifier-panel).
-  Pack tab gates on the `templateContextMap.ts` integrity
+  Pack tab gates on the `templateContextMap.ts` registry and pack
   validator per
   [`architecture.md → Variable registry`](../architecture.md#variable-registry-for-the-prompt-editor).
 - M7.3 — Diagnostics screen per
@@ -634,29 +634,41 @@ nativeDim`) and the 2026-11-30 local-embedder design
   2026-11-29.
 - **M7.2 — `validateRegistry` cannot catch a template using an
   undeclared variable.** Routed from the Slice 3.12 split
-  (2026-08-19). It validates template ids and display groups but
-  never reads template Liquid source, so the direction that matters
-  for prompt correctness is unchecked: an undeclared variable renders
-  blank at runtime and passes every test
-  (`templateContextMap.test.ts` documents the gap). M7.2's pack tab
-  gates on this validator, which makes it the owner. Closing it needs
-  scope tracking (`for` / `assign` / `capture` bind loop-locals a
-  naive root-identifier check would flag), include-graph resolution
-  (`lib/prompts/validate-includes.ts` already parses the include
-  graph, so the substrate exists), and a filter allow-list. Surfaced
-  by the Slice 3.6a Task 9b review (2026-08-10); sized 2026-08-19.
+  (2026-08-19); settled by the 2026-11-30 design
+  ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md),
+  [`architecture.md → Variable registry`](../architecture.md#variable-registry-for-the-prompt-editor)).
+  Keep `validateRegistry` as the pure registry self-consistency check
+  (unmapped templates in `TEMPLATE_GROUPS`/`TEMPLATE_VARIABLES`, unknown
+  or duplicate template/group vars, orphaned group vars, bidirectional
+  `DISPLAY_GROUPS` parity), extend `validatePackIncludes` to
+  macro→macro edges (`staticContent` → `staticContent` only; `G` →
+  `G | staticContent`) and `include-cycle` detection, and add
+  `validatePackVariables(pack, opts?)` (`lib/prompts/validate-pack.ts`)
+  built on LiquidJS's `templateGlobals` (`engine.globalVariablesSync`,
+  which tracks scopes, `{% section %}`, `{% include %}` chains, and
+  include hash parameters) plus AST filter walking
+  (`Template.arguments()` + `Template.children(true, true)` against
+  `engine.filters`). `bundled-pack.test.ts` asserts
+  `validatePackVariables(bundledPack)` is empty across all 28 templates;
+  user-authored packs surface issues as non-blocking warnings. Surfaced
+  by the Slice 3.6a Task 9b review (2026-08-10); sized 2026-08-19;
+  contract settled 2026-11-30.
 - **M7.2 — A context group promises variables some of its templates
-  never get.** `lib/prompts/templateContextMap.ts` describes one variable
-  list per group and marks `chapter`'s `entries`, `previousChapterSummary`,
-  `threads`, `mode`, `lead` and `narration` `required` for all ten of
-  the group's templates, but the close tasks' renders set only `mode`,
-  `lead` and their own variables, and the metadata merge sets no
-  `entries`, `mode`, `lead` or `narration`. Nothing reads
-  `required` outside tests today, so it misleads only the template
-  editor: an override that reads `entries` in a close task renders it
-  empty. The editor is the first reader of `required`, so it picks the
-  shape, beside the `validateRegistry` entry above. Raised in 5.8's slice
-  review; routed from triage 2026-11-14.
+  never get.** Settled by the 2026-11-30 design
+  ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md),
+  [`architecture.md → Variable registry`](../architecture.md#variable-registry-for-the-prompt-editor)).
+  Keep the 5 coarse `ContextGroup`s and single-source `VARIABLES[group]`
+  definitions; drop `VariableDef.required`; type `category: DisplayGroupName`
+  and derive `DISPLAY_GROUPS` from `VARIABLES`; add compile-time-exhaustive
+  `TEMPLATE_VARIABLES` mapping all 28 `TemplateId`s to exact runtime
+  keys (plus `variablesForTemplate` / `variableNamesForTemplate`);
+  delete `CLOSE_ONLY_CHAPTER_VARIABLES`, `MERGE_ONLY_CHAPTER_VARIABLES`,
+  and `BOUNDARY_ONLY_CHAPTER_VARIABLES`; omit `guidance` on wizard
+  refine calls in `wizardTemplateContext`; and add runtime key parity
+  tests for `chapterBoundary`, `chapterMetadataMerge`, wizard
+  generate/list/refine, and all 7 close task renderers. Raised in 5.8's
+  slice review; routed from triage 2026-11-14; contract settled
+  2026-11-30.
 - **M7.2 — Window-level headroom accounting in Story Settings · Memory.**
   Routed from the Slice 3.12 split (2026-08-19); settled by the
   2026-11-27 design
@@ -2179,11 +2191,13 @@ explicit.
     parked post-v1 per
     [`parked.md`](../parked.md#prompt-pack-editor-desktop-spec--mobile-retrofit)).
     Live packs are the first user-authored macros, so the
-    include-compatibility validator must extend here: it scans
-    template sources only, leaving macro→macro includes
-    (transitive group mismatch, macro-sourced missing-macro refs)
-    unchecked — inert while the pack is bundled-only and immutable,
-    a real gap once packs are editable. Pack selection also lands
+    include-compatibility validator extends here per the 2026-11-30
+    design
+    ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md)):
+    `validatePackIncludes` walks macro→macro edges (`staticContent` →
+    `staticContent` only; `G` → `G | staticContent`) and detects
+    `include-cycle`, and `validatePackVariables` checks per-template
+    variable reads and filters. Pack selection also lands
     here as a separate render argument, never encoded in the template
     id (a closed static union — see
     [`architecture.md`](../architecture.md#template-and-macro-id-space)).

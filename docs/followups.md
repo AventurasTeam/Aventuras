@@ -15,16 +15,7 @@ for the placement rule.
 
 ## Data-model
 
-- **Per-template vs per-group `required` variables in
-  `templateContextMap` (M7.2).** `templateContextMap.ts` currently
-  declares `required` per group, falsely promising `entries`, `mode`,
-  `lead`, and `narration` to chapter-close tasks and metadata merge
-  templates that never receive them. Settle the registry shape before
-  M7.2's Pack tab exposes it
-  ([`architecture.md → Variable registry`](./architecture.md#variable-registry-for-the-prompt-editor)).
-  Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
+_None active._
 
 ## UX
 
