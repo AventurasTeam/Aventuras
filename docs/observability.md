@@ -49,9 +49,11 @@ Three storage modes coexist:
   [`turnCaptureSink`](#turncapturesink)). Phase-event trace and
   cross-references to HTTP call IDs and log entry IDs from the
   same actionId. Cap ~100 captures most-recent, FIFO.
-- **In-memory, app-anchored** — HTTP call log (~200 cap) and
-  structured log entries (~500 cap). No story dimension; ring
-  buffers ordered by time-of-emission.
+- **In-memory, app-anchored** — HTTP call log (500-row cap, with
+  oldest request/response bodies evicted past the retained-body byte
+  ceiling — 50 MiB desktop/web, 20 MiB native) and structured log
+  entries (~500 cap). No story dimension; ring buffers ordered by
+  time-of-emission.
 
 All three in-memory slices live in **one renderer-side Zustand
 `diagnosticsStore`** with three slices: `turnCaptures`,
@@ -776,6 +778,7 @@ type HttpCall = {
   status?: number | null
   responseHeaders?: Record<string, string>  // redacted at sink boundary
   responseBody?: unknown
+  bodiesEvicted?: boolean          // true when requestBody/responseBody were stripped to stay under the byte ceiling
   streamed?: boolean
   error?: string
 }
@@ -797,6 +800,9 @@ httpCallSink.completeCall(id: string, args: {
 }): void
 
 httpCallSink.failCall(id: string, error: string): void
+
+// Boot-configured retained-body byte ceiling (defaults to 50 MiB; native sets 20 MiB from app/_layout.tsx)
+setHttpBodyByteCeiling(bytes: number): void
 ```
 
 #### Pairing
@@ -837,17 +843,50 @@ then resolves to completed in one transition.
 
 #### Ring buffer behavior
 
-- `beginCall` allocates a slot. If buffer is at cap, oldest
-  **non-in-flight, non-turn-resident** entry evicts. In-flight
-  entries are protected; so are completed entries whose
-  `actionId` is still in the `turnCaptures` buffer (preserves
-  cross-tab nav from per-turn inspector for buffer-resident
-  turns).
+- **Row cap (`HTTP_CALLS_CAP = 500`) and three-tier eviction:**
+  `beginCall` allocates a slot. If the buffer is at 500 rows, pick the
+  oldest `state !== 'in_flight'` victim from the first non-empty tier:
+  1. **Tier 1:** unattributed (`actionId === undefined`) or whose
+     `actionId` is no longer in `turnCaptures` (preserves active-inspector
+     turns ahead of background catalog/embed traffic).
+  2. **Tier 2:** `actionId` belongs to a **finalized** `TurnCapture`
+     (`endedAt !== undefined`).
+  3. **Tier 3:** any remaining completed/failed call (covers an extreme
+     multi-part close exceeding 500 calls so live steps still record).
+
+  Preferring non-resident calls first without hard-locking turn-resident
+  calls avoids deadlocking the buffer once the last ≤ 100 runs exceed
+  the row cap. Whenever a whole-row victim carries an `actionId`,
+  `diagnosticsStore` records
+  `lastEvictedTurnCallAt = Math.max(prev ?? 0, victim.startedAt)`
+  (reset to `null` by `clearBuffers()`), driving Tab 2's exact
+  buffer-truth caveat.
+
+- **Body-only eviction on byte pressure:** `httpCallSink` estimates each
+  row's retained body footprint once on `beginCall` and `completeCall`
+  (`string.length * 2` UTF-16 bytes; JSON-stringified fallback for
+  non-string payloads), tracked in a module-level
+  `WeakMap<HttpCall, number>`. After `beginCall` and `completeCall`
+  (and immediately if `setHttpBodyByteCeiling` lowers the ceiling), if
+  total retained body bytes exceed the configured ceiling
+  (`HTTP_BODIES_BYTE_CEILING_DESKTOP = 50 MiB` default;
+  `HTTP_BODIES_BYTE_CEILING_NATIVE = 20 MiB` injected at boot from
+  `app/_layout.tsx` so `lib/diagnostics` and `lib/boot/bootstrap.ts`
+  stay free of `react-native` imports), walk oldest eligible rows
+  (`state !== 'in_flight'`, `!bodiesEvicted`, retained bytes `> 0`,
+  never stripping the newly-added or just-completed row itself) in the
+  same Tier 1 → Tier 2 → Tier 3 order and replace each with
+  `{ ...row, requestBody: undefined, responseBody: undefined, bodiesEvicted: true }`
+  until total retained bytes fit under the ceiling (or no evictable
+  candidate remains). Row metadata (timestamps, method, URL, redacted
+  headers, status, duration, `source`, `actionId`, `error`) stays
+  intact up to the 500-row cap, and retained prompts are never truncated.
 - `completeCall` / `failCall` mutate the existing slot in place;
   state flips to `'completed'` or `'failed'`. Row identity (uuid)
   stable across the transition, so React keys don't churn.
-- Pathological "all 200 concurrent in-flight" → silent skip + a
-  debug log entry. Essentially impossible in practice.
+- Pathological "all 500 concurrent in-flight" → silent skip + a
+  `provider.http_call_buffer_full` debug log entry. Essentially
+  impossible in practice.
 
 #### Header redaction
 
@@ -912,16 +951,44 @@ per-turn inspector at
 [`diagnostics.md`](./ui/screens/diagnostics/diagnostics.md#tab-2--per-turn-inspector).
 
 ```ts
+type TurnCaptureSummary =
+  | {
+      kind: 'chapter-close'
+      chapterId: string
+      sequenceNumber?: number // set in Phase 1 on re-runs; set in Phase 2 on fresh closes
+      rerun?: boolean
+    }
+  | {
+      kind: 'chapter-summary-regen'
+      chapterId: string
+      sequenceNumber: number
+    }
+  | {
+      kind: 'periodic-classifier'
+      fromPosition: number
+      toPosition: number
+    }
+  | {
+      kind: 'suggestion-refresh'
+      targetEntryId: string
+    }
+  | {
+      kind: 'translation-retry'
+      targetTable: string
+      targetId: string
+    }
+
 type TurnCapture = {
   actionId: string
   kind: string                     // pipeline kind: 'per-turn' | 'chapter-close' | 'chapter-summary-regen' | 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'
   branchId: string
   anchorEntryId?: string           // the turn this run is attributed to; undefined for an aborted per-turn run that never produced an entry (singleton turn keyed on actionId)
   targetEntryId?: string           // the entry THIS run produced (per-turn: its reply entry; background runs: undefined). For a per-turn run, === anchorEntryId
+  summary?: TurnCaptureSummary     // structured run-summary metadata for Tab 2 ('ch. 3', '#44–47', etc.); UI formats for i18n
   startedAt: number
   endedAt?: number                 // undefined while in-flight
   outcome?: 'completed' | 'aborted' | 'failed'
-  outcomeReason?: string
+  outcomeReason?: string           // concise failure/cancel reason (e.g. 'timeout', 'context-window', 'user-cancel')
   phaseEvents: PhaseEvent[]
 }
 
@@ -929,27 +996,38 @@ type PhaseEvent = {
   phase: string                    // 'pre' | 'retrieval' | 'narrative' | ...
   kind: 'enter' | 'exit'
   at: number
-  durationMs?: number              // present on 'exit'
+  durationMs?: number              // present on 'exit' (exitedAt - enteredAt)
 }
 
 turnCaptureSink.beginTurn(args: { actionId; kind; branchId; anchorEntryId? }): void
 turnCaptureSink.appendPhaseEvent(actionId: string, event: PhaseEvent): void
 turnCaptureSink.recordTargetEntry(actionId: string, entryId: string): void  // per-turn run: sets targetEntryId AND anchorEntryId when the AI entry lands
+turnCaptureSink.recordSummary(actionId: string, summary: TurnCaptureSummary): void
 turnCaptureSink.endTurn(actionId: string, outcome: TurnOutcome, reason?: string): void
 ```
 
 #### Anchor attribution
 
-`anchorEntryId` is the grouping key. The orchestrator sets it in two
-cases, stamped generically so every pipeline kind groups for free
-(no per-kind capture wiring in M3 / M5 / M8):
+`anchorEntryId` is the grouping key. Pipelines declare an optional
+`anchorMode?: 'head-entry' | 'produced-entry'` (default `'head-entry'`),
+keeping `lib/pipeline/runtime/orchestrator.ts` decoupled from specific
+pipeline definitions so every pipeline kind groups generically:
 
-- **Per-turn run** → its own reply entry, via `recordTargetEntry`
-  when the AI entry lands.
-- **Every other run** (periodic-classifier, chapter-close whether
-  chained or manual, chapter-summary-regen, suggestion-refresh,
-  translation-retry) → the branch's **head reply/opening entry at run
-  start**, passed to `beginTurn`.
+- **`anchorMode: 'produced-entry'` (`per-turn`)** → `beginRun` passes
+  `anchorEntryId: undefined`, and `handleEvent` calls
+  `recordTargetEntry(actionId, entryId)` when its `createStoryEntry`
+  delta lands (setting both `targetEntryId` and `anchorEntryId`).
+- **`anchorMode: 'head-entry'` (default — every other run:**
+  `periodic-classifier`, `chapter-close` whether auto, manual, or
+  re-run, `chapter-summary-regen`, `suggestion-refresh`,
+  `translation-retry`) → in `beginRun`, when `isDiagnosticsEnabled()`
+  is true, the orchestrator runs a fail-open (`try/catch`) query for the
+  branch's **head narrative entry at run start**
+  (`story_entries.kind IN ('opening', 'ai_reply')`, ordered
+  `position DESC, created_at DESC LIMIT 1`) and passes
+  `anchorEntryId: head?.id` to `beginTurn`. Skipped when diagnostics is
+  off (zero DB overhead); if the branch has no narrative entry or the
+  lookup throws, `anchorEntryId` stays `undefined` (singleton turn).
 
 A chained pass or chapter close starts after the turn's commit, so at
 its run start the head _is_ that turn's reply entry — it inherits the
@@ -957,9 +1035,44 @@ right turn with no chain-threading. **The head is read once at run
 start and frozen** on the capture, never recomputed. A pass holds the
 gate, so no turn lands while it runs; one deferred to the next Send
 runs before that turn and anchors to the head it finds then, which its
-`(processedThrough, head]` window covers. The wizard is exempt — it is not a pipeline, so
-it produces no captures (see
+`(processedThrough, head]` window covers. Timeline-triggered runs
+(manual close, close re-run, `chapter-summary-regen`) also anchor to
+the head entry present at run start so recent activity lands at the top
+of Tab 2, while `summary` identifies the chapter they operated on. The
+wizard is exempt — it is not a pipeline, so it produces no captures (see
 [`generation-pipeline.md → Wizard exemption`](./generation-pipeline.md#wizard-exemption)).
+
+#### Run summary and outcome reporting
+
+Phases emit `turnCaptureSink.recordSummary(ctx.actionId, summary)`
+directly as soon as their target is known (no-ops when diagnostics is
+off or the capture is not resident):
+
+- **`chapter-close` (fresh):** Phase 1 (`boundary`, `parkRange`) records
+  `{ kind: 'chapter-close', chapterId }`; Phase 2 (`metadata`) updates
+  it with `sequenceNumber` immediately after computing
+  `nextSequenceNumber` (before emitting `createChapter`, so `ch. N`
+  renders throughout Phases 3–4 and survives later aborts/failures).
+- **`chapter-close` (re-run):** Phase 1 (`boundary`, `parkRerunRange`)
+  records `{ kind: 'chapter-close', chapterId, sequenceNumber, rerun: true }`
+  immediately from the chapter row it reads.
+- **`chapter-summary-regen`:** Phase 1 (`chapter-metadata`) records
+  `{ kind: 'chapter-summary-regen', chapterId, sequenceNumber }` upon
+  reading the target chapter.
+- **`periodic-classifier`:** records
+  `{ kind: 'periodic-classifier', fromPosition, toPosition }` from the
+  sent window after any prompt-budget trim (omitted on an empty window).
+- **`suggestion-refresh`:** records
+  `{ kind: 'suggestion-refresh', targetEntryId }` once the anchor entry
+  resolves.
+
+The orchestrator populates `PhaseEvent.durationMs` (`exitedAt - enteredAt`)
+on `'exit'` in `runNode`, and passes a concise `outcomeReason` to
+`endTurn` in `abortRun`: `'user-cancel'` on cancel; for failures,
+`failure.reason` (`provider` / `embedder`), `failure.kind`
+(`context-window` / `reply-cut-off`), `failure.failure`
+(`config-resolver`), or `pipelineErrorDetail(failure) ?? failure.kind`
+(`phase-logic` / `action-layer` / `orchestrator`).
 
 #### No explicit cross-slice linking
 
@@ -998,7 +1111,8 @@ job, via the capture's `anchorEntryId` grouping key (see
 The orchestrator builds a run-bound logger from the run's `actionId`
 (`makeLogger(actionId)`) and hands it to each phase as `PhaseContext.log`,
 so phase logs are attributed with no ceremony. For HTTP it threads
-`actionId` into the provider (`getModel(providerId, modelId, actionId)`),
+`actionId` into the provider (`getModel(providerId, modelId, actionId)`)
+and provider embedding calls (`embedViaProvider(..., actionId)`),
 which the captured fetch stamps onto each `httpCallSink` call. The default
 module-level `logger` attributes **nothing** — attribution is opt-in, via
 a run-bound logger or an explicit `opts.actionId`. Code outside a run
@@ -1257,21 +1371,22 @@ same 500-entry cap as everything else, just not gate-suppressed.
 
 ## Memory ceiling
 
-Worst-case estimates at default caps:
+Worst-case estimates at default caps (500 HTTP rows + explicit
+retained-body byte ceiling):
 
-| Slice          | Cap | Per-entry typical             | Worst-case row | Total typical |
-| -------------- | --- | ----------------------------- | -------------- | ------------- |
-| `httpCalls`    | 200 | ~50 KB (prompt + streamed)    | ~250 KB        | ~10 MB        |
-| `turnCaptures` | 100 | ~10 KB (classifier + events)  | ~50 KB         | ~1 MB         |
-| `logEntries`   | 500 | ~1 KB (level + kind + fields) | ~10 KB         | ~0.5 MB       |
-| **Total**      |     |                               |                | **~12 MB**    |
+| Slice          | Cap                                       | Per-entry typical               | Worst-case total                         |
+| -------------- | ----------------------------------------- | ------------------------------- | ---------------------------------------- |
+| `httpCalls`    | 500 rows + 50 MiB desktop / 20 MiB native | ~0.5 KB metadata + ~50–150 KB   | **~50.5 MiB** desktop / **~20.5 MiB** RN |
+| `turnCaptures` | 100                                       | ~10 KB (phase events + summary) | **~1 MiB**                               |
+| `logEntries`   | 500                                       | ~1 KB (level + kind + fields)   | **~0.5 MiB**                             |
+| **Total**      |                                           |                                 | **~52 MiB** desktop / **~22 MiB** mobile |
 
-Under long-context workloads (e.g. Claude 200K context windows),
-an individual call's request body can reach 200+ KB; the total
-can approach 40 MB before hitting the upper bound (~50 MB).
-Acceptable on Electron; reasonable on RN. Cap-tuning is an
-in-code follow-up if pathological workflows push against the
-ceiling consistently.
+Under long-context workloads (e.g. 200K context windows or multi-part
+chapter closes at `CLOSE_TASK_STEP_BUDGET = 64`), individual request
+bodies can reach 200+ KB; body-only eviction strips oldest bodies past
+the byte ceiling while keeping all 500 call rows' metadata inspectable.
+The single newest/just-completed call is never stripped, so a single
+oversized request stays inspectable until a subsequent call arrives.
 
 ## Cross-platform
 

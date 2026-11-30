@@ -61,6 +61,7 @@ interface Pipeline {
   phases: readonly PhaseNode[]
   affordance: 'invisible' | 'pill-only' | 'pill-and-banner'
   gateBehavior: 'hard-gate' | 'no-gate' // 'scoped-gate' deferred; no v1 kind declares 'no-gate'
+  anchorMode?: 'head-entry' | 'produced-entry' // diagnostics turn-capture grouping; defaults to 'head-entry' (observability.md → Anchor attribution)
   interruptible?: 'pass' | 'close' // a head reversal or Cancel ends me and defers me, in this txState.deferred slot, to the next turn; a close's re-run defers nothing, and holds a reversal reaching its chapter; see Prose reversals and the interrupt
   runSlot?: (branchId: string) => 'pass' | 'close' | 'rerun' | null // read at each reserve, a chained successor's included: the slot the run takes in place of `interruptible`, or null to take that one; the close's reads `pendingRerun`
   concurrencyPolicy: ConcurrencyPolicy
@@ -2758,6 +2759,7 @@ starts the run).
 const perTurnPipeline: Pipeline = {
   kind: 'per-turn',
   gateBehavior: 'hard-gate',
+  anchorMode: 'produced-entry',
   concurrencyPolicy: {
     blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'chapter-summary-regen'],
   },

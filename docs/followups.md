@@ -19,15 +19,6 @@ _None active._
 
 ## UX
 
-- **Diagnostics `HTTP_CALLS_CAP` sizing and close turn-capture anchor
-  (M7.3).** Decide `HTTP_CALLS_CAP` (currently 200 vs 168 calls per
-  part on a 7-task close) against the memory ceiling and define the
-  close capture's `beginTurn` anchor and `ch. 3` run summary shape for
-  [`diagnostics.md`](./ui/screens/diagnostics/diagnostics.md). Lifted
-  from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Provider deletion impact on story model overrides (M7.1).** Decide
   whether the provider-deletion confirm-with-impact dialog counts
   stories whose overrides name the deleted provider (canon currently

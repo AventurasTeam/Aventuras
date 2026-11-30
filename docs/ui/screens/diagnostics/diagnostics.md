@@ -134,7 +134,10 @@ expandable to its **run children**. Default **collapsed**.
   out-of-place failure is spotted on a scan; expand to see which run.
   An aborted per-turn run that never produced an entry has no
   `anchorEntryId` and renders as a singleton turn keyed on its
-  `actionId`. A turn whose per-turn capture is absent (a pass
+  `actionId`. If `anchorEntryId` is set on a capture but that entry was
+  later reversed or deleted, the turn parent keeps grouping on
+  `(branchId, anchorEntryId)` and labels the parent `entry (removed)`.
+  A turn whose per-turn capture is absent (a pass
   anchored to the opening, or a turn whose per-turn capture
   evicted) is a **memory-only turn** — a normal parent with only the
   runs that followed it.
@@ -148,10 +151,18 @@ expandable to its **run children**. Default **collapsed**.
     `summary regen` / `suggestions` / `translation retry`, from the
     capture's `kind`.
   - **Duration** — `8.4s`, or `——` for in-flight.
-  - **Summary** — for a per-turn run, `→ entry #<index>`
-    (`targetEntryId`); for a background run, a kind-appropriate hint
-    (`#44–47` window for the classifier, `ch. 3` for a close); for
-    `failed` / `aborted`, the `outcomeReason`, truncated.
+  - **Summary** — for `failed` / `aborted`, the concise
+    `outcomeReason`, truncated (muted italic). For `completed` or
+    in-flight runs, formatted in the UI from `targetEntryId` /
+    [`TurnCaptureSummary`](../../../observability.md#turncapturesink):
+    `→ entry #<index>` for `per-turn` (`—` while in-flight before the
+    reply lands) and `suggestion-refresh`; `#<from>–<to>` (or `#<from>`
+    for a single-entry window) for `periodic-classifier`; `ch. <seq>`
+    (or `ch. <seq> · re-run` when `rerun: true`, and `closing…` while
+    in-flight before Phase 2 assigns `sequenceNumber`) for
+    `chapter-close`; `ch. <seq>` for `chapter-summary-regen`; target
+    label resolved from `targetTable` / `targetId` (e.g. `entry #47`,
+    `ch. 3`, or row name; wired when M8 lands) for `translation-retry`.
 
 Turns order reverse-chrono by the per-turn run's `startedAt` (≈
 anchor-entry position descending); children order by `startedAt`
@@ -223,22 +234,25 @@ A previous pass carried a dedicated **Classifier raw output** section;
 it is removed. A periodic classifier's structured output is its LLM
 call's response body, and a per-turn run's piggyback output is part of
 the narrative call's body — both already appear in **Calls**, the
-general "all LLM calls" view. `httpCallSink` protects completed calls
-whose `actionId` is buffer-resident, so that output survives in Calls
-as long as the turn capture does.
+general "all LLM calls" view. `httpCallSink` retains up to 500 rows
+with tiered eviction (preferring unattributed/non-resident calls first,
+and stripping oldest bodies past the memory ceiling while keeping row
+metadata intact), so recent runs' outputs stay inspectable in Calls.
 
 #### Detail-pane context header (Per-turn inspector)
 
 A thin header strip shows the selection's identity always:
 
 ```
-entry #47 · 14:02:18 · 3 runs                    (turn-scope)
-classifier · tr_92mp · failed · 14:01:34 · 2.1s  (run-scope)
+entry #47 · 14:02:18 · 3 runs                             (turn-scope)
+chapter close · tr_92mp · failed · ch. 3 · 14:01:34 · 2.1s  (run-scope)
 ```
 
 Turn-scope: anchor entry, time, run-count. Run-scope: kind, `actionId`
 (monospace), outcome badge (severity-coded
-[Tag](../../patterns/chips.md#tag--pill-labeled-content)), and
+[Tag](../../patterns/chips.md#tag--pill-labeled-content)), formatted
+run summary when present (e.g., `ch. 3`, `ch. 3 · re-run`, `#44–47` —
+so failed/aborted runs still name what they targeted), and
 `startedAt · duration`. The strip is **load-bearing when the selected
 child is hidden by the outcome chip filter** — without it the detail
 pane would lack a list anchor. Hidden on `hub-no-selection` and
@@ -331,8 +345,22 @@ caps) evict independently. A live capture may outlive its cross-cut
 data — the Calls / Logs section count then reflects "what's in the
 buffer," not "what the run emitted."
 
-**Detection**: `run.startedAt < buffer[0].at` for the section's own
-oldest entry. **Visual**: a muted italic line below the section header:
+**Detection**:
+
+- **Calls:** `lastEvictedTurnCallAt !== null && earliestRunStartedAt <= lastEvictedTurnCallAt`,
+  where `lastEvictedTurnCallAt` is tracked on `diagnosticsStore`
+  whenever a turn-attributed `HttpCall` is whole-row evicted past the
+  500-row cap (reset on `clearBuffers()`) and `earliestRunStartedAt` is
+  `run.startedAt` (run-scope) or `min(runs.startedAt)` (turn-scope).
+  Using the eviction watermark avoids false positives on zero-call runs
+  and stays exact under tiered eviction. Calls whose bodies were
+  stripped on byte pressure remain in the list and carry an inline
+  eviction note on expand (see
+  [Row expansion — tablet+ (Call log)](#row-expansion--tablet-call-log)).
+- **Logs:** `earliestRunStartedAt < logEntries[0].emittedAt` once the
+  FIFO `logEntries` buffer is full.
+
+**Visual**: a muted italic line below the section header:
 
 ```
 Calls (3)
@@ -569,6 +597,11 @@ response…` muted line.
 - **Failed**: request section + `─── Error ───` divider + error
   section (error message, error kind like `NetworkError` /
   `TimeoutError`, any partial response chunks if captured).
+- **Bodies evicted (`bodiesEvicted: true`)**: request/response metadata
+  (method, URL, redacted headers, status, duration, error) renders
+  normally; in place of `requestBody` / `responseBody`, render a muted
+  italic note:
+  `(request and response bodies evicted to stay under the memory ceiling)`.
 
 Expand state survives the in-flight → resolved transition per
 the stable-identity contract: if the user expanded while
@@ -608,7 +641,8 @@ Sheet header for the opened entry: `HTTP · <method> · <URL host>
 Four dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
 
 - **URL/body** (free-text) — `Toolbar.Search` slot. Substring
-  match against URL string + request body content.
+  match against URL string + request body content (matches URL only on
+  rows with `bodiesEvicted: true`).
 - **State** (multi-select chips: `in-flight`, `completed`,
   `failed`) — fills `Toolbar.FilterChips`. Each chip uses the
   severity-coded [Chip primitive](../../patterns/chips.md):

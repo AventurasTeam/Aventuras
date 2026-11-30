@@ -1054,15 +1054,42 @@ nativeDim`) and the 2026-11-30 local-embedder design
   [`actions-menu.md → Curated core`](../ui/patterns/actions-menu.md#curated-core)
   lists it and only the lead picker names it, so it lands with the
   picker. Raised 2026-11-01 by the M5 promotion.
-- **M7.3 — `HTTP_CALLS_CAP` under a close.** The sink keeps 200 calls
-  (`lib/diagnostics/sinks/http-call-sink.ts`), where seven tasks at 24
-  steps reach 168 calls a part. Capture is off by default and the
-  inspector is its first reader, so decide this against the memory
-  ceiling there. Moved here at M5's promotion (2026-11-01).
-- **M7.3 — A close's turn capture has no anchor.** M5's close capture
-  carries no run anchor on `beginTurn`, and the `ch. 3` run summary
-  doesn't exist. Both land with the inspector, their first reader.
-  Moved here at M5's promotion (2026-11-01).
+- **M7.3 — `HTTP_CALLS_CAP` under a close.** Settled by the 2026-11-30
+  design
+  ([`2026-11-30-diagnostics-http-cap-and-close-capture.md`](../explorations/2026-11-30-diagnostics-http-cap-and-close-capture.md),
+  [`observability.md → httpCallSink`](../observability.md#httpcallsink),
+  [`observability.md → Memory ceiling`](../observability.md#memory-ceiling),
+  [`diagnostics.md → Tab 3`](../ui/screens/diagnostics/diagnostics.md#tab-3--call-log)).
+  Raise `HTTP_CALLS_CAP` from `200` to `500` (covering a 1-part close
+  even at Slice 5.10's raised `CLOSE_TASK_STEP_BUDGET = 64`), replace
+  the hard `residentActions` eviction lock (which deadlocked the buffer
+  once ≤ 100 resident runs exceeded cap) with 3-tier eviction, enforce
+  a retained-body byte ceiling (`50 MiB` desktop/web default; `20 MiB`
+  native configured from `app/_layout.tsx` via
+  `setHttpBodyByteCeiling`) that strips oldest bodies
+  (`bodiesEvicted: true`) while keeping all 500 rows' metadata intact,
+  track `lastEvictedTurnCallAt` on `diagnosticsStore` for exact Tab 2
+  buffer-truth detection, and thread `ctx.actionId` through
+  `composeRetrievalEmbedDeps` (`per-turn-retrieval.ts`,
+  `close-happenings.ts`) into `embedViaProvider`. Moved here at M5's
+  promotion (2026-11-01); contract settled 2026-11-30.
+- **M7.3 — A close's turn capture has no anchor.** Settled by the
+  2026-11-30 design
+  ([`2026-11-30-diagnostics-http-cap-and-close-capture.md`](../explorations/2026-11-30-diagnostics-http-cap-and-close-capture.md),
+  [`observability.md → turnCaptureSink`](../observability.md#turncapturesink),
+  [`diagnostics.md → Tab 2`](../ui/screens/diagnostics/diagnostics.md#tab-2--per-turn-inspector)).
+  Add `anchorMode?: 'head-entry' | 'produced-entry'` on `Pipeline`
+  (default `'head-entry'`; `per-turn` declares `'produced-entry'`),
+  have `orchestrator.ts`'s `beginRun` query the branch's head narrative
+  entry (`opening | ai_reply`) fail-open when `isDiagnosticsEnabled()`
+  for every `'head-entry'` run, add typed `TurnCaptureSummary` +
+  `turnCaptureSink.recordSummary` (`chapter-close` with `chapterId`,
+  `sequenceNumber`, `rerun`; `chapter-summary-regen`;
+  `periodic-classifier`; `suggestion-refresh`; `translation-retry`)
+  formatted in Tab 2 (`ch. 3`, `ch. 3 · re-run`, `closing…`, `#44–47`),
+  populate `PhaseEvent.durationMs` in `runNode`, and emit concise
+  failure reasons in `abortRun`'s `outcomeReason`. Moved here at M5's
+  promotion (2026-11-01); contract settled 2026-11-30.
 - **M7.5 — The probe's chapter pointer stays null after a close.**
   `chapter_id` is captured from the open-region tail
   (`per-turn-retrieval.ts:205-208`), where
