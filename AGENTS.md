@@ -38,6 +38,8 @@ Never push or commit with `--no-verify`. When a hook fails, fix the cause; CI ru
 - **Platform floor**: nothing newer than Chrome 111 / Safari 16.4 unless MDN says it works there.
   Vite adds no polyfills and `check` will not catch it.
   [platform-support.md](docs/development/platform-support.md)
+- **External docs**: check the Tauri and AI SDK doc indexes before a general web search.
+  [external-docs.md](docs/development/external-docs.md)
 - **Docs**: read an area's decisions and doc before changing it. Record a new decision as an ADR,
   or amend the ADR a change refines, in the same PR (below), and update an area doc in the same
   commit when the behaviour it describes changes.
