@@ -5081,8 +5081,10 @@ class StoryStore {
 
     assertStillOpen()
     await database.addBranch(branch)
-    assertStillOpen()
-    this.branches = [...this.branches, branch]
+    // From here the copy runs to the end even if the story changes: every write names `storyId`,
+    // and stopping would leave a listed branch with half its world state.
+    let snapshotComplete = false
+    if (this.currentStory?.id === storyId) this.branches = [...this.branches, branch]
 
     // Inherit background from checkpoint
     const checkpointBg = await database.getBackgroundForCheckpoint(storyId, checkpointId)
@@ -5168,10 +5170,12 @@ class StoryStore {
 
       // Mark branch as snapshot-complete so loading uses direct queries (no lineage resolution)
       await database.setBranchSnapshotComplete(branch.id)
-      assertStillOpen()
-      this.branches = this.branches.map((b) =>
-        b.id === branch.id ? { ...b, snapshotComplete: true } : b,
-      )
+      snapshotComplete = true
+      if (this.currentStory?.id === storyId) {
+        this.branches = this.branches.map((b) =>
+          b.id === branch.id ? { ...b, snapshotComplete: true } : b,
+        )
+      }
 
       log('COW branch: entity snapshot complete', {
         characters: checkpoint.charactersSnapshot.length,
@@ -5266,6 +5270,11 @@ class StoryStore {
     // pulling the copied items into memory — so subscribers of BranchSwitched (and the
     // suggested-action restore inside switchBranch) see the new branch's entries.
     assertStillOpen()
+    // A reload during the copy may have listed the row before it was complete, or not yet at all.
+    this.branches = [
+      ...this.branches.filter((b) => b.id !== branch.id),
+      { ...branch, snapshotComplete },
+    ]
     await this.switchBranch(branch.id)
     if (!this.isOpen({ storyId, branchId: branch.id })) {
       throw new Error(storyChanged)

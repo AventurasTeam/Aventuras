@@ -235,6 +235,25 @@ describe('the open story', () => {
     )
   })
 
+  it('finishes a created branch once its row is written, and lists it complete before switching', () => {
+    const body = bodyOf('performBranchCreation')
+    const insert = body.indexOf('await database.addBranch(branch)')
+    const lastCheck = body.lastIndexOf('assertStillOpen()')
+    const switchTo = body.indexOf('await this.switchBranch(branch.id)')
+    expect(insert).toBeGreaterThan(-1)
+    expect(insert).toBeLessThan(lastCheck)
+    expect(lastCheck).toBeLessThan(switchTo)
+    expect(body.slice(insert, lastCheck)).not.toContain('assertStillOpen()')
+
+    const upsert = body.slice(lastCheck, switchTo)
+    expect(upsert).not.toContain('await ')
+    expect(upsert).toContain('this.branches =')
+    expect(upsert).toContain('snapshotComplete')
+    expect(body.indexOf('snapshotComplete = true')).toBeGreaterThan(
+      body.indexOf('database.setBranchSnapshotComplete('),
+    )
+  })
+
   it('shows the checkpoint clock on a created branch before writing it, while it is open', () => {
     const body = bodyOf('performBranchCreation')
     const check = body.indexOf('if (!this.isOpen({ storyId, branchId: branch.id }))')
