@@ -65,7 +65,8 @@ pub async fn suspend_for_migrations(db_path: &Path) -> Result<(), String> {
     result
 }
 
-/// Does nothing before migration 045, which has no sync rows for the hold to protect.
+/// Does nothing before migration 045, which has no sync rows for the hold to protect; migration 048
+/// holds it for the migrations after it.
 async fn hold_suspend(pool: &SqlitePool) -> Result<(), String> {
     let has_table = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sync_suspend'",
@@ -338,10 +339,66 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn no_migration_leaves_suspend_held() {
+    async fn migrating_leaves_only_the_migration_hold() {
         let pool = memory_pool().await;
         run_migrations(&pool, 0, i64::MAX).await;
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM sync_suspend").await, 0);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM sync_suspend WHERE reason <> 'migration'"
+            )
+            .await,
+            0
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM sync_suspend WHERE reason = 'migration'"
+            )
+            .await,
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_database_from_before_045_is_held_after_migrating() {
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, 44).await;
+        exec(
+            &pool,
+            "INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s', 'S', 0, 0);
+             INSERT INTO story_entries (id, story_id, type, content, position, created_at)
+               VALUES ('a', 's', 'narration', '', 0, 0);
+             INSERT INTO preset_packs (id, name, created_at, updated_at) VALUES ('p', 'P', 0, 0);
+             INSERT INTO pack_templates
+               (id, pack_id, template_id, content, content_hash, created_at, updated_at)
+               VALUES ('t', 'p', 'x', '', '', 0, 0);",
+        )
+        .await;
+        run_migrations(&pool, 44, i64::MAX).await;
+        let pack_time = "SELECT updated_at FROM preset_packs WHERE id = 'p'";
+        assert_eq!(story_time(&pool).await, 0);
+        assert_eq!(count(&pool, pack_time).await, 0);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM sync_suspend WHERE reason = 'migration'"
+            )
+            .await,
+            1
+        );
+
+        exec(
+            &pool,
+            "INSERT INTO story_entries (id, story_id, type, content, position, created_at)
+               VALUES ('b', 's', 'narration', '', 1, 1);
+             INSERT INTO pack_templates
+               (id, pack_id, template_id, content, content_hash, created_at, updated_at)
+               VALUES ('u', 'p', 'y', '', '', 0, 0);",
+        )
+        .await;
+        assert_eq!(story_time(&pool).await, 0);
+        assert_eq!(count(&pool, pack_time).await, 0);
     }
 
     async fn uncovered_tables(pool: &SqlitePool) -> BTreeSet<String> {

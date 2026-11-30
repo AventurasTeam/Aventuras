@@ -99,7 +99,7 @@ is many statements plus image streaming in Rust, and the frontend cannot `BEGIN`
 
 `sync_suspend` is for migrations and for a write the app makes on its own that every device makes
 alike, such as the template backfill in `packs/pack-service.ts`. Migrations are held for from
-`lib.rs` and `DatabaseService.init`; everything else goes through `database.withoutSyncCounting`,
+`lib.rs` and migration 048, and released by `DatabaseService.init`; everything else goes through `database.withoutSyncCounting`,
 which holds the row inside one transaction. See [the decision](../decisions/2026-11-27-automatic-writes-dont-count.md)
 and [persistence.md](persistence.md).
 

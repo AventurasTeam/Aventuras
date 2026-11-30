@@ -318,6 +318,12 @@ pub(crate) fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/047_embedded_images_in_progress_index.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 48,
+            description: "hold_sync_suspend",
+            sql: include_str!("../migrations/048_hold_sync_suspend.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
