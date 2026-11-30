@@ -61,7 +61,8 @@ the inventory below is the slot list at a glance.
   (text rendered on accent backgrounds). When the active theme
   has `accentOverridable: true` and the user has customized
   accent, the entire accent group plus `--focus-ring` and
-  `--selection-bg` is **derived from one input** — see
+  `--selection-bg` (and `--landed-tint-share` on dark themes) is
+  **derived from one input** — see
   [`theming.md → Accent override (opt-in)`](./theming.md#accent-override-opt-in)
   and
   [`color.md → Accent-derivation algorithm`](./color.md#accent-derivation-algorithm).
@@ -78,7 +79,11 @@ the inventory below is the slot list at a glance.
   `--selection-bg` the landed card's tint lays over the card. Each theme
   picks it so the peak stands out from its fainter card kind
   (`--bg-raised` or `--bg-sunken`) at least as far as default-light's
-  tint from its `--bg-sunken` (OKLab ΔE). It is not a colour slot.
+  tint from its `--bg-sunken` (OKLab ΔE); under an accent override on an
+  accent-overridable dark theme,
+  [`deriveAccent`](./color.md#accent-derivation-algorithm) derives it
+  beside `--selection-bg` to hold the same floor (clamping to `100%` on
+  near-canvas custom hexes). It is not a colour slot.
   Light themes paint the tint at full strength, so their
   `--selection-bg` is held to the same floor on both card kinds.
 - **Pattern-driven (1).** `--recently-classified-bg` — row tint

@@ -19,16 +19,6 @@ _None active._
 
 ## UX
 
-- **Accent override `--landed-tint-share` mix space and derivation
-  (M7.1).** Gamma-encoded vs linear RGB mixing each fail the OKLab ΔE
-  4.7 floor on opposite modes (light vs dark). Settle the mix space in
-  [`color.md → Accent-derivation algorithm`](./ui/foundations/color.md#accent-derivation-algorithm)
-  and JS derivation of `--landed-tint-share`
-  ([`tokens.md → Color slots`](./ui/foundations/tokens.md#color-slots)).
-  Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Story Settings → Memory embedder block vs canon (M7.2).**
   Reconcile the shipped `MemoryPanel` (unconditional stale count, raw
   model id, `Reindex now`) against

@@ -1499,7 +1499,10 @@ full strength the tint reads as a selected card in dark themes, so there
 it lays over the card's own background at a per-theme share of
 `--selection-bg`, `--landed-tint-share`: the smallest share at which the
 fainter card kind stands out as far as in the default light theme
-([`tokens.md → Color slots`](../../foundations/tokens.md#color-slots)).
+([`tokens.md → Color slots`](../../foundations/tokens.md#color-slots));
+under an accent override on an accent-overridable dark theme,
+`ThemeProvider` derives it beside `--selection-bg` via
+[`deriveAccent`](../../foundations/color.md#accent-derivation-algorithm).
 A jump disengages autoscroll. A jump that moves the slice lands only
 once the document has rendered the slice it moved to, or a later one
 holding the row, so it never lands on the slice it is leaving, where the

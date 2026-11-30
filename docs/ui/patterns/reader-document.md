@@ -246,7 +246,8 @@ Serializable props in (native → document):
   `unknown` cut-off notice's fix label, `Fix profile` or `Fix story
 override` by whether the story overrides narrative now, which the
   reader host always supplies; a `window` cut-off renders `Set window`
-  instead), theme id and
+  instead), theme id, `accentOverride` (so the inner `ThemeProvider`
+  applies derived `--selection-bg` and dark `--landed-tint-share`), and
   token values, and other settings-derived flags.
 - `syncNonce` — bumped by the host whenever it must force a full
   prop re-emission (see handshake).

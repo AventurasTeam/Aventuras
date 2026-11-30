@@ -142,11 +142,13 @@ hex field = Apply (when valid). Esc = Cancel.
 const curatedSwatches = CURATED_ACCENT_SLOTS.map((slot) => CURATED_ACCENT_PALETTE[slot])
 
 // App Settings — Appearance · Accent override
+// Read fallbackColor from the unmodified registry entry (not useTheme().theme,
+// whose colors['--accent'] reflects the active override).
 <ColorPicker
   swatches={curatedSwatches}
   value={appSettings.appearance.accentOverride ?? null}
   onChange={(next) => updateAccentOverride(next)}
-  fallbackColor={activeTheme.accent}
+  fallbackColor={authoredTheme.colors['--accent']}
   fallbackLabel="Use theme accent"
   allowCustom
   customWarning={(hex) => contrastWarningOrNull(hex, activeTheme)}
