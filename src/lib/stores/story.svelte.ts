@@ -5285,7 +5285,15 @@ class StoryStore {
     // and skips its write when they match, which must mean the stored one matches too.
     if (checkpoint.timeTrackerSnapshot) {
       this.patchCurrentStory(storyId, { timeTracker: { ...checkpoint.timeTrackerSnapshot } })
-      await database.updateStory(storyId, { timeTracker: checkpoint.timeTrackerSnapshot })
+      try {
+        await database.updateStory(storyId, { timeTracker: checkpoint.timeTrackerSnapshot })
+      } catch (error) {
+        // Put back the clock the database still holds, or the branch shows one it never saved.
+        await this.refreshStoredClock(storyId).catch((refreshError) =>
+          log('Could not reload the stored clock:', refreshError),
+        )
+        throw error
+      }
       log('Time tracker restored from checkpoint:', checkpoint.timeTrackerSnapshot)
     }
 

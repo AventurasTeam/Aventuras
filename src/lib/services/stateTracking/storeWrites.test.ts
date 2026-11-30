@@ -264,4 +264,15 @@ describe('the open story', () => {
     expect(patch).toBeLessThan(write)
     expect(body.slice(check, patch)).not.toContain('await ')
   })
+
+  it('reloads the stored clock when the checkpoint clock fails to write, and still fails', () => {
+    const body = bodyOf('performBranchCreation')
+    const after = body.slice(body.indexOf('await database.updateStory(storyId, { timeTracker'))
+    const caught = after.indexOf('catch (')
+    const reload = after.indexOf('this.refreshStoredClock(storyId)')
+    const rethrow = after.indexOf('throw error')
+    expect(caught).toBeGreaterThan(-1)
+    expect(caught).toBeLessThan(reload)
+    expect(reload).toBeLessThan(rethrow)
+  })
 })
