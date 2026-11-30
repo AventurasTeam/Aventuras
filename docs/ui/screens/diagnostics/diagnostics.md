@@ -390,10 +390,11 @@ targets the **turn** it is positionally attributed to (latest anchor
 entry ≤ the edit's `log_position`), selected at turn-scope, where the
 edit appears in the Deltas section.
 
-**Outbound** from a cross-cut row's `↗` → Calls row → Tab 3, Logs row →
-Tab 4, Deltas row → Tab 5, each with `actionId=X, focusEntryId=Y` per
-the [Cross-tab nav substrate](#cross-tab-nav-substrate). The selected
-turn / run is preserved so the back-affordance returns intact.
+**Outbound** from a cross-cut row's `↗` → Calls row → Tab 3 (`actionId=X, focusEntryId=Y`),
+Logs row → Tab 4 (`actionId=X, focusEntryId=Y`), Deltas row → Tab 5
+(`actionId=X, focusBranchId=B, focusDeltaId=Y`, where `B` is the delta's
+`branchId`), per the [Cross-tab nav substrate](#cross-tab-nav-substrate).
+The selected turn / run is preserved so the back-affordance returns intact.
 
 #### Count badge (Per-turn inspector)
 
@@ -480,9 +481,9 @@ handled by progressive push:
 - **Deltas query**: sources the persisted delta log (Tab 5's query
   layer), filtered by the turn's run `actionId`s plus the positional
   user-edit span; cheap, runs on selection.
-- **Cross-cut row identity**: uuid-keyed for Calls / Logs / Deltas
-  (same contract as Tab 3 / 4 / 5 row identity), so in-flight rows
-  updating in place don't churn React keys.
+- **Cross-cut row identity**: uuid-keyed for Calls / Logs and composite
+  `(branchId, delta.id)` for Deltas (same contract as Tab 3 / 4 / 5 row
+  identity), so in-flight rows updating in place don't churn React keys.
 - **Selection lifecycle**: stored in the diagnostics store alongside
   outcome filter + master toggle state. Cleared on master toggle off
   and on selected-capture eviction.
@@ -983,13 +984,25 @@ as-is. Same primitive World and Plot per-entity History tabs
 use; Tab 5 is the **unscoped-across-rows** consumer
 (every delta in the story, not one entity's lineage). The host
 prefixes `targetDisplayName` with table type to disambiguate
-across kinds:
+across all twelve registered `deltas.target_table` values:
 
-- `Entity · Kael`
-- `Thread · Iron Pact`
-- `Happening · The Bridge Collapse`
-- `Lore · The Iron Pact (religion)`
-- `Translation · entry #47 (es)`
+- `entities`: `Entity · <name>` (fallback `Entity · Unknown row`)
+- `lore`: `Lore · <title>`
+- `threads`: `Thread · <title>`
+- `happenings`: `Happening · <title>`
+- `character_relationships`: `Relationship · <name A> ↔ <name B>`
+  (canonical `a_id < b_id` order; each unresolved end reads `Unknown row`;
+  fallback `Relationship · Unknown row`)
+- `happening_involvements`: `Involvement · <entity name> · <happening title>`
+- `happening_awareness`: `Awareness · <character name> · <happening title>`
+- `story_entries`: `Entry · entry #<n>` (fallback `Entry · Unknown entry`)
+- `chapters`: `Chapter · Chapter <seq> · <title>` (or `Chapter · Chapter <seq>`
+  if untitled; fallback `Chapter · Unknown chapter`)
+- `translations`: `Translation · <target label> (<language>)` (e.g.,
+  `Translation · entry #47 (es)`, `Translation · Kael (es)`)
+- `branch_era_flips`: `Era flip · <eraName>` (fallback `Era flip · Unknown row`)
+- `entry_assets`: `Asset · entry #<n>` (or `Asset · entry #<n> (<role>)`
+  when `role` is non-null; fallback `Asset · Unknown entry`)
 
 Per [`delta-log-row.md → Target line`](../../patterns/delta-log-row.md):
 "the host can supply 'Entity · Kael' or 'Thread · Iron Pact'
@@ -1000,12 +1013,45 @@ Diff cache pending fallback is built into the pattern's
 `summary: string` contract: cache miss → host produces a
 keys-only summary (e.g., `Modified Traits, Drives`); cache
 populate → host upgrades to rich prose (e.g.,
-`Traits: added "former soldier"`). Tab 5 words its rows with
-[World → Change prose](../world/world.md#change-prose). A
-relationship row there has no tab side, which the prose's "Your
-view" and "Their view" read by, so its two views need a sideless
-wording of their own
-([M7.3](../../../implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)).
+`Traits: added "former soldier"`). Tab 5 words all twelve tables
+with [World → Change prose](../world/world.md#change-prose),
+including the five Diagnostics-only tables (`story_entries` with
+whole-prose `Long text` snippets and compact `structured` clauses
+for `metadata` diagnostic blobs, `chapters`, `translations`,
+`branch_era_flips`, and `entry_assets`) and sideless
+`character_relationships` (`side: null`, naming each viewer:
+`Aria's view: "rival" → "ally"` / `Kael's view: …`, falling back
+to `Character A's view` / `Character B's view` when unnamed).
+
+#### Row identity and branch attribution (`All branches` scope)
+
+Forking and story duplication copy pre-fork `deltas` rows with their
+original `id` and `log_position` under a new `branch_id` (composite PK
+`(branch_id, id)` in [`data-model.md → Diagram`](../../../data-model.md#diagram)),
+and a fork's rewind can later rewrite a surviving copy's `undo_payload`
+independently. In `All branches` scope, Tab 5 **shows every branch row
+individually** (no collapsing or deduplication) under these rules:
+
+- **Composite row identity:** every row identifies by `(branchId, id)`
+  (`${delta.branchId}:${delta.id}`) across list virtualization keys,
+  diff-outcome maps (`useDiffOutcomes`), and cross-tab focus arrival.
+- **Branch attribution:** in `All branches`, each row passes
+  `branchLabel` (the branch's name, e.g., `main`, `fork-1`) to
+  [`DeltaLogRow`](../../patterns/delta-log-row.md#meta-line), rendering
+  leading in the meta line (`fork-1 · classifier · entry #47 · 2h ago`)
+  and included in the pressable row's accessible label. In `This branch`,
+  `branchLabel` is `null` (omitted).
+- **Per-row branch-local resolution:** every row in `All branches`
+  resolves its `targetDisplayName`, `entry #n` label, `chapterLabel`,
+  `formatWorldTime` (with that branch's `branch_era_flips`), live
+  entity/happening names, and `diffCache` entry against **`delta.branchId`**,
+  never against the story selector's active branch.
+- **Deterministic ordering and cursor paging:** `This branch` orders by
+  `log_position DESC`. `All branches` orders by
+  `created_at DESC, log_position DESC, branch_id ASC, id ASC` with a
+  four-column keyset cursor `(createdAt, logPosition, branchId, id)` so
+  copied pre-fork rows sit adjacent in stable `branch_id` order with no
+  paging drift.
 
 #### Row tap behavior
 
@@ -1013,8 +1059,10 @@ Tab 5 rows have two distinct tap targets:
 
 - **Row body** → opens the [Raw JSON viewer Sheet](../../patterns/data.md#raw-json-viewer--shared-modal-pattern)
   showing the `undo_payload` JSON. Sheet header:
-  `Delta · <op> · <target> · <time>` (e.g.,
-  `Delta · update · Entity · Kael · 2h ago`).
+  - `This branch`: `Delta · <op> · <target> · <time>` (e.g.,
+    `Delta · update · Entity · Kael · 2h ago`).
+  - `All branches`: `Delta · <branch> · <op> · <target> · <time>` (e.g.,
+    `Delta · fork-1 · update · Entity · Kael · 2h ago`).
 - **ActionId chip** → cross-tab nav to per-turn inspector when
   present AND turn capture is still in ring buffer. When the
   turn has aged out: chip is informational only — tap shows
@@ -1043,16 +1091,21 @@ is parked-until-signal (see
 Six dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
 
 ```
-Filter: [filter by name or field path…]   [Source: 3 of 8 ▾]   [Target: 2 of 6 ▾]   [This branch | All branches]   [Time: Last 1h ▾]
+Filter: [filter by name or field path…]   [Source: 3 of 7 ▾]   [Target: 2 of 12 ▾]   [This branch | All branches]   [Time: Last 1h ▾]
 ```
 
 - **Filter** (free-text) — `Toolbar.Search` slot. Substring
   match against target display names and field paths.
 - **Source** ([MultiSelect](../../patterns/multi-select.md)) —
-  `classifier / lore_mgmt / user_edit / chapter_close / ...`
-  (deltas source enum).
-- **Target table** MultiSelect — `entities / lore / happenings /
-threads / translations / ...` (deltas target_table enum).
+  the 7 `deltas.source` values (`ai_classifier`,
+  `piggyback_tagged_block`, `per_turn_classifier`,
+  `periodic_classifier`, `user_edit`, `lore_agent`,
+  `chapter_close`).
+- **Target table** MultiSelect — the 12 registered
+  `deltas.target_table` values (`story_entries`, `entities`,
+  `lore`, `threads`, `happenings`, `happening_involvements`,
+  `happening_awareness`, `character_relationships`, `chapters`,
+  `branch_era_flips`, `entry_assets`, `translations`).
 - **Branch segment** — 2-segment Select `[This branch | All
 branches]`. Inherits the story-selector's current branch; the
   segment is a _scope override_, not a branch picker. The story
@@ -1093,20 +1146,23 @@ Outbound: actionId chip → per-turn inspector. A **run-emitted**
 delta (its `actionId` matches a buffer-resident capture) resolves to
 that capture's turn and selects the run child (`actionId=X`). A
 **user-edit** delta (`source = user_edit`, no run capture) routes to
-the **turn it is positionally attributed to** (latest anchor entry ≤
-its `log_position`), selected at turn-scope, where it appears in that
-turn's [Deltas section](#deltas-per-turn-inspector). Aged-out fallback
+the **turn it is positionally attributed to** within **`delta.branchId`**
+(latest anchor entry on `delta.branchId` ≤ its `log_position`),
+selected at turn-scope, where it appears in that turn's
+[Deltas section](#deltas-per-turn-inspector). Aged-out fallback
 (a run-emitted delta whose capture has evicted): tooltip / toast as
 documented in [Row tap behavior](#row-tap-behavior).
 
 Inbound from per-turn inspector clicking a specific delta:
-`actionId=X, focusDeltaId=Y` arrival. Nudges per the Tab 4
-substrate, with one Tab 5-specific addition:
+`actionId=X, focusBranchId=B, focusDeltaId=Y` arrival (composite
+`(branchId, deltaId)` so a copied pre-fork `delta.id` highlights the
+exact branch's row). Nudges per the Tab 4 substrate, with one Tab
+5-specific addition:
 
-- **Branch toggle nudge**: if the focus delta is on a different
-  branch than the current scope, the Branch segment expands to
-  `[All branches]` silently. Additive scope-expansion mirrors
-  the Level / Subsystem additive nudge.
+- **Branch toggle nudge**: if `focusBranchId` differs from the
+  story selector's active branch while `[This branch]` is selected,
+  the Branch segment expands to `[All branches]` silently. Additive
+  scope-expansion mirrors the Level / Subsystem additive nudge.
 - Multi-select chips and dropdowns (Source, Target) ADD the
   focus delta's values if missing.
 - Free-text Filter does NOT auto-clear; fall through to
@@ -1128,10 +1184,12 @@ empty.
 
 #### Count badge (Delta log)
 
-Unfiltered count of deltas in the current scope (respects the
-Branch segment's setting — current branch only, or all branches
-in the story). Other within-scope filters (Source, Target, Time,
-Filter, actionId) do not affect the badge.
+Unfiltered count of persisted `deltas` rows in the current scope
+(respects the Branch segment's setting — current branch only, or the
+sum across all branches of the selected story, matching the list's 1:1
+row cardinality including copied pre-fork rows). Other within-scope
+filters (Source, Target, Time, Filter, actionId) do not affect the
+badge.
 
 **No severity dimension**: color stays neutral. The
 [`deltas` source / op enums](../../../data-model.md#diagram)
@@ -1206,11 +1264,14 @@ dependencies.
 
 Tabs share an `actionId` deep-link parameter. A tab transition
 that includes an actionId sets this parameter and auto-focuses
-the appropriate row in the destination tab. An optional
-`focusEntryId` parameter narrows the arrival to a specific row
-(driving auto-scroll + auto-expand behavior at the destination —
-see [Tab 4 → Cross-tab nav](#cross-tab-nav-logs) for the worked
-example).
+the appropriate row in the destination tab. Optional narrowing
+parameters target a specific row: `focusEntryId` for Tabs 3 and 4
+(driving auto-scroll + auto-expand at the destination — see
+[Tab 4 → Cross-tab nav](#cross-tab-nav-logs) for the worked
+example), and composite `(focusBranchId, focusDeltaId)` for Tab 5
+(driving branch-segment nudge, auto-scroll, and transient highlight
+on the exact `(branchId, id)` copy — see
+[Tab 5 → Cross-tab nav](#cross-tab-nav-delta-log)).
 
 Per-tab filter and view state (active filter chips, expand state,
 selected row) **persist as long as master is on** — closing the

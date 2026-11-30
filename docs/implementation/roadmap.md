@@ -327,15 +327,26 @@ code before it moved; resolve with the slice it names.
   branch, so M6 ships no story-wide clear. Story Settings' definition
   save is the first such write, and builds it.
 - **M7.3 — Diff prose for the tables only the delta log lists.** Moved
-  here by the M6 promotion (2026-11-22). Slice 6.7 builds the diff cache
-  and its prose for the seven tables World and Plot History list
-  ([`architecture.md → Delta history diff resolution`](../architecture.md#delta-history-diff-resolution)).
-  The Diagnostics delta log adopts the cache and needs wording for the
-  rest: story entries, whole-prose content edits included, chapters,
-  translations, era flips and entry assets. It also needs a sideless
-  wording for a relationship's two views, which World and Plot read by
-  the tab's side
-  ([`world.md → Change prose`](../ui/screens/world/world.md#change-prose)).
+  here by the M6 promotion (2026-11-22); settled by the 2026-11-30
+  design
+  ([`2026-11-30-diagnostics-delta-prose-and-all-branches.md`](../explorations/2026-11-30-diagnostics-delta-prose-and-all-branches.md),
+  [`architecture.md → Delta history diff resolution`](../architecture.md#delta-history-diff-resolution),
+  [`world.md → Change prose`](../ui/screens/world/world.md#change-prose),
+  [`diagnostics.md → Tab 5`](../ui/screens/diagnostics/diagnostics.md#tab-5--delta-log)).
+  Widen `DIFF_TABLES` / `DIFF_TABLE_ROWS` to all 12 delta-logged tables
+  (adding `story_entries`, `chapters`, `translations`, `branch_era_flips`,
+  `entry_assets`), extend `heldCopy` to cascade-deleted `translations`
+  via a per-table holder map, record `happening_awareness` retrieval
+  bumps only when explicitly `requested`, add `pairIds` on
+  `DiffCacheEntry` for `character_relationships`, and add `chapterRef`,
+  `worldTime` (with coarse-calendar raw-seconds fallback), and
+  `structured` kinds (keeping `termListChange`'s `'exact'` fallback for
+  `metadata.retrievalQueries` without registering `termLists` on
+  `story_entries`). Sideless `character_relationships` (`side: null`)
+  reads `{{name}}'s view` (`Character A's view` / `Character B's view`
+  fallback) under target `Relationship · <A> ↔ <B>`; `story_entries.content`
+  reuses `Long text` alongside `contentTokens`. Contract settled
+  2026-11-30.
 - **M7.3 — Electron main has no unhandled-rejection handler.**
   Settled by the 2026-11-28 design
   ([`2026-11-28-electron-main-observability-ipc.md`](../explorations/2026-11-28-electron-main-observability-ipc.md),
@@ -863,14 +874,19 @@ nativeDim`) and the 2026-11-30 local-embedder design
   promotion, since three M5 surfaces consume it. M7.3 keeps wiring the
   delta log's rows to it. Surfaced by 4.2b planning (2026-09-28).
 - **M7.3 — The delta log's `All branches` scope repeats every copied
-  delta.** A fork or a story duplicate copies deltas with their ids, so
-  each delta written before a fork shows once per branch under one id
-  ([`diagnostics.md → Tab 5`](../ui/screens/diagnostics/diagnostics.md#tab-5--delta-log)),
-  on rows that don't name their branch. Rows identify by branch and id,
-  as the diff cache's entries do
-  ([`architecture.md → Cache shape and lifecycle`](../architecture.md#cache-shape-and-lifecycle)),
-  and the row shape needs the branch named, or the scope collapses a
-  copied delta's repeats. Raised by the M6 branch rulings (2026-11-21).
+  delta.** Settled by the 2026-11-30 design
+  ([`2026-11-30-diagnostics-delta-prose-and-all-branches.md`](../explorations/2026-11-30-diagnostics-delta-prose-and-all-branches.md),
+  [`diagnostics.md → Tab 5`](../ui/screens/diagnostics/diagnostics.md#tab-5--delta-log),
+  [`delta-log-row.md → Meta line`](../ui/patterns/delta-log-row.md#meta-line)).
+  Show every branch copy individually (no collapsing), keyed by
+  composite `(branchId, id)` across list virtualization,
+  `useDiffOutcomes`, and Tab 2 → Tab 5 arrival (`focusBranchId` +
+  `focusDeltaId`); pass `branchLabel` to `DeltaLogRow` (leading in meta
+  line + pressable accessible label) and prefix the Raw JSON Sheet
+  header with `<branch>` in `All branches`; resolve target/entry/chapter/time/diff
+  data per row's `delta.branchId`; and paginate `All branches` by
+  `created_at DESC, log_position DESC, branch_id ASC, id ASC`. Raised by
+  the M6 branch rulings (2026-11-21); contract settled 2026-11-30.
 - **M7.1 — A date-time format setting, independent of the UI
   language.** Past a week, History rows and the story card show a date
   and time from `relativeTimeLabel` (`lib/i18n`), in the shape its

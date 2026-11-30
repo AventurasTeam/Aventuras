@@ -19,20 +19,6 @@ _None active._
 
 ## UX
 
-- **Diagnostics delta log: remaining tables' diff prose and `All
-branches` duplicate-id shape (M7.3).** Specify diff-cache prose for
-  tables only Diagnostics lists (`story_entries` including whole-prose
-  edits, `chapters`, `translations`, `branch_era_flips`,
-  `entry_assets`) plus sideless prose for `character_relationships`
-  ([`architecture.md → Delta history diff resolution`](./architecture.md#delta-history-diff-resolution),
-  [`world.md → Change prose`](./ui/screens/world/world.md#change-prose));
-  and specify row identity and branch attribution in `All branches`
-  scope, where copied pre-fork deltas share a `delta.id`
-  ([`diagnostics.md → Tab 5`](./ui/screens/diagnostics/diagnostics.md#tab-5--delta-log)).
-  Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Diagnostics `HTTP_CALLS_CAP` sizing and close turn-capture anchor
   (M7.3).** Decide `HTTP_CALLS_CAP` (currently 200 vs 168 calls per
   part on a 7-task close) against the memory ceiling and define the

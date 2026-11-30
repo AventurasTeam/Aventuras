@@ -1622,7 +1622,10 @@ the scopes declared in each per-screen doc.
 ### Walk algorithm
 
 A walk serves the requested deltas, the `op=update` deltas asked for on
-one target. It reads the chain of deltas on the same
+one target across all twelve registered delta-logged tables (World and
+Plot History's seven tables plus the five Diagnostics-only tables:
+`story_entries`, `chapters`, `translations`, `branch_era_flips`, and
+`entry_assets`). It reads the chain of deltas on the same
 `(branch_id, target_id)` from the oldest requested delta's `log_position`
 on, every op, ordered by `log_position`, and the target row by branch and
 id, **with no write committing between the two reads**, so a fresh delta
@@ -1667,13 +1670,17 @@ seeds its state from the first of these that exists:
 2. the `undo_payload` of an `op=delete` at the head of the chain, the
    full pre-delete row (per the
    [delta storage economy decision](./data-model.md#entry-mutability--rollback));
-3. for a link row removed with its other end, which logs no delete of
-   its own, the copy that end's delete holds: the latest `op=delete` on
-   the branch in `entities` or `happenings` whose payload holds the row
-   under its cascade key (`relationships`, `involvements` or
-   `awareness`). It is a second read, made only when the first two are
-   absent: no forward write can re-create a deleted row, and only a
-   reversal or a redo can restore one, either of which evicts the branch
+3. for a row removed by a parent delete cascade, which logs no delete of
+   its own, the copy that parent's delete holds: the latest `op=delete`
+   on the branch whose payload holds the row under its cascade key —
+   `entities` or `happenings` under `relationships`, `involvements`, or
+   `awareness` for link tables, and `entities`, `lore`, `threads`, or
+   `happenings` under `translations` for `translations` (a per-table
+   holder map in `lib/history/diff-walk.ts`, leaving `link-ends.ts`'s
+   `HOLDING_TABLES` scoped to `entities` and `happenings`). It is a
+   second read, made only when the first two are absent: no forward
+   write can re-create a deleted row, and only a reversal or a redo can
+   restore one, either of which evicts the branch
    ([Concurrency, rollback, error path](#concurrency-rollback-error-path)).
 
 With none of the three the target is corrupt, and the walk rejects.
@@ -1689,7 +1696,8 @@ Then, for each `op=update` delta on the path, newest first:
    `lib/history/diff-walk.ts`). The group is worded as one field, and a
    merge's re-point of the partner writes it without the flag.
 4. Record `{ new: new_partial, old: old_partial }` for
-   `(branch_id, delta.id)`, unless the delta is a retrieval bump (below).
+   `(branch_id, delta.id)`, unless the delta is an unrequested retrieval
+   bump (below).
 5. Step `state` back one delta, key by key, through `undoneColumnOf`
    (below).
 
@@ -1704,23 +1712,35 @@ reversal. The encoding contract is pinned in
 [`data-model.md → Entry mutability & rollback`](./data-model.md#entry-mutability--rollback).
 
 An awareness update whose payload holds only `retrievalCount` (a
-retrieval's bump, or a close's reset) is stepped back through but
-recorded nowhere. History leaves that shape out
-([`world.md → History tab`](./ui/screens/world/world.md#history-tab)),
-and a retrieval can bump each aware in-scene row once a turn, so one
-long awareness chain would otherwise fill the cache. The walk and
-History's query build the shape from the same two constants,
+retrieval's bump, or a close's reset) is always stepped back through
+and never recorded opportunistically as a bystander entry, because a
+retrieval can bump each aware in-scene row once a turn and one long
+awareness chain would otherwise fill the cache. It is recorded **only
+when its `delta.id` is explicitly in `requested`**: World and Plot
+History leave that shape out
+([`world.md → History tab`](./ui/screens/world/world.md#history-tab))
+and therefore never request one (zero cache cost), while Diagnostics
+Delta log can inspect visible retrieval bumps (`Retrieval count: 3 → 4`).
+The walk and History's query build the shape from the same two constants,
 `RETRIEVAL_COUNT` and `RETRIEVAL_BUMP_TABLE` (`lib/history/link-rows.ts`),
-and a test in `lib/history/diff-walk.test.ts` pins that the two leave
-out the same deltas.
+and a test in `lib/history/diff-walk.test.ts` pins that the two classify
+the same deltas.
 
-Last, the walk reads the names of the rows its entries reference (a row
-ref, a ref list's items, a place's parent, the collision partner,
-`lastSeenAt`'s place), each the stored row's name, else the one in its
-latest delete payload, on the walk's branch, and records them on every
-entry. With no ref there is no read, and a failed one fails the walk.
-The renderer names a ref from the working set first, and marks one the
-working set lacks `(deleted)` when the row renders
+Last, the walk reads the names of the rows its entries reference (entity
+and happening refs across `entities` and `story_entries.metadata` —
+including when `old.metadata === null` and `new.metadata` is an object,
+expanding `new.metadata`'s keys so refs in `currentLocationId`,
+`sceneEntities`, `leadId`, and `injectedHappenings` are collected — plus
+a place's parent, the collision partner, `lastSeenAt`'s place, and for
+`character_relationships` the pair's `aId` and `bId` from the walk's seed
+row), each the stored row's name, else the one in its latest delete
+payload, on the walk's branch, and records them on every entry. For
+`character_relationships` walks, each entry also records
+`pairIds: [aId, bId]` so sideless renderers (Diagnostics) can name both
+character views without an extra query. With no ref there is no read,
+and a failed one fails the walk. The renderer names a ref from the
+working set first, and marks one the working set lacks `(deleted)` when
+the row renders
 ([`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
 
 Some writes change a row and log no delta: a reversal's ref clear (a
@@ -1771,6 +1791,8 @@ type DiffCacheEntry = {
   new: Record<string, unknown>
   /** Walk-time names of the rows the entry references, by id. */
   names: Record<string, string>
+  /** Canonical [aId, bId] pair for character_relationships walks (sideless renderers). */
+  pairIds?: readonly [string, string]
 }
 type DiffOutcome = { kind: 'entry'; entry: DiffCacheEntry } | { kind: 'gone' }
 
@@ -1783,10 +1805,9 @@ isCurrent(branchId: string, entry: DiffCacheEntry): boolean  // no eviction sinc
 ```
 
 `populate` resolves `gone` for any requested delta its walk gave no
-entry: one pruned from its chain ([Walk algorithm](#walk-algorithm)), or
-a retrieval bump, which the walk steps through but never lists (History
-never requests one). Nothing is cached, remembered or logged for it. The
-walk records no retrieval bump, so one long awareness chain can't fill
+entry (one pruned from its chain — [Walk algorithm](#walk-algorithm)).
+Nothing is cached, remembered or logged for it. Because the walk never
+records unrequested retrieval bumps, one long awareness chain can't fill
 the cap below.
 
 LRU eviction, hard cap **2000 entries**; a `peek` hit and a `populate`
@@ -1849,7 +1870,12 @@ duties that History's host (`useDiffOutcomes(rows)`,
 such as the Diagnostics Hub's Delta log, owes too:
 
 - One query per update row, keyed `['diff', branchId, delta.id]` on the
-  delta's own branch, its initial data seeded from `peek`.
+  delta's own branch, its initial data seeded from `peek`. The resolved
+  outcome map returned to a host keys by composite `(branchId, delta.id)`
+  (via a shared composite-key helper such as `${branchId}:${delta.id}`),
+  never `delta.id` alone, so a multi-branch list (`All branches` in
+  Diagnostics Delta log) keeps diverged copies of a shared pre-fork
+  `delta.id` distinct.
 - `staleTime: Infinity` and `gcTime: 0`. Only an invalidation makes a
   diff stale, and the cache alone retains entries, so a host remounted
   after an eviction it didn't hear reads again instead of showing what

@@ -33,11 +33,12 @@ Used by:
   per-row severity-color dot inside the overlay (consumer-side
   styling; primitive remains policy-neutral).
 - [Diagnostics Hub · Delta log tab — Source + Target table filters](../screens/diagnostics/diagnostics.md#filters-delta-log) —
-  Source multi-select against the deltas source enum
-  (`classifier / lore_mgmt / user_edit / chapter_close / …`);
-  Target table multi-select against the deltas target_table
-  enum (`entities / lore / happenings / threads / translations /
-…`).
+  Source multi-select against the 7 `deltas.source` values
+  (`ai_classifier / piggyback_tagged_block / per_turn_classifier /
+periodic_classifier / user_edit / lore_agent / chapter_close`);
+  Target table multi-select against the 12 registered
+  `deltas.target_table` values (`story_entries / entities / lore /
+threads / happenings / …`).
 
 ## When to pick MultiSelect over Chip row
 
