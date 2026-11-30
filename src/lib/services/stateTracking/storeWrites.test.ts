@@ -169,7 +169,7 @@ describe('the start checkpoint', () => {
 
 describe('deleting one entry', () => {
   it('moves the records to a neighbouring entry when no rollback is made', () => {
-    expect(bodyOf('deleteEntry')).toContain(
+    expect(bodyOf('deleteEntryHolding')).toContain(
       'recordsTo: recordsHolder(this.entries, existingEntry)?.id',
     )
   })
@@ -219,5 +219,19 @@ describe('the open story', () => {
     const body = bodyOf('postDeleteCleanup')
     expect(body).toContain('this.currentStory?.id !== storyId')
     expect(body).toContain('ui.clearRetryBackup(true, storyId)')
+  })
+
+  it('holds the generation lease across a delete that does not hold it already', () => {
+    const body = bodyOf('deleteEntry')
+    expect(body).toContain('holder === this.generationLease')
+    expect(body).toContain("this.acquireGenerationLease('delete')")
+    expect(body).toContain('lease.finish()')
+  })
+
+  it('files records on the last entry while a delete, not a generation, holds the lease', () => {
+    const getter = source.slice(source.indexOf('get lastCompletedEntryId('))
+    expect(getter.slice(0, getter.indexOf('\n  }\n'))).toContain(
+      "this.generationLease?.kind === 'generation'",
+    )
   })
 })

@@ -168,7 +168,7 @@ import {
   type CharacterSource,
 } from '#lib/services/ai/index.ts'
 import { clearImageMarkerCache } from '#lib/services/image/index.ts'
-import { GenerationLease } from '#lib/utils/generationLease.ts'
+import { GenerationLease, type GenerationLeaseKind } from '#lib/utils/generationLease.ts'
 import { findLiveCharacter, sameBranchScope, type BranchScope } from '#lib/utils/branchScope.ts'
 import {
   CLOSING_SNAPSHOT_PREFIX,
@@ -1287,7 +1287,8 @@ class StoryStore {
 
   /** The latest entry that is not part of a turn still being generated. */
   get lastCompletedEntryId(): string | null {
-    return lastCompletedEntry(this.entries, ui.isGenerating || !!this.generationLease)?.id ?? null
+    const generating = ui.isGenerating || this.generationLease?.kind === 'generation'
+    return lastCompletedEntry(this.entries, generating)?.id ?? null
   }
 
   /**
@@ -1311,7 +1312,7 @@ class StoryStore {
     // neither. Testing them apart let it through one and be refused by the other.
     if (holder && this.generationLease === holder) return
     if (ui.isGenerating || this.generationLease) {
-      throw new Error(`Cannot ${action} while a generation is in progress`)
+      throw new Error(this.generationBusyMessage(action))
     }
   }
 
@@ -1474,10 +1475,40 @@ class StoryStore {
     )
   }
 
-  // Delete a story entry
+  /**
+   * Takes the generation lease unless the caller already holds it. The delete rewinds the world
+   * and then removes rows by position from whatever entries are loaded, and nothing else stops
+   * another story from opening in between — which would have the cascade delete that story's
+   * entries instead.
+   */
   async deleteEntry(
     entryId: string,
     holder?: GenerationLease,
+    opts?: { keep?: RevertKeep; rollback?: boolean },
+  ): Promise<void> {
+    if (holder && holder === this.generationLease) {
+      return this.deleteEntryHolding(entryId, holder, opts)
+    }
+
+    // Refused here in delete's own words; acquiring would word these as starting a generation.
+    this.assertNotBusy('delete an entry')
+    if (this.isGenerationClaimed) {
+      throw new Error('Cannot delete an entry while a regenerate is starting')
+    }
+    if (this.pendingBranchSwitches > 0) {
+      throw new Error('Cannot delete an entry while a branch switch is in progress')
+    }
+    const lease = this.acquireGenerationLease('delete')
+    try {
+      await this.deleteEntryHolding(entryId, lease, opts)
+    } finally {
+      lease.finish()
+    }
+  }
+
+  private async deleteEntryHolding(
+    entryId: string,
+    holder: GenerationLease,
     opts?: { keep?: RevertKeep; rollback?: boolean },
   ): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
@@ -5311,6 +5342,11 @@ class StoryStore {
     return this.generationLease !== null
   }
 
+  /** True while the lease is held by a manual entry delete rather than a generation. */
+  get isEntryDeleteInProgress(): boolean {
+    return this.generationLease?.kind === 'delete'
+  }
+
   /**
    * True when the lease belongs to a story that is no longer the open one.
    *
@@ -5325,6 +5361,7 @@ class StoryStore {
 
   /** Why a switch or a new generation is being refused, in terms the reader can act on. */
   private generationBusyMessage(action: string): string {
+    if (this.isEntryDeleteInProgress) return `Cannot ${action} while an entry is being deleted`
     return this.isGenerationLeaseForAnotherStory
       ? `Cannot ${action}: a generation in another story is still finishing.`
       : `Cannot ${action} while a generation is in progress`
@@ -5343,7 +5380,7 @@ class StoryStore {
    * idle lands after `setStoryCurrentBranch` resolves, which is after a generation could
    * otherwise have begun.
    */
-  acquireGenerationLease(): GenerationLease {
+  acquireGenerationLease(kind: GenerationLeaseKind = 'generation'): GenerationLease {
     if (this.isGenerationClaimed) {
       throw new Error(this.generationBusyMessage('start a generation'))
     }
@@ -5358,9 +5395,10 @@ class StoryStore {
       () => {
         if (this.generationLease === lease) this.generationLease = null
       },
+      kind,
     )
     this.generationLease = lease
-    log('Generation lease acquired', { storyId: lease.storyId, branchId: lease.branchId })
+    log('Generation lease acquired', { storyId: lease.storyId, branchId: lease.branchId, kind })
     return lease
   }
 
