@@ -279,6 +279,10 @@ test_data/
 debug_screenshot/
 
 # -----------------------------------------------------------------------------
-# Decision evidence: logs, data and archives are committed on purpose. Keep last.
+# Decision evidence: logs and archives are committed on purpose; secrets and
+# databases stay ignored. Keep last.
 # -----------------------------------------------------------------------------
-!/docs/evidence/**
+!/docs/evidence/**/
+!/docs/evidence/**/*.log
+!/docs/evidence/**/*.zip
+!/docs/evidence/**/*.tar.gz
