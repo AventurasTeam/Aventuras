@@ -306,6 +306,14 @@ describe('code anchors', () => {
   })
 })
 
+describe('listing', () => {
+  it('skips an untracked nested repository, which git lists as a directory', () => {
+    const root = repo({ 'sub/a.ts': '// ADR(nothing)\n' })
+    execFileSync('git', ['init', '-q'], { cwd: path.join(root, 'sub') })
+    expect(check(root).errors).toEqual([])
+  })
+})
+
 describe('doc paths in source', () => {
   it('rejects a doc path that does not exist, or a fragment it lacks', () => {
     const errors = errorsFor({

@@ -12,7 +12,7 @@
  * A base git cannot resolve fails the run when given with --base, and warns when it is the default.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { Lexer, marked, type Token, type Tokens } from 'marked'
@@ -285,7 +285,11 @@ function listFiles(root: string): string[] {
       maxBuffer: 64 * 1024 * 1024,
     },
   ).toString('utf8')
-  const files = new Set(out.split('\0').filter((f) => f && existsSync(path.join(root, f))))
+  const files = new Set(
+    out
+      .split('\0')
+      .filter((f) => f && statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile()),
+  )
   return [...files].sort()
 }
 
