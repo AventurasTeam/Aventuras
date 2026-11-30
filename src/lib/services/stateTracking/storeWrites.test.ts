@@ -208,4 +208,16 @@ describe('the open story', () => {
     expect(rest).not.toMatch(/this\.currentStory = \{/)
     expect(rest).not.toMatch(/this\.currentStory\.\w+ =[^=]/)
   })
+
+  it('restores suggested actions after a delete only into the story the delete ran against', () => {
+    expect(bodyOf('restoreSuggestedActionsAfterDelete')).toContain(
+      'this.currentStory?.id !== storyId',
+    )
+  })
+
+  it('drops the retry backups of the story deleted from once another is open', () => {
+    const body = bodyOf('postDeleteCleanup')
+    expect(body).toContain('this.currentStory?.id !== storyId')
+    expect(body).toContain('ui.clearRetryBackup(true, storyId)')
+  })
 })

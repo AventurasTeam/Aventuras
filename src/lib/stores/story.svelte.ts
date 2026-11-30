@@ -1020,7 +1020,7 @@ class StoryStore {
    * so generation doesn't start before that dialog is resolved.
    */
   triggerSuggestionsAfterImport(): void {
-    this.restoreSuggestedActionsAfterDelete()
+    if (this.currentStory) this.restoreSuggestedActionsAfterDelete(this.currentStory.id)
   }
 
   /**
@@ -1200,12 +1200,14 @@ class StoryStore {
   /**
    * Restore suggested actions from the new last narration entry after time-travel (delete).
    * Returns true if saved actions were found and restored, false if regeneration is needed.
+   *
+   * Does nothing for a story that is no longer open: this reads the open story's entries and
+   * clears its choices, so running it after another story loaded would wipe that one's.
    */
-  private restoreSuggestedActionsAfterDelete(): boolean {
-    if (!this.currentStory) return false
+  private restoreSuggestedActionsAfterDelete(storyId: string): boolean {
+    if (this.currentStory?.id !== storyId) return false
 
     const storyMode = this.storyMode
-    const storyId = this.currentStory.id
 
     if (this.restoreSuggestedActionsFromLastNarration()) {
       return true
@@ -1269,9 +1271,17 @@ class StoryStore {
   /**
    * Common cleanup logic after an entry is deleted.
    * Restores suggested actions from the new last narration entry and invalidates the retry backup.
+   *
+   * `storyId` is the story the delete ran against. If another one is open by now, only that
+   * story's backups are dropped: the delete made them stale, and the unscoped clear would hit
+   * whichever story is open instead.
    */
-  private postDeleteCleanup(): void {
-    this.restoreSuggestedActionsAfterDelete()
+  private postDeleteCleanup(storyId: string): void {
+    if (this.currentStory?.id !== storyId) {
+      ui.clearRetryBackup(true, storyId)
+      return
+    }
+    this.restoreSuggestedActionsAfterDelete(storyId)
     ui.clearRetryBackup(true)
   }
 
@@ -1503,7 +1513,7 @@ class StoryStore {
       await this.reloadEntriesForCurrentBranch()
       await this.refreshStoredClock(storyId)
 
-      this.postDeleteCleanup()
+      this.postDeleteCleanup(storyId)
 
       return
     }
@@ -1548,7 +1558,7 @@ class StoryStore {
     // Update story's updatedAt
     await database.updateStory(storyId, {})
 
-    this.postDeleteCleanup()
+    this.postDeleteCleanup(storyId)
   }
 
   /**
@@ -1630,7 +1640,7 @@ class StoryStore {
     await this.reloadEntriesForCurrentBranch()
     await this.refreshStoredClock(storyId)
 
-    this.postDeleteCleanup()
+    this.postDeleteCleanup(storyId)
 
     return { entitiesUndone, timeUndone }
   }
@@ -2096,6 +2106,7 @@ class StoryStore {
     options?: { skipRollback?: boolean },
   ): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     this.assertNoBranchForkAtOrAfter(position)
 
@@ -2165,10 +2176,10 @@ class StoryStore {
     this.invalidateChapterCache()
 
     // Update story's updatedAt
-    await database.updateStory(this.currentStory.id, {})
+    await database.updateStory(storyId, {})
 
     // Restore suggested actions from the new last narration entry
-    this.restoreSuggestedActionsAfterDelete()
+    this.restoreSuggestedActionsAfterDelete(storyId)
   }
 
   /**
@@ -5455,7 +5466,7 @@ class StoryStore {
 
     // Restore suggested actions from the new branch's last narration entry
     // Without this, stale actions from the previous branch persist in the UI
-    this.restoreSuggestedActionsAfterDelete()
+    this.restoreSuggestedActionsAfterDelete(storyId)
 
     log('Switched to branch:', branchId ?? 'main')
   }
