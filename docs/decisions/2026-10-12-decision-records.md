@@ -52,7 +52,7 @@ Chosen option: "ADRs with a generated index, code anchors and a validating scrip
 * Bad, because a typo in a merged summary stays, or takes a superseding ADR to fix.
 * Bad, because a body may drift from its frozen summary; review catches that, as it catches code that drifts from its ADR.
 * Bad, because a decision with no single code site and no directory needs a tag even when none fits well.
-* Bad, because Claude Code reads `AGENTS.md` only when no `CLAUDE.md` or `CLAUDE.local.md` exists, so contributors keep personal instructions elsewhere.
+* Bad, because Claude Code (2.1.277 or later) reads `AGENTS.md` only when no `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` exists in the working directory or any directory above it. A contributor with one sets **Project instructions** to `claude-md-and-agents-md` in `/config`. `~/.claude/CLAUDE.md`, a managed `CLAUDE.md` and `.claude/rules/` don't count and load alongside it ([memory](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md)).
 
 ## Pros and Cons of the Options
 
