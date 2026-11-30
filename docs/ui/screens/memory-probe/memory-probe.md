@@ -352,15 +352,16 @@ Click a row → opens a detail drawer with:
 #### Selected tab
 
 ```
-Total injected: 1840 + structural 2550 = 4390 tokens
+Total injected: 1840 + structural 2690 = 4530 tokens
 
 Structural floor (fixed):
-  ▸ Recent buffer (12 entries) ········ 1820 tokens
+  ▸ Recent buffer ····················· 1820 tokens
   ▸ Active+in-scene entities (Aria, Kael) · 320 tokens
   ▸ Their factions (the Silver Hand) ···· 90 tokens
   ▸ Current location (the_study) ······· 110 tokens
-  ▸ Held and loose items (3) ··········· 60 tokens
+  ▸ Held and loose items (2 held · 1 loose) · 60 tokens
   ▸ Active threads (2) ················ 150 tokens
+  ▸ Always-injected (2) ··············· 140 tokens
 
 Retrieved (per type, in injection order):
   Entities (1200 / 1200 budget):
@@ -381,13 +382,48 @@ Retrieved (per type, in injection order):
 ```
 
 The unified output view. Shows what actually went into the prompt
-context, in injection order, with per-row token cost. Each row is
-a clickable deep link to its source panel (World / Plot / chapter).
+context, in injection order, with per-row token cost.
+
+**Structural floor grouping.** The structural section sums
+`prompt_buffer_tokens` plus every row in `structural_floor` and renders
+up to seven groups in fixed order, omitting any `structural_floor` group
+with zero rows:
+
+1. **Recent buffer** — from the top-level `prompt_buffer_tokens` scalar
+   (non-expandable, no entry count and no deep link; see
+   [`probe.md → Prompt buffer cost`](../../../memory/probe.md#what-gets-captured--light-mode-default)).
+2. **Active+in-scene entities** (`source === 'scene_entity'`) —
+   expandable list of `display_name`, `tokens`, and deep link to World.
+3. **Their factions** (`source === 'scene_faction'`) — expandable list
+   with deep links to World.
+4. **Current location** (`source === 'current_location'`) — singleton
+   row with deep link to World.
+5. **Held and loose items** (`source === 'held_item'` followed by
+   `source === 'loose_item'`, preserving capture order within each) —
+   one combined group showing a `held` / `loose` count breakdown when
+   collapsed and a per-item `held` or `loose` tag when expanded, with
+   deep links to World.
+6. **Active threads** (`source === 'active_thread'`) — expandable list
+   with deep links to Plot.
+7. **Always-injected** (`source === 'always'`) — `injection_mode='always'`
+   entities, lore, and threads; expanding shows each row's `display_name`,
+   a kind tag (`entity` / `lore` / `thread` from `target_kind`), `tokens`,
+   and deep link to World (`entity` / `lore`) or Plot (`thread`).
+
+Every floor row renders its capture-time `display_name` directly from
+the payload rather than joining live tables, so renamed, deleted, or
+cross-branch rows stay readable; deep links resolve
+`(branch_id, target_kind, target_id)` on click and flag/disable rows
+deleted since capture. When `keyword_injections` holds seated rows
+(`keywordRetrieval.mode === 'inject'`), a `Keyword-injected`
+subsection renders between Structural floor and Retrieved (omitted when
+empty) and adds its tokens to the top total line.
+
 The entry's own
 [token panel](../../patterns/entry-card.md#token-panel) is the
 coarser view of the same prompt, on every turn: the whole of it by
 section, instructions and Places included, priced as rendered, where
-this tab prices each retrieved row as the ranker measured it.
+this tab prices each floor and retrieved row as captured.
 
 This tab is the most common entry-point question's answer ("what
 did the model see for this turn?"); putting it first in the tab

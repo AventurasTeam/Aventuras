@@ -203,14 +203,40 @@ Per capture:
   `pre_filtered_size` (capped at 200 per
   [pre-filter rule](./retrieval.md#diversity--mmr)),
   `selected_count`, `tokens_used`, `type_budget`.
-- **Structural floor.** List of must-inject rows (active+in-scene
-  entities with their factions and held items, their location with the
-  items lying there, active threads, `injection_mode='always'` rows)
-  and their token cost. The token cost **excludes the `[id]` affixes**
-  the templates add to entity rows and to held and loose items on a
-  piggyback turn — whether piggyback fires is decided after retrieval, so a
-  capture cannot know it. On those turns the floor's cost reads as a
-  lower bound.
+- **Structural floor.** List of must-inject rows (`StructuralFloorRow`,
+  owned in `lib/db/probe-capture-types.ts` and exported from `lib/db`)
+  carrying `{ target_kind, target_id, display_name, source, tokens }`:
+  - `display_name` snapshots `e.name` / `l.title` / `t.title` at capture
+    time (matching `CaptureCandidate` and `CaptureKeywordInjection`), so
+    renamed, deleted, and cross-branch rows stay legible without live DB
+    joins.
+  - `source` (`StructuralFloorSource`) takes one of seven values:
+    `scene_entity`, `current_location`, `scene_faction`, `held_item`,
+    `loose_item`, `active_thread`, or `always` (`alwaysEntities`,
+    `alwaysLore`, and `alwaysThreads` share `always`, distinguished by
+    `target_kind`). Tagging is **render-aligned** in `floorRowsOf`
+    (`lib/probe/payload.ts`), leaving `buildStructuralFloor` untouched:
+    an item in `floor.sceneEntities` that an in-scene holder lists under
+    `Holds:` tags `held_item`, an unheld one listed under `Here:` tags
+    `loose_item`, and only an item rendered as its own `# In scene` block
+    tags `scene_entity` (matching `per-turn.ts`'s template rules and
+    `floorRowsOf`'s pricing; a legacy dual held+loose item tags
+    `held_item`).
+  - `assertCaptureShape` (`lib/probe/validate.ts`) verifies that
+    `structural_floor` is an array of plain objects with string
+    `target_kind`, `target_id`, and `display_name`, a `source` member of
+    `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`,
+    isolating malformed rows into `decodeCaptures`'s `corrupt` lane.
+  - Adding `source` and `display_name` bumps `CAPTURE_VERSION` by `+1`
+    under the [one capture format](#two-traps-in-re-walking-the-threshold)
+    rule (if shipped alongside M7.3's failure taxonomy in one release,
+    both share a single bump; if shipped in separate PRs, each merged
+    format change increments `CAPTURE_VERSION` by 1). See
+    [`2026-11-30-probe-structural-floor-source.md`](../explorations/2026-11-30-probe-structural-floor-source.md).
+  - The token cost **excludes the `[id]` affixes** the templates add to
+    entity rows and to held and loose items on a piggyback turn — whether
+    piggyback fires is decided after retrieval, so a capture cannot know
+    it. On those turns the floor's cost reads as a lower bound.
 - **Keyword injections.** `keyword_injections` — one entry per row
   seated by
   [keyword injection](./retrieval.md#keyword-injection), present only
@@ -631,8 +657,10 @@ no cancelled arm.
 
 The three failure fields are required-and-nullable and satisfy an
 **all-null or all-non-null co-occurrence invariant** (introducing
-`failure_stage` and `failure_detail` bumps `CAPTURE_VERSION` from `7` to
-`8`). `assertCaptureShape` checks membership in the known reason and
+`failure_stage` and `failure_detail` increments `CAPTURE_VERSION` by
+`+1` from the version active when it merges — `7 → 8` if first or
+combined with M7.5's floor-row fields, or `8 → 9` if merged after
+M7.5). `assertCaptureShape` checks membership in the known reason and
 stage sets plus the co-occurrence invariant, refusing any payload that
 omits or mixes them rather than backfilling off the row column — the
 payload is the single source `replayType` consults, and a stale column

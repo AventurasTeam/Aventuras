@@ -15,15 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Memory Probe `structural_floor` source field and `CAPTURE_VERSION`
-  bump (M7.5).** `structural_floor` rows carry only
-  `{ target_kind, target_id, tokens }`, so the Selected tab cannot split
-  "Their factions" and "Held and loose items" from in-scene entities
-  ([`memory-probe.md → Selected tab`](./ui/screens/memory-probe/memory-probe.md#selected-tab)).
-  Spec the `source` field and `CAPTURE_VERSION` bump. Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Per-template vs per-group `required` variables in
   `templateContextMap` (M7.2).** `templateContextMap.ts` currently
   declares `required` per group, falsely promising `entries`, `mode`,

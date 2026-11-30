@@ -510,8 +510,8 @@ nativeDim`) and the 2026-11-30 local-embedder design
   Decouples `CaptureFailureReason` (`'init' | 'call' | 'unexpected'`)
   from `EmbedderErrorKind`, adds `failure_stage` (10 ordered stages;
   in-pass `RetrievalStage` tracked on `RetrievalPartial.stage`) and
-  `failure_detail` (1,000-char cap) to `ProbeCapturePayload` (bumping
-  `CAPTURE_VERSION` 7 → 8), throws `RetrievalFaultError` for
+  `failure_detail` (1,000-char cap) to `ProbeCapturePayload` (incrementing
+  `CAPTURE_VERSION` by `+1`), throws `RetrievalFaultError` for
   non-`VectorInvariantError` throws in `runRetrieval`, and runs whole-
   phase capture-then-rethrow in `retrievalPhase` (covering `resolve`,
   `pre_read`, and the bounded-timeout capture bug) while keeping
@@ -872,18 +872,22 @@ nativeDim`) and the 2026-11-30 local-embedder design
   [`calendar-systems/spec.md`](../calendar-systems/spec.md)). Developer
   decision on the 4.2b stack review (2026-09-30).
 - **M7.5 — A probe capture's floor rows can't be grouped by source.**
-  Each `structural_floor` row is `{ target_kind, target_id, tokens }`,
-  and the seats entity state added (the in-scene characters' factions,
-  their held items, the items lying at the location) all carry the
-  `entity` target kind (`lib/probe/payload.ts`). The Selected tab's
-  wireframe groups "Their factions" and "Held and loose items" apart
-  from the in-scene entities
-  ([`memory-probe.md → Selected tab`](../ui/screens/memory-probe/memory-probe.md#selected-tab)),
-  and a capture written today can't be split later: the row carries no
-  source, and the entity it names may have changed since. A `source`
-  field means a `CAPTURE_VERSION` bump, which belongs with the
-  Selected-tab UI. Raised 2026-10-19 by the entity-state implementation;
-  routed by its slice review.
+  Settled by the 2026-11-30 design
+  ([`2026-11-30-probe-structural-floor-source.md`](../explorations/2026-11-30-probe-structural-floor-source.md),
+  [`probe.md → What gets captured`](../memory/probe.md#what-gets-captured--light-mode-default),
+  [`memory-probe.md → Selected tab`](../ui/screens/memory-probe/memory-probe.md#selected-tab)).
+  Extend `StructuralFloorRow` (`lib/db/probe-capture-types.ts`, exported
+  from `lib/db`) with `display_name: string` and 7-value
+  `source: StructuralFloorSource` (`scene_entity`, `current_location`,
+  `scene_faction`, `held_item`, `loose_item`, `active_thread`, `always`),
+  tag render-aligned in `floorRowsOf` (leaving `buildStructuralFloor`
+  untouched), validate `structural_floor` in `assertCaptureShape`, bump
+  `CAPTURE_VERSION` by `+1` (updating `e2e/tests/retrieval-q4.spec.ts:130`),
+  and group Selected tab into Recent buffer (scalar), Active+in-scene
+  entities, Their factions, Current location, combined Held and loose
+  items (`held`/`loose` tags), Active threads, and Always-injected
+  (kind tags). Raised 2026-10-19 by the entity-state implementation;
+  routed by its slice review; contract settled 2026-11-30.
 - **M7.2 — "It runs again before your next turn" isn't always true.**
   The status block's Failed line
   ([`classifier.md → Status block`](../memory/classifier.md#status-block))
