@@ -68,7 +68,7 @@
   .state-pane { display: none; }
   .state-pane.active { display: block; }
 
-  /* ep picker (custom-import only) */
+  /* ep picker & form rows (hf-id & custom-import) */
   .ep-row { display: grid; grid-template-columns: 130px 1fr; gap: 12px; align-items: center; font-size: 11px; padding: 4px 0; }
   .ep-row .label { color: var(--ink-muted); }
   .input-select { display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px; border: 1px solid var(--line-soft); border-radius: 3px; background: var(--bg); cursor: pointer; min-width: 110px; }
@@ -142,7 +142,7 @@
       <div class="modal-meta-row">
         <span><b>Source:</b> <code>huggingface.co/Xenova/all-MiniLM-L6-v2-q8</code></span>
         <span><b>Revision:</b> <code>abc123def456&hellip;</code></span>
-        <span><b>Size:</b> 25 MB &middot; 3 files</span>
+        <span><b>Size:</b> 25 MB &middot; 4 files</span>
       </div>
       <div class="modal-body">
         <div class="info-line"><b>License — Apache 2.0</b></div>
@@ -178,6 +178,11 @@
           <span class="pct">72%</span>
         </div>
         <div class="progress-row">
+          <span class="name muted">config.json</span>
+          <div class="bar"><div class="fill" style="width: 0%"></div></div>
+          <span class="pct">waiting&hellip;</span>
+        </div>
+        <div class="progress-row">
           <span class="name muted">tokenizer.json</span>
           <div class="bar"><div class="fill" style="width: 0%"></div></div>
           <span class="pct">waiting&hellip;</span>
@@ -203,6 +208,11 @@
         <div class="verify-row">
           <span class="icon ok">&#10003;</span>
           <span>model.onnx</span>
+          <span style="color: var(--ink-muted); font-size: 10px;">hash matches</span>
+        </div>
+        <div class="verify-row">
+          <span class="icon ok">&#10003;</span>
+          <span>config.json</span>
           <span style="color: var(--ink-muted); font-size: 10px;">hash matches</span>
         </div>
         <div class="verify-row">
@@ -251,7 +261,7 @@
         </div>
 
         <div class="warn-block" style="margin-top: 12px;">
-          The model must expose <code>model.onnx</code>, <code>tokenizer.json</code>, and <code>tokenizer_config.json</code> at the repo root or under <code>onnx/</code>. We'll validate before showing the license. EP picker comes after license accept.
+          The model must expose <code>model.onnx</code> (at the repo root or under <code>onnx/</code>), <code>config.json</code>, <code>tokenizer.json</code>, and <code>tokenizer_config.json</code> (plus any <code>*.onnx_data</code> sidecars). We'll validate before showing the license. EP picker and optional prefixes come after license accept.
         </div>
       </div>
       <div class="modal-actions">
@@ -266,7 +276,7 @@
         <div class="modal-title warn">&#9888; Model doesn't have the required ONNX exports</div>
       </div>
       <div class="modal-body">
-        <p class="info-line">Aventuras needs <code>model.onnx</code>, <code>tokenizer.json</code>, and <code>tokenizer_config.json</code> at the repo root or under <code>onnx/</code>.</p>
+        <p class="info-line">Aventuras needs <code>model.onnx</code> (at the repo root or under <code>onnx/</code>), <code>config.json</code>, <code>tokenizer.json</code>, and <code>tokenizer_config.json</code>.</p>
         <p class="info-line"><b>This model's repo has:</b></p>
         <div class="file-list" style="font-size: 11px; padding: 6px 12px; background: var(--bg-region); border-radius: 3px;">
           <span style="color: var(--ok);">&#10003;</span> <code>model.safetensors</code><br>
@@ -299,6 +309,7 @@
           <span class="label">Files</span>
           <div class="file-list">
             <code>model.onnx</code> (42 MB)<br>
+            <code>config.json</code> (1 KB)<br>
             <code>tokenizer.json</code> (1.2 MB)<br>
             <code>tokenizer_config.json</code> (3 KB)
           </div>
@@ -307,9 +318,23 @@
           <span class="label">Execution provider</span>
           <div>
             <div class="input-select"><span>cpu</span><span style="color: var(--ink-faint);">&#9662;</span></div>
-            <div class="ep-warn">&#9888; wrong choice may crash the app on subsequent embed calls; smoke-test runs under the picked EP.</div>
+            <div class="ep-warn">&#9888; wrong choice may crash the app on subsequent embed calls; smoke-test runs under the picked EP and detects output dim.</div>
           </div>
         </div>
+        <details style="margin-top: 8px; font-size: 11px; color: var(--ink-muted);">
+          <summary style="cursor: pointer; user-select: none;">Advanced (prefixes &amp; pooling)</summary>
+          <div style="margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 3px; background: var(--bg-region);">
+            <div class="ep-row">
+              <span class="label">Document prefix</span>
+              <input class="input" type="text" placeholder="(none — trailing spaces preserved)" style="padding: 4px 8px; font-family: ui-monospace, monospace; font-size: 11px;">
+            </div>
+            <div class="ep-row">
+              <span class="label">Query prefix</span>
+              <input class="input" type="text" placeholder="(none — trailing spaces preserved)" style="padding: 4px 8px; font-family: ui-monospace, monospace; font-size: 11px;">
+            </div>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">Locked after import. v1 uses mean pooling + L2 normalization on both desktop and mobile.</div>
+          </div>
+        </details>
       </div>
       <div class="modal-actions">
         <button class="btn">Cancel</button>

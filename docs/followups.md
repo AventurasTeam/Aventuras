@@ -15,20 +15,6 @@ for the placement rule.
 
 ## Data-model
 
-- **Local embedder custom-import manifest, missing-files health, and
-  custom-model dim source (M7.1).**
-  [`model-management.md → Custom file import`](./memory/model-management.md#custom-file-import)
-  specifies three files while desktop's transformers.js requires
-  `config.json` (native may not); `resolveEmbedderConfig` never checks
-  on-disk files
-  ([`model-management.md → Removal`](./memory/model-management.md#removal)),
-  allowing the non-dismissible swap-resume dialog to trap the user with
-  no failure reason; and `InstalledModelInfo` carries no dim for custom
-  imports. Settle the manifest, health pre-flight, and dim-source
-  contracts. Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Memory Probe `structural_floor` source field and `CAPTURE_VERSION`
   bump (M7.5).** `structural_floor` rows carry only
   `{ target_kind, target_id, tokens }`, so the Selected tab cannot split

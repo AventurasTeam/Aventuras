@@ -62,7 +62,7 @@ invocation sites — pattern doc carries the canonical shape.
        └──────────────┘  ┌────────────┐               │
                          │ downloading│◄──────────────┘
                          └─────┬──────┘
-                  cancel       │ all 3 files done
+                  cancel       │ all files done
                   ┌────────────┘
                   │           ▼
                   │     ┌──────────────┐
@@ -119,7 +119,7 @@ retitled `Model card — license: <tag>` and the card's
 │ ─────────────────────────────────────────────────────       │
 │ Source:  huggingface.co/Xenova/all-MiniLM-L6-v2-q8          │
 │ Revision: abc123def456…                                      │
-│ Size: 25 MB · 3 files                                        │
+│ Size: 25 MB · 4 files                                        │
 │                                                               │
 │ License — Apache 2.0                                         │
 │ ┌─────────────────────────────────────────────────────────┐ │
@@ -196,6 +196,7 @@ restart). Cancel is a dedicated footer button, not header chrome
 │ ─────────────────────────────────────────────────────       │
 │                                                               │
 │   model.onnx              ████████████░░░░░  72%              │
+│   config.json             waiting…                            │
 │   tokenizer.json          waiting…                            │
 │   tokenizer_config.json   waiting…                            │
 │                                                               │
@@ -213,7 +214,7 @@ re-accepts on a future retry. Per
 
 ### Verifying
 
-After all three files arrive, SHA256 verification per file. Brief.
+After all manifest files arrive, SHA256 verification per file. Brief.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -221,6 +222,7 @@ After all three files arrive, SHA256 verification per file. Brief.
 │ ─────────────────────────────────────────────────────       │
 │                                                               │
 │   ✓ model.onnx              hash matches                     │
+│   ✓ config.json             hash matches                     │
 │   ✓ tokenizer.json          hash matches                     │
 │   …  tokenizer_config.json  verifying…                       │
 │                                                               │
@@ -364,36 +366,46 @@ downloading → verifying → done states with two differences:
   stored in `.attestation`; nothing is checked against. The
   "verifying" state still shows progress per file but no per-file
   pass/fail (just hash computation).
-- **EP picker** appears as a final step before download, since
-  there's no catalog `default_ep` to fall back on. Same picker as
-  custom-import variant; same warning copy.
+- **EP picker & optional prefixes** appear before download, since
+  there's no catalog `default_ep` or curated integration entry to fall
+  back on. Same EP picker and collapsed `Advanced` disclosure
+  (`Document prefix` / `Query prefix`, default empty, preserved
+  verbatim without trimming trailing whitespace, plus a note that v1
+  uses mean pooling + L2 normalization) as the custom-import variant;
+  after download, a smoke-test embed validates execution under the
+  picked EP and records native `dim` in `meta.json`.
 
 ### Validation rules
 
-The dialog rejects models that don't satisfy the file-shape
-contract before getting to the license dialog. Required files at
-the model's repo root (or under `onnx/` for HF's standard ONNX
-export convention):
+The dialog rejects models that don't satisfy the uniform 4-file
+manifest contract before getting to the license dialog. Required files
+at the model's repo root (or under `onnx/` for HF's standard ONNX
+export convention for the graph):
 
-- `model.onnx` (or `onnx/model.onnx`).
+- `model.onnx` (or `onnx/model.onnx` / quantized ONNX graph, saved as
+  `model.onnx`).
+- `config.json`.
 - `tokenizer.json`.
 - `tokenizer_config.json`.
 
 If any is missing, `validation-failed` shows:
 
 > **This model doesn't have the required ONNX exports.**
-> Aventuras needs `model.onnx`, `tokenizer.json`, and
-> `tokenizer_config.json` at the repo root or under `onnx/`. Some
-> HF models ship in Python-only formats (PyTorch / safetensors) —
-> check the model card for ONNX export instructions, or try the
-> curated catalog.
+> Aventuras needs `model.onnx`, `config.json`, `tokenizer.json`, and
+> `tokenizer_config.json` (with `model.onnx` at the repo root or under
+> `onnx/`). Some HF models ship in Python-only formats (PyTorch /
+> safetensors) — check the model card for ONNX export instructions, or
+> try the curated catalog.
 
 ### Sharded ONNX
 
-Larger ONNX models can split weights into a sidecar `model.onnx_data`
-file referenced by `model.onnx`. The dialog detects this from the
-file listing and fetches both. Embedder-sized models (typically
-25-500 MB) usually fit in a single file, so this is rare.
+Larger ONNX models can split weights into a sidecar `*.onnx_data`
+file referenced by `model.onnx` (e.g. `model_quantized.onnx_data`).
+The dialog detects companion sidecars from the file listing, fetches
+them alongside the graph, keeps their original protobuf-referenced
+basename on disk, and records them in `meta.files`. Embedder-sized
+models (typically 25-500 MB) usually fit in a single file, so this is
+rare.
 
 ### License copy when none specified
 
@@ -426,12 +438,18 @@ The custom-file-import path (App Settings · Embedding models · Add
 model · Import custom…) reuses the same dialog component but skips
 the license-fetch state. Path:
 
-1. User picks the three files from filesystem (handled by host
-   before opening the dialog).
+1. User picks the four required files from the filesystem (`model.onnx`
+   or another `*.onnx` graph normalized to `model.onnx`, `config.json`,
+   `tokenizer.json`, `tokenizer_config.json`) plus any optional
+   `*.onnx_data` external-weights sidecar(s) (handled by host before
+   opening the dialog).
 2. Dialog opens directly on a **confirmation state** (see below).
-3. On Import, dialog runs smoke-test under the picked EP per
-   [model-management.md → Custom file import](../../memory/model-management.md#custom-file-import),
-   computes SHA256s, copies files into the model folder.
+3. On Import, dialog copies files (preserving sidecar basenames), runs
+   smoke-test under the picked EP per
+   [model-management.md → Custom file import](../../memory/model-management.md#custom-file-import)
+   to validate execution and measure native `dim`, computes SHA256s,
+   and writes `.attestation`, `runtime.json`, and `meta.json` (with
+   `source: 'custom-import'`, `dim`, `files[]`, and any prefixes).
 
 The confirmation state replaces the license dialog:
 
@@ -445,14 +463,22 @@ The confirmation state replaces the license dialog:
 │                                                               │
 │   Model id          my-org/my-finetune                       │
 │   Files             model.onnx (42 MB)                       │
+│                     config.json (1 KB)                       │
 │                     tokenizer.json (1.2 MB)                  │
 │                     tokenizer_config.json (3 KB)             │
 │   Execution         [ cpu ▾ ]   ⚠ wrong choice may crash     │
 │   provider                                                    │
+│   ▸ Advanced (prefixes & pooling)                            │
 │                                                               │
 │                                  [ Cancel ]  [ Import ]       │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+Expanding `▸ Advanced (prefixes & pooling)` reveals optional
+`Document prefix` and `Query prefix` text inputs (default empty,
+preserved verbatim without trimming trailing whitespace, locked after
+import) plus a muted note that v1 uses mean pooling + L2
+normalization.
 
 Import progresses through `validating → done` (validate via
 smoke-test embed under picked EP). Validation failures surface
@@ -477,9 +503,12 @@ The host hands the dialog one of three init payloads:
   The dialog resolves the model card + file listing live,
   validates the required files are present, then runs the standard
   flow with computed (not pre-known) SHA256s and a user-picked EP.
-- **Import bundle** (filesystem path) — three file paths plus the
-  user-picked EP. The dialog skips license fetch entirely; the
-  user attests license at the confirmation step.
+- **Import bundle** (filesystem path) — four required core file paths
+  (`model.onnx`, `config.json`, `tokenizer.json`,
+  `tokenizer_config.json`), any optional `*.onnx_data` sidecar paths,
+  plus the user-picked EP and optional prefixes. The dialog skips
+  license fetch entirely; the user attests license at the confirmation
+  step.
 
 Plus a **resolution callback** — `(result) => void` — that fires
 when the dialog resolves with one of the values listed under

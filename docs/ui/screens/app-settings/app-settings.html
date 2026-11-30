@@ -1311,12 +1311,12 @@
             <div style="display: flex; align-items: center; gap: 12px;">
               <span style="color: var(--ink-faint); font-size: 11px;">&#9656;</span>
               <code style="font-size: 12px; flex: 1;">Xenova/all-MiniLM-L6-v2-q8</code>
-              <span style="font-size: 10px; color: var(--ink-faint);">25 MB</span>
+              <span style="font-size: 10px; color: var(--ink-faint);">384 dim &middot; 25 MB</span>
               <span style="font-size: 11px; color: #2d8a4f;" title="tested ok">&#10003;</span>
               <span style="color: var(--ink-faint);">&#8943;</span>
             </div>
             <div class="embedder-row-detail" data-edetail="m1" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px;">
-              <div style="margin-bottom: 6px;">backend: <code>local</code> &middot; folder: <code style="font-size: 10px;">xenova--all-minilm-l6-v2-q8/</code></div>
+              <div style="margin-bottom: 6px;">backend: <code>local</code> &middot; 384 dim &middot; folder: <code style="font-size: 10px;">xenova--all-minilm-l6-v2-q8/</code></div>
               <div style="margin-bottom: 6px;">last tested: just now &middot; <span style="color: #2d8a4f;">success</span></div>
               <div style="display: flex; gap: 12px; align-items: center; margin-top: 10px;">
                 <span class="add-chip" style="padding: 3px 10px;">Test embedder</span>
@@ -1331,17 +1331,35 @@
             <div style="display: flex; align-items: center; gap: 12px;">
               <span style="color: var(--ink-faint); font-size: 11px;">&#9656;</span>
               <code style="font-size: 12px; flex: 1;">BAAI/bge-base-en-v1.5</code>
-              <span style="font-size: 10px; color: var(--ink-faint);">120 MB</span>
+              <span style="font-size: 10px; color: var(--ink-faint);">768 dim &middot; 120 MB</span>
               <span style="font-size: 11px; color: var(--ink-faint);" title="not yet tested">&mdash;</span>
               <span style="color: var(--ink-faint);">&#8943;</span>
             </div>
             <div class="embedder-row-detail" data-edetail="m2" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px;">
-              <div style="margin-bottom: 6px;">backend: <code>local</code> &middot; folder: <code style="font-size: 10px;">baai--bge-base-en-v1-5/</code></div>
+              <div style="margin-bottom: 6px;">backend: <code>local</code> &middot; 768 dim &middot; folder: <code style="font-size: 10px;">baai--bge-base-en-v1-5/</code></div>
               <div style="margin-bottom: 6px;">last tested: never</div>
               <div style="display: flex; gap: 12px; align-items: center; margin-top: 10px;">
                 <span class="add-chip" style="padding: 3px 10px;">Test embedder</span>
                 <span style="color: var(--ink-muted);">EP:</span>
                 <div class="input-select" style="min-width: 110px;"><span>cpu</span> <span style="color: var(--ink-faint);">&#9662;</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Custom / damaged install preview: incomplete folders remain visible for Remove -->
+          <div class="embedder-row" data-erow="m3" style="border: 1px solid #d8c79b; padding: 10px 14px; margin-bottom: 6px; cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <span style="color: var(--ink-faint); font-size: 11px;">&#9656;</span>
+              <code style="font-size: 12px; flex: 1;">my-org/my-finetune <span style="font-size: 9px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink-muted); font-family: inherit;">Custom</span></code>
+              <span style="font-size: 10px; color: #b8742a;">Missing files</span>
+              <span style="font-size: 11px; color: #b8742a;" title="missing files">&#9888;</span>
+              <span style="color: var(--ink-faint);">&#8943;</span>
+            </div>
+            <div class="embedder-row-detail" data-edetail="m3" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px;">
+              <div style="margin-bottom: 6px; color: #b8742a;">&#9888; Missing required files: <code>config.json</code>. Remove and re-import to use this model.</div>
+              <div style="display: flex; gap: 12px; align-items: center; margin-top: 8px;">
+                <span class="add-chip" style="padding: 3px 10px; opacity: 0.45; cursor: not-allowed;">Test embedder</span>
+                <span class="add-chip" style="padding: 3px 10px; color: #9c3d2d; border-color: #d8a9a0;">Remove&hellip;</span>
               </div>
             </div>
           </div>
@@ -1356,7 +1374,7 @@
               <div style="display: flex; gap: 16px;">
                 <div><b>Curated catalog</b><div style="color: var(--ink-faint); margin-top: 2px;">licensed, recommended</div></div>
                 <div><b>By HuggingFace id</b><div style="color: var(--ink-faint); margin-top: 2px;">paste org/repo</div></div>
-                <div><b>Import custom files</b><div style="color: var(--ink-faint); margin-top: 2px;">.onnx + tokenizer</div></div>
+                <div><b>Import custom files</b><div style="color: var(--ink-faint); margin-top: 2px;">.onnx + config + tokenizer</div></div>
               </div>
             </div>
           </div>

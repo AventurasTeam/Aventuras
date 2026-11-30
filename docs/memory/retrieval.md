@@ -524,15 +524,41 @@ AlertDialog surfaces three options:
      Commit. Story is now consistently on NEW.
 
   **Crash recovery.** On story open, if `embedding_swap_target`
-  is set, surface a resume / cancel prompt once no unacknowledged
-  crash-recovery report is pending — the recovery modal shows
-  first:
+  is set, surface a resume / cancel prompt (`SwapResumeDialog`, mirrored
+  inline in Story Settings · Memory's pending-swap card for cold reloads)
+  once no unacknowledged crash-recovery report is pending — the recovery
+  modal shows first:
+  - **Open-time target pre-flight.** Before/as the dialog or inline card
+    opens, run a fresh live check against `markerTarget(settings)`
+    (`resolveEmbedderConfigLive` for local targets; structural provider
+    checks — provider exists, supports embedding, endpoint configured —
+    for provider targets). While pre-flight is in flight, `Resume` is
+    disabled while `Cancel switch` and `Later` remain immediately
+    available.
+    - If the target is **definitively unresolvable** (local model
+      removed, missing required files, corrupt metadata, or deleted /
+      invalid provider), `Resume` stays **disabled** and the surface
+      renders an explicit warning callout naming the exact reason (such
+      as missing filenames or removed provider) and steering to
+      `Cancel switch` (or `Later` to reinstall/reconfigure in App
+      Settings first — returning after reinstalling flips pre-flight
+      back to resolvable and re-enables `Resume`).
   - **Resume.** If any rows lack a `model_id = NEW` counterpart,
     continue Phase 1 (skip rows that already have one). Then run
-    Phase 2.
+    Phase 2. When a **resolvable** target fails at runtime (network
+    error, provider 5xx/auth failure, ONNX/EP init failure),
+    `embedderSwapStore` records `lastErrorByStory[storyId]` (cleared on
+    the next Resume/swap start, Cancel, or completion) and both
+    `SwapResumeDialog` and the Story Settings pending-swap card render
+    that concrete error inline while keeping `Resume` enabled for retry
+    alongside `Cancel switch` and `Later`. A definitive pre-flight
+    failure takes precedence over any older `lastError`.
   - **Cancel.** Delete staged rows from the recorded target family,
     clear every swap-marker key, and keep the story on its recorded
-    source family.
+    source family. `cancelStorySwap` unwinds purely from the swap
+    marker's recorded `targetModelId`, `sourceDim`, and `targetDim`
+    without requiring target config resolution, so `Cancel switch`
+    always succeeds even when the target's files or provider are gone.
 
   **Cancel during a live swap (not a crash)** follows the same
   Cancel path — partial NEW vectors are deleted, marker cleared.

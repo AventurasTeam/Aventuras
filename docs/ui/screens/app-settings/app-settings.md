@@ -660,20 +660,35 @@ the default for new stories.
 
 ### Installed local models
 
-Accordion list. Each row collapsed shows: model id + size + status
-icon (✓ tested-ok / ⚠ error / — never tested) + overflow handle.
+Accordion list covering **all** installed local models on disk — both
+curated catalog entries and non-catalog installs (`hf-id` and
+`custom-import`) surfaced from `InstalledModelInfo`
+([`model-management.md → On-disk manifest`](../../../memory/model-management.md#on-disk-manifest-metajson-and-inventory-scan)).
+Each row collapsed shows: model id (with source tag `Custom` / `HF` for
+non-catalog installs) + dim + size + status icon (`✓` tested-ok / `⚠`
+error or missing files / `—` never tested) + overflow handle.
 Tapping the row expands to:
 
-- Backend (`local`) and on-disk folder reference.
+- Backend (`local`), native dim (`<dim> dim`, read from `meta.json` or
+  catalog backfill), and on-disk folder reference.
 - Last-tested timestamp + last test outcome.
-- `[Test embedder]` button — runs init + smoke-test embed.
+- `[Test embedder]` button — runs init + smoke-test embed using
+  `installed.dim` (disabled when files are missing or `meta.json` is
+  corrupt).
 - `Execution provider` picker. Defaults to the catalog's
   `default_ep[platform]` for curated entries, or the user's pick
   at import time for custom entries. Override persists in the
   model's `runtime.json`.
 
+**Damaged / incomplete installs:** When a folder has `missingFiles`
+(any of the 4 core files or recorded `*.onnx_data` sidecars absent) or
+`corruptMeta`, the row remains visible with a `⚠ Missing files` (naming
+the missing filenames) or `⚠ Damaged install` status, `Test embedder`
+disabled, and `⋯ → Remove…` enabled so the user can reclaim disk space
+or reinstall cleanly.
+
 Overflow menu (`⋯`) on the collapsed row: `Remove…` (warn-and-
-confirm; details in
+confirm; evicts runtime session caches and deletes the folder per
 [`memory/model-management.md → Removal`](../../../memory/model-management.md#removal)).
 
 `+ Add model` opens an action picker with three paths:
@@ -686,13 +701,16 @@ confirm; details in
   for license fetch + download + verify against pre-known SHA256s.
 - **From HuggingFace id…** — power-user path. User types a
   `<namespace>/<model>` id or pastes a HuggingFace URL; the dialog
-  fetches model card + file listing live, validates the required
-  ONNX exports are present, then runs license fetch + download +
-  verify (computed hashes, no pre-check). Uses the
+  fetches model card + file listing live, validates the four required
+  ONNX/tokenizer files (`model.onnx`, `config.json`, `tokenizer.json`,
+  `tokenizer_config.json`, plus companion `*.onnx_data` sidecars) are
+  present, then runs license fetch + EP picker & optional collapsed
+  `Advanced` prefixes + download + verify (computed hashes) +
+  smoke-test dim capture. Uses the
   [embedder download dialog's custom HF id variant](../../patterns/embedder-download.md#custom-hf-id-variant).
-  EP picker before download.
-- **Import custom files…** — filesystem-supplied. Three-file
-  import per
+- **Import custom files…** — filesystem-supplied. Four-file
+  import (+ optional `*.onnx_data` sidecars and collapsed `Advanced`
+  prefixes) per
   [`memory/model-management.md → Custom file import`](../../../memory/model-management.md#custom-file-import);
   uses the
   [embedder download dialog's custom-import variant](../../patterns/embedder-download.md#custom-import-variant).
@@ -747,10 +765,12 @@ overhead)` when the default narrative profile's model has a known
   window, with a non-blocking warning only if `budgetTotal > W` alone.
 - **Embedder default is the selection only — backend toggle plus a
   model picker.** Picker source switches with the backend toggle:
-  - **`local`** — lists installed local models from
-    [Embedding models](#generation--embedding-models). Inline
-    `manage →` link routes there for installation / EP override
-    / removal.
+  - **`local`** — lists all **ready** installed local models (curated,
+    custom HF-id, and custom file import; excludes damaged/incomplete
+    folders) from [Embedding models](#generation--embedding-models).
+    Inline `manage →` link routes there for installation / EP override
+    / removal. `Test embedder` reads `installed.dim` from
+    `InstalledModelInfo`.
   - **`provider`** — lists embedding-capable models grouped by
     provider, sourced from each provider's Embedding models list
     in [Providers](#generation--providers). No separate config

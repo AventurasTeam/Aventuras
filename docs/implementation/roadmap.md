@@ -392,70 +392,60 @@ code before it moved; resolve with the slice it names.
   writes `thinking` yet, so the slider's range is the place to bound it.
   Surfaced by the PR #673 review (2026-10-31).
 - **M7.1 — Every future model-removal path must evict the native session cache.**
-  `lib/embedder/local/runtime.native.ts` holds a lazy `bundles`
-  `Map<modelId, SessionBundle>`; a removed then re-downloaded model reuses
-  its dir, so without eviction the cache keeps serving inferences from the
-  deleted model — and the resulting vectors land tagged with the _new_
-  model id, so nothing marks them for re-embedding. The hook now exists
-  (`evictBundle`) and is wired into the native driver's `deletePartial`,
-  mirroring desktop's `evictPipeline`; what remains is that the M7.1
-  model-remove flow, and any other future deletion path, must call it too.
-  Nothing enforces that mechanically. Surfaced by M3.1a implementation
-  (2026-07-20), partially resolved during M3.1a review (2026-07-21).
+  Settled by the 2026-11-30 design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`model-management.md → Removal`](../memory/model-management.md#removal)):
+  every local model removal (healthy or damaged/`corruptMeta`) funnels
+  through a single `removeInstalledLocal(modelId)` entry point that
+  evicts `evictPipeline` (desktop) / `evictBundle` (native) before
+  deleting the folder. Surfaced by M3.1a implementation (2026-07-20);
+  contract settled 2026-11-30.
 - **M7.1 — Custom-import file set may need `config.json` on desktop.**
-  [`model-management.md → Custom file import`](../memory/model-management.md#custom-file-import)
-  specifies three files (`model.onnx`, `tokenizer.json`,
-  `tokenizer_config.json`), but M3.1a found transformers.js fatally
-  requires `config.json` to build a pipeline, which is why the curated
-  catalog entries carry it. The native runtime constructs its tokenizer
-  directly and does its own pooling, so it may not need the file at all —
-  making the required set platform-dependent, which the custom-import
-  spec doesn't model. Resolve when M7.1 plans the import flow; verify the
-  native requirement rather than assuming symmetry. Surfaced by M3.1a
-  device review (2026-07-21).
+  Settled by the 2026-11-30 design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`model-management.md → On-disk manifest`](../memory/model-management.md#on-disk-manifest-metajson-and-inventory-scan),
+  [`model-management.md → Custom file import`](../memory/model-management.md#custom-file-import)):
+  uniform 4-file manifest across both desktop and mobile (`model.onnx`,
+  `config.json`, `tokenizer.json`, `tokenizer_config.json`) plus
+  optional `*.onnx_data` sidecars preserving their protobuf-referenced
+  basename in `meta.files`, plus a collapsed `Advanced` prefix
+  disclosure (`documentPrefix` / `queryPrefix`, verbatim whitespace,
+  locked post-install; mean pooling + L2 norm fixed in v1). Surfaced by
+  M3.1a device review (2026-07-21); contract settled 2026-11-30.
 - **M7.1 — A local model whose files are gone still resolves as healthy.**
-  `resolveEmbedderConfig` validates a local backend by looking the model id
-  up in the bundled catalog (`localModelDim`); it never checks that the
-  model's directory exists. So a model removed from disk resolves `ok`, is
-  offered as a swap candidate, and produces no reason line — the Memory
-  panel's `modelMissing` reason only fires for an id absent from the
-  _catalog_, which is the one shape a real removal never produces.
-  [`model-management.md → Removal`](../memory/model-management.md#removal)
-  expects the panel to explain "model missing"; today the failure surfaces
-  only per-embed, as a generic `That didn't work` toast with the cause in
-  a `logger.error` the user cannot see. Wants a files-exist check in the
-  resolution path (or an `installed`-set intersection at the panel), which
-  also gates the swap picker from offering an uninstallable target. Owner
-  is plausibly the M7.1 removal flow, but the gap is live now, since the
-  directory can vanish without going through any app flow. Surfaced by
-  M3.1b manual smoke (2026-07-25).
+  Settled by the 2026-11-30 design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`model-management.md → Config resolution and missing-files health pre-flight`](../memory/model-management.md#config-resolution-and-missing-files-health-pre-flight)):
+  `listInstalled` verifies `CORE_LOCAL_FILES ∪ meta.files` and surfaces
+  `missingFiles` / `corruptMeta` on `InstalledModelInfo` (keeping
+  damaged folders visible in App Settings for `Remove` while excluding
+  them from pickers); pure `resolveEmbedderConfig(..., { installedLocal })`
+  reports `'model-not-installed'` / `'model-files-missing'` /
+  `'missing-local-integration'`, paired with `resolveEmbedderConfigLive`
+  for imperative/runtime callers (short-circuiting on `'provider'`).
+  Surfaced by M3.1b manual smoke (2026-07-25); contract settled
+  2026-11-30.
 - **M7.1 — The swap resume dialog can trap the user when the target cannot
-  embed.** A staging failure leaves the marker set — `runStagingSwap`
-  reaches `refreshStores` only on success — so the story-open resume
-  prompt fires correctly. But the dialog is non-dismissible and its
-  primary action re-runs the identical embed, so when the target model is
-  the reason staging failed (files removed, provider unreachable), Resume
-  can never succeed and each attempt reports only the generic
-  `actionFailed` toast. The escape exists and is correct — `Cancel switch`
-  never embeds, so it clears the marker and re-flags rows — but nothing in
-  the copy distinguishes "retry a transient failure" from "this target is
-  unusable, abandon it", and the failure reason is never surfaced.
-  Confirmed by hand on desktop (2026-07-25): resume → generic toast →
-  dialog persists. Wants the dialog to carry the last failure reason, or
-  Resume to pre-flight the target's resolvability and steer to Cancel when
-  it can't be met. Pairs with the files-exist gap above — a resolvability
-  pre-flight fixes both surfaces at once. Surfaced by M3.1b manual smoke
-  (2026-07-25).
-- **M7.1 — Native-dim-dependent M7 validation remains.** M3.1b now persists a
-  provider model's successful native probe as `embeddingDim` and threads
-  it through production config resolution. The wizard Custom-dim bound
-  is now settled by the 2026-11-30 Matryoshka design below (`1 ≤ dim <
-nativeDim` once probed); the local side still needs a dim source for
-  future custom imports (`InstalledModelInfo` carries only `id` and
-  `sizeBytes`, so a non-catalog model cannot be tested — tracked in
-  [`followups.md`](../followups.md#data-model)). The original provider
-  persistence defect was surfaced by M3.1b manual smoke (2026-07-25) and
-  resolved by the 2026-07-28 review followup.
+  embed.** Settled by the 2026-11-30 design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`retrieval.md → Model swap UX`](../memory/retrieval.md#model-swap-ux)):
+  decouple `cancelStorySwap` from target resolvability (removing its
+  dead `resolveStorySwapConfig` guard), pre-flight target resolvability
+  on open in both `SwapResumeDialog` and Story Settings' pending-swap
+  card (disabling `Resume` with a specific reason when definitively
+  unresolvable), and persist `embedderSwapStore.lastErrorByStory` for
+  inline retryable runtime failure display. Surfaced by M3.1b manual
+  smoke (2026-07-25); contract settled 2026-11-30.
+- **M7.1 — Native-dim-dependent M7 validation remains.** Settled across
+  the 2026-11-30 Matryoshka design (wizard Custom-dim bound `1 ≤ dim <
+nativeDim`) and the 2026-11-30 local-embedder design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`model-management.md → On-disk manifest`](../memory/model-management.md#on-disk-manifest-metajson-and-inventory-scan)):
+  install/import smoke-tests record verified `dim` (plus `source`,
+  `files`, and non-catalog prefixes) in `meta.json` and expose them on
+  `InstalledModelInfo`, with in-memory catalog backfill for legacy
+  curated installs. Surfaced by M3.1b manual smoke (2026-07-25);
+  contract settled 2026-11-30.
 - **M7.1 — Matryoshka support is not detectable, so M7 should let the user
   assert it.** Settled by the 2026-11-30 design
   ([`2026-11-30-matryoshka-assertion-and-dim-ladder.md`](../explorations/2026-11-30-matryoshka-assertion-and-dim-ladder.md),
