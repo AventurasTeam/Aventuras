@@ -95,6 +95,10 @@ because their additions and removals merge.
 - **`backfillMissingTemplates`** inserts templates _added_ by a later app version into every pack, so the
   user has something to open in the editor. Custom packs are never otherwise auto-updated.
 
+Because neither reaches an edited template or a custom pack, a PR that changes a template needs an
+`## Updating your prompt pack` section; [prompt-template-changes.md](../development/prompt-template-changes.md)
+says when and how.
+
 **Never overwrite a user's edit.** `pack_templates` carries both `content_hash` (the hash of what is
 stored) and `baseline_hash` (the hash of the baseline it was last written from). They are equal while a
 template is untouched and diverge the moment someone saves an edit, and only `PackService` writes

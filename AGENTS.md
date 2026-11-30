@@ -44,10 +44,10 @@ Never push or commit with `--no-verify`. When a hook fails, fix the cause; CI ru
   or amend the ADR a change refines, in the same PR (below), and update an area doc in the same
   commit when the behaviour it describes changes.
 
-Every other development rule — tests, network requests, migrations, UI components, the mobile
-scaffolds, CI and releases — is listed in [docs/development/README.md](docs/development/README.md),
-each with a link to the document that states it in full. Check that list before working in one of
-those areas.
+Every other development rule — tests, network requests, migrations, UI components, prompt
+templates, the mobile scaffolds, CI and releases — is listed in
+[docs/development/README.md](docs/development/README.md), each with a link to the document that
+states it in full. Check that list before working in one of those areas.
 
 ## Decisions
 
@@ -80,7 +80,7 @@ These areas still have one doc each, until they move into decisions. Read the re
 | repo layout, data model, generation phases, the side panels and their gestures | [docs/architecture/overview.md](docs/architecture/overview.md)                     |
 | `services/ai/retrieval/`, `WorldStateInjector`, tiers, stickiness, memory      | [docs/architecture/context-injection.md](docs/architecture/context-injection.md)   |
 | `services/ai/lorebook/`, `services/duplicates/`, the duplicates window         | [docs/architecture/lore-management.md](docs/architecture/lore-management.md)       |
-| `services/prompts/`, prompt packs, block ordering                              | [docs/architecture/prompts.md](docs/architecture/prompts.md)                       |
+| `services/prompts/`, prompt packs, block ordering                              | [docs/architecture/prompts.md](docs/architecture/prompts.md), and [prompt-template-changes.md](docs/development/prompt-template-changes.md) for a template change |
 | a new `ServiceId`, agent profiles, reasoning effort, defaults                  | [docs/architecture/ai-services.md](docs/architecture/ai-services.md)               |
 | SQLite, migrations, `src-tauri/src/`, the settings blob                        | [docs/architecture/persistence.md](docs/architecture/persistence.md)               |
 | `utils/dialogue.ts`, dialogue highlighting, TTS                                | [docs/architecture/dialogue-and-tts.md](docs/architecture/dialogue-and-tts.md)     |
