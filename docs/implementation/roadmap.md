@@ -699,17 +699,25 @@ nativeDim`) and the 2026-11-30 local-embedder design
   2026-08-19; re-scoped by Slice 4.4 (2026-09-15); contract settled
   2026-11-27.
 - **M7.1 — Provider deletion must decide how it treats story model
-  overrides.** Story overrides are provider-qualified since Slice 4.4,
-  and deleting the provider one names leaves the override in place,
-  failing `override-provider-missing` at pre-flight with
-  `Fix story override`
-  ([`story-settings.md → Models tab`](../ui/screens/story-settings/story-settings.md#models-tab--overrides-only)).
-  The deletion slice must settle whether the confirm-with-impact dialog
-  counts stories whose overrides name the provider (canon currently
-  says it does not — see
-  [`app-settings.md → Provider menu`](../ui/screens/app-settings/app-settings.md#provider-menu-)).
-  Unreachable until deletion ships. Surfaced by Slice 4.4 execution
-  (2026-09-14).
+  overrides.** Settled by the 2026-11-30 design
+  ([`2026-11-30-provider-deletion-story-override-impact.md`](../explorations/2026-11-30-provider-deletion-story-override-impact.md),
+  [`app-settings.md → Provider menu`](../ui/screens/app-settings/app-settings.md#provider-menu-),
+  [`data-model.md → App settings storage`](../data-model.md#app-settings-storage)).
+  `inspectProviderDeletion(providerId, db)` runs one recency-ordered scan
+  over non-draft `stories` (`status <> 'draft' AND settings IS NOT NULL`,
+  defensive raw-JSON property guards) to collect all active blockers
+  (excluding interrupted `embedding_swap_provider_id` targets, which
+  `SwapResumeDialog` already pre-flights and cancels) and both impact
+  groups: affected `app_settings.profiles[]` count and affected
+  `stories.settings.models` stories (deduplicated per story across
+  `STORY_OVERRIDE_TARGETS`). The confirm-with-impact `AlertDialog`
+  counts and names up to 3 affected stories (`+<K> more`) alongside
+  affected profiles, collapsing to a plain confirm when both are 0;
+  `deleteProvider(providerId, ctx)` re-enforces blockers on write and
+  leaves overrides intact as data (preserving `ModelSettings`, failing
+  `override-provider-missing` at pre-flight with `Fix story override`).
+  Surfaced by Slice 4.4 execution (2026-09-14); contract settled
+  2026-11-30.
 - **M7.1 — `Fix profile` on an `unknown` cut-off short of a max
   output.** An `unknown` cut-off that carries the max output the reply
   fell short of keeps `Fix profile`

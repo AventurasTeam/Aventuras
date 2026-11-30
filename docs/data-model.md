@@ -2237,14 +2237,18 @@ or the app-level narrative default points at it. Specifically:
 - Provider equals `default_provider_id`.
 - Provider equals `app_settings.embedding_provider_id` AND the
   app-level `embedding_backend` defaults to `provider`.
-- Any story has `settings.embedding_provider_id` matching the
-  provider AND `settings.embeddingBackend === 'provider'`. Per-story
-  embedder is load-bearing data: the story's vec0 vectors were
-  produced by this embedder, and the runtime needs the same
-  embedder to query them. The user runs
-  [Model swap UX](./memory/retrieval.md#model-swap-ux) on each
-  affected story before the delete is permitted, surfacing the
-  re-index cost where the user already expects it.
+- Any non-draft story (`active` or `archived`) has
+  `settings.embedding_provider_id` matching the provider AND
+  `settings.embeddingBackend === 'provider'`. Per-story embedder is
+  load-bearing data: the story's vec0 vectors were produced by this
+  embedder, and the runtime needs the same embedder to query them. The
+  user runs [Model swap UX](./memory/retrieval.md#model-swap-ux) on each
+  affected story before the delete is permitted, surfacing the re-index
+  cost where the user already expects it. An interrupted swap marker
+  whose `embedding_swap_provider_id` alone targets this provider does
+  not block deletion: the story's source vectors remain intact on its
+  active embedder, and `SwapResumeDialog` already pre-flights and allows
+  cancelling the switch cleanly.
 
 The user changes the relevant defaults first, then retries. The
 `providers[].length ≥ 1` invariant falls out for free —
@@ -2268,8 +2272,13 @@ to its id stay intact:
 
 Per-story model overrides (`stories.settings.models[agentId]`) are
 provider-qualified `{ providerId, modelId }` refs carrying their own
-call settings. Deleting the
-provider one names leaves the override in place: it fails
+call settings. Before a permitted provider delete commits, the
+confirm-with-impact dialog inspects non-draft stories (`active` and
+`archived`) in the same single scan used by the embedder blocker and
+counts and names affected stories (up to 3 titles in recency order,
+`+<K> more` for any remainder) alongside affected profiles
+([`app-settings.md → Provider menu`](./ui/screens/app-settings/app-settings.md#provider-menu-)).
+Deleting the provider one names leaves the override in place: it fails
 `override-provider-missing` at pre-flight and shows as a broken row on
 the Models tab until the user clears or re-picks it; a re-pick keeps
 its settings. The kind is

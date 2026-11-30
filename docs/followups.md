@@ -19,16 +19,6 @@ _None active._
 
 ## UX
 
-- **Provider deletion impact on story model overrides (M7.1).** Decide
-  whether the provider-deletion confirm-with-impact dialog counts
-  stories whose overrides name the deleted provider (canon currently
-  says it does not:
-  [`app-settings.md → Provider menu`](./ui/screens/app-settings/app-settings.md#provider-menu-),
-  [`story-settings.md → Models tab`](./ui/screens/story-settings/story-settings.md#models-tab--overrides-only)).
-  Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Accent override `--landed-tint-share` mix space and derivation
   (M7.1).** Gamma-encoded vs linear RGB mixing each fail the OKLab ΔE
   4.7 floor on opposite modes (light vs dark). Settle the mix space in

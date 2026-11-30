@@ -440,34 +440,61 @@ override's instead
   `contextWindowOverrides`, `capabilityOverrides`, `customModelIds`,
   and `favoriteModelIds`.
 - **Remove** — confirmation flow per the
-  [deletion-semantics design](../../../data-model.md#app-settings-storage).
-  Both shapes are
+  [deletion-semantics design](../../../data-model.md#app-settings-storage),
+  driven at dialog-open time by `inspectProviderDeletion(providerId, db)`
+  (one recency-ordered SQLite scan over non-draft `stories`,
+  `WHERE status <> 'draft' AND settings IS NOT NULL`, ordered by
+  `COALESCE(last_opened_at, updated_at) DESC, updated_at DESC, id ASC`,
+  parsing raw `settings` JSON defensively with plain property guards so
+  malformed blobs degrade rather than failing deletion) and re-checked
+  on write by `deleteProvider(providerId, ctx)`. Both dialog shapes are
   [AlertDialog](../../patterns/alert-dialog.md) consumers:
-  - **Blocker dialog** when an active default or embedder pointer
-    references this provider (full rule set in the deletion-semantics
-    design linked above). Copy points the user at the relevant surface
-    to change the anchor before retrying: App Settings →
-    Providers → Default for the narrative anchor, App Settings →
-    Memory for the app-level embedder, or
-    [Model swap UX](../../../memory/retrieval.md#model-swap-ux)
-    per-story for the per-story embedder case.
-  - **Confirm-with-impact dialog** otherwise — enumerates broken-
-    reference impact (count of profiles whose `modelRef.providerId`
-    matches the to-be-removed provider) by walking
-    `app_settings.profiles[]`. No `default_models` walk — that
-    constant
+  - **Blocker dialog** (single `OK` action) when any active default or
+    active embedder pointer references this provider (`default_provider_id`,
+    app-level `embedding_provider_id` while `embeddingBackend === 'provider'`,
+    or any active/archived story with `settings.embeddingBackend === 'provider'`
+    and `settings.embedding_provider_id` matching this provider; interrupted
+    swap targets in `embedding_swap_provider_id` do not block, since
+    [`SwapResumeDialog`](../../../memory/retrieval.md#model-swap-ux)
+    pre-flights and cancels them cleanly). Per-story embedder blockers
+    name up to 3 affected stories in recency order (`+<K> more` for any
+    remainder; blank title falls back to `Untitled story`). When multiple
+    blockers fire together, they render as a bulleted list inside
+    `AlertDialogDescription` so the user sees every anchor up front;
+    copy points at the relevant surface (App Settings → Providers →
+    Default, App Settings → Memory, or Story Settings → Memory) with no
+    inline "fix this for me" shortcut.
+  - **Confirm-with-impact dialog** otherwise — title
+    `Delete provider "<displayName>"?`, destructive CTA
+    `Delete provider`, `Cancel` default focus. Walks
+    `app_settings.profiles[]` for profiles whose `modelRef.providerId`
+    matches (no `default_models` walk — that constant
     [lives in code](../../../data-model.md#app-settings-storage),
     references provider types not instance ids, and has nothing to
-    dangle. No story-side query — per-story embedder usage is
-    provably nonexistent (blocker dialog would have fired) and
-    per-story model overrides naming the provider are not counted.
-    They stay as data exactly as the counted profiles do, and surface
-    as a broken row on Story Settings → Models and as
-    `provider-missing` at the next pre-flight. Destructive CTA, cancel
-    default. After confirm:
-    references stay as data and surface as warning-Tag
-    indicators on this surface + system-entry errors at next pipeline
-    use. No auto-delete of dependent profiles, no fallback re-pointing.
+    dangle) and inspects the single `stories` scan for non-draft stories
+    (active or archived) where any `STORY_OVERRIDE_TARGETS` slot in
+    `stories.settings.models` has `providerId` matching this provider
+    (deduplicated per story, preserving recency order). When both counts
+    are 0, collapses to a plain confirmation (_"This can't be undone."_).
+    Otherwise renders inside `AlertDialogDescription` (nested `Text` with
+    `\n` breaks per
+    [`alert-dialog.md → Body text`](../../patterns/alert-dialog.md#body-text)),
+    omitting whichever bullet is 0:
+    - `<N> model profile(s)` — their model selection will fail at next use.
+    - `<M> story / stories` with model overrides, naming up to 3 titles
+      in recency order with `+<K> more` for any remainder (matching the
+      embedder-blocker format; blank title → `Untitled story`) — their
+      overridden slots will fail at next use.
+
+    After confirm: `deleteProvider` removes only the provider from
+    `app_settings.providers[]` with zero mutations to `profiles[]` or
+    `stories.settings.models`. Profile references stay as data and
+    surface as warning-Tag indicators on this surface + the global
+    broken-config banner + `provider-missing` at pre-flight; story model
+    overrides stay intact (preserving their `ModelSettings`), render as
+    broken rows on Story Settings → Models (`×` to clear; re-picking
+    keeps settings), and fail `override-provider-missing` at pre-flight
+    with `Fix story override`. No auto-delete, no fallback re-pointing.
 
 ### Default provider
 

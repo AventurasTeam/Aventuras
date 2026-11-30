@@ -229,8 +229,11 @@ they bypass the profile chain entirely:
   profile are unset; the affected agents surface broken-reference
   errors at next pipeline use. Story-level overrides survive
   unchanged — they don't reference the profile id.
-- Provider deleted → overrides naming it stay in place and fail
-  `override-provider-missing` at the next pipeline use; the Models tab
+- Provider deleted → App Settings' confirm-with-impact dialog counts
+  and names affected stories before removal
+  ([`app-settings.md → Provider menu`](../app-settings/app-settings.md#provider-menu-));
+  after confirm, overrides naming it stay in place and fail
+  `override-provider-missing` at the next pipeline use. The Models tab
   renders the row broken with `×` to clear it, and re-picking a model
   on a live provider repairs it with its settings kept. Its own kind, not the
   chain's `provider-missing`: the App Settings chain is healthy here, so

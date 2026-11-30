@@ -857,7 +857,7 @@
           </div>
 
           <div style="margin-top: 16px; padding: 12px; background: var(--bg-region); border: 1px dashed var(--line-soft); border-radius: 4px; font-size: 11px; color: var(--ink-muted);">
-            <b>Per-provider ⋯ menu:</b> Rename &middot; Set as default &middot; Clear model cache &middot; Remove. Removing a provider doesn't auto-delete profiles using it; those surface broken-config errors.
+            <b>Per-provider ⋯ menu:</b> Rename &middot; Set as default &middot; Clear model cache &middot; Remove. Removing a provider counts affected profiles and names affected stories with model overrides before confirm, and doesn't auto-delete them; references stay as data and surface broken-config errors.
             <br>
             <br>
             <b>Model fetch refreshes on app launch</b> (staggered across providers to avoid hammering the network). Manual refresh button per provider for on-demand updates.
