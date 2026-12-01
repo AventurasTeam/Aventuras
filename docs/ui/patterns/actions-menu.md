@@ -129,7 +129,8 @@ story is open.
 self-omits on its own surface.
 
 - Return to Library · Open App Settings · **Open Diagnostics Hub**
-  (gated: `app_settings.diagnostics.enabled`)
+  (gated: effective diagnostics master gate —
+  `app_settings.diagnostics.enabled` or `__DEV__`)
 
 **Off-story collapse.** On Story List, App Settings, and
 Diagnostics no story is active — `GO TO` and `STORY TOOLS` vanish

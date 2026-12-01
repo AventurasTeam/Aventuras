@@ -35,14 +35,15 @@ the probe needs a different per-row body — see
 
 Off by default, opt-in via a two-level gate:
 
-- **App level** — `app_settings.diagnostics.enabled`. The master
-  gate for the whole diagnostics layer (see
-  [`observability.md → Gating model`](../observability.md#gating-model));
-  memory probe captures only write when this is on AND the
-  per-story toggle below is on.
+- **App level** — the effective diagnostics master gate
+  (`isDiagnosticsEnabled()`: `app_settings.diagnostics.enabled`, or
+  forced on in `__DEV__` builds; see
+  [`observability.md → Gating model`](../observability.md#gating-model)).
+  Memory probe captures only write when this is on AND the per-story
+  toggle below is on.
 - **Story level** — `stories.settings.probe_mode_active`.
-  Per-story toggle in Story Settings · Memory. No-op when the
-  app-level master is off.
+  Per-story toggle in Story Settings · Memory (default `false`). No-op
+  when the effective app-level master gate is off.
 
 Both must be on for new captures to write. Existing captures stay
 inspectable when either toggle flips off; only new-capture writes
@@ -52,10 +53,11 @@ the only implicit removal is
 [FIFO eviction](#eviction--fifo-at-100-captures-per-story) once a
 story is at the cap.
 
-**Build-mode gating is intentionally NOT in scope.** The probe
-code ships in production bundles; the two runtime gates above
-(both default false) are the floor. Opt-in twice plus explicit
-clear-all per
+**Probe code is never stripped from production bundles.** The probe
+ships in production; both runtime gates above default `false` in
+production builds (in `__DEV__`, the dev force-on satisfies the
+app-level gate while per-story `probe_mode_active` stays `false` until
+opted in per story). Opt-in plus explicit clear-all per
 [`observability.md`](../observability.md) make the storage cost a
 user-controllable choice — see also the per-story toggle's
 storage-cost help text in

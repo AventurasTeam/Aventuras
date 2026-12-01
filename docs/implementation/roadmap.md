@@ -1130,24 +1130,20 @@ nativeDim`) and the 2026-11-30 local-embedder design
   only in its NFC form collide the same way. Routed from triage
   2026-11-26, the design pass going with the M7.3 change-prose work above.
 - **M7.1 — Diagnostics settings show capture off in a dev build that
-  forces it on.** The debug switch in
-  `components/compounds/diagnostics-settings-panel.tsx:32` is disabled
-  on the stored flag, while a dev build forces capture on
-  (`lib/boot/bootstrap.ts:39-42`). So the panel reads capture off and
-  debug disabled while capture runs, and turning debug on needs capture
-  toggled first. Hit on desktop and the slot AVD in Slice 6.4's device
-  passes (2026-11-24).
-  Wider than filed, verified in code 2026-11-26: the Actions menu hides
-  the Diagnostics Hub entry on the stored flag
-  (`components/compounds/app-actions-menu.tsx`), probe captures gate on
-  it too and skip the dev force-on (`per-turn-retrieval.ts`), and turning
-  the master off in dev clears the buffers while capture keeps running.
-  The tab and the hub entry should read the effective gate (stored flag
-  or `__DEV__`), the master showing checked and locked in dev; whether
-  the dev force-on also covers probe captures is the tab's call, and
-  [`app-settings.md`](../ui/screens/app-settings/app-settings.md) says
-  nothing of the force-on yet. Dev builds only. Routed from triage
-  2026-11-26.
+  forces it on.** Settled 2026-12-01
+  ([`2026-12-01-diagnostics-dev-effective-gate.md`](../explorations/2026-12-01-diagnostics-dev-effective-gate.md),
+  [`observability.md → Store ownership and gate wiring`](../observability.md#store-ownership-and-gate-wiring),
+  [`app-settings.md → APP · Diagnostics`](../ui/screens/app-settings/app-settings.md#app--diagnostics),
+  [`probe.md → Scope`](../memory/probe.md#scope)):
+  unify App Settings · Diagnostics, the global Actions menu's
+  `Open Diagnostics Hub` entry, Story Settings · Memory → Probe, and
+  `captureProbe()` (`lib/pipeline/definitions/per-turn-retrieval.ts`) on
+  one effective gate (`__DEV__ || app_settings.diagnostics.enabled`). In
+  `__DEV__`, render the master switch checked and locked (`disabled`),
+  unlock `debug_level_enabled` on `!effectiveEnabled`, pass an explicit
+  `forcedOn?: boolean` prop into `DiagnosticsSettingsPanel` for
+  Storybook determinism, and keep `setDiagnosticsEnabled` pure for unit
+  tests. Routed from triage 2026-11-26; contract settled 2026-12-01.
 
 **Gates.** M6 (settings should reflect real branching + multi-
 story behavior; diagnostics should inspect real branch-aware

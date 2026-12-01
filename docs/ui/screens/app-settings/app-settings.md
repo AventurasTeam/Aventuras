@@ -1042,20 +1042,29 @@ this tab body — see
 
 Toggle bound to
 [`app_settings.diagnostics.enabled`](../../../data-model.md#diagram).
-Off by default. Master gate for the entire diagnostics layer
-(memory probe captures, the in-memory diagnostics store, console
-mirroring) per
+Off by default in production builds. Master gate for the entire
+diagnostics layer (memory probe captures, the in-memory diagnostics
+store, console mirroring) per
 [`observability.md → Gating model`](../../../observability.md#gating-model).
-When off:
+In **`__DEV__` builds**, capture is forced on at boot
+([`observability.md → Store ownership and gate wiring`](../../../observability.md#store-ownership-and-gate-wiring)):
+the switch renders **checked and locked (`disabled`)** with a hint
+explaining capture is always on in dev builds (preventing a
+user-initiated off-write from wiping ring buffers while sinks keep
+capturing). The pure panel component takes an explicit `forcedOn?:
+boolean` prop so Storybook stories render standard and dev-forced
+states deterministically without reading `__DEV__`.
+
+When the effective master gate is off:
 
 - Every diagnostics sink (`logger`, `httpCallSink`,
   `turnCaptureSink`) no-ops at function entry.
 - Memory probe captures stop writing across every story.
 - The Diagnostics Hub entry in the Actions menu is hidden.
 - The three in-memory ring buffers (`turnCaptures`, `httpCalls`,
-  `logEntries`) wipe immediately on toggle-off.
+  `logEntries`) wipe immediately on explicit toggle-off.
 
-When on:
+When the effective master gate is on (stored flag on, or `__DEV__`):
 
 - Sinks become active. Subsystems' emissions populate the
   buffers; UI subscribes and renders live.
@@ -1070,10 +1079,11 @@ probe's existing rule); only the in-memory buffers vaporize.
 ### Include debug-level emissions
 
 Secondary toggle bound to
-`app_settings.diagnostics.debug_level_enabled`. Default off.
-Disabled (grayed) when the master gate is off; meaningful only
-when master is on. When off, `logger.debug(...)` calls no-op;
-`warn` and `error` still flow.
+`app_settings.diagnostics.debug_level_enabled`. Default off (never
+`__DEV__`-forced). Disabled (grayed) when the **effective** master gate
+is off; unlocked whenever the effective master gate is on — including
+in `__DEV__` builds without flipping the stored master flag. When off,
+`logger.debug(...)` calls no-op; `warn` and `error` still flow.
 
 ### Memory probe — per-story activation
 

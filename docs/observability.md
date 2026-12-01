@@ -1183,8 +1183,16 @@ The gate is **injected, not imported**. At boot the composition root
 thunks that read `appSettingsStore.getAppSettings().diagnostics.*` live;
 `lib/diagnostics` holds the thunks (default `() => false` until
 configured) and checks them at each sink / `logger.*` entry, never
-importing `lib/stores`. The `__DEV__` force-on lives inside the
-`isEnabled` thunk.
+importing `lib/stores`. The `__DEV__` force-on
+(`typeof __DEV__ !== 'undefined' && __DEV__`) lives inside the
+`isEnabled` thunk, and every UI/runtime consumer of the master gate
+(App Settings · Diagnostics, the global Actions menu's `Open Diagnostics Hub`
+entry, Story Settings · Memory → Probe, and `captureProbe()`) reads the
+same **effective gate** (`__DEV__ || app_settings.diagnostics.enabled`)
+rather than the raw stored column, so dev builds never show capture off
+or hide the hub while sinks are running. `isDebugEnabled` is never
+`__DEV__`-forced: it stays bound to `debug_level_enabled` and unlocks
+whenever the effective master gate is on.
 
 **Live getter — never capture the snapshot.** The thunk must call
 `getAppSettings()` on every invocation. `getAppSettings()` returns a
@@ -1205,10 +1213,12 @@ diagnostics and there is no separate diagnostics hydration path.
 The previously-defined `app_settings.diagnostics.probe_mode_enabled`
 field is **renamed** to `app_settings.diagnostics.enabled` and
 gains broader scope — now the master gate for the entire
-diagnostics layer. Memory probe writes happen when master is ON
-AND per-story `probe_mode_active` is ON. Net effect for memory
-probe: same two-level gate, app-level field renamed and scope
-widened. See
+diagnostics layer. Memory probe writes happen when the effective master
+gate (`isDiagnosticsEnabled()`) is ON AND per-story `probe_mode_active`
+is ON (in `__DEV__`, the app-level half is satisfied automatically while
+per-story `probe_mode_active` still defaults `false`, so stories remain
+opt-in). Net effect for memory probe: same two-level gate, app-level
+field renamed and scope widened. See
 [`memory/probe.md → Schema delta`](./memory/probe.md#schema-delta).
 
 ### Wipe semantics
@@ -1223,7 +1233,11 @@ explicit "Clear all captures" action.
 Because the gate is a pull-getter (above), nothing in
 `lib/diagnostics` observes the flip — the **toggle action** clears
 the buffers as the off-write's side effect (`clearBuffers()`),
-idempotent so writing an already-off value is harmless.
+idempotent so writing an already-off value is harmless. Keep the action
+pure (no `__DEV__` guard inside `setDiagnosticsEnabled` so unit tests
+can exercise buffer clearing directly); in `__DEV__` builds the master
+switch in App Settings · Diagnostics renders checked and locked,
+preventing a user-initiated off-write while dev capture keeps running.
 
 **Is anything retained while master is off?** Yes — the
 `ALWAYS_RECORDED` kinds (Console mirroring, above) still write. They
@@ -1245,8 +1259,8 @@ the Diagnostics Hub's Logs tab.
 from every screen's top-bar (Actions menu is universal chrome per
 the
 [top-bar rule](./ui/principles.md#top-bar-design-rule)).
-**Hidden when master toggle is OFF** — the toggle itself is the
-discovery point.
+**Hidden when the effective master gate is OFF** — visible when
+`app_settings.diagnostics.enabled` is ON or in `__DEV__` builds.
 
 Hub design lives at
 [`ui/screens/diagnostics/diagnostics.md`](./ui/screens/diagnostics/diagnostics.md).

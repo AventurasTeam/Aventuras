@@ -1715,17 +1715,20 @@
 
           <!-- Master gate — gates every sub-toggle on this tab.
                Bound to app_settings.diagnostics.enabled (observability.md).
-               When off, sub-rows render disabled (grey + pointer-events:none). -->
+               In __DEV__ builds capture is forced on: this switch renders
+               checked and locked (disabled), and sub-rows unlock on the
+               effective gate (__DEV__ || stored). When the effective gate is
+               off (production default), sub-rows render disabled. -->
           <div class="switch-row" role="switch" aria-checked="false" data-master-gate="diagnostics">
             <div class="switch-row-text">
               <div class="switch-row-label">Enable diagnostics capture <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; master gate</span></div>
-              <div class="switch-row-hint">single switch controlling the entire diagnostics layer: log sinks, http capture, memory probe writes, the Diagnostics Hub Actions-menu entry, and ring-buffer wipe on flip-OFF. Persisted probe captures are NOT wiped — clear them explicitly. Bound to <code>app_settings.diagnostics.enabled</code>.</div>
+              <div class="switch-row-hint">single switch controlling the entire diagnostics layer: log sinks, http capture, memory probe writes, the Diagnostics Hub Actions-menu entry, and ring-buffer wipe on flip-OFF. Persisted probe captures are NOT wiped — clear them explicitly. Bound to <code>app_settings.diagnostics.enabled</code> (forced on and locked in <code>__DEV__</code> builds).</div>
             </div>
             <span class="toggle"></span>
           </div>
 
           <div class="panel-note">
-            Sub-rows below are gated by the master toggle. When the gate is off, every sub-row renders disabled.
+            Sub-rows below are gated by the effective master gate (stored flag or <code>__DEV__</code>). When the effective gate is off, every sub-row renders disabled.
           </div>
 
           <div class="switch-row" role="switch" aria-checked="false">

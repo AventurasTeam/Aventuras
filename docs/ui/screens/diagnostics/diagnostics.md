@@ -5,8 +5,10 @@ Tabbed page hosting the family of observability surfaces designed
 around the contracts in
 [`docs/observability.md`](../../../observability.md).
 
-Gated by `app_settings.diagnostics.enabled` (master toggle). When
-off, the hub entry is absent from the
+Gated by the effective diagnostics master gate
+(`app_settings.diagnostics.enabled`, or forced on in `__DEV__` builds;
+see [`observability.md → Store ownership and gate wiring`](../../../observability.md#store-ownership-and-gate-wiring)).
+When the effective gate is off, the hub entry is absent from the
 [Actions menu](../../principles.md#top-bar-design-rule) — the
 toggle itself is the discovery point.
 
@@ -23,7 +25,8 @@ chapter chip, no story chrome — even when a tab body pivots into
 per-story content. Tab body owns its own story context.
 
 Hub entry point lives in the **Actions (⚲) menu** as
-`Open Diagnostics Hub`, visible only when the master toggle is on.
+`Open Diagnostics Hub`, visible only when the effective master gate is
+on (`app_settings.diagnostics.enabled` or `__DEV__`).
 
 ## Story selector
 

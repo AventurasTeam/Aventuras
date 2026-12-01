@@ -821,9 +821,10 @@ on the World panel's entity and lore Settings tabs, not here. See
 Per-story activation of the [memory probe](../memory-probe/memory-probe.md).
 Bound to
 [`stories.settings.probe_mode_active`](../../../data-model.md#diagram).
-No-op while
-[`app_settings.diagnostics.enabled`](../../../data-model.md#diagram)
-is off — when the master flag is off, the toggle here is disabled
+No-op while the effective app-level diagnostics gate
+(`app_settings.diagnostics.enabled`, or forced on in `__DEV__` builds;
+see [`observability.md → Store ownership and gate wiring`](../../../observability.md#store-ownership-and-gate-wiring))
+is off — when that effective gate is off, the toggle here is disabled
 with a hint linking to App Settings · Diagnostics.
 
 **Section content:**
@@ -841,10 +842,10 @@ with a hint linking to App Settings · Diagnostics.
 - **`Clear all captures`** destructive button with confirm dialog
   ("Delete all N captures for this story? Cannot be undone.").
 
-Disabled-state hint when the master flag is off:
+Disabled-state hint when the effective master gate is off:
 
 > Probe mode is disabled at the app level. Enable in
-> `App Settings · Diagnostics → Memory probe mode` to start
+> `App Settings · Diagnostics → Enable diagnostics capture` to start
 > capturing per-turn retrieval state.
 
 ## Translation tab — display-only, opt-in, single target
