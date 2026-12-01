@@ -144,20 +144,22 @@ function turnGroup(branchId = 'b1') {
   )
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  const promise = new Promise<T>((res) => {
-    resolve = res
-  })
-  return { promise, resolve }
-}
-
 type Props = { isFocused: boolean; held: boolean; branchId: string }
 
+// The reader's dispatch mark, read with its branch's hold as useReaderDispatch's isBlocked reads.
+const dispatch = { inFlight: false }
+const blockedOn = (branchId: string) => () => dispatch.inFlight || readerHoldStore.isHeld(branchId)
+
 function render(initial: Partial<Props> = {}) {
-  return renderHook((props: Props) => useReaderUndo({ ctx, ...props }), {
-    initialProps: { isFocused: true, held: false, branchId: 'b1', ...initial },
-  })
+  return renderHook(
+    (props: Props) =>
+      useReaderUndo({
+        ctx,
+        ...props,
+        isBlocked: blockedOn(props.branchId),
+      }),
+    { initialProps: { isFocused: true, held: false, branchId: 'b1', ...initial } },
+  )
 }
 
 const LIVE: Props = { isFocused: true, held: false, branchId: 'b1' }
@@ -178,6 +180,7 @@ beforeEach(() => {
   entitiesStore.__reset()
   loreStore.__reset()
   readerHoldStore.__reset()
+  dispatch.inFlight = false
   for (const fn of Object.values(actions)) fn.mockReset()
   actions.readUndoImpact.mockResolvedValue(null)
 })
@@ -585,7 +588,7 @@ describe('useReaderUndo — review fixes', () => {
 
   it('drops a confirm whose lines resolve after the screen lost focus', async () => {
     actions.readUndoTarget.mockResolvedValue(CLOSE)
-    const impact = deferred<Awaited<ReturnType<typeof readUndoImpact>>>()
+    const impact = Promise.withResolvers<Awaited<ReturnType<typeof readUndoImpact>>>()
     actions.readUndoImpact.mockReturnValue(impact.promise)
     const r = render()
     act(() => r.result.current.undo('menu'))
@@ -602,7 +605,7 @@ describe('useReaderUndo — review fixes', () => {
   })
 
   it('holds a seen undo when an editor opened while its target was read', async () => {
-    const read = deferred<UndoTargetRead | null>()
+    const read = Promise.withResolvers<UndoTargetRead | null>()
     actions.readUndoTarget.mockReturnValue(read.promise)
     undoLands(TURN, { id: 'e2', position: 2 })
     const r = render()
@@ -617,7 +620,7 @@ describe('useReaderUndo — review fixes', () => {
   })
 
   it('starts no undo whose target resolves after a switch took the reader hold', async () => {
-    const read = deferred<UndoTargetRead | null>()
+    const read = Promise.withResolvers<UndoTargetRead | null>()
     actions.readUndoTarget.mockReturnValue(read.promise)
     undoLands(TURN, { id: 'e2', position: 2 })
     const r = render()
@@ -631,8 +634,54 @@ describe('useReaderUndo — review fixes', () => {
     expect(toasts).toHaveLength(0)
   })
 
+  it("refuses the keyboard's undo and redo, silently, while a Send is dispatching", async () => {
+    actions.readUndoTarget.mockResolvedValue(TURN)
+    undoRedoStore.pushRedoGroup(turnGroup())
+    dispatch.inFlight = true
+    const r = render()
+
+    act(() => r.result.current.undo('keyboard'))
+    await settle()
+    act(() => r.result.current.redo('keyboard'))
+    await settle()
+
+    expect(actions.readUndoTarget).not.toHaveBeenCalled()
+    expect(actions.undoLastAction).not.toHaveBeenCalled()
+    expect(actions.redoLastAction).not.toHaveBeenCalled()
+    expect(toasts).toHaveLength(0)
+  })
+
+  it('starts no undo whose target resolves after a Send began dispatching', async () => {
+    const read = Promise.withResolvers<UndoTargetRead | null>()
+    actions.readUndoTarget.mockReturnValue(read.promise)
+    undoLands(TURN, { id: 'e2', position: 2 })
+    const r = render()
+    act(() => r.result.current.undo('keyboard'))
+    dispatch.inFlight = true
+
+    await act(async () => read.resolve(TURN))
+    await settle()
+
+    expect(actions.undoLastAction).not.toHaveBeenCalled()
+    expect(toasts).toHaveLength(0)
+  })
+
+  it("holds the notice's Redo while a Send is dispatching", async () => {
+    actions.readUndoTarget.mockResolvedValue(TURN)
+    undoLands(TURN, { id: 'e2', position: 2 })
+    const r = render()
+    act(() => r.result.current.undo('keyboard'))
+    await settle()
+    dispatch.inFlight = true
+
+    act(() => toasts[0].action?.onPress())
+    await settle()
+
+    expect(actions.redoLastAction).not.toHaveBeenCalled()
+  })
+
   it('says nothing to undo when the pending read finds none and no hold was taken', async () => {
-    const read = deferred<UndoTargetRead | null>()
+    const read = Promise.withResolvers<UndoTargetRead | null>()
     actions.readUndoTarget.mockReturnValue(read.promise)
     const r = render()
     act(() => r.result.current.undo('menu'))
@@ -644,7 +693,7 @@ describe('useReaderUndo — review fixes', () => {
   })
 
   it('says nothing when the pending read finds none after a switch took the reader hold', async () => {
-    const read = deferred<UndoTargetRead | null>()
+    const read = Promise.withResolvers<UndoTargetRead | null>()
     actions.readUndoTarget.mockReturnValue(read.promise)
     const r = render()
     act(() => r.result.current.undo('menu'))
@@ -1075,7 +1124,7 @@ describe('useReaderUndo — a reader that unmounted', () => {
 
   it('posts no notice for an undo that settles after the reader unmounted', async () => {
     actions.readUndoTarget.mockResolvedValue(TURN)
-    const pending = deferred<UndoResult>()
+    const pending = Promise.withResolvers<UndoResult>()
     actions.undoLastAction.mockReturnValue(pending.promise)
     const r = render()
     act(() => r.result.current.undo('keyboard'))
@@ -1094,7 +1143,7 @@ describe('useReaderUndo — a reader that unmounted', () => {
     ['a redo the menu would report', { status: 'rejected', code: 'nothing-to-apply', reason: 'x' }],
   ] as const)('posts nothing for %s after the reader unmounted', async (_label, result) => {
     undoRedoStore.pushRedoGroup(turnGroup())
-    const pending = deferred<UndoResult>()
+    const pending = Promise.withResolvers<UndoResult>()
     actions.redoLastAction.mockReturnValue(pending.promise)
     const r = render()
     act(() => r.result.current.redo('menu'))
@@ -1110,7 +1159,7 @@ describe('useReaderUndo — a reader that unmounted', () => {
 
   it("still warns that a re-run's undo took its close, settling after the reader unmounted", async () => {
     actions.readUndoTarget.mockResolvedValue(RERUN)
-    const pending = deferred<UndoResult>()
+    const pending = Promise.withResolvers<UndoResult>()
     actions.undoLastAction.mockReturnValue(pending.promise)
     const r = render()
     act(() => r.result.current.undo('menu'))
@@ -1131,7 +1180,7 @@ describe('useReaderUndo — a reader that unmounted', () => {
   })
 
   it('starts no undo whose target resolves after the reader unmounted', async () => {
-    const read = deferred<UndoTargetRead | null>()
+    const read = Promise.withResolvers<UndoTargetRead | null>()
     actions.readUndoTarget.mockReturnValue(read.promise)
     const r = render()
     act(() => r.result.current.undo('keyboard'))
@@ -1146,13 +1195,13 @@ describe('useReaderUndo — a reader that unmounted', () => {
 
   it('says nothing to undo for a read that settles in the commit removing the reader', async () => {
     const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    const read = deferred<UndoTargetRead | null>()
+    const read = Promise.withResolvers<UndoTargetRead | null>()
     actions.readUndoTarget.mockReturnValue(read.promise)
     let reader!: ReturnType<typeof useReaderUndo>
     let removeReader!: () => void
     let removed = false
     function Reader() {
-      reader = useReaderUndo({ ctx, ...LIVE })
+      reader = useReaderUndo({ ctx, ...LIVE, isBlocked: blockedOn(LIVE.branchId) })
       return null
     }
     function SettlesOnRemoval() {
@@ -1192,7 +1241,7 @@ describe('useReaderUndo — a reader that unmounted', () => {
   })
 
   it('says nothing to undo from no reader once it unmounted', async () => {
-    const read = deferred<UndoTargetRead | null>()
+    const read = Promise.withResolvers<UndoTargetRead | null>()
     actions.readUndoTarget.mockReturnValue(read.promise)
     const r = render()
     act(() => r.result.current.undo('menu'))
@@ -1302,9 +1351,12 @@ describe('useReaderUndo — a refusal that settles after the reader unmounted', 
         settleUndo = resolve
       }),
     )
-    const r = renderHook((props: Props) => useReaderUndo({ ctx, ...props }), {
-      initialProps: LIVE,
-    })
+    const r = renderHook(
+      (props: Props) => useReaderUndo({ ctx, ...props, isBlocked: blockedOn(props.branchId) }),
+      {
+        initialProps: LIVE,
+      },
+    )
     act(() => r.result.current.undo('menu'))
     await settle()
     expect(actions.undoLastAction).toHaveBeenCalledTimes(1)

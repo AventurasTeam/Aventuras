@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
+import { isMouseBackInert } from '@/hooks/use-inert-mouse-back'
 import type { ReplaceStoryStack } from '@/hooks/use-replace-story-stack'
 import { FORK_REFUSAL, type ForkResult, type ShowBranchResult } from '@/lib/actions'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
@@ -128,14 +129,6 @@ function closeRun(): RunState {
     interruptible: 'close',
     actionId: 'act_close',
   }
-}
-
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {}
-  const promise = new Promise<T>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
 }
 
 type Props = Pick<UseBranchCreateArgs, 'storyId' | 'swapPending'>
@@ -356,7 +349,7 @@ describe('useBranchCreate — Create', () => {
   })
 
   it('a second press while the first runs forks nothing more', async () => {
-    const forked = deferred<ForkResult>()
+    const forked = Promise.withResolvers<ForkResult>()
     actions.fork.mockReturnValue(forked.promise)
     const hook = renderCreate()
     await openModal(hook)
@@ -374,8 +367,8 @@ describe('useBranchCreate — Create', () => {
   })
 
   it('holds the reader across the fork and the tail: a Send refuses and registers no pending turn', async () => {
-    const forked = deferred<ForkResult>()
-    const tail = deferred<ShowBranchResult>()
+    const forked = Promise.withResolvers<ForkResult>()
+    const tail = Promise.withResolvers<ShowBranchResult>()
     actions.fork.mockReturnValue(forked.promise)
     actions.show.mockReturnValue(tail.promise)
     const hook = renderCreate()
@@ -473,7 +466,7 @@ describe('useBranchCreate — Create', () => {
   })
 
   it("refuses with the gate's line, before forking, while a turn body still runs on the branch", async () => {
-    const body = deferred<void>()
+    const body = Promise.withResolvers<void>()
     act(() => {
       void generationStore.bracketPendingTurn(BRANCH, (endEarly) => {
         endEarly()
@@ -670,7 +663,7 @@ describe('useBranchCreate — Create', () => {
     await settle()
     expect(modal(hook).phase).toStrictEqual(idle(COPY.unfinishedRun))
 
-    const forked = deferred<ForkResult>()
+    const forked = Promise.withResolvers<ForkResult>()
     actions.fork.mockReturnValueOnce(forked.promise)
     press(hook, 'Side quest')
     expect(modal(hook).phase).toStrictEqual(PENDING)
@@ -763,47 +756,37 @@ describe('useBranchCreate — a log that throws while a throw is handled', () =>
   })
 })
 
-// Electron goes back or forward in history on these buttons' mouseup unless it's cancelled.
-function mouseUp(button: number): boolean {
-  const event = new MouseEvent('mouseup', { button, bubbles: true, cancelable: true })
-  document.body.dispatchEvent(event)
-  return event.defaultPrevented
-}
-
-describe("useBranchCreate — the mouse's Back and Forward buttons", () => {
-  it.each([3, 4])(
-    'button %s does nothing from Create to the fork settling, and navigates before and after',
-    async (button) => {
-      const forked = deferred<ForkResult>()
-      actions.fork.mockReturnValue(forked.promise)
-      const hook = renderCreate()
-      await openModal(hook)
-      expect(mouseUp(button)).toBe(false)
-      press(hook, 'Side quest')
-      expect(mouseUp(button)).toBe(true)
-      await act(async () =>
-        forked.resolve({ status: 'rejected', code: FORK_REFUSAL.unfinishedRun, reason: 'x' }),
-      )
-      await settle()
-      expect(modal(hook).phase).toStrictEqual(idle(COPY.unfinishedRun))
-      expect(mouseUp(button)).toBe(false)
-    },
-  )
+describe("useBranchCreate — the mouse's Back", () => {
+  it('is held inert from Create to the fork settling, and not before or after', async () => {
+    const forked = Promise.withResolvers<ForkResult>()
+    actions.fork.mockReturnValue(forked.promise)
+    const hook = renderCreate()
+    await openModal(hook)
+    expect(isMouseBackInert()).toBe(false)
+    press(hook, 'Side quest')
+    expect(isMouseBackInert()).toBe(true)
+    await act(async () =>
+      forked.resolve({ status: 'rejected', code: FORK_REFUSAL.unfinishedRun, reason: 'x' }),
+    )
+    await settle()
+    expect(modal(hook).phase).toStrictEqual(idle(COPY.unfinishedRun))
+    expect(isMouseBackInert()).toBe(false)
+  })
 
   it('stays inert through the tail and after its navigation, until the reader unmounts', async () => {
-    const tail = deferred<ShowBranchResult>()
+    const tail = Promise.withResolvers<ShowBranchResult>()
     actions.show.mockReturnValue(tail.promise)
     const hook = renderCreate()
     await openModal(hook)
     press(hook, 'Side quest')
     await settle()
     expect(actions.show).toHaveBeenCalledTimes(1)
-    expect(mouseUp(3)).toBe(true)
+    expect(isMouseBackInert()).toBe(true)
     await act(async () => tail.resolve({ status: 'ok' }))
     await settle()
-    expect(mouseUp(3)).toBe(true)
+    expect(isMouseBackInert()).toBe(true)
     hook.unmount()
-    expect(mouseUp(3)).toBe(false)
+    expect(isMouseBackInert()).toBe(false)
   })
 
   it.each([
@@ -826,8 +809,8 @@ describe("useBranchCreate — the mouse's Back and Forward buttons", () => {
     const hook = renderCreate()
     await openModal(hook)
     press(hook, 'Side quest')
-    expect(mouseUp(3)).toBe(true)
+    expect(isMouseBackInert()).toBe(true)
     await settle()
-    expect(mouseUp(3)).toBe(false)
+    expect(isMouseBackInert()).toBe(false)
   })
 })
