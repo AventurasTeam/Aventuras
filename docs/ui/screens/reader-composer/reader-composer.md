@@ -269,8 +269,9 @@ conditional visibility:
 
 - `[flip era]` renders only when the active calendar has
   `eras !== null`. See [Era flip](#era-flip) below.
-- `[probe]` renders only when probe mode is active at both
-  `app_settings.diagnostics.enabled` and
+- `[probe]` renders only when probe mode is active at both the
+  effective app-level diagnostics gate
+  (`app_settings.diagnostics.enabled` or `__DEV__`) and
   `stories.settings.probe_mode_active`. Off by default — the
   affordance is hidden, not greyed-out, to keep the daily-use
   reader uncluttered for users who don't tune. See

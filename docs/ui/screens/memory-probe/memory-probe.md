@@ -680,14 +680,15 @@ budgets, classifier cadence, etc.):
 - "Open probe" button → capture list.
 - "Clear all captures" button (destructive, confirm).
 
-When the app-level flag is off, the per-story toggle is disabled
-with a hint linking to App Settings · Diagnostics.
+When the effective app-level gate (`app_settings.diagnostics.enabled` or
+`__DEV__`) is off, the per-story toggle is disabled with a hint linking
+to App Settings · Diagnostics.
 
 ### From App Settings · Diagnostics
 
-The master diagnostics gate (`app_settings.diagnostics.enabled`)
-governs probe writes alongside the rest of the diagnostics layer
-(log sinks, http capture sinks, Actions-menu Hub entry). When the
+The effective master diagnostics gate (`app_settings.diagnostics.enabled`
+or `__DEV__`) governs probe writes alongside the rest of the diagnostics
+layer (log sinks, http capture sinks, Actions-menu Hub entry). When the
 gate is on, memory-probe captures accumulate; when it flips off,
 in-memory ring buffers clear immediately, but persisted
 `probe_captures` rows stay until explicitly cleared.
