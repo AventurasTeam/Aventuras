@@ -494,20 +494,20 @@ nativeDim`) and the 2026-11-30 local-embedder design
   designed, and an M7.5 simulator that wants to re-run a whole captured
   pass at once will need `RankAllInput` widened. Surfaced by the Slice
   3.5 Task 2 review (2026-08-08).
-- **M7.5 — The query panel has no rendering rule for a redundancy value
-  outside its own range.** `assertCaptureShape` proves `redundancy` and
-  `redundancy_k` finite-or-null and no further, deliberately: the module is
-  structural, and a capture it refuses is also one the list cannot delete.
-  That leaves the panel to meet a ratio above 1, a zero or fractional
-  `redundancy_k`, or a `redundancy_k` sitting beside a null `redundancy`.
-  None of these can crash it — `redundancy_k` is a display denominator, not
-  an index — but each renders a nonsense line such as "12 of 0 top-K already
-  seated", under a ⚠ lit for the wrong reason. Decide it alongside the warn
-  threshold that
-  [`memory-probe.md → Queries tab`](../ui/screens/memory-probe/memory-probe.md#queries-tab)
-  also leaves unset; the likely answer is to render the raw value and mark it
-  out of range, since a producer bug is precisely what the screen exists to
-  expose. Surfaced by the query-stack Q4 review (2026-09-08).
+- **M7.5 — Queries-tab redundancy warn threshold and out-of-range
+  rendering.** Settled by the 2026-12-01 design
+  ([`2026-12-01-probe-redundancy-threshold-and-rendering.md`](../explorations/2026-12-01-probe-redundancy-threshold-and-rendering.md),
+  [`memory-probe.md → Queries tab`](../ui/screens/memory-probe/memory-probe.md#queries-tab)).
+  `assertCaptureShape` stays structural (finite-or-null, no
+  `CAPTURE_VERSION` bump); `classifyQueryRedundancy` in
+  `lib/probe/redundancy.ts` uses `REDUNDANCY_WARN_THRESHOLD = 0.6`,
+  `REDUNDANCY_WARN_MIN_K = 5`, and `REDUNDANCY_K = 10` (re-exported
+  from `lib/retrieval`) to separate valid high-redundancy warnings
+  (amber `⚠`, suppressed for `k < 5` with a muted `small corpus` note)
+  from out-of-range, half-null, inconsistent-count, or fixed-slot
+  producer bugs (danger-tone raw values verbatim, never fabricating
+  `"n of k"`). Surfaced by the query-stack Q4 review (2026-09-08);
+  contract settled 2026-12-01.
 - **M7.3 — Non-embedder retrieval fault capture.** Settled by the
   2026-11-28 design
   ([`2026-11-28-retrieval-failure-capture-taxonomy.md`](../explorations/2026-11-28-retrieval-failure-capture-taxonomy.md),

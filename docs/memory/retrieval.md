@@ -1172,9 +1172,9 @@ only `floor.seatedIds`, which is exact under the default `boost`
 mode but excludes rows [keyword injection](#keyword-injection) seats
 under `inject`, so a query can ask for something the prompt already
 carries via injection and still score near 0. Not a defect — canon's
-"structural floor" means the floor, not the full prompt — but it is
-a caveat whoever eventually sets the warn threshold will need to
-weigh.
+"structural floor" means the floor, not the full prompt — and because
+`inject` under-counts rather than over-counts, the probe's `0.60`
+display warn threshold stays a conservative floor under both modes.
 
 **The realised `k` travels with the ratio.** A corpus too small to fill
 the cut yields fewer than ten rows, and one duplicate in three is not
@@ -1189,12 +1189,15 @@ single union set, and keeping them per query meant widening the KNN
 result rows it carries and reshaping what it returns.
 
 It is **observability only** in v1: no automatic dropping, because the
-threshold that would justify one needs data nobody has yet. A pinned
-cut makes the full range reachable and so makes a warn threshold
-meaningful for the first time — the
+threshold that would justify acting on it needs data nobody has yet
+([`parked.md`](../parked.md#nothing-decides-when-a-degenerate-retrieval-query-should-be-dropped)).
+For diagnostic display only, the
 [memory probe](../ui/screens/memory-probe/memory-probe.md#queries-tab)
-marks a degenerate emission with ⚠ — but no number is set for it, here
-or in code. Choosing one is open.
+marks a valid Q4 query with amber `⚠` when `redundancy ≥ 0.60`
+(`REDUNDANCY_WARN_THRESHOLD = 0.6`) and `redundancy_k ≥ 5`
+(`REDUNDANCY_WARN_MIN_K = 5`), suppressing `⚠` on tiny corpora (`k < 5`)
+and surfacing out-of-range or inconsistent pairs in danger tone rather
+than fabricating `"n of k"`.
 
 What it does not catch is a query retrieving novel but irrelevant rows.
 It detects "asked for what it already had", which is the predicted

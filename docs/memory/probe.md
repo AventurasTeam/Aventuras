@@ -153,8 +153,14 @@ Per capture:
   query, since one duplicate reads as 0.33 over three rows and 0.10
   over ten, and `funnels.pool_size` cannot stand in for the
   denominator because that is the post-filter pool rather than the cut
-  the ratio was taken over. Query **vectors are never stored**, in
-  either mode — see [Deep mode](#deep-mode-per-capture-opt-in).
+  the ratio was taken over. `assertCaptureShape` checks `redundancy`
+  and `redundancy_k` as finite-or-null only so malformed captures stay
+  listable and deletable; display classification (warn threshold
+  `≥ 0.60` gated on `redundancy_k ≥ 5`, plus danger-tone out-of-range
+  rendering) lives in
+  [`memory-probe.md → Queries tab`](../ui/screens/memory-probe/memory-probe.md#queries-tab).
+  Query **vectors are never stored**, in either mode — see
+  [Deep mode](#deep-mode-per-capture-opt-in).
 - **Keyword scan surface.** `scan_text` — the narrative text
   `kw_boost_value` was matched against, per
   [`retrieval.md → Keyword scan surface`](./retrieval.md#keyword-scan-surface).

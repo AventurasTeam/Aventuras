@@ -229,12 +229,13 @@ written by: piggyback tagged block
 [copy]  histogram ▁▃▆▇▅▂▁
 
 Q4 — Classifier-emitted                2 of 3 · 19 tokens
-┌─────────────────────────────────────────────────────┐
-│ 1  "House Eldrin's history and its sigil"           │
-│    redundancy 0.10 · 1 of 10 top-K already seated   │
-│ 2  "who else has read the diary"                    │
-│    redundancy 0.80 · 8 of 10 top-K already seated ⚠ │
-└─────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│ 1  "House Eldrin's history and its sigil"                               │
+│    redundancy 0.10 · 1 of 10 top-K already seated                       │
+│ 2  "who else has read the diary"                                        │
+│    ⚠ redundancy 0.80 · 8 of 10 top-K already seated — spent weight on   │
+│      rows the turn already had                                          │
+└─────────────────────────────────────────────────────────────────────────┘
 [copy]  histograms ▁▂▅▇▆▂▁ · ▇▆▂▁▁▁▁
 ```
 
@@ -253,17 +254,62 @@ template (sceneEntities count, location, active thread count).
 **Q4 carries a redundancy ratio per query**, the share of that query's
 own top-K the structural floor had already seated — see
 [`retrieval.md → Redundancy`](../../../memory/retrieval.md#redundancy--reporting-a-degenerate-query).
-The top-K is ten rows, which is what the "n of 10" reading above
-renders; the panel shows the captured `redundancy_k` rather than a
-literal 10, because a corpus too small to fill the cut realises fewer.
-It is the panel's most load-bearing number: a high ratio means the
-model asked for context the turn already had, and the query spent its
-weight retrieving duplicates. Ratios above a warn threshold carry the
-⚠ marker so a degenerate emission is visible at a glance rather than
-requiring the reader to cross-reference the floor tab by hand. **The
-threshold itself is unset** — the pinned cut makes one meaningful, but
-no value exists in canon or in code, so the ⚠ rule is a placeholder
-until one is chosen.
+The cut is `REDUNDANCY_K = 10` (re-exported from `lib/retrieval`),
+and the panel renders the captured `redundancy_k` rather than a
+literal `10`, because a corpus too small to fill the cut realises
+fewer. It is the panel's most load-bearing number: a high ratio means
+the model asked for context the turn already had, and the query spent
+its weight retrieving duplicates.
+
+**Classification and rendering (`classifyQueryRedundancy`).**
+`assertCaptureShape` (`lib/probe/validate.ts`) deliberately proves
+`redundancy` and `redundancy_k` finite-or-null and no further so a
+capture with a bad redundancy value stays listable, inspectable across
+its other tabs, and deletable. The Queries tab classifies each
+`CaptureQuery` through `classifyQueryRedundancy` in
+`lib/probe/redundancy.ts` using `REDUNDANCY_WARN_THRESHOLD = 0.6`
+(inclusive), `REDUNDANCY_WARN_MIN_K = 5`, and `REDUNDANCY_K = 10`,
+with NaN-safe positive range checks (see
+[`2026-12-01-probe-redundancy-threshold-and-rendering.md`](../../../explorations/2026-12-01-probe-redundancy-threshold-and-rendering.md)):
+
+- **`absent` (`fixed_slot`)** — Q1–Q3 with both fields `null`: renders
+  no redundancy line.
+- **`absent` (`unmeasured`)** — Q4 with both fields `null`: renders
+  muted `redundancy not measured · capture failed before KNN completed`
+  when `failure_reason !== null` and `failure_stage` is `resolve`,
+  `pre_read`, `sync`, `source_load`, `floor_queries`, `query_embed`,
+  or `knn`; otherwise renders muted
+  `redundancy not measured · no floor-seatable hits` (including
+  captures that failed after `knn` completed).
+- **`ok`** — valid Q4 (`0 ≤ redundancy ≤ 1`, integer
+  `1 ≤ redundancy_k ≤ 10`, integer-consistent count
+  `|redundancy * redundancy_k - Math.round(redundancy * redundancy_k)| ≤ 1e-6`)
+  with `redundancy_k ≥ 5` and `redundancy < 0.60`: renders muted
+  `redundancy <ratio.toFixed(2)> · <matched> of <k> top-K already seated`.
+- **`small_corpus`** — valid Q4 with `redundancy_k < 5`: suppresses
+  the amber `⚠` even when `redundancy ≥ 0.60` so tiny early-story
+  corpora do not cry wolf, rendering muted
+  `redundancy <ratio.toFixed(2)> · <matched> of <k> top-K already seated · small corpus (k < 5)`.
+- **`warn`** — valid Q4 with `redundancy_k ≥ 5` and
+  `redundancy ≥ 0.60`: renders in amber warning tone (`--diff-mod`)
+  with a leading `⚠`,
+  `⚠ redundancy <ratio.toFixed(2)> · <matched> of <k> top-K already seated — spent weight on rows the turn already had`.
+  (`redundancy` excludes rows seated by `keywordRetrieval.mode === 'inject'`,
+  so `0.60` stays a conservative warn floor under both modes.)
+- **`invalid`** — any domain or slot violation: half-null pair,
+  `redundancy` outside `[0, 1]`, `redundancy_k` non-integer / `< 1` /
+  `> REDUNDANCY_K`, non-integer implied numerator (e.g. `0.5` over
+  `k = 3`), or any non-null redundancy field on a fixed slot (Q1–Q3).
+  Renders in danger tone (`--danger` on `--danger-bg`), distinct from
+  amber `⚠`, never computing `"n of k"`, never clamping or rounding
+  raw values (printed via `String(val)` with literal `null`), and
+  never lighting the high-redundancy `⚠`:
+  - Q4: `Out of range · redundancy <raw> · k <raw> (<reason>)` where
+    `<reason>` is `incomplete pair`,
+    `expected 0–1 over integer k in 1–10`, `expected ratio in 0–1`,
+    `expected integer k in 1–10`, or
+    `ratio does not match integer count for k`.
+  - Q1–Q3: `Unexpected metric on <slot> · redundancy <raw> · k <raw>`.
 
 #### Per-type tabs (Entities / Lore / Happenings / Threads / Chapter summaries)
 

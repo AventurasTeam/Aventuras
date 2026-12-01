@@ -19,14 +19,6 @@ _None active._
 
 ## UX
 
-- **Memory Probe Queries-tab redundancy threshold and out-of-range
-  rendering (M7.5).** Settle the warn threshold left unset in
-  [`memory-probe.md → Queries tab`](./ui/screens/memory-probe/memory-probe.md#queries-tab)
-  and the rendering rule for out-of-range `redundancy` / `redundancy_k`
-  values. Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **M7.1 / M7.2 small settings and UX rulings.** Eight quick
   single-decision items to settle before M7 promotion:
   - Compact-density 44 px phone touch floor on `Chip` and `IconAction`
