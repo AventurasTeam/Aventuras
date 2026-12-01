@@ -182,13 +182,15 @@ Every macro is created with a **context group tag**. The group drives:
 1. **Editor awareness** — the Liquid editor's autocomplete shows the
    group's variables when editing the macro (same registry that powers
    template autocomplete)
-2. **Include compatibility** — a template in group G can only include
-   macros tagged with G or `staticContent` (the fallback for
+2. **Include compatibility** — a template or macro in group G (`G !== 'staticContent'`)
+   can only include macros tagged with G or `staticContent` (the fallback for
    group-free macros that read no context variable, only what an
-   include passes them, like output-format directives). The
-   editor flags mismatches at author time; a runtime validator catches
-   them on pack load. Full validator contract (when it runs, what it
-   validates, failure surface) lands with pack-design — see
+   include passes them, like output-format directives); a `staticContent`
+   macro can only include other `staticContent` macros. Local edge validity
+   guarantees transitive group safety across macro→macro chains, and
+   `validatePackIncludes` also rejects include cycles (`include-cycle`). The
+   editor flags mismatches at author time; `loadPack` rejects them at load
+   time. Full post-v1 linter and editor UX lands with pack-design — see
    [`parked.md → Pack validation contract`](./parked.md#pack-validation-contract)
 
 Example built-in macros:
@@ -547,17 +549,17 @@ buried in code that isn't reachable from a template.
 Different surfaces need different variable sets. The template registry
 maps every `templateId` to exactly one group:
 
-| Group               | Consumers                                                                                                                                                                                     |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `generationContext` | Pipeline + post-pipeline generation templates: fallback classifier, narrative, suggestions, action-choices, translate-\*, style-reviewer, agentic-retrieval, image-prompt-analysis, ...       |
-| `classifierContext` | The periodic classifier: the unclassified turn window with each turn's saved scene, the branch's entity, relationship and thread rosters, its places as a tree, and a bounded happenings list |
-| `wizard`            | Story-creation flow: setting expansion, character elaboration, opening generation, supporting characters                                                                                      |
-| `vault`             | Vault (reusable library) AI interactions                                                                                                                                                      |
-| `chapter`           | Chapter-close templates: boundary selection, metadata and the lore-management agent's tasks, over a whole chapter or part                                                                     |
-| `import`            | Character-card imports, vault imports, lorebook classifiers                                                                                                                                   |
-| `portrait`          | Character portrait generation                                                                                                                                                                 |
-| `translateWizard`   | Translation-wizard flow                                                                                                                                                                       |
-| `staticContent`     | Variable-free macros (output-format directives, boilerplate blocks) — includable from any group                                                                                               |
+| Group               | Consumers                                                                                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `generationContext` | Pipeline + post-pipeline generation templates: fallback classifier, narrative, suggestions, action-choices, translate-\*, style-reviewer, agentic-retrieval, image-prompt-analysis, ...                           |
+| `classifierContext` | The periodic classifier: the unclassified turn window with each turn's saved scene, relevance-tiered and budgeted entity, place-tree, relationship, thread, and happening lists (`classifier.md → Prompt budget`) |
+| `wizard`            | Story-creation flow: setting expansion, character elaboration, opening generation, supporting characters                                                                                                          |
+| `vault`             | Vault (reusable library) AI interactions                                                                                                                                                                          |
+| `chapter`           | Chapter-close templates: boundary selection, metadata and the lore-management agent's tasks, over a whole chapter or part                                                                                         |
+| `import`            | Character-card imports, vault imports, lorebook classifiers                                                                                                                                                       |
+| `portrait`          | Character portrait generation                                                                                                                                                                                     |
+| `translateWizard`   | Translation-wizard flow                                                                                                                                                                                           |
+| `staticContent`     | Variable-free macros (output-format directives, boilerplate blocks) — includable from any group                                                                                                                   |
 
 V1 ships `generationContext`, `classifierContext`, `wizard` and `chapter`. The
 others land with their corresponding features. The group system itself is day-one
@@ -566,34 +568,73 @@ or validate references.
 
 ### Variable registry (for the prompt editor)
 
-A registry file (`src/ai/prompts/templateContextMap.ts` in v2) exists
-**specifically to give the prompt editor shape awareness** — autocomplete,
-inline variable docs, display-group organization in the sidebar. It is
+A registry file (`lib/prompts/templateContextMap.ts`) exists
+**specifically to give the prompt editor and pack validator shape
+awareness** — autocomplete, inline variable docs, display-group
+organization in the sidebar, and per-template variable validation. It is
 **not** the runtime source of truth for what gets injected into a
-template; that's the actual `generationContext` object computed by code.
+template; that's the actual context object computed by code.
 
 What the registry contains:
 
-- **Variable definitions per group**: `name`, type, `category`,
-  `description`, optional `infoFields` documenting nested structure,
-  optional `enumValues`, `required` flag — consumed by CodeMirror's
-  Liquid mode for autocomplete and hover docs
-- **Template → group map**: every `.liquid` template ID mapped to
-  exactly one group so the editor knows which variable set to show
-- **Display groups**: UI-level semantic grouping (Story Config, Entities,
-  World State, Generation Results, Time, ...) — powers sidebar/autocomplete
-  organization in the prompt editor
-- **Integrity validator**: test-accessible function that reports
-  unmapped template IDs and display-group variables that don't match
-  any defined variable. Catches obvious drift but does not enforce that
-  the registry and the runtime shape agree — that discipline sits with
-  the authors of both sides.
+- **Variable definitions per group (`VARIABLES`):** `name`, `type`,
+  `category` (typed as `DisplayGroupName`), `description`, and optional
+  `infoFields` documenting nested structure — consumed by CodeMirror's
+  Liquid mode for autocomplete and hover docs, and by macro authoring
+  when editing a macro tagged with that group. There is no `required`
+  flag on `VariableDef`: exact per-template presence lives in
+  `TEMPLATE_VARIABLES`, and nullability or emptiness lives in `type`
+  (`string | null`, `Entity[]`, etc.).
+- **Template → group map (`TEMPLATE_GROUPS`):** every `TemplateId`
+  mapped to exactly one coarse `ContextGroup` (compile-time exhaustive),
+  driving macro include compatibility.
+- **Template → exact variable map (`TEMPLATE_VARIABLES`):** every
+  `TemplateId` mapped to the exact variable names its runtime caller
+  supplies (compile-time exhaustive), with `variablesForTemplate(id)`
+  and `variableNamesForTemplate(id)` resolving them against
+  `VARIABLES[TEMPLATE_GROUPS[id]]`. Uniform groups (`generationContext`,
+  `classifierContext`) expose their full group list; heterogeneous
+  groups (`wizard` base/list/refine and `chapter`
+  boundary/metadata/merge/close tasks) declare each template's exact
+  keys without hand-maintained exclusion lists. Refine wizard templates
+  omit `guidance` both here and in `wizardTemplateContext`.
+- **Display groups (`DISPLAY_GROUPS`):** UI-level semantic grouping
+  (`Story`, `Entities`, `Plot`, `Retrieval`, `Story Config`,
+  `Generation Results`), derived directly from `VariableDef.category` so
+  sidebar grouping and variable categories cannot drift.
+- **Three-layer validation:**
+  1. `validateRegistry` (`lib/prompts/templateContextMap.ts`) — pure
+     registry self-consistency check covering unmapped templates in
+     `TEMPLATE_GROUPS` or `TEMPLATE_VARIABLES`, unknown or duplicate
+     template/group variables, orphaned group variables unused by any
+     template in their group, and bidirectional `DISPLAY_GROUPS` ↔
+     `VARIABLES` parity.
+  2. `validatePackIncludes` (`lib/prompts/validate-includes.ts`) —
+     structural include validation across template→macro and
+     macro→macro edges (`missing-macro`, `group-mismatch`,
+     `include-cycle`); `loadPack` fails fast with `PackLoadError` on
+     violations.
+  3. `validatePackVariables` (`lib/prompts/validate-pack.ts`) — pure,
+     non-throwing Liquid static analysis built on LiquidJS's
+     `templateGlobals` (`engine.globalVariablesSync`, which tracks
+     `for`/`assign`/`capture`/`section` scopes, follows `{% include %}`
+     chains, and binds include hash parameters) and AST filter walking
+     (`Template.arguments()` + `Template.children(true, true)` against
+     `engine.filters`). Checks every template's `system` and `user`
+     halves against `variableNamesForTemplate(id)` (plus any custom
+     pack-declared variables), flagging `parse-error`,
+     `undeclared-variable`, `unknown-filter`, `unmapped-template`,
+     `template-group-mismatch`, `include-violation`, and `id-collision`.
+     CI holds the bundled pack to zero issues across all 28 templates;
+     user-authored packs surface issues as non-blocking warnings.
 
-The runtime shape of `generationContext` is whatever
-`buildGenerationContext` emits; a parity test pins its keys to the
-registry's variable names, and TypeScript types on the runtime side
-are the safety net for the values. The registry mirrors that surface
-for authoring ergonomics.
+The runtime shape of each context is whatever its builder emits;
+bidirectional parity tests pin every template's runtime keys to
+`TEMPLATE_VARIABLES[templateId]` (across `generationContext`,
+`classifierContext`, `wizard` generate/list/refine, and all `chapter`
+boundary, metadata, merge, and close-task renders), and TypeScript types
+on the runtime side are the safety net for the values. The registry
+mirrors that surface for authoring ergonomics and pack validation.
 
 **Every context is a projection, never a spread.** Both
 `buildGenerationContext` and the wizard's `wizardTemplateContext` list
@@ -605,8 +646,8 @@ wizard cast and lore rows minus `tags`. Handing a template a whole DB
 row or a whole working state makes every present and future field part
 of the authoring surface, and a field a user's pack can reach is a
 field that can't be withdrawn. Parity tests run in both directions: the
-registry's variables must all be emitted, and nothing outside the
-registry may be.
+registry's variables for a template must all be emitted, and nothing
+outside `TEMPLATE_VARIABLES[templateId]` may be.
 
 ### Entity state on the template surface
 
@@ -759,7 +800,8 @@ Several shapes feed into it:
      `kind: 'narrative'` profile. Embedders are not agents either
      and never route through `assignments` (no LLM-profile shape).
    - **App-only settings** — global concerns that never appear
-     per-story (API keys, classifier truncation caps, diagnostics
+     per-story (API keys, classifier window entry cap,
+     `close_lore_create_cap` chapter-close lore create cap, diagnostics
      toggles). The diagnostics toggles are special: they persist in
      `app_settings` and their in-memory home is the
      `useAppSettingsStore` mirror alongside the rest of the row, but
@@ -1035,15 +1077,25 @@ places
 ([`data-model.md → App settings storage`](./data-model.md#app-settings-storage)):
 
 - **Detected**: `cachedModels[].capabilities.contextWindow`, written
-  only by the catalog fetch. A fresh value replaces the stored one, as
-  it does for `toolCalling` ([Detection](#detection)) and unlike every
-  other capability, whose stored value wins; a fetch that
-  reports none keeps the last seen, since a llama.cpp router model
-  unloaded at refresh publishes nothing and its window hasn't changed.
+  only by the catalog fetch. On the **same** normalized endpoint
+  (`(endpoint ?? '').trim().replace(/\/+$/, '')`), a fresh value
+  replaces the stored one, as it does for `toolCalling`
+  ([Detection](#detection)); a fetch that reports none keeps the last
+  seen, since a llama.cpp router model unloaded at refresh publishes
+  nothing and its window hasn't changed. Editing or clearing a
+  provider's normalized `endpoint` wipes `cachedModels` and `cachedAt`
+  atomically in the same write (dropping stale detected `contextWindow`,
+  `toolCalling`, and probed `embeddingDim` while preserving user
+  overrides, `customModelIds`, and `favoriteModelIds`); an unsaved
+  endpoint edit in a form never merges fresh catalog entries against
+  the old endpoint's `cachedModels`. On the same endpoint, a stale
+  detected value can also be cleared via `Clear detected` in the
+  model's window popover or `Clear model cache` in the provider `⋯`
+  menu ([`app-settings.md → Context window`](./ui/screens/app-settings/app-settings.md#context-window)).
 - **Configured**: `contextWindowOverrides[modelId]` on the provider,
   for any model id on it, listed by the catalog or added by hand. A
-  refresh never touches it; removing the key falls back to the
-  detected value.
+  refresh, endpoint edit, or cache clear never touches it; removing the
+  key falls back to the detected value.
 
 `generationWindow` resolves the figure as `{ tokens, source }`: the
 configured value, else the detected one, else `tokens: null` with
@@ -1053,11 +1105,17 @@ server accepts.
 
 The figure belongs to the model, not to a profile, because a story
 override swaps a profile's model. A user who lowers it, as a cost
-ceiling say, caps every role on that model, and turns stop once the
-story's prompt outgrows it: nothing fits the prompt to the figure.
-Fitting it is the window-relative accounting of
+ceiling say, caps every role on that model: narrative turns stop once
+the story's prompt outgrows it (runtime never silently shrinks retrieval
+budgets to fit the figure; window-relative accounting lives in Story
+Settings as live headroom guidance —
 [`memory/retrieval.md → Structural floor takes budget first`](./memory/retrieval.md#structural-floor-takes-budget-first),
-not yet implemented.
+[`story-settings.md → Retrieval budgets`](./ui/screens/story-settings/story-settings.md#retrieval-budgets)
+— while the pre-send check enforces the limit), while a small window
+splits chapter closes into parts
+([`memory/chapter-close.md → Parts`](./memory/chapter-close.md#parts))
+and shrinks or trims periodic classifier passes
+([`memory/classifier.md → Prompt budget`](./memory/classifier.md#prompt-budget)).
 
 ### Detection
 
@@ -1089,11 +1147,23 @@ takes tools), llama.cpp and Ollama publish nothing about tools on
 `/models`, Google, vLLM, LM Studio and NVIDIA NIM by their docs' silence
 rather than a published schema, and NanoGPT only under
 `?detailed=true`, which the fetch doesn't send, so their models stay
-unknown, which a close runs on. As with the window, a published value
-replaces the stored one, `false` included, and a fetch that publishes
-none keeps it. No settings surface sets the flag yet (M7.1); a user's
-setting there has to live beside the detected value, as
-`contextWindowOverrides` does, or the next refresh would replace it.
+unknown, which a close runs on. As with the window, on the same endpoint a published value replaces
+the stored detected one, `false` included, and a fetch that publishes
+none keeps it; editing the provider's normalized `endpoint` or running
+`Clear model cache` wipes `cachedModels` and `cachedAt` together.
+User-set capability flags — `toolCalling`, `reasoning`,
+`structuredOutput`, `embedding`, `taggedBlockReliable`,
+`matryoshkaSupported`, `matryoshkaDims`, and `maxInputTokens` — live
+in the provider's sibling `capabilityOverrides[modelId]` map beside
+`contextWindowOverrides`, never in `cachedModels`
+([`data-model.md → App settings storage`](./data-model.md#app-settings-storage)).
+`resolveModelCapabilities` merges `{ ...detected, ...override }`
+(guarded with `Object.hasOwn`), so user overrides survive refreshes and
+endpoint edits and apply equally to `customModelIds`. Disabling a
+detected-on capability writes an explicit `false` in
+`capabilityOverrides[modelId]`; deleting the key inherits detection
+again. Legacy rows that stored flags or `maxInputTokens` directly in
+`cachedModels[].capabilities` continue resolving cleanly.
 
 ### The pre-send check
 
@@ -1172,10 +1242,13 @@ on its existing failure path:
 - a pass's failure, which stops the branch's turns until the figure or
   the model changes
   ([`memory/classifier.md → Failure policy`](./memory/classifier.md#failure-policy));
-- a close's failure when a task's first call doesn't fit, which stops
-  the turns the same way; a conversation that outgrows the window later
-  only stops its task
-  ([`memory/chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops));
+- a close's failure when a task's first call on a fresh conversation
+  doesn't fit, which stops the turns the same way; a fresh conversation
+  that outgrows the window later only stops its task (under `single`
+  with carried history, the conversation resets once before either
+  outcome; see
+  [`memory/chapter-close.md → Conversations`](./memory/chapter-close.md#conversations)
+  and [`When a task stops`](./memory/chapter-close.md#when-a-task-stops));
 - suggestion refresh and wizard-assist on their own, each naming the
   remedy that fits what its prompt holds: the suggestion prompt has no
   memory pools, so its copy names the history buffer, and the wizard
@@ -1220,8 +1293,18 @@ After a call whose provider reported input tokens, the reported count
 pre-send estimate. Below `0.5`, the server likely dropped part of the
 prompt, or a configured figure is above the real window. `lib/ai`
 signals it; the app shows a warning toast once per provider and model
-per app session, naming both counts with a `Set window` action, and
-logs a warning. The committed result is untouched and nothing is stored. The
+per app session, naming the model, the provider's display name (falling
+back to model-only if the provider is missing or blank rather than
+printing a raw id), and both counts, with a `Set window` action opening
+that model's row in App Settings
+([`app-settings.md → Context window`](./ui/screens/app-settings/app-settings.md#context-window)),
+and logs a warning. Tapping `Set window` from a story-scoped screen
+routes through the focused screen's unsaved-edit and story-leave guards
+so an active run or unsaved edit prompts before leaving; editing a
+provider's endpoint or running `Clear model cache` clears that
+provider's entries from the session dedupe set so a new server on the
+same model id warns once. The committed result is untouched and nothing
+is stored. The
 threshold sits well clear of tokenizer differences and is a starting
 value for tuning. The ratio itself is logged at debug level on every
 call, the evidence a calibration of the estimate would start from
@@ -1288,7 +1371,8 @@ relative to classifier-piggyback work. Direction is
 - Lore `title` and `body` when created or edited.
 - Thread `title` and `description`.
 - Happening `title` and `description`.
-- Chapter `title` and `summary` on chapter close.
+- Chapter `title` and `summary` on chapter close or summary
+  regeneration.
 - Next-turn suggestion chip text — rides the `narrative` granular
   toggle; cached by content-hash of chip text so re-rolls and CTRL-Z
   reuse existing rows naturally.
@@ -1299,9 +1383,10 @@ tuple succeeds or fails on its own; the phase always returns
 [Graceful degradation contract](#graceful-degradation-contract) below.
 
 The phase is reused by `chapter-close` (translates the chapter title
-and summary, and the translatable fields the close wrote) and by
-`translation-retry` (translates the outstanding-miss
-set on explicit user retry). All three contexts populate
+and summary, and the translatable fields the close wrote), by
+`chapter-summary-regen` (translates the updated chapter title and
+summary), and by `translation-retry` (translates the outstanding-miss
+set on explicit user retry). Each context populates
 `intermediates.intendedTranslations` differently at phase entry; the
 phase iterates that single shape.
 
@@ -1423,8 +1508,10 @@ depends on.
 
 ### Structural floor — always inject
 
-These structural injects bypass the ranker; they consume budget
-unconditionally before per-type retrieval allocates the remainder:
+These structural injects bypass the ranker; they consume context
+unconditionally alongside prompt scaffolding, and literal per-type
+retrieval budgets fill on top of that baseline (Story Settings surfaces
+the remaining window headroom):
 
 - **Prompt buffer.** Mode-dependent injection:
   - **Partial mode** (`fullChapterInBuffer = false`): last
@@ -1536,7 +1623,10 @@ the scopes declared in each per-screen doc.
 ### Walk algorithm
 
 A walk serves the requested deltas, the `op=update` deltas asked for on
-one target. It reads the chain of deltas on the same
+one target across all twelve registered delta-logged tables (World and
+Plot History's seven tables plus the five Diagnostics-only tables:
+`story_entries`, `chapters`, `translations`, `branch_era_flips`, and
+`entry_assets`). It reads the chain of deltas on the same
 `(branch_id, target_id)` from the oldest requested delta's `log_position`
 on, every op, ordered by `log_position`, and the target row by branch and
 id, **with no write committing between the two reads**, so a fresh delta
@@ -1581,13 +1671,17 @@ seeds its state from the first of these that exists:
 2. the `undo_payload` of an `op=delete` at the head of the chain, the
    full pre-delete row (per the
    [delta storage economy decision](./data-model.md#entry-mutability--rollback));
-3. for a link row removed with its other end, which logs no delete of
-   its own, the copy that end's delete holds: the latest `op=delete` on
-   the branch in `entities` or `happenings` whose payload holds the row
-   under its cascade key (`relationships`, `involvements` or
-   `awareness`). It is a second read, made only when the first two are
-   absent: no forward write can re-create a deleted row, and only a
-   reversal or a redo can restore one, either of which evicts the branch
+3. for a row removed by a parent delete cascade, which logs no delete of
+   its own, the copy that parent's delete holds: the latest `op=delete`
+   on the branch whose payload holds the row under its cascade key —
+   `entities` or `happenings` under `relationships`, `involvements`, or
+   `awareness` for link tables, and `entities`, `lore`, `threads`, or
+   `happenings` under `translations` for `translations` (a per-table
+   holder map in `lib/history/diff-walk.ts`, leaving `link-ends.ts`'s
+   `HOLDING_TABLES` scoped to `entities` and `happenings`). It is a
+   second read, made only when the first two are absent: no forward
+   write can re-create a deleted row, and only a reversal or a redo can
+   restore one, either of which evicts the branch
    ([Concurrency, rollback, error path](#concurrency-rollback-error-path)).
 
 With none of the three the target is corrupt, and the walk rejects.
@@ -1603,7 +1697,8 @@ Then, for each `op=update` delta on the path, newest first:
    `lib/history/diff-walk.ts`). The group is worded as one field, and a
    merge's re-point of the partner writes it without the flag.
 4. Record `{ new: new_partial, old: old_partial }` for
-   `(branch_id, delta.id)`, unless the delta is a retrieval bump (below).
+   `(branch_id, delta.id)`, unless the delta is an unrequested retrieval
+   bump (below).
 5. Step `state` back one delta, key by key, through `undoneColumnOf`
    (below).
 
@@ -1618,26 +1713,46 @@ reversal. The encoding contract is pinned in
 [`data-model.md → Entry mutability & rollback`](./data-model.md#entry-mutability--rollback).
 
 An awareness update whose payload holds only `retrievalCount` (a
-retrieval's bump, or a close's reset) is stepped back through but
-recorded nowhere. History leaves that shape out
-([`world.md → History tab`](./ui/screens/world/world.md#history-tab)),
-and a retrieval can bump each aware in-scene row once a turn, so one
-long awareness chain would otherwise fill the cache. Every reader of
-the shape (the walk, History's query, row signals, the rollback and
-chapter-delete counts) takes it from one predicate and its two constants,
-`isRetrievalBump`, `RETRIEVAL_COUNT` and `RETRIEVAL_BUMP_TABLE`
-(`lib/db/happenings/retrieval-bump.ts`), and a test in
-`lib/history/diff-walk.test.ts` pins that the walk and the query leave
-out the same deltas.
+retrieval's bump, or a close's reset) is always stepped back through
+and never recorded opportunistically as a bystander entry, because a
+retrieval can bump each aware in-scene row once a turn and one long
+awareness chain would otherwise fill the cache. It is recorded **only
+when its `delta.id` is explicitly in `requested`**: World and Plot
+History leave that shape out
+([`world.md → History tab`](./ui/screens/world/world.md#history-tab))
+and therefore never request one (zero cache cost), while Diagnostics
+Delta log can inspect visible retrieval bumps (`Retrieval count: 3 → 4`).
+Every reader of the shape (the walk, History's query, row signals, the
+rollback and chapter-delete counts) takes it from one predicate and its
+two constants, `isRetrievalBump`, `RETRIEVAL_COUNT` and
+`RETRIEVAL_BUMP_TABLE` (`lib/db/happenings/retrieval-bump.ts`), and a
+test in `lib/history/diff-walk.test.ts` pins that the walk and the query
+classify the same deltas.
 
-Last, the walk reads the names of the rows its entries reference (a row
-ref, a ref list's items, a place's parent, the collision partner,
-`lastSeenAt`'s place), each the stored row's name, else the one in its
-latest delete payload, on the walk's branch, and records them on every
-entry. With no ref there is no read, and a failed one fails the walk.
-The renderer names a ref from the working set first, and marks one the
-working set lacks `(deleted)` when the row renders
-([`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
+Last, the walk reads the names of the rows its entries reference (entity
+and happening refs across `entities` and `story_entries.metadata` —
+including when `old.metadata === null` and `new.metadata` is an object,
+expanding `new.metadata`'s keys so refs in `currentLocationId`,
+`sceneEntities`, `leadId`, and `injectedHappenings` are collected — plus
+a place's parent, the collision partner, `lastSeenAt`'s place, and for
+`character_relationships` the pair's `aId` and `bId` from the walk's seed
+row), each the stored row's name, else the one in its latest delete
+payload, on the walk's branch, and records them on every entry. For
+`character_relationships` walks, each entry also records
+`pairIds: [aId, bId]` so sideless renderers (Diagnostics) can name both
+character views without an extra query. With no ref there is no read,
+and a failed one fails the walk. The renderer names a ref from the
+working set first, marks one the working set lacks `(deleted)` when
+the row renders, and disambiguates colliding namesake refs within a
+clause using the short ID already present on `old`/`new` (no extra
+`DiffCacheEntry` fields or DB queries; see
+[`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
+On the write side, term-list producers (`dedupeTerms`, World UI drafts
+via `cleanList`, merge term unions, classifier, and chapter close)
+normalize stored spellings with `cleanTerm(s) = oneLine(s).normalize('NFC')`
+(dropping blanks) while `entities/register.ts` keeps `termLists`
+`match: 'exact'` for `traits`, `drives`, and `agenda` so historical
+reverse-replay semantics stay unchanged.
 
 Some writes change a row and log no delta: a reversal's ref clear (a
 place's parent, a character's faction), the views a reversal nulls on a
@@ -1687,6 +1802,8 @@ type DiffCacheEntry = {
   new: Record<string, unknown>
   /** Walk-time names of the rows the entry references, by id. */
   names: Record<string, string>
+  /** Canonical [aId, bId] pair for character_relationships walks (sideless renderers). */
+  pairIds?: readonly [string, string]
 }
 type DiffOutcome = { kind: 'entry'; entry: DiffCacheEntry } | { kind: 'gone' }
 
@@ -1699,10 +1816,9 @@ isCurrent(branchId: string, entry: DiffCacheEntry): boolean  // no eviction sinc
 ```
 
 `populate` resolves `gone` for any requested delta its walk gave no
-entry: one pruned from its chain ([Walk algorithm](#walk-algorithm)), or
-a retrieval bump, which the walk steps through but never lists (History
-never requests one). Nothing is cached, remembered or logged for it. The
-walk records no retrieval bump, so one long awareness chain can't fill
+entry (one pruned from its chain — [Walk algorithm](#walk-algorithm)).
+Nothing is cached, remembered or logged for it. Because the walk never
+records unrequested retrieval bumps, one long awareness chain can't fill
 the cap below.
 
 LRU eviction, hard cap **2000 entries**; a `peek` hit and a `populate`
@@ -1765,7 +1881,12 @@ duties that History's host (`useDiffOutcomes(rows)`,
 such as the Diagnostics Hub's Delta log, owes too:
 
 - One query per update row, keyed `['diff', branchId, delta.id]` on the
-  delta's own branch, its initial data seeded from `peek`.
+  delta's own branch, its initial data seeded from `peek`. The resolved
+  outcome map returned to a host keys by composite `(branchId, delta.id)`
+  (via a shared composite-key helper such as `${branchId}:${delta.id}`),
+  never `delta.id` alone, so a multi-branch list (`All branches` in
+  Diagnostics Delta log) keeps diverged copies of a shared pre-fork
+  `delta.id` distinct.
 - `staleTime: Infinity` and `gcTime: 0`. Only an invalidation makes a
   diff stale, and the cache alone retains entries, so a host remounted
   after an eviction it didn't hear reads again instead of showing what

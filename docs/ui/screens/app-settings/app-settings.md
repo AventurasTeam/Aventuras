@@ -29,7 +29,9 @@ Cross-cutting principles that govern this surface are in
   (the global broken-config / unconfigured banners route to this
   surface)
 - [Sheet and Popover](../../patterns/overlays.md) (the
-  [context-window](#context-window) editor on a text model row)
+  [context-window](#context-window) editor on a text model row and the
+  [Matryoshka truncation](#models--split-by-capability) editor on an
+  embedding model row)
 
 ## Layout
 
@@ -142,9 +144,28 @@ Each provider carries:
   OpenRouter, NanoGPT). Expand only to override (proxy, regional
   endpoint, etc.). **Exception**: OpenAI-compatible type renders the
   endpoint inline (not collapsed) since it's required — there's no
-  default URL for "any compatible endpoint."
+  default URL for "any compatible endpoint." Changing or clearing a
+  provider's normalized endpoint (`trim`, trailing slashes stripped)
+  atomically clears `cachedModels` and `cachedAt` (dropping stale
+  detected windows, `toolCalling`, and probed `embeddingDim`, plus its
+  truncation-toast session dedupe entries) while preserving user
+  overrides (`contextWindowOverrides`, `capabilityOverrides`),
+  `customModelIds`, and `favoriteModelIds`.
 - **Custom headers** — optional key/value pairs for proxy auth or
   custom routing. Collapsed by default.
+- **Embedding batch limit** — collapsed disclosure below Custom headers,
+  rendered only on embedding-capable provider types
+  (`providerTypeSupportsEmbedding`, e.g. OpenAI-compatible; omitted on
+  Anthropic). Summary shows the configured figure when set
+  (`▸ Embedding batch limit · 8,192 tokens`). Expands to one positive-
+  integer `NumberInput` (**Max tokens per request**, placeholder
+  `64,000 (default)`), writing `providers[].embedBatchTokenLimit`
+  (clearing deletes the key back to the 64,000 default; survives catalog
+  refreshes and endpoint edits). Helper text notes that counts are
+  estimated with `o200k_base`, batches also cap at 96 items per request,
+  lowering it accommodates tight self-hosted servers (e.g. `llama.cpp
+-b 8192`), and a single item over the limit is still sent alone.
+  Participates in the tab's Save / Discard session.
 - **Models** — visible list defaults to **favorites only** (a curated
   short-list of the user's working set). Below it: a `View all N
 models →` toggle that expands to a search + filter view of the
@@ -216,39 +237,98 @@ empty state. The section isn't hidden — explicit empty surface is
 more discoverable than a missing one.
 
 Both sections are populated from the same `/models` endpoint at
-fetch time; capability metadata in
-`app_settings.providers[].cachedModels[].capabilities` carries the
-classification. Capabilities are detected from the provider but
-always user-overridable (per the global pattern; some providers
-report inconsistently, custom endpoints may run models the
+fetch time; detected capability metadata lives in
+`app_settings.providers[].cachedModels[].capabilities` (detected and
+probed facts only), while all user overrides live in the sibling
+`capabilityOverrides[modelId]` map beside `contextWindowOverrides`
+([`data-model.md → App settings storage`](../../../data-model.md#app-settings-storage)).
+`resolveModelCapabilities` merges `{ ...detected, ...override }`, so
+user overrides survive catalog refreshes and endpoint wipes and apply
+identically to `customModelIds`. Capabilities are detected from the
+provider but always user-overridable (per the global pattern; some
+providers report inconsistently, custom endpoints may run models the
 provider's metadata doesn't recognize).
 
 **Capability badges per category.** Each model row shows the
 capability badges relevant to its category as small clickable
-chips. Click toggles the user override; visual state distinguishes
-detected-on (filled), user-overridden-on (filled, marked), and
-off (outline). `toolCalling` has a fourth, unknown (dashed outline), since
-a close runs on an unknown model and refuses one flagged off; most models
-sit there until a catalog publishes the capability or the user sets it. A
-catalog's fresh value replaces a stored one, so the user's `toolCalling`
-setting lives beside the detected value, as `contextWindowOverrides` does,
-or a refresh replaces it (M7.1 builds it;
-[Detection](../../../architecture.md#detection)).
+chips. User overrides persist in `capabilityOverrides[modelId]`;
+disabling a detected-on flag stores an **explicit `false`** so future
+refreshes do not re-enable it, while deleting the override key (and
+pruning empty per-model override objects) inherits detection again.
+For 2-state click-to-toggle flags (`reasoning`, `structuredOutput`,
+`embedding`), clicking flips the effective boolean and stores only
+values that differ from detection (writing `true` or `false`, or
+deleting the key when returning to the detected state). For 3-state
+`toolCalling` (where `unknown` allows closes and `false` blocks them
+at pre-flight), clicking when detected is `undefined` cycles `unknown`
+(no override) → `user-on` (`true`) → `user-off` (`false`) → `unknown`
+(delete key); when detected is `true`, clicking toggles `detected-on`
+↔ `user-off` (`false`); when detected is `false`, clicking toggles
+`detected-off` ↔ `user-on` (`true`). Visual state distinguishes
+**detected-on** (filled), **user-overridden-on** (filled, marked),
+**off** (outline), **user-overridden-off** (outline, marked —
+suppressing a detected-on flag or explicitly blocking `toolCalling`),
+and `toolCalling`'s fifth **unknown** (dashed outline)
+([Detection](../../../architecture.md#detection)).
 
-| Category         | Badge | Capability                                                                                                                                                                   |
-| ---------------- | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Text models      | 🧠    | `reasoning` — model exposes thinking-tokens API                                                                                                                              |
-| Text models      | ⚙     | `structuredOutput` — model supports the JSON-schema / structured-output mode                                                                                                 |
-| Text models      | 🔧    | `toolCalling` — model takes native tool calls, which chapter close needs                                                                                                     |
-| Embedding models | 🪆    | `matryoshkaSupported` — model trained for representation truncation (per [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim)) |
+| Category         | Badge | Capability                                                                                                                                                                                      |
+| ---------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Text models      | 🧠    | `reasoning` — model exposes thinking-tokens API                                                                                                                                                 |
+| Text models      | ⚙     | `structuredOutput` — model supports the JSON-schema / structured-output mode                                                                                                                    |
+| Text models      | 🔧    | `toolCalling` — model takes native tool calls, which chapter close needs                                                                                                                        |
+| Embedding models | 🪆    | `matryoshkaSupported` + `matryoshkaDims` — model trained for representation truncation (per [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim)) |
 
-When the Matryoshka badge is on, the tooltip shows the model's
-curated dim ladder (`capabilities.matryoshkaDims`); a user-
-overridden-on without a declared ladder falls back to a sensible
-defaults set (`[512, 1024, 2048, native]` clamped to native).
-The badge itself is the only knob here — actual per-story dim
-selection happens at [story creation](../wizard/wizard.md#memory-cost--matryoshka-effective-dim);
-Models tab is just the capability-toggle layer.
+**Matryoshka editor (Popover / Sheet).** Unlike the 1-click Text
+boolean chips, `🪆` on an Embedding model row (listed or custom) opens
+a [Popover](../../patterns/overlays.md) on desktop/tablet (a bottom
+Sheet on phone) — mirroring the [context-window](#context-window)
+editor and committing independently without dirtying the Providers
+save bar. Tooltip states match the badge vocabulary:
+`Matryoshka · <rungs> (detected)`, `Matryoshka · <rungs> (set by you)`
+(or a warning tooltip when a later probe reveals all configured rungs
+are `≥ nativeDim`), `Matryoshka — click to configure`, and
+`Matryoshka disabled by you — click to configure`.
+
+Inside the Popover/Sheet:
+
+- **Native dim row** — shows `Native dim: <N> (probed)` when
+  `embeddingDim` is cached, or `Native dim: not probed` with an inline
+  `Probe now` button calling `probeProviderEmbeddingDim` (`dim: null,
+truncation: null`). A successful probe persists `embeddingDim`
+  immediately and re-validates the draft rungs; a failure surfaces the
+  typed error inline without closing or clearing draft input. Disabled
+  with `Save provider changes before probing` while the provider card
+  has unsaved endpoint or API-key edits.
+- **Enable switch + assertion disclaimer** — `Supports Matryoshka
+truncation` (`SwitchRow`) paired with muted warning copy: _"Only
+  enable if this model was trained for Matryoshka representation
+  learning. Truncating a non-Matryoshka model silently degrades
+  retrieval quality."_
+- **Supported dimensions input** (shown when the switch is on) — text
+  input (`e.g. 256, 512, 1024`) seeded from effective
+  `matryoshkaDims`, parsing comma- and/or whitespace-separated
+  positive integers, deduplicated and sorted ascending on save.
+  - **At least one valid rung is required** to save with Matryoshka
+    enabled (there is no `[512, 1024, 2048]` fallback).
+  - When `embeddingDim` is known, every rung must be strictly
+    `< embeddingDim` (entering `≥ embeddingDim` blocks `Save` with
+    inline copy noting `Native` is included automatically).
+  - When `embeddingDim` is not yet probed, positive integers are
+    accepted for offline configuration with a muted hint that
+    dimensions `≥ native` will be ignored once probed; reopening the
+    popover after a probe highlights any now-invalid rungs immediately.
+- **Footer actions** — primary `Save` (disabled while invalid or
+  unchanged; toggling off + `Save` clears `override.matryoshkaDims`
+  and writes explicit `matryoshkaSupported: false` if detected-on, or
+  deletes the override if undetected), plus a state-dependent
+  secondary action when a user override exists: `Reset to detected`
+  (when detected Matryoshka metadata exists) or `Clear` (when none
+  exists), deleting both keys and pruning empty override objects.
+
+Actual per-story dim selection happens in
+[App Settings · Memory](#memory) (default for new stories) and
+[story creation](../wizard/wizard.md#memory-cost--matryoshka-effective-dim);
+Providers is the capability-assertion layer.
 
 ### Context window
 
@@ -268,18 +348,41 @@ It reads in the badges' visual states:
 
 Clicking the chip opens a [Popover](../../patterns/overlays.md) (a
 Sheet at phone width) with a number input, the detected value when
-there is one (`Server reports 65,536`), and `Reset to detected` or
-`Clear`. Custom model ids carry the chip too: their figure is stored
+there is one (`Server reports 65,536`), and a secondary action matching
+the current state: **`Reset to detected`** when a user override is set
+over a detected value, **`Clear`** when a user override is set with no
+detected value, or **`Clear detected`** when only a detected value is
+present (deleting `cachedModels[i].capabilities.contextWindow` back to
+`ctx ?` so a stale router figure can be dropped without hardcoding an
+override). Custom model ids carry the chip too: their figure is stored
 by model id on the provider, not on the catalog row. Embedding models
 have no chip: the embedder's input window is its own user-supplied
 `maxInputTokens`
 ([`retrieval.md → Capability flags — provider-side`](../../../memory/retrieval.md#capability-flags--provider-side)),
-whose editor lands with the embedder tab in M7.1. Lowering a figure below the
-model's maximum caps every role using the model and refuses calls
-past it rather than shortening them. A small window also splits a
-chapter close into parts, which can lower its quality, since no single
-call then sees the whole chapter
-([`chapter-close.md → Parts`](../../../memory/chapter-close.md#parts)).
+whose editor lands with the embedder tab in M7.1. Lowering a figure below the model's maximum caps every role using the
+model: narrative calls past it are refused rather than shortened. A
+small window also splits a chapter close into parts
+([`chapter-close.md → Parts`](../../../memory/chapter-close.md#parts))
+and shrinks or trims periodic classifier passes
+([`classifier.md → Prompt budget`](../../../memory/classifier.md#prompt-budget)),
+which can lower their quality, since no single call then sees the whole
+chapter or full roster.
+
+**Deep-link routing (`Set window`).** Every `Set window` surface
+(reader failure entries, `ai_reply` window cut-off notices, suggestion
+strip failures, Story Settings · Memory, and the truncation toast)
+pushes `/settings?tab=providers&providerId=<id>&modelId=<id>&edit=window`
+(or `/settings?tab=providers` when a legacy pre-M7.1 entry has no
+`modelRef` and its fallback slot is unconfigured). Providers consumes
+the params once on landing: if the provider exists and `modelId` is in
+**Text models** (`cachedModels` not classified as embedding, or
+`customModelIds`), it expands the provider card and **Text models**
+(and `View all` if not pinned), scrolls to `modelId`, and opens its
+window Popover/Sheet; if the provider exists but `modelId` is not in
+**Text models**, it expands the provider card and shows an
+informational toast naming the model and provider; if the provider no
+longer exists, it lands on the Providers tab with an informational
+toast.
 
 ### Override semantic — trust-the-user
 
@@ -329,35 +432,69 @@ override's instead
 - **Set as default** — moves the ⭐ to this provider; replaces the
   current default (one default total). Triggers update of any
   "App default" sentinel resolutions.
+- **Clear model cache** — non-destructive (no confirmation dialog).
+  Clears `cachedModels` and `cachedAt` on this provider (dropping
+  stale detected `contextWindow`, `toolCalling`, and probed
+  `embeddingDim` after a same-URL server swap, and resetting this
+  provider's truncation-toast session dedupe) while preserving
+  `contextWindowOverrides`, `capabilityOverrides`, `customModelIds`,
+  and `favoriteModelIds`.
 - **Remove** — confirmation flow per the
-  [deletion-semantics design](../../../data-model.md#app-settings-storage).
-  Both shapes are
+  [deletion-semantics design](../../../data-model.md#app-settings-storage),
+  driven at dialog-open time by `inspectProviderDeletion(providerId, db)`
+  (one recency-ordered SQLite scan over non-draft `stories`,
+  `WHERE status <> 'draft' AND settings IS NOT NULL`, ordered by
+  `COALESCE(last_opened_at, updated_at) DESC, updated_at DESC, id ASC`,
+  parsing raw `settings` JSON defensively with plain property guards so
+  malformed blobs degrade rather than failing deletion) and re-checked
+  on write by `deleteProvider(providerId, ctx)`. Both dialog shapes are
   [AlertDialog](../../patterns/alert-dialog.md) consumers:
-  - **Blocker dialog** when an active default or embedder pointer
-    references this provider (full rule set in the deletion-semantics
-    design linked above). Copy points the user at the relevant surface
-    to change the anchor before retrying: App Settings →
-    Providers → Default for the narrative anchor, App Settings →
-    Memory for the app-level embedder, or
-    [Model swap UX](../../../memory/retrieval.md#model-swap-ux)
-    per-story for the per-story embedder case.
-  - **Confirm-with-impact dialog** otherwise — enumerates broken-
-    reference impact (count of profiles whose `modelRef.providerId`
-    matches the to-be-removed provider) by walking
-    `app_settings.profiles[]`. No `default_models` walk — that
-    constant
+  - **Blocker dialog** (single `OK` action) when any active default or
+    active embedder pointer references this provider (`default_provider_id`,
+    app-level `embedding_provider_id` while `embeddingBackend === 'provider'`,
+    or any active/archived story with `settings.embeddingBackend === 'provider'`
+    and `settings.embedding_provider_id` matching this provider; interrupted
+    swap targets in `embedding_swap_provider_id` do not block, since
+    [`SwapResumeDialog`](../../../memory/retrieval.md#model-swap-ux)
+    pre-flights and cancels them cleanly). Per-story embedder blockers
+    name up to 3 affected stories in recency order (`+<K> more` for any
+    remainder; blank title falls back to `Untitled story`). When multiple
+    blockers fire together, they render as a bulleted list inside
+    `AlertDialogDescription` so the user sees every anchor up front;
+    copy points at the relevant surface (App Settings → Providers →
+    Default, App Settings → Memory, or Story Settings → Memory) with no
+    inline "fix this for me" shortcut.
+  - **Confirm-with-impact dialog** otherwise — title
+    `Delete provider "<displayName>"?`, destructive CTA
+    `Delete provider`, `Cancel` default focus. Walks
+    `app_settings.profiles[]` for profiles whose `modelRef.providerId`
+    matches (no `default_models` walk — that constant
     [lives in code](../../../data-model.md#app-settings-storage),
     references provider types not instance ids, and has nothing to
-    dangle. No story-side query — per-story embedder usage is
-    provably nonexistent (blocker dialog would have fired) and
-    per-story model overrides naming the provider are not counted.
-    They stay as data exactly as the counted profiles do, and surface
-    as a broken row on Story Settings → Models and as
-    `provider-missing` at the next pre-flight. Destructive CTA, cancel
-    default. After confirm:
-    references stay as data and surface as warning-Tag
-    indicators on this surface + system-entry errors at next pipeline
-    use. No auto-delete of dependent profiles, no fallback re-pointing.
+    dangle) and inspects the single `stories` scan for non-draft stories
+    (active or archived) where any `STORY_OVERRIDE_TARGETS` slot in
+    `stories.settings.models` has `providerId` matching this provider
+    (deduplicated per story, preserving recency order). When both counts
+    are 0, collapses to a plain confirmation (_"This can't be undone."_).
+    Otherwise renders inside `AlertDialogDescription` (nested `Text` with
+    `\n` breaks per
+    [`alert-dialog.md → Body text`](../../patterns/alert-dialog.md#body-text)),
+    omitting whichever bullet is 0:
+    - `<N> model profile(s)` — their model selection will fail at next use.
+    - `<M> story / stories` with model overrides, naming up to 3 titles
+      in recency order with `+<K> more` for any remainder (matching the
+      embedder-blocker format; blank title → `Untitled story`) — their
+      overridden slots will fail at next use.
+
+    After confirm: `deleteProvider` removes only the provider from
+    `app_settings.providers[]` with zero mutations to `profiles[]` or
+    `stories.settings.models`. Profile references stay as data and
+    surface as warning-Tag indicators on this surface + the global
+    broken-config banner + `provider-missing` at pre-flight; story model
+    overrides stay intact (preserving their `ModelSettings`), render as
+    broken rows on Story Settings → Models (`×` to clear; re-picking
+    keeps settings), and fail `override-provider-missing` at pre-flight
+    with `Fix story override`. No auto-delete, no fallback re-pointing.
 
 ### Default provider
 
@@ -550,20 +687,35 @@ the default for new stories.
 
 ### Installed local models
 
-Accordion list. Each row collapsed shows: model id + size + status
-icon (✓ tested-ok / ⚠ error / — never tested) + overflow handle.
+Accordion list covering **all** installed local models on disk — both
+curated catalog entries and non-catalog installs (`hf-id` and
+`custom-import`) surfaced from `InstalledModelInfo`
+([`model-management.md → On-disk manifest`](../../../memory/model-management.md#on-disk-manifest-metajson-and-inventory-scan)).
+Each row collapsed shows: model id (with source tag `Custom` / `HF` for
+non-catalog installs) + dim + size + status icon (`✓` tested-ok / `⚠`
+error or missing files / `—` never tested) + overflow handle.
 Tapping the row expands to:
 
-- Backend (`local`) and on-disk folder reference.
+- Backend (`local`), native dim (`<dim> dim`, read from `meta.json` or
+  catalog backfill), and on-disk folder reference.
 - Last-tested timestamp + last test outcome.
-- `[Test embedder]` button — runs init + smoke-test embed.
+- `[Test embedder]` button — runs init + smoke-test embed using
+  `installed.dim` (disabled when files are missing or `meta.json` is
+  corrupt).
 - `Execution provider` picker. Defaults to the catalog's
   `default_ep[platform]` for curated entries, or the user's pick
   at import time for custom entries. Override persists in the
   model's `runtime.json`.
 
+**Damaged / incomplete installs:** When a folder has `missingFiles`
+(any of the 4 core files or recorded `*.onnx_data` sidecars absent) or
+`corruptMeta`, the row remains visible with a `⚠ Missing files` (naming
+the missing filenames) or `⚠ Damaged install` status, `Test embedder`
+disabled, and `⋯ → Remove…` enabled so the user can reclaim disk space
+or reinstall cleanly.
+
 Overflow menu (`⋯`) on the collapsed row: `Remove…` (warn-and-
-confirm; details in
+confirm; evicts runtime session caches and deletes the folder per
 [`memory/model-management.md → Removal`](../../../memory/model-management.md#removal)).
 
 `+ Add model` opens an action picker with three paths:
@@ -576,13 +728,16 @@ confirm; details in
   for license fetch + download + verify against pre-known SHA256s.
 - **From HuggingFace id…** — power-user path. User types a
   `<namespace>/<model>` id or pastes a HuggingFace URL; the dialog
-  fetches model card + file listing live, validates the required
-  ONNX exports are present, then runs license fetch + download +
-  verify (computed hashes, no pre-check). Uses the
+  fetches model card + file listing live, validates the four required
+  ONNX/tokenizer files (`model.onnx`, `config.json`, `tokenizer.json`,
+  `tokenizer_config.json`, plus companion `*.onnx_data` sidecars) are
+  present, then runs license fetch + EP picker & optional collapsed
+  `Advanced` prefixes + download + verify (computed hashes) +
+  smoke-test dim capture. Uses the
   [embedder download dialog's custom HF id variant](../../patterns/embedder-download.md#custom-hf-id-variant).
-  EP picker before download.
-- **Import custom files…** — filesystem-supplied. Three-file
-  import per
+- **Import custom files…** — filesystem-supplied. Four-file
+  import (+ optional `*.onnx_data` sidecars and collapsed `Advanced`
+  prefixes) per
   [`memory/model-management.md → Custom file import`](../../../memory/model-management.md#custom-file-import);
   uses the
   [embedder download dialog's custom-import variant](../../patterns/embedder-download.md#custom-import-variant).
@@ -592,8 +747,7 @@ confirm; details in
 Cross-story aggregate. Lists every story across the database that
 has stale embedding rows, with the blocking reason and an
 `Open story settings` action that navigates into that story's
-Memory tab. Counterpart to the per-story view (Story Settings ·
-Memory · Embedding status).
+Memory tab. Counterpart to the per-story view (Story Settings · Memory · Embedder).
 
 Empty state: `No stories have pending re-embeds.` Otherwise, one
 row per affected story:
@@ -623,38 +777,68 @@ sections, bound to `app_settings.default_story_settings.*` instead
 of `stories.settings.*`. Form components literally reused; only
 data binding differs.
 
-Two intentional differences from the per-story version:
+Three intentional differences from the per-story version:
 
 - **No classifier status block, no piggyback record, no `Run classifier
 now` button.** Those are per-story operational state (live progress,
   failures, a branch's turns, manual override), not seedable defaults.
   The piggyback toggle itself is here, off as shipped, never disabled.
+- **No live prompt-baseline estimator under Retrieval budgets.** App
+  Settings has no story, branch, scene, or history buffer, so the
+  dry-run estimator does not run. The section shows `Total: <T> tokens`,
+  plus `of <W> default narrative window (before scene, history & prompt
+overhead)` when the default narrative profile's model has a known
+  window, with a non-blocking warning only if `budgetTotal > W` alone.
 - **Embedder default is the selection only — backend toggle plus a
   model picker.** Picker source switches with the backend toggle:
-  - **`local`** — lists installed local models from
-    [Embedding models](#generation--embedding-models). Inline
-    `manage →` link routes there for installation / EP override
-    / removal.
+  - **`local`** — lists all **ready** installed local models (curated,
+    custom HF-id, and custom file import; excludes damaged/incomplete
+    folders) from [Embedding models](#generation--embedding-models).
+    Inline `manage →` link routes there for installation / EP override
+    / removal. `Test embedder` reads `installed.dim` from
+    `InstalledModelInfo`.
   - **`provider`** — lists embedding-capable models grouped by
     provider, sourced from each provider's Embedding models list
     in [Providers](#generation--providers). No separate config
-    surface; the picker IS the selection.
+    surface; the picker IS the selection. Selecting a provider model
+    runs `ensureProviderEmbeddingDim` **before** committing; while
+    probing, shows an inline probing state, and if the probe fails,
+    blocks committing and surfaces the typed error inline so no active
+    default lands without a cached `embeddingDim`. Switching backend
+    to `local` or picking a different `(providerId, modelId)` clears
+    `app_settings.default_story_settings.effectiveDim` so a prior
+    model's dim never carries over.
 
   `Test embedder` button next to the picker runs init + smoke-test
   embed against whatever's currently selected.
 
 - **Effective-dim default.** Conditional row, only when the
-  selected default backend is `provider` AND the picked model has
-  `capabilities.matryoshkaSupported = true`. Surfaces the same
+  selected default backend is `provider`, the picked model has
+  `capabilities.matryoshkaSupported === true`, its probed
+  `embeddingDim` is known, and `dimLadder(capabilities)` contains at
+  least one valid rung strictly `< embeddingDim`. Surfaces the same
   picker shape as the wizard's
   [Memory cost section](../wizard/wizard.md#memory-cost--matryoshka-effective-dim)
-  (curated ladder + Custom… + storage / latency preview), bound to
+  (user-asserted/declared ladder + `<nativeDim> dim (native)` +
+  `Custom…` (`1 ≤ N < nativeDim`) + storage preview), bound to
   `app_settings.default_story_settings.effectiveDim`. Hidden for
-  non-Matryoshka models and for `local` backends. Default
-  pre-selection follows the wizard's platform-aware rule (mobile
-  → smaller dim, desktop → native). Editing this default does not
-  propagate to existing stories — they're locked at their
-  creation-time dim.
+  non-Matryoshka models, unprobed models, models with no rungs
+  `< nativeDim`, and `local` backends. Default pre-selection follows
+  the wizard's platform-aware rule (mobile → smallest rung `≥ 512`,
+  desktop → native). Editing this default seeds new stories in the
+  wizard and does not propagate to existing stories — they're locked
+  at their creation-time dim.
+
+- **App-wide limits (app-only subsection).** Visually separated below
+  the Story Defaults subsections with helper copy `"Applies
+immediately to the next chapter close on every story."` Holds
+  `Lore creates per chapter` (`app_settings.close_lore_create_cap` /
+  `closeLoreCreateCap`, integer `0–20`, default `3`; caption `"0
+disables automatic lore creation; existing lore can still be
+updated."` — see
+  [`chapter-close.md → 3a`](../../../memory/chapter-close.md#3a--lore-creation)).
+  Unlike the Story Defaults rows above, this knob is app-only (never
+  copied into `stories.settings`; snapshotted at each close's start).
 
 ### Translation
 
@@ -663,9 +847,12 @@ language, granular per-content-type toggles.
 
 ### Calendar
 
-Default calendar system seeded into new stories at creation. Same
-calendar picker primitive as Story Settings · Calendar (full spec
-in
+Default calendar system seeded into new stories at creation
+(`app_settings.default_calendar_id`, nullable — `null` resolves to the
+built-in `DEFAULT_CALENDAR_ID` = `'earth-gregorian'`, displaying
+`Earth (Gregorian)` as selected with no explicit pick required;
+choosing a calendar writes its concrete id). Same calendar picker
+primitive as Story Settings · Calendar (full spec in
 [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)),
 without swap warnings — App Settings changes don't propagate to
 existing stories. Field copy: `Default for new stories. Existing
@@ -721,7 +908,8 @@ gallery from the
 [theme registry](../../foundations/theming.md#theme-registry).
 Each entry is a palette, mode-declared (`light` / `dark`); pairing
 between modes is an authoring convention, not a system feature.
-Default lands at session 6 once the curated gallery is authored.
+Defaults to `'system'` alongside the curated gallery in
+[`theming.md`](../../foundations/theming.md#theme-registry).
 Future user-authored themes (parked-until-signal per
 [`parked.md`](../../../parked.md#user-authored-themes)) extend the
 same gallery without changing the picker shape.
@@ -790,7 +978,15 @@ settings are readable.
 ## APP · Data
 
 Operational data actions. Each is destructive or large-impact, so
-each has a confirmation step:
+each has a confirmation step.
+
+**Milestone phasing:** M7.1 ships the Data tab layout chrome with
+these three actions disabled/stubbed (muted availability copy, no
+placeholder backup timestamp) rather than freezing an IPC/driver seam
+ahead of M9.3's packaging pass
+([`parked.md → Backup / export packaging shape`](../../../parked.md#backup--export-packaging-shape)).
+M9.3 wires **Full backup** (including the key-leak `AlertDialog`
+below) and **Restore**; M9.4 wires **Export all stories**.
 
 - **Full backup** — `VACUUM INTO`-based snapshot, includes the
   assets directory. Per data-model. Triggers an
@@ -846,20 +1042,29 @@ this tab body — see
 
 Toggle bound to
 [`app_settings.diagnostics.enabled`](../../../data-model.md#diagram).
-Off by default. Master gate for the entire diagnostics layer
-(memory probe captures, the in-memory diagnostics store, console
-mirroring) per
+Off by default in production builds. Master gate for the entire
+diagnostics layer (memory probe captures, the in-memory diagnostics
+store, console mirroring) per
 [`observability.md → Gating model`](../../../observability.md#gating-model).
-When off:
+In **`__DEV__` builds**, capture is forced on at boot
+([`observability.md → Store ownership and gate wiring`](../../../observability.md#store-ownership-and-gate-wiring)):
+the switch renders **checked and locked (`disabled`)** with a hint
+explaining capture is always on in dev builds (preventing a
+user-initiated off-write from wiping ring buffers while sinks keep
+capturing). The pure panel component takes an explicit `forcedOn?:
+boolean` prop so Storybook stories render standard and dev-forced
+states deterministically without reading `__DEV__`.
+
+When the effective master gate is off:
 
 - Every diagnostics sink (`logger`, `httpCallSink`,
   `turnCaptureSink`) no-ops at function entry.
 - Memory probe captures stop writing across every story.
 - The Diagnostics Hub entry in the Actions menu is hidden.
 - The three in-memory ring buffers (`turnCaptures`, `httpCalls`,
-  `logEntries`) wipe immediately on toggle-off.
+  `logEntries`) wipe immediately on explicit toggle-off.
 
-When on:
+When the effective master gate is on (stored flag on, or `__DEV__`):
 
 - Sinks become active. Subsystems' emissions populate the
   buffers; UI subscribes and renders live.
@@ -874,10 +1079,11 @@ probe's existing rule); only the in-memory buffers vaporize.
 ### Include debug-level emissions
 
 Secondary toggle bound to
-`app_settings.diagnostics.debug_level_enabled`. Default off.
-Disabled (grayed) when the master gate is off; meaningful only
-when master is on. When off, `logger.debug(...)` calls no-op;
-`warn` and `error` still flow.
+`app_settings.diagnostics.debug_level_enabled`. Default off (never
+`__DEV__`-forced). Disabled (grayed) when the **effective** master gate
+is off; unlocked whenever the effective master gate is on — including
+in `__DEV__` builds without flipping the stored master flag. When off,
+`logger.debug(...)` calls no-op; `warn` and `error` still flow.
 
 ### Memory probe — per-story activation
 
@@ -994,9 +1200,10 @@ expression itself.
 - **Chapter token threshold uses a chip-row preset+custom
   hybrid** matching
   [Story Settings's threshold control](../story-settings/story-settings.md#mobile-expression)
+  and [`forms.md → What stays separate`](../../patterns/forms.md#what-stays-separate)
   — Short / Balanced / Long / Custom… as `.add-chip` cells with
-  natural wrap, plus a numeric input below when `Custom…` is
-  active. Same primitive on both surfaces; sits outside Select's
+  natural wrap, plus the numeric input always visible alongside them.
+  Same primitive on both surfaces; sits outside Select's
   cardinality cascade because it's a preset+numeric hybrid.
 - **Narrative profile head** is a single full-width title (no
   subtitle); the previous "always present · cannot be deleted"
@@ -1015,11 +1222,6 @@ expression itself.
 
 ## Screen-specific open questions
 
-- **Reset to defaults action scope** — does "reset" wipe just one
-  profile back to its onboarding-seed shape, or is there an
-  app-level "reset everything"? Lean: per-profile reset only;
-  app-level reset is too dangerous without a stronger confirmation
-  flow.
 - **Custom OpenAI-compatible endpoint UX** — separate "Configure
   endpoint" surface (URL + auth scheme + model list strategy)?
   Or inline in the Keys row? Defer until we have a concrete custom

@@ -328,9 +328,11 @@ Selecting a curated entry and clicking `Finish`:
    revision hash). Single canonical pattern shared with
    [App Settings · Embedding models · Add model](../app-settings/app-settings.md#installed-local-models)
    and Story Settings · Switch embedder.
-2. On accept, downloads the three required files into
-   `<embedders-root>/<sanitized-id>/`, SHA256-verifies, writes
-   `LICENSE.txt` + `.attestation` per
+2. On accept, downloads the required manifest files (`model.onnx`,
+   `config.json`, `tokenizer.json`, `tokenizer_config.json`, plus any
+   `*.onnx_data` sidecars) into `<embedders-root>/<sanitized-id>/`,
+   SHA256-verifies, runs the smoke-test embed, and writes `LICENSE.txt`,
+   `.attestation`, and `meta.json` per
    [`memory/model-management.md → Download flow`](../../../memory/model-management.md#download-flow).
 3. Seeds:
    - `app_settings.embedding_model_id = '<picked-id>'`
@@ -379,7 +381,8 @@ configuration.
 
 Onboarding stays minimal: curated catalog only. Both **HF id
 input** (typing a `<namespace>/<model>` for live fetch) and
-**custom file import** (filesystem-supplied 3-file bundle) are
+**custom file import** (filesystem-supplied 4-file bundle plus optional
+`*.onnx_data` sidecars) are
 power-user paths that belong in App Settings · Embedding models,
 not in a first-launch wizard. They share enough ceremony (EP
 picker, validation, smoke-test) that the wizard would balloon.

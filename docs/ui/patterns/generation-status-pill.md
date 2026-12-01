@@ -49,6 +49,7 @@ type GenerationPhase =
   | 'classifying'
   | 'updating-memory'
   | 'closing-chapter'
+  | 'regenerating-summary'
   | 'refreshing-suggestions'
 
 // `memory-incomplete` names the observable state, not a cause: the pill fires
@@ -136,6 +137,7 @@ The compound owns phase → copy and error → copy:
 | `classifying`            | `classifying…`                                                                   |
 | `updating-memory`        | `updating memory…`, or `updating memory before your turn…` for Send's owed pass  |
 | `closing-chapter`        | `closing chapter…`, or `closing chapter before your turn…` for Send's owed close |
+| `regenerating-summary`   | `regenerating summary…`                                                          |
 | `refreshing-suggestions` | `refreshing suggestions…`                                                        |
 
 | Error code          | Label                                          |
@@ -146,11 +148,12 @@ The compound owns phase → copy and error → copy:
 `memory-incomplete` is pluralised (`_one` / `_other`), so the count is
 `{{count}}` rather than a named field.
 
-No error code reports the periodic classifier or a chapter close. A
-failed pass or close, a
+No error code reports the periodic classifier, a chapter close, or a
+chapter summary regeneration. A failed pass, close, or summary
+regeneration — a
 [config pre-flight failure](../../generation-pipeline.md#config-pre-flight-validation)
-included, shows as a toast, and as the reader's system entry when it
-fails a Send
+included — shows as a toast, and as the reader's system entry when a
+pass or close fails a Send
 ([`memory/classifier.md → Failure policy`](../../memory/classifier.md#failure-policy)).
 
 ## Active variant
@@ -166,6 +169,7 @@ Tap opens a `Popover` anchored to the tag. Body is a single button:
 - `Cancel generation` — for `reasoning` / `recalling-memory` /
   `generating-narrative` / `classifying`.
 - `Cancel chapter close` — for `closing-chapter`.
+- `Cancel summary regeneration` — for `regenerating-summary`.
 - `Cancel memory update` — for `updating-memory`.
 - `Cancel suggestion refresh` — for `refreshing-suggestions`.
 
@@ -174,14 +178,17 @@ Esc / outside-tap closes the popover without firing `onCancel`.
 
 ### Memory phases
 
-`updating-memory` is the periodic classifier's pass and
-`closing-chapter` a chapter close. Both are blocking: they hold the
-gate, keep the accent fill and own the cancel, and the in-story banner
-shows beside them
+`updating-memory` is the periodic classifier's pass, `closing-chapter`
+a chapter close, and `regenerating-summary` a chapter summary
+regeneration. All three are blocking: they hold the gate, keep the
+accent fill and own the cancel, and the in-story banner shows beside
+them
 ([`principles.md → Edit restrictions during in-flight generation`](../principles.md#edit-restrictions-during-in-flight-generation)).
-Cancelling either doesn't drop the work: it runs before the next turn
-instead, and a toast says so
-([`memory/classifier.md → Pipeline framing`](../../memory/classifier.md#pipeline-framing)).
+Cancelling a pass or a close doesn't drop the work: it runs before the
+next turn instead, and a toast says so
+([`memory/classifier.md → Pipeline framing`](../../memory/classifier.md#pipeline-framing));
+cancelling `regenerating-summary` aborts cleanly and defers nothing
+([`memory/chapter-close.md → Regenerating a chapter summary`](../../memory/chapter-close.md#regenerating-a-chapter-summary)).
 A pass that runs as Send's owed pass, before the turn, reads
 `updating memory before your turn…`, and a close Send owes reads
 `closing chapter before your turn…`.

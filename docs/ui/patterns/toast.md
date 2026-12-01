@@ -45,8 +45,11 @@ Used by:
 - Any surface whose generation call came back with far fewer input
   tokens than were sent
   ([`architecture.md → Truncation cross-check`](../../architecture.md#truncation-cross-check))
-  — warning severity, once per model per app session, `Set window`
-  action opening the model's row in App Settings.
+  — warning severity, once per provider and model per app session,
+  naming the model, the provider's display name (falling back to
+  model-only if missing), and both counts, with a `Set window` action
+  opening the model's row in App Settings (routed through the focused
+  screen's unsaved-edit and story-leave guards when inside a story).
 - [Story list](../screens/story-list/story-list.md#duplicate-a-story)
   — a story duplicated, info severity, `Duplicated as "<name>"` with
   an `Open` action opening the copy.

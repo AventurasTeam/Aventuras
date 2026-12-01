@@ -229,8 +229,11 @@ they bypass the profile chain entirely:
   profile are unset; the affected agents surface broken-reference
   errors at next pipeline use. Story-level overrides survive
   unchanged — they don't reference the profile id.
-- Provider deleted → overrides naming it stay in place and fail
-  `override-provider-missing` at the next pipeline use; the Models tab
+- Provider deleted → App Settings' confirm-with-impact dialog counts
+  and names affected stories before removal
+  ([`app-settings.md → Provider menu`](../app-settings/app-settings.md#provider-menu-));
+  after confirm, overrides naming it stay in place and fail
+  `override-provider-missing` at the next pipeline use. The Models tab
   renders the row broken with `×` to clear it, and re-picking a model
   on a live provider repairs it with its settings kept. Its own kind, not the
   chain's `provider-missing`: the App Settings chain is healthy here, so
@@ -287,6 +290,17 @@ Houses three groupings, each with its own sub-section:
    and suggestions are both off, and whenever the modes toggle itself
    is unavailable (creative or unknown mode), since creative chips are
    directions in third person.
+   - **Mode switches do not silently re-seed authoring aids.** The
+     story owns `composerWrapPov`, `composerModesEnabled`,
+     `suggestionsEnabled`, `suggestionCount`, and `suggestionCategories`
+     after creation — switching `mode` leaves them untouched (avoiding
+     clobbered edits on a round-trip toggle and surprise dirty flagged
+     fields in the definitional-change confirmation modal). Both the
+     composer gates and `Reset to mode defaults` read the **in-session
+     draft `mode`**, so switching `creative → adventure` immediately
+     unlocks the `Wrap POV` control right below `mode` on this tab
+     (displaying its current value for explicit review) and aims
+     `Reset to mode defaults` at the draft mode.
 
 ### Orthogonal axes
 
@@ -404,8 +418,9 @@ hint, `enabled: true`, `order: items.length`.
 **Reset affordance.** `Reset to mode defaults` menu action in the
 section's overflow. Confirmation-gated; overwrites the current list
 with a fresh copy of
-`app_settings.default_suggestion_categories[story.mode]`. Discards
-user edits. Three gates apply:
+`app_settings.default_suggestion_categories[draftMode]` (reading the
+in-session draft `mode` so an unsaved mode switch on this tab resets
+against the chosen mode). Discards user edits. Three gates apply:
 
 - Unavailable while the `suggestionsEnabled` master toggle is off,
   matching the dimmed editor below it.
@@ -414,7 +429,7 @@ user edits. Three gates apply:
   `buildStorySettings` uses at creation, where empty reads as "not
   configured" rather than "the user wants none".
 - Unavailable with an inline explanation when `stories.definition`
-  is null, since the action keys off `definition.mode`.
+  is null, since the action keys off the draft/definition `mode`.
 
 **Save semantics.** Lives inside the existing
 [`save-sessions`](../../patterns/save-sessions.md) pattern of the
@@ -430,10 +445,9 @@ enabled categories, mid-story toggle) live in
 ## Memory tab
 
 The Memory tab gathers chapter-close knobs, prompt-context buffer,
-classifier cadence + status, embedder selection, retrieval budgets,
-keyword-retrieval behaviour, and any active embedding-staleness state
-for this story. Sub-
-sections within the tab match the schema groupings in
+classifier cadence + status, embedder config + inline health/staleness
+status, retrieval budgets, and keyword-retrieval behaviour for this
+story. Sub-sections within the tab match the schema groupings in
 [`stories.settings`](../../../data-model.md#story-settings-shape).
 
 ### Chapter close
@@ -551,9 +565,14 @@ this section captures what the screen renders.
   the story mentions, not only the ones it visits. A change applies
   from the next pass; prose already classified isn't revisited.
 - **Status block** — current state for the active branch, one of
-  _idle / running / failed_. Each state carries its own copy;
-  failed names the reason and reads "runs again before your next
-  turn".
+  _idle / running / held / failed_
+  ([`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block)).
+  _Running_ renders only while a pass is actively in flight; _held_
+  (`isClassifierHeld`: persisted `running` with no live pass) warns
+  that the branch is held until restart; _failed_ renders the bare
+  `classifier_status.lastError` cause and appends `"It runs again
+before your next turn."` **only when** a pass is actually owed
+  (`owedWorkAtSend`).
 - **`Run classifier now`** button. Disabled while a run is
   actively in flight; enabled in idle and failed states (lets the
   user retry without taking a turn). The pass it starts holds
@@ -562,44 +581,124 @@ this section captures what the screen renders.
 ### Embedder
 
 Embedder selection is locked once the story has any embedded
-content (any vec0 row exists for any of its branches). The panel
-renders compact and offers a single `Switch embedder` action that
-fires the [Model swap UX](../../../memory/retrieval.md#model-swap-ux)
-dialog. Full design context in
-[`memory/model-management.md → Embedder config — where it lives in Settings`](../../../memory/model-management.md#embedder-config--where-it-lives-in-settings).
+content (any vec0 row exists for any of its branches). The section
+is self-contained and sits **outside** the screen's save session
+(`useStorySettingsSection`) — swap, re-index, relabel, and keep
+commit immediately through the embedder engine rather than the Save
+bar. Full design context in
+[`memory/model-management.md → Embedder config — where it lives in Settings`](../../../memory/model-management.md#embedder-config--where-it-lives-in-settings)
+and
+[`memory/model-management.md → Staleness UI`](../../../memory/model-management.md#staleness-ui).
 
-Displayed:
+**Display fields** (computed by a pure view-model helper,
+`resolveStoryEmbedderDisplay`):
 
-- Backend (`local` or `provider`).
-- Model id + display name.
-- For local backends, the resolved execution provider (per-model
-  override if any, otherwise the catalog's `default_ep[platform]`
-  for curated entries or the user-picked EP for custom imports).
-- **Effective dim** — conditional row, only when
-  `stories.settings.effectiveDim` is non-null. Reads
-  `<N> dim (truncated from <native> dim, Matryoshka)` and is
-  read-only — the dim was locked at story creation alongside
-  `embedding_model_id`. Hidden when null (no truncation, model
-  native dim).
-- `[Switch embedder]` button.
+- **Backend** — monospace `local` or `provider` badge from
+  `stories.settings.embeddingBackend`.
+- **Model identity:**
+  - `local`, curated catalog model: catalog `displayName` (e.g.,
+    `MiniLM-L6 (lightweight)`) paired with monospace raw
+    `embedding_model_id` (`Xenova/all-MiniLM-L6-v2`) when distinct.
+  - `local`, non-catalog (`hf-id` / `custom-import`) or unrecognized
+    id: monospace `embedding_model_id` alone.
+  - `provider`: provider's `displayName` (or muted `"Removed provider"`
+    when absent from `app_settings.providers`) paired with monospace
+    `embedding_model_id` — see
+    [`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)
+    for the `embedding_provider_id` schema.
+  - Blank / missing model id: muted `"No model configured"`.
+- **Resolved execution provider** (`local` backend only; read-only —
+  per-story EP override stays parked, and editing lives in App
+  Settings · Embedding models). Resolved from `InstalledModelInfo.runtimeEp`
+  (read from `<model-dir>/runtime.json` during `listInstalled`),
+  falling back to the catalog's `default_ep[platform]` (platform from
+  `Platform.OS` on mobile / `window.native.platform` on desktop):
+  - `runtimeEp` present with `source === 'user'`: `<ep> (override)`
+    for curated models, or `<ep> (selected at import)` for custom/HF
+    models.
+  - `runtimeEp` present with `source === 'catalog'`, or catalog
+    fallback: `<ep> (catalog default)`.
+  - Installed non-catalog model with absent/unreadable `runtime.json`:
+    `cpu (default)`.
+  - Omitted while local inventory is still loading or for an
+    uninstalled non-catalog model, and hidden completely for
+    `provider` stories.
+- **Effective dim** — conditional read-only row, only rendered when
+  `stories.settings.embeddingBackend === 'provider'` and
+  `stories.settings.effectiveDim` is non-null (local models never
+  truncate). Reads `<N> dim (truncated from <native> dim, Matryoshka)`
+  when `resolveModelCapabilities` supplies a `nativeDim > effectiveDim`,
+  or `<N> dim (Matryoshka)` otherwise. Locked at story creation (not a
+  per-swap picker in v1): a same-model re-index keeps the stored
+  `effectiveDim`, while a cross-model swap via `Switch embedder` drops
+  `effectiveDim` to native when targeting a local, non-Matryoshka, or
+  smaller-dim (`nativeDim ≤ effectiveDim`) provider model. Full
+  contract in
+  [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim).
 
-When `embeddingBackend = 'provider'`, both the provider and the
-model id are displayed together — see
-[`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)
-for the `embedding_provider_id` schema.
+**Conditional status banner** (inline between the display fields and
+the action row):
 
-Changing the effective dim post-creation requires the same
-[Model swap UX](../../../memory/retrieval.md#model-swap-ux) ramp
-as a model change — a different dim invalidates every stored
-vector under the old dim. The `[Switch embedder]` button covers
-both axes (model id and effective dim) in the same dialog; full
-contract in
-[`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim).
+- **Hidden when healthy:** renders nothing when the story has zero
+  stale rows (`staleTotal === 0`) and its embedder config resolves
+  cleanly (no `"0 rows pending re-embed."` noise). While a local
+  story's `useInstalledModels` inventory is still loading
+  (`installed === null`), health stays `loading` so tab open never
+  flashes a false `"model removed"` warning.
+- **Story-wide scope:** stale counts aggregate across **all branches**
+  of this story (matching `StoryStatusPill`, `countStoryEmbeddableRows`,
+  `startSwap`, and `reindexStory`). The cross-story aggregate lives
+  in App Settings · Embedding models.
+- **Shown when `staleTotal > 0` OR the current embedder is structurally
+  unresolvable** (`resolveEmbedderConfig` failure — `'no-model'`,
+  `'no-provider'`, `'model-not-installed'`, `'model-files-missing'`
+  with filenames or damaged-install copy, `'missing-local-integration'`
+  — plus provider structural checks `'provider-missing'`,
+  `'provider-cannot-embed'`, `'provider-missing-endpoint'`):
+  - When `staleTotal > 0`: `N row(s) pending re-embed under <modelLabel>.`
+    plus the blocking reason (or `"Embed failures — retrying automatically."`
+    when config is healthy; reason omitted briefly while `loading`).
+  - When `staleTotal === 0` and broken: `Current embedder unavailable.`
+    plus the specific reason, surfacing a removed model or deleted
+    provider immediately even before new turns create stale rows.
+  - Carries no duplicate `Switch embedder` button inside the banner;
+    the action row sits directly beneath it.
+
+**Actions and live swap states:**
+
+- **`Switch embedder`** (primary action): opens the
+  [Model swap UX](../../../memory/retrieval.md#model-swap-ux) dialog
+  (`SwapDialog`, listing only **ready** installed local models plus
+  the usable app-default provider embedder). Disabled during
+  in-flight generation, an active swap/re-index, or an interrupted
+  pending swap marker; stays **enabled** when the current embedder
+  is broken.
+- **`Re-index this story now`** (secondary action, confirm-gated per
+  [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux)):
+  opens `ReindexConfirmDialog` (fetching story-wide
+  `countStoryEmbeddableRows` on open, showing the same human-friendly
+  `modelLabel`, stating nothing is deleted and cancel semantics) and
+  runs the stage-then-flip flow with `target = current model`
+  (keeping any locked `effectiveDim`). Disabled during in-flight
+  generation, active swap/re-index, pending swap marker, **or when
+  the current embedder is broken or still loading** (with
+  `disabledReason` steering to `Switch embedder`).
+- **Active progress (`progress != null`):** inline
+  `Re-indexing <done> / <total>` row with a `Cancel` button below the
+  action row.
+- **Interrupted swap (`embedding_swap_target != null && progress == null`):**
+  inline recovery card below the action row carrying the open-time
+  target pre-flight, inline `embedderSwapStore.lastErrorByStory`
+  failure callout, and `Resume` / `Cancel switch` controls per
+  [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux).
+  Pending-swap status is carried by the buttons' `disabledReason` and
+  this card rather than a duplicate helper line.
 
 ### Retrieval budgets
 
 Per-type token budgets for retrieval
-(`stories.settings.retrievalBudgets`). Five number inputs / sliders:
+(`stories.settings.retrievalBudgets`). Five additive numeric inputs
+(`NumberInput`):
 
 - entities
 - lore
@@ -608,11 +707,81 @@ Per-type token budgets for retrieval
 - chapter summaries
 
 Defaults seed from `app_settings.default_story_settings` at story
-creation. Hard partitions in v1 — no cross-type spillover. See
+creation. Budgets stay literal at runtime with hard partitions in v1 —
+no cross-type spillover and no silent runtime clamping against the
+model window. See
 [`memory/retrieval.md → Per-type retrieval budgets`](../../../memory/retrieval.md#per-type-retrieval-budgets)
 for the design and
 [`parked.md → Spillover policy`](../../../parked.md#spillover-policy-on-per-type-budgets)
 for the post-v1 spillover question.
+
+**Live window headroom.** Beneath the five inputs (shown whenever all
+five pass numeric validation), Story Settings compares the budget sum
+against the narrative model's context window after subtracting a live
+dry-run estimate of the active branch's non-retrieval prompt:
+
+- **Dry-run baseline estimator.** A read-only async helper in `lib/`
+  reads the prompt buffer via `readPromptBuffer` and selects the real
+  structural floor (in-scene active entities + factions + held items +
+  current location + loose items + active threads +
+  `injection_mode='always'` rows + location map) straight from SQLite,
+  assembles the `per-turn` narrative context using Story Settings'
+  current unsaved draft (`fullChapterInBuffer`, `partialChapterBuffer`,
+  `protectedBuffer`, `piggybackMode`, `definition`, suggestions, active
+  pack, calendar) with **empty retrieved buckets**, renders it through
+  the Liquid engine, and counts it via `countWithStoredProse` and the
+  `promptCounts` LRU cache. Returns `baselineTokens` (`o200k` estimate
+  right now, excluding the next untyped user action) and `bufferTokens`
+  (`historyProseOf(buffer).tokens`, read from the buffer directly so
+  custom packs without `{% section 'history' %}` still project
+  accurately).
+- **Triggering and synchronous math.** The dry-run render fires on
+  Memory tab mount, `branchId` change, or branch head-entry change, and
+  debounced (~200 ms) when prompt-affecting draft fields change
+  (skipping while `partialChapterBuffer` or `protectedBuffer` is
+  temporarily invalid, and discarding stale async responses by request
+  sequence id). Editing any of the five budget inputs,
+  `chapterTokenThreshold`, or the draft narrative model on the Models
+  tab recomputes synchronously without re-rendering Liquid:
+  - `window`: resolved via `generationWindow()` from the draft
+    narrative target (override if set, else default narrative profile).
+  - `remainingNow = window.tokens - baselineTokens`.
+  - **Full-chapter peak projection:** when `fullChapterInBuffer` is on,
+    `chapterTokenThreshold` is valid, and
+    `chapterTokenThreshold > bufferTokens`, compute
+    `remainingAtThreshold = window.tokens - (Math.max(0, baselineTokens - bufferTokens) + chapterTokenThreshold)`.
+- **Summary and non-blocking warnings.** Warnings reuse the
+  `Tag tone="warning"` + muted explanation treatment from the cadence
+  indicator and **never block Save**:
+  - _Known window, fits:_ `Total: <T> tokens · ~<R> remaining after
+scene, history & prompt overhead (of <W> window)`.
+  - _Known window, fits now but full-chapter peak exceeds
+    (`budgetTotal > remainingAtThreshold`):_ Same total line +
+    `May exceed before chapter close` warning noting that at the
+    `<threshold>`-token chapter threshold only `~<Rp>` remain (phrased
+    around the threshold rather than promising auto-close, so it stays
+    accurate when `chapterAutoClose` is off).
+  - _Known window, over budget (`remainingNow > 0`,
+    `budgetTotal > remainingNow`):_ Same total line +
+    `Over model window` warning noting budgets exceed remaining `~<R>`
+    by `~<O>` and turns that fill them will be refused.
+  - _Known window, baseline alone over (`remainingNow <= 0`):_
+    `~0 remaining` with `Over model window` noting scene, history &
+    prompt overhead alone (`~<B>`) already exceed `<W>`.
+  - _Unknown window (`window.source === 'unknown'`):_
+    `Total: <T> tokens · ~<B> tokens used by scene, history & prompt
+overhead` + muted line with an inline `Set window` link to App
+    Settings → Providers for that provider/model (routed through Story
+    Settings' unsaved-changes guard when dirty; returning updates
+    `window` reactively from `appSettingsStore`).
+  - _Unconfigured / missing narrative target:_ `Total: <T> tokens ·
+~<B> tokens used by scene, history & prompt overhead · narrative
+model not configured` (no `Set window` link).
+  - _Loading / recomputing / template error:_ First load shows muted
+    `Estimating prompt headroom…`; recomputes hold the previous figure
+    without layout jump; a Liquid render error degrades to a muted
+    fallback note (`Couldn't estimate prompt overhead`), still warning
+    if `budgetTotal > window.tokens` alone.
 
 ### Keyword retrieval
 
@@ -647,32 +816,15 @@ row the user switched off stays off. Per-row keyword authoring lives
 on the World panel's entity and lore Settings tabs, not here. See
 [`memory/retrieval.md → Keyword injection`](../../../memory/retrieval.md#keyword-injection).
 
-### Embedding status
-
-Conditional. Only renders when the active branch has stale
-embedding rows (`embedding_stale > 0` count across embedded-field
-tables). Surfaces the per-story resolution panel from cluster 1:
-
-> 12 rows pending re-embed under MiniLM-L6.
-> Reason: model removed / embedder offline / init failure / ...
-> `[Switch embedder]`
-
-Single-story view — Story Settings is for THIS story. The
-cross-story aggregate (a list of every story with stale rows
-across the database) lives in App Settings · Memory. Tapping
-`Switch embedder` runs the same path as the Embedder section's
-button. See
-[`memory/model-management.md → Staleness UI`](../../../memory/model-management.md#staleness-ui)
-for the full surfacing design.
-
 ### Probe
 
 Per-story activation of the [memory probe](../memory-probe/memory-probe.md).
 Bound to
 [`stories.settings.probe_mode_active`](../../../data-model.md#diagram).
-No-op while
-[`app_settings.diagnostics.enabled`](../../../data-model.md#diagram)
-is off — when the master flag is off, the toggle here is disabled
+No-op while the effective app-level diagnostics gate
+(`app_settings.diagnostics.enabled`, or forced on in `__DEV__` builds;
+see [`observability.md → Store ownership and gate wiring`](../../../observability.md#store-ownership-and-gate-wiring))
+is off — when that effective gate is off, the toggle here is disabled
 with a hint linking to App Settings · Diagnostics.
 
 **Section content:**
@@ -690,10 +842,10 @@ with a hint linking to App Settings · Diagnostics.
 - **`Clear all captures`** destructive button with confirm dialog
   ("Delete all N captures for this story? Cannot be undone.").
 
-Disabled-state hint when the master flag is off:
+Disabled-state hint when the effective master gate is off:
 
 > Probe mode is disabled at the app level. Enable in
-> `App Settings · Diagnostics → Memory probe mode` to start
+> `App Settings · Diagnostics → Enable diagnostics capture` to start
 > capturing per-turn retrieval state.
 
 ## Translation tab — display-only, opt-in, single target

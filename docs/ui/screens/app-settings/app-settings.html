@@ -580,8 +580,8 @@
                     <div class="win-popover" data-win-popover="sonnet" hidden>
                       <div class="win-title">Context window &middot; claude-sonnet-4-7</div>
                       <input class="win-input" placeholder="200000" /> tokens
-                      <div class="win-note">Server reports 200,000. A lower figure caps every role on this model: calls past it are refused, not shortened. A small window also splits a chapter close into parts, which can lower its quality.</div>
-                      <div class="win-actions"><span class="disabled">Reset to detected</span></div>
+                      <div class="win-note">Server reports 200,000. A lower figure caps every role on this model: narrative calls past it are refused, not shortened. A small window also splits a chapter close into parts and trims periodic classifier passes, which can lower their quality.</div>
+                      <div class="win-actions"><span>Clear detected</span></div>
                     </div>
                     <div class="model-row">
                       <span class="pin on" title="pinned">&#9733;</span>
@@ -725,6 +725,19 @@
                 </div>
               </details>
 
+              <details class="advanced">
+                <summary>Embedding batch limit</summary>
+                <div class="body">
+                  <div class="field-row" style="margin-bottom: 6px;">
+                    <div class="field-label">Max tokens per request</div>
+                    <input class="input-text" style="width: 180px;" placeholder="64,000 (default)" />
+                  </div>
+                  <div style="font-size: 11px; color: var(--ink-muted);">
+                    Estimated with <code>o200k_base</code> (batches also cap at 96 items). Lower this if a local or custom server rejects large batches (e.g. <code>llama.cpp -b 8192</code>). A single item over the limit is still sent alone.
+                  </div>
+                </div>
+              </details>
+
               <!-- MODEL LIST — split by capability, manual entry emphasized -->
               <div class="model-section" data-mcap-section="ollama-text">
                 <div class="model-list-head" data-mcap-toggle="ollama-text" style="cursor: pointer;">
@@ -804,22 +817,39 @@
                       <span class="pin on">&#9733;</span>
                       <span class="m-name">nomic-embed-text</span>
                       <span class="m-caps">
-                        <span class="cap-badge" title="Matryoshka — click to override (capability not detected)">&#129738;</span>
+                        <span class="cap-badge" data-mrl="nomic" style="cursor: pointer;" title="Matryoshka — click to configure">&#129738;</span>
                       </span>
                       <span class="remove">&times;</span>
+                    </div>
+                    <div class="win-popover" data-mrl-popover="nomic" hidden>
+                      <div class="win-title">Matryoshka truncation &middot; nomic-embed-text</div>
+                      <div class="win-note" style="margin-bottom: 6px;">Native dim: not probed &nbsp;<span class="cta" style="padding: 1px 6px; font-size: 10px;">Probe now</span></div>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11px; margin-bottom: 4px;"><input type="checkbox" /> Supports Matryoshka truncation</label>
+                      <div class="win-note">Only enable if this model was trained for Matryoshka representation learning. Truncating a non-Matryoshka model silently degrades retrieval quality.</div>
+                      <div style="margin-top: 6px; font-size: 11px;">Supported dimensions <input class="win-input" style="width: 140px;" placeholder="e.g. 256, 512" disabled /></div>
+                      <div class="win-actions"><span class="disabled">Save</span></div>
                     </div>
                     <div class="model-row">
                       <span class="pin">&#9734;</span>
                       <span class="m-name">mxbai-embed-large</span>
                       <span class="m-caps">
-                        <span class="cap-badge on" title="Matryoshka supported &middot; ladder: [256, 512, 1024]">&#129738;</span>
+                        <span class="cap-badge on" data-mrl="mxbai" style="cursor: pointer;" title="Matryoshka &middot; 256, 512 (set by you)">&#129738;&bull;</span>
                       </span>
                       <span class="remove">&times;</span>
+                    </div>
+                    <div class="win-popover" data-mrl-popover="mxbai" hidden>
+                      <div class="win-title">Matryoshka truncation &middot; mxbai-embed-large</div>
+                      <div class="win-note" style="margin-bottom: 6px;">Native dim: 1,024 (probed)</div>
+                      <label style="display: flex; align-items: center; gap: 6px; font-size: 11px; margin-bottom: 4px;"><input type="checkbox" checked /> Supports Matryoshka truncation</label>
+                      <div class="win-note">Only enable if this model was trained for Matryoshka representation learning. Truncating a non-Matryoshka model silently degrades retrieval quality.</div>
+                      <div style="margin-top: 6px; font-size: 11px;">Supported dimensions <input class="win-input" style="width: 140px;" value="256, 512" /></div>
+                      <div class="win-note">Enter dims smaller than 1,024. Native (1,024) is always included automatically.</div>
+                      <div class="win-actions"><span>Save</span> &middot; <span>Clear</span></div>
                     </div>
                   </div>
                   <span class="add-custom-model">+ Add custom model id</span>
                   <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px; font-style: italic;">
-                    🪆 = Matryoshka representation &mdash; click badge to override detection. Picker for per-story dim lives in story creation.
+                    🪆 = Matryoshka truncation &mdash; click to assert MRL support and set supported dims (🪆&bull; = set by you). Default and per-story dim pickers live in Memory and story creation.
                   </div>
                 </div>
               </div>
@@ -827,7 +857,7 @@
           </div>
 
           <div style="margin-top: 16px; padding: 12px; background: var(--bg-region); border: 1px dashed var(--line-soft); border-radius: 4px; font-size: 11px; color: var(--ink-muted);">
-            <b>Per-provider ⋯ menu:</b> Rename &middot; Set as default &middot; Remove. Removing a provider doesn't auto-delete profiles using it; those surface broken-config errors.
+            <b>Per-provider ⋯ menu:</b> Rename &middot; Set as default &middot; Clear model cache &middot; Remove. Removing a provider counts affected profiles and names affected stories with model overrides before confirm, and doesn't auto-delete them; references stay as data and surface broken-config errors.
             <br>
             <br>
             <b>Model fetch refreshes on app launch</b> (staggered across providers to avoid hammering the network). Manual refresh button per provider for on-demand updates.
@@ -962,7 +992,7 @@
 
             <div class="field-row">
               <div class="field-label">timeout
-                <span class="hint">5&ndash;300s &middot; first-token + total</span>
+                <span class="hint">5&ndash;300s &middot; per attempt</span>
               </div>
               <div class="slider-row">
                 <div class="slider"><span class="slider-thumb" style="left: 20%;"></span></div>
@@ -1066,7 +1096,7 @@
               </div>
               <div class="field-row">
                 <div class="field-label">conversation
-                  <span class="hint">one per task, or one for all</span>
+                  <span class="hint">one per task, or per part across prose tasks</span>
                 </div>
                 <div>
                   <div class="segment" id="close-conversation">
@@ -1078,7 +1108,7 @@
               </div>
               <div class="field-row">
                 <div class="field-label">tools
-                  <span class="hint">each task's own, or all on every task</span>
+                  <span class="hint">each task's own, or shared across prose tasks</span>
                 </div>
                 <div>
                   <div class="segment" id="close-tools">
@@ -1254,16 +1284,29 @@
 
           <!--
             Effective dim default — only renders when default backend is
-            'provider' AND the picked model has Matryoshka capability.
+            'provider', the picked model has `matryoshkaSupported === true`,
+            probed `embeddingDim != null`, and at least one rung `< embeddingDim`.
             Hidden for the local default above; shown here as reference shape.
           -->
           <div class="field-row" style="opacity: 0.55;">
             <div class="field-label">effective dim default
-              <span class="hint">conditional &mdash; only when backend = provider and model is Matryoshka-supported. Picker mirrors the wizard's Memory cost section. Editing this default does NOT propagate to existing stories.</span>
+              <span class="hint">conditional &mdash; only when backend = provider, model is Matryoshka-supported, native dim is probed, and at least one rung is &lt; native. Picker mirrors the wizard's Memory cost section. Editing this default does NOT propagate to existing stories.</span>
             </div>
             <div>
               <div class="input-select" style="min-width: 200px; margin-bottom: 6px;"><span>1024 dim &middot; 📦 ~10 MB / 30 ch</span> <span style="color: var(--ink-faint);">&#9662;</span></div>
               <div style="font-size: 10px; color: var(--ink-faint); font-style: italic;">[hidden in this layout demo: backend is local]</div>
+            </div>
+          </div>
+
+          <div class="tab-section" style="margin-top: 22px; padding-top: 14px; border-top: 1px dashed var(--border);">
+            <div class="tab-section-title">App-wide limits <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; app-only &middot; applies immediately to the next chapter close on every story</span></div>
+          </div>
+          <div class="field-row">
+            <div class="field-label">lore creates per chapter
+              <span class="hint"><code>app_settings.close_lore_create_cap</code> (0&ndash;20, default 3). 0 disables automatic lore creation; existing lore can still be updated.</span>
+            </div>
+            <div>
+              <div class="input-text" style="width: 72px;">3</div>
             </div>
           </div>
         </div>
@@ -1280,12 +1323,12 @@
             <div style="display: flex; align-items: center; gap: 12px;">
               <span style="color: var(--ink-faint); font-size: 11px;">&#9656;</span>
               <code style="font-size: 12px; flex: 1;">Xenova/all-MiniLM-L6-v2-q8</code>
-              <span style="font-size: 10px; color: var(--ink-faint);">25 MB</span>
+              <span style="font-size: 10px; color: var(--ink-faint);">384 dim &middot; 25 MB</span>
               <span style="font-size: 11px; color: #2d8a4f;" title="tested ok">&#10003;</span>
               <span style="color: var(--ink-faint);">&#8943;</span>
             </div>
             <div class="embedder-row-detail" data-edetail="m1" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px;">
-              <div style="margin-bottom: 6px;">backend: <code>local</code> &middot; folder: <code style="font-size: 10px;">xenova--all-minilm-l6-v2-q8/</code></div>
+              <div style="margin-bottom: 6px;">backend: <code>local</code> &middot; 384 dim &middot; folder: <code style="font-size: 10px;">xenova--all-minilm-l6-v2-q8/</code></div>
               <div style="margin-bottom: 6px;">last tested: just now &middot; <span style="color: #2d8a4f;">success</span></div>
               <div style="display: flex; gap: 12px; align-items: center; margin-top: 10px;">
                 <span class="add-chip" style="padding: 3px 10px;">Test embedder</span>
@@ -1300,17 +1343,35 @@
             <div style="display: flex; align-items: center; gap: 12px;">
               <span style="color: var(--ink-faint); font-size: 11px;">&#9656;</span>
               <code style="font-size: 12px; flex: 1;">BAAI/bge-base-en-v1.5</code>
-              <span style="font-size: 10px; color: var(--ink-faint);">120 MB</span>
+              <span style="font-size: 10px; color: var(--ink-faint);">768 dim &middot; 120 MB</span>
               <span style="font-size: 11px; color: var(--ink-faint);" title="not yet tested">&mdash;</span>
               <span style="color: var(--ink-faint);">&#8943;</span>
             </div>
             <div class="embedder-row-detail" data-edetail="m2" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px;">
-              <div style="margin-bottom: 6px;">backend: <code>local</code> &middot; folder: <code style="font-size: 10px;">baai--bge-base-en-v1-5/</code></div>
+              <div style="margin-bottom: 6px;">backend: <code>local</code> &middot; 768 dim &middot; folder: <code style="font-size: 10px;">baai--bge-base-en-v1-5/</code></div>
               <div style="margin-bottom: 6px;">last tested: never</div>
               <div style="display: flex; gap: 12px; align-items: center; margin-top: 10px;">
                 <span class="add-chip" style="padding: 3px 10px;">Test embedder</span>
                 <span style="color: var(--ink-muted);">EP:</span>
                 <div class="input-select" style="min-width: 110px;"><span>cpu</span> <span style="color: var(--ink-faint);">&#9662;</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Custom / damaged install preview: incomplete folders remain visible for Remove -->
+          <div class="embedder-row" data-erow="m3" style="border: 1px solid #d8c79b; padding: 10px 14px; margin-bottom: 6px; cursor: pointer;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+              <span style="color: var(--ink-faint); font-size: 11px;">&#9656;</span>
+              <code style="font-size: 12px; flex: 1;">my-org/my-finetune <span style="font-size: 9px; padding: 1px 5px; border: 1px solid var(--line); border-radius: 3px; color: var(--ink-muted); font-family: inherit;">Custom</span></code>
+              <span style="font-size: 10px; color: #b8742a;">Missing files</span>
+              <span style="font-size: 11px; color: #b8742a;" title="missing files">&#9888;</span>
+              <span style="color: var(--ink-faint);">&#8943;</span>
+            </div>
+            <div class="embedder-row-detail" data-edetail="m3" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px;">
+              <div style="margin-bottom: 6px; color: #b8742a;">&#9888; Missing required files: <code>config.json</code>. Remove and re-import to use this model.</div>
+              <div style="display: flex; gap: 12px; align-items: center; margin-top: 8px;">
+                <span class="add-chip" style="padding: 3px 10px; opacity: 0.45; cursor: not-allowed;">Test embedder</span>
+                <span class="add-chip" style="padding: 3px 10px; color: #9c3d2d; border-color: #d8a9a0;">Remove&hellip;</span>
               </div>
             </div>
           </div>
@@ -1325,7 +1386,7 @@
               <div style="display: flex; gap: 16px;">
                 <div><b>Curated catalog</b><div style="color: var(--ink-faint); margin-top: 2px;">licensed, recommended</div></div>
                 <div><b>By HuggingFace id</b><div style="color: var(--ink-faint); margin-top: 2px;">paste org/repo</div></div>
-                <div><b>Import custom files</b><div style="color: var(--ink-faint); margin-top: 2px;">.onnx + tokenizer</div></div>
+                <div><b>Import custom files</b><div style="color: var(--ink-faint); margin-top: 2px;">.onnx + config + tokenizer</div></div>
               </div>
             </div>
           </div>
@@ -1591,6 +1652,9 @@
         <div class="tab-panel" data-panel="data">
           <div class="tab-title">Data</div>
           <div class="tab-subtitle">Backups, restores, imports, exports. Each operation has a confirmation step.</div>
+          <div class="panel-note" style="margin-bottom: 14px;">
+            <b>M7.1 phasing:</b> these three actions ship disabled/stubbed with muted availability copy (and no placeholder <code>Latest:</code> timestamp) until M9.3 wires full backup + restore (including the key-leak AlertDialog) and M9.4 wires bulk export-all. Layout below depicts the target M9 end state.
+          </div>
 
           <div class="field-row">
             <div class="field-label">full backup
@@ -1651,17 +1715,20 @@
 
           <!-- Master gate — gates every sub-toggle on this tab.
                Bound to app_settings.diagnostics.enabled (observability.md).
-               When off, sub-rows render disabled (grey + pointer-events:none). -->
+               In __DEV__ builds capture is forced on: this switch renders
+               checked and locked (disabled), and sub-rows unlock on the
+               effective gate (__DEV__ || stored). When the effective gate is
+               off (production default), sub-rows render disabled. -->
           <div class="switch-row" role="switch" aria-checked="false" data-master-gate="diagnostics">
             <div class="switch-row-text">
               <div class="switch-row-label">Enable diagnostics capture <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; master gate</span></div>
-              <div class="switch-row-hint">single switch controlling the entire diagnostics layer: log sinks, http capture, memory probe writes, the Diagnostics Hub Actions-menu entry, and ring-buffer wipe on flip-OFF. Persisted probe captures are NOT wiped — clear them explicitly. Bound to <code>app_settings.diagnostics.enabled</code>.</div>
+              <div class="switch-row-hint">single switch controlling the entire diagnostics layer: log sinks, http capture, memory probe writes, the Diagnostics Hub Actions-menu entry, and ring-buffer wipe on flip-OFF. Persisted probe captures are NOT wiped — clear them explicitly. Bound to <code>app_settings.diagnostics.enabled</code> (forced on and locked in <code>__DEV__</code> builds).</div>
             </div>
             <span class="toggle"></span>
           </div>
 
           <div class="panel-note">
-            Sub-rows below are gated by the master toggle. When the gate is off, every sub-row renders disabled.
+            Sub-rows below are gated by the effective master gate (stored flag or <code>__DEV__</code>). When the effective gate is off, every sub-row renders disabled.
           </div>
 
           <div class="switch-row" role="switch" aria-checked="false">
@@ -1843,6 +1910,14 @@
         document.querySelectorAll('[data-win]').forEach((chip) => {
           chip.addEventListener('click', () => {
             const pop = document.querySelector('[data-win-popover="' + chip.dataset.win + '"]');
+            if (pop) pop.hidden = !pop.hidden;
+          });
+        });
+
+        // Matryoshka badge → its editor popover
+        document.querySelectorAll('[data-mrl]').forEach((badge) => {
+          badge.addEventListener('click', () => {
+            const pop = document.querySelector('[data-mrl-popover="' + badge.dataset.mrl + '"]');
             if (pop) pop.hidden = !pop.hidden;
           });
         });

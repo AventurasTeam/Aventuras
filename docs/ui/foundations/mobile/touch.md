@@ -192,6 +192,18 @@ The contract:
   via `--control-h-md` at regular density (the phone default) plus
   a defensive floor at the input wrapper. Compact override
   squeezes inner padding but not below the 44 px floor.
+- **Dense-chrome `Chip` and `IconAction` controls** reach the 44 px
+  vertical floor through density-aware `hitSlop` rather than
+  inflating visible height — at `compact` density (`--control-h-xs`
+  = 32 px; `--icon-action-h-sm/md/lg` = 22/24/28 px), vertical slop
+  scales up via `useDensity()` (`top`/`bottom` 6 px on `Chip` and
+  reader strip chips; 11/10/8 px on `IconAction`) while horizontal
+  slop stays bounded so adjacent controls in `gap-2` rows or icon
+  clusters never overlap. Note that RN Web ignores `hitSlop`
+  (desktop/mouse) and Android clips `hitSlop` to parent bounds;
+  top-bar containers (`--bar-h-md` = 48 px at `compact`) already
+  clear 44 px, and compact phone hosts around `Chip` or `IconAction`
+  should avoid clipping below 44 px.
 - **Tablet+desktop respect the user's density override fully**.
   Smaller controls there are still touchable on tablet,
   mouse-actionable on desktop.

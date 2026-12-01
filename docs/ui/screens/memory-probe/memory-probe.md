@@ -121,7 +121,19 @@ Card states:
 
 - **Default** — clickable, hover lifts.
 - **Failed capture** — red left-edge accent, replaces the budget
-  line with `Failed: <reason>`.
+  line with a single truncated line showing reason, stage, and
+  detail:
+  - `init` → `Failed (embedder init · <stage>): <detail>`
+  - `call` → `Failed (embedder call · <stage>): <detail>`
+  - `unexpected` → `Failed (unexpected · <stage>): <detail>`
+    Stage display labels map 1:1 from `CaptureFailureStage`
+    ([`memory/probe.md → Failed captures`](../../../memory/probe.md#failed-captures)):
+    `embedder config` (`resolve`), `pre-pass read` (`pre_read`),
+    `embedding sync` (`sync`), `source load` (`source_load`),
+    `floor & queries` (`floor_queries`), `query embed`
+    (`query_embed`), `KNN & pools` (`knn`), `chapter rank`
+    (`rank_chapters`), `happenings pool` (`happenings_pool`),
+    `ranking` (`rank_all`).
 - **Deep capture** — small `deep` badge after the mode marker.
 - **From other branch** — gray dim, branch pill `(branch: <name>)`
   in pointer line; clicking opens read-only inspect with a "switch
@@ -217,12 +229,13 @@ written by: piggyback tagged block
 [copy]  histogram ▁▃▆▇▅▂▁
 
 Q4 — Classifier-emitted                2 of 3 · 19 tokens
-┌─────────────────────────────────────────────────────┐
-│ 1  "House Eldrin's history and its sigil"           │
-│    redundancy 0.10 · 1 of 10 top-K already seated   │
-│ 2  "who else has read the diary"                    │
-│    redundancy 0.80 · 8 of 10 top-K already seated ⚠ │
-└─────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────┐
+│ 1  "House Eldrin's history and its sigil"                               │
+│    redundancy 0.10 · 1 of 10 top-K already seated                       │
+│ 2  "who else has read the diary"                                        │
+│    ⚠ redundancy 0.80 · 8 of 10 top-K already seated — spent weight on   │
+│      rows the turn already had                                          │
+└─────────────────────────────────────────────────────────────────────────┘
 [copy]  histograms ▁▂▅▇▆▂▁ · ▇▆▂▁▁▁▁
 ```
 
@@ -241,17 +254,62 @@ template (sceneEntities count, location, active thread count).
 **Q4 carries a redundancy ratio per query**, the share of that query's
 own top-K the structural floor had already seated — see
 [`retrieval.md → Redundancy`](../../../memory/retrieval.md#redundancy--reporting-a-degenerate-query).
-The top-K is ten rows, which is what the "n of 10" reading above
-renders; the panel shows the captured `redundancy_k` rather than a
-literal 10, because a corpus too small to fill the cut realises fewer.
-It is the panel's most load-bearing number: a high ratio means the
-model asked for context the turn already had, and the query spent its
-weight retrieving duplicates. Ratios above a warn threshold carry the
-⚠ marker so a degenerate emission is visible at a glance rather than
-requiring the reader to cross-reference the floor tab by hand. **The
-threshold itself is unset** — the pinned cut makes one meaningful, but
-no value exists in canon or in code, so the ⚠ rule is a placeholder
-until one is chosen.
+The cut is `REDUNDANCY_K = 10` (re-exported from `lib/retrieval`),
+and the panel renders the captured `redundancy_k` rather than a
+literal `10`, because a corpus too small to fill the cut realises
+fewer. It is the panel's most load-bearing number: a high ratio means
+the model asked for context the turn already had, and the query spent
+its weight retrieving duplicates.
+
+**Classification and rendering (`classifyQueryRedundancy`).**
+`assertCaptureShape` (`lib/probe/validate.ts`) deliberately proves
+`redundancy` and `redundancy_k` finite-or-null and no further so a
+capture with a bad redundancy value stays listable, inspectable across
+its other tabs, and deletable. The Queries tab classifies each
+`CaptureQuery` through `classifyQueryRedundancy` in
+`lib/probe/redundancy.ts` using `REDUNDANCY_WARN_THRESHOLD = 0.6`
+(inclusive), `REDUNDANCY_WARN_MIN_K = 5`, and `REDUNDANCY_K = 10`,
+with NaN-safe positive range checks (see
+[`2026-12-01-probe-redundancy-threshold-and-rendering.md`](../../../explorations/2026-12-01-probe-redundancy-threshold-and-rendering.md)):
+
+- **`absent` (`fixed_slot`)** — Q1–Q3 with both fields `null`: renders
+  no redundancy line.
+- **`absent` (`unmeasured`)** — Q4 with both fields `null`: renders
+  muted `redundancy not measured · capture failed before KNN completed`
+  when `failure_reason !== null` and `failure_stage` is `resolve`,
+  `pre_read`, `sync`, `source_load`, `floor_queries`, `query_embed`,
+  or `knn`; otherwise renders muted
+  `redundancy not measured · no floor-seatable hits` (including
+  captures that failed after `knn` completed).
+- **`ok`** — valid Q4 (`0 ≤ redundancy ≤ 1`, integer
+  `1 ≤ redundancy_k ≤ 10`, integer-consistent count
+  `|redundancy * redundancy_k - Math.round(redundancy * redundancy_k)| ≤ 1e-6`)
+  with `redundancy_k ≥ 5` and `redundancy < 0.60`: renders muted
+  `redundancy <ratio.toFixed(2)> · <matched> of <k> top-K already seated`.
+- **`small_corpus`** — valid Q4 with `redundancy_k < 5`: suppresses
+  the amber `⚠` even when `redundancy ≥ 0.60` so tiny early-story
+  corpora do not cry wolf, rendering muted
+  `redundancy <ratio.toFixed(2)> · <matched> of <k> top-K already seated · small corpus (k < 5)`.
+- **`warn`** — valid Q4 with `redundancy_k ≥ 5` and
+  `redundancy ≥ 0.60`: renders in amber warning tone (`--diff-mod`)
+  with a leading `⚠`,
+  `⚠ redundancy <ratio.toFixed(2)> · <matched> of <k> top-K already seated — spent weight on rows the turn already had`.
+  (`redundancy` excludes rows seated by `keywordRetrieval.mode === 'inject'`,
+  so `0.60` stays a conservative warn floor under both modes.)
+- **`invalid`** — any domain or slot violation: half-null pair,
+  `redundancy` outside `[0, 1]`, `redundancy_k` non-integer / `< 1` /
+  `> REDUNDANCY_K`, non-integer implied numerator (e.g. `0.5` over
+  `k = 3`), or any non-null redundancy field on a fixed slot (Q1–Q3).
+  Renders in danger tone (`--danger` on `--danger-bg`), distinct from
+  amber `⚠`, never computing `"n of k"`, never clamping or rounding
+  raw values (printed via `String(val)` with literal `null`), and
+  never lighting the high-redundancy `⚠`:
+  - Q4: `Out of range · redundancy <raw> · k <raw> (<reason>)` where
+    `<reason>` is `incomplete pair`,
+    `expected 0–1 over integer k in 1–10`, `expected ratio in 0–1`,
+    `expected integer k in 1–10`, or
+    `ratio does not match integer count for k`.
+  - Q1–Q3: `Unexpected metric on <slot> · redundancy <raw> · k <raw>`.
 
 #### Per-type tabs (Entities / Lore / Happenings / Threads / Chapter summaries)
 
@@ -340,15 +398,16 @@ Click a row → opens a detail drawer with:
 #### Selected tab
 
 ```
-Total injected: 1840 + structural 2550 = 4390 tokens
+Total injected: 1840 + structural 2690 = 4530 tokens
 
 Structural floor (fixed):
-  ▸ Recent buffer (12 entries) ········ 1820 tokens
+  ▸ Recent buffer ····················· 1820 tokens
   ▸ Active+in-scene entities (Aria, Kael) · 320 tokens
   ▸ Their factions (the Silver Hand) ···· 90 tokens
   ▸ Current location (the_study) ······· 110 tokens
-  ▸ Held and loose items (3) ··········· 60 tokens
+  ▸ Held and loose items (2 held · 1 loose) · 60 tokens
   ▸ Active threads (2) ················ 150 tokens
+  ▸ Always-injected (2) ··············· 140 tokens
 
 Retrieved (per type, in injection order):
   Entities (1200 / 1200 budget):
@@ -369,13 +428,48 @@ Retrieved (per type, in injection order):
 ```
 
 The unified output view. Shows what actually went into the prompt
-context, in injection order, with per-row token cost. Each row is
-a clickable deep link to its source panel (World / Plot / chapter).
+context, in injection order, with per-row token cost.
+
+**Structural floor grouping.** The structural section sums
+`prompt_buffer_tokens` plus every row in `structural_floor` and renders
+up to seven groups in fixed order, omitting any `structural_floor` group
+with zero rows:
+
+1. **Recent buffer** — from the top-level `prompt_buffer_tokens` scalar
+   (non-expandable, no entry count and no deep link; see
+   [`probe.md → Prompt buffer cost`](../../../memory/probe.md#what-gets-captured--light-mode-default)).
+2. **Active+in-scene entities** (`source === 'scene_entity'`) —
+   expandable list of `display_name`, `tokens`, and deep link to World.
+3. **Their factions** (`source === 'scene_faction'`) — expandable list
+   with deep links to World.
+4. **Current location** (`source === 'current_location'`) — singleton
+   row with deep link to World.
+5. **Held and loose items** (`source === 'held_item'` followed by
+   `source === 'loose_item'`, preserving capture order within each) —
+   one combined group showing a `held` / `loose` count breakdown when
+   collapsed and a per-item `held` or `loose` tag when expanded, with
+   deep links to World.
+6. **Active threads** (`source === 'active_thread'`) — expandable list
+   with deep links to Plot.
+7. **Always-injected** (`source === 'always'`) — `injection_mode='always'`
+   entities, lore, and threads; expanding shows each row's `display_name`,
+   a kind tag (`entity` / `lore` / `thread` from `target_kind`), `tokens`,
+   and deep link to World (`entity` / `lore`) or Plot (`thread`).
+
+Every floor row renders its capture-time `display_name` directly from
+the payload rather than joining live tables, so renamed, deleted, or
+cross-branch rows stay readable; deep links resolve
+`(branch_id, target_kind, target_id)` on click and flag/disable rows
+deleted since capture. When `keyword_injections` holds seated rows
+(`keywordRetrieval.mode === 'inject'`), a `Keyword-injected`
+subsection renders between Structural floor and Retrieved (omitted when
+empty) and adds its tokens to the top total line.
+
 The entry's own
 [token panel](../../patterns/entry-card.md#token-panel) is the
 coarser view of the same prompt, on every turn: the whole of it by
 section, instructions and Places included, priced as rendered, where
-this tab prices each retrieved row as the ranker measured it.
+this tab prices each floor and retrieved row as captured.
 
 This tab is the most common entry-point question's answer ("what
 did the model see for this turn?"); putting it first in the tab
@@ -586,14 +680,15 @@ budgets, classifier cadence, etc.):
 - "Open probe" button → capture list.
 - "Clear all captures" button (destructive, confirm).
 
-When the app-level flag is off, the per-story toggle is disabled
-with a hint linking to App Settings · Diagnostics.
+When the effective app-level gate (`app_settings.diagnostics.enabled` or
+`__DEV__`) is off, the per-story toggle is disabled with a hint linking
+to App Settings · Diagnostics.
 
 ### From App Settings · Diagnostics
 
-The master diagnostics gate (`app_settings.diagnostics.enabled`)
-governs probe writes alongside the rest of the diagnostics layer
-(log sinks, http capture sinks, Actions-menu Hub entry). When the
+The effective master diagnostics gate (`app_settings.diagnostics.enabled`
+or `__DEV__`) governs probe writes alongside the rest of the diagnostics
+layer (log sinks, http capture sinks, Actions-menu Hub entry). When the
 gate is on, memory-probe captures accumulate; when it flips off,
 in-memory ring buffers clear immediately, but persisted
 `probe_captures` rows stay until explicitly cleared.
@@ -647,18 +742,29 @@ Story-level flag flips off: same behavior, scoped to one story.
 
 ### Failed retrieval capture
 
-A capture with a non-null `failure_reason` renders with a banner at
-the top of inspect:
+A capture with a non-null `failure_reason` (`init`, `call`, or
+`unexpected`) renders with a red banner at the top of inspect showing
+the reason label (`Embedder init`, `Embedder call`, or `Unexpected
+fault`), the stage display label (same 1:1 map as
+[Capture cards](#capture-cards)), the verbatim `failure_detail`
+(wrapping onto multiple lines as needed), and a partial-state summary
+derived from populated payload fields:
 
 ```
 ⚠ Retrieval failed at capture time
-Reason: embedder unavailable (init returned null)
-Captured state: queries embedded · pool retrieval skipped
+Reason: Unexpected fault at KNN & pools — SQLITE_BUSY: database is locked
+Captured state: floor & queries assembled · pools incomplete
 ```
 
-Tabs render whatever partial data exists (Queries usually populated
-even on failure; per-type tabs may be empty). The Simulate button
-is disabled.
+Tabs render whatever partial data exists (e.g., `no partial state
+reached` for failures at `resolve` / `pre_read` / `sync` /
+`source_load`, queries populated at `query_embed`, or chapters ranked
+when `happenings_pool` / `rank_all` failed). The `Simulate` button is
+disabled for every `failure_reason !== null` capture; `Re-capture`
+stays enabled. No embedder-remediation CTA is shown for `'unexpected'`
+captures, and drift / branch-mismatch banners stay hidden on failed
+captures (which also avoids showing a model-mismatch line when
+`embedding_model_id` is `null` on a `resolve` failure).
 
 ### Capture write failure
 
@@ -697,7 +803,7 @@ Exported capture is a JSON file:
   "capture_mode": "light",
   "embedding_model_id": "...",
   "failure_reason": null,
-  "payload": { /* the gzipped payload, decompressed */ }
+  "payload": { /* the gzipped payload, decompressed; includes failure_stage and failure_detail */ }
 }
 ```
 

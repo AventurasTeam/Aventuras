@@ -40,8 +40,9 @@ guarantee in [`theming.md → Theme data shape`](./theming.md#theme-data-shape))
 - `--accent-fg` — text rendered on accent backgrounds.
 
 The accent group is the **derivation set** when accent-override
-fires — five outputs cascade from one user-supplied accent (the
-three above plus `--focus-ring` and `--selection-bg`). Algorithm
+fires — five color outputs cascade from one user-supplied accent (the
+three above plus `--focus-ring` and `--selection-bg`), along with
+`--landed-tint-share` on dark themes. Algorithm
 in [Accent-derivation algorithm](#accent-derivation-algorithm)
 below.
 
@@ -84,7 +85,11 @@ to the `-text` slot, and `bg-`, `border-` and `fill-` to the fill.
   of `--selection-bg` the landed card's tint lays over the card. Each
   theme picks it so the peak stands out from its fainter card kind
   (`--bg-raised` or `--bg-sunken`) at least as far as default-light's
-  tint from its `--bg-sunken` (OKLab ΔE). It is not a colour slot. Light
+  tint from its `--bg-sunken` (OKLab ΔE); under an accent override on
+  an accent-overridable dark theme,
+  [`deriveAccent`](#accent-derivation-algorithm) derives it beside
+  `--selection-bg` to hold the same floor (clamping to `100%` on
+  near-canvas custom hexes). It is not a colour slot. Light
   themes paint the tint at full strength, so their `--selection-bg` is
   held to the same floor on both card kinds.
 
@@ -237,15 +242,22 @@ is set.
 ### Function signature
 
 ```ts
+type DeriveAccentSurface = {
+  mode: 'light' | 'dark' // from active theme's mode
+  bgBase: string // active theme's --bg-base
+  bgRaised: string // active theme's --bg-raised (dark landedTintShare)
+  bgSunken: string // active theme's --bg-sunken (dark landedTintShare)
+}
+
 function deriveAccent(
-  accent: string, // user-supplied hex; e.g. "#7c3aed"
-  mode: 'light' | 'dark', // from active theme's mode
-  bgBase: string, // active theme's --bg-base
+  accent: string, // normalized 6-digit hex; e.g. "#7c3aed"
+  surface: DeriveAccentSurface,
 ): {
   accentHover: string // → --accent-hover
   accentFg: string // → --accent-fg
   focusRing: string // → --focus-ring
   selectionBg: string // → --selection-bg
+  landedTintShare?: number // → --landed-tint-share (dark themes only, fraction in (0, 1])
 }
 ```
 
@@ -256,18 +268,28 @@ theme-application (not per render).
 
 - **Hover delta** computed in HSL. Adjusting L is well-behaved and
   doesn't interpolate hue.
-- **Selection-bg mix** computed in RGB (linear). Mixing two hues
-  in HSL interpolates hue, producing unexpected intermediate
-  colors; RGB linear interpolation is the standard "tint A toward
-  B" math.
+- **Selection-bg mix** computed by linear channel interpolation in
+  **gamma-encoded sRGB** (0–255 channels, rounded to nearest integer —
+  equivalent to CSS `color-mix(in srgb, <accent> <ratio>, <bgBase>)`).
+  Mixing in HSL interpolates hue; linear-light RGB mixing fails
+  `default-light`'s OKLab ΔE landed-tint floor on every curated swatch
+  and drops dark-mode pastel/bright overrides below AA 4.5:1 against
+  `--fg-primary`. Gamma-encoded sRGB preserves AA text contrast across
+  the full hex gamut on both modes and matches the browser compositor
+  used by `--landed-tint-share`.
 - **Auto-flip threshold** uses WCAG relative luminance (the
   0.0–1.0 perceptual lightness measure, not HSL `L`).
+- **Landed-tint share** uses Björn Ottosson's OKLab distance (via
+  shared `lib/themes/core/oklab.ts`, keeping the IEC 61966-2-1
+  `0.04045` sRGB linearization threshold) over gamma-encoded sRGB
+  source-over compositing (`srgbComposite`), matching CSS
+  `color-mix(in srgb, var(--selection-bg) var(--landed-tint-share), transparent)`
+  over a card background.
 
-OKLCH is the modern alternative but adds a dependency and
-complicates "identical on web + native" parity; HSL + RGB is
-universally implemented and hand-rollable in ~30 lines. OKLCH
-could be revisited later if real perceptual issues surface in
-practice.
+OKLCH / OKLab mixing for `selectionBg` was evaluated and skipped:
+against neutral achromatic canvases (`default-light` / `default-dark`)
+it adds inverse-transform + gamut-clamping complexity, produces dimmer
+dark selection tints, and diverges from CSS `color-mix(in srgb, ...)`.
 
 ### Per-output algorithm
 
@@ -314,11 +336,11 @@ No opacity reduction. Opacity dilutes the ring against canvas and
 risks failing the 3:1 non-text contrast target; the 2px solid +
 2px offset recipe carries the focus signal at full strength.
 
-**4. `selectionBg` — RGB linear mix toward bgBase, mode-aware ratio.**
+**4. `selectionBg` — gamma-encoded sRGB channel mix toward bgBase, mode-aware ratio.**
 
 ```
-ratio = mode === 'light' ? 0.20 : 0.30  // accent share in the mix
-rgb = lerpRGB(toRGB(bgBase), toRGB(accent), ratio)
+ratio = surface.mode === 'light' ? 0.20 : 0.30  // accent share in the mix
+rgb = lerpSrgbChannels(toRGB(surface.bgBase), toRGB(accent), ratio) // Math.round per 0–255 channel
 return toHex(rgb)
 ```
 
@@ -326,29 +348,69 @@ Light themes: 80% canvas + 20% accent → pale accent tint. Dark
 themes: 70% canvas + 30% accent → dimmed accent against dark
 canvas. The asymmetry compensates for dark canvases needing more
 accent saturation to perceive selection at all. Both ratios
-preserve `--fg-primary` × `--selection-bg` ≥ 4.5:1 since
-selection-bg stays close to bgBase.
+preserve `--fg-primary` × `--selection-bg` ≥ 4.5:1 across the
+full hex gamut (worst case `#ffffff` on `default-dark` ≈ 6.64:1).
+
+**5. `landedTintShare` — dark themes only, smallest whole percent clearing the OKLab ΔE floor.**
+
+```
+if (surface.mode !== 'dark') return undefined
+// Runs on the quantized #RRGGBB selectionBg from step 4 so runtime matches painted CSS.
+return deriveLandedTintShare(selectionBg, surface.bgRaised, surface.bgSunken)
+```
+
+`deriveLandedTintShare` (exported from shared
+`lib/themes/core/oklab.ts` alongside `srgbComposite`, `oklab`,
+`oklabDistance`, and `LANDED_TINT_FLOOR`) scans whole percentages
+`pct` from `1` to `100` and returns `pct / 100` for the smallest
+`pct` where:
+
+```
+min(
+  oklabDistance(oklab(srgbComposite(selectionBg, bgRaised, pct / 100)), oklab(bgRaised)),
+  oklabDistance(oklab(srgbComposite(selectionBg, bgSunken, pct / 100)), oklab(bgSunken)),
+) >= LANDED_TINT_FLOOR
+```
+
+`LANDED_TINT_FLOOR` is computed directly from `default-light`'s
+authored `--selection-bg` (`#dbeafe`) against its `--bg-sunken`
+(`#f4f4f5`) (≈ 4.68, never a rounded literal), shared by runtime
+and `lib/themes/core/registry.test.ts`. If even `100%` falls
+short (near-canvas dark custom hexes), `deriveLandedTintShare`
+clamps to `1` (`100%`). On web, `ThemeProvider` formats the
+fraction as `${Math.round(share * 100)}%` onto
+`--landed-tint-share`.
 
 ### Constants summary
 
-| Output        | Color space   | Constant                                    |
-| ------------- | ------------- | ------------------------------------------- |
-| `accentFg`    | WCAG contrast | better-contrasting of `#ffffff` / `#0a0a0a` |
-| `accentHover` | HSL           | `±10` L delta, sign follows `accentFg`      |
-| `focusRing`   | —             | direct passthrough                          |
-| `selectionBg` | RGB linear    | accent share `0.20` (light) / `0.30` (dark) |
+| Output            | Color space           | Constant                                                                      |
+| ----------------- | --------------------- | ----------------------------------------------------------------------------- |
+| `accentFg`        | WCAG contrast         | better-contrasting of `#ffffff` / `#0a0a0a`                                   |
+| `accentHover`     | HSL                   | `±10` L delta, sign follows `accentFg`                                        |
+| `focusRing`       | —                     | direct passthrough                                                            |
+| `selectionBg`     | gamma-encoded sRGB    | accent share `0.20` (light) / `0.30` (dark)                                   |
+| `landedTintShare` | OKLab ΔE (sRGB comp.) | dark only; smallest whole % `1..100` clearing `LANDED_TINT_FLOOR` (`1` clamp) |
 
 ### Known limitations
 
 - **Mid-luminance bgBase + accent-override.** A theme with
   `--bg-base` near mid-gray (HSL L around 50) produces a
   derived `--selection-bg` very close to canvas — potentially
-  failing the 3:1 selection-visibility target. The audit utility
+  falling short of the OKLab ΔE landed-tint floor. The audit utility
   surfaces this in its derivation sweep; theme authors of
   mid-luminance bgBase should not enable `accentOverridable: true`,
-  OR the derived selection sits below 3:1 as a documented
+  OR accept a faint landed tint as a documented
   limitation. The contract doesn't try to "fix" this — the input
   combination is genuinely difficult.
+- **Near-canvas custom accent.** A user picking a custom hex
+  close to `--bg-base` (e.g. near-white or very light pastel on a
+  light theme, or near-black `#000000` / `#0f172a` on a dark
+  theme) yields a derived `--selection-bg` too close to
+  `--bg-raised` / `--bg-sunken` to clear `LANDED_TINT_FLOOR` even
+  at full strength. On dark themes `landedTintShare` clamps to
+  `100%` (light themes already paint at `100%`). Documented and
+  accepted without extra `ColorPicker` warnings beyond the
+  `--accent-fg × --accent < 4.5:1` check.
 - **Pure black / pure white as accent.** A user picking
   `#000000` or `#ffffff` produces `accentHover` clamped to the
   same value (no perceived hover state). Documented; not blocked.
@@ -394,8 +456,12 @@ Every value in the palette must:
 2. Produce `--accent × --bg-base ≥ 3:1` against every theme's
    canvas (light + dark) — swatch perceivable as a control surface
    on every theme.
-3. Produce `selectionBg × bgBase ≥ 3:1` after derivation under
-   both mode ratios — selection visible on every theme.
+3. Produce `--fg-primary × selectionBg ≥ 4.5:1` AND a landed-tint
+   peak clearing `default-light`'s OKLab ΔE floor (`LANDED_TINT_FLOOR`)
+   on both card kinds (`--bg-raised` and `--bg-sunken`) across every
+   accent-overridable theme (at full strength on light; at derived
+   `landedTintShare ≤ 1.0` on dark) — verified by unit tests in
+   `lib/themes/core/derive-accent.test.ts`.
 4. Together, distribute across the color wheel.
 
 ### Recommended starting palette
@@ -525,10 +591,16 @@ For each theme in the registry:
    `deriveAccent` against every value in the
    [Curated accent palette](#curated-accent-palette) plus a
    pastel-variant set (pastels cover the custom-hex range), and
-   checks each derived `--accent-fg` × `--accent` pair clears
-   4.5:1 and `--fg-primary` × `--selection-bg` clears the 3:1
-   selection-visibility target. Surfaces inputs where the
-   derivation produces a sub-floor pair.
+   checks each derived `--accent-fg` × `--accent` (and
+   `--accent-fg` × `--accent-hover`) clears 4.5:1,
+   `--fg-primary` × `--selection-bg` clears 4.5:1, and the
+   landed-tint peak against `--bg-raised` and `--bg-sunken`
+   (at derived `landedTintShare` on dark themes) against
+   `LANDED_TINT_FLOOR`. Surfaces inputs where the derivation
+   produces a sub-floor pair. (CI regression enforcement for
+   the curated palette and `NEUTRAL_ACCENT` lives in
+   `lib/themes/core/derive-accent.test.ts` alongside
+   `lib/themes/core/registry.test.ts`.)
 
 ### Output shape
 

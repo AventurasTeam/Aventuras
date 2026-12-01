@@ -13,6 +13,10 @@ the two files is normal as scope clarifies; see
 [`conventions.md → Followups vs parked`](./conventions.md#followups-vs-parked)
 for the placement rule.
 
+## Data-model
+
+_None active._
+
 ## UX
 
 - **Measure the encoder build and a CJK count on a phone.** Slice 5.1
@@ -102,9 +106,9 @@ the roadmap's
 [sequencing thesis](./implementation/roadmap.md#sequencing-thesis).
 Unlike [parked-until-signal](./parked.md#parked-until-signal) items,
 these will be done; they wait because tuning earlier tunes against
-systems still changing. Their instruments land first: the
-[memory probe](./memory/probe.md) (M7.5) and the per-turn token
-breakdown under [UX](#ux).
+systems still changing. Their instruments land first: the per-turn
+token breakdown (landed) and the [memory probe](./memory/probe.md)
+(M7.5).
 
 - **Play-check entity state in prompts.** Entity state reaches every
   generation prompt
@@ -159,13 +163,14 @@ breakdown under [UX](#ux).
   the characters a user invested in most become the ones retrieval
   can't seat. The budgets can rise now that the
   [context window check](./architecture.md#model-context-window)
-  refuses a prompt over a known window rather than sending it, and the
+  refuses a prompt over a known window rather than sending it, the
   [truncation cross-check](./architecture.md#truncation-cross-check)
-  flags a server that cut one; until the
-  [window-relative accounting](./memory/retrieval.md#structural-floor-takes-budget-first)
-  fits a prompt to the window, a story whose prompt outgrows it stops
-  its turns where the window is known or the server rejects the prompt,
-  and is cut silently, with a warning toast, where neither holds. The
+  flags a server that cut one, and Story Settings'
+  [window headroom accounting](./memory/retrieval.md#structural-floor-takes-budget-first)
+  surfaces remaining tokens before a turn runs; runtime keeps budgets
+  literal, so a story whose prompt outgrows the window stops its turns
+  where the window is known or the server rejects the prompt, and is
+  cut silently, with a warning toast, where neither holds. The
   [Tier-2 knob surface](./parked.md#tier-2-retrieval-ranker-knob-tuning-surface)
   waits on these defaults settling. Raised 2026-10-19 by the
   entity-state design (the budgets).
@@ -306,9 +311,9 @@ breakdown under [UX](#ux).
   `create_lore` and `update_lore`, land every term they send. Retrieval
   already bounds what keywords cost injection
   ([`Keyword injection budget`](./memory/retrieval.md#keyword-injection-budget)),
-  but every entity's keywords render in each periodic pass's Known
-  entities and in the close's upkeep rows, so a list that only grows
-  grows those prompts. Chapter metadata caps its browse keywords at 8
+  but every active/staged entity's keywords (plus mentioned retired
+  ones) render in each periodic pass's Known entities and in the
+  close's upkeep rows, so a list that only grows grows those prompts. Chapter metadata caps its browse keywords at 8
   (`CHAPTER_KEYWORDS_MAX`). A starting guess to test is 50 terms a row,
   the classifier dropping the overflow and a close refusing a longer
   list only when it is longer than the stored one, as the soft caps do
@@ -350,7 +355,7 @@ breakdown under [UX](#ux).
     bound and the prompts both need a measure;
   - a rule refined in a later part, which landed as a second lore row in
     3 of 10 runs that dropped reasoning, and needs repeating with it;
-  - the profile switches on a few models: whether a list of 17 tools
+  - the profile switches on a few models: whether a list of 14 tools
     costs a weak model what fewer tools are said to save, and whether a
     single conversation does better anywhere;
   - part size, half the window, and how a chapter cut in parts reads;

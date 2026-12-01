@@ -49,9 +49,11 @@ Three storage modes coexist:
   [`turnCaptureSink`](#turncapturesink)). Phase-event trace and
   cross-references to HTTP call IDs and log entry IDs from the
   same actionId. Cap ~100 captures most-recent, FIFO.
-- **In-memory, app-anchored** — HTTP call log (~200 cap) and
-  structured log entries (~500 cap). No story dimension; ring
-  buffers ordered by time-of-emission.
+- **In-memory, app-anchored** — HTTP call log (500-row cap, with
+  oldest request/response bodies evicted past the retained-body byte
+  ceiling — 50 MiB desktop/web, 20 MiB native) and structured log
+  entries (~500 cap). No story dimension; ring buffers ordered by
+  time-of-emission.
 
 All three in-memory slices live in **one renderer-side Zustand
 `diagnosticsStore`** with three slices: `turnCaptures`,
@@ -269,10 +271,16 @@ convention, and the expectation that subsystems route through
   threw, whether in its tail read, its locks, its build or its delta
   group, then rethrown) — `lib/actions/world/resolve-collision.ts`
 - `classifier.*` — `delta_clamped`, `schema_repair`, `empty_output`,
+  `prompt_trimmed` (`info` when Stage 1 shrunk the turns window to fit
+  the budget with zero roster loss; `warn` when Stage 2–4 pruned
+  non-relevant rows, relevant descriptions, or auxiliary lists; logged
+  with stage, budget, window figures, before/after token and turn
+  counts, and per-list drop counts —
+  [`classifier.md → Prompt budget`](./memory/classifier.md#prompt-budget)),
   `failure_record_retried` (warn: the first attempt to record a failed
   pass threw, and the hook tried once more), `description_embed_failed`
-  (warn: the description embed call threw, so every namesake went
-  unscored)
+  (warn: the description embed call threw or hit its 30 s
+  `RECONCILE_EMBED_TIMEOUT_MS` bound, so every namesake went unscored)
 - `retrieval.*` — `row_skipped_stale`, `empty_pool`, `knn_error`
 - `provider.*` — `url_redaction_failed`
   (the URL pass failed to parse a span and left it unredacted —
@@ -326,7 +334,14 @@ convention, and the expectation that subsystems route through
   `close_tool_action_noop` (one action's noop, with its reason and
   mark), `close_tool_call_invalid` (a malformed call or an unknown
   tool, which the SDK answered itself, with the task, part, tool and
-  the SDK's detail), `close_task_failed` (a task whose step failed
+  the SDK's detail), `close_tool_outside_task` (debug: under `shared`
+  tools or `single` conversation, a call to a tool offered in the
+  per-part list that is outside the active task's tools, with `task`,
+  `part` and `tool`), `close_conversation_reset` (info: under `single`
+  conversation, a carried part conversation dropped so a task starts
+  fresh, with `task`, `part`, `trigger` — `'task-start'`, `'mid-task'`,
+  `'prior-stop'` or `'system-diverged'` — plus `step` on `'mid-task'`
+  and `stopReason` on `'prior-stop'`), `close_task_failed` (a task whose step failed
   the close, with the task, part and error kind),
   `close_report_value` (every value a close's report records, a refused
   or skipped call's included, with the tool, the delta path and its
@@ -379,10 +394,17 @@ convention, and the expectation that subsystems route through
   `branchId` and `error`; the other listeners still run)
 - `app.*` — cross-cutting runtime events not owned by a single
   subsystem. The global rejection handler's backstop
-  (`lib/boot/rejection-handler.ts`) emits four kinds, all always
-  recorded regardless of the master gate — see Console mirroring,
-  below: `unhandled_rejection`, `rejection_handled_late`,
-  `rejection_tracker_unavailable`, `uncaught_error`.
+  (`lib/boot/rejection-handler.ts`, plus Electron main's
+  `electron/observability/rejection-handler.ts` per
+  [Main-process emit (Electron)](#main-process-emit-electron)) emits
+  four kinds, all always recorded regardless of the master gate — see
+  [Console mirroring](#console-mirroring): `unhandled_rejection`,
+  `rejection_handled_late`, `rejection_tracker_unavailable`,
+  `uncaught_error`. Main-process rejections reuse `unhandled_rejection`
+  and `rejection_handled_late` with `'main:<n>'` ids and
+  `fields.process = 'main'`. `main_log_invalid_kind` (gated: defensive
+  IPC ingest fallback when a main-process record carries a missing dot
+  or unknown subsystem prefix, carrying `rawKind` and `process: 'main'`).
   `clipboard_copy_failed` (a copy whose write threw) and
   `clipboard_unavailable` (warn, a copy on web with no Clipboard API),
   both from `lib/clipboard`; the user sees the copy-failed toast after
@@ -676,15 +698,19 @@ signal that corrects or explains one that already bypassed.
 
 - `app.unhandled_rejection` — the backstop itself. Carries `error`
   (the rejection's stack or message) and `id` — supplied by the
-  tracker on native, minted per-event on web/Electron since the
-  DOM's `unhandledrejection` carries a `Promise`, not a number. Lands
+  tracker on native, minted per-event as a number in the web/Electron
+  renderer since the DOM's `unhandledrejection` carries a `Promise`,
+  and minted as `'main:<n>'` in Electron main (which also stamps
+  `process: 'main'` on ingest; see
+  [Main-process emit (Electron)](#main-process-emit-electron)). Lands
   regardless of `diagnostics.enabled` so the Logs tab has something
   to show the moment a problem is reported, not only after the user
   re-enables diagnostics and hits it again.
 - `app.rejection_handled_late` — a retraction: the rejection was in
   fact caught, just after the tracker's window closed (a deferred-
   await pattern routinely triggers this). Logged at **warn**,
-  carrying the same `id` as the entry it corrects. It has to bypass
+  carrying the same `id` as the entry it corrects (numeric in the
+  renderer/native, `'main:<n>'` from Electron main). It has to bypass
   for the same reason its accusation does — a retraction gated out
   of every configuration that recorded the accusation would read as
   a permanent false positive instead of a correction.
@@ -693,18 +719,25 @@ signal that corrects or explains one that already bypassed.
   running, which matters most in exactly the configuration
   (production, diagnostics off) where it would otherwise be silent.
 - `app.uncaught_error` — a synchronous throw nothing caught, from the
-  window's `error` event on web and Electron: a timer, an idle
+  window's `error` event on web and Electron renderer: a timer, an idle
   callback, or a render React couldn't recover from. Carries `error`,
-  the stack, or the event's message when it carries no error. Native
-  has no route: a fatal error there ends the process, and the store
-  doesn't outlive it.
+  the stack, or the event's message when it carries no error. Neither
+  native nor Electron main has a route here: a fatal synchronous error
+  ends the process (or raises Electron's default fatal error dialog
+  before exiting), and main owns SQLite so continuing in an undefined
+  state risks database corruption.
 
 The bypass covers **both surfaces**: a bypassing kind writes its
 store entry and mirrors to `console.<level>`, exactly as it would
 with the master gate on. The two are the same record in two places,
 so gating them apart would leave the Logs tab holding a rejection
 the devtools console never saw, and two engineers reading the two
-surfaces would be reasoning from different histories.
+surfaces would be reasoning from different histories. On Electron
+main, `ALWAYS_RECORDED` kinds also mirror directly to Node's
+`console.<level>` in addition to crossing IPC (so terminal, headless,
+and windowless crashes still surface), while gated main-process logs
+do not print to Node's `console` directly — they mirror to renderer
+DevTools via `logger` when the master gate is on.
 `ALWAYS_RECORDED` stays narrow on purpose: a kind belongs there
 only when a user cannot reasonably be asked to reproduce it, or when
 it corrects/explains a kind that already qualifies — not because
@@ -748,6 +781,7 @@ type HttpCall = {
   status?: number | null
   responseHeaders?: Record<string, string>  // redacted at sink boundary
   responseBody?: unknown
+  bodiesEvicted?: boolean          // true when requestBody/responseBody were stripped to stay under the byte ceiling
   streamed?: boolean
   error?: string
 }
@@ -769,6 +803,9 @@ httpCallSink.completeCall(id: string, args: {
 }): void
 
 httpCallSink.failCall(id: string, error: string): void
+
+// Boot-configured retained-body byte ceiling (defaults to 50 MiB; native sets 20 MiB from app/_layout.tsx)
+setHttpBodyByteCeiling(bytes: number): void
 ```
 
 #### Pairing
@@ -809,17 +846,50 @@ then resolves to completed in one transition.
 
 #### Ring buffer behavior
 
-- `beginCall` allocates a slot. If buffer is at cap, oldest
-  **non-in-flight, non-turn-resident** entry evicts. In-flight
-  entries are protected; so are completed entries whose
-  `actionId` is still in the `turnCaptures` buffer (preserves
-  cross-tab nav from per-turn inspector for buffer-resident
-  turns).
+- **Row cap (`HTTP_CALLS_CAP = 500`) and three-tier eviction:**
+  `beginCall` allocates a slot. If the buffer is at 500 rows, pick the
+  oldest `state !== 'in_flight'` victim from the first non-empty tier:
+  1. **Tier 1:** unattributed (`actionId === undefined`) or whose
+     `actionId` is no longer in `turnCaptures` (preserves active-inspector
+     turns ahead of background catalog/embed traffic).
+  2. **Tier 2:** `actionId` belongs to a **finalized** `TurnCapture`
+     (`endedAt !== undefined`).
+  3. **Tier 3:** any remaining completed/failed call (covers an extreme
+     multi-part close exceeding 500 calls so live steps still record).
+
+  Preferring non-resident calls first without hard-locking turn-resident
+  calls avoids deadlocking the buffer once the last ≤ 100 runs exceed
+  the row cap. Whenever a whole-row victim carries an `actionId`,
+  `diagnosticsStore` records
+  `lastEvictedTurnCallAt = Math.max(prev ?? 0, victim.startedAt)`
+  (reset to `null` by `clearBuffers()`), driving Tab 2's exact
+  buffer-truth caveat.
+
+- **Body-only eviction on byte pressure:** `httpCallSink` estimates each
+  row's retained body footprint once on `beginCall` and `completeCall`
+  (`string.length * 2` UTF-16 bytes; JSON-stringified fallback for
+  non-string payloads), tracked in a module-level
+  `WeakMap<HttpCall, number>`. After `beginCall` and `completeCall`
+  (and immediately if `setHttpBodyByteCeiling` lowers the ceiling), if
+  total retained body bytes exceed the configured ceiling
+  (`HTTP_BODIES_BYTE_CEILING_DESKTOP = 50 MiB` default;
+  `HTTP_BODIES_BYTE_CEILING_NATIVE = 20 MiB` injected at boot from
+  `app/_layout.tsx` so `lib/diagnostics` and `lib/boot/bootstrap.ts`
+  stay free of `react-native` imports), walk oldest eligible rows
+  (`state !== 'in_flight'`, `!bodiesEvicted`, retained bytes `> 0`,
+  never stripping the newly-added or just-completed row itself) in the
+  same Tier 1 → Tier 2 → Tier 3 order and replace each with
+  `{ ...row, requestBody: undefined, responseBody: undefined, bodiesEvicted: true }`
+  until total retained bytes fit under the ceiling (or no evictable
+  candidate remains). Row metadata (timestamps, method, URL, redacted
+  headers, status, duration, `source`, `actionId`, `error`) stays
+  intact up to the 500-row cap, and retained prompts are never truncated.
 - `completeCall` / `failCall` mutate the existing slot in place;
   state flips to `'completed'` or `'failed'`. Row identity (uuid)
   stable across the transition, so React keys don't churn.
-- Pathological "all 200 concurrent in-flight" → silent skip + a
-  debug log entry. Essentially impossible in practice.
+- Pathological "all 500 concurrent in-flight" → silent skip + a
+  `provider.http_call_buffer_full` debug log entry. Essentially
+  impossible in practice.
 
 #### Header redaction
 
@@ -884,16 +954,44 @@ per-turn inspector at
 [`diagnostics.md`](./ui/screens/diagnostics/diagnostics.md#tab-2--per-turn-inspector).
 
 ```ts
+type TurnCaptureSummary =
+  | {
+      kind: 'chapter-close'
+      chapterId: string
+      sequenceNumber?: number // set in Phase 1 on re-runs; set in Phase 2 on fresh closes
+      rerun?: boolean
+    }
+  | {
+      kind: 'chapter-summary-regen'
+      chapterId: string
+      sequenceNumber: number
+    }
+  | {
+      kind: 'periodic-classifier'
+      fromPosition: number
+      toPosition: number
+    }
+  | {
+      kind: 'suggestion-refresh'
+      targetEntryId: string
+    }
+  | {
+      kind: 'translation-retry'
+      targetTable: string
+      targetId: string
+    }
+
 type TurnCapture = {
   actionId: string
-  kind: string                     // pipeline kind: 'per-turn' | 'chapter-close' | 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'
+  kind: string                     // pipeline kind: 'per-turn' | 'chapter-close' | 'chapter-summary-regen' | 'periodic-classifier' | 'suggestion-refresh' | 'translation-retry'
   branchId: string
   anchorEntryId?: string           // the turn this run is attributed to; undefined for an aborted per-turn run that never produced an entry (singleton turn keyed on actionId)
   targetEntryId?: string           // the entry THIS run produced (per-turn: its reply entry; background runs: undefined). For a per-turn run, === anchorEntryId
+  summary?: TurnCaptureSummary     // structured run-summary metadata for Tab 2 ('ch. 3', '#44–47', etc.); UI formats for i18n
   startedAt: number
   endedAt?: number                 // undefined while in-flight
   outcome?: 'completed' | 'aborted' | 'failed'
-  outcomeReason?: string
+  outcomeReason?: string           // concise failure/cancel reason (e.g. 'timeout', 'context-window', 'user-cancel')
   phaseEvents: PhaseEvent[]
 }
 
@@ -901,27 +999,38 @@ type PhaseEvent = {
   phase: string                    // 'pre' | 'retrieval' | 'narrative' | ...
   kind: 'enter' | 'exit'
   at: number
-  durationMs?: number              // present on 'exit'
+  durationMs?: number              // present on 'exit' (exitedAt - enteredAt)
 }
 
 turnCaptureSink.beginTurn(args: { actionId; kind; branchId; anchorEntryId? }): void
 turnCaptureSink.appendPhaseEvent(actionId: string, event: PhaseEvent): void
 turnCaptureSink.recordTargetEntry(actionId: string, entryId: string): void  // per-turn run: sets targetEntryId AND anchorEntryId when the AI entry lands
+turnCaptureSink.recordSummary(actionId: string, summary: TurnCaptureSummary): void
 turnCaptureSink.endTurn(actionId: string, outcome: TurnOutcome, reason?: string): void
 ```
 
 #### Anchor attribution
 
-`anchorEntryId` is the grouping key. The orchestrator sets it in two
-cases, stamped generically so every pipeline kind groups for free
-(no per-kind capture wiring in M3 / M5 / M8):
+`anchorEntryId` is the grouping key. Pipelines declare an optional
+`anchorMode?: 'head-entry' | 'produced-entry'` (default `'head-entry'`),
+keeping `lib/pipeline/runtime/orchestrator.ts` decoupled from specific
+pipeline definitions so every pipeline kind groups generically:
 
-- **Per-turn run** → its own reply entry, via `recordTargetEntry`
-  when the AI entry lands.
-- **Every other run** (periodic-classifier, chapter-close whether
-  chained or manual, suggestion-refresh, translation-retry) → the
-  branch's **head reply/opening entry at run start**, passed to
-  `beginTurn`.
+- **`anchorMode: 'produced-entry'` (`per-turn`)** → `beginRun` passes
+  `anchorEntryId: undefined`, and `handleEvent` calls
+  `recordTargetEntry(actionId, entryId)` when its `createStoryEntry`
+  delta lands (setting both `targetEntryId` and `anchorEntryId`).
+- **`anchorMode: 'head-entry'` (default — every other run:**
+  `periodic-classifier`, `chapter-close` whether auto, manual, or
+  re-run, `chapter-summary-regen`, `suggestion-refresh`,
+  `translation-retry`) → in `beginRun`, when `isDiagnosticsEnabled()`
+  is true, the orchestrator runs a fail-open (`try/catch`) query for the
+  branch's **head narrative entry at run start**
+  (`story_entries.kind IN ('opening', 'ai_reply')`, ordered
+  `position DESC, created_at DESC LIMIT 1`) and passes
+  `anchorEntryId: head?.id` to `beginTurn`. Skipped when diagnostics is
+  off (zero DB overhead); if the branch has no narrative entry or the
+  lookup throws, `anchorEntryId` stays `undefined` (singleton turn).
 
 A chained pass or chapter close starts after the turn's commit, so at
 its run start the head _is_ that turn's reply entry — it inherits the
@@ -929,9 +1038,44 @@ right turn with no chain-threading. **The head is read once at run
 start and frozen** on the capture, never recomputed. A pass holds the
 gate, so no turn lands while it runs; one deferred to the next Send
 runs before that turn and anchors to the head it finds then, which its
-`(processedThrough, head]` window covers. The wizard is exempt — it is not a pipeline, so
-it produces no captures (see
+`(processedThrough, head]` window covers. Timeline-triggered runs
+(manual close, close re-run, `chapter-summary-regen`) also anchor to
+the head entry present at run start so recent activity lands at the top
+of Tab 2, while `summary` identifies the chapter they operated on. The
+wizard is exempt — it is not a pipeline, so it produces no captures (see
 [`generation-pipeline.md → Wizard exemption`](./generation-pipeline.md#wizard-exemption)).
+
+#### Run summary and outcome reporting
+
+Phases emit `turnCaptureSink.recordSummary(ctx.actionId, summary)`
+directly as soon as their target is known (no-ops when diagnostics is
+off or the capture is not resident):
+
+- **`chapter-close` (fresh):** Phase 1 (`boundary`, `parkRange`) records
+  `{ kind: 'chapter-close', chapterId }`; Phase 2 (`metadata`) updates
+  it with `sequenceNumber` immediately after computing
+  `nextSequenceNumber` (before emitting `createChapter`, so `ch. N`
+  renders throughout Phases 3–4 and survives later aborts/failures).
+- **`chapter-close` (re-run):** Phase 1 (`boundary`, `parkRerunRange`)
+  records `{ kind: 'chapter-close', chapterId, sequenceNumber, rerun: true }`
+  immediately from the chapter row it reads.
+- **`chapter-summary-regen`:** Phase 1 (`chapter-metadata`) records
+  `{ kind: 'chapter-summary-regen', chapterId, sequenceNumber }` upon
+  reading the target chapter.
+- **`periodic-classifier`:** records
+  `{ kind: 'periodic-classifier', fromPosition, toPosition }` from the
+  sent window after any prompt-budget trim (omitted on an empty window).
+- **`suggestion-refresh`:** records
+  `{ kind: 'suggestion-refresh', targetEntryId }` once the anchor entry
+  resolves.
+
+The orchestrator populates `PhaseEvent.durationMs` (`exitedAt - enteredAt`)
+on `'exit'` in `runNode`, and passes a concise `outcomeReason` to
+`endTurn` in `abortRun`: `'user-cancel'` on cancel; for failures,
+`failure.reason` (`provider` / `embedder`), `failure.kind`
+(`context-window` / `reply-cut-off`), `failure.failure`
+(`config-resolver`), or `pipelineErrorDetail(failure) ?? failure.kind`
+(`phase-logic` / `action-layer` / `orchestrator`).
 
 #### No explicit cross-slice linking
 
@@ -970,7 +1114,8 @@ job, via the capture's `anchorEntryId` grouping key (see
 The orchestrator builds a run-bound logger from the run's `actionId`
 (`makeLogger(actionId)`) and hands it to each phase as `PhaseContext.log`,
 so phase logs are attributed with no ceremony. For HTTP it threads
-`actionId` into the provider (`getModel(providerId, modelId, actionId)`),
+`actionId` into the provider (`getModel(providerId, modelId, actionId)`)
+and provider embedding calls (`embedViaProvider(..., actionId)`),
 which the captured fetch stamps onto each `httpCallSink` call. The default
 module-level `logger` attributes **nothing** — attribution is opt-in, via
 a run-bound logger or an explicit `opts.actionId`. Code outside a run
@@ -1038,8 +1183,16 @@ The gate is **injected, not imported**. At boot the composition root
 thunks that read `appSettingsStore.getAppSettings().diagnostics.*` live;
 `lib/diagnostics` holds the thunks (default `() => false` until
 configured) and checks them at each sink / `logger.*` entry, never
-importing `lib/stores`. The `__DEV__` force-on lives inside the
-`isEnabled` thunk.
+importing `lib/stores`. The `__DEV__` force-on
+(`typeof __DEV__ !== 'undefined' && __DEV__`) lives inside the
+`isEnabled` thunk, and every UI/runtime consumer of the master gate
+(App Settings · Diagnostics, the global Actions menu's `Open Diagnostics Hub`
+entry, Story Settings · Memory → Probe, and `captureProbe()`) reads the
+same **effective gate** (`__DEV__ || app_settings.diagnostics.enabled`)
+rather than the raw stored column, so dev builds never show capture off
+or hide the hub while sinks are running. `isDebugEnabled` is never
+`__DEV__`-forced: it stays bound to `debug_level_enabled` and unlocks
+whenever the effective master gate is on.
 
 **Live getter — never capture the snapshot.** The thunk must call
 `getAppSettings()` on every invocation. `getAppSettings()` returns a
@@ -1060,10 +1213,12 @@ diagnostics and there is no separate diagnostics hydration path.
 The previously-defined `app_settings.diagnostics.probe_mode_enabled`
 field is **renamed** to `app_settings.diagnostics.enabled` and
 gains broader scope — now the master gate for the entire
-diagnostics layer. Memory probe writes happen when master is ON
-AND per-story `probe_mode_active` is ON. Net effect for memory
-probe: same two-level gate, app-level field renamed and scope
-widened. See
+diagnostics layer. Memory probe writes happen when the effective master
+gate (`isDiagnosticsEnabled()`) is ON AND per-story `probe_mode_active`
+is ON (in `__DEV__`, the app-level half is satisfied automatically while
+per-story `probe_mode_active` still defaults `false`, so stories remain
+opt-in). Net effect for memory probe: same two-level gate, app-level
+field renamed and scope widened. See
 [`memory/probe.md → Schema delta`](./memory/probe.md#schema-delta).
 
 ### Wipe semantics
@@ -1078,7 +1233,11 @@ explicit "Clear all captures" action.
 Because the gate is a pull-getter (above), nothing in
 `lib/diagnostics` observes the flip — the **toggle action** clears
 the buffers as the off-write's side effect (`clearBuffers()`),
-idempotent so writing an already-off value is harmless.
+idempotent so writing an already-off value is harmless. Keep the action
+pure (no `__DEV__` guard inside `setDiagnosticsEnabled` so unit tests
+can exercise buffer clearing directly); in `__DEV__` builds the master
+switch in App Settings · Diagnostics renders checked and locked,
+preventing a user-initiated off-write while dev capture keeps running.
 
 **Is anything retained while master is off?** Yes — the
 `ALWAYS_RECORDED` kinds (Console mirroring, above) still write. They
@@ -1100,8 +1259,8 @@ the Diagnostics Hub's Logs tab.
 from every screen's top-bar (Actions menu is universal chrome per
 the
 [top-bar rule](./ui/principles.md#top-bar-design-rule)).
-**Hidden when master toggle is OFF** — the toggle itself is the
-discovery point.
+**Hidden when the effective master gate is OFF** — visible when
+`app_settings.diagnostics.enabled` is ON or in `__DEV__` builds.
 
 Hub design lives at
 [`ui/screens/diagnostics/diagnostics.md`](./ui/screens/diagnostics/diagnostics.md).
@@ -1168,10 +1327,21 @@ The in-memory-only stance changes the privacy profile materially.
   character fragment secret still falls to the substring pass.
 
   `knownSecrets` (`setHttpCallKnownSecretValues`) also isn't populated
-  until app-settings hydrates, so a rejection during early boot has
-  nothing to redact against regardless. Same containment as everywhere
-  else in this section: in-memory, capped at 500 entries, and only
-  visible via the Diagnostics Hub.
+  until app-settings hydrates, so a renderer rejection during early boot
+  has nothing to redact against regardless. Electron main-process
+  records drain only after `rehydrateAppSettings` settles
+  ([Main-process emit (Electron)](#main-process-emit-electron)), so
+  renderer ingestion scrubs every ingested string field through
+  `redactSecretsInText` against the populated secret set before writing
+  to `diagnosticsStore` or renderer DevTools. However, Electron main
+  mirrors `ALWAYS_RECORDED` rejections directly to Node
+  `console.<level>` before crossing IPC, where `knownSecrets` does not
+  exist; in practice provider API keys travel only in renderer HTTP
+  calls (`lib/ai/*`), never in main's SQLite or local-embedder
+  requests, so the only theoretical exposure on Node stderr is a raw
+  SQLite error echoing an `app_settings` column value. Same containment
+  as everywhere else in this section: in-memory, capped at 500 entries,
+  and only visible via the Diagnostics Hub.
 
 - Prompt bodies (assembled story context, entity descriptions,
   retrieval results) live in RAM only. Vaporize on app quit.
@@ -1218,29 +1388,30 @@ same 500-entry cap as everything else, just not gate-suppressed.
 
 ## Memory ceiling
 
-Worst-case estimates at default caps:
+Worst-case estimates at default caps (500 HTTP rows + explicit
+retained-body byte ceiling):
 
-| Slice          | Cap | Per-entry typical             | Worst-case row | Total typical |
-| -------------- | --- | ----------------------------- | -------------- | ------------- |
-| `httpCalls`    | 200 | ~50 KB (prompt + streamed)    | ~250 KB        | ~10 MB        |
-| `turnCaptures` | 100 | ~10 KB (classifier + events)  | ~50 KB         | ~1 MB         |
-| `logEntries`   | 500 | ~1 KB (level + kind + fields) | ~10 KB         | ~0.5 MB       |
-| **Total**      |     |                               |                | **~12 MB**    |
+| Slice          | Cap                                       | Per-entry typical               | Worst-case total                         |
+| -------------- | ----------------------------------------- | ------------------------------- | ---------------------------------------- |
+| `httpCalls`    | 500 rows + 50 MiB desktop / 20 MiB native | ~0.5 KB metadata + ~50–150 KB   | **~50.5 MiB** desktop / **~20.5 MiB** RN |
+| `turnCaptures` | 100                                       | ~10 KB (phase events + summary) | **~1 MiB**                               |
+| `logEntries`   | 500                                       | ~1 KB (level + kind + fields)   | **~0.5 MiB**                             |
+| **Total**      |                                           |                                 | **~52 MiB** desktop / **~22 MiB** mobile |
 
-Under long-context workloads (e.g. Claude 200K context windows),
-an individual call's request body can reach 200+ KB; the total
-can approach 40 MB before hitting the upper bound (~50 MB).
-Acceptable on Electron; reasonable on RN. Cap-tuning is an
-in-code follow-up if pathological workflows push against the
-ceiling consistently.
+Under long-context workloads (e.g. 200K context windows or multi-part
+chapter closes at `CLOSE_TASK_STEP_BUDGET = 64`), individual request
+bodies can reach 200+ KB; body-only eviction strips oldest bodies past
+the byte ceiling while keeping all 500 call rows' metadata inspectable.
+The single newest/just-completed call is never stripped, so a single
+oversized request stays inspectable until a subsequent call arrives.
 
 ## Cross-platform
 
 - **Electron renderer:** Zustand store lives in the renderer.
-  All v1 outbound HTTP originates renderer-side (AI SDK,
-  embedder calls), so no IPC needed. Main-process emit can layer
-  on later via the existing IPC bus without changing the
-  contract.
+  All v1 outbound LLM HTTP and pipelines originate renderer-side (AI
+  SDK, pipeline orchestrator), so `httpCallSink` and `turnCaptureSink`
+  stay renderer-only with no IPC. Structured `logger` emissions from
+  Electron main cross IPC via the contract below.
 - **React Native:** the app's own JS context is single, and the
   Zustand store works identically there — but the reader document
   renders inside a second, isolated JS realm on native only (a
@@ -1252,9 +1423,156 @@ ceiling consistently.
   lives in — the WebView's own rejections aren't covered.
 - **Multi-window on Electron:** each window is its own renderer
   with its own diagnostics store. State is window-local; window
-  A doesn't see window B's calls. Acceptable — multi-window is
-  uncommon; a cross-window aggregator would be over-engineering
-  for v1.
+  A doesn't see window B's renderer calls. Live main-process log
+  emissions broadcast to all currently subscribed windows (main owns
+  the shared SQLite + embedder process); a cross-window renderer
+  aggregator remains parked in
+  [`parked.md`](./parked.md#observability--cross-window-aggregator-on-electron).
+
+### Main-process emit (Electron)
+
+Electron main owns SQLite (`node:sqlite` + `sqlite-vec`), the local
+ONNX embedder (`transformers.js`), embedder file downloads, and the
+`app://bundle` protocol handler. It cannot write to the renderer's
+Zustand store directly and has no access to `app_settings` or
+`knownSecrets`. Main-process structured logs cross into the renderer's
+`diagnosticsStore.logEntries` over `window.native`, keeping gating and
+secret redaction single-sourced in `lib/diagnostics`.
+
+#### Wire shape and `window.native` bridge
+
+Extends `NATIVE_CHANNELS` (`electron/native/channels.ts`) and
+`NativeApi` (`electron/native/types.ts` + `types/native.d.ts`):
+
+```ts
+export type MainLogLevel = 'debug' | 'warn' | 'error'
+
+export type MainLogRecord = {
+  level: MainLogLevel
+  kind: string // '<subsystem>.<event_name>'; validated on renderer ingest
+  fields: Record<string, unknown> // clone-safe plain values
+  emittedAt: number // ms epoch stamped in main at emission time
+}
+```
+
+- **Channels:** `subscribeMainLogs` (`'native:subscribe-main-logs'`),
+  `unsubscribeMainLogs` (`'native:unsubscribe-main-logs'`), and
+  `mainLog` (`'native:main-log'`).
+- **Preload method:** `onMainLog(cb: (record: MainLogRecord) => void): () => void`
+  (matching `onCloseRequested` / `onReloadRequested`). Preload registers
+  `ipcRenderer.on(NATIVE_CHANNELS.mainLog, listener)` synchronously,
+  ref-counts active listeners in the preload, and sends
+  `subscribeMainLogs` on `0 → 1` and `unsubscribeMainLogs` on `1 → 0`.
+  Each returned unsubscribe closure carries an idempotent `active` guard
+  so double-unsubscribing cannot double-decrement the counter.
+- **Single-channel FIFO drain handshake:** On `subscribeMainLogs`, main
+  registers `event.sender`, atomically splices its pre-attach buffer,
+  and sends every drained record immediately over the same `mainLog`
+  channel before returning to the event loop. Live records use the same
+  channel, so drained and live emissions stay strictly FIFO with no
+  `invoke`-Promise race, no duplicates, and no gaps.
+- **Cross-tsconfig sync guard:** Because `electron/tsconfig.json`
+  compiles separately (`rootDir: "."`), `electron/native/bridge-sync.test.ts`
+  asserts full-file containment of `electron/native/types.ts` inside
+  `types/native.d.ts` (matching `lib/embedder/bridge-contract.test.ts`)
+  and asserts that every `MainLogSubsystem` member exists in
+  `lib/diagnostics/kinds.ts`'s `LOG_SUBSYSTEMS`.
+
+#### Main-process emitter and pre-attach buffer
+
+`electron/observability/logger.ts` exposes `mainLog.{error,warn,debug}`
+(typed against `MainLogSubsystem = 'app' | 'bootstrap' | 'embedder'`)
+plus `subscribeMainLogs` / `unsubscribeMainLogs`:
+
+- **Clone-safe & never-throwing:** Before buffering or sending, `fields`
+  is recursively normalized into HTML Structured Clone-safe plain values
+  (depth cap 6, cycle guard `'[Circular]'`, `Error` → `{ name, message,
+stack }`, functions/symbols/bigints stringified). Sanitization and
+  each per-window `sender.send(...)` are wrapped in `try/catch` so
+  `mainLog` never throws (preventing recursive rejection loops).
+- **Pre-attach buffer (`MAIN_LOG_BUFFER_CAP = 100`, FIFO):** While no
+  renderer is subscribed (boot before mount, full reload, crash, or
+  macOS windowless state), records append to a bounded FIFO buffer
+  (oldest drops at cap). The buffer drains once to the first window that
+  subscribes; later windows receive live broadcasts only. If every
+  subscriber in a live send pass is already destroyed/crashed or throws
+  (`delivered === 0`), the record falls back to the pre-attach buffer.
+- **Subscriber lifecycle:** Stored in `Map<WebContents, () => void>`
+  with teardown callbacks detaching on explicit unsubscribe,
+  `destroyed`, `render-process-gone`, and committed main-frame
+  `did-navigate` (matching `windowGuards` in `electron/main.ts` — Expo
+  Router transitions raise `did-navigate-in-page` and keep the
+  subscription, while full reloads re-arm the buffer until the new
+  renderer re-subscribes).
+- **Console mirroring in main:** Only `ALWAYS_RECORDED` kinds
+  (`app.unhandled_rejection`, `app.rejection_handled_late`) mirror
+  unconditionally to Node `console.<level>`. Gated main logs do not
+  print to Node's console directly; they mirror in renderer DevTools
+  when the master gate is on. Boot-fatal `app.whenReady().then(boot).catch`
+  exits via `reportBootFailure` before any window exists and keeps its
+  direct `console.error`.
+
+#### Main-process unhandled-rejection handler
+
+`electron/observability/rejection-handler.ts` registers
+`process.on('unhandledRejection')` and `process.on('rejectionHandled')`
+once at startup in `electron/main.ts`, immediately after
+`requestSingleInstanceLock()` confirms the primary instance and before
+`app.whenReady().then(boot)` runs `initDb()` or `createWindow()`:
+
+- **Ids and formatting:** Mints `'main:<n>'` ids stored in
+  `WeakMap<Promise<unknown>, string>` so `app.rejection_handled_late`
+  unambiguously retracts its `app.unhandled_rejection` without colliding
+  with renderer numeric ids. Uses the same defensive extraction ladder
+  and `'<unreportable rejection reason>'` fallback as
+  `lib/boot/rejection-handler.ts`.
+- **No `uncaughtException` hook:** Synchronous uncaught throws stay on
+  Electron's default fatal error dialog / exit.
+- **IPC boundary:** Catches detached/unawaited promises inside main
+  (e.g., `void shell.openExternal`, `ipcMain.on` async callbacks,
+  background runtime/stream callbacks, boot promises). Rejections
+  returned directly from `ipcMain.handle` (`db:transaction`,
+  `embedder:embed`, etc.) are caught by Electron's IPC layer and rejected
+  on the renderer's `ipcRenderer.invoke` Promise, where the renderer
+  caller or renderer rejection handler owns them.
+
+#### Renderer ingestion and boot subscription
+
+- **`LOG_SUBSYSTEMS` and `ingestMainLog`:** `lib/diagnostics/kinds.ts`
+  materializes `LOG_SUBSYSTEMS` as a runtime `const` tuple deriving
+  `LogSubsystem`. `lib/diagnostics/core/logger.ts` exports
+  `ingestMainLog(record: MainLogRecord)` (re-exported from
+  `lib/diagnostics/index.ts`), sharing internal `emit` with an optional
+  `emittedAt?: number` parameter:
+  1. Validates `level` (fallback `'error'`) and checks `record.kind`'s
+     subsystem prefix against `LOG_SUBSYSTEMS`; an invalid kind warns in
+     dev and coerces to `'app.main_log_invalid_kind'` with `rawKind` in
+     `fields`.
+  2. Evaluates the renderer gate (`isDiagnosticsEnabled() ||
+ALWAYS_RECORDED.has(kind)`, plus `isDiagnosticsDebugEnabled()` for
+     `debug`) **before** walking `fields`.
+  3. Recursively scrubs string leaves in `fields` via
+     `redactSecretsInText` (guarded per leaf with
+     `'<unreportable rejection reason>'` fallback, tolerating non-record
+     `fields` defensively).
+  4. Stamps `process: 'main'` last, preserves `record.emittedAt` when
+     finite (falling back to `Date.now()`), mints `generateId('log')`,
+     pushes to `diagnosticsStore.logEntries`, and mirrors to renderer
+     DevTools `console.<level>`.
+- **Hydrated boot subscription (`lib/boot/main-log-bridge.ts`):**
+  `subscribeMainProcessLogs()` probes `window.native?.onMainLog` (no-op
+  on Android/iOS/plain web) and is mounted in `app/_layout.tsx` once
+  `phase !== 'loading'` — after `runBootstrap()` has run both
+  `ensureDiagnosticsGate()` and `rehydrateAppSettings()` (which
+  populates `setHttpCallKnownSecretValues`). Drained boot records thus
+  evaluate against the hydrated gate and populated secret list.
+- **Diagnostics Hub (Tab 4 — Logs):** No new columns, filter chips, or
+  subsystem entries. Main-process records order reverse-chronologically by
+  `emittedAt`, show `—` in the `actionId` column, and identify their
+  origin via `process: "main"` (plus `id: "main:<n>"` on rejections) in
+  the desktop/tablet fields preview and the expanded `JSONBlock` / phone
+  Sheet. Master toggle OFF clears them alongside renderer logs via
+  `clearBuffers()`.
 
 ## Test harness
 

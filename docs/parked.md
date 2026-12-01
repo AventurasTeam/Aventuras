@@ -227,15 +227,20 @@ can drift from the set. Routed from triage 2026-10-24.
 
 #### Pack validation contract
 
-[`architecture.md → Prompt templates and authoring`](./architecture.md#prompt-templates-and-authoring)
-mentions that "a runtime validator catches macro include
-mismatches on pack load" without specifying:
+The structural and static-analysis foundation — macro include
+compatibility (including macro→macro chains and cycles via
+`validatePackIncludes`), Liquid parse errors, per-template undeclared
+variable reads against `TEMPLATE_VARIABLES`, and unknown filter names
+against `engine.filters` (`validatePackVariables`) — is settled for M7.2
+([`architecture.md → Variable registry`](./architecture.md#variable-registry-for-the-prompt-editor),
+[`2026-11-30-template-context-map-and-validator.md`](./explorations/2026-11-30-template-context-map-and-validator.md)).
 
-- **When it runs** — pack activation (story creation,
-  story-settings swap, app start with active pack)? Per-call?
-- **What it validates** — macro resolution, Liquid parse,
-  required-variable presence in each template's targeted
-  context-kind. Plus:
+What remains parked for the post-v1 pack-editor / custom-pack pass:
+
+- **When the full linter runs** — pack activation (story creation,
+  story-settings swap, app start with active pack) vs live in the
+  editor?
+- **Additional author-contract lints** beyond `validatePackVariables`:
   - **Empty-bundle guards** — any `{% for x in retrieved* %}`
     has a sibling or wrapping `{% if size > 0 %}` (or
     equivalent guard). Catches the dangling-section-header
@@ -254,20 +259,17 @@ mismatches on pack load" without specifying:
     the vocabulary
     ([`architecture.md → Prompt sections`](./architecture.md#prompt-sections)),
     which counts as Other at runtime.
-- **What it surfaces — severity: warnings, not errors.** The
-  validator surfaces issues as warnings in the editor; never
-  blocks save or pack activation on user-authored packs. User
-  freedom takes precedence — if a user deliberately breaks an
-  invariant in their own pack, that's their call. The bundled
-  pack is held to a higher bar via its own test suite (see
-  A7's bundled-pack test scope).
+- **What it surfaces — severity: warnings, not errors.** Non-structural
+  issues (`validatePackVariables` and the lints above) surface as
+  warnings in the editor; never blocks save or pack activation on
+  user-authored packs (only structural include errors / id collisions
+  fail `loadPack`). User freedom takes precedence — if a user
+  deliberately breaks an invariant in their own pack, that's their call.
+  The bundled pack is held to a higher bar via its own test suite
+  (`validatePackVariables(bundledPack)` must return `[]`).
 
-Applies even with v1's bundled / vault-only pack workflow —
-whenever a pack is loaded, malformed templates surface as
-runtime generation failures with no actionable path back to
-"the pack's template is broken." Owned by the first pack
-design pass (editor or pack-format, whichever lands first);
-cross-references the
+Owned by the first post-v1 pack design pass (editor or pack-format,
+whichever lands first); cross-references the
 [Prompt-pack editor entry](#prompt-pack-editor-desktop-spec--mobile-retrofit).
 
 #### Bulk operations on entities
@@ -1613,6 +1615,28 @@ confirm's counts visibly differing from what the re-run did. Parked
 
 ### Memory pipeline (parked)
 
+#### Matryoshka rank-preservation sweep
+
+OpenAI-compatible `/models` endpoints do not advertise Matryoshka
+representation learning (MRL) support, and a naive `dimensions: N`
+probe is a false-positive trap — any server that slices a non-MRL
+vector passes while silently degrading retrieval quality. v1 therefore
+ships manual user assertion only (the `🪆` Popover/Sheet on App
+Settings → Providers → Embedding models; see
+[`retrieval.md → Capability flags — provider-side`](./memory/retrieval.md#capability-flags--provider-side)
+and
+[`2026-11-30-matryoshka-assertion-and-dim-ladder.md`](./explorations/2026-11-30-matryoshka-assertion-and-dim-ladder.md)).
+
+If built later, a rank-preservation sweep embeds a small fixed probe
+corpus at native dimension and candidate truncation rungs, computes the
+rank correlation of the pairwise similarity matrices at each rung
+against native, and presents the scores beside the manual override as
+advisory evidence (with optional one-click ladder fill) — never as an
+automatic boolean gate. **Revisit signal:** users routinely adopting
+self-hosted or uncatalogued MRL embedding models without clear
+model-card dim ladders, or asking for in-app MRL verification before
+truncating. Parked 2026-11-30 (developer decision).
+
 #### A failed store refresh after a swap hides its marker from the guard
 
 `isStorySwapPending` (`lib/embedder-swap/app-deps.ts`) reads the
@@ -1768,33 +1792,7 @@ uniform query bundle.
 Full structural support for meanwhile-style prose with multiple
 scenes per entry. v1 ships single-scene-per-entry.
 
-#### The pass lists the whole roster
-
-A periodic pass lists every entity, place, relationship view and thread
-on the branch; only its happenings are bounded
-([`classifier.md → What the classifier reads`](./memory/classifier.md#what-the-classifier-reads)),
-since happenings grow steadily in every story. These lists grow with a
-story's breadth, which depends on the story. At a few hundred entities
-and a large cast they may reach tens of thousands of tokens, an
-estimate rather than a measurement. A pass blocks the story and must
-succeed before its branch's next turn, so a prompt past the classifier
-model's window stops the story's turns.
-
-Bounding them, to the window's cast and region, say, costs the rules
-that need the whole roster: matching a new mention to a listed
-character
-([Disambiguation on new-character mentions](./memory/classifier.md#disambiguation-on-new-character-mentions)),
-deduplicating mentioned places, the `name-taken` check on a rename,
-and the prompt's rule that a relationship fact changes a listed view.
-A pass can't link what it can't see, and may not update a field it
-wasn't shown. Signal: a played story whose
-pass prompt nears the classifier's window, which the
-[context window check](./architecture.md#model-context-window) now
-reports as a refusal where the window is known, and the classifier
-probe (`probe:classifier`) shows as the prompt's size. Raised
-2026-10-20 by the
-AI writers design; parked 2026-10-27 when the happenings list was
-bounded.
+#### A chapter close's Threads task lists every open thread
 
 A chapter close's Threads task starts from every open thread on the
 branch ([`chapter-close.md → Run order`](./memory/chapter-close.md#run-order)),
@@ -1802,7 +1800,10 @@ and a task's first call not fitting is a failed call instead
 ([`chapter-close.md → When a task stops`](./memory/chapter-close.md#when-a-task-stops)).
 Its signal is a Threads start nearing the `lore-mgmt` model's window,
 which `probe:close`'s saved steps show, and past which the close
-fails. Added 2026-11-09 from Slice 5.5b's review.
+fails. Added 2026-11-09 from Slice 5.5b's review. (The periodic
+classifier's unbounded-roster half previously parked here was resolved
+2026-11-27 in
+[`classifier.md → Prompt budget`](./memory/classifier.md#prompt-budget).)
 
 #### A pass stores a turn handle written into prose
 
@@ -2333,6 +2334,25 @@ Parked at M5's promotion, 2026-11-01.
 
 ### UX (parked)
 
+#### Independent real-world date-time format setting
+
+Past a week, History rows, story cards, collision dialogs, and chapter
+timestamps format real-world wall-clock dates (`createdAt`,
+`lastOpenedAt`, `closedAt`) through `relativeTimeLabel`
+(`lib/i18n/relative-time.ts`) and `relativeTime.dateWithYear` using
+the UI locale's date/time string (`12 Apr, 14:33`, 24-hour clock in
+`en`). Decoupling date order and 12/24-hour clock from the UI language
+— so an English user can pick MDY/12h or DMY/24h without shipping
+`en-US` and `en-GB` as separate languages — is parked. Real-world UI
+timestamps are strictly separate from in-world story time
+(`CalendarSystem.displayFormat` Liquid templates in
+[`calendar-systems/spec.md`](./calendar-systems/spec.md#calendar-definition),
+which format `worldTime` seconds relative to `worldTimeOrigin` and
+must not be overloaded for wall-clock UI dates). **Revisit signal:**
+additional UI locales shipping (M8+) or real user feedback requesting
+12-hour / MDY UI timestamps independent of UI language. Settled and
+parked from M7.1 pre-planning on 2026-12-01.
+
 #### A story whose open failed won't retry in the same session
 
 After a story's open fails (a corrupt definition or settings), its card
@@ -2407,10 +2427,11 @@ a close all the same
 ([`generation-pipeline.md → Prose reversals and the interrupt`](./generation-pipeline.md#prose-reversals-and-the-interrupt)).
 The copy ships as canon has it. The options are a follow-up toast when
 the record drops, or holding the deferral toast until the reversal's
-bracket ends. The close-failure toast, `It runs again before your next
-turn`, has the same gap when the boundary phase drops a stale pick and the
-region is under the threshold. Raised 2026-11-07 by Slice 5.6's planning. Parked
-2026-11-07; the signal is a tester expecting that close.
+bracket ends. (The close-failure toast previously shared this gap,
+which closed on 2026-12-01 when it dropped the unconditional next-turn
+promise in favor of `Chapter close failed.`) Raised 2026-11-07 by Slice
+5.6's planning. Parked 2026-11-07; the signal is a tester expecting
+that close.
 
 Redo doesn't bring a dropped pick back either (Slice 5.10's planning,
 2026-11-17). Take a manual pick ending on the head reply: CTRL-Z of that

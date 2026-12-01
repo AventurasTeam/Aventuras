@@ -194,9 +194,11 @@ hadn't been chosen yet.
 
 When the active theme has `accentOverridable: true` AND the user
 has set `accentOverride`, the user-supplied color drives the
-accent token group. Five tokens cascade from one input:
+accent token group. Five color tokens — plus `--landed-tint-share`
+on dark themes — cascade from one input:
 
-- `--accent` — direct from user input.
+- `--accent` — direct from user input (normalized to lowercase
+  6-digit `#rrggbb`).
 - `--accent-hover` — derived: HSL lightness delta whose direction
   follows `--accent-fg` (darken when the text is white, lighten
   when near-black), so the hover never reduces button-text
@@ -205,8 +207,14 @@ accent token group. Five tokens cascade from one input:
   accent is dark enough, near-black otherwise. Preserves
   readability if the user picks a low-contrast accent.
 - `--focus-ring` — derived: direct passthrough from `accent`.
-- `--selection-bg` — derived: RGB linear mix of accent toward
-  `--bg-base` (mode-aware ratio).
+- `--selection-bg` — derived: gamma-encoded sRGB channel mix of
+  accent toward `--bg-base` (mode-aware ratio: `0.20` light,
+  `0.30` dark, matching CSS `color-mix(in srgb, ...)`).
+- `--landed-tint-share` (dark themes only) — derived: smallest
+  whole percentage (`1%`–`100%`) at which the fainter card kind
+  (`--bg-raised` or `--bg-sunken`) reaches `default-light`'s
+  OKLab ΔE floor (`LANDED_TINT_FLOOR`), clamping to `100%` if
+  unreachable.
 
 **Derivation runs in JS at theme-application time**, not via CSS
 `color-mix()`. The reason is cross-platform parity — NativeWind's
@@ -216,11 +224,48 @@ derived values once at apply-time produces identical output on
 web and native.
 
 Concrete constants (hover delta magnitude, contrast threshold,
-mix ratios) and the per-output algorithm live in
+mix ratios, OKLab floor) and the per-output algorithm live in
 [`color.md → Accent-derivation algorithm`](./color.md#accent-derivation-algorithm).
 The contract here: **one user input cascades to five
-accent-family tokens — one direct passthrough plus four via
-deterministic JS derivation.**
+accent-family color tokens plus dark `--landed-tint-share` — one
+direct passthrough plus deterministic JS derivation via
+`resolveThemeWithAccent(theme, accentOverride)`.**
+
+**Runtime application.** `ThemeProvider` accepts a reactive
+`accentOverride?: string | null` prop (driven from
+`appSettingsStore` in `app/_layout.tsx`). `resolveThemeWithAccent`
+short-circuits reference-equally when `!theme.accentOverridable`
+or when `accentOverride` is absent/malformed (`#RGB` expands to
+lowercase `#rrggbb`, matching the silent-fallback posture above).
+
+- **Web / Electron (`lib/themes/react/theme-provider.tsx`).**
+  Writes inline custom properties on
+  `document.documentElement.style` for the five derived color
+  tokens plus (when `theme.mode === 'dark'`)
+  `--landed-tint-share: ${Math.round(share * 100)}%`. Inline
+  properties on `<html>` override `[data-theme="<id>"]` while
+  leaving nested scoped `[data-theme="<other>"]` subtrees
+  isolated. Clearing the override, switching to a non-overridable
+  theme, switching dark → light (for `--landed-tint-share`), or
+  unmounting calls `removeProperty(...)` so `global.css` regains
+  control cleanly.
+- **Native (`lib/themes/react/theme-provider.native.tsx`).**
+  Passes `vars({ ...resolvedTheme.colors, ...(resolvedTheme.fonts ?? {}) })`
+  to the root `<View>` (the five derived color tokens flow
+  automatically; `--landed-tint-share` is CSS-only inside
+  WebViews).
+- **Context (`useTheme()`).** `theme` exposes the **effective**
+  resolved theme (overridden `colors` and dark
+  `landedTintShare`); `themes` remains the unmodified registry
+  array. Consumers that need the theme's authored default accent
+  (notably App Settings's `ColorPicker` `fallbackColor` for the
+  `Use theme accent` swatch) read from the unmodified registry
+  entry, not `theme.colors['--accent']`.
+- **`'use dom'` WebViews (`ReaderDocument`, `ModelCardDocument`).**
+  Native hosts forward `accentOverride` alongside `themeId` into
+  each WebView's inner `<ThemeProvider>` so mobile jump-landing
+  tints (`--selection-bg` + `--landed-tint-share`) and model-card
+  links (`--accent`) honor the user's override.
 
 **When the active theme is not accent-overridable**,
 `accentOverride` is ignored — the theme's hand-authored accent

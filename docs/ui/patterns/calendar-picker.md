@@ -221,8 +221,9 @@ specified here is the slot the picker occupies; full step
 composition (origin input, validation, swap behavior inside the
 wizard) lives there.
 
-- **Initial value** — App Settings' `default_calendar_id` per
-  copy-at-creation.
+- **Initial value** — App Settings' `default_calendar_id` resolved
+  against `DEFAULT_CALENDAR_ID` (`'earth-gregorian'`) when `null` or
+  missing, per copy-at-creation.
 - **Picker** — same dropdown primitive as Settings.
 - **Summary panel** — always-visible adjacent. The radio-mode
   replacement; user sees full structural detail of their current

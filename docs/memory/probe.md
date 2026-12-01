@@ -35,14 +35,15 @@ the probe needs a different per-row body — see
 
 Off by default, opt-in via a two-level gate:
 
-- **App level** — `app_settings.diagnostics.enabled`. The master
-  gate for the whole diagnostics layer (see
-  [`observability.md → Gating model`](../observability.md#gating-model));
-  memory probe captures only write when this is on AND the
-  per-story toggle below is on.
+- **App level** — the effective diagnostics master gate
+  (`isDiagnosticsEnabled()`: `app_settings.diagnostics.enabled`, or
+  forced on in `__DEV__` builds; see
+  [`observability.md → Gating model`](../observability.md#gating-model)).
+  Memory probe captures only write when this is on AND the per-story
+  toggle below is on.
 - **Story level** — `stories.settings.probe_mode_active`.
-  Per-story toggle in Story Settings · Memory. No-op when the
-  app-level master is off.
+  Per-story toggle in Story Settings · Memory (default `false`). No-op
+  when the effective app-level master gate is off.
 
 Both must be on for new captures to write. Existing captures stay
 inspectable when either toggle flips off; only new-capture writes
@@ -52,10 +53,11 @@ the only implicit removal is
 [FIFO eviction](#eviction--fifo-at-100-captures-per-story) once a
 story is at the cap.
 
-**Build-mode gating is intentionally NOT in scope.** The probe
-code ships in production bundles; the two runtime gates above
-(both default false) are the floor. Opt-in twice plus explicit
-clear-all per
+**Probe code is never stripped from production bundles.** The probe
+ships in production; both runtime gates above default `false` in
+production builds (in `__DEV__`, the dev force-on satisfies the
+app-level gate while per-story `probe_mode_active` stays `false` until
+opted in per story). Opt-in plus explicit clear-all per
 [`observability.md`](../observability.md) make the storage cost a
 user-controllable choice — see also the per-story toggle's
 storage-cost help text in
@@ -83,26 +85,29 @@ pure, and a failed turn does not roll a capture back:
    in that same transaction, so write-and-evict is atomic.
 5. Turn proceeds to generation.
 
-A retrieval pass that fails in the embedder family — init or call,
-including the vector-invariant faults that classify into it — still
-captures, with an explicit `failure_reason` field. Debugging failures
-is a primary use case, and a missing capture for the failed turn
+A retrieval pass that fails — whether in the embedder family (config/dim
+resolution, init, sync/query embed call, bounded timeout, or
+`VectorInvariantError`) or on a non-embedder fault (SQLite/vec0 error,
+dead IPC bridge, or ranker/assembly bug) — still captures, with explicit
+`failure_reason`, `failure_stage`, and `failure_detail` fields. Debugging
+failures is a primary use case, and a missing capture for the failed turn
 would be the worst possible UX.
 
-Two cases the sentence above does **not** cover:
+Non-embedder faults use **capture-then-rethrow**: `runRetrieval` wraps
+any non-`VectorInvariantError` throw in `RetrievalFaultError` (carrying
+the `cause`, the active `stage`, and `partial`), and `retrievalPhase`
+writes a best-effort `'unexpected'` capture before unwrapping and
+rethrowing `error.cause` so the orchestrator handles it as
+`orchestrator` rather than routing it to **Switch embedder**
+([`generation-pipeline.md → Fatal error categories`](../generation-pipeline.md#fatal-error-categories)).
+Pre-pass DB reads (`readSceneSource`, `readPromptBuffer`,
+`readScanEntries`) follow the same capture-then-rethrow path at stage
+`'pre_read'`. If the turn's abort signal fired concurrently (user
+cancel), no capture is written and the phase returns `aborted`.
 
-- **An empty pool is not a failure.** A pass over an empty pool
-  succeeds; the capture writes with `failure_reason` null and
-  zero-size funnels. Turn 1 of a fresh story reads this way.
-- **A non-embedder fault writes no capture at all.** A vec0/SQLite
-  error, a dead IPC bridge or a ranker bug propagates out of
-  `runRetrieval` and aborts the turn before the capture site is
-  reached. `failure_reason` is an `EmbedderErrorKind`, so there is no
-  legal value for such a fault to carry. Closing that gap needs a
-  capture-failure taxonomy separate from the embedder's, carried as
-  the roadmap's "A non-embedder retrieval fault writes no capture"
-  item under
-  [M7.3](../implementation/roadmap.md#m7--app-settings--diagnostics--onboarding).
+An empty pool is **not** a failure: a pass over an empty pool succeeds,
+writing `failure_reason`, `failure_stage`, and `failure_detail` as `null`
+with zero-size funnels. Turn 1 of a fresh story reads this way.
 
 ### What gets captured — light mode (default)
 
@@ -150,8 +155,14 @@ Per capture:
   query, since one duplicate reads as 0.33 over three rows and 0.10
   over ten, and `funnels.pool_size` cannot stand in for the
   denominator because that is the post-filter pool rather than the cut
-  the ratio was taken over. Query **vectors are never stored**, in
-  either mode — see [Deep mode](#deep-mode-per-capture-opt-in).
+  the ratio was taken over. `assertCaptureShape` checks `redundancy`
+  and `redundancy_k` as finite-or-null only so malformed captures stay
+  listable and deletable; display classification (warn threshold
+  `≥ 0.60` gated on `redundancy_k ≥ 5`, plus danger-tone out-of-range
+  rendering) lives in
+  [`memory-probe.md → Queries tab`](../ui/screens/memory-probe/memory-probe.md#queries-tab).
+  Query **vectors are never stored**, in either mode — see
+  [Deep mode](#deep-mode-per-capture-opt-in).
 - **Keyword scan surface.** `scan_text` — the narrative text
   `kw_boost_value` was matched against, per
   [`retrieval.md → Keyword scan surface`](./retrieval.md#keyword-scan-surface).
@@ -200,14 +211,40 @@ Per capture:
   `pre_filtered_size` (capped at 200 per
   [pre-filter rule](./retrieval.md#diversity--mmr)),
   `selected_count`, `tokens_used`, `type_budget`.
-- **Structural floor.** List of must-inject rows (active+in-scene
-  entities with their factions and held items, their location with the
-  items lying there, active threads, `injection_mode='always'` rows)
-  and their token cost. The token cost **excludes the `[id]` affixes**
-  the templates add to entity rows and to held and loose items on a
-  piggyback turn — whether piggyback fires is decided after retrieval, so a
-  capture cannot know it. On those turns the floor's cost reads as a
-  lower bound.
+- **Structural floor.** List of must-inject rows (`StructuralFloorRow`,
+  owned in `lib/db/probe-capture-types.ts` and exported from `lib/db`)
+  carrying `{ target_kind, target_id, display_name, source, tokens }`:
+  - `display_name` snapshots `e.name` / `l.title` / `t.title` at capture
+    time (matching `CaptureCandidate` and `CaptureKeywordInjection`), so
+    renamed, deleted, and cross-branch rows stay legible without live DB
+    joins.
+  - `source` (`StructuralFloorSource`) takes one of seven values:
+    `scene_entity`, `current_location`, `scene_faction`, `held_item`,
+    `loose_item`, `active_thread`, or `always` (`alwaysEntities`,
+    `alwaysLore`, and `alwaysThreads` share `always`, distinguished by
+    `target_kind`). Tagging is **render-aligned** in `floorRowsOf`
+    (`lib/probe/payload.ts`), leaving `buildStructuralFloor` untouched:
+    an item in `floor.sceneEntities` that an in-scene holder lists under
+    `Holds:` tags `held_item`, an unheld one listed under `Here:` tags
+    `loose_item`, and only an item rendered as its own `# In scene` block
+    tags `scene_entity` (matching `per-turn.ts`'s template rules and
+    `floorRowsOf`'s pricing; a legacy dual held+loose item tags
+    `held_item`).
+  - `assertCaptureShape` (`lib/probe/validate.ts`) verifies that
+    `structural_floor` is an array of plain objects with string
+    `target_kind`, `target_id`, and `display_name`, a `source` member of
+    `STRUCTURAL_FLOOR_SOURCES`, and finite non-negative `tokens`,
+    isolating malformed rows into `decodeCaptures`'s `corrupt` lane.
+  - Adding `source` and `display_name` bumps `CAPTURE_VERSION` by `+1`
+    under the [one capture format](#two-traps-in-re-walking-the-threshold)
+    rule (if shipped alongside M7.3's failure taxonomy in one release,
+    both share a single bump; if shipped in separate PRs, each merged
+    format change increments `CAPTURE_VERSION` by 1). See
+    [`2026-11-30-probe-structural-floor-source.md`](../explorations/2026-11-30-probe-structural-floor-source.md).
+  - The token cost **excludes the `[id]` affixes** the templates add to
+    entity rows and to held and loose items on a piggyback turn — whether
+    piggyback fires is decided after retrieval, so a capture cannot know
+    it. On those turns the floor's cost reads as a lower bound.
 - **Keyword injections.** `keyword_injections` — one entry per row
   seated by
   [keyword injection](./retrieval.md#keyword-injection), present only
@@ -265,8 +302,8 @@ probe_captures {
   target_entry_id TEXT,                       -- FK-less story_entries.id (branch-scoped, resolved via (branch_id, id)); the entry whose retrieval this drove
   captured_at INTEGER,
   capture_mode TEXT,                          -- 'light' | 'deep'
-  embedding_model_id TEXT,                    -- model active at capture
-  failure_reason TEXT,                        -- nullable; set if retrieval failed
+  embedding_model_id TEXT,                    -- nullable; model active at capture (null on resolve failure when unset)
+  failure_reason TEXT,                        -- nullable CaptureFailureReason ('init' | 'call' | 'unexpected')
   payload BLOB,                               -- gzipped JSON of the per-capture record
   payload_size INTEGER,                       -- pre-compression size for storage UI
   PRIMARY KEY (branch_id, id)
@@ -574,38 +611,84 @@ no-ops on those rows.
 
 ### Failed captures
 
-If retrieval failed in the embedder family at capture time, the
-capture's `failure_reason` is set — on the row **and** in the payload,
-so `replayType` can refuse a failed capture without the row — and the
-body contains whatever partial state was reached:
+If retrieval fails at capture time, the capture carries its own
+decoupled failure taxonomy (`CaptureFailureReason` in
+`lib/db/probe-capture-types.ts`, separate from `EmbedderErrorKind` in
+`lib/embedder/types.ts`, which stays locked to the IPC error envelope):
 
-- Embedder failure during query embed — captures the query text but
-  no sims; pool data may be empty, and the keyword injections are
-  empty too. The pre-pass needs no vectors, but it runs after the
-  query embed and the arm returns before it
+- **`failure_reason`** (`'init' | 'call' | 'unexpected' | null`) —
+  mirrored on the `probe_captures` row **and** inside the payload so
+  `replayType` can refuse a failed capture without the row. `'init'` and
+  `'call'` cover embedder-family faults (config/dim resolution, init,
+  sync/query embed calls, bounded embed timeouts, and
+  `VectorInvariantError`); `'unexpected'` covers any non-embedder fault
+  (SQLite/vec0 error, dead IPC bridge, ranker/assembly bug). A
+  compile-time check in `lib/probe` asserts
+  `EmbedderErrorKind extends CaptureFailureReason`.
+- **`failure_stage`** (`CaptureFailureStage | null`, payload-only) —
+  deterministic execution stage where the fault occurred, ordered as:
+  `resolve` (`resolveStoryEmbedder`), `pre_read` (`readSceneSource`,
+  `readPromptBuffer`, `readScanEntries`), `sync` (`runSyncStage` and
+  `onRowsSynced`), `source_load` (parallel branch reads),
+  `floor_queries` (structural floor + query stack), `query_embed`,
+  `knn` (non-happening pools + Q4 redundancy), `rank_chapters` (keyword
+  injections + chapter rank), `happenings_pool`, and `rank_all`. The
+  last eight (`RetrievalStage`) are tracked monotonically on
+  `RetrievalPartial.stage` inside `runRetrievalPass`.
+- **`failure_detail`** (`string | null`, payload-only) — trimmed error
+  message (`error instanceof Error ? error.message : String(error)`),
+  falling back to `'unknown error'` if empty and capped at 1,000
+  characters (truncated with `'…'`).
+
+The payload body contains whatever partial state was reached:
+
+- Failure at `resolve`, `pre_read`, `sync`, or `source_load` — absent
+  fixed query slots, empty floor, pools, and keyword injections
+  (`embedding_model_id` may be `null` on a `resolve` failure if unset;
+  `prompt_buffer_tokens` defaults to `0` if `readPromptBuffer` has not
+  completed).
+- Failure at `query_embed` (including a bounded timeout, which
+  synthesizes `'call'` rather than passing `cancelled: true` to the
+  capture writer) — captures the floor and query text with no sims;
+  pools and keyword injections are empty because the pre-pass runs after
+  query embed
   ([`retrieval.md → Compute lifecycle`](./retrieval.md#compute-lifecycle)).
-- Vector-invariant fault mid-pass — captures queries and partial
-  pool data up to the failure point.
+- Failure at `knn`, `rank_chapters`, `happenings_pool`, or `rank_all`
+  (either `VectorInvariantError` or an `'unexpected'` fault) — captures
+  queries, floor, and whatever bundles / keyword injections completed up
+  to the failure point.
 
-Not in this list: an empty pool (a success, `failure_reason` null)
-and a non-embedder fault (no capture written at all). See
-[When a capture is written](#when-a-capture-is-written) above.
+An empty pool is not a failure (`failure_reason`, `failure_stage`, and
+`failure_detail` are all `null`). A user cancel never writes a capture;
+`CapturePayloadInput` accepts a probe-owned `CaptureOutcome` union with
+no cancelled arm.
 
-The payload's marker is required, not defaulted. A decode refuses a
-payload that omits it rather than reading the row's column as a
-stand-in — the payload is the single source `replayType` consults,
-and a stale column deciding a replay's outcome is worse than the
-capture surfacing as corrupt in the browse list.
+The three failure fields are required-and-nullable and satisfy an
+**all-null or all-non-null co-occurrence invariant** (introducing
+`failure_stage` and `failure_detail` increments `CAPTURE_VERSION` by
+`+1` from the version active when it merges — `7 → 8` if first or
+combined with M7.5's floor-row fields, or `8 → 9` if merged after
+M7.5). `assertCaptureShape` checks membership in the known reason and
+stage sets plus the co-occurrence invariant, refusing any payload that
+omits or mixes them rather than backfilling off the row column — the
+payload is the single source `replayType` consults, and a stale column
+deciding a replay's outcome is worse than the capture surfacing as
+corrupt in the browse list.
 
-Stale counts read zero on a failure arm. The failure carries one
-un-split scalar with no per-type breakdown, so spreading it across
-five types would be a guess — read `failure_reason` and the pipeline
-log instead.
+Stale counts read zero on a failure arm. The failure carries at most one
+un-split scalar with no per-type breakdown, so spreading it across five
+types would be a guess — read `failure_reason`, `failure_stage`,
+`failure_detail`, and the pipeline log instead.
 
 The probe surface renders failure captures with a prominent banner
-explaining what failed. Simulation is disabled (no scores to
-re-rank). The capture is still useful as evidence for "what state
-was the pipeline in when it failed?"
+showing the reason, stage, verbatim detail, and reached partial state
+([`memory-probe.md → Failed retrieval capture`](../ui/screens/memory-probe/memory-probe.md#failed-retrieval-capture)).
+Simulation is disabled for every `failure_reason !== null` capture (no
+complete ranking to re-run), and no embedder-remediation CTA is shown
+for `'unexpected'` faults. M7.5 **Re-capture** catches
+`RetrievalFaultError` and writes the same `'unexpected'` capture before
+surfacing the fault. See
+[`2026-11-28-retrieval-failure-capture-taxonomy.md`](../explorations/2026-11-28-retrieval-failure-capture-taxonomy.md).
 
 ### Capture write failure
 

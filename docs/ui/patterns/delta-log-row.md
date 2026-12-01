@@ -59,6 +59,7 @@ type DeltaLogRowProps = {
     targetDisplayName: string // pre-resolved by host
     fieldPath: string | null // op=update: "state.traits[2]"; op=create/delete: null
     summary: string // pre-rendered diff prose, host-formatted; '' for none
+    branchLabel?: string | null // pre-resolved branch name; rendered leading in meta line in multi-branch scopes
     entryId: string | null // null for non-entry-triggered events
     createdAtRelative: string // pre-formatted "2h ago" / "12 Apr, 14:33"
     actionId: string // included for future grouping cue; v1 renders flat
@@ -156,6 +157,12 @@ upgrades to the rich prose on populate. The pattern's
 
 Muted foreground (`text-fg-muted text-xs`), middle-dot separators:
 
+- **Branch label** — optional leading item (`branchLabel`, e.g.,
+  `main`, `fork-1`), omitted when `null` or undefined. Populated in
+  multi-branch views (Diagnostics Delta log's `All branches` scope) so
+  copied pre-fork rows carry their branch attribution
+  (`fork-1 · classifier · entry #47 · 2h ago`); single-branch surfaces
+  omit it.
 - **Source label** — compound owns the enum → label mapping, through
   `t('history:source.<enum>')`:
   - `ai_classifier` → `classifier`
@@ -175,7 +182,7 @@ Muted foreground (`text-fg-muted text-xs`), middle-dot separators:
   sets — English is day-month on a 24-hour clock, `12 Apr, 14:33` —
   adding the year outside the current year (`30 Dec 2025, 09:05`). A
   date-time format setting independent of the UI language is
-  [routed to M7.1](../../implementation/roadmap.md#m7--app-settings--diagnostics--onboarding).
+  [parked until signal](../../parked.md#independent-real-world-date-time-format-setting).
   It is the wall-clock time the delta was logged; the row's place in
   the story is its entry ref. The story card's last-opened
   time follows the same rule
@@ -225,14 +232,17 @@ link is an
 [M7 carried deferral](../../implementation/roadmap.md#m7--app-settings--diagnostics--onboarding).
 
 A pressable row is a button named `<op> <target>` (`update Kael`). A
-row whose `entryId` is non-null adds the entry label after a comma
-(`update Kael, entry #47`), because rows of one target read alike
-while a press opens different entries. That holds for any host's
-pressable row, whatever its press opens. A button's name stands for
-its content, so the field path, summary and meta line are its
-description, read after the name. A non-interactive row isn't a
-control: it has no name and isn't announced as disabled, and its text
-reads as it shows.
+row whose `branchLabel` is non-null adds the branch name after a comma,
+and a row whose `entryId` is non-null adds the entry label after a comma
+(`update Entity · Kael, fork-1, entry #47` via `history:rowLabelWithBranch`
+/ `history:rowLabelWithEntryAndBranch`), because rows of one target —
+and copied pre-fork rows across branches in `All branches` — read alike
+while a press opens different entries or branch payloads. That holds for
+any host's pressable row, whatever its press opens. A button's name
+stands for its content, so the field path, summary and meta line are its
+description, read after the name. A non-interactive row isn't a control:
+it has no name and isn't announced as disabled, and its text reads as it
+shows.
 
 A link in a [footer](#footer) sits outside the row's button, so it is
 announced and pressed as a control of its own and never fires the row's
@@ -245,6 +255,7 @@ review window's rows do this.
 
 Live demos: each op color (create / update / delete), 5 of the 7
 source labels, with-and-without `entryId`, with-and-without
+`branchLabel` (multi-branch attribution), with-and-without
 `fieldPath`, very long target name (truncation), very long
 summary (2-line ellipsis), non-interactive variant
 (`onPress` undefined), a `footer` holding an entry link whose press

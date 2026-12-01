@@ -316,6 +316,11 @@
   .query-block .qb-meta { font-size: 10px; color: var(--ink-muted); margin-top: 6px; font-family: ui-monospace, monospace; }
   .query-block .qb-histogram { display: flex; align-items: flex-end; gap: 2px; height: 20px; margin-top: 6px; }
   .query-block .qb-meta.warn { color: var(--diff-mod); }
+  .query-block .qb-meta.invalid { color: var(--danger); background: var(--danger-bg); padding: 3px 6px; border-radius: 3px; border: 1px solid var(--danger); }
+  .query-block .q4-edge-variant { display: none; }
+  body[data-q4-edge="normal"] .q4-edge-variant.edge-normal,
+  body[data-q4-edge="small-corpus"] .q4-edge-variant.edge-small-corpus,
+  body[data-q4-edge="out-of-range"] .q4-edge-variant.edge-out-of-range { display: block; }
   .query-block .qb-text + .qb-text { margin-top: 10px; }
   .query-block.muted { opacity: 0.55; border-style: dashed; }
   body:not([data-capture-mode="deep"]) .qb-histogram { display: none; }
@@ -413,7 +418,7 @@
   }
 </style>
 </head>
-<body data-mode="list" data-tab="selected" data-capture-mode="light" data-drift="match" data-branch="current" data-probe="on" data-modal="hidden">
+<body data-mode="list" data-tab="selected" data-capture-mode="light" data-drift="match" data-branch="current" data-probe="on" data-modal="hidden" data-q4-edge="normal">
 
 <div class="screen-label"><strong>Wireframe:</strong> Memory Probe &mdash; capture list / inspect / simulate &mdash; responsive across phone / tablet / desktop &mdash; low-fi, interactive</div>
 
@@ -459,6 +464,12 @@
     <button class="rb-btn" data-tab="queries">Queries</button>
     <button class="rb-btn" data-tab="entities">Entities</button>
     <button class="rb-btn" data-tab="happenings">Happenings</button>
+  </div>
+  <div class="rb-group">
+    <span class="gl">q4 edge:</span>
+    <button class="rb-btn active" data-q4-edge="normal">normal</button>
+    <button class="rb-btn" data-q4-edge="small-corpus">small corpus</button>
+    <button class="rb-btn" data-q4-edge="out-of-range">out of range</button>
   </div>
   <div class="rb-group">
     <span class="gl">modal:</span>
@@ -555,7 +566,7 @@
         <span class="pp-mode">light</span>
         <span class="pp-meta">4 KB</span>
       </div>
-      <div class="cc-failure">Failed: embedder unavailable (init returned null)</div>
+      <div class="cc-failure">Failed (unexpected &middot; KNN &amp; pools): SQLITE_BUSY: database is locked</div>
     </div>
 
     <div class="capture-card">
@@ -652,7 +663,7 @@
 
     <div class="insp-banner failure">
       <span class="ib-icon">&#9888;</span>
-      <span>Retrieval failed at capture time &middot; reason: embedder unavailable (init returned null) &middot; partial state: queries embedded, pool retrieval skipped.</span>
+      <span>Retrieval failed at capture time &middot; Reason: Unexpected fault at KNN &amp; pools &mdash; SQLITE_BUSY: database is locked &middot; Captured state: floor &amp; queries assembled &middot; pools incomplete.</span>
     </div>
 
     <div class="insp-actions">
@@ -692,12 +703,11 @@
     <div class="tab-pane selected">
       <div class="selected-section">
         <h3>Structural floor (fixed)</h3>
-        <div class="ss-budget">2550 tokens &middot; 6 sources</div>
+        <div class="ss-budget">2690 tokens &middot; 7 sources</div>
         <div class="selected-row struct">
           <span class="sr-kind">Buffer</span>
-          <span class="sr-text">Recent buffer (12 entries)</span>
+          <span class="sr-text">Recent buffer</span>
           <span class="sr-tokens">1820 tok</span>
-          <span class="sr-link">&rarr;</span>
         </div>
         <div class="selected-row struct">
           <span class="sr-kind">Entities</span>
@@ -719,7 +729,7 @@
         </div>
         <div class="selected-row struct">
           <span class="sr-kind">Items</span>
-          <span class="sr-text">Held and lying here: 3</span>
+          <span class="sr-text">Held and loose: 2 held &middot; 1 loose</span>
           <span class="sr-tokens">60 tok</span>
           <span class="sr-link">&rarr;</span>
         </div>
@@ -727,6 +737,12 @@
           <span class="sr-kind">Threads</span>
           <span class="sr-text">2 active &middot; the locked letter, betrayal arc</span>
           <span class="sr-tokens">150 tok</span>
+          <span class="sr-link">&rarr;</span>
+        </div>
+        <div class="selected-row struct">
+          <span class="sr-kind">Always</span>
+          <span class="sr-text">2 always &middot; The Raven Crest (entity), Blood-oath law (lore)</span>
+          <span class="sr-tokens">140 tok</span>
           <span class="sr-link">&rarr;</span>
         </div>
       </div>
@@ -828,12 +844,26 @@
           <span class="qb-name">Q4 &mdash; Classifier-emitted</span>
           <span>2 of 3 emitted &middot; 19 tokens</span>
         </div>
-        <div class="qb-text">1 &nbsp; "House Eldrin's history and its sigil"</div>
-        <div class="qb-meta">redundancy 0.10 &middot; 1 of 10 top-K already seated by the floor</div>
-        <div class="qb-histogram"><div class="bar h1"></div><div class="bar h2"></div><div class="bar h5"></div><div class="bar h7"></div><div class="bar h6"></div><div class="bar h2"></div><div class="bar h1"></div><div class="bar h1"></div></div>
-        <div class="qb-text">2 &nbsp; "who else has read the diary"</div>
-        <div class="qb-meta warn">&#9888; redundancy 0.80 &middot; 8 of 10 top-K already seated &mdash; this query spent its weight on rows the turn already had</div>
-        <div class="qb-histogram"><div class="bar h7"></div><div class="bar h6"></div><div class="bar h2"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div></div>
+        <div class="q4-edge-variant edge-normal">
+          <div class="qb-text">1 &nbsp; "House Eldrin's history and its sigil"</div>
+          <div class="qb-meta">redundancy 0.10 &middot; 1 of 10 top-K already seated</div>
+          <div class="qb-histogram"><div class="bar h1"></div><div class="bar h2"></div><div class="bar h5"></div><div class="bar h7"></div><div class="bar h6"></div><div class="bar h2"></div><div class="bar h1"></div><div class="bar h1"></div></div>
+          <div class="qb-text">2 &nbsp; "who else has read the diary"</div>
+          <div class="qb-meta warn">&#9888; redundancy 0.80 &middot; 8 of 10 top-K already seated &mdash; spent weight on rows the turn already had</div>
+          <div class="qb-histogram"><div class="bar h7"></div><div class="bar h6"></div><div class="bar h2"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div><div class="bar h1"></div></div>
+        </div>
+        <div class="q4-edge-variant edge-small-corpus">
+          <div class="qb-text">1 &nbsp; "House Eldrin's history and its sigil"</div>
+          <div class="qb-meta">redundancy 1.00 &middot; 3 of 3 top-K already seated &middot; small corpus (k &lt; 5)</div>
+          <div class="qb-text">2 &nbsp; "who else has read the diary"</div>
+          <div class="qb-meta">redundancy not measured &middot; no floor-seatable hits</div>
+        </div>
+        <div class="q4-edge-variant edge-out-of-range">
+          <div class="qb-text">1 &nbsp; "House Eldrin's history and its sigil"</div>
+          <div class="qb-meta invalid">Out of range &middot; redundancy 1.2 &middot; k 0 (expected 0&ndash;1 over integer k in 1&ndash;10)</div>
+          <div class="qb-text">2 &nbsp; "who else has read the diary"</div>
+          <div class="qb-meta invalid">Out of range &middot; redundancy null &middot; k 10 (incomplete pair)</div>
+        </div>
       </div>
 
       <div class="query-block muted">
@@ -1224,6 +1254,15 @@
         if (appLink) appLink.style.display = 'none';
         if (ssMeta) ssMeta.textContent = 'no captures yet';
       }
+    });
+  });
+
+  // q4 edge state toggle (Queries tab)
+  document.querySelectorAll('.review-bar [data-q4-edge]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.review-bar [data-q4-edge]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      body.dataset.q4Edge = btn.dataset.q4Edge;
     });
   });
 

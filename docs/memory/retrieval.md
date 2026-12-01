@@ -15,9 +15,10 @@ same memory algorithm:
 
 - **Provider embedding endpoint.** Self-hosted or cloud, depending on
   the user's configured provider. Anthropic doesn't expose
-  embeddings; OpenAI, Voyage, Google do. The
-  `app_settings.providers[].cachedModels[].capabilities` schema
-  carries embedding capability per model.
+  embeddings; OpenAI, Voyage, Google do. Detected embedding capability
+  lives in `app_settings.providers[].cachedModels[].capabilities` and
+  user overrides in `capabilityOverrides[modelId]`, merged by
+  `resolveModelCapabilities`.
 - **Bundled local embedder.** A quantized small ONNX model
   (`all-MiniLM-L6-v2` or similar; selection lands at implementation),
   ~25MB bundle, ~384-dim, runs on CPU. Cross-platform via Electron on
@@ -330,7 +331,7 @@ whole story on floor-only context without ever being told retrieval had
 stopped. One failure cannot tell a transient blip from a dead embedder,
 and refusing the degrade is what keeps the block self-enforcing. The
 observability consequence: the keyword pre-pass runs after the query
-embed, so a failed capture carries no keyword injections
+embed, so a query-embed failure capture carries no keyword injections
 ([`probe.md → Failed captures`](./probe.md#failed-captures)).
 
 A worker drains dirty rows opportunistically between turns when
@@ -523,15 +524,41 @@ AlertDialog surfaces three options:
      Commit. Story is now consistently on NEW.
 
   **Crash recovery.** On story open, if `embedding_swap_target`
-  is set, surface a resume / cancel prompt once no unacknowledged
-  crash-recovery report is pending — the recovery modal shows
-  first:
+  is set, surface a resume / cancel prompt (`SwapResumeDialog`, mirrored
+  inline in Story Settings · Memory's pending-swap card for cold reloads)
+  once no unacknowledged crash-recovery report is pending — the recovery
+  modal shows first:
+  - **Open-time target pre-flight.** Before/as the dialog or inline card
+    opens, run a fresh live check against `markerTarget(settings)`
+    (`resolveEmbedderConfigLive` for local targets; structural provider
+    checks — provider exists, supports embedding, endpoint configured —
+    for provider targets). While pre-flight is in flight, `Resume` is
+    disabled while `Cancel switch` and `Later` remain immediately
+    available.
+    - If the target is **definitively unresolvable** (local model
+      removed, missing required files, corrupt metadata, or deleted /
+      invalid provider), `Resume` stays **disabled** and the surface
+      renders an explicit warning callout naming the exact reason (such
+      as missing filenames or removed provider) and steering to
+      `Cancel switch` (or `Later` to reinstall/reconfigure in App
+      Settings first — returning after reinstalling flips pre-flight
+      back to resolvable and re-enables `Resume`).
   - **Resume.** If any rows lack a `model_id = NEW` counterpart,
     continue Phase 1 (skip rows that already have one). Then run
-    Phase 2.
+    Phase 2. When a **resolvable** target fails at runtime (network
+    error, provider 5xx/auth failure, ONNX/EP init failure),
+    `embedderSwapStore` records `lastErrorByStory[storyId]` (cleared on
+    the next Resume/swap start, Cancel, or completion) and both
+    `SwapResumeDialog` and the Story Settings pending-swap card render
+    that concrete error inline while keeping `Resume` enabled for retry
+    alongside `Cancel switch` and `Later`. A definitive pre-flight
+    failure takes precedence over any older `lastError`.
   - **Cancel.** Delete staged rows from the recorded target family,
     clear every swap-marker key, and keep the story on its recorded
-    source family.
+    source family. `cancelStorySwap` unwinds purely from the swap
+    marker's recorded `targetModelId`, `sourceDim`, and `targetDim`
+    without requiring target config resolution, so `Cancel switch`
+    always succeeds even when the target's files or provider are gone.
 
   **Cancel during a live swap (not a crash)** follows the same
   Cancel path — partial NEW vectors are deleted, marker cleared.
@@ -692,44 +719,87 @@ stories.settings.effectiveDim?: number
   embedding model doesn't declare Matryoshka support.
 - `<N>` — store and query at N dim, truncated from the model's
   native output. Set at story creation; **locked thereafter** with
-  the same lock semantics as `embedding_model_id`. Changing it
-  would invalidate every stored vector under the old dim and force
-  a full re-index — same trade-off as a model swap, exposed
-  through the same UX path.
+  the same lock semantics as `embedding_model_id` (not a per-swap
+  picker in v1; cross-model swap drop rules live in
+  [Edge cases](#edge-cases)).
 
 #### Capability flags — provider-side
 
-The provider-model capability JSON carries:
+The provider-model capability JSON splits detected/probed facts from
+user overrides (merged by `resolveModelCapabilities`; see
+[`data-model.md → App settings storage`](../data-model.md#app-settings-storage)):
 
 ```ts
+// Detected / probed server facts only (wiped with cachedModels on endpoint change)
 app_settings.providers[].cachedModels[].capabilities = {
   reasoning?: boolean,
   structuredOutput?: boolean,
   toolCalling?: boolean,            // chapter-close.md → Tool calling
-  embeddingDim?: number,             // native output dimension learned by a probe
+  embedding?: boolean,              // /models metadata or /embed/i id pattern
+  embeddingDim?: number,            // native output dimension learned by a probe; never user-overridden
   matryoshkaSupported?: boolean,
-  matryoshkaDims?: number[],        // curated ladder, e.g. [256, 512, 1024, 1536, 2048, 3072]
-  maxInputTokens?: number,          // longest accepted input; user-supplied, never detected
+  matryoshkaDims?: number[],        // detected dim ladder, e.g. [256, 512, 1024, 1536, 2048]
+  maxInputTokens?: number,          // legacy read-fallback only; M7.1 writes to capabilityOverrides
   contextWindow?: number,           // generation window, detected; not the embedder's (architecture.md → Model context window)
+}
+
+// User-supplied overrides per model id (listed or custom; survive refresh and endpoint change)
+app_settings.providers[].capabilityOverrides[modelId] = {
+  reasoning?: boolean,
+  structuredOutput?: boolean,
+  toolCalling?: boolean,
+  embedding?: boolean,
+  taggedBlockReliable?: boolean,
+  matryoshkaSupported?: boolean,    // user-asserted MRL support (edited via 🪆 Popover/Sheet)
+  matryoshkaDims?: number[],        // user-asserted positive integers (required ≥ 1 rung when enabled, < embeddingDim once probed)
+  maxInputTokens?: number,          // longest accepted input; user-supplied, never detected
 }
 ```
 
-Selecting a provider embedding model in App Settings or the
-per-story swap picker runs a native, untruncated probe when
-`embeddingDim` is not already cached. A successful probe persists the
-positive dimension on that cached model. Provider config resolution
-then threads it into the service's dimension guard and derives the
-actual storage family as `min(effectiveDim, embeddingDim)` when a
-story truncates.
+Selecting a provider embedding model in App Settings → Memory or the
+per-story swap picker runs a mandatory native, untruncated probe
+(`ensureProviderEmbeddingDim`) **before** committing the selection when
+`embeddingDim` is not already cached. If the probe fails, the surface
+blocks selection and reports the typed error inline so no active app
+default or swap target lands without a known `embeddingDim`. A
+successful probe persists the positive dimension on that cached model
+(and same-endpoint `/models` refreshes preserve probed `embeddingDim`
+entries for `customModelIds` so launch refreshes do not strip them;
+endpoint edits and `Clear model cache` still wipe them cleanly).
+Provider config resolution then threads `embeddingDim` into the
+service's dimension guard and derives the actual storage family as
+`min(effectiveDim, embeddingDim)` when a story truncates.
 
 Capability flags are detected from the provider's `/models`
-metadata where available and **always user-overridable** in App
-Settings · Providers · Models — same pattern as
-`reasoning` and `structuredOutput`. A user setting
-`matryoshkaSupported = true` on a model the provider didn't
-declare is a power-user assertion: the system honors it, and
-quality is the user's problem if the model wasn't actually
-trained for it.
+metadata where available (stored on `cachedModels[].capabilities` as
+detected/probed facts only) and **always user-overridable** in App
+Settings · Providers · Models via the provider's sibling
+`capabilityOverrides[modelId]` map — same pattern as `reasoning`,
+`structuredOutput`, `toolCalling`, and `embedding`
+([`data-model.md → App settings storage`](../data-model.md#app-settings-storage)).
+`resolveModelCapabilities` merges `{ ...detected, ...override }`, so
+user overrides survive catalog refreshes and endpoint wipes and apply
+equally to `customModelIds`; explicit `false` disables a detected-on
+flag while deleting the key inherits detection again.
+
+**Matryoshka is a manual user assertion — never auto-probed.**
+OpenAI-compatible `/models` endpoints do not advertise MRL training,
+and probing by sending `dimensions: N` is a false-positive trap: any
+server that naively slices a non-MRL model's vector passes the probe
+while silently destroying retrieval quality. True MRL verification
+requires rank-correlating pairwise similarity matrices across a probe
+set against a judgment threshold, which is parked until user signal
+([`parked.md → Matryoshka rank-preservation sweep`](../parked.md#matryoshka-rank-preservation-sweep)).
+In v1, a user asserts `matryoshkaSupported = true` and supplies the
+model's supported dim ladder directly through the `🪆` Popover/Sheet on
+App Settings · Providers · Embedding models
+([`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability)).
+Enabling Matryoshka requires **at least one valid rung** (positive
+integers, deduplicated and sorted ascending; strictly `< embeddingDim`
+once probed, or positive integers when edited offline before probing);
+disabling clears any user `matryoshkaDims` override so orphaned rungs
+never linger behind a disabled flag. Quality is the user's
+responsibility if the model wasn't actually trained for MRL.
 
 **`maxInputTokens` is the exception to detection.** The
 OpenAI-compatible surface has no standard field for it: most servers'
@@ -740,13 +810,21 @@ which the generation window reads
 ([`architecture.md → Detection`](../architecture.md#detection)); the
 embedder doesn't read them yet
 ([`parked.md → Pre-filling the embedder's window from the catalog`](../parked.md#pre-filling-the-embedders-window-from-the-catalog)).
-So the field is user-supplied only, and its absence means
-unestablished rather than unlimited. Until it is set,
+So the field is user-supplied only — written to
+`capabilityOverrides[modelId].maxInputTokens` (with legacy values on
+`cachedModels[].capabilities.maxInputTokens` still read during merge)
+so it survives endpoint wipes and works on `customModelIds` — and its
+absence means unestablished rather than unlimited. Until it is set,
 `embedderInputWindow` answers with an assumption — 8192, matching the
 dominant hosted models — and labels it `assumed`, which a surface must
 not render as the endpoint's own answer. A local model's window needs
 no such guess: it comes from the catalog, and an uncatalogued custom
 import stays `unknown` rather than inheriting a ceiling nobody set.
+Per-model `maxInputTokens` governs a single input's truncation window
+and is independent of the per-provider `embedBatchTokenLimit`
+([`data-model.md → App settings storage`](../data-model.md#app-settings-storage)),
+which caps the total estimated tokens packed across items in one
+embedding HTTP request.
 
 The same gap applies to counting. A provider model has no tokenizer to
 load, so the composer's counter falls back to an estimate and marks
@@ -758,11 +836,21 @@ a tokenizer assigned there is a plain `tokenizer.json`, which is
 sufficient on its own — `tokenizer_config.json` contributes only
 `model_max_length`, which is what the window field supplies instead.
 
-`matryoshkaDims` is the **curated** ladder — the dims the
-provider explicitly endorses. The story-creation picker lists
-those first, plus a `Custom…` option for any N from 1 up to
-native. Dims off the ladder may exhibit quality cliffs; that's
-the user's call.
+`matryoshkaDims` is the **declared or user-asserted** ladder — there is
+no hardcoded `[512, 1024, 2048]` fallback. `dimLadder` returns sorted,
+unique positive integers from `capabilities.matryoshkaDims`, filtered
+strictly to `d < embeddingDim` whenever `embeddingDim` is known (so a
+ladder ending in the native dimension never renders a duplicate radio
+beside `Native`). The wizard and App Settings · Memory effective-dim
+picker render only when `embeddingBackend === 'provider'`,
+`matryoshkaSupported === true`, `embeddingDim != null`, and
+`dimLadder(capabilities).length > 0`; they list those rungs first, then
+`<nativeDim> dim (native)`, plus a `Custom…` option for any integer
+`1 ≤ N < nativeDim` (values `≥ nativeDim` are rejected — `Native` covers
+untruncated storage). `validateCustomDim` and `clampEffectiveDim` both
+require a known `embeddingDim` and normalize `null`, unprobed, or
+`≥ nativeDim` values to `null` (native). Dims off the ladder may exhibit
+quality cliffs; that's the user's call.
 
 #### Truncation contract
 
@@ -799,14 +887,15 @@ indistinguishable.
 
 #### Defaults — platform-aware suggestion
 
-At story creation, the wizard suggests an effective dim based on
-the platform the user is creating on:
+At story creation, the wizard pre-selects `app_settings.default_story_settings.effectiveDim`
+when set and valid (`1 ≤ d < nativeDim`), and otherwise falls back to
+a platform-aware suggestion:
 
-- **Mobile** — smallest curated dim that's `≥ 512` (typical:
-  1024). Mobile-tier devices benefit most from the storage
-  reduction (smaller on-disk footprint matters more on phones than
-  on desktop).
-- **Desktop** — model native dim (no truncation). Desktop has
+- **Mobile** — smallest ladder rung `≥ 512` (typical: 1024; falls back
+  to `Math.max(...ladder)` if every rung is `< 512`). Mobile-tier
+  devices benefit most from the storage reduction (smaller on-disk
+  footprint matters more on phones than on desktop).
+- **Desktop** — model native dim (`null`, no truncation). Desktop has
   enough headroom that the quality tail outweighs the
   cost reduction.
 
@@ -851,17 +940,36 @@ the load-bearing axis.
   toggles `matryoshkaSupported = false` on a model that already
   has stories with non-null `effectiveDim`. Existing stories'
   vectors stay where they are — the flag only governs new-story
-  creation. Trust the stored data over the flag.
+  creation. Trust the stored data over the flag. With
+  `matryoshkaSupported` off, `resolveEmbedderConfig` sets
+  `serverSide = false`, so the app stops sending the `dimensions`
+  parameter and truncates + L2-normalizes client-side from native
+  vectors — keeping existing `*_vec_<dim>` tables consistent without
+  re-indexing.
+- **Offline-entered rungs invalidated after a probe.** If a user
+  asserted `matryoshkaDims` before probing and a later probe discovers
+  `embeddingDim` smaller than or equal to some or all rungs,
+  `dimLadder` filters out rungs `≥ embeddingDim` (hiding the picker if
+  none survive so new stories fall back cleanly to native), and the `🪆`
+  badge/popover in App Settings · Providers flags the mismatch so the
+  user can edit or clear them.
 - **Provider redeploys a different model under the same id.**
   Same as the existing model-swap-mismatch hazard. The
   [model swap UX](#model-swap-ux) covers it; the `Skip with
 relabel` path is already user-attested-only. Effective dim
   joins `embedding_model_id` in the locked-set the relabel
   asserts unchanged.
-- **Bulk re-index (model swap).** Re-index uses the story's
-  current `effectiveDim` (the one stored at creation, not a
-  per-swap input). A model swap that changes the underlying model
-  doesn't re-pick the dim; it rebuilds at the same N.
+- **Bulk re-index and cross-model swap.** `effectiveDim` is locked at
+  story creation (not a per-swap picker in v1). A same-model re-index
+  keeps the story's stored `effectiveDim`. On a **cross-model swap**
+  (`target.modelId !== story.embedding_model_id` or backend switch),
+  `resolveStorySwapConfig` drops `effectiveDim` to `null` (native)
+  whenever the target is `local`, non-Matryoshka
+  (`matryoshkaSupported !== true`), or has `nativeDim ≤ effectiveDim`
+  — preventing silent truncation of a non-Matryoshka target — and Phase
+  2 (`setEmbeddingTargetOp`) deletes `stories.settings.effectiveDim`
+  whenever `targetConfig.truncation === null` so Phase 1 and Phase 2
+  never diverge.
 
 ---
 
@@ -1064,9 +1172,9 @@ only `floor.seatedIds`, which is exact under the default `boost`
 mode but excludes rows [keyword injection](#keyword-injection) seats
 under `inject`, so a query can ask for something the prompt already
 carries via injection and still score near 0. Not a defect — canon's
-"structural floor" means the floor, not the full prompt — but it is
-a caveat whoever eventually sets the warn threshold will need to
-weigh.
+"structural floor" means the floor, not the full prompt — and because
+`inject` under-counts rather than over-counts, the probe's `0.60`
+display warn threshold stays a conservative floor under both modes.
 
 **The realised `k` travels with the ratio.** A corpus too small to fill
 the cut yields fewer than ten rows, and one duplicate in three is not
@@ -1081,12 +1189,15 @@ single union set, and keeping them per query meant widening the KNN
 result rows it carries and reshaping what it returns.
 
 It is **observability only** in v1: no automatic dropping, because the
-threshold that would justify one needs data nobody has yet. A pinned
-cut makes the full range reachable and so makes a warn threshold
-meaningful for the first time — the
+threshold that would justify acting on it needs data nobody has yet
+([`parked.md`](../parked.md#nothing-decides-when-a-degenerate-retrieval-query-should-be-dropped)).
+For diagnostic display only, the
 [memory probe](../ui/screens/memory-probe/memory-probe.md#queries-tab)
-marks a degenerate emission with ⚠ — but no number is set for it, here
-or in code. Choosing one is open.
+marks a valid Q4 query with amber `⚠` when `redundancy ≥ 0.60`
+(`REDUNDANCY_WARN_THRESHOLD = 0.6`) and `redundancy_k ≥ 5`
+(`REDUNDANCY_WARN_MIN_K = 5`), suppressing `⚠` on tiny corpora (`k < 5`)
+and surfacing out-of-range or inconsistent pairs in danger tone rather
+than fabricating `"n of k"`.
 
 What it does not catch is a query retrieving novel but irrelevant rows.
 It detects "asked for what it already had", which is the predicted
@@ -1580,19 +1691,21 @@ story. Gives explicit control over context allocation.
 
 ### Additive UI
 
-User adjusts individual sliders for each type's allocation; the total
-emerges as the sum. **No "set total budget, then assign percentages"
-gymnastics** — sliders show absolute token counts, total appears
-beneath them.
+User adjusts individual numeric inputs for each type's allocation; the
+total emerges as the sum. **No "set total budget, then assign
+percentages" gymnastics** — inputs show absolute token counts, and the
+total plus model-window headroom appears beneath them (numeric inputs
+rather than dynamic sliders, since the model window may be `unknown` or
+span 8k–1M tokens).
 
 ```
-Entities:    [====      ]  1200 tokens
-Lore:        [======    ]  1800 tokens
-Happenings:  [=====     ]  1500 tokens
-Threads:     [==        ]   400 tokens
-Chapters:    [===       ]   600 tokens
-                          ─────
-Total:                    5500 tokens
+Entities:    [ 1200 ] tokens
+Lore:        [ 1800 ] tokens
+Happenings:  [ 1500 ] tokens
+Threads:     [  400 ] tokens
+Chapters:    [  600 ] tokens
+             ────────
+Total:         5500 tokens · ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)
 ```
 
 These five are the shipped `stories.settings.retrievalBudgets`
@@ -1601,7 +1714,7 @@ migration `0007_retrieval_budget_tokens` rewrites the row-count
 values stories carried before that.
 
 The user feels the cost directly per type. Tuning is "I want more
-lore in retrieval; drag the slider up" — not "I want lore at 35% of
+lore in retrieval; raise the lore budget" — not "I want lore at 35% of
 an abstract whole."
 
 ### Hard partitions in v1
@@ -1616,15 +1729,27 @@ without breaking changes.
 The numbers in per-type budgets apply to **what's left after the
 structural floor seats**. Recent buffer, active+in-scene entities with
 their factions and the items they hold, their location with the items
-lying there, active threads, and the location map beside them consume
-tokens unconditionally. Then
-prompt-overhead reservation. Then the per-type retrieval budgets
-allocate the remainder.
+lying there, active threads, `injection_mode='always'` rows, and the
+location map beside them consume tokens unconditionally, along with
+prompt scaffolding and output directives. Per-type retrieval budgets
+fill on top of that baseline.
 
-UI shows allocations as **"of remaining ~X tokens after structural
-inject"**, not "of full window." Cast-heavy scenes shrink the
-available pool dramatically; misleading the user about the relative
-cost would let them paint into a corner.
+**Literal at runtime; UI-guided in Story Settings.** `runRetrieval`
+uses `stories.settings.retrievalBudgets` literally and never silently
+scales or clamps them against the model's context window at turn time
+(keeping behavior predictable and probe replay exact). The
+[pre-send check](../architecture.md#the-pre-send-check) remains the
+sole enforcement gate when a rendered prompt exceeds a known window.
+
+Instead, Story Settings computes a live dry-run empty-retrieval
+estimate of the branch's current non-retrieval prompt and shows
+allocations as **"of remaining ~X tokens after scene, history & prompt
+overhead"**, with non-blocking warnings when budgets exceed remaining
+headroom (or are projected to exceed at `chapterTokenThreshold` in
+full-chapter mode). Cast-heavy scenes shrink the available pool
+dramatically; surfacing remaining headroom directly keeps the user
+from painting into a corner. Full UI and estimator contract in
+[`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets).
 
 ### Keyword injection budget
 
@@ -1726,7 +1851,7 @@ The ranker turns per-type candidate pools into the actual injected
 slice for each turn. **Inputs** are settled per the rest of this doc:
 the live query vectors with weighted-average blending, per-type candidate
 pools with the three-sub-pool entity model, per-type token budgets
-(additive sliders, hard partitions in v1), and per-row signals
+(additive numeric inputs, hard partitions in v1), and per-row signals
 (`decay_resistance` on awareness, `priority` on lore, recency
 markers, `injection_mode='always'` overrides).
 

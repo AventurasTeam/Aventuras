@@ -111,12 +111,19 @@ at
 
 - **Provider missing** (`modelRef.providerId` references a deleted
   provider). Trigger renders as a warning-tone Tag: `⚠ Provider
-missing`. Click still opens the picker, scrolled to the first
-  existing provider's section.
+missing`. Click still opens the picker at the top of the list (no
+  broken row to anchor; `initialScrollRowId` omitted, showing
+  Favorites if any, then the first existing provider).
 - **Model not in catalog** (provider exists, model id not in
   fetched list). Trigger renders `⚠ <modelId>` with warning Tag
-  wrapping the id. Click opens the picker scoped to that
-  provider's section.
+  wrapping the id. Click opens the picker scrolled to that
+  provider's section by anchoring `initialScrollRowId` on its first
+  model row (opening at the top if that provider currently has 0
+  models). All other providers remain visible — never filtered,
+  preserving
+  [`searchable-overlay-list.md`](./searchable-overlay-list.md#filter-keyboard-focus--lifecycle)'s
+  empty-query-on-open rule so the user can pick a replacement from
+  any provider without clearing a filter.
 
 The trigger doesn't carry its own retry / refresh affordance —
 those live in App Settings · Providers. The trigger's job: show
@@ -409,9 +416,11 @@ Stories cover:
 - **single-provider** — only one provider configured.
 - **no-providers** — empty-state nudge.
 - **broken-trigger — provider-missing** — trigger renders warning
-  Tag, click opens with first existing section.
+  Tag, click opens at the top of the list.
 - **broken-trigger — model-not-in-catalog** — trigger renders model
-  warning, click opens scoped to that provider's section.
+  warning, click opens scrolled to that provider's first model row
+  (unfiltered; use a non-first provider in the play test so the
+  scroll anchor is exercised).
 - **broken-favorite** — favorite row's model id no longer in the
   provider's catalog; row renders with warning indicator.
 - **filter — substring** — typed `sonnet` filters and recounts

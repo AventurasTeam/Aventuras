@@ -734,11 +734,18 @@ fails or finds its delta gone, the row shows the field-name summary
 **Link-row wording** above says. Plot's History reads the same way.
 
 **Shape.** One clause per changed field, `<Label>: <change>`, under
-the label the field-name summary uses, a relationship's by the tab's
-side. The fields are the payload's paths as the field-name summary
-reads them (`state` and `state.visual` descended, `$`-prefixed meta
-keys skipped), in the payload's order, which is the order the target
-line lists the raw paths in. Two column groups render as one clause,
+the label the field-name summary uses — a relationship's by the tab's
+side on World/Plot (`Your view` / `Their view`), or sideless on
+Diagnostics (naming each viewer). The fields are the payload's paths as
+the field-name summary reads them (`state`, `state.visual`, and
+`story_entries.metadata` descended, `$`-prefixed meta keys skipped), in
+the payload's order, which is the order the target line lists the raw
+paths in. When `story_entries.metadata` was `null` pre-change
+(`old.metadata === null` and `new.metadata` is an object), the renderer
+expands `Object.keys(new.metadata)` as `metadata.<key>` paths (falling
+back to `Metadata: none → recorded` if every key is empty); when
+`new.metadata === null`, `metadata` renders as a `structured` field
+(`Metadata: recorded → none`). Two column groups render as one clause,
 at their first path: a place's parent with its `unplaced` mark, and
 the collision flag's three columns. A status and its reason or entry,
 and a happening's `occurredAtEntryId` and `temporal`, are separate
@@ -756,8 +763,12 @@ the clamp cuts still shows on the target line.
 **Equality.** A clause whose old and new values are equal renders
 nothing. Values compare, not their rendered text: null, absent and
 `''` are one empty value, an absent list is `[]`, free text compares
-with its whitespace collapsed, and a list compares as a set. A
-reversal can leave a surviving delta restating its field
+with its whitespace collapsed and NFC-normalized
+(`oneLine(s).normalize('NFC')`), a list compares as a set (with
+display-equivalent whitespace/NFC-only pairs suppressed below),
+`worldTime` compares raw numeric seconds, and `structured` JSON blobs
+compare by canonical deep JSON equality. A reversal can leave a
+surviving delta restating its field
 ([Reverse-replay](../../../generation-pipeline.md#reverse-replay)).
 When no clause renders, or a path has no wording, the whole row shows
 the field-name summary.
@@ -765,34 +776,56 @@ the field-name summary.
 **Values.** A changed value reads `old → new`; an empty side reads
 `none`, unquoted, so free text reading "none" stays distinct.
 
-| Kind               | Fields                                                                                                                                                                                        | Reads                                                                                                                                                                 |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Free text          | `name`, `title`, `description`, `body`, `voice`, `condition`, `standing`, `category`, `icon`, `temporal`, `retiredReason`, the six visual sub-fields, `kind`, `inverseKind`, `role`, `source` | quoted, cut when long: `Voice: "low" → "gravelly"`, `Voice: none → "gravelly"`, `Category: "omen" → none`                                                             |
-| Enum               | entity `status`, thread `status`, `injectionMode`                                                                                                                                             | the form's word: `Status: Active → Retired`, `Injection: Auto → Always`                                                                                               |
-| Number             | `priority`, `decayResistance`, `retrievalCount`                                                                                                                                               | as stored: `Priority: 0 → 5`, `Decay resistance: 0.5 → 0.8`                                                                                                           |
-| Flag               | `commonKnowledge`, any 0/1 flag                                                                                                                                                               | `Common knowledge: no → yes`                                                                                                                                          |
-| Row ref            | `current_location_id`, `faction_id`, `at_location_id`                                                                                                                                         | the row's name: `Faction: none → Iron Pact`, `Faction: Iron Pact (deleted) → Iron Pact`                                                                               |
-| Entry ref          | `triggeredAtEntryId`, `resolvedAtEntryId`, `occurredAtEntryId`, `learnedAtEntryId`                                                                                                            | `Resolved at: none → entry #31`, `Occurred at: Unknown entry → entry #12`                                                                                             |
-| Term list          | `tags`, `keywords`, `traits`, `drives`, `agenda`                                                                                                                                              | `Traits: added "former soldier", "scarred", removed "loyal"`, `Tags: respelled "iron pact" as "Iron Pact", "eldra" as "Eldra"`                                        |
-| Ref list           | `inventory` (Carried), `equipped_items` (Equipped)                                                                                                                                            | `Carried: added Silver coin, removed Rope (deleted)`                                                                                                                  |
-| Record             | `stackables` (Quantities)                                                                                                                                                                     | `Quantities: gold 250 → 200, arrows none → 12`                                                                                                                        |
-| Compound           | `lastSeenAt`                                                                                                                                                                                  | `Last seen: entry #40 at The Tavern → entry #47 at Market Square`, `Last seen: none → entry #3`                                                                       |
-| Placement group    | a place's `parent_location_id` and `unplaced`                                                                                                                                                 | `Parent location: Unknown → The Old Quarter`, `Parent location: The Old Quarter → Top level`                                                                          |
-| Collision group    | `nameCollisionFlag`, `nameCollisionPartnerId`, `nameCollisionReason`                                                                                                                          | `Collision flag: none → Kael` (raised), `Collision flag: Kael (deleted) → none` (cleared by a merge), `Collision flag: Kael (deleted) → Kael` (re-pointed by a merge) |
-| Relationship views | `kind`, `inverseKind`                                                                                                                                                                         | `Your view: "rival" → "ally"` on side a's tab is `Their view: "rival" → "ally"` on side b's                                                                           |
+| Kind               | Fields                                                                                                                                                                                                                                                                                                                | Reads                                                                                                                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Free text          | `name`, `title`, `description`, `body`, `voice`, `condition`, `standing`, `category`, `icon`, `temporal`, `retiredReason`, the six visual sub-fields, `kind`, `inverseKind`, `role`, `source`, `content`, `summary`, `theme`, `translatedText`, `eraName`, `metadata.summary`, `metadata.model`, `metadata.reasoning` | quoted, cut when long: `Voice: "low" → "gravelly"`, `Content: "…iron gate…" → "…wooden gate…"`, `Category: "omen" → none`                                                                           |
+| Enum               | entity `status`, thread `status`, `injectionMode`                                                                                                                                                                                                                                                                     | the form's word: `Status: Active → Retired`, `Injection: Auto → Always`                                                                                                                             |
+| Number             | `priority`, `decayResistance`, `retrievalCount`, `contentTokens`, `position`, `metadata.generationTimingMs`, `metadata.reasoningEstimate`                                                                                                                                                                             | as stored: `Priority: 0 → 5`, `Tokens: 142 → 148`, `Position: 0 → 1`                                                                                                                                |
+| Flag               | `commonKnowledge`, any 0/1 flag                                                                                                                                                                                                                                                                                       | `Common knowledge: no → yes`                                                                                                                                                                        |
+| Row ref            | `current_location_id`, `faction_id`, `at_location_id`, `metadata.currentLocationId`, `metadata.leadId`                                                                                                                                                                                                                | the row's name: `Faction: none → Iron Pact`, `Faction: Iron Pact (deleted) → Iron Pact`                                                                                                             |
+| Entry ref          | `triggeredAtEntryId`, `resolvedAtEntryId`, `occurredAtEntryId`, `learnedAtEntryId`                                                                                                                                                                                                                                    | `Resolved at: none → entry #31`, `Occurred at: Unknown entry → entry #12`                                                                                                                           |
+| Chapter ref        | `story_entries.chapterId`                                                                                                                                                                                                                                                                                             | `Chapter: none → Chapter 3`, `Chapter: Chapter 3 → Chapter 4` (`Unknown chapter` when missing)                                                                                                      |
+| World time         | `metadata.worldTime`, `branch_era_flips.atWorldtime`                                                                                                                                                                                                                                                                  | formatted via story calendar + branch era flips, else raw seconds: `World time: Day 1, 08:00 → Day 1, 09:30`, `World time: 3600s → 7200s`                                                           |
+| Term list          | `tags`, `keywords` (`entities`, `lore`, `chapters`), `traits`, `drives`, `agenda`, `metadata.retrievalQueries`                                                                                                                                                                                                        | `Traits: added "former soldier", "scarred", removed "loyal"`, `Tags: respelled "iron pact" as "Iron Pact", "eldra" as "Eldra"`                                                                      |
+| Ref list           | `inventory` (Carried), `equipped_items` (Equipped), `metadata.sceneEntities` (Scene entities), `metadata.injectedHappenings` (Injected happenings)                                                                                                                                                                    | `Carried: added Silver coin, removed Rope (deleted)`, `Scene entities: added Kael`                                                                                                                  |
+| Record             | `stackables` (Quantities)                                                                                                                                                                                                                                                                                             | `Quantities: gold 250 → 200, arrows none → 12`                                                                                                                                                      |
+| Compound           | `lastSeenAt`                                                                                                                                                                                                                                                                                                          | `Last seen: entry #40 at The Tavern → entry #47 at Market Square`, `Last seen: none → entry #3`                                                                                                     |
+| Placement group    | a place's `parent_location_id` and `unplaced`                                                                                                                                                                                                                                                                         | `Parent location: Unknown → The Old Quarter`, `Parent location: The Old Quarter → Top level`                                                                                                        |
+| Collision group    | `nameCollisionFlag`, `nameCollisionPartnerId`, `nameCollisionReason`                                                                                                                                                                                                                                                  | `Collision flag: none → Kael` (raised), `Collision flag: Kael (deleted) → none` (cleared by a merge), `Collision flag: Kael (deleted) → Kael` (re-pointed by a merge)                               |
+| Structured blob    | `metadata.stateReport`, `metadata.nextTurnSuggestions`, `metadata.classifierCall`, `metadata.tokens`, `metadata.promptSections`, `metadata.cutOff`, `metadata.systemFailure`, `chapters.closeReport`, whole `metadata` (when `new === null`)                                                                          | compact presence/summary: `State report: none → recorded`, `Close report: updated`, `Suggestions: none → 3 items`, `Cut off: none → max-output`, `Failure: none → provider`                         |
+| Relationship views | `kind`, `inverseKind`                                                                                                                                                                                                                                                                                                 | Sided (`a`/`b`): `Your view: "rival" → "ally"` / `Their view: …`. Sideless (Diagnostics): `Aria's view: "rival" → "ally"` / `Kael's view: …` (fallback `Character A's view` / `Character B's view`) |
 
 - **Free text** is quoted, with its whitespace collapsed; long text is
-  cut as [Long text](#long-text--change-prose) below says. `icon` is
-  free text, the icon's stored name.
+  cut as [Long text](#long-text--change-prose) below says (`story_entries.content`
+  whole-prose edits, `chapters.summary`, `translations.translatedText`,
+  `metadata.summary`, and `metadata.reasoning` reuse the same
+  40-character diff-centered window). `icon` is free text, the icon's
+  stored name.
 - **Enum words** are the ones the forms' selects show, casing
   included: `world:tiers.*` and `plot:tiers.*` for a status, and
   `world:fields.injection.*` or `plot:fields.injection.*`.
 - **A term list** compares as reverse-replay compares it: `tags` and
-  `keywords` by normalized term, the other lists exactly. Its parts
+  `keywords` (`entities`, `lore`, `chapters`) by normalized term, and
+  every other list (`traits`, `drives`, `agenda`, and unregistered
+  string lists such as `story_entries.metadata.retrievalQueries`, where
+  `termMatchOf` returns `undefined` so `registerStoryEntries()` stays
+  untouched and `checkFieldKinds` is never tripped) exactly. Its parts
   read added, removed, then respelled, each named once; added and
   respelled terms follow the new list's order, removed ones the old
-  list's. A reorder alone renders nothing. A term over 40 characters is
-  cut at a word end with `…`.
+  list's. A reorder alone renders nothing. Before rendering, display
+  keys normalize with `oneLine(t).normalize('NFC')`: any respelled pair
+  whose old and new display keys match is dropped, cross-side added and
+  removed items with matching display keys cancel 1-to-1, and duplicate
+  display keys within one side collapse (if nothing survives, the
+  clause renders nothing). Non-colliding terms over 40 code points are
+  cut at a word end with `…`; whenever a respelled pair's head-cut
+  strings match, both sides upgrade to
+  [Long text](#long-text--change-prose)'s diff-centered window, and
+  whenever two or more items across `added ∪ removed` share the same
+  head-cut string, each item in that colliding bucket renders via
+  [Long text](#long-text--change-prose) paired against the other item in
+  the bucket with the longest common code-point prefix (earliest list
+  position breaks ties).
 - **A ref list** reads as a term list, matched exactly, with names in
   place of quoted terms.
 - **`stackables`** takes its keys from the old partial, except when
@@ -810,11 +843,23 @@ the field-name summary.
   collision flag reads its partner's name when set, else `none`; its
   reason doesn't show, so a change to the reason alone renders nothing.
 - **A ref** names its row as a link row's other end is named, else
-  "Unknown row". A ref the working set doesn't hold reads `(deleted)`
-  after its name: the working set holds every entity of the branch,
-  whatever its status, so such a row is gone, and a merge re-points
-  every ref to its deleted loser onto a namesake ([Merge](#merge)).
+  "Unknown row". A ref the branch's working set doesn't hold reads
+  `(deleted)` after its name: the working set holds every entity and
+  happening of the branch, whatever its status, so such a row is gone,
+  and a merge re-points every ref to its deleted loser onto a namesake
+  ([Merge](#merge)).
   The mark is read when the row renders, not when its name was found.
+  Whenever two or more distinct row IDs rendered within the same clause
+  (`rowRef`, `refList`, `placement`, `collision`, or `lastSeenAt`)
+  produce the same base label — two live namesakes, two deleted
+  namesakes, or two `Unknown row` refs — every ID in that colliding
+  label group appends a short-ID disambiguator (`Iron Pact (#a1b2) →
+Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
+#c3d4)`): take the substring after the first `_` in `id` if present
+  (else full `id`), strip hyphens, and pick the shortest prefix length
+  from `4, 6, 8, …` (falling back to full `id` if tails collide across
+  prefixes) that makes every ID in the group unique. Live vs `(deleted)`
+  labels already differ and need no suffix.
   A character's or item's null location reads
   `none`: an item's null means held or unplaced
   ([ItemState shape](../../../data-model.md#itemstate-shape)).
@@ -824,10 +869,42 @@ the field-name summary.
   lack the newest entries, so a row whose prose names an entry it
   doesn't hold shows the field-name summary instead; a row whose
   entries it holds keeps its prose.
+- **A chapter ref** reads `Chapter <seq>` (via `chapters:label`, or
+  `Chapter <seq> · <title>` when titled) from the row's branch, else
+  `Unknown chapter` (`history:unknownChapter`). While the branch's
+  chapters are loading, a row naming an unloaded chapter keeps the
+  field-name summary until loaded.
+- **World time** compares raw numeric seconds (`>= 0`) and formats via
+  the host's calendar formatter for the story and the row's branch era
+  flips, falling back to `{{n}}s` (`history:prose.seconds`) when no
+  calendar is resolved. When two unequal second values format to the
+  same string on a coarse calendar, both sides fall back to `{{n}}s` so
+  a real change never renders as `X → X`.
+- **A structured blob** compares by canonical deep JSON equality and
+  renders `none → recorded`, `recorded → none`, or `updated` when both
+  sides are unequal non-null objects, keeping sibling readable clauses
+  in multi-field `story_entries.metadata` updates intact rather than
+  falling back to keys-only. Three blobs surface a concise summary
+  instead of `recorded`: `metadata.nextTurnSuggestions` shows its item
+  count (`none → 3 items`, `3 items → 4 items`, or `updated` when
+  counts match and contents changed); `metadata.cutOff` shows `cause`
+  (`none → max-output`, `max-output → window`, or `updated`); and
+  `metadata.systemFailure` shows `kind` (`none → provider`, or
+  `updated`).
+- **Sideless relationship views** (Diagnostics surfaces with `side: null`)
+  resolve `a`'s and `b`'s names from live entities on the row's branch,
+  then `entry.names` via `entry.pairIds`, reading `{{name}}'s view`
+  (`history:field.namedView`) for `kind` (`a`) and `inverseKind` (`b`),
+  falling back to `Character A's view` (`history:field.viewA`) and
+  `Character B's view` (`history:field.viewB`) when unnamed. World and
+  Plot History tabs keep passing `side: 'a' | 'b'` (`Your view` /
+  `Their view`), enforced by function overloads.
 
 #### Long text — change prose
 
-In code points, both sides with whitespace collapsed:
+In code points, both sides with whitespace collapsed and NFC-normalized
+(`oneLine(s).normalize('NFC')`, so combining marks never split across
+window cuts; also reused by colliding term-list items above):
 
 1. When both sides are 40 characters or fewer, both show whole.
 2. Otherwise both start at one index: the earliest word start from 16
@@ -859,29 +936,45 @@ Description: "A wary ranger." → "A wary ranger. He once served the crown…"
 In the `history` namespace, beside the `field.*` labels and
 `unknownTarget` it reuses:
 
-| Key                                       | en                                     |
-| ----------------------------------------- | -------------------------------------- |
-| `prose.clause`                            | `{{field}}: {{change}}`                |
-| `prose.separator`                         | `; `                                   |
-| `prose.listSeparator`                     | `, `                                   |
-| `prose.changed`                           | `{{old}} → {{new}}`                    |
-| `prose.quoted`                            | `"{{text}}"`                           |
-| `prose.ellipsis`                          | `…`                                    |
-| `prose.none`                              | `none`                                 |
-| `prose.yes`, `prose.no`                   | `yes`, `no`                            |
-| `prose.added`, `prose.removed`            | `added {{terms}}`, `removed {{terms}}` |
-| `prose.respelled`                         | `respelled {{pairs}}`                  |
-| `prose.respelledPair`                     | `{{old}} as {{new}}`                   |
-| `prose.quantity`                          | `{{name}} {{change}}`                  |
-| `prose.lastSeen`, `prose.lastSeenNoPlace` | `{{entry}} at {{place}}`, `{{entry}}`  |
-| `prose.deletedName`                       | `{{name}} (deleted)`                   |
-| `unknownEntry`                            | `Unknown entry`                        |
+| Key                                       | en                                         |
+| ----------------------------------------- | ------------------------------------------ |
+| `prose.clause`                            | `{{field}}: {{change}}`                    |
+| `prose.separator`                         | `; `                                       |
+| `prose.listSeparator`                     | `, `                                       |
+| `prose.changed`                           | `{{old}} → {{new}}`                        |
+| `prose.quoted`                            | `"{{text}}"`                               |
+| `prose.ellipsis`                          | `…`                                        |
+| `prose.none`                              | `none`                                     |
+| `prose.yes`, `prose.no`                   | `yes`, `no`                                |
+| `prose.added`, `prose.removed`            | `added {{terms}}`, `removed {{terms}}`     |
+| `prose.respelled`                         | `respelled {{pairs}}`                      |
+| `prose.respelledPair`                     | `{{old}} as {{new}}`                       |
+| `prose.quantity`                          | `{{name}} {{change}}`                      |
+| `prose.lastSeen`, `prose.lastSeenNoPlace` | `{{entry}} at {{place}}`, `{{entry}}`      |
+| `prose.deletedName`                       | `{{name}} (deleted)`                       |
+| `prose.disambiguatedName`                 | `{{name}} (#{{id}})`                       |
+| `prose.deletedDisambiguatedName`          | `{{name}} (deleted, #{{id}})`              |
+| `prose.recorded`, `prose.updated`         | `recorded`, `updated`                      |
+| `prose.items`                             | `{{count}} item` / `{{count}} items`       |
+| `prose.seconds`                           | `{{count}}s`                               |
+| `unknownEntry`                            | `Unknown entry`                            |
+| `unknownChapter`                          | `Unknown chapter`                          |
+| `field.namedView`                         | `{{name}}'s view`                          |
+| `field.viewA`, `field.viewB`              | `Character A's view`, `Character B's view` |
 
-`prose.added`, `prose.removed` and `prose.respelled` take `count`, the
-terms or pairs they name, for a locale whose verb agrees with it. A
-locale reorders inside a key, or flips the arrow; code only joins
-finished fragments with the separator keys. The parts of a list keep
-the order added, removed, respelled.
+Additional `history:field.*` labels cover the five Diagnostics-only
+tables (`content`, `contentTokens`, `chapter`, `metadata`, `worldTime`,
+`sceneEntities`, `summary`, `retrievalQueries`, `injectedHappenings`,
+`model`, `reasoning`, `generationTimingMs`, `reasoningEstimate`,
+`stateReport`, `nextTurnSuggestions`, `classifierCall`, `tokens`,
+`promptSections`, `cutOff`, `systemFailure`, `theme`, `closeReport`,
+`translatedText`, `eraName`, `position`).
+
+`prose.added`, `prose.removed`, `prose.respelled`, and `prose.items`
+take `count`, the terms, pairs, or items they name, for a locale whose
+verb or noun agrees with it. A locale reorders inside a key, or flips
+the arrow; code only joins finished fragments with the separator keys.
+The parts of a list keep the order added, removed, respelled.
 
 ## Lore — separate kind
 

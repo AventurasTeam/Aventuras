@@ -32,21 +32,26 @@ half carries the
 branch's world as lists the classifier addresses by placeholder id
 ([ID handling](#id-handling-in-classifier-output)), then the turns:
 
-- **Known entities** — every character, item and faction on the
-  branch, of any status, with its description and keywords, a
-  character with its faction's id when it has one, and a faction with
-  its standing
-  ([Factions](#factions)). The
-  classifier sees the whole roster, so the
-  [reconciliation](#disambiguation-on-new-character-mentions)
-  below is a backstop for a row the model missed, not a lookup the
+- **Known entities** — every `active` and `staged` character, item and
+  faction on the branch, plus any `retired` one relevant to the window
+  ([Prompt budget](#prompt-budget)). Window-relevant rows carry their
+  description, keywords, a character's faction id when it has one, and a
+  faction's standing ([Factions](#factions)); other listed rows render
+  compact without their description. Because the pass still sees the
+  active and staged roster by identity and keywords (and retired rows
+  when mentioned), the
+  [reconciliation](#disambiguation-on-new-character-mentions) below
+  stays a backstop for a row the model missed rather than a lookup the
   model can't do.
-- **Places** — every place on the branch, of any status and mode, as
-  a tree with the same details per line, and the unplaced places in a
-  group of their own
-  ([Mentioned places](#mentioned-places)).
-- **Known relationships** — the stored views, as the relationships
-  bullet below describes.
+- **Places** — every `active` and `staged` place on the branch, any
+  window-relevant `retired` place, and any `retired` ancestor of a
+  listed place, as a tree with the unplaced places in a group of their
+  own ([Mentioned places](#mentioned-places)): full description on
+  window-relevant places, compact without description on the rest
+  ([Prompt budget](#prompt-budget)).
+- **Known relationships** — every stored view whose two characters are
+  listed in Known entities and at least one of whom is window-relevant,
+  as the relationships bullet below describes.
 - **Known happenings** — by id and title, the happenings the window's
   turns were given and the recent ones, not every happening on the
   branch. The list does two jobs: a character can learn of a happening
@@ -88,8 +93,10 @@ branch's world as lists the classifier addresses by placeholder id
   across chapters
   ([`parked.md → Cross-chapter semantic dedup of happenings`](../parked.md#cross-chapter-semantic-dedup-of-happenings)).
 
-- **Threads** — the branch's threads by id, title and status
-  ([Threads](#threads)).
+- **Threads** — every `pending` and `active` thread on the branch, plus
+  `resolved` and `failed` threads opened or closed within the recent
+  window or matching the window's prose, by id, title and status
+  ([Threads](#threads), [Prompt budget](#prompt-budget)).
 - **The lead** — the branch's lead by placeholder id and name, when it
   has one
   ([`data-model.md → The lead`](../data-model.md#the-lead)):
@@ -120,6 +127,159 @@ a title or an alias of a listed character is that character, unless
 the prose shows it is someone else: it takes the listed id rather than
 a `newCharacters` entry, and the new name form goes in the reply's
 alias list (the keywords bullet below).
+
+## Prompt budget
+
+`classifierWindowMaxEntries` (app setting, default `20`) caps only the
+turns block by entry count. To keep long-story passes lean and prevent
+an oversized prompt from deadlocking the branch at the
+[pre-send check](../architecture.md#the-pre-send-check), every periodic
+pass builds a deterministic **lean baseline** and, when needed, trims
+progressively to fit an automatic token budget derived from the
+classifier model's window. No extra settings knobs exist beyond
+`classifierWindowMaxEntries`. (The per-turn piggyback fallback
+classifier is outside this contract: it already reads the narrative
+turn's budgeted memory blocks, an ID-only active/staged roster, and
+`fallbackContextTurns`.)
+
+### Target budget & counting
+
+Before building the prompt (and before marking the branch `running`),
+the pass resolves the `classifier` model (story override, else app
+assignment) and its window via `generationWindow()`
+([`architecture.md → The window figure`](../architecture.md#the-window-figure)):
+
+- **Known window (`W = generationWindow().tokens`):**
+  `replyHeadroom = max(resolved.params.maxOutput ?? 0, min(4_096, floor(W * 0.25)))`,
+  `targetBudget = max(0, W - replyHeadroom)`. Reserving `maxOutput` when
+  set prevents rejections on servers that enforce
+  `prompt + max_tokens <= W`; reserving up to `4,096` tokens (capped at
+  25% of `W`) when unset leaves room for the structured JSON reply so it
+  does not fail as a cut-off reply ([Failure policy](#failure-policy)).
+- **Unknown window (`W === null`):** `targetBudget = 32_000` tokens,
+  matching [`chapter-close.md → Parts`](./chapter-close.md#parts)'s 32k
+  unknown-window ceiling.
+
+Prompt fitting counts the exact text the pre-send check will see —
+`system` half + `user` half + the injected JSON schema contract
+(`contract.system` and `contract.closing` whenever
+`resolved.params.structuredOutput !== 'force-on'`) — through the shared
+`countPromptText` cache (`lib/ai/context-window.ts`). The system half
+and contract stay invariant and cached across shrink steps; only the
+rendered user half re-counts. `windowCheckMiddleware` stays unchanged as
+the sole enforcement gate (`prompt <= W`, no reserve, no margin).
+
+### Always-on lean baseline
+
+Computed deterministically for the candidate `window` with **no embedder
+calls** ([Embedding compute boundary](#embedding-compute-boundary)) and
+no extra LLM calls.
+
+**Window-relevant set (`relevantIds`):**
+
+1. **Direct turn anchors:** every entity id in any window turn's
+   `sceneEntities` or `currentLocationId`, plus the branch's `leadId`
+   and every character named in a turn's `leadMark`.
+2. **Prose lexical matches:** every entity on the branch (character,
+   item, faction, or location — any status, `retired` and `staged`
+   included) whose `[name, ...keywords]` (normalized with
+   `normalizeTerm`) matches the window's prose via `matchTerms`.
+3. **1-hop structural closure:** the `faction_id` of every relevant
+   character.
+
+**Per-list baseline:**
+
+| List                                     | Window-relevant rows                                                                                                                                                                                   | Non-relevant `active` / `staged` rows                                                       | Non-relevant `retired` rows                                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Known entities**                       | Full line (ID, name, kind, status, `description`, `keywords`, `faction`, `standing`)                                                                                                                   | Compact line (ID, name, kind, status, `keywords`, `faction`, `standing` — no `description`) | Omitted                                                                                                                         |
+| **Places** (`places` + `placesUnplaced`) | Full line (ID, name, status + `retiredReason`, `description`, `keywords`)                                                                                                                              | Compact line (ID, name, status, `keywords` — no `description`)                              | Omitted, except retired ancestors of any listed place stay compact (with `retiredReason`) so tree nesting never orphans a child |
+| **Known relationships**                  | Every stored view whose two characters are listed in Known entities and at least one is in `relevantIds`                                                                                               | —                                                                                           | Omitted                                                                                                                         |
+| **Known happenings**                     | Unchanged (`injectedHappenings` + recent open-region/`protectedBuffer` + created-from-recent, title-only)                                                                                              | —                                                                                           | —                                                                                                                               |
+| **Threads**                              | All `pending` and `active` threads; `resolved` / `failed` threads only when `resolvedAtEntryId` or `triggeredAtEntryId` is in `recentEntryIds`, or `matchTerms` hits their `title` in the window prose | —                                                                                           | Older unmentioned `resolved` / `failed` threads omitted                                                                         |
+
+Because the bundled template already wraps `description`, `keywords`,
+`standing`, and `retiredReason` in conditional Liquid guards, stripping
+a field sets it to `null` / a sliced array with no template-variable or
+system-prompt changes — keeping the stable system half cacheable and
+working automatically with user-edited `periodic-classifier` templates.
+
+### Progressive trim ladder
+
+If the lean baseline renders at `totalTokens <= targetBudget`, the pass
+sends immediately. Otherwise it runs up to four deterministic stages in
+order, stopping as soon as `totalTokens <= targetBudget`:
+
+1. **Stage 1 — Shrink `Turns to classify` (zero roster loss).** First
+   check whether `k = 1` turn + the full lean roster fits
+   `<= targetBudget`. If yes, binary-search the largest
+   `k ∈ [1, N − 1]` that fits, slicing `entries` through
+   `initialTurns[k − 1]` via `buildClassifierWindow` (setting
+   `truncated = true`, `coversThrough = turns[k − 1].position`, and
+   scoping `injectedHappenings`) and recomputing `recentEntryIds`,
+   `knownHappenings`, and `relevantIds`. When a candidate cut `k >= 2`
+   lands on a `user_action` whose immediately following backlog entry is
+   `ai_reply`, step back to `k − 1` so the user's attempt and its
+   deciding narration stay together in the next pass (breaking a pair
+   only if `k = 2` does not fit). Leftover turns drain in later passes
+   via `processedThrough` (chained immediately by `passChainsTo` during
+   chapter-close Phase 0 / re-run, or on later Sends /
+   `[Run classifier now]` in normal play). If even `k = 1` + the full
+   lean roster exceeds `targetBudget`, proceed to Stage 2 rather than
+   shattering the turns window to 1 to keep unmentioned rows.
+2. **Stage 2 — Prune non-relevant compact roster rows.** First, if the
+   `N` turns alone exceed `floor(targetBudget * 0.5)`, shrink `k` down
+   (at pair boundaries, floor `1`) until turns fit within half the
+   budget. Then drop non-relevant compact rows in priority order until
+   `totalTokens <= targetBudget` (never dropping rows in `relevantIds`
+   or ancestors of kept places, and removing any relationship whose
+   second character was dropped):
+   1. Non-relevant `item` entities.
+   2. Non-relevant `staged` entities and non-relevant `staged` leaf
+      places.
+   3. Non-relevant `active` entities (characters, then factions) and
+      non-relevant `active` leaf places, oldest `updatedAt` ascending
+      (tie-broken by `id`), pruning leaf places bottom-up in both
+      `places` and `placesUnplaced` against `parentOfLocations` so no
+      kept child loses its parent (and a retired non-relevant ancestor
+      drops once its descendants do).
+3. **Stage 3 — Strip detail on relevant rows & trim auxiliary lists.**
+   Only if still over `targetBudget` after every non-relevant compact
+   row is gone:
+   1. Strip `description` from relevant entities and places (identities,
+      keywords, faction, and standing stay).
+   2. Cap `keywords` to the first 5 per remaining row and drop
+      `standing` / `retiredReason` text if still over.
+   3. Trim auxiliary lists in order: `Known relationships` (keep only
+      pairs where both characters are in `relevantIds`, then oldest
+      `updatedAt` first), `Threads` (`resolved` / `failed`, then
+      `pending`, keeping `active` last, oldest `updatedAt` first within
+      each tier), `Known happenings` (keep `injectedHappenings`,
+      dropping oldest non-injected recent happenings first).
+4. **Stage 4 — Hard floor (`k = 1`) → pre-send check.** If `k > 1` and
+   Stage 3 still exceeds `targetBudget`, shrink `k` to `1` (breaking a
+   `user_action` / `ai_reply` pair if `k = 2` still exceeds
+   `targetBudget`) and rebuild the Stage 3 prompt for that single turn.
+   Never drop the last turn, `system` half, JSON schema contract,
+   `lead`, or the scene/location ids referenced by that turn. Hand to
+   `boundedStructuredCall`; if `totalTokens > W` on a known window, the
+   pre-send check refuses it with `ContextWindowError` and surfaces the
+   existing **Memory update failed** system entry.
+
+**Reconciliation, planning & observability.**
+`reconcileNewEntity` and `buildClassifierActions`'s `entities` input
+always receive the **full branch** `entities` snapshot (so disambiguation,
+`name-taken`, `realPlacementOf`, and place sibling matching see every
+stored row), while `idMap`, `deps.happenings`, and `deps.threads`
+receive the **prompt-listed** sets so `unseenRefs` guards match what the
+model was shown and no dangling placeholder leaks. A retired row
+mentioned only by a brand-new unseen epithet (neither name nor stored
+keyword) or a Stage-2-pruned distant active row falls back to code-side
+reconciliation and World collision review. Baseline passes add no log
+beyond `provider.prompt_estimate`; when Stage 1–4 fires, the pass emits
+`classifier.prompt_trimmed` at `info` (Stage 1 only) or `warn` (Stage
+2–4) with the stage, budget, window figures, before/after token and turn
+counts, and per-list drop counts. No toast or banner appears on a
+successful trim.
 
 ## What the classifier writes
 
@@ -300,9 +460,10 @@ alias list (the keywords bullet below).
 - **Character relationships** — `character_relationships`. One
   perspective per fact, the subject's view of the object and never the
   inferred inverse, upserted into the pair's row as it stands when the
-  write lands. The prompt shows the classifier the stored view for
-  every stored pair on the branch whose two characters exist (one
-  line per non-null perspective), and it is told to emit a fact only
+  write lands. The prompt shows the classifier the stored views for
+  every stored pair whose two characters are listed in Known entities
+  and at least one of whom is window-relevant (one
+  line per non-null perspective; [Prompt budget](#prompt-budget)), and it is told to emit a fact only
   when the prose establishes a view or changes one already listed. A
   write repeating the stored view, ignoring case and surrounding
   whitespace, is rejected as a no-op at the action layer — it writes
@@ -507,11 +668,18 @@ contains another, so it matches only exactly or through a keyword.
 
 - **Similarity** — every namesake's description is embedded with the
   candidate's in one call and compared by cosine, so the decision
-  never depends on whether a vec0 row has drained. A namesake with a
+  never depends on whether a vec0 row has drained. Each description-embed
+  call takes a code-owned 30 s bound (`RECONCILE_EMBED_TIMEOUT_MS = 30_000`
+  in `scoreDescriptions`, shared by periodic-classifier entity
+  reconciliation and per-turn item matching). A namesake with a
   blank description has no score. No namesake has one when the
   candidate's own description is blank (no call is made), when the
-  call fails, or when its vectors don't line up (an embedder swap in
-  progress).
+  call fails or times out (logged as `classifier.description_embed_failed`),
+  or when its vectors don't line up (an embedder swap in
+  progress). During a periodic pass's sequential reconciliation loop, the
+  first description-embed timeout trips a pass-local circuit breaker so
+  remaining candidates in that same pass skip calling the embedder and
+  degrade directly to unscored rather than stalling `30 s × N`.
 - **Scene presence** — whether the namesake is in the saved
   `sceneEntities` of the candidate's `sourceTurn`. Ignored when that
   handle fell back to the window head, since the head's scene isn't
@@ -586,13 +754,20 @@ while the model ran. Turning it on doesn't revisit prose an earlier
 pass read.
 
 **What the pass sees.** Places aren't in Known entities. A `Places`
-list nests every place on the branch by `parent_location_id`, children
-sorted by name, whatever its status or mode, each with its placeholder
-id, a status note when it isn't active, its description and keywords.
-Unlike the narrator's map
+list nests the listed places by `parent_location_id`, children
+sorted by name, whatever their mode — every `active` and `staged` place,
+any window-relevant `retired` place, and any `retired` ancestor of a
+listed place, each with its placeholder id, a status note when it isn't
+active, and its keywords, with its description on window-relevant places
+and omitted on the rest ([Prompt budget](#prompt-budget)). Unlike the
+narrator's map
 ([`piggyback.md → What the writer sees`](./piggyback.md#what-the-writer-sees))
-it hides nothing, and a retired place keeps its id, since a happening
-can still name it as where something happened. The tree renders
+it does not hide disabled places, and a listed retired place keeps its
+id, since a happening can still name it as where something happened.
+Unmentioned retired leaf places are omitted from the prompt (and
+[Stage 2](#progressive-trim-ladder) may prune distant non-relevant leaf
+places on very tight windows), while code-side matching still checks
+every stored place on the branch. The tree renders
 whether or not the setting is on: its nesting tells one back room from
 another when the pass names a happening's site.
 
@@ -653,8 +828,10 @@ keeping its facts, since its own turn survives
 **Matching.** Each new place is matched by the per-turn writer's
 sibling rule
 ([`piggyback.md → Matching before creating`](./piggyback.md#matching-before-creating)),
-with its parent's real children as the candidates, since the pass saw
-every place, and with unplaced places by exact name; a top-level place
+with its parent's real children as the candidates (code-side matching
+checks every stored place on the branch, including unmentioned retired
+or Stage-2-pruned ones; [Prompt budget](#prompt-budget)), and with
+unplaced places by exact name; a top-level place
 is matched against the top-level places, and an unplaced one against
 every place
 ([`data-model.md → LocationState shape`](../data-model.md#locationstate-shape)).
@@ -823,8 +1000,10 @@ chapter close consolidates them over the chapter
 ([`chapter-close.md`](./chapter-close.md)), and the user audits them in
 [Plot](../ui/screens/plot/plot.md).
 
-**What the pass sees.** The Threads list: every thread on the branch by
-id, title and status, the user's included.
+**What the pass sees.** The Threads list: every `pending` and `active`
+thread on the branch, plus `resolved` and `failed` threads opened or
+closed within the recent window or matching the window's prose, by id,
+title and status, the user's included ([Prompt budget](#prompt-budget)).
 
 **What it emits.** A `newThreads` entry has a title, a description, a
 free-form category, an icon from the catalog, a status and a
@@ -873,7 +1052,7 @@ registry, gated like per-turn and chapter-close:
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `kind`                          | `'periodic-classifier'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `gateBehavior`                  | `'hard-gate'` — user-source writes wait for it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `concurrencyPolicy`             | `{ blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'translation-retry'] }` — a chain, Send or Run now starts it, never under another run but suggestion refresh                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `concurrencyPolicy`             | `{ blockedBy: ['per-turn', 'periodic-classifier', 'chapter-close', 'chapter-summary-regen', 'translation-retry'] }` — a chain, Send or Run now starts it, never under another run but suggestion refresh                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `affordance`                    | `'pill-and-banner'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Write set (prose, not declared) | happenings, happening_involvements, happening_awareness, threads, new character and faction entities with their first profiles and, with the setting on, mentioned places (first-introduction description, keywords, a place's parent or unplaced mark, collision flag with its partner and reason), names, the collision flag a rename that meets a taken name raises or re-points on an existing row, a place's parent and top-level mark, a faction's standing, a character's `state.faction_id`, entity status flips with retired reasons, entity keyword appends (aliases, absorbed candidates, reused places, replaced names and taken names), character relationships |
 
@@ -932,8 +1111,9 @@ Translation retry and chapter close wait for it.
 **Pill.** A pass shows on the generation indicator pill with the
 banner, as chapter close does, reading `Updating memory…`, and
 `Updating memory before your turn…` when it runs as Send's owed pass.
-No ETA, since run length isn't predictable; the classifier's timeout
-bounds the whole structured call, retries included
+No ETA, since run length isn't predictable; each attempt of the
+structured call is bounded by the classifier's per-attempt timeout (300 s
+default when unset), and finite retry budgets bound total call duration
 ([Failure policy](#failure-policy)). The pill's popover carries
 Cancel.
 
@@ -998,11 +1178,35 @@ window of 20 is a starting guess, tuned in play.
 
 ### Status block
 
-Reflects the classifier's current state:
+Reflects the classifier's current state on the active branch:
 
 - **Idle** — `Last run N turns ago, processed P happenings + Q awareness rows.`
-- **Running** — `Running... processed N of M turns.` Mirrors the pill.
-- **Failed** — `⚠ Last run failed: [reason]. It runs again before your next turn.` Inline `[View error details]`. The reader shows the failure itself: a toast, and a system entry when the pass fails a Send ([Failure policy](#failure-policy)).
+- **Running** — `Running... processed N of M turns.` Mirrors the pill;
+  shown only while a periodic-classifier run is actively in flight on
+  the branch.
+- **Held** (`isClassifierHeld`: persisted `state === 'running'` with
+  no live periodic-classifier run on the branch, e.g. an unfinished
+  cancel reversal or failed `onPhaseException` retry) —
+  `⚠ Branch held: last memory run did not finish cleanly. Restart the app to recover.`
+  Never pretends a pass is actively running or will run before the
+  next turn.
+- **Failed** — `⚠ Last run failed: [reason].` Inline
+  `[View error details]`. Append
+  `It runs again before your next turn.` **only when** a pass is
+  actually owed (`owedWorkAtSend`: branch not held, and at least one
+  of `deferred.pass`, cadence due via `shouldCadenceFire`, or
+  `closeOwed` with `unprocessed > 0`). When nothing is owed (e.g. a
+  failed manual `[Run classifier now]` below cadence, or a
+  post-failure head reversal that dropped unprocessed count below
+  cadence), omit that sentence — `[Run classifier now]` sits directly
+  underneath for manual retry. `[reason]` reads
+  `classifier_status.lastError`, which always stores the **bare
+  cause** (no leading `classifier: ` prefix; `onPreflightFailure`,
+  `onPhaseException`, and `structuredCallFailure` all write bare
+  causes while logs and reader system entries keep the `classifier: `
+  prefix where applicable). The reader shows the failure itself: a
+  toast, and a system entry when the pass fails a Send
+  ([Failure policy](#failure-policy)).
 
 ### Manual override
 
@@ -1043,9 +1247,9 @@ trait, drive or agenda item that is no string, drops alone and its entry
 lands, while a happening without a title drops whole, its rows with it.
 A chained pass that still fails leaves the watermark where it was,
 records the failure in the status, and shows a warning toast,
-`Memory update failed. It runs again before your next turn.` Nothing
-retries on a timer: a pass holds the gate, and a timer would raise it at
-a random moment, in the middle of a World edit.
+`Memory update failed.` Nothing retries on a timer: a pass holds the
+gate, and a timer would raise it at a random moment, in the middle of
+a World edit.
 
 At the next Send, a pass that is owed runs before the turn, as deferred
 work does ([Pipeline framing](#pipeline-framing)): its own run,
@@ -1053,8 +1257,10 @@ committing before the turn's first write. A pass is owed when one is
 deferred for the branch or the cadence is due. The cadence is read from
 the persisted watermark, so a failure, an interrupt, a crash and a
 restart all end the same way. One pass is owed per Send: a settings
-change (a lowered cadence or window max) can leave a backlog that drains
-over the next Sends, so a turn may run while a pass is still due. The
+change (a lowered cadence or window max) or a pass shrunk to fit the
+classifier model's window ([Prompt budget](#prompt-budget)) can leave a
+backlog that drains over the next Sends, so a turn may run while a pass
+is still due. The
 exception is a close owed: Send's chain then runs a catch-up pass per
 window before the close
 ([`chapter-close.md → Phase 0`](./chapter-close.md#phase-0--catch-up-passes)). If the
@@ -1072,13 +1278,25 @@ model removed from the catalog) stops the branch's turns until the user
 fixes it at the source. A failure while the pass applies its planned
 writes (a rejected write rolls the whole pass back) is a failed run too.
 
-The structured call is bounded by the `timeout` of the classifier
-profile, or of the story's classifier override, when the user set one, longer or shorter, and by ten minutes otherwise,
-so a hung provider ends in an error the user can act on. A `timeout`
-the user set also bounds each attempt inside the call
-([`generation-pipeline.md → Two retry tiers`](../generation-pipeline.md#two-retry-tiers-both-at-phase-level)),
-with the same number of ms, so an attempt that runs out ends the pass
-as well, and no retry follows it.
+Each attempt of the structured call is bounded by the `timeout` of the
+classifier profile, or of the story's classifier override, when the user
+set one (longer or shorter), and by 300 s (5 minutes,
+`ATTEMPT_TIMEOUT_DEFAULT_MS`) otherwise
+([`generation-pipeline.md → Two retry tiers`](../generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
+No outer whole-pass timer wraps `callWithRetry`, so an attempt-1 timeout
+retries once with a fresh attempt window (two consecutive timeouts total
+about ten minutes under the default) before failing the pass with
+`classifier: timeout after <ms>ms` in logs and reader system entries
+(while `classifier_status.lastError` stores the bare
+`timeout after <ms>ms` for the Status block). Reconcile's transient
+description
+embeds are bounded independently at 30 s per call
+(`RECONCILE_EMBED_TIMEOUT_MS`); an expiry logs
+`classifier.description_embed_failed`, degrades that candidate to
+unscored without failing the pass or discarding the classifier reply, and
+trips a pass-local circuit breaker so remaining candidates in the same
+pass degrade straight to unscored
+([Disambiguation on new-character mentions](#disambiguation-on-new-character-mentions)).
 
 A branch held `running`, a pass left unfinished whose reversal hasn't
 committed, can't run a pass, so its Send fails with the recovery error,

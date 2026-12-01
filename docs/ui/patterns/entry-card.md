@@ -727,7 +727,9 @@ cause and passes the route as an inline link:
   rows use.
 - **`window`**: "Cut off where the prompt and reply filled the model's
   65,536-token window." with `Set window`
-  ([`app-settings.md → Context window`](../screens/app-settings/app-settings.md#context-window)).
+  ([`app-settings.md → Context window`](../screens/app-settings/app-settings.md#context-window)),
+  routed per entry from `cutOff.modelRef` (falling back to the current
+  narrative model on pre-M7.1 entries).
 - **`unknown`**: "The server stopped the reply at its own limit.
   Setting a max output on the profile overrides it." with `Fix profile`.
   When the call sent a max output the reply fell short of, the mark

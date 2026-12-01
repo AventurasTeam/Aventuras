@@ -257,9 +257,9 @@ erDiagram
         text target_entry_id "the entry whose retrieval pass this capture diagnoses; FK-less ref into story_entries, branch-scoped"
         integer captured_at
         text capture_mode "light | deep; light stores per-row sims + score components, deep adds candidate vectors. See docs/memory/probe.md → Capture model"
-        text embedding_model_id "model active at capture; bound to deep-mode vectors for vector-space validity. Light captures are model-agnostic post-capture (sims are pre-computed cosines)."
-        text failure_reason "nullable EmbedderErrorKind; set when retrieval failed in the embedder family (init | call). An empty pool is a success, not a failure; a non-embedder fault aborts the turn with no capture. Mirrored inside payload so replay can refuse without the row. Banner-rendered in inspect UI; simulate disabled."
-        blob payload "gzipped JSON of full capture record per docs/memory/probe.md → Capture format (queries + per-type pool + funnel summary + structural floor + prompt-buffer cost + stale counts + params snapshot + failure reason)"
+        text embedding_model_id "nullable; model active at capture (null on a resolve-stage failure when unset); bound to deep-mode vectors for vector-space validity. Light captures are model-agnostic post-capture (sims are pre-computed cosines)."
+        text failure_reason "nullable CaptureFailureReason (init | call | unexpected, decoupled from EmbedderErrorKind); set when retrieval failed in the embedder family or on a non-embedder fault (capture-then-rethrow). An empty pool is a success, not a failure. Mirrored inside payload beside failure_stage and failure_detail so replay can refuse without the row. Banner-rendered in inspect UI; simulate disabled."
+        blob payload "gzipped JSON of full capture record per docs/memory/probe.md → Capture format (queries + per-type pool + funnel summary + structural floor + prompt-buffer cost + stale counts + params snapshot + failure_reason/failure_stage/failure_detail)"
         integer payload_size "pre-compression byte count; surfaces as storage-usage indicator in capture-list UI"
     }
     %% Not delta-logged — captures are diagnostic, not story state. Rollback must NOT unwind probe data. See docs/memory/probe.md → Capture format
@@ -328,12 +328,14 @@ erDiagram
         json assignments "Record<agentId, profileId>; which profile each agent uses by default"
         text default_provider_id "FK into providers[].id; seeds Narrative + 'Reset to defaults'"
         text embedding_model_id "canonical embedding model id; filename-derived for local downloads (includes quant suffix), provider id for provider mode, user-supplied label for power-user file imports. Any textual change fires the re-index dialog unconditionally. See docs/memory/retrieval.md → Embedding infrastructure"
-        text embedding_provider_id "FK into providers[].id when embedding_backend defaults to 'provider'; null when defaults to 'local'. Users may run a different provider for embeddings than for narrative LLM calls. Distinct from default_provider_id (narrative) — embedders have no LLM-profile parameter shape (no temperature, max output, thinking, structured-output) so they don't route through the Profiles tab."
+        text embedding_provider_id "FK into providers[].id when default_story_settings.embeddingBackend defaults to 'provider'; null when defaults to 'local'. Users may run a different provider for embeddings than for narrative LLM calls. Distinct from default_provider_id (narrative) — embedders have no LLM-profile parameter shape (no temperature, max output, thinking, structured-output) so they don't route through the Profiles tab."
         json default_story_settings "see 'Story settings shape' — copy-at-creation source for new stories"
-        text default_calendar_id "id into the merged calendar registry (built-ins from code + vault_calendars rows); seeds new stories' calendarSystemId"
+        text default_calendar_id "id into the merged calendar registry (built-ins from code + vault_calendars rows); nullable — null means follow built-in default ('earth-gregorian'); seeds new stories' calendarSystemId"
+        json default_suggestion_categories "{ adventure: SuggestionCategory[], creative: SuggestionCategory[] } — per-mode copy-at-creation source for new stories' suggestionCategories"
         json appearance "{ themeId, readerFontScale, showJumpToBottom, accentOverride?, density, readerRailCollapsed } — density: 'default'|'compact'|'regular'|'comfortable' (sentinel 'default' resolves per tier; see ui/foundations/spacing.md#density-toggle). readerRailCollapsed: the reader Browse rail's manual collapse preference, default false (first launch open); viewport-forced collapse never writes it (see ui/screens/reader-composer/reader-composer.md#state-model--manual--viewport-decoupled)"
         text ui_language "ISO 639-1; defaults to OS locale on first launch"
         integer onboarding_completed_at "set on first dismissal of the onboarding wizard (Finish, Skip, or Step 2 footer-link exit); null = wizard renders as root on next boot"
+        integer close_lore_create_cap "app-wide hard cap on create_lore calls per chapter close (0..20, default 3; 0 disables automatic lore creation while keeping update_lore); snapshotted at close start"
         json diagnostics "debug toggles. Includes enabled boolean (master gate for the diagnostics layer — memory probe captures, the in-memory diagnostics store, console mirroring; off by default) and debug_level_enabled boolean (secondary gate for debug-level log emissions; off by default; meaningful only when enabled is on). Per-story memory probe activation in stories.settings.probe_mode_active is no-op while enabled is off. See docs/observability.md → Gating model"
         integer created_at
         integer updated_at
@@ -2017,24 +2019,35 @@ app_settings.providers: Array<{
   displayName: string                        // user-chosen; e.g. 'Anthropic (work)'
   apiKey: string                             // see encryption note below
   endpoint?: string                          // override default; required for openai-compatible
+  embedBatchTokenLimit?: number              // positive integer; max estimated o200k_base tokens packed into one provider embedding HTTP request (unset = 64,000; requests also cap at 96 rows). User-authored: survives catalog refreshes and endpoint edits; orthogonal to per-model maxInputTokens. See docs/memory/model-management.md → Embed failure is blocking
   favoriteModelIds: string[]                 // user's working set; floats to top of selectors
-  cachedModels?: Array<{                     // result of /models fetch; survives offline restarts
+  cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only. Wiped (with cachedAt) when the provider's normalized endpoint changes; survives offline restarts otherwise
     id: string
     capabilities?: {
       reasoning?: boolean
       structuredOutput?: boolean
-      toolCalling?: boolean                  // model takes native tool calls; chapter close's agent refuses a model flagged off and runs on an unknown one. Detected where a catalog publishes it (OpenRouter's supported_parameters, Mistral's capabilities.function_calling): a fresh value replaces it, false included, a fetch without one keeps it. See docs/architecture.md → Detection and docs/memory/chapter-close.md → Tool calling
-      embedding?: boolean                    // model serves the provider's embedding endpoint; drives the Providers-tab Embedding models split and the Memory-tab embedder picker. Detected from /models metadata where reported; user-overridable
-      embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected
-      matryoshkaSupported?: boolean          // NEW: model supports Matryoshka representation truncation. See docs/memory/retrieval.md → Matryoshka effective dim
-      matryoshkaDims?: number[]              // NEW: curated dim ladder declared by the model card (e.g., [256, 512, 1024, 1536, 2048, 3072]). Picker surfaces these first; Custom… accepts any N up to native.
-      maxInputTokens?: number                // embedder input window; user-supplied. See docs/memory/retrieval.md → Capability flags — provider-side
-      contextWindow?: number                 // generation window as the server published it (max_model_len, meta.n_ctx; Anthropic's max_input_tokens once its adapter lands, M7.1). Detected only: a fresh value replaces it, a fetch without one keeps it. See docs/architecture.md → Model context window
+      toolCalling?: boolean                  // model takes native tool calls; chapter close's agent refuses a model flagged off and runs on an unknown one. Detected where a catalog publishes it (OpenRouter's supported_parameters, Mistral's capabilities.function_calling): a fresh value replaces it, false included, a fetch without one keeps it on the same endpoint. See docs/architecture.md → Detection and docs/memory/chapter-close.md → Tool calling
+      embedding?: boolean                    // model serves the provider's embedding endpoint; drives the Providers-tab Embedding models split and the Memory-tab embedder picker. Detected from /models metadata (or /embed/i id pattern) where reported; user-overridable via capabilityOverrides
+      embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected or probed; probed server fact only, never user-overridden. Same-endpoint /models refreshes preserve probed embeddingDim for customModelIds; endpoint edits and `Clear model cache` wipe it
+      matryoshkaSupported?: boolean          // detected model support for Matryoshka representation truncation (rarely published; user assertions live in capabilityOverrides). See docs/memory/retrieval.md → Matryoshka effective dim
+      matryoshkaDims?: number[]              // detected positive-integer dim ladder (e.g., [256, 512, 1024, 1536, 2048]); no fabricated fallback ladder. Consumers filter strictly < embeddingDim; Custom… accepts 1 ≤ N < embeddingDim.
+      maxInputTokens?: number                // legacy storage for embedder input window; M7.1 writes user-supplied maxInputTokens to capabilityOverrides[modelId] so it survives endpoint wipes and works on customModelIds (resolveModelCapabilities reads both). See docs/memory/retrieval.md → Capability flags — provider-side
+      contextWindow?: number                 // generation window as the server published it (max_model_len, meta.n_ctx; Anthropic's max_input_tokens once its adapter lands, M7.1). Detected only: a fresh value replaces it, a fetch without one keeps it on the same endpoint, and `Clear detected` removes it. See docs/architecture.md → Model context window
     }
   }>
-  customModelIds?: string[]                  // user-added model ids not in the fetched catalog (custom OpenAI-compatible deployments, fine-tunes). Bare ids without capability data; picker walks cachedModels + customModelIds to compose its row source.
-  contextWindowOverrides?: Record<string, number>  // user-set generation window per model id, listed or custom; wins over the detected contextWindow and survives catalog refresh
-  cachedAt?: number                          // last successful /models fetch timestamp
+  customModelIds?: string[]                  // user-added model ids not in the fetched catalog (custom OpenAI-compatible deployments, fine-tunes). Picker walks cachedModels + customModelIds; user overrides in contextWindowOverrides and capabilityOverrides apply identically to listed and custom ids.
+  contextWindowOverrides?: Record<string, number>  // user-set generation window per model id, listed or custom; wins over detected contextWindow and survives catalog refresh and endpoint edits
+  capabilityOverrides?: Record<string, {     // user-set capability overrides per model id, listed or custom; wins over cachedModels[].capabilities via resolveModelCapabilities and survives catalog refresh and endpoint edits. Explicit `false` disables a detected-on flag (absent key = inherit detected; empty per-model objects are pruned).
+    reasoning?: boolean
+    structuredOutput?: boolean
+    toolCalling?: boolean
+    embedding?: boolean
+    taggedBlockReliable?: boolean
+    matryoshkaSupported?: boolean            // user-asserted MRL support (edited via the 🪆 Popover/Sheet); disabling also clears user matryoshkaDims
+    matryoshkaDims?: number[]                // positive integers (deduplicated, sorted ascending; required ≥ 1 rung when enabling Matryoshka, strictly < embeddingDim once probed)
+    maxInputTokens?: number                  // embedder input window; user-supplied only. See docs/memory/retrieval.md → Capability flags — provider-side
+  }>
+  cachedAt?: number                          // last successful /models fetch timestamp; cleared with cachedModels on endpoint change or `Clear model cache`
 }>
 ```
 
@@ -2050,7 +2063,7 @@ type ModelSettings = {
   temperature?: number                       // 0-2 (provider-dependent; Anthropic caps at 1, OpenAI/Google allow 2)
   maxOutput?: number                         // a positive whole number
   thinking?: number                          // reasoning slider; conditional on model capability; a whole number, 0 turns it off
-  timeout?: number                           // seconds; unset = no limit, except a classifier pass's or a chapter close's call's ten minutes
+  timeout?: number                           // seconds per attempt; unset = no limit on narrative streams, 300 s per attempt on agent calls
   structuredOutput?: 'auto' | 'force-on' | 'force-off'  // agents only
   closeConversation?: 'split' | 'single'     // agents only; chapter close's shape, default split. See docs/memory/chapter-close.md → Conversations
   closeTools?: 'separate' | 'shared'         // agents only; default separate; has no effect under closeConversation 'single'
@@ -2073,7 +2086,7 @@ type ModelOverride = { providerId: string; modelId: string } & ModelSettings
 
 An unset field means the same on both owners: the call's own fallback
 applies (a close step's or the boundary call's 16,384-token output cap,
-a pass's or a close's ten-minute timeout, otherwise the provider's
+an agent call's 300 s per-attempt timeout, otherwise the provider's
 default). The fields, controls and
 per-slot rules are
 [`patterns/model-settings.md`](./ui/patterns/model-settings.md).
@@ -2199,13 +2212,33 @@ app_settings.default_calendar_id: string | null // seeds new stories' calendarSy
 ```
 
 A single-id pointer into the merged calendar registry. It is `null`
-at first init — no calendar is seeded (`vault_calendars` starts
-empty); whether to seed a built-in default or require an explicit
-pick is a calendar-domain decision deferred to the calendar slices.
+at first init (`vault_calendars` starts empty), and **`null` means
+"follow the built-in code default (`DEFAULT_CALENDAR_ID = 'earth-gregorian'`)"** —
+never "unset" and never requiring an explicit pick. Every consumer
+(App Settings → Story Defaults → Calendar, the Story Creation Wizard,
+and the Vault → Calendars `⭐ default` badge) resolves
+`default_calendar_id ?? DEFAULT_CALENDAR_ID`, falling back again to
+`DEFAULT_CALENDAR_ID` if a pointed custom calendar was later deleted.
 Calendar definitions themselves live in
 [`vault_calendars`](#vault-content-storage)
 (user-authored) + code (built-ins) — Vault content storage is
 documented in its own decision section below.
+
+**Chapter-close lore create cap (app-only).**
+
+```ts
+app_settings.close_lore_create_cap: number // integer 0..20, NOT NULL DEFAULT 3
+```
+
+App-wide hard cap on landed `create_lore` calls per chapter close
+(across all parts of the close), persisted as a constant-default
+SQLite column so `ALTER TABLE ... ADD ... NOT NULL` stays valid on
+already-seeded singletons. Changes take effect immediately on the next
+chapter close across all stories; each close snapshots the value at
+close start so mid-close edits do not shift the cap between parts. `0`
+disables automatic lore creation while still permitting `update_lore`
+on existing rows
+([`chapter-close.md → 3a`](./memory/chapter-close.md#3a--lore-creation)).
 
 **Default suggestion categories (per-mode).**
 
@@ -2255,16 +2288,20 @@ dependent rows, no fallback chains.
 or the app-level narrative default points at it. Specifically:
 
 - Provider equals `default_provider_id`.
-- Provider equals `app_settings.embedding_provider_id` AND the
-  app-level `embedding_backend` defaults to `provider`.
-- Any story has `settings.embedding_provider_id` matching the
-  provider AND `settings.embeddingBackend === 'provider'`. Per-story
-  embedder is load-bearing data: the story's vec0 vectors were
-  produced by this embedder, and the runtime needs the same
-  embedder to query them. The user runs
-  [Model swap UX](./memory/retrieval.md#model-swap-ux) on each
-  affected story before the delete is permitted, surfacing the
-  re-index cost where the user already expects it.
+- Provider equals `app_settings.embedding_provider_id` AND
+  `default_story_settings.embeddingBackend` defaults to `'provider'`.
+- Any non-draft story (`active` or `archived`) has
+  `settings.embedding_provider_id` matching the provider AND
+  `settings.embeddingBackend === 'provider'`. Per-story embedder is
+  load-bearing data: the story's vec0 vectors were produced by this
+  embedder, and the runtime needs the same embedder to query them. The
+  user runs [Model swap UX](./memory/retrieval.md#model-swap-ux) on each
+  affected story before the delete is permitted, surfacing the re-index
+  cost where the user already expects it. An interrupted swap marker
+  whose `embedding_swap_provider_id` alone targets this provider does
+  not block deletion: the story's source vectors remain intact on its
+  active embedder, and `SwapResumeDialog` already pre-flights and allows
+  cancelling the switch cleanly.
 
 The user changes the relevant defaults first, then retries. The
 `providers[].length ≥ 1` invariant falls out for free —
@@ -2288,8 +2325,13 @@ to its id stay intact:
 
 Per-story model overrides (`stories.settings.models[agentId]`) are
 provider-qualified `{ providerId, modelId }` refs carrying their own
-call settings. Deleting the
-provider one names leaves the override in place: it fails
+call settings. Before a permitted provider delete commits, the
+confirm-with-impact dialog inspects non-draft stories (`active` and
+`archived`) in the same single scan used by the embedder blocker and
+counts and names affected stories (up to 3 titles in recency order,
+`+<K> more` for any remainder) alongside affected profiles
+([`app-settings.md → Provider menu`](./ui/screens/app-settings/app-settings.md#provider-menu-)).
+Deleting the provider one names leaves the override in place: it fails
 `override-provider-missing` at pre-flight and shows as a broken row on
 the Models tab until the user clears or re-picks it; a re-pick keeps
 its settings. The kind is
@@ -2394,7 +2436,8 @@ story_entries.metadata: {
         cause: 'max-output' | 'window'
         outputTokens?: number       // as the provider reported
         limit: number               // the max output the call sent, or the model's window, that the cause names
-        fromOverride?: true         // the call's settings came from the story's narrative override, not the profile; absent = the profile
+        fromOverride?: true         // max-output only: the call's settings came from the story's narrative override, not the profile; absent = the profile (tolerated on pre-M7.1 window rows)
+        modelRef?: { providerId: string; modelId: string }  // window only: the provider and model whose window was reached, routing `Set window` across restarts; absent on pre-M7.1 entries
       }
     | {
         cause: 'unknown'            // no limit the call knew of was reached
@@ -2455,6 +2498,7 @@ story_entries.metadata: {
     failure?: string                // provider- or pipeline-supplied failure tag, when one was given
     detail?: string                 // diagnostic cause, shown behind the entry's Details disclosure
     target?: string                 // the agent the error named (config-resolver, reply-cut-off, context-window): the slot a fix action follows, since a turn entry can carry the classifier's pre-flight failure. Open, as `kind` is; absent on an error that names none, where the slot is a pass's classifier, a close's lore-mgmt, else the narrative
+    modelRef?: { providerId: string; modelId: string }  // the provider and model that failed (written on `context-window` and `reply-cut-off` across turn, pass, and close entries), routing `Set window` across restarts; absent on other kinds and pre-M7.1 entries
     submission?: {                  // the turn's text, kept across a restart and shown on the entry as its held-text quote: a turn entry's Retry resends it; on a pass entry it is custody only (always on a Send refused held; on a Retry come back held, the entry's own text, else the composer's draft; when failed, only when the composer couldn't take it back: the draft was occupied, or the user left the branch)
       content: string
       composerMode: string
@@ -2527,7 +2571,13 @@ stream closed with no finish signal
 The card shows it as a notice
 ([`entry-card.md → Cut-off notice`](./ui/patterns/entry-card.md#cut-off-notice)),
 whose copy names whose max output it was; `fromOverride` keeps that,
-since the story's override can come or go after the reply.
+since the story's override can come or go after the reply. For
+`cause: 'window'`, `modelRef` keeps the provider and model whose window
+was reached so `Set window` opens that model's row across restarts even
+if the narrative profile or story override later switches models
+(absent on pre-M7.1 rows, which fall back to the current narrative
+model); new `window` writes omit `fromOverride` while the schema
+continues tolerating it on pre-M7.1 rows.
 A content edit removes it in the same delta as the new content, so an
 undo of the edit restores both; a regenerate replaces the entry and the
 mark with it. Untranslated, like `model`.

@@ -377,7 +377,7 @@ App-global. Storage splits across two homes (per
 // User-authored — vault_calendars rows. Mutable.
 //   Clones of built-ins + future from-scratch entries.
 
-app_settings.default_calendar_id: string | null   // pointer; null at first init; seeds new stories
+app_settings.default_calendar_id: string | null   // pointer; null at first init = follow built-in default ('earth-gregorian')
 ```
 
 App init merges built-ins + `vault_calendars` rows into one

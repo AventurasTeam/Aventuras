@@ -1979,22 +1979,22 @@
     showToast(memoryRun.deferral);
   }
 
-  // A chained pass that fails says so; the next Send runs it first (before-turn).
+  // A chained pass that fails says so without an unconditional next-turn promise.
   document.querySelectorAll('[data-pass-failed]').forEach(b => {
     b.addEventListener('click', () => {
       deferredWork = true;
-      showToast('Memory update failed. It runs again before your next turn.');
+      showToast('Memory update failed.');
     });
   });
 
   // How a close ended: a commit holds the banner's done state, whose Review opens the review window
-  // (chapter-timeline.html); a failure, like a failed pass, toasts and runs first at the next Send.
+  // (chapter-timeline.html); a failure toasts without promising an unconditional next-turn retry.
   document.querySelectorAll('[data-close-end]').forEach(b => {
     b.addEventListener('click', () => {
       if (b.dataset.closeEnd === 'failed') {
         deferredWork = true;
         deferredClose = true;
-        showToast('⚠ Chapter close failed. It runs again before your next turn.');
+        showToast('⚠ Chapter close failed.');
         return;
       }
       closeResult = b.dataset.closeEnd;
@@ -2013,7 +2013,7 @@
   // Truncation cross-check: the provider counted far fewer input tokens than were sent.
   document.querySelectorAll('[data-truncated]').forEach(b => {
     b.addEventListener('click', () => {
-      showToast('⚠ qwen2.5-coder:32b may have dropped part of the prompt: it counted 4,096 tokens where about 12,300 were sent. Set its context window.   [Set window]');
+      showToast('⚠ qwen2.5-coder:32b on Ollama (local) may have dropped part of the prompt: it counted 4,096 tokens where about 12,300 were sent. Set its context window.   [Set window]');
     });
   });
 

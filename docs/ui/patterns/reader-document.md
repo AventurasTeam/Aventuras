@@ -242,10 +242,12 @@ Serializable props in (native → document):
   state and re-lands the scroll at the bottom.
 - `editGate`, `jumpButtonEnabled`,
   `systemFixLabel` (present only when the system entry has a
-  kind-specific fix route), `cutOffFixLabel` (the cut-off notice's
-  fix label, `Fix profile` or `Fix story override` by whether the story
-  overrides narrative now, which the reader host always supplies; the
-  document drops the action for a `window` cut-off), theme id and
+  kind-specific fix route), `cutOffFixLabel` (the `max-output` /
+  `unknown` cut-off notice's fix label, `Fix profile` or `Fix story
+override` by whether the story overrides narrative now, which the
+  reader host always supplies; a `window` cut-off renders `Set window`
+  instead), theme id, `accentOverride` (so the inner `ThemeProvider`
+  applies derived `--selection-bg` and dark `--landed-tint-share`), and
   token values, and other settings-derived flags.
 - `syncNonce` — bumped by the host whenever it must force a full
   prop re-emission (see handshake).
@@ -257,7 +259,9 @@ Async function props out (document → native):
   (`onCopySystemText`, which native writes to the clipboard and
   confirms, per
   [`entry-card.md → System entry`](./entry-card.md#system-entry)),
-  the cut-off notice's fix (`onFixCutOff`), and world-time
+  the cut-off notice's profile fix (`onFixCutOff`), a `window` cut-off
+  notice's window action (`onSetWindow`, passing the entry's
+  `cutOff.modelRef` or `undefined` on pre-M7.1 entries), and world-time
   edits —
   `onEditWorldTime` carries the desktop/tablet Dialog's Save, and
   `onRequestEditWorldTime` asks native to present the phone Sheet.

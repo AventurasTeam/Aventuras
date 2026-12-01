@@ -51,10 +51,11 @@ Used by:
   The rules follow the model the form holds, so picking another model
   re-evaluates them; the stored value stays.
 
-- **timeout** — 5–300s slider, `[✎ custom]` for outliers. Unset by
-  default: no limit, except the ten minutes of a classifier pass or a
-  chapter close's call
-  ([`memory/classifier.md → Failure policy`](../../memory/classifier.md#failure-policy)).
+- **timeout** — 5–300s per-attempt slider, `[✎ custom]` for outliers.
+  Unset by default: no limit on streamed narrative replies; 300 s per
+  attempt on agent calls (`generateStructured` and `generateToolStep`,
+  so two provider attempts stay within ~10 minutes; see
+  [`generation-pipeline.md → Two retry tiers`](../../generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
 - **structured output** — agents only; not on narrative. `auto` /
   `force on` / `force off`:
   - **`auto`** uses capability data: model supports → force-on; model
@@ -66,11 +67,14 @@ Used by:
   since the right shape depends on it
   ([`chapter-close.md → Conversations`](../../memory/chapter-close.md#conversations)):
   - **Conversation** (`split` / `single`): one conversation per task,
-    or one for all of them. `single` needs a large window.
-  - **Tools** (`separate` / `shared`): each task's own tools, or all of
-    them on every task. `shared` keeps the chapter cached on more
-    models, at some cost to a weak one. Disabled under `single`, where
-    it has no effect.
+    or one shared conversation per chapter part across its prose tasks
+    (`Happenings` and `Awareness` stay separate). `single` needs a large
+    window.
+  - **Tools** (`separate` / `shared`): each task's own tools, or the
+    shared per-part prose tool list (14 tools) on every prose task
+    (`Happenings` and `Awareness` keep their own tools). `shared` keeps
+    the chapter cached on more models, at some cost to a weak one.
+    Disabled under `single`, where it has no effect.
 - **Advanced — custom JSON payload** — collapsed by default. Per-field
   override merged on top of the constructed request payload. Any
   parameters we don't surface in UI (`top_k`, `seed`,

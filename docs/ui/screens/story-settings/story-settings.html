@@ -667,7 +667,7 @@
           </div>
         </div>
         <div style="font-size: 11px; color: var(--ink-faint); margin-top: 8px;">
-          Section overflow: <em>Reset to mode defaults</em> &mdash; overwrites this story's list with a fresh copy of <code>app_settings.default_suggestion_categories[story.mode]</code>. Confirmation-gated; discards user edits.
+          Section overflow: <em>Reset to mode defaults</em> &mdash; overwrites this story's list with a fresh copy of <code>app_settings.default_suggestion_categories[draftMode]</code> (using the in-session draft mode). Confirmation-gated; discards user edits.
         </div>
         <div style="font-size: 11px; color: var(--ink-faint); margin-top: 4px;">
           Mobile: each row collapses into an <code>Accordion</code> item; <code>ColorPicker</code> becomes a Sheet.
@@ -885,7 +885,9 @@
             <div class="status-tabs" style="display: flex; gap: 4px; margin-bottom: 8px; font-size: 10px;">
               <span class="status-tab active" data-cstate="idle" style="padding: 3px 8px; border: 1px solid var(--border); background: var(--bg-highlight); cursor: pointer;">idle</span>
               <span class="status-tab" data-cstate="running" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">running</span>
-              <span class="status-tab" data-cstate="failed" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">failed</span>
+              <span class="status-tab" data-cstate="held" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">held</span>
+              <span class="status-tab" data-cstate="failed-owed" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">failed (owed)</span>
+              <span class="status-tab" data-cstate="failed-idle" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">failed (not owed)</span>
             </div>
             <div class="status-body" data-cstate="idle">
               <span style="font-size: 12px;">Last run <b>3 turns ago</b>, processed 4 happenings + 2 awareness rows.</span>
@@ -893,8 +895,15 @@
             <div class="status-body" data-cstate="running" hidden>
               <span style="font-size: 12px;">Running&hellip; processed <b>2 of 8</b> turns.</span>
             </div>
-            <div class="status-body" data-cstate="failed" hidden>
+            <div class="status-body" data-cstate="held" hidden>
+              <div style="font-size: 12px; color: var(--warn);">&#9888; Branch held: last memory run did not finish cleanly. Restart the app to recover.</div>
+            </div>
+            <div class="status-body" data-cstate="failed-owed" hidden>
               <div style="font-size: 12px; color: var(--warn); margin-bottom: 6px;">&#9888; Last run failed: <i>rate limit exceeded</i>. It runs again before your next turn.</div>
+              <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">View error details</span>
+            </div>
+            <div class="status-body" data-cstate="failed-idle" hidden>
+              <div style="font-size: 12px; color: var(--warn); margin-bottom: 6px;">&#9888; Last run failed: <i>rate limit exceeded</i>.</div>
               <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">View error details</span>
             </div>
           </div>
@@ -909,7 +918,7 @@
         </div>
 
         <div class="tab-section">
-          <div class="tab-section-title">Embedder</div>
+          <div class="tab-section-title">Embedder <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; commits outside Save bar &middot; status preview: <a href="#" id="staleness-toggle" style="color: var(--ink-faint);">healthy</a></span></div>
         </div>
 
         <div class="field-row">
@@ -917,29 +926,51 @@
             <span class="hint">locked once any vec0 row exists for this story; switch via the model-swap dialog</span>
           </div>
           <div>
-            <div style="font-size: 12px; margin-bottom: 4px;">
+            <div style="font-size: 12px; margin-bottom: 2px;">
               <span style="font-family: monospace; background: var(--bg-highlight); padding: 1px 6px; border: 1px solid var(--border);">local</span>
               &middot;
-              <code style="font-size: 11px;">Xenova/all-MiniLM-L6-v2-q8</code>
+              <b>MiniLM-L6 (lightweight)</b>
             </div>
-            <div style="font-size: 10px; color: var(--ink-faint); margin-bottom: 8px;">execution provider: <code>cpu</code> (catalog default)</div>
-            <span class="add-chip" style="padding: 4px 12px; font-size: 11px;">Switch embedder&hellip;</span>
+            <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 4px;">
+              <code style="font-size: 11px;">Xenova/all-MiniLM-L6-v2</code>
+            </div>
+            <div style="font-size: 10px; color: var(--ink-faint);">execution provider: <code>cpu</code> (catalog default)</div>
           </div>
         </div>
 
         <!--
           Effective dim — read-only row, only renders when
-          stories.settings.effectiveDim is non-null.
+          embeddingBackend === 'provider' and stories.settings.effectiveDim is non-null.
           Hidden for the local default above; provider-mode stories
           on a Matryoshka model show this with the truncation N.
         -->
         <div class="field-row">
           <div class="field-label">effective dim
-            <span class="hint">Matryoshka truncation, locked at creation; change via model-swap dialog</span>
+            <span class="hint">Matryoshka truncation, locked at creation</span>
           </div>
           <div style="font-size: 12px;">
             <code style="font-size: 11px;">1024 dim</code>
             <span style="color: var(--ink-faint); font-size: 11px;">&middot; truncated from 3072 native</span>
+          </div>
+        </div>
+
+        <!--
+          Conditional inline status banner — hidden when healthy (0 stale rows &
+          config resolves cleanly); renders whenever staleTotal > 0 (story-wide
+          across all branches) or the current embedder is structurally unresolvable.
+        -->
+        <div id="staleness-preview" style="display: none; margin: 8px 0;">
+          <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520;">
+            <div id="staleness-headline" style="font-size: 12px; margin-bottom: 4px;"><b>12 rows pending re-embed</b> under MiniLM-L6 (lightweight).</div>
+            <div id="staleness-reason" style="font-size: 11px; color: var(--ink-muted);">Reason: model is not installed on this device.</div>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-label">actions</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <span class="add-chip" style="padding: 4px 12px; font-size: 11px;">Switch embedder&hellip;</span>
+            <span id="reindex-now-btn" class="add-chip" style="padding: 4px 12px; font-size: 11px; background: var(--bg); color: var(--ink-muted);">Re-index this story now</span>
           </div>
         </div>
 
@@ -966,6 +997,21 @@
         <div class="field-row">
           <div class="field-label">chapter summaries</div>
           <div><input class="input-text" value="600" style="width: 90px;"> <span style="font-size: 10px; color: var(--ink-faint);">tokens</span></div>
+        </div>
+        <div class="field-row">
+          <div class="field-label"></div>
+          <div>
+            <div id="budget-headroom-line" style="font-size: 12px; color: var(--ink); font-weight: 500;">
+              Total: 4,600 tokens &middot; ~52,400 remaining after scene, history &amp; prompt overhead (of 65,536 window)
+            </div>
+            <div id="budget-headroom-warn" style="display: none; margin-top: 6px; padding: 6px 10px; background: #fdf6e7; border: 1px solid #d8c79b; border-left: 3px solid #b89540; border-radius: 3px; font-size: 11px; color: #6b5520;">
+              <strong id="budget-headroom-tag" style="display: inline-block; padding: 1px 6px; border: 1px solid #d8c79b; border-radius: 999px; background: #fff; font-size: 10px; margin-bottom: 4px;"></strong>
+              <div id="budget-headroom-detail" style="color: var(--ink-muted); line-height: 1.45;"></div>
+            </div>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">
+              preview: <a href="#" id="budget-headroom-cycle" style="color: var(--ink-faint);">fits</a>
+            </div>
+          </div>
         </div>
 
         <!-- KEYWORD RETRIEVAL — stories.settings.keywordRetrieval. Mode select and scan
@@ -1005,18 +1051,6 @@
           </div>
           <div style="font-size: 10px; color: var(--ink-muted); margin: 4px 0 0 0; line-height: 1.5; padding: 6px 10px; background: var(--bg); border-left: 2px solid var(--line-soft);">
             A row set to <code>disabled</code> stays excluded &mdash; inject never overrides it. Per-row keywords are authored on the World panel, not here.
-          </div>
-        </div>
-
-        <div class="tab-section">
-          <div class="tab-section-title">Embedding status <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; only renders when there's staleness &middot; <a href="#" id="staleness-toggle" style="color: var(--ink-faint);">show preview</a></span></div>
-        </div>
-
-        <div id="staleness-preview" style="display: none;">
-          <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520;">
-            <div style="font-size: 12px; margin-bottom: 6px;"><b>12 rows pending re-embed</b> under MiniLM-L6.</div>
-            <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 10px;">Reason: model removed</div>
-            <span class="add-chip" style="padding: 4px 12px; font-size: 11px;">Switch embedder&hellip;</span>
           </div>
         </div>
 
@@ -1509,12 +1543,102 @@
 
   const stalenessToggle = document.getElementById('staleness-toggle');
   const stalenessPreview = document.getElementById('staleness-preview');
-  if (stalenessToggle && stalenessPreview) {
+  const stalenessHeadline = document.getElementById('staleness-headline');
+  const stalenessReason = document.getElementById('staleness-reason');
+  const reindexNowBtn = document.getElementById('reindex-now-btn');
+  if (stalenessToggle && stalenessPreview && stalenessHeadline && stalenessReason && reindexNowBtn) {
+    const embedderStates = [
+      { label: 'healthy', show: false, reindexDisabled: false },
+      {
+        label: 'stale (model removed)',
+        show: true,
+        headline: '<b>12 rows pending re-embed</b> under MiniLM-L6 (lightweight).',
+        reason: 'Reason: model is not installed on this device.',
+        reindexDisabled: true
+      },
+      {
+        label: 'unavailable (0 stale)',
+        show: true,
+        headline: '<b>Current embedder unavailable.</b>',
+        reason: 'Reason: configured provider was removed.',
+        reindexDisabled: true
+      },
+      {
+        label: 'stale (retrying)',
+        show: true,
+        headline: '<b>4 rows pending re-embed</b> under MiniLM-L6 (lightweight).',
+        reason: 'Embed failures — retrying automatically.',
+        reindexDisabled: false
+      }
+    ];
+    let embedderIdx = 0;
     stalenessToggle.addEventListener('click', function (e) {
       e.preventDefault();
-      const open = stalenessPreview.style.display !== 'none';
-      stalenessPreview.style.display = open ? 'none' : 'block';
-      stalenessToggle.textContent = open ? 'show preview' : 'hide preview';
+      embedderIdx = (embedderIdx + 1) % embedderStates.length;
+      const st = embedderStates[embedderIdx];
+      stalenessToggle.textContent = st.label;
+      stalenessPreview.style.display = st.show ? 'block' : 'none';
+      if (st.show) {
+        stalenessHeadline.innerHTML = st.headline;
+        stalenessReason.textContent = st.reason;
+      }
+      reindexNowBtn.style.opacity = st.reindexDisabled ? '0.45' : '1';
+      reindexNowBtn.title = st.reindexDisabled ? 'Current embedder unavailable — use Switch embedder' : '';
+    });
+  }
+
+  const budgetCycle = document.getElementById('budget-headroom-cycle');
+  const budgetLine = document.getElementById('budget-headroom-line');
+  const budgetWarn = document.getElementById('budget-headroom-warn');
+  const budgetTag = document.getElementById('budget-headroom-tag');
+  const budgetDetail = document.getElementById('budget-headroom-detail');
+  if (budgetCycle && budgetLine && budgetWarn && budgetTag && budgetDetail) {
+    const states = [
+      {
+        label: 'fits',
+        line: 'Total: 4,600 tokens \u00b7 ~52,400 remaining after scene, history & prompt overhead (of 65,536 window)',
+        warn: false
+      },
+      {
+        label: 'peak warning',
+        line: 'Total: 4,600 tokens \u00b7 ~14,200 remaining after scene, history & prompt overhead (of 32,768 window)',
+        warn: true,
+        tag: 'May exceed before chapter close',
+        detail: 'Fits now, but at the 24,000-token chapter threshold only ~3,100 remain (~1,500 over).'
+      },
+      {
+        label: 'over window',
+        line: 'Total: 4,600 tokens \u00b7 ~2,800 remaining after scene, history & prompt overhead (of 16,384 window)',
+        warn: true,
+        tag: 'Over model window',
+        detail: 'Budgets exceed remaining ~2,800 tokens by ~1,800. Turns that fill them will be refused until budgets, history buffer, or model window change.'
+      },
+      {
+        label: 'unknown window',
+        line: 'Total: 4,600 tokens \u00b7 ~13,100 tokens used by scene, history & prompt overhead',
+        warn: false,
+        extra: 'Model context window unknown \u2014 Set window in App Settings \u2192 Providers'
+      }
+    ];
+    let idx = 0;
+    budgetCycle.addEventListener('click', function (e) {
+      e.preventDefault();
+      idx = (idx + 1) % states.length;
+      const s = states[idx];
+      budgetCycle.textContent = s.label;
+      budgetLine.textContent = s.line;
+      if (s.warn) {
+        budgetWarn.style.display = 'block';
+        budgetTag.style.display = 'inline-block';
+        budgetTag.textContent = s.tag;
+        budgetDetail.textContent = s.detail;
+      } else if (s.extra) {
+        budgetWarn.style.display = 'block';
+        budgetTag.style.display = 'none';
+        budgetDetail.textContent = s.extra;
+      } else {
+        budgetWarn.style.display = 'none';
+      }
     });
   }
 })();

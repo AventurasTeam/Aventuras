@@ -30,7 +30,10 @@ Used by:
   entity tags (Tag); inline entity refs (Tag, soft tone).
 - [Plot panel](../screens/plot/plot.md) — threads + happenings
   state filters (Chip); entity tags (Tag).
-- [Reader Browse rail](../screens/reader-composer/reader-composer.md) — filters (Chip).
+- [Reader](../screens/reader-composer/reader-composer.md) — Browse
+  rail filters (Chip); top-bar strip chips (`BrowseChip`,
+  `ChapterChip`, `BranchChip`) share Chip's density-aware hit-slop
+  helper.
 - [Story Settings](../screens/story-settings/story-settings.md) — story tags (Tag).
 - [Vault calendars](../screens/vault/calendars/calendars.md) —
   filter chips (after wireframe reframe).
@@ -89,18 +92,23 @@ Visual contract:
 - Focus-visible (web): standard `--focus-ring` slot.
 
 **The tap floor gates on interactivity.** Interactive Chip (with
-`onPress`) reaches the phone floor in
+`onPress`) — and the reader strip chips (`BrowseChip`, `ChapterChip`,
+`BranchChip`) that share its hit-slop helper — reach the phone floor
+in
 [touch.md → Touch-target floor](../foundations/mobile/touch.md#touch-target-floor-on-phone)
-through `hitSlop`, not height: `h-control-xs` is 36 px at `regular`,
-the phone default, and 4 px of slop a side makes 44 — the same
-visible-plus-slop rule `IconAction` follows, which
-[`spacing.md → Tap-target on native`](../foundations/spacing.md#tap-target-on-native) allows for affordances at
-`--control-h-xs`. Four a side also stays inside half of a `gap-2`
-chip row, so neighbouring chips' targets never overlap. Non-interactive
-Chip (no `onPress`) gets no slop — display-only sizing, no touch-floor
-inflation. A `Draft` badge on
-a [Story Card](./story-card.md#status-badges-chip-primitives)
-doesn't need a 44 px tap target.
+through density-aware `hitSlop` (`useDensity()`), not height:
+`h-control-xs` is 36 px at `regular` (4 px uniform slop makes 44 px)
+and 32 px at `compact` (`{ top: 6, bottom: 6, left: 4, right: 4 }`
+makes 44 px vertically) — the same visible-plus-slop rule
+`IconAction` follows, which
+[`spacing.md → Tap-target on native`](../foundations/spacing.md#tap-target-on-native)
+allows for affordances at `--control-h-xs`. Keeping horizontal slop at
+4 px across densities stays inside half of a `gap-2` chip row, so
+neighbouring chips' targets never overlap. Non-interactive Chip (no
+`onPress`) gets no slop — display-only sizing, no touch-floor
+inflation. A `Draft` badge on a
+[Story Card](./story-card.md#status-badges-chip-primitives) doesn't
+need a 44 px tap target.
 
 ## Height
 

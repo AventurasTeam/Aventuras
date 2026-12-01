@@ -190,6 +190,68 @@ along with the model. Custom imports follow the same shape (without
 a `LICENSE.txt`); their `runtime.json` is always present, written
 at import time when the user picks an EP.
 
+### On-disk manifest (`meta.json`) and inventory scan
+
+Every installed local model — curated catalog, custom HF-id, or custom
+file import — carries the same four core files flat in its folder
+(`CORE_LOCAL_FILES`: `model.onnx`, `config.json`, `tokenizer.json`,
+`tokenizer_config.json`) plus zero or more optional external-weights
+sidecars (`*.onnx_data`, kept at their protobuf-referenced basename so
+ORT resolves them alongside `model.onnx`). Requiring `config.json` on
+mobile as well as desktop keeps one manifest contract, one import
+surface, and cross-device folder portability.
+
+`meta.json` is the atomic install-commit marker and single on-disk
+metadata/manifest record, written only after the smoke-test embed
+succeeds:
+
+```ts
+type LocalModelSource = 'catalog' | 'hf-id' | 'custom-import'
+
+type LocalModelMeta = {
+  id: string // canonical '<namespace>/<model>'
+  source: LocalModelSource
+  installedAt: number // epoch ms
+  dim: number // positive integer verified by smoke-test
+  files: string[] // required filenames on disk (4 core + any *.onnx_data sidecars)
+  documentPrefix?: string // non-catalog only; defaults to '' when absent
+  queryPrefix?: string // non-catalog only; defaults to '' when absent
+}
+```
+
+- **Legacy backfill:** Existing curated installs whose `meta.json` holds
+  only `{ id, installedAt }` backfill `source: 'catalog'`,
+  `dim: entry.dim`, and `files: Object.keys(entry.files)` in memory from
+  the bundled catalog — no forced re-download.
+- **Immutability:** `dim` and prefixes are locked at install/import
+  time. Changing a prefix changes the vector space, so prefixes are not
+  editable in place on an installed model (changing requires `Remove` +
+  re-import, or importing under a new id and swapping affected stories).
+- **Inventory scan (`listInstalled` / `InstalledModelInfo`):** Desktop
+  (Electron main) and native (`expo-file-system`) scan every directory
+  under `<embedders-root>`:
+  - Directories without `meta.json` are skipped (partial/in-flight
+    downloads never surface as installed or corrupt).
+  - When `meta.json` parses, the scanner checks existence of every file
+    in `CORE_LOCAL_FILES ∪ meta.files`, opportunistically reads
+    `<model-dir>/runtime.json` into optional
+    `runtimeEp?: { ep: ExecutionProvider; source: 'catalog' | 'user' }`
+    (absent or malformed `runtime.json` leaves `runtimeEp` undefined
+    without marking the install corrupt), and surfaces
+    `InstalledModelInfo` (`{ id, source, sizeBytes, installedAt, dim,
+documentPrefix?, queryPrefix?, runtimeEp?, missingFiles,
+corruptMeta? }`). A non-catalog entry without a positive integer `dim`
+    sets `dim: null, corruptMeta: true`.
+  - When `meta.json` exists on disk but fails JSON parse or schema
+    validation, scanning continues for other folders and emits an entry
+    with `corruptMeta: true`, `dim: null`, `sizeBytes`, and derived id
+    (`dirName.replaceAll('--', '/')`) so App Settings · Embedding models
+    still exposes the folder for `Remove` rather than stranding disk
+    space silently.
+  - A model is **ready** iff `missingFiles.length === 0 && !corruptMeta
+&& dim != null && Number.isInteger(dim) && dim > 0`. Pickers and
+    swap-candidate lists include only ready models.
+
 ---
 
 ## Download flow
@@ -236,9 +298,12 @@ source. Check your connection and try again.` No cached-license
    writer races the final rename. No license-acceptance is recorded;
    acceptance is contingent on completion (see
    [License attestation](#license-attestation)).
-7. **All files verified** — `LICENSE.txt` is written from the
-   dialog text, `.attestation` is written with timestamp + license
-   SHA256 + source URL + revision. The model is now usable.
+7. **All files verified** — smoke-test embed runs once to verify the
+   graph loads and matches `entry.dim`, then `LICENSE.txt` is written
+   from the dialog text, `.attestation` is written with timestamp +
+   license SHA256 + source URL + revision, and `meta.json` is written
+   atomically (`source: 'catalog'`, `dim`, `files`) as the install
+   commit marker. The model is now usable.
 
 Failure modes during the run:
 
@@ -262,9 +327,10 @@ doesn't match the expected hash. Try again later.` Don't
   file), the failure says so and offers Retry, which resumes from
   what is already downloaded rather than discarding it.
 - **Model loads but the graph is rejected** — after the digests
-  check out, the model is loaded once before `meta.json` is written.
-  Bytes that hash correctly but cannot execute never register as
-  installed.
+  check out, the model is loaded once via smoke-test embed before
+  `meta.json` is written (verifying `smoke.dim === entry.dim` for
+  curated entries). Bytes that hash correctly but cannot execute or
+  disagree on dim never register as installed.
 
 **Implementation note — HF endpoints.** The downloader and
 model-card fetch call HuggingFace's documented endpoints directly
@@ -282,33 +348,49 @@ license tag maps 1:1 to `markdown/<tag>.md` there.
 
 ### Custom file import
 
-App Settings · Embedding models exposes "Import custom model" for users with a
-local model file outside the curated catalog. The user provides
-three files from the filesystem (`model.onnx`, `tokenizer.json`,
-`tokenizer_config.json`). Flow:
+App Settings · Embedding models exposes "Import custom files…" for users
+with local model files outside the curated catalog. Both desktop and
+mobile require the same four core files (`model.onnx` — or another
+`*.onnx` graph file normalized to `model.onnx` on copy — `config.json`,
+`tokenizer.json`, `tokenizer_config.json`) plus any optional
+external-weights sidecar(s) (`*.onnx_data`, copied with their original
+protobuf-referenced basename preserved and recorded in `meta.files`).
+Flow:
 
-1. **EP picker** — user selects the execution provider this model
-   should run under (CPU, NNAPI, CoreML, xnnpack, etc., filtered
-   to what the ORT build supports). Warning copy explains that
-   the wrong choice can crash the app on subsequent embed calls.
+1. **EP picker & optional prefixes** — user selects the execution
+   provider this model should run under (CPU, NNAPI, CoreML, xnnpack,
+   etc., filtered to what the ORT build supports). Warning copy explains
+   that the wrong choice can crash the app on subsequent embed calls. A
+   collapsed `Advanced` disclosure offers optional `Document prefix` and
+   `Query prefix` text inputs (default empty, preserved verbatim without
+   trimming trailing whitespace) plus a note that v1 uses mean pooling +
+   L2 normalization. (The custom HuggingFace-id path carries the same
+   4-file validation and collapsed `Advanced` prefix disclosure.)
 2. **Smoke-test embed** runs under the picked EP and must return a
-   vector of the expected dimensionality. Validation under the
-   chosen EP catches the mismatch up front — if a different EP
-   would have worked but the picked one crashes, the user finds
-   out at import rather than at first turn-time use. On crash,
-   the import is aborted and the user can try a different EP.
+   vector with a positive integer dimensionality, which becomes the
+   model's persisted `dim` in `meta.json`. Validation under the chosen
+   EP catches mismatches up front — if a different EP would have worked
+   but the picked one crashes, the user finds out at import rather than
+   at first turn-time use. On crash, staged files are cleaned up, the
+   import is aborted, and the user can try a different EP.
 3. **Confirmation dialog**: `By using this model, you assert that
 you have a license to do so. The file SHA256 hashes are
 recorded for your reference. [Cancel / Import]`.
 4. **On Import**: files copied into
    `<embedders-root>/<sanitized-id>/`, `.attestation` records
    user-attested license + import timestamp + computed SHA256s,
-   `runtime.json` records the picked EP. No `LICENSE.txt` is
+   `runtime.json` records the picked EP, and `meta.json` records
+   `source: 'custom-import'`, smoke-tested `dim`, `files[]`, and any
+   non-empty `documentPrefix` / `queryPrefix`. No `LICENSE.txt` is
    written (none was fetched).
 
 User-supplied id format follows the HF convention
-(`<namespace>/<model>`); the app rejects ids that would collide
-with an existing folder name.
+(`<namespace>/<model>`, restricted to safe segment characters
+`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` with no `..` or leading/trailing
+dots). Collision checks compare `sanitizeModelDirName(id)` (lowercased
+`/` → `--`) against both every existing folder under `<embedders-root>`
+(including damaged folders) and every curated catalog entry so a custom
+import cannot shadow a catalog model or inherit curated prefixes.
 
 ---
 
@@ -375,9 +457,50 @@ field writes, and the recovery path runs through:
    [`Model swap UX`](./retrieval.md#model-swap-ux) dialog, where
    `Re-index this story` does the actual rebuild.
 
-Removal is a recursive delete of the model's folder (including
-`LICENSE.txt` and `.attestation`). The user has to drive recovery
+Removal runs through a single `removeInstalledLocal(modelId)` runtime
+/ IPC entry point (covering both healthy and damaged/`corruptMeta`
+folders): it **evicts the in-memory session and tokenizer caches first**
+(`evictPipeline` on desktop, `evictBundle` on native) so a subsequent
+reinstall into the same directory never serves stale inferences from a
+deleted model, then recursively deletes the model's folder (including
+`LICENSE.txt`, `.attestation`, `runtime.json`, and `meta.json`), and
+refreshes installed-models state. The user has to drive recovery
 explicitly per story; we don't auto-migrate or auto-reassign.
+
+### Config resolution and missing-files health pre-flight
+
+`resolveEmbedderConfig(story, app, opts)` stays pure and synchronous
+for React surfaces and unit tests by taking `opts.installedLocal` (the
+`InstalledModelInfo[]` snapshot from `useInstalledModels` or a live
+scan):
+
+- **Local resolution** matches `modelId` against `installedLocal`
+  (exact `id`, or `sanitizeModelDirName` for `corruptMeta` entries):
+  - Absent from `installedLocal` → `{ ok: false, reason: 'model-not-installed' }`
+    (covers both un-downloaded/removed catalog entries and removed
+    custom imports uniformly).
+  - Present on disk but not ready (`missingFiles.length > 0`,
+    `corruptMeta`, or invalid `dim`) →
+    `{ ok: false, reason: 'model-files-missing', missingFiles, corruptMeta }`.
+  - Ready on disk → resolves `dim = installed.dim` (curated or
+    smoke-tested custom dim) and threads `documentPrefix` /
+    `queryPrefix` onto `EmbedderConfig` (curated models strictly from
+    `EMBEDDER_INTEGRATIONS[modelId]`, failing with
+    `'missing-local-integration'` if omitted; non-catalog models from
+    `installed.documentPrefix ?? ''` and `installed.queryPrefix ?? ''`).
+    `lib/embedder/service.ts` reads prefixes directly from
+    `EmbedderConfig` rather than looking up `EMBEDDER_INTEGRATIONS` at
+    embed time.
+- **Live async wrapper (`resolveEmbedderConfigLive`):** Imperative and
+  runtime call sites (`resolveStoryEmbedder`, `runStagingSwap`,
+  `relabelStory`, `resolveDrainConfig`, and the swap-resume pre-flight)
+  await a fresh `listInstalledLocal()` scan when the resolved backend is
+  `'local'` — short-circuiting with zero disk/IPC work when the backend
+  is `'provider'`.
+- **Wizard gate (`resolveEmbedderGate`):** Accepts `installedLocal:
+readonly InstalledModelInfo[]` and delegates to
+  `resolveEmbedderConfig`, so ready custom/HF-id models pass the gate
+  and damaged folders block with `'model-files-missing'`.
 
 ---
 
@@ -432,8 +555,13 @@ failed LLM call**: blocking, must be resolved, no ignore path.
 **There is no per-row half-commit.** The sync stage hands the whole
 dirty batch to the embedder in one call and applies its ops in one
 transaction, so it writes every row or none. The local backend sends
-that as a single request; a provider one may be split by the SDK at
-`maxEmbeddingsPerCall`, which changes the request count and not the
+that as a single request; a provider one packs texts greedily in input
+order into chunks bounded by both `providers[].embedBatchTokenLimit`
+(defaulting to `64,000` estimated `o200k_base` tokens; single-item calls
+skip token counting, and any single item exceeding the limit goes alone
+as a 1-item chunk) and `96` items per request, running at most `2`
+chunks concurrently (aborting the sibling on first failure), which
+changes the request count and not the
 all-or-nothing commit. The "5 rows
 emitted, 3 embed and 2 fail — 3 in vec0, 2 stale-flagged" state
 this section once described is unreachable under the no-inline-embed
@@ -494,22 +622,30 @@ is surfaced in two places, layered for discovery and resolution:
 
 ### Settings · Memory tab — resolution surface
 
-A panel per affected story:
+Rendered inline inside Story Settings · Memory ·
+[`Embedder`](../ui/screens/story-settings/story-settings.md#embedder)
+between the model metadata rows and the action row (`Switch embedder`
+and `Re-index this story now`) — hidden when healthy (zero stale rows
+and config resolves cleanly), shown whenever this story has stale rows
+across any of its branches or its configured embedder is structurally
+unresolvable (missing/damaged local model or removed/unconfigured
+provider, even at 0 stale rows):
 
-> **Story name**
-> 12 rows pending re-embed under MiniLM-L6.
-> Reason: model removed / embedder offline / init failure / etc.
-> `[ Switch embedder ]`
+> 12 rows pending re-embed under MiniLM-L6 (lightweight).
+> Reason: model is not installed on this device.
 
-Displays the current story's stale-row count and blocking reason
-when non-zero. The action is `Switch embedder`, which routes to
-the embedder picker for that story; picking a different model
-triggers the
+At zero stale rows with a broken config, the headline reads
+`Current embedder unavailable.` with the same specific reason. The
+action row sits directly beneath the banner without duplicating
+`Switch embedder` (`Switch embedder` opens the
 [Model swap UX](./retrieval.md#model-swap-ux) dialog where
-`Re-index this story` runs the rebuild.
+`Re-index this story` runs the rebuild; `Re-index this story now`
+disables while the current embedder is unresolvable so broken configs
+steer straight to `Switch embedder`).
 
 The cross-story staleness aggregate appears in App Settings ·
-Embedding models (M7.1).
+Embedding models (M7.1), where each row's `Open story settings` action
+navigates here.
 
 If the blocking reason is recoverable on its own (provider network
 blip, embedder mid-init), the user may not need to take action —
@@ -559,9 +695,10 @@ story default):
     that picking the wrong EP can crash the app on next embed
     call (which surfaces at action time per
     [Embedder failures](#embedder-failures), not at app launch).
-- The cross-story staleness aggregate, plus "Re-index this story
-  now" affordances when a story has staleness or a model-swap
-  pending.
+- The cross-story staleness aggregate, routing each affected story
+  to its Story Settings · Memory ·
+  [`Embedder`](../ui/screens/story-settings/story-settings.md#embedder)
+  section via `Open story settings`.
 
 Provider-side embedding models are not installed here — they live on
 each provider's Embedding models list under

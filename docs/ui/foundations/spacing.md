@@ -64,9 +64,12 @@ dominate the row's primary content:
 
 Mirrored as widths so the buttons render square; consumed via
 `h-icon-action-md w-icon-action-md` in NativeWind. Hit targets on
-mobile rely on `hitSlop` (set in IconAction itself) to reach
-44 px without growing the visual footprint — `hitSlop` is sized so
-`visible + 2 × slop = 44` at `regular` (the phone default).
+mobile rely on density-aware `hitSlop` (set in `IconAction` via
+`useDensity()`) to reach 44 px vertically without growing the visual
+footprint — uniform `10`/`8`/`6` at `regular` and `comfortable`
+(`visible + 2 × slop = 44` at `regular`), and vertical `11`/`10`/`8`
+with horizontal `10`/`8`/`6` at `compact` so vertical reach stays at
+44 px without widening horizontal overlap in tight icon clusters.
 
 **Chrome bar height token** for the top app bar (`ScreenShell`).
 A bar is a **structural container that holds touchables — it is not
@@ -172,9 +175,13 @@ padding but the tappable row never drops below 44 px (see
 `hitSlop` is no longer the primary mechanism for HIG compliance
 post-density-reinstatement — visible size handles it on the
 default densities for each tier. Components may still use
-`hitSlop` for sub-`xs`-sized affordances (icon-only icon buttons
-at `--control-h-xs`, etc.) where visible size is intentionally
-small.
+density-aware `hitSlop` for sub-`xs`-sized affordances (`Chip`,
+reader strip chips, and `IconAction` at `--control-h-xs` /
+`--icon-action-h-*`) where visible size is intentionally small,
+scaling vertical slop up at `compact` so the 44 px phone vertical
+floor holds across every density (with Android's parent-bounds
+clipping respected by containers such as `--bar-h-md` = 48 px at
+`compact`).
 
 ### Spacing — what this commits
 

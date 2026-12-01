@@ -149,10 +149,13 @@
   .progress-summary-placeholder { padding: 0 16px 12px; font-size: 12px; color: var(--ink-faint); font-style: italic; }
   .in-progress-actions { padding: 4px 16px 14px; }
   .close-chapter-btn { padding: 7px 18px; border: 1px solid var(--ink); border-radius: 4px; background: var(--ink); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
-  /* gen-in-flight (principles.md → Edit restrictions): the fields, Save, Re-run close…, Delete… and
-     Close chapter… disable; Discard, Jump to chapter → and expand / collapse stay live. The script disables the inputs. */
+  /* gen-in-flight (principles.md → Edit restrictions): the fields, Save, Regenerate summary,
+     Re-run close…, Delete… and Close chapter… disable; Discard, Jump to chapter →, Review changes
+     and expand / collapse stay live. The script disables the inputs. */
   body[data-gen-state="in-flight"] .close-chapter-btn,
   body[data-gen-state="in-flight"] .save-btn,
+  body[data-gen-state="in-flight"] .card-action-regen,
+  body[data-gen-state="in-flight"] #regen-confirm,
   body[data-gen-state="in-flight"] .card-action-rerun,
   body[data-gen-state="in-flight"] #review-rerun,
   body[data-gen-state="in-flight"] .card-action-delete { opacity: 0.4; pointer-events: none; cursor: not-allowed; }
@@ -168,6 +171,7 @@
   /* modal */
   .modal-backdrop { position: absolute; inset: 0; background: var(--bg-dim); z-index: 6; display: none; align-items: center; justify-content: center; }
   body[data-modal="close"] #modal-backdrop,
+  body[data-modal="regen"] #regen-backdrop,
   body[data-modal="review"] #review-backdrop,
   body[data-modal="delete"] #delete-backdrop,
   body[data-modal="rerun"] #rerun-backdrop,
@@ -355,6 +359,7 @@
     <span class="gl">modal:</span>
     <button class="rb-btn active" data-modal="hidden">hidden</button>
     <button class="rb-btn" data-modal="close">close chapter</button>
+    <button class="rb-btn" data-modal="regen">regenerate summary</button>
     <button class="rb-btn" data-modal="review">review window</button>
     <button class="rb-btn" data-modal="delete">delete chapter</button>
     <button class="rb-btn" data-modal="rerun">re-run close</button>
@@ -663,6 +668,23 @@
   </div>
 </div>
 
+<!-- regenerate summary confirm — chapter-timeline.md → Regenerate summary. An AlertDialog: an outside click does nothing. -->
+<div class="modal-backdrop" id="regen-backdrop">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title">Regenerate chapter 2's summary?</span>
+    </div>
+    <div class="modal-body">
+      <p class="modal-context">Re-runs metadata generation on Gemma 4 26B for chapter 2's range (12,140 tok). This overwrites the current title, summary, theme, and keywords.</p>
+      <p class="modal-context">Lore and world state aren't changed. CTRL-Z in the reader restores the previous metadata.</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="regen-cancel">Cancel</button>
+      <button class="btn primary" id="regen-confirm">Regenerate</button>
+    </div>
+  </div>
+</div>
+
 <!-- delete confirm — chapter-timeline.md → Delete a chapter. An AlertDialog: an outside click does nothing. -->
 <div class="modal-backdrop" id="delete-backdrop">
   <div class="modal">
@@ -913,7 +935,7 @@
   function setGenState(state) {
     body.dataset.genState = state;
     const blocked = state === 'in-flight';
-    document.querySelectorAll('.field-input, .chip-input, .save-btn, .card-action-delete, .close-chapter-btn').forEach(el => {
+    document.querySelectorAll('.field-input, .chip-input, .save-btn, .card-action-regen, #regen-confirm, .card-action-rerun, .card-action-delete, .close-chapter-btn').forEach(el => {
       if (el.matches('.field-input, .chip-input')) el.disabled = blocked;
       el.title = blocked ? GATE_REASON : '';
     });
@@ -973,6 +995,9 @@
     if (body.dataset.closeOwed !== 'yes') setModal('review-rerun');
   });
 
+  // regenerate summary opens its confirm
+  document.querySelector('.card-action-regen').addEventListener('click', () => setModal('regen'));
+
   // delete opens its confirm
   document.querySelector('.card-action-delete').addEventListener('click', () => setModal('delete'));
 
@@ -1027,7 +1052,7 @@
   document.getElementById('modal-confirm').addEventListener('click', () => setModal('hidden'));
   document.getElementById('review-close').addEventListener('click', () => setModal('hidden'));
   document.getElementById('review-done').addEventListener('click', () => setModal('hidden'));
-  ['delete-cancel', 'delete-divider', 'delete-confirm'].forEach(id => {
+  ['regen-cancel', 'regen-confirm', 'delete-cancel', 'delete-divider', 'delete-confirm'].forEach(id => {
     document.getElementById(id).addEventListener('click', () => setModal('hidden'));
   });
   // Cancel reopens the review the confirm was opened from; confirming leaves it closed.

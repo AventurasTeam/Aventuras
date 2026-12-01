@@ -203,14 +203,15 @@ the underlying configuration surfaces.
   gives the model's window, per
   [`app-settings.md → Context window`](../ui/screens/app-settings/app-settings.md#context-window);
   and `Set window` wired on the surfaces the context window check left
-  without it (the turn and pass `context-window` entries, a
-  `window` cut-off's notice and entries, the
+  without it (the turn, pass, and close `context-window` and `window`
+  cut-off entries, `ai_reply` `window` cut-off notices, suggestion-strip
+  failures, and the
   [truncation toast](../architecture.md#truncation-cross-check), which
-  should also name the provider, since it shows once per provider and
-  model and one model id on two providers reads as a repeat),
-  which needs the model target persisted on failure entries and the
-  cut-off mark (a change to both shapes in
-  [`data-model.md → Entry metadata shape`](../data-model.md#entry-metadata-shape)))
+  names the provider's display name and routes through the focused
+  screen's edit/leave guards), backed by persisted `modelRef` on
+  `systemFailure` and `cutOff` per
+  [`data-model.md → Entry metadata shape`](../data-model.md#entry-metadata-shape)
+  and [`2026-11-29-provider-metadata-overrides-and-window-target.md`](../explorations/2026-11-29-provider-metadata-overrides-and-window-target.md))
   — deletion runs the full embedding-story
   block + `assignments` key removal + `providers[].length ≥ 1`
   invariant per
@@ -232,7 +233,8 @@ the underlying configuration surfaces.
     Actions-menu `Open Diagnostics Hub` entry hidden when toggle
     is off, per
     [`observability.md → UI placement`](../observability.md#ui-placement));
-    **data tab** (backup / export / restore / clear caches).
+    **data tab** (layout chrome with disabled/stubbed backup, restore,
+    and export-all actions pending M9.3 / M9.4).
 - M7.2 — Story settings deep: pack tab, definition tab, models
   tab, awareness tab, calendar tab, **Advanced tab** (story id,
   timestamps, branch info, export JSON, view raw settings per
@@ -255,7 +257,7 @@ the underlying configuration surfaces.
   edit, buffer-aware cadence indicator, status block,
   `[Run classifier now]`) per
   [`memory/classifier.md → Settings · Memory · Classifier panel`](../memory/classifier.md#settings--memory--classifier-panel).
-  Pack tab gates on the `templateContextMap.ts` integrity
+  Pack tab gates on the `templateContextMap.ts` registry and pack
   validator per
   [`architecture.md → Variable registry`](../architecture.md#variable-registry-for-the-prompt-editor).
 - M7.3 — Diagnostics screen per
@@ -277,8 +279,8 @@ the underlying configuration surfaces.
   Pairs with diagnostics as the transparency / tuning surface
   group.
 - M7.6 — App-settings auxiliary surfaces (provider-detection
-  override UX, full-backup AlertDialog with key-leak
-  acknowledgment).
+  override UX; full-backup `AlertDialog` with key-leak acknowledgment
+  moved to M9.3 alongside the working backup flow).
 
 **Parallel paths.** Sketch: {M7.1, M7.2, M7.3, M7.4, M7.5} nearly
 independent; M7.6 finishes once M7.1 is in.
@@ -293,9 +295,11 @@ gates: appearance and data tabs need nothing newer than
 foundations; the providers tab needs M2.1's config mutators and
 capability detection; the models tab needs M3.7's suggestion slot;
 the embedder tab needs M3.1. The first tab slice owns the settings
-shell; the rest consume it. The data tab's backup / restore actions
-front-run the M9.3 backup pipeline — pin the invocation seam or
-ship those actions stubbed. The spec-stable tabs (appearance, data
+shell; the rest consume it. The data tab's backup / restore /
+export-all actions front-run M9.3 / M9.4 and ship disabled/stubbed in
+M7.1 without freezing an IPC seam ahead of M9.3's packaging pass
+([`app-settings.md → APP · Data`](../ui/screens/app-settings/app-settings.md#app--data)).
+The spec-stable tabs (appearance, data
 chrome) plus M7.3's diagnostics screen are look-ahead candidates
 long before M7 opens (see
 [Multi-contributor model](#multi-contributor-model)); the embedder
@@ -326,61 +330,71 @@ code before it moved; resolve with the slice it names.
   branch, so M6 ships no story-wide clear. Story Settings' definition
   save is the first such write, and builds it.
 - **M7.3 — Diff prose for the tables only the delta log lists.** Moved
-  here by the M6 promotion (2026-11-22). Slice 6.7 builds the diff cache
-  and its prose for the seven tables World and Plot History list
-  ([`architecture.md → Delta history diff resolution`](../architecture.md#delta-history-diff-resolution)).
-  The Diagnostics delta log adopts the cache and needs wording for the
-  rest: story entries, whole-prose content edits included, chapters,
-  translations, era flips and entry assets. It also needs a sideless
-  wording for a relationship's two views, which World and Plot read by
-  the tab's side
-  ([`world.md → Change prose`](../ui/screens/world/world.md#change-prose)).
+  here by the M6 promotion (2026-11-22); settled by the 2026-11-30
+  design
+  ([`2026-11-30-diagnostics-delta-prose-and-all-branches.md`](../explorations/2026-11-30-diagnostics-delta-prose-and-all-branches.md),
+  [`architecture.md → Delta history diff resolution`](../architecture.md#delta-history-diff-resolution),
+  [`world.md → Change prose`](../ui/screens/world/world.md#change-prose),
+  [`diagnostics.md → Tab 5`](../ui/screens/diagnostics/diagnostics.md#tab-5--delta-log)).
+  Widen `DIFF_TABLES` / `DIFF_TABLE_ROWS` to all 12 delta-logged tables
+  (adding `story_entries`, `chapters`, `translations`, `branch_era_flips`,
+  `entry_assets`), extend `heldCopy` to cascade-deleted `translations`
+  via a per-table holder map, record `happening_awareness` retrieval
+  bumps only when explicitly `requested`, add `pairIds` on
+  `DiffCacheEntry` for `character_relationships`, and add `chapterRef`,
+  `worldTime` (with coarse-calendar raw-seconds fallback), and
+  `structured` kinds (keeping `termListChange`'s `'exact'` fallback for
+  `metadata.retrievalQueries` without registering `termLists` on
+  `story_entries`). Sideless `character_relationships` (`side: null`)
+  reads `{{name}}'s view` (`Character A's view` / `Character B's view`
+  fallback) under target `Relationship · <A> ↔ <B>`; `story_entries.content`
+  reuses `Long text` alongside `contentTokens`. Contract settled
+  2026-11-30.
 - **M7.3 — Electron main has no unhandled-rejection handler.**
-  Slice 3.12a installed one in the renderer (`lib/boot/rejection-handler.ts`),
-  but `electron/main.ts` registers no `process.on('unhandledRejection')` —
-  and main is where SQLite and the local embedder actually run, so a
-  rejection escaping a `db:transaction` or `embedder:embed` handler is
-  invisible on the process that owns the data. Not a renderer fix: main
-  has no access to the renderer's diagnostics store, so the entry has to
-  travel over IPC.
-  [`observability.md → Cross-platform`](../observability.md#cross-platform)
-  already anticipates a main-process emit path, which is where the design
-  should start. Surfaced by Slice 3.12a review (2026-08-19), routed
-  2026-08-20.
+  Settled by the 2026-11-28 design
+  ([`2026-11-28-electron-main-observability-ipc.md`](../explorations/2026-11-28-electron-main-observability-ipc.md),
+  [`observability.md → Main-process emit (Electron)`](../observability.md#main-process-emit-electron)).
+  Adds a general renderer-gated `mainLog` emitter with a 100-entry
+  pre-attach FIFO buffer over `window.native` (`onMainLog` + single-channel
+  drain-on-subscribe handshake), registers `process.on('unhandledRejection')`
+  and `process.on('rejectionHandled')` before `boot()` (reusing
+  `app.unhandled_rejection` / `app.rejection_handled_late` with
+  `'main:<n>'` ids and `fields.process = 'main'`, leaving
+  `uncaughtException` to Electron's fatal handling), and drains into
+  `ingestMainLog` once `app/_layout.tsx` finishes settings hydration.
+  Surfaced by Slice 3.12a review (2026-08-19), routed 2026-08-20,
+  contract settled 2026-11-28.
 - **M7.1 — A chip's hit slop misses the phone floor at compact
-  density.** `CHIP_HIT_SLOP` (`components/ui/chip.tsx`) gives 32 + 8 =
-  40 px at compact on phone, Browse included, under
-  [`touch.md`](../ui/foundations/mobile/touch.md)'s 44 px floor, which
-  holds at every density. Raised 2026-11-02 by 5.3's task reviews.
-  Checked 2026-11-04: `touch.md`'s 44 px floor names phone rows and form
-  inputs, and `chips.md` sizes the slop for `regular`, the phone
-  default, so whether a chip owes 44 px at compact is the question;
-  `IconAction` has the same gap, 40 to 42 px. Unreachable until the
-  density toggle lands. Routed from triage 2026-11-04.
+  density.** Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#1-compact-density-44-px-phone-touch-floor-on-chip-and-iconaction),
+  [`touch.md → Touch-target floor on phone`](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)):
+  replace static `CHIP_HIT_SLOP = 4` (`components/ui/chip.tsx`) with a
+  density-aware helper/hook (`useDensity()`) shared by `Chip`,
+  `BrowseChip`, `ChapterChip`, and `BranchChip` (`{ top: 6, bottom: 6,
+left: 4, right: 4 }` at `compact`, `4` uniform at `regular` /
+  `comfortable`), and scale `IconAction`'s vertical `HIT_SLOPS` at
+  `compact` (`sm/md/lg` vertical `11/10/8`, horizontal `10/8/6`) so
+  both hit 44 px vertically without widening horizontal overlap.
+  Raised 2026-11-02 by 5.3's task reviews; routed 2026-11-04; settled
+  2026-12-01.
 - **M7.1 — An accent override would fade the dark landed tint below its
-  floor.** Under an override, default-light's and default-dark's
-  `--selection-bg` is derived
-  ([`color.md → Accent-derivation algorithm`](../ui/foundations/color.md#accent-derivation-algorithm)),
-  and dark's is 30% accent over `--bg-base`, already soft. But
-  default-dark's `--landed-tint-share`, 22%, was tuned for its own
-  `#1e3a8a`. With the curated blue `#2563eb`, default-dark's own
-  accent, the landed card's peak falls to OKLab ΔE 2.3 on an
-  `ai_reply` and 3.9 on a `user_action`, below the 4.7 floor the
-  registry invariant holds dark themes to
-  ([`tokens.md → Color slots`](../ui/foundations/tokens.md#color-slots)).
-  Red, teal, violet and neutral grey give 1.9 to 2.6 on an `ai_reply`.
-  The override isn't wired yet: only the `accentOverride` setting
-  exists. The likely fix is to derive the share in JS where the theme
-  is applied, beside `--selection-bg`, and move the invariant onto that
-  derivation. Raised 2026-11-02 by 5.3's Q10 review.
-  Checked 2026-11-04: those figures read `color.md`'s "RGB (linear)"
-  mix as a mix of gamma-encoded sRGB. Mixed in linear light instead,
-  dark clears the floor for blue, red and violet (4.7 to 5.3) but not
-  teal (4.6) or grey (3.8), and light themes, held to the same floor
-  since 2026-11-04, fall under it: default-light's derived tint gives
-  2.9 to 4.2 across the five, against 5.8 to 8.5 mixed in gamma. Neither
-  space clears both modes, so settle the mix before tuning the share.
-  Routed from triage 2026-11-04.
+  floor.** Settled by the 2026-11-30 design
+  ([`2026-11-30-accent-override-landed-tint-share.md`](../explorations/2026-11-30-accent-override-landed-tint-share.md),
+  [`color.md → Accent-derivation algorithm`](../ui/foundations/color.md#accent-derivation-algorithm),
+  [`theming.md → Accent override (opt-in)`](../ui/foundations/theming.md#accent-override-opt-in)):
+  `--selection-bg` is locked to gamma-encoded sRGB linear channel
+  interpolation (`0.20` light / `0.30` dark, matching CSS
+  `color-mix(in srgb, ...)`), and `deriveAccent(accent, surface)`
+  computes dark `--landed-tint-share` beside `--selection-bg` via
+  shared `lib/themes/core/oklab.ts` (smallest whole percent `1..100`
+  clearing `LANDED_TINT_FLOOR` with `0.04045` linearization, clamping
+  to `100%` on near-canvas custom hexes). `ThemeProvider` applies the
+  5 derived color vars plus dark `--landed-tint-share` via inline
+  `document.documentElement.style` (web) / `vars(...)` (native), with
+  `accentOverride` forwarded to `'use dom'` WebViews (`ReaderDocument`,
+  `ModelCardDocument`), and `derive-accent.test.ts` holds the override
+  floor invariant. Raised 2026-11-02 by 5.3's Q10 review; routed from
+  triage 2026-11-04; contract settled 2026-11-30.
 - **M7.1 — The reasoning slider must stay below the model's output cap.**
   The Anthropic SDK sends max output plus the thinking budget as
   `max_tokens`, so the two can't clash on their own, but it then clamps to
@@ -389,111 +403,95 @@ code before it moved; resolve with the slice it names.
   writes `thinking` yet, so the slider's range is the place to bound it.
   Surfaced by the PR #673 review (2026-10-31).
 - **M7.1 — Every future model-removal path must evict the native session cache.**
-  `lib/embedder/local/runtime.native.ts` holds a lazy `bundles`
-  `Map<modelId, SessionBundle>`; a removed then re-downloaded model reuses
-  its dir, so without eviction the cache keeps serving inferences from the
-  deleted model — and the resulting vectors land tagged with the _new_
-  model id, so nothing marks them for re-embedding. The hook now exists
-  (`evictBundle`) and is wired into the native driver's `deletePartial`,
-  mirroring desktop's `evictPipeline`; what remains is that the M7.1
-  model-remove flow, and any other future deletion path, must call it too.
-  Nothing enforces that mechanically. Surfaced by M3.1a implementation
-  (2026-07-20), partially resolved during M3.1a review (2026-07-21).
+  Settled by the 2026-11-30 design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`model-management.md → Removal`](../memory/model-management.md#removal)):
+  every local model removal (healthy or damaged/`corruptMeta`) funnels
+  through a single `removeInstalledLocal(modelId)` entry point that
+  evicts `evictPipeline` (desktop) / `evictBundle` (native) before
+  deleting the folder. Surfaced by M3.1a implementation (2026-07-20);
+  contract settled 2026-11-30.
 - **M7.1 — Custom-import file set may need `config.json` on desktop.**
-  [`model-management.md → Custom file import`](../memory/model-management.md#custom-file-import)
-  specifies three files (`model.onnx`, `tokenizer.json`,
-  `tokenizer_config.json`), but M3.1a found transformers.js fatally
-  requires `config.json` to build a pipeline, which is why the curated
-  catalog entries carry it. The native runtime constructs its tokenizer
-  directly and does its own pooling, so it may not need the file at all —
-  making the required set platform-dependent, which the custom-import
-  spec doesn't model. Resolve when M7.1 plans the import flow; verify the
-  native requirement rather than assuming symmetry. Surfaced by M3.1a
-  device review (2026-07-21).
+  Settled by the 2026-11-30 design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`model-management.md → On-disk manifest`](../memory/model-management.md#on-disk-manifest-metajson-and-inventory-scan),
+  [`model-management.md → Custom file import`](../memory/model-management.md#custom-file-import)):
+  uniform 4-file manifest across both desktop and mobile (`model.onnx`,
+  `config.json`, `tokenizer.json`, `tokenizer_config.json`) plus
+  optional `*.onnx_data` sidecars preserving their protobuf-referenced
+  basename in `meta.files`, plus a collapsed `Advanced` prefix
+  disclosure (`documentPrefix` / `queryPrefix`, verbatim whitespace,
+  locked post-install; mean pooling + L2 norm fixed in v1). Surfaced by
+  M3.1a device review (2026-07-21); contract settled 2026-11-30.
 - **M7.1 — A local model whose files are gone still resolves as healthy.**
-  `resolveEmbedderConfig` validates a local backend by looking the model id
-  up in the bundled catalog (`localModelDim`); it never checks that the
-  model's directory exists. So a model removed from disk resolves `ok`, is
-  offered as a swap candidate, and produces no reason line — the Memory
-  panel's `modelMissing` reason only fires for an id absent from the
-  _catalog_, which is the one shape a real removal never produces.
-  [`model-management.md → Removal`](../memory/model-management.md#removal)
-  expects the panel to explain "model missing"; today the failure surfaces
-  only per-embed, as a generic `That didn't work` toast with the cause in
-  a `logger.error` the user cannot see. Wants a files-exist check in the
-  resolution path (or an `installed`-set intersection at the panel), which
-  also gates the swap picker from offering an uninstallable target. Owner
-  is plausibly the M7.1 removal flow, but the gap is live now, since the
-  directory can vanish without going through any app flow. Surfaced by
-  M3.1b manual smoke (2026-07-25).
+  Settled by the 2026-11-30 design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`model-management.md → Config resolution and missing-files health pre-flight`](../memory/model-management.md#config-resolution-and-missing-files-health-pre-flight)):
+  `listInstalled` verifies `CORE_LOCAL_FILES ∪ meta.files` and surfaces
+  `missingFiles` / `corruptMeta` on `InstalledModelInfo` (keeping
+  damaged folders visible in App Settings for `Remove` while excluding
+  them from pickers); pure `resolveEmbedderConfig(..., { installedLocal })`
+  reports `'model-not-installed'` / `'model-files-missing'` /
+  `'missing-local-integration'`, paired with `resolveEmbedderConfigLive`
+  for imperative/runtime callers (short-circuiting on `'provider'`).
+  Surfaced by M3.1b manual smoke (2026-07-25); contract settled
+  2026-11-30.
 - **M7.1 — The swap resume dialog can trap the user when the target cannot
-  embed.** A staging failure leaves the marker set — `runStagingSwap`
-  reaches `refreshStores` only on success — so the story-open resume
-  prompt fires correctly. But the dialog is non-dismissible and its
-  primary action re-runs the identical embed, so when the target model is
-  the reason staging failed (files removed, provider unreachable), Resume
-  can never succeed and each attempt reports only the generic
-  `actionFailed` toast. The escape exists and is correct — `Cancel switch`
-  never embeds, so it clears the marker and re-flags rows — but nothing in
-  the copy distinguishes "retry a transient failure" from "this target is
-  unusable, abandon it", and the failure reason is never surfaced.
-  Confirmed by hand on desktop (2026-07-25): resume → generic toast →
-  dialog persists. Wants the dialog to carry the last failure reason, or
-  Resume to pre-flight the target's resolvability and steer to Cancel when
-  it can't be met. Pairs with the files-exist gap above — a resolvability
-  pre-flight fixes both surfaces at once. Surfaced by M3.1b manual smoke
-  (2026-07-25).
-- **M7.1 — Native-dim-dependent M7 validation remains.** M3.1b now persists a
-  provider model's successful native probe as `embeddingDim` and threads
-  it through production config resolution. The wizard still does not bound
-  Custom by that value; an over-declared dim can therefore make its storage
-  preview overpromise even though the service clamps to native. The local
-  side also still needs a dim source for future custom imports:
-  `InstalledModelInfo` carries only `id` and `sizeBytes`, so a non-catalog
-  model cannot be tested. M7 owns both UI-facing gaps. The original provider
-  persistence defect was surfaced by M3.1b manual smoke (2026-07-25) and
-  resolved by the 2026-07-28 review followup.
+  embed.** Settled by the 2026-11-30 design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`retrieval.md → Model swap UX`](../memory/retrieval.md#model-swap-ux)):
+  decouple `cancelStorySwap` from target resolvability (removing its
+  dead `resolveStorySwapConfig` guard), pre-flight target resolvability
+  on open in both `SwapResumeDialog` and Story Settings' pending-swap
+  card (disabling `Resume` with a specific reason when definitively
+  unresolvable), and persist `embedderSwapStore.lastErrorByStory` for
+  inline retryable runtime failure display. Surfaced by M3.1b manual
+  smoke (2026-07-25); contract settled 2026-11-30.
+- **M7.1 — Native-dim-dependent M7 validation remains.** Settled across
+  the 2026-11-30 Matryoshka design (wizard Custom-dim bound `1 ≤ dim <
+nativeDim`) and the 2026-11-30 local-embedder design
+  ([`2026-11-30-local-embedder-manifest-health-and-dim-source.md`](../explorations/2026-11-30-local-embedder-manifest-health-and-dim-source.md),
+  [`model-management.md → On-disk manifest`](../memory/model-management.md#on-disk-manifest-metajson-and-inventory-scan)):
+  install/import smoke-tests record verified `dim` (plus `source`,
+  `files`, and non-catalog prefixes) in `meta.json` and expose them on
+  `InstalledModelInfo`, with in-memory catalog backfill for legacy
+  curated installs. Surfaced by M3.1b manual smoke (2026-07-25);
+  contract settled 2026-11-30.
 - **M7.1 — Matryoshka support is not detectable, so M7 should let the user
-  assert it.** No OpenAI-compatible endpoint advertises MRL training, and
-  the obvious probe is a false-positive machine: sending `dimensions: N`
-  and getting N floats back proves only that the _server_ honoured the
-  parameter, which a naive slice of a non-MRL model satisfies identically
-  while returning quality-destroyed vectors. The property that actually
-  distinguishes MRL is rank preservation under truncation, which is
-  measurable — embed a fixed probe set at native and at candidate dims,
-  then rank-correlate the pairwise-similarity matrices — but it yields a
-  statistical result against a judgment threshold, not a boolean, and a
-  wrong answer degrades retrieval silently. So the contract stays capability
-  flag plus user assertion (matching the relabel disclaimer this slice
-  already ships), with **manual override as the primary path**: an advanced
-  user who knows a model is Matryoshka-trained enables the flag and fills in
-  the dims directly. A rank-preservation sweep, if built, belongs beside that
-  control as evidence shown to the user rather than a gate that decides for
-  them — and the sweep is also how the curated ladder's rungs would be found
-  rather than assumed. Deferred to **M7** (developer decision 2026-07-25):
-  the override needs the model-capability editing surface to host it, and
-  most users will never touch the feature. Note for whoever builds it:
-  `dimLadder`'s hardcoded `[512, 1024, 2048]` fallback becomes wrong under
-  a user-assertion model, since enabling the flag would always come with
-  user-supplied dims — the fallback currently fabricates rungs nobody
-  asserted, and can offer dims above the model's native size. Surfaced by
-  M3.1b manual smoke (2026-07-25).
+  assert it.** Settled by the 2026-11-30 design
+  ([`2026-11-30-matryoshka-assertion-and-dim-ladder.md`](../explorations/2026-11-30-matryoshka-assertion-and-dim-ladder.md),
+  [`retrieval.md → Capability flags — provider-side`](../memory/retrieval.md#capability-flags--provider-side),
+  [`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability)).
+  Manual assertion only in v1 (rank-preservation sweep parked in
+  [`parked.md`](../parked.md#matryoshka-rank-preservation-sweep)):
+  clicking `🪆` on an Embedding model row in App Settings · Providers
+  opens a Popover/Sheet with the enable switch, assertion disclaimer,
+  native-dim status + inline `Probe now`, and required comma/space-
+  separated `Supported dimensions` input persisted to
+  `capabilityOverrides[modelId]` (`matryoshkaSupported` +
+  `matryoshkaDims`; disabling clears user `matryoshkaDims`). Delete
+  `FALLBACK_LADDER = [512, 1024, 2048]` from `dimLadder`, filter rungs
+  strictly `< embeddingDim` once probed, preserve probed `embeddingDim`
+  for `customModelIds` across same-endpoint `/models` refreshes, and
+  drop `effectiveDim` on cross-model swaps targeting local / non-MRL /
+  `nativeDim ≤ effectiveDim` providers. Surfaced by M3.1b manual smoke
+  (2026-07-25); contract settled 2026-11-30.
 - **M7.1 — Tighten the unprobed-dim escape hatches once M7 makes probing
-  mandatory.** `validateCustomDim` skips its `above-native` check and
-  `clampEffectiveDim` returns the value untouched whenever the model's
-  native dim is unknown (`components/wizard/memory-cost-logic.ts`),
-  both deliberately — rejecting on a ceiling nobody has measured would
-  block valid picks. The cost is one representable cell: an unprobed
-  provider with `effectiveDim` above native. There the pass reads the
-  dim family named by `effectiveDim` while the embed service clamps
-  the vectors it writes to the native dim, so the sync commits one
-  family and clears the flags before the query embed refuses on the
-  mismatch. The story has no in-app recovery — no post-creation
-  `effectiveDim` editor exists, and a swap reuses the locked dim. M7
-  is slated to force a probe before a model is selectable, which
-  removes the cell; when it lands, both permissive branches should go
-  with it rather than being left as a latent re-opening. Surfaced by
-  the M3.4 review (2026-08-07).
+  mandatory.** Settled by the 2026-11-30 design
+  ([`2026-11-30-matryoshka-assertion-and-dim-ladder.md`](../explorations/2026-11-30-matryoshka-assertion-and-dim-ladder.md),
+  [`retrieval.md → Capability flags — provider-side`](../memory/retrieval.md#capability-flags--provider-side),
+  [`wizard.md → Memory cost`](../ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)).
+  App Settings · Memory and the swap picker run mandatory
+  `ensureProviderEmbeddingDim` before committing a provider model
+  (clearing `defaultStorySettings.effectiveDim` on backend/model
+  switch); `disclosureVisible` requires `embeddingDim != null` and
+  `dimLadder.length > 0`; `validateCustomDim` requires known
+  `nativeDim` and `1 ≤ dim < nativeDim`; `clampEffectiveDim` maps
+  `null`, unprobed `nativeDim == null`, and `effectiveDim ≥ nativeDim`
+  to `null`; and Wizard Step 5 seeds from
+  `default_story_settings.effectiveDim` before falling back to
+  platform suggestion. Surfaced by the M3.4 review (2026-08-07);
+  contract settled 2026-11-30.
 - **M7.5 — `RankAllInput` carries no `capturedTokens`, so a whole-bundle probe
   replay is impossible.** `rankPerType` takes it; `rankAll` does not,
   and object-literal excess-property checking rejects passing it
@@ -502,35 +500,35 @@ code before it moved; resolve with the slice it names.
   designed, and an M7.5 simulator that wants to re-run a whole captured
   pass at once will need `RankAllInput` widened. Surfaced by the Slice
   3.5 Task 2 review (2026-08-08).
-- **M7.5 — The query panel has no rendering rule for a redundancy value
-  outside its own range.** `assertCaptureShape` proves `redundancy` and
-  `redundancy_k` finite-or-null and no further, deliberately: the module is
-  structural, and a capture it refuses is also one the list cannot delete.
-  That leaves the panel to meet a ratio above 1, a zero or fractional
-  `redundancy_k`, or a `redundancy_k` sitting beside a null `redundancy`.
-  None of these can crash it — `redundancy_k` is a display denominator, not
-  an index — but each renders a nonsense line such as "12 of 0 top-K already
-  seated", under a ⚠ lit for the wrong reason. Decide it alongside the warn
-  threshold that
-  [`memory-probe.md → Queries tab`](../ui/screens/memory-probe/memory-probe.md#queries-tab)
-  also leaves unset; the likely answer is to render the raw value and mark it
-  out of range, since a producer bug is precisely what the screen exists to
-  expose. Surfaced by the query-stack Q4 review (2026-09-08).
-- **M7.3 — A non-embedder retrieval fault writes no capture, which is the
-  case the probe most wants.** `runRetrieval` converts only
-  `VectorInvariantError` into a captured failure and rethrows
-  everything else — correctly, since routing a SQL fault to the
-  "Switch embedder" surface would offer a re-index as the fix for a
-  locked database. But the rethrow escapes `retrievalPhase` before the
-  capture site, so a vec0/SQLite error, a dead IPC bridge or a ranker
-  bug produces no capture at all. `failure_reason` is an
-  `EmbedderErrorKind`, and `lib/embedder/types.ts` deliberately ties
-  that union to the IPC envelope's own tag, so a third tier cannot be
-  added to one side only — closing this needs a **capture-failure
-  taxonomy separate from the embedder's**, threaded through
-  `RetrievalPartial`, plus a capture-then-rethrow in the phase.
-  `probe.md` was narrowed to state the gap rather than promise the
-  behavior. Surfaced by the Slice 3.5 review (2026-08-09).
+- **M7.5 — Queries-tab redundancy warn threshold and out-of-range
+  rendering.** Settled by the 2026-12-01 design
+  ([`2026-12-01-probe-redundancy-threshold-and-rendering.md`](../explorations/2026-12-01-probe-redundancy-threshold-and-rendering.md),
+  [`memory-probe.md → Queries tab`](../ui/screens/memory-probe/memory-probe.md#queries-tab)).
+  `assertCaptureShape` stays structural (finite-or-null, no
+  `CAPTURE_VERSION` bump); `classifyQueryRedundancy` in
+  `lib/probe/redundancy.ts` uses `REDUNDANCY_WARN_THRESHOLD = 0.6`,
+  `REDUNDANCY_WARN_MIN_K = 5`, and `REDUNDANCY_K = 10` (re-exported
+  from `lib/retrieval`) to separate valid high-redundancy warnings
+  (amber `⚠`, suppressed for `k < 5` with a muted `small corpus` note)
+  from out-of-range, half-null, inconsistent-count, or fixed-slot
+  producer bugs (danger-tone raw values verbatim, never fabricating
+  `"n of k"`). Surfaced by the query-stack Q4 review (2026-09-08);
+  contract settled 2026-12-01.
+- **M7.3 — Non-embedder retrieval fault capture.** Settled by the
+  2026-11-28 design
+  ([`2026-11-28-retrieval-failure-capture-taxonomy.md`](../explorations/2026-11-28-retrieval-failure-capture-taxonomy.md),
+  [`probe.md → Failed captures`](../memory/probe.md#failed-captures)).
+  Decouples `CaptureFailureReason` (`'init' | 'call' | 'unexpected'`)
+  from `EmbedderErrorKind`, adds `failure_stage` (10 ordered stages;
+  in-pass `RetrievalStage` tracked on `RetrievalPartial.stage`) and
+  `failure_detail` (1,000-char cap) to `ProbeCapturePayload` (incrementing
+  `CAPTURE_VERSION` by `+1`), throws `RetrievalFaultError` for
+  non-`VectorInvariantError` throws in `runRetrieval`, and runs whole-
+  phase capture-then-rethrow in `retrievalPhase` (covering `resolve`,
+  `pre_read`, and the bounded-timeout capture bug) while keeping
+  non-embedder faults routed to `orchestrator` rather than **Switch
+  embedder**. Surfaced by the Slice 3.5 review (2026-08-09); contract
+  settled 2026-11-28.
 - **M7.5 — The classifier's tuning signal is `unresolvedRefs`, not
   `window_head_fallback`.**
   [Slice 3.3](./milestones/03-memory-floor/slices/03-classifier.md) called
@@ -629,80 +627,97 @@ code before it moved; resolve with the slice it names.
   the resolved params rather than the profile.
   Raised by the coordinator from the cut-off replies Task 15 smoke.
 - **M7.1 — The blocking embed path has no per-request token budget.**
-  Routed from the Slice 3.12 split (2026-08-19), which keeps the cheap
-  halves (a `maxParallelCalls` cap, chunking the local backend) in
-  Slice 3.12a. What remains: provider chunks split at 2048 rows with
-  no token bound, so a batch of long rows can 413 — and because the
-  sync stage is blocking by design, that fails the turn outright. A
-  real budget needs a per-provider token limit no settings surface
-  carries, which makes M7.1's providers tab the owner; the estimator
-  is free (`countTokens` exists) but sits across a lint-enforced
-  module boundary from `lib/embedder`, so it needs relocating or
-  re-exporting. Surfaced by M3.4 Task 12 review (2026-08-02);
-  narrowed 2026-08-19.
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-provider-embed-token-budget.md`](../explorations/2026-11-29-provider-embed-token-budget.md),
+  [`data-model.md → App settings storage`](../data-model.md#app-settings-storage),
+  [`model-management.md → Embed failure is blocking`](../memory/model-management.md#embed-failure-is-blocking)).
+  Adds optional `providers[].embedBatchTokenLimit` (positive integer,
+  unset = `DEFAULT_EMBED_BATCH_TOKEN_LIMIT = 64_000` estimated
+  `o200k_base` tokens; exposed under a collapsed `Embedding batch limit`
+  disclosure on embedding-capable providers in App Settings · Providers).
+  `embedViaProvider` (`lib/ai/embedding.ts`, importing `countTokens`
+  directly from the leaf `lib/tokens` module with a `texts.length <= 1`
+  fast path) packs texts greedily by token budget and
+  `MAX_EMBED_BATCH_ROWS = 96` (sending any single oversized item alone),
+  runs up to `2` chunks concurrently with sibling abort on first error,
+  and preserves all-or-nothing sync commit semantics. Surfaced by M3.4
+  Task 12 review (2026-08-02); narrowed 2026-08-19; contract settled
+  2026-11-29.
 - **M7.2 — `validateRegistry` cannot catch a template using an
   undeclared variable.** Routed from the Slice 3.12 split
-  (2026-08-19). It validates template ids and display groups but
-  never reads template Liquid source, so the direction that matters
-  for prompt correctness is unchecked: an undeclared variable renders
-  blank at runtime and passes every test
-  (`templateContextMap.test.ts` documents the gap). M7.2's pack tab
-  gates on this validator, which makes it the owner. Closing it needs
-  scope tracking (`for` / `assign` / `capture` bind loop-locals a
-  naive root-identifier check would flag), include-graph resolution
-  (`lib/prompts/validate-includes.ts` already parses the include
-  graph, so the substrate exists), and a filter allow-list. Surfaced
-  by the Slice 3.6a Task 9b review (2026-08-10); sized 2026-08-19.
+  (2026-08-19); settled by the 2026-11-30 design
+  ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md),
+  [`architecture.md → Variable registry`](../architecture.md#variable-registry-for-the-prompt-editor)).
+  Keep `validateRegistry` as the pure registry self-consistency check
+  (unmapped templates in `TEMPLATE_GROUPS`/`TEMPLATE_VARIABLES`, unknown
+  or duplicate template/group vars, orphaned group vars, bidirectional
+  `DISPLAY_GROUPS` parity), extend `validatePackIncludes` to
+  macro→macro edges (`staticContent` → `staticContent` only; `G` →
+  `G | staticContent`) and `include-cycle` detection, and add
+  `validatePackVariables(pack, opts?)` (`lib/prompts/validate-pack.ts`)
+  built on LiquidJS's `templateGlobals` (`engine.globalVariablesSync`,
+  which tracks scopes, `{% section %}`, `{% include %}` chains, and
+  include hash parameters) plus AST filter walking
+  (`Template.arguments()` + `Template.children(true, true)` against
+  `engine.filters`). `bundled-pack.test.ts` asserts
+  `validatePackVariables(bundledPack)` is empty across all 28 templates;
+  user-authored packs surface issues as non-blocking warnings. Surfaced
+  by the Slice 3.6a Task 9b review (2026-08-10); sized 2026-08-19;
+  contract settled 2026-11-30.
 - **M7.2 — A context group promises variables some of its templates
-  never get.** `lib/prompts/templateContextMap.ts` describes one variable
-  list per group and marks `chapter`'s `entries`, `previousChapterSummary`,
-  `threads`, `mode`, `lead` and `narration` `required` for all ten of
-  the group's templates, but the close tasks' renders set only `mode`,
-  `lead` and their own variables, and the metadata merge sets no
-  `entries`, `mode`, `lead` or `narration`. Nothing reads
-  `required` outside tests today, so it misleads only the template
-  editor: an override that reads `entries` in a close task renders it
-  empty. The editor is the first reader of `required`, so it picks the
-  shape, beside the `validateRegistry` entry above. Raised in 5.8's slice
-  review; routed from triage 2026-11-14.
-- **M7.2 — Nothing implements the window-level accounting canon
-  describes.** Routed from the Slice 3.12 split (2026-08-19).
-  [`retrieval.md → Structural floor takes budget first`](../memory/retrieval.md#structural-floor-takes-budget-first)
-  wants floor-then-reservation-then-budgets over a tracked context
-  window. The window figure is implemented, per model with its source
-  ([`architecture.md → Model context window`](../architecture.md#model-context-window)),
-  detected only until M7.1, but nothing derives budgets from it, and no
-  prompt-overhead
-  reservation exists (`promptBufferTokens` is computed only for probe
-  captures). The budget editor the original entry
-  described ships since Slice 4.4 as five plain
-  number inputs with no relationship to any window. Most stories still
-  run on the conservative 5,500-token defaults, but the editor shipping
-  makes
-  the failure mode — budgets with no relationship to the model's
-  window overflowing the prompt — reachable by hand today. It lands
-  with M7.2's Memory tab rather than sooner because the accounting
-  needs the per-model window, which the user can set only once M7.1's
-  providers tab ships.
-  It is also an ordering problem, not just arithmetic: retrieval runs
-  before the prompt is assembled, so overhead has to be estimated ahead
-  of assembly or a pre-pass has to render the scaffolding; and changing
-  what budgets mean moves Slice 3.5's parity test, since captures echo
-  the pre-derivation values. Surfaced by M3.4 Task 17 review
-  (2026-08-02); verified 2026-08-19; re-scoped by Slice 4.4
-  (2026-09-15).
+  never get.** Settled by the 2026-11-30 design
+  ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md),
+  [`architecture.md → Variable registry`](../architecture.md#variable-registry-for-the-prompt-editor)).
+  Keep the 5 coarse `ContextGroup`s and single-source `VARIABLES[group]`
+  definitions; drop `VariableDef.required`; type `category: DisplayGroupName`
+  and derive `DISPLAY_GROUPS` from `VARIABLES`; add compile-time-exhaustive
+  `TEMPLATE_VARIABLES` mapping all 28 `TemplateId`s to exact runtime
+  keys (plus `variablesForTemplate` / `variableNamesForTemplate`);
+  delete `CLOSE_ONLY_CHAPTER_VARIABLES`, `MERGE_ONLY_CHAPTER_VARIABLES`,
+  and `BOUNDARY_ONLY_CHAPTER_VARIABLES`; omit `guidance` on wizard
+  refine calls in `wizardTemplateContext`; and add runtime key parity
+  tests for `chapterBoundary`, `chapterMetadataMerge`, wizard
+  generate/list/refine, and all 7 close task renderers. Raised in 5.8's
+  slice review; routed from triage 2026-11-14; contract settled
+  2026-11-30.
+- **M7.2 — Window-level headroom accounting in Story Settings · Memory.**
+  Routed from the Slice 3.12 split (2026-08-19); settled by the
+  2026-11-27 design
+  ([`2026-11-27-narrative-window-accounting.md`](../explorations/2026-11-27-narrative-window-accounting.md),
+  [`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets)).
+  Runtime keeps `stories.settings.retrievalBudgets` literal (no silent
+  scaling/clamping; pre-send check stays the sole gate; probe parity
+  untouched). Story Settings · Memory adds the read-only dry-run
+  empty-retrieval baseline estimator (SQLite `readPromptBuffer` +
+  structural floor + Liquid render counted via `countWithStoredProse`)
+  and renders live remaining headroom, full-chapter peak projection,
+  non-blocking warnings, and the `Set window` link under the five
+  `NumberInput`s; App Settings · Story Defaults shows the sum against
+  the default narrative window without running the estimator. Lands with
+  M7.2's Memory tab once M7.1's providers tab makes the per-model window
+  user-editable. Surfaced by M3.4 Task 17 review (2026-08-02); verified
+  2026-08-19; re-scoped by Slice 4.4 (2026-09-15); contract settled
+  2026-11-27.
 - **M7.1 — Provider deletion must decide how it treats story model
-  overrides.** Story overrides are provider-qualified since Slice 4.4,
-  and deleting the provider one names leaves the override in place,
-  failing `override-provider-missing` at pre-flight with
-  `Fix story override`
-  ([`story-settings.md → Models tab`](../ui/screens/story-settings/story-settings.md#models-tab--overrides-only)).
-  The deletion slice must settle whether the confirm-with-impact dialog
-  counts stories whose overrides name the provider (canon currently
-  says it does not — see
-  [`app-settings.md → Provider menu`](../ui/screens/app-settings/app-settings.md#provider-menu-)).
-  Unreachable until deletion ships. Surfaced by Slice 4.4 execution
-  (2026-09-14).
+  overrides.** Settled by the 2026-11-30 design
+  ([`2026-11-30-provider-deletion-story-override-impact.md`](../explorations/2026-11-30-provider-deletion-story-override-impact.md),
+  [`app-settings.md → Provider menu`](../ui/screens/app-settings/app-settings.md#provider-menu-),
+  [`data-model.md → App settings storage`](../data-model.md#app-settings-storage)).
+  `inspectProviderDeletion(providerId, db)` runs one recency-ordered scan
+  over non-draft `stories` (`status <> 'draft' AND settings IS NOT NULL`,
+  defensive raw-JSON property guards) to collect all active blockers
+  (excluding interrupted `embedding_swap_provider_id` targets, which
+  `SwapResumeDialog` already pre-flights and cancels) and both impact
+  groups: affected `app_settings.profiles[]` count and affected
+  `stories.settings.models` stories (deduplicated per story across
+  `STORY_OVERRIDE_TARGETS`). The confirm-with-impact `AlertDialog`
+  counts and names up to 3 affected stories (`+<K> more`) alongside
+  affected profiles, collapsing to a plain confirm when both are 0;
+  `deleteProvider(providerId, ctx)` re-enforces blockers on write and
+  leaves overrides intact as data (preserving `ModelSettings`, failing
+  `override-provider-missing` at pre-flight with `Fix story override`).
+  Surfaced by Slice 4.4 execution (2026-09-14); contract settled
+  2026-11-30.
 - **M7.1 — `Fix profile` on an `unknown` cut-off short of a max
   output.** An `unknown` cut-off that carries the max output the reply
   fell short of keeps `Fix profile`
@@ -712,63 +727,69 @@ code before it moved; resolve with the slice it names.
   routing, when `Fix profile` stops landing on the interim providers
   tab. Raised by the cut-off replies slice review (2026-10-26).
 - **M7.1 — A detected window can go stale and lock a model out.**
-  Canon keeps
-  the last detected figure when a fetch publishes none
-  ([`architecture.md → The window figure`](../architecture.md#the-window-figure)),
-  so after a
-  llama.cpp router restarts the model with a larger context, a prompt
-  between the old and new figures is refused before it is sent. If the
-  router loads a model only on a request (believed, not checked), the
-  model never loads, a refresh never sees its new `meta.n_ctx`, and
-  until M7.1's override the user's only exit is another model. Pointing
-  a saved provider at another server keeps the first server's figures
-  too: a model id the new server lists without a window inherits the
-  old one. A detected `toolCalling: false` carries over the same way
-  (`normalizeModelCatalog` keeps a stored flag when a fetch publishes
-  none), and pre-flight refuses every close whose `lore-mgmt` model is
-  flagged off, so after an endpoint change a stale `false` blocks closes
-  on that model until the user picks another; the flag has no editor
-  before this slice. The providers tab owns endpoint edits and the
-  override, so it decides when a detected figure is dropped. The
-  `toolCalling` case was added by Slice 5.10's slice review
-  (2026-11-18). Raised by the context
-  window check and its slice review (2026-10-27).
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-provider-metadata-overrides-and-window-target.md`](../explorations/2026-11-29-provider-metadata-overrides-and-window-target.md),
+  [`architecture.md → The window figure`](../architecture.md#the-window-figure),
+  [`app-settings.md → Context window`](../ui/screens/app-settings/app-settings.md#context-window)).
+  Editing or clearing a provider's normalized `endpoint` atomically
+  wipes `cachedModels` and `cachedAt` (and clears its truncation-toast
+  session dedupe) while preserving `contextWindowOverrides`,
+  `capabilityOverrides`, `customModelIds`, and `favoriteModelIds`.
+  Same-endpoint refreshes keep last-seen `contextWindow`, `toolCalling`,
+  and `embeddingDim` when omitted, with user overrides, per-model
+  `Clear detected` in the window popover, and provider-level
+  `Clear model cache` in the `⋯` menu as escape hatches. Raised by the
+  context window check and its slice review (2026-10-27); `toolCalling`
+  case added by Slice 5.10 review (2026-11-18); contract settled
+  2026-11-29.
 - **M7.1 — A capability editor must store an explicit `false`.**
-  `normalizeModelCatalog` (`lib/ai/catalog.ts`) lets a stored capability
-  key, `false` included, beat detection, and re-detects a key the stored
-  entry lacks on every fetch. The M7 settings editor must therefore
-  write `false` to turn a detected flag off; deleting the key turns it
-  back on at the next refresh. No canon says so. Raised by the context
-  window check (2026-10-27).
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-provider-metadata-overrides-and-window-target.md`](../explorations/2026-11-29-provider-metadata-overrides-and-window-target.md),
+  [`data-model.md → App settings storage`](../data-model.md#app-settings-storage),
+  [`app-settings.md → Models — split by capability`](../ui/screens/app-settings/app-settings.md#models--split-by-capability)).
+  `cachedModels[].capabilities` stays detected/probed-only while all
+  user capability overrides (including `toolCalling`, `embedding`, and
+  `maxInputTokens`) live in sibling `capabilityOverrides[modelId]`
+  merged by `resolveModelCapabilities`. Disabling a detected-on flag
+  writes explicit `false`; deleting the key (and pruning empty entries)
+  inherits detection again. Raised by the context window check
+  (2026-10-27); contract settled 2026-11-29.
 - **M7.2 — Story Settings → Memory's embedder block departs from
-  canon.** [`story-settings.md → Memory tab`](../ui/screens/story-settings/story-settings.md#memory-tab)
-  puts [Embedding status](../ui/screens/story-settings/story-settings.md#embedding-status)
-  in its own section after Keyword retrieval, rendered only while the
-  active branch has stale rows. The shipped `MemoryPanel`
-  (`components/story-settings/memory-panel.tsx`), seated in the
-  Embedder slot by Slice 4.4, shows the stale count unconditionally —
-  "0 rows pending re-embed." included — beside the current model, with
-  `Reindex now` under it. The [Embedder](../ui/screens/story-settings/story-settings.md#embedder)
-  section differs too: canon lists the backend, model id and display
-  name, the resolved execution provider and, where it applies, the
-  effective dimension; the panel shows only the raw model id.
-  `Reindex now` is in no canon doc, only the M3.1b slice doc. Decide
-  each: split status out and gate it, or amend canon to keep it beside
-  the model it describes; add the display fields or trim the list;
-  write `Reindex now` into canon or drop it. The tab's Probe section is
-  M7.5's. Raised 2026-09-15 by Slice 4.4; widened 2026-09-23.
+  canon.** Settled by the 2026-12-01 design
+  ([`2026-12-01-story-settings-memory-embedder-block.md`](../explorations/2026-12-01-story-settings-memory-embedder-block.md),
+  [`story-settings.md → Embedder`](../ui/screens/story-settings/story-settings.md#embedder),
+  [`model-management.md → Staleness UI`](../memory/model-management.md#staleness-ui)):
+  fold conditional health/staleness status inline into `Embedder`
+  (`MemoryPanel`, outside the save bar) and drop the separate
+  `Embedding status` section below Keyword retrieval. Render all four
+  canon metadata fields via a pure view-model (backend badge, catalog
+  display name or provider display name + raw model id, local resolved
+  EP sourced from optional `InstalledModelInfo.runtimeEp` /
+  `runtime.json` with catalog `default_ep[platform]` fallback, and
+  conditional read-only `effectiveDim` gated on
+  `embeddingBackend === 'provider' && effectiveDim != null`). Hide the
+  status banner when healthy (removing `"0 rows pending re-embed."`,
+  with a `loading` guard while `installed === null`), and show it when
+  `staleTotal > 0` (story-wide across all branches) or config is
+  structurally broken (local `resolveEmbedderConfig` + provider
+  presence/capability/endpoint checks, even at 0 stale rows). Keep the
+  confirm-gated secondary `Re-index this story now` button beside
+  `Switch embedder` (passing human-friendly `modelLabel` to
+  `ReindexConfirmDialog` and disabling `Re-index` when broken/loading).
+  The tab's Probe section is M7.5's. Raised 2026-09-15 by Slice 4.4;
+  widened 2026-09-23; contract settled 2026-12-01.
 - **M7.2 — The Authoring aids gates read the stored `definition.mode`.**
-  Slice 4.4 reads the story's SAVED mode in two places: the composer
-  gates (the modes toggle is adventure-only; wrap POV follows it) and
-  Reset to mode defaults
-  ([`story-settings.md → Generation tab`](../ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)).
-  When M7.2 puts a mode editor in the same Story Settings save
-  session, add one draft-definition read that both use, or they lag
-  the user's in-session change until save. The mode editor must also
-  decide whether a mode switch re-seeds the composer defaults: since
-  Slice 4.4 seeds wrap POV per mode only at creation (`first`
-  adventure, `third` creative), a creative story switched to adventure
-  keeps `third`. Surfaced by Slice 4.4 execution (2026-09-14).
+  Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#6-story-settings-mode-switch-and-composer-defaults),
+  [`story-settings.md → Generation tab`](../ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)):
+  thread the in-session draft `mode` into `AuthoringAidsPanel` so both
+  the composer gates (`composerModesEnabled`, `composerWrapPov`) and
+  `Reset to mode defaults` follow in-session edits before Save, and
+  **do not** silently re-seed `composerWrapPov` or any other authoring
+  aid on a mode switch (story owns its values after creation; switching
+  `creative → adventure` immediately unlocks the `Wrap POV` control
+  right below `mode` on the same tab). Surfaced by Slice 4.4 execution
+  (2026-09-14); settled 2026-12-01.
 - **M7.1 — Provider list writes are whole-array, and one of them can
   list a model twice.** `components/compounds/provider-setup-form.tsx`
   and Story Settings → Models
@@ -809,24 +830,17 @@ code before it moved; resolve with the slice it names.
   are `useTier() === 'phone'`. World and Plot don't need it; their
   per-row sessions guard the collapse instead. Raised 2026-09-14 by
   Slice 4.4.
-- **M7.1 — `ProviderModelPicker`'s broken-state scroll promises aren't
-  implemented.** The
-  [Trigger](../ui/patterns/provider-model-picker.md#trigger) section
-  promises the picker opens scrolled to the first existing provider's
-  section when the value's provider is missing, and scoped to that
-  provider's section when the model isn't in the catalog. The picker
-  passes `initialScrollRowId={value ? rowId('provider', value) : undefined}`
-  — the broken value's own row id, which exists in neither state — and
-  `SearchableOverlayList` latches a scroll target only for a row it
-  finds, so both open unscrolled. The happy path is right. The
-  provider-missing promise is nearly empty: with no Favorites the first
-  provider's section is already at the top, and the substrate centres
-  a row rather than top-aligning a section. "Scoped to" is ambiguous
-  between filtered and scrolled. Provider-missing is unreachable until
-  provider deletion (above) ships; model-not-in-catalog is reachable
-  after a catalog refresh drops a model. Settle the wording with the
-  providers tab, then fix (about 8 lines) with a play on a
-  non-first-provider story. Raised 2026-09-22 by Slice 4.3.
+- **M7.1 — `ProviderModelPicker`'s broken-state scroll behavior.**
+  Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#8-providermodelpicker-broken-state-scroll-wording),
+  [`provider-model-picker.md → Trigger`](../ui/patterns/provider-model-picker.md#trigger)):
+  on `model-not-in-catalog`, pass that provider's first model row id as
+  `initialScrollRowId` (unfiltered, opening at top if that provider has
+  0 models); on `provider-missing`, omit `initialScrollRowId` so the
+  picker opens at the top of the list. Fix in
+  `components/compounds/provider-model-picker.tsx` (~8 lines) with a
+  Storybook play on a non-first-provider `model-not-in-catalog` story.
+  Raised 2026-09-22 by Slice 4.3; settled 2026-12-01.
 - **M7.2 — The era-name input must snap a typed variant at Flip.**
   Its canonical casing
   ([`reader-composer.md`](../ui/screens/reader-composer/reader-composer.md))
@@ -844,93 +858,74 @@ code before it moved; resolve with the slice it names.
   can't hold. Reseed it with an eras calendar or drop the rows. Raised
   by the 2026-10-24 triage pass's verification; filed by its slice
   review.
-- **M7.2 — The classifier prompt has no token budget beyond
-  `classifierWindowMaxEntries`.** That knob bounds only the turns
-  block; the entity, happening and relationship lists grow unbounded
-  with the branch — every entity, staged and retired included, with its
-  full description — and `generateStructured` (`lib/ai/generate.ts`)
-  refuses the rendered prompt unsent over a known window; with an
-  unknown one (the server publishes none, and the user can't set one
-  until M7.1) it is sent unchecked. No memory doc sets a
-  classifier-prompt budget;
-  [`architecture.md → Settings`](../architecture.md#settings-strict-types-defaults-at-load)
-  names app-scope "classifier truncation caps", of which only the entry
-  cap was built. A token-accurate budget needs budgets derived from
-  the per-model window figure, which the window-level accounting entry
-  above still lacks, so the two land together. A window-free interim
-  (drop retired entities, cap each
-  description) is there if a long story reaches a provider's prompt
-  limit first, which fails the pass and so every Send on the branch
-  until the prompt fits
-  ([`classifier.md → Failure policy`](../memory/classifier.md#failure-policy)).
-  Revisit trigger: the
-  first long-story prompt-size or cost signal. Routed from triage
-  2026-09-27.
+- **M7.2 — Implement periodic classifier prompt budget and lean
+  baseline.** Wire
+  [`classifier.md → Prompt budget`](../memory/classifier.md#prompt-budget)
+  into `periodic-classifier`: automatic `targetBudget` from
+  `generationWindow()` (with `maxOutput` / 25% reply headroom when
+  known, 32k ceiling when unknown), exact parity counting with
+  `promptContract` + `countPromptText`, always-on relevance-tiered lean
+  baseline (full descriptions on window-relevant rows only, compact
+  active/staged roster, retired rows only when mentioned or place
+  ancestors, relationships scoped to listed pairs with at least one
+  relevant character, closed threads scoped to recent/title-matched),
+  the four-stage progressive trim ladder (turn-window shrink with
+  `user_action`/`ai_reply` pair preservation → non-relevant compact
+  pruning → relevant detail & auxiliary-list trim → 1-turn hard floor
+  before pre-send check refusal), and `classifier.prompt_trimmed`
+  diagnostics logging. Designed 2026-11-27
+  ([exploration](../explorations/2026-11-27-classifier-prompt-budget.md));
+  originally routed from triage 2026-09-27.
 - **M7.3 — Reader jump-to-entry from the Diagnostics delta log.**
   [Slice 5.3](./milestones/05-chapters-chapter-close/slices/03-reader-chapters.md)
   ships the jump and History's entry link, moved in from here at M5's
   promotion, since three M5 surfaces consume it. M7.3 keeps wiring the
   delta log's rows to it. Surfaced by 4.2b planning (2026-09-28).
 - **M7.3 — The delta log's `All branches` scope repeats every copied
-  delta.** A fork or a story duplicate copies deltas with their ids, so
-  each delta written before a fork shows once per branch under one id
-  ([`diagnostics.md → Tab 5`](../ui/screens/diagnostics/diagnostics.md#tab-5--delta-log)),
-  on rows that don't name their branch. Rows identify by branch and id,
-  as the diff cache's entries do
-  ([`architecture.md → Cache shape and lifecycle`](../architecture.md#cache-shape-and-lifecycle)),
-  and the row shape needs the branch named, or the scope collapses a
-  copied delta's repeats. Raised by the M6 branch rulings (2026-11-21).
-- **M7.1 — A date-time format setting, independent of the UI
-  language.** Past a week, History rows and the story card show a date
-  and time from `relativeTimeLabel` (`lib/i18n`), in the shape its
-  locale string sets; English is pinned to day-month on a 24-hour clock
-  (`12 Apr, 14:33`). The format should be the user's choice apart from
-  the language — American English with a 24-hour clock and day-month
-  order, say — rather than en-US and en-GB shipping as separate
-  languages, each with its own format. This slice's setting then feeds
-  that helper's absolute form. Possibly overkill; it may tie into the
-  built-in Gregorian calendar (`earth-gregorian`,
-  [`calendar-systems/spec.md`](../calendar-systems/spec.md)). Developer
-  decision on the 4.2b stack review (2026-09-30).
+  delta.** Settled by the 2026-11-30 design
+  ([`2026-11-30-diagnostics-delta-prose-and-all-branches.md`](../explorations/2026-11-30-diagnostics-delta-prose-and-all-branches.md),
+  [`diagnostics.md → Tab 5`](../ui/screens/diagnostics/diagnostics.md#tab-5--delta-log),
+  [`delta-log-row.md → Meta line`](../ui/patterns/delta-log-row.md#meta-line)).
+  Show every branch copy individually (no collapsing), keyed by
+  composite `(branchId, id)` across list virtualization,
+  `useDiffOutcomes`, and Tab 2 → Tab 5 arrival (`focusBranchId` +
+  `focusDeltaId`); pass `branchLabel` to `DeltaLogRow` (leading in meta
+  line + pressable accessible label) and prefix the Raw JSON Sheet
+  header with `<branch>` in `All branches`; resolve target/entry/chapter/time/diff
+  data per row's `delta.branchId`; and paginate `All branches` by
+  `created_at DESC, log_position DESC, branch_id ASC, id ASC`. Raised by
+  the M6 branch rulings (2026-11-21); contract settled 2026-11-30.
 - **M7.5 — A probe capture's floor rows can't be grouped by source.**
-  Each `structural_floor` row is `{ target_kind, target_id, tokens }`,
-  and the seats entity state added (the in-scene characters' factions,
-  their held items, the items lying at the location) all carry the
-  `entity` target kind (`lib/probe/payload.ts`). The Selected tab's
-  wireframe groups "Their factions" and "Held and loose items" apart
-  from the in-scene entities
-  ([`memory-probe.md → Selected tab`](../ui/screens/memory-probe/memory-probe.md#selected-tab)),
-  and a capture written today can't be split later: the row carries no
-  source, and the entity it names may have changed since. A `source`
-  field means a `CAPTURE_VERSION` bump, which belongs with the
-  Selected-tab UI. Raised 2026-10-19 by the entity-state implementation;
-  routed by its slice review.
-- **M7.2 — "It runs again before your next turn" isn't always true.**
-  The status block's Failed line
-  ([`classifier.md → Status block`](../memory/classifier.md#status-block))
-  and the failure toast (`chrome.memoryUpdateFailed`, which
-  `hooks/use-memory-run-outcomes.ts` raises for a pass that fails outside
-  a Send) both promise it. It is false when nothing is owed: a failed
-  `[Run classifier now]` with the cadence not due, or a chained pass
-  that failed before a reversal (CTRL-Z of the head turn) took the
-  unprocessed count back under the cadence. The status then reads
-  `failed` until some later pass. It is false too on a branch the
-  failure left held: a Cancel whose reversal didn't commit, or a pass
-  whose failure write failed its retry (`onPhaseException` in
-  `lib/pipeline/definitions/periodic-classifier.ts`), where the next
-  Send shows the held entry instead. The panel slice words both from
-  what it can read (a pass owed, the branch held) or drops the promise.
-  Raised 2026-10-23 by the pass failure policy slice review. A failed
-  chapter close's toast repeats the promise, so the wording covers both
-  (added at M5's promotion, 2026-11-01).
-- **M7.2 — `lastError` mixes prefixed and bare causes.** The status
-  block renders `classifier_status.lastError`. The pass's hooks
-  (`onPreflightFailure`, `onPhaseException` in
-  `lib/pipeline/definitions/periodic-classifier.ts`) write it as
-  `classifier: <detail>`, while a failed call writes the bare cause
-  (`passFailure`, e.g. `timeout after 600000ms`). The panel slice picks
-  one form. Predates the pass failure policy slice; raised 2026-10-23
-  by its slice review.
+  Settled by the 2026-11-30 design
+  ([`2026-11-30-probe-structural-floor-source.md`](../explorations/2026-11-30-probe-structural-floor-source.md),
+  [`probe.md → What gets captured`](../memory/probe.md#what-gets-captured--light-mode-default),
+  [`memory-probe.md → Selected tab`](../ui/screens/memory-probe/memory-probe.md#selected-tab)).
+  Extend `StructuralFloorRow` (`lib/db/probe-capture-types.ts`, exported
+  from `lib/db`) with `display_name: string` and 7-value
+  `source: StructuralFloorSource` (`scene_entity`, `current_location`,
+  `scene_faction`, `held_item`, `loose_item`, `active_thread`, `always`),
+  tag render-aligned in `floorRowsOf` (leaving `buildStructuralFloor`
+  untouched), validate `structural_floor` in `assertCaptureShape`, bump
+  `CAPTURE_VERSION` by `+1` (updating `e2e/tests/retrieval-q4.spec.ts:130`),
+  and group Selected tab into Recent buffer (scalar), Active+in-scene
+  entities, Their factions, Current location, combined Held and loose
+  items (`held`/`loose` tags), Active threads, and Always-injected
+  (kind tags). Raised 2026-10-19 by the entity-state implementation;
+  routed by its slice review; contract settled 2026-11-30.
+- **M7.2 — Classifier status block, failure toasts, and bare
+  `lastError`.** Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#7-classifier-status-block-failure-toasts-and-lasterror),
+  [`classifier.md → Status block`](../memory/classifier.md#status-block)):
+  render a distinct `Held` state (`isClassifierHeld`) on Story Settings
+  → Memory → Classifier; append `"It runs again before your next turn."`
+  to the `Failed` status line **only when** `owedWorkAtSend` would run
+  a pass; drop the unconditional promise from both reader failure
+  toasts (`Memory update failed.` and `Chapter close failed.`); and
+  standardize `classifier_status.lastError` on **bare causes** across
+  `onPreflightFailure`, `onPhaseException`, and `structuredCallFailure`
+  (keeping `classifier: timeout after <ms>ms` in logs and system-entry
+  `PipelineError.detail`). Raised 2026-10-23 by the pass failure policy
+  slice review (close toast added 2026-11-01); settled 2026-12-01.
 - **M7.2 — Build piggyback as the user's switch.** Designed 2026-11-17
   ([`piggyback.md → When piggyback fires`](../memory/piggyback.md#when-piggyback-fires),
   [`classifier.md → Piggyback record`](../memory/classifier.md#piggyback-record)):
@@ -961,49 +956,54 @@ code before it moved; resolve with the slice it names.
   ([`followups.md → Tuning and play testing`](../followups.md#tuning-and-play-testing)).
 
 - **M7.1 — Reconcile's embeds have no timeout of their own.**
-  Reconcile's description embeds (`scoreDescriptions` in
-  `lib/classifier/reconcile.ts`, through `embedClassifierDescriptions`
-  in `lib/embedder-swap/app-deps.ts`) end on a cancel but nothing bounds
-  them:
-  [`classifier.md → Failure policy`](../memory/classifier.md#failure-policy)
-  bounds only the pass's structured call, so a hung remote embedder
-  holds the pass, and the gate, until it returns or the user cancels.
-  Retrieval's embeds and a close's
-  [3e embed](../memory/chapter-close.md#3e--happenings-consolidation)
-  take a fixed 300 s bound (`EMBED_TIMEOUT_MS`). Options: extend the
-  pass bound over reconcile, one deadline for the call and its matching,
-  or an embed timeout read from the embedder profile, which the embedder
-  settings would carry and which would replace the fixed bound too.
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md`](../explorations/2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md),
+  [`classifier.md → Disambiguation on new-character mentions`](../memory/classifier.md#disambiguation-on-new-character-mentions)).
+  Embed timeouts stay code-owned (no new settings knob): `scoreDescriptions`
+  (`lib/classifier/reconcile.ts`, shared by `periodic-classifier` and
+  `per-turn-creates`) bounds each description-embed call with
+  `RECONCILE_EMBED_TIMEOUT_MS = 30_000` (30 s), logs
+  `classifier.description_embed_failed` on expiry without failing the
+  pass or turn, and degrades to unscored; `periodic-classifier`'s
+  sequential loop trips a pass-local circuit breaker on the first
+  timeout so remaining candidates in the same pass skip straight to
+  unscored. Retrieval and close 3e keep `EMBED_TIMEOUT_MS = 300_000`.
   Raised 2026-10-23 by the pass failure policy slice review; routed by
-  the 2026-10-24 triage pass; narrowed to reconcile by Slice 5.9, which
-  bounded the 3e embed.
-- **M7.1 — The pass's retry after a timeout can never run.** A
-  classifier profile's `timeout` bounds each attempt of the structured
-  call (`lib/ai/generate.ts`) and, armed with the same value before the
-  call starts, the whole pass (`periodic-classifier.ts`). An attempt
-  that times out therefore ends the pass, and the retry its
-  `ProviderTimeoutError` is classified for never starts. Predates the
-  2026-10-24 triage pass, which routed it here and lost it; filed by
-  its slice review. Options: a pass bound longer than one attempt's,
-  or a per-attempt share of the pass bound. A chapter close's calls
-  have the same shape, so the fix covers them too. The per-attempt
-  timer still bounds the callers that arm no bound of their own
-  (`suggestion-refresh.ts`, the piggyback's fallback classifier, the
-  wizard's assist), so it can't simply go; its comment's "a retry gets
-  the whole bound again" holds only for them. A close's tool step keeps
-  no per-attempt timer
-  ([Slice 5.4](./milestones/05-chapters-chapter-close/slices/04-tool-step.md#implementation-notes)).
+  the 2026-10-24 triage pass; narrowed to reconcile by Slice 5.9;
+  contract settled 2026-11-29.
+- **M7.1 — The pass's retry after a timeout can never run.**
+  Settled by the 2026-11-29 design
+  ([`2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md`](../explorations/2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md),
+  [`generation-pipeline.md → Two retry tiers`](../generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
+  Profile/override `timeout` is strictly per-attempt; `generateStructured`
+  and `generateToolStep` enforce `resolved.timeoutMs ?? ATTEMPT_TIMEOUT_DEFAULT_MS`
+  (`300_000` ms, replacing `CALL_TIMEOUT_DEFAULT_MS = 600_000`) inside
+  `callFn`, throw `ProviderTimeoutError(providerTimeoutDetail(...))`
+  (with `classifyProviderError` propagating `detail`), and drop the
+  duplicate outer call-level `boundedSignal` in `boundedStructuredCall`
+  and `generateToolStep` so attempt-2 retries run uniformly while
+  `streamText` keeps unset = no limit. Predates the 2026-10-24 triage
+  pass; contract settled 2026-11-29.
 - **M7.1 — A close's two profile switches.** `closeConversation` and
   `closeTools`
   ([`chapter-close.md → Conversations`](../memory/chapter-close.md#conversations)),
-  with their `single` and `shared` drivers. M5 runs `split` and
-  `separate` only, since nothing can set either switch before the
-  profile editor. `single` is a second driver and only the default was
-  tuned, so what it does on outgrowing the window, and the read check
-  after that, need settling first. The switches sit on `ModelSettings`,
-  so a story's `lore-mgmt` override carries them too
+  with their `single` and `shared` drivers. M5 ran `split` and
+  `separate` only; contract settled 2026-11-28
+  ([exploration](../explorations/2026-11-28-close-conversation-tools.md)).
+  Add both optional keys to `modelSettingsSchema` and tag them
+  `'lore-mgmt'` in `FIELD_SLOTS` (`lib/ai/model-settings.ts`) so agent
+  profiles and `lore-mgmt` story overrides carry them while narrative
+  and other agent overrides do not
   ([`story-settings.md → An override row`](../ui/screens/story-settings/story-settings.md#an-override-row)).
-  Moved here at M5's promotion (2026-11-01).
+  Wire the per-part 14-tool `offeredTools` union and `PartConversation`
+  carrier through `chapter-close-agent.ts` and `run-task.ts` (Happenings
+  and Awareness stay separate with their own tools; outside-task refusal
+  lists the active task's tools and logs `memory.close_tool_outside_task`;
+  carried-history overflows reset at `task-start` or `mid-task` with
+  re-run `start` and re-seeded `readSet`, early stops / empty finishes /
+  system-half divergence clear before the next task, and resets log
+  `memory.close_conversation_reset`). Moved here at M5's promotion
+  (2026-11-01).
 - **M7.1 — The override form on Story Settings' Models tab.** Each
   override row mounts the
   [model settings form](../ui/patterns/model-settings.md), as
@@ -1021,36 +1021,63 @@ code before it moved; resolve with the slice it names.
   which has a settings surface in M5. Until this slice `Fix profile`
   lands on the Providers tab with `toolCalling` settable only by DB or
   catalog. Moved here at M5's promotion (2026-11-01).
-- **M7.1 — The lore cap's setting.**
-  [`chapter-close.md → 3a`](../memory/chapter-close.md#3a--lore-creation)
-  makes the cap of 3 creates per chapter tunable in app settings. Slice
-  5.8 ships a constant, and the setting has no key yet. Raised
-  2026-11-01 by the M5 promotion.
-- **M7.2 — `Regenerate summary`.** Slice 5.7 renders it disabled.
-  [`chapter-timeline.md → Per-card actions`](../ui/screens/chapter-timeline/chapter-timeline.md#per-card-actions)
-  names it, but the run has no kind, gate, cancel, toast, delta source
-  or undo story, and no answer for a chapter closed in parts. Moved here at M5's promotion (2026-11-01).
-  On the gate, the in-flight list (the Edit restrictions bullet atop
-  [`chapter-timeline.md`](../ui/screens/chapter-timeline/chapter-timeline.md))
-  splits the card's actions into disabled and live and names neither
-  for it, and the wireframe draws it live mid-run. It starts a
-  metadata write, and
-  [`principles.md → What's gated`](../ui/principles.md#whats-gated)
-  gates chapter metadata edits. Raised 2026-11-07 by Slice 5.7's doc
-  review. Routed from triage 2026-11-07.
+- **M7.1 — The lore cap's setting.** Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#4-chapter-close-lore-cap-of-3-key-persistence-and-placement),
+  [`chapter-close.md → 3a`](../memory/chapter-close.md#3a--lore-creation)):
+  persist app-only `app_settings.close_lore_create_cap`
+  (`closeLoreCreateCap`, integer `0..20`, `NOT NULL DEFAULT 3`),
+  surfaced in App Settings → Memory under an **App-wide limits**
+  subsection; snapshot at close start, skip `3a` when `0` and the
+  branch has no lore rows (or omit `create_lore` while keeping
+  `update_lore` when rows exist), and make `lore-tools.ts`'s refusal
+  note and tool description dynamic. Raised 2026-11-01 by the M5
+  promotion; settled 2026-12-01.
+- **M7.2 — `Regenerate summary`.** Slice 5.7 renders it disabled. Wire
+  the `chapter-summary-regen` pipeline and Timeline confirm/chrome
+  contract
+  ([`chapter-close.md → Regenerating a chapter summary`](../memory/chapter-close.md#regenerating-a-chapter-summary),
+  [`chapter-timeline.md → Regenerate summary`](../ui/screens/chapter-timeline/chapter-timeline.md#regenerate-summary)).
+  Designed 2026-11-28.
 - **M7.2 — `Set lead character…` in the Actions menu.**
   [`actions-menu.md → Curated core`](../ui/patterns/actions-menu.md#curated-core)
   lists it and only the lead picker names it, so it lands with the
   picker. Raised 2026-11-01 by the M5 promotion.
-- **M7.3 — `HTTP_CALLS_CAP` under a close.** The sink keeps 200 calls
-  (`lib/diagnostics/sinks/http-call-sink.ts`), where seven tasks at 24
-  steps reach 168 calls a part. Capture is off by default and the
-  inspector is its first reader, so decide this against the memory
-  ceiling there. Moved here at M5's promotion (2026-11-01).
-- **M7.3 — A close's turn capture has no anchor.** M5's close capture
-  carries no run anchor on `beginTurn`, and the `ch. 3` run summary
-  doesn't exist. Both land with the inspector, their first reader.
-  Moved here at M5's promotion (2026-11-01).
+- **M7.3 — `HTTP_CALLS_CAP` under a close.** Settled by the 2026-11-30
+  design
+  ([`2026-11-30-diagnostics-http-cap-and-close-capture.md`](../explorations/2026-11-30-diagnostics-http-cap-and-close-capture.md),
+  [`observability.md → httpCallSink`](../observability.md#httpcallsink),
+  [`observability.md → Memory ceiling`](../observability.md#memory-ceiling),
+  [`diagnostics.md → Tab 3`](../ui/screens/diagnostics/diagnostics.md#tab-3--call-log)).
+  Raise `HTTP_CALLS_CAP` from `200` to `500` (covering a 1-part close
+  even at Slice 5.10's raised `CLOSE_TASK_STEP_BUDGET = 64`), replace
+  the hard `residentActions` eviction lock (which deadlocked the buffer
+  once ≤ 100 resident runs exceeded cap) with 3-tier eviction, enforce
+  a retained-body byte ceiling (`50 MiB` desktop/web default; `20 MiB`
+  native configured from `app/_layout.tsx` via
+  `setHttpBodyByteCeiling`) that strips oldest bodies
+  (`bodiesEvicted: true`) while keeping all 500 rows' metadata intact,
+  track `lastEvictedTurnCallAt` on `diagnosticsStore` for exact Tab 2
+  buffer-truth detection, and thread `ctx.actionId` through
+  `composeRetrievalEmbedDeps` (`per-turn-retrieval.ts`,
+  `close-happenings.ts`) into `embedViaProvider`. Moved here at M5's
+  promotion (2026-11-01); contract settled 2026-11-30.
+- **M7.3 — A close's turn capture has no anchor.** Settled by the
+  2026-11-30 design
+  ([`2026-11-30-diagnostics-http-cap-and-close-capture.md`](../explorations/2026-11-30-diagnostics-http-cap-and-close-capture.md),
+  [`observability.md → turnCaptureSink`](../observability.md#turncapturesink),
+  [`diagnostics.md → Tab 2`](../ui/screens/diagnostics/diagnostics.md#tab-2--per-turn-inspector)).
+  Add `anchorMode?: 'head-entry' | 'produced-entry'` on `Pipeline`
+  (default `'head-entry'`; `per-turn` declares `'produced-entry'`),
+  have `orchestrator.ts`'s `beginRun` query the branch's head narrative
+  entry (`opening | ai_reply`) fail-open when `isDiagnosticsEnabled()`
+  for every `'head-entry'` run, add typed `TurnCaptureSummary` +
+  `turnCaptureSink.recordSummary` (`chapter-close` with `chapterId`,
+  `sequenceNumber`, `rerun`; `chapter-summary-regen`;
+  `periodic-classifier`; `suggestion-refresh`; `translation-retry`)
+  formatted in Tab 2 (`ch. 3`, `ch. 3 · re-run`, `closing…`, `#44–47`),
+  populate `PhaseEvent.durationMs` in `runNode`, and emit concise
+  failure reasons in `abortRun`'s `outcomeReason`. Moved here at M5's
+  promotion (2026-11-01); contract settled 2026-11-30.
 - **M7.5 — The probe's chapter pointer stays null after a close.**
   `chapter_id` is captured from the open-region tail
   (`per-turn-retrieval.ts:205-208`), where
@@ -1058,69 +1085,43 @@ code before it moved; resolve with the slice it names.
   and Story Settings' "newest pointer (chapter + turn)" want a real
   chapter. Read the entry's current chapter instead. The null is read
   from the code, not run after a close. Moved here at M5's promotion (2026-11-01).
-- **M7.3 — Change prose can show two sides that read identically.** Three
-  cases.
-  (1) _Term-list display._ `termListChange` in
-  `lib/history/diff-prose.ts:273-281` shows each term through `cutTerm`
-  (`:218-224`), which collapses whitespace and keeps a head of 40
-  characters; free text gets a window cut around its first difference
-  ([Long text](../ui/screens/world/world.md#long-text--change-prose)).
-  A tail edit past the 40th character of a long agenda item renders as
-  `Agenda: added "Seize control of the harbor district…"` followed by
-  `removed "Seize control of the harbor district…"`, the same text
-  twice. A respelling between NFD and NFC forms in a normalized list
-  renders `Tags: respelled "Eldrá" as "Eldrá"`. Needs a design pass on
-  how a term list shows two forms that collide once cut or collapsed.
-  (2) _Exact-list write side._ The entity `state` term lists (`traits`,
-  `drives`, `agenda`) match exactly
-  (`lib/actions/entities/register.ts:401-407`, `termKeyOf` in
-  `lib/actions/delta/term-list.ts:9-11`) and store terms with no
-  whitespace or Unicode normalization, unlike `keywords` and `tags`,
-  which key by `normalizeTerm`. `'brave  heart'` and `'brave heart'`, or
-  NFD and NFC forms of one term, are distinct values, so a change
-  between them reads `Traits: added "brave heart", removed "brave heart"`
-  (the display collapses the spacing). Whether those lists should
-  normalize on write, and what that does to existing rows and the delta
-  history, is a write-side question, not only display.
-  (3) _Namesake refs._ A row ref and a ref list's items (and a place's
-  parent and a collision partner) compare by id but read by name
-  (`rowRefChange` and `refListChange`,
-  `lib/history/diff-prose.ts:332-343`), so two live rows sharing a name
-  read alike: `Faction: Iron Pact → Iron Pact`, or
-  `Carried: added Rope, removed Rope`. The World panel's keep-as-distinct
-  resolution keeps both rows of a name
-  ([Collision review](../ui/screens/world/world.md#collision-review-and-entity-merge)).
-  The code follows canon literally, a row ref reading the row's name; it
-  needs the same design pass as (1).
-  Slice 6.7 shipped the prose as `world.md → Change prose` reads. Cases
-  (1) and (2) found in Slice 6.7's final review (2026-11-23); developer
-  ruled to ship canon-literal and route here. Case (3) found in
-  Slice 6.7's slice review (2026-11-23).
-  Case (2) is the write-side half of
-  [Unicode case folding for names and terms](../parked.md#unicode-case-folding-for-names-and-terms)'s
-  family. Also verified: a normalized list respelled by whitespace alone
-  (`Tags: respelled "iron pact" as "iron pact"`) and free text changed
-  only in its NFC form collide the same way. Routed from triage
-  2026-11-26, the design pass going with the M7.3 change-prose work above.
+- **M7.3 — Change prose can show two sides that read identically.**
+  Settled 2026-12-01
+  ([`2026-12-01-change-prose-identical-sides.md`](../explorations/2026-12-01-change-prose-identical-sides.md),
+  [`world.md → Change prose`](../ui/screens/world/world.md#change-prose),
+  [`architecture.md → Delta history diff resolution`](../architecture.md#delta-history-diff-resolution)):
+  (1) normalize free text and term-list display keys with
+  `oneLine(s).normalize('NFC')` (suppressing NFD/whitespace-only
+  free-text edits, no-op `'respelled'` pairs, and legacy cross-side
+  `'added'`/`'removed'` pairs), and upgrade any colliding `cutTerm`
+  outputs (`'respelled'` pairs or `added ∪ removed` buckets sharing a
+  40-code-point head) to `cutLongText`'s diff-centered window;
+  (2) keep `entities/register.ts` `termLists` `match: 'exact'` for
+  `traits`/`drives`/`agenda` (preserving historical reverse-replay
+  semantics) and normalize new stored spellings with `cleanTerm(s) =
+oneLine(s).normalize('NFC')` across `dedupeTerms`, `cleanList`, World
+  UI drafts, merge unions, classifier, and chapter close (no backfill
+  migration);
+  (3) disambiguate namesake row refs (`rowRef`, `refList`, `placement`,
+  `collision`, `lastSeenAt`) on within-clause label collision via
+  `#<shortId>` (`prose.disambiguatedName` /
+  `prose.deletedDisambiguatedName`) with zero extra `DiffCacheEntry`
+  fields. Routed from triage 2026-11-26; contract settled 2026-12-01.
 - **M7.1 — Diagnostics settings show capture off in a dev build that
-  forces it on.** The debug switch in
-  `components/compounds/diagnostics-settings-panel.tsx:32` is disabled
-  on the stored flag, while a dev build forces capture on
-  (`lib/boot/bootstrap.ts:39-42`). So the panel reads capture off and
-  debug disabled while capture runs, and turning debug on needs capture
-  toggled first. Hit on desktop and the slot AVD in Slice 6.4's device
-  passes (2026-11-24).
-  Wider than filed, verified in code 2026-11-26: the Actions menu hides
-  the Diagnostics Hub entry on the stored flag
-  (`components/compounds/app-actions-menu.tsx`), probe captures gate on
-  it too and skip the dev force-on (`per-turn-retrieval.ts`), and turning
-  the master off in dev clears the buffers while capture keeps running.
-  The tab and the hub entry should read the effective gate (stored flag
-  or `__DEV__`), the master showing checked and locked in dev; whether
-  the dev force-on also covers probe captures is the tab's call, and
-  [`app-settings.md`](../ui/screens/app-settings/app-settings.md) says
-  nothing of the force-on yet. Dev builds only. Routed from triage
-  2026-11-26.
+  forces it on.** Settled 2026-12-01
+  ([`2026-12-01-diagnostics-dev-effective-gate.md`](../explorations/2026-12-01-diagnostics-dev-effective-gate.md),
+  [`observability.md → Store ownership and gate wiring`](../observability.md#store-ownership-and-gate-wiring),
+  [`app-settings.md → APP · Diagnostics`](../ui/screens/app-settings/app-settings.md#app--diagnostics),
+  [`probe.md → Scope`](../memory/probe.md#scope)):
+  unify App Settings · Diagnostics, the global Actions menu's
+  `Open Diagnostics Hub` entry, Story Settings · Memory → Probe, and
+  `captureProbe()` (`lib/pipeline/definitions/per-turn-retrieval.ts`) on
+  one effective gate (`__DEV__ || app_settings.diagnostics.enabled`). In
+  `__DEV__`, render the master switch checked and locked (`disabled`),
+  unlock `debug_level_enabled` on `!effectiveEnabled`, pass an explicit
+  `forcedOn?: boolean` prop into `DiagnosticsSettingsPanel` for
+  Storybook determinism, and keep `setDiagnosticsEnabled` pure for unit
+  tests. Routed from triage 2026-11-26; contract settled 2026-12-01.
 
 **Gates.** M6 (settings should reflect real branching + multi-
 story behavior; diagnostics should inspect real branch-aware
@@ -1389,30 +1390,32 @@ isn't a per-feature concern.
   picks, spacing finalization, accent application, monochrome
   wireframe holes filled.
 - M9.3 — Backup pipeline: `VACUUM INTO` snapshot + failsafe JSON
-  dump; restore. Asset trash-can sweep + orphan GC boot-time
-  passes per
-  [`data-model.md → Assets`](../data-model.md#assets-images--future-media)
-  (prevents disk leaks from rolled-back / branch-deleted asset
-  rows). First sub-design pass: backup / export packaging shape
-  (JSON sidecar location, asset base64-inline vs sidecar) per
-  [`parked.md → Backup / export packaging shape`](../parked.md#backup--export-packaging-shape).
-  Slice-authoring note: when refcount-driven trashing lands (here
-  or an M4 precursor), it must hook the **story-delete cascade
-  path** — M2.4's `deleteStory` bulk-removes `entry_assets`
-  junction rows without trashing the now-orphaned `assets`, and
-  `stories.cover_asset_id` needs clearing on story delete — not
-  just the standalone entry/branch delete arms, or deleting a
-  story with attached assets or a cover leaks blobs (surfaced by
-  Slice 2.4; no live impact before stories carry assets). The count
-  spans every story, `entry_assets` rows and `cover_asset_id` both,
-  since a story duplicate (M6.6) shares its source's assets: a delete
-  that trashes on its own story's count alone would trash an image the
-  copy still shows
-  ([`data-model.md → Assets`](../data-model.md#assets-images--future-media)).
-  The branch-delete arm is this slice's too: Slice 6.6's branch delete
-  removes the branch's `entry_assets` rows and trashes nothing (the M6
-  promotion, 2026-11-22: nothing writes `assets` yet, so nothing could
-  leak before this lands).
+  dump + restore + App Settings Data tab wiring (including the
+  key-leak `AlertDialog` moved here from M7.6). Asset trash-can sweep
+  - orphan GC boot-time
+    passes per
+    [`data-model.md → Assets`](../data-model.md#assets-images--future-media)
+    (prevents disk leaks from rolled-back / branch-deleted asset
+    rows). First sub-design pass: backup / export packaging shape
+    (JSON sidecar location, asset base64-inline vs sidecar) per
+    [`parked.md → Backup / export packaging shape`](../parked.md#backup--export-packaging-shape).
+    Slice-authoring note: when refcount-driven trashing lands (here
+    or an M4 precursor), it must hook the **story-delete cascade
+    path** — M2.4's `deleteStory` bulk-removes `entry_assets`
+    junction rows without trashing the now-orphaned `assets`, and
+    `stories.cover_asset_id` needs clearing on story delete — not
+    just the standalone entry/branch delete arms, or deleting a
+    story with attached assets or a cover leaks blobs (surfaced by
+    Slice 2.4; no live impact before stories carry assets). The count
+    spans every story, `entry_assets` rows and `cover_asset_id` both,
+    since a story duplicate (M6.6) shares its source's assets: a delete
+    that trashes on its own story's count alone would trash an image the
+    copy still shows
+    ([`data-model.md → Assets`](../data-model.md#assets-images--future-media)).
+    The branch-delete arm is this slice's too: Slice 6.6's branch delete
+    removes the branch's `entry_assets` rows and trashes nothing (the M6
+    promotion, 2026-11-22: nothing writes `assets` yet, so nothing could
+    leak before this lands).
 - M9.4 — Per-story export `.avts` envelope; per-story import
   `.avts` (story list `[Import story…]` affordance routes through
   the `ImportDialog` compound, built in foundations and first
@@ -2328,9 +2331,10 @@ explicit.
     M3.6a confirmed it needed no further work.
   - **M5.7** — Chapter timeline time column consumes the renderer.
   - **M7.1** — App settings calendar tab (`default_calendar_id`
-    picker into the registry). The pointer ships nullable (null at
-    first init); whether to seed a built-in default here versus
-    require an explicit pick is an open M7.1 decision.
+    picker into the registry). Settled 2026-12-01: keep nullable
+    (`null` at first init means follow built-in `DEFAULT_CALENDAR_ID` =
+    `'earth-gregorian'`, resolved uniformly across App Settings, the
+    Wizard, and Vault's `⭐ default` badge; no explicit pick required).
   - **M7.2** — Story settings calendar tab deep: picker + summary
     - era-flips list + swap-warning UX (the `branch_era_flips` table +
       CRUD landed in M1.5).
@@ -2355,11 +2359,13 @@ explicit.
     parked post-v1 per
     [`parked.md`](../parked.md#prompt-pack-editor-desktop-spec--mobile-retrofit)).
     Live packs are the first user-authored macros, so the
-    include-compatibility validator must extend here: it scans
-    template sources only, leaving macro→macro includes
-    (transitive group mismatch, macro-sourced missing-macro refs)
-    unchecked — inert while the pack is bundled-only and immutable,
-    a real gap once packs are editable. Pack selection also lands
+    include-compatibility validator extends here per the 2026-11-30
+    design
+    ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md)):
+    `validatePackIncludes` walks macro→macro edges (`staticContent` →
+    `staticContent` only; `G` → `G | staticContent`) and detects
+    `include-cycle`, and `validatePackVariables` checks per-template
+    variable reads and filters. Pack selection also lands
     here as a separate render argument, never encoded in the template
     id (a closed static union — see
     [`architecture.md`](../architecture.md#template-and-macro-id-space)).

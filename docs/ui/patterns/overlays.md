@@ -53,6 +53,10 @@ Used by:
 - [App Settings · Context window](../screens/app-settings/app-settings.md#context-window):
   a Popover anchored on a text model row's window chip, a bottom
   Sheet on phone, holding the figure's number input.
+- [App Settings · Matryoshka truncation](../screens/app-settings/app-settings.md#models--split-by-capability):
+  a Popover anchored on an embedding model row's `🪆` badge, a bottom
+  Sheet on phone, holding the user-assertion switch, native-dim probe
+  row, and supported-dimensions ladder input.
 - [Branch navigator](../screens/reader-composer/branch-navigator/branch-navigator.md#navigator--popover-desktop):
   a Popover anchored on the reader's branch chip, or where it would
   sit on a single-branch story, on desktop and tablet; a short bottom

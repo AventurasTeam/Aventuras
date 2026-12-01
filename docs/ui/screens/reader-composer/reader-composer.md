@@ -269,8 +269,9 @@ conditional visibility:
 
 - `[flip era]` renders only when the active calendar has
   `eras !== null`. See [Era flip](#era-flip) below.
-- `[probe]` renders only when probe mode is active at both
-  `app_settings.diagnostics.enabled` and
+- `[probe]` renders only when probe mode is active at both the
+  effective app-level diagnostics gate
+  (`app_settings.diagnostics.enabled` or `__DEV__`) and
   `stories.settings.probe_mode_active`. Off by default — the
   affordance is hidden, not greyed-out, to keep the daily-use
   reader uncluttered for users who don't tune. See
@@ -379,9 +380,12 @@ the run commits
 ([`generation-pipeline.md → User cancel = abort`](../../../generation-pipeline.md#user-cancel--abort-no-error-path)),
 and shows no toast. A close it leaves owed still runs at the next Send.
 
-A pass that fails shows a warning toast,
-`Memory update failed. It runs again before your next turn.` A close
-that fails shows the same with `Chapter close failed.`
+A pass that fails outside a Send shows a warning toast,
+`Memory update failed.` A close that fails outside a Send shows
+`Chapter close failed.` Neither toast promises a retry before the next
+turn, since manual runs and post-failure reversals may leave nothing
+owed
+([`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block)).
 
 A close that commits turns the banner into its done state,
 `Chapter closed: <title> [Review] [×]`, or the warning
@@ -525,8 +529,9 @@ So each press says what it reverses.
 its result in place: a turn, or a group tagged with `$undoKind` by one
 of four writers. Those writers are the entry text, scene and world-time
 edits and a suggestion refresh. Every other target is _unseen_: a
-chapter close, its re-run or the work it kept, a World or Plot save or
-merge, a Timeline chapter edit, an era flip. An era flip confirms even
+chapter close, its re-run or the work it kept, a chapter summary
+regeneration, a World or Plot save or merge, a Timeline chapter edit, an
+era flip. An era flip confirms even
 when it was made in the reader, since it changes every date on display.
 A writer that doesn't tag its group is unseen by default.
 
@@ -598,6 +603,7 @@ deltas, or from the redo snapshot's, and the first match wins:
 | `chapter_close` with a `chapters` create                                       | chapter N's close                                                                                                                                     | unseen |
 | `chapter_close` with a `chapters` update and no create                         | chapter N's re-run                                                                                                                                    | unseen |
 | `chapter_close` with no `chapters` delta, the work a divider-only removal kept | the kept close work at entry #N, the end entry its deltas anchor on                                                                                   | unseen |
+| `lore_agent` with a `chapters` update and no create                            | regenerating chapter N's summary                                                                                                                      | unseen |
 | A user group writing `is_lead`, besides a delete                               | making `<name>` the lead, the row it sets; removing `<name>` as lead, the row it clears, when it sets none                                            | unseen |
 | Any other user group on one row besides entries                                | adding, deleting or your edit to `<name>`, by the delta's op                                                                                          | unseen |
 | Any other user group on several rows                                           | your changes to `<name>` and N more, `<name>` being the first row besides entries it wrote                                                            | unseen |
@@ -852,11 +858,15 @@ part to shorten
 ([`entry-card.md → System entry`](../../patterns/entry-card.md#system-entry)). `Retry`
 stays, since it resends the held text once something has changed;
 `Set window` opens the model's row in
-[App Settings](../app-settings/app-settings.md#context-window). A
-**Memory update failed** entry whose cause is the window gives the same
-numbers and gains `Set window`; its remedies are a larger window or a
-classifier model with one, since the memory budgets don't reach a
-pass's prompt.
+[App Settings](../app-settings/app-settings.md#context-window) via the
+persisted `systemFailure.modelRef`
+([`data-model.md → Entry metadata shape`](../../../data-model.md#entry-metadata-shape)),
+falling back to the failing slot's current model on pre-M7.1 entries. A
+**Memory update failed** or **Chapter close failed** entry whose cause
+is the window gives the same numbers and gains `Set window` through the
+same persisted `modelRef`; its remedies are a larger window or a
+classifier / lore-mgmt model with one, since the memory budgets don't
+reach a pass's or close's prompt.
 
 The cut-off entry names the limit the reply hit: the narrative
 profile's max output, with how much of it reasoning used when the
@@ -1252,7 +1262,11 @@ state — it is not an anchor, so the previous reply's chips hold.
   suggestion override, the model's window, or the server's own limit,
   with the max output it stopped short of when the call sent one
   ([`generation-pipeline.md → Cut-off replies`](../../../generation-pipeline.md#cut-off-replies)).
-  It keeps Retry and gains no fix action
+  A `max-output` or `unknown` cut-off keeps `Retry` and gains no fix
+  action; a `context-window` error or `window` cut-off keeps `Retry`
+  and gains `Set window` beside it (routed from the in-memory error's
+  `providerId` and `modelId` to
+  [App Settings](../app-settings/app-settings.md#context-window))
 - `collapsed` — user hid the list via chevron; chrome remains
 - `hidden` — user disabled suggestions in Story Settings
   (`stories.settings.suggestionsEnabled = false`); panel never
@@ -1489,7 +1503,10 @@ full strength the tint reads as a selected card in dark themes, so there
 it lays over the card's own background at a per-theme share of
 `--selection-bg`, `--landed-tint-share`: the smallest share at which the
 fainter card kind stands out as far as in the default light theme
-([`tokens.md → Color slots`](../../foundations/tokens.md#color-slots)).
+([`tokens.md → Color slots`](../../foundations/tokens.md#color-slots));
+under an accent override on an accent-overridable dark theme,
+`ThemeProvider` derives it beside `--selection-bg` via
+[`deriveAccent`](../../foundations/color.md#accent-derivation-algorithm).
 A jump disengages autoscroll. A jump that moves the slice lands only
 once the document has rendered the slice it moved to, or a later one
 holding the row, so it never lands on the slice it is leaving, where the
