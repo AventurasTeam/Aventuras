@@ -829,6 +829,17 @@ overhead)` when the default narrative profile's model has a known
   wizard and does not propagate to existing stories — they're locked
   at their creation-time dim.
 
+- **App-wide limits (app-only subsection).** Visually separated below
+  the Story Defaults subsections with helper copy `"Applies
+immediately to the next chapter close on every story."` Holds
+  `Lore creates per chapter` (`app_settings.close_lore_create_cap` /
+  `closeLoreCreateCap`, integer `0–20`, default `3`; caption `"0
+disables automatic lore creation; existing lore can still be
+updated."` — see
+  [`chapter-close.md → 3a`](../../../memory/chapter-close.md#3a--lore-creation)).
+  Unlike the Story Defaults rows above, this knob is app-only (never
+  copied into `stories.settings`; snapshotted at each close's start).
+
 ### Translation
 
 Same form as Story Settings · Translation — master enable, target
@@ -836,9 +847,12 @@ language, granular per-content-type toggles.
 
 ### Calendar
 
-Default calendar system seeded into new stories at creation. Same
-calendar picker primitive as Story Settings · Calendar (full spec
-in
+Default calendar system seeded into new stories at creation
+(`app_settings.default_calendar_id`, nullable — `null` resolves to the
+built-in `DEFAULT_CALENDAR_ID` = `'earth-gregorian'`, displaying
+`Earth (Gregorian)` as selected with no explicit pick required;
+choosing a calendar writes its concrete id). Same calendar picker
+primitive as Story Settings · Calendar (full spec in
 [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)),
 without swap warnings — App Settings changes don't propagate to
 existing stories. Field copy: `Default for new stories. Existing
@@ -963,7 +977,15 @@ settings are readable.
 ## APP · Data
 
 Operational data actions. Each is destructive or large-impact, so
-each has a confirmation step:
+each has a confirmation step.
+
+**Milestone phasing:** M7.1 ships the Data tab layout chrome with
+these three actions disabled/stubbed (muted availability copy, no
+placeholder backup timestamp) rather than freezing an IPC/driver seam
+ahead of M9.3's packaging pass
+([`parked.md → Backup / export packaging shape`](../../../parked.md#backup--export-packaging-shape)).
+M9.3 wires **Full backup** (including the key-leak `AlertDialog`
+below) and **Restore**; M9.4 wires **Export all stories**.
 
 - **Full backup** — `VACUUM INTO`-based snapshot, includes the
   assets directory. Per data-model. Triggers an

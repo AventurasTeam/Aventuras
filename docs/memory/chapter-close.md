@@ -636,9 +636,18 @@ spam. The criterion for emitting a new lore row:
 
 **Discipline at the prompt level:**
 
-- **Hard cap of 3 lore creates per chapter** by default (tunable in
-  app settings). Prevents runaway generation when a chapter happens
-  to introduce many world details.
+- **Hard cap of 3 lore creates per chapter** by default, tunable
+  app-wide via `app_settings.close_lore_create_cap` (`closeLoreCreateCap`,
+  integer `0..20`, default `3`, surfaced under App Settings → Memory →
+  App-wide limits). Prevents runaway generation when a chapter happens
+  to introduce many world details. Each close snapshots the cap at
+  close start so mid-close edits do not shift the bound across parts.
+  When set to `0`, automatic lore creation is disabled while
+  `update_lore` remains active: if the branch has no existing lore
+  rows, `3a` skips cleanly (`startLore` returns `null`, saving an LLM
+  call); if the branch has at least one lore row, `3a` runs with
+  `create_lore` omitted from its tool list (and `planCreateLore` still
+  refusing via `lore-cap`) and `closeLoreLimits: { creates: 0, left: 0 }`.
 - **Cited evidence required.** Each lore create must include a
   one-sentence justification citing the prose passage that
   established the rule. If the agent can't cite, it shouldn't

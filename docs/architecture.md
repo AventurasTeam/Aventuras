@@ -800,7 +800,8 @@ Several shapes feed into it:
      `kind: 'narrative'` profile. Embedders are not agents either
      and never route through `assignments` (no LLM-profile shape).
    - **App-only settings** — global concerns that never appear
-     per-story (API keys, classifier window entry cap, diagnostics
+     per-story (API keys, classifier window entry cap,
+     `close_lore_create_cap` chapter-close lore create cap, diagnostics
      toggles). The diagnostics toggles are special: they persist in
      `app_settings` and their in-memory home is the
      `useAppSettingsStore` mirror alongside the rest of the row, but

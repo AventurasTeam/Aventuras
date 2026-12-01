@@ -1297,6 +1297,18 @@
               <div style="font-size: 10px; color: var(--ink-faint); font-style: italic;">[hidden in this layout demo: backend is local]</div>
             </div>
           </div>
+
+          <div class="tab-section" style="margin-top: 22px; padding-top: 14px; border-top: 1px dashed var(--border);">
+            <div class="tab-section-title">App-wide limits <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; app-only &middot; applies immediately to the next chapter close on every story</span></div>
+          </div>
+          <div class="field-row">
+            <div class="field-label">lore creates per chapter
+              <span class="hint"><code>app_settings.close_lore_create_cap</code> (0&ndash;20, default 3). 0 disables automatic lore creation; existing lore can still be updated.</span>
+            </div>
+            <div>
+              <div class="input-text" style="width: 72px;">3</div>
+            </div>
+          </div>
         </div>
 
         <!-- EMBEDDING MODELS -->
@@ -1640,6 +1652,9 @@
         <div class="tab-panel" data-panel="data">
           <div class="tab-title">Data</div>
           <div class="tab-subtitle">Backups, restores, imports, exports. Each operation has a confirmation step.</div>
+          <div class="panel-note" style="margin-bottom: 14px;">
+            <b>M7.1 phasing:</b> these three actions ship disabled/stubbed with muted availability copy (and no placeholder <code>Latest:</code> timestamp) until M9.3 wires full backup + restore (including the key-leak AlertDialog) and M9.4 wires bulk export-all. Layout below depicts the target M9 end state.
+          </div>
 
           <div class="field-row">
             <div class="field-label">full backup

@@ -104,7 +104,10 @@ Layer 2.
   favorited until cloned (the clone carries the flag). Click
   doesn't drill.
 - **`⭐ default` badge** — top-right, **only on the calendar matching
-  `app_settings.default_calendar_id`**. **Read-only on this surface**
+  the resolved default** (`app_settings.default_calendar_id ?? DEFAULT_CALENDAR_ID`,
+  with missing-id fallback to `DEFAULT_CALENDAR_ID`, so `Earth (Gregorian)`
+  carries the badge out of the box while `default_calendar_id` is `null`).
+  **Read-only on this surface**
   (the source-of-truth lives in App Settings → Story Defaults).
   Tooltip: "Current default for new stories — change in App Settings
   → Story Defaults". Click deep-links to App Settings → Story

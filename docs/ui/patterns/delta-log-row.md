@@ -182,7 +182,7 @@ Muted foreground (`text-fg-muted text-xs`), middle-dot separators:
   sets — English is day-month on a 24-hour clock, `12 Apr, 14:33` —
   adding the year outside the current year (`30 Dec 2025, 09:05`). A
   date-time format setting independent of the UI language is
-  [routed to M7.1](../../implementation/roadmap.md#m7--app-settings--diagnostics--onboarding).
+  [parked until signal](../../parked.md#independent-real-world-date-time-format-setting).
   It is the wall-clock time the delta was logged; the row's place in
   the story is its entry ref. The story card's last-opened
   time follows the same rule

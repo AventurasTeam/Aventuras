@@ -19,32 +19,6 @@ _None active._
 
 ## UX
 
-- **M7.1 / M7.2 small settings and UX rulings.** Eight quick
-  single-decision items to settle before M7 promotion:
-  - Compact-density 44 px phone touch floor on `Chip` and `IconAction`
-    ([`touch.md`](./ui/foundations/mobile/touch.md)).
-  - App Settings `default_calendar_id`: seed a built-in default vs
-    require an explicit pick.
-  - Independent date-time format setting vs parking it
-    ([`calendar-systems/spec.md`](./calendar-systems/spec.md)).
-  - App Settings key and placement for the chapter-close lore cap of 3
-    ([`chapter-close.md → 3a`](./memory/chapter-close.md#3a--lore-creation)).
-  - App Settings Data tab backup/restore invocation seam vs stubbing
-    ahead of M9.3.
-  - Story Settings mode switch: whether switching mode re-seeds
-    composer defaults such as wrap POV
-    ([`story-settings.md → Generation tab`](./ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)).
-  - Classifier status block and close-failure toast wording ("It runs
-    again before your next turn") plus unifying prefixed vs bare
-    `lastError`
-    ([`classifier.md → Status block`](./memory/classifier.md#status-block)).
-  - `ProviderModelPicker` broken-state scroll wording ("scoped to" vs
-    scrolled or filtered)
-    ([`provider-model-picker.md → Trigger`](./ui/patterns/provider-model-picker.md#trigger)).
-    Lifted from
-    [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-    2026-11-26.
-
 - **Measure the encoder build and a CJK count on a phone.** Slice 5.1
   measured the build on an x86_64 emulator's debug build, 942 to 1,325 ms
   during the open

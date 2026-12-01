@@ -379,9 +379,12 @@ the run commits
 ([`generation-pipeline.md → User cancel = abort`](../../../generation-pipeline.md#user-cancel--abort-no-error-path)),
 and shows no toast. A close it leaves owed still runs at the next Send.
 
-A pass that fails shows a warning toast,
-`Memory update failed. It runs again before your next turn.` A close
-that fails shows the same with `Chapter close failed.`
+A pass that fails outside a Send shows a warning toast,
+`Memory update failed.` A close that fails outside a Send shows
+`Chapter close failed.` Neither toast promises a retry before the next
+turn, since manual runs and post-failure reversals may leave nothing
+owed
+([`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block)).
 
 A close that commits turns the banner into its done state,
 `Chapter closed: <title> [Review] [×]`, or the warning

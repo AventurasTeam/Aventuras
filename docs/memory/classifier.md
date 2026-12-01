@@ -1178,11 +1178,35 @@ window of 20 is a starting guess, tuned in play.
 
 ### Status block
 
-Reflects the classifier's current state:
+Reflects the classifier's current state on the active branch:
 
 - **Idle** — `Last run N turns ago, processed P happenings + Q awareness rows.`
-- **Running** — `Running... processed N of M turns.` Mirrors the pill.
-- **Failed** — `⚠ Last run failed: [reason]. It runs again before your next turn.` Inline `[View error details]`. The reader shows the failure itself: a toast, and a system entry when the pass fails a Send ([Failure policy](#failure-policy)).
+- **Running** — `Running... processed N of M turns.` Mirrors the pill;
+  shown only while a periodic-classifier run is actively in flight on
+  the branch.
+- **Held** (`isClassifierHeld`: persisted `state === 'running'` with
+  no live periodic-classifier run on the branch, e.g. an unfinished
+  cancel reversal or failed `onPhaseException` retry) —
+  `⚠ Branch held: last memory run did not finish cleanly. Restart the app to recover.`
+  Never pretends a pass is actively running or will run before the
+  next turn.
+- **Failed** — `⚠ Last run failed: [reason].` Inline
+  `[View error details]`. Append
+  `It runs again before your next turn.` **only when** a pass is
+  actually owed (`owedWorkAtSend`: branch not held, and at least one
+  of `deferred.pass`, cadence due via `shouldCadenceFire`, or
+  `closeOwed` with `unprocessed > 0`). When nothing is owed (e.g. a
+  failed manual `[Run classifier now]` below cadence, or a
+  post-failure head reversal that dropped unprocessed count below
+  cadence), omit that sentence — `[Run classifier now]` sits directly
+  underneath for manual retry. `[reason]` reads
+  `classifier_status.lastError`, which always stores the **bare
+  cause** (no leading `classifier: ` prefix; `onPreflightFailure`,
+  `onPhaseException`, and `structuredCallFailure` all write bare
+  causes while logs and reader system entries keep the `classifier: `
+  prefix where applicable). The reader shows the failure itself: a
+  toast, and a system entry when the pass fails a Send
+  ([Failure policy](#failure-policy)).
 
 ### Manual override
 
@@ -1223,9 +1247,9 @@ trait, drive or agenda item that is no string, drops alone and its entry
 lands, while a happening without a title drops whole, its rows with it.
 A chained pass that still fails leaves the watermark where it was,
 records the failure in the status, and shows a warning toast,
-`Memory update failed. It runs again before your next turn.` Nothing
-retries on a timer: a pass holds the gate, and a timer would raise it at
-a random moment, in the middle of a World edit.
+`Memory update failed.` Nothing retries on a timer: a pass holds the
+gate, and a timer would raise it at a random moment, in the middle of
+a World edit.
 
 At the next Send, a pass that is owed runs before the turn, as deferred
 work does ([Pipeline framing](#pipeline-framing)): its own run,
@@ -1262,7 +1286,10 @@ set one (longer or shorter), and by 300 s (5 minutes,
 No outer whole-pass timer wraps `callWithRetry`, so an attempt-1 timeout
 retries once with a fresh attempt window (two consecutive timeouts total
 about ten minutes under the default) before failing the pass with
-`classifier: timeout after <ms>ms`. Reconcile's transient description
+`classifier: timeout after <ms>ms` in logs and reader system entries
+(while `classifier_status.lastError` stores the bare
+`timeout after <ms>ms` for the Status block). Reconcile's transient
+description
 embeds are bounded independently at 30 s per call
 (`RECONCILE_EMBED_TIMEOUT_MS`); an expiry logs
 `classifier.description_embed_failed`, degrades that candidate to

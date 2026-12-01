@@ -667,7 +667,7 @@
           </div>
         </div>
         <div style="font-size: 11px; color: var(--ink-faint); margin-top: 8px;">
-          Section overflow: <em>Reset to mode defaults</em> &mdash; overwrites this story's list with a fresh copy of <code>app_settings.default_suggestion_categories[story.mode]</code>. Confirmation-gated; discards user edits.
+          Section overflow: <em>Reset to mode defaults</em> &mdash; overwrites this story's list with a fresh copy of <code>app_settings.default_suggestion_categories[draftMode]</code> (using the in-session draft mode). Confirmation-gated; discards user edits.
         </div>
         <div style="font-size: 11px; color: var(--ink-faint); margin-top: 4px;">
           Mobile: each row collapses into an <code>Accordion</code> item; <code>ColorPicker</code> becomes a Sheet.
@@ -885,7 +885,9 @@
             <div class="status-tabs" style="display: flex; gap: 4px; margin-bottom: 8px; font-size: 10px;">
               <span class="status-tab active" data-cstate="idle" style="padding: 3px 8px; border: 1px solid var(--border); background: var(--bg-highlight); cursor: pointer;">idle</span>
               <span class="status-tab" data-cstate="running" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">running</span>
-              <span class="status-tab" data-cstate="failed" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">failed</span>
+              <span class="status-tab" data-cstate="held" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">held</span>
+              <span class="status-tab" data-cstate="failed-owed" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">failed (owed)</span>
+              <span class="status-tab" data-cstate="failed-idle" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">failed (not owed)</span>
             </div>
             <div class="status-body" data-cstate="idle">
               <span style="font-size: 12px;">Last run <b>3 turns ago</b>, processed 4 happenings + 2 awareness rows.</span>
@@ -893,8 +895,15 @@
             <div class="status-body" data-cstate="running" hidden>
               <span style="font-size: 12px;">Running&hellip; processed <b>2 of 8</b> turns.</span>
             </div>
-            <div class="status-body" data-cstate="failed" hidden>
+            <div class="status-body" data-cstate="held" hidden>
+              <div style="font-size: 12px; color: var(--warn);">&#9888; Branch held: last memory run did not finish cleanly. Restart the app to recover.</div>
+            </div>
+            <div class="status-body" data-cstate="failed-owed" hidden>
               <div style="font-size: 12px; color: var(--warn); margin-bottom: 6px;">&#9888; Last run failed: <i>rate limit exceeded</i>. It runs again before your next turn.</div>
+              <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">View error details</span>
+            </div>
+            <div class="status-body" data-cstate="failed-idle" hidden>
+              <div style="font-size: 12px; color: var(--warn); margin-bottom: 6px;">&#9888; Last run failed: <i>rate limit exceeded</i>.</div>
               <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">View error details</span>
             </div>
           </div>

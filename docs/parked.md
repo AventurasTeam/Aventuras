@@ -2334,6 +2334,25 @@ Parked at M5's promotion, 2026-11-01.
 
 ### UX (parked)
 
+#### Independent real-world date-time format setting
+
+Past a week, History rows, story cards, collision dialogs, and chapter
+timestamps format real-world wall-clock dates (`createdAt`,
+`lastOpenedAt`, `closedAt`) through `relativeTimeLabel`
+(`lib/i18n/relative-time.ts`) and `relativeTime.dateWithYear` using
+the UI locale's date/time string (`12 Apr, 14:33`, 24-hour clock in
+`en`). Decoupling date order and 12/24-hour clock from the UI language
+— so an English user can pick MDY/12h or DMY/24h without shipping
+`en-US` and `en-GB` as separate languages — is parked. Real-world UI
+timestamps are strictly separate from in-world story time
+(`CalendarSystem.displayFormat` Liquid templates in
+[`calendar-systems/spec.md`](./calendar-systems/spec.md#calendar-definition),
+which format `worldTime` seconds relative to `worldTimeOrigin` and
+must not be overloaded for wall-clock UI dates). **Revisit signal:**
+additional UI locales shipping (M8+) or real user feedback requesting
+12-hour / MDY UI timestamps independent of UI language. Settled and
+parked from M7.1 pre-planning on 2026-12-01.
+
 #### The memory banner may announce a close too often
 
 The banner's label sits in a `role="status"` `aria-live="polite"`
@@ -2398,10 +2417,11 @@ a close all the same
 ([`generation-pipeline.md → Prose reversals and the interrupt`](./generation-pipeline.md#prose-reversals-and-the-interrupt)).
 The copy ships as canon has it. The options are a follow-up toast when
 the record drops, or holding the deferral toast until the reversal's
-bracket ends. The close-failure toast, `It runs again before your next
-turn`, has the same gap when the boundary phase drops a stale pick and the
-region is under the threshold. Raised 2026-11-07 by Slice 5.6's planning. Parked
-2026-11-07; the signal is a tester expecting that close.
+bracket ends. (The close-failure toast previously shared this gap,
+which closed on 2026-12-01 when it dropped the unconditional next-turn
+promise in favor of `Chapter close failed.`) Raised 2026-11-07 by Slice
+5.6's planning. Parked 2026-11-07; the signal is a tester expecting
+that close.
 
 Redo doesn't bring a dropped pick back either (Slice 5.10's planning,
 2026-11-17). Take a manual pick ending on the head reply: CTRL-Z of that

@@ -308,10 +308,11 @@ erDiagram
         text embedding_model_id "canonical embedding model id; filename-derived for local downloads (includes quant suffix), provider id for provider mode, user-supplied label for power-user file imports. Any textual change fires the re-index dialog unconditionally. See docs/memory/retrieval.md → Embedding infrastructure"
         text embedding_provider_id "FK into providers[].id when embedding_backend defaults to 'provider'; null when defaults to 'local'. Users may run a different provider for embeddings than for narrative LLM calls. Distinct from default_provider_id (narrative) — embedders have no LLM-profile parameter shape (no temperature, max output, thinking, structured-output) so they don't route through the Profiles tab."
         json default_story_settings "see 'Story settings shape' — copy-at-creation source for new stories"
-        text default_calendar_id "id into the merged calendar registry (built-ins from code + vault_calendars rows); seeds new stories' calendarSystemId"
+        text default_calendar_id "id into the merged calendar registry (built-ins from code + vault_calendars rows); nullable — null means follow built-in default ('earth-gregorian'); seeds new stories' calendarSystemId"
         json appearance "{ themeId, readerFontScale, showJumpToBottom, accentOverride?, density, readerRailCollapsed } — density: 'default'|'compact'|'regular'|'comfortable' (sentinel 'default' resolves per tier; see ui/foundations/spacing.md#density-toggle). readerRailCollapsed: the reader Browse rail's manual collapse preference, default false (first launch open); viewport-forced collapse never writes it (see ui/screens/reader-composer/reader-composer.md#state-model--manual--viewport-decoupled)"
         text ui_language "ISO 639-1; defaults to OS locale on first launch"
         integer onboarding_completed_at "set on first dismissal of the onboarding wizard (Finish, Skip, or Step 2 footer-link exit); null = wizard renders as root on next boot"
+        integer close_lore_create_cap "app-wide hard cap on create_lore calls per chapter close (0..20, default 3; 0 disables automatic lore creation while keeping update_lore); snapshotted at close start"
         json diagnostics "debug toggles. Includes enabled boolean (master gate for the diagnostics layer — memory probe captures, the in-memory diagnostics store, console mirroring; off by default) and debug_level_enabled boolean (secondary gate for debug-level log emissions; off by default; meaningful only when enabled is on). Per-story memory probe activation in stories.settings.probe_mode_active is no-op while enabled is off. See docs/observability.md → Gating model"
         integer created_at
         integer updated_at
@@ -2179,13 +2180,33 @@ app_settings.default_calendar_id: string | null // seeds new stories' calendarSy
 ```
 
 A single-id pointer into the merged calendar registry. It is `null`
-at first init — no calendar is seeded (`vault_calendars` starts
-empty); whether to seed a built-in default or require an explicit
-pick is a calendar-domain decision deferred to the calendar slices.
+at first init (`vault_calendars` starts empty), and **`null` means
+"follow the built-in code default (`DEFAULT_CALENDAR_ID = 'earth-gregorian'`)"** —
+never "unset" and never requiring an explicit pick. Every consumer
+(App Settings → Story Defaults → Calendar, the Story Creation Wizard,
+and the Vault → Calendars `⭐ default` badge) resolves
+`default_calendar_id ?? DEFAULT_CALENDAR_ID`, falling back again to
+`DEFAULT_CALENDAR_ID` if a pointed custom calendar was later deleted.
 Calendar definitions themselves live in
 [`vault_calendars`](#vault-content-storage)
 (user-authored) + code (built-ins) — Vault content storage is
 documented in its own decision section below.
+
+**Chapter-close lore create cap (app-only).**
+
+```ts
+app_settings.close_lore_create_cap: number // integer 0..20, NOT NULL DEFAULT 3
+```
+
+App-wide hard cap on landed `create_lore` calls per chapter close
+(across all parts of the close), persisted as a constant-default
+SQLite column so `ALTER TABLE ... ADD ... NOT NULL` stays valid on
+already-seeded singletons. Changes take effect immediately on the next
+chapter close across all stories; each close snapshots the value at
+close start so mid-close edits do not shift the cap between parts. `0`
+disables automatic lore creation while still permitting `update_lore`
+on existing rows
+([`chapter-close.md → 3a`](./memory/chapter-close.md#3a--lore-creation)).
 
 **Default suggestion categories (per-mode).**
 

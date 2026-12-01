@@ -233,7 +233,8 @@ the underlying configuration surfaces.
     Actions-menu `Open Diagnostics Hub` entry hidden when toggle
     is off, per
     [`observability.md → UI placement`](../observability.md#ui-placement));
-    **data tab** (backup / export / restore / clear caches).
+    **data tab** (layout chrome with disabled/stubbed backup, restore,
+    and export-all actions pending M9.3 / M9.4).
 - M7.2 — Story settings deep: pack tab, definition tab, models
   tab, awareness tab, calendar tab, **Advanced tab** (story id,
   timestamps, branch info, export JSON, view raw settings per
@@ -278,8 +279,8 @@ the underlying configuration surfaces.
   Pairs with diagnostics as the transparency / tuning surface
   group.
 - M7.6 — App-settings auxiliary surfaces (provider-detection
-  override UX, full-backup AlertDialog with key-leak
-  acknowledgment).
+  override UX; full-backup `AlertDialog` with key-leak acknowledgment
+  moved to M9.3 alongside the working backup flow).
 
 **Parallel paths.** Sketch: {M7.1, M7.2, M7.3, M7.4, M7.5} nearly
 independent; M7.6 finishes once M7.1 is in.
@@ -294,9 +295,11 @@ gates: appearance and data tabs need nothing newer than
 foundations; the providers tab needs M2.1's config mutators and
 capability detection; the models tab needs M3.7's suggestion slot;
 the embedder tab needs M3.1. The first tab slice owns the settings
-shell; the rest consume it. The data tab's backup / restore actions
-front-run the M9.3 backup pipeline — pin the invocation seam or
-ship those actions stubbed. The spec-stable tabs (appearance, data
+shell; the rest consume it. The data tab's backup / restore /
+export-all actions front-run M9.3 / M9.4 and ship disabled/stubbed in
+M7.1 without freezing an IPC seam ahead of M9.3's packaging pass
+([`app-settings.md → APP · Data`](../ui/screens/app-settings/app-settings.md#app--data)).
+The spec-stable tabs (appearance, data
 chrome) plus M7.3's diagnostics screen are look-ahead candidates
 long before M7 opens (see
 [Multi-contributor model](#multi-contributor-model)); the embedder
@@ -362,15 +365,18 @@ code before it moved; resolve with the slice it names.
   Surfaced by Slice 3.12a review (2026-08-19), routed 2026-08-20,
   contract settled 2026-11-28.
 - **M7.1 — A chip's hit slop misses the phone floor at compact
-  density.** `CHIP_HIT_SLOP` (`components/ui/chip.tsx`) gives 32 + 8 =
-  40 px at compact on phone, Browse included, under
-  [`touch.md`](../ui/foundations/mobile/touch.md)'s 44 px floor, which
-  holds at every density. Raised 2026-11-02 by 5.3's task reviews.
-  Checked 2026-11-04: `touch.md`'s 44 px floor names phone rows and form
-  inputs, and `chips.md` sizes the slop for `regular`, the phone
-  default, so whether a chip owes 44 px at compact is the question;
-  `IconAction` has the same gap, 40 to 42 px. Unreachable until the
-  density toggle lands. Routed from triage 2026-11-04.
+  density.** Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#1-compact-density-44-px-phone-touch-floor-on-chip-and-iconaction),
+  [`touch.md → Touch-target floor on phone`](../ui/foundations/mobile/touch.md#touch-target-floor-on-phone)):
+  replace static `CHIP_HIT_SLOP = 4` (`components/ui/chip.tsx`) with a
+  density-aware helper/hook (`useDensity()`) shared by `Chip`,
+  `BrowseChip`, `ChapterChip`, and `BranchChip` (`{ top: 6, bottom: 6,
+left: 4, right: 4 }` at `compact`, `4` uniform at `regular` /
+  `comfortable`), and scale `IconAction`'s vertical `HIT_SLOPS` at
+  `compact` (`sm/md/lg` vertical `11/10/8`, horizontal `10/8/6`) so
+  both hit 44 px vertically without widening horizontal overlap.
+  Raised 2026-11-02 by 5.3's task reviews; routed 2026-11-04; settled
+  2026-12-01.
 - **M7.1 — An accent override would fade the dark landed tint below its
   floor.** Settled by the 2026-11-30 design
   ([`2026-11-30-accent-override-landed-tint-share.md`](../explorations/2026-11-30-accent-override-landed-tint-share.md),
@@ -773,17 +779,17 @@ nativeDim`) and the 2026-11-30 local-embedder design
   The tab's Probe section is M7.5's. Raised 2026-09-15 by Slice 4.4;
   widened 2026-09-23; contract settled 2026-12-01.
 - **M7.2 — The Authoring aids gates read the stored `definition.mode`.**
-  Slice 4.4 reads the story's SAVED mode in two places: the composer
-  gates (the modes toggle is adventure-only; wrap POV follows it) and
-  Reset to mode defaults
-  ([`story-settings.md → Generation tab`](../ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)).
-  When M7.2 puts a mode editor in the same Story Settings save
-  session, add one draft-definition read that both use, or they lag
-  the user's in-session change until save. The mode editor must also
-  decide whether a mode switch re-seeds the composer defaults: since
-  Slice 4.4 seeds wrap POV per mode only at creation (`first`
-  adventure, `third` creative), a creative story switched to adventure
-  keeps `third`. Surfaced by Slice 4.4 execution (2026-09-14).
+  Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#6-story-settings-mode-switch-and-composer-defaults),
+  [`story-settings.md → Generation tab`](../ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)):
+  thread the in-session draft `mode` into `AuthoringAidsPanel` so both
+  the composer gates (`composerModesEnabled`, `composerWrapPov`) and
+  `Reset to mode defaults` follow in-session edits before Save, and
+  **do not** silently re-seed `composerWrapPov` or any other authoring
+  aid on a mode switch (story owns its values after creation; switching
+  `creative → adventure` immediately unlocks the `Wrap POV` control
+  right below `mode` on the same tab). Surfaced by Slice 4.4 execution
+  (2026-09-14); settled 2026-12-01.
 - **M7.1 — Provider list writes are whole-array, and one of them can
   list a model twice.** `components/compounds/provider-setup-form.tsx`
   and Story Settings → Models
@@ -824,24 +830,17 @@ nativeDim`) and the 2026-11-30 local-embedder design
   are `useTier() === 'phone'`. World and Plot don't need it; their
   per-row sessions guard the collapse instead. Raised 2026-09-14 by
   Slice 4.4.
-- **M7.1 — `ProviderModelPicker`'s broken-state scroll promises aren't
-  implemented.** The
-  [Trigger](../ui/patterns/provider-model-picker.md#trigger) section
-  promises the picker opens scrolled to the first existing provider's
-  section when the value's provider is missing, and scoped to that
-  provider's section when the model isn't in the catalog. The picker
-  passes `initialScrollRowId={value ? rowId('provider', value) : undefined}`
-  — the broken value's own row id, which exists in neither state — and
-  `SearchableOverlayList` latches a scroll target only for a row it
-  finds, so both open unscrolled. The happy path is right. The
-  provider-missing promise is nearly empty: with no Favorites the first
-  provider's section is already at the top, and the substrate centres
-  a row rather than top-aligning a section. "Scoped to" is ambiguous
-  between filtered and scrolled. Provider-missing is unreachable until
-  provider deletion (above) ships; model-not-in-catalog is reachable
-  after a catalog refresh drops a model. Settle the wording with the
-  providers tab, then fix (about 8 lines) with a play on a
-  non-first-provider story. Raised 2026-09-22 by Slice 4.3.
+- **M7.1 — `ProviderModelPicker`'s broken-state scroll behavior.**
+  Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#8-providermodelpicker-broken-state-scroll-wording),
+  [`provider-model-picker.md → Trigger`](../ui/patterns/provider-model-picker.md#trigger)):
+  on `model-not-in-catalog`, pass that provider's first model row id as
+  `initialScrollRowId` (unfiltered, opening at top if that provider has
+  0 models); on `provider-missing`, omit `initialScrollRowId` so the
+  picker opens at the top of the list. Fix in
+  `components/compounds/provider-model-picker.tsx` (~8 lines) with a
+  Storybook play on a non-first-provider `model-not-in-catalog` story.
+  Raised 2026-09-22 by Slice 4.3; settled 2026-12-01.
 - **M7.2 — The era-name input must snap a typed variant at Flip.**
   Its canonical casing
   ([`reader-composer.md`](../ui/screens/reader-composer/reader-composer.md))
@@ -896,18 +895,6 @@ nativeDim`) and the 2026-11-30 local-embedder design
   data per row's `delta.branchId`; and paginate `All branches` by
   `created_at DESC, log_position DESC, branch_id ASC, id ASC`. Raised by
   the M6 branch rulings (2026-11-21); contract settled 2026-11-30.
-- **M7.1 — A date-time format setting, independent of the UI
-  language.** Past a week, History rows and the story card show a date
-  and time from `relativeTimeLabel` (`lib/i18n`), in the shape its
-  locale string sets; English is pinned to day-month on a 24-hour clock
-  (`12 Apr, 14:33`). The format should be the user's choice apart from
-  the language — American English with a 24-hour clock and day-month
-  order, say — rather than en-US and en-GB shipping as separate
-  languages, each with its own format. This slice's setting then feeds
-  that helper's absolute form. Possibly overkill; it may tie into the
-  built-in Gregorian calendar (`earth-gregorian`,
-  [`calendar-systems/spec.md`](../calendar-systems/spec.md)). Developer
-  decision on the 4.2b stack review (2026-09-30).
 - **M7.5 — A probe capture's floor rows can't be grouped by source.**
   Settled by the 2026-11-30 design
   ([`2026-11-30-probe-structural-floor-source.md`](../explorations/2026-11-30-probe-structural-floor-source.md),
@@ -925,34 +912,20 @@ nativeDim`) and the 2026-11-30 local-embedder design
   items (`held`/`loose` tags), Active threads, and Always-injected
   (kind tags). Raised 2026-10-19 by the entity-state implementation;
   routed by its slice review; contract settled 2026-11-30.
-- **M7.2 — "It runs again before your next turn" isn't always true.**
-  The status block's Failed line
-  ([`classifier.md → Status block`](../memory/classifier.md#status-block))
-  and the failure toast (`chrome.memoryUpdateFailed`, which
-  `hooks/use-memory-run-outcomes.ts` raises for a pass that fails outside
-  a Send) both promise it. It is false when nothing is owed: a failed
-  `[Run classifier now]` with the cadence not due, or a chained pass
-  that failed before a reversal (CTRL-Z of the head turn) took the
-  unprocessed count back under the cadence. The status then reads
-  `failed` until some later pass. It is false too on a branch the
-  failure left held: a Cancel whose reversal didn't commit, or a pass
-  whose failure write failed its retry (`onPhaseException` in
-  `lib/pipeline/definitions/periodic-classifier.ts`), where the next
-  Send shows the held entry instead. The panel slice words both from
-  what it can read (a pass owed, the branch held) or drops the promise.
-  Raised 2026-10-23 by the pass failure policy slice review. A failed
-  chapter close's toast repeats the promise, so the wording covers both
-  (added at M5's promotion, 2026-11-01).
-- **M7.2 — `lastError` mixes prefixed and bare causes.** The status
-  block renders `classifier_status.lastError`. The pass's hooks
-  (`onPreflightFailure`, `onPhaseException` in
-  `lib/pipeline/definitions/periodic-classifier.ts`) write it as
-  `classifier: <detail>`, while a failed call writes the bare cause for
-  non-timeout failures (`passFailure`, e.g. network or parse details;
-  timeouts carry the `classifier:` prefix once the 2026-11-29 timeout
-  hierarchy lands). The panel slice picks
-  one form. Predates the pass failure policy slice; raised 2026-10-23
-  by its slice review.
+- **M7.2 — Classifier status block, failure toasts, and bare
+  `lastError`.** Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#7-classifier-status-block-failure-toasts-and-lasterror),
+  [`classifier.md → Status block`](../memory/classifier.md#status-block)):
+  render a distinct `Held` state (`isClassifierHeld`) on Story Settings
+  → Memory → Classifier; append `"It runs again before your next turn."`
+  to the `Failed` status line **only when** `owedWorkAtSend` would run
+  a pass; drop the unconditional promise from both reader failure
+  toasts (`Memory update failed.` and `Chapter close failed.`); and
+  standardize `classifier_status.lastError` on **bare causes** across
+  `onPreflightFailure`, `onPhaseException`, and `structuredCallFailure`
+  (keeping `classifier: timeout after <ms>ms` in logs and system-entry
+  `PipelineError.detail`). Raised 2026-10-23 by the pass failure policy
+  slice review (close toast added 2026-11-01); settled 2026-12-01.
 - **M7.2 — Build piggyback as the user's switch.** Designed 2026-11-17
   ([`piggyback.md → When piggyback fires`](../memory/piggyback.md#when-piggyback-fires),
   [`classifier.md → Piggyback record`](../memory/classifier.md#piggyback-record)):
@@ -1048,11 +1021,17 @@ nativeDim`) and the 2026-11-30 local-embedder design
   which has a settings surface in M5. Until this slice `Fix profile`
   lands on the Providers tab with `toolCalling` settable only by DB or
   catalog. Moved here at M5's promotion (2026-11-01).
-- **M7.1 — The lore cap's setting.**
-  [`chapter-close.md → 3a`](../memory/chapter-close.md#3a--lore-creation)
-  makes the cap of 3 creates per chapter tunable in app settings. Slice
-  5.8 ships a constant, and the setting has no key yet. Raised
-  2026-11-01 by the M5 promotion.
+- **M7.1 — The lore cap's setting.** Settled 2026-12-01
+  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#4-chapter-close-lore-cap-of-3-key-persistence-and-placement),
+  [`chapter-close.md → 3a`](../memory/chapter-close.md#3a--lore-creation)):
+  persist app-only `app_settings.close_lore_create_cap`
+  (`closeLoreCreateCap`, integer `0..20`, `NOT NULL DEFAULT 3`),
+  surfaced in App Settings → Memory under an **App-wide limits**
+  subsection; snapshot at close start, skip `3a` when `0` and the
+  branch has no lore rows (or omit `create_lore` while keeping
+  `update_lore` when rows exist), and make `lore-tools.ts`'s refusal
+  note and tool description dynamic. Raised 2026-11-01 by the M5
+  promotion; settled 2026-12-01.
 - **M7.2 — `Regenerate summary`.** Slice 5.7 renders it disabled. Wire
   the `chapter-summary-regen` pipeline and Timeline confirm/chrome
   contract
@@ -1374,30 +1353,32 @@ isn't a per-feature concern.
   picks, spacing finalization, accent application, monochrome
   wireframe holes filled.
 - M9.3 — Backup pipeline: `VACUUM INTO` snapshot + failsafe JSON
-  dump; restore. Asset trash-can sweep + orphan GC boot-time
-  passes per
-  [`data-model.md → Assets`](../data-model.md#assets-images--future-media)
-  (prevents disk leaks from rolled-back / branch-deleted asset
-  rows). First sub-design pass: backup / export packaging shape
-  (JSON sidecar location, asset base64-inline vs sidecar) per
-  [`parked.md → Backup / export packaging shape`](../parked.md#backup--export-packaging-shape).
-  Slice-authoring note: when refcount-driven trashing lands (here
-  or an M4 precursor), it must hook the **story-delete cascade
-  path** — M2.4's `deleteStory` bulk-removes `entry_assets`
-  junction rows without trashing the now-orphaned `assets`, and
-  `stories.cover_asset_id` needs clearing on story delete — not
-  just the standalone entry/branch delete arms, or deleting a
-  story with attached assets or a cover leaks blobs (surfaced by
-  Slice 2.4; no live impact before stories carry assets). The count
-  spans every story, `entry_assets` rows and `cover_asset_id` both,
-  since a story duplicate (M6.6) shares its source's assets: a delete
-  that trashes on its own story's count alone would trash an image the
-  copy still shows
-  ([`data-model.md → Assets`](../data-model.md#assets-images--future-media)).
-  The branch-delete arm is this slice's too: Slice 6.6's branch delete
-  removes the branch's `entry_assets` rows and trashes nothing (the M6
-  promotion, 2026-11-22: nothing writes `assets` yet, so nothing could
-  leak before this lands).
+  dump + restore + App Settings Data tab wiring (including the
+  key-leak `AlertDialog` moved here from M7.6). Asset trash-can sweep
+  - orphan GC boot-time
+    passes per
+    [`data-model.md → Assets`](../data-model.md#assets-images--future-media)
+    (prevents disk leaks from rolled-back / branch-deleted asset
+    rows). First sub-design pass: backup / export packaging shape
+    (JSON sidecar location, asset base64-inline vs sidecar) per
+    [`parked.md → Backup / export packaging shape`](../parked.md#backup--export-packaging-shape).
+    Slice-authoring note: when refcount-driven trashing lands (here
+    or an M4 precursor), it must hook the **story-delete cascade
+    path** — M2.4's `deleteStory` bulk-removes `entry_assets`
+    junction rows without trashing the now-orphaned `assets`, and
+    `stories.cover_asset_id` needs clearing on story delete — not
+    just the standalone entry/branch delete arms, or deleting a
+    story with attached assets or a cover leaks blobs (surfaced by
+    Slice 2.4; no live impact before stories carry assets). The count
+    spans every story, `entry_assets` rows and `cover_asset_id` both,
+    since a story duplicate (M6.6) shares its source's assets: a delete
+    that trashes on its own story's count alone would trash an image the
+    copy still shows
+    ([`data-model.md → Assets`](../data-model.md#assets-images--future-media)).
+    The branch-delete arm is this slice's too: Slice 6.6's branch delete
+    removes the branch's `entry_assets` rows and trashes nothing (the M6
+    promotion, 2026-11-22: nothing writes `assets` yet, so nothing could
+    leak before this lands).
 - M9.4 — Per-story export `.avts` envelope; per-story import
   `.avts` (story list `[Import story…]` affordance routes through
   the `ImportDialog` compound, built in foundations and first
@@ -2216,9 +2197,10 @@ explicit.
     M3.6a confirmed it needed no further work.
   - **M5.7** — Chapter timeline time column consumes the renderer.
   - **M7.1** — App settings calendar tab (`default_calendar_id`
-    picker into the registry). The pointer ships nullable (null at
-    first init); whether to seed a built-in default here versus
-    require an explicit pick is an open M7.1 decision.
+    picker into the registry). Settled 2026-12-01: keep nullable
+    (`null` at first init means follow built-in `DEFAULT_CALENDAR_ID` =
+    `'earth-gregorian'`, resolved uniformly across App Settings, the
+    Wizard, and Vault's `⭐ default` badge; no explicit pick required).
   - **M7.2** — Story settings calendar tab deep: picker + summary
     - era-flips list + swap-warning UX (the `branch_era_flips` table +
       CRUD landed in M1.5).

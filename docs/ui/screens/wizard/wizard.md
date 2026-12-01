@@ -189,9 +189,11 @@ Runtime reads `Tier.labels`, `Tier.startValue`, `Tier.rollover`
 and renders accordingly. Wizard never hard-codes per-calendar
 shapes.
 
-**Defaults.** Initial `calendarSystemId` = `app_settings.default_calendar_id`
-(copy-at-creation pattern). Initial `worldTimeOrigin` = the picked
-calendar's mandatory
+**Defaults.** Initial `calendarSystemId` =
+`app_settings.default_calendar_id ?? DEFAULT_CALENDAR_ID` (copy-at-creation
+pattern; `null` follows the built-in `'earth-gregorian'` default, with
+the same fallback if a pointed custom calendar was deleted). Initial
+`worldTimeOrigin` = the picked calendar's mandatory
 [`exampleStartValue`](../../../calendar-systems/spec.md#calendar-definition)
 `TierTuple`.
 

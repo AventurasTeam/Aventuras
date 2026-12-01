@@ -290,6 +290,17 @@ Houses three groupings, each with its own sub-section:
    and suggestions are both off, and whenever the modes toggle itself
    is unavailable (creative or unknown mode), since creative chips are
    directions in third person.
+   - **Mode switches do not silently re-seed authoring aids.** The
+     story owns `composerWrapPov`, `composerModesEnabled`,
+     `suggestionsEnabled`, `suggestionCount`, and `suggestionCategories`
+     after creation — switching `mode` leaves them untouched (avoiding
+     clobbered edits on a round-trip toggle and surprise dirty flagged
+     fields in the definitional-change confirmation modal). Both the
+     composer gates and `Reset to mode defaults` read the **in-session
+     draft `mode`**, so switching `creative → adventure` immediately
+     unlocks the `Wrap POV` control right below `mode` on this tab
+     (displaying its current value for explicit review) and aims
+     `Reset to mode defaults` at the draft mode.
 
 ### Orthogonal axes
 
@@ -407,8 +418,9 @@ hint, `enabled: true`, `order: items.length`.
 **Reset affordance.** `Reset to mode defaults` menu action in the
 section's overflow. Confirmation-gated; overwrites the current list
 with a fresh copy of
-`app_settings.default_suggestion_categories[story.mode]`. Discards
-user edits. Three gates apply:
+`app_settings.default_suggestion_categories[draftMode]` (reading the
+in-session draft `mode` so an unsaved mode switch on this tab resets
+against the chosen mode). Discards user edits. Three gates apply:
 
 - Unavailable while the `suggestionsEnabled` master toggle is off,
   matching the dimmed editor below it.
@@ -417,7 +429,7 @@ user edits. Three gates apply:
   `buildStorySettings` uses at creation, where empty reads as "not
   configured" rather than "the user wants none".
 - Unavailable with an inline explanation when `stories.definition`
-  is null, since the action keys off `definition.mode`.
+  is null, since the action keys off the draft/definition `mode`.
 
 **Save semantics.** Lives inside the existing
 [`save-sessions`](../../patterns/save-sessions.md) pattern of the
@@ -553,9 +565,14 @@ this section captures what the screen renders.
   the story mentions, not only the ones it visits. A change applies
   from the next pass; prose already classified isn't revisited.
 - **Status block** — current state for the active branch, one of
-  _idle / running / failed_. Each state carries its own copy;
-  failed names the reason and reads "runs again before your next
-  turn".
+  _idle / running / held / failed_
+  ([`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block)).
+  _Running_ renders only while a pass is actively in flight; _held_
+  (`isClassifierHeld`: persisted `running` with no live pass) warns
+  that the branch is held until restart; _failed_ renders the bare
+  `classifier_status.lastError` cause and appends `"It runs again
+before your next turn."` **only when** a pass is actually owed
+  (`owedWorkAtSend`).
 - **`Run classifier now`** button. Disabled while a run is
   actively in flight; enabled in idle and failed states (lets the
   user retry without taking a turn). The pass it starts holds
