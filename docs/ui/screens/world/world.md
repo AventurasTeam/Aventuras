@@ -763,10 +763,12 @@ the clamp cuts still shows on the target line.
 **Equality.** A clause whose old and new values are equal renders
 nothing. Values compare, not their rendered text: null, absent and
 `''` are one empty value, an absent list is `[]`, free text compares
-with its whitespace collapsed, a list compares as a set, `worldTime`
-compares raw numeric seconds, and `structured` JSON blobs compare by
-canonical deep JSON equality. A reversal can leave a surviving delta
-restating its field
+with its whitespace collapsed and NFC-normalized
+(`oneLine(s).normalize('NFC')`), a list compares as a set (with
+display-equivalent whitespace/NFC-only pairs suppressed below),
+`worldTime` compares raw numeric seconds, and `structured` JSON blobs
+compare by canonical deep JSON equality. A reversal can leave a
+surviving delta restating its field
 ([Reverse-replay](../../../generation-pipeline.md#reverse-replay)).
 When no clause renders, or a path has no wording, the whole row shows
 the field-name summary.
@@ -810,8 +812,20 @@ the field-name summary.
   untouched and `checkFieldKinds` is never tripped) exactly. Its parts
   read added, removed, then respelled, each named once; added and
   respelled terms follow the new list's order, removed ones the old
-  list's. A reorder alone renders nothing. A term over 40 characters is
-  cut at a word end with `…`.
+  list's. A reorder alone renders nothing. Before rendering, display
+  keys normalize with `oneLine(t).normalize('NFC')`: any respelled pair
+  whose old and new display keys match is dropped, cross-side added and
+  removed items with matching display keys cancel 1-to-1, and duplicate
+  display keys within one side collapse (if nothing survives, the
+  clause renders nothing). Non-colliding terms over 40 code points are
+  cut at a word end with `…`; whenever a respelled pair's head-cut
+  strings match, both sides upgrade to
+  [Long text](#long-text--change-prose)'s diff-centered window, and
+  whenever two or more items across `added ∪ removed` share the same
+  head-cut string, each item in that colliding bucket renders via
+  [Long text](#long-text--change-prose) paired against the other item in
+  the bucket with the longest common code-point prefix (earliest list
+  position breaks ties).
 - **A ref list** reads as a term list, matched exactly, with names in
   place of quoted terms.
 - **`stackables`** takes its keys from the old partial, except when
@@ -835,6 +849,17 @@ the field-name summary.
   and a merge re-points every ref to its deleted loser onto a namesake
   ([Merge](#merge)).
   The mark is read when the row renders, not when its name was found.
+  Whenever two or more distinct row IDs rendered within the same clause
+  (`rowRef`, `refList`, `placement`, `collision`, or `lastSeenAt`)
+  produce the same base label — two live namesakes, two deleted
+  namesakes, or two `Unknown row` refs — every ID in that colliding
+  label group appends a short-ID disambiguator (`Iron Pact (#a1b2) →
+Iron Pact (#c3d4)`, `Iron Pact (deleted, #a1b2) → Iron Pact (deleted,
+#c3d4)`): take the substring after the first `_` in `id` if present
+  (else full `id`), strip hyphens, and pick the shortest prefix length
+  from `4, 6, 8, …` (falling back to full `id` if tails collide across
+  prefixes) that makes every ID in the group unique. Live vs `(deleted)`
+  labels already differ and need no suffix.
   A character's or item's null location reads
   `none`: an item's null means held or unplaced
   ([ItemState shape](../../../data-model.md#itemstate-shape)).
@@ -877,7 +902,9 @@ the field-name summary.
 
 #### Long text — change prose
 
-In code points, both sides with whitespace collapsed:
+In code points, both sides with whitespace collapsed and NFC-normalized
+(`oneLine(s).normalize('NFC')`, so combining marks never split across
+window cuts; also reused by colliding term-list items above):
 
 1. When both sides are 40 characters or fewer, both show whole.
 2. Otherwise both start at one index: the earliest word start from 16
@@ -925,6 +952,8 @@ In the `history` namespace, beside the `field.*` labels and
 | `prose.quantity`                          | `{{name}} {{change}}`                      |
 | `prose.lastSeen`, `prose.lastSeenNoPlace` | `{{entry}} at {{place}}`, `{{entry}}`      |
 | `prose.deletedName`                       | `{{name}} (deleted)`                       |
+| `prose.disambiguatedName`                 | `{{name}} (#{{id}})`                       |
+| `prose.deletedDisambiguatedName`          | `{{name}} (deleted, #{{id}})`              |
 | `prose.recorded`, `prose.updated`         | `recorded`, `updated`                      |
 | `prose.items`                             | `{{count}} item` / `{{count}} items`       |
 | `prose.seconds`                           | `{{count}}s`                               |

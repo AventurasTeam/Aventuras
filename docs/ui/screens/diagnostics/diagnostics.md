@@ -1055,10 +1055,14 @@ with [World → Change prose](../world/world.md#change-prose),
 including the five Diagnostics-only tables (`story_entries` with
 whole-prose `Long text` snippets and compact `structured` clauses
 for `metadata` diagnostic blobs, `chapters`, `translations`,
-`branch_era_flips`, and `entry_assets`) and sideless
+`branch_era_flips`, and `entry_assets`), sideless
 `character_relationships` (`side: null`, naming each viewer:
 `Aria's view: "rival" → "ally"` / `Kael's view: …`, falling back
-to `Character A's view` / `Character B's view` when unnamed).
+to `Character A's view` / `Character B's view` when unnamed), and
+all display-collision rules (NFC/whitespace cancellation,
+on-collision diff-centered term windows, and `#<shortId>` namesake
+ref disambiguation across every table and `All branches`, with no
+extra `DiffCacheEntry` fields).
 
 #### Row identity and branch attribution (`All branches` scope)
 

@@ -1742,9 +1742,17 @@ payload, on the walk's branch, and records them on every entry. For
 `pairIds: [aId, bId]` so sideless renderers (Diagnostics) can name both
 character views without an extra query. With no ref there is no read,
 and a failed one fails the walk. The renderer names a ref from the
-working set first, and marks one the working set lacks `(deleted)` when
-the row renders
-([`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
+working set first, marks one the working set lacks `(deleted)` when
+the row renders, and disambiguates colliding namesake refs within a
+clause using the short ID already present on `old`/`new` (no extra
+`DiffCacheEntry` fields or DB queries; see
+[`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
+On the write side, term-list producers (`dedupeTerms`, World UI drafts
+via `cleanList`, merge term unions, classifier, and chapter close)
+normalize stored spellings with `cleanTerm(s) = oneLine(s).normalize('NFC')`
+(dropping blanks) while `entities/register.ts` keeps `termLists`
+`match: 'exact'` for `traits`, `drives`, and `agenda` so historical
+reverse-replay semantics stay unchanged.
 
 Some writes change a row and log no delta: a reversal's ref clear (a
 place's parent, a character's faction), the views a reversal nulls on a
