@@ -91,8 +91,8 @@ turns by `anchorEntryId` (see
 Two-pane shape: a **turn tree** of recent turns on the left, a detail
 pane on the right. The list pane subscribes to the story selector
 (renders only turns whose `branchId` matches a branch of the selected
-story — render-time filter against the global `turnCaptures` buffer per
-[Screen-specific open questions → Story selector switch](#screen-specific-open-questions)).
+story — render-time filter against the global `turnCaptures` buffer so
+the buffer survives story switches).
 
 The capture is per **run**; a user turn spans several runs (the
 per-turn run, an optionally-chained chapter-close, the turn-counted
@@ -1349,14 +1349,6 @@ care about story selection and showing them would be misleading.
 
 ## Screen-specific open questions
 
-- **Story selector switch when buffers contain other-story data.**
-  Switching stories doesn't wipe the per-story `turnCaptures` —
-  the buffer is keyed by `actionId`, not story. Should
-  story-anchored tabs hide entries whose `branchId` doesn't match
-  the current story selection (filter at render-time), or should
-  the buffer wipe on story switch? Lean: filter at render-time;
-  buffer survives story switches so the user can flip back. Detail
-  for the per-tab passes.
 - **Cross-window aggregation on Electron** — each window has its
   own diagnostics store. If a user opens the hub in window A
   while turns run in window B, hub A's buffers are empty. Parked

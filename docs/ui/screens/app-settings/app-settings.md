@@ -908,7 +908,8 @@ gallery from the
 [theme registry](../../foundations/theming.md#theme-registry).
 Each entry is a palette, mode-declared (`light` / `dark`); pairing
 between modes is an authoring convention, not a system feature.
-Default lands at session 6 once the curated gallery is authored.
+Defaults to `'system'` alongside the curated gallery in
+[`theming.md`](../../foundations/theming.md#theme-registry).
 Future user-authored themes (parked-until-signal per
 [`parked.md`](../../../parked.md#user-authored-themes)) extend the
 same gallery without changing the picker shape.
@@ -1189,9 +1190,10 @@ expression itself.
 - **Chapter token threshold uses a chip-row preset+custom
   hybrid** matching
   [Story Settings's threshold control](../story-settings/story-settings.md#mobile-expression)
+  and [`forms.md → What stays separate`](../../patterns/forms.md#what-stays-separate)
   — Short / Balanced / Long / Custom… as `.add-chip` cells with
-  natural wrap, plus a numeric input below when `Custom…` is
-  active. Same primitive on both surfaces; sits outside Select's
+  natural wrap, plus the numeric input always visible alongside them.
+  Same primitive on both surfaces; sits outside Select's
   cardinality cascade because it's a preset+numeric hybrid.
 - **Narrative profile head** is a single full-width title (no
   subtitle); the previous "always present · cannot be deleted"
@@ -1210,11 +1212,6 @@ expression itself.
 
 ## Screen-specific open questions
 
-- **Reset to defaults action scope** — does "reset" wipe just one
-  profile back to its onboarding-seed shape, or is there an
-  app-level "reset everything"? Lean: per-profile reset only;
-  app-level reset is too dangerous without a stronger confirmation
-  flow.
 - **Custom OpenAI-compatible endpoint UX** — separate "Configure
   endpoint" surface (URL + auth scheme + model list strategy)?
   Or inline in the Keys row? Defer until we have a concrete custom

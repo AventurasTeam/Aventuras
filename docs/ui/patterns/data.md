@@ -129,5 +129,7 @@ problems. No "merge what works, ignore what doesn't" path. The
 canonical pipeline + error UI lives in
 [`import-dialog.md`](./import-dialog.md).
 
-**Full backup restore** lives in App Settings · Data tab; pending
-its wireframe.
+**Full backup restore** lives in
+[App Settings · Data](../screens/app-settings/app-settings.md#app--data)
+(tab chrome ships disabled/stubbed in M7.1; full backup and restore
+wire in M9.3).

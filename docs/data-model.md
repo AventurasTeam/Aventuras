@@ -306,9 +306,10 @@ erDiagram
         json assignments "Record<agentId, profileId>; which profile each agent uses by default"
         text default_provider_id "FK into providers[].id; seeds Narrative + 'Reset to defaults'"
         text embedding_model_id "canonical embedding model id; filename-derived for local downloads (includes quant suffix), provider id for provider mode, user-supplied label for power-user file imports. Any textual change fires the re-index dialog unconditionally. See docs/memory/retrieval.md → Embedding infrastructure"
-        text embedding_provider_id "FK into providers[].id when embedding_backend defaults to 'provider'; null when defaults to 'local'. Users may run a different provider for embeddings than for narrative LLM calls. Distinct from default_provider_id (narrative) — embedders have no LLM-profile parameter shape (no temperature, max output, thinking, structured-output) so they don't route through the Profiles tab."
+        text embedding_provider_id "FK into providers[].id when default_story_settings.embeddingBackend defaults to 'provider'; null when defaults to 'local'. Users may run a different provider for embeddings than for narrative LLM calls. Distinct from default_provider_id (narrative) — embedders have no LLM-profile parameter shape (no temperature, max output, thinking, structured-output) so they don't route through the Profiles tab."
         json default_story_settings "see 'Story settings shape' — copy-at-creation source for new stories"
         text default_calendar_id "id into the merged calendar registry (built-ins from code + vault_calendars rows); nullable — null means follow built-in default ('earth-gregorian'); seeds new stories' calendarSystemId"
+        json default_suggestion_categories "{ adventure: SuggestionCategory[], creative: SuggestionCategory[] } — per-mode copy-at-creation source for new stories' suggestionCategories"
         json appearance "{ themeId, readerFontScale, showJumpToBottom, accentOverride?, density, readerRailCollapsed } — density: 'default'|'compact'|'regular'|'comfortable' (sentinel 'default' resolves per tier; see ui/foundations/spacing.md#density-toggle). readerRailCollapsed: the reader Browse rail's manual collapse preference, default false (first launch open); viewport-forced collapse never writes it (see ui/screens/reader-composer/reader-composer.md#state-model--manual--viewport-decoupled)"
         text ui_language "ISO 639-1; defaults to OS locale on first launch"
         integer onboarding_completed_at "set on first dismissal of the onboarding wizard (Finish, Skip, or Step 2 footer-link exit); null = wizard renders as root on next boot"
@@ -2256,8 +2257,8 @@ dependent rows, no fallback chains.
 or the app-level narrative default points at it. Specifically:
 
 - Provider equals `default_provider_id`.
-- Provider equals `app_settings.embedding_provider_id` AND the
-  app-level `embedding_backend` defaults to `provider`.
+- Provider equals `app_settings.embedding_provider_id` AND
+  `default_story_settings.embeddingBackend` defaults to `'provider'`.
 - Any non-draft story (`active` or `archived`) has
   `settings.embedding_provider_id` matching the provider AND
   `settings.embeddingBackend === 'provider'`. Per-story embedder is
