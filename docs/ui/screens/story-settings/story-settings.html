@@ -909,7 +909,7 @@
         </div>
 
         <div class="tab-section">
-          <div class="tab-section-title">Embedder</div>
+          <div class="tab-section-title">Embedder <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; commits outside Save bar &middot; status preview: <a href="#" id="staleness-toggle" style="color: var(--ink-faint);">healthy</a></span></div>
         </div>
 
         <div class="field-row">
@@ -917,19 +917,21 @@
             <span class="hint">locked once any vec0 row exists for this story; switch via the model-swap dialog</span>
           </div>
           <div>
-            <div style="font-size: 12px; margin-bottom: 4px;">
+            <div style="font-size: 12px; margin-bottom: 2px;">
               <span style="font-family: monospace; background: var(--bg-highlight); padding: 1px 6px; border: 1px solid var(--border);">local</span>
               &middot;
-              <code style="font-size: 11px;">Xenova/all-MiniLM-L6-v2-q8</code>
+              <b>MiniLM-L6 (lightweight)</b>
             </div>
-            <div style="font-size: 10px; color: var(--ink-faint); margin-bottom: 8px;">execution provider: <code>cpu</code> (catalog default)</div>
-            <span class="add-chip" style="padding: 4px 12px; font-size: 11px;">Switch embedder&hellip;</span>
+            <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 4px;">
+              <code style="font-size: 11px;">Xenova/all-MiniLM-L6-v2</code>
+            </div>
+            <div style="font-size: 10px; color: var(--ink-faint);">execution provider: <code>cpu</code> (catalog default)</div>
           </div>
         </div>
 
         <!--
           Effective dim — read-only row, only renders when
-          stories.settings.effectiveDim is non-null.
+          embeddingBackend === 'provider' and stories.settings.effectiveDim is non-null.
           Hidden for the local default above; provider-mode stories
           on a Matryoshka model show this with the truncation N.
         -->
@@ -940,6 +942,26 @@
           <div style="font-size: 12px;">
             <code style="font-size: 11px;">1024 dim</code>
             <span style="color: var(--ink-faint); font-size: 11px;">&middot; truncated from 3072 native</span>
+          </div>
+        </div>
+
+        <!--
+          Conditional inline status banner — hidden when healthy (0 stale rows &
+          config resolves cleanly); renders whenever staleTotal > 0 (story-wide
+          across all branches) or the current embedder is structurally unresolvable.
+        -->
+        <div id="staleness-preview" style="display: none; margin: 8px 0;">
+          <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520;">
+            <div id="staleness-headline" style="font-size: 12px; margin-bottom: 4px;"><b>12 rows pending re-embed</b> under MiniLM-L6 (lightweight).</div>
+            <div id="staleness-reason" style="font-size: 11px; color: var(--ink-muted);">Reason: model is not installed on this device.</div>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field-label">actions</div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <span class="add-chip" style="padding: 4px 12px; font-size: 11px;">Switch embedder&hellip;</span>
+            <span id="reindex-now-btn" class="add-chip" style="padding: 4px 12px; font-size: 11px; background: var(--bg); color: var(--ink-muted);">Re-index this story now</span>
           </div>
         </div>
 
@@ -1020,18 +1042,6 @@
           </div>
           <div style="font-size: 10px; color: var(--ink-muted); margin: 4px 0 0 0; line-height: 1.5; padding: 6px 10px; background: var(--bg); border-left: 2px solid var(--line-soft);">
             A row set to <code>disabled</code> stays excluded &mdash; inject never overrides it. Per-row keywords are authored on the World panel, not here.
-          </div>
-        </div>
-
-        <div class="tab-section">
-          <div class="tab-section-title">Embedding status <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; only renders when there's staleness &middot; <a href="#" id="staleness-toggle" style="color: var(--ink-faint);">show preview</a></span></div>
-        </div>
-
-        <div id="staleness-preview" style="display: none;">
-          <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520;">
-            <div style="font-size: 12px; margin-bottom: 6px;"><b>12 rows pending re-embed</b> under MiniLM-L6.</div>
-            <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 10px;">Reason: model removed</div>
-            <span class="add-chip" style="padding: 4px 12px; font-size: 11px;">Switch embedder&hellip;</span>
           </div>
         </div>
 
@@ -1524,12 +1534,47 @@
 
   const stalenessToggle = document.getElementById('staleness-toggle');
   const stalenessPreview = document.getElementById('staleness-preview');
-  if (stalenessToggle && stalenessPreview) {
+  const stalenessHeadline = document.getElementById('staleness-headline');
+  const stalenessReason = document.getElementById('staleness-reason');
+  const reindexNowBtn = document.getElementById('reindex-now-btn');
+  if (stalenessToggle && stalenessPreview && stalenessHeadline && stalenessReason && reindexNowBtn) {
+    const embedderStates = [
+      { label: 'healthy', show: false, reindexDisabled: false },
+      {
+        label: 'stale (model removed)',
+        show: true,
+        headline: '<b>12 rows pending re-embed</b> under MiniLM-L6 (lightweight).',
+        reason: 'Reason: model is not installed on this device.',
+        reindexDisabled: true
+      },
+      {
+        label: 'unavailable (0 stale)',
+        show: true,
+        headline: '<b>Current embedder unavailable.</b>',
+        reason: 'Reason: configured provider was removed.',
+        reindexDisabled: true
+      },
+      {
+        label: 'stale (retrying)',
+        show: true,
+        headline: '<b>4 rows pending re-embed</b> under MiniLM-L6 (lightweight).',
+        reason: 'Embed failures — retrying automatically.',
+        reindexDisabled: false
+      }
+    ];
+    let embedderIdx = 0;
     stalenessToggle.addEventListener('click', function (e) {
       e.preventDefault();
-      const open = stalenessPreview.style.display !== 'none';
-      stalenessPreview.style.display = open ? 'none' : 'block';
-      stalenessToggle.textContent = open ? 'show preview' : 'hide preview';
+      embedderIdx = (embedderIdx + 1) % embedderStates.length;
+      const st = embedderStates[embedderIdx];
+      stalenessToggle.textContent = st.label;
+      stalenessPreview.style.display = st.show ? 'block' : 'none';
+      if (st.show) {
+        stalenessHeadline.innerHTML = st.headline;
+        stalenessReason.textContent = st.reason;
+      }
+      reindexNowBtn.style.opacity = st.reindexDisabled ? '0.45' : '1';
+      reindexNowBtn.title = st.reindexDisabled ? 'Current embedder unavailable — use Switch embedder' : '';
     });
   }
 

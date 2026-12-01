@@ -433,10 +433,9 @@ enabled categories, mid-story toggle) live in
 ## Memory tab
 
 The Memory tab gathers chapter-close knobs, prompt-context buffer,
-classifier cadence + status, embedder selection, retrieval budgets,
-keyword-retrieval behaviour, and any active embedding-staleness state
-for this story. Sub-
-sections within the tab match the schema groupings in
+classifier cadence + status, embedder config + inline health/staleness
+status, retrieval budgets, and keyword-retrieval behaviour for this
+story. Sub-sections within the tab match the schema groupings in
 [`stories.settings`](../../../data-model.md#story-settings-shape).
 
 ### Chapter close
@@ -565,38 +564,118 @@ this section captures what the screen renders.
 ### Embedder
 
 Embedder selection is locked once the story has any embedded
-content (any vec0 row exists for any of its branches). The panel
-renders compact and offers a single `Switch embedder` action that
-fires the [Model swap UX](../../../memory/retrieval.md#model-swap-ux)
-dialog. Full design context in
-[`memory/model-management.md → Embedder config — where it lives in Settings`](../../../memory/model-management.md#embedder-config--where-it-lives-in-settings).
+content (any vec0 row exists for any of its branches). The section
+is self-contained and sits **outside** the screen's save session
+(`useStorySettingsSection`) — swap, re-index, relabel, and keep
+commit immediately through the embedder engine rather than the Save
+bar. Full design context in
+[`memory/model-management.md → Embedder config — where it lives in Settings`](../../../memory/model-management.md#embedder-config--where-it-lives-in-settings)
+and
+[`memory/model-management.md → Staleness UI`](../../../memory/model-management.md#staleness-ui).
 
-Displayed:
+**Display fields** (computed by a pure view-model helper,
+`resolveStoryEmbedderDisplay`):
 
-- Backend (`local` or `provider`).
-- Model id + display name.
-- For local backends, the resolved execution provider (per-model
-  override if any, otherwise the catalog's `default_ep[platform]`
-  for curated entries or the user-picked EP for custom imports).
-- **Effective dim** — conditional row, only when
-  `stories.settings.effectiveDim` is non-null. Reads
-  `<N> dim (truncated from <native> dim, Matryoshka)` and is
-  read-only — the dim was locked at story creation alongside
-  `embedding_model_id`. Hidden when null (no truncation, model
-  native dim).
-- `[Switch embedder]` button.
+- **Backend** — monospace `local` or `provider` badge from
+  `stories.settings.embeddingBackend`.
+- **Model identity:**
+  - `local`, curated catalog model: catalog `displayName` (e.g.,
+    `MiniLM-L6 (lightweight)`) paired with monospace raw
+    `embedding_model_id` (`Xenova/all-MiniLM-L6-v2`) when distinct.
+  - `local`, non-catalog (`hf-id` / `custom-import`) or unrecognized
+    id: monospace `embedding_model_id` alone.
+  - `provider`: provider's `displayName` (or muted `"Removed provider"`
+    when absent from `app_settings.providers`) paired with monospace
+    `embedding_model_id` — see
+    [`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)
+    for the `embedding_provider_id` schema.
+  - Blank / missing model id: muted `"No model configured"`.
+- **Resolved execution provider** (`local` backend only; read-only —
+  per-story EP override stays parked, and editing lives in App
+  Settings · Embedding models). Resolved from `InstalledModelInfo.runtimeEp`
+  (read from `<model-dir>/runtime.json` during `listInstalled`),
+  falling back to the catalog's `default_ep[platform]` (platform from
+  `Platform.OS` on mobile / `window.native.platform` on desktop):
+  - `runtimeEp` present with `source === 'user'`: `<ep> (override)`
+    for curated models, or `<ep> (selected at import)` for custom/HF
+    models.
+  - `runtimeEp` present with `source === 'catalog'`, or catalog
+    fallback: `<ep> (catalog default)`.
+  - Installed non-catalog model with absent/unreadable `runtime.json`:
+    `cpu (default)`.
+  - Omitted while local inventory is still loading or for an
+    uninstalled non-catalog model, and hidden completely for
+    `provider` stories.
+- **Effective dim** — conditional read-only row, only rendered when
+  `stories.settings.embeddingBackend === 'provider'` and
+  `stories.settings.effectiveDim` is non-null (local models never
+  truncate). Reads `<N> dim (truncated from <native> dim, Matryoshka)`
+  when `resolveModelCapabilities` supplies a `nativeDim > effectiveDim`,
+  or `<N> dim (Matryoshka)` otherwise. Locked at story creation (not a
+  per-swap picker in v1): a same-model re-index keeps the stored
+  `effectiveDim`, while a cross-model swap via `Switch embedder` drops
+  `effectiveDim` to native when targeting a local, non-Matryoshka, or
+  smaller-dim (`nativeDim ≤ effectiveDim`) provider model. Full
+  contract in
+  [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim).
 
-When `embeddingBackend = 'provider'`, both the provider and the
-model id are displayed together — see
-[`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)
-for the `embedding_provider_id` schema.
+**Conditional status banner** (inline between the display fields and
+the action row):
 
-`effectiveDim` is locked at story creation (not a per-swap picker in
-v1). A same-model re-index keeps the story's stored `effectiveDim`; a
-cross-model swap via `[Switch embedder]` drops `effectiveDim` to native
-when targeting a local, non-Matryoshka, or smaller-dim
-(`nativeDim ≤ effectiveDim`) provider model. Full contract in
-[`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim).
+- **Hidden when healthy:** renders nothing when the story has zero
+  stale rows (`staleTotal === 0`) and its embedder config resolves
+  cleanly (no `"0 rows pending re-embed."` noise). While a local
+  story's `useInstalledModels` inventory is still loading
+  (`installed === null`), health stays `loading` so tab open never
+  flashes a false `"model removed"` warning.
+- **Story-wide scope:** stale counts aggregate across **all branches**
+  of this story (matching `StoryStatusPill`, `countStoryEmbeddableRows`,
+  `startSwap`, and `reindexStory`). The cross-story aggregate lives
+  in App Settings · Embedding models.
+- **Shown when `staleTotal > 0` OR the current embedder is structurally
+  unresolvable** (`resolveEmbedderConfig` failure — `'no-model'`,
+  `'no-provider'`, `'model-not-installed'`, `'model-files-missing'`
+  with filenames or damaged-install copy, `'missing-local-integration'`
+  — plus provider structural checks `'provider-missing'`,
+  `'provider-cannot-embed'`, `'provider-missing-endpoint'`):
+  - When `staleTotal > 0`: `N row(s) pending re-embed under <modelLabel>.`
+    plus the blocking reason (or `"Embed failures — retrying automatically."`
+    when config is healthy; reason omitted briefly while `loading`).
+  - When `staleTotal === 0` and broken: `Current embedder unavailable.`
+    plus the specific reason, surfacing a removed model or deleted
+    provider immediately even before new turns create stale rows.
+  - Carries no duplicate `Switch embedder` button inside the banner;
+    the action row sits directly beneath it.
+
+**Actions and live swap states:**
+
+- **`Switch embedder`** (primary action): opens the
+  [Model swap UX](../../../memory/retrieval.md#model-swap-ux) dialog
+  (`SwapDialog`, listing only **ready** installed local models plus
+  the usable app-default provider embedder). Disabled during
+  in-flight generation, an active swap/re-index, or an interrupted
+  pending swap marker; stays **enabled** when the current embedder
+  is broken.
+- **`Re-index this story now`** (secondary action, confirm-gated per
+  [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux)):
+  opens `ReindexConfirmDialog` (fetching story-wide
+  `countStoryEmbeddableRows` on open, showing the same human-friendly
+  `modelLabel`, stating nothing is deleted and cancel semantics) and
+  runs the stage-then-flip flow with `target = current model`
+  (keeping any locked `effectiveDim`). Disabled during in-flight
+  generation, active swap/re-index, pending swap marker, **or when
+  the current embedder is broken or still loading** (with
+  `disabledReason` steering to `Switch embedder`).
+- **Active progress (`progress != null`):** inline
+  `Re-indexing <done> / <total>` row with a `Cancel` button below the
+  action row.
+- **Interrupted swap (`embedding_swap_target != null && progress == null`):**
+  inline recovery card below the action row carrying the open-time
+  target pre-flight, inline `embedderSwapStore.lastErrorByStory`
+  failure callout, and `Resume` / `Cancel switch` controls per
+  [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux).
+  Pending-swap status is carried by the buttons' `disabledReason` and
+  this card rather than a duplicate helper line.
 
 ### Retrieval budgets
 
@@ -719,24 +798,6 @@ mode is `Inject`:
 row the user switched off stays off. Per-row keyword authoring lives
 on the World panel's entity and lore Settings tabs, not here. See
 [`memory/retrieval.md → Keyword injection`](../../../memory/retrieval.md#keyword-injection).
-
-### Embedding status
-
-Conditional. Only renders when the active branch has stale
-embedding rows (`embedding_stale > 0` count across embedded-field
-tables). Surfaces the per-story resolution panel from cluster 1:
-
-> 12 rows pending re-embed under MiniLM-L6.
-> Reason: model removed / embedder offline / init failure / ...
-> `[Switch embedder]`
-
-Single-story view — Story Settings is for THIS story. The
-cross-story aggregate (a list of every story with stale rows
-across the database) lives in App Settings · Memory. Tapping
-`Switch embedder` runs the same path as the Embedder section's
-button. See
-[`memory/model-management.md → Staleness UI`](../../../memory/model-management.md#staleness-ui)
-for the full surfacing design.
 
 ### Probe
 

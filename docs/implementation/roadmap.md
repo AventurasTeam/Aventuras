@@ -749,22 +749,29 @@ nativeDim`) and the 2026-11-30 local-embedder design
   inherits detection again. Raised by the context window check
   (2026-10-27); contract settled 2026-11-29.
 - **M7.2 — Story Settings → Memory's embedder block departs from
-  canon.** [`story-settings.md → Memory tab`](../ui/screens/story-settings/story-settings.md#memory-tab)
-  puts [Embedding status](../ui/screens/story-settings/story-settings.md#embedding-status)
-  in its own section after Keyword retrieval, rendered only while the
-  active branch has stale rows. The shipped `MemoryPanel`
-  (`components/story-settings/memory-panel.tsx`), seated in the
-  Embedder slot by Slice 4.4, shows the stale count unconditionally —
-  "0 rows pending re-embed." included — beside the current model, with
-  `Reindex now` under it. The [Embedder](../ui/screens/story-settings/story-settings.md#embedder)
-  section differs too: canon lists the backend, model id and display
-  name, the resolved execution provider and, where it applies, the
-  effective dimension; the panel shows only the raw model id.
-  `Reindex now` is in no canon doc, only the M3.1b slice doc. Decide
-  each: split status out and gate it, or amend canon to keep it beside
-  the model it describes; add the display fields or trim the list;
-  write `Reindex now` into canon or drop it. The tab's Probe section is
-  M7.5's. Raised 2026-09-15 by Slice 4.4; widened 2026-09-23.
+  canon.** Settled by the 2026-12-01 design
+  ([`2026-12-01-story-settings-memory-embedder-block.md`](../explorations/2026-12-01-story-settings-memory-embedder-block.md),
+  [`story-settings.md → Embedder`](../ui/screens/story-settings/story-settings.md#embedder),
+  [`model-management.md → Staleness UI`](../memory/model-management.md#staleness-ui)):
+  fold conditional health/staleness status inline into `Embedder`
+  (`MemoryPanel`, outside the save bar) and drop the separate
+  `Embedding status` section below Keyword retrieval. Render all four
+  canon metadata fields via a pure view-model (backend badge, catalog
+  display name or provider display name + raw model id, local resolved
+  EP sourced from optional `InstalledModelInfo.runtimeEp` /
+  `runtime.json` with catalog `default_ep[platform]` fallback, and
+  conditional read-only `effectiveDim` gated on
+  `embeddingBackend === 'provider' && effectiveDim != null`). Hide the
+  status banner when healthy (removing `"0 rows pending re-embed."`,
+  with a `loading` guard while `installed === null`), and show it when
+  `staleTotal > 0` (story-wide across all branches) or config is
+  structurally broken (local `resolveEmbedderConfig` + provider
+  presence/capability/endpoint checks, even at 0 stale rows). Keep the
+  confirm-gated secondary `Re-index this story now` button beside
+  `Switch embedder` (passing human-friendly `modelLabel` to
+  `ReindexConfirmDialog` and disabling `Re-index` when broken/loading).
+  The tab's Probe section is M7.5's. Raised 2026-09-15 by Slice 4.4;
+  widened 2026-09-23; contract settled 2026-12-01.
 - **M7.2 — The Authoring aids gates read the stored `definition.mode`.**
   Slice 4.4 reads the story's SAVED mode in two places: the composer
   gates (the modes toggle is adventure-only; wrap POV follows it) and

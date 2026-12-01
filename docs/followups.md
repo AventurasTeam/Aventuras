@@ -19,15 +19,6 @@ _None active._
 
 ## UX
 
-- **Story Settings → Memory embedder block vs canon (M7.2).**
-  Reconcile the shipped `MemoryPanel` (unconditional stale count, raw
-  model id, `Reindex now`) against
-  [`story-settings.md → Memory tab`](./ui/screens/story-settings/story-settings.md#memory-tab)
-  (gated Embedding status section, rich display fields, no `Reindex
-now`). Lifted from
-  [`roadmap.md`](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding)
-  2026-11-26.
-
 - **Memory Probe Queries-tab redundancy threshold and out-of-range
   rendering (M7.5).** Settle the warn threshold left unset in
   [`memory-probe.md → Queries tab`](./ui/screens/memory-probe/memory-probe.md#queries-tab)

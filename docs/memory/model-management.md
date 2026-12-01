@@ -233,10 +233,15 @@ type LocalModelMeta = {
   - Directories without `meta.json` are skipped (partial/in-flight
     downloads never surface as installed or corrupt).
   - When `meta.json` parses, the scanner checks existence of every file
-    in `CORE_LOCAL_FILES ∪ meta.files` and surfaces `InstalledModelInfo`
-    (`{ id, source, sizeBytes, installedAt, dim, documentPrefix?,
-queryPrefix?, missingFiles, corruptMeta? }`). A non-catalog entry
-    without a positive integer `dim` sets `dim: null, corruptMeta: true`.
+    in `CORE_LOCAL_FILES ∪ meta.files`, opportunistically reads
+    `<model-dir>/runtime.json` into optional
+    `runtimeEp?: { ep: ExecutionProvider; source: 'catalog' | 'user' }`
+    (absent or malformed `runtime.json` leaves `runtimeEp` undefined
+    without marking the install corrupt), and surfaces
+    `InstalledModelInfo` (`{ id, source, sizeBytes, installedAt, dim,
+documentPrefix?, queryPrefix?, runtimeEp?, missingFiles,
+corruptMeta? }`). A non-catalog entry without a positive integer `dim`
+    sets `dim: null, corruptMeta: true`.
   - When `meta.json` exists on disk but fails JSON parse or schema
     validation, scanning continues for other folders and emits an entry
     with `corruptMeta: true`, `dim: null`, `sizeBytes`, and derived id
@@ -617,22 +622,30 @@ is surfaced in two places, layered for discovery and resolution:
 
 ### Settings · Memory tab — resolution surface
 
-A panel per affected story:
+Rendered inline inside Story Settings · Memory ·
+[`Embedder`](../ui/screens/story-settings/story-settings.md#embedder)
+between the model metadata rows and the action row (`Switch embedder`
+and `Re-index this story now`) — hidden when healthy (zero stale rows
+and config resolves cleanly), shown whenever this story has stale rows
+across any of its branches or its configured embedder is structurally
+unresolvable (missing/damaged local model or removed/unconfigured
+provider, even at 0 stale rows):
 
-> **Story name**
-> 12 rows pending re-embed under MiniLM-L6.
-> Reason: model removed / embedder offline / init failure / etc.
-> `[ Switch embedder ]`
+> 12 rows pending re-embed under MiniLM-L6 (lightweight).
+> Reason: model is not installed on this device.
 
-Displays the current story's stale-row count and blocking reason
-when non-zero. The action is `Switch embedder`, which routes to
-the embedder picker for that story; picking a different model
-triggers the
+At zero stale rows with a broken config, the headline reads
+`Current embedder unavailable.` with the same specific reason. The
+action row sits directly beneath the banner without duplicating
+`Switch embedder` (`Switch embedder` opens the
 [Model swap UX](./retrieval.md#model-swap-ux) dialog where
-`Re-index this story` runs the rebuild.
+`Re-index this story` runs the rebuild; `Re-index this story now`
+disables while the current embedder is unresolvable so broken configs
+steer straight to `Switch embedder`).
 
 The cross-story staleness aggregate appears in App Settings ·
-Embedding models (M7.1).
+Embedding models (M7.1), where each row's `Open story settings` action
+navigates here.
 
 If the blocking reason is recoverable on its own (provider network
 blip, embedder mid-init), the user may not need to take action —
@@ -682,9 +695,10 @@ story default):
     that picking the wrong EP can crash the app on next embed
     call (which surfaces at action time per
     [Embedder failures](#embedder-failures), not at app launch).
-- The cross-story staleness aggregate, plus "Re-index this story
-  now" affordances when a story has staleness or a model-swap
-  pending.
+- The cross-story staleness aggregate, routing each affected story
+  to its Story Settings · Memory ·
+  [`Embedder`](../ui/screens/story-settings/story-settings.md#embedder)
+  section via `Open story settings`.
 
 Provider-side embedding models are not installed here — they live on
 each provider's Embedding models list under

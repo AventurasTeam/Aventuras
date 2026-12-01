@@ -747,8 +747,7 @@ confirm; evicts runtime session caches and deletes the folder per
 Cross-story aggregate. Lists every story across the database that
 has stale embedding rows, with the blocking reason and an
 `Open story settings` action that navigates into that story's
-Memory tab. Counterpart to the per-story view (Story Settings ·
-Memory · Embedding status).
+Memory tab. Counterpart to the per-story view (Story Settings · Memory · Embedder).
 
 Empty state: `No stories have pending re-embeds.` Otherwise, one
 row per affected story:
