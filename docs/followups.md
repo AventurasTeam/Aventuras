@@ -19,6 +19,21 @@ _None active._
 
 ## UX
 
+- **Milestone 7's canon batch.** Milestone 7's planning made twenty-six
+  rulings that change canon, and none has landed. One design session
+  lands them all, a few paragraphs each; the list, with the docs each
+  ruling changes, is
+  [Milestone 7 → Open questions](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#open-questions)
+  (the "Canon batch" entry, R1 to R26). Most land in the App Settings
+  and onboarding screen docs with their wireframes; the rest in the data
+  model, the pipeline, the memory docs, the tech stack and the
+  observability doc. Run it before the slices' gated tasks start:
+  [C12](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#c12--canon-and-flips)
+  lists what can start without it, which is Slice 7.1 whole and parts
+  of 7.2, 7.3, 7.5, 7.9, 7.10 and 7.15. Milestones 7b and 7c are planned
+  next and will add rulings of their own: fold those in if the session
+  hasn't run by then.
+
 - **Measure the encoder build and a CJK count on a phone.** Slice 5.1
   measured the build on an x86_64 emulator's debug build, 942 to 1,325 ms
   during the open

@@ -1307,8 +1307,10 @@ entries). Consumer: 7.13.
   7.12's is the Providers tab's three editors. 7.9's split, if its plan
   passes twenty tasks, is the accent override on one side and density
   with font size on the other; the document's props are pinned either
-  way. 7.9's reading-size setting also makes reader prose 18 px by
-  default, canon's figure, where it takes the browser's size today.
+  way. The developer ruled at promotion that a slice a little over
+  twenty is fine, so a split is for a plan that lands well past it, not
+  at 21 or 22. 7.9's reading-size setting also makes reader prose 18 px
+  by default, canon's figure, where it takes the browser's size today.
 - **Keys for the manual turns.** Slice 7.6's turn against each hosted
   type needs an account on six services. The developer supplies them,
   or says which types go unproven.
