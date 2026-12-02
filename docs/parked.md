@@ -614,8 +614,8 @@ of someone else's.
   real tokens reported as 48. Splitting on that is the one part of
   chunking with no exact input, and the session has to decide whether
   a provider corpus is chunked conservatively or not at all until a
-  tokenizer is assigned to it in
-  [M7.1](./implementation/roadmap.md#m7--app-settings--diagnostics--onboarding).
+  tokenizer is assigned to it, which is itself parked
+  ([Tokenizer assignment for a provider embedder](#tokenizer-assignment-for-a-provider-embedder)).
 
 #### Reader-composer swipes — alternate takes per turn
 
@@ -1615,6 +1615,29 @@ confirm's counts visibly differing from what the re-run did. Parked
 
 ### Memory pipeline (parked)
 
+#### Embedding through a native provider type
+
+Only an OpenAI-compatible provider embeds in v1
+(`lib/embedder/provider-support.ts`). The v1 app had no embedding
+transport to port, and each native type (OpenAI, Google, and the
+gateways that proxy them) has its own embeddings route, auth and batch
+limits. Native provider cards read `Embedding models · none`, and
+onboarding's provider-embedder group appears only for an
+OpenAI-compatible pick. Parked at Milestone 7's promotion (2026-12-02,
+its R9). **Revisit signal:** users asking to embed through a hosted
+provider they already hold a key for, with no OpenAI-compatible route
+to it.
+
+#### Tokenizer assignment for a provider embedder
+
+A provider embedder's tokenizer is unknown: the composer estimates its
+input pressure with `o200k_base` and labels the figure inexact. Canon
+planned a hand-set tokenizer per provider model, with no storage,
+loader or screen designed. Milestone 7 ships the hand-set input window
+(its R10) and parks the tokenizer with the chunking work that also
+wants it. **Revisit signal:** the chunking design session, or a
+provider corpus whose estimates are visibly wrong against its window.
+
 #### Matryoshka rank-preservation sweep
 
 OpenAI-compatible `/models` endpoints do not advertise Matryoshka
@@ -2333,6 +2356,16 @@ code, not run. Signal: a story on a buffer of 0 reaches an empty prompt.
 Parked at M5's promotion, 2026-11-01.
 
 ### UX (parked)
+
+#### Story Settings' Pack tab
+
+The tab that edits a story's live prompt pack is parked with the
+[prompt-pack editor](#prompt-pack-editor-desktop-spec--mobile-retrofit):
+without an editor there is one bundled pack and nothing to pick or
+edit. Milestone 7c keeps the template registry and the pack validator
+as a guard on the bundled pack, and removes the `pack` rail entry from
+Story Settings. Parked at Milestone 7's promotion (2026-12-02).
+**Revisit signal:** the pack editor's design session.
 
 #### Independent real-world date-time format setting
 

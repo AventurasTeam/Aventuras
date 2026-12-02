@@ -44,3 +44,11 @@ directory (`NN-name/`) with a `milestone.md` definition and a
   rename and delete, one redo stack and one lead per branch, and
   History's before-and-after prose from the diff cache; ten slices,
   four day-one startable.
+- [Milestone 7 — Providers, App Settings and onboarding](./07-providers-app-settings-onboarding/milestone.md).
+  Any provider works and a new user sets one up from first launch: AI
+  SDK v7 with seven provider types, App Settings as a real edit surface
+  (providers and their model lists, profiles and assignments, embedding
+  models, appearance, language, diagnostics switches), local and
+  provider embedders finished, and onboarding with the story list's
+  banner. Cut from the roadmap's M7 entry with M7b and M7c, which stay
+  roadmap entries; sixteen slices, four day-one startable.

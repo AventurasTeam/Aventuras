@@ -1,0 +1,845 @@
+# Slice 7.12 — Provider embedding and the default-embedder card
+
+## Metadata
+
+- **Milestone:** [Milestone 7 — Providers, App Settings and onboarding](../milestone.md)
+- **Depends on:** [Slice 7.1](./01-sdk-v7-abort-contract.md) (the embed
+  call on AI SDK v7 and the one-signal rule, C5),
+  [Slice 7.5](./05-local-embedder-health.md) (`InstalledModelInfo`, the
+  resolver's local reasons, the ready-only filters on the card's local
+  picker and the swap candidates, the removal mark, C7) and
+  [Slice 7.7](./07-model-lists-capability-editors.md) (the Embedding
+  models rows and the window popover this slice's two editors reuse).
+  Through 7.7: [Slice 7.3](./03-settings-write-layer.md) (C2),
+  [Slice 7.4](./04-app-settings-shell-session.md) (C3) and
+  [Slice 7.15](./15-run-settings-leave-rule.md) (C4, which keeps a run's
+  embedding paths on live settings).
+- **Blocks:** [Slice 7.13](./13-onboarding-banners.md), whose Step 4
+  probes through this slice's value form (C7).
+- **Pairs with, no edge:** [Slice 7.16](./16-story-embedder-block.md).
+  Both edit `components/story-settings/memory-panel.tsx` and its
+  stories, this slice the swap picker's probe gate and 7.16 the block
+  around it; the second to land rebases (C11).
+
+## Goal
+
+Embedding through a provider is finished. Its native dimension is probed
+before a default or a swap target is committed, and probed once at run
+time instead of failing a turn. Matryoshka support, its dimensions and the
+input window are the user's to set on the Providers tab. A large embed
+splits by token budget, carries the provider's custom headers and the
+run's action id, and hands the SDK one abort signal. App Settings ·
+Memory's default-embedder card probes before it commits and reads
+capabilities through the override merge, and Story Settings' swap picker
+offers no re-index or relabel onto a provider target until that
+target's probe has succeeded.
+
+## Background
+
+Provider embedding runs on one OpenAI-compatible transport,
+`embedViaProvider` (`lib/ai/embedding.ts`), which Slice 7.1 moves to v7
+and this slice rebuilds. Today it sends every text in one `embedMany`
+call, sends no custom header, and receives `undefined` for the action id
+(`lib/embedder/service.ts:58-65`). A provider model's native dimension is
+a probed fact on `cachedModels[].capabilities.embeddingDim`; Matryoshka
+support, its rungs and the input window are user assertions in
+`capabilityOverrides` (C2). Canon makes the probe mandatory before a
+selection lands, but the Memory card commits first and only logs a failed
+probe (`components/compounds/embedder-default-card.tsx:140-174`), and
+Story Settings' swap picker logs a failed probe and lets the later commit
+throw (`components/story-settings/memory-panel.tsx:204-225`). The
+wizard's helpers still carry a fabricated `[512, 1024, 2048]` ladder
+(`components/wizard/memory-cost-logic.ts:14`).
+
+## Required reading
+
+- [`retrieval.md → Matryoshka effective dim`](../../../../memory/retrieval.md#matryoshka-effective-dim)
+  whole:
+  [`Capability flags — provider-side`](../../../../memory/retrieval.md#capability-flags--provider-side),
+  [`Truncation contract`](../../../../memory/retrieval.md#truncation-contract),
+  [`Defaults — platform-aware suggestion`](../../../../memory/retrieval.md#defaults--platform-aware-suggestion)
+  and [`Edge cases`](../../../../memory/retrieval.md#edge-cases); and
+  [`Model swap UX`](../../../../memory/retrieval.md#model-swap-ux)
+- [`model-management.md → Config resolution and missing-files health pre-flight`](../../../../memory/model-management.md#config-resolution-and-missing-files-health-pre-flight)
+  (the live wrapper `resolveStoryEmbedder` calls),
+  [`Test button`](../../../../memory/model-management.md#test-button),
+  [`Embed failure is blocking`](../../../../memory/model-management.md#embed-failure-is-blocking)
+  and
+  [`Embedder config — where it lives in Settings`](../../../../memory/model-management.md#embedder-config--where-it-lives-in-settings)
+- [`app-settings.md → Provider list`](../../../../ui/screens/app-settings/app-settings.md#provider-list)
+  (the `Embedding batch limit` bullet),
+  [`Models — split by capability`](../../../../ui/screens/app-settings/app-settings.md#models--split-by-capability)
+  (the Matryoshka editor),
+  [`Context window`](../../../../ui/screens/app-settings/app-settings.md#context-window)
+  and [`Memory`](../../../../ui/screens/app-settings/app-settings.md#memory)
+  (the embedder default, a backend toggle and one model picker grouped
+  by provider, and the effective-dim default)
+- [`story-settings.md → Embedder`](../../../../ui/screens/story-settings/story-settings.md#embedder):
+  the effective-dim row's swap rule and `Switch embedder`'s `SwapDialog`
+  (the rest of the block is 7.16's)
+- [`wizard.md → Memory cost — Matryoshka effective dim`](../../../../ui/screens/wizard/wizard.md#memory-cost--matryoshka-effective-dim)
+  and
+  [`Validation gate on Finish`](../../../../ui/screens/wizard/wizard.md#validation-gate-on-finish)
+- [`data-model.md → App settings storage`](../../../../data-model.md#app-settings-storage):
+  `embedBatchTokenLimit`, `cachedModels[].capabilities` and
+  `capabilityOverrides`
+- [`observability.md → actionId threading`](../../../../observability.md#actionid-threading)
+  and [`Header redaction`](../../../../observability.md#header-redaction)
+- [`save-sessions.md → Session semantics`](../../../../ui/patterns/save-sessions.md#session-semantics)
+  and [`Invalid draft`](../../../../ui/patterns/save-sessions.md#invalid-draft),
+  for the batch-limit field;
+  [`overlays.md → Popover — API surface`](../../../../ui/patterns/overlays.md#popover--api-surface)
+- [`code-conventions.md → Module structure`](../../../../code-conventions.md#module-structure)
+  (`lib/pipeline` takes no value import of `lib/actions`) and
+  [`Action layer`](../../../../code-conventions.md#action-layer)
+- [`testing.md → Coverage`](../../../../testing.md#coverage-thorough-not-exhaustive),
+  [`Embedder in E2E`](../../../../testing.md#embedder-in-e2e) and
+  [`Mock LLM`](../../../../testing.md#mock-llm)
+- The milestone's contracts it uses:
+  [C2](../milestone.md#c2--settings-writes) (the override writers and
+  merge, removal, the guarded dimension writer and its landed or
+  endpoint-changed result, the one normalizer, a custom id added under
+  Embedding with its `embedding` override, `registerProviderSecrets`),
+  [C3](../milestone.md#c3--the-app-settings-shell-and-its-save-session)
+  (the Providers session, discard by provider id with every section on
+  a card keyed to its provider, refresh waiting for a save, Memory as
+  an instant tab),
+  [C5](../milestone.md#c5--model-settings-on-the-wire) (one abort signal)
+  and [C7](../milestone.md#c7--embedder-state-removal-and-the-probe),
+  whose probe this slice provides (the value form, probe before commit,
+  one probe per endpoint, onboarding's dimension, an embed refused during
+  a remove); and
+  [C4](../milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story)
+  (embedding calls stay on live settings),
+  [C10](../milestone.md#c10--provider-defaults) (a probe never sets
+  `cachedAt`), [C11](../milestone.md#c11--shared-files) and
+  [C12](../milestone.md#c12--canon-and-flips). Rulings R9, R10, R17, R21
+  and R24 under [Open questions](../milestone.md#open-questions), and the
+  Provider embedding and No key in the call log bullets of the
+  [Definition of done](../milestone.md#definition-of-done)
+- Lessons:
+  [Hermes lacks some recent builtins](../../../lessons-learned/hermes-missing-builtins.md#hermes-lacks-some-recent-builtins)
+  and
+  [A JSON value that crosses a scalar subquery needs `json()`](../../../lessons-learned/sqlite-json-subtype-lost-across-subquery.md#a-json-value-that-crosses-a-scalar-subquery-needs-json)
+
+## Scope: in
+
+The slice starts once 7.1, 7.5 and 7.7 have merged. R10's input-window
+chip and R17's run-time probe also wait for the canon batch (C12); by
+then it has landed.
+
+### The Matryoshka helpers, shared
+
+`dimLadder`, `disclosureVisible`, `validateCustomDim`,
+`clampEffectiveDim`, `suggestedDim`, `storagePreviewBytes` and their
+constants move from `components/wizard/memory-cost-logic.ts` to
+`lib/embedder/matryoshka.ts`, exported through `lib/embedder/index.ts`,
+with their test file. The wizard, the Memory card and the Providers
+editor all import them from there. Each changes to canon's rule
+([`retrieval.md → Capability flags — provider-side`](../../../../memory/retrieval.md#capability-flags--provider-side)):
+
+- `FALLBACK_LADDER` goes. `dimLadder(capabilities)` returns the sorted,
+  unique positive integers of the merged `matryoshkaDims`, strictly
+  below `embeddingDim` when it is known, and `[]` when there are none.
+- `disclosureVisible` takes the four conditions: backend `provider`,
+  `matryoshkaSupported === true`, `embeddingDim` known, and a non-empty
+  ladder. Today it checks the first two (`memory-cost-logic.ts:17-22`).
+- `validateCustomDim(raw, nativeDim)` requires a known native dimension
+  and accepts `1 ≤ N < nativeDim`. Today an unknown ceiling accepts
+  anything and `N = nativeDim` passes (`:51-61`).
+- `clampEffectiveDim` maps `null`, an unknown native dimension and
+  `≥ nativeDim` to `null`. Today an unknown native leaves the value and
+  `= nativeDim` survives (`:71-77`).
+- New, for the Providers editor: a rung parser (comma- or
+  whitespace-separated positive integers, deduplicated and sorted, with
+  the at-least-one rule and the `< embeddingDim` rule when the dimension
+  is known), and a pure plan of the override writes each footer action
+  makes (below).
+
+### The wizard's Memory cost
+
+- `MemoryCostDisclosure`
+  (`components/wizard/memory-cost-disclosure.tsx`) pre-selects
+  `default_story_settings.effectiveDim` when it is valid for the model
+  (`1 ≤ d < nativeDim`), and the platform suggestion only otherwise.
+  Today it seeds the suggestion alone (`:96-102`). The native row reads
+  `<nativeDim> dim (native)`.
+- Its radio list moves into a presentational picker that takes the
+  capabilities, a value, the suggestion and an `onChange`, so the
+  Memory card's effective-dim row renders the same control. The
+  wizard's store writes, its touched flag and the custom draft's invalid
+  flag stay in the disclosure.
+- `finish.ts:212-235` clamps through `disclosureVisible`: the committed
+  `effectiveDim` is `null` whenever the disclosure wouldn't show, the
+  native dimension is unknown, or the value is `≥ nativeDim`.
+
+### The probe
+
+- **The value form (C7).** A new function in
+  `lib/actions/settings/embedder.ts`, exported through `lib/actions`,
+  takes a provider value, a model id and an optional signal, and
+  returns the same result as today's probe: ok with the dimension, or a
+  typed `init` or `call` failure. The provider value may never have been
+  stored. It writes nothing, to SQLite or to a store. It probes native
+  and untruncated (`dim: null`, `truncation: null`) through the embed
+  path below, so that path's `registerProviderSecrets` call covers it,
+  a key typed in onboarding included. A dimension that isn't a positive
+  integer is a failure, not a result. The plan names it; 7.13 consumes it
+  as C7's value form, and stores what it returns by putting the dimension
+  in the cached models of the provider value its exit inserts (C7).
+- **The stored forms stay** (C7), with their signatures, and delegate to
+  the value form with the stored provider:
+  - `probeProviderEmbeddingDim` (`embedder.ts:41-67`) records the
+    dimension through C2's guarded dimension writer
+    (`recordProviderEmbeddingDim` as 7.3 leaves it), passing the
+    endpoint of the provider value it probed with. The writer reports
+    whether it landed or found the endpoint changed (C2). On
+    endpoint-changed the probe returns a typed `call` failure saying the
+    endpoint changed while it probed, never ok: a silent refusal would
+    read as success to everything above it. The writer still throws on a
+    provider the store no longer holds (C7); the probe catches that and
+    returns a typed `init` failure saying the provider was removed, so
+    the card, the `🪆` editor and the swap picker each get a result to
+    show, never a rejection. The record never sets `cachedAt` (C10): a
+    probe on a provider with no fetched list doesn't make it count as
+    fetched.
+  - `ensureProviderEmbeddingDim` (`:69-89`) reads the cached dimension
+    through `resolveModelCapabilities`, and keys its in-flight dedupe by
+    provider id, model id and the endpoint normalized by C2's one
+    normalizer (C7, one probe per endpoint). Today the key is
+    `providerId:modelId` (`:80`): a pick made right after an endpoint
+    save would join the old endpoint's probe and take its dimension.
+- **Probe, then commit** (C7). A new action in the same file takes a
+  provider id and a model id, runs `ensureProviderEmbeddingDim`, and
+  calls `setEmbedderDefaults` only on an ok result, which by then means
+  the dimension is stored: it was cached, or the guarded write landed.
+  It returns ok or the typed failure, and on failure writes nothing. The
+  card commits every provider pick through it.
+- **The effective-dim default.** `setEmbedderDefaults` (`:17-39`)
+  removes `default_story_settings.effectiveDim` when the stored backend,
+  provider id or model id changes; a write of the same three keeps it.
+  `json_patch` deletes a key whose patch value is `null`
+  (`lib/actions/settings/json-write.ts:17-19`).
+  - **The statement is exported.** Its statement moves out of the action
+    (built inline today, `:21-33`) into `setEmbedderDefaultsOps`, which
+    takes the action's input and a database and returns the statement
+    without running it, exported through `lib/actions` beside 7.3's
+    `addProviderOps`. The drop is inside
+    the statement: it compares the row's stored backend, provider id
+    and model id with the input in SQL, where an `UPDATE`'s `SET` reads
+    the row as it was. `setEmbedderDefaults` runs it and rehydrates.
+    7.13's exit composes the same builder into its one transaction, so
+    onboarding keeps the rule without an action around it.
+  - A new immediate writer sets the key to a positive integer or
+    removes it, validates before building SQL, and rehydrates, as every
+    C2 write does.
+- **R17: probed once at run time.** `resolveStoryEmbedder`
+  (`lib/pipeline/definitions/blocking-embed.ts:16-32`) fails the run
+  when an untruncated provider config has no known dimension. 7.5 has
+  already made it async, awaiting `resolveEmbedderConfigLive`, so its
+  two callers await it.
+  - **The seam: one boot-wired function.** `lib/pipeline` takes no
+    value import of the `lib/actions` barrel (`eslint.config.js:225-240`,
+    a require cycle), so `resolveStoryEmbedder` can't call the value
+    form or the writer itself. `lib/pipeline/definitions/` gains a
+    run-time probe slot, configured at boot as
+    `configureClassifierEmbedder` is
+    (`lib/pipeline/definitions/description-embedder.ts`, wired at
+    `lib/boot/bootstrap.ts:150`). Its function lives in
+    `lib/actions/settings/embedder.ts`: it takes a provider value, a
+    model id and a signal, probes once through the value form, records
+    an ok result through C2's guarded writer, and returns the probe's
+    result. A record that reports endpoint-changed, or throws because
+    the provider was deleted meanwhile, is logged there and the probe's
+    ok result still returns. Until boot wires it, the slot returns an
+    `init` failure, so a run fails as it does today.
+  - In that case `resolveStoryEmbedder` calls the slot once, with the
+    provider value the run's embeds use, which is the live store's (C4
+    keeps a run's embedding paths on live settings), under a signal
+    bounded as the run's embed is: the phase's signal and
+    `EMBED_TIMEOUT_MS` through `boundedSignal`, which today the callers
+    compose only after resolving (`per-turn-retrieval.ts:82`,
+    `close-happenings.ts:191`).
+  - On ok it returns the config with `dim` set to the probed dimension,
+    not the unprobed `null` (`resolve-config.ts:68-69`). `embedTexts`
+    skips its dimension check for a `null` dim (`service.ts:113-116`); with
+    the probed one set, an endpoint changed during the probe that now
+    serves another dimension fails the embed as `EmbedderCallError`
+    instead of reaching vec0 at the wrong width.
+  - On a failed probe it fails the run with the same
+    `embedderInitFailure`, its detail carrying the probe's message, and
+    probes no second time.
+  - It leaves a truncating story whose native dimension is unknown
+    alone, since it already reads at `effectiveDim` (`embedderReadDim`,
+    `lib/embedder/resolve-config.ts:31-36`).
+
+  The callers, per-turn retrieval
+  (`lib/pipeline/definitions/per-turn-retrieval.ts:40`) and the close's
+  range embed (`lib/pipeline/definitions/close-agent/close-happenings.ts:49-66`),
+  pass that signal in.
+
+### The provider embed path
+
+In `lib/ai/embedding.ts` and `lib/embedder/service.ts`, per
+[`model-management.md → Embed failure is blocking`](../../../../memory/model-management.md#embed-failure-is-blocking):
+
+- **Packing.** `embedViaProvider` packs texts greedily, in input order,
+  into chunks bounded by the provider's `embedBatchTokenLimit` (unset:
+  `DEFAULT_EMBED_BATCH_TOKEN_LIMIT = 64_000`) estimated tokens, counted
+  with `countTokens` imported from `lib/tokens`, and by
+  `MAX_EMBED_BATCH_ROWS = 96` texts. A text over the token limit goes
+  alone. A call of one text counts nothing. At most
+  `MAX_PARALLEL_EMBED_BATCHES = 2` chunks are in flight, each one
+  `embedMany` with `maxParallelCalls: 1`. Vectors come back in input
+  order, and the mismatched-dimension check runs across all chunks
+  (`embedding.ts:97-101`).
+- **Failure.** The first failing chunk aborts its sibling and the call
+  rejects with that chunk's error, classified as today (auth as
+  `EmbedderInitError`, anything else `EmbedderCallError`,
+  `:87-95`). The caller's all-or-nothing commit is unchanged.
+- **One signal per SDK call (C5).** Each chunk's `embedMany` gets one
+  signal, composed by hand from the caller's signal and the batch's
+  sibling-abort controller, as `boundedSignal` composes
+  (`lib/abort.ts`). Never `AbortSignal.any`: C5's rule is that the app
+  composes its own, and 7.1's native shim exists for the SDK's calls.
+- **Custom headers (C7).** `buildEmbeddingModel` (`embedding.ts:24-49`)
+  sends the provider's `customHeaders` on every embed and probe call.
+- **Redaction (C2).** Before its first request `embedViaProvider` calls
+  `registerProviderSecrets` (`lib/diagnostics`) with the provider value
+  it was handed. That covers a key typed in onboarding and probed before
+  it is stored, and a key a run keeps sending after the user replaced it.
+- **Local embeds keep their errors (C7, R21).** While 7.5's removal mark
+  is set, the local runtime refuses an embed with `EmbedderInitError`.
+  The reworked `embedTexts` passes it up as it is, so `testEmbedder`
+  reports an `init` failure and every other caller meets the error it
+  meets today for a failed init.
+- **The action id.** `embedRaw` passes the action id it is handed, where
+  it passes `undefined` today (`service.ts:58-65`). `embedTexts` and
+  `embedRowsToVecOps` take it; whether their positional tails become an
+  options object is the plan's call. `composeRetrievalEmbedDeps`
+  (`lib/embedder-swap/app-deps.ts:387-408`) takes it beside the config
+  and threads it into both its embed functions. Per-turn retrieval
+  (`per-turn-retrieval.ts:108`) passes `ctx.actionId`, and the close's
+  range embed (`close-happenings.ts:59`) passes `phase.actionId`. The
+  drain, the swap engine, `Test embedder` and the probes run outside a
+  run and pass none: unattributed by construction
+  ([`observability.md → actionId threading`](../../../../observability.md#actionid-threading)).
+
+### The swap rule
+
+Per [`retrieval.md → Edge cases`](../../../../memory/retrieval.md#edge-cases),
+bulk re-index and cross-model swap:
+
+- `resolveStorySwapConfig` (`app-deps.ts:292-329`) spreads the story's
+  settings, so `effectiveDim` survives every swap. On a cross-model
+  target, a model id other than the story's or a backend switch, it
+  resolves `effectiveDim` to `null` when the target is local, isn't
+  Matryoshka (`matryoshkaSupported !== true` through C2's merge), or has
+  a known native dimension `≤ effectiveDim`. A target naming the story's
+  own model keeps it: a re-index, the run's own config, the drain.
+- `setEmbeddingTargetOp` (`lib/db/stories/settings-ops.ts:158-174`)
+  removes `effectiveDim` whenever the flip's target config has
+  `truncation === null`. Today only a local target drops it. Phase 2
+  (`lib/embedder-swap/engine.ts:266`) passes what the op needs from
+  `targetConfig`. Relabel (`engine.ts:391`) keeps today's local-only
+  drop: canon has relabel assert the dimension unchanged, and its read
+  guard already refuses a change of read dimension (`engine.ts:351-355`).
+
+### App Settings · Memory: the default-embedder card
+
+`components/compounds/embedder-default-card.tsx`, on the Memory tab,
+which commits through its own actions (C3). Its shape is canon's, a
+backend toggle and one model picker
+([`app-settings.md → Memory`](../../../../ui/screens/app-settings/app-settings.md#memory)),
+as the developer ruled at the final audit:
+
+- **One picker, grouped by provider.** On the `provider` backend the
+  provider picker and the model picker (`:297-326`) become one picker:
+  `Select` with each option's `group` set to its provider's display
+  name (`components/ui/select.tsx:449-455`). An option's value names
+  the provider and the model both, since two providers can list one
+  id. Its label is the model id.
+- **Which providers.** Only those that can embed:
+  `providerTypeSupportsEmbedding` and an endpoint
+  (`lib/embedder/provider-support.ts`). Today the provider picker lists
+  every provider (`:115-118`).
+- **Which models.** Each provider's models whose `embedding` resolves
+  true through `resolveModelCapabilities`, over cached models and custom
+  ids. An override of `false` hides a detected model; a custom id marked
+  `embedding` shows. Today the card reads `cachedModels` raw
+  (`:121-127`). The free-text model id field (`:328-344`) goes: canon's
+  picker is the selection, and an unlisted model is added under
+  Embedding models on its Providers card (7.7), which C2 writes as a
+  custom id with its `embedding` override in one write, so it resolves
+  `embedding` true and the picker lists it.
+- **The backend toggle writes nothing by itself.** It switches which
+  list the picker shows; the default changes on a pick, local at once
+  and provider after its probe, so a failed probe leaves the previous
+  default working. Today a switch commits at once, local with its first
+  install and provider with no model (`:176-186`). See Open questions.
+- **Probe before commit (C7).** A provider pick runs the probe-then-commit
+  action. While it runs the card shows a probing line and the toggle
+  and the picker are disabled. On failure the typed error shows inline,
+  with the kind's copy and the technical detail as the Test row shows
+  them; the stored default stays as it was, and the pick stays shown so
+  the user can retry. Today the card commits, then probes, and only
+  logs a failure (`:140-174`).
+- **Local.** The local picker's ready-only filter, its labels and local
+  `Test embedder` on the install's config are 7.5's and in place before
+  this slice starts (C7). This slice leaves the local side as 7.5 left
+  it.
+- **The effective-dim default row.** Shown while the stored backend and
+  the toggle are both `provider` and `disclosureVisible` holds for the
+  stored model's merged capabilities. It renders the shared picker bound to
+  `default_story_settings.effectiveDim` through the new writer. With
+  nothing stored it shows the platform suggestion selected, since the
+  wizard falls back to the same suggestion and the two mean one thing,
+  and it writes only when the user picks. A stored value the current
+  model makes invalid reads as native.
+- A pick on the other backend or of another model clears the stored
+  effective dim, through `setEmbedderDefaults` (above).
+
+### App Settings · Providers: the embedder's editors
+
+On 7.7's Embedding models rows, listed and custom alike, which render
+only on OpenAI-compatible cards (R9):
+
+- **`🪆` badge and the Matryoshka editor.** The badge shows canon's
+  tooltip states (detected, set by you, click to configure, disabled by
+  you) and its warning when every user rung is `≥` the probed native
+  dimension. It opens 7.7's popover, a Sheet at phone width, which
+  commits on its own through C2's capability override writers and never
+  dirties the Providers session. Inside, per
+  [`app-settings.md → Models — split by capability`](../../../../ui/screens/app-settings/app-settings.md#models--split-by-capability):
+  - The native dim row: `Native dim: <N> (probed)`, or `not probed` with
+    `Probe now` (`probeProviderEmbeddingDim`). A success re-validates
+    the draft. A failure shows inline and keeps the draft. `Probe now`
+    is disabled with `Save provider changes before probing` while the
+    card's key, endpoint or custom headers are dirty, the read that
+    disables the card's refresh (C3): the probe sends the stored values.
+  - The enable switch and its disclaimer; the Supported dimensions input,
+    seeded from the merged rungs and validated by the shared parser;
+    `Save` disabled while invalid or unchanged.
+  - The footer, from the pure plan: off and `Save` writes
+    `matryoshkaSupported: false` and removes the user's rungs when
+    detection says on, or removes both keys when it doesn't;
+    `Reset to detected` (detected Matryoshka metadata exists) or `Clear`
+    (none does) removes both keys. Empty per-model objects are pruned by C2's
+    writer.
+  - Reopened after a probe, the input flags the rungs now `≥` native.
+- **The input-window chip (R10).** The user's `maxInputTokens`, marked
+  as set by you, or an unset state that doesn't show the 8,192
+  assumption as the endpoint's figure (retrieval.md: an `assumed` window
+  must not render as the endpoint's answer). It opens 7.7's popover with
+  a positive-integer input and `Clear`, writing
+  `capabilityOverrides[modelId].maxInputTokens` through C2's override
+  writer, committing on its own. The composer's counter needs no change:
+  `useEmbedInputPressure` already reads the merged capabilities
+  (`hooks/use-embed-input-pressure.ts:84-90`).
+- **`Embedding batch limit`.** The collapsed disclosure on
+  embedding-capable cards, per
+  [`app-settings.md → Provider list`](../../../../ui/screens/app-settings/app-settings.md#provider-list):
+  the summary shows the figure when set; one positive-integer input,
+  placeholder `64,000 (default)`, with canon's helper text. It is in the
+  Providers session (C3): its dirty state, an invalid reason for zero, a
+  negative or a fraction, and on Save a patch-provider operation that
+  sets `embedBatchTokenLimit` or removes it (C2). Discard restores the
+  stored value. It registers under its card's provider id, whether the
+  plan makes it a field of the card's section or a section of its own
+  (7.4 leaves both open): every section on a card is keyed to its
+  provider (C3), so the session's discard by provider id, which 7.14's
+  deletion calls for the card it removes, takes the limit's draft with
+  the card and leaves no draft naming a provider that's gone.
+
+### Story Settings · Memory: the swap picker's probe gate
+
+Per
+[`retrieval.md → Capability flags — provider-side`](../../../../memory/retrieval.md#capability-flags--provider-side)
+(the probe is mandatory before a swap target lands) and C7. In
+`components/story-settings/memory-panel.tsx` and
+`components/embedder/swap-dialog.tsx`:
+
+- Picking a provider target in `SwapDialog`, or the dialog seating one
+  on open, runs `ensureProviderEmbeddingDim`; a cached dimension returns
+  at once. While it runs, the options pane shows a probing line and
+  `Re-index this story` and `Relabel` are disabled. On failure the
+  typed error shows inline, as the card shows it, and both stay
+  disabled until another pick, the same target picked again included,
+  reruns the probe. `Keep` isn't gated. A result applies only to the
+  target it was started for, so a pick changed mid-probe never enables
+  the new target on the old one's dimension.
+- The probe state reaches `SwapDialog` as a prop. `MemoryPanel` gains an
+  injectable probe, as it takes `listInstalled` and the card takes
+  `runTest`, so a story can hold or fail it.
+- Today a failure is logged (`memory-panel.tsx:204-225`) and the later
+  commit throws a bare `Error` into a toast.
+
+### With Slice 7.16
+
+7.16 rebuilds the rest of the Memory panel's embedder block in the same
+file and its stories, with no edge between the two. If 7.16 has landed,
+the probe gate goes onto its panel and its plays still pass; if not, 7.16
+rebases onto the gate.
+
+### Canon and comments
+
+The PR makes these edits (C12):
+
+- [`model-management.md → Test button`](../../../../memory/model-management.md#test-button):
+  the provider embedder's `Test embedder` sits on App Settings · Memory's
+  card, as
+  [`app-settings.md → Memory`](../../../../ui/screens/app-settings/app-settings.md#memory)
+  has it, not on its Providers list.
+- [`retrieval.md → Capability flags — provider-side`](../../../../memory/retrieval.md#capability-flags--provider-side)
+  and
+  [`data-model.md → App settings storage`](../../../../data-model.md#app-settings-storage):
+  the `maxInputTokens` notes that say what "M7.1 writes" read in the
+  present tense, wherever the canon batch left them.
+- Code comments: `lib/db/stories/settings-ops.ts:153-156` ("dim
+  selection is wizard-only until M7"); `blocking-embed.ts:10` and
+  `:27-28`, which say an unprobed provider fails the run; the
+  `embedViaProvider` docblock and its `maxParallelCalls` comment
+  (`embedding.ts:51-59,76-77`).
+
+## Scope: out
+
+- Embedding on native provider types: parked (R9). Their cards'
+  `Embedding models · none`: [Slice 7.7](./07-model-lists-capability-editors.md).
+- Assigning a tokenizer to a provider embedder: parked (R10).
+- The model lists, their rows, the window chip's popover component,
+  favourites, and `+ Add custom model id` under Embedding models, which
+  calls C2's custom-id-with-override write:
+  [Slice 7.7](./07-model-lists-capability-editors.md). This slice adds
+  two controls to its embedding rows.
+- The override and removal writers, the merge, the guarded dimension
+  writer and its result, the normalizer, the schema's `customHeaders`,
+  `embedBatchTokenLimit` and `capabilityOverrides`, the known-secret
+  set behind `registerProviderSecrets`, `addProviderOps`, and `cachedAt`
+  with C10's fetched-list predicate:
+  [Slice 7.3](./03-settings-write-layer.md).
+- The Providers session, its discard by provider id, and the card's
+  key, endpoint and header fields:
+  [Slice 7.4](./04-app-settings-shell-session.md). Provider deletion,
+  which calls that discard: [Slice 7.14](./14-story-overrides-fix-actions.md).
+- A run's settings snapshot, which a run's embedding paths don't read
+  (C4): [Slice 7.15](./15-run-settings-leave-rule.md).
+- `InstalledModelInfo`, the resolver's local reasons, shared installed
+  state, removal with its in-use refusal and removal mark (R21), the
+  ready-only filters on the card's local picker and on the swap
+  candidates, the card's local labels and local `Test embedder`, the
+  Embedding models rows' `Set as default` going (R24), the pending-swap
+  card's pre-flight and `lastErrorByStory`, `cancelStorySwap`'s guard
+  and the swap-resume dialog: [Slice 7.5](./05-local-embedder-health.md),
+  landed before this slice starts.
+- Story Settings · Memory's embedder block: its view-model, the
+  story-embedder health helper and its pairing with 7.8, the banner
+  rules, the action states, the re-index label, the swap candidates'
+  labels and the execution-provider line:
+  [Slice 7.16](./16-story-embedder-block.md).
+- The execution-provider picker, Hugging Face and file import, and the
+  cross-story staleness aggregate:
+  [Slice 7.8](./08-local-embedder-install.md).
+- Onboarding's Path B and its one-transaction exit, which composes
+  `setEmbedderDefaultsOps` and stores the probed dimension in the cached
+  models of the provider value it inserts (C7), that provider carrying
+  `cachedAt` (C10): [Slice 7.13](./13-onboarding-banners.md).
+- Story Defaults' Memory mirror, the rest of App Settings · Memory and
+  its `Lore creates per chapter` limit: Milestone 7c.
+- Story Settings' Probe section, the HTTP-call cap and eviction, and the
+  action id on the classifier's description embeds
+  (`embedClassifierDescriptions`, `lib/embedder-swap/app-deps.ts:416-425`,
+  reached through `classifierEmbedder()` from three pipeline sites):
+  Milestone 7b.
+- A per-story execution-provider override: parked, as canon has it.
+
+## Acceptance criteria
+
+Every expectation below is a literal value, not one derived from the
+constant under test.
+
+**The Matryoshka helpers.** `lib/embedder/matryoshka.test.ts`, moved from
+`components/wizard/memory-cost-logic.test.ts`:
+
+- `dimLadder`: no rungs gives `[]`; rungs `[1024, 256, 1024, 3072]` with
+  `embeddingDim: 3072` give `[256, 1024]`, and with no `embeddingDim`
+  give `[256, 1024, 3072]`.
+- `disclosureVisible` is true for backend `provider`,
+  `matryoshkaSupported: true`, `embeddingDim: 1536` and rungs `[512]`,
+  and false with each removed in turn: backend `local`,
+  `matryoshkaSupported` absent, `embeddingDim` absent, rungs `[1536]`
+  only.
+- `validateCustomDim`: `'1535'` with native 1536 accepted; `'1536'`,
+  `'0'`, `'12.5'` and `''` rejected; `'512'` with no native rejected.
+- `clampEffectiveDim`: `(512, 1536)` gives 512; `(1536, 1536)`,
+  `(2048, 1536)`, `(512, undefined)` and `(null, 1536)` give `null`.
+- The rung parser: `'1024, 256  512,512'` gives `[256, 512, 1024]`;
+  `'256, abc'` is invalid; an empty input is invalid when enabling;
+  `'512, 1536'` is invalid with native 1536, naming it, and valid with
+  native unknown.
+- The footer plan: off over detected-on writes
+  `matryoshkaSupported: false` and removes `matryoshkaDims`; off with
+  nothing detected removes both; `Reset to detected` and `Clear` remove
+  both; on with `[256, 512]` writes both.
+
+**The wizard.**
+
+- `components/wizard/memory-cost-disclosure.stories.tsx`, plays, on a
+  model with native 1536 and rungs `[512, 1024]`: an app default of 512
+  is selected at load on the phone tier and the desktop tier; an app
+  default of 1536 falls back to the platform suggestion; the native row
+  reads `1536 dim (native)`; `Custom…` with 1536 shows the too-large
+  error. With no `embeddingDim` the disclosure isn't rendered.
+- `components/wizard/finish.test.ts`: a working state at 512 commits 512
+  on that model, and `null` when the default model's dimension is
+  unprobed, when native is 512, and when the default backend is local.
+
+**The probe and the default writers.** `lib/actions/settings/embedder.test.ts`,
+on the test DB:
+
+- The value form, handed a provider that isn't in the stored settings,
+  returns the stub's dimension; the `app_settings` row read from the DB
+  and the store are unchanged. A stub answering dimension 0 returns a
+  typed failure.
+- `probeProviderEmbeddingDim` stores the dimension on the stored
+  provider. When the stub changes the stored endpoint while it runs,
+  no dimension is stored and the probe returns a `call` failure, not ok.
+  When the stub removes the provider from the store while it runs, the
+  probe resolves to an `init` failure and doesn't reject.
+- A probe on a provider with no cached models stores the one entry with
+  its dimension, and the provider's `cachedAt` is still unset, read
+  back from the DB (C10).
+- `ensureProviderEmbeddingDim`: a cached dimension returns without
+  calling the stub; two concurrent calls for one model probe once; a
+  call made after the endpoint changed doesn't join the pending probe
+  (the stub runs twice), while one made after it changed from
+  `http://x/v1` to `http://x/v1/` joins it (the stub runs once).
+- Probe, then commit: a failing probe leaves `embedding_model_id`,
+  `embedding_provider_id` and the stored backend as they were, and so
+  does a probe whose record finds the endpoint changed; a succeeding
+  one writes them and the dimension.
+- `setEmbedderDefaultsOps`, its statement run on its own through
+  `runInTransaction` with no action around it: with `effectiveDim: 512`
+  stored, another model id removes the key, a backend switch removes it,
+  and the same backend, provider and model keep it. `setEmbedderDefaults`
+  gives the same three results and rehydrates. The new writer stores
+  512, and its `null` leaves no `effectiveDim` key (not a `null` value).
+- The run-time probe function, on the test DB with the probe stubbed:
+  an ok probe stores its dimension through the guarded writer and
+  returns it; with the stub changing the stored endpoint while it runs,
+  and again with the stub removing the provider, it still returns the
+  probed dimension, stores none, and logs the refusal or the failure.
+
+**R17.** A new `lib/pipeline/definitions/blocking-embed.test.ts`, with a
+stub configured into the run-time probe slot:
+
+- A story on an untruncated provider model with no cached dimension
+  calls the slot once, with the live store's provider value and the
+  story's model id, and resolves at the probed dimension, its returned
+  `config.dim` set to that dimension, not `null`.
+- A failing probe returns the init failure whose detail holds the
+  probe's message, after one call.
+- With the slot left unconfigured, the same story returns an init
+  failure.
+- A truncating story with an unknown native dimension, and a story with
+  a cached dimension, don't call the slot.
+- `pnpm lint` passes: no file under `lib/pipeline` takes a value import
+  of `@/lib/actions` for the probe.
+
+**The embed path.** `lib/ai/embedding.test.ts`, through the capture fetch
+with a stubbed network and `countTokens` mocked:
+
+- 200 texts counted at 900 tokens each, with no limit set, go out as
+  three requests of 71, 71 and 58 texts; with an
+  `embedBatchTokenLimit` of 8,192 on the provider value, as 23 requests,
+  the last of 2 texts.
+- 200 texts counted at 10 tokens each go out as 96, 96 and 8.
+- A text counted at 70,000 among short ones goes out alone.
+- A call of one text calls `countTokens` zero times.
+- Each stubbed vector encodes its input's index, and with the chunks
+  answering out of order the result's vector `i` is input `i`'s.
+- With every response held, two requests are in flight and never three.
+- A chunk answering 500 aborts its in-flight sibling and the call
+  rejects with `EmbedderCallError`; a 401 rejects with
+  `EmbedderInitError`. Two chunks answering different dimensions reject.
+- With `AbortSignal.any` stubbed to throw, a two-chunk call succeeds, and
+  aborting the caller's signal aborts every request in flight.
+- The captured requests carry the provider's custom header. The
+  provider value is one never stored, and the call log shows its key and
+  that header's 20-character value redacted (Definition of done, No key
+  in the call log).
+- The captured calls carry the action id passed, and none when none is
+  passed.
+
+**Local errors.** `lib/embedder/service.test.ts`: with the local runtime
+rejecting `EmbedderInitError`, `embedTexts` rejects with that same error
+and `testEmbedder` returns an `init` failure carrying its message.
+
+**The action id.**
+
+- `lib/embedder-swap/app-deps.test.ts`: both embed functions of
+  `composeRetrievalEmbedDeps(config, 'act_1')` reach `embedViaProvider`
+  with `act_1` (`@/lib/ai` mocked).
+- `lib/pipeline/definitions/per-turn-retrieval.test.ts` and
+  `close-agent/close-happenings.test.ts`: the production resolution
+  composes the deps with the run's action id.
+
+**The swap rule.**
+
+- `lib/embedder-swap/app-deps.test.ts`, a story at `effectiveDim: 512`
+  on provider model A (Matryoshka, native 1536): a target B (Matryoshka,
+  native 1024) keeps 512; a target not Matryoshka resolves no
+  truncation; a target with native 512 resolves none; a local target
+  resolves none; A itself keeps 512; B with an override
+  `matryoshkaSupported: false` resolves none.
+- `lib/embedder-swap/engine.test.ts`: Phase 2 to a provider target whose
+  config has no truncation leaves no `effectiveDim` key in the stored
+  settings, and with truncation 512 keeps it; relabel to a provider
+  target keeps it, and relabel to a local target removes it.
+
+**App Settings · Memory.** `components/compounds/embedder-default-card.stories.tsx`,
+plays, with the card's probe and commit injected as its test already
+is:
+
+- On the `provider` backend one picker renders, and no provider picker
+  and no free-text model id field. With two OpenAI-compatible providers
+  and an Anthropic one seeded, it holds a group for each of the first
+  two, named by display name, and none for the third.
+- A model id both OpenAI-compatible providers list shows in both
+  groups, and picking it under the second commits the second provider's
+  id.
+- A detected embedding model overridden to `embedding: false` is absent
+  from the picker, and a custom id overridden to `embedding: true` is
+  present.
+- On a stored local default, switching the toggle to `provider` leaves
+  the store's backend and embedder pointers unchanged until a pick.
+- A held probe shows the probing line with the toggle and the picker
+  disabled; a failing one shows the typed error and the store's
+  embedder pointers are unchanged.
+- The effective-dim row shows for a model with Matryoshka,
+  `embeddingDim: 1536` and rungs `[512, 1024]`, and is absent with no
+  `embeddingDim` and on the local backend.
+
+**App Settings · Providers.** A `*.stories.tsx` for the `🪆` editor and
+one for the input-window chip, in the folder holding 7.7's model rows,
+plays:
+
+- The `🪆` badge's four tooltip states and its mismatch warning.
+- In the editor: `Probe now` disabled with its copy while the card's key
+  is dirty, and again while only a custom header is dirty; a failing
+  probe keeps the typed rungs and shows the error;
+  rungs `512, 1536` on native 1536 disable `Save` with the native copy;
+  each footer action calls the override writer with the plan's writes.
+- The input-window chip unset shows no 8,192; entering 512 calls the
+  override writer with `maxInputTokens: 512`; `Clear` removes it.
+  `lib/embedder/input-window.test.ts`: with that override merged, the
+  window is `{ tokens: 512, source: 'configured' }`.
+- `Embedding batch limit` is absent on an Anthropic card and present on
+  an OpenAI-compatible one. A vitest beside 7.4's provider-card section
+  test: 8192 marks the tab dirty and Save emits a patch-provider
+  operation setting
+  `embedBatchTokenLimit: 8192`; clearing emits its removal; 0 and 1.5
+  publish an invalid reason. With only card A's limit dirty and card B's
+  key dirty, the session's discard for A's provider id leaves A's
+  limit at its stored value and B still dirty; with only A's limit
+  dirty, the same discard leaves the tab clean (C3).
+
+**The swap picker's probe gate.**
+
+- `components/embedder/swap-dialog.stories.tsx`, plays: a probing provider
+  target disables `Re-index this story` and `Relabel` and leaves `Keep`
+  enabled; a failed probe shows the error and keeps both disabled; a
+  succeeded one enables them.
+- `components/story-settings/memory-panel.stories.tsx`, plays, with the
+  panel's probe injected and a provider target whose model has no cached
+  dimension: a held probe shows the probing line; a failing one shows its
+  message in the dialog, and picking the same target again reruns it (the
+  stub runs twice); a probe for target A that settles after the user
+  picked target B leaves B's actions as B's own probe sets them.
+- `e2e/tests/embedder-swap.spec.ts`,
+  `e2e/tests/retrieval-embed-failure.spec.ts` and
+  `e2e/tests/embedding-upgrade-prompt.spec.ts` pass unchanged.
+
+**With Slice 7.16.** If 7.16 has landed, its `memory-panel.stories.tsx`
+plays pass with the probe gate in place.
+
+**Canon.** The PR's diff holds the canon edits and comment fixes listed
+under Scope: in, and `pnpm lint:docs` passes.
+
+**Gates.** `pnpm typecheck`, `pnpm lint`, `pnpm format:check`,
+`pnpm compiler:check`, `vitest run --project unit`, and the storybook
+project over the changed stories, all green.
+
+**Manual.** Recorded in Implementation notes:
+
+- Desktop, against a real OpenAI-compatible server that serves
+  `/embeddings`: the Memory card commits a provider model only after its
+  probe; a turn on a story on that model shows its embed calls in the
+  call log under the turn's action id, with the key redacted; after
+  `Clear model cache` on the provider, the next turn runs after one probe.
+- Android dev client: one turn on a provider-backed story, which runs the
+  packed call and its composed signal on Hermes.
+
+## Tests
+
+- **Unit, `--project unit`.** The helpers, the wizard's Finish, the probe
+  and default writers on the test DB (the exported defaults statement
+  run on its own among them), the run-time probe function and its slot,
+  the embed path through the capture fetch, the local error passthrough,
+  the swap rule, the batch-limit section and its discard by provider.
+  Tests seed through the DB where a write is under test and read the
+  result back from it.
+- **Storybook, browser project.** The disclosure, the card, the `🪆`
+  editor and the window chip, the swap dialog and the Memory panel's
+  probe gate.
+- **E2E.** None new: the mock LLM serves no `/embeddings` route and the
+  E2E embedder is the local model. The three specs above guard the swap
+  flows and the embed failure path. See Open questions.
+- **Manual.** The desktop and Android runs above.
+- **Mutation check.** Most likely to pass vacuously, break each once:
+  `<` against `≤` in `validateCustomDim` and `clampEffectiveDim`; the
+  endpoint in the dedupe key; the landed check on the dimension
+  writer's result; the success check before the commit; the
+  cross-model condition and the native comparison in
+  `resolveStorySwapConfig`; the `truncation === null` drop in Phase 2;
+  the sibling abort; the action id at each of the two call sites; the
+  swap picker's per-target result check; the drop inside
+  `setEmbedderDefaultsOps`'s statement; the probed `dim` on R17's
+  returned config; the catch of the record's throw in
+  `probeProviderEmbeddingDim`.
+
+## Open questions
+
+Each has a default this doc builds on. Slice planning confirms it, and a
+change amends the scope above.
+
+- **Size.** With Story Settings' embedder block moved to 7.16 and the
+  ready-only filters landed by 7.5, the scope above reads near 18 to 19
+  tasks, the grouped picker and the run-time probe's slot included.
+  If the plan passes 20, the next seam is the Providers tab's three
+  editors (the `🪆` editor, the window chip and the batch limit), which
+  need the helpers and the probe but nothing else here.
+- **A bound on the probes the UI starts.** Nothing bounds a probe today;
+  a server that accepts the connection and stalls leaves the card, the
+  `🪆` editor or the swap picker probing with no end. Default: those three
+  probe through the value form's signal with a 30 second bound, C1's
+  catalog bound, a timeout reading as a `call` failure. The run-time
+  probe rides the run's bounded embed signal.
+- **No E2E for provider embedding.** Default: vitest through the capture
+  fetch, Storybook, and the manual runs above. The alternative is an
+  `/embeddings` route in the mock LLM, which would let an E2E prove the
+  probe, a provider turn and its attribution; planning weighs it.
+- **The card's backend toggle.** Default: it writes nothing by itself,
+  as above, so a failed probe never leaves a default with no model.
+  Canon's "Switching backend to `local` ... clears" can also be read as
+  the switch committing, which is today's behaviour; planning confirms
+  the reading, and a change becomes a canon edit.
+- **Relabel and the drop rule.** Default: relabel keeps its local-only
+  drop, as above.
+- **A stored effective-dim default the model no longer supports.** Rungs
+  edited or Matryoshka turned off on the default model leave
+  `default_story_settings.effectiveDim` stored. Default: leave it; the
+  wizard validates and clamps it, and the card's row reads it as native.
+
+## Implementation notes
+
+_Populated at finish: notable deviations from the plan and resolved developer decisions._

@@ -1,0 +1,480 @@
+# Slice 7.15 — A run's settings and the leave rule
+
+## Metadata
+
+- **Milestone:** [Milestone 7 — Providers, App Settings and onboarding](../milestone.md)
+- **Depends on:** [Slice 7.3](./03-settings-write-layer.md) (landing:
+  starts at once, lands after it). Once App Settings opens over a
+  running story, a key replaced mid-run keeps going out on the run's
+  snapshot, and only 7.3's redaction set that only grows keeps it hidden
+  in a captured call ([Dependency graph](../milestone.md#dependency-graph)).
+- **Blocks:** [Slice 7.7](./07-model-lists-capability-editors.md) (its
+  `Set window` links push App Settings with no story-leave guard) and
+  [Slice 7.14](./14-story-overrides-fix-actions.md) (its fix landings
+  push under this rule). Milestone 7b's Diagnostics Hub opens over a
+  running story on this rule and reads the run's snapshot.
+- **Pairs with:** [Slice 7.4](./04-app-settings-shell-session.md), no
+  edge: both edit the reader's App Settings fixes, 7.4 their target and
+  this slice their guard; the second to land rebases and keeps both
+  ([Dependency graph](../milestone.md#dependency-graph)).
+- **Shares files, unordered
+  ([C11](../milestone.md#c11--shared-files)):**
+  `lib/pipeline/definitions/per-turn.ts`, `periodic-classifier.ts`,
+  `lib/pipeline/runtime/orchestrator.ts` and `lib/pipeline/types.ts`
+  with [Slice 7.1](./01-sdk-v7-abort-contract.md); `per-turn.ts` with
+  7.3, which lands first and removes the capability read beside this
+  slice's settings read (R19); `lib/ai/model.ts` and
+  `lib/ai/generate.ts` with [Slice 7.6](./06-provider-adapters.md);
+  `components/compounds/app-actions-menu.tsx` with
+  [Slice 7.10](./10-language-data-about-diagnostics.md);
+  `app/reader-composer/[branchId].tsx` with 7.7, 7.8, 7.9, 7.10 and
+  7.14. Different lines; the second to land rebases.
+- **Contracts:** provides
+  [C4](../milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story)
+  whole. Consumes [C2](../milestone.md#c2--settings-writes)'s redaction
+  set that only grows and its test reset, for the mid-run key test.
+  Follows C11 and [C12](../milestone.md#c12--canon-and-flips).
+- **Gated by C12:** the snapshot (the first task, the phase reads, the
+  model lookup and their tests) starts now. The leave rule,
+  `Open App Settings`, the E2E spec and the spec flip rest on R5 and wait
+  for the canon batch. They never land before the snapshot (C4's
+  Order bullet), and nothing of this slice lands before 7.3.
+- **Size:** 8 tasks: the snapshot and its builder 1, the phase reads 1,
+  the model lookup 1, the snapshot suite 1, the leave rule 1, the
+  reader's fixes 1, `Open App Settings` 1, the E2E specs with the canon
+  and comment edits 1.
+
+## Goal
+
+A run reads the settings it started with, and opening App Settings or
+the Diagnostics Hub over a story is no longer leaving it. This slice
+delivers the run's settings snapshot on `PhaseContext` with one builder
+for the contexts tests build by hand, the six phase reads and the model
+lookup moved onto it, the leave rule (two route names, the hub's push and
+the reader's App Settings fixes taken off the story-leave guard), canon's
+`Open App Settings` in the Actions menu, and the tests the Definition of
+done names. The snapshot comes first because the leave rule is safe only
+on top of it: without it, an edit made in App Settings during a run would
+change that run's later phases.
+
+## Background
+
+Pre-flight already validates a run against one settings snapshot
+(`lib/pipeline/runtime/orchestrator.ts:607-615`,
+`lib/pipeline/runtime/preflight.ts:8-10`), but the phases then read the
+live store again, and `getModel` looks its provider up in the live store
+on every call (`lib/ai/model.ts:9-16`), so a settings write made mid-run
+reaches that run's later phases and tool steps. That is why opening App
+Settings from a story counts as leaving it today: the Actions menu's hub
+entry and the reader's App Settings fixes push through
+`useStoryLeaveGuard`'s `guardLeave`, which offers `Cancel & leave` while
+the story is busy (`components/compounds/app-actions-menu.tsx:68-71,84`,
+`components/reader/system-entry-actions.tsx:533,592`). R5 turns this
+around: a run keeps the settings it started with, so App Settings and
+the hub open over a running story with no prompt, and App Settings needs
+no lock during generation. Canon predates R5; where the two disagree, the
+ruling stands.
+
+## Required reading
+
+- [milestone.md → C4](../milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story),
+  whole
+- [milestone.md → C2](../milestone.md#c2--settings-writes): its
+  Redaction bullet (the set that only grows, and why a run on its
+  snapshot needs it)
+- [milestone.md → C11](../milestone.md#c11--shared-files),
+  [C12](../milestone.md#c12--canon-and-flips) and the
+  [Dependency graph](../milestone.md#dependency-graph) (the landing edge
+  from 7.3 and the 7.4 ┄ 7.15 pair)
+- [milestone.md → Definition of done](../milestone.md#definition-of-done):
+  "A run keeps its settings" and "No key in the call log"
+- [milestone.md → Open questions](../milestone.md#open-questions): R5
+- [generation-pipeline.md → Config pre-flight validation](../../../../generation-pipeline.md#config-pre-flight-validation)
+- [generation-pipeline.md → Transaction lifecycle](../../../../generation-pipeline.md#transaction-lifecycle)
+- [generation-pipeline.md → Run-scoped state](../../../../generation-pipeline.md#run-scoped-state--intermediates-and-per-kind-contexts)
+- [principles.md → Edit restrictions during in-flight generation](../../../../ui/principles.md#edit-restrictions-during-in-flight-generation),
+  [What's not gated](../../../../ui/principles.md#whats-not-gated) and
+  [Affordance loci](../../../../ui/principles.md#affordance-loci) (the
+  story-leave modal R5 narrows)
+- [principles.md → Settings icon scope](../../../../ui/principles.md#settings-icon-scope)
+  (App Settings is reached from a story through the Actions menu) and
+  [Stack-aware Return](../../../../ui/principles.md#stack-aware-return)
+- [actions-menu.md → Curated core](../../../../ui/patterns/actions-menu.md#curated-core)
+  (the `APP` group and its order),
+  [Behavior](../../../../ui/patterns/actions-menu.md#behavior) and
+  [Gating](../../../../ui/patterns/actions-menu.md#gating)
+- [observability.md → Header redaction](../../../../observability.md#header-redaction)
+- [testing.md → Mock LLM](../../../../testing.md#mock-llm) and
+  [Selector strategy](../../../../testing.md#selector-strategy)
+- [code-conventions.md → Testing discipline](../../../../code-conventions.md#testing-discipline)
+  and [i18n discipline](../../../../code-conventions.md#i18n-discipline)
+- [A portaled overlay keeps rendering over the screen you pushed → How to apply](../../../lessons-learned/portaled-overlay-outlives-screen-focus.md#how-to-apply):
+  App Settings now sits over a reader whose run keeps going
+
+## Scope: in
+
+### First task: the snapshot on the context, and one builder
+
+- **The field.** `PhaseContext` (`lib/pipeline/types.ts:121`) gains a
+  required field holding the run's `PreflightSnapshot`, named
+  `runSettings` here (the name isn't part of C4; Milestone 7b reads
+  it). It is the object `driveRun` already builds for pre-flight
+  (`orchestrator.ts:607-615`), handed down through `runPhases` to
+  `phaseContextOf` (`:292-304`), so every phase of the run, parallel
+  branches included, gets that one object. Each run in a chain takes its
+  own at its own pre-flight, since `driveRun` runs once per run
+  (`:690,731`). Required, so no phase can fall back to the live store by
+  leaving it out.
+- **Not on `RunState`.** Passing it down from `driveRun` keeps it off
+  `RunState`, whose literals about 50 test and story files build; no
+  code outside the run's phases needs it.
+- **No copy.** The snapshot holds the store's collections by reference.
+  That is safe: a write replaces the state (`apply`), and `ReadonlyConfig`
+  makes an in-place mutation a type error
+  (`lib/stores/app-settings/app-settings.ts:14-28`).
+- **One builder.** A test-side builder, for example
+  `lib/pipeline/__tests__/phase-context.ts` exporting
+  `phaseContextFor(overrides)`, fills every field and takes any of them
+  as an override. Its `runSettings` default is `preflightSnapshot`'s
+  reading of the store at the moment the builder is called, so a test
+  that seeds or spies the store before building its context keeps
+  working.
+- **The hand-built contexts move to it.** About 25 files under `lib/`
+  build a whole context by hand (C4), and `pnpm typecheck` lists every
+  one once the field is required. The per-file helpers (the `phaseCtx` and `closePhaseFor`
+  family, `closePhaseContext` in
+  `lib/pipeline/definitions/close-agent/__tests__/agent-loop.ts`, the
+  close awareness fixture's) delegate to the builder instead of
+  spelling the context out. `scripts/close-probe.ts:815-830` builds one
+  too and passes the field. A helper typed on a `Pick` of `PhaseContext`
+  that now reads the field adds it to its pick (`readBoundaryInputs`,
+  `lib/pipeline/definitions/chapter-close-boundary-call.ts:56-57`).
+- A test that changes the store after building its context, and expects
+  the phase to see the change, now passes its own `runSettings`. That is
+  the behaviour this slice changes, not a test to loosen.
+
+### The phases read the snapshot (C4)
+
+- The six reads C4 lists, all under `lib/pipeline/definitions/`, read
+  the context's snapshot: `per-turn.ts:151`, `periodic-classifier.ts:195`,
+  `chapter-close-boundary-call.ts:65`, `chapter-close-metadata-call.ts:106`,
+  `suggestion-refresh.ts:119` and `per-turn-piggyback.ts:513`. Each
+  file's `appSettingsStore` import goes with its read.
+- A close's tool steps follow with no edit of their own: the metadata
+  phase stores the config it built (`chapter-close-metadata.ts:138`), and
+  the agent prepares each step from it
+  (`chapter-close-agent.ts:133`, `lib/ai/tool-step.ts:158`).
+- Story settings stay where the phases read them today, the open story's
+  store: Story Settings keeps its run gate (R5), so they can't change
+  under a run.
+
+### The model from the resolved config (C4)
+
+- `getModel` stops reading `appSettingsStore` (`lib/ai/model.ts:9-16`).
+  `prepareGeneration` (`lib/ai/generate.ts:119-137`) gives it the
+  provider for the resolved id from the config it resolved against,
+  which carries the run's snapshot. The test-provider registry stays the
+  fallback for an id the given providers lack, so the direct
+  `getModel('stub-1', …)` calls in
+  `lib/pipeline/__tests__/fault-scenarios.test.ts` keep reaching the
+  stub.
+- The exact signature is the plan's. Two tests pin `getModel`'s
+  arguments and move with it: `lib/ai/tool-step.test.ts:736` and
+  `lib/ai/generate.test.ts:416`. `lib/ai/model.test.ts`' case "resolves
+  a real openai-compatible provider from app settings" flips to the
+  providers it is handed.
+- 7.6 rewrites the adapter switch behind `getModel`. The test this slice
+  adds for the read observes the request a prepared model sends, never
+  `createProviderModel`'s arguments, so it passes unedited after that
+  rewrite, as 7.6's doc expects.
+
+### What stays live (C4)
+
+- **The diagnostics gate.** Retrieval reads it per call on purpose
+  (`per-turn-retrieval.ts:159-162`); it is not a generation setting. No
+  phase reads the snapshot's copy of `diagnostics`.
+- **A run's provider embeds.** The retrieval embed and sync, the close's
+  happening embeds and the classifier's description embed resolve their
+  provider through `providerFor`
+  (`lib/embedder-swap/app-deps.ts:331-336`) from the live store, as the
+  drain and the swap do outside any run. Moving only the in-run calls
+  to the snapshot would split one story's embeds across two provider
+  values; C2's redaction set covers a replaced key either way. Recorded
+  as a one-line comment at `providerFor` and in canon (below).
+- **No App Settings control gains a run gate (R5).**
+
+### Leaving a story (C4)
+
+- **The pop check.** The App Settings and Diagnostics route names,
+  `settings/index` and `diagnostics/index`, join `IN_STORY_ROUTES`
+  (`hooks/use-story-leave-guard.ts:17-23`), so a back from an in-story
+  route that lands on either isn't leaving. The constant's comment
+  (`:16`) says what the set now holds: the routes a pop can land on
+  without leaving the story.
+- **The hub.** `Open Diagnostics Hub` stops routing through `leaveStory`
+  (`app-actions-menu.tsx:84`) and keeps going through `beforeNavigate`,
+  the surface's unsaved-changes guard.
+- **The reader's App Settings fixes.** `useConfigFixAction` and
+  `useProfileFixAction` push App Settings with no story-leave guard
+  (`system-entry-actions.tsx:533,592`). Their leave parameter goes, with
+  `useSystemEntryActions`' and the `LeaveStory` type (`:51`), and so
+  does the argument at the reader's three call sites
+  (`app/reader-composer/[branchId].tsx:507-512,1392-1414,1895-1900`). The
+  reader's `guardEdit` around a fix stays. The in-story fixes
+  (`Fix story override`, `Switch embedder`) already navigate unguarded.
+- **What stays (C4).** `useStoryLeaveGuard` with its dialog and its pop
+  check, `guardLeave`, the menu's `beforeLeaveStory` prop and every
+  route's wiring of it. Once the hub stops calling it, no entry does, so
+  the connected menu stops reading the prop, and its doc comment
+  (`app-actions-menu.tsx:31-35`) names the exit it is kept for: canon's
+  `Return to Library`, which no code builds yet and which guards itself.
+
+### `Open App Settings` (C4)
+
+- **The entry.** `AppActionsMenuPure`
+  (`components/compounds/app-actions-menu-pure.tsx:36-48`) takes an
+  optional `onOpenAppSettings`. Given, the `APP` group lists
+  `Open App Settings` ahead of the hub entry, in canon's order; omitted,
+  the entry is absent, not disabled. It isn't gated on diagnostics. Its
+  label is a new `settings` locale key, canon's `Open App Settings`.
+- **Absent on App Settings.** The connected `AppActionsMenu` passes the
+  handler on every surface but App Settings. It tells it is on App
+  Settings from the route it renders in, read without throwing outside a
+  navigator, as `hooks/use-is-route-focused.ts` reads its navigator, and
+  not from a prop: a route can't forget, and `app/settings/index.tsx`,
+  which 7.4 owns (C11), needs no edit. If 7.4 spreads App Settings over
+  more than one route, each counts.
+- **Navigation.** Activation runs through `beforeNavigate`, so a dirty
+  Story Settings asks first, then `useSurfaceNavigate` to `/settings`,
+  so an App Settings already in the stack is popped back to rather than
+  pushed twice. Never through `beforeLeaveStory`.
+
+### Flips
+
+- `components/compounds/app-actions-menu.test.tsx`: the case "wraps
+  only the jump that leaves the story in beforeLeaveStory" becomes the
+  hub never calling `beforeLeaveStory`.
+- `components/reader/system-entry-actions.test.tsx` (the
+  `useConfigFixAction`, `useProfileFixAction` and `useSystemEntryActions`
+  cases from `:1218`) and `components/reader/resolver-failure-copy.test.tsx:88`:
+  the leave parameter goes; the guard cases assert a push with no guard.
+- `hooks/use-story-leave-guard.test.tsx`: the in-story pop case (`:134-147`)
+  gains the two route names.
+- `lib/ai/model.test.ts`, `lib/ai/tool-step.test.ts:736`,
+  `lib/ai/generate.test.ts:416`: `getModel`'s provider source and
+  arguments.
+- `e2e/tests/periodic-classifier-gated.spec.ts:182-190`: World's hub
+  jump mid-pass no longer asks. The test that leaves for the story list
+  mid-pass (`:344`) still asks and stays as it is.
+
+### Canon and comments this PR edits
+
+The canon batch lands R5's edits: `generation-pipeline.md` (Transaction
+lifecycle), `principles.md` (Edit restrictions, and the story-leave
+modal under Affordance loci), `app-settings.md`, `observability.md`,
+`architecture.md` (Truncation cross-check) and `toast.md`. This PR makes
+the rest:
+
+- `docs/ui/component-inventory.md`: the `AppActionsMenu` row (`APP`
+  holds `Open App Settings`, absent on App Settings; the hub no longer
+  leaves the story) and the `StoryLeaveDialog` row (raised by a back
+  that leaves the story's stack, no longer by the hub or the App
+  Settings fixes).
+- `generation-pipeline.md → Transaction lifecycle`: a run's provider
+  embeds read live settings, with C4's reason, if the batch left it out.
+- Comments this slice makes wrong: `use-story-leave-guard.ts:16`;
+  `app-actions-menu.tsx:31-35`; `system-entry-actions.tsx:134-135`,
+  `:507` and `:569-575` (each names the story-leave guard);
+  `lib/ai/model.ts:14-15`; `e2e/locators/chrome.ts:31`, which calls the
+  hub row "the menu's jump out of the story".
+
+## Scope: out
+
+- The App Settings shell, its tabs, its save session and the provider
+  cards; App Settings registering its leave guard with
+  `useOverlaySurface` so the chapter overlays press through it
+  ([Slice 7.4](./04-app-settings-shell-session.md)).
+- Retargeting the reader's config fixes to `tab=profiles`
+  ([Slice 7.4](./04-app-settings-shell-session.md); the second of the
+  pair to land rebases).
+- `Set window` on the reader and the toast, and their unguarded push
+  ([Slice 7.7](./07-model-lists-capability-editors.md)).
+- The fixes landing on the failing slot or profile, and the `slot`
+  parameter ([Slice 7.14](./14-story-overrides-fix-actions.md)).
+- The redaction set that only grows, `registerProviderSecrets` and its
+  test reset ([Slice 7.3](./03-settings-write-layer.md)); registering
+  per call (7.2, 7.6, 7.12).
+- Removing the capability read in `per-turn.ts` that R19 deletes
+  ([Slice 7.3](./03-settings-write-layer.md)).
+- The adapter switch inside `createProviderModel`
+  ([Slice 7.6](./06-provider-adapters.md)).
+- Refusing to remove a local embedder while a story using it has work in
+  flight, which this rule makes reachable (R21,
+  [Slice 7.5](./05-local-embedder-health.md)).
+- The hub entry gated on the effective diagnostics gate, and
+  `useDiagnosticsGate`
+  ([Slice 7.10](./10-language-data-about-diagnostics.md)).
+- The Diagnostics Hub's content, its in-flight views and its own Actions
+  menu (Milestone 7b).
+- `Return to Library`: no code builds it, and it guards itself when built
+  (C4).
+- A story's route pushed above App Settings or the hub, which the pop
+  check, reading only the route directly below, would let leave
+  unguarded. Nothing does that today; a hub jump to a story entry guards
+  itself or widens the check (C4's last bullet, Milestone 7b).
+- Moving a run's provider embeds onto the snapshot (decided against,
+  C4), and Story Settings' run gate, which stays (R5).
+- The live reads before a run starts, which a run's own pre-flight
+  re-checks: a click's pre-flight (`lib/actions/chapters/picked-close.ts:35`)
+  and the close re-run preview's lore model
+  (`lib/actions/chapters/close-rerun.ts:290-296`).
+
+## Acceptance criteria
+
+The snapshot:
+
+1. `PhaseContext`'s snapshot field is required, `pnpm typecheck` passes,
+   and every hand-built context goes through the shared builder or
+   passes the field; no test helper spells a whole `PhaseContext` out
+   beside the builder (review check against the diff).
+2. Through the orchestrator with stub phases: each phase's snapshot is
+   the object pre-flight validated; a settings write made during the
+   first phase doesn't reach the second phase's snapshot; a chained
+   successor's phases see a write made before its own pre-flight
+   (`lib/pipeline/__tests__/run-settings-snapshot.test.ts`).
+3. With the story's piggyback off (its default), so the fallback
+   classifier runs: the classifier slot pointed at another profile
+   between the turn's pre-flight and the fallback classifier phase
+   leaves that phase's request on the old profile's model, and the next
+   turn's request on the new one (same file).
+4. A provider's key replaced between two tool steps of a chapter close
+   leaves the later step's request on the old key, and the next close
+   sends the new one (same file).
+5. Mutation check, recorded in the PR (copy aside, restore with `cp`,
+   never `git stash`): criterion 3 fails with `per-turn-piggyback.ts`'s
+   read put back on the live store; criterion 4 fails with `getModel`'s
+   lookup put back on the live store; criterion 2 fails with
+   `phaseContextOf` reading the store per phase; criterion 8 fails with
+   the rehydrate replacing the redaction set wholesale again, as it did
+   before 7.3 (`lib/diagnostics/sinks/http-redaction.ts`).
+6. `grep -rn appSettingsStore lib/pipeline/definitions --include='*.ts' | grep -v -e '\.test\.ts' -e '__tests__'`
+   prints lines of `per-turn-retrieval.ts` only, and
+   `grep -n appSettingsStore lib/ai/model.ts` prints nothing.
+7. A model prepared from a config whose provider differs from the live
+   store's under the same id sends its request to the config provider's
+   endpoint with its key, and `getModel` given an id only the test
+   registry holds still builds that stub (`lib/ai/model.test.ts`,
+   observing the request through a stubbed `fetch`).
+8. In criterion 4's close, whose later step sends the old key after a
+   real settings write replaced it, the later step's captured call shows
+   that key redacted, and it appears nowhere in the capture (URL,
+   headers, body) (`run-settings-snapshot.test.ts`, on 7.3's grow-only
+   set).
+9. `providerFor` (`lib/embedder-swap/app-deps.ts`) carries a one-line
+   comment giving C4's reason it reads live settings (review check).
+
+Leaving a story:
+
+10. A back from World that lands on `settings/index` or
+    `diagnostics/index` while the story is busy goes through with no
+    dialog, and one landing on the story list is still held
+    (`hooks/use-story-leave-guard.test.tsx`, the route names written out,
+    not read from the constant).
+11. The hub entry runs through `beforeNavigate` and never through
+    `beforeLeaveStory`; `Open App Settings` reaches `/settings` through
+    `beforeNavigate` and the surface navigate, never through
+    `beforeLeaveStory`; the entry is offered on an in-story surface and
+    on the story list, and absent on App Settings
+    (`components/compounds/app-actions-menu.test.tsx`).
+12. The reader's App Settings fixes push with no leave guard, the fix
+    hooks take no leave parameter, and the override fix still navigates
+    in-story. They push `/settings?tab=profiles` if 7.4 has landed and
+    `/settings?tab=providers` if it hasn't
+    (`components/reader/system-entry-actions.test.tsx`).
+13. `Open App Settings` is listed ahead of the hub entry and calls its
+    handler on activation; it is absent with no handler, and present
+    with diagnostics off
+    (`components/compounds/app-actions-menu-pure.stories.tsx` plays).
+14. On a seeded launch with an embedder installed and the narrative held
+    open by the mock: from the reader with no failure entry, the Actions
+    menu's `Open App Settings` opens App Settings with no dialog of any
+    kind while the turn's `pipeline_runs` row is unfinished; App
+    Settings' own Actions menu offers no `Open App Settings`; the turn,
+    released while App Settings is focused, commits (read from the
+    database) with no dialog over App Settings; Back returns to the
+    reader, which shows the reply
+    (`e2e/tests/app-settings-over-story.spec.ts`).
+15. In `e2e/tests/periodic-classifier-gated.spec.ts`, the hub jump from
+    World mid-pass shows no leave dialog, opens the hub, and Back returns
+    to World with the pass still running (no outcome yet, the memory
+    banner showing); the mid-pass leave for the story list still asks.
+    `pnpm test:e2e -- periodic-classifier-gated` passes.
+
+Docs and gates:
+
+16. The canon, inventory and comment edits under Scope: in are in the
+    PR (review check).
+17. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
+    `pnpm typecheck`, `pnpm test:run`, `pnpm test:e2e` (after
+    `pnpm build:web`) and `pnpm lint:docs` pass.
+
+## Tests
+
+- **Unit (vitest, `--project unit`).**
+  - The new `lib/pipeline/__tests__/run-settings-snapshot.test.ts` holds
+    criteria 2, 3, 4 and 8. The stub-phase case runs on
+    `lib/pipeline/__tests__/harness.ts`. The classifier and close cases
+    run real phases on the close fixture
+    (`lib/pipeline/definitions/__tests__/close-fixture.ts`) and the
+    per-turn pipeline, and, unlike the suites built on
+    `lib/pipeline/__tests__/close-harness.ts`, don't mock `@/lib/ai`:
+    `getModel` is what criterion 4 proves. The calls go to the mock-LLM
+    server (`e2e/harness/mock-llm.ts`, which
+    `scripts/mock-llm/harness-calls.ts` already starts under vitest) or
+    to a stubbed `fetch`, and the key sent is read off the request the
+    server received; the mock server records no headers today, so using
+    it means recording them.
+  - Every settings change in that suite goes through a real write and
+    rehydrate (`hydrateAppSettings`, or a settings writer against
+    `createTestDb`), never `vi.spyOn(appSettingsStore, 'getAppSettings')`.
+    A spy skips the rehydrate, so criterion 8 couldn't catch the set
+    going back to being replaced wholesale. The suite empties the set
+    between tests with 7.3's `__resetHttpCallKnownSecrets()`.
+  - `lib/ai/model.test.ts` (criterion 7), `use-story-leave-guard.test.tsx`,
+    `app-actions-menu.test.tsx`, `system-entry-actions.test.tsx` and
+    `resolver-failure-copy.test.tsx` as above. Each new assertion is
+    mutation-checked: a green run alone doesn't show it can fail.
+- **Storybook.** `app-actions-menu-pure.stories.tsx` gains the entry's
+  stories with plays; the existing `DiagnosticsOff` play keeps passing.
+  Plays run in the `storybook` project under `pnpm test:run`.
+- **E2E (desktop).** The new `e2e/tests/app-settings-over-story.spec.ts`
+  follows `e2e/tests/reader-cancel.spec.ts`' setup (an installed
+  embedder, since retrieval runs ahead of narrative; the mock's
+  `holdNextNarrative`, then `releaseNarrative`), waits on the mock
+  recording the streamed request before opening the menu, and reads the
+  run and the reply from the database. The new row's locator, and App
+  Settings' title as the screen's anchor, go in `e2e/locators/chrome.ts`
+  through i18n keys, or in 7.4's App Settings locator file if 7.4 has
+  landed with one. The flip in `periodic-classifier-gated.spec.ts`. A
+  renderer edit needs `pnpm build:web` before a run means anything.
+- **Device.** None: nothing here is native-specific.
+
+## Open questions
+
+- **The builder's default snapshot.** Reading the store when the builder
+  is called keeps the existing store spies working. A test that builds
+  its context before seeding the store reads the defaults instead and
+  fails loudly, which is the signal to pass `runSettings`. If many
+  tests do that, planning may prefer an explicit snapshot everywhere.
+- **The review cap.** The builder move touches about 25 test files on top
+  of about 20 source and test files for the rest. If the plan's diff
+  nears CodeRabbit's file cap, the snapshot (the first four tasks) is the
+  lower stacked PR and the leave rule the upper, never the reverse (C4's
+  Order bullet).
+- **The kept `beforeLeaveStory` prop.** C4 keeps it for
+  `Return to Library`, so the menu accepts a prop no entry calls until
+  then. A reviewer may flag it; the doc comment answers that.
+
+## Implementation notes
+
+_Populated at finish: notable deviations from the plan and resolved developer decisions._

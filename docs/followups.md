@@ -98,6 +98,32 @@ _None active._
   from `parked.md` by the developer, 2026-11-18, with no fix in Slice
   5.10.
 
+- **Reader prose never uses the theme's reading font.** Nothing
+  outside `components/foundations/` reads `--font-reading`
+  (`components/compounds/entry-card.tsx`, `rich-entry-content.tsx`), so
+  Fallen Down's bundled VT323 and Parchment's pinned serif never show.
+  Found planning Milestone 7's Slice 7.9, which adds the reading size
+  and owns no font work.
+- **A malformed appearance value resets everything.**
+  [`theming.md`](./ui/foundations/theming.md) says a malformed
+  appearance blob falls back to defaults. In code the whole config parse
+  fails, boot goes to the recovery screen, and its one action resets
+  every setting (`lib/stores/app-settings/app-settings.ts`). A `.catch`
+  on the schema isn't enough: the boot normalize only adds keys, so the
+  bad field would stay stored. Found planning Milestone 7's Slice 7.9.
+- **Nothing binds the status-bar style.** Onboarding's Mobile
+  expression section cites the status-bar rule in `platform.md`, and
+  nothing in `app/`, `components/` or `lib/` uses `StatusBar`. App-wide;
+  found planning Milestone 7's Slice 7.13.
+- **The theme audit doesn't run the accent derivation.**
+  `color.md → Theme audit utility` says `pnpm themes:audit` runs
+  `deriveAccent` over the curated palette; `scripts/themes-audit.ts`
+  doesn't. Slice 7.9 builds the derivation and tests it; the script's
+  sweep was left out of that slice for size.
+- **`Theme` has no line-height multiplier.** Canon's reading-size calc
+  names `--leading-reading-multiplier`, and `lib/themes/types.ts` has
+  no `leadingMultiplier`. Harmless while every theme ships 1.0.
+
 ## Tuning and play testing
 
 v1 work held for the end of the cycle, once every base system is
@@ -586,3 +612,23 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
   ([`chapter-close.md → Tools and writes`](./memory/chapter-close.md#tools-and-writes)).
   Raised in 5.8's slice review, developer decision 2026-11-10; routed
   from triage 2026-11-14.
+
+- **M7.5 — The classifier's tuning signal is `unresolvedRefs`, not
+  `window_head_fallback`.**
+  [Slice 3.3](./implementation/milestones/03-memory-floor/slices/03-classifier.md) called
+  head-fallback warnings dominating the log the trigger for the M7.5 prompt
+  tuning pass. The first real-provider run says otherwise: against a local
+  4B-class Q4 model the pass logged 7 and 19 `classifier.unresolved_refs`
+  against a single `classifier.window_head_fallback`. The model invents its
+  own handles rather than reusing the `[c1]` placeholders the prompt hands
+  it, so the refs it emits point at nothing. These are refs to entities that
+  already exist, so the reserved `new:` namespace does not cover them.
+  Consequence: the graph gains happenings with sound titles, descriptions
+  and resolved story-time anchors, but almost no edges — involvements
+  and awareness are what get dropped. **Caveat: two runs, one model.** Enough
+  to redirect what M7.5 measures, not to set a threshold — and small-model
+  placeholder compliance may not generalise to the frontier models the
+  tuning pass will target. Route into the M7.5 slice's Open questions once
+  that milestone is authored; it has no owner today. Surfaced by the Slice
+  3.3 real-provider smoke (2026-07-31), reproducible via
+  `e2e/tests/classifier-real-provider.smoke.spec.ts`.

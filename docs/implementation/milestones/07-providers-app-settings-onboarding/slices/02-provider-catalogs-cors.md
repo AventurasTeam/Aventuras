@@ -1,0 +1,784 @@
+# Slice 7.2 — Provider catalogs, detection and desktop CORS
+
+## Metadata
+
+- **Milestone:** [Milestone 7 — Providers, App Settings and onboarding](../milestone.md)
+- **Depends on:** none. Paired with
+  [Slice 7.3](./03-settings-write-layer.md) with no edge: whichever of the
+  two lands second makes `normalizeModelCatalog` detected-only, moves the
+  launch and manual refresh onto C2's guarded catalog-store writer in the
+  same change, and sends custom headers on the catalog and `Test` calls
+  ([dependency graph](../milestone.md#dependency-graph)).
+- **Blocks:** [Slice 7.4](./04-app-settings-shell-session.md) (the add
+  step's type list and `Test`), [Slice 7.6](./06-provider-adapters.md)
+  (the wire table's base URLs), [Slice 7.13](./13-onboarding-banners.md)
+  (Step 3's fetch and `testProvider`).
+- **Contracts:** provides
+  [C1](../milestone.md#c1--the-wire-table-model-lists-and-test). Consumes
+  [C2](../milestone.md#c2--settings-writes): `registerProviderSecrets`,
+  which this slice adds if it lands before 7.3, and, where 7.3 has
+  landed, the catalog-store writer and `customHeaders`. Follows
+  [C11](../milestone.md#c11--shared-files): this slice owns
+  `lib/ai/catalog.ts` (7.3 edits it only if it lands second, for the
+  meet) and the `onHeadersReceived` listener in `electron/main.ts`. It
+  shares `lib/diagnostics/sinks/http-redaction.ts` with 7.3 and 7.6,
+  `components/compounds/provider-setup-form.tsx` with 7.3, 7.4 and 7.11,
+  and `lib/boot/bootstrap.ts` with 7.3, 7.4, 7.7, 7.10 and 7.12; the
+  second to land rebases. C11 also names this slice on
+  `lib/ai/transport/fetch.ts`, which nothing here needs to edit. Follows
+  [C12](../milestone.md#c12--canon-and-flips).
+- **Gated by C12:** the reads R16 adds wait for the canon batch:
+  OpenRouter's `context_length` and flags, Google's `inputTokenLimit` and
+  `thinking`, NanoGPT's `?detailed=true` window and flags, Anthropic's
+  thinking and structured-output flags, and NIM's exclude patterns by
+  whole name part. Startable now, by C12's list: the wire table, the
+  fetchers for the sources canon already names (the routes and auth,
+  Anthropic's `max_input_tokens`, today's window and tool reads), the
+  CORS proof (which builds the listener it proves), the refresh, the
+  mock's catalog route, the secret registration and `Test`'s key-check
+  routes.
+- **Size:** 14 tasks, 15 if it lands second to 7.3.
+
+## Goal
+
+Every provider type lists its models and passes `Test` on every
+platform, NVIDIA NIM on desktop included, and detection fills the
+capability flags the badges read. This slice delivers the wire table for
+the seven types, a catalog fetch per type with a 30 s bound,
+`testProvider`, `BUILT_PROVIDER_TYPES`, the staggered refresh at launch,
+the redaction of a key the fetch was handed but never stored, and
+Electron main replacing the CORS headers on every response, so a server
+that sends none, or allows too few, can be called from the desktop app.
+
+## Background
+
+`fetchModelCatalog` speaks one wire today: `GET {endpoint}/models` with a
+Bearer key, parsing `{ data: [{ id }] }` (`lib/ai/catalog.ts:81-117`), so
+six of the seven types can't list models, and only the interim form calls
+it. The v1 app's `config.ts` and `modelFetcher.ts` hold each type's base
+URL, auth and catalog quirks; this slice ports them and adds the window
+and flag fields master never read. The cache keeps today's spread of
+stored flags until this slice and 7.3 meet, when it becomes detected-only
+and a user's choice lives only in C2's overrides. The desktop renderer
+calls providers cross-origin from `http://localhost` in dev and
+`app://bundle` packaged (`electron/main.ts:266-274`), and Electron main
+adds nothing but a content security policy to responses (`:121-127`):
+a server that sends no CORS headers, NIM among them, can't be called
+from the desktop app, and one that lists the headers it allows by name,
+OpenRouter among them, refuses a custom header.
+
+## Required reading
+
+- [milestone.md → Narrative / overview](../milestone.md#narrative--overview)
+- [milestone.md → C1 — The wire table, model lists and Test](../milestone.md#c1--the-wire-table-model-lists-and-test),
+  whole
+- [milestone.md → C2 — Settings writes](../milestone.md#c2--settings-writes):
+  "Save outcomes", "Storing a fetched list, or a probed dimension",
+  "Redaction" and "`customHeaders`' shape"
+- [milestone.md → C10 — Provider defaults](../milestone.md#c10--provider-defaults):
+  "An empty model list is unknown, not wrong", for what `cachedAt` marks
+- [milestone.md → C11 — Shared files](../milestone.md#c11--shared-files)
+  and [C12 — Canon and flips](../milestone.md#c12--canon-and-flips)
+- [milestone.md → Open questions](../milestone.md#open-questions): R1,
+  R7, R9, R16 and R19, and the facts 7.2's first task settles
+- [architecture.md → Detection](../../../../architecture.md#detection)
+  and [The window figure](../../../../architecture.md#the-window-figure)
+- [data-model.md → App settings storage](../../../../data-model.md#app-settings-storage)
+  (`cachedModels`, `cachedAt`, the capability fields)
+- [app-settings.md → Provider list](../../../../ui/screens/app-settings/app-settings.md#provider-list)
+  (what `Test` hits) and
+  [Model fetching strategy](../../../../ui/screens/app-settings/app-settings.md#model-fetching-strategy)
+- [onboarding.md → Native (OpenRouter / NanoGPT / NVIDIA NIM)](../../../../ui/screens/onboarding/onboarding.md#native-openrouter--nanogpt--nvidia-nim)
+  (`Test` hits `/models` "or equivalent auth endpoint"; the 30 s fetch)
+- [observability.md → Privacy](../../../../observability.md#privacy),
+  [`httpCallSink`](../../../../observability.md#httpcallsink) and
+  [Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory)
+- [testing.md → Launch modes](../../../../testing.md#launch-modes) and
+  [Mock LLM](../../../../testing.md#mock-llm)
+- [Hermes lacks some recent builtins](../../../lessons-learned/hermes-missing-builtins.md#hermes-lacks-some-recent-builtins)
+  (no `AbortSignal.timeout` or `.any`: `lib/abort.ts`'s `boundedSignal`
+  composes the bound by hand)
+- [code-conventions.md → Module structure](../../../../code-conventions.md#module-structure)
+  and [Action layer](../../../../code-conventions.md#action-layer)
+- The v1 code being ported:
+  `git show origin/master:src/lib/services/ai/sdk/providers/config.ts`
+  and `…/sdk/providers/modelFetcher.ts` (and
+  `src/lib/utils/dedupeTextModels.ts`)
+
+## Scope: in
+
+### First task: the desktop CORS proof (C1, R7)
+
+- **The listener.** The one `onHeadersReceived` listener that sets the
+  content security policy (`electron/main.ts:121-127`) also replaces the
+  CORS headers, on every response. A second listener would replace the
+  first, so there is one. The header logic moves into a pure module
+  beside `main.ts` (`electron/response-headers.ts`, unit-tested in the
+  `unit` project as `electron/bundle-path.ts` is). On every response it:
+  - deletes each header whose name, lowercased, starts with
+    `access-control-`, whatever casing the server sent. The listener
+    spreads the server's headers in their own casing, Anthropic and both
+    mocks (`scripts/mock-llm/respond/wire.ts:26-30`) send an allow-origin,
+    and a doubled one fails the browser's check;
+  - then sets one set:
+    - `Access-Control-Allow-Origin: *`
+    - `Access-Control-Allow-Headers: *, Authorization`. The listener sees
+      no request headers, so it can't echo them; `*` covers custom header
+      names and `Authorization` has to be named beside it.
+    - `Access-Control-Expose-Headers: *`, so a rate limit's `retry-after`
+      stays readable.
+    - `Access-Control-Max-Age: 7200`, so a turn doesn't wait on a
+      preflight per call. Anthropic sends the same figure.
+  - keeps every other header as the server sent it.
+
+  Why replace rather than fill gaps: OpenRouter's preflight lists the
+  headers it allows by name (curl, 2026-12-02: 37 names, no custom one),
+  so filling in only where a server sends none would refuse a user's
+  custom header (C1). Nothing in the
+  app sends credentials, so the wildcards hold, and a server's
+  `Access-Control-Allow-Credentials` (Anthropic sends `true`) goes with
+  the rest. Every provider call is GET or POST, both CORS-safelisted
+  methods, and no app code sends another (grep for a `PUT`, `DELETE`,
+  `PATCH` or `HEAD` method, 2026-12-02), so no allow-methods header is
+  set and a server's goes. The policy header is set on every response,
+  as today.
+
+- **The status line.** NIM answered a curl preflight (`OPTIONS`, origin
+  `app://bundle`) with `200` and no CORS headers on 2026-12-02, so no
+  rewrite is expected. Only if the proof finds NIM answering a preflight
+  with an error status does the listener rewrite the status line of an
+  `OPTIONS` response, with a unit case.
+
+- **The proof.** Before any other task, in the dev app (`pnpm desktop`,
+  origin `http://localhost:8081`) and in the packaged one (`app://bundle`,
+  `pnpm build:desktop:linux`), with the developer's NIM and Anthropic
+  keys, never committed:
+  - NIM: `GET /v1/models` with a Bearer key and a streamed
+    `POST /v1/chat/completions`, each sent with `Authorization` so a
+    preflight runs. The interim form, as an OpenAI-compatible provider
+    pointed at `https://integrate.api.nvidia.com/v1`, sends both: its
+    model fetch and a turn.
+  - Anthropic: `GET /v1/models` and `POST /v1/messages` with `x-api-key`,
+    `anthropic-version` and the browser-access header, as renderer fetches
+    (DevTools in dev; in the packaged app, a launch driven through the E2E
+    harness's launcher with a page evaluate). The check is that the call
+    succeeds with the server's own CORS headers replaced, not doubled.
+  - OpenRouter: `GET https://openrouter.ai/api/v1/models` as a renderer
+    fetch, the same two ways, carrying a custom header
+    (`X-Aventuras-Probe`) and an `Authorization` Bearer, so the preflight
+    names both. Its catalog answers without a valid key. The check is
+    that the preflight passes and the list reads.
+  - The mock: `pnpm test:e2e` and `pnpm test:e2e:packaged` pass with the
+    listener in place.
+  - Exposure: a response header outside the CORS-safelisted set reads
+    non-null from JS on a NIM response (NIM sends `x-request-id`).
+
+- **The LAN check.** In the packaged app, `Fetch models` against a plain
+  `http://` OpenAI-compatible server on another machine's LAN address
+  (not loopback). Header injection may not fix this one: a secure origin
+  calling plain HTTP can be refused as mixed content or by Chromium's
+  local-network rules. Record whether it works, and if not, how it
+  fails, naming any change Electron main could make.
+
+- **Outcomes.** The results go in Implementation notes, which is where
+  the milestone's Definition of done looks for them. **If the CORS proof
+  or the LAN check fails, 7.2 stops and reports to the developer before
+  the listener lands, and the milestone reopens** (C1: provider calls
+  would move into Electron main, which changes C5).
+
+### The wire table and `BUILT_PROVIDER_TYPES` (C1, R1)
+
+- **The table.** `lib/ai/provider-wire.ts` (C1) holds one row per schema
+  type, typed so a missing row fails typecheck
+  (`satisfies Record<ProviderInstance['type'], …>` over
+  `app-settings-schema.ts:53-61`). Base URLs from master's `config.ts`,
+  and its SDK defaults where master left them empty; auth and routes from
+  master's `modelFetcher.ts`:
+
+  | Type                | Base URL                                           | The key                                                                                                                      | Catalog                                                                               | `Test`'s key check                                                                 |
+  | ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+  | `anthropic`         | `https://api.anthropic.com/v1`                     | header `x-api-key`, with `anthropic-version: 2023-06-01`, and the browser-access header when the host is `api.anthropic.com` | `GET /models?limit=1000`, paged by `after_id` (the page's `last_id`) while `has_more` | the catalog (401 on a bad key)                                                     |
+  | `openai`            | `https://api.openai.com/v1`                        | Bearer                                                                                                                       | `GET /models`                                                                         | the catalog (401)                                                                  |
+  | `google`            | `https://generativelanguage.googleapis.com/v1beta` | query parameter `key`                                                                                                        | `GET /models?pageSize=1000`, paged by `pageToken`                                     | the catalog (400 naming `API_KEY_INVALID`; 403 without a key)                      |
+  | `openrouter`        | `https://openrouter.ai/api/v1`                     | Bearer                                                                                                                       | `GET /models`, sent without the key, as master does                                   | `GET /key` (401)                                                                   |
+  | `nanogpt`           | `https://nano-gpt.com/api/v1`                      | Bearer                                                                                                                       | `GET /models?detailed=true`                                                           | `GET` the base with its final `/v1` replaced by `/personalized/v1/models` (401)    |
+  | `nvidia-nim`        | `https://integrate.api.nvidia.com/v1`              | Bearer                                                                                                                       | `GET /models`                                                                         | `POST /chat/completions` naming a listed model with no messages (403 on a bad key) |
+  | `openai-compatible` | none: the endpoint is required                     | Bearer, only when a key is set                                                                                               | `GET /models`                                                                         | the catalog                                                                        |
+
+  The statuses were checked with curl and a bad key on 2026-12-02. The
+  catalogs of OpenRouter, NanoGPT and NIM answer a bad key or none with
+  `200` (NanoGPT's docs: "Invalid or missing API keys still return a list
+  of models"), so `Test` can't use them to check the key, which is why
+  those three rows carry a route of their own (C1). Canon allows it:
+  `Test` hits `/models` "or equivalent auth endpoint".
+
+- **The base.** A provider's endpoint, normalized as canon's
+  `(endpoint ?? '').trim().replace(/\/+$/, '')`, replaces the row's base
+  when non-empty. A native type with no endpoint uses its row.
+  OpenAI-compatible with none throws, as today. `stub` has no catalog and
+  throws a clear error. Once 7.3 has landed too, the normalizing is 7.3's
+  `normalizeEndpoint` (the meet, below).
+
+- **The browser-access header** is the wire table's, for the catalog and
+  `Test`. `lib/ai/providers.ts` keeps its own copy (`:11-23`) until 7.6
+  rewrites the adapter switch over the table: C11 gives that file to 7.1
+  and then 7.6.
+
+- **`BUILT_PROVIDER_TYPES`** in the same module holds `anthropic` and
+  `openai-compatible`, the types `createProviderModel` builds today
+  (`lib/ai/providers.ts:30-81`). 7.6 widens it to seven.
+
+- The table, the list and a base-URL resolver are exported from the
+  `lib/ai` barrel. 7.6's adapters read the base URLs from it (C1).
+
+### The catalog fetch (C1)
+
+- **Shape.** `fetchModelCatalog(provider, opts?: { fetchImpl?, signal? })`
+  keeps its return, `Promise<CatalogEntry[]>`. It takes a provider value,
+  never an id, and reads nothing from the store, so onboarding and the add
+  step fetch before anything is written (R6, R4). Every request goes
+  through `createFetchWithCapture` with `source: provider:<id>`, as today.
+
+- **The bound.** One 30 s bound over every request of the fetch, pages
+  included, built with `boundedSignal(opts.signal, 30_000)` from
+  `lib/abort.ts` and disposed when the fetch settles. No
+  `AbortSignal.timeout` or `.any` (Hermes).
+
+- **Failures.** A typed `CatalogFetchError` with a `kind` and, where there
+  is one, the `status`:
+  - `auth`: 401 or 403, and Google's 400 whose body names `API_KEY_INVALID`;
+  - `timeout`: the bound expired;
+  - `network`: the fetch rejected, a refused cross-origin check included;
+  - `http`: any other non-2xx, or a 2xx whose body isn't the type's
+    catalog shape.
+
+  A caller's abort rejects with the abort, not a `CatalogFetchError`. No
+  message or field holds the request URL, since Google's carries the key.
+
+- **Rows.** Ids are trimmed, empty ones dropped, and duplicates folded
+  first-wins with a later duplicate's flags filling the gaps, as master's
+  `dedupeTextModels` does. A window is kept only as a positive safe
+  integer (today's `asWindow`), a flag only as a boolean. An entry whose
+  id matches `/embed/i` carries `embedding: true`: no catalog publishes
+  the flag, so the id pattern alone fills it (C1). Paging stops on a
+  repeated cursor.
+
+- **Per type.** Reads marked R16 wait for the canon batch (Metadata):
+
+  | Type                          | Rows                                                                        | Window                  | Flags                                                                                                                                                          | Filter                                                                                                                                        |
+  | ----------------------------- | --------------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `anthropic`                   | `data[]`                                                                    | `max_input_tokens`      | `reasoning` from `capabilities.thinking.supported` and `structuredOutput` from `capabilities.structured_outputs.supported`; `capabilities` may be `null` (R16) | none                                                                                                                                          |
+  | `google`                      | `models[]`, the id being `name` less `models/`                              | `inputTokenLimit` (R16) | `reasoning` from `thinking` (R16)                                                                                                                              | keeps a row whose `supportedGenerationMethods` is absent or holds `generateContent`; drops an id holding `-image` or `nano-banana`, as master |
+  | `openrouter`                  | `data[]`                                                                    | `context_length` (R16)  | from `supported_parameters`: `tools` gives `toolCalling` (today's read), `reasoning` and `structured_outputs` the other two (R16)                              | none                                                                                                                                          |
+  | `nanogpt`                     | `data[]`                                                                    | `context_length` (R16)  | `capabilities.tool_calling`, `capabilities.reasoning` and `capabilities.structured_output` (R16)                                                               | none                                                                                                                                          |
+  | `nvidia-nim`                  | `data[]`                                                                    | today's window read     | today's tool read                                                                                                                                              | the exclude patterns by whole name part, below (R16)                                                                                          |
+  | `openai`, `openai-compatible` | `data[]`; for OpenAI-compatible also a bare array of `{ id }` or `{ name }` | today's window read     | today's tool read                                                                                                                                              | none                                                                                                                                          |
+
+  Today's window read is `readContextWindow` (`max_model_len`, then
+  `meta.n_ctx`) and today's tool read is `readToolCalling`
+  (`supported_parameters`, then `capabilities.function_calling`), both at
+  `catalog.ts:35-57`, applied per row as now. Only OpenRouter's and
+  NanoGPT's fetchers read `context_length`, hosted catalogs where it is
+  the served limit: local servers use that field for the trained maximum
+  ([Detection](../../../../architecture.md#detection)). Anthropic's flags
+  were read off its List Models reference (2026-12-02), where each
+  capability is an object holding a `supported` boolean. NanoGPT's come
+  from its `?detailed=true` catalog (curl, 2026-12-02: 604 entries,
+  `context_length` an integer on 600 and `null` on 4,
+  `capabilities.tool_calling` a boolean on all).
+
+- **NIM's exclude patterns (C1, R16).** Master's `NIM_EXCLUDE_PATTERNS`
+  match as substrings, so `med` drops any id holding `medium`. Here they
+  match whole name parts:
+  - An id's parts are its lowercased pieces between characters that are
+    neither a letter nor a digit (`/`, `-`, `_`, `.`, `:`), each with a
+    trailing run of digits dropped, so `gliner2` reads as `gliner`.
+  - A pattern drops an id when it equals one of its parts. Master's
+    patterns lose their separators: `bge-` becomes `bge`, `-vl-` `vl`,
+    `neva-` `neva` and `-parse` `parse`.
+  - Whole parts miss the compound names master's substrings caught. Of
+    the thirty ids NIM listed without a key on 2026-12-02, plain whole
+    parts would let five through: `bigcode/starcoder2-15b`,
+    `fastino/gliner2-pii`, `nvidia/llama-3.1-nemoguard-8b-topic-control`,
+    `nvidia/llama-3.2-nv-embedqa-1b-v1` and
+    `nvidia/nv-embedqa-mistral-7b-v2`. So the list gains the compound
+    names master's own comments give for its families, and the one that
+    list showed: `starcoder`, `coder`, `codellama`, `codegemma` and
+    `codestral` (for `code`), `nemoretriever` (`retriever`), `nemoguard`
+    (`guard`), `shieldgemma` (`shield`) and `embedqa` (`embed`).
+  - Master's rule dropping models under 24B is not ported (C1).
+
+- **`CatalogEntry`** (`catalog.ts:18`) grows by `reasoning`,
+  `structuredOutput` and `embedding`, each optional (C1).
+
+### Storing a fetched list, until the meet (C1)
+
+- The first of 7.2 and 7.3 to land keeps today's spread (C1): it is the
+  only retention there is until C2's writer exists, and without it the
+  first refresh would drop a probed dimension. So if this slice lands
+  first, `normalizeModelCatalog(entries, existing)` keeps its two
+  parameters and its order: the entry's `embedding` (the id pattern),
+  then the stored capabilities, then the published window and flags, an
+  absent one keeping the stored value. It gains `reasoning` and
+  `structuredOutput` beside the window and tool flag. The dev seed's
+  `taggedBlockReliable`, a last-seen window and a probed dimension
+  survive a refresh until the meet.
+- The `TODO: Revisit when adding other providers.` (`catalog.ts:101`)
+  goes with the fetch it sits in. The comment above the id-pattern
+  helper (`:20-23`), which says providers rarely publish a flag, says
+  instead that the id pattern is the embedding detection alone.
+
+### `testProvider` (C1)
+
+- `testProvider(provider, { signal })`, also taking `fetchImpl` for tests,
+  returns `{ ok: true }` or `{ ok: false, kind, status? }`, `kind` one of
+  `auth`, `network`, `timeout`, `empty`, `http`. It takes a provider value
+  and writes nothing. Onboarding's Step 3 calls it beside the catalog
+  fetch for OpenRouter, NanoGPT and NIM (C1).
+- It runs the type's catalog fetch, then the type's key check where the
+  table gives one, under one 30 s bound. A `CatalogFetchError` maps to its
+  kind. A key check's 401 or 403 is `auth`. OpenRouter's and NanoGPT's
+  checks pass on a 2xx and are `http` on anything else. NIM's passes on any
+  status but 401 and 403, on the assumption that NIM authenticates before
+  it refuses the empty request: a bad key got 403, and the proof checks a
+  good key (Open questions). Then an empty list is `empty`. NIM with an
+  empty list has no model to name, so it skips the check and returns
+  `empty`.
+- A caller's abort rejects with the abort.
+
+### Registering what is sent (C1, C2)
+
+- Before its first request, `fetchModelCatalog` and `testProvider` each
+  call `registerProviderSecrets(provider)` (C2) with the provider value
+  they were handed, since that value may never have been stored.
+- **If 7.3 has landed,** that is 7.3's function, which registers the key
+  and the custom header values in the set that only grows.
+- **If not,** this slice adds `registerProviderSecrets(provider)` to
+  `lib/diagnostics/sinks/http-redaction.ts`, exported from
+  `lib/diagnostics`, and 7.3 builds the rest behind it (C2). Here it adds
+  the value's key to the known-secret set, skipping an empty one as the
+  setter does, and nothing else: `customHeaders` doesn't exist before
+  7.3. The rehydrate still replaces the set wholesale (`:8-10`), so a
+  rehydrate during the call can drop that key until 7.3's grow-only set
+  closes the gap.
+- Covered per auth placement, through captured calls: a header
+  (Anthropic's `x-api-key`), a Bearer token (OpenAI's) and a query
+  parameter (Google's `key`), for the catalog fetch and for `Test`'s key
+  checks.
+
+### The refresh, manual and at launch
+
+- **The manual refresh.** `refreshProviderCatalog(providerId, ctx)` (C1)
+  in a new `lib/actions/settings/catalog-refresh.ts`, exported from the
+  actions barrel. 7.4's and 7.7's refresh controls call it, and the
+  launch refresh runs it per provider.
+  - It fetches with the stored provider, looked up by id, never a value
+    the caller passes: refresh waits for a save (C3).
+  - It returns `{ ok: true, count }`; `{ ok: false, kind, status? }`
+    with the fetch failure's kind; or `{ ok: false, kind: 'superseded' }`
+    when the provider is gone, or (once on C2's writer) its endpoint
+    changed while the fetch ran. Superseded writes nothing and isn't
+    shown as a failure (C1): the card already shows the newer state.
+  - A fetch failure writes nothing and logs `provider.catalog_refresh_failed`
+    (warn) with the provider's id and type, the kind and the status,
+    never a URL. A success logs `provider.catalog_refreshed` (debug) with
+    the count.
+  - A write failure throws, as the other settings writers do. Once 7.3
+    has landed, its "committed, store stale" error passes through
+    unwrapped, so a caller shows "saved, but the app's copy is stale"
+    and not a failure (C2, Save outcomes).
+  - Every stored fetch sets `cachedAt`, empty list included: `cachedAt`
+    is what marks a list a catalog fetch stored (C10, R25).
+- **Storing, until the meet.** It writes `cachedModels` and `cachedAt`
+  through `updateProvider`, `cachedModels` being the two-parameter
+  `normalizeModelCatalog(entries, stored.cachedModels)`, as the interim
+  form does today (`components/compounds/provider-setup-form.tsx:70-83`).
+- **The launch refresh.** `runBootstrap` (`lib/boot/bootstrap.ts:143-174`)
+  starts it after a clean hydrate and the row normalize, and doesn't await
+  it. 7.3 moves the normalize's parse gate ahead of the first load (C2);
+  the start stays after both, whichever order they end in.
+  - Once per JS runtime, with a test reset, as the crash recovery guard
+    (`:92-97`).
+  - It runs `refreshProviderCatalog` over the stored providers one at a
+    time in stored order, each starting after the last settles: canon's
+    stagger.
+  - It skips `stub`, an OpenAI-compatible provider with no endpoint, and
+    a provider with an empty key whose type's catalog needs one
+    (Anthropic, OpenAI, Google).
+  - Nothing it does rejects boot: a thrown write is caught and logged
+    `provider.catalog_refresh_failed`.
+- **The interim form.** Its `Fetch models` (`components/compounds/provider-setup-form.tsx:66-91`)
+  calls the manual refresh with the stored provider's id, so it fetches
+  what was saved, not the typed fields. `superseded` returns it to idle,
+  and only a fetch failure shows its failed state (C1). A thrown write
+  is not a fetch result: C2's "committed, store stale" error returns it
+  to idle, since the list is on disk, and any other shows the failed
+  state, as today. It drops its own `provider.setup_fetch_models_failed`
+  log. 7.3 edits the same file's `updateProvider` calls (C2), 7.4 cuts
+  the form down (C3) and 7.11 removes it: the second to land rebases
+  (C11).
+
+### The mock's native catalog, for 7.13's E2E
+
+- `e2e/harness/mock-llm.ts` gains an opt-in, for example
+  `serveOpenRouterCatalog(models)`. From the call on, the mock answers
+  `GET …/models` in OpenRouter's shape (`data[]` with `id`,
+  `context_length` and `supported_parameters`) and `GET …/key` with
+  `200`, both with its CORS headers. Before it both stay `404`, as `/models`
+  is today, so no other spec's launch refresh writes anything. Neither
+  request is pushed to `requests`, which holds chat calls.
+- OpenRouter's shape: it is an onboarding native type, its chat wire is
+  the one the mock speaks, and its catalog carries a window and all three
+  flags. 7.13 adds another shape if its E2E needs one.
+
+### Second to land with 7.3 (C1, C2)
+
+If 7.3 has landed when this slice lands, these are this slice's; if 7.3
+lands second, they are 7.3's.
+
+- **Detected-only.** `normalizeModelCatalog(entries)` drops its
+  `existing` parameter (`catalog.ts:65-79`) and maps a fetch to detected
+  entries and nothing more: each entry's `embedding`, window and flags
+  as published, `capabilities` omitted when empty. The docblock that
+  tells callers to store `false` to turn a flag off
+  (`catalog.ts:59-64`) goes with the spread.
+- **The refresh moves onto C2's writer in the same change**
+  (`storeModelCatalog` in [Slice 7.3](./03-settings-write-layer.md)).
+  The launch and manual refresh hand it `normalizeModelCatalog(entries)`
+  and the endpoint fetched from, which is the stored provider's
+  `endpoint` field as read when the fetch started, empty for a native
+  type with none (C2). The writer normalizes both sides and keeps the
+  last-seen `contextWindow`, `toolCalling`, `embedding` and
+  `embeddingDim`, and the stored entries of custom ids. When it reports
+  the endpoint changed, the refresh returns `superseded`. The refresh no
+  longer writes the cache through `updateProvider`.
+- **One normalizer.** The base resolution normalizes a provider's
+  endpoint through 7.3's `normalizeEndpoint` in place of its own
+  expression, so the base a fetch uses and the endpoint C2's guard
+  compares are read the same way.
+- **Custom headers.** The catalog fetch and `Test` send the provider
+  value's `customHeaders` on every request, set after the type's own
+  headers with `Headers.set`, so a custom header replaces a same-named
+  one in any casing. That matches the adapters: `@ai-sdk/openai-compatible`
+  and `@ai-sdk/anthropic` spread their `headers` option after their auth
+  headers (read in the v6 dist installed today). Their values register
+  through `registerProviderSecrets`: hidden by header name in a captured
+  request, and joining the value set at 20 characters or more (C2).
+
+### Canon and comment edits this PR makes
+
+Each "if the batch hasn't" item is checked against what the C12 canon
+batch already changed.
+
+- [architecture.md → Detection](../../../../architecture.md#detection):
+  Anthropic's typed adapter "not built yet (M7.1)", NanoGPT's
+  `?detailed=true` "which the fetch doesn't send" and "`context_length`
+  is not read" become what ships: the per-type sources the fetchers
+  read, `context_length` read from OpenRouter's and NanoGPT's hosted
+  catalogs only, if the batch hasn't.
+- [data-model.md → App settings storage](../../../../data-model.md#app-settings-storage):
+  the `contextWindow` comment's "Anthropic's max_input_tokens once its
+  adapter lands, M7.1" names the window fields as shipped, if the batch
+  hasn't.
+- [observability.md → Privacy](../../../../observability.md#privacy):
+  "No provider path in this app puts a key in a URL" is no longer true.
+  Google's catalog and `Test` send it as the `key` query parameter, which
+  the URL pass redacts.
+- [observability.md → Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory):
+  `provider.*` gains `catalog_refresh_failed` and `catalog_refreshed`, and
+  loses `setup_fetch_models_failed`.
+- [app-settings.md → Model fetching strategy](../../../../ui/screens/app-settings/app-settings.md#model-fetching-strategy):
+  staggered means one provider at a time, and a keyless provider whose
+  catalog needs a key is skipped.
+- [testing.md → Mock LLM](../../../../testing.md#mock-llm): the opt-in
+  OpenRouter catalog and `/key`, and that on desktop Electron main
+  replaces the mock's CORS headers, as it does on every response.
+- R7's text, wherever the batch put it: corrected if the proof found
+  anything it doesn't say, such as a status-line rewrite.
+
+## Scope: out
+
+- Generating through `openai`, `google`, `openrouter`, `nanogpt` and
+  `nvidia-nim`; the adapters reading the table; widening
+  `BUILT_PROVIDER_TYPES`; `providers.ts`'s copy of the browser header and
+  its comment "A custom endpoint answers its own CORS", which the listener
+  makes stale ([Slice 7.6](./06-provider-adapters.md); C11 gives
+  `providers.ts` to 7.1, then 7.6).
+- All Providers UI: the add step and its type picker, the cards, the
+  `Test` button and its result copy, the refresh control and how it
+  shows `superseded` ([Slice 7.4](./04-app-settings-shell-session.md));
+  model lists, badges and window chips
+  ([Slice 7.7](./07-model-lists-capability-editors.md)).
+- C2's catalog-store writer and its keep-the-last-seen merge, the endpoint
+  wipe, the grow-only redaction set and its test reset, `customHeaders`
+  storage, the header-value derivation and floor, and R19's removal of
+  `taggedBlockReliable` ([Slice 7.3](./03-settings-write-layer.md)). This
+  slice calls them once they exist.
+- Onboarding's Step 3 and its 30 s foreground wait
+  ([Slice 7.13](./13-onboarding-banners.md)). The adapters
+  registering what they send (7.6), and the embed call and dimension probe
+  doing the same ([Slice 7.12](./12-provider-embedding-embedder-block.md)).
+- Embedding on native types: parked (R9).
+  `providerTypeSupportsEmbedding` is unchanged.
+- From master, not ported: `modelPing` and `defaultHiddenModels` (R16);
+  the NIM rule dropping models under 24B (C1); `NO_AUTH_PATTERNS` (a
+  keyless provider already sends no key).
+- Fields catalogs publish that C1 doesn't name: Anthropic's `max_tokens`
+  and its other capabilities (`effort` among them), NanoGPT's
+  `max_output_tokens` and `reasoning_efforts`, Google's
+  `outputTokenLimit`, and the `context_window` and `supports_*` fields
+  one entry of NIM's keyless list carried (curl, 2026-12-02), where
+  canon's Detection says NIM publishes nothing about tools. Reading them
+  is a canon change for the developer.
+- Provider calls through Electron main: only if the proof or the LAN
+  check fails, when the milestone reopens.
+- Android cleartext HTTP to a LAN server: CORS doesn't apply there.
+
+## Acceptance criteria
+
+The CORS proof and the listener:
+
+1. A response with no `access-control-*` header gains exactly
+   `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Headers: *, Authorization`,
+   `Access-Control-Expose-Headers: *` and `Access-Control-Max-Age: 7200`.
+   A response carrying CORS headers of its own (a Title-Case
+   `Access-Control-Allow-Origin` naming another origin, a lowercase
+   `access-control-allow-headers` list, `Access-Control-Allow-Credentials`
+   and `access-control-allow-methods`) comes out with those four and no
+   other `access-control-*` header in any casing. Every other header,
+   `x-request-id` among them, keeps its name and value. The content
+   security policy is set on every response
+   (`electron/response-headers.test.ts`, under `pnpm test:run`).
+2. `electron/main.ts` registers one `onHeadersReceived` listener
+   (`grep -c onHeadersReceived electron/main.ts` prints `1`).
+3. `e2e/tests/catalog-cors.spec.ts` starts a server that sends no CORS
+   headers and answers the preflight, points the fixture's
+   OpenAI-compatible provider at it with a non-empty key (a new
+   `e2e/harness/seed.ts` helper), launches, and finds the server's ids in
+   that provider's `cachedModels` in the database, with an `OPTIONS`
+   recorded by the server. A second case, a server whose own CORS
+   headers would refuse the call (a Title-Case
+   `Access-Control-Allow-Origin` naming another origin and
+   `Access-Control-Allow-Headers: Content-Type`, which leaves out
+   `Authorization`), lands too. It passes in both projects,
+   `pnpm test:e2e` and `pnpm test:e2e:packaged`, each run with the file
+   filter `catalog-cors`. In dev mode, with `pnpm electron:compile` rerun
+   after each edit, both cases fail with the listener's CORS headers
+   removed, and the second fails with the rule cut back to supplying
+   headers only where a response has none (mutation checks, restored by
+   copy).
+4. `pnpm test:e2e` and `pnpm test:e2e:packaged` pass whole.
+5. Implementation notes record, for NIM (`/models` and a streamed
+   `/chat/completions`), Anthropic (`/models` and `/messages`),
+   OpenRouter (`/models` with a custom header and `Authorization`) and
+   the mock, in the dev app and the packaged app: the preflight answered,
+   the call succeeded, and (NIM) a non-safelisted response header read
+   non-null from JS. They also record the LAN check's outcome. A
+   status-line rewrite exists only if NIM's preflight errored, with its
+   own case in criterion 1's test file.
+
+The wire table and the fetch:
+
+6. `lib/ai/provider-wire.ts` has a row for each of the seven schema
+   types; a missing row fails `pnpm typecheck`. The base URLs are the
+   table's above. `BUILT_PROVIDER_TYPES` is
+   `['anthropic', 'openai-compatible']`; `createProviderModel` builds each
+   listed type and throws for each other schema type
+   (`lib/ai/provider-wire.test.ts`).
+7. For each type, the request URL (`limit=1000`, `pageSize=1000`,
+   `detailed=true` where the table says so), the key's placement (the
+   Anthropic headers, with the browser-access header only for
+   `api.anthropic.com`; Google's `key` query parameter; no key on
+   OpenRouter's catalog; Bearer for the rest; nothing on a keyless
+   OpenAI-compatible provider), and an endpoint replacing the base
+   (`lib/ai/catalog.test.ts`).
+8. Parsing per type: each window source, `context_length` read by
+   OpenRouter's and NanoGPT's fetchers and ignored by every other;
+   OpenRouter's three flags, NanoGPT's three, Google's `thinking`, and
+   Anthropic's two from their `supported` booleans, a `null`
+   `capabilities` giving none; `embedding` from the id pattern on every
+   type; Google's filters and the `models/` strip; the bare-array
+   fallback with `name`; trimming and dedupe; a `null` or non-integer
+   window ignored (`lib/ai/catalog.test.ts`).
+9. NIM's filter: one id from each family in master's list dropped, the
+   five ids named under The catalog fetch dropped,
+   `mistralai/mistral-medium-3-instruct` and an id holding `infinity`
+   kept, and `google/gemma-3-4b-it` kept, with no size floor
+   (`lib/ai/catalog.test.ts`).
+10. Anthropic follows `after_id` while `has_more`, Google follows
+    `nextPageToken`, and a repeated cursor ends the loop
+    (`lib/ai/catalog.test.ts`).
+11. With fake timers, a fetch that never answers rejects at 30 s with
+    `CatalogFetchError` of kind `timeout`, its signal aborted; a caller's
+    abort rejects with the abort and not `timeout`; a settled fetch
+    leaves no pending timer (`lib/ai/catalog.test.ts`).
+12. 401 and 403 are `auth`, Google's 400 naming `API_KEY_INVALID` is
+    `auth`, any other 400 and a 500 are `http`, a rejected fetch is
+    `network`, a malformed 200 is `http`; no error's message or fields
+    hold the request URL (`lib/ai/catalog.test.ts`).
+13. A native provider value with no endpoint fetches from its base, and a
+    value no stored provider holds fetches with an empty store
+    (`lib/ai/catalog.test.ts`).
+14. `grep -n "TODO: Revisit" lib/ai/catalog.ts` finds nothing.
+
+`Test`:
+
+15. Per type: `ok`; `auth` from OpenRouter's `/key` 401 with a listed
+    catalog, NanoGPT's personalized route 401, NIM's 403, Anthropic's and
+    OpenAI's 401 and Google's 400 `API_KEY_INVALID`; `empty`, NIM's
+    included with no key check sent; `network`; `timeout` at 30 s across
+    both requests; `http` on a 500. A caller's abort rejects, and the app
+    settings store is unchanged after every case
+    (`lib/ai/test-provider.test.ts`).
+
+Redaction:
+
+16. With capture on and the known-secret set empty, a catalog fetch and a
+    `Test` of a provider value whose key no stored provider holds capture
+    `***` in place of the key for each placement: Anthropic's `x-api-key`
+    header, OpenAI's Bearer token, Google's `key` query parameter. The
+    same holds on OpenRouter's `/key` and NIM's key-check `POST`. Each case
+    fails with the `registerProviderSecrets` call removed (mutation check,
+    restored by copy) (`lib/ai/catalog-redaction.test.ts`). If 7.3 hasn't
+    landed, `registerProviderSecrets` is exported from `lib/diagnostics`
+    and adds a key without dropping one already in the set
+    (`lib/diagnostics/sinks/http-redaction.test.ts`).
+
+The refresh:
+
+17. `refreshProviderCatalog(providerId, ctx)` fetches the stored
+    provider's values, not a passed value, stores entries and `cachedAt`
+    (an empty list included), and returns the count. A failure writes
+    nothing, returns its kind and logs `provider.catalog_refresh_failed`
+    with no URL in its fields; a provider removed meanwhile is written
+    nothing and returns `superseded`
+    (`lib/actions/settings/catalog-refresh.test.ts`).
+18. Until the meet (7.3 not landed): `normalizeModelCatalog` keeps two
+    parameters; a stored flag beats the id pattern, and a published
+    window or flag, the two new flags included, beats the stored one
+    (`lib/ai/catalog.test.ts`). A refresh whose server publishes no
+    window or tool flag keeps the stored `contextWindow`, `toolCalling`,
+    `embeddingDim` and `taggedBlockReliable`
+    (`lib/actions/settings/catalog-refresh.test.ts`).
+19. `runBootstrap` starts the launch refresh only after a clean hydrate
+    and doesn't await it. Providers go one at a time: with deferred
+    fetches, the second starts only after the first settles. It skips
+    `stub`, an endpoint-less OpenAI-compatible provider and a keyless
+    Anthropic, OpenAI or Google provider. A second `runBootstrap` in the
+    same runtime fetches nothing, and a throwing fetch or write doesn't
+    reject boot (`lib/boot/bootstrap.test.ts` for the start and the
+    once-per-runtime guard, `lib/actions/settings/catalog-refresh.test.ts`
+    for the order and the skips).
+20. The interim form's `Fetch models` calls the manual refresh with the
+    stored provider's id. With the refresh mocked, `superseded` leaves
+    the form idle, a fetch failure shows its failed state, and a thrown
+    write other than C2's "committed, store stale" shows it too
+    (`components/compounds/provider-setup-form.test.tsx`, new).
+    `grep -rn setup_fetch_models_failed` over `components`, `lib` and
+    `docs/observability.md` finds nothing.
+
+The mock:
+
+21. Before the opt-in, `GET …/v1/models` on the harness mock is `404`.
+    After it, `fetchModelCatalog` of an `openrouter` value whose endpoint
+    is the mock's URL returns the served ids with their windows and flags,
+    `testProvider` returns `ok`, and `requests` stays empty
+    (`scripts/mock-llm/harness-catalog.test.ts`).
+
+If 7.3 has landed when this slice lands (the meet):
+
+22. `normalizeModelCatalog` takes one parameter and returns detected
+    values only (`lib/ai/catalog.test.ts`).
+    `grep -nE "storing .false." lib/ai/catalog.ts` finds nothing.
+23. The launch and manual refresh write only through C2's writer,
+    handing it the stored provider's `endpoint` field; a refresh whose
+    server publishes no window or tool flag keeps the stored ones
+    through the writer; an endpoint changed while the fetch ran writes
+    nothing and returns `superseded`; a writer's "committed, store
+    stale" error reaches the caller unwrapped, and the interim form
+    shows idle for it; the refresh never calls `updateProvider`
+    (`lib/actions/settings/catalog-refresh.test.ts`,
+    `components/compounds/provider-setup-form.test.tsx`).
+24. The catalog fetch and `Test` send the value's `customHeaders` on every
+    request, a custom header replacing a same-named type header in any
+    casing, and its value appears hidden in the captured request
+    (`lib/ai/catalog.test.ts`, `lib/ai/catalog-redaction.test.ts`).
+25. An endpoint with surrounding whitespace and trailing slashes
+    fetches from its normalized form (`lib/ai/catalog.test.ts`).
+    `grep -n normalizeEndpoint lib/ai/provider-wire.ts` finds the base
+    resolution's call, and the file holds no endpoint normalizing of
+    its own.
+
+Canon and gates:
+
+26. The canon edits under Scope: in are in the PR, and `pnpm lint:docs`
+    passes.
+27. `pnpm lint`, `pnpm typecheck`, `pnpm exec tsc -p electron/tsconfig.json`,
+    `pnpm format:check`, `pnpm compiler:check` and `pnpm test:run` pass.
+
+## Tests
+
+- **Unit (vitest, `--project unit`).**
+  - `electron/response-headers.test.ts`: the header rule.
+  - `lib/ai/provider-wire.test.ts`: the table and the built list.
+  - `lib/ai/catalog.test.ts`: extended per type through `fetchImpl` with
+    fixture bodies shaped like each provider's documented response, NIM's
+    from the ids its keyless list held on 2026-12-02.
+    `normalizeModelCatalog`'s precedence cases against stored
+    capabilities stay until the meet, then move to 7.3's writer.
+  - `lib/ai/test-provider.test.ts`.
+  - `lib/ai/catalog-redaction.test.ts`, reading captured calls from
+    `httpCallSink` with the diagnostics gate on, and
+    `lib/diagnostics/sinks/http-redaction.test.ts` if this slice adds
+    `registerProviderSecrets`.
+  - `lib/actions/settings/catalog-refresh.test.ts` and
+    `lib/boot/bootstrap.test.ts`, with `fetch` stubbed.
+  - `components/compounds/provider-setup-form.test.tsx` (new), with the
+    manual refresh mocked: the form's state per result.
+  - `scripts/mock-llm/harness-catalog.test.ts`, beside the harness's other
+    vitests.
+  - Each new assertion is mutation-checked: a test that passes with the
+    code under it removed covers nothing.
+- **E2E (desktop).** `e2e/tests/catalog-cors.spec.ts` in both projects,
+  each case on its own launch and its own server on port 0. It asserts in
+  the database, through the launch refresh, so 7.4 replacing the interim
+  form doesn't touch it. A renderer edit needs `pnpm build:web` and a main
+  edit `pnpm electron:compile` before a run means anything; the packaged
+  project runs whatever `release/linux-unpacked/` holds.
+- **Manual.** The proof and the LAN check, recorded in Implementation
+  notes.
+
+## Open questions
+
+- **Does the listener see preflights?** Chromium answers CORS in its
+  network service. Whether Electron 41's `onHeadersReceived` sees the
+  `OPTIONS` response in both modes is the proof's first question. If it
+  doesn't, the proof has failed (C1).
+- **NIM's key check with a good key.** A bad key's empty request got 403
+  (curl, 2026-12-02); a good key's answer is unverified. The proof has
+  the key: if a good key gets a 401 or 403, or a 2xx that generates, NIM's
+  `Test` falls back to the catalog alone and can't report `auth`. Record
+  it, and tell 7.13, whose Step 3 relies on catching a bad key.
+- **NIM's keyed list.** The keyless list held thirty ids, and NIM's
+  response varies on `Authorization`. The proof's keyed fetch records
+  which ids the filter keeps; a family the whole-part rule lets through
+  goes to the developer.
+- **`anthropic-version: 2023-06-01`.** Master and the SDK send it. The
+  List Models reference's example sends a 2026 version and documents
+  `max_input_tokens` and the `capabilities` object. The proof's live
+  Anthropic call checks both arrive under `2023-06-01`; if they don't,
+  the fetcher sends a version that carries them.
+- **The launch refresh in every E2E launch.** Each launch now sends one
+  `GET /models` to the harness mock, which answers `404`. No spec counts
+  captured HTTP calls today (grep); recheck at planning.
+- **Settled by the milestone since this doc was first written:** custom
+  headers against servers with their own CORS (C1 replaces the headers
+  on every response); what a failed LAN check means (C1: stop and
+  report, the milestone reopens); NIM's substring patterns (C1, R16:
+  whole name parts, no size floor); the function the registration goes
+  through (C2: `registerProviderSecrets`) and the file it lives in
+  (C11).
+
+## Implementation notes
+
+_Populated at finish: notable deviations from the plan and resolved developer decisions._
