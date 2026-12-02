@@ -168,7 +168,7 @@ import {
   type CharacterSource,
 } from '#lib/services/ai/index.ts'
 import { clearImageMarkerCache } from '#lib/services/image/index.ts'
-import { GenerationLease } from '#lib/utils/generationLease.ts'
+import { GenerationLease, type GenerationLeaseKind } from '#lib/utils/generationLease.ts'
 import { findLiveCharacter, sameBranchScope, type BranchScope } from '#lib/utils/branchScope.ts'
 import {
   CLOSING_SNAPSHOT_PREFIX,
@@ -997,7 +997,7 @@ class StoryStore {
 
     // Bump the story's updatedAt so the library view reflects the import
     await database.updateStory(storyId, {})
-    this.currentStory.updatedAt = Date.now()
+    if (!this.patchCurrentStory(storyId, { updatedAt: Date.now() })) return
 
     // Reload entries into the store
     await this.reloadEntriesForCurrentBranch()
@@ -1020,7 +1020,7 @@ class StoryStore {
    * so generation doesn't start before that dialog is resolved.
    */
   triggerSuggestionsAfterImport(): void {
-    this.restoreSuggestedActionsAfterDelete()
+    if (this.currentStory) this.restoreSuggestedActionsAfterDelete(this.currentStory.id)
   }
 
   /**
@@ -1030,11 +1030,12 @@ class StoryStore {
    */
   async resetWorldStateAfterImport(): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
-    await database.resetWorldStateForImport(this.currentStory.id)
+    const storyId = this.currentStory.id
+    await database.resetWorldStateForImport(storyId)
+    if (!this.patchCurrentStory(storyId, { timeTracker: null })) return
     this.locations = []
     this.items = []
     this.storyBeats = []
-    this.currentStory = { ...this.currentStory, timeTracker: null }
   }
 
   // Add a new story entry
@@ -1116,6 +1117,24 @@ class StoryStore {
     return !!current && sameBranchScope(current, scope)
   }
 
+  /**
+   * Merges `patch` into the open story if it is still `storyId`, and reports whether it did.
+   * Capture the id before awaiting: a close or another load can replace the story while the
+   * write is pending, and spreading whatever is open then would revive a closed story as a stub
+   * or give one story another's fields.
+   */
+  private patchCurrentStory(storyId: string, patch: Partial<Story>): boolean {
+    if (this.currentStory?.id !== storyId) return false
+    this.currentStory = { ...this.currentStory, ...patch }
+    return true
+  }
+
+  /** Reloads the stored clock into the open story, after a rewind wrote it in the database. */
+  private async refreshStoredClock(storyId: string): Promise<void> {
+    const stored = await database.getStory(storyId)
+    if (stored) this.patchCurrentStory(storyId, { timeTracker: stored.timeTracker })
+  }
+
   // Update a story entry
   async updateEntry(entryId: string, content: string): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
@@ -1181,12 +1200,14 @@ class StoryStore {
   /**
    * Restore suggested actions from the new last narration entry after time-travel (delete).
    * Returns true if saved actions were found and restored, false if regeneration is needed.
+   *
+   * Does nothing for a story that is no longer open: this reads the open story's entries and
+   * clears its choices, so running it after another story loaded would wipe that one's.
    */
-  private restoreSuggestedActionsAfterDelete(): boolean {
-    if (!this.currentStory) return false
+  private restoreSuggestedActionsAfterDelete(storyId: string): boolean {
+    if (this.currentStory?.id !== storyId) return false
 
     const storyMode = this.storyMode
-    const storyId = this.currentStory.id
 
     if (this.restoreSuggestedActionsFromLastNarration()) {
       return true
@@ -1250,15 +1271,24 @@ class StoryStore {
   /**
    * Common cleanup logic after an entry is deleted.
    * Restores suggested actions from the new last narration entry and invalidates the retry backup.
+   *
+   * `storyId` is the story the delete ran against. If another one is open by now, only that
+   * story's backups are dropped: the delete made them stale, and the unscoped clear would hit
+   * whichever story is open instead.
    */
-  private postDeleteCleanup(): void {
-    this.restoreSuggestedActionsAfterDelete()
+  private postDeleteCleanup(storyId: string): void {
+    if (this.currentStory?.id !== storyId) {
+      ui.clearRetryBackup(true, storyId)
+      return
+    }
+    this.restoreSuggestedActionsAfterDelete(storyId)
     ui.clearRetryBackup(true)
   }
 
   /** The latest entry that is not part of a turn still being generated. */
   get lastCompletedEntryId(): string | null {
-    return lastCompletedEntry(this.entries, ui.isGenerating || !!this.generationLease)?.id ?? null
+    const generating = ui.isGenerating || this.generationLease?.kind === 'generation'
+    return lastCompletedEntry(this.entries, generating)?.id ?? null
   }
 
   /**
@@ -1282,7 +1312,7 @@ class StoryStore {
     // neither. Testing them apart let it through one and be refused by the other.
     if (holder && this.generationLease === holder) return
     if (ui.isGenerating || this.generationLease) {
-      throw new Error(`Cannot ${action} while a generation is in progress`)
+      throw new Error(this.generationBusyMessage(action))
     }
   }
 
@@ -1445,13 +1475,44 @@ class StoryStore {
     )
   }
 
-  // Delete a story entry
+  /**
+   * Takes the generation lease unless the caller already holds it. The delete rewinds the world
+   * and then removes rows by position from whatever entries are loaded, and nothing else stops
+   * another story from opening in between — which would have the cascade delete that story's
+   * entries instead.
+   */
   async deleteEntry(
     entryId: string,
     holder?: GenerationLease,
     opts?: { keep?: RevertKeep; rollback?: boolean },
   ): Promise<void> {
+    if (holder && holder === this.generationLease) {
+      return this.deleteEntryHolding(entryId, holder, opts)
+    }
+
+    // Refused here in delete's own words; acquiring would word these as starting a generation.
+    this.assertNotBusy('delete an entry')
+    if (this.isGenerationClaimed) {
+      throw new Error('Cannot delete an entry while a regenerate is starting')
+    }
+    if (this.pendingBranchSwitches > 0) {
+      throw new Error('Cannot delete an entry while a branch switch is in progress')
+    }
+    const lease = this.acquireGenerationLease('delete')
+    try {
+      await this.deleteEntryHolding(entryId, lease, opts)
+    } finally {
+      lease.finish()
+    }
+  }
+
+  private async deleteEntryHolding(
+    entryId: string,
+    holder: GenerationLease,
+    opts?: { keep?: RevertKeep; rollback?: boolean },
+  ): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const existingEntry = this.assertEntryDeletable(entryId, holder)
 
@@ -1481,14 +1542,9 @@ class StoryStore {
 
       // Reload all entities from DB to ensure in-memory state is consistent
       await this.reloadEntriesForCurrentBranch()
+      await this.refreshStoredClock(storyId)
 
-      // Also reload time tracker from the story record
-      const freshStory = await database.getStory(this.currentStory.id)
-      if (freshStory) {
-        this.currentStory = { ...this.currentStory, timeTracker: freshStory.timeTracker }
-      }
-
-      this.postDeleteCleanup()
+      this.postDeleteCleanup(storyId)
 
       return
     }
@@ -1531,9 +1587,9 @@ class StoryStore {
     this.invalidateChapterCache()
 
     // Update story's updatedAt
-    await database.updateStory(this.currentStory.id, {})
+    await database.updateStory(storyId, {})
 
-    this.postDeleteCleanup()
+    this.postDeleteCleanup(storyId)
   }
 
   /**
@@ -1561,6 +1617,7 @@ class StoryStore {
     keep: RevertKeep = KEEP_ALL,
   ): Promise<{ entitiesUndone: boolean; timeUndone: boolean }> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
     this.assertNotBusy('regenerate', holder)
 
     const entry = this.entries.find((e) => e.id === entryId)
@@ -1612,13 +1669,9 @@ class StoryStore {
     // start/end reference it, which the single-entry path does not.
     await this.deleteEntriesFromPosition(entry.position, { skipRollback: true })
     await this.reloadEntriesForCurrentBranch()
+    await this.refreshStoredClock(storyId)
 
-    const freshStory = await database.getStory(this.currentStory.id)
-    if (freshStory) {
-      this.currentStory = { ...this.currentStory, timeTracker: freshStory.timeTracker }
-    }
-
-    this.postDeleteCleanup()
+    this.postDeleteCleanup(storyId)
 
     return { entitiesUndone, timeUndone }
   }
@@ -1682,21 +1735,15 @@ class StoryStore {
    */
   async updateCurrentBackgroundImage(imageData: string | null): Promise<void> {
     if (!this.currentStory) return
+    const { id: storyId, currentBranchId } = this.currentStory
 
     log('Updating background image...', { hasData: !!imageData })
     this.currentBgImage = imageData
 
     // Keep the currentStory object in sync to prevent any potential inconsistency
-    if (this.currentStory) {
-      this.currentStory.currentBgImage = imageData
-    }
+    this.patchCurrentStory(storyId, { currentBgImage: imageData })
 
-    await database.saveBackground(
-      this.currentStory.id,
-      this.currentStory.currentBranchId,
-      null,
-      imageData,
-    )
+    await database.saveBackground(storyId, currentBranchId, null, imageData)
     log('Background image updated and persisted')
   }
 
@@ -1992,7 +2039,7 @@ class StoryStore {
     }
 
     if (plan.clock && this.currentStory) {
-      this.currentStory = { ...this.currentStory, timeTracker: plan.clock }
+      this.patchCurrentStory(this.currentStory.id, { timeTracker: plan.clock })
     }
 
     this.invalidateChapterCache()
@@ -2090,6 +2137,7 @@ class StoryStore {
     options?: { skipRollback?: boolean },
   ): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     this.assertNoBranchForkAtOrAfter(position)
 
@@ -2159,10 +2207,10 @@ class StoryStore {
     this.invalidateChapterCache()
 
     // Update story's updatedAt
-    await database.updateStory(this.currentStory.id, {})
+    await database.updateStory(storyId, {})
 
     // Restore suggested actions from the new last narration entry
-    this.restoreSuggestedActionsAfterDelete()
+    this.restoreSuggestedActionsAfterDelete(storyId)
   }
 
   /**
@@ -3829,9 +3877,10 @@ class StoryStore {
   // Update story mode
   async setStoryMode(mode: StoryMode): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
-    await database.updateStory(this.currentStory.id, { mode })
-    this.currentStory = { ...this.currentStory, mode }
+    await database.updateStory(storyId, { mode })
+    if (!this.patchCurrentStory(storyId, { mode })) return
     log('Story mode updated:', mode)
 
     // Emit event
@@ -3841,9 +3890,10 @@ class StoryStore {
   // Update memory configuration
   async setMemoryConfig(config: MemoryConfig): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
-    await database.updateStory(this.currentStory.id, { memoryConfig: config })
-    this.currentStory = { ...this.currentStory, memoryConfig: config }
+    await database.updateStory(storyId, { memoryConfig: config })
+    this.patchCurrentStory(storyId, { memoryConfig: config })
     log('Memory config updated:', config)
   }
 
@@ -4118,20 +4168,22 @@ class StoryStore {
   // Update memory configuration (partial updates)
   async updateMemoryConfig(updates: Partial<MemoryConfig>): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const newConfig = { ...this.memoryConfig, ...updates }
-    await database.updateStory(this.currentStory.id, { memoryConfig: newConfig })
-    this.currentStory = { ...this.currentStory, memoryConfig: newConfig }
+    await database.updateStory(storyId, { memoryConfig: newConfig })
+    this.patchCurrentStory(storyId, { memoryConfig: newConfig })
     log('Memory config updated via updateMemoryConfig:', updates)
   }
 
   // Update story settings (partial updates)
   async updateStorySettings(updates: Partial<StorySettings>): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const newSettings = { ...(this.currentStory.settings ?? {}), ...updates }
-    await database.updateStory(this.currentStory.id, { settings: newSettings })
-    this.currentStory = { ...this.currentStory, settings: newSettings }
+    await database.updateStory(storyId, { settings: newSettings })
+    this.patchCurrentStory(storyId, { settings: newSettings })
     log('Story settings updated via updateStorySettings:', updates)
   }
 
@@ -4191,16 +4243,18 @@ class StoryStore {
   // Set time tracker directly
   async setTimeTracker(time: TimeTracker): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const normalized = this.normalizeTime(time)
-    await database.saveTimeTracker(this.currentStory.id, normalized)
-    this.currentStory = { ...this.currentStory, timeTracker: normalized }
+    await database.saveTimeTracker(storyId, normalized)
+    this.patchCurrentStory(storyId, { timeTracker: normalized })
     log('Time tracker set:', normalized)
   }
 
   // Update time tracker with partial values (adds to current time)
   async addTime(updates: Partial<TimeTracker>): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
 
     const current = this.timeTracker
     const newTime: TimeTracker = {
@@ -4211,8 +4265,8 @@ class StoryStore {
     }
 
     const normalized = this.normalizeTime(newTime)
-    await database.saveTimeTracker(this.currentStory.id, normalized)
-    this.currentStory = { ...this.currentStory, timeTracker: normalized }
+    await database.saveTimeTracker(storyId, normalized)
+    this.patchCurrentStory(storyId, { timeTracker: normalized })
     log('Time added:', updates, '→', normalized)
   }
 
@@ -4243,17 +4297,18 @@ class StoryStore {
   async restoreTimeTrackerSnapshot(snapshot: TimeTracker | null | undefined): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
     if (snapshot === undefined) return
+    const storyId = this.currentStory.id
 
     if (snapshot === null) {
-      await database.clearTimeTracker(this.currentStory.id)
-      this.currentStory = { ...this.currentStory, timeTracker: null }
+      await database.clearTimeTracker(storyId)
+      this.patchCurrentStory(storyId, { timeTracker: null })
       log('Time tracker cleared from snapshot')
       return
     }
 
     const normalized = this.normalizeTime(snapshot)
-    await database.saveTimeTracker(this.currentStory.id, normalized)
-    this.currentStory = { ...this.currentStory, timeTracker: normalized }
+    await database.saveTimeTracker(storyId, normalized)
+    this.patchCurrentStory(storyId, { timeTracker: normalized })
     log('Time tracker restored from snapshot:', normalized)
   }
 
@@ -4968,6 +5023,15 @@ class StoryStore {
     checkpointId: string,
   ): Promise<Branch> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
+    // Determine parent branch (current branch, or null for main)
+    // IMPORTANT: Ensure it's explicitly null, not undefined
+    const parentBranchId = this.currentStory.currentBranchId ?? null
+    const storyChanged =
+      'The story was closed or switched while a branch was being created from it.'
+    const assertStillOpen = () => {
+      if (this.currentStory?.id !== storyId) throw new Error(storyChanged)
+    }
 
     // Verify the checkpoint exists in memory
     const checkpoint = this.checkpoints.find((cp) => cp.id === checkpointId)
@@ -4991,14 +5055,10 @@ class StoryStore {
       throw new Error(`Fork entry ${forkEntryId} not found in database`)
     }
 
-    const dbStory = await database.getStory(this.currentStory.id)
+    const dbStory = await database.getStory(storyId)
     if (!dbStory) {
-      throw new Error(`Story ${this.currentStory.id} not found in database`)
+      throw new Error(`Story ${storyId} not found in database`)
     }
-
-    // Determine parent branch (current branch, or null for main)
-    // IMPORTANT: Ensure it's explicitly null, not undefined
-    const parentBranchId = this.currentStory.currentBranchId ?? null
 
     // If there's a parent branch, verify it exists
     if (parentBranchId !== null) {
@@ -5011,7 +5071,7 @@ class StoryStore {
     // Create the branch
     const branch: Branch = {
       id: crypto.randomUUID(),
-      storyId: this.currentStory.id,
+      storyId,
       name,
       parentBranchId,
       forkEntryId,
@@ -5019,17 +5079,18 @@ class StoryStore {
       createdAt: Date.now(),
     }
 
+    assertStillOpen()
     await database.addBranch(branch)
-    this.branches = [...this.branches, branch]
+    // From here the copy runs to the end even if the story changes: every write names `storyId`,
+    // and stopping would leave a listed branch with half its world state.
+    let snapshotComplete = false
+    if (this.currentStory?.id === storyId) this.branches = [...this.branches, branch]
 
     // Inherit background from checkpoint
-    const checkpointBg = await database.getBackgroundForCheckpoint(
-      this.currentStory.id,
-      checkpointId,
-    )
+    const checkpointBg = await database.getBackgroundForCheckpoint(storyId, checkpointId)
     if (checkpointBg) {
       log('Inheriting background from checkpoint for new branch:', branch.name)
-      await database.saveBackground(this.currentStory.id, branch.id, null, checkpointBg)
+      await database.saveBackground(storyId, branch.id, null, checkpointBg)
     }
 
     // Copy world state from checkpoint into database with the new branch_id
@@ -5109,9 +5170,12 @@ class StoryStore {
 
       // Mark branch as snapshot-complete so loading uses direct queries (no lineage resolution)
       await database.setBranchSnapshotComplete(branch.id)
-      this.branches = this.branches.map((b) =>
-        b.id === branch.id ? { ...b, snapshotComplete: true } : b,
-      )
+      snapshotComplete = true
+      if (this.currentStory?.id === storyId) {
+        this.branches = this.branches.map((b) =>
+          b.id === branch.id ? { ...b, snapshotComplete: true } : b,
+        )
+      }
 
       log('COW branch: entity snapshot complete', {
         characters: checkpoint.charactersSnapshot.length,
@@ -5126,7 +5190,7 @@ class StoryStore {
         try {
           const snapshot: WorldStateSnapshot = {
             id: crypto.randomUUID(),
-            storyId: this.currentStory.id,
+            storyId,
             branchId: branch.id,
             entryId: forkEntryId,
             entryPosition: dbEntry.position,
@@ -5205,17 +5269,31 @@ class StoryStore {
     // Switch to the new branch. This reloads entries and world state from the database,
     // pulling the copied items into memory — so subscribers of BranchSwitched (and the
     // suggested-action restore inside switchBranch) see the new branch's entries.
+    assertStillOpen()
+    // A reload during the copy may have listed the row before it was complete, or not yet at all.
+    this.branches = [
+      ...this.branches.filter((b) => b.id !== branch.id),
+      { ...branch, snapshotComplete },
+    ]
     await this.switchBranch(branch.id)
+    if (!this.isOpen({ storyId, branchId: branch.id })) {
+      throw new Error(storyChanged)
+    }
 
-    // Restore time tracker from checkpoint
+    // Restore time tracker from checkpoint. Shown before the write, while this branch is known to
+    // be open: a switch queued behind this one compares its own clock against the shown one
+    // and skips its write when they match, which must mean the stored one matches too.
     if (checkpoint.timeTrackerSnapshot) {
-      this.currentStory = {
-        ...this.currentStory!,
-        timeTracker: { ...checkpoint.timeTrackerSnapshot },
+      this.patchCurrentStory(storyId, { timeTracker: { ...checkpoint.timeTrackerSnapshot } })
+      try {
+        await database.updateStory(storyId, { timeTracker: checkpoint.timeTrackerSnapshot })
+      } catch (error) {
+        // Put back the clock the database still holds, or the branch shows one it never saved.
+        await this.refreshStoredClock(storyId).catch((refreshError) =>
+          log('Could not reload the stored clock:', refreshError),
+        )
+        throw error
       }
-      await database.updateStory(this.currentStory!.id, {
-        timeTracker: checkpoint.timeTrackerSnapshot,
-      })
       log('Time tracker restored from checkpoint:', checkpoint.timeTrackerSnapshot)
     }
 
@@ -5283,6 +5361,11 @@ class StoryStore {
     return this.generationLease !== null
   }
 
+  /** True while the lease is held by a manual entry delete rather than a generation. */
+  get isEntryDeleteInProgress(): boolean {
+    return this.generationLease?.kind === 'delete'
+  }
+
   /**
    * True when the lease belongs to a story that is no longer the open one.
    *
@@ -5297,6 +5380,7 @@ class StoryStore {
 
   /** Why a switch or a new generation is being refused, in terms the reader can act on. */
   private generationBusyMessage(action: string): string {
+    if (this.isEntryDeleteInProgress) return `Cannot ${action} while an entry is being deleted`
     return this.isGenerationLeaseForAnotherStory
       ? `Cannot ${action}: a generation in another story is still finishing.`
       : `Cannot ${action} while a generation is in progress`
@@ -5315,7 +5399,7 @@ class StoryStore {
    * idle lands after `setStoryCurrentBranch` resolves, which is after a generation could
    * otherwise have begun.
    */
-  acquireGenerationLease(): GenerationLease {
+  acquireGenerationLease(kind: GenerationLeaseKind = 'generation'): GenerationLease {
     if (this.isGenerationClaimed) {
       throw new Error(this.generationBusyMessage('start a generation'))
     }
@@ -5330,9 +5414,10 @@ class StoryStore {
       () => {
         if (this.generationLease === lease) this.generationLease = null
       },
+      kind,
     )
     this.generationLease = lease
-    log('Generation lease acquired', { storyId: lease.storyId, branchId: lease.branchId })
+    log('Generation lease acquired', { storyId: lease.storyId, branchId: lease.branchId, kind })
     return lease
   }
 
@@ -5396,7 +5481,8 @@ class StoryStore {
       throw new Error(this.generationBusyMessage('switch branches'))
     }
 
-    if (!this.currentStory) throw new Error('No story loaded')
+    if (!this.currentStory || storyId === null) throw new Error('No story loaded')
+    const scope = { storyId, branchId }
 
     // Validate branch exists (if not null)
     if (branchId !== null) {
@@ -5405,14 +5491,15 @@ class StoryStore {
     }
 
     // Update story's current branch in database
-    await database.setStoryCurrentBranch(this.currentStory.id, branchId)
-    this.currentStory = { ...this.currentStory, currentBranchId: branchId }
+    await database.setStoryCurrentBranch(storyId, branchId)
+    if (!this.patchCurrentStory(storyId, { currentBranchId: branchId })) return
 
     // Follow the branch: each keeps its own snapshot, offered only on itself.
-    ui.setCurrentRetryScope(this.currentStory.id, branchId)
+    ui.setCurrentRetryScope(storyId, branchId)
 
     // Reload entries from the database for the target branch
     await this.reloadEntriesForCurrentBranch()
+    if (!this.isOpen(scope)) return
 
     // Invalidate caches
     this.invalidateWordCountCache()
@@ -5430,11 +5517,13 @@ class StoryStore {
     eventBus.emit<BranchSwitchedEvent>({ type: 'BranchSwitched', branchId })
 
     // Reload background from database for the branch
-    this.currentBgImage = await database.getBackgroundForBranch(this.currentStory.id, branchId)
+    const backgroundImage = await database.getBackgroundForBranch(storyId, branchId)
+    if (!this.isOpen(scope)) return
+    this.currentBgImage = backgroundImage
 
     // Restore suggested actions from the new branch's last narration entry
     // Without this, stale actions from the previous branch persist in the UI
-    this.restoreSuggestedActionsAfterDelete()
+    this.restoreSuggestedActionsAfterDelete(storyId)
 
     log('Switched to branch:', branchId ?? 'main')
   }
@@ -5682,14 +5771,15 @@ class StoryStore {
    * opens it derives the same, so this write is not an edit to sync.
    */
   private async applyRestoredClock(target: TimeTracker | null): Promise<void> {
-    if (!this.currentStory || sameClock(this.currentStory.timeTracker, target)) return
-    const id = this.currentStory.id
+    const scope = this.currentScope
+    if (!scope || sameClock(this.currentStory?.timeTracker, target)) return
     await database.withoutSyncCounting('clock restore', [
       target
-        ? database.saveTimeTrackerStatement(id, target)
-        : database.clearTimeTrackerStatement(id),
+        ? database.saveTimeTrackerStatement(scope.storyId, target)
+        : database.clearTimeTrackerStatement(scope.storyId),
     ])
-    this.currentStory = { ...this.currentStory, timeTracker: target }
+    if (!this.isOpen(scope)) return
+    this.patchCurrentStory(scope.storyId, { timeTracker: target })
     log('Time tracker restored on load:', target)
   }
 
@@ -5820,15 +5910,13 @@ class StoryStore {
    */
   async rewindForRetry(position: number, keep: RevertKeep): Promise<void> {
     if (!this.currentStory) throw new Error('No story loaded')
+    const storyId = this.currentStory.id
     this.assertNoBranchForkAtOrAfter(position)
     const summary = await this.rollbackFrom(position, keep)
     log('Retry rollback summary:', summary)
     await this.deleteEntriesFromPosition(position, { skipRollback: true })
     await this.reloadEntriesForCurrentBranch()
-    const freshStory = await database.getStory(this.currentStory.id)
-    if (freshStory) {
-      this.currentStory = { ...this.currentStory, timeTracker: freshStory.timeTracker }
-    }
+    await this.refreshStoredClock(storyId)
   }
 
   /**
@@ -6063,9 +6151,7 @@ class StoryStore {
       s.id === storyId ? { ...s, ...updates, updatedAt } : s,
     )
 
-    if (this.currentStory?.id === storyId) {
-      this.currentStory = { ...this.currentStory, ...updates, updatedAt }
-    }
+    this.patchCurrentStory(storyId, { ...updates, updatedAt })
   }
 
   /**

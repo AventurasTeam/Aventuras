@@ -169,7 +169,7 @@ describe('the start checkpoint', () => {
 
 describe('deleting one entry', () => {
   it('moves the records to a neighbouring entry when no rollback is made', () => {
-    expect(bodyOf('deleteEntry')).toContain(
+    expect(bodyOf('deleteEntryHolding')).toContain(
       'recordsTo: recordsHolder(this.entries, existingEntry)?.id',
     )
   })
@@ -197,5 +197,82 @@ describe('regenerate', () => {
     const body = bodyOf('previewRegenerate')
     expect(body).toContain('settings.experimentalFeatures.stateTracking')
     expect(body).not.toContain('rollbackOnDelete')
+  })
+})
+
+describe('the open story', () => {
+  it('is patched only through patchCurrentStory, which checks it is still the same story', () => {
+    const helper = bodyOf('patchCurrentStory')
+    expect(helper).toContain('this.currentStory?.id !== storyId')
+    const rest = source.replace(helper, '')
+    expect(rest).not.toMatch(/this\.currentStory = \{/)
+    expect(rest).not.toMatch(/this\.currentStory\.\w+ =[^=]/)
+  })
+
+  it('restores suggested actions after a delete only into the story the delete ran against', () => {
+    expect(bodyOf('restoreSuggestedActionsAfterDelete')).toContain(
+      'this.currentStory?.id !== storyId',
+    )
+  })
+
+  it('drops the retry backups of the story deleted from once another is open', () => {
+    const body = bodyOf('postDeleteCleanup')
+    expect(body).toContain('this.currentStory?.id !== storyId')
+    expect(body).toContain('ui.clearRetryBackup(true, storyId)')
+  })
+
+  it('holds the generation lease across a delete that does not hold it already', () => {
+    const body = bodyOf('deleteEntry')
+    expect(body).toContain('holder === this.generationLease')
+    expect(body).toContain("this.acquireGenerationLease('delete')")
+    expect(body).toContain('lease.finish()')
+  })
+
+  it('files records on the last entry while a delete, not a generation, holds the lease', () => {
+    const getter = source.slice(source.indexOf('get lastCompletedEntryId('))
+    expect(getter.slice(0, getter.indexOf('\n  }\n'))).toContain(
+      "this.generationLease?.kind === 'generation'",
+    )
+  })
+
+  it('finishes a created branch once its row is written, and lists it complete before switching', () => {
+    const body = bodyOf('performBranchCreation')
+    const insert = body.indexOf('await database.addBranch(branch)')
+    const lastCheck = body.lastIndexOf('assertStillOpen()')
+    const switchTo = body.indexOf('await this.switchBranch(branch.id)')
+    expect(insert).toBeGreaterThan(-1)
+    expect(insert).toBeLessThan(lastCheck)
+    expect(lastCheck).toBeLessThan(switchTo)
+    expect(body.slice(insert, lastCheck)).not.toContain('assertStillOpen()')
+
+    const upsert = body.slice(lastCheck, switchTo)
+    expect(upsert).not.toContain('await ')
+    expect(upsert).toContain('this.branches =')
+    expect(upsert).toContain('snapshotComplete')
+    expect(body.indexOf('snapshotComplete = true')).toBeGreaterThan(
+      body.indexOf('database.setBranchSnapshotComplete('),
+    )
+  })
+
+  it('shows the checkpoint clock on a created branch before writing it, while it is open', () => {
+    const body = bodyOf('performBranchCreation')
+    const check = body.indexOf('if (!this.isOpen({ storyId, branchId: branch.id }))')
+    const patch = body.indexOf('this.patchCurrentStory(storyId, { timeTracker')
+    const write = body.indexOf('await database.updateStory(storyId, { timeTracker')
+    expect(check).toBeGreaterThan(-1)
+    expect(check).toBeLessThan(patch)
+    expect(patch).toBeLessThan(write)
+    expect(body.slice(check, patch)).not.toContain('await ')
+  })
+
+  it('reloads the stored clock when the checkpoint clock fails to write, and still fails', () => {
+    const body = bodyOf('performBranchCreation')
+    const after = body.slice(body.indexOf('await database.updateStory(storyId, { timeTracker'))
+    const caught = after.indexOf('catch (')
+    const reload = after.indexOf('this.refreshStoredClock(storyId)')
+    const rethrow = after.indexOf('throw error')
+    expect(caught).toBeGreaterThan(-1)
+    expect(caught).toBeLessThan(reload)
+    expect(reload).toBeLessThan(rethrow)
   })
 })

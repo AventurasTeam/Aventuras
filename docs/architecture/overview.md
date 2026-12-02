@@ -495,10 +495,11 @@ threshold check, lore management and the style review — on its own dependency 
 ### The generation lease
 
 A generation is bound to the branch it started on, by a lease the initiating handler takes before
-its first read or write and gives up after its last one. There are four such handlers, all in
-`ActionInput.svelte`: `handleSubmit`, `handleRetryLastMessage`, `handleRegenerateNarration` and
-`handleRetry`. `generateResponse` takes the lease as a required parameter, so a fifth cannot be
-added without acquiring one.
+its first read or write and gives up after its last one. There are five such handlers, all in
+`ActionInput.svelte`: `handleSubmit`, `handleRetryLastMessage`, `handleRegenerateNarration`,
+`handleGenerateFromAction` and `handleRetry`. `generateResponse` takes the lease as a required
+parameter, so another cannot be added without acquiring one. A manual entry delete takes it as
+well (below).
 
 Leaving the story is refused for the same reason, and so is opening another one: the
 classification that follows a narration writes through whatever story and branch are live, so
@@ -530,6 +531,13 @@ action's card offers **Generate a response** for any action nothing answers, how
 (a Stop, a deleted narration, the app closing mid-turn). While one does, Send waits and explains:
 a second action would bury the first, which nothing answers once another follows it. The input stays
 editable, so what the reader types is kept as a draft until the action has its answer.
+
+A manual entry delete takes the lease too, unless its caller already holds it
+(`story.deleteEntry`). It rewinds the world and then removes rows by position from whatever
+entries are loaded, so a story opened in between would have its own entries deleted. Opening
+another story, leaving, and switching branches are refused for its duration, like a generation,
+and the refusals say an entry is being deleted. The lease is marked as a delete's, so it leaves no
+turn in flight: a write recorded meanwhile still lands on the last entry.
 
 A press on Regenerate claims the branch at once (`ui.regeneratePending`), before the previews that
 precede the lease: the entries lock, and the store refuses a new generation or a branch switch as

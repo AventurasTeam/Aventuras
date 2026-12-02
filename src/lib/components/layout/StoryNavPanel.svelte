@@ -219,7 +219,12 @@
     ) {
       // Refused before the landing is claimed, so a blocked switch leaves no claim to clean up.
       if (story.isGenerationLeaseHeld) {
-        ui.showToast('Cannot switch branches while a generation is in progress', 'error')
+        ui.showToast(
+          story.isEntryDeleteInProgress
+            ? 'Cannot switch branches while an entry is being deleted'
+            : 'Cannot switch branches while a generation is in progress',
+          'error',
+        )
         return
       }
       // Claimed before the switch, because the event that triggers the story view's own

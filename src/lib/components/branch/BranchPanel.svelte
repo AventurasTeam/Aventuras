@@ -554,7 +554,9 @@
     >
       <Lock class="text-surface-300 h-6 w-6" />
       <p class="text-surface-300 max-w-[18rem] px-4 text-center text-xs">
-        {#if story.isGenerationLeaseForAnotherStory}
+        {#if story.isEntryDeleteInProgress}
+          An entry is being deleted. Switching a branch mid-delete is not available.
+        {:else if story.isGenerationLeaseForAnotherStory}
           A response in another story is still finishing. Switching a branch mid-flight is not
           available.
         {:else}
