@@ -30,9 +30,29 @@ _None active._
   observability doc. Run it before the slices' gated tasks start:
   [C12](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#c12--canon-and-flips)
   lists what can start without it, which is Slice 7.1 whole and parts
-  of 7.2, 7.3, 7.5, 7.9, 7.10 and 7.15. Milestones 7b and 7c are planned
-  next and will add rulings of their own: fold those in if the session
-  hasn't run by then.
+  of 7.2, 7.3, 7.5, 7.9, 7.10 and 7.15. Milestone 7b has since added
+  five rulings (the next item), and Milestone 7c's planning will add its
+  own: fold them in if the session hasn't run by then.
+
+- **Milestone 7b's canon rulings and the hub's wireframe.** Milestone
+  7b's planning made five rulings that change canon (R1 to R5), and none
+  has landed: names in the hub read from the database per row branch,
+  the delta log's footer controls and entry link, the write-error
+  mapper, a streamed call on native marked as not captured, and what
+  the call log holds. The list, with the docs each changes, is
+  [Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions)
+  ("Rulings made at promotion"). They land with the canon batch above or
+  in a short session of their own. The same session brings the hub's
+  wireframe up to its doc: the designs of 2026-11-30 and 2026-12-01
+  changed `diagnostics.md` and left `diagnostics.html` without run
+  summaries, the branch label, the evicted-bodies note and main-process
+  rows, and R2 adds the footer controls. What waits on it is small
+  ([C8](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#c8--canon)):
+  Slice 7b.1's `bodyCaptured` field and its mapper code, one note's
+  wording in 7b.4, and 7b.5's lookups loader and row footer. Slices
+  7b.2 and 7b.3 start without it. One more canon change rides Slice
+  7b.6's own planning, not this session: which turn a user edit belongs
+  to, which the developer confirms there.
 
 - **The memory probe's screen design.** Milestone 7b's two probe
   screen slices (7b.7, 7b.8) have no slice docs: they wait for one
@@ -47,12 +67,8 @@ _None active._
   [Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions)
   ("Probe design session"). After it lands, the two slice docs are
   written in a short second planning pass. Nothing else in Milestone 7b
-  waits on it. The same milestone's five promotion rulings (R1 to R5
-  there) also change canon. They don't wait for this session: tasks of
-  that milestone's first six slices are gated on them, so they join the
-  canon batch in the item above or run as a short pass of their own.
-  That pass also brings the hub's wireframe up to its doc; the designs
-  of 2026-11-30 and 2026-12-01 changed the doc alone.
+  waits on it, and that milestone's five promotion rulings (the item
+  above) don't wait for it either.
 
 - **Measure the encoder build and a CJK count on a phone.** Slice 5.1
   measured the build on an x86_64 emulator's debug build, 942 to 1,325 ms
