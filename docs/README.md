@@ -13,3 +13,7 @@ start from [adr-template.md](adr-template.md).
 ## documentation: How decisions and documentation are recorded and kept true
 
 - Record the intent code can't express as an ADR when it spans more than one site or won't fit in a short comment. [decision-records](decisions/2026-10-12-decision-records.md)
+
+## persistence: SQLite schema, migrations, storage, and the settings blob
+
+- Hold sync_suspend for migrations and the app’s own writes, or sync sees every item they touch as changed on both devices. [automatic-writes-dont-count](decisions/2026-11-27-automatic-writes-dont-count.md)

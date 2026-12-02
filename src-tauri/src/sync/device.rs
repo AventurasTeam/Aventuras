@@ -1,7 +1,10 @@
 //! This installation's identity in the sync tables.
 
+use std::path::Path;
+
 use sqlx::Row;
 use sqlx::SqlitePool;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use uuid::Uuid;
 
 /// Gives a restored database a device identity of its own.
@@ -46,9 +49,45 @@ pub async fn assign_new_device_id(pool: &SqlitePool) -> Result<(), String> {
         .map_err(|e| format!("failed to commit device update: {e}"))
 }
 
+/// Holds `sync_suspend` for the migrations the frontend runs next, so none of them counts as an
+/// edit. The frontend releases it right after the plugin has loaded, `DatabaseService.init`.
+///
+/// ADR(automatic-writes-dont-count): done here and not inside each migration, since a migration's
+/// text is its checksum and cannot change once released.
+pub async fn suspend_for_migrations(db_path: &Path) -> Result<(), String> {
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(SqliteConnectOptions::new().filename(db_path))
+        .await
+        .map_err(|e| format!("failed to open database: {e}"))?;
+    let result = hold_suspend(&pool).await;
+    pool.close().await;
+    result
+}
+
+/// Does nothing before migration 045, which has no sync rows for the hold to protect; migration 048
+/// holds it for the migrations after it.
+async fn hold_suspend(pool: &SqlitePool) -> Result<(), String> {
+    let has_table = sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'sync_suspend'",
+    )
+    .fetch_one(pool)
+    .await
+    .map_err(|e| format!("failed to inspect database: {e}"))?
+        > 0;
+    if !has_table {
+        return Ok(());
+    }
+    sqlx::query("INSERT INTO sync_suspend (reason) VALUES ('migration')")
+        .execute(pool)
+        .await
+        .map_err(|e| format!("failed to hold sync_suspend: {e}"))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::assign_new_device_id;
+    use super::{assign_new_device_id, hold_suspend};
     use crate::test_db::{memory_pool, run_migrations};
     use sqlx::{Row, SqlitePool};
     use std::collections::{BTreeMap, BTreeSet};
@@ -276,6 +315,90 @@ mod tests {
         .await;
         assert_eq!(counter(&pool, "ss").await, Some(1));
         assert_eq!(story_time(&pool).await, 0);
+    }
+
+    #[tokio::test]
+    async fn holding_suspend_for_migrations_silences_a_rewrite() {
+        let pool = synced_story().await;
+        hold_suspend(&pool).await.unwrap();
+        exec(
+            &pool,
+            "INSERT INTO story_entries (id, story_id, type, content, position, created_at)
+               VALUES ('e', 's', 'narration', '', 0, 1);",
+        )
+        .await;
+        assert_eq!(counter(&pool, "ss").await, Some(1));
+        assert_eq!(story_time(&pool).await, 0);
+    }
+
+    #[tokio::test]
+    async fn holding_suspend_before_the_sync_tables_exist_does_nothing() {
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, 43).await;
+        hold_suspend(&pool).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn migrating_leaves_only_the_migration_hold() {
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, i64::MAX).await;
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM sync_suspend WHERE reason <> 'migration'"
+            )
+            .await,
+            0
+        );
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM sync_suspend WHERE reason = 'migration'"
+            )
+            .await,
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_database_from_before_045_is_held_after_migrating() {
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, 44).await;
+        exec(
+            &pool,
+            "INSERT INTO stories (id, title, created_at, updated_at) VALUES ('s', 'S', 0, 0);
+             INSERT INTO story_entries (id, story_id, type, content, position, created_at)
+               VALUES ('a', 's', 'narration', '', 0, 0);
+             INSERT INTO preset_packs (id, name, created_at, updated_at) VALUES ('p', 'P', 0, 0);
+             INSERT INTO pack_templates
+               (id, pack_id, template_id, content, content_hash, created_at, updated_at)
+               VALUES ('t', 'p', 'x', '', '', 0, 0);",
+        )
+        .await;
+        run_migrations(&pool, 44, i64::MAX).await;
+        let pack_time = "SELECT updated_at FROM preset_packs WHERE id = 'p'";
+        assert_eq!(story_time(&pool).await, 0);
+        assert_eq!(count(&pool, pack_time).await, 0);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM sync_suspend WHERE reason = 'migration'"
+            )
+            .await,
+            1
+        );
+
+        exec(
+            &pool,
+            "INSERT INTO story_entries (id, story_id, type, content, position, created_at)
+               VALUES ('b', 's', 'narration', '', 1, 1);
+             INSERT INTO pack_templates
+               (id, pack_id, template_id, content, content_hash, created_at, updated_at)
+               VALUES ('u', 'p', 'y', '', '', 0, 0);",
+        )
+        .await;
+        assert_eq!(story_time(&pool).await, 0);
+        assert_eq!(count(&pool, pack_time).await, 0);
     }
 
     async fn uncovered_tables(pool: &SqlitePool) -> BTreeSet<String> {
