@@ -20,8 +20,11 @@ defined `milestone.md`.
   [M3 — Memory floor](./milestones/03-memory-floor/milestone.md),
   [M4 — World + Plot read surfaces](./milestones/04-world-plot-read-surfaces/milestone.md),
   [M5 — Chapters + chapter-close](./milestones/05-chapters-chapter-close/milestone.md),
-  [M6 — Branches + diff cache](./milestones/06-branches-diff-cache/milestone.md), and
-  [M7 — Providers, App Settings and onboarding](./milestones/07-providers-app-settings-onboarding/milestone.md).
+  [M6 — Branches + diff cache](./milestones/06-branches-diff-cache/milestone.md),
+  [M7 — Providers, App Settings and onboarding](./milestones/07-providers-app-settings-onboarding/milestone.md), and
+  [M7b — Diagnostics Hub and memory probe](./milestones/07b-diagnostics-hub-probe/milestone.md)
+  (cut from the M7 entry; its two probe screen slices await a design
+  session).
   M1.5 front-loads
   the full relational schema, typed working-set stores, and Tier-1 CRUD
   arms, so the planned milestones below **no longer carry their own
@@ -203,127 +206,24 @@ provider embeddings and tokenizer assignment for a provider embedder to
 
 ### M7b — Diagnostics Hub + memory probe
 
-**Goal.** See what the app did. The Diagnostics Hub shows every call,
-log line, delta and turn, with a run's in-flight views live while App
-Settings or the hub sits over a story. The memory probe is the
-user-facing surface for what retrieval picked and why, with
-compare-only simulation.
+**Promoted** — defined in
+[`milestones/07b-diagnostics-hub-probe/`](./milestones/07b-diagnostics-hub-probe/milestone.md)
+(milestone + six slice docs), as **Diagnostics Hub and memory probe**:
+the capture engine, the probe capture's format with its simulator
+engine, change prose for all twelve delta-logged tables, and the hub
+with its Call log, Logs, delta log and per-turn inspector.
 
-**Why now.** Both read what earlier milestones already write (the
-delta log, the HTTP and turn capture sinks, probe captures). They wait
-on Milestone 7 for one thing: opening the hub over a running story,
-which is Slice 7.15's leave rule and run snapshot.
+**Still to plan: the probe's screens.** Slices 7b.7 (activation, entry
+points and the capture list) and 7b.8 (inspect and simulate) are named
+in that milestone doc and have no slice docs. They wait for one design
+session
+([`followups.md`](../followups.md#ux), "The memory probe's screen
+design"); a second planning pass then writes both. What that pass
+starts from is in the milestone doc's
+[The probe's screen slices](./milestones/07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices).
+Carried for them, each under the sketch id it was filed with; the
+engine half of the first two is Slice 7b.2's:
 
-**Likely slices** (the layout the three-way cut chose; eight):
-
-- Capture engine: the sinks, anchors, the Electron main emit and its
-  unhandled-rejection handler, and the action-layer error mapper.
-- Probe capture format and simulator engine: one `CAPTURE_VERSION`
-  bump carrying the floor source, the retrieval failure taxonomy and
-  the redundancy classifier; the light and deep simulators.
-- Change prose for all twelve delta-logged tables.
-- Hub shell, Call log and Logs.
-- Delta log.
-- Per-turn inspector.
-- Probe activation, entry points and the capture list, including Story
-  Settings · Memory's Probe section (the only writer of
-  `probe_mode_active`) and the capture write-failure banner.
-- Probe inspect and simulate, which removes `app/dev/probe-captures.tsx`.
-
-The three engine slices need nothing from Milestone 7 and are
-look-ahead candidates.
-
-**Decided at Milestone 7's promotion (2026-12-02).**
-
-- **Probe scope.** Activation, the capture list, inspect, and
-  compare-only simulate under
-  [`memory/probe.md`](../memory/probe.md)'s contract: a light capture
-  simulates per-type budgets and `min_score_threshold` only, a deep
-  capture everything. `Apply to story settings` writes the five budgets
-  only; the Tier-2 ranker knobs stay hardcoded and parked. No
-  `Save snapshot`. The per-turn `deep` checkbox stays.
-- **The probe screen is a design packet.** One `aventuras-design`
-  session before its two screen slices: the probe's host (the hub's
-  Tab 1 under app chrome, or in-story chrome with its own Branch
-  dropdown, which two docs draw differently), the chapter pointer and
-  `turn <m>`, the per-type columns the capture doesn't carry, how the
-  list decodes payloads, the AI-entry target and deep-arm scope,
-  re-capture, the light parameter panel, what the drift badge means
-  without per-story ranker parameters, the cross-type honesty note, and
-  correcting `memory-probe.md` against `probe.md`. The capture-format
-  slice doesn't wait on it.
-- **The hub during a run.** Opening it from a story is not leaving the
-  story; Tabs 2 and 3 keep their in-flight views.
-- **`RankAllInput` is not widened.** Canon asks for a per-type replay
-  only, so the carried item about `capturedTokens` closes with no work.
-
-**To decide at promotion** (planning's recommendation in each):
-
-- Names, chapter labels and world time in the delta log and the
-  inspector resolve from the database per row branch, since the loaded
-  working set can't name a row on another branch.
-- A delta-log row's `entry #n` in its meta line is the jump, as in
-  History.
-- The error mapper runs at the orchestrator's catch, where the action
-  supplies the table and target; the fields ride the existing
-  phase-exception and run-aborted log entries, with no new surface.
-- On native, a streamed call's row says its body wasn't captured, and
-  its duration is time to headers.
-
-**Needs from Milestone 7.** The leave rule and the run snapshot (C4,
-Slice 7.15), `useDiagnosticsGate` (C8, Slice 7.10), and the per-story
-activation link that Slice 7.10 leaves out until the probe's toggle
-exists. A hub jump to a story entry would push a story's route above
-the hub, which C4's pop check doesn't cover: the jump guards itself or
-widens the check. Milestone 7's contracts exist only on paper until its
-slices land, so re-check them against shipped code at promotion.
-
-Carried deferrals. Each keeps the sketch id it was filed under (M7.3,
-M7.5). What Milestone 7 already took from a bullet: the action id's
-thread into the two embed call sites (Slice 7.12; the cap, eviction and
-byte-ceiling half of that item stays here, and the classifier's
-description embeds, which carry no action id either, join it); the
-gate hook, the locked master switch and the Actions menu's read of the
-dev-build item (Slice 7.10; the `captureProbe` line and Story Settings'
-Probe section stay here). Embedder downloads and the Hugging Face
-metadata requests never reach the call log, though canon says every
-outbound request does: this milestone decides.
-
-- **M7.3 — Diff prose for the tables only the delta log lists.** Moved
-  here by the M6 promotion (2026-11-22); settled by the 2026-11-30
-  design
-  ([`2026-11-30-diagnostics-delta-prose-and-all-branches.md`](../explorations/2026-11-30-diagnostics-delta-prose-and-all-branches.md),
-  [`architecture.md → Delta history diff resolution`](../architecture.md#delta-history-diff-resolution),
-  [`world.md → Change prose`](../ui/screens/world/world.md#change-prose),
-  [`diagnostics.md → Tab 5`](../ui/screens/diagnostics/diagnostics.md#tab-5--delta-log)).
-  Widen `DIFF_TABLES` / `DIFF_TABLE_ROWS` to all 12 delta-logged tables
-  (adding `story_entries`, `chapters`, `translations`, `branch_era_flips`,
-  `entry_assets`), extend `heldCopy` to cascade-deleted `translations`
-  via a per-table holder map, record `happening_awareness` retrieval
-  bumps only when explicitly `requested`, add `pairIds` on
-  `DiffCacheEntry` for `character_relationships`, and add `chapterRef`,
-  `worldTime` (with coarse-calendar raw-seconds fallback), and
-  `structured` kinds (keeping `termListChange`'s `'exact'` fallback for
-  `metadata.retrievalQueries` without registering `termLists` on
-  `story_entries`). Sideless `character_relationships` (`side: null`)
-  reads `{{name}}'s view` (`Character A's view` / `Character B's view`
-  fallback) under target `Relationship · <A> ↔ <B>`; `story_entries.content`
-  reuses `Long text` alongside `contentTokens`. Contract settled
-  2026-11-30.
-- **M7.3 — Electron main has no unhandled-rejection handler.**
-  Settled by the 2026-11-28 design
-  ([`2026-11-28-electron-main-observability-ipc.md`](../explorations/2026-11-28-electron-main-observability-ipc.md),
-  [`observability.md → Main-process emit (Electron)`](../observability.md#main-process-emit-electron)).
-  Adds a general renderer-gated `mainLog` emitter with a 100-entry
-  pre-attach FIFO buffer over `window.native` (`onMainLog` + single-channel
-  drain-on-subscribe handshake), registers `process.on('unhandledRejection')`
-  and `process.on('rejectionHandled')` before `boot()` (reusing
-  `app.unhandled_rejection` / `app.rejection_handled_late` with
-  `'main:<n>'` ids and `fields.process = 'main'`, leaving
-  `uncaughtException` to Electron's fatal handling), and drains into
-  `ingestMainLog` once `app/_layout.tsx` finishes settings hydration.
-  Surfaced by Slice 3.12a review (2026-08-19), routed 2026-08-20,
-  contract settled 2026-11-28.
 - **M7.5 — Queries-tab redundancy warn threshold and out-of-range
   rendering.** Settled by the 2026-12-01 design
   ([`2026-12-01-probe-redundancy-threshold-and-rendering.md`](../explorations/2026-12-01-probe-redundancy-threshold-and-rendering.md),
@@ -338,40 +238,6 @@ outbound request does: this milestone decides.
   producer bugs (danger-tone raw values verbatim, never fabricating
   `"n of k"`). Surfaced by the query-stack Q4 review (2026-09-08);
   contract settled 2026-12-01.
-- **M7.3 — Non-embedder retrieval fault capture.** Settled by the
-  2026-11-28 design
-  ([`2026-11-28-retrieval-failure-capture-taxonomy.md`](../explorations/2026-11-28-retrieval-failure-capture-taxonomy.md),
-  [`probe.md → Failed captures`](../memory/probe.md#failed-captures)).
-  Decouples `CaptureFailureReason` (`'init' | 'call' | 'unexpected'`)
-  from `EmbedderErrorKind`, adds `failure_stage` (10 ordered stages;
-  in-pass `RetrievalStage` tracked on `RetrievalPartial.stage`) and
-  `failure_detail` (1,000-char cap) to `ProbeCapturePayload` (incrementing
-  `CAPTURE_VERSION` by `+1`), throws `RetrievalFaultError` for
-  non-`VectorInvariantError` throws in `runRetrieval`, and runs whole-
-  phase capture-then-rethrow in `retrievalPhase` (covering `resolve`,
-  `pre_read`, and the bounded-timeout capture bug) while keeping
-  non-embedder faults routed to `orchestrator` rather than **Switch
-  embedder**. Surfaced by the Slice 3.5 review (2026-08-09); contract
-  settled 2026-11-28.
-- **M7.3 — Reader jump-to-entry from the Diagnostics delta log.**
-  [Slice 5.3](./milestones/05-chapters-chapter-close/slices/03-reader-chapters.md)
-  ships the jump and History's entry link, moved in from here at M5's
-  promotion, since three M5 surfaces consume it. M7.3 keeps wiring the
-  delta log's rows to it. Surfaced by 4.2b planning (2026-09-28).
-- **M7.3 — The delta log's `All branches` scope repeats every copied
-  delta.** Settled by the 2026-11-30 design
-  ([`2026-11-30-diagnostics-delta-prose-and-all-branches.md`](../explorations/2026-11-30-diagnostics-delta-prose-and-all-branches.md),
-  [`diagnostics.md → Tab 5`](../ui/screens/diagnostics/diagnostics.md#tab-5--delta-log),
-  [`delta-log-row.md → Meta line`](../ui/patterns/delta-log-row.md#meta-line)).
-  Show every branch copy individually (no collapsing), keyed by
-  composite `(branchId, id)` across list virtualization,
-  `useDiffOutcomes`, and Tab 2 → Tab 5 arrival (`focusBranchId` +
-  `focusDeltaId`); pass `branchLabel` to `DeltaLogRow` (leading in meta
-  line + pressable accessible label) and prefix the Raw JSON Sheet
-  header with `<branch>` in `All branches`; resolve target/entry/chapter/time/diff
-  data per row's `delta.branchId`; and paginate `All branches` by
-  `created_at DESC, log_position DESC, branch_id ASC, id ASC`. Raised by
-  the M6 branch rulings (2026-11-21); contract settled 2026-11-30.
 - **M7.5 — A probe capture's floor rows can't be grouped by source.**
   Settled by the 2026-11-30 design
   ([`2026-11-30-probe-structural-floor-source.md`](../explorations/2026-11-30-probe-structural-floor-source.md),
@@ -389,42 +255,6 @@ outbound request does: this milestone decides.
   items (`held`/`loose` tags), Active threads, and Always-injected
   (kind tags). Raised 2026-10-19 by the entity-state implementation;
   routed by its slice review; contract settled 2026-11-30.
-- **M7.3 — `HTTP_CALLS_CAP` under a close.** Settled by the 2026-11-30
-  design
-  ([`2026-11-30-diagnostics-http-cap-and-close-capture.md`](../explorations/2026-11-30-diagnostics-http-cap-and-close-capture.md),
-  [`observability.md → httpCallSink`](../observability.md#httpcallsink),
-  [`observability.md → Memory ceiling`](../observability.md#memory-ceiling),
-  [`diagnostics.md → Tab 3`](../ui/screens/diagnostics/diagnostics.md#tab-3--call-log)).
-  Raise `HTTP_CALLS_CAP` from `200` to `500` (covering a 1-part close
-  even at Slice 5.10's raised `CLOSE_TASK_STEP_BUDGET = 64`), replace
-  the hard `residentActions` eviction lock (which deadlocked the buffer
-  once ≤ 100 resident runs exceeded cap) with 3-tier eviction, enforce
-  a retained-body byte ceiling (`50 MiB` desktop/web default; `20 MiB`
-  native configured from `app/_layout.tsx` via
-  `setHttpBodyByteCeiling`) that strips oldest bodies
-  (`bodiesEvicted: true`) while keeping all 500 rows' metadata intact,
-  track `lastEvictedTurnCallAt` on `diagnosticsStore` for exact Tab 2
-  buffer-truth detection, and thread `ctx.actionId` through
-  `composeRetrievalEmbedDeps` (`per-turn-retrieval.ts`,
-  `close-happenings.ts`) into `embedViaProvider`. Moved here at M5's
-  promotion (2026-11-01); contract settled 2026-11-30.
-- **M7.3 — A close's turn capture has no anchor.** Settled by the
-  2026-11-30 design
-  ([`2026-11-30-diagnostics-http-cap-and-close-capture.md`](../explorations/2026-11-30-diagnostics-http-cap-and-close-capture.md),
-  [`observability.md → turnCaptureSink`](../observability.md#turncapturesink),
-  [`diagnostics.md → Tab 2`](../ui/screens/diagnostics/diagnostics.md#tab-2--per-turn-inspector)).
-  Add `anchorMode?: 'head-entry' | 'produced-entry'` on `Pipeline`
-  (default `'head-entry'`; `per-turn` declares `'produced-entry'`),
-  have `orchestrator.ts`'s `beginRun` query the branch's head narrative
-  entry (`opening | ai_reply`) fail-open when `isDiagnosticsEnabled()`
-  for every `'head-entry'` run, add typed `TurnCaptureSummary` +
-  `turnCaptureSink.recordSummary` (`chapter-close` with `chapterId`,
-  `sequenceNumber`, `rerun`; `chapter-summary-regen`;
-  `periodic-classifier`; `suggestion-refresh`; `translation-retry`)
-  formatted in Tab 2 (`ch. 3`, `ch. 3 · re-run`, `closing…`, `#44–47`),
-  populate `PhaseEvent.durationMs` in `runNode`, and emit concise
-  failure reasons in `abortRun`'s `outcomeReason`. Moved here at M5's
-  promotion (2026-11-01); contract settled 2026-11-30.
 - **M7.5 — The probe's chapter pointer stays null after a close.**
   `chapter_id` is captured from the open-region tail
   (`per-turn-retrieval.ts:205-208`), where
@@ -432,49 +262,13 @@ outbound request does: this milestone decides.
   and Story Settings' "newest pointer (chapter + turn)" want a real
   chapter. Read the entry's current chapter instead. The null is read
   from the code, not run after a close. Moved here at M5's promotion (2026-11-01).
-- **M7.3 — Change prose can show two sides that read identically.**
-  Settled 2026-12-01
-  ([`2026-12-01-change-prose-identical-sides.md`](../explorations/2026-12-01-change-prose-identical-sides.md),
-  [`world.md → Change prose`](../ui/screens/world/world.md#change-prose),
-  [`architecture.md → Delta history diff resolution`](../architecture.md#delta-history-diff-resolution)):
-  (1) normalize free text and term-list display keys with
-  `oneLine(s).normalize('NFC')` (suppressing NFD/whitespace-only
-  free-text edits, no-op `'respelled'` pairs, and legacy cross-side
-  `'added'`/`'removed'` pairs), and upgrade any colliding `cutTerm`
-  outputs (`'respelled'` pairs or `added ∪ removed` buckets sharing a
-  40-code-point head) to `cutLongText`'s diff-centered window;
-  (2) keep `entities/register.ts` `termLists` `match: 'exact'` for
-  `traits`/`drives`/`agenda` (preserving historical reverse-replay
-  semantics) and normalize new stored spellings with `cleanTerm(s) =
-oneLine(s).normalize('NFC')` across `dedupeTerms`, `cleanList`, World
-  UI drafts, merge unions, classifier, and chapter close (no backfill
-  migration);
-  (3) disambiguate namesake row refs (`rowRef`, `refList`, `placement`,
-  `collision`, `lastSeenAt`) on within-clause label collision via
-  `#<shortId>` (`prose.disambiguatedName` /
-  `prose.deletedDisambiguatedName`) with zero extra `DiffCacheEntry`
-  fields. Routed from triage 2026-11-26; contract settled 2026-12-01.
-- **M7.1 — Diagnostics settings show capture off in a dev build that
-  forces it on.** Settled 2026-12-01
-  ([`2026-12-01-diagnostics-dev-effective-gate.md`](../explorations/2026-12-01-diagnostics-dev-effective-gate.md),
-  [`observability.md → Store ownership and gate wiring`](../observability.md#store-ownership-and-gate-wiring),
-  [`app-settings.md → APP · Diagnostics`](../ui/screens/app-settings/app-settings.md#app--diagnostics),
-  [`probe.md → Scope`](../memory/probe.md#scope)):
-  unify App Settings · Diagnostics, the global Actions menu's
-  `Open Diagnostics Hub` entry, Story Settings · Memory → Probe, and
-  `captureProbe()` (`lib/pipeline/definitions/per-turn-retrieval.ts`) on
-  one effective gate (`__DEV__ || app_settings.diagnostics.enabled`). In
-  `__DEV__`, render the master switch checked and locked (`disabled`),
-  unlock `debug_level_enabled` on `!effectiveEnabled`, pass an explicit
-  `forcedOn?: boolean` prop into `DiagnosticsSettingsPanel` for
-  Storybook determinism, and keep `setDiagnosticsEnabled` pure for unit
-  tests. Routed from triage 2026-11-26; contract settled 2026-12-01.
+- **M7.1 — The probe's two gate readers.** Story Settings · Memory's
+  Probe section, the only writer of `probe_mode_active`, reads the
+  effective gate, and App Settings · Diagnostics gains the per-story
+  activation link Milestone 7's Slice 7.10 leaves hidden. Slice 7b.7.
 
-**Gates.** M7 for the hub's shell and the probe's screens; the engine
-slices gate on nothing.
-
-**Scope: out.** Tier-2 ranker knobs per story, probe snapshots and
-cross-hub-out navigation (parked).
+Every other bullet this entry carried is in a slice doc of that
+milestone.
 
 ---
 
@@ -546,9 +340,22 @@ effective-dimension row, `Set window`'s landing, and Slice 7.16's
 embedder block, which the Memory tab's other sections sit beside. Its
 `calendar` and `pack` rail entries go, as Milestone 7's R12 rules.
 Milestone 7's contracts exist only on paper until its slices land, so
-re-check them against shipped code at promotion. Needs from M7b, if it
-runs first: the turn capture summary type, for the prompt budget's and
-the regeneration's capture summaries.
+re-check them against shipped code at promotion. Needs from
+[Milestone 7b](./milestones/07b-diagnostics-hub-probe/milestone.md):
+the turn capture summary type and its record call (its C1, Slice
+7b.1), for two sites. The Regenerate summary slice records the
+`chapter-summary-regen` variant. The prompt-budget work moves the
+periodic classifier's summary to after the trim, where canon wants it.
+If a slice here lands before 7b.1 it builds the type and the sink
+method itself, to that C1. Slice 7b.6 binds the action id of the
+classifier's description embeds at its three pipeline sites and doesn't
+widen the embed function, which the reconcile timeout here also edits;
+that task and this milestone's circuit breaker and moved summary edit
+neighbouring lines of `periodic-classifier.ts`, and the second to land
+rebases.
+A migration here is generated on current `main` after Milestone 7's
+Slice 7.9's and any Slice 7b.5 adds; whichever merges second is
+regenerated.
 
 Carried deferrals. Each keeps the sketch id it was filed under (M7.1,
 M7.2). What Milestone 7 already took from a bullet: bare
@@ -797,6 +604,11 @@ already-shipped calendar editor.
   kind with `hard-gate` concurrency per
   [`generation-pipeline.md → V1 declarations`](../generation-pipeline.md#v1-declarations))
   lands alongside.
+  Its run records its turn capture summary, the `translation-retry`
+  variant with the target's table and id, through the record call
+  Milestone 7b's Slice 7b.1 builds
+  ([`observability.md → turnCaptureSink`](../observability.md#turncapturesink));
+  the per-turn inspector then names what the retry targeted.
   Slice-authoring note: two policies pick the run the pill names. The
   reader's pill and its Cancel (`cancelPillRun`) use `pillRunOf` in
   `components/reader/send-run.ts`: `findSendRun`, an allowlist of
@@ -1956,12 +1768,16 @@ the screen its goal requires; later milestones extend.
   - **M6.7 / M6.8** — History's before-and-after prose from the diff
     cache (6.7); `Set as lead` on the branch, the lead deletable, and a
     merge that keeps a stamped character's row (6.8).
+  - **M7b** — History's prose never shows two sides that read alike,
+    and stored terms are normalized as they are written (7b.3).
 - **Plot panel** ([plot.md](../ui/screens/plot/plot.md)).
   - **M4.3** — Plot panel shell + threads tab + happenings tab +
     happening awareness tab. Threads come from the periodic
     classifier and the user; M5's chapter close consolidates them.
   - **M6.7** — History's before-and-after prose on threads and
     happenings.
+  - **M7b** — As World's: no clause for two sides that read alike
+    (7b.3).
 - **App settings**
   ([app-settings.md](../ui/screens/app-settings/app-settings.md)).
   - **M3.1** — Embedder integration with minimal app-settings
@@ -1991,7 +1807,15 @@ the screen its goal requires; later milestones extend.
   ([memory-probe.md](../ui/screens/memory-probe/memory-probe.md)).
   - **M3.5** — Minimal developer-only inspector (logs / impl
     debug).
-  - **M7b** — Rich user-facing probe surface.
+  - **M7b** — The capture's format and the simulator engine (Slice
+    7b.2); the rich user-facing surface in Slices 7b.7 and 7b.8, after
+    the probe design session.
+- **Diagnostics Hub**
+  ([diagnostics.md](../ui/screens/diagnostics/diagnostics.md)).
+  - **M1.7b** — The route as a stub, behind the Actions menu's entry.
+  - **M7b** — The shell with Call log and Logs (7b.4), the delta log
+    (7b.5) and the per-turn inspector (7b.6). The Memory probe tab is
+    an empty slot until Slice 7b.7.
 
 When a milestone is promoted to a full `milestone.md`, that doc
 owns the precise slice-of-screen contract; this table is
@@ -2138,8 +1962,9 @@ only.
   separate roadmap entry.
 - **M7 split into three** at its promotion (2026-12-02): M7
   (providers, App Settings, onboarding), authored, and the roadmap
-  entries M7b (Diagnostics Hub and memory probe) and M7c (Story
-  Settings, Story Defaults and the memory engine). The single entry
+  entries M7b (Diagnostics Hub and memory probe, authored the same day
+  with its two probe screen slices left for a design session) and M7c
+  (Story Settings, Story Defaults and the memory engine). The single entry
   came to 29 slices by the layout chosen, against M5's 14 and M6's 10.
   No later milestone is renumbered, as with M1.5.
 - **M9 might split** if Storybook + per-surface audit + backup +

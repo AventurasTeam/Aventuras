@@ -8,6 +8,15 @@
   writers, the endpoint wipe, the catalog-store guard and
   `deleteProfile` start at once. Everything else here waits for the
   canon batch that lands R4, R5, R8, R16, R18, R19, R20 and R25.
+- **Shares files with Milestone 7b, unordered
+  ([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).** With
+  [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md):
+  `lib/diagnostics/index.ts`, where 7b.1 adds exports beside this
+  slice's secret-registration ones; `http-call-sink.test.ts`, where
+  7b.1 rewrites the cap test this slice adds a custom-header case
+  beside; `lib/ai/transport/fetch.ts`; and `per-turn.ts`, where 7b.1
+  declares the turn's anchor mode. The second to land rebases
+  and keeps the other's lines.
 - **Blocks:** [Slice 7.4](./04-app-settings-shell-session.md), whose
   session commits through `commitAppSettingsOps` and whose provider
   cards call these writers, and
@@ -980,6 +989,18 @@ followed by its path.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`,
   `pnpm compiler:check`, `pnpm test:run` (the unit and Storybook
   projects) and `pnpm lint:docs` pass on the branch's tip.
+
+**With Milestone 7b** ([Milestone 7b →
+C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
+[Slice
+7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
+landed: `lib/diagnostics/index.ts` keeps its exports beside this slice's
+secret-registration ones; `http-call-sink.test.ts` keeps its cap and
+eviction cases beside this slice's custom-header case;
+`lib/ai/transport/fetch.ts` still marks a native streamed call as not
+captured and still hands the thrown error to the sink; and `per-turn.ts`
+still declares its anchor mode. Both slices' tests pass after the
+rebase.
 
 ## Tests
 

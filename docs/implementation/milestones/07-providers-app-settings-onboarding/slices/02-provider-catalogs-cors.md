@@ -716,6 +716,15 @@ Canon and gates:
 27. `pnpm lint`, `pnpm typecheck`, `pnpm exec tsc -p electron/tsconfig.json`,
     `pnpm format:check`, `pnpm compiler:check` and `pnpm test:run` pass.
 
+28. If [Slice
+    7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
+    has landed ([Milestone 7b →
+    C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)):
+    in `electron/main.ts` main's rejection handlers still register
+    before `boot()` runs, and `lib/diagnostics/index.ts` keeps that
+    slice's exports beside this slice's. Both slices' tests pass after
+    the rebase.
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).**

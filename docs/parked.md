@@ -3144,6 +3144,19 @@ multiple sessions — pin the one anomalous turn, keep working,
 return to it later. Held parked until the in-memory ring-buffer
 model's limitations bite real workflows.
 
+#### Observability — streamed response bodies on native
+
+On Android a streamed call is captured at its headers. The capture
+can't clone a streamed response there, and reading the stream itself
+would put a tee in every provider call. So the Call log shows such a
+call with no response body and its time to headers as the duration,
+marked as not captured
+([Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions),
+R4), and the narrative reply with its piggyback block can't be
+inspected on a phone. The request body is captured as on desktop.
+Revisit if debugging a turn on a device, with no desktop to reproduce
+it on, turns out to be common.
+
 #### Observability — cross-window aggregator on Electron
 
 Each Electron window has its own renderer with its own

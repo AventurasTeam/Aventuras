@@ -456,6 +456,14 @@ gets its retry, and two of the three `lastError` writers add a
   `pnpm compiler:check`, `pnpm test:run`, `pnpm lint:docs`,
   `pnpm test:e2e` and `pnpm test:e2e:packaged`.
 
+- **With Milestone 7b** ([Milestone 7b →
+  C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).
+  If [Slice
+  7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
+  landed: `per-turn.ts` still declares its anchor mode and
+  `periodic-classifier.ts` still records its run summary after this
+  slice's edits, and that slice's capture tests pass.
+
 ## Tests
 
 - **Unit, `--project unit`.** The timeout suites named above

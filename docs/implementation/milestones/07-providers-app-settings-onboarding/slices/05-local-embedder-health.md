@@ -27,6 +27,20 @@
 - **Gated by C12:** the remove refusal (R21) starts once the canon batch
   has landed. Everything else starts now, the removal of the rows'
   default control included, which C12 names as startable.
+- **Shares a file with Milestone 7b, unordered ([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).**
+  `lib/pipeline/definitions/per-turn-retrieval.ts` with
+  [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md), which captures
+  the embedder resolve's failures for the probe. Whichever lands second
+  keeps this, as an acceptance criterion: every failure the resolve
+  returns, this slice's three new reasons included, is captured at stage
+  `resolve` with reason `init`; a throw from it, which this slice's
+  awaited read of the installed models makes possible, is captured at
+  stage `resolve` with reason `unexpected` and rethrown; a cancel during
+  it writes no capture
+  ([its C5](../../07b-diagnostics-hub-probe/milestone.md#c5--the-probe-capture-and-the-simulator)). `electron/main.ts` is shared with
+  [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md), on different lines. `components/wizard/finish.ts` is shared with
+  [Slice 7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md), which cleans the term
+  lists it stores, on different lines; the second to land rebases.
 - **Size:** 18 tasks at layout. R24's removal folds into the rows task
   and adds none. Read against the scope below, the plan may reach
   twenty to twenty-two. If it passes twenty, the split is the
@@ -778,6 +792,24 @@ embedder, so the rows' `Set as default` goes.
   `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
   `pnpm exec tsc -p electron/tsconfig.json --noEmit`, `pnpm lint:docs`,
   `pnpm test:run` and `pnpm test:e2e` pass.
+
+**With Milestone 7b** ([Milestone 7b →
+C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
+[Slice
+7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)
+has landed, the retrieval phase's capture of a failed resolve survives
+this slice's async resolve ([its
+C5](../../07b-diagnostics-hub-probe/milestone.md#c5--the-probe-capture-and-the-simulator)):
+each of this slice's three new reasons, returned by the resolve, writes
+a capture at stage `resolve` with reason `init`; a rejection from the
+awaited read of the installed models writes one at stage `resolve` with
+reason `unexpected` and is rethrown; a cancel during the resolve writes
+none. That slice's phase tests pass with a case for each. If [Slice
+7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md) has
+landed, `components/wizard/finish.ts` still cleans the term lists it
+stores. If [Slice
+7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
+landed, main's rejection handlers still register before `boot()` runs.
 
 ## Tests
 

@@ -8,6 +8,17 @@
   ([C3](../milestone.md#c3--the-app-settings-shell-and-its-save-session)).
   The panels, the language wiring, the rebuild and the gate hook are
   built before it lands.
+- **Shares files with Milestone 7b, unordered ([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).** With
+  [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md): `electron/main.ts`, where 7b.1 registers main's rejection handlers
+  before `boot()` and leaves the boot chain's `.catch` to this slice; the `NativeApi` copies, the preload and
+  `bridge-sync.test.ts`, where 7b.1 adds `onMainLog` and widens the test
+  to the whole file; `lib/diagnostics/index.ts`; `lib/boot/bootstrap.ts`;
+  and `app/_layout.tsx`, where 7b.1 mounts its main-log bridge above the
+  tree this slice's language rebuild remounts. If 7b.1 has landed, the
+  rebuild leaves that bridge mounted. The second to land rebases and
+  keeps the other's lines. Milestone 7b's Slice 7b.4 edits
+  `components/compounds/app-actions-menu.tsx` and `lib/i18n/i18n.ts`
+  after this slice lands.
 - **Blocks:** [Slice 7.13](./13-onboarding-banners.md), whose Step 1
   mounts the language picker, opens on the seeded language, and calls
   this slice's rebuild to apply a pick at once (R22).
@@ -658,6 +669,18 @@ with `pnpm vitest run --project storybook <file>`.
 - `pnpm lint`, `pnpm typecheck`, `pnpm format:check`,
   `pnpm compiler:check`, `pnpm lint:docs` and `pnpm test:run` pass,
   beside the Electron typecheck above.
+
+**With Milestone 7b** ([Milestone 7b →
+C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
+[Slice
+7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
+landed: main's rejection handlers still register before `boot()` runs
+and this slice changes only the boot chain's `.catch`; both `NativeApi`
+copies and the preload keep `onMainLog` beside this slice's member, and
+the whole-file bridge test passes; `lib/diagnostics/index.ts` keeps that
+slice's exports; and a language pick's rebuild leaves the main-log
+bridge mounted, with no second subscription (a test or a recorded check
+counts the subscriptions across one rebuild).
 
 ## Tests
 

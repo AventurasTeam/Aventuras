@@ -682,6 +682,14 @@ seed's OpenAI-compatible provider (`prov_local`):
 `pnpm vitest run --project unit` pass; the changed stories pass in the
 browser project.
 
+**With Milestone 7b** ([Milestone 7b →
+C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
+[Slice
+7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
+landed: `app/_layout.tsx` still mounts the main-log bridge and sets the
+native body ceiling, and `per-turn.ts` still declares its anchor mode
+beside this slice's cut-off mark.
+
 ## Tests
 
 - **Vitest, unit project:** the pure functions behind the sections, the

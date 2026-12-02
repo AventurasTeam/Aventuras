@@ -52,3 +52,12 @@ directory (`NN-name/`) with a `milestone.md` definition and a
   provider embedders finished, and onboarding with the story list's
   banner. Cut from the roadmap's M7 entry with M7b and M7c, which stay
   roadmap entries; sixteen slices, four day-one startable.
+- [Milestone 7b — Diagnostics Hub and memory probe](./07b-diagnostics-hub-probe/milestone.md).
+  See what the app did: the sinks brought up to canon (a call buffer
+  that never locks, an anchor and summary per run, Electron main's
+  log, a failed write's table and constraint), the probe capture's new
+  format with a simulator engine, change prose for all twelve
+  delta-logged tables, and the hub with its Call log, Logs, delta log
+  and per-turn inspector. Cut from the roadmap's M7 entry; six slices
+  planned, three day-one startable, and two probe screen slices named
+  and waiting for a design session.

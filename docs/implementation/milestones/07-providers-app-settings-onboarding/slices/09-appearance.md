@@ -10,6 +10,14 @@
   Everything else starts at once. The theme picker's `System` entry
   waits for the canon batch ([C12](../milestone.md#c12--canon-and-flips),
   R14).
+- **Shares a file with Milestone 7b, unordered
+  ([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).**
+  `components/ui/chip.tsx` with
+  [Slice 7b.4](../../07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md), which adds tones
+  beside this slice's hit-slop change. The second to land rebases and
+  keeps the other's lines. `app/_layout.tsx` is shared with
+  that milestone's Slice 7b.1. If its Slice 7b.5 adds a migration, the
+  one that merges second is regenerated.
 - **Blocks:** [Slice 7.13](./13-onboarding-banners.md), whose Step 1
   renders this slice's theme and density pickers and commits through
   its setters.
@@ -518,6 +526,18 @@ size, Accent override, the jump-to-bottom switch.
   three props, and both slices' tests pass after the rebase.
 - `pnpm lint`, `pnpm typecheck`, `pnpm format:check`,
   `pnpm compiler:check`, `pnpm lint:docs` and `pnpm test:run` pass.
+
+- **With Milestone 7b** ([Milestone 7b →
+  C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).
+  If [Slice
+  7b.4](../../07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md)
+  has landed: `Chip` keeps `tone` and its filled and outlined rule, and
+  the tone stories pass beside this slice's hit-slop cases. If [Slice
+  7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
+  landed: `app/_layout.tsx` still mounts the main-log bridge. If [Slice
+  7b.5](../../07b-diagnostics-hub-probe/slices/05-delta-log.md) added a
+  migration and merged first, this slice's migration is regenerated on
+  top of it.
 
 ## Tests
 

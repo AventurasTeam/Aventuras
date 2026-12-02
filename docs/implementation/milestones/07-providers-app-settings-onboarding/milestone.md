@@ -990,6 +990,14 @@ entries). Consumer: 7.13.
   `components/story-settings/memory-panel.tsx` (7.5, 7.12, 7.16);
   `e2e/tests/structured-force-on.spec.ts` (7.3, 7.6).
 - Locale files: every slice adds keys. No slice renames another's.
+- Milestone 7b's slices run beside this milestone's and edit some of
+  these files: the orchestrator and three pipeline definitions, the
+  retrieval phase, the capture fetch, Electron main and the native
+  bridge, the diagnostics barrel, the root layout and the model-card
+  fetch.
+  [Its C7](../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)
+  lists each with the slices on both sides, and slices 7.3, 7.5, 7.6,
+  7.8, 7.9, 7.10, 7.12 and 7.15 here carry the matching line.
 
 ### C12 — Canon and flips
 
@@ -1340,8 +1348,8 @@ entries). Consumer: 7.13.
   Diagnostics Hub, the probe and its design packet, four rulings on
   the hub's rows, and the cap and eviction half of the HTTP-call item
   (its action-id half is 7.12's, at both embed call sites), the action
-  id on the classifier's description embeds, and embedder downloads
-  that never reach the call log. Milestone 7c: Story Settings' save scope (this
+  id on the classifier's description embeds, and embedder downloads,
+  which Milestone 7b ruled stay out of the call log. Milestone 7c: Story Settings' save scope (this
   milestone's R4 argues for per-tab there too), the lead field's place
   in a save, the bundled pack's include rule, the classifier status
   block's counts and the reader's two classifier failure toasts, the

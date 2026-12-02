@@ -29,6 +29,12 @@
 - **Gated by C12:** the execution-provider picker and the dialogs' EP
   rows wait for the canon pass to land R17. The first task and the rest
   of the slice start once 7.5 merges.
+- **Shares files with Milestone 7b, unordered ([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).**
+  `lib/embedder/download/model-card.ts` with
+  [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md), which adds one helper
+  that logs a failed Hugging Face request. If 7b.1 has landed, the
+  requests this slice adds call it; if not, 7b.1 moves them onto it.
+  `electron/main.ts` is shared with 7b.1 on different lines.
 - **Size:** 14-15 tasks at the skeleton; the scope below reads as
   16-18. If planning passes 20, the cut is the cross-story aggregate
   with its health function: it shares no code with the install paths.
@@ -489,13 +495,12 @@ under a chosen provider.
 - Editing an installed model's prefixes (canon: locked at install), and
   pooling other than mean with L2 normalization.
 - Assigning a tokenizer to a provider embedder (parked, R10).
-- Embedder requests in the HTTP call log, and the log's cap and
-  eviction: Milestone 7b
-  ([milestone.md → Open questions](../milestone.md#open-questions),
-  "Left with the other two milestones"). The Hugging Face requests this
-  slice adds fetch as the curated card fetch does today
-  (`lib/embedder/download/model-card.ts:24-27`), so 7b's change covers
-  them with the rest.
+- Embedder requests in the HTTP call log: ruled out at Milestone 7b's
+  promotion ([its R5](../../07b-diagnostics-hub-probe/milestone.md#open-questions)). The log holds
+  requests through the provider transport only; a failed Hugging Face
+  request reaches the Logs tab through one helper Milestone 7b's Slice
+  7b.1 adds (see the shared-files line in Metadata). The log's cap and
+  eviction are Milestone 7b's.
 - A remote catalog (canon's open item).
 - A migration: `runtime.json` lives on disk and the aggregate is a
   query (C11).
@@ -699,6 +704,15 @@ Canon and hygiene:
     `pnpm format:check`, `pnpm compiler:check` and `pnpm test:run` pass.
 31. `lib/db/migrations/` is unchanged (`git diff --stat main -- lib/db/migrations`
     prints nothing).
+
+32. If [Slice
+    7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
+    has landed ([Milestone 7b →
+    C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)):
+    every Hugging Face request this slice adds reports a failure through
+    that slice's one log helper, and none of them appears in the HTTP
+    call log. If it hasn't, this slice adds no logging of its own for
+    them.
 
 ## Tests
 

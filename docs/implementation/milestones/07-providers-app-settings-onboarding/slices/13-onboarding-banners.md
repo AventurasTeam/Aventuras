@@ -779,6 +779,14 @@ and R22; this PR checks they landed and adds:
 **Canon.** Each edit under "Canon edits this PR makes" is in the PR,
 and `pnpm lint:docs` passes.
 
+**With Milestone 7b** ([Milestone 7b →
+C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
+[Slice
+7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
+landed: the root gate this slice adds to `app/_layout.tsx` leaves the
+main-log bridge mounted and the native body ceiling set on every path,
+onboarding included.
+
 ## Tests
 
 - **Vitest (`--project unit`)**: the machine and its hand-off across

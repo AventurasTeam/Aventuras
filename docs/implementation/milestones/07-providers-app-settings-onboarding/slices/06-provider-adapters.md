@@ -38,6 +38,12 @@
 - **Gated by C12:** every task. R1, R2, R3 and R16 govern all of it and
   none of it is in C12's ungated list, so the slice starts once the
   canon batch has landed.
+- **Shares a file with Milestone 7b, unordered ([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).**
+  `lib/ai/transport/fetch.ts` with
+  [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md), which marks a native
+  streamed call as not captured in the function this slice's custom-JSON
+  merge goes into. The second to land rebases and keeps the other's
+  lines.
 - **Size:** about 19 tasks.
 
 ## Goal
@@ -713,6 +719,15 @@ first and dropped where the batch already says it.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and
   `pnpm vitest run --project unit` pass; each canon edit listed above is
   in the PR, and `pnpm lint:docs` passes.
+
+**With Milestone 7b** ([Milestone 7b →
+C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
+[Slice
+7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
+landed: after the custom-JSON merge goes into the capture fetch, a
+native streamed call is still marked as not captured, and a failed call
+still hands the thrown error to the sink so its name is kept. That
+slice's `fetch.test.ts` cases pass.
 
 ## Tests
 

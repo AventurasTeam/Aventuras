@@ -20,6 +20,20 @@
   Both edit `components/story-settings/memory-panel.tsx` and its
   stories, this slice the swap picker's probe gate and 7.16 the block
   around it; the second to land rebases (C11).
+- **Shares a file with Milestone 7b, unordered ([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).**
+  `lib/pipeline/definitions/per-turn-retrieval.ts` with
+  [Slice 7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md), which captures
+  the embedder resolve's failures for the probe. Whichever lands second
+  keeps this, as an acceptance criterion: a probe failure the resolve
+  returns is captured at stage `resolve` with reason `init`; a throw
+  from the resolve at stage `resolve` with reason `unexpected`, then
+  rethrown; a bound
+  that expires before the pass is captured at the stage reached,
+  `resolve` or `pre_read`, with reason `call`, never as a pass timeout;
+  and a cancel during the probe writes no capture and ends the phase as
+  aborted, not as an embedder failure ([its C5](../../07b-diagnostics-hub-probe/milestone.md#c5--the-probe-capture-and-the-simulator)). `components/wizard/finish.ts` is shared with
+  [Slice 7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md), which cleans the term
+  lists it stores, on different lines; the second to land rebases.
 
 ## Goal
 
@@ -778,6 +792,24 @@ project over the changed stories, all green.
   `Clear model cache` on the provider, the next turn runs after one probe.
 - Android dev client: one turn on a provider-backed story, which runs the
   packed call and its composed signal on Hermes.
+
+**With Milestone 7b** ([Milestone 7b →
+C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
+[Slice
+7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)
+has landed, the retrieval phase's capture of a failed resolve survives
+this slice's probe ([its
+C5](../../07b-diagnostics-hub-probe/milestone.md#c5--the-probe-capture-and-the-simulator)):
+a probe failure the resolve returns writes a capture at stage `resolve`
+with reason `init`; a throw from the resolve writes one at stage
+`resolve` with reason `unexpected` and is rethrown; a bound that expires
+before the pass writes one at the stage reached, `resolve` or
+`pre_read`, with reason `call`, never as a pass timeout; a cancel during
+the probe writes none and the phase ends as aborted. That slice's phase
+tests pass with a case for each. If [Slice
+7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md) has
+landed, `components/wizard/finish.ts` still cleans the term lists it
+stores and `finish.test.ts` keeps its cases.
 
 ## Tests
 

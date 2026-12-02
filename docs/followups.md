@@ -34,6 +34,26 @@ _None active._
   next and will add rulings of their own: fold those in if the session
   hasn't run by then.
 
+- **The memory probe's screen design.** Milestone 7b's two probe
+  screen slices (7b.7, 7b.8) have no slice docs: they wait for one
+  design session, because the probe screen doc and the probe contract
+  doc disagree. The session settles where the probe lives (the hub's
+  first tab, or its own in-story screen), what a capture's chapter
+  pointer and turn number mean, the per-type columns a capture doesn't
+  carry, how the list reads payloads, what the probe action opens on an
+  AI entry, whether re-capture exists, the light parameter panel, what
+  the drift badge means, and where the eviction and write-failure counts
+  come from. The full list is
+  [Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions)
+  ("Probe design session"). After it lands, the two slice docs are
+  written in a short second planning pass. Nothing else in Milestone 7b
+  waits on it. The same milestone's five promotion rulings (R1 to R5
+  there) also change canon. They don't wait for this session: tasks of
+  that milestone's first six slices are gated on them, so they join the
+  canon batch in the item above or run as a short pass of their own.
+  That pass also brings the hub's wireframe up to its doc; the designs
+  of 2026-11-30 and 2026-12-01 changed the doc alone.
+
 - **Measure the encoder build and a CJK count on a phone.** Slice 5.1
   measured the build on an x86_64 emulator's debug build, 942 to 1,325 ms
   during the open

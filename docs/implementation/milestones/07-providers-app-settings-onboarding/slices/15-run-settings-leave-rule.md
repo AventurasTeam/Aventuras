@@ -39,6 +39,20 @@
   `Open App Settings`, the E2E spec and the spec flip rest on R5 and wait
   for the canon batch. They never land before the snapshot (C4's
   Order bullet), and nothing of this slice lands before 7.3.
+- **Shares files with Milestone 7b, unordered ([Milestone 7b → C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)).** With
+  [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md): `runNode` and
+  `runPhases` in `lib/pipeline/runtime/orchestrator.ts`, where 7b.1
+  stamps a phase's duration and attaches a failed write's fields;
+  `lib/pipeline/types.ts`; and `periodic-classifier.ts`,
+  `suggestion-refresh.ts` and `per-turn.ts`, where 7b.1 records run
+  summaries and declares the turn's anchor mode. The second to land
+  rebases and keeps the other's lines. Milestone 7b's Slice 7b.2 moves
+  the retrieval phase's diagnostics read from the settings store onto
+  the gate function; if it has landed, this slice's check that the read
+  stays live looks for that call instead of the store read. Milestone 7b's
+  [Slice 7b.4](../../07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md) edits
+  `app-actions-menu-pure.tsx`, its test and its stories after this slice
+  lands, for the hub's own menu.
 - **Size:** 8 tasks: the snapshot and its builder 1, the phase reads 1,
   the model lookup 1, the snapshot suite 1, the leave rule 1, the
   reader's fixes 1, `Open App Settings` 1, the E2E specs with the canon
@@ -417,6 +431,19 @@ Docs and gates:
 17. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck`, `pnpm test:run`, `pnpm test:e2e` (after
     `pnpm build:web`) and `pnpm lint:docs` pass.
+
+18. If [Slice
+    7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md)
+    has landed ([Milestone 7b →
+    C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)):
+    `runNode` still stamps a phase's duration on its exit event and
+    `runPhases`' catch still attaches a failed write's fields;
+    `Pipeline` keeps its anchor mode beside this slice's context field;
+    and `periodic-classifier.ts`, `suggestion-refresh.ts` and
+    `per-turn.ts` keep their summary and anchor lines. If [Slice
+    7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)
+    has landed, criterion 6's check that the retrieval phase reads the
+    gate live looks for the gate function's call, not the store read.
 
 ## Tests
 
