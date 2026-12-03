@@ -777,8 +777,9 @@ none: the later slice reads the earlier one's result.
 - **`lib/ai/index.ts`.** 7.1, 7.2, 7.3, 7.6 and 7.11 append exports;
   7c.6 appends two and 7c.8 one.
 - **`lib/ai/context-window.ts` and `lib/ai/window-check.test.ts`.** 7.1
-  edits one line of each and runs the test file as its regression net
-  for the SDK move. 7c.6 adds a count helper to the first and both
+  edits one literal and adds two `case` labels in the first, edits two
+  lines of the second and runs the test file as its regression net for
+  the SDK move. 7c.6 adds a count helper to the first and both
   7c.6 and 7c.8 add their parity cases to the second. If either has
   landed, 7.1 keeps those cases passing, and the helper follows any
   change to how the system half reaches a request.
@@ -800,13 +801,14 @@ none: the later slice reads the earlier one's result.
   settings store onto the run's snapshot. 7c.5's lore cap is a seventh
   read of that kind: if 7.15 has landed it reads the snapshot, and if
   not, 7.15's doc gains the site. 7c.6's window resolve reads through
-  the pass's existing read (`periodic-classifier.ts:195`) and 7c.7's
+  the pass's existing read (`periodic-classifier.ts:193`) and 7c.7's
   run through the metadata call's (`chapter-close-metadata-call.ts:106`),
   so each moves with 7.15's own edit and adds no site.
-- **`lib/pipeline/definitions/periodic-classifier.ts`.** 7.1 edits
-  `:89-90` and `:393-411` and its `lib/ai` import, 7.15 `:195`, 7b.1
-  `:203-216`, 7b.6 `:287`, 7c.6 `:198-336` with the import (`:3`) and
-  the known-happenings read (`:95-112`), and 7c.7 `:433`. 7c.6's edits surround 7.15's read
+- **`lib/pipeline/definitions/periodic-classifier.ts`.** 7.1 removes
+  `PASS_TIMEOUT_DEFAULT_MS` and edits `:391-409`, the call at `:247`
+  and its imports, 7.15 `:193`, 7b.1 `:201-214`, 7b.6 `:285`, 7c.6
+  `:196-334` with the import (`:3`) and the known-happenings read
+  (`:92-109`), and 7c.7 `:431`. 7c.6's edits surround 7.15's read
   and 7b.1's summary and sit beside 7b.6's embedder binding; whichever
   lands later keeps the others' lines.
 - **`lib/pipeline/definitions/per-turn.ts` and

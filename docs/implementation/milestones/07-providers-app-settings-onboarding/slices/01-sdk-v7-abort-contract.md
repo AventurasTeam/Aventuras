@@ -43,11 +43,13 @@
   `lib/ai/tool-step.test.ts`, where 7c.5 adds a carried-history case
   and edits no line of `tool-step.ts`. With
   [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
-  `periodic-classifier.ts` (this slice its `lastError` writers and its
-  `lib/ai` import, 7c.6 the pass body, the import block and
-  `readKnownHappenings`), `lib/ai/context-window.ts` (this slice one
-  literal, 7c.6 `countStructuredPrompt`), `lib/ai/window-check.test.ts`
-  (this slice a test fake, 7c.6 its parity cases) and `lib/ai/index.ts`.
+  `periodic-classifier.ts` (this slice its `lastError` writers, its
+  imports and the structured call in the pass body, 7c.6 the pass
+  body, the import block and `readKnownHappenings`),
+  `lib/ai/context-window.ts` (this slice one literal and two `case`
+  labels, 7c.6 `countStructuredPrompt`), `lib/ai/window-check.test.ts`
+  (this slice a test fake and a call's `instructions`, 7c.6 its parity
+  cases) and `lib/ai/index.ts`.
   With
   [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
   `chapter-close-metadata-call.test.ts`, where this slice pins its bound
@@ -456,7 +458,7 @@ gets its retry, and two of the three `lastError` writers add a
   `lib/pipeline/bounded-structured-call.test.ts`, `structuredCallFailure`
   has no `aborted` arm, and an aborted call returns `aborted`.
 - **Bare `lastError`.** `lib/pipeline/__tests__/preflight-orchestration.test.ts:249,280`,
-  `periodic-classifier.test.ts:2802,2843,2886` and
+  `periodic-classifier.test.ts:2873,2914,2957` and
   `e2e/tests/periodic-classifier.spec.ts:621,651` expect the cause with
   no `classifier: ` prefix, and the suites that pin `PipelineError.detail`
   with the prefix still pass.
@@ -514,10 +516,10 @@ gets its retry, and two of the three `lastError` writers add a
     and `promptEstimateOf` beside `ATTEMPT_TIMEOUT_DEFAULT_MS`.
   - If 7c.6 has landed: `periodic-classifier.ts` keeps its resolve, its
     fit and its run summary, in that order before the `running` write
-    (the pass body, `:198-336` today), and its `readKnownHappenings`
-    (`:95-112`); 7c.6's resolve-failure case passes with the bare
+    (the pass body, `:196-334` today), and its `readKnownHappenings`
+    (`:92-109`); 7c.6's resolve-failure case passes with the bare
     cause, as this slice's cases at
-    `periodic-classifier.test.ts:2802,2843,2886` do.
+    `periodic-classifier.test.ts:2873,2914,2957` do.
   - If [Slice
     7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
     has landed: the per-attempt bound cases in
@@ -703,10 +705,10 @@ test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
   carrying `<target>: timeout after <ms>ms`. `boundedStructuredCall`
   bounds nothing now and is `phaseStructuredCall`
   (`lib/pipeline/phase-structured-call.ts`, outcome
-  `PhaseStructuredOutcome`): Slices 7.15, 7c.6 and 7c.7 rebase one
-  import line in `periodic-classifier.ts`,
-  `chapter-close-boundary-call.ts` and
-  `chapter-close-metadata-call.ts`. The Node-side waits (the
+  `PhaseStructuredOutcome`): Slices 7.15, 7c.6 and 7c.7 rebase its
+  import line and its call line in each of `periodic-classifier.ts`
+  (`:247`), `chapter-close-boundary-call.ts` (`:134`) and
+  `chapter-close-metadata-call.ts` (`:140`). The Node-side waits (the
   real-provider smoke, the dataset build, the classifier probe) are
   `3 * ATTEMPT_TIMEOUT_DEFAULT_MS + 60_000`: a provider budget of two
   and a parse budget of two make three attempts at most. The mock's

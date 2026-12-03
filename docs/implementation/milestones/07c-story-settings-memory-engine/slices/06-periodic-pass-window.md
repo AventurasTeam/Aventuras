@@ -41,7 +41,8 @@
     the file as its SDK regression net, and with 7c.8, which adds its
     own parity case: this slice adds its structured cases.
   - `lib/ai/context-window.ts` with 7.1, which edits one literal
-    (`:294`); this slice adds `countStructuredPrompt`.
+    (`:296`) and adds two `case` labels (`:202-203`); this slice adds
+    `countStructuredPrompt`.
   - Read, not edited: `lib/pipeline/phase-structured-call.ts` and
     `lib/ai/prompt-schema.ts`, which 7.1 edits.
   - With [Slice 7c.4](./04-bundled-pack-guard.md):
@@ -739,7 +740,7 @@ counter).
 
 25. New `lib/pipeline/definitions/periodic-classifier-window.test.ts`,
     through the orchestrator, with `getModel` returning a
-    `MockLanguageModelV3`, as `chapter-close-boundary.test.ts` does, and
+    `MockLanguageModelV4`, as `chapter-close-boundary.test.ts` does, and
     a window configured for the classifier's model (16,384 suggested):
     big enough that the system half, the contract and one turn fit its
     budget, small enough that the 20-entry baseline doesn't, both
@@ -818,12 +819,12 @@ counter).
     `chapter-summary-regen` (`:433-438`), and the test that pins the array
     keeps it; the summary type stays as 7c.7 built it.
 38. Slice 7.1: `PASS_TIMEOUT_DEFAULT_MS` and its import of
-    `CALL_TIMEOUT_DEFAULT_MS` stay gone; the hooks at `:393-411` keep
+    `CALL_TIMEOUT_DEFAULT_MS` stay gone; the hooks at `:391-409` keep
     their bare `lastError`; 7.1's cases at
-    `periodic-classifier.test.ts:2802,2843,2886` pass with the bare
+    `periodic-classifier.test.ts:2873,2914,2957` pass with the bare
     cause, and so does this slice's resolve-failure case.
     `lib/ai/context-window.ts` keeps `countStructuredPrompt` beside
-    7.1's `:294` edit, and `lib/ai/window-check.test.ts` keeps this
+    7.1's `:296` edit, and `lib/ai/window-check.test.ts` keeps this
     slice's parity cases beside 7.1's `:433` edit. The cases pass on
     7.1's SDK version, and `countStructuredPrompt` follows any change
     7.1 makes to how the system half or the contract reaches the request
@@ -882,7 +883,7 @@ counter).
     before `running`, the resolve failure, the narrowing, the watermark,
     the summary, the breaker in the pass.
   - `lib/pipeline/definitions/periodic-classifier-window.test.ts` (new):
-    the pass through the orchestrator on `MockLanguageModelV3`, where
+    the pass through the orchestrator on `MockLanguageModelV4`, where
     the real pre-send check runs. The other pass suites mock
     `generateStructured` (`periodic-classifier.test.ts:79-82`), so the
     check never runs there.
