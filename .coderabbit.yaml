@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+reviews:
+  suggested_labels: false
+  poem: true
+  path_filters:
+    - "!docs/**"
+    - "!guides/**"
+  auto_review:
+    base_branches:
+      - master
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: true
+  tools:
+    fbinfer:
+      enabled: false
+    presidio:
+      enabled: false
+
+issue_enrichment:
+  auto_enrich:
+    enabled: true
