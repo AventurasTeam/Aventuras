@@ -845,9 +845,37 @@ other slice's tests pass after the rebase.
   options: leave it to the profile's max output, which 7.11's form
   offers; or send a figure of the app's own for an unlisted `claude-`
   id, which cuts long replies on a model that allows more and leaves
-  the dropped temperature as it is. Proposed: the first, with the case
-  pinned in the first task's tests. Nothing else in the slice waits on
-  it.
+  the dropped temperature as it is. **Settled at Slice 7.1's planning
+  (developer, 2026-12-03): the first.** The app sends no figure of its
+  own; 7.1 pins 4.x's behaviour for the unlisted id, and this slice's
+  reasoning-wire cases pin the same. Every current Claude family is
+  listed in 4.0.113, so the case is a family newer than the installed
+  SDK.
+- **Which models take no temperature** (for
+  [Slice 7.11](./11-profiles-model-settings-form.md)'s open question on
+  it). 4.0.113 marks every Claude 5.x model and Opus 4.7 and 4.8
+  `sampling: false` and drops a set temperature with only a warning;
+  the developer wants the form to show it. The signal is the adapter's
+  table, which this slice owns: whether it goes out as a capability, a
+  `lib/ai` helper, or not at all is settled with 7.11.
+- **Claude 5.x can't turn thinking off** (found at Slice 7.1's
+  planning, 2026-12-03). 4.0.113 marks these models as refusing a
+  disabled thinking setting and sends `thinking: { type: 'between_tools' }`,
+  its lowest setting, with only a warning (`dist/index.js:5133-5141`);
+  a budget becomes `adaptive` (`:5151-5157`). So a stored `none` can't
+  go out as no reasoning on them. How the level clamp and the form
+  present that, and whether the capability hint counts it as reasoning
+  sent (C5), is this slice's. 7.1 pins the current mapping in
+  `request-shape.test.ts`.
+- **Keep the no-finish wrap** (from Slice 7.1's planning, 2026-12-03).
+  On v7, `@ai-sdk/openai-compatible` fails a stream that closes with no
+  `finish_reason` (an error part and an `error` finish), so 7.1 wraps
+  the openai-compatible model in `providers.ts` with
+  `noFinishSignalMiddleware` (`lib/ai/reply-cut-off.ts`), which reads it
+  as `interrupted`, as canon's Cut-off replies requires. When this slice
+  rewrites the adapter switch, the wrap stays on that wire. Of the new
+  wires, `@ai-sdk/openai` and `@ai-sdk/google` report `interrupted`
+  themselves; OpenRouter's no-finish stream is unchecked.
 - **Which levels each API accepts.** The adapters pass `none`, `xhigh`
   and `max` through, and only a call shows whether a service takes
   them. The manual turns record it (Tests); a per-type ceiling, if one

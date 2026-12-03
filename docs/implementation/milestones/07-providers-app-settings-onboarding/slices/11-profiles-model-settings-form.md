@@ -839,6 +839,20 @@ removes `setAssignments` and `quickWireModel` from it.
   1 on an Anthropic provider and 2 elsewhere, and a stored value above
   it shows in the input with a hint that the provider caps it, without
   rewriting it. Settled at planning; the canon edit follows it.
+- **A model that takes no temperature** (raised at Slice 7.1's
+  planning, 2026-12-03). `@ai-sdk/anthropic` 4.0.113, which 7.1
+  installs, marks every Claude 5.x model and Opus 4.7 and 4.8 as
+  refusing sampler params (`sampling: false`), and drops a set
+  temperature from the request with only a console warning; the API
+  refuses those params on these models. The developer's direction: the
+  form shows that, rather than offering a temperature that does
+  nothing. Open: where the signal comes from (the adapter's table is
+  7.6's to read and expose, through a capability or a helper in
+  `lib/ai`), what the control does on such a model (hidden or
+  disabled with a note, and a stored value kept, as for reasoning
+  under a model flagged off), and the canon edit to
+  `patterns/model-settings.md`, whose temperature row has no such
+  state.
 - **A model that enforces reasoning.** 7.6's reasoning module reads a
   third capability, `enforced` (NanoGPT's `:thinking` ids), whose clamp
   sends a stored `none` as `ENFORCED_REASONING_FLOOR` (`medium` in
