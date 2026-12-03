@@ -42,6 +42,8 @@ knowledge_base:
         applyTo: "**"
       - files: "docs/development/README.md"
         applyTo: "**"
+      # Templates, plus the services whose ctx.add() values carry prompt
+      # instructions. Services that only bind data values are left out on purpose.
       - files: "docs/development/prompt-template-changes.md"
         applyTo: "src/lib/services/prompts/templates/**, src/lib/services/ai/generation/NarrativeService.ts, src/lib/services/ai/generation/StyleReviewerService.ts, src/lib/services/ai/generation/ActionChoicesService.ts, src/lib/services/ai/generation/ClassifierService.ts, src/lib/services/ai/generation/MemoryService.ts, src/lib/services/ai/wizard/ScenarioService.ts"
 
