@@ -319,7 +319,7 @@ describe('ReplyCutOffError', () => {
 
 describe('noFinishSignalMiddleware', () => {
   const NO_FINISH = 'Response stream ended without a finish reason.'
-  const finish = { unified: 'other', raw: undefined }
+  const finish = { unified: 'error', raw: undefined }
 
   async function run(error: unknown) {
     const parts = [
