@@ -119,7 +119,7 @@ the user see what they had and decide whether to unfavorite or fix.
 ### Trigger broken-state Tag composes within the existing card envelope
 
 The
-[`Per-profile error states + global banner`](../ui/screens/app-settings/app-settings.md#per-profile-error-states--global-banner)
+[`Per-profile error states + global banner`](../ui/screens/app-settings/app-settings.md#per-profile-error-states)
 section already owns the Profile card's overall broken-state
 treatment (red border, error icon, inline error text). The
 picker's trigger renders its own warning-tone Tag (`⚠ Provider

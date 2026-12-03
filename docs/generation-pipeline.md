@@ -735,8 +735,12 @@ checks:
   `modelRef.providerId`, or a story-level override's own `providerId`
   at `stories.settings.models[agentId]` — resolves to an existing
   `providers[]` entry. Broken-model-catalog cases (a model id the
-  provider no longer serves) surface via the existing global
-  broken-config banner.
+  provider's fetched list no longer holds) aren't pre-flight's:
+  a model the provider's fetched list no longer holds is marked on its
+  own picker, a profile's card or an override's row
+  ([`provider-model-picker.md → Trigger`](./ui/patterns/provider-model-picker.md#trigger)),
+  and profiles so marked count toward the story list's profile-errors
+  banner.
 - For a chapter close: the `lore-mgmt` model isn't flagged off for tool
   calling. Unknown passes
   ([`memory/chapter-close.md → Tool calling`](./memory/chapter-close.md#tool-calling)).

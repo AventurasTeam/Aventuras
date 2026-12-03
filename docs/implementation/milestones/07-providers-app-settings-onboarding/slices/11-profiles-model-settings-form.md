@@ -79,7 +79,7 @@ so canon, as that batch leaves it, is the authority below.
   [`Assignments`](../../../../ui/screens/app-settings/app-settings.md#assignments),
   [`Reset Profiles to defaults`](../../../../ui/screens/app-settings/app-settings.md#reset-profiles-to-defaults)
   and
-  [`Per-profile error states + global banner`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states--global-banner);
+  [`Per-profile error states`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states);
   [`Context window`](../../../../ui/screens/app-settings/app-settings.md#context-window)
   (its deep-link paragraph),
   [`Override semantic — trust-the-user`](../../../../ui/screens/app-settings/app-settings.md#override-semantic--trust-the-user),
@@ -230,7 +230,7 @@ session; the host wraps it
   with no model shows the picker's placeholder.
 - **An empty model list is unknown in the picker too (R25).** Canon
   draws the trigger's broken tag and the card's error state together
-  ([`app-settings.md → Per-profile error states`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states--global-banner)),
+  ([`app-settings.md → Per-profile error states`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states)),
   so they follow one rule: C10's fetched-list predicate, which 7.3
   exports (`cachedAt` set and the cached models non-empty; custom ids
   never count, nor an entry a dimension probe appended to an empty
@@ -508,13 +508,13 @@ lands the rulings (C12) and is made here only where that pass hasn't.
     options (R2);
   - `app-settings.md → Assignments` and its wireframe: no
     `translation` or `retrieval` row (R12);
-  - `app-settings.md → Per-profile error states + global banner`: the
+  - `app-settings.md → Per-profile error states`: the
     states on the cards, no banner on App Settings (R13);
   - `app-settings.md → Reset Profiles to defaults` and
     `data-model.md → App settings storage`: the unset narrative
     profile, `modelRef` optional, a role's defaults taking a reasoning
     level (R3, R8, R20);
-  - `app-settings.md → Per-profile error states + global banner` and
+  - `app-settings.md → Per-profile error states` and
     `→ Reset Profiles to defaults`: an empty model list is unknown, not
     wrong (R25).
 - This slice's own:
@@ -539,7 +539,7 @@ lands the rulings (C12) and is made here only where that pass hasn't.
   - `app-settings.md → Reset Profiles to defaults`: disabled while the
     tab has unsaved edits; the no-default-provider copy; the
     seed-without-a-model line only with a fetched list;
-  - `app-settings.md → Per-profile error states + global banner`: the
+  - `app-settings.md → Per-profile error states`: the
     key-missing rule (native types only), the not-in-catalog rule (the
     picker's, with a fetched list only), the order, and
     `open Providers`;

@@ -177,8 +177,8 @@ Phone (< 640 px) — same collapse for all three surface families:
 - **List-first on first mount** unless the user navigated to the
   surface from a deep link (e.g., a peek's "Open in panel →"
   routes World/Plot directly to detail with the row pre-selected;
-  App Settings global-error-banner CTAs route directly to a
-  specific tab). First back returns to list state.
+  the story list's configuration-banner CTAs route App Settings
+  directly to a specific tab). First back returns to list state.
 
 ### Vault home — rail-hidden phone deviation (v1)
 

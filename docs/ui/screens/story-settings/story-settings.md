@@ -47,9 +47,9 @@ Cross-cutting principles that govern this screen are in
 │ · Models      │ tags: [chips] +                             │
 │ · Memory      │ ─ Appearance                                │
 │ · Translation │ cover, accent color                         │
-│ · Pack        │ ─ Library                                   │
-│ · Calendar    │ status: [Active|Archived]                   │
-│ · Advanced    │ ★ favorite                                  │
+│ · Calendar    │ ─ Library                                   │
+│ · Advanced    │ status: [Active|Archived]                   │
+│               │ ★ favorite                                  │
 │               │                                             │
 │               ├────────────────────────────────────────────┤
 │               │ save bar (when dirty)                       │
@@ -69,7 +69,11 @@ distinct domains:
   Tabs: About (library/identity), Generation (mode / lead / narration
   - story-shaping content + authoring aids).
 - **Settings** section — post-creation tuning knobs. How it
-  generates. Tabs: Models, Memory, Translation, Pack, Advanced.
+  generates. Tabs: Models, Memory, Translation, Calendar, Advanced.
+  Translation is hidden until translation ships (M8) and Calendar
+  arrives with eras (M8.3), as on
+  [App Settings](../app-settings/app-settings.md#layout); the Pack tab
+  is [parked](../../../parked.md#story-settings-pack-tab).
 
 Rationale for the seam: "wizard-editable" is a cleaner line than
 "identity vs settings" because mode/lead/narration land
@@ -123,7 +127,6 @@ card `⋯ → Edit info` routes to `About` directly.
   toggle + partial chapter buffer, protected buffer
 - **Translation** — master enable, target language, granular
   per-content-type toggles
-- **Pack** — active pack + pack-declared variables (see below)
 - **Calendar** — active calendar system + read-only summary; full
   spec in
   [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)
@@ -162,6 +165,12 @@ their currently-resolved chain:
 - `suggestion` — Fast tasks → gpt-4o-mini
 - `lore-mgmt` — Heavy reasoning → claude-opus-4-7
 - `retrieval` — Fast tasks → gpt-4o-mini (when designed)
+
+The picker leaves out `translation` and `retrieval` until a pipeline
+reads them
+([`app-settings.md → Layout`](../app-settings/app-settings.md#layout)).
+A story that already stores an override for one keeps showing its row,
+so it can be cleared.
 
 `wizard-assist` is a global agent with no story slot — it powers the
 [story-creation wizard](../wizard/wizard.md) outside any story, so it
@@ -238,11 +247,14 @@ they bypass the profile chain entirely:
   on a live provider repairs it with its settings kept. Its own kind, not the
   chain's `provider-missing`: the App Settings chain is healthy here, so
   the reader's fix action has to point at this tab instead.
-- Model removed from provider catalog → triggers the global
-  broken-config banner (rendered at the top of every screen — see
-  [App Settings](../app-settings/app-settings.md) for the surface
-  that lets the user fix it). Story override stays valid only as
-  long as the model id resolves.
+- Model removed from provider catalog → the override's picker marks
+  the model as no longer in the catalog, once the provider has a
+  fetched list to check against
+  ([`provider-model-picker.md → Trigger`](../../patterns/provider-model-picker.md#trigger)).
+  A profile on that model shows the same error on its App Settings
+  card and counts toward the story list's profile-errors banner
+  ([`banners.md`](../../patterns/banners.md#variants)). Story override
+  stays valid only as long as the model id resolves.
 
 ### Data model
 
@@ -916,45 +928,6 @@ The `translations` table already supports multi-language via its
 single-target limitation is a v1 scope decision, not a schema
 limitation. Data-model is forward-compatible.
 
-## Pack tab — active pack + variables
-
-Two sections:
-
-1. **Active pack selector** — dropdown; changing warns about
-   prompt-shape rewrite on next turn.
-2. **Pack variables** — form controls rendered **dynamically** from
-   the active pack's variable schema.
-
-### Pack variables
-
-Packs declare a **variable schema** (names, types, defaults,
-descriptions). The Pack tab renders form controls dynamically based
-on the active pack's schema. Values are stored per-story.
-
-Variable types the schema supports:
-
-- Enum (rendered as dropdown or radio group)
-- Number (rendered as input; range constraints optional)
-- Boolean (rendered as toggle)
-- String (rendered as input or textarea)
-
-**Data model:**
-
-```ts
-stories.settings.packVariables: Record<string, unknown>
-```
-
-Keyed by variable name. Values typed per the active pack's schema
-(zod-validated on load against the pack's declared shape).
-
-**Pack-switch behavior** (deferred UX): changing the active pack
-invalidates the current variable values. Options: reset to new pack's
-defaults / map by name where types match / keep unmapped values
-orphaned but accessible. Decide before pack switching ships.
-
-Pack authoring (editing the templates + declaring variables) lives on
-the dedicated Prompt / Pack Editor screen (inventory #12).
-
 ## Calendar tab — picker + summary
 
 The active calendar for this story. The tab content is the
@@ -1143,7 +1116,8 @@ Two layers, different audiences:
 
 - The **tab-level warn-box** (already in the
   [Generation tab](#generation-tab--definitional-fields--authoring-aids)
-  and the [Pack tab](#pack-tab--active-pack--variables)) catches a
+  and the Pack tab, now
+  [parked](../../../parked.md#story-settings-pack-tab)) catches a
   user about to start editing a flagged field.
 - The **save-time modal** catches a user who has edited and is
   about to commit. The warn-box is informational; the modal is
@@ -1195,7 +1169,8 @@ at iPad portrait detail-pane widths).
 
 - **Master-detail collapse on phone.** List state shows the
   section/tab list (STORY: About, Generation; SETTINGS: Models,
-  Memory, Translation, Pack, Calendar, Advanced) as a vertical
+  Memory, Translation, Calendar, Advanced, less any tab not built
+  yet) as a vertical
   scroll list. Tap a tab row → tab content as inner full-screen
   route within the Story Settings surface; back returns to list
   state. Same shape as World/Plot's master-detail collapse, just
@@ -1208,7 +1183,7 @@ at iPad portrait detail-pane widths).
   the row's right edge signals drill-down. Optional secondary
   line surfaces a current-value hint where one obviously exists
   — `Calendar → Earth (Gregorian)`; multi-setting tabs (Models,
-  Memory, Translation, Pack, Advanced, About, Generation) omit.
+  Memory, Translation, Advanced, About, Generation) omit.
   No left-bar accent on phone — active state lives only on
   tablet+desktop where the rail persists. Group separators
   (`Story`, `Settings`) render as sentence-case caption text,

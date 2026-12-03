@@ -904,7 +904,7 @@ fallback constant: the absence of a valid model at any step is an
 error state, not a recoverable case. Pre-flight halt — the
 orchestrator validates resolver inputs before phase 0 fires, so no
 tokens are spent and there's nothing to roll back — surfaces it as a
-system entry plus the global error banner. Single, typed, named —
+system entry. Single, typed, named —
 not ambient `??` scattered everywhere. Every other
 setting read is a direct property access off the parsed story
 settings.

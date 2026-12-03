@@ -2341,8 +2341,11 @@ the Models tab until the user clears or re-picks it; a re-pick keeps
 its settings. The kind is
 distinct from the chain's `provider-missing` so the reader's fix action
 can route to the story rather than to a healthy App Settings chain. Model-catalog
-freshness is handled by the pre-existing global broken-config
-banner, separate from this design.
+freshness is separate from this design: a model the provider's fetched list no longer holds is marked on its
+own picker, a profile's card or an override's row
+([`provider-model-picker.md → Trigger`](./ui/patterns/provider-model-picker.md#trigger)),
+and profiles so marked count toward the story list's profile-errors
+banner.
 
 Resolver-time failure shape and the pre-flight validation that
 catches these before any LLM call fires are documented in

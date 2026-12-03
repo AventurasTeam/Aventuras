@@ -31,8 +31,8 @@ Cross-cutting principles that govern this surface are in
   (App Settings contributes Diagnostics-Hub launch + tab-jump
   commands to the universal `⚲` directory)
 - [Persistent app-level banners](../../patterns/banners.md)
-  (the global broken-config / unconfigured banners route to this
-  surface)
+  (the story list's unconfigured and profile-error banners route to
+  this surface; App Settings hosts none)
 - [Sheet and Popover](../../patterns/overlays.md) (the
   [context-window](#context-window) editor on a text model row and the
   [Matryoshka truncation](#models--split-by-capability) editor on an
@@ -42,36 +42,45 @@ Cross-cutting principles that govern this surface are in
 
 ```
 ┌────────────────────────────────────────────────────────────┐
-│ ⚠ N profiles have configuration errors. [Open settings →] │ ← global error banner (when broken)
-├────────────────────────────────────────────────────────────┤
 │ [logo] App Settings                       [⚲] [←]          │ ← top bar
 ├───────────────┬────────────────────────────────────────────┤
 │ GENERATION    │ Profiles                                    │ ← pane header
 │ · Providers   │ ─────                                       │
 │ · Profiles    │ Narrative profile                           │
-│               │ [model] [temp] [max] [think] [timeout]      │
-│ STORY DEFAULTS│ ▸ Advanced — custom JSON                    │
-│ · Memory      │                                             │
-│ · Translation │ Agent profiles       [+ New profile]        │
-│ · Composer    │ ▾ Fast tasks                                │
-│               │ ▸ Heavy reasoning                           │
-│ APP           │                                             │
-│ · Appearance  │ Assignments                                 │
-│ · Language    │ classifier:  [Fast tasks ▾]                 │
-│ · Data        │ translation: [Fast tasks ▾]                 │
-│ · About       │ …                                           │
+│ · Embedding   │ [model] [temp] [max] [reasoning] [timeout]  │
+│   models      │ ▸ Advanced — custom JSON                    │
+│               │                                             │
+│ STORY DEFAULTS│ Agent profiles       [+ New profile]        │
+│ · Memory      │ ▾ Fast tasks                                │
+│ · Translation │ ▸ Heavy reasoning                           │
+│ · Calendar    │                                             │
+│ · Composer    │ Assignments                                 │
+│               │ classifier:  [Fast tasks ▾]                 │
+│ APP           │ suggestion:  [Fast tasks ▾]                 │
+│ · Appearance  │ …                                           │
+│ · Language    │                                             │
+│ · Data        │                                             │
+│ · About       │                                             │
 │ · Diagnostics │                                             │
 │               ├────────────────────────────────────────────┤
 │               │ save bar (when dirty)                       │
 └───────────────┴────────────────────────────────────────────┘
 ```
 
-10 tabs across 3 sections.
+12 tabs across 3 sections.
+
+**A tab or row whose pipeline isn't built yet is hidden, not shown
+disabled.** Translation, its tab and the `translation` row in
+[Assignments](#assignments), and the `retrieval` row, stay hidden
+until a pipeline reads them (translation ships with M8); the Calendar
+tab arrives with eras (M8.3). Story Settings' override picker hides
+the same two slots
+([`story-settings.md → Agent overrides`](../story-settings/story-settings.md#agent-overrides-empty-by-default)).
 
 ## Section split
 
-**GENERATION** — LLM generation configuration (provider instances +
-profiles for text models). Image generation is **deferred** —
+**GENERATION** — LLM generation configuration (provider instances,
+profiles for text models, and the installed embedding models). Image generation is **deferred** —
 tracked as its own followup. The agent assignment list reflects this
 (no `imageGen` entry).
 **STORY DEFAULTS** — values copied into new stories at creation time
@@ -494,8 +503,8 @@ override's instead
     After confirm: `deleteProvider` removes only the provider from
     `app_settings.providers[]` with zero mutations to `profiles[]` or
     `stories.settings.models`. Profile references stay as data and
-    surface as warning-Tag indicators on this surface + the global
-    broken-config banner + `provider-missing` at pre-flight; story model
+    surface as warning-Tag indicators on this surface + the story
+    list's profile-errors banner + `provider-missing` at pre-flight; story model
     overrides stay intact (preserving their `ModelSettings`), render as
     broken rows on Story Settings → Models (`×` to clear; re-picking
     keeps settings), and fail `override-provider-missing` at pre-flight
@@ -573,12 +582,14 @@ rename / delete / extend after seeding.
 Each agent dropdown picks a profile. Agents currently in the system:
 
 - `classifier` — every reply
-- `translation` — pipeline phase
+- `translation` — pipeline phase; hidden until translation ships
+  ([Layout](#layout))
 - `suggestion` — next-turn suggestion pane
 - `lore-mgmt` — chapter close. A warning shows here when the assigned
   model's `toolCalling` is off, since a close can't start on it
   ([`chapter-close.md → Tool calling`](../../../memory/chapter-close.md#tool-calling)).
-- `retrieval` — retrieval phase (when designed)
+- `retrieval` — retrieval phase; hidden until a pipeline reads it
+  ([Layout](#layout))
 - `wizard-assist` — story-creation wizard AI-assist calls
 
 Default assignment seeded by
@@ -624,12 +635,12 @@ that `default_provider_id` documents as seeding "Narrative + 'Reset
 to defaults' actions across the rest of the app." This is the
 Profiles surface's specific affordance for that semantic.
 
-### Per-profile error states + global banner
+### Per-profile error states
 
 Profiles render their own error state when broken — red border /
 error icon / inline error text:
 
-- "Provider key missing — open Keys"
+- "Provider key missing — open Providers"
 - "Model `gpt-4o` no longer in provider's catalog"
 - "No model selected"
 - "Provider missing" — the profile's `modelRef.providerId` references
@@ -650,12 +661,14 @@ profile card's overall red-border envelope. Both render together;
 the card's envelope says "this profile is broken," the picker's
 trigger Tag says "specifically, the model reference."
 
-The **global error banner** above the main header aggregates all
-broken profiles + unset assignments:
-`N profiles have configuration errors. [Open settings →]`.
-The action button deep-links to App Settings · Profiles with the
-first broken profile scrolled into view (or Keys if the issue is a
-missing key, or Assignments if the issue is an unset agent).
+App Settings shows these states on the cards and rows themselves and
+hosts no banner. The aggregate `N profiles have configuration errors`
+banner lives on the
+[story list](../story-list/story-list.md#banner--ai-configuration),
+per [`banners.md`](../../patterns/banners.md#variants); its action
+deep-links here, with the first broken profile scrolled into view (or
+Providers if the issue is a missing key, or Assignments if the issue is an
+unset agent).
 
 ### Custom model id + favorites + fetch refresh
 
@@ -672,7 +685,7 @@ Power-user features owned by the
   picker. Stored as `app_settings.providers[].favoriteModelIds`.
 - **Refresh fetch** — `↻` action in each provider section's `⋯`
   menu inside the picker. The same affordance also lives on the
-  provider row in App Settings · Providers · Keys.
+  provider's card in App Settings · Providers.
 
 ## GENERATION · Embedding models
 
@@ -968,15 +981,23 @@ size, bold text, reduced motion) still apply on top.
 
 ## APP · Language
 
-UI language dropdown — i18next-driven. Language tags ISO 639-1.
-Defaults to OS locale on first launch; user can override.
+UI language dropdown — i18next-driven. Language tags ISO 639-1. The
+stored code is the language shown. It is seeded once, on first launch,
+from the OS locale, English when the OS language isn't one the app
+ships; there is no stored `System` value that follows the OS later.
+A change here is stored at once and shows at the next start, and the
+tab says so: rebuilding the app's tree to show it at once would reset
+navigation under an open story. Onboarding's Step 1 shows a pick at
+once, since nothing is open yet
+([`onboarding.md → Step 1`](../onboarding/onboarding.md#step-1--app-basics)).
 
 Note: this is **app-UI translation only**, distinct from per-story
 content translation (Story Settings · Translation). The two are
 independent.
 
 The desktop main process owns a few strings of its own — the packaged
-app menu and the failed-boot dialog — and follows the same setting.
+app menu and the failed-boot dialog — and follows the same setting,
+from the next start, since it builds them at launch.
 The boot dialog falls back to the OS locale, since it can fire before
 settings are readable.
 
@@ -1037,8 +1058,8 @@ Version + OS + license + opensource credits + repo link. Lightweight.
 
 ## APP · Diagnostics
 
-Configuration surface for the observability layer. Toggles + a
-performance-stats / raw-settings-export pane. Navigation into the
+Configuration surface for the observability layer: its toggles and
+the per-story probe's activation note. Navigation into the
 hub itself (which subsumes the previously-placeholdered
 view-logs button) lives in the global Actions (⚲) menu, not in
 this tab body — see
@@ -1099,11 +1120,6 @@ on each story's Story Settings · Memory tab. App-level here is
 the gate above; per-story activation is the second half. Short
 explanatory copy plus an inline link to the most-recently-opened
 story's Story Settings (or a story picker if none).
-
-### Performance stats + raw-settings export
-
-Existing power-user pane content. Independent of the master
-toggle.
 
 ## Save session
 
@@ -1193,10 +1209,11 @@ Same shape as
 differences track this surface's data shape, not the mobile
 expression itself.
 
-- **Master-detail collapse on phone.** List state shows all 10
-  tabs across 3 sections (GENERATION: Providers, Profiles; STORY
-  DEFAULTS: Memory, Translation, Composer; APP: Appearance,
-  Language, Data, About, Diagnostics) as a vertical scroll list.
+- **Master-detail collapse on phone.** List state shows the tabs
+  across 3 sections (GENERATION: Providers, Profiles, Embedding
+  models; STORY DEFAULTS: Memory, Translation, Calendar, Composer;
+  APP: Appearance, Language, Data, About, Diagnostics, less any tab
+  [not built yet](#layout)) as a vertical scroll list.
   Tap → tab content as inner full-screen route; back returns to
   list state.
 - **List-state nav rows on phone** follow the same shape as
@@ -1207,19 +1224,14 @@ expression itself.
   candidates: `Appearance → <theme name>`, `Language → <code>`,
   `Calendar → <calendar name>` (App Settings's calendar tab is
   app-default; Story Settings overrides per story). Multi-setting
-  tabs (Providers, Profiles, Memory, Translation, Composer, Data,
-  About, Diagnostics) omit secondary.
+  tabs (Providers, Profiles, Embedding models, Memory, Translation,
+  Composer, Data, About, Diagnostics) omit secondary.
 - **Top-bar shape on phone** is the app-level non-root variant per
   [`mobile/navigation.md → Phone`](../../foundations/mobile/navigation.md#phone--640-px):
   slim single-row `[←] [App Settings] [⚲]`. No `⛭` (this surface
   isn't in-story; nothing for `⛭` to point to). No `⚙`
   (self-reference per
   [`principles.md → Settings icon scope`](../../principles.md#settings-icon-scope)).
-- **Global error banner** (per
-  [Layout](#layout)) sits above the top bar on every tier. On
-  phone the banner copy truncates with ellipsis if needed; the
-  CTA chip stays full-tap-target. Banner is app-level chrome; it
-  doesn't hide when the user enters a tab's detail route.
 - **Provider list accordion** stacks each provider's configuration
   controls vertically inside the expanded row on phone.
 - **Form rows** follow the

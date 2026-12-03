@@ -108,11 +108,12 @@ capture off while the sinks run.
   [`APP · Data`](../../../../ui/screens/app-settings/app-settings.md#app--data),
   [`APP · About`](../../../../ui/screens/app-settings/app-settings.md#app--about),
   [`APP · Diagnostics`](../../../../ui/screens/app-settings/app-settings.md#app--diagnostics)
-  with its four subsections, from
+  with its subsections, from
   [`Enable diagnostics capture (master gate)`](../../../../ui/screens/app-settings/app-settings.md#enable-diagnostics-capture-master-gate)
   to
-  [`Performance stats + raw-settings export`](../../../../ui/screens/app-settings/app-settings.md#performance-stats--raw-settings-export),
-  as the canon batch leaves them (R11, R15, R22), and
+  [`Memory probe — per-story activation`](../../../../ui/screens/app-settings/app-settings.md#memory-probe--per-story-activation),
+  as the canon batch leaves them (R11, R15, R22; the performance-stats
+  and raw-settings-export subsection is gone), and
   [`Mobile expression`](../../../../ui/screens/app-settings/app-settings.md#mobile-expression)
 - [`onboarding.md → Cross-cutting decisions`](../../../../ui/screens/onboarding/onboarding.md#cross-cutting-decisions)
   and

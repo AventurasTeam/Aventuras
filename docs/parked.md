@@ -555,8 +555,8 @@ behavior is acceptable.
 `packVariables.runtimeVariables` follows the same context-shape
 pattern as static pack variables (per
 [`architecture.md`](./architecture.md)) but is deferred until the
-broader pack system lands. The Story Settings · Pack tab ships
-the static side in v1; the runtime-variable surface (variables
+broader pack system lands. The static side waits with the parked
+[Story Settings' Pack tab](#story-settings-pack-tab); the runtime-variable surface (variables
 the user can adjust live across turns, or that derive from
 in-story state) lands as a later-phase pack-system extension.
 Adds a Pack tab section or sibling control set; design pass picks
@@ -2368,6 +2368,54 @@ edit. Milestone 7c keeps the template registry and the pack validator
 as a guard on the bundled pack, and removes the `pack` rail entry from
 Story Settings. Parked at Milestone 7's promotion (2026-12-02).
 **Revisit signal:** the pack editor's design session.
+
+The tab's spec, moved here from `story-settings.md` by the Milestone 7
+canon batch (2026-12-03):
+
+Two sections:
+
+1. **Active pack selector** — dropdown; changing warns about
+   prompt-shape rewrite on next turn.
+2. **Pack variables** — form controls rendered **dynamically** from
+   the active pack's variable schema.
+
+**Pack variables.** Packs declare a **variable schema** (names, types, defaults,
+descriptions). The Pack tab renders form controls dynamically based
+on the active pack's schema. Values are stored per-story.
+
+Variable types the schema supports:
+
+- Enum (rendered as dropdown or radio group)
+- Number (rendered as input; range constraints optional)
+- Boolean (rendered as toggle)
+- String (rendered as input or textarea)
+
+**Data model:**
+
+```ts
+stories.settings.packVariables: Record<string, unknown>
+```
+
+Keyed by variable name. Values typed per the active pack's schema
+(zod-validated on load against the pack's declared shape).
+
+**Pack-switch behavior** (deferred UX): changing the active pack
+invalidates the current variable values. Options: reset to new pack's
+defaults / map by name where types match / keep unmapped values
+orphaned but accessible. Decide before pack switching ships.
+
+Pack authoring (editing the templates + declaring variables) lives on
+the dedicated Prompt / Pack Editor screen (inventory #12).
+
+#### A raw-settings export and performance stats on Diagnostics
+
+App Settings · Diagnostics once held a power-user pane of performance
+stats and a raw-settings export. An export of `app_settings` carries
+every provider key in plain text, so the pane left v1 at Milestone 7's
+promotion (2026-12-02, its R15) rather than ship a key leak behind a
+diagnostics switch. A return needs keys and custom-header values
+redacted, as the diagnostics sinks already do. **Revisit signal:** a
+support case that needs a user's settings to diagnose.
 
 #### Independent real-world date-time format setting
 

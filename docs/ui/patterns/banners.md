@@ -24,13 +24,15 @@ Three banner shapes are defined today:
   Never re-opens the onboarding wizard — that path is intentionally
   one-shot (see
   [Onboarding → Skip behavior](../screens/onboarding/onboarding.md#skip-behavior)).
-- **Embedder not configured** — fires when no embedder default is
-  set (user skipped Onboarding · Step 4, or removed all installed
-  models without configuring a provider embedder). Copy:
+- **Embedder not configured** — fires exactly when story creation
+  would refuse for want of a usable default embedder (user skipped
+  Onboarding · Step 4, or removed all installed models without
+  configuring a provider embedder). Copy:
   `⚠ Memory not configured — set up an embedder to create stories. [Open settings →]`.
   CTA routes to
-  [App Settings · Embedding models](../screens/app-settings/app-settings.md#generation--embedding-models).
-  Story creation is hard-gated until resolved.
+  [App Settings · Memory](../screens/app-settings/app-settings.md#memory),
+  whose card is the one control that picks the default embedder.
+  Story creation is hard-gated until resolved, by the same check.
 - **Profile errors** — fires when at least one profile has a
   configuration error (e.g., references a model that's no longer
   in the provider's catalog). Copy:

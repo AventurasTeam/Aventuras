@@ -325,7 +325,6 @@
     <button class="rb-btn" data-tab="models">Models</button>
     <button class="rb-btn" data-tab="memory">Memory</button>
     <button class="rb-btn" data-tab="translation">Translation</button>
-    <button class="rb-btn" data-tab="pack">Pack</button>
     <button class="rb-btn" data-tab="calendar">Calendar</button>
     <button class="rb-btn" data-tab="advanced">Advanced</button>
   </div>
@@ -382,9 +381,8 @@
       <div class="nav-section-label">Settings</div>
       <div class="nav-item" data-nav="models">Models <span class="nav-hint">overrides</span></div>
       <div class="nav-item" data-nav="memory">Memory</div>
-      <div class="nav-item" data-nav="translation">Translation</div>
-      <div class="nav-item" data-nav="pack">Pack</div>
-      <div class="nav-item" data-nav="calendar">Calendar</div>
+      <div class="nav-item" data-nav="translation">Translation <span class="nav-hint">M8</span></div>
+      <div class="nav-item" data-nav="calendar">Calendar <span class="nav-hint">M8.3</span></div>
       <div class="nav-item" data-nav="advanced">Advanced</div>
     </div>
   </aside>
@@ -736,13 +734,11 @@
           <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px; line-height: 1.6;">
             click to pick an agent &mdash; shows agents with their currently-resolved chain:
             <br>
-            <code style="font-size: 10px;">translation</code> &middot; Fast tasks &rarr; gpt-4o-mini
-            &nbsp;
             <code style="font-size: 10px;">suggestion</code> &middot; Fast tasks &rarr; gpt-4o-mini
             &nbsp;
             <code style="font-size: 10px;">lore-mgmt</code> &middot; Heavy reasoning &rarr; claude-opus-4-7
-            &nbsp;
-            <code style="font-size: 10px;">retrieval</code> &middot; <span style="font-style: italic;">when designed</span>
+            <br>
+            <span style="font-style: italic;">translation and retrieval stay out until a pipeline reads them; a stored override keeps its row</span>
           </div>
         </div>
       </div>
@@ -1151,70 +1147,6 @@
         </div>
       </div>
 
-      <!-- PACK -->
-      <div class="tab-panel" data-panel="pack">
-        <div class="warn-box" style="background: #f4faef; border-color: #cfe0b6; border-left-color: #4a7a4a; color: #3d5a3d;">
-          Packs bundle prompt templates + macros + runtime variables. Changing the pack mid-story is supported but will rewrite the prompt shape on the next turn.
-        </div>
-
-        <div class="field-row">
-          <div class="field-label">active pack
-            <span class="hint">per-story</span>
-          </div>
-          <div class="input-select">
-            <span>Default (ships with app)</span>
-            <span style="color: var(--ink-faint);">&#9662;</span>
-          </div>
-        </div>
-
-        <div class="tab-section">
-          <div class="tab-section-title">Pack variables</div>
-          <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 10px;">
-            Declared by the active pack. Values here drive pack-defined feature toggles. Changing packs may change this list.
-          </div>
-        </div>
-
-        <div class="field-row">
-          <div class="field-label">narrativeStyle
-            <span class="hint">enum &middot; pack var</span>
-          </div>
-          <div class="input-select">
-            <span>deliberate</span>
-            <span style="color: var(--ink-faint);">&#9662;</span>
-          </div>
-        </div>
-        <div class="field-row">
-          <div class="field-label">toneIntensity
-            <span class="hint">number 0-10 &middot; pack var</span>
-          </div>
-          <input class="input-text" value="6">
-        </div>
-        <div class="field-row">
-          <div class="field-label">dialogueWeight
-            <span class="hint">enum &middot; pack var</span>
-          </div>
-          <div class="segment" title="3 options, no per-option descriptions &rarr; segment">
-            <span class="seg">Minimal</span>
-            <span class="seg active">Balanced</span>
-            <span class="seg">Heavy</span>
-          </div>
-        </div>
-        <div class="switch-row" role="switch" aria-checked="false">
-          <div class="switch-row-text">
-            <div class="switch-row-label">allowExplicit</div>
-            <div class="switch-row-hint">bool &middot; pack var</div>
-          </div>
-          <span class="toggle"></span>
-        </div>
-
-        <div class="field-row" style="margin-top: 8px;">
-          <div class="field-label"></div>
-          <div style="font-size: 12px; color: var(--ink-muted);">
-            Pack authoring UI (CodeMirror + Liquid; also declares the variable schema rendered here) lives in the dedicated Prompt / Pack Editor screen (deferred).
-          </div>
-        </div>
-      </div>
-
       <!-- CALENDAR -->
       <div class="tab-panel" data-panel="calendar">
         <div class="field-row">
@@ -1434,7 +1366,6 @@
     models: ['Models', 'Override global model picks for this story.'],
     memory: ['Memory', 'Chapter closure and prompt-context buffer.'],
     translation: ['Translation', 'Multi-language output for LLM-generated text.'],
-    pack: ['Pack', 'Prompt template bundle used for generation.'],
     calendar: ['Calendar', 'Active calendar system for in-world date display.'],
     advanced: ['Advanced', 'Identifiers, diagnostics, raw exports.'],
   };
@@ -1469,7 +1400,7 @@
 
   // Definitional-change confirmation modal — Save click triggers it
   // when the story has entries AND the active tab is one of the flagged
-  // tabs (Generation or Pack). Modal copy is fixed; in production the
+  // tab (Generation). Modal copy is fixed; in production the
   // body would render only the dirty flagged fields.
   let entriesState = 'has'; // 'has' | 'empty'
   function setEntries(s) {
@@ -1479,7 +1410,7 @@
   document.querySelectorAll('[data-entries]').forEach(b => b.addEventListener('click', () => setEntries(b.dataset.entries)));
 
   const defModalBackdrop = document.getElementById('def-modal-backdrop');
-  const flaggedTabs = new Set(['generation', 'pack']);
+  const flaggedTabs = new Set(['generation']);
   document.getElementById('save-btn').addEventListener('click', () => {
     if (!saveBar.classList.contains('dirty')) return;
     const activeTab = document.querySelector('[data-tab].active')?.dataset.tab;

@@ -8,8 +8,8 @@ Sheet / Popover; toast is the ephemeral counterpart),
 toast).
 
 Toast covers things that don't fit a banner. Banners stay anchored
-to a surface and persist until the underlying state changes (App
-Settings global error banner, reader gen-banner,
+to a surface and persist until the underlying state changes (the
+story list's configuration banners, reader gen-banner,
 branch-navigator gen-banner). Toasts appear on action, auto-dismiss,
 and live above all surfaces.
 

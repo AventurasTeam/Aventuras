@@ -935,7 +935,11 @@ for a per-story override — that story's Models tab. An override whose provider
 because App Settings has nothing to repair in that state;
 [`story-settings.md → Models tab`](../story-settings/story-settings.md#models-tab--overrides-only)
 is where the broken row and its `×` live. Broken-model-catalog cases
-surface via the existing global broken-config banner instead. Each
+aren't system entries: a model the provider's fetched list no longer holds is marked on its
+own picker, a profile's card or an override's row
+([`provider-model-picker.md → Trigger`](../../patterns/provider-model-picker.md#trigger)),
+and profiles so marked count toward the story list's profile-errors
+banner. Each
 broken-reference row keeps `Retry` after its fix, on a turn's, a
 pass's or a close's entry alike: pressed after the fix it runs at once,
 and pressed before it only fails again. A close's entry written when

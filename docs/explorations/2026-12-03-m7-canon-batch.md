@@ -405,3 +405,80 @@ Settings' intro names its in-story ways in; `parked.md`'s deep-link
 example and backup entry no longer assume settings leave the story.
 R5's amendment is recorded in Milestone 7's Open questions and
 overview, Slice 7.15 and the roadmap's M9.3 line.
+
+## Cluster E1 — the App Settings shell and app-level tabs
+
+### Cluster E1 design
+
+**The rail (R12).** The v1 rail is GENERATION (Providers, Profiles,
+Embedding models), STORY DEFAULTS (Memory, Translation, Calendar,
+Composer), APP (Appearance, Language, Data, About, Diagnostics). A tab
+or row whose pipeline isn't built yet is hidden, not disabled:
+Translation (its tab and the `translation` row) and the `retrieval`
+row until a pipeline reads them, the Calendar tab until eras (M8.3).
+Story Settings' override picker hides the same two slots, but a stored
+override keeps its row so it can be cleared. Story Settings' Pack tab
+leaves the rail, and its spec moves verbatim into its existing parked
+entry; the `activePackId` flagged field and the Pack warn-box are
+Milestone 7c's R6 batch.
+
+**The banner's host (R13).** The story list alone hosts the three
+banner variants; App Settings shows profile errors on its cards.
+"Per-profile error states + global banner" becomes "Per-profile error
+states", inbound references swept. The no-embedder variant fires
+exactly when story creation would refuse, and routes to the Memory
+tab's card (R24's control).
+
+**Language (R11, R22).** The stored code is applied, seeded once from
+the OS locale (English when unsupported, no stored `System`); a change
+in App Settings shows at the next start, and the desktop menu follows
+then too. Onboarding's at-once half is cluster F's.
+
+**Diagnostics (R15).** The performance-stats and raw-settings-export
+pane leaves v1, since an export carries keys in plain text; a parked
+entry records what a return needs.
+
+### Cluster E1 adversarial notes
+
+- **"Hidden, not disabled" vs a stored override:** hiding stored rows
+  too would strand a story's existing `translation` override with no
+  way to clear it; canon keeps the row.
+- **The heading rename** had inbound references in two canon docs and
+  three slice docs, all swept with their labels.
+
+### Cluster E1 integration plan
+
+- `docs/ui/screens/app-settings/app-settings.md`: intro's banner line,
+  Layout (diagram, tab count, the hidden-tab rule), Assignments,
+  Per-profile error states (renamed, banner out), Language,
+  Diagnostics (pane out), Mobile expression; `app-settings.html`'s
+  banner and its toggle out, rail hints for M8 and M8.3.
+- `docs/ui/screens/story-settings/story-settings.md`: Layout,
+  Two sections, Settings section list, the Pack tab section out,
+  Agent overrides, the broken-catalog line, Tab-level warn-box's link,
+  Mobile expression; `story-settings.html`'s Pack rail item and panel
+  out, rail hints.
+- `docs/ui/screens/story-list/story-list.md` → Banner.
+- `docs/ui/patterns/banners.md` → Variants.
+- `docs/parked.md`: the Pack tab's spec into its entry; a new entry
+  for the raw-settings export.
+
+**Renames:** `Per-profile error states + global banner` →
+`Per-profile error states`. **Followups:** none resolved whole; one
+parked entry added.
+
+**Drift-pass additions (applied):** the "global banner" wording went
+from `toast.md`, `collapse.md`, `architecture.md`, the picker pattern
+and App Settings' deletion note; an override on a model missing from a
+fetched list now surfaces on its own row, never a banner
+(`generation-pipeline.md`, `data-model.md`, `reader-composer.md`),
+since the story list's banner counts profiles only. Wireframes caught
+up: App Settings' hidden Assignments rows (with the `wizard-assist`
+row canon lists), Diagnostics without stats or export and with the
+probe as copy plus a link, Language's next-start note; Story Settings'
+override hint; the story list's three banners with `banners.md`'s
+copy. Also: `parked.md`'s Pack runtime-variables note, `principles.md`'s
+knob list, "Keys" as Providers, GENERATION's line, `tech-stack.md`'s
+language line, and the followup scoped to R11 and R22's App Settings
+half. App Settings' Layout now points at Story Settings for the
+stored-override rule instead of restating it.

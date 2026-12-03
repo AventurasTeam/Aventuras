@@ -94,7 +94,7 @@ host.
   and
   [`What does NOT trigger a banner`](../../../../ui/patterns/banners.md#what-does-not-trigger-a-banner);
   [`story-list.md → Banner — AI configuration`](../../../../ui/screens/story-list/story-list.md#banner--ai-configuration)
-- [`app-settings.md → Per-profile error states + global banner`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states--global-banner),
+- [`app-settings.md → Per-profile error states`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states),
   as R13 leaves it, and
   [`Onboarding adjacency`](../../../../ui/screens/app-settings/app-settings.md#onboarding-adjacency)
 - [`embedder-download.md → Invocation contract`](../../../../ui/patterns/embedder-download.md#invocation-contract);
@@ -503,7 +503,7 @@ and R22; this PR checks they landed and adds:
   gate refusing the app default, if the batch left "no embedder default
   is set". R13 keeps banners.md as the host's spec; this refines one
   variant's trigger and link.
-- `app-settings.md → Per-profile error states + global banner`: the
+- `app-settings.md → Per-profile error states`: the
   banner's link for a missing key goes to that profile, whose card
   names it and links Providers (7.11), not to "Keys", if R13's batch
   left "or Keys if the issue is a missing key".

@@ -25,7 +25,9 @@ _None active._
   detection, custom headers), with R5's redaction part; R2, R3, R8 and
   R26 (structured output, reasoning, the unset profile, embedding
   models out of generation pickers), with the data-model half of R20
-  and R25; R5 (a run's settings snapshot and the leave rule). The rest
+  and R25; R5 (a run's settings snapshot and the leave rule), amended
+  to gate the Data tab; R12, R13 and R15 (the rail, the banner's host,
+  Diagnostics), and R11 and R22's App Settings half (language). The rest
   haven't. One design
   session lands them, a few paragraphs each; the list, with the docs
   each ruling changes, is

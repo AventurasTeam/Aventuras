@@ -40,12 +40,6 @@
       .vp-stage-meta strong { color: var(--ink); }
       .viewport { container-type: inline-size; background: var(--bg-region); border: 1px solid var(--line); border-radius: 4px; width: 100%; max-width: var(--vp-width, 1280px); transition: max-width 0.25s ease; overflow: hidden; display: flex; flex-direction: column; flex: 1; min-height: 0; position: relative; }
 
-      /* GLOBAL ERROR BANNER — above the topbar */
-      .err-banner { display: none; padding: 10px 16px; background: var(--warn-soft); border-bottom: 1px solid var(--warn); color: #6a4; align-items: center; gap: 12px; font-size: 12px; color: #6c4a1d; }
-      .err-banner.visible { display: flex; }
-      .err-banner .err-icon { font-size: 14px; color: var(--warn); }
-      .err-banner .err-action { margin-left: auto; padding: 4px 12px; border: 1px solid var(--warn); border-radius: 3px; background: #fff; color: #6c4a1d; cursor: pointer; font-size: 11px; }
-
       header.topbar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bg-region); }
       .logo { width: 28px; height: 28px; border: 1px dashed var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--ink-muted); }
       .crumbs { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
@@ -295,9 +289,6 @@
         header.topbar { padding: 8px 12px; gap: 8px; }
         .topbar-right { gap: 6px; }
 
-        .err-banner { padding: 8px 12px; flex-wrap: wrap; }
-        .err-banner .err-action { margin-left: 0; }
-
         .md-layout { grid-template-columns: 1fr; }
         /* The save bar rides on the dirty tab's own route (mobile/touch.md ->
            Save bar on phone): back to the list while dirty raises the
@@ -428,11 +419,6 @@
         <button class="rb-btn" data-tab="diagnostics">Diagnostics</button>
       </div>
       <div class="rb-group">
-        <span class="gl">errors:</span>
-        <button class="rb-btn active" data-err="clean">clean</button>
-        <button class="rb-btn" data-err="broken">2 broken</button>
-      </div>
-      <div class="rb-group">
         <span class="gl">form:</span>
         <button class="rb-btn active" data-dirty="clean">clean</button>
         <button class="rb-btn" data-dirty="dirty">dirty (1 change)</button>
@@ -451,13 +437,6 @@
           Container width: <strong id="vp-width-readout">1280 px</strong> &middot; tier: <strong id="vp-tier-readout">desktop</strong>
         </div>
         <div class="viewport" id="viewport">
-
-    <!-- GLOBAL ERROR BANNER -->
-    <div class="err-banner" id="err-banner">
-      <span class="err-icon">&#9888;</span>
-      <span><b>1 profile has configuration errors.</b> Heavy reasoning &mdash; model removed from provider's catalog.</span>
-      <span class="err-action">Open settings &rarr;</span>
-    </div>
 
     <header class="topbar">
       <div class="logo">A</div>
@@ -482,8 +461,8 @@
         <div class="rail-section">
           <div class="rail-section-title">Story defaults</div>
           <div class="nav-item" data-nav="memory">Memory</div>
-          <div class="nav-item" data-nav="translation">Translation</div>
-          <div class="nav-item" data-nav="calendar">Calendar</div>
+          <div class="nav-item" data-nav="translation">Translation <span class="nav-hint">M8</span></div>
+          <div class="nav-item" data-nav="calendar">Calendar <span class="nav-hint">M8.3</span></div>
           <div class="nav-item" data-nav="composer">Composer prefs</div>
         </div>
 
@@ -1139,10 +1118,6 @@
               <div class="input-select"><span>Fast tasks</span><span style="color: var(--ink-faint);">&#9662;</span></div>
             </div>
             <div class="assignments-row">
-              <span class="a-name">translation</span>
-              <div class="input-select"><span>Fast tasks</span><span style="color: var(--ink-faint);">&#9662;</span></div>
-            </div>
-            <div class="assignments-row">
               <span class="a-name">suggestion</span>
               <div class="input-select"><span>Fast tasks</span><span style="color: var(--ink-faint);">&#9662;</span></div>
             </div>
@@ -1152,9 +1127,10 @@
               <div class="a-warn" id="lore-tools-warn">&#9888; This model's tool calling is off, so a chapter close can't start on it.</div>
             </div>
             <div class="assignments-row">
-              <span class="a-name">retrieval</span>
-              <div class="input-select"><span style="color: var(--ink-faint); font-style: italic;">when designed</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+              <span class="a-name">wizard-assist</span>
+              <div class="input-select"><span>Fast tasks</span><span style="color: var(--ink-faint);">&#9662;</span></div>
             </div>
+            <div style="font-size: 10px; color: var(--ink-faint); font-style: italic; margin-top: 6px;">Not shown: <code>translation</code> and <code>retrieval</code>, hidden until a pipeline reads them (translation ships with M8).</div>
           </div>
         </div>
 
@@ -1632,7 +1608,10 @@
             <div class="field-label">interface language
               <span class="hint">i18next &middot; ISO 639-1</span>
             </div>
-            <div class="input-select"><span>English (en)</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+            <div>
+              <div class="input-select"><span>English (en)</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">A change shows the next time the app starts.</div>
+            </div>
           </div>
           <div class="panel-note">
             App-UI translation only (menus, buttons, settings labels). Content translation (narrative, entities, lore) lives on Story Settings &middot; Translation.
@@ -1729,31 +1708,11 @@
             </div>
             <span class="toggle"></span>
           </div>
-          <div class="field-row">
-            <div class="field-label">performance</div>
-            <div style="font-size: 11px; color: var(--ink-muted); line-height: 1.6;">
-              avg request: 1.4s &middot; cache hits: 84% &middot; SQLite size: 12.3 MB
-            </div>
-          </div>
-          <div class="field-row">
-            <div class="field-label">export raw settings</div>
-            <div><span class="prov-actions" style="display: inline-flex;"><span class="a">Export JSON&hellip;</span></span></div>
-          </div>
-
           <div class="tab-section">
             <div class="tab-section-title">Memory probe</div>
           </div>
-
-          <div class="switch-row" role="switch" aria-checked="false">
-            <div class="switch-row-text">
-              <div class="switch-row-label">enable memory probe</div>
-              <div class="switch-row-hint">when on, stories whose Probe toggle is on capture per-turn retrieval state for diagnostic inspection. Per-story toggle in Story Settings &middot; Memory. Existing captures stay inspectable when toggled off.</div>
-            </div>
-            <span class="toggle"></span>
-          </div>
-          <div class="field-row">
-            <div class="field-label">Diagnostics Hub</div>
-            <div><span class="prov-actions" style="display: inline-flex;"><span class="a">Open Diagnostics Hub &rarr;</span></span><div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">Also available from any screen via Actions (&#x2932;) when the master gate is on.</div></div>
+          <div style="font-size: 12px; color: var(--ink-muted); line-height: 1.6;">
+            The probe captures per-turn retrieval state for a story whose Probe toggle is on, while the master gate above is on. The toggle lives in each story's <a href="#" style="color: var(--ink-muted);">Story Settings &middot; Memory</a>. The Diagnostics Hub opens from the Actions menu (&#x2932;).
           </div>
         </div>
 
@@ -1853,16 +1812,6 @@
             dirtyTab = state === 'dirty' && FORM_TABS.has(activeTab) ? activeTab : null;
             syncSaveBar();
             document.querySelectorAll('[data-dirty]').forEach((x) => x.classList.toggle('active', x.dataset.dirty === state));
-          })
-        );
-
-        // error banner toggle
-        const banner = document.getElementById('err-banner');
-        document.querySelectorAll('[data-err]').forEach((b) =>
-          b.addEventListener('click', () => {
-            const state = b.dataset.err;
-            banner.classList.toggle('visible', state === 'broken');
-            document.querySelectorAll('[data-err]').forEach((x) => x.classList.toggle('active', x.dataset.err === state));
           })
         );
 

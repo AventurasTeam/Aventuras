@@ -275,7 +275,7 @@ backing provider from going away. Story-level model overrides
 (`stories.settings.models[agentId]` — pure model id strings) are
 similarly out of pre-flight scope: model-catalog freshness is
 covered by the existing global broken-config banner per
-[`app-settings.md → Per-profile error states`](../ui/screens/app-settings/app-settings.md#per-profile-error-states--global-banner).
+[`app-settings.md → Per-profile error states`](../ui/screens/app-settings/app-settings.md#per-profile-error-states).
 
 Pre-flight cost is in-memory lookups against `app_settings` (already
 in Zustand). Negligible.

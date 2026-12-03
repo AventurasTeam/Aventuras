@@ -593,7 +593,7 @@ rail of categories, right pane for selected category):
   identity (tags, cover, accent, etc.), definitional fields
   (mode, narration, genre, tone, setting, calendar, and the current
   branch's lead),
-  operational knobs (memory, translation, pack, composer UX prefs as
+  operational knobs (memory, translation, composer UX prefs as
   story-owned values), Models overrides.
 
 **Entry points:**

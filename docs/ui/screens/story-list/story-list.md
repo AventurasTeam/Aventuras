@@ -318,10 +318,11 @@ A duplicate is not undoable; deleting the copy is the way back.
 
 ## Banner — AI configuration
 
-This screen is the host for the persistent app-level banners (AI
-not configured, profile errors). Both contracts — copy, CTA
-routing, mutual-exclusion priority, why there's no "Resume setup"
-path — live in
+This screen is the only host for the persistent app-level banners
+(AI not configured, Embedder not configured, profile errors); App
+Settings shows profile errors on its cards instead. The contracts —
+copy, CTA routing, mutual-exclusion priority, why there's no "Resume
+setup" path — live in
 [principles → Persistent app-level banners](../../principles.md#persistent-app-level-banners).
 Per-screen note: the banner sits above the toolbar, never replaces
 content, and is non-dismissible (the underlying state is the

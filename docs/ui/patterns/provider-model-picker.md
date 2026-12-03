@@ -108,7 +108,7 @@ was picked.
 
 **Broken-config variants.** Mirror the per-profile error vocabulary
 at
-[`app-settings.md → Per-profile error states + global banner`](../screens/app-settings/app-settings.md#per-profile-error-states--global-banner):
+[`app-settings.md → Per-profile error states`](../screens/app-settings/app-settings.md#per-profile-error-states):
 
 - **Provider missing** (`modelRef.providerId` references a deleted
   provider). Trigger renders as a warning-tone Tag: `⚠ Provider
@@ -264,9 +264,10 @@ reference). User favorited intentionally; hiding loses information.
 
 Surfacing is **deliberately picker-open-only**, both v1 and post-v1.
 If the broken favorite is also the active assignment (per
-[`app-settings.md → Per-profile error states + global banner`](../screens/app-settings/app-settings.md#per-profile-error-states--global-banner)),
-the global error banner fires through the existing pre-flight
-path. A standalone broken favorite — favorited but not assigned
+[`app-settings.md → Per-profile error states`](../screens/app-settings/app-settings.md#per-profile-error-states)),
+its profile's card shows the error, and the story list's
+profile-errors banner counts it
+([`banners.md`](./banners.md#variants)). A standalone broken favorite — favorited but not assigned
 anywhere — is informational only; the user notices when they
 reach for it. No push-surface needed.
 
@@ -379,7 +380,7 @@ level. Storybook fixtures show English defaults for demonstration.
 ```
 
 - Deep-link route to App Settings · Providers, same handling the
-  global broken-config banner uses.
+  story list's `AI not configured` banner uses.
 - Sticky footer stays. Clicking surfaces a single composer error
   (`No providers configured — add one first`) with the same
   deep-link. No commit possible.

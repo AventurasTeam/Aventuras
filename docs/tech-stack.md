@@ -162,7 +162,7 @@ UI-string translation: menus, buttons, labels, settings, error messages — ever
 
 - `i18next` + `react-i18next` — industry standard, works uniformly across Expo, RN Web, Electron
 - English only to start; layout `locales/en/{common,story,settings,editor}.json` (namespace per feature area) or flat `locales/en.json` for v1 — decide at install time
-- Locale detection via `expo-localization` (native) and `navigator.language` (web) on first boot; user override lands in story-level settings eventually
+- Locale detection via `expo-localization` (native) and `navigator.language` (web) on first boot; seeded once into App Settings' language, which the user changes there
 - **Install day-one** — every UI component uses translated strings from the start; retrofitting hardcoded strings later is the kind of tax we want to avoid
 
 ### 12. TanStack Query (React Query)

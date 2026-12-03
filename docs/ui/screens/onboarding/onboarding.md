@@ -562,6 +562,6 @@ Open implementation TODO (not a decision):
   for, say, OpenRouter gets retired by the provider, the user's
   Narrative profile breaks the next time they generate. This is the
   same failure mode the existing
-  [`N profiles have configuration errors`](../app-settings/app-settings.md#per-profile-error-states--global-banner)
+  [`N profiles have configuration errors`](../app-settings/app-settings.md#per-profile-error-states)
   banner already covers — no new design needed, but worth flagging
   as a foreseeable flow.

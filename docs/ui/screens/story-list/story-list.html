@@ -223,6 +223,7 @@
     <span class="gl">banner:</span>
     <button class="rb-btn active" data-banner="none">none</button>
     <button class="rb-btn" data-banner="ai-unconfigured">ai-unconfigured</button>
+    <button class="rb-btn" data-banner="embedder-unconfigured">embedder-unconfigured</button>
     <button class="rb-btn" data-banner="profile-errors">profile-errors</button>
   </div>
   <div class="rb-group">
@@ -261,9 +262,13 @@
   <span>&#9888; AI generation not configured.</span>
   <span class="ai-banner-cta">Set up a provider &rarr;</span>
 </div>
+<div class="ai-banner" id="embedder-banner">
+  <span>&#9888; Memory not configured &mdash; set up an embedder to create stories.</span>
+  <span class="ai-banner-cta">Open settings &rarr;</span>
+</div>
 <div class="profile-banner" id="profile-banner">
-  <span>&#9888; One or more agent profiles reference missing models.</span>
-  <span class="profile-banner-cta">Open App Settings &middot; Assignments &rarr;</span>
+  <span>&#9888; 2 profiles have configuration errors.</span>
+  <span class="profile-banner-cta">Open settings &rarr;</span>
 </div>
 
 <div class="main">
@@ -566,9 +571,11 @@
 
   // Persistent app-level banner state — mutual-exclusion (one or none visible at a time)
   const aiBanner = document.getElementById('ai-banner');
+  const embedderBanner = document.getElementById('embedder-banner');
   const profileBanner = document.getElementById('profile-banner');
   function setBanner(s) {
     aiBanner.classList.toggle('show', s === 'ai-unconfigured');
+    embedderBanner.classList.toggle('show', s === 'embedder-unconfigured');
     profileBanner.classList.toggle('show', s === 'profile-errors');
     document.querySelectorAll('[data-banner]').forEach(b => b.classList.toggle('active', b.dataset.banner === s));
   }
