@@ -155,3 +155,18 @@ slice-planning gate forces its resolution before that slice is planned.
   variant's `detail` required
   ([code-conventions.md → Type design](../code-conventions.md#type-design))
   and updating those fixtures.
+
+- **`lib/ai`'s suites repeat their test scaffolding, with no shared
+  home for it.** Slice 7.1's closing review lifted the phase suites'
+  stalled provider into
+  `lib/pipeline/definitions/__tests__/stalled-provider.ts`, but left
+  three groups that would need a `lib/ai/__tests__/` (or
+  `lib/polyfills/__tests__/`) module: the stall and hang helpers in
+  `generate.test.ts`, `tool-step.test.ts` and `call-timeout.test.ts`
+  (each takes a different argument shape); the swap to React Native's
+  abort classes and its cleanup in `hermes-abort.test.ts` and
+  `lib/polyfills/abort-signal.test.ts`; and the provider fixtures and
+  event-stream builders across `providers.test.ts`,
+  `usage-figures.test.ts` and `request-shape.test.ts`. **Settled by**
+  a shared module where the shapes converge, or by deciding the copies
+  read better local.
