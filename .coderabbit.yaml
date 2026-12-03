@@ -1,13 +1,29 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+early_access: true
 reviews:
   suggested_labels: false
   poem: true
   path_filters:
-    - "!docs/**"
+    - "!docs/architecture/**"
+    - "!docs/evidence/**"
+    - "!docs/README.md"
     - "!guides/**"
-  auto_review:
-    base_branches:
-      - master
+  path_instructions:
+    - path: "docs/decisions/**/*.md"
+      instructions: |
+        Review decision records against docs/decisions/2026-10-12-decision-records.md and
+        docs/adr-template.md. scripts/docs-check.ts already validates frontmatter, headings,
+        links, anchors and evidence links, so don't repeat those checks. Check:
+        - Placement: by the ordered list under "Decision Outcome" in the decision-records ADR,
+          is this a code comment, an untagged ADR (with scope or an anchor comment in the code),
+          a tagged ADR, or cross-cutting? Should it amend the ADR it refines instead of adding a new one?
+        - Content: it records intent (conventions, conditional rules, intentional gaps and their
+          reasons) and doesn't restate what the code says. The summary is the ruling and agrees
+          with "Decision Outcome".
+        - Edits to a merged ADR: the body still holds under its unchanged summary. If it
+          doesn't, the change needs a new ADR that supersedes this one.
+        - Accuracy: files, functions, settings and behaviour the ADR names match the code in
+          this pull request.
   finishing_touches:
     unit_tests:
       enabled: false
@@ -18,6 +34,20 @@ reviews:
       enabled: false
     presidio:
       enabled: false
+
+knowledge_base:
+  mcp:
+    usage: enabled
+  code_guidelines:
+    filePatterns:
+      - files: "docs/decisions/**/*.md"
+        applyTo: "**"
+      - files: "docs/development/README.md"
+        applyTo: "**"
+      # Templates, plus the services whose ctx.add() values carry prompt
+      # instructions. Services that only bind data values are left out on purpose.
+      - files: "docs/development/prompt-template-changes.md"
+        applyTo: "src/lib/services/prompts/templates/**, src/lib/services/ai/generation/NarrativeService.ts, src/lib/services/ai/generation/StyleReviewerService.ts, src/lib/services/ai/generation/ActionChoicesService.ts, src/lib/services/ai/generation/ClassifierService.ts, src/lib/services/ai/generation/MemoryService.ts, src/lib/services/ai/wizard/ScenarioService.ts"
 
 issue_enrichment:
   auto_enrich:

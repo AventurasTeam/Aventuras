@@ -37,7 +37,7 @@ Chosen option: "ADRs with a generated index, code anchors and a validating scrip
 * `docs/README.md`, the cross-cutting block in `AGENTS.md` and the scoped blocks are generated from frontmatter by `npm run docs:gen` and never edited by hand.
 * Raw material goes in `docs/evidence/`, as a file or a folder, and an ADR must link it or a folder above it. Coverage goes by link, not by name; name evidence for its topic, since a successor ADR links the same material. `.ignore` lists the folder so repository-wide searches skip it; an agent reaches evidence through the ADR's link, and a search aimed at the folder still works.
 * `docs/ARCHITECTURE.md` is the one human-owned map: areas, boundaries and invariants, revisited a few times a year.
-* `AGENTS.md` is the only agent instruction file. Nothing vendor-specific is committed.
+* `AGENTS.md` is the only agent instruction file. Nothing tied to a contributor's choice of local tools (e.g., editor, coding agent) is committed. The services the project itself runs on, Git and GitHub (including `.github/`) and CI-side reviewers such as CodeRabbit, keep their configuration in the repository. That configuration points at `AGENTS.md`, the decisions and `docs/development/` for the rules, and holds only checks specific to the tool.
 * `scripts/docs-check.ts` validates all of it in the pre-push hook and, with `--strict`, in CI on every pull request.
 * Merging is acceptance. After merge, the summary is the ruling and never changes, and the slug never disappears: retire an ADR with `active: false` instead. The rest of the record, frontmatter and body, may be refined while the summary still holds. When it no longer does, write a new ADR that supersedes it. The check compares summaries with the merge-base of `origin/master`.
 
@@ -83,6 +83,7 @@ Rejected details, from the design review:
 * A status enum, a frontmatter date, and people fields: merge is acceptance, the filename carries the date, and git carries authorship.
 * A committed `CLAUDE.md` importing `AGENTS.md`: adds a vendor file and suppresses nested `AGENTS.md` files for Claude Code.
 * Path-scoped `.claude/rules/` for directory rules: a vendor file, read by one agent only.
+* Generating CodeRabbit's code-guideline entries from `scope`: CodeRabbit already applies each scoped summary to its directory through the generated `AGENTS.md`, so per-scope entries would only narrow where the full records apply, and `docs:gen` would have to write one review tool's configuration. `.coderabbit.yaml` loads every record for every file instead. Revisit if CodeRabbit's review summary shows decisions left out for its guideline budget.
 * A separate notes type for local knowledge: an untagged ADR with `scope` or an anchor covers it, with the same checks.
 * Listing untagged ADRs under a General heading: the index then grows with every local choice, and readers scan it for decisions the code already leads to.
 * Immutable records after merge: every refinement becomes a new ADR, and the count climbs with edits rather than decisions. Freezing all frontmatter instead would block `superseded-by`, `active` and retagging; freezing the "Chosen option" line as well duplicates the summary.
