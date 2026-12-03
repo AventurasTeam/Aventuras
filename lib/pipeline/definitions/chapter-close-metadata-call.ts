@@ -129,8 +129,8 @@ type CallOutcome<T> =
   | { status: 'aborted' }
   | { status: 'failed'; error: PipelineError }
 
-// One lore-mgmt call under its agent's bound, with no output default (a cut fails the close);
-// the phase reports the run's error alone.
+// One lore-mgmt call, each attempt under the agent's bound, with no output default (a cut fails
+// the close); the phase reports the run's error alone.
 async function* metadataCall<T>(
   ctx: PhaseContext,
   prompt: PromptHalves,

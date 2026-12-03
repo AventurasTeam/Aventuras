@@ -4653,7 +4653,7 @@ describe('periodicClassifierPhase — retried attempts', () => {
     expect(passLogs()).toEqual([])
   })
 
-  // An expiry reaches the phase as an aborted call: its retries are the pass's too.
+  // A cancel ends the call as `aborted`; the attempts it retried are still the pass's.
   it('yields the retried attempts of a call a cancel ended', async () => {
     vi.mocked(generateStructured).mockResolvedValue({
       status: 'aborted',

@@ -693,7 +693,7 @@ describe('requestChapterMetadata', () => {
     ])
   })
 
-  // classifier.md → Failure policy: each attempt holds lore-mgmt's own bound; a timeout retries.
+  // chapter-close.md → When a task stops: each attempt holds lore-mgmt's bound; a timeout retries.
   describe('the per-attempt bound on the call', () => {
     async function runOnFakeClock() {
       vi.useFakeTimers()
