@@ -1,6 +1,6 @@
-// React Native installs abort-controller@3 as the global AbortController (setUpXHR.js): it has
-// no AbortSignal.timeout / .any, and its abort() drops the reason. So this composes the bounded
-// signal by hand, and records the cause beside the signal rather than in `signal.reason`.
+// React Native installs abort-controller@3 as the global AbortController (setUpXHR.js): the boot
+// shim adds AbortSignal.any, but .timeout is still missing and abort() drops the reason. So this
+// composes the bounded signal by hand, and records the cause beside it, not in `signal.reason`.
 const BOUNDED_SIGNAL_EXPIRED = 'bounded-signal-expired'
 
 export type AbortCause = 'stop' | 'timeout'

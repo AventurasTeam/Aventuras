@@ -164,7 +164,8 @@ const anthropicReply = (extras: object = { ...ANTHROPIC_CACHE, ...ANTHROPIC_THIN
     usage: { input_tokens: 100, output_tokens: 20, ...extras },
   })
 
-// Cache figures come only on message_start; message_delta carries the output and thinking counts.
+// Cache figures come on message_start alone here, so they must survive a message_delta that
+// carries only the output and thinking counts.
 const anthropicStream = (): Response =>
   eventStream([
     {
