@@ -230,13 +230,13 @@ OpenRouter among them, refuses a custom header.
   `normalizeEndpoint` (the meet, below).
 
 - **The browser-access header** is the wire table's, for the catalog and
-  `Test`. `lib/ai/providers.ts` keeps its own copy (`:11-23`) until 7.6
+  `Test`. `lib/ai/providers.ts` keeps its own copy (`:12-24`) until 7.6
   rewrites the adapter switch over the table: C11 gives that file to 7.1
   and then 7.6.
 
 - **`BUILT_PROVIDER_TYPES`** in the same module holds `anthropic` and
   `openai-compatible`, the types `createProviderModel` builds today
-  (`lib/ai/providers.ts:30-81`). 7.6 widens it to seven.
+  (`lib/ai/providers.ts:31-86`). 7.6 widens it to seven.
 
 - The table, the list and a base-URL resolver are exported from the
   `lib/ai` barrel. 7.6's adapters read the base URLs from it (C1).

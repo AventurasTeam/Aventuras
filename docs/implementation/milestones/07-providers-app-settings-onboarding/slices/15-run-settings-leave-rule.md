@@ -70,7 +70,7 @@
   7c.5 makes park the cap; and `lib/ai/tool-step.test.ts`. With
   [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
   `periodic-classifier.ts`, whose pass body 7c.6 rewrites around the
-  read at `:195`. With
+  read at `:193`. With
   [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
   `chapter-close-metadata-call.ts`, whose read at `:106` 7c.7
   parameterises; `lib/pipeline/types.ts` and the orchestrator, where it
@@ -196,7 +196,7 @@ ruling stands.
 ### The phases read the snapshot (C4)
 
 - The six reads C4 lists, all under `lib/pipeline/definitions/`, read
-  the context's snapshot: `per-turn.ts:151`, `periodic-classifier.ts:195`,
+  the context's snapshot: `per-turn.ts:151`, `periodic-classifier.ts:193`,
   `chapter-close-boundary-call.ts:65`, `chapter-close-metadata-call.ts:106`,
   `suggestion-refresh.ts:119` and `per-turn-piggyback.ts:513`. Each
   file's `appSettingsStore` import goes with its read.
@@ -205,7 +205,7 @@ ruling stands.
   has landed, its lore cap read at the top of `closeBoundaryPhase`
   (`chapter-close-boundary.ts`) is a seventh site, moved the same way.
   [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)'s
-  window resolve reads through the `cfg` of `periodic-classifier.ts:195`,
+  window resolve reads through the `cfg` of `periodic-classifier.ts:193`,
   and
   [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)'s
   run through the read at `chapter-close-metadata-call.ts:106`, which
@@ -214,7 +214,7 @@ ruling stands.
 - A close's tool steps follow with no edit of their own: the metadata
   phase stores the config it built (`chapter-close-metadata.ts:138`), and
   the agent prepares each step from it
-  (`chapter-close-agent.ts:133`, `lib/ai/tool-step.ts:158`).
+  (`chapter-close-agent.ts:133`, `lib/ai/tool-step.ts:155`).
 - Story settings stay where the phases read them today, the open story's
   store: Story Settings keeps its run gate (R5), so they can't change
   under a run.
@@ -230,8 +230,8 @@ ruling stands.
   `lib/pipeline/__tests__/fault-scenarios.test.ts` keep reaching the
   stub.
 - The exact signature is the plan's. Two tests pin `getModel`'s
-  arguments and move with it: `lib/ai/tool-step.test.ts:736` and
-  `lib/ai/generate.test.ts:416`. `lib/ai/model.test.ts`' case "resolves
+  arguments and move with it: `lib/ai/tool-step.test.ts:774` and
+  `lib/ai/generate.test.ts:446`. `lib/ai/model.test.ts`' case "resolves
   a real openai-compatible provider from app settings" flips to the
   providers it is handed.
 - 7.6 rewrites the adapter switch behind `getModel`. The test this slice
@@ -311,8 +311,8 @@ ruling stands.
   the leave parameter goes; the guard cases assert a push with no guard.
 - `hooks/use-story-leave-guard.test.tsx`: the in-story pop case (`:134-147`)
   gains the two route names.
-- `lib/ai/model.test.ts`, `lib/ai/tool-step.test.ts:736`,
-  `lib/ai/generate.test.ts:416`: `getModel`'s provider source and
+- `lib/ai/model.test.ts`, `lib/ai/tool-step.test.ts:774`,
+  `lib/ai/generate.test.ts:446`: `getModel`'s provider source and
   arguments.
 - `e2e/tests/periodic-classifier-gated.spec.ts:182-190`: World's hub
   jump mid-pass no longer asks. The test that leaves for the story list
@@ -487,7 +487,7 @@ Docs and gates:
     - [Slice
       7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md):
       `per-turn.ts`'s narrative report keeps passing `blockCutOff: true`
-      on an in-block cut (`:467-476` today), and `per-turn-piggyback.ts`'s
+      on an in-block cut (`:466-475` today), and `per-turn-piggyback.ts`'s
       fallback rebuild keeps carrying `priorReport?.blockCutOff`
       (`:676-687` today), beside the two reads this slice moves; 7c.3's
       `blockCutOff` tests pass.
@@ -505,11 +505,11 @@ Docs and gates:
       and the close awareness fixture delegate to `phaseContextFor` and
       keep parking the cap; 7c.5's mid-close cap test in
       `chapter-close.test.ts` passes; and 7c.5's carried-history case
-      in `lib/ai/tool-step.test.ts` stays beside this slice's `:736`
+      in `lib/ai/tool-step.test.ts` stays beside this slice's `:774`
       change.
     - [Slice
       7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
-      the `cfg` at `periodic-classifier.ts:195` is the run's snapshot,
+      the `cfg` at `periodic-classifier.ts:193` is the run's snapshot,
       7c.6's resolve reads through it with no read of its own, and
       `grep -c appSettingsStore` on the file prints 0.
     - [Slice
@@ -521,7 +521,7 @@ Docs and gates:
       `metadata_progress` member of `PhaseEmittedEvent`; the
       orchestrator's `handleEvent` keeps its `metadata_progress` branch;
       7c.7's tests build contexts with `phaseContextFor`; and
-      `per-turn.ts` (`:613` today) and `periodic-classifier.ts` (`:433`)
+      `per-turn.ts` (`:612` today) and `periodic-classifier.ts` (`:431`)
       keep `chapter-summary-regen` in their `blockedBy`.
 
 ## Tests

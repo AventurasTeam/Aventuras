@@ -579,7 +579,7 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
   a helper beside it that sets every seeded story's mode.
 - **Text that still names the flag:** the mock LLM's
   (`scripts/mock-llm/completions.ts:110-114`, `server.ts:14`,
-  `respond/tagged-block.ts:19`, `README.md:232`, and the test name at
+  `respond/tagged-block.ts:19`, `README.md:234`, and the test name at
   `server.test.ts:445`), the `piggybackFires` description in
   `lib/prompts/templateContextMap.ts:385`, and the comments at
   `per-turn.ts:155-159`, `seed.ts:376-377` and
@@ -1049,7 +1049,7 @@ has landed: `lib/ai/index.ts` keeps `countPromptText` and
 descriptions beside this slice's `piggybackFires` wording. If [Slice
 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
 has landed: `per-turn.ts` keeps `chapter-summary-regen` in its
-`blockedBy` (`:613` today), and `per-turn.test.ts` its assertion of that
+`blockedBy` (`:612` today), and `per-turn.test.ts` its assertion of that
 array; and this slice adds `no-model-selected` to 7c.7's
 `SUMMARY_REGEN_RESOLVER_COPY` (`components/chapters/run-summary-regen.ts`),
 with a line saying lore-mgmt's profile has no model, as it adds the

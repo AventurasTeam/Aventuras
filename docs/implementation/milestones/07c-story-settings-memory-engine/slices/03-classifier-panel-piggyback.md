@@ -61,8 +61,8 @@
     Settings route, on lines apart from the Memory branch (C8, "The
     Story Settings route, across milestones").
   - With [Slice 7c.7](./07-regenerate-summary.md): `per-turn.ts` (this
-    slice the narrative report's build at `:467-476`, 7c.7 the
-    `blockedBy` at `:613`), `per-turn.test.ts` (this slice's
+    slice the narrative report's build at `:466-475`, 7c.7 the
+    `blockedBy` at `:612`), `per-turn.test.ts` (this slice's
     `blockCutOff` cases, 7c.7's `blockedBy` assertion at `:202`),
     `hooks/use-memory-run-outcomes.test.tsx` (this slice's three
     expected strings, 7c.7's regen case) and the `lib/pipeline` barrel,
@@ -137,7 +137,7 @@ refuses off the open story's branch
 (`lib/actions/classifier/run-now.ts:17-18`). The stored status holds
 four keys and nothing per pass (`lib/db/world-json-types.ts:3-8`), so
 R5 cut the status block to what is stored, and an in-block cut is only
-logged today (`per-turn.ts:394`). Where this summary and canon differ,
+logged today (`per-turn.ts:393`). Where this summary and canon differ,
 canon wins.
 
 ## Required reading
@@ -267,11 +267,11 @@ block as cut off, not as a model that can't write the block
   takes an optional `blockCutOff?: true` and writes it when given. Its
   emptiness check doesn't change: a narrative attempt that fired always
   reports, since a missing or empty block fails `state`
-  (`per-turn.ts:364-367`, `lib/piggyback/parse.test.ts:240`).
+  (`per-turn.ts:363-366`, `lib/piggyback/parse.test.ts:240`).
 - **Three write points.**
-  - **The narrative report** (`per-turn.ts:467-476`) passes
+  - **The narrative report** (`per-turn.ts:466-475`) passes
     `blockCutOff: true` when `cut?.inBlock` is true. That is the case
-    `per-turn.ts:394` logs as `in-block` and `:528` keeps out of
+    `per-turn.ts:393` logs as `in-block` and `:527` keeps out of
     `cutOff`; the log line and `cutOff` stay as they are. Only the
     narrative's own report carries it: with piggyback off the narrative
     writes no report, so the mark has nowhere to go and the turn reads
@@ -899,10 +899,10 @@ mutate, run, restore with `cp`; never `git stash`):
     `anchorMode`, and any summary line 7b.1 records there stays.
 36. If Milestone 7b's
     [Slice 7b.6](../../07b-diagnostics-hub-probe/slices/06-per-turn-inspector.md)
-    has landed: `per-turn.ts:437` and `per-turn-piggyback.ts:639` keep
+    has landed: `per-turn.ts:436` and `per-turn-piggyback.ts:639` keep
     `classifierEmbedder(ctx.actionId)`.
 37. If [Slice 7c.7](./07-regenerate-summary.md) has landed: `per-turn.ts`
-    keeps `'chapter-summary-regen'` in the `blockedBy` at `:613`, and
+    keeps `'chapter-summary-regen'` in the `blockedBy` at `:612`, and
     `per-turn.test.ts` its assertion of that array (`:202`), beside this
     slice's `blockCutOff` cases; `hooks/use-memory-run-outcomes.test.tsx`
     keeps 7c.7's case that a regen's `run_complete` posts nothing,

@@ -68,10 +68,10 @@
     ([Open questions](../milestone.md#open-questions), "What Milestone 7c
     takes from this one").
   - `periodic-classifier.ts` with 7c.6, which moves the pass's summary
-    from after the empty-window return (`:203-216`), where this slice
+    from after the empty-window return (`:201-214`), where this slice
     records it, to after its prompt fit, with the fitted window's
     positions.
-  - With 7c.7: the `per-turn.ts` pipeline literal (`:607-616`), where it
+  - With 7c.7: the `per-turn.ts` pipeline literal (`:606-615`), where it
     adds `chapter-summary-regen` to the `blockedBy` beside this slice's
     `anchorMode`; `lib/pipeline/types.ts` (the kind in `BlockingKind`,
     its input in `PipelineInputMap`, a `metadata_progress` event); the
@@ -88,7 +88,7 @@
   - `per-turn.ts` with
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
     which passes `blockCutOff` into the narrative report's build
-    (`:467-476`).
+    (`:466-475`).
   - `app/_layout.tsx` with
     [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md),
     which mounts `<LeadPickerHost />` after `<ChapterOverlaysHost />`.
@@ -291,7 +291,7 @@ there holds the write it failed on.
 - `Pipeline` (`lib/pipeline/types.ts:215-233`) gains
   `anchorMode?: 'head-entry' | 'produced-entry'`, read as `head-entry`
   when absent. `per-turn.ts` declares `produced-entry` in its
-  `definePipeline` (`:607-616`); no other definition declares one.
+  `definePipeline` (`:606-615`); no other definition declares one.
 - **The head read.** For a `head-entry` run, and only while
   `isDiagnosticsEnabled()` is true, `beginRun` (`orchestrator.ts:169-190`)
   reads the branch's head narrative entry after the marker insert and
@@ -306,7 +306,7 @@ there holds the write it failed on.
   `actionId`. Neither fails the run.
 - A `produced-entry` run reads nothing, and `handleEvent` calls
   `recordTargetEntry` (`:245-247`) only for such a run. Only `per-turn`
-  emits `createStoryEntry` from a phase (`per-turn.ts:543-561`), so no
+  emits `createStoryEntry` from a phase (`per-turn.ts:542-560`), so no
   run loses an anchor.
 - Pipeline tests run with the gate on
   (`lib/pipeline/__tests__/harness.ts:60`), so the read runs in every
@@ -336,7 +336,7 @@ there holds the write it failed on.
     (`chapter-close-metadata.ts:120-121`) and never reaches `:145`, so
     its summary stays as Phase 1 wrote it.
   - **Periodic classifier.** After the empty-window return
-    (`periodic-classifier.ts:203-216`),
+    (`periodic-classifier.ts:201-214`),
     `{ kind: 'periodic-classifier', fromPosition, toPosition }` from the
     first and last turn of the window the prompt carries; nothing for an
     empty window. Canon records it after any prompt-budget trim; there is
@@ -363,7 +363,7 @@ there holds the write it failed on.
   One pure function maps it, so its cases test alone.
 
 - `pipeline.run_aborted` keeps `reason: cause.reason`
-  (`lib/pipeline/__tests__/fault-scenarios.test.ts:186` pins it).
+  (`lib/pipeline/__tests__/fault-scenarios.test.ts:191` pins it).
 - `unwindRun` keeps `'unwound'` (`:158`), which two tests pin
   (`chained-and-parallel.test.ts:752,783`) and canon's list gains.
 
@@ -620,7 +620,7 @@ rest:
   (`:67-68`) ships as `CrashRecoveryModalHost` (`app/_layout.tsx:116`);
   the carried follow-up (`:289-294`) that sends the `action-layer`
   fields and a `CallRetryError` mapper to M7.3 now points at this slice
-  for the fields and at `toPipelineError` (`lib/pipeline/call-error.ts:16`),
+  for the fields and at `toPipelineError` (`lib/pipeline/call-error.ts:15`),
   which ships.
 - `eslint.config.js:360-362`: the comment says Electron main has "no
   other diagnostic surface". It has `mainLog` now, and keeps `console`
@@ -901,11 +901,11 @@ mutate, run, restore with `cp`; never `git stash`):
     first, they stay as it built them, this slice's diff leaves them
     unchanged, and criterion 13's case is the one that slice added. If
     7c.6 has landed, this slice adds no `recordSummary` call at the
-    empty-window return (`periodic-classifier.ts:203-216`): the pass's
+    empty-window return (`periodic-classifier.ts:201-214`): the pass's
     one call is 7c.6's, after its prompt fit, this slice writes three of
     its four sites, and criterion 12's periodic case reads the fitted
     window's first and last turn positions. If 7c.7 has landed,
-    `per-turn.ts`'s `definePipeline` literal (`:607-616`) keeps
+    `per-turn.ts`'s `definePipeline` literal (`:606-615`) keeps
     `chapter-summary-regen` in its `blockedBy` beside `anchorMode`;
     `BlockingKind` and `PipelineInputMap` in `lib/pipeline/types.ts`
     keep the new kind and its input, and `PhaseEmittedEvent` its
@@ -924,7 +924,7 @@ mutate, run, restore with `cp`; never `git stash`):
     slice's. If
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
     has landed, `per-turn.ts` keeps the `blockCutOff` it passes into the
-    narrative report's build (`:467-476`). If
+    narrative report's build (`:466-475`). If
     [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
     has landed, `app/_layout.tsx` keeps `<LeadPickerHost />` after
     `<ChapterOverlaysHost />`, inside the tree the language rebuild

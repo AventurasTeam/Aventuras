@@ -48,17 +48,17 @@
   - `periodic-classifier.ts` with
     [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md),
     which adds `embedBreaker` to the pass's `deps` beside the embedder
-    this slice binds (`:287`), moves the run summary to after its
+    this slice binds (`:285`), moves the run summary to after its
     prompt fit, and gives `scoreDescriptions` in `lib/classifier` a
     trailing `opts.breaker`; and with
     [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md),
-    which adds `chapter-summary-regen` to its `blockedBy` (`:433`).
-  - `per-turn.ts` with 7c.7 (the `blockedBy` at `:613`) and with
+    which adds `chapter-summary-regen` to its `blockedBy` (`:431`).
+  - `per-turn.ts` with 7c.7 (the `blockedBy` at `:612`) and with
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
     which passes `blockCutOff` into the narrative report's build
-    (`:467-476`); `per-turn-piggyback.ts` with 7c.3, at its fallback
+    (`:466-475`); `per-turn-piggyback.ts` with 7c.3, at its fallback
     rebuilds (`:445-463`, `:673-685`). This slice binds the action id
-    at `per-turn.ts:437` and `per-turn-piggyback.ts:639`.
+    at `per-turn.ts:436` and `per-turn-piggyback.ts:639`.
 - **Size:** about 21 tasks. The slot updaters and registry entry 1;
   grouping, keys and selection resolution 1; labels and summaries 1;
   the turn tree 2; the badge 1; the detail pane on `HubRowList` 2; the
@@ -470,7 +470,7 @@ before it. What the code does:
   `source: 'user_edit'` under the run's action id
   (`lib/actions/turns/submit-turn.ts:146`, `:175-196`), and the reply's
   create follows under the same id
-  (`lib/pipeline/definitions/per-turn.ts:545-561`). So a `user_edit`
+  (`lib/pipeline/definitions/per-turn.ts:544-560`). So a `user_edit`
   delta sits just before each turn's reply, inside a run.
 - Seeded stories give each entry's create its own action id
   (`lib/db/devtools/seed-dataset.ts:1400-1416`), so no rule may lean on
@@ -634,8 +634,8 @@ are C7's.
   (`lib/pipeline/definitions/description-embedder.ts:20-22`) becomes
   `classifierEmbedder(actionId)`, returning an `EmbedDescriptions` that
   closes over it. The three callers pass `ctx.actionId`:
-  `per-turn.ts:437`, `per-turn-piggyback.ts:639` and
-  `periodic-classifier.ts:287`.
+  `per-turn.ts:436`, `per-turn-piggyback.ts:639` and
+  `periodic-classifier.ts:285`.
 - **The slot carries the id; the embed function doesn't.**
   `configureClassifierEmbedder` (`:11-13`) takes a function of
   `(texts, signal, actionId)`. A test's two-argument stub still
@@ -865,7 +865,7 @@ with `pnpm vitest run --project storybook <file>`. Story files are under
     `pnpm build:web`:
     - a turn run under the mock's `cutNextNarrative()`, so the per-turn
       run logs `provider.reply_cut_off` through its run logger
-      (`lib/pipeline/definitions/per-turn.ts:119`, `:376`, `:394`); a
+      (`lib/pipeline/definitions/per-turn.ts:119`, `:375`, `:393`); a
       clean mocked turn may log nothing, since the logger records only
       error, warn and debug and the seed turns on `enabled` alone
       (`e2e/harness/seed.ts:124-138`). The inspector's turn holds the
@@ -936,12 +936,12 @@ mutate, run, restore with `cp`; never `git stash`):
     `scoreDescriptions` keeps its trailing `opts.breaker`, since
     criterion 25 still holds. If
     [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
-    has landed, `per-turn.ts:437` and `per-turn-piggyback.ts:639` sit
+    has landed, `per-turn.ts:436` and `per-turn-piggyback.ts:639` sit
     beside its `blockCutOff` lines, which stay: the narrative report's
-    build (`per-turn.ts:467-476`) and the fallback rebuilds
+    build (`per-turn.ts:466-475`) and the fallback rebuilds
     (`per-turn-piggyback.ts:445-463,673-685`). If
     [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
-    has landed, `periodic-classifier.ts:433` and `per-turn.ts:613` keep
+    has landed, `periodic-classifier.ts:431` and `per-turn.ts:612` keep
     `chapter-summary-regen` in their `blockedBy`. 7c.3's, 7c.6's and
     7c.7's docs carry the mirrors.
 28. Slice 7.12: `embedClassifierDescriptions` passes the id in the shape

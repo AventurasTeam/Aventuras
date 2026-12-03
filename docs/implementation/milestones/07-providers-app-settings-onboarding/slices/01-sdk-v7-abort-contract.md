@@ -498,7 +498,7 @@ gets its retry, and two of the three `lastError` writers add a
     passes on v7, with the system half sent through the renamed
     parameter, `allowSystemInMessages` unset and no system message
     inside the request's `messages`; and `failedOutcome` still returns
-    the `window` stop a non-first call reads (`tool-step.ts:249-256`
+    the `window` stop a non-first call reads (`tool-step.ts:240-247`
     today), which 7c.5's resets hang on.
   - If [Slice
     7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
@@ -524,10 +524,10 @@ gets its retry, and two of the three `lastError` writers add a
     7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
     has landed: the per-attempt bound cases in
     `chapter-close-metadata-call.test.ts` pass with the close's site
-    argument, `CLOSE_METADATA_SITE`; and `per-turn.ts` (`:613` today)
-    and `periodic-classifier.ts` (`:433`) keep `chapter-summary-regen`
+    argument, `CLOSE_METADATA_SITE`; and `per-turn.ts` (`:612` today)
+    and `periodic-classifier.ts` (`:431`) keep `chapter-summary-regen`
     in their `blockedBy`, with the arrays their tests pin
-    (`per-turn.test.ts:202`, `periodic-classifier.test.ts:2228`).
+    (`per-turn.test.ts:202`, `periodic-classifier.test.ts:2299`).
 
 ## Tests
 

@@ -325,7 +325,7 @@ ctx)`. It returns ok with a count, a failure with its kind, or
 - **`BUILT_PROVIDER_TYPES`.** The schema already names seven types
   (`lib/db/app-settings/app-settings-schema.ts:53-61`) while
   `createProviderModel` builds two and the stub
-  (`lib/ai/providers.ts:30-81`). 7.2 adds the list in `lib/ai` holding
+  (`lib/ai/providers.ts:31-86`). 7.2 adds the list in `lib/ai` holding
   the types that generate today. 7.6 widens it to seven. The add step
   (7.4) and onboarding (7.13) offer only what it holds.
 - **Desktop CORS (R7).** Electron main replaces the CORS response
@@ -606,7 +606,7 @@ Consumers: 7.7, 7.14, and Milestone 7b.
   `preflight.ts:8-10`). That same snapshot goes on the run's
   `PhaseContext` (`lib/pipeline/types.ts:121`), and the phases read it
   where they read the live store today: `per-turn.ts:151`,
-  `periodic-classifier.ts:195`, `chapter-close-boundary-call.ts:65`,
+  `periodic-classifier.ts:193`, `chapter-close-boundary-call.ts:65`,
   `chapter-close-metadata-call.ts:106`, `suggestion-refresh.ts:119`
   and `per-turn-piggyback.ts:513`, all under
   `lib/pipeline/definitions/`. Each run in a chain takes its own.
