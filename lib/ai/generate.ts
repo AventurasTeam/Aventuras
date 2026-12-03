@@ -182,7 +182,7 @@ export function windowCheck(
 }
 
 // After every middleware that changes the request, so it reads the request as sent; `carried()` is
-// the latest request's. The anthropic adapter sends no `thinking` field for a disabled setting.
+// the latest request's. Only `enabled` carries reasoning: anthropic sends a disabled one too.
 export function carriedCapabilities(): {
   carried: () => CarriedCapabilities
   middleware: LanguageModelMiddleware

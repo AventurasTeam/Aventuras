@@ -238,7 +238,7 @@ describe('streamText', () => {
 
     it('disarms the bound when the stream reports an abort', () => {
       const { result, call } = streamed()
-      call.onAbort?.({ steps: [] })
+      call.onAbort?.({ callId: 'call-1', steps: [] })
       vi.advanceTimersByTime(45_000)
       expect(call.abortSignal?.aborted).toBe(false)
       expect(result.timedOut()).toBe(false)

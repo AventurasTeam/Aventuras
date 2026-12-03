@@ -1,4 +1,9 @@
-import type { FinishReason, LanguageModelUsage } from 'ai'
+import {
+  InvalidResponseDataError,
+  type FinishReason,
+  type LanguageModelMiddleware,
+  type LanguageModelUsage,
+} from 'ai'
 
 import type { CutOffMark } from '../db'
 
@@ -28,14 +33,59 @@ export function isCutOff(finishReason: FinishReason | undefined): boolean {
 
 export type ReplyStop = 'length' | 'interrupted' | 'content-filter'
 
-/** Why the stream ended short, else null (generation-pipeline.md → Cut-off replies).
- *  `other` with no raw reason = no finish signal arrived. */
+/** Why the stream ended short, else null (generation-pipeline.md → Cut-off replies). No finish
+ *  signal arrived: `interrupted`, or `other` with no raw reason. */
 export function replyStopOf(
   finishReason: FinishReason | undefined,
   rawFinishReason: string | undefined,
 ): ReplyStop | null {
   if (finishReason === 'length' || finishReason === 'content-filter') return finishReason
+  if (finishReason === 'interrupted') return 'interrupted'
   return finishReason === 'other' && rawFinishReason === undefined ? 'interrupted' : null
+}
+
+// Derived from the middleware contract, as prompt-schema.ts does: '@ai-sdk/provider' is transitive.
+type StreamResult = Awaited<ReturnType<NonNullable<LanguageModelMiddleware['wrapStream']>>>
+type StreamPart = StreamResult['stream'] extends ReadableStream<infer P> ? P : never
+
+// @ai-sdk/openai-compatible 3.x's error part for a stream that closed with no finish_reason.
+const NO_FINISH_REASON = 'Response stream ended without a finish reason.'
+
+/**
+ * Reports an openai-compatible stream that closed with no finish signal as `interrupted`, as the
+ * anthropic adapter does, in place of the adapter's error: the reply is marked, not failed
+ * (generation-pipeline.md → Cut-off replies).
+ */
+export function noFinishSignalMiddleware(): LanguageModelMiddleware {
+  return {
+    specificationVersion: 'v4',
+    wrapStream: async ({ doStream }) => {
+      const result = await doStream()
+      let unsignalled = false
+      return {
+        ...result,
+        stream: result.stream.pipeThrough(
+          new TransformStream<StreamPart, StreamPart>({
+            transform(part, controller) {
+              if (
+                part.type === 'error' &&
+                InvalidResponseDataError.isInstance(part.error) &&
+                part.error.message === NO_FINISH_REASON
+              ) {
+                unsignalled = true
+                return
+              }
+              controller.enqueue(
+                part.type === 'finish' && unsignalled
+                  ? { ...part, finishReason: { unified: 'interrupted', raw: undefined } }
+                  : part,
+              )
+            },
+          }),
+        ),
+      }
+    },
+  }
 }
 
 export type ReplyCutOffInput = {

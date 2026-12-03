@@ -1,5 +1,5 @@
 import { APICallError, generateText, wrapLanguageModel, type LanguageModelMiddleware } from 'ai'
-import { MockLanguageModelV3 } from 'ai/test'
+import { MockLanguageModelV4 } from 'ai/test'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { z } from 'zod'
 
@@ -39,8 +39,8 @@ vi.mock('@/lib/tokens', async (importOriginal) => {
   return { ...actual, countTokens: countTokensSpy }
 })
 
-type GenerateResult = Awaited<ReturnType<MockLanguageModelV3['doGenerate']>>
-type StreamResult = Awaited<ReturnType<MockLanguageModelV3['doStream']>>
+type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>
+type StreamResult = Awaited<ReturnType<MockLanguageModelV4['doStream']>>
 
 type ToolResultOutput = Extract<
   Extract<ModelPrompt[number], { role: 'tool' }>['content'][number],
@@ -221,19 +221,25 @@ describe('countPromptTokens', () => {
   })
 
   // architecture.md → The pre-send check: a tool step counts its reasoning and tool results.
-  it('counts reasoning and tool results; a file part stays 0', () => {
+  it('counts reasoning and tool results; a file, reasoning-file or custom part stays 0', () => {
     const prompt: ModelPrompt = [
       {
         role: 'user',
         content: [
           { type: 'text', text: 'Look.' },
-          { type: 'file', data: 'iVBORw0KGgo=', mediaType: 'image/png' },
+          { type: 'file', data: { type: 'data', data: 'iVBORw0KGgo=' }, mediaType: 'image/png' },
         ],
       },
       {
         role: 'assistant',
         content: [
           { type: 'reasoning', text: 'A long chain of private thought about the door.' },
+          {
+            type: 'reasoning-file',
+            data: { type: 'data', data: 'iVBORw0KGgo=' },
+            mediaType: 'image/png',
+          },
+          { type: 'custom', kind: 'anthropic.compaction' },
           { type: 'text', text: 'Fine.' },
         ],
       },
@@ -894,7 +900,7 @@ describe('windowCheckMiddleware last in a chain', () => {
   const SCHEMA = z.toJSONSchema(z.object({ summary: z.string() })) as JsonSchema
 
   function structuredCall(window: GenerationWindow) {
-    const sent = new MockLanguageModelV3({ doGenerate: async () => GENERATED })
+    const sent = new MockLanguageModelV4({ doGenerate: async () => GENERATED })
     const onEstimate = vi.fn<(estimate: number) => void>()
     const model = wrapLanguageModel({
       model: sent,

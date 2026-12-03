@@ -1,7 +1,8 @@
 import { createAnthropic, type AnthropicProvider } from '@ai-sdk/anthropic'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import type { LanguageModel } from 'ai'
+import { wrapLanguageModel, type LanguageModel } from 'ai'
 
+import { noFinishSignalMiddleware } from './reply-cut-off'
 import { makeScenarioFetch, type StubScenario } from './stub/scenarios'
 import { createFetchWithCapture } from './transport/fetch'
 import { type ProviderInstanceWithStub } from './types'
@@ -74,7 +75,11 @@ export function createProviderModel(
         }),
       })
 
-      return openaiCompatible(modelId)
+      // 3.x fails a stream that closes with no finish_reason; the app reads one as interrupted.
+      return wrapLanguageModel({
+        model: openaiCompatible(modelId),
+        middleware: noFinishSignalMiddleware(),
+      })
     }
     default:
       throw new Error(`Provider type "${provider.type}" is not supported in Slice 1.4`)

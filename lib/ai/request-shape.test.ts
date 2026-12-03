@@ -229,9 +229,19 @@ describe('the capability hint', () => {
     expect(error).toMatchObject({ tier: 'provider', possibleCapabilityMismatch: REASONING })
   })
 
-  // The anthropic adapter sends nothing for a disabled setting; openai-compatible never gets one.
+  // The anthropic adapter sends a disabled setting as such; only an enabled one carries reasoning.
+  it('gives no reasoning hint for anthropic with thinking disabled', async () => {
+    rejection = rejectionOf('thinking is not supported by this model')
+
+    const error = await structuredFailure(useProvider('anthropic', { thinking: 0 }))
+
+    expect(lastBody().thinking).toEqual({ type: 'disabled' })
+    expect(error).toMatchObject({ tier: 'provider' })
+    expect(error).not.toHaveProperty('possibleCapabilityMismatch')
+  })
+
+  // No setting sends no `thinking` field; openai-compatible never gets one.
   it.each([
-    ['anthropic with thinking disabled', 'anthropic', { thinking: 0 }],
     ['anthropic with no thinking setting', 'anthropic', {}],
     ['openai-compatible with a thinking budget', 'openai-compatible', { thinking: 2048 }],
   ] as const)('gives no reasoning hint for %s', async (_label, type, params) => {

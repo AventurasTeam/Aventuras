@@ -60,6 +60,7 @@ describe('replyStopOf', () => {
     ['content-filter', 'content_filter', 'content-filter'],
     ['content-filter', 'refusal', 'content-filter'],
     ['other', undefined, 'interrupted'],
+    ['interrupted', undefined, 'interrupted'],
     ['other', 'eos', null],
     ['stop', 'stop', null],
     ['stop', undefined, null],

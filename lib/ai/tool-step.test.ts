@@ -479,7 +479,9 @@ describe('generateToolStep: the calls', () => {
       {
         toolCallId: 'call_2',
         toolName: 'lookup',
-        detail: expect.stringMatching(/^Invalid input for tool lookup: JSON parsing failed/),
+        detail: expect.stringMatching(
+          /^Invalid input for tool lookup: AI_JSONParseError: JSON parsing failed/,
+        ),
       },
       {
         toolCallId: 'call_3',
@@ -513,7 +515,9 @@ describe('generateToolStep: the calls', () => {
       {
         toolCallId: 'toolu_1',
         toolName: 'lookup',
-        detail: expect.stringMatching(/^Invalid input for tool lookup: Type validation failed/),
+        detail: expect.stringMatching(
+          /^Invalid input for tool lookup: AI_TypeValidationError: Type validation failed/,
+        ),
       },
     ])
   })

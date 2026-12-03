@@ -144,3 +144,116 @@ describe('createProviderModel · anthropic', () => {
     expect(vi.mocked(createAnthropic).mock.calls[0]?.[0]).not.toHaveProperty('headers')
   })
 })
+
+// generation-pipeline.md → Cut-off replies: a stream that closes with no finish signal reads as
+// interrupted, never as a failure.
+describe('createProviderModel · a stream with no finish signal', () => {
+  async function streamed(model: Parameters<typeof streamText>[0]['model']) {
+    const errors: unknown[] = []
+    const result = streamText({
+      model,
+      prompt: 'hi',
+      maxRetries: 0,
+      onError: ({ error }) => {
+        errors.push(error)
+      },
+    })
+    let text = ''
+    for await (const part of result.stream) if (part.type === 'text-delta') text += part.text
+    return {
+      text,
+      errors,
+      finishReason: await result.finishReason,
+      rawFinishReason: await result.rawFinishReason,
+    }
+  }
+
+  it('reads an openai-compatible stream that ends with no finish reason as interrupted, no error', async () => {
+    vi.stubGlobal('fetch', async () =>
+      eventStream([
+        {
+          ...CHUNK,
+          choices: [
+            { index: 0, delta: { role: 'assistant', content: 'The door' }, finish_reason: null },
+          ],
+        },
+      ]),
+    )
+    try {
+      expect(await streamed(createProviderModel(oai, 'my-model'))).toEqual({
+        text: 'The door',
+        errors: [],
+        finishReason: 'interrupted',
+        rawFinishReason: undefined,
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('passes any other error part through', async () => {
+    vi.stubGlobal('fetch', async () =>
+      eventStream([
+        {
+          ...CHUNK,
+          choices: [
+            { index: 0, delta: { role: 'assistant', content: 'The' }, finish_reason: null },
+          ],
+        },
+        { error: { message: 'upstream overloaded', type: 'server_error' } },
+      ]),
+    )
+    try {
+      const { errors, finishReason } = await streamed(createProviderModel(oai, 'my-model'))
+      expect(errors).toHaveLength(1)
+      expect(errors[0]).toMatchObject({ message: expect.stringContaining('upstream overloaded') })
+      expect(finishReason).toBe('error')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  // The anthropic adapter reports the same stream as interrupted on its own.
+  it('reads an anthropic stream cut before its stop as interrupted', async () => {
+    const events = [
+      {
+        type: 'message_start',
+        message: {
+          id: 'msg_1',
+          type: 'message',
+          role: 'assistant',
+          model: 'claude-test',
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 1 },
+        },
+      },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'The door' } },
+    ]
+    const body = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('')
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+    )
+    const anthropic: ProviderInstanceWithStub = {
+      id: 'prov-a',
+      type: 'anthropic',
+      displayName: 'Anthropic',
+      apiKey: 'sk-ant',
+      favoriteModelIds: [],
+    }
+    try {
+      expect(await streamed(createProviderModel(anthropic, 'claude-test'))).toEqual({
+        text: 'The door',
+        errors: [],
+        finishReason: 'interrupted',
+        rawFinishReason: undefined,
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
