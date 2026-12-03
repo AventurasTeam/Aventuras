@@ -300,6 +300,40 @@ function mapSyncRecords(rows: SyncRecordRow[]): Map<string, SyncRecord> {
   return records
 }
 
+// SPIKE(search-index) check 2/3: every plugin-pool connection has vec0 and foreign keys on.
+// Temp tables are per connection, so distinct tags count the connections the burst reached.
+async function spikeProbe(db: Database): Promise<string[]> {
+  const lines: string[] = []
+  const settle = async <T>(n: number, f: () => Promise<T>) =>
+    Promise.allSettled(Array.from({ length: n }, f))
+  const tag = await settle(60, () =>
+    db.execute('CREATE TEMP TABLE IF NOT EXISTS spike_conn AS SELECT hex(randomblob(4)) AS id'),
+  )
+  lines.push(`tag: ${tag.filter((r) => r.status === 'rejected').length} rejected of 60`)
+  const res = await settle(120, () =>
+    db.select<{ id: string | null; v: string; fk: number }[]>(
+      `SELECT (SELECT id FROM spike_conn) AS id, vec_version() AS v,
+              (SELECT foreign_keys FROM pragma_foreign_keys) AS fk`,
+    ),
+  )
+  const bare = await settle(120, () =>
+    db.select<{ v: string; fk: number }[]>(
+      'SELECT vec_version() AS v, (SELECT foreign_keys FROM pragma_foreign_keys) AS fk',
+    ),
+  )
+  const bareOk = bare.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  lines.push(
+    `bare: ${bareOk.length}/120 ok, vec ${[...new Set(bareOk.map((r) => r.v))].join(',')}, fk ${[...new Set(bareOk.map((r) => r.fk))].join(',')}`,
+  )
+  const ok = res.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+  const errors = res.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []))
+  lines.push(`select: ${ok.length} ok, ${errors.length} failed ${[...new Set(errors)].join(' | ')}`)
+  lines.push(`connections seen: ${new Set(ok.map((r) => r.id)).size}`)
+  lines.push(`vec_version: ${[...new Set(ok.map((r) => r.v))].join(',')}`)
+  lines.push(`foreign_keys: ${[...new Set(ok.map((r) => r.fk))].join(',')}`)
+  return lines
+}
+
 class DatabaseService {
   private db: Database | null = null
   /** Pending open promise — prevents concurrent callers from opening the DB twice. */
@@ -345,6 +379,10 @@ class DatabaseService {
       await this.init()
     }
     return this.db!
+  }
+
+  async spikeProbe(): Promise<string[]> {
+    return spikeProbe(await this.getDb())
   }
 
   async runStatement(stmt: DbStatement | null): Promise<void> {

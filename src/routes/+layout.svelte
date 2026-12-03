@@ -3,6 +3,7 @@
   import { onMount } from 'svelte'
   import Toast from '#lib/components/Toast.svelte'
   import RestoreCompleteDialog from '#lib/components/RestoreCompleteDialog.svelte'
+  import SpikeBench from '#lib/components/SpikeBench.svelte'
   import { ui } from '#lib/stores/ui.svelte.ts'
   import { story } from '#lib/stores/story.svelte.ts'
   import { isAndroid, isIos } from '#lib/utils/platform.ts'
@@ -99,3 +100,4 @@
 
 <Toast />
 <RestoreCompleteDialog />
+<SpikeBench />

@@ -11,6 +11,7 @@ mod image_profiles;
 mod migration_patch;
 #[cfg(test)]
 mod reasoning_effort;
+mod search_spike;
 mod sync;
 #[cfg(test)]
 mod test_db;
@@ -329,6 +330,7 @@ pub(crate) fn migrations() -> Vec<Migration> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    search_spike::register();
     let _ = rustls::crypto::ring::default_provider().install_default();
 
     #[cfg_attr(not(all(debug_assertions, feature = "devtools")), allow(unused_mut))]
@@ -381,6 +383,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_generation::init())
         .invoke_handler(tauri::generate_handler![
+            search_spike::spike_bench,
+            search_spike::spike_results,
             start_sync_server,
             stop_sync_server,
             take_received_items,
