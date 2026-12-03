@@ -866,7 +866,14 @@ other slice's tests pass after the rebase.
   go out as no reasoning on them. How the level clamp and the form
   present that, and whether the capability hint counts it as reasoning
   sent (C5), is this slice's. 7.1 pins the current mapping in
-  `request-shape.test.ts`.
+  `request-shape.test.ts`. Two canon sentences assume a budget model
+  and are false on these ids, where a budget sends the max output alone
+  as `max_tokens` (`request-shape.test.ts:519`):
+  [Cut-off replies](../../../../generation-pipeline.md#cut-off-replies)'
+  "(Anthropic's adds the thinking budget)" and parked's
+  [A window cut with thinking on can read as max output](../../../../parked.md#a-window-cut-with-thinking-on-can-read-as-max-output)
+  ("max output plus the budget"). Dormant until this slice's levels
+  write `thinking` (found in 7.1's closing review).
 - **Keep the no-finish wrap** (from Slice 7.1's planning, 2026-12-03).
   On v7, `@ai-sdk/openai-compatible` fails a stream that closes with no
   `finish_reason` (an error part and an `error` finish), so 7.1 wraps

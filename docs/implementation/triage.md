@@ -105,3 +105,53 @@ slice-planning gate forces its resolution before that slice is planned.
   skips the main checkout's `.worktrees/` without matching a
   checkout's own path, or by documenting the scratch-file substitute
   next to the script.
+
+- **An Anthropic stream's null cache counters can wipe the cache
+  figures an entry records.** `@ai-sdk/anthropic` builds the raw usage
+  `tokenFiguresOf` reads (`lib/ai/usage-figures.ts:49-50`) by spreading
+  each event's `usage` over the last, so a `message_delta` whose
+  `cache_read_input_tokens` or `cache_creation_input_tokens` is `null`
+  replaces `message_start`'s number (4.0.113 `dist/index.js:6641-6644`;
+  3.0.81 did the same), while the adapter's own `usage` skips nulls.
+  Anthropic's TypeScript SDK types those counters as `number | null` on
+  the delta; whether the live API sends `null` after a number is
+  unchecked. Pre-existing, found in Slice 7.1's closing review.
+  **Settled by** checking a live stream's events, then either reading
+  the cache figures null-tolerantly or recording that the API never
+  sends `null` there.
+
+- **A Stop that lands after the narrative's bound fired is a cancel, but
+  no test says so.** `lib/pipeline/definitions/per-turn.ts:264-266`
+  checks the run's signal before the bound's `timedOut()`, which is
+  right ([User cancel = abort](../generation-pipeline.md#user-cancel--abort-no-error-path)),
+  yet only a Stop before the bound fires is pinned
+  (`lib/ai/hermes-abort.test.ts`): swapping the two checks leaves the
+  narrative suites green. Pre-existing order; found in Slice 7.1's
+  closing review. **Settled by** a `per-turn.test.ts` case where the
+  bound has fired and the run is cancelled before the phase reads the
+  stream's end, expecting `aborted` and nothing committed.
+
+- **`PreflightFailureHook`'s error is looser than what raises it.**
+  `lib/pipeline/types.ts:188-191` types it `PipelineError`, but the
+  pre-flight raises only a `config-resolver` error
+  (`runtime/preflight.ts`) or, from its catch, an `orchestrator` one,
+  so the classifier's hook covers a state that can't occur with
+  `detail ?? error.kind`
+  (`lib/pipeline/definitions/periodic-classifier.ts:392-394`). Older
+  code; found in Slice 7.1's closing review. **Settled by** narrowing
+  the hook's error to those two kinds
+  ([code-conventions.md → Type design](../code-conventions.md#type-design))
+  and dropping the fallback.
+
+- **A provider timeout's `detail` is optional though every timeout
+  carries one.** Since Slice 7.1, `classifyProviderError` gives each
+  timeout its `<target>: timeout after <ms>ms` detail
+  (`lib/ai/transport/classify-provider-error.ts`), but `CallRetryError`'s
+  provider failure keeps `detail` optional for every reason, and test
+  fixtures still build detail-less timeouts that production can't
+  produce (`lib/pipeline/definitions/periodic-classifier.test.ts:2841,2858,4595,4620`,
+  `chapter-close-metadata-call.test.ts:574,582`). Older type; found in
+  Slice 7.1's closing review. **Settled by** making the timeout
+  variant's `detail` required
+  ([code-conventions.md → Type design](../code-conventions.md#type-design))
+  and updating those fixtures.
