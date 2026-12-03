@@ -53,6 +53,32 @@
   [Slice 7b.4](../../07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md) edits
   `app-actions-menu-pure.tsx`, its test and its stories after this slice
   lands, for the hub's own menu.
+- **Shares files with Milestone 7c, unordered ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md):
+  `per-turn.ts` and `per-turn-piggyback.ts`, where this slice moves the
+  reads at `:151` and `:513` and 7c.3 writes `stateReport.blockCutOff`
+  into the narrative report and the fallback's rebuild. With
+  [Slice 7c.4](../../07c-story-settings-memory-engine/slices/04-bundled-pack-guard.md):
+  its two new parity tests, `chapter-render-parity.test.ts` and
+  `close-agent/render-parity.test.ts`, which build a `PhaseContext` this
+  slice's required field breaks. With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md):
+  `chapter-close-boundary.ts`, where its lore cap read is a seventh
+  snapshot site; the close agent's phase-context helper and the close
+  awareness fixture, which this slice moves onto `phaseContextFor` and
+  7c.5 makes park the cap; and `lib/ai/tool-step.test.ts`. With
+  [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
+  `periodic-classifier.ts`, whose pass body 7c.6 rewrites around the
+  read at `:195`. With
+  [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
+  `chapter-close-metadata-call.ts`, whose read at `:106` 7c.7
+  parameterises; `lib/pipeline/types.ts` and the orchestrator, where it
+  adds a run kind, its input and a progress event; and the `blockedBy`
+  literals it widens in `per-turn.ts` and `periodic-classifier.ts`.
+  Slice 7c.2 always lands after this slice, so the Actions menu needs
+  no criterion. The second to land keeps the other's lines (criterion
+  19).
 - **Size:** 8 tasks: the snapshot and its builder 1, the phase reads 1,
   the model lookup 1, the snapshot suite 1, the leave rule 1, the
   reader's fixes 1, `Open App Settings` 1, the E2E specs with the canon
@@ -174,6 +200,17 @@ ruling stands.
   `chapter-close-boundary-call.ts:65`, `chapter-close-metadata-call.ts:106`,
   `suggestion-refresh.ts:119` and `per-turn-piggyback.ts:513`. Each
   file's `appSettingsStore` import goes with its read.
+- **Milestone 7c's reads.** If its
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+  has landed, its lore cap read at the top of `closeBoundaryPhase`
+  (`chapter-close-boundary.ts`) is a seventh site, moved the same way.
+  [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)'s
+  window resolve reads through the `cfg` of `periodic-classifier.ts:195`,
+  and
+  [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)'s
+  run through the read at `chapter-close-metadata-call.ts:106`, which
+  it parameterises rather than forks, so moving those two covers both
+  and adds no site.
 - A close's tool steps follow with no edit of their own: the metadata
   phase stores the config it built (`chapter-close-metadata.ts:138`), and
   the agent prepares each step from it
@@ -444,6 +481,48 @@ Docs and gates:
     7b.2](../../07b-diagnostics-hub-probe/slices/02-probe-capture-simulator.md)
     has landed, criterion 6's check that the retrieval phase reads the
     gate live looks for the gate function's call, not the store read.
+19. If a Milestone 7c slice has landed ([Milestone 7c →
+    C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)),
+    the second to land keeps the other's lines:
+    - [Slice
+      7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md):
+      `per-turn.ts`'s narrative report keeps passing `blockCutOff: true`
+      on an in-block cut (`:467-476` today), and `per-turn-piggyback.ts`'s
+      fallback rebuild keeps carrying `priorReport?.blockCutOff`
+      (`:676-687` today), beside the two reads this slice moves; 7c.3's
+      `blockCutOff` tests pass.
+    - [Slice
+      7c.4](../../07c-story-settings-memory-engine/slices/04-bundled-pack-guard.md):
+      `chapter-render-parity.test.ts` and
+      `close-agent/render-parity.test.ts` build every `PhaseContext`
+      through `phaseContextFor`, or a helper that delegates to it, and
+      pass with their expected keys unchanged; this slice moves them.
+    - [Slice
+      7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md):
+      the lore cap read at the top of `closeBoundaryPhase` reads the
+      run's snapshot, above the re-run branch, and criterion 6's grep
+      still prints `per-turn-retrieval.ts` alone; `closePhaseContext`
+      and the close awareness fixture delegate to `phaseContextFor` and
+      keep parking the cap; 7c.5's mid-close cap test in
+      `chapter-close.test.ts` passes; and 7c.5's carried-history case
+      in `lib/ai/tool-step.test.ts` stays beside this slice's `:736`
+      change.
+    - [Slice
+      7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
+      the `cfg` at `periodic-classifier.ts:195` is the run's snapshot,
+      7c.6's resolve reads through it with no read of its own, and
+      `grep -c appSettingsStore` on the file prints 0.
+    - [Slice
+      7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
+      the one read in the parameterised `readMetadataInputs` (`:106`
+      today) reads `ctx.runSettings`, for the close and the regen alike;
+      `lib/pipeline/types.ts` keeps `chapter-summary-regen` in
+      `BlockingKind`, its `PipelineInputMap` entry and the
+      `metadata_progress` member of `PhaseEmittedEvent`; the
+      orchestrator's `handleEvent` keeps its `metadata_progress` branch;
+      7c.7's tests build contexts with `phaseContextFor`; and
+      `per-turn.ts` (`:613` today) and `periodic-classifier.ts` (`:433`)
+      keep `chapter-summary-regen` in their `blockedBy`.
 
 ## Tests
 

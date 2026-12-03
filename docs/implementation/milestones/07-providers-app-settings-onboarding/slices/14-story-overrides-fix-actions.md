@@ -42,6 +42,26 @@
   as C12 notes, though the graph holds the slice.
   7.11 waits on the same canon pass, so in practice it has landed before
   this slice starts.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
+  form task: `components/compounds/model-settings-form.tsx` and its
+  stories, where this slice adds `onRefreshProvider` and 7c.5 the
+  Chapter close segments. With
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md):
+  the one `Set window` push from Story Settings, which this slice writes
+  inline on an override row and 7c.8 builds as `useSetWindowPush()` in
+  `components/story-settings/set-window.ts`. With
+  [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
+  and 7c.8: `app/story-settings/[storyId].tsx`, where this slice adds
+  the `slot` read and edits the Models branch, and both edit the Memory
+  branch (7c.3 its `recordSlot` and `statusSlot`, 7c.8 its
+  `budgetsSummary` and its read of which tab is shown). The second to
+  land keeps the other's lines (criterion 36). Milestone 7c's
+  [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md)
+  follows this slice and guards its
+  [`slot` landing](#the-slot-landing-on-story-settings).
 - **Size:** 16 to 18 tasks.
 
 ## Goal
@@ -208,6 +228,8 @@ no `Remove`, and no inspector or writer exists.
   `requestLeave` when the surface is dirty, as the Memory tab's
   `Set window` does
   ([story-settings.md → Retrieval budgets](../../../../ui/screens/story-settings/story-settings.md#retrieval-budgets)).
+  "The surface" holds until Milestone 7c's Slice 7c.1; after it only
+  one tab can be dirty, so the guard asks about the Models tab alone.
 - **A row whose provider is gone** keeps its form under the broken
   picker, its summary read from the stored settings; `×` clears it, and
   re-picking a live model repairs it with its settings kept
@@ -231,8 +253,17 @@ no `Remove`, and no inspector or writer exists.
 - **The route reads `slot` beside `tab`** (`app/story-settings/[storyId].tsx:152-175`)
   and follows it as it changes, as `syncTabParam` follows `tab`, so a
   navigation that reuses the mounted screen lands too.
+- **One select, unguarded.** The landing's switch to Models goes
+  through the route's one tab-select function (`[storyId].tsx:169-175`
+  today), which takes the slot with the tab; no second path selects a
+  tab. It runs no guard: Story Settings' session spans every tab until
+  Milestone 7c's
+  [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md),
+  which puts its guard in front of that function.
 - **Consumed once.** The route hands the slot to `ModelsPanel` as a
-  landing prop once the panel data is `ready`; the panel opens that row's
+  landing prop once the panel data is `ready`, and only while Models is
+  the shown tab, so the mounted panel never consumes a landing behind
+  another tab; the panel opens that row's
   settings block, scrolls it into view in the detail pane and reports the
   landing done, and the route then clears `slot` from its params
   (`navigation.setParams`), so a re-render, a return to the tab or a back
@@ -657,7 +688,10 @@ The `slot` landing:
     view; `slot` is gone from the params afterwards, and leaving the tab
     and coming back leaves the row as the user left it (the landing
     parser's test, for example `components/story-settings/tabs.test.ts`,
-    and a stories play driving the panel's landing prop).
+    and a stories play driving the panel's landing prop). The switch
+    goes through the route's one tab-select function with its slot and
+    no guard in front of it, and `ModelsPanel` receives the slot only
+    while Models is the shown tab (review check against the diff).
 11. An unknown `slot`, or a slot with no row, opens the tab and raises no
     error (the parser's test).
 12. Through the UI, a story with a narrative override and a reply cut
@@ -808,6 +842,27 @@ Canon and hygiene:
 35. Every new chrome string goes through `t()`; `pnpm lint`,
     `pnpm typecheck`, `pnpm format:check`, `pnpm compiler:check` and
     `pnpm test:run` pass.
+
+36. If [Slice
+    7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
+    form task has landed ([Milestone 7c →
+    C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
+    `model-settings-form.tsx` keeps its Chapter close segments and note
+    beside this slice's `onRefreshProvider`, the form's stories keep
+    7c.5's plays beside this slice's, and a play on the override rows
+    shows the segments on the `lore-mgmt` row and none on the
+    `classifier` row. If [Slice
+    7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+    has landed: the override row's `onSetWindow` is the function
+    `useSetWindowPush()` (`components/story-settings/set-window.ts`)
+    returns, the row holds no inline push of the link (review check
+    against the diff), and criterion 8 passes unedited. If [Slice
+    7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
+    or 7c.8 has landed: the Story Settings route's Memory branch keeps
+    their props (7c.3's `recordSlot` and `statusSlot`, 7c.8's
+    `budgetsSummary` and its read of the shown tab) beside this slice's
+    `slot` read and Models branch, and their route tests and stories
+    pass unedited.
 
 ## Tests
 

@@ -41,6 +41,24 @@
   types (with 7.7, 7.8, 7.9, 7.14 and
   [Slice 7.15](./15-run-settings-leave-rule.md)) and
   `components/compounds/app-actions-menu.tsx` (with 7.15).
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md):
+  `components/compounds/app-actions-menu.tsx`, where this slice reads
+  the diagnostics gate (`:63`) and 7c.2 rebuilds the story tools group
+  (`:74-80`), and `app-actions-menu.test.tsx`; `app/_layout.tsx`, where 7c.2
+  mounts its lead picker's host inside the tree this slice's language
+  rebuild remounts; and the reader route, where 7c.2 changes only the
+  `AppActionsMenu` props. With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md):
+  `lib/actions/settings/reset.ts`, which restores 7c.5's lore cap with
+  no code of its own, since it writes the defaults whole. With
+  [Slice 7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md):
+  the reset, which restores Story Defaults the same way; 7.4's tab
+  registry and its test; 7.3's rehydrate test table; and the
+  `lib/actions/settings` barrel. The second to land keeps the other's
+  lines (the last paragraph of Acceptance criteria).
 - **Estimate:** about 17 plan tasks, at planning time.
 
 ## Goal
@@ -681,6 +699,35 @@ the whole-file bridge test passes; `lib/diagnostics/index.ts` keeps that
 slice's exports; and a language pick's rebuild leaves the main-log
 bridge mounted, with no second subscription (a test or a recorded check
 counts the subscriptions across one rebuild).
+
+**With Milestone 7c** ([Milestone 7c →
+C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+If [Slice
+7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
+has landed: `app-actions-menu.tsx` keeps 7c.2's story tools group,
+built for any story in scope, its `gateReason` prop, the `closeChapter`
+shape `{ branchId, canClose }` and has-a-character read from
+`useBranchLead`, beside this slice's `useDiagnosticsGate()` read;
+`app-actions-menu.test.tsx` keeps 7c.2's cases; `app/_layout.tsx` keeps
+`<LeadPickerHost />` right after `<ChapterOverlaysHost />`, inside the
+tree the language rebuild remounts; and the reader route's
+`AppActionsMenu` keeps 7c.2's props (`:2121` today), which this slice's
+diff doesn't touch. If [Slice
+7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+has landed: `resetAppSettings` still writes the defaults whole beside
+the OS-resolved language, so 7c.5's reset test (the cap set to 0 by SQL
+reads 3 after a reset) passes, its call following this slice's
+signature. If [Slice
+7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md)
+has landed: after a commit of its three operation kinds, the reset
+leaves `default_story_settings` equal to the defaults, the cap at 3 and
+both palettes at `DEFAULT_SUGGESTION_CATEGORIES`, 7c.9's reset test
+calling `resetAppSettings` with this slice's signature; the registry
+keeps Memory and Composer as form tabs, with `composer` in the rail
+after `memory`, and its test keeps 7c.9's assertions beside this
+slice's four entries; `rehydrate-invariant.test.ts` keeps one row per
+7c.9 operation kind; and `lib/actions/settings/index.ts` keeps 7c.9's
+exports beside `setUiLanguage`.
 
 ## Tests
 

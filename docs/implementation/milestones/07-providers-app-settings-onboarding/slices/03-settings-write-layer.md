@@ -17,6 +17,27 @@
   beside; `lib/ai/transport/fetch.ts`; and `per-turn.ts`, where 7b.1
   declares the turn's anchor mode. The second to land rebases
   and keeps the other's lines.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.4](../../07c-story-settings-memory-engine/slices/04-bundled-pack-guard.md):
+  `lib/prompts/templateContextMap.ts`, where this slice rewrites the
+  `piggybackFires` description and 7c.4 restructures the definitions
+  around it. With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md):
+  the app settings schema, defaults and store, where 7c.5 adds the lore
+  cap as a top-level key beside this slice's provider and profile
+  shapes; `scripts/mock-llm/completions.ts`, where this slice rewords
+  the flag text and 7c.5 logs a request's task; and
+  `e2e/harness/seed.ts`, where each adds its own helpers. With
+  [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
+  `lib/ai/index.ts`, append-only, and `templateContextMap.ts`, where
+  7c.6 rewrites six `classifierContext` descriptions. With
+  [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
+  `per-turn.ts`, where 7c.7 widens the `blockedBy` literal, and this
+  slice's `no-model-selected` failure kind, which 7c.7's regen toast
+  map takes. The second to land keeps the other's lines (criterion at
+  the end of Acceptance criteria).
 - **Blocks:** [Slice 7.4](./04-app-settings-shell-session.md), whose
   session commits through `commitAppSettingsOps` and whose provider
   cards call these writers, and
@@ -263,8 +284,11 @@ profile shapes this slice owns (C11):
   union of exactly three kinds: patch a provider by id, patch a profile
   by id (both through the element-patch builder), and set or unset one
   assignment slot. None adds or removes an array element (R4). The
-  union is discriminated by kind, so Milestone 7c adds its default story
-  settings patch as a fourth member; this slice doesn't build it.
+  union is discriminated by kind, so Milestone 7c adds three members (a
+  default story settings patch, one mode's default suggestion
+  categories, and the lore cap); this slice builds none of them, and
+  its type test pins its own three (Milestone 7c's Slice 7c.9 makes it
+  six).
 - Ops apply in list order: a later op on the same element sees the
   earlier one's result, in the JS parse as in SQL.
 - **Assignments are written per changed slot**, `json_set` or
@@ -1001,6 +1025,36 @@ eviction cases beside this slice's custom-header case;
 captured and still hands the thrown error to the sink; and `per-turn.ts`
 still declares its anchor mode. Both slices' tests pass after the
 rebase.
+
+**With Milestone 7c** ([Milestone 7c →
+C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+If [Slice
+7c.4](../../07c-story-settings-memory-engine/slices/04-bundled-pack-guard.md)
+has landed: this slice's `piggybackFires` wording goes into the entry
+as 7c.4 restructured it, with no `required` line, and any variable this
+slice adds to a template's context is declared in `TEMPLATE_VARIABLES`,
+so CI's zero-issue check on the bundled pack passes. If [Slice
+7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+has landed: the config schema, the defaults and the store keep
+`closeLoreCreateCap` as a top-level key beside this slice's provider
+and profile shapes, with its default and its store fields;
+`scripts/mock-llm/completions.ts` keeps the request's task in the log
+entry it builds and the reworded lane comment at `:141`; and
+`e2e/harness/seed.ts` keeps `setProfileCloseShape` and
+`setCloseLoreCreateCap`. If [Slice
+7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+has landed: `lib/ai/index.ts` keeps `countPromptText` and
+`countStructuredPrompt` beside this slice's exports, and
+`templateContextMap.ts` keeps 7c.6's six `classifierContext`
+descriptions beside this slice's `piggybackFires` wording. If [Slice
+7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
+has landed: `per-turn.ts` keeps `chapter-summary-regen` in its
+`blockedBy` (`:613` today), and `per-turn.test.ts` its assertion of that
+array; and this slice adds `no-model-selected` to 7c.7's
+`SUMMARY_REGEN_RESOLVER_COPY` (`components/chapters/run-summary-regen.ts`),
+with a line saying lore-mgmt's profile has no model, as it adds the
+kind to the reader's maps, so `pnpm typecheck` passes. The other
+slice's tests pass after the rebase.
 
 ## Tests
 

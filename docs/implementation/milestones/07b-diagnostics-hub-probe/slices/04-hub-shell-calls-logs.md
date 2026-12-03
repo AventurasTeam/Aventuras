@@ -62,6 +62,27 @@
   - `lib/stores/ui/diagnostics-hub.ts` and
     `components/diagnostics/tabs.ts`: this slice creates both; 7b.5,
     7b.6 and 7b.7 later add their slot and replace their entry.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  The second to land keeps the other's lines (criterion 40):
+  - `components/compounds/app-actions-menu.tsx`, its test
+    `app-actions-menu.test.tsx`, the pure menu's stories
+    `app-actions-menu-pure.stories.tsx`, `e2e/locators/chrome.ts` and
+    the inventory's `AppActionsMenu` row, with
+    [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md).
+    7c.2 builds the story tools group for any story in scope, not only
+    with a closable chapter; adds a `gateReason` prop; reshapes
+    `closeChapter` to `{ branchId, canClose }`; reads has-a-character
+    from `useBranchLead` inside the connected menu; and adds the
+    `set-lead` entry. It leaves `app-actions-menu-pure.tsx` itself
+    unchanged. This slice adds the hub link's route param and the hub's
+    self-omission. Neither slice is an ancestor of the other: this one
+    lands after Milestone 7's 7.10 and 7.15, and 7c.2 follows 7c.1,
+    which follows 7.14.
+  - A consumer, not a shared file:
+    [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md)'s
+    Advanced tab opens `JSONViewer`, which this slice extends, and
+    passes none of the new props.
 - **Size:** about 19 tasks. The first task's checks 1; the primitive
   extensions (Chip tone, MultiSelect leading mark, JSONViewer slots) 1;
   the hub store with the wipe 1; the selection 1; the arrival 1; the
@@ -1248,6 +1269,26 @@ mutate, run, restore with `cp`; never `git stash`):
 39. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
     `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass.
+
+40. If [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
+    has landed
+    ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
+    `app-actions-menu.tsx` keeps the story tools group built for any
+    story in scope, the `gateReason` prop, `closeChapter` as
+    `{ branchId, canClose }`, has-a-character read from `useBranchLead`
+    in the connected menu, and the `set-lead` entry, beside this slice's
+    route param and self-omission. `app-actions-menu.test.tsx` mocks
+    `@/hooks/use-branch-lead`, and 7c.2's cases pass unedited beside
+    this slice's; `app-actions-menu-pure.stories.tsx` keeps its
+    `Set lead character…` stories and plays; `e2e/locators/chrome.ts`
+    keeps its `setLead` locator, and the inventory's `AppActionsMenu`
+    row its story tools wording. If
+    [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md)
+    has landed, its Advanced panel
+    (`components/story-settings/advanced-panel.tsx`) is a fourth
+    `JSONViewer` consumer: `title`, `headerAction` and `children` stay
+    optional, it passes none and doesn't change, and its stories pass
+    unedited.
 
 ## Tests
 

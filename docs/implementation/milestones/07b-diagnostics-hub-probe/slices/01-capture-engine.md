@@ -54,11 +54,44 @@
   - `app/_layout.tsx` with 7.7, 7.9, 7.10 and 7.13.
   - `lib/embedder/download/model-card.ts` with
     [Slice 7.8](../../07-providers-app-settings-onboarding/slices/08-local-embedder-install.md).
-- **Milestone 7c.** If a 7c slice lands `TurnCaptureSummary` and
-  `recordSummary` first, built to C1, this slice keeps them and adds its
-  four write sites
-  ([Open questions](../milestone.md#open-questions), "What Milestone 7c
-  takes from this one").
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  Different lines in each; the second to land keeps the other's
+  (criterion 37).
+  - The run summary type: `lib/diagnostics/types.ts`, the turn-capture
+    sink and the diagnostics barrel, with
+    [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+    and
+    [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md).
+    Whichever of the three lands first builds `TurnCaptureSummary` and
+    `recordSummary` whole, to C1, and the others keep them
+    ([Open questions](../milestone.md#open-questions), "What Milestone 7c
+    takes from this one").
+  - `periodic-classifier.ts` with 7c.6, which moves the pass's summary
+    from after the empty-window return (`:203-216`), where this slice
+    records it, to after its prompt fit, with the fitted window's
+    positions.
+  - With 7c.7: the `per-turn.ts` pipeline literal (`:607-616`), where it
+    adds `chapter-summary-regen` to the `blockedBy` beside this slice's
+    `anchorMode`; `lib/pipeline/types.ts` (the kind in `BlockingKind`,
+    its input in `PipelineInputMap`, a `metadata_progress` event); the
+    orchestrator's `handleEvent`, which gains a `metadata_progress`
+    branch; `chapter-close-metadata.ts`, where it lifts the part cut
+    into `cutChapterRangeParts` and this slice records after
+    `nextSequenceNumber`; and `eslint.config.js`, where it adds one name
+    to a list and this slice edits a comment.
+  - `chapter-close-boundary.ts` with
+    [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md),
+    which reads the lore cap at the top of `closeBoundaryPhase`
+    (`:82-87`) while this slice records summaries in the two park
+    functions (`:30-76`).
+  - `per-turn.ts` with
+    [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
+    which passes `blockCutOff` into the narrative report's build
+    (`:467-476`).
+  - `app/_layout.tsx` with
+    [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md),
+    which mounts `<LeadPickerHost />` after `<ChapterOverlaysHost />`.
 - **Size:** about 21 tasks. The call buffer 4 (the store's mark,
   `errorName` and the barrel; the tiers; the byte ceiling;
   `bodyCaptured`); the captures 5
@@ -856,8 +889,47 @@ mutate, run, restore with `cp`; never `git stash`):
     landed, its Hugging Face requests move onto the helper and
     criterion 29 covers its files.
 36. 7.7, 7.9 and 7.13: `app/_layout.tsx` keeps their lines.
-37. Milestone 7c: if a 7c slice landed `TurnCaptureSummary` and
-    `recordSummary`, they stay as it built them, to C1.
+37. Milestone 7c
+    ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+    Whichever of this slice,
+    [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+    and
+    [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
+    lands first builds `TurnCaptureSummary` (all five variants) and
+    `recordSummary` whole, to C1, in `lib/diagnostics/types.ts`, the
+    turn-capture sink and the diagnostics barrel. If 7c.6 or 7c.7 landed
+    first, they stay as it built them, this slice's diff leaves them
+    unchanged, and criterion 13's case is the one that slice added. If
+    7c.6 has landed, this slice adds no `recordSummary` call at the
+    empty-window return (`periodic-classifier.ts:203-216`): the pass's
+    one call is 7c.6's, after its prompt fit, this slice writes three of
+    its four sites, and criterion 12's periodic case reads the fitted
+    window's first and last turn positions. If 7c.7 has landed,
+    `per-turn.ts`'s `definePipeline` literal (`:607-616`) keeps
+    `chapter-summary-regen` in its `blockedBy` beside `anchorMode`;
+    `BlockingKind` and `PipelineInputMap` in `lib/pipeline/types.ts`
+    keep the new kind and its input, and `PhaseEmittedEvent` its
+    `metadata_progress` event; `handleEvent` keeps 7c.7's
+    `metadata_progress` branch beside the `produced-entry` check; in
+    `chapter-close-metadata.ts` the close's record after
+    `nextSequenceNumber` stays in the metadata phase, with the part cut
+    in 7c.7's `cutChapterRangeParts` and the re-run path still returning
+    before it; and `eslint.config.js` keeps 7c.7's added name beside
+    this slice's comment edit. If
+    [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+    has landed, `chapter-close-boundary.ts` keeps its lore cap read at
+    the top of `closeBoundaryPhase` (`:82-87`), above the re-run branch,
+    with this slice's calls in `parkRange` and `parkRerunRange`, and
+    `chapter-close-boundary.test.ts` keeps 7c.5's cases beside this
+    slice's. If
+    [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
+    has landed, `per-turn.ts` keeps the `blockCutOff` it passes into the
+    narrative report's build (`:467-476`). If
+    [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
+    has landed, `app/_layout.tsx` keeps `<LeadPickerHost />` after
+    `<ChapterOverlaysHost />`, inside the tree the language rebuild
+    remounts, and the main-log bridge stays in `RootLayout`'s own
+    effect, above that tree.
 38. Slice 7b.2: `observability.md`'s `retrieval.*` inventory line,
     rewritten from the code's kinds, keeps 7b.2's
     `retrieval.unexpected_failed`; if this slice lands first, 7b.2 adds

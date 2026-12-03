@@ -18,6 +18,23 @@
   keeps the other's lines. `app/_layout.tsx` is shared with
   that milestone's Slice 7b.1. If its Slice 7b.5 adds a migration, the
   one that merges second is regenerated.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md):
+  `app/_layout.tsx`, where 7c.2 mounts its lead picker's host, and the
+  reader route, where it changes only the `AppActionsMenu` props. With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md):
+  `app-settings-schema.ts`, the defaults and the store, where 7c.5 adds
+  the lore cap as a top-level key outside this slice's appearance block,
+  and the migrations: of this slice's, one Slice 7.5 may add, one
+  Milestone 7b's Slice 7b.5 may add, and 7c.5's (the lore cap column),
+  whichever merges later is regenerated on top of the one already
+  merged. With
+  [Slice 7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md):
+  7.4's tab registry and its test, 7.3's rehydrate test table and the
+  `lib/actions/settings` barrel. The second to land keeps the other's
+  lines (the last Acceptance criteria bullet).
 - **Blocks:** [Slice 7.13](./13-onboarding-banners.md), whose Step 1
   renders this slice's theme and density pickers and commits through
   its setters.
@@ -538,6 +555,31 @@ size, Accent override, the jump-to-bottom switch.
   7b.5](../../07b-diagnostics-hub-probe/slices/05-delta-log.md) added a
   migration and merged first, this slice's migration is regenerated on
   top of it.
+
+- **With Milestone 7c** ([Milestone 7c →
+  C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+  If [Slice
+  7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
+  has landed: `app/_layout.tsx` keeps `<LeadPickerHost />` right after
+  `<ChapterOverlaysHost />`, beside this slice's appearance props on
+  `ThemeProvider`; and the reader route's `AppActionsMenu` keeps 7c.2's
+  `gateReason` prop and
+  `closeChapter={{ branchId, canClose: chapterProgress.canClose }}`
+  (`:2121` today), which this slice's diff doesn't touch. If [Slice
+  7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+  has landed: `app-settings-schema.ts`, the defaults and the store keep
+  `closeLoreCreateCap` as a top-level key beside the appearance block,
+  `DEFAULT_SNAPSHOT` and `getAppSettings` keep its field; and if 7c.5's
+  migration, or one Slice 7.5 added, merged first, this slice's
+  migration is regenerated on top of it, and `pnpm db:check` passes. If
+  [Slice
+  7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md)
+  has landed: the registry keeps Memory and Composer as form tabs, with
+  `composer` in the rail after `memory` and their panels
+  `StoryDefaultsMemoryPanel` and `StoryDefaultsComposerPanel`, and its
+  test keeps 7c.9's assertions beside this slice's Appearance entry;
+  `rehydrate-invariant.test.ts` keeps one row per 7c.9 operation kind;
+  and `lib/actions/settings/index.ts` keeps 7c.9's exports.
 
 ## Tests
 

@@ -36,6 +36,30 @@
     `embedding.ts` (7.12 rebuilds the embed path), and
     `lib/db/app-settings/model-settings-schema.ts`, whose shape is
     7.6's and whose stale `timeout` comment is this slice's.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md):
+  `lib/ai/tool-step.test.ts`, where 7c.5 adds a carried-history case
+  and edits no line of `tool-step.ts`. With
+  [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
+  `periodic-classifier.ts` (this slice its `lastError` writers and its
+  `lib/ai` import, 7c.6 the pass body, the import block and
+  `readKnownHappenings`), `lib/ai/context-window.ts` (this slice one
+  literal, 7c.6 `countStructuredPrompt`), `lib/ai/window-check.test.ts`
+  (this slice a test fake, 7c.6 its parity cases) and `lib/ai/index.ts`.
+  With
+  [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
+  `chapter-close-metadata-call.test.ts`, where this slice pins its bound
+  cases and 7c.7 parameterises the call they drive, and the `blockedBy`
+  literals 7c.7 widens in `per-turn.ts` and `periodic-classifier.ts`.
+  With
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md):
+  `lib/ai/window-check.test.ts`, where it adds a parity case, and
+  `lib/ai/index.ts`. This slice runs `window-check.test.ts` as its SDK
+  regression net, so a red parity case there after the bump is this
+  slice's to fix. The second to land keeps the other's lines (the last
+  Acceptance criteria bullet).
 - **Size:** about 18 tasks: 16 at the milestone's planning (migration
   11, timeouts 4, `lastError` 1), and the native abort shim this doc
   adds, with its emulation test.
@@ -463,6 +487,45 @@ gets its retry, and two of the three `lastError` writers add a
   landed: `per-turn.ts` still declares its anchor mode and
   `periodic-classifier.ts` still records its run summary after this
   slice's edits, and that slice's capture tests pass.
+
+- **With Milestone 7c** ([Milestone 7c →
+  C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+  - If [Slice
+    7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+    has landed: its carried-history case in `lib/ai/tool-step.test.ts`
+    passes on v7, with the system half sent through the renamed
+    parameter, `allowSystemInMessages` unset and no system message
+    inside the request's `messages`; and `failedOutcome` still returns
+    the `window` stop a non-first call reads (`tool-step.ts:249-256`
+    today), which 7c.5's resets hang on.
+  - If [Slice
+    7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+    or [Slice
+    7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+    has landed: its parity cases in `lib/ai/window-check.test.ts` pass
+    on v7 beside this slice's `:433` edit, and its count helper
+    (`countStructuredPrompt` in `lib/ai/context-window.ts`, beside this
+    slice's `:294` edit; `promptEstimateOf` in
+    `lib/ai/prompt-sections.ts`) follows any change this
+    slice makes to how the system half reaches the request: `system`
+    becoming `instructions` in `promptParams`, or the contract's system
+    message moving out of the middleware (`prompt-schema.ts:133-141`).
+    `lib/ai/index.ts` keeps `countPromptText`, `countStructuredPrompt`
+    and `promptEstimateOf` beside `ATTEMPT_TIMEOUT_DEFAULT_MS`.
+  - If 7c.6 has landed: `periodic-classifier.ts` keeps its resolve, its
+    fit and its run summary, in that order before the `running` write
+    (the pass body, `:198-336` today), and its `readKnownHappenings`
+    (`:95-112`); 7c.6's resolve-failure case passes with the bare
+    cause, as this slice's cases at
+    `periodic-classifier.test.ts:2802,2843,2886` do.
+  - If [Slice
+    7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
+    has landed: the per-attempt bound cases in
+    `chapter-close-metadata-call.test.ts` pass with the close's site
+    argument, `CLOSE_METADATA_SITE`; and `per-turn.ts` (`:613` today)
+    and `periodic-classifier.ts` (`:433`) keep `chapter-summary-regen`
+    in their `blockedBy`, with the arrays their tests pin
+    (`per-turn.test.ts:202`, `periodic-classifier.test.ts:2228`).
 
 ## Tests
 

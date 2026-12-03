@@ -24,6 +24,14 @@
 - **Shares files, no edge:** [Slice 7.12](./12-provider-embedding-embedder-block.md)
   edits `components/story-settings/memory-panel.tsx` and its stories for
   the swap picker's probe gate. The second of the two to land rebases.
+- **Shares docs with Milestone 7c
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  The Story Settings wireframe and `story-settings.md`, which this
+  slice edits in their Embedder section, are also edited by
+  [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
+  (the Classifier section) and
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+  (Retrieval budgets), each in its own section.
 - **Contracts:** consumes
   [C2](../milestone.md#c2--settings-writes) (the merge,
   `resolveModelCapabilities`, signature unchanged) and the local side of

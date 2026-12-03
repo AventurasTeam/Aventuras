@@ -61,3 +61,11 @@ directory (`NN-name/`) with a `milestone.md` definition and a
   and per-turn inspector. Cut from the roadmap's M7 entry; six slices
   planned, three day-one startable, and two probe screen slices named
   and waiting for a design session.
+- [Milestone 7c — Story Settings, Story Defaults and the memory engine](./07c-story-settings-memory-engine/milestone.md).
+  Every story setting is real: Story Settings on per-tab saves with its
+  Generation tab, lead field and Advanced tab; the Memory tab's
+  classifier panel, piggyback record and window headroom; App Settings'
+  Story Defaults; and behind them a close's conversation and tool
+  switches, the lore cap as a setting, a periodic pass that fits its
+  model's window, a bundled-pack guard in CI and `Regenerate summary`.
+  Cut from the roadmap's M7 entry; nine slices, four day-one startable.

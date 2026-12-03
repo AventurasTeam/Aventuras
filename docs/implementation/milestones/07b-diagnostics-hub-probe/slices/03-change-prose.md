@@ -32,6 +32,22 @@
   `components/wizard/finish.test.ts` with 7.12. This slice edits the
   cast builders (`:117-118,149,162`) and the lore rows passed at `:349`.
   Different lines: if the other has landed, rebase and keep its lines.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  Tests only, no source file (criterion 32):
+  - With
+    [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
+    the reader's undo copy tests, `undo-copy.test.ts`,
+    `use-reader-undo.test.tsx` and the `undo-confirm` story plays. This
+    slice holds them to pass with no edit to their assertions
+    (criterion 26); 7c.7 adds a `summaryRegen` undo variant, its copy
+    and its cases there.
+  - With
+    [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md):
+    criterion 7's test, which fails on a new top-level key of the entry
+    metadata schema without a kind and label. 7c.3 adds
+    `stateReport.blockCutOff`, nested under `stateReport`, which is
+    already `structured`, so it adds no top-level key.
 - **Size:** about 18 tasks. The walk over twelve tables with the
   holder map 1, requested retrieval bumps 1, the relationship pair and
   metadata refs 1, kinds, labels and locale keys for the five tables 1,
@@ -634,6 +650,19 @@ Docs and gates:
     check).
 31. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck`, `pnpm test:run` and `pnpm lint:docs` pass.
+
+32. If [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
+    has landed
+    ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
+    `components/reader/undo-copy.test.ts`,
+    `components/reader/use-reader-undo.test.tsx` and the plays in
+    `components/reader/undo-confirm.stories.tsx` keep 7c.7's
+    `summaryRegen` cases beside the rest, and criterion 26 holds for
+    them too: they pass with no edit to their assertions. If
+    [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
+    has landed, criterion 7's test passes with no kind or label added
+    for `stateReport.blockCutOff`: it is nested under `stateReport`,
+    which is `structured`, and adds no top-level key.
 
 ## Tests
 

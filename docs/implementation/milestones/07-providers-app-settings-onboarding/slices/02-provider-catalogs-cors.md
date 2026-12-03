@@ -37,6 +37,16 @@
   CORS proof (which builds the listener it proves), the refresh, the
   mock's catalog route, the secret registration and `Test`'s key-check
   routes.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md):
+  `e2e/harness/mock-llm.ts`, where this slice adds the catalog opt-in
+  and 7c.5 queues tool-step replies per task, and `e2e/harness/seed.ts`,
+  where each adds its own helpers. With
+  [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
+  `lib/ai/index.ts`, append-only. The second to land keeps the other's
+  lines (criterion 29).
 - **Size:** 14 tasks, 15 if it lands second to 7.3.
 
 ## Goal
@@ -724,6 +734,19 @@ Canon and gates:
     before `boot()` runs, and `lib/diagnostics/index.ts` keeps that
     slice's exports beside this slice's. Both slices' tests pass after
     the rebase.
+29. If [Slice
+    7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+    has landed ([Milestone 7c →
+    C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
+    `e2e/harness/mock-llm.ts` keeps `setToolSteps`' optional `task`, the
+    per-task queues a call takes before its list's own, and
+    `MockRequest.task`, beside this slice's `serveOpenRouterCatalog`; and
+    `e2e/harness/seed.ts` keeps `setProfileCloseShape` and
+    `setCloseLoreCreateCap` beside this slice's helper. If [Slice
+    7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+    has landed, `lib/ai/index.ts` keeps `countPromptText` and
+    `countStructuredPrompt` beside this slice's wire-table exports. The
+    other slice's tests pass after the rebase.
 
 ## Tests
 

@@ -398,9 +398,10 @@ and the schema rejects `null`, so nothing can be removed.
 - **Session operations.** A save is a list of operations committed in
   one transaction with one rehydrate after it:
   `commitAppSettingsOps(ops, ctx)`. The operations patch a provider by
-  id, patch a profile by id, set or unset one assignment slot, and (for
-  Milestone 7c) patch the default story settings. None adds or removes
-  an array element (R4). Assignments are written per changed slot,
+  id, patch a profile by id and set or unset one assignment slot.
+  Milestone 7c adds three more: a patch of the default story settings,
+  one mode's default suggestion categories, and the lore cap. None adds
+  or removes an array element (R4). Assignments are written per changed slot,
   never as the whole record: `setAssignments` replaces the column
   (`providers.ts:122-127`), and a dirty draft saved after a profile was
   deleted on the same tab would point slots back at it.
@@ -750,6 +751,10 @@ imports a builder and never writes a link by hand.
   Assignments offers nothing to do without one.
 - A bare `/settings` opens Providers on desktop and the tab list on
   phone.
+- After Milestone 7c's
+  [Slice 7c.1](../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md),
+  a Story Settings link that lands on another tab while a tab is dirty
+  is deferred behind that screen's leave prompt.
 
 ### C7 — Embedder state, removal and the probe
 
@@ -942,7 +947,9 @@ entries). Consumer: 7.13.
   appearance block (`:13`) and owns that block.
 - `lib/db/app-settings/model-settings-schema.ts` and
   `lib/ai/model-settings.ts`: 7.6 owns them in this milestone.
-  Milestone 7c's close slice adds its two fields later.
+  Milestone 7c's close slice adds its two fields, and can land first.
+  [Milestone 7c's C8](../07c-story-settings-memory-engine/milestone.md#c8--shared-files)
+  lists the files the two milestones share.
 - `lib/ai/catalog.ts`: 7.2 owns it. 7.3's merge lives in
   `lib/ai/model-capabilities.ts`; 7.3 edits `catalog.ts` only if it
   lands second and so makes the function detected-only (C1).
@@ -1156,8 +1163,14 @@ entries). Consumer: 7.13.
     `save-sessions.md` (Where applied, and a per-tab variant),
     `collapse.md` (Two-pane navigation surfaces) and `touch.md` (Save
     bar on phone), which still describe one session across tabs.
+    Milestone 7c's R1
+    ([its Open questions](../07c-story-settings-memory-engine/milestone.md#open-questions))
+    extends this ruling to Story Settings and edits three of the same
+    docs (`save-sessions.md`, `collapse.md`, `touch.md`), so the two
+    belong in one canon pass.
   - **R5, a run's settings and leaving a story.** As C4. App Settings
-    is not restricted during generation; Story Settings stays as it is.
+    is not restricted during generation; Story Settings keeps its run
+    gate.
     Canon: `generation-pipeline.md` (Transaction lifecycle),
     `principles.md` (Edit restrictions during in-flight generation, and
     the story-leave modal under Affordance loci), `app-settings.md`,
@@ -1327,10 +1340,11 @@ entries). Consumer: 7.13.
   bundled fonts never show. A malformed appearance value sends boot to
   the recovery screen, whose one action resets everything, where canon
   says it falls back to defaults. Nothing binds the status-bar style
-  canon describes. `classifierWindowMaxEntries` has no surface. The
-  theme type has no line-height multiplier, harmless while every theme
-  ships the default. The theme audit script doesn't run the accent
-  derivation canon says it does.
+  canon describes. The theme type has no line-height multiplier,
+  harmless while every theme ships the default. The theme audit script
+  doesn't run the accent derivation canon says it does.
+  `classifierWindowMaxEntries` has no surface either, and no followup:
+  the 2026-12-01 ruling keeps it an internal default.
 - **Model ids for the defaults.** The developer supplies them at 7.11's
   planning, and decides there whether NIM gets an entry.
 - **OpenRouter's cache marker.** `parked.md`'s note on it is stale
@@ -1340,22 +1354,27 @@ entries). Consumer: 7.13.
   7b: the leave rule and the run snapshot (C4), `useDiagnosticsGate`
   (C8), and the per-story activation link 7.10 leaves hidden until the
   probe's toggle exists. Milestone 7c: the tab registry and the per-tab
-  session (C3), C2's operations (which leave room for the default story
-  settings), the model settings form's owner table (7c adds the close
-  switches' slot and their presentation), the Memory tab's card, and
-  `Set window`'s landing.
+  session (C3), C2's operations (7c adds three: a default story
+  settings patch, one mode's default suggestion categories and the lore
+  cap), the model settings form's owner table (7c adds the close
+  switches' slot and their presentation), the Memory tab's card,
+  `Set window`'s landing, and the run's settings snapshot (C4).
 - **Left with the other two milestones.** Milestone 7b: the
   Diagnostics Hub, the probe and its design packet, four rulings on
   the hub's rows, and the cap and eviction half of the HTTP-call item
   (its action-id half is 7.12's, at both embed call sites), the action
   id on the classifier's description embeds, and embedder downloads,
-  which Milestone 7b ruled stay out of the call log. Milestone 7c: Story Settings' save scope (this
-  milestone's R4 argues for per-tab there too), the lead field's place
-  in a save, the bundled pack's include rule, the classifier status
-  block's counts and the reader's two classifier failure toasts, the
+  which Milestone 7b ruled stay out of the call log. Milestone 7c,
+  whose promotion has since ruled on its items
+  ([its Open questions](../07c-story-settings-memory-engine/milestone.md#open-questions)):
+  Story Settings' save scope (per tab, its R1), the lead field's place
+  in a save (outside it, written at once, its R2), the bundled pack's
+  include rule (its C7 and R4), the classifier status block's counts
+  (its R5) and the reader's two classifier failure toasts, the
   reconcile embed timeout, the lore cap with its App-wide limits row,
-  memory headroom, the
-  Advanced tab's export, the default-story-settings session operation
-  and the effective-dimension row's place in the Story Defaults
-  mirror. Their roadmap entries
-  carry each.
+  memory headroom, the Advanced tab's export (none: M9.4 owns it, its
+  R6.1), the default-story-settings session operation (three
+  operations, its C4) and the effective-dimension row's place in the
+  Story Defaults mirror (written at once inside the Memory tab, its
+  R6.5). Milestone 7b's roadmap entry carries its items, and Milestone
+  7c's milestone doc its own.

@@ -41,6 +41,17 @@
   [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md), on different lines. `components/wizard/finish.ts` is shared with
   [Slice 7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md), which cleans the term
   lists it stores, on different lines; the second to land rebases.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  `lib/pipeline/definitions/per-turn-retrieval.ts` with
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md),
+  which removes one comment there saying the Story Settings warning
+  doesn't exist yet (`:255-258`). And the migration rule: of Slice
+  7.9's migration, one this slice may add, one Milestone 7b's Slice
+  7b.5 may add, and
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
+  (the lore cap column), whichever merges later is regenerated on top
+  of the one already merged.
 - **Size:** 18 tasks at layout. R24's removal folds into the rows task
   and adds none. Read against the scope below, the plan may reach
   twenty to twenty-two. If it passes twenty, the split is the
@@ -811,6 +822,18 @@ stores. If [Slice
 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md) has
 landed, main's rejection handlers still register before `boot()` runs.
 
+**With Milestone 7c** ([Milestone 7c →
+C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+If [Slice
+7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+has landed, the comment it removed from `per-turn-retrieval.ts`
+(`:255-258` today, "Until the Story Settings warning exists") stays
+removed: `rg -n "Until the Story Settings warning exists" lib` prints
+nothing. If this slice adds a migration and
+[Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
+merged first, it is regenerated on top of that one, as it is on top of
+7.9's and any of 7b.5's; `pnpm db:check` passes.
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The derivation, the resolver and
@@ -844,8 +867,9 @@ landed, main's rejection handlers still register before `boot()` runs.
   `Test embedder`, read by the scan onto `InstalledModelInfo` as an
   optional field. No migration; the folder stays self-contained, so a
   remove takes it and a reinstall starts at `—`. An `app_settings`
-  column instead needs a migration generated after 7.9's (C11) and a
-  prune on every remove, or a reinstall inherits the old status. Either
+  column instead needs a migration generated on top of 7.9's (C11) and
+  of 7c.5's or 7b.5's if either merged first (Metadata), and a prune on
+  every remove, or a reinstall inherits the old status. Either
   way it is a canon edit (Storage layout, Installed local models).
 - **What a remove does to the app default.** Canon is silent when
   `app_settings.embedding_model_id` names the removed model.

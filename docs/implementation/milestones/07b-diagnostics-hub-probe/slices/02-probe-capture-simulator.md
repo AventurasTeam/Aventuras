@@ -32,6 +32,22 @@
   rewrites it from the code's kinds and this slice adds
   `retrieval.unexpected_failed`. The second to land keeps both
   (criterion 28, the mirror of 7b.1's criterion 38).
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  Three files with
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md);
+  the second to land keeps the other's lines (criterion 35):
+  - `lib/retrieval/run.ts`. 7c.8 turns the three inline row texts in
+    `assembleCandidates` (`:843-847`, `:878`, `:901`) into named
+    functions in `lib/retrieval/rendered-text.ts` and calls them there,
+    a three-line edit, so its row-cost measure and the ranker price one
+    text. This slice adds its stages in `runRetrievalPass`; neither
+    touches the other's lines, and 7c.8 edits no line of `ranker.ts`.
+  - The retrieval barrel, `lib/retrieval/index.ts`: both append exports.
+  - `lib/pipeline/definitions/per-turn-retrieval.ts`: 7c.8 removes the
+    stale comment (`:255-258`) that says the Story Settings warning
+    doesn't exist yet; this slice owns the capture closure and the
+    phase's failure paths.
 - **Contracts:** provides
   [C5](../milestone.md#c5--the-probe-capture-and-the-simulator) whole.
   Follows C7 and [C8](../milestone.md#c8--canon).
@@ -701,6 +717,18 @@ The classifier, the route, canon and gates:
 34. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck`, `pnpm test:run`, `pnpm bench:probe` and
     `pnpm lint:docs` pass.
+
+35. If [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+    has landed
+    ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
+    `assembleCandidates` in `lib/retrieval/run.ts` keeps its three calls
+    of 7c.8's `happeningRenderedText`, `threadRenderedText` and
+    `chapterRenderedText`, and this slice's diff there touches none of
+    them; `lib/retrieval/index.ts` keeps the names 7c.8 appends
+    (`readStructuralFloor`, `readRowCosts` and the three row texts)
+    beside this slice's `REDUNDANCY_K` and `RetrievalFaultError`; the
+    comment at `per-turn-retrieval.ts:255-258` stays removed; and 7c.8's
+    tests under `lib/retrieval/` pass unedited.
 
 ## Tests
 

@@ -34,6 +34,15 @@
   aborted, not as an embedder failure ([its C5](../../07b-diagnostics-hub-probe/milestone.md#c5--the-probe-capture-and-the-simulator)). `components/wizard/finish.ts` is shared with
   [Slice 7b.3](../../07b-diagnostics-hub-probe/slices/03-change-prose.md), which cleans the term
   lists it stores, on different lines; the second to land rebases.
+- **Shares a file with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  `lib/pipeline/definitions/per-turn-retrieval.ts` with
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md),
+  which removes one comment there saying the Story Settings warning
+  doesn't exist yet (`:255-258`). The second to land keeps the other's
+  lines (the last paragraph of Acceptance criteria). Milestone 7c's
+  [Slice 7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md)
+  follows this slice and mounts its card unedited.
 
 ## Goal
 
@@ -186,6 +195,20 @@ editor all import them from there. Each changes to canon's rule
 - `finish.ts:212-235` clamps through `disclosureVisible`: the committed
   `effectiveDim` is `null` whenever the disclosure wouldn't show, the
   native dimension is unknown, or the value is `≥ nativeDim`.
+- **`buildStorySettings` overrides `effectiveDim` unconditionally.** It
+  spreads the whole stored default template, `effectiveDim` included
+  (`lib/db/stories/story-settings-defaults.ts:100`), and overrides the
+  key only when its argument is non-null (`:116`). Once this slice
+  stores a default `effectiveDim`, a wizard story whose pick resolves to
+  native (`finish.ts` commits `null`) would keep the default's
+  dimension; so would a value the clamp above turns to `null` because
+  it is no longer below native; and Story Settings' repair path
+  (`lib/actions/stories/reset-settings.ts:93-110`) would rebuild a story
+  whose own vectors are native at the template's dimension. The
+  override becomes `effectiveDim: effectiveDim ?? undefined`, so the
+  existing prune (`:118-122`) drops the key, and the comment above the
+  embedder fields (`:109-111`) names it beside the two ids it already
+  names.
 
 ### The probe
 
@@ -606,6 +629,14 @@ constant under test.
 - `components/wizard/finish.test.ts`: a working state at 512 commits 512
   on that model, and `null` when the default model's dimension is
   unprobed, when native is 512, and when the default backend is local.
+- With a stored default `effectiveDim` of 512,
+  `buildStorySettings(mode, app, null)` yields no `effectiveDim` key
+  (`lib/db/stories/story-settings-defaults.test.ts`); the wizard's
+  native pick, and a pick the clamp turns to `null`, yield a story with
+  none (`finish.test.ts`); and the repair path keeps a story's own
+  dimension, none for a story on native vectors, over that template
+  (`lib/actions/stories/reset-settings.test.ts`). Putting the
+  conditional spread back turns each red (mutation check).
 
 **The probe and the default writers.** `lib/actions/settings/embedder.test.ts`,
 on the test DB:
@@ -811,11 +842,22 @@ tests pass with a case for each. If [Slice
 landed, `components/wizard/finish.ts` still cleans the term lists it
 stores and `finish.test.ts` keeps its cases.
 
+**With Milestone 7c** ([Milestone 7c →
+C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+If [Slice
+7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+has landed, the comment it removed from `per-turn-retrieval.ts`
+(`:255-258` today, "Until the Story Settings warning exists") stays
+removed beside this slice's resolve and action-id edits:
+`rg -n "Until the Story Settings warning exists" lib` prints nothing.
+
 ## Tests
 
-- **Unit, `--project unit`.** The helpers, the wizard's Finish, the probe
-  and default writers on the test DB (the exported defaults statement
-  run on its own among them), the run-time probe function and its slot,
+- **Unit, `--project unit`.** The helpers, the wizard's Finish,
+  `buildStorySettings`' effective dimension and the repair path over a
+  template holding one, the probe and default writers on the test DB
+  (the exported defaults statement run on its own among them), the
+  run-time probe function and its slot,
   the embed path through the capture fetch, the local error passthrough,
   the swap rule, the batch-limit section and its discard by provider.
   Tests seed through the DB where a write is under test and read the
@@ -829,6 +871,7 @@ stores and `finish.test.ts` keeps its cases.
 - **Manual.** The desktop and Android runs above.
 - **Mutation check.** Most likely to pass vacuously, break each once:
   `<` against `≤` in `validateCustomDim` and `clampEffectiveDim`; the
+  unconditional `effectiveDim` override in `buildStorySettings`; the
   endpoint in the dedupe key; the landed check on the dimension
   writer's result; the success check before the commit; the
   cross-model condition and the native comparison in
@@ -871,6 +914,10 @@ change amends the scope above.
   edited or Matryoshka turned off on the default model leave
   `default_story_settings.effectiveDim` stored. Default: leave it; the
   wizard validates and clamps it, and the card's row reads it as native.
+  The clamp holds only with `buildStorySettings` overriding
+  `effectiveDim` unconditionally
+  ([The wizard's Memory cost](#the-wizards-memory-cost)): without it
+  the stored value reaches a story the clamp sent to native.
 
 ## Implementation notes
 

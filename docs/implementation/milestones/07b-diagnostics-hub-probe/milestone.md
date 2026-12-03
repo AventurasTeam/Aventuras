@@ -239,7 +239,14 @@ open.
   `TurnCaptureSummary` with all five variants typed now. 7b.1 writes four:
   the fresh close, the re-run close, the periodic classifier and the
   suggestion refresh. The summary-regen site is Milestone 7c's, with
-  that pipeline; the translation retry's is Milestone 8's.
+  that pipeline; the translation retry's is Milestone 8's. Whichever of
+  7b.1 and Milestone 7c's Slices
+  [7c.6](../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+  and [7c.7](../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
+  lands first builds the type and `recordSummary` whole, and the others
+  keep them. If 7c.6 has landed, 7b.1 records nothing at the periodic
+  classifier's empty-window return: the pass's summary is 7c.6's, after
+  its prompt fit.
 - **Anchors.** `Pipeline` (`lib/pipeline/types.ts:215-233`) gains an
   optional `anchorMode`. `beginRun` (`orchestrator.ts:169-190`) reads
   the branch's head narrative entry for every `head-entry` run, only
@@ -795,7 +802,10 @@ in code; the Logs tab shows the fields as it shows any.
 This milestone's slices run beside Milestone 7's. Where two slices
 edit one file with no edge between them, the second to land rebases
 and keeps the first's lines, and each slice's doc says so as an
-acceptance criterion.
+acceptance criterion. Milestone 7c's
+[C8](../07c-story-settings-memory-engine/milestone.md#c8--shared-files)
+lists the files the two milestones share; each slice doc here carries
+its side of those pairs too.
 
 - **`lib/pipeline/runtime/orchestrator.ts`:** 7b.1 edits `beginRun`,
   `handleEvent`, `runNode`, `abortRun`, the two catches and
@@ -856,7 +866,12 @@ acceptance criterion.
 - **`lib/retrieval/ranker.ts` and `run.ts`:** 7b.2 lifts the light
   walk out of `rankPerType` so the pass and the simulator share it, and
   adds the stage a fault names. No other slice of either milestone
-  edits them.
+  edits them. Milestone 7c's
+  [Slice 7c.8](../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+  makes a three-line edit in `run.ts`: the three row texts
+  `assembleCandidates` builds inline move to named functions in
+  `rendered-text.ts`, which it calls. That is an unordered pair with
+  7b.2, on lines 7b.2 doesn't touch; 7c.8 edits no line of `ranker.ts`.
 - **`components/wizard/finish.ts`:** 7b.3 cleans the term lists it
   stores. 7.5 and 7.12 edit other lines of it, and 7.12 its test file.
 - **The classifier embeds' action id:** 7b.6's one late task edits
@@ -874,9 +889,11 @@ acceptance criterion.
   them.
 - **Migrations.** Only 7b.5 may add one, an index on `deltas`, and
   only if its measurement asks for it. It is generated last, on
-  current `main`, after Milestone 7's Slice 7.9's; whichever migration
-  merges second is regenerated. Milestone 7c adds one of its own and
-  follows the same rule.
+  current `main`, and waits for no other migration. Of it, Milestone
+  7's Slice 7.9's, any Slice 7.5 adds and Milestone 7c's
+  [Slice 7c.5](../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
+  (the lore cap column on `app_settings`), whichever merges second is
+  regenerated on top of the first.
 
 ### C8 — Canon
 
@@ -1079,8 +1096,10 @@ docs are written.
   `recordSummary`, for two sites: its Regenerate summary slice records
   the `chapter-summary-regen` variant, and its prompt-budget work moves
   the periodic classifier's summary to after the trim, where canon
-  wants it. If a 7c slice lands before 7b.1 it builds the summary type
-  and sink method itself, to C1, and 7b.1 keeps them. 7b.6's
+  wants it. Whichever of 7b.1 and 7c's Slices 7c.6 and 7c.7 lands
+  first builds the summary type and sink method whole, to C1, and the
+  others keep them; if 7c.6 has landed, 7b.1 records nothing at the
+  empty-window return. 7b.6's
   classifier-embed task binds the action id at the three pipeline
   sites and doesn't widen the embed function's signature, which 7c's
   reconcile timeout also edits.

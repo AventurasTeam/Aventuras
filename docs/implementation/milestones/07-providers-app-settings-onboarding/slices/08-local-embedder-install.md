@@ -35,6 +35,13 @@
   that logs a failed Hugging Face request. If 7b.1 has landed, the
   requests this slice adds call it; if not, 7b.1 moves them onto it.
   `electron/main.ts` is shared with 7b.1 on different lines.
+- **Shares a file with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  `app/reader-composer/[branchId].tsx` with
+  [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md),
+  which changes only the `AppActionsMenu` props (`:2121` today) where
+  this slice adds the stale-count hook's call. The second to land keeps
+  the other's lines (criterion 33).
 - **Size:** 14-15 tasks at the skeleton; the scope below reads as
   16-18. If planning passes 20, the cut is the cross-story aggregate
   with its health function: it shares no code with the install paths.
@@ -713,6 +720,13 @@ Canon and hygiene:
     that slice's one log helper, and none of them appears in the HTTP
     call log. If it hasn't, this slice adds no logging of its own for
     them.
+33. If [Slice
+    7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
+    has landed ([Milestone 7c →
+    C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
+    the reader route's `AppActionsMenu` keeps 7c.2's `gateReason` prop
+    and `closeChapter={{ branchId, canClose: chapterProgress.canClose }}`
+    (`:2121` today), and this slice's diff touches neither.
 
 ## Tests
 

@@ -19,6 +19,21 @@
   popover and input-window chip sit on this slice's Embedding rows and
   reuse its row editor); through 7.11,
   [Slice 7.14](./14-story-overrides-fix-actions.md) (C9).
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md):
+  `lib/db/story-entries/entry-metadata.ts`, where this slice adds
+  `modelRef` to the `cutOff` and `systemFailure` arms and 7c.3 adds
+  `blockCutOff` inside `stateReport`, and `per-turn.ts`, where this
+  slice's cut-off mark sits near the narrative report 7c.3 writes its
+  in-block mark into. With
+  [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
+  `per-turn.ts`, whose `blockedBy` literal 7c.7 widens. The second to
+  land keeps the other's lines (the last paragraph of Acceptance
+  criteria). Milestone 7c's
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+  follows this slice and uses its `Set window` builder.
 
 ## Goal
 
@@ -689,6 +704,21 @@ C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
 landed: `app/_layout.tsx` still mounts the main-log bridge and sets the
 native body ceiling, and `per-turn.ts` still declares its anchor mode
 beside this slice's cut-off mark.
+
+**With Milestone 7c** ([Milestone 7c →
+C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+If [Slice
+7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
+has landed: `entry-metadata.ts` keeps `blockCutOff` in `stateReport`
+beside this slice's `modelRef` in the `cutOff` and `systemFailure`
+arms; `per-turn.ts`'s narrative report keeps passing `blockCutOff: true`
+on an in-block cut (`:467-476` today) beside this slice's `modelRef` on
+a `window` mark in `cutOffMark`; and 7c.3's `blockCutOff` tests pass. If
+[Slice
+7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
+has landed: `per-turn.ts` keeps `chapter-summary-regen` in its
+`blockedBy` (`:613` today), and `per-turn.test.ts` its assertion of
+that array.
 
 ## Tests
 

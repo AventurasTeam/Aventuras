@@ -44,6 +44,22 @@
   streamed call as not captured in the function this slice's custom-JSON
   merge goes into. The second to land rebases and keeps the other's
   lines.
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md):
+  `lib/ai/model-settings.ts`, where this slice renames `thinking` to
+  `reasoning` in `FIELD_SLOTS` and 7c.5 adds the two close keys with a
+  `'lore-mgmt'` slot value and a third `overrideFieldsOf` branch; the
+  model settings schema and its tests, and `model-settings.test.ts`;
+  `lib/ai/tool-step.test.ts`, where each adds cases; and
+  `scripts/mock-llm/routing.ts` with `routing.test.ts`, where this slice
+  changes force-on routing and 7c.5 adds `toolTaskOf`. With
+  [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+  and
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md):
+  `lib/ai/index.ts`, append-only. The second to land keeps the other's
+  lines (the last paragraph of Acceptance criteria).
 - **Size:** about 19 tasks.
 
 ## Goal
@@ -728,6 +744,26 @@ landed: after the custom-JSON merge goes into the capture fetch, a
 native streamed call is still marked as not captured, and a failed call
 still hands the thrown error to the sink so its name is kept. That
 slice's `fetch.test.ts` cases pass.
+
+**With Milestone 7c** ([Milestone 7c →
+C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+If [Slice
+7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+has landed: `FIELD_SLOTS` keeps `closeConversation` and `closeTools` at
+`'lore-mgmt'` beside `reasoning: 'all'`, `overrideFieldsOf` keeps its
+third branch, and `modelSettingsSchema` keeps the two keys;
+`lib/ai/model-settings.test.ts` and the schema tests keep 7c.5's cases,
+their literal field lists naming `reasoning` where they named
+`thinking`; 7c.5's carried-history case in `lib/ai/tool-step.test.ts`
+passes beside this slice's cases; and `scripts/mock-llm/routing.ts`
+keeps `toolTaskOf` beside this slice's force-on routing, with
+`routing.test.ts` keeping its cases. If [Slice
+7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+or [Slice
+7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+has landed, `lib/ai/index.ts` keeps their exports (`countPromptText`,
+`countStructuredPrompt`, `promptEstimateOf`) beside this slice's. The
+other slice's tests pass after the rebase.
 
 ## Tests
 

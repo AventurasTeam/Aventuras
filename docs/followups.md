@@ -30,9 +30,9 @@ _None active._
   observability doc. Run it before the slices' gated tasks start:
   [C12](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#c12--canon-and-flips)
   lists what can start without it, which is Slice 7.1 whole and parts
-  of 7.2, 7.3, 7.5, 7.9, 7.10 and 7.15. Milestone 7b has since added
-  five rulings (the next item), and Milestone 7c's planning will add its
-  own: fold them in if the session hasn't run by then.
+  of 7.2, 7.3, 7.5, 7.9, 7.10 and 7.15. Milestones 7b and 7c have since
+  added rulings of their own (the next two items): fold them in if the
+  session hasn't run by then.
 
 - **Milestone 7b's canon rulings and the hub's wireframe.** Milestone
   7b's planning made five rulings that change canon (R1 to R5), and none
@@ -53,6 +53,26 @@ _None active._
   7b.2 and 7b.3 start without it. One more canon change rides Slice
   7b.6's own planning, not this session: which turn a user edit belongs
   to, which the developer confirms there.
+
+- **Milestone 7c's canon rulings.** Milestone 7c's planning made six
+  rulings that change canon (R1 to R6, the last a batch of eight), and
+  none has landed: Story Settings saves per tab, the lead writes at
+  once and a save is refused only when it makes the story need one, no
+  write clears every branch's redo stack, four bundled macros change
+  group, the classifier's status block shows only what is stored, and
+  the batch (the Advanced tab, the pack validator's parked parts,
+  `Run classifier now` off an open story, the regenerate run's one
+  phase, how Story Defaults saves, the budget warning, the Generation
+  tab's two warn-boxes, Keyword retrieval in the mirror). The list,
+  with the docs each changes, is
+  [Milestone 7c → Open questions](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#open-questions)
+  ("Rulings made at promotion"). R1 extends Milestone 7's R4 and edits
+  the same four docs, so the two belong in one pass. Most of the rest
+  land in `story-settings.md` and its wireframe. What waits on it is
+  the screen slices' gated tasks
+  ([C9](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#c9--canon));
+  the four engine slices start without it. No design session of its own
+  is owed: every item is a ruling, a few paragraphs each.
 
 - **The memory probe's screen design.** Milestone 7b's two probe
   screen slices (7b.7, 7b.8) have no slice docs: they wait for one

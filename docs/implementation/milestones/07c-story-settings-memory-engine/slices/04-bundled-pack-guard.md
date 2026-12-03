@@ -1,0 +1,765 @@
+# Slice 7c.4 — The bundled pack guard
+
+## Metadata
+
+- **Milestone:** [Milestone 7c: Story Settings, Story Defaults and the memory engine](../milestone.md)
+- **Depends on:** none. Day one
+  ([Dependency graph](../milestone.md#dependency-graph)).
+- **Blocks:** none. It lands early so the other slices' prompt edits
+  are checked as they rebase.
+- **Contracts:** provides
+  [C7](../milestone.md#c7--prompts-after-the-guard-lands) whole.
+  Follows [C8](../milestone.md#c8--shared-files) and
+  [C9](../milestone.md#c9--canon).
+- **Gated by C9:** no task. R4's canon text (the Macros example list)
+  and R6.2's (the Variable registry section and `parked.md`) are the
+  canon pass's. The one canon sentence this PR adds (Scope: in, last
+  section) lands in a section that pass also edits; whichever lands
+  second keeps the other's text.
+- **Unordered pairs, each with a criterion below:**
+  - [Slice 7c.5](./05-close-conversations-lore-cap.md): the seven close
+    task renders this slice pins, the lore template's wording at a cap
+    of 0, the `closeLoreLimits` description, and
+    `lib/prompts/bundled/system-half-stability.test.ts`, which this
+    slice rewrites and C8 has 7c.5 edit.
+  - [Slice 7c.6](./06-periodic-pass-window.md):
+    `lib/pipeline/definitions/classifier-context.test.ts`, whose parity
+    case this slice re-points and whose other cases 7c.6 rewrites to
+    render the listings of its new `classifier-listing.ts`; and
+    `lib/prompts/templateContextMap.ts`, where 7c.6 rewrites the
+    descriptions of the classifier context's `entities`, `places` and
+    `threads` (`:438-485`), which describe the whole-branch listing it
+    removes, inside the entries this slice restructures.
+  - [Slice 7c.7](./07-regenerate-summary.md): the metadata call it
+    parameterises with a `MetadataCallSite`, beside the merge render
+    this slice pins
+    (`lib/pipeline/definitions/chapter-close-metadata-call.ts:192-195`).
+  - Milestone 7's
+    [Slice 7.3](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md#piggybacks-switch-r19):
+    the `piggybackFires` description
+    (`lib/prompts/templateContextMap.ts:385`), one line above a
+    `required` line this slice deletes.
+  - [Slice 7c.8](./08-memory-headroom.md): `generation-context.ts`
+    and its test. 7c.8 splits the builder into `readGenerationSources`
+    and a pure `assembleGenerationContext` and keeps
+    `buildGenerationContext`'s signature; this slice edits only
+    `generation-context.test.ts`.
+    [Slice 7c.3](./03-classifier-panel-piggyback.md) fixes a comment in
+    the source (`:53-56`) and shares no line with this slice.
+  - Milestone 7's
+    [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#first-task-the-snapshot-on-the-context-and-one-builder):
+    the `PhaseContext` the new parity tests build. 7.15 makes its
+    `runSettings` field required and adds the shared test builder
+    `phaseContextFor`.
+- **Read, not edited:** `chapter-close-boundary-call.ts` (Milestone 7's
+  Slice 7.15 edits it), `chapter-close-metadata-call.ts` (7.1, 7.15 and
+  7c.7), and the close agent's task files (7c.5).
+  `components/wizard/wizard-assist.ts` is edited here around `:156`
+  (`generateFromState`, `:142-158`), which Slice 7.1 cites and doesn't
+  edit. No other slice of the three milestones names
+  `lib/prompts/validate-includes.ts`, `engine.ts`, `types.ts`,
+  `load-pack.ts`, `bundled/index.ts` or the new `validate-pack.ts`.
+- **Size:** about 14 tasks. The analysis over the bundled pack 1; the
+  registry's types, `required` and derived display groups 1;
+  `TEMPLATE_VARIABLES` and its lookups, with the three chapter-only sets
+  and their four test consumers 2; `validateRegistry` 1; macro edges
+  and cycles, then the regroup (R4) 2; `validatePackVariables` 2; the
+  bundled pack at zero 1; the wizard's call shapes 1; the builders' and
+  render sites' parity 2; canon, comments, mutation checks and gates 1.
+  If planning lands past 18, split into two stacked PRs: the registry
+  and the three validators with the bundled test as the lower, the
+  wizard and the parity tests as the upper.
+
+## Goal
+
+CI proves that every bundled template reads only the variables its
+caller supplies, uses only filters the engine knows, and includes only
+macros its group may. This slice delivers `TEMPLATE_VARIABLES`, a
+compile-time exhaustive map of every template to the exact keys its
+render passes, with its two lookups; a registry without `required`,
+with typed categories and derived display groups; `validateRegistry` as
+a full self-consistency check; `validatePackIncludes` over macro edges
+and cycles; `validatePackVariables`, which holds the bundled pack to
+zero issues; the four macros regrouped (R4); and run-time key parity at
+every render site. It closes two
+[roadmap](../../../roadmap.md#m7c--story-settings--story-defaults--memory-engine)
+items carried here: `validateRegistry` can't catch an undeclared
+variable, and a context group promises variables some templates never
+get.
+
+## Background
+
+The registry defines variables per group with a `required` flag that
+is false for most templates of a mixed group, and works around that
+with three exclusion lists
+(`lib/prompts/templateContextMap.ts:8-17,820-848`). `validateRegistry`
+checks two things (`:977-1000`), the include validator reads template
+sources only (`lib/prompts/validate-includes.ts:15-45`), and the
+bundled test checks reads for two groups against the whole group
+(`lib/prompts/bundled/bundled-pack.test.ts:26-32`). One bundled macro
+already breaks the include rule canon states: `macro_memory_blocks` is
+`staticContent` and includes `macro_entity_state`, a
+`generationContext` macro (`lib/prompts/bundled/index.ts:140,143`,
+`memory-blocks.ts:15`), which R4 resolves. Canon specifies the target
+whole; R6.2 parks the validator's custom-variables option and any
+screen for its warnings. Where this summary and canon differ, canon
+wins.
+
+## Required reading
+
+- [milestone.md → C7](../milestone.md#c7--prompts-after-the-guard-lands),
+  whole; [C8](../milestone.md#c8--shared-files) (the
+  `templateContextMap.ts`, close agent, `generation-context.ts` and
+  "Read, not edited" bullets) and [C9](../milestone.md#c9--canon)
+- [milestone.md → Open questions](../milestone.md#open-questions): R4
+  and R6.2; and
+  [Definition of done](../milestone.md#definition-of-done), "The
+  bundled pack is checked"
+- [architecture.md → Variable registry (for the prompt editor)](../../../../architecture.md#variable-registry-for-the-prompt-editor),
+  whole: the target this slice builds
+- [architecture.md → Macros](../../../../architecture.md#macros--reusable-liquid-snippets-not-code-side-formatters)
+  (the include rule and the refine pair's missing `guidance`),
+  [Context groups](../../../../architecture.md#context-groups),
+  [Template and macro id space](../../../../architecture.md#template-and-macro-id-space)
+  (the half keys an id may collide with) and
+  [Custom filters](../../../../architecture.md#custom-filters-the-authors-toolbox)
+- [parked.md → Pack validation contract](../../../../parked.md#pack-validation-contract)
+  and [Story Settings' Pack tab](../../../../parked.md#story-settings-pack-tab):
+  what stays parked
+- [Slice 7.3 → Piggyback's switch (R19)](../../07-providers-app-settings-onboarding/slices/03-settings-write-layer.md#piggybacks-switch-r19):
+  the description line both slices edit
+- [code-conventions.md → Type design](../../../../code-conventions.md#type-design)
+  and [Testing discipline](../../../../code-conventions.md#testing-discipline)
+- [A setup import breaks per-file `vi.mock` → How to apply](../../../lessons-learned/test-setup-import-graph-breaks-mocks.md#how-to-apply):
+  the parity tests capture `renderTemplate` through a mock of
+  `@/lib/prompts`
+
+## Scope: in
+
+### First task: the analysis over the bundled pack (before any change)
+
+This task can sink the approach: if LiquidJS's analysis misreads the
+bundled pack, the zero-issue gate needs suppressions. It runs before
+any registry edit, on the branch base, and its output goes in
+Implementation notes.
+
+- **The run.** For each of the 28 templates and each half, the reads
+  `templateGlobals(engine, id, half)` reports (`lib/prompts/engine.ts:48-72`,
+  over `engine.globalVariablesSync`), compared with the keys its render
+  site passes (the table under `TEMPLATE_VARIABLES` below); the filter
+  names a walk of `Template.arguments()` and
+  `Template.children(true, true)` finds, against `engine.filters`; and
+  every macro-to-macro include edge with both groups.
+- **The cases to confirm:** a read inside `{% section %}` counts
+  (`SectionTag.children()`, `lib/prompts/sections.ts:137-139`); an
+  include's hash keys bind as the macro's own names, its values read
+  at the site; a macro's own `assign` isn't a read; a `for` variable
+  isn't a read.
+- **What a planning probe found at `18146ae18`, LiquidJS 10.27.0**
+  (`package.json:122`, read in `node_modules/liquidjs`), for the task
+  to re-run, not to trust:
+  - every template's reads fall inside its render's keys; the 17
+    filter names the pack uses are all in `engine.filters`;
+  - the cases above hold;
+  - a macro analysed alone reports its include parameters as reads
+    (`macro_entity_state`: `e`, `here`, `ids`), so the check runs on
+    templates, where the parameters bind;
+  - seven macro edges, one of them against the include rule:
+    `macro_memory_blocks` (`staticContent`) to `macro_entity_state`;
+  - **two blind spots.** A macro is analysed once per half
+    (`seen.has(partial.name)`, `node_modules/liquidjs/dist/liquid.node.js:2587`),
+    in the scope of its first include site. A name the macro reads is
+    reported only if that first site leaves it unbound: an argument
+    left out at a later site, or a name a `for`, `assign` or `capture`
+    binds around the first site and nothing binds at a later one, goes
+    unreported. A macro reading `{{ x }}` included inside
+    `{% for x in xs %}` and then bare reports `xs` alone; in the other
+    order it reports `x`. Includes aren't isolated, so the enclosing
+    scope is visible to the macro. The second: the expression strings
+    of six filters aren't analysed (`where_exp`, `reject_exp`,
+    `group_by_exp`, `has_exp`, `find_index_exp`, `find_exp`,
+    `liquid.node.js:3554-3563`); the pack's one use, a `where_exp`,
+    reads only its loop variable (`lib/prompts/bundled/entity-state.ts:39`);
+  - **three throws.** A missing macro throws `ENOENT` from the
+    analysis, an include cycle overflows the stack, and a parse error
+    throws `ParseError`. An unknown filter neither fails the parse nor
+    the analysis, so only the walk finds it.
+- **If the run disagrees,** a read outside its render's keys is a
+  bundled bug: the task stops and raises it with the developer before
+  the registry is built around it.
+
+### The registry (`lib/prompts/templateContextMap.ts`)
+
+- **`required` goes.** Its 85 lines and the field on `VariableDef`
+  (`:8-17`). Presence is `TEMPLATE_VARIABLES`'s; nullability is `type`'s.
+- **`category` is typed.** `DISPLAY_GROUP_NAMES`, in canon's order
+  (`Story`, `Entities`, `Plot`, `Retrieval`, `Story Config`,
+  `Generation Results`), and `DisplayGroupName`, the type of
+  `category`, so a stray category is a compile error.
+- **`DISPLAY_GROUPS` is derived** from `VARIABLES`: keys in
+  `DISPLAY_GROUP_NAMES` order, each name once, though `lead`, `mode`,
+  `threads`, `entities`, `definition` and `entries` are defined in
+  more than one group. At planning every shared name had one
+  category in every group, and the derived groups held exactly the
+  hand-kept names, four of them in another order; nothing reads the
+  order.
+- **`TEMPLATE_VARIABLES`**, typed as `TEMPLATE_GROUPS` is: a string
+  index intersected with `Record<TemplateId, readonly string[]>`, so a
+  template id without an entry fails to compile.
+  Each entry is the exact keys the template's render passes, checked
+  against the code at planning:
+
+  | Templates                                                                                              | Keys                                                                                                 |
+  | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+  | `perTurnNarrative`, `piggybackFallbackClassifier`, `suggestionRefresh`                                 | every `VARIABLES.generationContext` name (38)                                                        |
+  | `periodicClassifier`                                                                                   | every `VARIABLES.classifierContext` name (10)                                                        |
+  | `chapterBoundary`                                                                                      | `boundaryCandidates`, `boundaryLengthFrom`, `boundaryLengthTo`, `boundaryActiveThreads`              |
+  | `chapterMetadata`, `chapterMetadataPart`                                                               | `entries`, `previousChapterSummary`, `threads`, `mode`, `lead`, `narration`                          |
+  | `chapterMetadataMerge`                                                                                 | `partSummaries`, `previousChapterSummary`, `threads`                                                 |
+  | `closeHappenings`                                                                                      | `mode`, `lead`, `closeWritesSoFar`, `closeHappeningClusters`                                         |
+  | `closeAwareness`                                                                                       | `mode`, `lead`, `closeWritesSoFar`, `closeAwarenessRows`, `closeChapterSummary`, `closeChapterTurns` |
+  | `closeLore`                                                                                            | `mode`, `lead`, `closeWritesSoFar`, `closeTurns`, `closeLore`, `closeLoreLimits`                     |
+  | `closeIdentity`                                                                                        | the same four, then `closeCharacters`, `closeFactions`, `closeSoftCaps`                              |
+  | `closeThreads`                                                                                         | the same four, then `closeThreads`                                                                   |
+  | `closeUpkeep`                                                                                          | the same four, then `closeUpkeepRows`, `closeUpkeepHappenings`                                       |
+  | `closeLifecycle`                                                                                       | the same four, then `closeLifecycleRows`                                                             |
+  | `wizardOpening`, `wizardTitleChips`, `wizardDescription`, `wizardGenre`, `wizardTone`, `wizardSetting` | `definition`, `leadEntityId`, `lead`, `startTime`, `cast`, `opening`, `lore`, `guidance`             |
+  | `wizardLore`, `wizardCast`                                                                             | those eight and `suggested`                                                                          |
+  | the five refine templates                                                                              | the first seven, then `current`, `instruction`; no `guidance`                                        |
+
+  The uniform groups' entries are built from `VARIABLES`, so a new
+  `generationContext` variable reaches all three templates. Shared
+  runs (the wizard's seven, a close task's three and four) may be
+  named constants in the file.
+
+- **Two lookups**, exported from the `lib/prompts` barrel with
+  `TEMPLATE_VARIABLES`, `DISPLAY_GROUP_NAMES` and `DisplayGroupName`:
+  `variablesForTemplate(id: TemplateId): readonly VariableDef[]`, the
+  entry's names resolved against `VARIABLES[TEMPLATE_GROUPS[id]]` in
+  entry order, and
+  `variableNamesForTemplate(id: TemplateId): ReadonlySet<string>`.
+- **The three chapter-only sets go** (`:820-848`), with their
+  consumers moved to the entries: `templateContextMap.test.ts`,
+  `chapter-context.test.ts` (`:77-84,91-122`, and `:577`, where the
+  close-prose probe takes the first close-only name),
+  `bundled/chapter-boundary.test.ts:29` and
+  `bundled/system-half-stability.test.ts:519`. The last one's probe
+  reads every variable a close task's entry holds and the metadata
+  call's doesn't, so a new close variable is still held to the system
+  half's rule.
+- **Comments** that name the old shape: `:11`, `:111`, `:597-598`,
+  `:883-884`.
+
+### `validateRegistry`
+
+A pure check of the registry against itself, as canon lists it. It
+takes the template ids to check and, for fixtures, a `PromptRegistry`
+to check (groups, variables, entries, display groups) defaulting to the
+shipped one; planning picks the type's exact shape. `RegistryIssue` keeps its
+two kinds and gains the rest:
+
+- `unmapped-template` (no `TEMPLATE_GROUPS` entry) and
+  `missing-template-variables` (no `TEMPLATE_VARIABLES` entry);
+- `unknown-template-variable` (an entry names what its group doesn't
+  define), `duplicate-template-variable`, `duplicate-group-variable`;
+- `orphan-group-variable`: defined in a group with templates, listed in
+  none of its templates' entries;
+- `dangling-display-variable` and `ungrouped-variable`: both directions
+  of `DISPLAY_GROUPS` against `VARIABLES`.
+
+On the shipped registry the two unmapped kinds can fire only for an id
+outside `TemplateId`, and the two display kinds not at all, since the
+groups are derived; an edit can trigger the other four. Each kind is
+proven on a fixture registry. The test helpers that stood in for the
+reverse direction (`templateContextMap.test.ts:17-38`) go.
+
+### The four macros regrouped (R4)
+
+`macro_memory_blocks`, `macro_state_emission`,
+`macro_suggestion_emission` and `macro_suggestion_emission_json` take
+`generationContext` (`lib/prompts/bundled/index.ts:143-152`), under the
+comment at `:139`. They read the group's variables directly, which
+canon's `staticContent` may not. Every template that includes one is a
+`generationContext` template, and their own includes stay legal
+(`memory_blocks` to `entity_state`, the two suggestion macros to
+`macro_suggestion_voice`, which stays `staticContent`). No template
+source changes. The regroup lands in the commit that adds the macro
+edges below, or before it, so no commit fails `loadPack(bundledPack)`.
+
+### `validatePackIncludes`: macro edges and cycles
+
+- **Every include edge is checked,** a macro's as a template's: a
+  template or macro in group G includes only G or `staticContent`
+  macros; a `staticContent` macro only `staticContent` ones. A bad
+  macro edge is reported once, at the macro, never again at each
+  template that includes it.
+- **`include-cycle`:** a walk over the macro edges, a self-include
+  included, reports each cycle once, as the macro ids around it
+  starting from the smallest.
+- **The violation shape** (`lib/prompts/types.ts:67-73`). A
+  template's violation keeps today's fields, so
+  `validate-includes.test.ts`'s existing expectations stand. A macro's
+  names `sourceMacroId` and `sourceMacroGroup` where a template's names
+  `templateId` and `templateGroup`. A cycle is
+  `{ reason: 'include-cycle', cycle: string[] }`. Readers today are
+  `load-pack.ts` and tests only.
+- **`loadPack` rejects all three** through `PackLoadError`, as it does
+  today for a template's (`lib/prompts/load-pack.ts:21-25`). A cycle
+  would otherwise overflow the stack at the first render.
+- `extractIncludes` stays the regex it is (`:5-11`); its misses are
+  the next validator's to catch (below).
+
+### `validatePackVariables` (`lib/prompts/validate-pack.ts`)
+
+```ts
+export type PackVariableIssue =
+  | { kind: 'id-collision'; id: string }
+  | { kind: 'include-violation'; violation: IncludeViolation }
+  | { kind: 'unmapped-template'; templateId: string }
+  | {
+      kind: 'template-group-mismatch'
+      templateId: string
+      group: ContextGroup
+      registryGroup: ContextGroup
+    }
+  | { kind: 'parse-error'; templateId: string; half: TemplateHalf; message: string }
+  | { kind: 'undeclared-variable'; templateId: string; half: TemplateHalf; name: string }
+  | { kind: 'unknown-filter'; templateId: string; half: TemplateHalf; name: string }
+
+export function validatePackVariables(pack: Pack, registry?: PromptRegistry): PackVariableIssue[]
+```
+
+Pure and non-throwing: it returns issues and never builds what would
+throw. `registry` is a test seam, not the parked custom-variables
+option: the registry to check against, the same shape
+`validateRegistry` takes, defaulting to the shipped one, so a fixture
+pack's templates need no shipped template's entry.
+
+- **Collisions first.** It applies `createEngine`'s rule itself (a
+  macro id equal to a template id or a half key,
+  `lib/prompts/engine.ts:26-30`), reports each, and with any stops
+  there, since no engine can be built.
+- **Then includes.** Each violation `validatePackIncludes` finds
+  becomes an `include-violation`. A template whose includes reach a
+  missing macro or a cycle isn't analysed: the analysis would throw or
+  overflow. A group mismatch doesn't stop the analysis.
+- **Then each template:** `unmapped-template` when the registry has no
+  entry for its id (it is still parsed and its filters walked, with no
+  variable check); `template-group-mismatch` when the pack's group
+  isn't the registry's (it is still checked against its entry).
+- **Then each half:**
+  - its parse and analysis in one `try`; anything thrown is a
+    `parse-error` carrying the message, which also covers an include
+    the regex missed;
+  - each read outside `variableNamesForTemplate(id)` is an
+    `undeclared-variable`;
+  - each filter name the walk finds that isn't an own key of
+    `engine.filters` is an `unknown-filter`. The walk follows includes
+    (`children(true, true)`, driven with LiquidJS's `toValueSync`),
+    visits each macro once a half, and skips the empty arguments some
+    tags yield.
+- **Order and repeats.** Issues come in a fixed order: collisions,
+  include violations, then templates in pack order, system before
+  user, names sorted. A half reports a name once. A bad read inside a
+  macro reports at each template that includes it.
+- **No `opts`, no warnings.** The custom-variables option and any
+  screen that shows these issues are parked (R6.2). Nothing calls it
+  at run time: `loadPack` stays structural.
+
+**Which kinds the bundled pack can trigger.** Every kind is proven on
+a fixture pack in `lib/prompts/validate-pack.test.ts`; the bundled test
+then proves the reachable ones absent.
+
+| Kind                      | Bundled pack                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `undeclared-variable`     | Yes: a read, or a context key dropped from an entry.                                                                                          |
+| `unknown-filter`          | Yes: a misspelt or unregistered filter.                                                                                                       |
+| `parse-error`             | Yes: Liquid that doesn't parse, or an analysis that throws.                                                                                   |
+| `include-violation`       | Yes: a missing macro, a group mismatch from a template or a macro, a cycle. With macro edges checked, today's pack has one until the regroup. |
+| `unmapped-template`       | Not as built: every key is a `TEMPLATE_IDS` value, and `TEMPLATE_VARIABLES` is exhaustive over them.                                          |
+| `template-group-mismatch` | Not as built: the pack takes each group from `TEMPLATE_GROUPS` (`lib/prompts/bundled/index.ts:54-56`).                                        |
+| `id-collision`            | Not as built: macro ids carry `macro_`, template ids `tmpl_`, half keys `#`.                                                                  |
+
+### The bundled pack held to zero
+
+- `bundled-pack.test.ts`: `validatePackVariables(bundledPack)` returns
+  `[]`. The two-group read loop (`:24-32`) goes; `validatePackIncludes`
+  returning `[]` and the load staying clean stay.
+- **Every include site reads only what it binds or its caller
+  supplies.** For each include tag in the 28 templates' halves, nested
+  sites inside macros included (their `partialScope()` names), each
+  name the included macro reads when analysed alone (`macroGlobals`,
+  `lib/prompts/engine.ts:75-77`) is an include key at that site or in
+  the including template's `TEMPLATE_VARIABLES` entry. For a name no
+  registry group defines, that means an include key at every site of
+  the macro. This closes the first blind spot for the pack: the
+  analysis reads a macro once, in its first site's scope, and this
+  check reads every site with no scope at all, so a name a `for`,
+  `assign` or `capture` binds around one site counts only if the site
+  passes it as a key. At planning it held over all 69 include sites;
+  the names no group defines are `e`, `here`, `ids`, `item`,
+  `condition`, `entry` and `person`, and every site passes them.
+- **Every include site of a macro passes the same arguments,** so a
+  name some group defines can't come from the context at one site and
+  from a key at another. Both are tests of the bundled pack, not issue
+  kinds.
+- **The macros' groups are stated,** all 19 written out in the test, as
+  `EXPECTED_GROUPS` states the templates' (`:34-67`).
+
+### The wizard's call shapes (`components/wizard/wizard-assist.ts`)
+
+Refine calls pass `guidance: ''` (`:319,331,393,410,427`), which canon
+says they omit, and the extra keys arrive through a spread
+(`:119-137`).
+
+```ts
+type WizardCall =
+  | { shape: 'generate'; guidance: string }
+  | { shape: 'list'; guidance: string; suggested: readonly string[] }
+  | { shape: 'refine'; current: unknown; instruction: string }
+
+export function wizardTemplateContext(
+  state: WizardWorkingState,
+  call: WizardCall,
+): Record<string, unknown>
+```
+
+- `wizardTemplateContext` lists its keys per shape, with no spread.
+  `generateFromState` and `openingCall` (`:142-158,202-225`, private)
+  take a `WizardCall` in place of `guidance` and `extra`. The
+  13 exported `run…Assist` and `refine…Assist` functions keep their
+  signatures, so `step-world.tsx`, `step-opening.tsx`, `cast-list.tsx`
+  and `step-cast.stories.tsx` don't change.
+- Outside the file, only `wizard-assist.test.ts` calls
+  `wizardTemplateContext` (eleven sites): each passes a shape, and the
+  case that lets extra keys through (`:707-711`) becomes one case per
+  shape.
+- Rendered prompts don't change: no refine template reads `guidance`.
+
+### Run-time key parity
+
+Bidirectional at every render: the keys a render passes equal
+`variableNamesForTemplate(id)`. Each capture of `renderTemplate` goes
+through `vi.mock('@/lib/prompts')` around the real one, as
+`close-agent/turns-guard.test.ts:20-32` does, and each case asserts it
+captured at least one render, so a mock that didn't apply fails rather
+than passes empty.
+
+- **The builders, re-pointed.** `generation-context.test.ts:239-244`
+  and `:631-635` run per template over the three `generationContext`
+  ids; `classifier-context.test.ts:23-37` against the periodic
+  classifier's entry; `chapter-context.test.ts`'s metadata, part and
+  merge builders (`:91-122`, `:459-475`) against their entries.
+- **The chapter render sites,** new in
+  `lib/pipeline/definitions/chapter-render-parity.test.ts`:
+  `requestChapterBoundary`, whose context is an inline literal
+  (`chapter-close-boundary-call.ts:128-133`), and
+  `requestChapterMetadata` over one part (`chapterMetadata`) and over
+  three (each `chapterMetadataPart` render and the merge,
+  `chapter-close-metadata-call.ts:192-195`). Inputs come through
+  `readMetadataInputs`. Once 7c.7 has parameterised them, the cases
+  call `readMetadataInputs(ctx, site, previous?)` and
+  `requestChapterMetadata(ctx, range, parts, inputs, site)` with
+  `CLOSE_METADATA_SITE`, and again with `REGEN_METADATA_SITE` and a
+  `{ before }`, with the same expected keys.
+- **The seven close tasks,** new in
+  `lib/pipeline/definitions/close-agent/render-parity.test.ts`: each
+  task def's `render`, the five through `renderClosePrompt`
+  (`close-agent/turns.ts:123-130`, its prose render and its blank one)
+  and the inline Happenings and Awareness renders
+  (`happenings.ts:163-168`, `close-awareness.ts:289-296`).
+- **The wizard,** new in `components/wizard/wizard-render-parity.test.ts`:
+  each of the 13 exported functions, driven with a fake
+  `deps.generate`.
+
+### Canon, comments and docs this PR edits
+
+- [architecture.md → Variable registry](../../../../architecture.md#variable-registry-for-the-prompt-editor),
+  one sentence on what the analysis doesn't see. It reads a macro once
+  a half, in the scope of its first include site, so a name left
+  unbound at a later site goes unreported: an argument left out there,
+  or a name a `for`, `assign` or `capture` binds around the first site
+  only. The bundled pack's own test closes that by requiring, at every
+  site, each name the macro reads to be an include key or a variable
+  its caller supplies. It also doesn't read the expression strings of
+  LiquidJS's `_exp` filters. R6.2's text in the same section is the
+  canon pass's.
+- Code comments: `lib/prompts/bundled/index.ts:128-129,139`,
+  `validate-includes.ts:13-14` (macros now included), and the
+  registry's above.
+- The stale comment in `lib/prompts/bundled/system-half-stability.test.ts:17-20`,
+  which says `piggybackFires` "follows the narrative model's
+  assignment". After Milestone 7's Slice 7.3 the story's mode alone
+  decides it, and 7.3's sweep misses this file (C8). The parenthetical
+  is reworded so it holds on either side of 7.3: `piggybackFires` is
+  one of the values the story's settings fix.
+
+## Scope: out
+
+- The custom pack-variables option (`opts.packVariables`) and any
+  surface that shows the validator's warnings: parked with the Pack tab
+  (R6.2,
+  [parked.md → Story Settings' Pack tab](../../../../parked.md#story-settings-pack-tab)).
+- The Pack tab, pack selection and the prompt-pack editor: parked.
+  Removing the `pack` rail entry is
+  [Slice 7c.1](./01-story-settings-per-tab-saves.md)'s.
+- The lints canon still parks: empty-bundle guards, active and
+  in-scene injection, system-half stability metadata, unknown section
+  ids
+  ([Pack validation contract](../../../../parked.md#pack-validation-contract)).
+- Running `validatePackVariables` in `loadPack` or at app start: canon
+  keeps load structural.
+- R4's canon example list and R6.2's canon text: the canon pass
+  ([C9](../milestone.md#c9--canon)).
+- Template wording: the lore task's wording at a cap of 0 and what a
+  carried conversation's later tasks are told
+  ([Slice 7c.5](./05-close-conversations-lore-cap.md)); the
+  `piggybackFires` description (Milestone 7's Slice 7.3). This slice
+  changes no template or macro source.
+- The stale piggyback comment in `generation-context.ts:53-56`
+  ([Slice 7c.3](./03-classifier-panel-piggyback.md)); splitting
+  `buildGenerationContext` for the estimator
+  ([Slice 7c.8](./08-memory-headroom.md)).
+- The periodic pass's lean baseline and trim
+  ([Slice 7c.6](./06-periodic-pass-window.md)), which renders through
+  the same template and builder.
+- The roadmap's Pack-template row, whose parked bullet still has both
+  validators landing with the Pack tab: the milestone's commit, from
+  its contract audit.
+- `templateReads` and the builders' skipping of work behind unread
+  variables: unchanged.
+
+## Acceptance criteria
+
+**The analysis.**
+
+1. Implementation notes record the first task's run on the branch
+   base: each template's reads per half against its render's keys, the
+   filter names, the macro edges, and the cases and blind spots above,
+   with the LiquidJS version (review check).
+
+**The registry.**
+
+2. `pnpm typecheck` fails with a `TEMPLATE_VARIABLES` entry removed,
+   and with a `category` naming no display group (mutation checks,
+   recorded in the PR).
+3. `lib/prompts/templateContextMap.test.ts`: every non-uniform entry's
+   names written out in the test, never built from the constant; the
+   four uniform entries equal their group's names; `variablesForTemplate`
+   returns the group's definitions in entry order and
+   `variableNamesForTemplate` the same names as a set.
+4. Same file: `DISPLAY_GROUPS`' keys are `Story`, `Entities`, `Plot`,
+   `Retrieval`, `Story Config` and `Generation Results`, in that order,
+   written out in the test; `lead`, defined in four groups, is listed once, under
+   `Entities`; every `VARIABLES` name appears in exactly one display
+   group.
+5. `grep -n "required" lib/prompts/templateContextMap.ts` and
+   `grep -rn "ONLY_CHAPTER_VARIABLES" lib components` print nothing.
+6. Same test file: `validateRegistry(Object.values(TEMPLATE_IDS))`
+   returns `[]`, and a fixture registry raises each of the eight kinds,
+   one case a kind, the expected issue written out.
+
+**Includes and the regroup.**
+
+7. `lib/prompts/validate-includes.test.ts`: from a macro, a
+   `staticContent` to G edge and a G to another G edge are violations,
+   G to `staticContent` and `staticContent` to `staticContent` aren't;
+   a macro including a missing macro is one; a self-include and a
+   three-macro cycle are each reported once; a bad macro two templates
+   include is reported once, at the macro; the existing cases pass with
+   no edit to their expectations; `loadPack` throws `PackLoadError` for
+   a macro's violation and for a cycle.
+8. With the macro edges checked and before the regroup,
+   `validatePackIncludes(bundledPack)` returns exactly one violation,
+   from `macro_memory_blocks` to `macro_entity_state` (the task's red
+   run, in the PR). After it, `bundled-pack.test.ts` shows the four
+   macros at `generationContext`, `validatePackIncludes(bundledPack)`
+   at `[]`, and `loadPack(bundledPack)` not throwing.
+
+**`validatePackVariables`.**
+
+9. `lib/prompts/validate-pack.test.ts`, a fixture pack a case:
+   `id-collision` for a macro id equal to a template id and to a half
+   key; `include-violation` wrapping each reason; `unmapped-template`;
+   `template-group-mismatch`; `parse-error` for an unclosed tag in each
+   half; `undeclared-variable` for a direct read, a read through a
+   two-macro chain, and an argument left out at a macro's first include
+   site; `unknown-filter` in an output, an `if` condition, an `assign`
+   and inside an included macro. Each issue is written out whole.
+10. Same file, the negatives: a read inside `{% section %}`, a `for`
+    variable, a macro's own `assign`, an include's hash keys, a custom
+    filter (`one_line`) and a built-in (`where`) report nothing.
+11. Same file: a pack with a missing macro and a cycle returns issues
+    and doesn't throw; a template whose includes reach either gets its
+    include violation and no issue of its own; issues come in the order
+    above.
+12. Same file, the blind spots pinned, each reporting nothing: an
+    argument left out at a macro's second include site in one half; a
+    macro reading `{{ x }}` included first inside `{% for x in xs %}`
+    and then bare (only `xs` is reported); and, for every filter in
+    `engine.filters` whose name ends in `_exp`, a global named only
+    inside its expression string. The same case states that set as the
+    six written out (`where_exp`, `reject_exp`, `group_by_exp`,
+    `has_exp`, `find_index_exp`, `find_exp`), so a LiquidJS update that
+    adds one, or analyses any of these, turns the file red, and the
+    canon sentence changes with it.
+13. `lib/prompts/bundled/bundled-pack.test.ts`:
+    `validatePackVariables(bundledPack)` returns `[]`; at every include
+    site each name the macro reads alone is a key there or in its
+    template's entry; every macro's include sites pass one key set; the
+    19 macros' groups are written out. A fixture pack in the same file
+    turns the first rule red on the enclosing-scope case of criterion 12.
+14. `git diff --stat main -- lib/prompts/bundled` lists no template or
+    macro source file besides `index.ts`, and nothing under
+    `__snapshots__`.
+
+**The wizard.**
+
+15. `components/wizard/wizard-render-parity.test.ts`: each of the 13
+    exported functions renders its template with exactly its entry's
+    keys; no refine context holds `guidance`; the two list calls carry
+    `suggested`.
+16. `components/wizard/wizard-assist.test.ts` passes with only its
+    `wizardTemplateContext` arguments and the extra-keys case changed,
+    and `git diff --stat main -- components/wizard` lists only
+    `wizard-assist.ts`, its test and the new parity test.
+
+**Run-time key parity.**
+
+17. `lib/pipeline/definitions/generation-context.test.ts`: for each of
+    the three `generationContext` templates, the builder's keys equal
+    the entry, both ways.
+    `lib/pipeline/definitions/classifier-context.test.ts`: the
+    builder's keys equal the periodic classifier's entry.
+    `lib/pipeline/definitions/chapter-context.test.ts`: the metadata,
+    part and merge builders' keys equal their entries, and the metadata
+    and part templates read all of theirs.
+18. `lib/pipeline/definitions/chapter-render-parity.test.ts`: the
+    boundary call renders `chapterBoundary` with its entry's keys; the
+    metadata call over one part renders `chapterMetadata`, and over
+    three renders three `chapterMetadataPart` and one
+    `chapterMetadataMerge`, each with its entry's keys.
+19. `lib/pipeline/definitions/close-agent/render-parity.test.ts`: each
+    of the seven tasks' `render` renders its template with exactly its
+    entry's keys, both renders of the five through `renderClosePrompt`
+    included.
+20. `lib/prompts/bundled/system-half-stability.test.ts` and
+    `chapter-boundary.test.ts` pass with their sets drawn from the
+    entries; the close probe still reports the same fifteen close-only
+    variables, written out as today; and
+    `grep -n "narrative model's assignment" lib/prompts/bundled/system-half-stability.test.ts`
+    prints nothing.
+
+**Second to land.**
+
+21. If [Slice 7c.5](./05-close-conversations-lore-cap.md) has landed:
+    `close-agent/render-parity.test.ts` drives the renders as 7c.5 left
+    them, the lore task's case on the keys `startLore` supplies, a cap
+    of 0 included; any key or template 7c.5 added is in
+    `TEMPLATE_VARIABLES` (a new template also in `TEMPLATE_GROUPS`);
+    `closeLoreLimits`' description keeps 7c.5's wording in the
+    restructured entry; `system-half-stability.test.ts` keeps any case
+    7c.5 added beside the re-sourced probe; and the lore template's
+    wording at 0 reads only `closeLoreLimits`, so the bundled test stays
+    at `[]`.
+22. If [Slice 7c.6](./06-periodic-pass-window.md) has landed:
+    `classifier-context.test.ts` keeps 7c.6's cases, rewritten to render
+    listings, and its parity case asserts the periodic classifier's
+    entry both ways on the context `buildClassifierContext` builds from
+    a `classifier-listing.ts` listing, every key present; the periodic
+    template is unedited; and in `lib/prompts/templateContextMap.ts`
+    the classifier context's `entities`, `places` and `threads` keep
+    7c.6's descriptions in the restructured entries, with no
+    `required` line and no key added or removed.
+23. If [Slice 7c.7](./07-regenerate-summary.md) has landed:
+    `chapter-render-parity.test.ts` drives
+    `readMetadataInputs(ctx, site, previous?)` and
+    `requestChapterMetadata(ctx, range, parts, inputs, site)` for a
+    close (`CLOSE_METADATA_SITE`) and for a regenerate run
+    (`REGEN_METADATA_SITE` with `{ before }`), with its assertions
+    unchanged and no new `TEMPLATE_VARIABLES` entry.
+24. If Milestone 7's Slice 7.3 has landed: `piggybackFires`'
+    description in `VARIABLES.generationContext` keeps 7.3's wording,
+    with no `required` line;
+    `grep -n "capability-flagged" lib/prompts/templateContextMap.ts`
+    prints nothing, though it matches today's wording (`:385`); and
+    `grep -rn "taggedBlockReliable" lib` prints nothing.
+25. If [Slice 7c.8](./08-memory-headroom.md) has landed: the
+    `generationContext` parity cases in `generation-context.test.ts`
+    still drive `buildGenerationContext`, whose signature 7c.8 keeps
+    over `readGenerationSources` and `assembleGenerationContext`, and
+    pass unedited beside 7c.8's added cases. 7c.3's comment fix in
+    `generation-context.ts` needs nothing from this slice: the source
+    isn't edited here.
+26. If Milestone 7's Slice 7.15 has landed: the parity tests that build
+    a `PhaseContext` (`chapter-render-parity.test.ts`, and any other
+    this slice adds) build it with `phaseContextFor`, whose
+    `runSettings` default supplies the settings `readMetadataInputs`
+    and the boundary call read, and pass with their expected keys
+    unchanged; no context is spelt out by hand.
+
+**Mutation checks,** each recorded in the PR (copy aside, mutate, run,
+restore with `cp`; never `git stash`):
+
+27. Each turns its named test red: `{{ entries }}` added to the lore
+    task's user half (13); a filter `| nosuch` on a per-turn output
+    (13); `macro_memory_blocks` back to `staticContent` (8, 13); a
+    refine call passing `guidance` (15); a close render adding a key
+    (19); `closeLore` dropped from its template's entry (13, 19); the
+    cycle walk disabled (7); the orphan check disabled (6); a second
+    `macro_entity_state` site in the per-turn template without `ids`
+    (13, both include-site rules); and a bare include of
+    `macro_story_entry` after the per-turn history loop, which the
+    analysis alone doesn't see (13, both include-site rules).
+
+**Docs and gates.**
+
+28. The canon and comment edits under Scope: in are in the PR (review
+    check).
+29. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
+    `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
+    `pnpm lint:docs` and `pnpm test:run` pass, and every commit passes
+    the unit project.
+
+## Tests
+
+- **Unit (vitest, `--project unit`).** The registry, `validateRegistry`
+  on fixture registries, both validators on fixture packs, the bundled
+  pack at zero, and the parity cases at every builder and render site.
+  Expected names and issues are written out, never built from the
+  constant under test. Every new assertion is mutation-checked: a green
+  run alone doesn't show a test can fail.
+- **Captures.** The render-site cases mock `@/lib/prompts` around the
+  real `renderTemplate` and assert the capture ran.
+- **Ids by constant.** `lib/prompts/constants-enforcement.test.ts`
+  scans every file under `lib`, `components`, `app`, `hooks` and
+  `electron` but `lib/prompts`, test files included, for an inlined
+  template or macro id. The new parity tests outside `lib/prompts`
+  name templates through `TEMPLATE_IDS` and macros through `MACRO_IDS`.
+- **No stories and no E2E.** Nothing renders differently: the regroup
+  and the wizard's call shapes leave every prompt byte-identical, which
+  criterion 14's unchanged snapshots show, and the layer that catches
+  a bad read is the unit project CI runs.
+
+## Open questions
+
+- **The `_exp` filters' blind spot.** Recommended: accept it, pinned
+  by criterion 12 for all six and named in canon. The pack's one use, a
+  `where_exp`, reads its loop variable alone, and checking expression
+  strings means parsing them as LiquidJS does at run time. Planning
+  confirms with the developer.
+- **Where the chapter render captures live.** Recommended: the new
+  `chapter-render-parity.test.ts`, borrowing the setup of
+  `chapter-close-metadata-call.test.ts` rather than adding to it, since
+  Slice 7.1 pins its bound tests there and 7c.7 drives the
+  parameterised call there. If the setup can't be borrowed without
+  copying it whole, the cases join that file, and the second to land
+  of 7.1, 7c.7 and this slice keeps the others' cases.
+- **Fixture registries.** `validateRegistry` and `validatePackVariables`
+  take an optional `PromptRegistry` so each kind can be proven on a
+  fixture; planning picks its shape. Neither has a caller outside
+  `lib/prompts`.
+
+## Implementation notes
+
+_Populated at finish: notable deviations from the plan and resolved developer decisions._

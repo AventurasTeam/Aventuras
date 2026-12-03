@@ -18,7 +18,17 @@
   [Slice 7.12](./12-provider-embedding-embedder-block.md) through 7.7,
   and [Slice 7.13](./13-onboarding-banners.md) and
   [Slice 7.14](./14-story-overrides-fix-actions.md) through those.
-  Milestone 7c consumes C3.
+  Milestone 7c consumes C3; its Slice 7c.1, after 7.14, moves Story
+  Settings to per-tab saves on what this slice leaves (criteria 25 to
+  27).
+- **Shares a file with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  `app/story-settings/[storyId].tsx` with
+  [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md):
+  this slice edits the route's shell import and props, and 7c.3 its
+  Memory branch, where it passes `recordSlot` and `statusSlot` to the
+  knobs panel. The second to land keeps the other's lines (criterion
+  28).
 - **Pairs with:** [Slice 7.15](./15-run-settings-leave-rule.md), no
   edge: both edit the reader's fix actions, 7.4 their target and 7.15
   their guard; the second to land rebases
@@ -202,6 +212,17 @@ on it.
   the panel's scroller. On phone it sits on the tab's own pushed screen
   (R4) and rides above the keyboard; collapsing a dirty tab back to the
   list raises the guard, so the bar is never shown over the list.
+  Story Settings' bar stays below both panes on phone until Milestone
+  7c ([The shell](#the-shell-c3-c6), below).
+- **A tab shown by default is selected once it is dirty.** On desktop
+  and tablet the default tab shows with none selected. When a session
+  turns dirty on a tab shown that way, that tab is selected, so a window
+  narrowed past the phone breakpoint, or a folded device, shows the tab
+  with its bar rather than the tab list over a dirty tab with no bar,
+  which the rule above forbids. This is the rule Milestone 7c's
+  [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md)
+  builds for Story Settings; if this slice generalizes the session, it
+  lives in the shared code.
 - **The carried phone save-bar lift.** Not needed (C3). With the shell
   shared rather than copied, no second copy of Story Settings' lift
   exists, and under R4 the bar never has to survive the list state.
@@ -216,6 +237,18 @@ on it.
   to a shared settings shell (`git mv`, inbound references in the same
   commit) and mount App Settings in it; no copy. Its testID and rail
   width constant go generic.
+- **Story Settings keeps its phone bar below both panes**, until
+  Milestone 7c's
+  [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md).
+  Story Settings' session spans every tab until then, and its collapse
+  to the tab list stays unguarded, so a dirty session must stay
+  saveable from the list: the shell renders the bar below both panes on
+  phone today (`components/shells/story-settings-shell.tsx:114,128`).
+  The shared shell keeps that placement behind a switch only Story
+  Settings selects, a prop whose name is the plan's (for example
+  `barBelowPanes`), and App Settings, which doesn't select it, gets the
+  bar on the tab's pane. 7c.1 stops selecting the switch and removes it
+  with its branch.
 - **The rail (R12).** Three groups: Providers, Profiles, Embedding
   models; Memory; Appearance, Language, Data, About, Diagnostics. Nine
   tabs. `translation` leaves the id list; `composer` stays in it and out
@@ -416,7 +449,10 @@ on it.
   each invalid draft's reason; the add picker and the endpoint dialog;
   the shared shell's phone rows at 44 px or more, Appearance's with its
   secondary line under a named theme, so the story doesn't hang on the
-  OS scheme; the recovery screen pending and failed.
+  OS scheme; the recovery screen pending and failed. Story Settings'
+  shell story reads its groups from `STORY_SETTINGS_TAB_GROUPS`, not a
+  list of its own, so Milestone 7c's Slice 7c.1 changes the rail with
+  no edit there.
 - `docs/ui/component-inventory.md`: shipped rows for the provider card
   and the add step, and for the shared settings shell.
 
@@ -426,7 +462,9 @@ on it.
   `touch.md → Save bar on phone`: App Settings' per-tab session guards
   the collapse back to the list; the bar riding below the list stays
   Story Settings'. R4's canon list names both; if the canon batch makes
-  these edits, this item is done.
+  these edits, this item is done. After Milestone 7c's Slice 7c.1,
+  Milestone 7c's R1 changes that too: Story Settings' bar sits on the
+  tab's pane and its collapse is guarded.
 - `app-settings.md → Mobile expression`: its tab list follows R12, if
   the canon batch's Layout and Section split edits left it.
 - `app-settings.md`'s opening list: App Settings contributes nothing to
@@ -499,7 +537,7 @@ and Android back from a dirty tab raising the guard.
   banner ([Slice 7.13](./13-onboarding-banners.md)).
 - Story Defaults in Memory, the Composer tab, and Story Settings' own
   save scope (Milestone 7c). Story Settings keeps its surface-wide
-  session and its run gate.
+  session until Milestone 7c's Slice 7c.1 (its R1), and its run gate.
 - The Diagnostics Hub's content and its own Actions menu (Milestone 7b).
 - A global error banner on App Settings (R13).
 - An automatic refresh after a saved endpoint change: canon names the
@@ -651,6 +689,35 @@ Gates:
     `pnpm typecheck` and `tsc -p electron/tsconfig.json`,
     `pnpm test:run`, `pnpm test:e2e` and `pnpm lint:docs` pass.
 
+For Milestone 7c ([Milestone 7c →
+C9](../../07c-story-settings-memory-engine/milestone.md#c9--canon)),
+which lands its Story Settings change on top of this slice:
+
+25. On desktop with no tab selected and Providers shown by default, a
+    Providers draft turning dirty selects Providers; narrowed to the
+    phone breakpoint, the screen then shows Providers with its bar, not
+    the tab list (a vitest on the session and the shell's selection, or
+    a shell story play that resizes).
+26. On phone, Story Settings' shell story shows a supplied bar below
+    both panes with no tab open, through the switch only Story Settings
+    selects, and App Settings' shows it on the tab's pane alone (a play
+    per surface). Story Settings' shell story reads its groups from
+    `STORY_SETTINGS_TAB_GROUPS` (review check against the diff).
+27. Implementation notes record, for Milestone 7c's
+    [Slice 7c.1](../../07c-story-settings-memory-engine/slices/01-story-settings-per-tab-saves.md),
+    whose first task reads them: whether the session was generalized or
+    a second one built; the name of the shell's switch for Story
+    Settings' phone bar; where any shared tab-switch guard lives; and
+    where criterion 25's rule lives (review check).
+28. If [Slice
+    7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
+    has landed ([Milestone 7c →
+    C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
+    when this slice changes the Story Settings route's shell import and
+    props, the route's Memory branch keeps passing `recordSlot` and
+    `statusSlot` to the knobs panel, and 7c.3's tests and stories pass
+    unedited.
+
 ## Tests
 
 - **Unit (vitest, `--project unit`).** The session against
@@ -683,8 +750,9 @@ Gates:
   confirm, `storySettingsTabOrder`); its intents queue, commit, reset
   after save and leave resolution are surface-agnostic and tested. A
   core parameterized by the contribution, the merge and the commit, with
-  the confirm optional, serves both, and Milestone 7c may move Story
-  Settings to per-tab saves too (R4's note). A second session copies
+  the confirm optional, serves both, and Milestone 7c's Slice 7c.1 moves
+  Story Settings to per-tab saves on top of it (its R1). A second
+  session copies
   about 600 tested lines. The first task decides; criterion 7 holds a
   generalization to Story Settings' existing tests.
 - **Custom header values show in clear.** The key is masked; a proxy's

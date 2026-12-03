@@ -24,6 +24,21 @@
   entries this slice fills, and counts broken profiles by this slice's
   rule), [Slice 7.14](./14-story-overrides-fix-actions.md) (mounts the
   form on a story override, and emits the links this slice lands).
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
+  engine: `lib/ai/model-settings.ts` and its test, where this slice adds
+  `ownerFieldsOf` and 7c.5 gives the two close keys a `'lore-mgmt'` slot
+  value; 7c.5's form task waits for this slice. With
+  [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+  and
+  [Slice 7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md):
+  `lib/ai/index.ts`, append-only. With
+  [Slice 7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md):
+  7.4's tab registry and its test, 7.3's rehydrate test table and the
+  `lib/actions/settings` barrel. The second to land keeps the other's
+  lines (the last paragraph of Acceptance criteria).
 
 ## Goal
 
@@ -763,6 +778,33 @@ dataset, three launches since their setups conflict:
   with no list R25 seeds as written anyway). Confirming
   `Reset Profiles`: the DB holds the three profiles by name with the
   entry's ids, written as literals in the spec, and the matrix by name.
+
+**With Milestone 7c** ([Milestone 7c →
+C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+If [Slice
+7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)'s
+engine has landed: `ownerFieldsOf` reads 7c.5's `'lore-mgmt'` slot
+value from `FIELD_SLOTS`, so it returns `closeConversation` and
+`closeTools` for an agent profile and a `lore-mgmt` override and
+neither for the narrative profile or any other override, and the
+literal lists in `model-settings.test.ts` say so; and in
+`model-settings-draft.test.ts` a stored close key survives `parseDraft`
+untouched and is absent from both of `settingsPatch`'s lists, on an
+owner that shows the keys (the form has no control for them until
+7c.5's form task) and on one that doesn't. If [Slice
+7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+or [Slice
+7c.8](../../07c-story-settings-memory-engine/slices/08-memory-headroom.md)
+has landed, `lib/ai/index.ts` keeps their exports (`countPromptText`,
+`countStructuredPrompt`, `promptEstimateOf`) beside `profileProblemsOf`.
+If [Slice
+7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md)
+has landed: the registry keeps Memory and Composer as form tabs, with
+`composer` in the rail after `memory`, and its test keeps 7c.9's
+assertions beside Profiles as a form tab; `rehydrate-invariant.test.ts`
+keeps one row per 7c.9 operation kind; and
+`lib/actions/settings/index.ts` keeps 7c.9's exports while this slice
+removes `setAssignments` and `quickWireModel` from it.
 
 ## Tests
 

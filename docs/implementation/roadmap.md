@@ -21,10 +21,12 @@ defined `milestone.md`.
   [M4 — World + Plot read surfaces](./milestones/04-world-plot-read-surfaces/milestone.md),
   [M5 — Chapters + chapter-close](./milestones/05-chapters-chapter-close/milestone.md),
   [M6 — Branches + diff cache](./milestones/06-branches-diff-cache/milestone.md),
-  [M7 — Providers, App Settings and onboarding](./milestones/07-providers-app-settings-onboarding/milestone.md), and
+  [M7 — Providers, App Settings and onboarding](./milestones/07-providers-app-settings-onboarding/milestone.md),
   [M7b — Diagnostics Hub and memory probe](./milestones/07b-diagnostics-hub-probe/milestone.md)
   (cut from the M7 entry; its two probe screen slices await a design
-  session).
+  session), and
+  [M7c — Story Settings, Story Defaults and the memory engine](./milestones/07c-story-settings-memory-engine/milestone.md)
+  (cut from the M7 entry).
   M1.5 front-loads
   the full relational schema, typed working-set stores, and Tier-1 CRUD
   arms, so the planned milestones below **no longer carry their own
@@ -183,8 +185,8 @@ vault shell; during M8 — M9.1 and M9.3.
 onboarding**. The entry this replaced was three milestones' work and was
 cut at promotion (2026-12-02): that milestone,
 [M7b](#m7b--diagnostics-hub--memory-probe) and
-[M7c](#m7c--story-settings--story-defaults--memory-engine), which stay
-roadmap entries until each is promoted.
+[M7c](#m7c--story-settings--story-defaults--memory-engine), each since
+promoted.
 
 The sketch ids older docs cite map as follows. M7.1 (App Settings) is
 Milestone 7, except its Story Defaults tabs, which are M7c's. M7.2
@@ -274,306 +276,24 @@ milestone.
 
 ### M7c — Story Settings + Story Defaults + memory engine
 
-**Goal.** Every story setting is real. Story Settings' Generation tab
-and lead field, its classifier panel and Advanced tab work; App
-Settings' Story Defaults tabs (Memory, Composer with Suggestion
-categories) mirror them; and the memory engine's remaining switches
-(piggyback, the close's conversations and tools, the lore cap, the
-periodic pass's prompt budget, `Regenerate summary`) do what the
-screens say.
+**Promoted** — defined in
+[`milestones/07c-story-settings-memory-engine/`](./milestones/07c-story-settings-memory-engine/milestone.md)
+(milestone + nine slice docs), as **Story Settings, Story Defaults and
+the memory engine**: Story Settings on per-tab saves with its Generation
+tab, lead field and Advanced tab; the Memory tab's classifier panel,
+piggyback record and window headroom; App Settings' Story Defaults; a
+close's conversation and tool switches with the lore cap as a setting;
+a periodic pass that fits its model's window; a bundled-pack guard in
+CI; and `Regenerate summary`.
 
-**Why now.** These settings configure engines M3 to M6 built. They wait
-on Milestone 7 for the settings shell, the per-tab save session and the
-shared model settings form.
-
-**Likely slices** (eight):
-
-- Story Settings · Generation tab and the lead: the definition save,
-  the lead field, `Set lead character…`, the story-wide redo clear.
-- Classifier panel and piggyback as the user's switch: the status
-  block, the reader's two failure toasts, the per-model piggyback
-  record, the Story Defaults toggle.
-- Bundled pack guard: the registry and validator kept as a guard on
-  the bundled pack, with the context groups' promised variables.
-- Close conversations, shared tools and the lore cap, with the two
-  profile switches' fields and their presentation in the shared form.
-- The periodic pass fits its window, with the reconcile embed timeout.
-- `Regenerate summary`.
-- Memory headroom and budget warnings, including the
-  budget-below-row-size warning.
-- Story Defaults: the Memory mirror (grown from the default-embedder
-  card Milestone 7 leaves on that tab), Composer preferences and the
-  Suggestion categories editor.
-
-**To decide at promotion** (planning's recommendation in each):
-
-- **Story Settings' save scope.** Milestone 7 ruled one save session
-  per tab for App Settings (its R4). Story Settings ships one session
-  across all tabs, and the same reasons apply; two problems below get
-  easier per tab. Lean: re-scope it. The cost against the shipped
-  session wasn't checked.
-- **The lead in a save.** A save would carry an unlogged definition
-  write and a logged per-branch lead write, which one action id can't
-  hold. Lean: the lead field writes through at once as the logged
-  `Set as lead` action it already is.
-- **Which story-level writes clear every branch's redo stack.** Lean:
-  a definition save that changes `mode` or `narration`. Check whether
-  the reversal guard covers an undo's redo push.
-- **The bundled pack breaks the include rule.** `macro_memory_blocks`
-  is static content and includes a generation-context macro, and four
-  static macros read context variables, so loading the bundled pack
-  would throw. Lean: regroup those macros into the generation context.
-- **The classifier status block's counts** have no data source. Lean:
-  drop the counts canon can't source.
-- **The Advanced tab's export.** Lean: `View raw settings JSON` with
-  copy, and no file export here (M9.4 owns story export).
-- **The Pack tab's validator.** The tab is parked; say which validator
-  parts the bundled pack guard keeps and which park with live packs.
-- **`classifierWindowMaxEntries`** has no surface and no promise.
-
-**Needs from Milestone 7.** The tab registry and the per-tab session
-(C3), the settings write operations, which leave room for a
-default-story-settings operation (C2), the model settings form's owner
-table (this milestone adds the close switches' slot and their
-presentation), the Memory tab's default-embedder card with its
-effective-dimension row, `Set window`'s landing, and Slice 7.16's
-embedder block, which the Memory tab's other sections sit beside. Its
-`calendar` and `pack` rail entries go, as Milestone 7's R12 rules.
-Milestone 7's contracts exist only on paper until its slices land, so
-re-check them against shipped code at promotion. Needs from
-[Milestone 7b](./milestones/07b-diagnostics-hub-probe/milestone.md):
-the turn capture summary type and its record call (its C1, Slice
-7b.1), for two sites. The Regenerate summary slice records the
-`chapter-summary-regen` variant. The prompt-budget work moves the
-periodic classifier's summary to after the trim, where canon wants it.
-If a slice here lands before 7b.1 it builds the type and the sink
-method itself, to that C1. Slice 7b.6 binds the action id of the
-classifier's description embeds at its three pipeline sites and doesn't
-widen the embed function, which the reconcile timeout here also edits;
-that task and this milestone's circuit breaker and moved summary edit
-neighbouring lines of `periodic-classifier.ts`, and the second to land
-rebases.
-A migration here is generated on current `main` after Milestone 7's
-Slice 7.9's and any Slice 7b.5 adds; whichever merges second is
-regenerated.
-
-Carried deferrals. Each keeps the sketch id it was filed under (M7.1,
-M7.2). What Milestone 7 already took from a bullet: bare
-`classifier_status.lastError` (Slice 7.1; the status block and both
-toasts stay here); piggyback's gate reading the story's mode alone and
-`taggedBlockReliable` leaving the capability schema (Slice 7.3, its
-R19; the panel, the record and the defaults toggle stay here).
-
-- **M7.2 — Story Settings' lead field.** Moved here by the M6
-  promotion (2026-11-22). Slice 6.8 makes the lead a flag on the
-  branch's character row
-  ([`data-model.md → The lead`](../data-model.md#the-lead)) and ships
-  unset with no caller. The definition tab's lead field, its `No lead`,
-  the save-time check of the current branch and the confirm's
-  other-branches line land here. They need what 6.8 leaves: a set and an
-  unset that take a branch, the needs-a-lead rule in `lib`, and a read
-  of which of the story's other branches have no flagged character,
-  which is SQL across branches, since the working-set stores hold one.
-- **M7.2 — A story-level write clears every branch's redo stack.**
-  Moved here by the M6 promotion (2026-11-22). Canon has a story-level
-  write that a redo could contradict clear the stacks of every branch of
-  its story
-  ([`data-model.md → Entry mutability & rollback`](../data-model.md#entry-mutability--rollback)).
-  Slice 6.2 makes the stack a map by branch, and Slice 6.8 turns the one
-  story-level clear, `setStoryLead`'s, into a logged write on one
-  branch, so M6 ships no story-wide clear. Story Settings' definition
-  save is the first such write, and builds it.
-- **M7.2 — `validateRegistry` cannot catch a template using an
-  undeclared variable.** Routed from the Slice 3.12 split
-  (2026-08-19); settled by the 2026-11-30 design
-  ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md),
-  [`architecture.md → Variable registry`](../architecture.md#variable-registry-for-the-prompt-editor)).
-  Keep `validateRegistry` as the pure registry self-consistency check
-  (unmapped templates in `TEMPLATE_GROUPS`/`TEMPLATE_VARIABLES`, unknown
-  or duplicate template/group vars, orphaned group vars, bidirectional
-  `DISPLAY_GROUPS` parity), extend `validatePackIncludes` to
-  macro→macro edges (`staticContent` → `staticContent` only; `G` →
-  `G | staticContent`) and `include-cycle` detection, and add
-  `validatePackVariables(pack, opts?)` (`lib/prompts/validate-pack.ts`)
-  built on LiquidJS's `templateGlobals` (`engine.globalVariablesSync`,
-  which tracks scopes, `{% section %}`, `{% include %}` chains, and
-  include hash parameters) plus AST filter walking
-  (`Template.arguments()` + `Template.children(true, true)` against
-  `engine.filters`). `bundled-pack.test.ts` asserts
-  `validatePackVariables(bundledPack)` is empty across all 28 templates;
-  user-authored packs surface issues as non-blocking warnings. Surfaced
-  by the Slice 3.6a Task 9b review (2026-08-10); sized 2026-08-19;
-  contract settled 2026-11-30.
-- **M7.2 — A context group promises variables some of its templates
-  never get.** Settled by the 2026-11-30 design
-  ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md),
-  [`architecture.md → Variable registry`](../architecture.md#variable-registry-for-the-prompt-editor)).
-  Keep the 5 coarse `ContextGroup`s and single-source `VARIABLES[group]`
-  definitions; drop `VariableDef.required`; type `category: DisplayGroupName`
-  and derive `DISPLAY_GROUPS` from `VARIABLES`; add compile-time-exhaustive
-  `TEMPLATE_VARIABLES` mapping all 28 `TemplateId`s to exact runtime
-  keys (plus `variablesForTemplate` / `variableNamesForTemplate`);
-  delete `CLOSE_ONLY_CHAPTER_VARIABLES`, `MERGE_ONLY_CHAPTER_VARIABLES`,
-  and `BOUNDARY_ONLY_CHAPTER_VARIABLES`; omit `guidance` on wizard
-  refine calls in `wizardTemplateContext`; and add runtime key parity
-  tests for `chapterBoundary`, `chapterMetadataMerge`, wizard
-  generate/list/refine, and all 7 close task renderers. Raised in 5.8's
-  slice review; routed from triage 2026-11-14; contract settled
-  2026-11-30.
-- **M7.2 — Window-level headroom accounting in Story Settings · Memory.**
-  Routed from the Slice 3.12 split (2026-08-19); settled by the
-  2026-11-27 design
-  ([`2026-11-27-narrative-window-accounting.md`](../explorations/2026-11-27-narrative-window-accounting.md),
-  [`story-settings.md → Retrieval budgets`](../ui/screens/story-settings/story-settings.md#retrieval-budgets)).
-  Runtime keeps `stories.settings.retrievalBudgets` literal (no silent
-  scaling/clamping; pre-send check stays the sole gate; probe parity
-  untouched). Story Settings · Memory adds the read-only dry-run
-  empty-retrieval baseline estimator (SQLite `readPromptBuffer` +
-  structural floor + Liquid render counted via `countWithStoredProse`)
-  and renders live remaining headroom, full-chapter peak projection,
-  non-blocking warnings, and the `Set window` link under the five
-  `NumberInput`s; App Settings · Story Defaults shows the sum against
-  the default narrative window without running the estimator. Lands with
-  M7.2's Memory tab once M7.1's providers tab makes the per-model window
-  user-editable. Surfaced by M3.4 Task 17 review (2026-08-02); verified
-  2026-08-19; re-scoped by Slice 4.4 (2026-09-15); contract settled
-  2026-11-27.
-- **M7.2 — The Authoring aids gates read the stored `definition.mode`.**
-  Settled 2026-12-01
-  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#6-story-settings-mode-switch-and-composer-defaults),
-  [`story-settings.md → Generation tab`](../ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)):
-  thread the in-session draft `mode` into `AuthoringAidsPanel` so both
-  the composer gates (`composerModesEnabled`, `composerWrapPov`) and
-  `Reset to mode defaults` follow in-session edits before Save, and
-  **do not** silently re-seed `composerWrapPov` or any other authoring
-  aid on a mode switch (story owns its values after creation; switching
-  `creative → adventure` immediately unlocks the `Wrap POV` control
-  right below `mode` on the same tab). Surfaced by Slice 4.4 execution
-  (2026-09-14); settled 2026-12-01.
-- **M7.2 — Implement periodic classifier prompt budget and lean
-  baseline.** Wire
-  [`classifier.md → Prompt budget`](../memory/classifier.md#prompt-budget)
-  into `periodic-classifier`: automatic `targetBudget` from
-  `generationWindow()` (with `maxOutput` / 25% reply headroom when
-  known, 32k ceiling when unknown), exact parity counting with
-  `promptContract` + `countPromptText`, always-on relevance-tiered lean
-  baseline (full descriptions on window-relevant rows only, compact
-  active/staged roster, retired rows only when mentioned or place
-  ancestors, relationships scoped to listed pairs with at least one
-  relevant character, closed threads scoped to recent/title-matched),
-  the four-stage progressive trim ladder (turn-window shrink with
-  `user_action`/`ai_reply` pair preservation → non-relevant compact
-  pruning → relevant detail & auxiliary-list trim → 1-turn hard floor
-  before pre-send check refusal), and `classifier.prompt_trimmed`
-  diagnostics logging. Designed 2026-11-27
-  ([exploration](../explorations/2026-11-27-classifier-prompt-budget.md));
-  originally routed from triage 2026-09-27.
-- **M7.2 — Classifier status block, failure toasts, and bare
-  `lastError`.** Settled 2026-12-01
-  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#7-classifier-status-block-failure-toasts-and-lasterror),
-  [`classifier.md → Status block`](../memory/classifier.md#status-block)):
-  render a distinct `Held` state (`isClassifierHeld`) on Story Settings
-  → Memory → Classifier; append `"It runs again before your next turn."`
-  to the `Failed` status line **only when** `owedWorkAtSend` would run
-  a pass; drop the unconditional promise from both reader failure
-  toasts (`Memory update failed.` and `Chapter close failed.`); and
-  standardize `classifier_status.lastError` on **bare causes** across
-  `onPreflightFailure`, `onPhaseException`, and `structuredCallFailure`
-  (keeping `classifier: timeout after <ms>ms` in logs and system-entry
-  `PipelineError.detail`). Raised 2026-10-23 by the pass failure policy
-  slice review (close toast added 2026-11-01); settled 2026-12-01.
-- **M7.2 — Build piggyback as the user's switch.** Designed 2026-11-17
-  ([`piggyback.md → When piggyback fires`](../memory/piggyback.md#when-piggyback-fires),
-  [`classifier.md → Piggyback record`](../memory/classifier.md#piggyback-record)):
-  the story's `piggybackMode` alone decides, for any model, and stays off
-  by default. Builds with the Classifier panel:
-  - `resolvePiggybackFires` (`lib/pipeline/definitions/per-turn-piggyback.ts`)
-    reads the setting alone, and its callers stop resolving the narrative
-    model's capabilities for it; `taggedBlockReliable` leaves
-    `providerCapabilitiesSchema`. The description of `piggybackFires`
-    in `lib/prompts/templateContextMap.ts`, which pack authors read, and
-    the comments in `generation-context.ts` and `per-turn.ts` (which names
-    the old section) drop the flag;
-  - the dev seed keeps its stories' `piggybackMode: 'on'` and drops the
-    flag on `seed/narrative`; the mock server's README and checks stop
-    naming it; the e2e harness's helper that clears the flag to force
-    the fallback sets the story's `piggybackMode` to `'off'` instead;
-  - `stateReport.blockCutOff`, written where `per-turn.ts` now only logs
-    an in-block cut (`logCutOff … 'in-block'`);
-  - the toggle, never disabled, with its trade-off hint, and the record
-    under it: the newest 200 replies scanned, the last 20 tried turns
-    by model, the five newest that fell back with an `entry #n` link
-    through the reader's `jumpToEntry`;
-  - App Settings' story-defaults toggle, never disabled, with the
-    trade-off hint and no record.
-
-  Whether a model's blocks hold as the context fills is play testing's
-  question, with the record as its instrument
-  ([`followups.md → Tuning and play testing`](../followups.md#tuning-and-play-testing)).
-
-- **M7.1 — Reconcile's embeds have no timeout of their own.**
-  Settled by the 2026-11-29 design
-  ([`2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md`](../explorations/2026-11-29-timeout-hierarchy-and-reconcile-embed-timeout.md),
-  [`classifier.md → Disambiguation on new-character mentions`](../memory/classifier.md#disambiguation-on-new-character-mentions)).
-  Embed timeouts stay code-owned (no new settings knob): `scoreDescriptions`
-  (`lib/classifier/reconcile.ts`, shared by `periodic-classifier` and
-  `per-turn-creates`) bounds each description-embed call with
-  `RECONCILE_EMBED_TIMEOUT_MS = 30_000` (30 s), logs
-  `classifier.description_embed_failed` on expiry without failing the
-  pass or turn, and degrades to unscored; `periodic-classifier`'s
-  sequential loop trips a pass-local circuit breaker on the first
-  timeout so remaining candidates in the same pass skip straight to
-  unscored. Retrieval and close 3e keep `EMBED_TIMEOUT_MS = 300_000`.
-  Raised 2026-10-23 by the pass failure policy slice review; routed by
-  the 2026-10-24 triage pass; narrowed to reconcile by Slice 5.9;
-  contract settled 2026-11-29.
-- **M7.1 — A close's two profile switches.** `closeConversation` and
-  `closeTools`
-  ([`chapter-close.md → Conversations`](../memory/chapter-close.md#conversations)),
-  with their `single` and `shared` drivers. M5 ran `split` and
-  `separate` only; contract settled 2026-11-28
-  ([exploration](../explorations/2026-11-28-close-conversation-tools.md)).
-  Add both optional keys to `modelSettingsSchema` and tag them
-  `'lore-mgmt'` in `FIELD_SLOTS` (`lib/ai/model-settings.ts`) so agent
-  profiles and `lore-mgmt` story overrides carry them while narrative
-  and other agent overrides do not
-  ([`story-settings.md → An override row`](../ui/screens/story-settings/story-settings.md#an-override-row)).
-  Wire the per-part 14-tool `offeredTools` union and `PartConversation`
-  carrier through `chapter-close-agent.ts` and `run-task.ts` (Happenings
-  and Awareness stay separate with their own tools; outside-task refusal
-  lists the active task's tools and logs `memory.close_tool_outside_task`;
-  carried-history overflows reset at `task-start` or `mid-task` with
-  re-run `start` and re-seeded `readSet`, early stops / empty finishes /
-  system-half divergence clear before the next task, and resets log
-  `memory.close_conversation_reset`). Moved here at M5's promotion
-  (2026-11-01).
-- **M7.1 — The lore cap's setting.** Settled 2026-12-01
-  ([`2026-12-01-m7-small-settings-and-ux-rulings.md`](../explorations/2026-12-01-m7-small-settings-and-ux-rulings.md#4-chapter-close-lore-cap-of-3-key-persistence-and-placement),
-  [`chapter-close.md → 3a`](../memory/chapter-close.md#3a--lore-creation)):
-  persist app-only `app_settings.close_lore_create_cap`
-  (`closeLoreCreateCap`, integer `0..20`, `NOT NULL DEFAULT 3`),
-  surfaced in App Settings → Memory under an **App-wide limits**
-  subsection; snapshot at close start, skip `3a` when `0` and the
-  branch has no lore rows (or omit `create_lore` while keeping
-  `update_lore` when rows exist), and make `lore-tools.ts`'s refusal
-  note and tool description dynamic. Raised 2026-11-01 by the M5
-  promotion; settled 2026-12-01.
-- **M7.2 — `Regenerate summary`.** Slice 5.7 renders it disabled. Wire
-  the `chapter-summary-regen` pipeline and Timeline confirm/chrome
-  contract
-  ([`chapter-close.md → Regenerating a chapter summary`](../memory/chapter-close.md#regenerating-a-chapter-summary),
-  [`chapter-timeline.md → Regenerate summary`](../ui/screens/chapter-timeline/chapter-timeline.md#regenerate-summary)).
-  Designed 2026-11-28.
-- **M7.2 — `Set lead character…` in the Actions menu.**
-  [`actions-menu.md → Curated core`](../ui/patterns/actions-menu.md#curated-core)
-  lists it and only the lead picker names it, so it lands with the
-  picker. Raised 2026-11-01 by the M5 promotion.
-
-**Gates.** M7 (the shell, the session, the form). M7b only for the two
-capture summaries.
-
-**Scope: out.** Story Settings' Pack tab and live packs (parked); the
-Calendar tab and era flips (M8.3); the Translation tab (M8).
+Changed at promotion (2026-12-03), each a ruling in that milestone
+doc's Open questions: the story-wide redo clear this entry carried is
+dropped, since nothing a definition save writes can be contradicted by
+a redo any more; the lead writes at once, outside the save; and Story
+Settings saves per tab, as App Settings does. Moved out: the
+`display-translation` phase of `chapter-summary-regen` and Story
+Settings' `translation` rail entry, both to
+[M8](#m8--translation--vault-parent-shell).
 
 ---
 
@@ -609,6 +329,11 @@ already-shipped calendar editor.
   Milestone 7b's Slice 7b.1 builds
   ([`observability.md → turnCaptureSink`](../observability.md#turncapturesink));
   the per-turn inspector then names what the retry targeted.
+  Milestone 7c's Slice 7c.7 ships `chapter-summary-regen` with its
+  `chapter-metadata` phase alone; its second phase, `display-translation`
+  over the regenerated title and summary
+  ([`chapter-close.md → Regenerating a chapter summary`](../memory/chapter-close.md#regenerating-a-chapter-summary)),
+  lands here with the phase itself.
   Slice-authoring note: two policies pick the run the pill names. The
   reader's pill and its Cancel (`cancelPillRun`) use `pillRunOf` in
   `components/reader/send-run.ts`: `findSendRun`, an allowlist of
@@ -630,7 +355,9 @@ already-shipped calendar editor.
 - M8.2 — Translation UI: the reactive `useTranslation`
   subscription over the M1.5 store (render reactivity was scoped
   out of the content slice to land with this display-translation
-  reader), language picker in story settings,
+  reader), language picker in story settings (the `translation` tab
+  id returns to Story Settings' tab list, which Milestone 7c's Slice
+  7c.1 removed it from until this tab exists),
   graceful degradation contract per
   [`architecture.md`](../architecture.md); miss-toast +
   sticky generation-status-pill surface for user-driven retry
@@ -1757,6 +1484,10 @@ the screen its goal requires; later milestones extend.
     rename and `Browse branches…` (6.4); `⎇ Branch from this entry`, the
     creation modal and `Re-run on new branch` (6.5); branch delete (6.6).
     The refused turn on a branch with no lead (6.8).
+  - **M7c** — `Set lead character…` in the Actions menu on every
+    in-story surface (7c.2); the two classifier failure toasts without
+    their promise (7c.3); the pill and banner for a summary
+    regeneration (7c.7).
   - **M8.3** — Era-flip reader affordances (time-chip popover,
     per-entry icon, Actions menu entry, flip-era modal), moved from
     M7.2 at Milestone 7's promotion.
@@ -1798,8 +1529,10 @@ the screen its goal requires; later milestones extend.
     story-open upgrade prompt.
   - **M7** — The Models tab's override form and the Memory tab's
     embedder block (Slices 7.14 and 7.16).
-  - **M7c** — The Generation tab with the lead, the classifier panel,
-    memory headroom, **Advanced**.
+  - **M7c** — Per-tab saves and the rail without Pack, Calendar and
+    Translation (7c.1); the Generation tab with the lead (7c.2); the
+    classifier panel and piggyback record (7c.3); memory headroom
+    (7c.8); **Advanced** (7c.1).
   - **M8** — Translation. **M8.3** — Calendar and the era-flip
     surfaces. The Pack tab is parked; the entry's "awareness" tab
     never existed in canon.
@@ -1870,20 +1603,22 @@ explicit.
     rendered context.
   - **M5** — Chapter-close templates render against
     chapter-scoped context.
-  - **Parked** (was M7.2; M7c keeps the registry and validator as a
-    guard on the bundled pack) — Pack tab in story settings edits live
+  - **M7c** — The bundled pack guard (Slice 7c.4), per the 2026-11-30
+    design
+    ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md)):
+    the exact per-template variable map, `validatePackIncludes` over
+    macro→macro edges (`staticContent` → `staticContent` only; `G` →
+    `G | staticContent`) with `include-cycle`, and
+    `validatePackVariables` over per-template variable reads and
+    filters, with CI holding the bundled pack to zero issues.
+  - **Parked** (was M7.2) — Pack tab in story settings edits live
     packs
     (runtime validation surface partial — full pack-format editor
     parked post-v1 per
     [`parked.md`](../parked.md#prompt-pack-editor-desktop-spec--mobile-retrofit)).
-    Live packs are the first user-authored macros, so the
-    include-compatibility validator extends here per the 2026-11-30
-    design
-    ([`2026-11-30-template-context-map-and-validator.md`](../explorations/2026-11-30-template-context-map-and-validator.md)):
-    `validatePackIncludes` walks macro→macro edges (`staticContent` →
-    `staticContent` only; `G` → `G | staticContent`) and detects
-    `include-cycle`, and `validatePackVariables` checks per-template
-    variable reads and filters. Pack selection also lands
+    Live packs are the first user-authored macros; what parks with
+    them is the validator's custom pack-variables option and any
+    screen that shows its warnings. Pack selection also lands
     here as a separate render argument, never encoded in the template
     id (a closed static union — see
     [`architecture.md`](../architecture.md#template-and-macro-id-space)).
@@ -1914,6 +1649,9 @@ explicit.
     diagnostics screen consumes `logEntries`, `httpCallSink`
     history, run timeline in M7b, and the per-turn inspector
     consumes `turnCaptures` grouped by turn.
+  - **M7c** — Two run summaries: the periodic pass's moves to after
+    its prompt fit (7c.6), and `chapter-summary-regen` records its own
+    (7c.7).
   - **M7b** — Memory probe consumes its own entry-keyed
     `probe_captures` (per [`probe.md`](../memory/probe.md)), **not**
     `turnCaptureSink` — the turn-grouped per-turn inspector that
@@ -1964,8 +1702,10 @@ only.
   (providers, App Settings, onboarding), authored, and the roadmap
   entries M7b (Diagnostics Hub and memory probe, authored the same day
   with its two probe screen slices left for a design session) and M7c
-  (Story Settings, Story Defaults and the memory engine). The single entry
-  came to 29 slices by the layout chosen, against M5's 14 and M6's 10.
+  (Story Settings, Story Defaults and the memory engine, authored
+  2026-12-03). The single entry
+  came to 29 slices by the layout chosen, against M5's 14 and M6's 10;
+  as authored the three hold 16, 6 with 2 more named, and 9.
   No later milestone is renumbered, as with M1.5.
 - **M9 might split** if Storybook + per-surface audit + backup +
   ship gate are too much for one milestone. Natural split: M9a

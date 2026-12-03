@@ -34,12 +34,22 @@
     `readTurnBoundaries` after this slice lands (C4).
   - `package.json` gains one `bench:` script line.
   - A migration, only if the measurement asks for one, under C7's rule:
-    generated last, on current `main`, after Milestone 7's Slice 7.9's;
-    whichever merges second is regenerated.
+    generated last, on current `main`, waiting for no other migration.
+    Of it, Milestone 7's Slice 7.9's, any Slice 7.5 adds and Milestone
+    7c's Slice 7c.5's
+    (the lore cap column on `app_settings`), whichever merges second is
+    regenerated on top of the first.
   - No Milestone 7 slice doc names `lib/history`,
     `components/compounds/delta-log-row.tsx` or
     `hooks/use-surface-navigate.ts` as a file it edits. Slice 7.4 reads
     the last one; this slice doesn't edit it either (below).
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  The migrations alone:
+  [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+  adds one, the lore cap column on `app_settings`, and starts on day
+  one. If this slice adds its index, the migration rule above holds the
+  two (criterion 29).
 - **Size:** about 22 tasks. The measurement 1; the index decision with
   the plan test 1; the page read in both scopes 1; the SQL filters with
   the count, the focus read and the inspector's read 1; the name map and
@@ -198,7 +208,7 @@ are 7b.4's. Where this summary and canon differ, canon wins.
   The numbers, the plans and the decision go in Implementation notes.
 - **If an index is added**, it is declared in `system.table.ts`, the
   migration is generated with `pnpm db:generate` last, on current
-  `main`, after Slice 7.9's (C7), and the plan test below names it.
+  `main`, under C7's rule, and the plan test below names it.
 - **Android.** Plans run on expo-sqlite's bundled SQLite, also without
   statistics. Recording them once on the slot emulator is optional and
   never blocks the slice.
@@ -786,7 +796,8 @@ This PR makes the rest:
    statistics, as the app does.
 3. With an index: `lib/db/system/system.table.ts` declares it,
    `pnpm db:check` and `pnpm db:check:format` pass, and the migration
-   was generated on current `main` after Slice 7.9's. Without one:
+   was generated on current `main`, on top of any migration that
+   merged before it (C7). Without one:
    `git diff --stat main -- lib/db/migrations` prints nothing.
 
 **The query layer.**
@@ -960,6 +971,15 @@ restore with `cp`; never `git stash`):
 28. `pnpm lint`, `pnpm format:check`, `pnpm compiler:check`,
     `pnpm typecheck` (with the git-ignored `expo-env.d.ts` moved aside),
     `pnpm lint:docs`, `pnpm test:run` and `pnpm test:e2e` pass.
+
+29. If [Slice 7c.5](../../07c-story-settings-memory-engine/slices/05-close-conversations-lore-cap.md)
+    has landed
+    ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files))
+    and this slice adds a migration: `lib/db/migrations` keeps 7c.5's
+    lore cap migration, this slice's journal entry follows it (generated
+    or regenerated on top of it), and criterion 3's checks pass. Of this
+    slice's migration, Slice 7.9's, any Slice 7.5 adds and 7c.5's,
+    whichever merges second is regenerated on top of the first.
 
 ## Tests
 

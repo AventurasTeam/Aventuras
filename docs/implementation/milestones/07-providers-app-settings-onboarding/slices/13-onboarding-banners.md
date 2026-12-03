@@ -36,6 +36,16 @@
   the embedder download dialog, and the second to land rebases (C11,
   [Dependency graph](../milestone.md#dependency-graph)).
 - **Blocks:** none
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  With
+  [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md):
+  `app/_layout.tsx`, where this slice adds the onboarding gate and 7c.2
+  mounts its lead picker's host. With
+  [Slice 7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md):
+  the `lib/actions/settings` barrel and 7.3's rehydrate test table. The
+  second to land keeps the other's lines (the last paragraph of
+  Acceptance criteria).
 
 ## Goal
 
@@ -786,6 +796,19 @@ C7](../../07b-diagnostics-hub-probe/milestone.md#c7--shared-files)). If
 landed: the root gate this slice adds to `app/_layout.tsx` leaves the
 main-log bridge mounted and the native body ceiling set on every path,
 onboarding included.
+
+**With Milestone 7c** ([Milestone 7c →
+C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).
+If [Slice
+7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
+has landed: `app/_layout.tsx` keeps `<LeadPickerHost />` right after
+`<ChapterOverlaysHost />`, inside the tree the language rebuild
+remounts, beside this slice's root gate. If [Slice
+7c.9](../../07c-story-settings-memory-engine/slices/09-story-defaults.md)
+has landed: `lib/actions/settings/index.ts` keeps 7c.9's exports beside
+the onboarding exit action's, and `rehydrate-invariant.test.ts` keeps
+one row per 7c.9 operation kind beside this slice's row or named
+exclusion.
 
 ## Tests
 

@@ -42,6 +42,23 @@
   breaker and moved summary sit beside the `deps` object this slice
   edits. The second to land rebases and keeps the other's lines
   (Acceptance criteria, "Shared files").
+- **Shares files with Milestone 7c, unordered
+  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
+  All three are the classifier task's files (criterion 27):
+  - `periodic-classifier.ts` with
+    [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md),
+    which adds `embedBreaker` to the pass's `deps` beside the embedder
+    this slice binds (`:287`), moves the run summary to after its
+    prompt fit, and gives `scoreDescriptions` in `lib/classifier` a
+    trailing `opts.breaker`; and with
+    [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md),
+    which adds `chapter-summary-regen` to its `blockedBy` (`:433`).
+  - `per-turn.ts` with 7c.7 (the `blockedBy` at `:613`) and with
+    [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md),
+    which passes `blockCutOff` into the narrative report's build
+    (`:467-476`); `per-turn-piggyback.ts` with 7c.3, at its fallback
+    rebuilds (`:445-463`, `:673-685`). This slice binds the action id
+    at `per-turn.ts:437` and `per-turn-piggyback.ts:639`.
 - **Size:** about 21 tasks. The slot updaters and registry entry 1;
   grouping, keys and selection resolution 1; labels and summaries 1;
   the turn tree 2; the badge 1; the detail pane on `HubRowList` 2; the
@@ -625,7 +642,8 @@ are C7's.
   assigns to it, so the definitions' existing tests don't change.
   `EmbedDescriptions` (`lib/classifier/reconcile.ts:36-39`) and every
   call of it in `lib/classifier` and `per-turn-creates.ts` stay as they
-  are, since Milestone 7c's reconcile timeout edits them.
+  are: `lib/classifier` is where Milestone 7c's reconcile timeout
+  works.
 - **`embedClassifierDescriptions`** (`lib/embedder-swap/app-deps.ts:416-425`)
   takes the id and passes it to `embedTexts` in the shape 7.12 gives
   it. `lib/boot/bootstrap.ts:150` wires it unchanged.
@@ -905,12 +923,27 @@ mutate, run, restore with `cp`; never `git stash`):
 
 **Shared files** ([C7](../milestone.md#c7--shared-files)).
 
-27. Milestone 7c: if its reconcile timeout or prompt-budget work landed
-    first, `periodic-classifier.ts` keeps its circuit breaker and its
-    moved summary beside `classifierEmbedder(ctx.actionId)`; if this
-    slice landed first, 7c keeps the bound id. `EmbedDescriptions` is
-    7c's to change either way. The roadmap's Milestone 7c entry carries
-    the mirror.
+27. Milestone 7c
+    ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
+    if its reconcile timeout or prompt-budget work landed first,
+    `periodic-classifier.ts` keeps its circuit breaker and its moved
+    summary beside `classifierEmbedder(ctx.actionId)`; if this slice
+    landed first, 7c keeps the bound id. `EmbedDescriptions` is 7c's to
+    change either way. If
+    [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
+    has landed, the pass's `deps` keeps `embedBreaker` beside
+    `embedDescriptions: classifierEmbedder(ctx.actionId)`, and
+    `scoreDescriptions` keeps its trailing `opts.breaker`, since
+    criterion 25 still holds. If
+    [Slice 7c.3](../../07c-story-settings-memory-engine/slices/03-classifier-panel-piggyback.md)
+    has landed, `per-turn.ts:437` and `per-turn-piggyback.ts:639` sit
+    beside its `blockCutOff` lines, which stay: the narrative report's
+    build (`per-turn.ts:467-476`) and the fallback rebuilds
+    (`per-turn-piggyback.ts:445-463,673-685`). If
+    [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
+    has landed, `periodic-classifier.ts:433` and `per-turn.ts:613` keep
+    `chapter-summary-regen` in their `blockedBy`. 7c.3's, 7c.6's and
+    7c.7's docs carry the mirrors.
 28. Slice 7.12: `embedClassifierDescriptions` passes the id in the shape
     7.12 gave `embedTexts`.
 
