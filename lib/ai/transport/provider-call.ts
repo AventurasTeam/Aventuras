@@ -8,8 +8,8 @@ export function runProviderCall(opts: GenerateTextOptions): ReturnType<typeof ge
   return generateText({
     ...opts,
     maxRetries: 0,
-    include: { requestBody: true },
-  } as GenerateTextOptions)
+    include: { ...opts.include, requestBody: true },
+  })
 }
 
 export function streamProviderCall(opts: StreamTextOptions): ReturnType<typeof streamText> {
