@@ -115,20 +115,18 @@ describe('AbortSignal.any, as installed', () => {
     const added = sources.map(({ signal }) => vi.spyOn(signal, 'addEventListener'))
     const removed = sources.map(({ signal }) => vi.spyOn(signal, 'removeEventListener'))
     const merged = AbortSignal.any(sources.map(({ signal }) => signal))
-    let fired = 0
-    merged.addEventListener('abort', () => {
-      fired += 1
-    })
 
     sources[0]!.abort()
-    sources[1]!.abort()
 
-    expect(fired).toBe(1)
+    expect(merged.aborted).toBe(true)
+    sources.forEach((_, i) => {
+      const [, listener] = added[i]!.mock.calls[0]!
+      expect(removed[i]).toHaveBeenCalledWith('abort', listener)
+    })
+    sources[1]!.abort()
     sources.forEach((_, i) => {
       expect(added[i]).toHaveBeenCalledOnce()
-      const [, listener] = added[i]!.mock.calls[0]!
       expect(removed[i]).toHaveBeenCalledOnce()
-      expect(removed[i]).toHaveBeenCalledWith('abort', listener)
     })
   })
 
