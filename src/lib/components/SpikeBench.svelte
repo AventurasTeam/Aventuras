@@ -1,4 +1,4 @@
-<!-- SPIKE(search-index): on-device timing for docs/plans/search-index/00-spike.md. Throwaway. -->
+<!-- SPIKE(search-index): on-device timing for the search-index spike. Throwaway. -->
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { invoke } from '@tauri-apps/api/core'

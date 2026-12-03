@@ -1,4 +1,4 @@
-//! SPIKE(search-index): feasibility checks for docs/plans/search-index/00-spike.md. Throwaway.
+//! SPIKE(search-index): feasibility checks for the search-index spike plan. Throwaway.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
