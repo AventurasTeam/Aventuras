@@ -19,6 +19,16 @@ reviews:
     presidio:
       enabled: false
 
+knowledge_base:
+  code_guidelines:
+    filePatterns:
+      - files: "docs/decisions/**/*.md"
+        applyTo: "**"
+      - files: "docs/development/README.md"
+        applyTo: "**"
+      - files: "docs/development/prompt-template-changes.md"
+        applyTo: "src/lib/services/prompts/templates/**, src/lib/services/ai/generation/NarrativeService.ts, src/lib/services/ai/generation/StyleReviewerService.ts, src/lib/services/ai/generation/ActionChoicesService.ts, src/lib/services/ai/generation/ClassifierService.ts, src/lib/services/ai/generation/MemoryService.ts, src/lib/services/ai/wizard/ScenarioService.ts"
+
 issue_enrichment:
   auto_enrich:
     enabled: true

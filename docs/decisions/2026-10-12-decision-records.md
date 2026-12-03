@@ -83,6 +83,7 @@ Rejected details, from the design review:
 * A status enum, a frontmatter date, and people fields: merge is acceptance, the filename carries the date, and git carries authorship.
 * A committed `CLAUDE.md` importing `AGENTS.md`: adds a vendor file and suppresses nested `AGENTS.md` files for Claude Code.
 * Path-scoped `.claude/rules/` for directory rules: a vendor file, read by one agent only.
+* Generating CodeRabbit's code-guideline entries from `scope`: CodeRabbit already applies each scoped summary to its directory through the generated `AGENTS.md`, so per-scope entries would only narrow where the full records apply, and `docs:gen` would have to write one review tool's configuration. `.coderabbit.yaml` loads every record for every file instead. Revisit if CodeRabbit's review summary shows decisions left out for its guideline budget.
 * A separate notes type for local knowledge: an untagged ADR with `scope` or an anchor covers it, with the same checks.
 * Listing untagged ADRs under a General heading: the index then grows with every local choice, and readers scan it for decisions the code already leads to.
 * Immutable records after merge: every refinement becomes a new ADR, and the count climbs with edits rather than decisions. Freezing all frontmatter instead would block `superseded-by`, `active` and retagging; freezing the "Chosen option" line as well duplicates the summary.
