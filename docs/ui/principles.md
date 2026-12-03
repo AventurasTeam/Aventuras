@@ -278,9 +278,11 @@ to a fixed parent.
 ## Edit restrictions during in-flight generation
 
 A generation pipeline owns the live store from begin-transaction to
-commit (or abort). User-origin writes to story state and
-pipeline-relevant settings are blocked while a transaction is in
-flight. Cancel reverts the transaction and is always available.
+commit (or abort). User-origin writes to story state and story
+settings are blocked while a transaction is in flight. App Settings
+isn't: a run reads the app settings it snapshotted when it began, so
+there is no second writer to race. Cancel reverts the transaction and
+is always available.
 
 The constraint isn't UX — it's a coherence requirement between two
 writers (user, pipeline) racing on the same Zustand store.
@@ -350,11 +352,12 @@ threads, branch operations (rollback, switch, branch creation and
 delete),
 chapter metadata edits (title, theme, summary, keywords), chapter
 summary regeneration, chapter delete and re-run, translations, story
-settings, app settings that feed
-`generationContext`, calendar swap, lead switch, mode switch,
+settings, calendar swap, lead switch, mode switch,
 narration switch, manual `worldTime` correction, story-level
 backup / export when reachable from inside the story (the Actions
-menu, Story Settings; see
+menu, Story Settings), and App Settings' Data actions — full backup,
+restore, export all stories — while App Settings is open over a story
+whose edit gate holds (see
 [`parked.md → Backup / export consistency`](../parked.md#backup--export-consistency)).
 
 ### What's not gated
@@ -384,10 +387,19 @@ menu, Story Settings; see
   hatch. A cancelled pass or close runs before the next turn instead.
 - **Head reversals during a pass or a close** — see above, except
   during a system entry's `Retry` and a Send's owed work.
+- **App Settings** — a run reads the settings snapshot it took when
+  it began
+  ([`generation-pipeline.md → A run's settings`](../generation-pipeline.md#a-runs-settings)),
+  so an edit there reaches the next run and never the one in flight.
+  No second writer races the run, so App Settings' settings stay
+  editable while a story generates; its Data actions are the
+  exception, above. Story Settings stays gated: its fields are the
+  story's own state.
 - **In-story navigation** — moving between reader, World, Plot,
   Story Settings, Chapter Timeline, Branch Navigator inside the
-  active story. The transaction continues; affordances follow the
-  user.
+  active story, and to App Settings or the Diagnostics Hub opened
+  from it, which sit on the story's stack. The transaction continues;
+  affordances follow the user.
 
 ### Affordance loci
 
@@ -456,9 +468,9 @@ is the ambient progress indicator and the composer's send/cancel
 button is the eye-line action surface. Adding a banner per turn
 would shift layout every reply.
 
-**Disabled controls + tooltips (across all screens).** Every
-editable control disables when a transaction is in flight,
-including form save buttons (so the user doesn't draft an edit
+**Disabled controls + tooltips (across all in-story screens).** Every
+editable control the gate covers disables when a transaction is in
+flight, including form save buttons (so the user doesn't draft an edit
 they can't submit). Hover/focus reveals a uniform tooltip:
 
 | Pipeline              | Tooltip copy                                                                   |
@@ -499,13 +511,17 @@ turn) and names that run. With no such run, as during a failure
 entry's `Retry`, a Send's owed work, or a close's re-run holding a
 reversal that reaches its chapter, it names the pill's.
 
+On App Settings, which shows no status pill, the Data actions that
+wait on a story's gate take the run's tooltip without its `Cancel to
+edit.`, saying instead that they return when it ends: the Cancel lives
+on the story, one Back away.
+
 Tooltip copy is principle-owned. Per-screen docs cite, don't
 reinvent.
 
 **Story-leave abort-confirm modal.** Navigation that takes the
-user **out of the active story** (story list, app settings, vault,
-another story) while a transaction is in flight prompts a
-confirmation:
+user **out of the active story's stack** (story list, vault, another
+story) while a transaction is in flight prompts a confirmation:
 
 ```
 Generation in flight
@@ -526,8 +542,12 @@ a sweep to end, then proceeds with navigation. A regenerate that
 failed or was aborted still has its follow-up sweep to run, so the
 wait covers a turn's whole body, not only its run. A pass or a close
 cancelled this way runs before the story's next turn instead. Pack
-edits (vault is out-of-story) and global-settings access naturally
-route through this modal — no per-feature gate needed.
+edits (vault is out-of-story) naturally route through this modal — no
+per-feature gate needed. App Settings and the Diagnostics Hub open
+above the story, so reaching them — the Actions menu, a failure's fix
+link, a toast's `Set window` — never prompts, and Back returns to the
+story. An exit from them that does leave the stack, such as
+`Return to Library`, guards itself.
 
 ### Background pipelines
 

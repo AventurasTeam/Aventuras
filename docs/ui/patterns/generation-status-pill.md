@@ -16,8 +16,10 @@ Used by: every in-story surface — reader-composer, world, plot,
 chapter-timeline, story-settings — as universal chrome per
 [`principles.md → Universal in-story chrome`](../principles.md#universal-in-story-chrome).
 App-level surfaces (story-list, app-settings, vault, diagnostics)
-do not render this pill since they sit outside the per-story
-pipeline context.
+do not render this pill. App Settings and the Diagnostics Hub can open
+above a running story, but Back returns to it in one step, and what
+App Settings disables there names the run it waits on
+([`app-settings.md → During a run`](../screens/app-settings/app-settings.md#during-a-run)).
 
 ## Why a compound, not screen-side composition
 

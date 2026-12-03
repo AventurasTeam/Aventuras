@@ -25,7 +25,8 @@ _None active._
   detection, custom headers), with R5's redaction part; R2, R3, R8 and
   R26 (structured output, reasoning, the unset profile, embedding
   models out of generation pickers), with the data-model half of R20
-  and R25. The rest haven't. One design
+  and R25; R5 (a run's settings snapshot and the leave rule). The rest
+  haven't. One design
   session lands them, a few paragraphs each; the list, with the docs
   each ruling changes, is
   [Milestone 7 → Open questions](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#open-questions)

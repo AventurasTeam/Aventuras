@@ -49,7 +49,8 @@ Used by:
   naming the model, the provider's display name (falling back to
   model-only if missing), and both counts, with a `Set window` action
   opening the model's row in App Settings (routed through the focused
-  screen's unsaved-edit and story-leave guards when inside a story).
+  screen's unsaved-edit guard; App Settings opens above a story, so it
+  never raises the story-leave prompt).
 - [Story list](../screens/story-list/story-list.md#duplicate-a-story)
   — a story duplicated, info severity, `Duplicated as "<name>"` with
   an `Open` action opening the copy.

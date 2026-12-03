@@ -616,7 +616,9 @@ isn't a per-feature concern.
   wireframe holes filled.
 - M9.3 — Backup pipeline: `VACUUM INTO` snapshot + failsafe JSON
   dump + restore + App Settings Data tab wiring (including the
-  key-leak `AlertDialog` moved here from M7.6). Asset trash-can sweep
+  key-leak `AlertDialog` moved here from M7.6, and the actions'
+  disable while a story under App Settings is generating, per
+  [`app-settings.md → During a run`](../ui/screens/app-settings/app-settings.md#during-a-run)). Asset trash-can sweep
   - orphan GC boot-time
     passes per
     [`data-model.md → Assets`](../data-model.md#assets-images--future-media)

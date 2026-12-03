@@ -333,3 +333,75 @@ agent profiles join pre-flight's list; the fix-routing sentence loses
 point at architecture for the structured-output mechanism instead of
 restating it. Left for cluster E: `app-settings.md → Default provider`
 (the first provider added becomes the default).
+
+## Cluster D — a run's settings and leaving a story
+
+### Cluster D design
+
+**A run reads its snapshot (R5, C4).** `driveRun`'s pre-flight
+snapshot rides the run's `PhaseContext`; every phase and the model
+lookup read their app settings there, and each run in a chain takes
+its own. Story settings stay read from the open story, safe because
+Story Settings keeps its run gate. An App Settings edit during a run reaches the next run,
+so App Settings stays editable during generation; Story Settings keeps
+its run gate. Two reads stay live, with their reasons: the diagnostics
+gate, and provider embeds, which would otherwise split one story's
+embeds across two provider values.
+
+**Leaving means leaving the stack.** App Settings and the Diagnostics
+Hub open above a story, so reaching them (Actions menu, a fix link,
+`Set window`) never raises the story-leave prompt, and Back returns to
+the story. An exit from them that leaves the stack guards itself.
+
+**The Data tab is gated during a run.** Found while applying R5:
+`parked.md → Backup / export consistency` called a backup from App
+Settings safe because reaching App Settings left the story through the
+abort-confirm. With R5 it doesn't, so a Milestone 9.3 backup could
+capture a half-written turn and a restore could replace the database
+under a live transaction. The developer chose to gate them: `Full
+backup`, `Restore` and `Export all stories` disable while a run is in
+flight. A run exists only while its story is open, so this arises
+only on App Settings opened over a story.
+
+### Cluster D adversarial notes
+
+- **Load-bearing:** every phase reads the snapshot. One read left on
+  the live store lets a mid-run edit change the run's later phases.
+  C4's order rule (snapshot and leave rule in one slice) carries it.
+- **A story route pushed above App Settings or the hub** would let a
+  second Back leave unguarded (C4). Nothing does that today; the hub's
+  jump to an entry (Milestone 7b) must guard itself. An implementation
+  contract, left in C4.
+- **A key replaced mid-run** is still sent by that run; cluster A's
+  grow-only secret set keeps it hidden.
+
+### Cluster D integration plan
+
+- `docs/generation-pipeline.md` → Transaction lifecycle: new "A run's
+  settings".
+- `docs/ui/principles.md` → Edit restrictions: What's gated (app
+  settings out; the Data actions in), What's not gated (App Settings;
+  in-story navigation), and Affordance loci's story-leave modal.
+- `docs/architecture.md` → Truncation cross-check and
+  `docs/ui/patterns/toast.md`: `Set window` passes the unsaved-edit
+  guard only.
+- `docs/ui/screens/app-settings/app-settings.md`: new "During a run";
+  the Data tab's line.
+- `docs/parked.md` → Backup / export consistency: the gate replaces
+  the "leaving the story" reasoning.
+
+**Renames:** none; new anchor `#a-runs-settings`. **Patterns adopted:**
+none. **Followups:** none resolved or introduced. **Left to Slice
+7.15:** the component-inventory rows and the code comments it lists.
+
+**Drift-pass additions (applied):** the snapshot text now says only
+app settings move to it (story settings stay on the open story, under
+Story Settings' gate); `principles.md`'s intro and its disabled-controls
+rule no longer cover App Settings' settings; the Data gate follows the
+story's edit gate (a run, a queued Send, a reversal's sweep), and its
+tooltip drops `Cancel to edit.` on App Settings, which shows no pill
+(rule in `principles.md`, the pill doc's reason updated); App
+Settings' intro names its in-story ways in; `parked.md`'s deep-link
+example and backup entry no longer assume settings leave the story.
+R5's amendment is recorded in Milestone 7's Open questions and
+overview, Slice 7.15 and the roadmap's M9.3 line.

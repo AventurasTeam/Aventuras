@@ -3,7 +3,10 @@
 **Wireframe:** [`app-settings.html`](./app-settings.html) — interactive
 
 Global app configuration. Reached from the ⚙ icon on the story list
-(no story context = app-level settings). Same layout pattern as
+(no story context = app-level settings), and from inside a story by the
+Actions menu's `Open App Settings`, a failure's fix link or a toast's
+`Set window`, where it opens above the story
+([During a run](#during-a-run)). Same layout pattern as
 [Story Settings](../story-settings/story-settings.md): top bar +
 left-rail sections containing tabs + right-pane form. Maximum
 component reuse — every form widget that appears here also appears
@@ -17,6 +20,8 @@ Cross-cutting principles that govern this surface are in
   (this surface is the source side; Story Settings is the override side)
 - [Form controls — Select primitive](../../patterns/forms.md#select-primitive)
 - [Save-session pattern](../../patterns/save-sessions.md)
+- [Edit restrictions during in-flight generation](../../principles.md#edit-restrictions-during-in-flight-generation)
+  (settings stay editable; the Data actions wait)
 - [Model settings form](../../patterns/model-settings.md)
   (each profile card on Profiles)
 - [Icon-actions pattern](../../patterns/icon-actions.md)
@@ -978,7 +983,8 @@ settings are readable.
 ## APP · Data
 
 Operational data actions. Each is destructive or large-impact, so
-each has a confirmation step.
+each has a confirmation step, and each disables while a story under
+App Settings is generating ([During a run](#during-a-run)).
 
 **Milestone phasing:** M7.1 ships the Data tab layout chrome with
 these three actions disabled/stubbed (muted availability copy, no
@@ -1125,6 +1131,26 @@ reader's `Fix profile`.
 - **Refresh waits for a save.** A card's refresh is disabled while its
   key, endpoint or custom headers are dirty: refresh fetches with the
   stored values, `Test` with the typed ones.
+
+## During a run
+
+Settings on App Settings stay editable while a story generates. A run
+reads the settings snapshot it took when it began, so an edit here
+reaches the next run, never the one in flight
+([`generation-pipeline.md → A run's settings`](../../../generation-pipeline.md#a-runs-settings)).
+Opened from a story, App Settings sits on the story's stack: reaching
+it doesn't raise the story-leave prompt, and Back returns to the story
+([`principles.md → Affordance loci`](../../principles.md#affordance-loci)).
+
+The one exception is the [Data](#app--data) tab: `Full backup`,
+`Restore` and `Export all stories` read or replace every story's state,
+so they disable while the story's edit gate holds — a run in flight, a
+Send queued for one, a reversal's sweep
+([`principles.md → What's gated`](../../principles.md#whats-gated)).
+Their tooltip names what they wait on and says they return when it
+ends; it offers no Cancel, since App Settings shows no status pill and
+Back to the story reaches it. A run exists only while its story is
+open, so this arises only on App Settings opened over a story.
 
 ## Top-bar
 

@@ -111,9 +111,10 @@ changes.
   apply at once. Adding a provider or a profile happens at once, and
   deleting one happens behind a confirm. The session never holds a new
   or a removed row (R4).
-- **A run uses the settings it started with.** App Settings needs no
-  lock during generation, because an edit applies from the next run
-  (R5).
+- **A run uses the settings it started with.** App Settings' settings
+  need no lock during generation, because an edit applies from the next
+  run (R5). Its Data actions do lock, from Milestone 9.3 (R5's
+  amendment).
 - **Reasoning is an effort level**, not a token budget (R3).
 - **Onboarding writes at its exit.** Four steps on every path, and
   nothing past Step 1 is stored until `Finish` or `Skip` (R6).
@@ -1174,7 +1175,14 @@ entries). Consumer: 7.13.
     belong in one canon pass.
   - **R5, a run's settings and leaving a story.** As C4. App Settings
     is not restricted during generation; Story Settings keeps its run
-    gate.
+    gate. **Amended 2026-12-03 at the canon batch:** App Settings' Data
+    actions (full backup, restore, export all stories) disable while
+    the story under App Settings holds its edit gate, since reaching
+    App Settings no longer leaves the story through the abort-confirm
+    that made a backup safe. They are stubs in this milestone;
+    Milestone 9.3 wires them with the gate. Canon:
+    `app-settings.md` (During a run), `principles.md` (What's gated,
+    the tooltip), `parked.md` (Backup / export consistency).
     Canon: `generation-pipeline.md` (Transaction lifecycle),
     `principles.md` (Edit restrictions during in-flight generation, and
     the story-leave modal under Affordance loci), `app-settings.md`,

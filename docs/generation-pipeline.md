@@ -1208,6 +1208,30 @@ in-progress (currentPhase iterates)
                                                       │    deferral is newly recorded
 ```
 
+### A run's settings
+
+A run reads the app settings it took when it began, never the live
+app-settings store. `driveRun` takes one snapshot for pre-flight, the
+app settings with the open story's settings beside them, and the same
+snapshot rides the run's `PhaseContext`: every phase reads its app
+settings there, and so does the model lookup, which takes the provider
+from the config the call resolved against. Each run in a chain takes
+its own. So an App Settings edit made while a run is in flight reaches
+the next run and never this one's later phases, which is what lets App
+Settings stay open to edits during generation
+([`principles.md → Edit restrictions during in-flight generation`](./ui/principles.md#edit-restrictions-during-in-flight-generation)).
+A key the user replaces mid-run is still sent by that run, and stays
+hidden in diagnostics
+([`observability.md → Header redaction`](./observability.md#header-redaction)).
+
+Story settings are still read from the open story, which is safe
+because Story Settings keeps its run gate: nothing changes them while
+the run is in flight. Two app-settings reads stay live on purpose. The
+diagnostics gate is read per call: it isn't a generation setting.
+Provider embeds read live settings, in a run as in the drain and the
+embedder swap: moving only the in-run calls to the snapshot would split
+one story's embeds across two provider values.
+
 ### Crash recovery via `pipeline_runs` marker table
 
 ```sql

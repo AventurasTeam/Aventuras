@@ -1318,8 +1318,9 @@ printing a raw id), and both counts, with a `Set window` action opening
 that model's row in App Settings
 ([`app-settings.md → Context window`](./ui/screens/app-settings/app-settings.md#context-window)),
 and logs a warning. Tapping `Set window` from a story-scoped screen
-routes through the focused screen's unsaved-edit and story-leave guards
-so an active run or unsaved edit prompts before leaving; editing a
+routes through the focused screen's unsaved-edit guard only: App
+Settings opens above the story, so a run in flight keeps running
+([`principles.md → Affordance loci`](./ui/principles.md#affordance-loci)); editing a
 provider's endpoint or running `Clear model cache` clears that
 provider's entries from the session dedupe set so a new server on the
 same model id warns once. The committed result is untouched and nothing

@@ -2986,9 +2986,8 @@ story-level backup / export reachable from inside the story
 (Actions menu, Story Settings) is gated and disabled during a
 transaction; per-row export reads one committed row and stays live
 ([`What's not gated`](./ui/principles.md#whats-not-gated)). Backup
-from app-level surfaces (App Settings → Data tab) requires leaving
-the story, which routes through the abort-confirm modal — also
-safe.
+from App Settings → Data is gated too
+([`app-settings.md → During a run`](./ui/screens/app-settings/app-settings.md#during-a-run)).
 
 What's not yet specified: backup behavior when initiated from a
 path that doesn't trigger either gate (a future programmatic
@@ -3069,8 +3068,8 @@ Held parked because v1 doesn't have a consumer that benefits.
 
 **Release builds drop external links until then.** The scheme is
 registered in every build, and a link pushed or swapped a route
-without the story-leave guard seeing it, so `aventuras://settings` left
-a busy story past the abort-confirm
+without the story-leave guard seeing it, so a link that replaced a
+busy story's route left it past the abort-confirm
 ([`ui/principles.md → Affordance loci`](./ui/principles.md#affordance-loci)) and opened the race in
 [A write that commits while a story opens is lost from its stores](#a-write-that-commits-while-a-story-opens-is-lost-from-its-stores).
 `app/+native-intent.ts` opens a release build's cold link at the story

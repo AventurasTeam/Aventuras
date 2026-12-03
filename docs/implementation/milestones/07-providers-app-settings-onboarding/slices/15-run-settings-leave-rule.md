@@ -252,7 +252,9 @@ ruling stands.
   to the snapshot would split one story's embeds across two provider
   values; C2's redaction set covers a replaced key either way. Recorded
   as a one-line comment at `providerFor` and in canon (below).
-- **No App Settings control gains a run gate (R5).**
+- **No App Settings setting gains a run gate (R5).** The Data tab's
+  actions do (R5's amendment), but they are stubs until Milestone 9.3,
+  which wires the gate with them.
 
 ### Leaving a story (C4)
 
