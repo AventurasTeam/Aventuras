@@ -1,6 +1,9 @@
 import type { LanguageModelUsage } from 'ai'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { createProviderModel } from './providers'
+import { runProviderCall, streamProviderCall } from './transport/provider-call'
+import type { ProviderInstanceWithStub } from './types'
 import { tokenFiguresOf } from './usage-figures'
 
 // As the SDK hands usage over: a figure the server didn't send already reads as 0 here.
@@ -56,7 +59,7 @@ describe('tokenFiguresOf', () => {
   })
 
   it.each(['anthropic', 'stub'] as const)(
-    "records %s's cache read and write, and no reasoning it never reports",
+    "records %s's cache read and write, and no reasoning when it sends none",
     (providerType) => {
       const raw = {
         input_tokens: 100,
@@ -69,6 +72,19 @@ describe('tokenFiguresOf', () => {
         completion: 300,
         cacheRead: 900,
         cacheWrite: 200,
+      })
+    },
+  )
+
+  it.each(['anthropic', 'stub'] as const)(
+    "records %s's thinking tokens as reasoning",
+    (providerType) => {
+      const raw = { input_tokens: 100, output_tokens_details: { thinking_tokens: 40 } }
+
+      expect(tokenFiguresOf(usage(raw), providerType)).toEqual({
+        prompt: 1200,
+        completion: 300,
+        reasoning: 40,
       })
     },
   )
@@ -92,4 +108,264 @@ describe('tokenFiguresOf', () => {
 
     expect(tokenFiguresOf(odd, 'openai-compatible')).toEqual({ prompt: 1200, completion: 300 })
   })
+})
+
+const ANTHROPIC: ProviderInstanceWithStub = {
+  id: 'prov-a',
+  type: 'anthropic',
+  displayName: 'Anthropic',
+  apiKey: 'sk-ant',
+  favoriteModelIds: [],
+}
+const LOCAL: ProviderInstanceWithStub = {
+  id: 'prov-l',
+  type: 'openai-compatible',
+  displayName: 'Local',
+  apiKey: 'sk-local',
+  endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+}
+
+type SentBody = { stream?: boolean; stream_options?: { include_usage?: boolean } }
+
+// The app's own adapters reach the network through the global fetch (lib/ai/transport/fetch.ts).
+function answerWith(answer: (body: SentBody) => Response): SentBody[] {
+  const bodies: SentBody[] = []
+  vi.stubGlobal('fetch', async (request: Request) => {
+    const body = (await request.json()) as SentBody
+    bodies.push(body)
+    return answer(body)
+  })
+  return bodies
+}
+
+function eventStream(events: readonly { event?: string; data: unknown }[]): Response {
+  const body = events
+    .map(
+      ({ event, data }) =>
+        `${event === undefined ? '' : `event: ${event}\n`}data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`,
+    )
+    .join('')
+  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+}
+
+const ANTHROPIC_CACHE = { cache_read_input_tokens: 900, cache_creation_input_tokens: 200 }
+const ANTHROPIC_THINKING = { output_tokens_details: { thinking_tokens: 12 } }
+
+const anthropicReply = (extras: object = { ...ANTHROPIC_CACHE, ...ANTHROPIC_THINKING }): Response =>
+  Response.json({
+    id: 'msg_1',
+    type: 'message',
+    role: 'assistant',
+    model: 'claude-sonnet-4-5',
+    content: [{ type: 'text', text: 'The bell rang.' }],
+    stop_reason: 'end_turn',
+    stop_sequence: null,
+    usage: { input_tokens: 100, output_tokens: 20, ...extras },
+  })
+
+// The cache figures come only on message_start; message_delta carries the output and thinking counts.
+const anthropicStream = (): Response =>
+  eventStream([
+    {
+      event: 'message_start',
+      data: {
+        type: 'message_start',
+        message: {
+          id: 'msg_1',
+          type: 'message',
+          role: 'assistant',
+          model: 'claude-sonnet-4-5',
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 100, output_tokens: 1, ...ANTHROPIC_CACHE },
+        },
+      },
+    },
+    {
+      event: 'content_block_start',
+      data: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+    },
+    {
+      event: 'content_block_delta',
+      data: {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text: 'The bell rang.' },
+      },
+    },
+    { event: 'content_block_stop', data: { type: 'content_block_stop', index: 0 } },
+    {
+      event: 'message_delta',
+      data: {
+        type: 'message_delta',
+        delta: { stop_reason: 'end_turn', stop_sequence: null },
+        usage: { output_tokens: 20, ...ANTHROPIC_THINKING },
+      },
+    },
+    { event: 'message_stop', data: { type: 'message_stop' } },
+  ])
+
+const OPENAI_COUNTS = { prompt_tokens: 1200, completion_tokens: 300, total_tokens: 1500 }
+const OPENAI_USAGE = {
+  ...OPENAI_COUNTS,
+  prompt_tokens_details: { cached_tokens: 1100 },
+  completion_tokens_details: { reasoning_tokens: 120 },
+}
+const CHUNK = {
+  id: 'chatcmpl-1',
+  object: 'chat.completion.chunk',
+  created: 0,
+  model: 'local-model',
+}
+
+const openaiReply = (usageBlock: object = OPENAI_USAGE): Response =>
+  Response.json({
+    id: 'chatcmpl-1',
+    object: 'chat.completion',
+    created: 0,
+    model: 'local-model',
+    choices: [
+      {
+        index: 0,
+        message: { role: 'assistant', content: 'The bell rang.' },
+        finish_reason: 'stop',
+      },
+    ],
+    usage: usageBlock,
+  })
+
+// As a server does: the usage chunk only when the request asked for it.
+const openaiStream = (body: SentBody): Response =>
+  eventStream([
+    {
+      data: {
+        ...CHUNK,
+        choices: [
+          {
+            index: 0,
+            delta: { role: 'assistant', content: 'The bell rang.' },
+            finish_reason: null,
+          },
+        ],
+      },
+    },
+    { data: { ...CHUNK, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] } },
+    ...(body.stream_options?.include_usage === true
+      ? [{ data: { ...CHUNK, choices: [], usage: OPENAI_USAGE } }]
+      : []),
+    { data: '[DONE]' },
+  ])
+
+const ANTHROPIC_FIGURES = {
+  prompt: 1200,
+  completion: 20,
+  reasoning: 12,
+  cacheRead: 900,
+  cacheWrite: 200,
+}
+const OPENAI_FIGURES = { prompt: 1200, completion: 300, reasoning: 120, cacheRead: 1100 }
+
+describe('tokenFiguresOf through the real adapters', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("reads Anthropic's reasoning and cache figures off a reply", async () => {
+    answerWith(() => anthropicReply())
+
+    const reply = await runProviderCall({
+      model: createProviderModel(ANTHROPIC, 'claude-sonnet-4-5'),
+      prompt: 'Ring the bell.',
+    })
+
+    expect(tokenFiguresOf(reply.usage, 'anthropic')).toEqual(ANTHROPIC_FIGURES)
+  })
+
+  it("reads Anthropic's reasoning and cache figures off a stream, cache from its message_start", async () => {
+    answerWith(anthropicStream)
+
+    const stream = streamProviderCall({
+      model: createProviderModel(ANTHROPIC, 'claude-sonnet-4-5'),
+      prompt: 'Ring the bell.',
+    })
+    await stream.consumeStream()
+
+    expect(tokenFiguresOf(await stream.usage, 'anthropic')).toEqual(ANTHROPIC_FIGURES)
+  })
+
+  it("reads an OpenAI-compatible server's reasoning and cache figures off a reply", async () => {
+    answerWith(() => openaiReply())
+
+    const reply = await runProviderCall({
+      model: createProviderModel(LOCAL, 'local-model'),
+      prompt: 'Ring the bell.',
+    })
+
+    expect(tokenFiguresOf(reply.usage, 'openai-compatible')).toEqual(OPENAI_FIGURES)
+  })
+
+  it("reads an OpenAI-compatible server's reasoning and cache figures off a stream it asked usage of", async () => {
+    const bodies = answerWith(openaiStream)
+
+    const stream = streamProviderCall({
+      model: createProviderModel(LOCAL, 'local-model'),
+      prompt: 'Ring the bell.',
+    })
+    await stream.consumeStream()
+
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0]).toMatchObject({ stream: true, stream_options: { include_usage: true } })
+    expect(tokenFiguresOf(await stream.usage, 'openai-compatible')).toEqual(OPENAI_FIGURES)
+  })
+
+  // The SDK's usage reads a figure the server didn't send as 0; only the raw block can tell.
+  it.each([
+    [
+      'anthropic',
+      ANTHROPIC,
+      'claude-sonnet-4-5',
+      () => anthropicReply({}),
+      { prompt: 100, completion: 20 },
+    ],
+    [
+      'openai-compatible',
+      LOCAL,
+      'local-model',
+      () => openaiReply(OPENAI_COUNTS),
+      { prompt: 1200, completion: 300 },
+    ],
+  ] as const)(
+    'leaves out the figures the %s server sent none of, though the SDK reads them as 0',
+    async (type, provider, modelId, answer, figures) => {
+      answerWith(answer)
+
+      const reply = await runProviderCall({
+        model: createProviderModel(provider, modelId),
+        prompt: 'Ring the bell.',
+      })
+
+      expect(reply.usage.inputTokenDetails.cacheReadTokens).toBe(0)
+      expect(tokenFiguresOf(reply.usage, type)).toEqual(figures)
+    },
+  )
+
+  it.each([
+    ['anthropic', ANTHROPIC, 'claude-sonnet-4-5', () => anthropicReply()],
+    ['openai-compatible', LOCAL, 'local-model', () => openaiReply()],
+  ] as const)(
+    "reads a one-step %s reply's usage as that step's",
+    async (_type, provider, modelId, answer) => {
+      answerWith(answer)
+
+      const reply = await runProviderCall({
+        model: createProviderModel(provider, modelId),
+        prompt: 'Ring the bell.',
+      })
+
+      expect(reply.steps).toHaveLength(1)
+      expect(reply.usage).toEqual(reply.finalStep.usage)
+    },
+  )
 })

@@ -45,6 +45,7 @@ export function tokenFiguresOf(
     case 'stub':
       return {
         ...counts,
+        ...present('reasoning', numberIn(raw, 'output_tokens_details', 'thinking_tokens')),
         ...present('cacheRead', numberIn(raw, 'cache_read_input_tokens')),
         ...present('cacheWrite', numberIn(raw, 'cache_creation_input_tokens')),
       }
