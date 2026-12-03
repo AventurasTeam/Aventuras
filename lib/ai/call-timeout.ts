@@ -6,11 +6,6 @@ import { ProviderTimeoutError } from './transport/classify-provider-error'
 /** generation-pipeline.md → Two retry tiers: each agent attempt's bound when no timeout is set. */
 export const ATTEMPT_TIMEOUT_DEFAULT_MS = 300_000
 
-/** An expired call's error detail, one shape for every agent and the narrative. */
-export function providerTimeoutDetail(target: string, timeoutMs: number | undefined): string {
-  return `${target}: timeout after ${timeoutMs}ms`
-}
-
 /**
  * One attempt under a bound of its own on `signal`. Its expiry rejects with a ProviderTimeoutError
  * naming `target`; a cancel of `signal` keeps the attempt's own rejection. Disarmed once it settles.
@@ -26,7 +21,7 @@ export async function runBoundedAttempt<R>(
   try {
     return await attempt(bounded.signal)
   } catch (error) {
-    if (bounded.expired()) throw new ProviderTimeoutError(providerTimeoutDetail(target, boundMs))
+    if (bounded.expired()) throw new ProviderTimeoutError(target, boundMs)
     throw error
   } finally {
     bounded.dispose()

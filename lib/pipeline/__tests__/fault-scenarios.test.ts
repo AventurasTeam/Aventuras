@@ -46,7 +46,7 @@ function stubPhase(scenario: StubScenario): PhaseFn {
         // The mid-stream-timeout stub rejects with a timeout-class error; surface it
         // as a retryable provider timeout. A true user cancel aborts `signal` instead.
         if (treatRejectionAsTimeout && !signal.aborted)
-          throw new ProviderTimeoutError('classifier: timeout after 30000ms')
+          throw new ProviderTimeoutError('classifier', 30_000)
         throw e
       }
     }

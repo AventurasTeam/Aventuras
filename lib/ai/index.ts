@@ -6,7 +6,7 @@ export {
   type ResolveTarget,
   type StoryOverrideTarget,
 } from './agents'
-export { ATTEMPT_TIMEOUT_DEFAULT_MS, providerTimeoutDetail } from './call-timeout'
+export { ATTEMPT_TIMEOUT_DEFAULT_MS } from './call-timeout'
 export { fetchModelCatalog, normalizeModelCatalog, type CatalogEntry } from './catalog'
 export {
   ContextWindowError,
@@ -40,6 +40,7 @@ export { getModel } from './model'
 export { callWithRetry, type CallRetryError } from './transport/call-with-retry'
 export {
   describeProviderError,
+  providerTimeoutDetail,
   ProviderTimeoutError,
   streamErrorReason,
   type CapabilityHint,
