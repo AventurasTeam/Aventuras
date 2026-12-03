@@ -60,3 +60,48 @@ slice-planning gate forces its resolution before that slice is planned.
   to get. Held rather than routed in the 2026-09-09 triage pass, which
   did not re-run the suite serially — the evidence above is still as of
   `edce17b8`.
+
+- **The polyfills' crypto comment says its shim "only ever runs there",
+  and "there" reads as web, Electron and Node.** `lib/polyfills/index.ts:3-6`
+  says Hermes exposes no global `crypto`, that web, Electron and Node
+  already provide it, and that "this shim only ever runs there". It
+  means native, where Hermes lacks `crypto`; read as written, it says
+  the shim runs where `crypto` exists. Pre-existing, found in Slice
+  7.1's final review. **Settled by** a reword to "so this shim only ever
+  runs on native".
+
+- **Whether `docs/followups.md`'s "Bound the answer" sub-bullet needs
+  v7's wording.** `docs/followups.md:556-571` calls the SDK's answer to
+  an invalid tool call "the whole value and one schema issue per bad
+  entry", and names no SDK version. On v7 the answer opens with
+  `Invalid input for tool <name>:` and then the cause's own name, such
+  as `AI_TypeValidationError`; `lib/ai/tool-step.test.ts:483` and `:519`
+  pin the `AI_JSONParseError` and `AI_TypeValidationError` openings.
+  The final reviewer's framing: a judgment call, since the sentence
+  names no version and the prefix is a few characters on a
+  238,990-character answer. What the answer holds past the prefix is
+  unchecked on v7. **Settled by** the developer's call: leave the text,
+  or have the item's pickup measure a v7 answer when it sets the size
+  past which the answer is bounded.
+
+- **A user cancel logs `pipeline.run_aborted` at error level.**
+  `lib/pipeline/runtime/orchestrator.ts:526` calls `logger.error` for
+  every abort, a Stop included, so the dev client's LogBox raises a red
+  toast on each cancel (seen on Android in Slice 7.1). Pre-existing; the
+  slice changed nothing there. Canon says a cancel has no error path
+  ([User cancel = abort](../generation-pipeline.md#user-cancel--abort-no-error-path)),
+  yet every Stop raises the toast an error does.
+  **Settled by** deciding the level per `cause.reason` (a user cancel
+  at `debug` or `warn`, a phase failure at `error`) and checking
+  [observability.md](../observability.md#logger-contract) for what the
+  event's level is meant to signal.
+
+- **`.remarkignore`'s `.worktrees/` entry makes `pnpm lint:docs` exit 1
+  in every checkout under `.worktrees/`.** `.remarkignore:14` ignores
+  the prefix, and a worktree's own path carries it, so `remark .` stops
+  with "Cannot process specified file: it's ignored" and checks
+  nothing. Workers substitute remark with a scratch ignore file, so the
+  gate never runs as written there. **Settled by** an ignore rule that
+  skips the main checkout's `.worktrees/` without matching a
+  checkout's own path, or by documenting the scratch-file substitute
+  next to the script.
