@@ -1172,8 +1172,7 @@ describe('periodicClassifierPhase', () => {
     ).toEqual([])
   })
 
-  // classifier.md → Failure policy: each attempt holds the classifier's bound; a first attempt that
-  // times out retries, and a second fails the pass.
+  // classifier.md → Failure policy: each attempt is bounded; one timeout retries, a second fails.
   describe('the per-attempt bound on the call', () => {
     const timedOut = (detail: string) => ({ kind: 'provider', reason: 'timeout', detail })
 

@@ -64,7 +64,7 @@ describe('runBoundedAttempt', () => {
     })
     expect(vi.getTimerCount()).toBe(0)
 
-    // A bound left undisposed keeps its relay on `outer`, and that relay rewrites the cause to 'stop'.
+    // A bound left undisposed keeps its relay on `outer`, rewriting the cause to 'stop'.
     outer.abort()
     expect(abortCauseOf(attemptSignal!)).toBe('timeout')
   })

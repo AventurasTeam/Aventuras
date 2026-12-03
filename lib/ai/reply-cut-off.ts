@@ -52,9 +52,8 @@ type StreamPart = StreamResult['stream'] extends ReadableStream<infer P> ? P : n
 const NO_FINISH_REASON = 'Response stream ended without a finish reason.'
 
 /**
- * Reports an openai-compatible stream that closed with no finish signal as `interrupted`, as the
- * anthropic adapter does, in place of the adapter's error: the reply is marked, not failed
- * (generation-pipeline.md → Cut-off replies).
+ * Reports an openai-compatible stream with no finish signal as `interrupted`, as the anthropic
+ * adapter does: marked, not failed (generation-pipeline.md → Cut-off replies).
  */
 export function noFinishSignalMiddleware(): LanguageModelMiddleware {
   return {

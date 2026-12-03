@@ -1,5 +1,6 @@
 // React Native's global AbortSignal is abort-controller 3's (setUpXHR.js), lacking both methods:
-// AI SDK v7 calls `any` on every streamText given a signal, throwIfAborted on every tool call that fails to parse.
+// AI SDK v7 calls `any` on every streamText given a signal, `throwIfAborted` on every tool call
+// that fails to parse.
 
 type AbortSignalClass = {
   any?: (signals: AbortSignal[]) => AbortSignal
@@ -32,7 +33,7 @@ function throwIfAborted(this: AbortSignal): void {
   throw error
 }
 
-/** Installs `any` and `throwIfAborted` where `signalClass` lacks them; returns the names installed. */
+/** Installs `any` and `throwIfAborted` where `signalClass` lacks them; returns the names added. */
 export function installAbortSignalShims(
   signalClass: AbortSignalClass,
 ): ('any' | 'throwIfAborted')[] {

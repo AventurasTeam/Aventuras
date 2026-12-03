@@ -8,7 +8,7 @@ export const modelSettingsSchema = z.object({
   temperature: z.number().min(0).max(2).optional(),
   maxOutput: z.number().int().positive().optional(),
   thinking: z.number().int().nonnegative().optional(),
-  /** Seconds per attempt; unset = no limit on the narrative stream, 300 s per attempt on agent calls. */
+  /** Seconds per attempt; unset = no limit on narrative streams, 300 s on agent calls. */
   timeout: z.number().optional(),
   structuredOutput: z.enum(['auto', 'force-on', 'force-off']).optional(),
   customJson: z.record(z.string(), z.unknown()).optional(),

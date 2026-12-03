@@ -693,8 +693,7 @@ describe('requestChapterMetadata', () => {
     ])
   })
 
-  // classifier.md → Failure policy: each attempt holds the lore-mgmt agent's own bound (M5
-  // milestone → C2); a first attempt that times out retries, and a second fails the call.
+  // classifier.md → Failure policy: each attempt holds lore-mgmt's own bound; a timeout retries.
   describe('the per-attempt bound on the call', () => {
     async function runOnFakeClock() {
       vi.useFakeTimers()

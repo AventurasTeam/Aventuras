@@ -241,8 +241,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
   // Counted chunk by chunk, as the streaming card counts it: no encode of the whole text at commit.
   let reasoningCount = 0
   try {
-    // stream, not textStream: reasoning deltas stream to the UI as the
-    // model thinks instead of appearing only post-hoc in metadata.
+    // stream, not textStream: reasoning deltas reach the UI live, not only post-hoc in metadata.
     for await (const part of stream.stream) {
       if (part.type === 'text-delta') {
         content += part.text
@@ -260,10 +259,8 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
   } catch (e) {
     streamError = e
   }
-  // Checked unconditionally, not only under streamError: the stream ends
-  // GRACEFULLY on abort (an 'abort' part, no throw, no onError), so gating on
-  // an error would fall through and commit the partial entry a cancel was
-  // supposed to discard.
+  // Unconditional, not only under streamError: abort ends the stream gracefully (an 'abort' part,
+  // no throw), so gating on an error would commit the partial entry a cancel should discard.
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
   // Ends the same graceful way, so without this the reply so far would commit as whole.
   if (timedOut())
