@@ -33,25 +33,21 @@ function throwIfAborted(this: AbortSignal): void {
   throw error
 }
 
+type ShimName = 'any' | 'throwIfAborted'
+
+function defineMethod(target: object, name: ShimName, value: unknown): void {
+  Object.defineProperty(target, name, { configurable: true, writable: true, value })
+}
+
 /** Installs `any` and `throwIfAborted` where `signalClass` lacks them; returns the names added. */
-export function installAbortSignalShims(
-  signalClass: AbortSignalClass,
-): ('any' | 'throwIfAborted')[] {
-  const installed: ('any' | 'throwIfAborted')[] = []
+export function installAbortSignalShims(signalClass: AbortSignalClass): ShimName[] {
+  const installed: ShimName[] = []
   if (typeof signalClass.any !== 'function') {
-    Object.defineProperty(signalClass, 'any', {
-      configurable: true,
-      writable: true,
-      value: anySignal,
-    })
+    defineMethod(signalClass, 'any', anySignal)
     installed.push('any')
   }
   if (typeof signalClass.prototype.throwIfAborted !== 'function') {
-    Object.defineProperty(signalClass.prototype, 'throwIfAborted', {
-      configurable: true,
-      writable: true,
-      value: throwIfAborted,
-    })
+    defineMethod(signalClass.prototype, 'throwIfAborted', throwIfAborted)
     installed.push('throwIfAborted')
   }
   return installed
