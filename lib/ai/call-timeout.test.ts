@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { abortCauseOf } from '@/lib/abort'
 import type { ModelProfile, ProviderInstance } from '@/lib/db'
 
 import {
@@ -115,16 +116,12 @@ describe('runBoundedAttempt', () => {
   })
 
   it('rejects an attempt that outlasts its bound with a ProviderTimeoutError naming target and bound', async () => {
+    const outer = new AbortController()
     let attemptSignal: AbortSignal | undefined
-    const settled = runBoundedAttempt(
-      new AbortController().signal,
-      30_000,
-      'classifier',
-      (bounded) => {
-        attemptSignal = bounded
-        return stall(bounded)
-      },
-    ).catch((error: unknown) => error)
+    const settled = runBoundedAttempt(outer.signal, 30_000, 'classifier', (bounded) => {
+      attemptSignal = bounded
+      return stall(bounded)
+    }).catch((error: unknown) => error)
 
     await vi.advanceTimersByTimeAsync(29_999)
     expect(attemptSignal?.aborted).toBe(false)
@@ -138,6 +135,10 @@ describe('runBoundedAttempt', () => {
       detail: 'classifier: timeout after 30000ms',
     })
     expect(vi.getTimerCount()).toBe(0)
+
+    // A bound left armed keeps its relay on `outer`, and that relay rewrites the cause to 'stop'.
+    outer.abort()
+    expect(abortCauseOf(attemptSignal!)).toBe('timeout')
   })
 
   it("rejects with the attempt's own error on an outer cancel, never a timeout", async () => {
