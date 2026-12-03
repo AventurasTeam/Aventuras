@@ -618,7 +618,7 @@ test.describe('periodic classifier — unassigned agent', () => {
     })
     // Its commit chains the pass, which halts pre-flight: failed, the watermark where it stood.
     await expect.poll(async () => (await status())[0], { timeout: 20_000 }).toBe('failed')
-    expect(await status()).toEqual(['failed', 'classifier: no-profile-assigned', parked])
+    expect(await status()).toEqual(['failed', 'no-profile-assigned', parked])
 
     // Now owed, the pass runs first at the next Send and fails it: no user_action, no turn.
     const turnsBefore = await turnRuns()
@@ -648,7 +648,7 @@ test.describe('periodic classifier — unassigned agent', () => {
       ),
     ).toEqual([['failed', 'no-profile-assigned']])
     expect(await passOutcomes()).toEqual(['failed', 'failed'])
-    expect(await status()).toEqual(['failed', 'classifier: no-profile-assigned', parked])
+    expect(await status()).toEqual(['failed', 'no-profile-assigned', parked])
     // Neither pass reached the provider, and the refused Send never reached its narrative call.
     expect(mock.requests.some((r) => r.agent === 'periodic-classifier')).toBe(false)
     expect(mock.requests.filter((r) => r.streamed)).toHaveLength(1)

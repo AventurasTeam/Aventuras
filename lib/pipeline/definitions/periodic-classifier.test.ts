@@ -2855,7 +2855,7 @@ describe('periodicClassifierPhase via runPipeline', () => {
     const logged = getDiagnosticsSnapshot().logEntries.filter(
       (e) => e.kind === 'pipeline.recoverable_error',
     )
-    // The reason too: a timeout carries no detail, so its kind alone can't say why it retried.
+    // The reason too: a provider error with no detail would otherwise log its kind alone.
     expect(logged.map((e) => [e.level, e.fields, e.actionId])).toEqual([
       ['warn', { kind: 'phase-logic', detail: 'Unexpected end of JSON input' }, result.actionId],
       ['warn', { kind: 'provider', reason: 'timeout' }, result.actionId],
@@ -2873,7 +2873,7 @@ describe('periodicClassifierPhase via runPipeline', () => {
 
     const status = await storedStatus(db)
     expect(status).toMatchObject({ state: 'failed' })
-    expect(status?.lastError).toBe('classifier: forced test rejection')
+    expect(status?.lastError).toBe('forced test rejection')
   })
 
   // observability.md → Record shape.
@@ -2914,7 +2914,7 @@ describe('periodicClassifierPhase via runPipeline', () => {
     expect(result.outcome).toBe('failed')
     expect(await storedStatus(db)).toMatchObject({
       state: 'failed',
-      lastError: 'classifier: forced test rejection',
+      lastError: 'forced test rejection',
     })
     const retried = getDiagnosticsSnapshot().logEntries.filter(
       (e) => e.kind === 'classifier.failure_record_retried',
@@ -2957,10 +2957,21 @@ describe('periodicClassifierPhase via runPipeline', () => {
     // The seeded error replaced: the failure was recorded, not just left over.
     expect(await storedStatus(db)).toMatchObject({
       state: 'failed',
-      lastError: 'classifier: SQLITE_FULL',
+      lastError: 'SQLITE_FULL',
       lastSuccessAt: null,
       processedThrough: 0,
     })
+  })
+
+  // The hook's type admits a provider error with no detail, though no pre-flight raises one.
+  it('records the kind of a pre-flight failure that carries no detail', async () => {
+    const { db } = await seedApplyTimeHarness()
+    ensurePeriodicClassifierPipelineRegistered()
+    await getPipeline(PERIODIC_CLASSIFIER_KIND).onPreflightFailure!(
+      { db, branchId: 'b1' },
+      { kind: 'provider', reason: 'timeout' },
+    )
+    expect(await storedStatus(db)).toMatchObject({ state: 'failed', lastError: 'provider' })
   })
 
   // A failed reversal leaves the write on disk, so the next Send's pass would re-read it.

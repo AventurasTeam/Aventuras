@@ -164,6 +164,7 @@ function advanceWatermark(ctx: StatusCtx, coversThrough: number): Promise<void> 
   return patchStatus(ctx, watermarkKey(coversThrough))
 }
 
+// classifier.md → Status block: `detail` is the bare cause, with no `classifier: ` prefix.
 async function recordFailure(ctx: StatusCtx, detail: string): Promise<void> {
   const status = nextStatusOnFailure(await readStatus(ctx), { error: detail, at: Date.now() })
   await writeStatus(ctx, status)
@@ -389,14 +390,14 @@ export function ensurePeriodicClassifierPipelineRegistered(): void {
       affordance: 'pill-and-banner',
       onPreflightFailure: async (ctx, error) => {
         const detail = error.kind === 'config-resolver' ? error.failure : pipelineErrorDetail(error)
-        await recordFailure(ctx, `classifier: ${detail}`)
+        // Undefined only for a provider error with no detail, which no pre-flight raises.
+        await recordFailure(ctx, detail ?? error.kind)
       },
       // A rejected write throws past the phase (orchestrator.ts runPhases) rather than
       // returning `{ status: 'failed' }`, so this hook is what persists the failure.
       onPhaseException: async (ctx, error) => {
-        const detail = `classifier: ${error.detail}`
         try {
-          await recordFailure(ctx, detail)
+          await recordFailure(ctx, error.detail)
         } catch (e) {
           // A failed attempt lands nothing; unrecorded, the branch stays running until boot.
           logger.warn(
@@ -404,7 +405,7 @@ export function ensurePeriodicClassifierPipelineRegistered(): void {
             { branchId: ctx.branchId, error: e instanceof Error ? e.message : String(e) },
             { actionId: ctx.actionId },
           )
-          await recordFailure(ctx, detail)
+          await recordFailure(ctx, error.detail)
         }
       },
       // Not in the phase: a reversal that can't commit leaves `running` for boot recovery.

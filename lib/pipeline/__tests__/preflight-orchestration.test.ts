@@ -246,7 +246,7 @@ describe('runPipeline config pre-flight', () => {
       .where(eq(branches.id, 'b1'))
     expect(row.status).toEqual({
       state: 'failed',
-      lastError: 'classifier: no-profile-assigned',
+      lastError: 'no-profile-assigned',
       lastSuccessAt: null,
       processedThrough: null,
     })
@@ -277,7 +277,7 @@ describe('runPipeline config pre-flight', () => {
       .where(eq(branches.id, 'b1'))
     expect(row.status).toMatchObject({
       state: 'failed',
-      lastError: 'classifier: settings unreadable',
+      lastError: 'settings unreadable',
     })
   })
 
