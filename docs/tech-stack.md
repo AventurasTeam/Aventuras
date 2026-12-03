@@ -26,7 +26,7 @@ Foundation layer:
 
 ## Decided
 
-Items numbered in install order — each layer composes with the previous. State is mixed: items 1 (SQLite + Drizzle), 2 (Zustand), 4 (Zod), 5 (Vercel AI SDK — `ai` + `@ai-sdk/anthropic` so far), and 11 (i18n) are installed in `package.json`; the rest are pending their first consumer.
+Items numbered in install order — each layer composes with the previous. State is mixed: items 1 (SQLite + Drizzle), 2 (Zustand), 4 (Zod), 5 (Vercel AI SDK — `ai` 7 with `@ai-sdk/anthropic`, `@ai-sdk/openai-compatible`, `@ai-sdk/openai`, `@ai-sdk/google` and `@openrouter/ai-sdk-provider`), and 11 (i18n) are installed in `package.json`; the rest are pending their first consumer.
 
 ### 1. SQLite + Drizzle ORM
 

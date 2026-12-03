@@ -2425,12 +2425,14 @@ keeps its raw text, as before.
 
 **A narrative reply that ended early takes the same path.** Two stops
 aren't a limit but still leave a reply short. `'content-filter'`, which
-Anthropic's `refusal` maps to, is a filter stopping it. `'other'` with
-no raw reason is a stream that closed with no finish signal: the SDK
-reports a body that just ends that way, and `[DONE]` with no
-`finish_reason`, so a cut stream can't be told from a server that never
-sends one. Each commits with a mark of its own cause, `content-filter`
-or `interrupted`, under the same rules: a fragment of an opener is
+Anthropic's `refusal` maps to, is a filter stopping it. `'interrupted'`,
+or `'other'` with no raw reason, is a stream that closed with no finish
+signal: the Anthropic adapter reports a body that just ends that way as
+`'interrupted'`, and the app reads the OpenAI-compatible adapter's error
+for `[DONE]` with no `finish_reason` as `'interrupted'` too, so a cut
+stream can't be told from a server that never sends one. Each commits
+with a mark of its own cause, `content-filter` or `interrupted`,
+under the same rules: a fragment of an opener is
 removed, and a closed trailing block means the prose ended, so it
 marks nothing. Marking rather than failing is what makes that
 ambiguity safe: a false `interrupted` costs a notice on a reply with
