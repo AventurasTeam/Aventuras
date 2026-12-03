@@ -744,6 +744,36 @@ describe('generateStructured', () => {
       expect(vi.getTimerCount()).toBe(0)
     })
 
+    // The SDK winds down after its signal aborts, so a cancel can land between expiry and rejection.
+    it('returns aborted, never a timeout, when the caller cancels after the bound fired but before the attempt rejects', async () => {
+      let rejected = false
+      vi.mocked(runProviderCall).mockImplementation(({ abortSignal }) => {
+        if (abortSignal === undefined) throw new Error('expected a bound')
+        attempts.push(abortSignal)
+        return new Promise((_resolve, reject) => {
+          const windDown = () =>
+            setTimeout(() => {
+              rejected = true
+              reject(new DOMException('aborted', 'AbortError'))
+            }, 1_000)
+          abortSignal.addEventListener('abort', windDown, { once: true })
+        })
+      })
+      const controller = new AbortController()
+
+      const pending = classify(controller.signal)
+      await vi.advanceTimersByTimeAsync(300_500)
+      expect(attempts.map((signal) => signal.aborted)).toEqual([true])
+      expect(rejected).toBe(false)
+      controller.abort()
+      await vi.advanceTimersByTimeAsync(500)
+
+      expect(rejected).toBe(true)
+      expect(await pending).toEqual({ status: 'aborted', recoverable: [] })
+      expect(runProviderCall).toHaveBeenCalledOnce()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
     it('returns aborted with the timeout recovered when the caller cancels during the backoff, sending no second attempt', async () => {
       vi.mocked(runProviderCall).mockImplementation(stall)
       const controller = new AbortController()
