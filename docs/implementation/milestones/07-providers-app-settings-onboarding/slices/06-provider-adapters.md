@@ -171,9 +171,9 @@ fetch and by one manual turn each.
   and Google adapters send on a model that takes a budget and on one
   that takes an effort or a level, and what that does to the sent
   `max_tokens` (`maxOutputTokens` on Google). The Anthropic cases
-  include a `claude-` id the adapter doesn't list, with and without a
-  max output set, for the open question 7.1 hands this slice. Pinned by
-  cases in `lib/ai/reasoning-wire.test.ts` and recorded in
+  include a `claude-` id the adapter doesn't recognise, with and
+  without a max output set, for the open question 7.1 hands this slice.
+  Pinned by cases in `lib/ai/reasoning-wire.test.ts` and recorded in
   Implementation notes for 7.11. A source reading at planning, unrun, is
   under [Open questions](#open-questions).
 
@@ -325,8 +325,8 @@ fetch and by one manual turn each.
   body rather than predicting it: a model its table marks non-native, an
   id that isn't a Claude id at all, and a schema the native format won't
   take (an open object, a circular reference, more than ten optional
-  properties) go to the tool, while a `claude-` id it doesn't list takes
-  `output_config.format` (`@ai-sdk/anthropic` 4.0.113,
+  properties) go to the tool, while a `claude-` id it doesn't recognise
+  takes `output_config.format` (`@ai-sdk/anthropic` 4.0.113,
   `dist/index.js:893-944,4642,4672-4676,5004-5008`). If the body
   is missing anyway, an Anthropic `force-on` reply stopped at `length`
   is refused as the tool's would be, and the refusal logs the missing
@@ -577,11 +577,11 @@ first and dropped where the batch already says it.
   stub keeps its scenario fetch.
 - Implementation notes record, per level, the Anthropic budget and sent
   `max_tokens` on a budget model, on an adaptive one and on a `claude-`
-  id the adapter doesn't list (with and without a max output set), and
-  Google's `thinkingBudget` or `thinkingLevel` with its
+  id the adapter doesn't recognise (with and without a max output set),
+  and Google's `thinkingBudget` or `thinkingLevel` with its
   `maxOutputTokens`; `lib/ai/reasoning-wire.test.ts` pins each recorded
-  figure. The unlisted id's cases follow the developer's answer to the
-  open question on it.
+  figure. The unrecognised id's cases follow the developer's answer to
+  the open question on it.
 - If 7.1 installed versions other than those this doc read (Package
   versions read), Implementation notes list the claims re-read against
   them and any that moved.
@@ -829,28 +829,49 @@ other slice's tests pass after the rebase.
   configurable set leaves out, though its `safetySettings` schema
   accepts the value, so it goes out. If the API refuses it in the manual
   turn, it goes.
-- **An Anthropic id the adapter doesn't list (7.1's hand-off).** Whether
-  the app sends a max output of its own for such an id is the
+- **An Anthropic id the adapter doesn't recognise (7.1's hand-off).**
+  Whether the app sends a max output of its own for such an id is the
   developer's call at this slice's planning. Read in `@ai-sdk/anthropic`
-  4.0.113, unrun: an unlisted id containing `claude-` takes a generic
-  row (`dist/index.js:894-921`). With no max output set it sends
-  `max_tokens` 128,000 and only warns (`:4972-4976,5181`), so a model
-  whose output cap is lower refuses every such call, where 3.x's 4,096
-  went through. It also drops the temperature, since the row's sampling
+  4.0.113, unrun: an id containing `claude-` that the adapter doesn't
+  list, and that names neither a listed family nor a Claude 3 or older
+  model, takes a generic row (`dist/index.js:894-921,950-1035`). With
+  no max output set it sends `max_tokens` 128,000 and only warns
+  (`:4972-4976,5181`), so a model whose output cap is lower refuses
+  every such call, where 3.x's 4,096 went through. It also drops the
+  temperature, since the row's sampling
   support is unknown (`:860,1062`), takes adaptive thinking (a level goes out as
   `output_config.effort`, with no budget) and `output_config.format`
   under `force-on`. An id with no `claude-` in it, such as an
   Anthropic-compatible server's own model name, takes the legacy row
   instead: 4,096, budget thinking, the JSON tool (`:923-944`). The
   options: leave it to the profile's max output, which 7.11's form
-  offers; or send a figure of the app's own for an unlisted `claude-`
-  id, which cuts long replies on a model that allows more and leaves
-  the dropped temperature as it is. **Settled at Slice 7.1's planning
-  (developer, 2026-12-03): the first.** The app sends no figure of its
-  own; 7.1 pins 4.x's behaviour for the unlisted id, and this slice's
-  reasoning-wire cases pin the same. Every current Claude family is
-  listed in 4.0.113, so the case is a family newer than the installed
-  SDK.
+  offers; or send a figure of the app's own for an unrecognised
+  `claude-` id, which cuts long replies on a model that allows more and
+  leaves the dropped temperature as it is. **Settled at Slice 7.1's
+  planning (developer, 2026-12-03): the first.** The app sends no figure
+  of its own; 7.1 pins 4.x's behaviour for the unrecognised id, and this
+  slice's reasoning-wire cases pin the same. The family rules match a
+  listed family's hyphenated name anywhere in the id, so a prefixed or
+  dated id keeps its family's row (`anthropic/claude-sonnet-4-5`). The
+  case is a family newer than the installed SDK, and also a current
+  model a proxy spells its own way: a dotted version
+  (`claude-sonnet-4.5`, `anthropic/claude-sonnet-4.5`,
+  `claude-haiku-4.5`) or an alias with no version
+  (`claude-sonnet-latest`). On a current model that costs a 400 naming
+  a lower cap until a max output is set, and a temperature dropped with
+  only a warning, though the model takes one; 7.1's
+  [Implementation notes](./01-sdk-v7-abort-contract.md#implementation-notes)
+  have the figures. Corrected in 7.1's closing review, where planning
+  had taken the case for a newer family only; the decision stands
+  (developer R1: A, 2026-12-03). **Handed to this slice:** it owns the
+  adapter table, so it decides how the app learns that an id has no
+  row, which 7.11's form reads for an unrecognised id's temperature
+  ([A model that takes no temperature](./11-profiles-model-settings-form.md#open-questions)).
+  One route to weigh: look the row up under a normalised id while
+  sending the user's id, which needs a wrapper, since the adapter keys
+  the lookup and the sent `model` on one `modelId`
+  (`dist/index.js:4971,5183`). Whatever the route, an id with no row
+  still gets no max output from the app.
 - **Which models take no temperature** (for
   [Slice 7.11](./11-profiles-model-settings-form.md)'s open question on
   it). 4.0.113 marks every Claude 5.x model and Opus 4.7 and 4.8

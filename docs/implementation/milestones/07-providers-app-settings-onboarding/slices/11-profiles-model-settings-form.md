@@ -853,6 +853,9 @@ removes `setAssignments` and `quickWireModel` from it.
   under a model flagged off), and the canon edit to
   `patterns/model-settings.md`, whose temperature row has no such
   state.
+  An id the adapter doesn't recognise also has its temperature dropped,
+  so the form's answer here covers it too, with the signal from 7.6
+  ([An Anthropic id the adapter doesn't recognise](./06-provider-adapters.md#open-questions)).
 - **A model that enforces reasoning.** 7.6's reasoning module reads a
   third capability, `enforced` (NanoGPT's `:thinking` ids), whose clamp
   sends a stored `none` as `ENFORCED_REASONING_FLOOR` (`medium` in
