@@ -337,7 +337,7 @@ describe('tokenFiguresOf through the real adapters', () => {
       { prompt: 1200, completion: 300 },
     ],
   ] as const)(
-    'leaves out the figures the %s server sent none of, though the SDK reads them as 0',
+    'leaves out the cache figures the %s server sent none of, though the SDK reads them as 0',
     async (type, provider, modelId, answer, figures) => {
       answerWith(answer)
 

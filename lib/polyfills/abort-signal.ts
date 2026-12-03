@@ -1,5 +1,5 @@
 // React Native's global AbortSignal is abort-controller 3's (setUpXHR.js), lacking both methods:
-// AI SDK v7 calls `any` on every streamText given a signal, throwIfAborted on every unparsable call.
+// AI SDK v7 calls `any` on every streamText given a signal, throwIfAborted on every tool call that fails to parse.
 
 type AbortSignalClass = {
   any?: (signals: AbortSignal[]) => AbortSignal
@@ -7,7 +7,7 @@ type AbortSignalClass = {
 }
 
 // From a controller: abort-controller 3 can't construct a signal. Every listener goes once the
-// result aborts, so a run's signal doesn't keep each stream's merged controller alive.
+// result aborts; until then a source's signal still holds the merged controller.
 function anySignal(signals: AbortSignal[]): AbortSignal {
   const sources = [...signals]
   const controller = new AbortController()

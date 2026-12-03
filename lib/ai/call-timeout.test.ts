@@ -43,7 +43,7 @@ describe('runBoundedAttempt', () => {
     expect(attemptSignal?.aborted).toBe(false)
   })
 
-  it('rejects an attempt that outlasts its bound with a ProviderTimeoutError naming target and bound', async () => {
+  it('rejects an attempt that outlasts its bound with a ProviderTimeoutError naming target and bound, and releases the bound', async () => {
     const outer = new AbortController()
     let attemptSignal: AbortSignal | undefined
     const settled = runBoundedAttempt(outer.signal, 30_000, 'classifier', (bounded) => {
@@ -64,7 +64,7 @@ describe('runBoundedAttempt', () => {
     })
     expect(vi.getTimerCount()).toBe(0)
 
-    // A bound left armed keeps its relay on `outer`, and that relay rewrites the cause to 'stop'.
+    // A bound left undisposed keeps its relay on `outer`, and that relay rewrites the cause to 'stop'.
     outer.abort()
     expect(abortCauseOf(attemptSignal!)).toBe('timeout')
   })

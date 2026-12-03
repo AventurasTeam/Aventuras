@@ -1371,10 +1371,10 @@ describe('periodicClassifierPhase', () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
       const pass = drain({ ...h.ctx, abortSignal: controller.signal })
 
-      // Cancel late in the call, then run on while it winds down.
-      await vi.advanceTimersByTimeAsync(599_000)
+      // Cancel past the 300 s attempt bound, then run on past the call's 5 s wind-down.
+      await vi.advanceTimersByTimeAsync(301_000)
       controller.abort()
-      await vi.advanceTimersByTimeAsync(60_000)
+      await vi.advanceTimersByTimeAsync(10_000)
       const { result } = await pass
 
       expect(result).toEqual({ status: 'aborted' })

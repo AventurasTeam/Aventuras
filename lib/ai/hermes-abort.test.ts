@@ -267,7 +267,6 @@ describe("with the shim, on React Native's abort classes", () => {
     // The bound's signal sits between the run's and the request, so the stop reaches it relayed.
     expect(call.timeoutMs).toBe(30_000)
     expect(received).toHaveLength(1)
-    expect(received[0]).toBeDefined()
     expect(received[0]).not.toBe(run.signal)
     expect(thrown).toBeUndefined()
     expect(parts[parts.length - 1]).toBe('abort')

@@ -483,10 +483,10 @@ describe('Anthropic 4.x request', () => {
   })
 
   it.each([
-    ['claude-3-haiku-20240307', 0.7],
-    ['claude-sonnet-5-5', undefined],
-    ['claude-nova-1', undefined],
-  ] as const)('sends %s a set temperature of 0.7 as %s', async (id, sent) => {
+    ['claude-3-haiku-20240307', 'sends it', 0.7],
+    ['claude-sonnet-5-5', 'drops it', undefined],
+    ['claude-nova-1', 'drops it', undefined],
+  ] as const)('given %s a temperature of 0.7 the request %s', async (id, _outcome, sent) => {
     const body = await structured(HALVES, useAnthropic(id, { temperature: 0.7 }))
 
     expect(body.temperature).toBe(sent)
@@ -509,15 +509,33 @@ describe('Anthropic 4.x request', () => {
   })
 
   it.each([
-    ['claude-3-haiku-20240307', 1000, { type: 'enabled', budget_tokens: 2048 }, 3048],
-    ['claude-sonnet-5-5', 1000, { type: 'adaptive' }, 1000],
-    ['claude-nova-1', 1000, { type: 'enabled', budget_tokens: 2048 }, 3048],
-    ['claude-3-haiku-20240307', undefined, { type: 'enabled', budget_tokens: 2048 }, 4096],
-    ['claude-sonnet-5-5', undefined, { type: 'adaptive' }, 128_000],
-    ['claude-nova-1', undefined, { type: 'enabled', budget_tokens: 2048 }, 130_048],
+    [
+      'claude-3-haiku-20240307',
+      'max output 1000',
+      1000,
+      { type: 'enabled', budget_tokens: 2048 },
+      3048,
+    ],
+    ['claude-sonnet-5-5', 'max output 1000', 1000, { type: 'adaptive' }, 1000],
+    ['claude-nova-1', 'max output 1000', 1000, { type: 'enabled', budget_tokens: 2048 }, 3048],
+    [
+      'claude-3-haiku-20240307',
+      'no max output',
+      undefined,
+      { type: 'enabled', budget_tokens: 2048 },
+      4096,
+    ],
+    ['claude-sonnet-5-5', 'no max output', undefined, { type: 'adaptive' }, 128_000],
+    [
+      'claude-nova-1',
+      'no max output',
+      undefined,
+      { type: 'enabled', budget_tokens: 2048 },
+      130_048,
+    ],
   ] as const)(
-    'sends %s a 2048 thinking budget under max output %s as %j, max_tokens %d',
-    async (id, maxOutput, thinking, maxTokens) => {
+    'sends %s a 2048 thinking budget under %s with the thinking and max_tokens that model takes',
+    async (id, _label, maxOutput, thinking, maxTokens) => {
       const params = { thinking: 2048, ...(maxOutput === undefined ? {} : { maxOutput }) }
 
       const body = await structured(HALVES, useAnthropic(id, params))

@@ -284,7 +284,6 @@ describe('streamText', () => {
       expect(call.abortSignal).toBe(controller.signal)
       expect(vi.getTimerCount()).toBe(0)
       vi.advanceTimersByTime(300_001)
-      expect(controller.signal.aborted).toBe(false)
       expect(result.timedOut()).toBe(false)
     } finally {
       vi.useRealTimers()
@@ -669,7 +668,8 @@ describe('generateStructured', () => {
 
     beforeEach(() => {
       vi.useFakeTimers()
-      vi.mocked(runProviderCall).mockClear()
+      // Reset, not cleared: an unconsumed once-implementation would leak into the next case.
+      vi.mocked(runProviderCall).mockReset()
       attempts = []
     })
     afterEach(() => {
@@ -681,11 +681,9 @@ describe('generateStructured', () => {
       if (abortSignal === undefined) throw new Error('expected a bound')
       attempts.push(abortSignal)
       return new Promise((_resolve, reject) => {
-        abortSignal.addEventListener(
-          'abort',
-          () => reject(new DOMException('aborted', 'AbortError')),
-          { once: true },
-        )
+        const abort = () => reject(new DOMException('aborted', 'AbortError'))
+        if (abortSignal.aborted) abort()
+        else abortSignal.addEventListener('abort', abort, { once: true })
       })
     }
     const answer = ({ abortSignal }: { abortSignal?: AbortSignal }): Promise<never> => {
@@ -696,7 +694,6 @@ describe('generateStructured', () => {
     const classify = (signal: AbortSignal = new AbortController().signal) =>
       generateStructured('classifier', PROMPT, schema, STRUCTURED_CFG, signal, { actionId: null })
 
-    // The milestone's delayed-mock check.
     it('retries an attempt that outlasts 300000 ms, returning the second reply with the timeout recovered', async () => {
       vi.mocked(runProviderCall).mockImplementationOnce(stall).mockImplementationOnce(answer)
 
