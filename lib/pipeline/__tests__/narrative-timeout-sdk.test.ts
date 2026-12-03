@@ -1,5 +1,5 @@
 import { simulateReadableStream } from 'ai'
-import { MockLanguageModelV3 } from 'ai/test'
+import { MockLanguageModelV4 } from 'ai/test'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { getModel } from '@/lib/ai/model'
@@ -21,7 +21,7 @@ import type { PhaseEmittedEvent, PhaseResult } from '../types'
 vi.mock('@/lib/ai/model', () => ({ getModel: vi.fn() }))
 
 type StreamPart =
-  Awaited<ReturnType<MockLanguageModelV3['doStream']>>['stream'] extends ReadableStream<infer P>
+  Awaited<ReturnType<MockLanguageModelV4['doStream']>>['stream'] extends ReadableStream<infer P>
     ? P
     : never
 
@@ -46,8 +46,8 @@ const definition = {
 }
 
 // Emits `parts`, then holds the stream open until the call's signal aborts, as a stalled fetch does.
-function stallingModel(parts: StreamPart[]): MockLanguageModelV3 {
-  return new MockLanguageModelV3({
+function stallingModel(parts: StreamPart[]): MockLanguageModelV4 {
+  return new MockLanguageModelV4({
     doStream: async ({ abortSignal }) => ({
       stream: simulateReadableStream({
         chunks: parts,

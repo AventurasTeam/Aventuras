@@ -5,7 +5,7 @@ import {
   type ModelMessage,
   type ToolModelMessage,
 } from 'ai'
-import { MockLanguageModelV3 } from 'ai/test'
+import { MockLanguageModelV4 } from 'ai/test'
 import { and, eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
@@ -457,12 +457,12 @@ const callIdsOf = (messages: readonly { role: string; content: unknown }[]): str
       : [],
   )
 
-type SentPrompt = Parameters<MockLanguageModelV3['doGenerate']>[0]['prompt']
+type SentPrompt = Parameters<MockLanguageModelV4['doGenerate']>[0]['prompt']
 
 // What a provider receives for `messages` after the pair: the SDK's own prompt conversion.
 async function requestPrompt(messages: readonly ModelMessage[]): Promise<SentPrompt> {
   let prompt: SentPrompt = []
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     doGenerate: async (options) => {
       prompt = options.prompt
       return {

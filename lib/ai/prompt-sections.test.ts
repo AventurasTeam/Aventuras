@@ -1,5 +1,5 @@
 import { simulateReadableStream, type LanguageModelUsage } from 'ai'
-import { MockLanguageModelV3 } from 'ai/test'
+import { MockLanguageModelV4 } from 'ai/test'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
@@ -230,7 +230,7 @@ describe('a call given its sections', () => {
     outputTokens: { total: 9, text: 9, reasoning: undefined },
     raw: { prompt_tokens: 500, prompt_tokens_details: { cached_tokens: 400 } },
   }
-  const model = new MockLanguageModelV3({
+  const model = new MockLanguageModelV4({
     doStream: async () => ({
       stream: simulateReadableStream({
         chunks: [
@@ -342,7 +342,7 @@ describe('a call given its sections', () => {
 
   it('reads the kept attempt only, after a reply that failed to parse', async () => {
     const replies = ['not json at all', '{"summary":"The water held."}']
-    const retried = new MockLanguageModelV3({
+    const retried = new MockLanguageModelV4({
       doGenerate: async () => ({
         content: [{ type: 'text' as const, text: replies.shift() ?? '' }],
         finishReason: { unified: 'stop' as const, raw: 'stop' },
@@ -372,7 +372,7 @@ describe('a call given its sections', () => {
   it.each<[string, LanguageModelUsage['raw']]>([['no details block', { prompt_tokens: 500 }]])(
     'reports no cache figure for %s',
     async (_label, raw) => {
-      const bare = new MockLanguageModelV3({
+      const bare = new MockLanguageModelV4({
         doGenerate: async () => ({
           content: [{ type: 'text' as const, text: '{"summary":"x"}' }],
           finishReason: { unified: 'stop' as const, raw: 'stop' },
