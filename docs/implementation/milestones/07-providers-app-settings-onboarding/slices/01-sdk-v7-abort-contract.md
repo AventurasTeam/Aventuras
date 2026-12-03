@@ -573,4 +573,62 @@ gets its retry, and two of the three `lastError` writers add a
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+**Load proofs (Task 2).** On `ai` 7.0.188, `@ai-sdk/anthropic`
+4.0.113, `@ai-sdk/openai-compatible` 3.0.98, `@ai-sdk/openai` 4.0.128,
+`@ai-sdk/google` 4.0.130 and `@openrouter/ai-sdk-provider` 3.1.0. A
+temporary module in `lib/ai`, imported by the barrel on every target,
+built a provider and a language model from `@ai-sdk/openai`,
+`@ai-sdk/google` and `@openrouter/ai-sdk-provider` at module load and
+logged a `[v7-load-proof]` line; it was removed before the PR. `ai`,
+`@ai-sdk/anthropic` and `@ai-sdk/openai-compatible` load through the
+app's own imports of `lib/ai`.
+
+- **Metro on Android** (`pnpm dev:android`, slot 1, Metro on
+  `localhost:8082`): the dev client booted to the story list and
+  `ReactNativeJS` logged the proof line. No native module, so no
+  rebuild.
+- **`pnpm build:web`:** the export finished, and the web bundle holds
+  `openrouter` and the proof module.
+- **`pnpm desktop`:** the app booted to the story list, with the proof
+  line in the renderer's console.
+- **`pnpm mock`, `pnpm probe:classifier` and `pnpm probe:close`**
+  (`tsx`, Node 24's `require(esm)`): each printed the proof line, then
+  its banner or its own skip line.
+- **Playwright:** `pnpm test:e2e -- classifier-real-provider.smoke`,
+  after `pnpm build:web` and `pnpm electron:compile`, loaded `@/lib/ai`
+  and skipped for want of `SMOKE_LLM_URL`.
+- **The sent body** reads back on v7 once a call asks for it:
+  `provider-call.test.ts` compares the result's request body with the
+  body the adapter sent.
+- **A stream ends on abort** with an `abort` part and no throw:
+  `narrative-timeout-sdk.test.ts` passes on v7, its stalled stream
+  ended by the bound's abort and read as a timeout. Task 8 pins the
+  same under React Native's abort classes.
+
+**The dist scan (Task 2).** The six packages' dists and their v7
+dependencies (`@ai-sdk/provider-utils`, `@ai-sdk/provider`,
+`@ai-sdk/gateway`, `@workflow/serde`) were searched for the runtime
+APIs React Native's globals may lack. The hits match the planning read,
+and the app reaches no site beyond the two known ones:
+
+- `AbortSignal.any` and `AbortSignal.timeout`: only `mergeAbortSignals`
+  in `ai`. The shim covers `any`; no call passes the SDK's `timeout`.
+- `throwIfAborted`: 21 sites in `ai`, of which `parseToolCall`'s, on an
+  invalid tool call, is the one the app reaches; also `@ai-sdk/google`,
+  `@openrouter/ai-sdk-provider` and provider-utils' experimental entries.
+  The shim covers them all.
+- `structuredClone`: UI-message and tool-approval paths in `ai` only.
+- `TextDecoderStream`, and a `TextDecoder` built at module load in
+  provider-utils and in OpenRouter: Expo's native runtime installs both,
+  and the Android load ran them.
+- `Intl.Segmenter`: `smoothStream` only, which the app doesn't use.
+  `groupBy` in the gateway is a request parameter. No `withResolvers`,
+  `fromAsync` or `toSorted`.
+
+**Feature detection elsewhere (Task 2).** Of the app's other
+dependencies, only `react-native-quick-crypto` ships one: its nested
+`readable-stream` 4.7.0 takes `AbortSignal.any`, else its own fallback,
+when it loads. Quick-crypto loads lazily for the embedder download's
+hashing, after `lib/polyfills` runs, so on Android it takes the shim's
+`any`, which keeps the same contract. The other hits are build, dev and
+test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
