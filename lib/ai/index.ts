@@ -34,8 +34,8 @@ export {
   type StreamTextResult,
   type StructuredCallOptions,
 } from './generate'
-// getModel + the retry/timeout trio are public for cross-module tests (pipeline fault injection)
-// and lib/pipeline's CallRetryError mapping; production calls go through streamText and generate*.
+// getModel and callWithRetry are public for cross-module tests (pipeline fault injection);
+// CallRetryError and the error helpers below serve lib/pipeline's mapping of a failed call.
 export { getModel } from './model'
 export { callWithRetry, type CallRetryError } from './transport/call-with-retry'
 export {
