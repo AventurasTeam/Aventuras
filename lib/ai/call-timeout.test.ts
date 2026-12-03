@@ -69,6 +69,28 @@ describe('runBoundedAttempt', () => {
     expect(abortCauseOf(attemptSignal!)).toBe('timeout')
   })
 
+  it('bounds an attempt at 300000 ms when no timeout is set, naming that bound', async () => {
+    let attemptSignal: AbortSignal | undefined
+    const settled = runBoundedAttempt(
+      new AbortController().signal,
+      undefined,
+      'classifier',
+      (bounded) => {
+        attemptSignal = bounded
+        return stall(bounded)
+      },
+    ).catch((error: unknown) => error)
+
+    await vi.advanceTimersByTimeAsync(299_999)
+    expect(attemptSignal?.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+
+    expect(await settled).toMatchObject({
+      name: 'ProviderTimeoutError',
+      detail: 'classifier: timeout after 300000ms',
+    })
+  })
+
   it("rejects with the attempt's own error on an outer cancel, never a timeout", async () => {
     const outer = new AbortController()
     const settled = runBoundedAttempt(outer.signal, 30_000, 'classifier', stall).catch(

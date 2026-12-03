@@ -14,7 +14,7 @@ import { logger } from '@/lib/diagnostics'
 
 import type { ResolveTarget } from './agents'
 import { anthropicCacheMarkerMiddleware } from './cache-marker'
-import { ATTEMPT_TIMEOUT_DEFAULT_MS, runBoundedAttempt } from './call-timeout'
+import { runBoundedAttempt } from './call-timeout'
 import type { ContextWindowFailure } from './context-window'
 import {
   carriedCapabilities,
@@ -180,10 +180,9 @@ export async function generateToolStep(
   // The SDK takes `prompt` or `messages`, not both, so the user half opens the messages.
   const messages: ModelMessage[] = [{ role: 'user', content: halves.prompt }, ...request.messages]
 
-  const attemptMs = resolved.timeoutMs ?? ATTEMPT_TIMEOUT_DEFAULT_MS
   // memory/chapter-close.md → When a task stops: each attempt gets the whole bound.
   const callFn = (sig: AbortSignal): Promise<StepReply> =>
-    runBoundedAttempt(sig, attemptMs, target, async (bounded) => {
+    runBoundedAttempt(sig, resolved.timeoutMs, target, async (bounded) => {
       const reply = await runProviderCall({
         model,
         ...(halves.instructions === undefined ? {} : { instructions: halves.instructions }),

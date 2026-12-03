@@ -14,7 +14,7 @@ import { logger } from '@/lib/diagnostics'
 import type { ModelSettings, PromptSections, ProviderInstance } from '../db'
 import type { ResolveTarget } from './agents'
 import { anthropicCacheMarkerMiddleware } from './cache-marker'
-import { ATTEMPT_TIMEOUT_DEFAULT_MS, runBoundedAttempt } from './call-timeout'
+import { runBoundedAttempt } from './call-timeout'
 import {
   ContextWindowError,
   countPromptText,
@@ -595,11 +595,10 @@ export async function generateStructured<T>(
     return value
   }
 
-  const attemptMs = resolved.timeoutMs ?? ATTEMPT_TIMEOUT_DEFAULT_MS
   const result = await callWithRetry<T, StructuredReply>(
     // Per attempt, so a retry gets the whole bound again.
     (sig) =>
-      runBoundedAttempt(sig, attemptMs, target, async (bounded) => {
+      runBoundedAttempt(sig, resolved.timeoutMs, target, async (bounded) => {
         const call = await runProviderCall({
           model,
           ...promptParams(prompt),

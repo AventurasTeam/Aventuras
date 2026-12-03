@@ -1,5 +1,6 @@
 import { boundedSignal } from '@/lib/abort'
 
+import type { ResolveTarget } from './agents'
 import { ProviderTimeoutError } from './transport/classify-provider-error'
 
 /** generation-pipeline.md → Two retry tiers: each agent attempt's bound when no timeout is set. */
@@ -16,15 +17,16 @@ export function providerTimeoutDetail(target: string, timeoutMs: number | undefi
  */
 export async function runBoundedAttempt<R>(
   signal: AbortSignal,
-  timeoutMs: number,
-  target: string,
+  timeoutMs: number | undefined,
+  target: ResolveTarget,
   attempt: (bounded: AbortSignal) => Promise<R>,
 ): Promise<R> {
-  const bounded = boundedSignal(signal, timeoutMs)
+  const boundMs = timeoutMs ?? ATTEMPT_TIMEOUT_DEFAULT_MS
+  const bounded = boundedSignal(signal, boundMs)
   try {
     return await attempt(bounded.signal)
   } catch (error) {
-    if (bounded.expired()) throw new ProviderTimeoutError(providerTimeoutDetail(target, timeoutMs))
+    if (bounded.expired()) throw new ProviderTimeoutError(providerTimeoutDetail(target, boundMs))
     throw error
   } finally {
     bounded.dispose()
