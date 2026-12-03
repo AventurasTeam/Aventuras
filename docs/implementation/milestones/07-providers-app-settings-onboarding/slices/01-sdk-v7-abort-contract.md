@@ -555,21 +555,8 @@ gets its retry, and two of the three `lastError` writers add a
 
 ## Open questions
 
-- **An Anthropic id the adapter doesn't list.** 4.x drops its
-  temperature and sends it `max_tokens` 128,000 when the settings set no
-  max output (see The migration). A model whose output cap is below that
-  refuses every such call, where 3.x's 4,096 went through. This slice
-  pins the behaviour and reports it; whether the app sends a max output
-  of its own for an unlisted id is the developer's call at planning, and
-  may belong to Slice 7.6, which owns the adapter switch.
-- **Shim or patch.** This doc assumes the shim. A `pnpm` patch of `ai`
-  would have to be redone on every SDK bump, and would cover `ai` alone
-  while the tool-call parser's `throwIfAborted` and any adapter that
-  later calls it on a path the app builds would still need the method.
-  (Google's and OpenRouter's adapters call it today only on paths the
-  app never builds.) Confirm at planning.
-- **`boundedStructuredCall`'s name**, now that it bounds nothing.
-- **Whatever else the first task's scan finds** in the six dists.
+None open. Each was answered at slice planning or in the work; the
+answers are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
