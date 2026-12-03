@@ -547,69 +547,103 @@ describe('generateToolStep: the output limit', () => {
   })
 })
 
-// classifier.md → Failure policy: the step holds the agent's bound, retries included.
-describe('generateToolStep: the bound', () => {
-  it("fails as a provider timeout when lore-mgmt's profile timeout expires", async () => {
+// generation-pipeline.md → Two retry tiers: each attempt holds the agent's bound, a provider retry
+// a whole one of its own, and no timer or listener outlives a settled step.
+describe('generateToolStep: the per-attempt bound', () => {
+  const timedOut = (detail: string) => ({ tier: 'provider', reason: 'timeout', detail }) as const
+
+  it("bounds each attempt by lore-mgmt's profile timeout, retrying the first as a timeout", async () => {
     vi.useFakeTimers()
-    answers = [hang]
-
-    const pending = step(useProvider('openai-compatible', { profile: { timeout: 45 } }))
-    await vi.advanceTimersByTimeAsync(44_999)
-    expect(bodies).toHaveLength(1)
-    await vi.advanceTimersByTimeAsync(1)
-
-    expect(await pending).toEqual({
-      status: 'failed',
-      error: { tier: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 45000ms' },
-      recoverable: [],
-    })
-  })
-
-  it('shares the bound between a provider retry and the attempt before it', async () => {
-    vi.useFakeTimers()
-    answers = [after(30_000, rejection(500, { error: { message: 'upstream exploded' } })), hang]
+    answers = [hang, hang]
     const settled = vi.fn<(result: ToolStepResult) => void>()
 
     void step(useProvider('openai-compatible', { profile: { timeout: 45 } })).then(settled)
     await vi.advanceTimersByTimeAsync(44_999)
+    expect(bodies).toHaveLength(1)
+    // The first bound fires at 45 000 ms; the retry goes out after the 500 ms backoff.
+    await vi.advanceTimersByTimeAsync(1_001)
     expect(bodies).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(44_499)
     expect(settled).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
 
+    const timeout = timedOut('lore-mgmt: timeout after 45000ms')
     expect(settled).toHaveBeenCalledOnce()
-    expect(settled.mock.lastCall![0]).toMatchObject({
+    expect(settled.mock.lastCall![0]).toEqual({
       status: 'failed',
-      error: { tier: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 45000ms' },
+      error: timeout,
+      recoverable: [timeout],
+    })
+  })
+
+  // 30 s then 40 s, a 500 ms backoff between: past a 45 s bound shared by the two, inside one each.
+  it('gives a provider retry a whole bound of its own', async () => {
+    vi.useFakeTimers()
+    answers = [
+      after(30_000, rejection(500, { error: { message: 'upstream exploded' } })),
+      after(40_000, DONE),
+    ]
+
+    const pending = step(useProvider('openai-compatible', { profile: { timeout: 45 } }))
+    await vi.advanceTimersByTimeAsync(70_500)
+
+    expect(await pending).toMatchObject({
+      status: 'ok',
+      step: { text: 'Done.' },
       recoverable: [{ tier: 'provider', reason: 'network' }],
     })
+    expect(bodies).toHaveLength(2)
   })
 
   it("takes a story override's own timeout, not the profile's", async () => {
     vi.useFakeTimers()
-    answers = [hang]
+    answers = [hang, hang]
 
     const pending = step(
       useProvider('openai-compatible', { override: { timeout: 20 }, profile: { timeout: 45 } }),
     )
-    await vi.advanceTimersByTimeAsync(20_000)
+    await vi.advanceTimersByTimeAsync(40_500)
 
-    expect(await pending).toMatchObject({
-      status: 'failed',
-      error: { detail: 'lore-mgmt: timeout after 20000ms' },
-    })
+    const timeout = timedOut('lore-mgmt: timeout after 20000ms')
+    expect(await pending).toEqual({ status: 'failed', error: timeout, recoverable: [timeout] })
   })
 
-  it('is ten minutes under a story override that sets no timeout', async () => {
+  it('bounds each attempt at 300000 ms under a story override that sets no timeout', async () => {
     vi.useFakeTimers()
-    answers = [hang]
+    answers = [hang, hang]
 
     const pending = step(useProvider('openai-compatible', { override: true }))
-    await vi.advanceTimersByTimeAsync(600_000)
+    await vi.advanceTimersByTimeAsync(299_999)
+    expect(bodies).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(300_501)
 
-    expect(await pending).toMatchObject({
-      status: 'failed',
-      error: { detail: 'lore-mgmt: timeout after 600000ms' },
-    })
+    const timeout = timedOut('lore-mgmt: timeout after 300000ms')
+    expect(await pending).toEqual({ status: 'failed', error: timeout, recoverable: [timeout] })
+    expect(bodies).toHaveLength(2)
+  })
+
+  // Many steps in one close: an armed bound would hold a timer and a listener on the run's signal.
+  it("leaves no timer, and no listener on the caller's signal, once a step settles", async () => {
+    vi.useFakeTimers()
+    const controller = new AbortController()
+    const sent: (AbortSignal | undefined)[] = []
+    answers = [
+      (signal) => {
+        sent.push(signal)
+        return DONE(signal)
+      },
+    ]
+
+    const pending = step(useProvider('openai-compatible'), {}, { signal: controller.signal })
+    // Well short of any bound: flushes the reply's reading without firing a 300 s timer.
+    await vi.advanceTimersByTimeAsync(1_000)
+    const result = await pending
+
+    expect(result.status).toBe('ok')
+    expect(vi.getTimerCount()).toBe(0)
+    controller.abort()
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.aborted).toBe(false)
   })
 
   it('returns aborted when the caller cancels', async () => {
@@ -1017,7 +1051,7 @@ describe('generateToolStep: a reply a filter stopped', () => {
   })
 })
 
-// memory/chapter-close.md → When a task stops: the retry gets a bound of its own.
+// memory/chapter-close.md → When a task stops: the retry's attempts each get a whole bound.
 describe('generateToolStep: the bound across a cut-off retry', () => {
   it('gives the retry a whole bound after a cut that took most of the first', async () => {
     vi.useFakeTimers()
@@ -1030,18 +1064,25 @@ describe('generateToolStep: the bound across a cut-off retry', () => {
     expect(bodies).toHaveLength(2)
   })
 
-  it('fails as a timeout when the retry outlasts its own bound, keeping the first cut', async () => {
+  it("fails as a timeout when both of the retry's attempts outlast their bound, keeping the first cut", async () => {
     vi.useFakeTimers()
-    answers = [after(25_000, cutReply()), hang]
+    answers = [after(25_000, cutReply()), hang, hang]
 
     const pending = step(useProvider('openai-compatible', { profile: { timeout: 30 } }))
-    await vi.advanceTimersByTimeAsync(55_000)
+    // The cut at 25 000 ms, the retry's first attempt to 55 000, the backoff, its second to 85 500.
+    await vi.advanceTimersByTimeAsync(85_500)
 
+    const timeout = {
+      tier: 'provider',
+      reason: 'timeout',
+      detail: 'lore-mgmt: timeout after 30000ms',
+    } as const
     expect(await pending).toEqual({
       status: 'failed',
-      error: { tier: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 30000ms' },
-      recoverable: [{ tier: 'reply-cut-off', ...CUT_AT_DEFAULT }],
+      error: timeout,
+      recoverable: [{ tier: 'reply-cut-off', ...CUT_AT_DEFAULT }, timeout],
     })
+    expect(bodies).toHaveLength(3)
   })
 
   it('returns aborted, keeping the first cut, when the caller cancels the retry', async () => {
