@@ -14,6 +14,7 @@ import { applyDeltaAction as realApplyDeltaAction } from '@/lib/actions/delta/ap
 import { __resetBranchWriteLocks } from '@/lib/actions/delta/branch-write-lock'
 import { registerStandInClose } from '@/lib/actions/turns/__tests__/stand-in-close'
 import { generateStructured } from '@/lib/ai'
+import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import {
   classifierExtractionSchema,
@@ -80,6 +81,16 @@ vi.mock('@/lib/ai', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   generateStructured: vi.fn(),
 }))
+
+vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runProviderCall: vi.fn(),
+}))
+
+// The real call, for the cases that run its per-attempt bound over a programmed provider.
+const { generateStructured: realGenerateStructured } = await vi.importActual<{
+  generateStructured: typeof generateStructured
+}>('@/lib/ai')
 
 const CHAR_KAEL = 'char_11111111-1111-1111-1111-111111111111'
 const CHAR_ARIA = 'char_22222222-2222-2222-2222-222222222222'
@@ -1161,33 +1172,46 @@ describe('periodicClassifierPhase', () => {
     ).toEqual([])
   })
 
-  // classifier.md → Failure policy: a never-answering provider expires as a failure, not an abort.
-  describe('the bound on the call', () => {
-    // Resolves with the fake-clock ms in flight when its signal aborts: the bound the phase armed.
-    function callAbortedAfter(): Promise<number> {
-      return new Promise((reportElapsed) => {
-        vi.mocked(generateStructured).mockImplementation(
-          (...args: unknown[]) =>
-            new Promise((resolve) => {
-              const signal = args[4] as AbortSignal
-              const startedAt = Date.now()
-              signal.addEventListener('abort', () => {
-                reportElapsed(Date.now() - startedAt)
-                resolve({ status: 'aborted', recoverable: [] } as never)
-              })
-            }) as never,
+  // classifier.md → Failure policy: each attempt holds the classifier's bound; a first attempt that
+  // times out retries, and a second fails the pass.
+  describe('the per-attempt bound on the call', () => {
+    const timedOut = (detail: string) => ({ kind: 'provider', reason: 'timeout', detail })
+
+    // Each provider attempt's start and end on the fake clock.
+    let spans: { start: number; end: number }[] = []
+    // [start, end] per attempt, from the first attempt's start.
+    const timeline = () =>
+      spans.map(({ start, end }) => [start - spans[0]!.start, end - spans[0]!.start])
+
+    // Stalls until the attempt's signal aborts, then rejects as an aborted fetch does.
+    const stall = ({ abortSignal }: { abortSignal?: AbortSignal }): Promise<never> =>
+      new Promise((_resolve, reject) => {
+        const span = { start: Date.now(), end: Number.NaN }
+        spans.push(span)
+        abortSignal?.addEventListener(
+          'abort',
+          () => {
+            span.end = Date.now()
+            reject(new DOMException('aborted', 'AbortError'))
+          },
+          { once: true },
         )
       })
-    }
 
-    async function runToExpiry(h: Harness) {
+    beforeEach(() => {
+      spans = []
+      // The real call over runProviderCall: its per-attempt timer, the 500 ms backoff and the
+      // attempt-1 event run as in production.
+      vi.mocked(generateStructured).mockImplementation(realGenerateStructured)
+    })
+
+    async function runOnFakeClock(h: Harness) {
       vi.useFakeTimers()
       try {
-        const elapsed = callAbortedAfter()
         const pass = drain(h.ctx)
-        // Past every bound under test, so a wrong one still expires and the assertion names it.
-        await vi.advanceTimersByTimeAsync(1_000_000)
-        return { elapsedMs: await elapsed, ...(await pass) }
+        // Past the longest case: two 900 s attempts and the backoff between them.
+        await vi.advanceTimersByTimeAsync(2_000_000)
+        return await pass
       } finally {
         vi.useRealTimers()
       }
@@ -1202,18 +1226,20 @@ describe('periodicClassifierPhase', () => {
       }))
     }
 
-    it('fails the pass at the profile timeout, and not before', async () => {
+    it('fails the pass after its second attempt at the profile timeout, each attempt bounded', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
       await wireClassifier(30)
+      vi.mocked(runProviderCall).mockImplementation(stall)
 
-      const { elapsedMs, events, result } = await runToExpiry(h)
+      const { events, result } = await runOnFakeClock(h)
 
-      expect(elapsedMs).toBe(30_000)
-      expect(events).toEqual([])
-      expect(result).toEqual({
-        status: 'failed',
-        error: { kind: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
-      })
+      const failure = timedOut('classifier: timeout after 30000ms')
+      expect(timeline()).toEqual([
+        [0, 30_000],
+        [30_500, 60_500],
+      ])
+      expect(events).toEqual([{ type: 'recoverable_error', error: failure }])
+      expect(result).toEqual({ status: 'failed', error: failure })
       expect(h.watermarks).toEqual([])
       expect(h.status()).toMatchObject({
         state: 'failed',
@@ -1222,26 +1248,40 @@ describe('periodicClassifierPhase', () => {
       })
     })
 
-    it('lets a profile timeout run longer than ten minutes', async () => {
+    it('lets a profile timeout run each attempt longer than five minutes', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
       await wireClassifier(900)
+      vi.mocked(runProviderCall).mockImplementation(stall)
 
-      expect((await runToExpiry(h)).elapsedMs).toBe(900_000)
+      await runOnFakeClock(h)
+
+      expect(timeline()).toEqual([
+        [0, 900_000],
+        [900_500, 1_800_500],
+      ])
     })
 
-    it('bounds the call at ten minutes when the profile sets no timeout', async () => {
+    // classifier.md → Status block: the status keeps the bare cause, the run's error the prefix.
+    it('bounds each attempt at 300000 ms when the profile sets no timeout, keeping the two causes apart', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
       await wireClassifier()
+      vi.mocked(runProviderCall).mockImplementation(stall)
 
-      const { elapsedMs, result } = await runToExpiry(h)
+      const { result } = await runOnFakeClock(h)
 
-      expect(elapsedMs).toBe(600_000)
-      expect(result).toMatchObject({ error: { detail: 'classifier: timeout after 600000ms' } })
-      expect(h.status()).toMatchObject({ state: 'failed', lastError: 'timeout after 600000ms' })
+      expect(timeline()).toEqual([
+        [0, 300_000],
+        [300_500, 600_500],
+      ])
+      expect(result).toEqual({
+        status: 'failed',
+        error: timedOut('classifier: timeout after 300000ms'),
+      })
+      expect(h.status()).toMatchObject({ state: 'failed', lastError: 'timeout after 300000ms' })
     })
 
     // A story override names a model, not a profile, so no profile timeout reaches it.
-    it("bounds a story override at ten minutes, whatever the agent's profile says", async () => {
+    it("bounds a story override's attempts at 300000 ms, whatever the agent's profile says", async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
       await wireClassifier(30)
       currentStoryStore.set({
@@ -1253,8 +1293,42 @@ describe('periodicClassifierPhase', () => {
           classifierMentionedPlaces: false,
         } as never,
       })
+      vi.mocked(runProviderCall).mockImplementation(stall)
 
-      expect((await runToExpiry(h)).elapsedMs).toBe(600_000)
+      await runOnFakeClock(h)
+
+      expect(timeline()).toEqual([
+        [0, 300_000],
+        [300_500, 600_500],
+      ])
+    })
+
+    it('lands its writes when the first attempt times out and the second returns', async () => {
+      const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
+      await wireClassifier()
+      const reply = extraction({
+        happenings: [{ title: 'A', sourceTurn: 't1', involvements: [], awareness: [] }],
+      })
+      vi.mocked(runProviderCall)
+        .mockImplementationOnce(stall)
+        .mockResolvedValueOnce({
+          text: JSON.stringify(reply),
+          finishReason: 'stop',
+          usage: undefined,
+        } as never)
+
+      const { events, result } = await runOnFakeClock(h)
+
+      expect(timeline()).toEqual([[0, 300_000]])
+      expect(result).toEqual({ status: 'completed' })
+      expect(events[0]).toEqual({
+        type: 'recoverable_error',
+        error: timedOut('classifier: timeout after 300000ms'),
+      })
+      expect(events.slice(1).map((e) => (e as { action: { kind: string } }).action.kind)).toEqual([
+        'createHappening',
+      ])
+      expect(h.status()).toMatchObject({ state: 'idle', lastError: null, processedThrough: 2 })
     })
   })
 
@@ -1279,7 +1353,7 @@ describe('periodicClassifierPhase', () => {
     expect(h.status()).toMatchObject({ state: 'running', lastError: null })
   })
 
-  // The timer must disarm on an outer abort, or a deliberate cancel records as a provider timeout.
+  // A cancel the call reports late is still a cancel, never a timeout.
   it('does not reclassify a late-cancel as a timeout once the outer signal aborts', async () => {
     vi.useFakeTimers()
     try {
@@ -1297,7 +1371,7 @@ describe('periodicClassifierPhase', () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
       const pass = drain({ ...h.ctx, abortSignal: controller.signal })
 
-      // Cancel just short of the ten-minute bound, then run past it while the call winds down.
+      // Cancel late in the call, then run on while it winds down.
       await vi.advanceTimersByTimeAsync(599_000)
       controller.abort()
       await vi.advanceTimersByTimeAsync(60_000)

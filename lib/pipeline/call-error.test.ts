@@ -207,13 +207,53 @@ describe('pipelineErrorDetail', () => {
 
 // The close's metadata call: another agent and phase than the pass, which keeps 'classifier'.
 describe('structuredCallFailure', () => {
-  const CALL = { target: 'lore-mgmt', phaseName: 'metadata', timeoutMs: 45_000 } as const
+  const CALL = { target: 'lore-mgmt', phaseName: 'metadata' } as const
 
-  it('reads an abort that reached it as the bound expiring, naming the target', () => {
-    expect(structuredCallFailure({ status: 'aborted', recoverable: [] }, CALL)).toEqual({
-      lastError: 'timeout after 45000ms',
-      error: { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 45000ms' },
+  // Its callers return an aborted call as a cancel before they map a failure.
+  it('takes no aborted result (checked by tsc)', () => {
+    const aborted = { status: 'aborted', recoverable: [] } as const
+    // @ts-expect-error an aborted call is a cancel, never a failure
+    const map = () => structuredCallFailure(aborted, CALL)
+    expect(map).toBeTypeOf('function')
+  })
+
+  // classifier.md → Status block: the status keeps the bare cause, the reader the target's prefix.
+  it("keeps a provider timeout's lastError bare and its error's detail prefixed", () => {
+    expect(
+      structuredCallFailure(
+        {
+          status: 'failed',
+          error: {
+            tier: 'provider',
+            reason: 'timeout',
+            detail: 'lore-mgmt: timeout after 300000ms',
+          },
+          recoverable: [],
+        },
+        CALL,
+      ),
+    ).toEqual({
+      lastError: 'timeout after 300000ms',
+      error: { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 300000ms' },
     })
+  })
+
+  it.each<[string, CallRetryError, string]>([
+    [
+      'a timeout naming another target',
+      { tier: 'provider', reason: 'timeout', detail: 'classifier: timeout after 30000ms' },
+      'classifier: timeout after 30000ms',
+    ],
+    [
+      'another cause that opens with the target',
+      { tier: 'provider', reason: 'network', detail: 'lore-mgmt: connection reset' },
+      'lore-mgmt: connection reset',
+    ],
+    ['a timeout with no detail', { tier: 'provider', reason: 'timeout' }, 'timeout'],
+  ])('leaves %s as it is in lastError', (_label, error, lastError) => {
+    expect(
+      structuredCallFailure({ status: 'failed', error, recoverable: [] }, CALL).lastError,
+    ).toBe(lastError)
   })
 
   it('maps an unresolved model to a config-resolver error for the target and phase', () => {

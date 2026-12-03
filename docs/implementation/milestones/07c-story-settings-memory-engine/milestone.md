@@ -861,7 +861,7 @@ none: the later slice reads the earlier one's result.
   other's.
 - **Two schema test files.** 7.6 and 7c.5 both add cases to the story
   config schema's test and the app settings schema's test.
-- **Read, not edited.** 7c.6 reads `bounded-structured-call.ts` and
+- **Read, not edited.** 7c.6 reads `phase-structured-call.ts` and
   `prompt-schema.ts`, which 7.1 edits; 7c.4's parity test reads
   `chapter-close-boundary-call.ts`, which 7.15 edits.
 - **E2E harness and mock.** `e2e/harness/seed.ts`,

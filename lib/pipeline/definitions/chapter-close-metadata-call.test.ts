@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CallRetryError, generateStructured } from '@/lib/ai'
+import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import type { ChapterPartCut } from '@/lib/chapters'
 import {
   STORY_SETTINGS_DEFAULTS,
@@ -43,6 +44,40 @@ vi.mock('@/lib/ai', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, generateStructured: generateStructuredMock }
 })
+
+vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runProviderCall: vi.fn(),
+}))
+
+// The real call, for the cases that run its per-attempt bound over a programmed provider.
+const { generateStructured: realGenerateStructured } = await vi.importActual<{
+  generateStructured: typeof generateStructured
+}>('@/lib/ai')
+
+// Stalls each provider attempt until its signal aborts, as a hung server does; returns each wait.
+function stallEachAttempt(): number[] {
+  const waited: number[] = []
+  vi.mocked(runProviderCall).mockImplementation(
+    ({ abortSignal }) =>
+      new Promise<never>((_resolve, reject) => {
+        const startedAt = Date.now()
+        abortSignal?.addEventListener(
+          'abort',
+          () => {
+            waited.push(Date.now() - startedAt)
+            reject(new DOMException('aborted', 'AbortError'))
+          },
+          { once: true },
+        )
+      }),
+  )
+  return waited
+}
+
+// A provider attempt's reply, as runProviderCall returns it.
+const providerReply = (value: unknown) =>
+  ({ text: JSON.stringify(value), finishReason: 'stop', usage: undefined }) as never
 
 const DEFINITION = {
   mode: 'adventure' as const,
@@ -321,6 +356,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   generateStructuredMock.mockReset()
+  vi.mocked(runProviderCall).mockReset()
   resetPhaseDb(phaseDb)
   resetAllStores()
   await wireModels()
@@ -657,73 +693,63 @@ describe('requestChapterMetadata', () => {
     ])
   })
 
-  // classifier.md → Failure policy: a never-answering provider expires as a failure, not an abort,
-  // at the lore-mgmt agent's own bound (M5 milestone → C2).
-  describe('the bound on the call', () => {
-    // Resolves with the fake-clock ms in flight when the call's signal aborts: the bound it armed.
-    function callAbortedAfter(): Promise<number> {
-      return new Promise((reportElapsed) => {
-        generateStructuredMock.mockImplementation(
-          (...args: unknown[]) =>
-            new Promise((resolve) => {
-              const signal = args[4] as AbortSignal
-              const startedAt = Date.now()
-              signal.addEventListener('abort', () => {
-                reportElapsed(Date.now() - startedAt)
-                resolve({ status: 'aborted', recoverable: [] })
-              })
-            }) as never,
-        )
-      })
-    }
-
-    async function runToExpiry() {
+  // classifier.md → Failure policy: each attempt holds the lore-mgmt agent's own bound (M5
+  // milestone → C2); a first attempt that times out retries, and a second fails the call.
+  describe('the per-attempt bound on the call', () => {
+    async function runOnFakeClock() {
       vi.useFakeTimers()
       try {
-        const elapsed = callAbortedAfter()
         const call = drain(phaseCtx())
-        // Past every bound under test, so a wrong one still expires and the assertion names it.
+        // Past two 300 s attempts and the backoff between them.
         await vi.advanceTimersByTimeAsync(1_000_000)
-        return { elapsedMs: await elapsed, ...(await call) }
+        return await call
       } finally {
         vi.useRealTimers()
       }
     }
 
-    it("fails at the lore-mgmt profile's timeout, not the classifier's", async () => {
+    it("fails after its second attempt at the lore-mgmt profile's timeout, not the classifier's", async () => {
       await wireModels({ lore: 45, classifier: 30 })
+      generateStructuredMock.mockImplementation(realGenerateStructured)
+      const waited = stallEachAttempt()
 
-      const { elapsedMs, events, outcome } = await runToExpiry()
+      const { events, outcome } = await runOnFakeClock()
 
-      expect(elapsedMs).toBe(45_000)
-      expect(events).toEqual([])
-      expect(outcome).toEqual({
-        status: 'failed',
-        error: { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 45000ms' },
-      })
+      const timeout = {
+        kind: 'provider',
+        reason: 'timeout',
+        detail: 'lore-mgmt: timeout after 45000ms',
+      }
+      expect(waited).toEqual([45_000, 45_000])
+      expect(events).toEqual([{ type: 'recoverable_error', error: timeout }])
+      expect(outcome).toEqual({ status: 'failed', error: timeout })
     })
 
-    it('disarms the bound once the call settles', async () => {
-      generateStructuredMock.mockResolvedValue({ status: 'ok', value: REPLY, recoverable: [] })
+    it("leaves no timer once the call settles, its attempt's bound disarmed", async () => {
+      generateStructuredMock.mockImplementation(realGenerateStructured)
+      vi.mocked(runProviderCall).mockResolvedValue(providerReply(REPLY))
       vi.useFakeTimers()
       try {
         const { outcome } = await drain(phaseCtx())
         expect(outcome).toMatchObject({ status: 'ok' })
+        expect(runProviderCall).toHaveBeenCalledOnce()
         expect(vi.getTimerCount()).toBe(0)
       } finally {
         vi.useRealTimers()
       }
     })
 
-    it('bounds the call at ten minutes when the lore-mgmt profile sets no timeout', async () => {
+    it('bounds each attempt at 300000 ms when the lore-mgmt profile sets no timeout', async () => {
       await wireModels({ classifier: 30 })
+      generateStructuredMock.mockImplementation(realGenerateStructured)
+      const waited = stallEachAttempt()
 
-      const { elapsedMs, outcome } = await runToExpiry()
+      const { outcome } = await runOnFakeClock()
 
-      expect(elapsedMs).toBe(600_000)
-      expect(outcome).toMatchObject({
+      expect(waited).toEqual([300_000, 300_000])
+      expect(outcome).toEqual({
         status: 'failed',
-        error: { detail: 'lore-mgmt: timeout after 600000ms' },
+        error: { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 300000ms' },
       })
     })
   })
@@ -925,58 +951,67 @@ describe('requestChapterMetadata over parts', () => {
     ])
   })
 
-  // Four calls of 30s each take 120s: a bound shared across them would expire in the second.
-  it('bounds each call on its own, so calls that each fit the bound all land', async () => {
+  // Four calls of one 30 s attempt each take 120 s: a bound shared across them would expire in the
+  // second.
+  it("bounds each call's attempts on their own, so calls that each fit the bound all land", async () => {
     await wireModels({ lore: 45 })
-    generateStructuredMock.mockImplementation(
-      (_target, _prompt, schema, _config, signal) =>
-        new Promise((resolve) => {
-          const value = schema === chapterPartSummarySchema ? { summary: 'A part.' } : MERGED
-          const timer = setTimeout(() => resolve({ status: 'ok', value, recoverable: [] }), 30_000)
-          signal.addEventListener('abort', () => {
-            clearTimeout(timer)
-            resolve({ status: 'aborted', recoverable: [] })
-          })
-        }) as never,
+    generateStructuredMock.mockImplementation(realGenerateStructured)
+    const replies: unknown[] = [
+      { summary: 'A part.' },
+      { summary: 'A part.' },
+      { summary: 'A part.' },
+      MERGED,
+    ]
+    vi.mocked(runProviderCall).mockImplementation(
+      ({ abortSignal }) =>
+        new Promise<never>((resolve, reject) => {
+          const timer = setTimeout(() => resolve(providerReply(replies.shift())), 30_000)
+          abortSignal?.addEventListener(
+            'abort',
+            () => {
+              clearTimeout(timer)
+              reject(new DOMException('aborted', 'AbortError'))
+            },
+            { once: true },
+          )
+        }),
     )
     vi.useFakeTimers()
     try {
       const call = drain(phaseCtx(), RANGE, THREE_PARTS)
       await vi.advanceTimersByTimeAsync(200_000)
-      const { outcome } = await call
+      const { events, outcome } = await call
 
       expect(outcome).toEqual({ status: 'ok', metadata: MERGED })
+      expect(events).toEqual([])
       expect(callKinds()).toEqual(['part', 'part', 'part', 'chapter'])
+      expect(runProviderCall).toHaveBeenCalledTimes(4)
     } finally {
       vi.useRealTimers()
     }
   })
 
-  it('fails, not aborts, when a later part call expires at its own bound', async () => {
+  it('fails, not aborts, when a later part call times out on both its attempts', async () => {
     await wireModels({ lore: 45 })
-    let part = 0
-    generateStructuredMock.mockImplementation(
-      (_target, _prompt, schema, _config, signal) =>
-        new Promise((resolve) => {
-          if (schema === chapterPartSummarySchema) part++
-          if (part === 1) {
-            resolve({ status: 'ok', value: { summary: 'A part.' }, recoverable: [] })
-            return
-          }
-          signal.addEventListener('abort', () => resolve({ status: 'aborted', recoverable: [] }))
-        }) as never,
-    )
+    generateStructuredMock.mockImplementation(realGenerateStructured)
+    const waited = stallEachAttempt()
+    vi.mocked(runProviderCall).mockResolvedValueOnce(providerReply({ summary: 'A part.' }))
     vi.useFakeTimers()
     try {
       const call = drain(phaseCtx(), RANGE, THREE_PARTS)
       await vi.advanceTimersByTimeAsync(1_000_000)
-      const { outcome } = await call
+      const { events, outcome } = await call
 
-      expect(outcome).toEqual({
-        status: 'failed',
-        error: { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 45000ms' },
-      })
+      const timeout = {
+        kind: 'provider',
+        reason: 'timeout',
+        detail: 'lore-mgmt: timeout after 45000ms',
+      }
+      expect(waited).toEqual([45_000, 45_000])
+      expect(events).toEqual([{ type: 'recoverable_error', error: timeout }])
+      expect(outcome).toEqual({ status: 'failed', error: timeout })
       expect(callKinds()).toEqual(['part', 'part'])
+      expect(runProviderCall).toHaveBeenCalledTimes(3)
     } finally {
       vi.useRealTimers()
     }

@@ -36,7 +36,7 @@ import {
 import { closeParts } from './close-agent/parts'
 import { CLOSE_TARGET, CLOSE_PHASE, type CloseRange } from './intermediates'
 import { storesHoldBranch } from './stores-hold-branch'
-import { boundedStructuredCall } from '../bounded-structured-call'
+import { phaseStructuredCall } from '../phase-structured-call'
 import type { PhaseContext, PhaseEmittedEvent, PhaseFailure, PipelineError } from '../types'
 
 const TARGET = CLOSE_TARGET
@@ -137,7 +137,7 @@ async function* metadataCall<T>(
   schema: z.ZodType<T>,
   modelConfig: ResolveModelConfig,
 ): AsyncGenerator<PhaseEmittedEvent, CallOutcome<T>> {
-  const call = yield* boundedStructuredCall({
+  const call = yield* phaseStructuredCall({
     target: TARGET,
     phaseName: CLOSE_PHASE.metadata,
     prompt,

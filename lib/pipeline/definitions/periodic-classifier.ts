@@ -56,8 +56,8 @@ import { PER_TURN_KIND } from './per-turn'
 import { storesHoldBranch } from './stores-hold-branch'
 import { definePipeline } from '../authoring/define'
 import { getPipeline } from '../authoring/registry'
-import { boundedStructuredCall } from '../bounded-structured-call'
 import { pipelineErrorDetail } from '../call-error'
+import { phaseStructuredCall } from '../phase-structured-call'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult, ResolverInput } from '../types'
 
 export { PERIODIC_CLASSIFIER_KIND }
@@ -246,7 +246,7 @@ export async function* periodicClassifierPhase(
   // Read by the status block; left behind by a crash, it holds the branch until a boot clears it.
   await writeStatus(ctx, nextStatusOnStart(status))
 
-  const call = yield* boundedStructuredCall({
+  const call = yield* phaseStructuredCall({
     target: 'classifier',
     phaseName: CLASSIFY_PHASE,
     prompt,

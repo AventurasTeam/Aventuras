@@ -2,6 +2,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import type { CallRetryError, generateStructured } from '@/lib/ai'
+import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import {
   STORY_SETTINGS_DEFAULTS,
   type OpenRegionRow,
@@ -40,6 +41,36 @@ vi.mock('@/lib/ai', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   generateStructured: generateStructuredMock,
 }))
+
+vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runProviderCall: vi.fn(),
+}))
+
+// The real call, for a case that runs its per-attempt bound over a stalled provider.
+const { generateStructured: realGenerateStructured } = await vi.importActual<{
+  generateStructured: typeof generateStructured
+}>('@/lib/ai')
+
+// Stalls each provider attempt until its signal aborts, as a hung server does; returns each wait.
+function stallEachAttempt(): number[] {
+  const waited: number[] = []
+  vi.mocked(runProviderCall).mockImplementation(
+    ({ abortSignal }) =>
+      new Promise<never>((_resolve, reject) => {
+        const startedAt = Date.now()
+        abortSignal?.addEventListener(
+          'abort',
+          () => {
+            waited.push(Date.now() - startedAt)
+            reject(new DOMException('aborted', 'AbortError'))
+          },
+          { once: true },
+        )
+      }),
+  )
+  return waited
+}
 
 const DEFINITION = {
   mode: 'adventure' as const,
@@ -202,6 +233,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   generateStructuredMock.mockReset()
+  vi.mocked(runProviderCall).mockReset()
   resetPhaseDb(phaseDb)
   resetAllStores()
   const settings = await hydrateAppSettings(async () => ({
@@ -447,28 +479,26 @@ describe('requestChapterBoundary — outcomes', () => {
     expect((await drain()).outcome).toEqual(outcome)
   })
 
-  // An expiry aborts the call as a cancel does, but it is the provider's fault: no fallback.
-  it('fails a call that outlives its bound as a provider timeout', async () => {
-    generateStructuredMock.mockImplementation(
-      (...args: unknown[]) =>
-        new Promise((resolve) => {
-          const signal = args[4] as AbortSignal
-          signal.addEventListener('abort', () => resolve({ status: 'aborted', recoverable: [] }))
-        }) as never,
-    )
+  // Two timed-out attempts are the provider's fault: no fallback.
+  it('fails a call whose two attempts outlast their bound as a provider timeout', async () => {
+    generateStructuredMock.mockImplementation(realGenerateStructured)
+    const waited = stallEachAttempt()
     vi.useFakeTimers()
     try {
       const pending = drain()
-      // Past the ten-minute default bound, so a wrong bound still expires and the detail names it.
+      // Past two 300 s attempts and the backoff between them.
       await vi.advanceTimersByTimeAsync(1_000_000)
-      expect((await pending).outcome).toEqual({
-        status: 'failed',
-        error: {
-          kind: 'provider',
-          reason: 'timeout',
-          detail: 'lore-mgmt: timeout after 600000ms',
-        },
+
+      const timeout = {
+        kind: 'provider',
+        reason: 'timeout',
+        detail: 'lore-mgmt: timeout after 300000ms',
+      }
+      expect(await pending).toEqual({
+        events: [{ type: 'recoverable_error', error: timeout }],
+        outcome: { status: 'failed', error: timeout },
       })
+      expect(waited).toEqual([300_000, 300_000])
     } finally {
       vi.useRealTimers()
     }

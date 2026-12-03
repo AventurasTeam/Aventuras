@@ -261,7 +261,7 @@ order, stopping as soon as `totalTokens <= targetBudget`:
    `targetBudget`) and rebuild the Stage 3 prompt for that single turn.
    Never drop the last turn, `system` half, JSON schema contract,
    `lead`, or the scene/location ids referenced by that turn. Hand to
-   `boundedStructuredCall`; if `totalTokens > W` on a known window, the
+   `phaseStructuredCall`; if `totalTokens > W` on a known window, the
    pre-send check refuses it with `ContextWindowError` and surfaces the
    existing **Memory update failed** system entry.
 

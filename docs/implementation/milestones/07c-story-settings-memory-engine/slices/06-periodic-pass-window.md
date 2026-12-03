@@ -42,7 +42,7 @@
     own parity case: this slice adds its structured cases.
   - `lib/ai/context-window.ts` with 7.1, which edits one literal
     (`:294`); this slice adds `countStructuredPrompt`.
-  - Read, not edited: `lib/pipeline/bounded-structured-call.ts` and
+  - Read, not edited: `lib/pipeline/phase-structured-call.ts` and
     `lib/ai/prompt-schema.ts`, which 7.1 edits.
   - With [Slice 7c.4](./04-bundled-pack-guard.md):
     `lib/pipeline/definitions/classifier-context.test.ts`, whose
@@ -226,8 +226,8 @@ write writes the status, except a failed resolve.
   estimate, not an approximation of it. Summing the system half, the
   user half and the two contract texts apart, as canon words it, isn't:
   the tokenizer merges across the joins.
-- **Why not prime the count.** `boundedStructuredCall` forbids
-  `sections` (`bounded-structured-call.ts:39`), and the fit needs the
+- **Why not prime the count.** `phaseStructuredCall` forbids
+  `sections` (`phase-structured-call.ts`, its `sections?: never` option), and the fit needs the
   figure before it sends anyway. The sent texts are in the cache, so the
   check's count of them is a cache hit.
 - `prompt-schema.ts` stays unedited (C8). The system join is repeated in
@@ -361,7 +361,7 @@ directly and run on the test database.
   are recomputed, and Stages 2 and 3 run again on that window, stopping
   at the first fit, as canon's "stopping as soon as" rule has every
   stage do. When nothing fits, the fully reduced one-turn prompt goes to
-  `boundedStructuredCall`, still holding the turn, the system half, the
+  `phaseStructuredCall`, still holding the turn, the system half, the
   contract, the lead line and the rows of the turn's scene and location.
   Over a known window the check then refuses it and the pass fails as
   any `context-window` failure does.
@@ -594,7 +594,7 @@ so no case passes on a budget that never constrained it.
    fails it (mutation check).
 7. `git diff main -- lib/ai/index.ts` adds `countPromptText` and
    `countStructuredPrompt` and removes nothing;
-   `git diff --stat main -- lib/ai/prompt-schema.ts lib/pipeline/bounded-structured-call.ts`
+   `git diff --stat main -- lib/ai/prompt-schema.ts lib/pipeline/phase-structured-call.ts`
    prints nothing.
 
 **The lean baseline.**
