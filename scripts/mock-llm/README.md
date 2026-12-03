@@ -146,7 +146,8 @@ Narrative has no such wrapper, so one `http` failure fails the run, as does a
 The other kinds commit: `malformed` through
 piggyback parse recovery, `stream-cut` as a reply holding what arrived, with
 an `interrupted` notice when the cut fell in the prose (the SDK reports the
-missing stop frame as `other` with no raw reason), and `length` as below.
+missing stop frame as an error and an `error` finish; the app drops the error
+and reads the finish as `interrupted`), and `length` as below.
 
 Where a narrative `length` cut lands depends on the active response: the mock
 halves the rendered reply, prose plus its trailing blocks. On "Long scene" the

@@ -1468,8 +1468,10 @@ error body in an array, which still matches by keyword but quotes the
 whole JSON as the provider's message. An overflow sent inside the
 stream after an HTTP 200 isn't recognized past the first chunk, where
 `@ai-sdk/anthropic` rethrows an error as an `APICallError`:
-`@ai-sdk/openai-compatible` hands it over as a plain string, not an
-`APICallError`, so the turn fails as a provider `network` error, or,
+`@ai-sdk/openai-compatible` hands over the chunk's error object, which
+`ai` wraps in an `AI_StreamProviderError` (the server's message, type,
+code and status), still not an `APICallError`, so the turn fails as a
+provider `network` error, or,
 reproduced through the real SDK, as a provider timeout when a stall
 follows, because an expired stream fails as a timeout
 ([`generation-pipeline.md → Two retry tiers, both at phase level`](./generation-pipeline.md#two-retry-tiers-both-at-phase-level));

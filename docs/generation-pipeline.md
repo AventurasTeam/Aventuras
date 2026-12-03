@@ -2662,8 +2662,9 @@ for **structured output**, `tool_choice`, `tool choice`, `tools` and
 OpenRouter's 404 wording for a server or model that takes no tools.
 Only the words of a capability the request
 as sent carried are matched, a profile's `customJson` keys included.
-Reasoning is carried when a thinking setting went out: an Anthropic
-call with a thinking budget, since a disabled setting sends no field.
+Reasoning is carried when an Anthropic call sent a thinking budget; a
+disabled setting carries none, though the adapter still sends a
+thinking block for it.
 Structured output is carried when the JSON response format went out: a
 structured call under `force-on`, since under `auto` the schema rides
 the prompt. Tool calling is carried when a non-empty tool list went
