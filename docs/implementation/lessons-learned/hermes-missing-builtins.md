@@ -35,12 +35,13 @@ Found 2026-11-14 in a triage pass, from 5.9's clustering review.
 ## React Native's `AbortSignal` lacks `any` and `throwIfAborted`
 
 **Symptom.** Run under React Native's abort classes with no shim,
-`streamText` ends every narrative stream with an error part,
-`TypeError: AbortSignal.any is not a function`, and a close's tool
-step whose model sent a call that doesn't parse rejects with
-`TypeError: abortSignal?.throwIfAborted is not a function` instead of
-returning the call as invalid. The web export, Electron and Node run
-both paths clean.
+`streamText` ends every narrative stream with a `TypeError` error part,
+and a close's tool step whose model sent a call that doesn't parse
+rejects with a `TypeError` instead of returning the call as invalid.
+Node words them `AbortSignal.any is not a function` and
+`abortSignal?.throwIfAborted is not a function`; Hermes prints
+`undefined is not a function`, as above. The web export, Electron and
+Node run both paths clean.
 
 **Why.** The gap is React Native's, not Hermes': `setUpXHR.js`
 (`react-native/Libraries/Core`) installs `abort-controller` 3.0.0 as
@@ -66,18 +67,19 @@ classes in Node (`lib/ai/hermes-abort.test.ts`).
   `timeout` option. A `generateText`, `streamText` or `embedMany` call
   takes one `abortSignal`, composed with `boundedSignal` first when two
   things can stop it.
-- Never read an abort's reason on native; it is `undefined`.
+- Never rely on an abort's reason on native; it is `undefined`.
   `abortCauseOf` (`lib/abort.ts`) tells a timeout from a stop.
-- The SDK calls `throwIfAborted` at more sites, on paths the app
+- The SDK calls `throwIfAborted` at more sites, including paths the app
   doesn't take today: a `generateText` step after the first,
   `streamText`'s stream retry (`streamRetries` stays unset), the
   Google and OpenRouter adapters, and provider-utils' experimental
   decision, evaluation and extraction entries. The shim covers them too.
 - The emulation test reaches only the paths it drives. To check a new
-  SDK version, grep its dists and read each hit's caller:
+  SDK version, grep every package the move brought in and read each
+  hit's caller; `--include='*.js'` skips the maps and typings:
 
   ```sh
-  grep -rnoE 'AbortSignal\.(any|timeout)|throwIfAborted' node_modules/ai/dist node_modules/@ai-sdk/*/dist node_modules/@openrouter/ai-sdk-provider/dist
+  grep -rnoE --include='*.js' 'AbortSignal\.(any|timeout)|throwIfAborted' node_modules/ai/dist node_modules/@ai-sdk/*/dist node_modules/@openrouter/ai-sdk-provider/dist node_modules/@workflow/serde/dist
   ```
 
 Found 2026-12-03, planning Slice 7.1's move to AI SDK v7.

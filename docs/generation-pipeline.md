@@ -2429,8 +2429,9 @@ Anthropic's `refusal` maps to, is a filter stopping it. `'interrupted'`,
 or `'other'` with no raw reason, is a stream that closed with no finish
 signal: the Anthropic adapter reports a body that just ends that way as
 `'interrupted'`, and the app reads the OpenAI-compatible adapter's error
-for `[DONE]` with no `finish_reason` as `'interrupted'` too, so a cut
-stream can't be told from a server that never sends one. Each commits
+for a stream that ends with no `finish_reason`, `[DONE]` or not, as
+`'interrupted'` too, so a cut stream can't be told from a server that
+never sends one. Each commits
 with a mark of its own cause, `content-filter` or `interrupted`,
 under the same rules: a fragment of an opener is
 removed, and a closed trailing block means the prose ended, so it

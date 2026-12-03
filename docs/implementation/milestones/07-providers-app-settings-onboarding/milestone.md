@@ -1125,7 +1125,9 @@ entries). Consumer: 7.13.
   function; C3's shared shell, its link-while-open rule and the
   retargeted fix links; C4's move to Slice 7.15 and its
   embeds-stay-live decision; C5's shim, read from package source and
-  not run; C7's removal design, its per-endpoint probe and onboarding's
+  then run on an Android dev client in Slice 7.1
+  ([Implementation notes](./slices/01-sdk-v7-abort-contract.md#implementation-notes));
+  C7's removal design, its per-endpoint probe and onboarding's
   dimension; C8's language rule; C10's empty-list rule; and the splits
   that made Slices 7.15 and 7.16. The final audit's own fixes had no
   audit either: the store reload on a stale-reference refusal and the

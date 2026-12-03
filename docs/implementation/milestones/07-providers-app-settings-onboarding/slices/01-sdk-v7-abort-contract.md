@@ -573,7 +573,7 @@ gets its retry, and two of the three `lastError` writers add a
 
 ## Implementation notes
 
-**Load proofs (Task 2).** On `ai` 7.0.188, `@ai-sdk/anthropic`
+**Load proofs.** On `ai` 7.0.188, `@ai-sdk/anthropic`
 4.0.113, `@ai-sdk/openai-compatible` 3.0.98, `@ai-sdk/openai` 4.0.128,
 `@ai-sdk/google` 4.0.130 and `@openrouter/ai-sdk-provider` 3.1.0. A
 temporary module in `lib/ai`, imported by the barrel on every target,
@@ -601,14 +601,14 @@ app's own imports of `lib/ai`.
   `provider-call.test.ts` compares the result's request body with the
   body the adapter sent.
 - **A stream ends on abort** with an `abort` part and no throw, read in
-  `ai` 7.0.188 `dist/index.js:5999-6031`: the read loop checks the
-  call's own signal, enqueues the `abort` part and closes. Task 8's
+  `ai` 7.0.188 `dist/index.js:5988-6032`: the read loop checks the
+  call's own signal, enqueues the `abort` part and closes.
   `lib/ai/hermes-abort.test.ts` pins it under React Native's abort
   classes. `narrative-timeout-sdk.test.ts` passes on v7 and shows only
   that a stalled stream ended by the bound's abort reads as a timeout,
   committing nothing: it can't tell an `abort` part from a throw.
 
-**The dist scan (Task 2).** The six packages' dists and their v7
+**The dist scan.** The six packages' dists and their v7
 dependencies (`@ai-sdk/provider-utils`, `@ai-sdk/provider`,
 `@ai-sdk/gateway`, `@workflow/serde`) were searched for the runtime
 APIs React Native's globals may lack. The hits match the planning read,
@@ -622,19 +622,21 @@ and the app reaches no site beyond the two known ones:
   The shim covers them all.
 - `structuredClone`: UI-message and tool-approval paths in `ai` only.
 - `TextDecoderStream`, and a `TextDecoder` built at module load in
-  provider-utils and in OpenRouter: Expo's native runtime installs both,
-  and the Android load ran them.
+  provider-utils and in OpenRouter: Expo's native runtime installs both.
+  The Android load ran only the module-load `TextDecoder` builds.
 - `Intl.Segmenter`: `smoothStream` only, which the app doesn't use.
   `groupBy` in the gateway is a request parameter. No `withResolvers`,
   `fromAsync` or `toSorted`.
 
-**Feature detection elsewhere (Task 2).** Of the app's other
+**Feature detection elsewhere.** Of the app's other
 dependencies, only `react-native-quick-crypto` ships one: its nested
 `readable-stream` 4.7.0 takes `AbortSignal.any`, else its own fallback,
 when it loads. Quick-crypto loads lazily for the embedder download's
 hashing, after `lib/polyfills` runs, so on Android it takes the shim's
 `any`, which keeps the same contract. The other hits are build, dev and
 test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
+
+**What the slice settled and shipped.**
 
 - **Developer decisions.**
   - An Anthropic `claude-` id the 4.x adapter doesn't list: the app
@@ -670,14 +672,16 @@ test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
   SDK's graph: those six, `@ai-sdk/provider` 4.0.40,
   `@ai-sdk/provider-utils` 5.0.87 (its two 4.0.x copies collapse into
   it), `@ai-sdk/gateway` 4.0.161 and `eventsource-parser` 3.1.1, plus
-  new `@opentelemetry/api` 1.9.1 and `@workflow/serde` 4.1.0.
+  new `@workflow/serde` 4.1.0. `@opentelemetry/api` 1.9.1 was already
+  resolved; it is now an optional snapshot, since `ai` no longer
+  depends on it.
 - **Aliases.** Every deprecated alias moved, none kept: `system` to
   `instructions` (`promptParams`, the tool step's call), `onFinish` to
   `onEnd` (the narrative facade), `fullStream` to `stream` and the
   top-level `reasoningText` to `finalStep` (`per-turn.ts`), the
   top-level `request` and `response` to `finalStep` (`tool-step.ts`),
   and `textEmbeddingModel` to `embeddingModel` (`embedding.ts`). The
-  five middleware objects declare `specificationVersion: 'v4'`
+  six middleware objects declare `specificationVersion: 'v4'`
   explicitly, so the next major shows. The unit mocks moved from
   `MockLanguageModelV3` to `MockLanguageModelV4`: a V3 mock reaches v7
   through a compatibility wrapper no production adapter takes.
@@ -693,11 +697,13 @@ test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
   set max output is sent as set, clamped to 4,096 on the haiku id. A
   thinking budget of 2,048 is sent as an enabled thinking block with
   that budget on the haiku and nova ids, and `max_tokens` is the budget
-  plus the max output (3,048 under a max output of 1,000; 4,096 on the
-  haiku id and 130,048 on the nova id with none); the sonnet id gets an
-  adaptive block and `max_tokens` as the max output. A disabled setting
-  now sends a disabled block on the haiku and nova ids and a
-  `between_tools` one on the sonnet id, where 3.x sent nothing.
+  plus the max output, clamped to the model's cap where the adapter
+  lists one (3,048 under a max output of 1,000; with none, 4,096 on
+  the haiku id, clamped, and 130,048 on the nova id, unclamped); the
+  sonnet id gets an adaptive block and `max_tokens` as the max output.
+  A disabled setting now sends a disabled block on the haiku and nova
+  ids and a `between_tools` one on the sonnet id, where 3.x sent
+  nothing.
   Force-on sends `output_config.format` on the two 128,000 rows and the
   JSON tool on the haiku id. The browser-access header is sent on the
   default host and not on a proxy endpoint.
@@ -728,13 +734,14 @@ test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
   `aborted`, committed nothing of it and handed the draft back, as on
   desktop. Logcat held no `AbortSignal` or `throwIfAborted` error. The
   dev client's LogBox showed the logger's `pipeline.run_aborted` line
-  as an error toast after the cancel; the logger emits it at error
-  level on native whatever the cause, and the slice changed nothing
-  there.
+  as an error toast after the cancel: the orchestrator logs it at error
+  level on every platform whatever the cause, LogBox being only what
+  displays it, and the slice changed nothing there.
 - **Desktop** (`pnpm desktop`, slot 1, against the slot's mock): a
   turn completed and committed its reply.
-- **Tests beyond the slice's list.** `lib/ai/hermes-abort.test.ts` also
-  pins that a timed stream's request carries the bound's signal and a
-  plain stream's the run's own. `lib/polyfills/abort-signal.test.ts`
-  pins that `any` removes its listener from every source as soon as the
-  first one aborts.
+- **Assertions beyond the acceptance criteria.**
+  `lib/ai/hermes-abort.test.ts` also pins the signal the request
+  carries: under a set timeout it is one other than the run's, which
+  the run's stop still reaches, and with none set it is the run's own.
+  `lib/polyfills/abort-signal.test.ts` pins that `any` removes its
+  listener from every source once it aborts.
