@@ -434,7 +434,7 @@ describe('the capability hint on a tool step', () => {
   })
 })
 
-// D1: three ids through the adapter as the app builds it; the unlisted one gets no figure of the
+// Three ids through the adapter as the app builds it; the unlisted one gets no figure of the
 // app's own, so it sends what 4.x picks for an id it doesn't know.
 const ANTHROPIC_IDS = ['claude-3-haiku-20240307', 'claude-sonnet-5-5', 'claude-nova-1'] as const
 type AnthropicId = (typeof ANTHROPIC_IDS)[number]
