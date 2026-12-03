@@ -36,6 +36,8 @@ reviews:
       enabled: false
 
 knowledge_base:
+  mcp:
+    usage: enabled
   code_guidelines:
     filePatterns:
       - files: "docs/decisions/**/*.md"
