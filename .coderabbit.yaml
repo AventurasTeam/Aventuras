@@ -5,9 +5,6 @@ reviews:
   path_filters:
     - "!docs/**"
     - "!guides/**"
-  auto_review:
-    base_branches:
-      - master
   finishing_touches:
     unit_tests:
       enabled: false
