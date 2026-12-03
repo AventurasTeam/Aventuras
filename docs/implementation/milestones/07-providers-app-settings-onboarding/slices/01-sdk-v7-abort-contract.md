@@ -249,11 +249,11 @@ gets its retry, and two of the three `lastError` writers add a
   step's figure, pinned rather than assumed.
 - **Anthropic 4.x behaviour**, pinned by tests through the captured
   fetch for three ids: the stub's `claude-3-haiku-20240307`, a listed
-  current model, and an unlisted `claude-` id. Each pins the sent
-  temperature, `max_tokens` with and without a set max output and with a
-  thinking budget, `thinking`, force-on's structured path and the
+  current model, and a `claude-` id 4.x doesn't recognise. Each pins the
+  sent temperature, `max_tokens` with and without a set max output and
+  with a thinking budget, `thinking`, force-on's structured path and the
   browser-access header. Read while writing this doc, not run: 4.x drops
-  the temperature for an id it doesn't list, with only a warning, and
+  the temperature for an id it doesn't recognise, with only a warning, and
   sends such an id `max_tokens` 128,000 when none is set, where 3.x sent
   4,096 (`@ai-sdk/anthropic` 4.0.113 `dist/index.js:890-935,1062,4977-4999,5181`).
   See [Open questions](#open-questions).
@@ -631,13 +631,30 @@ test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
 **What the slice settled and shipped.**
 
 - **Developer decisions.**
-  - An Anthropic `claude-` id the 4.x adapter doesn't list: the app
-    sends no max output of its own. With none set in the profile, 4.x
-    sends such an id `max_tokens` 128,000 and drops its temperature; a
-    model whose cap is lower refuses the call with a 400 that names the
-    cap, and the profile's max output is the fix. Every current Claude
-    family is listed in 4.0.113, so the case is a family newer than the
-    installed adapter. Settled for Slice 7.6 too.
+  - An Anthropic `claude-` id the 4.x adapter doesn't recognise: the
+    app sends no max output of its own. With none set in the profile,
+    4.x sends such an id `max_tokens` 128,000 and drops its temperature;
+    a model whose cap is lower refuses the call with a 400 that names
+    the cap, and the profile's max output is the fix. Settled for Slice
+    7.6 too. The adapter recognises an id it lists; one that holds a
+    listed family's hyphenated name anywhere, so a provider prefix or a
+    date still matches (`anthropic/claude-sonnet-4-5`); and a Claude 3
+    or older id, dotted or hyphenated, which takes a legacy row of 4,096
+    (`dist/index.js:827-829,950-1035`). Two kinds of id miss it: a
+    family newer than the installed adapter, and a current model that a
+    proxy spells its own way, with a dotted version
+    (`claude-sonnet-4.5`, `anthropic/claude-sonnet-4.5`,
+    `claude-haiku-4.5`) or as an alias with no version
+    (`claude-sonnet-latest`). The second kind costs what it didn't on
+    3.x, which sent these ids 4,096 and the temperature: a 400 naming
+    a lower cap until a max output is set (Haiku 4.5's is 64,000), and
+    a temperature dropped with only a warning the app doesn't show,
+    though the model takes one. The premise the decision was taken on,
+    that every current family is listed in 4.0.113 so the case is a
+    newer family, missed that kind (found in 7.1's closing review); the
+    decision stands (developer R1: A, 2026-12-03). How the app learns
+    that an id has no row is Slice 7.6's
+    ([Open questions](./06-provider-adapters.md#open-questions)).
   - The two abort APIs React Native lacks are shimmed in
     `lib/polyfills/abort-signal.ts`, not patched into `ai`:
     `throwIfAborted` sits at 13 sites in `ai` 7.0.188 alone, plus the
