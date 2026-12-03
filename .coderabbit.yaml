@@ -4,7 +4,9 @@ reviews:
   suggested_labels: false
   poem: true
   path_filters:
-    - "!docs/**"
+    - "!docs/architecture/**"
+    - "!docs/evidence/**"
+    - "!docs/README.md"
     - "!guides/**"
   finishing_touches:
     unit_tests:
