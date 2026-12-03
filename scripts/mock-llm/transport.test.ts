@@ -265,7 +265,7 @@ describe('tool lanes through the app transport', () => {
     expect(result.finishReason).toBe('tool-calls')
     expect(result.toolCalls).toMatchObject([{ toolName: 'lookup', input: { query: 'the door' } }])
     expect(result.toolCalls[0]).not.toHaveProperty('invalid')
-    expect(result.reasoningText).toBe('The door first.')
+    expect(result.finalStep.reasoningText).toBe('The door first.')
     expect(mock.ctx.log.list()[0]?.lane).toBe(LOOKUP_LANE)
     expect(mock.ctx.log.list()[0]?.served).toEqual(LOOK_AT_THE_DOOR)
     expect(mock.ctx.discovered.get(LOOKUP_LANE)).toMatchObject({ key: LOOKUP_LANE, block: null })

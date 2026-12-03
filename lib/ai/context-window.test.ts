@@ -910,7 +910,7 @@ describe('windowCheckMiddleware last in a chain', () => {
         windowCheckMiddleware({ window, providerId: 'prov-1', modelId: 'model-1', onEstimate }),
       ],
     })
-    const call = generateText({ model, system: SYSTEM, prompt: USER, maxRetries: 0 })
+    const call = generateText({ model, instructions: SYSTEM, prompt: USER, maxRetries: 0 })
     return { sent, onEstimate, call }
   }
 

@@ -241,9 +241,9 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
   // Counted chunk by chunk, as the streaming card counts it: no encode of the whole text at commit.
   let reasoningCount = 0
   try {
-    // fullStream, not textStream: reasoning deltas stream to the UI as the
+    // stream, not textStream: reasoning deltas stream to the UI as the
     // model thinks instead of appearing only post-hoc in metadata.
-    for await (const part of stream.fullStream) {
+    for await (const part of stream.stream) {
       if (part.type === 'text-delta') {
         content += part.text
         yield { type: 'stream_chunk', targetEntryId: entryId, text: part.text, channel: 'text' }
@@ -260,7 +260,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
   } catch (e) {
     streamError = e
   }
-  // Checked unconditionally, not only under streamError: fullStream ends
+  // Checked unconditionally, not only under streamError: the stream ends
   // GRACEFULLY on abort (an 'abort' part, no throw, no onError), so gating on
   // an error would fall through and commit the partial entry a cancel was
   // supposed to discard.
@@ -319,7 +319,9 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
 
   // Provenance is best-effort: usage or reasoning a provider omits stays off the optional metadata.
   const usage = await Promise.resolve(stream.usage).catch(() => undefined)
-  const reasoningText = await Promise.resolve(stream.reasoningText).catch(() => undefined)
+  const reasoningText = await Promise.resolve(stream.finalStep)
+    .then((step) => step.reasoningText)
+    .catch(() => undefined)
   // A finish reason the SDK rejects, unread, reads as finished.
   const finishReason = await Promise.resolve(stream.finishReason).catch(() => undefined)
   const rawFinishReason = await Promise.resolve(stream.rawFinishReason).catch(() => undefined)

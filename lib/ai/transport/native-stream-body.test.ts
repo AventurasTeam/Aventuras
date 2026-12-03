@@ -41,10 +41,10 @@ function streamErrorOf(fetchImpl: typeof fetch): Promise<unknown> {
       maxRetries: 0,
       onError: ({ error }) => resolve(error),
     })
-    // fullStream terminates silently on a stream failure — onError is the only
+    // The stream terminates silently on a stream failure — onError is the only
     // signal, exactly as per-turn's narrative phase relies on.
     void (async () => {
-      for await (const _ of result.fullStream) void _
+      for await (const _ of result.stream) void _
       resolve(undefined)
     })()
   })

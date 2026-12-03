@@ -126,7 +126,7 @@ function stepOf(reply: StepReply, finishReason: ToolStep['finishReason']): ToolS
         toolName,
         detail: error instanceof Error ? error.message : String(error),
       })),
-    responseMessages: reply.response.messages,
+    responseMessages: reply.finalStep.response.messages,
     text: reply.text,
     finishReason,
     usage: reply.usage,
@@ -136,7 +136,7 @@ function stepOf(reply: StepReply, finishReason: ToolStep['finishReason']): ToolS
 // Anthropic's adapter adds the thinking budget and clamps to the cap of the model ids its table
 // knows; openai-compatible's body is a string, and its max_tokens is maxOutput unchanged.
 function sentMaxOutput(reply: StepReply, maxOutput: number): number {
-  const { body } = reply.request
+  const { body } = reply.finalStep.request
   return typeof body === 'object' &&
     body !== null &&
     'max_tokens' in body &&
@@ -186,7 +186,7 @@ export async function generateToolStep(
   const callFn = async (sig: AbortSignal): Promise<StepReply> => {
     const reply = await runProviderCall({
       model,
-      ...(halves.system === undefined ? {} : { system: halves.system }),
+      ...(halves.instructions === undefined ? {} : { instructions: halves.instructions }),
       messages,
       tools,
       abortSignal: sig,

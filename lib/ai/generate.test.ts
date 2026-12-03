@@ -158,11 +158,11 @@ describe('streamText', () => {
     expect(streamProviderCall).toHaveBeenCalledWith({
       // Wrapped even with no cache marker: the window check rides every stream.
       model: expect.objectContaining({ doStream: expect.any(Function) }),
-      system: ' S\n',
+      instructions: ' S\n',
       prompt: ' P\n',
       abortSignal: signal,
       onError,
-      onFinish: expect.any(Function),
+      onEnd: expect.any(Function),
       temperature: 0.7,
       maxOutputTokens: 2048,
       providerOptions: { anthropic: { thinking: { type: 'enabled', budgetTokens: 1024 } } },
@@ -230,7 +230,7 @@ describe('streamText', () => {
       expect(cancelled.result.timedOut()).toBe(false)
 
       const finished = streamed()
-      finished.call.onFinish?.({} as never)
+      finished.call.onEnd?.({} as never)
       vi.advanceTimersByTime(45_000)
       expect(finished.call.abortSignal?.aborted).toBe(false)
       expect(finished.result.timedOut()).toBe(false)
@@ -269,6 +269,7 @@ describe('streamText', () => {
 
     expect(streamProviderCall).toHaveBeenCalledOnce()
     const call = vi.mocked(streamProviderCall).mock.calls.at(-1)?.[0]
+    expect(call).not.toHaveProperty('instructions')
     expect(call).not.toHaveProperty('system')
     expect(call).toHaveProperty('prompt', 'P')
   })
@@ -503,14 +504,16 @@ describe('generateStructured', () => {
     return vi.mocked(runProviderCall).mock.calls.at(-1)?.[0]
   }
 
-  it('passes both halves verbatim: system as the system option, user as the prompt', async () => {
+  it('passes both halves verbatim: system as instructions, user as the prompt', async () => {
     const call = await sentProviderCall({ system: ' S\n', user: ' P\n' })
-    expect(call).toHaveProperty('system', ' S\n')
+    expect(call).toHaveProperty('instructions', ' S\n')
+    expect(call).not.toHaveProperty('system')
     expect(call).toHaveProperty('prompt', ' P\n')
   })
 
-  it.each(['', ' \n '])('sends no system option for a blank system half (%j)', async (system) => {
+  it.each(['', ' \n '])('sends no instructions for a blank system half (%j)', async (system) => {
     const call = await sentProviderCall({ system, user: 'P' })
+    expect(call).not.toHaveProperty('instructions')
     expect(call).not.toHaveProperty('system')
     expect(call).toHaveProperty('prompt', 'P')
   })
@@ -1042,7 +1045,7 @@ function recordingModel() {
   return {
     seen,
     model: {
-      specificationVersion: 'v3',
+      specificationVersion: 'v4',
       provider: 'test',
       modelId: 'm',
       supportedUrls: {},

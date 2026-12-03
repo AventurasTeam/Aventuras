@@ -6,7 +6,7 @@ import type { LanguageModelMiddleware } from 'ai'
  */
 export function anthropicCacheMarkerMiddleware(): LanguageModelMiddleware {
   return {
-    specificationVersion: 'v3',
+    specificationVersion: 'v4',
     transformParams: async ({ params }) => {
       const lastSystemIdx = params.prompt.findLastIndex((msg) => msg.role === 'system')
       if (lastSystemIdx === -1) return params

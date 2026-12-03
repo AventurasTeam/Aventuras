@@ -45,7 +45,7 @@ function buildEmbeddingModel(
     baseURL: requireEndpoint(provider),
     fetch: fetchImpl,
   })
-  return openaiCompatible.textEmbeddingModel(modelId)
+  return openaiCompatible.embeddingModel(modelId)
 }
 
 /**

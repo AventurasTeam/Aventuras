@@ -189,7 +189,7 @@ export function carriedCapabilities(): {
 } {
   let carried = CARRIED_NOTHING
   const middleware: LanguageModelMiddleware = {
-    specificationVersion: 'v3',
+    specificationVersion: 'v4',
     transformParams: async ({ params }) => {
       const thinking = params.providerOptions?.anthropic?.thinking
       carried = {
@@ -214,9 +214,9 @@ export function carriedCapabilities(): {
 export type PromptHalves = { readonly system: string; readonly user: string }
 
 // Providers reject an empty system message.
-export function promptParams(prompt: PromptHalves): { system?: string; prompt: string } {
+export function promptParams(prompt: PromptHalves): { instructions?: string; prompt: string } {
   return {
-    ...(prompt.system.trim() !== '' ? { system: prompt.system } : {}),
+    ...(prompt.system.trim() !== '' ? { instructions: prompt.system } : {}),
     prompt: prompt.user,
   }
 }
@@ -297,7 +297,7 @@ export function streamText(target: ResolveTarget, opts: StreamTextOptions): Stre
     ...(opts.onError !== undefined ? { onError: opts.onError } : {}),
     // Not disposed on an error: the SDK reports each error part and reads on, so a stall can
     // follow. After a fatal one the timer lapses on a call nothing awaits.
-    onFinish: ({ usage }) => {
+    onEnd: ({ usage }) => {
       bounded?.dispose()
       checkInputTokens({
         usage,

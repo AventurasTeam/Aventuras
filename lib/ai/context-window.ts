@@ -293,7 +293,7 @@ export function windowCheckMiddleware(opts: {
     }
   }
   return {
-    specificationVersion: 'v3',
+    specificationVersion: 'v4',
     wrapGenerate: ({ params, doGenerate }) => checked(params.prompt, params.tools, doGenerate),
     wrapStream: ({ params, doStream }) => checked(params.prompt, params.tools, doStream),
   }
