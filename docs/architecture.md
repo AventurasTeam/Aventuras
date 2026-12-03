@@ -1119,16 +1119,28 @@ and shrinks or trims periodic classifier passes
 
 ### Detection
 
-The catalog fetch reads two fields per `/models` entry, whose names
-mean the enforced window on every server known to use them:
-`max_model_len` (vLLM, SGLang, TabbyAPI), then `meta.n_ctx`
-(llama.cpp's per-slot size, present on a loaded model, and TabbyAPI).
-A value that isn't a positive integer is ignored. `context_length` is
-not read: local servers use it for the model's trained maximum, where
-llama.cpp's router reports 262,144 for a model it runs at 65,536, and
-hosted catalogs for the served limit. Anthropic's catalog publishes
-`max_input_tokens`, which a typed catalog adapter reads the same way,
-not built yet (M7.1). Nothing fingerprints a server.
+The catalog fetch reads a window and capability flags per `/models`
+entry, and the fields it reads depend on the provider's type, not on
+the server answering: each type's fetcher knows which fields its
+catalog publishes and what they mean there.
+
+| Type                           | Window                                  | Capability flags                                                                                                             | List filter                                     |
+| ------------------------------ | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| OpenAI, OpenAI-compatible, NIM | `max_model_len`, then `meta.n_ctx`      | `toolCalling` from `supported_parameters` holding `tools`, then Mistral's `capabilities.function_calling`                    | NIM: exclude patterns, by whole name part       |
+| Anthropic                      | `max_input_tokens`                      | `reasoning` from `capabilities.thinking.supported`, `structuredOutput` from `capabilities.structured_outputs.supported`      | none                                            |
+| Google                         | `inputTokenLimit`                       | `reasoning` from `thinking`                                                                                                  | models that generate content, less image models |
+| OpenRouter                     | `context_length`                        | `supported_parameters`: `tools`, `reasoning` and `structured_outputs` give `toolCalling`, `reasoning` and `structuredOutput` | none                                            |
+| NanoGPT                        | `context_length`, from `?detailed=true` | `capabilities.tool_calling`, `capabilities.reasoning` and `capabilities.structured_output`                                   | none                                            |
+
+A window value that isn't a positive integer is ignored. The
+OpenAI-compatible read takes `max_model_len` (vLLM, SGLang, TabbyAPI),
+then `meta.n_ctx` (llama.cpp's per-slot size, present on a loaded
+model, and TabbyAPI), whose names mean the enforced window on every
+server known to use them. It does not read `context_length`: local
+servers use that field for the model's trained maximum, where
+llama.cpp's router reports 262,144 for a model it runs at 65,536. Only
+the OpenRouter and NanoGPT fetchers read it, from hosted catalogs where
+it is the served limit. Nothing fingerprints a server.
 
 Ollama, LM Studio, KoboldCpp and text-generation-webui publish no
 usable figure on `/v1/models`, and by default cut an overlong prompt
@@ -1136,34 +1148,39 @@ silently instead of rejecting it. On them the user's figure is the only
 check, and the [truncation cross-check](#truncation-cross-check) the
 only sign that one is missing.
 
-The same fetch reads tool support, the `toolCalling` flag a chapter
-close needs
-([`memory/chapter-close.md → Tool calling`](./memory/chapter-close.md#tool-calling)),
-from the two catalogs found to publish it (checked 2026-11-17):
-OpenRouter's `supported_parameters`, true when the list holds `tools`
-and false when it doesn't, then Mistral's boolean
-`capabilities.function_calling`. OpenAI, Anthropic (whose every model
-takes tools), llama.cpp and Ollama publish nothing about tools on
-`/models`, Google, vLLM, LM Studio and NVIDIA NIM by their docs' silence
-rather than a published schema, and NanoGPT only under
-`?detailed=true`, which the fetch doesn't send, so their models stay
-unknown, which a close runs on. As with the window, on the same endpoint a published value replaces
-the stored detected one, `false` included, and a fetch that publishes
-none keeps it; editing the provider's normalized `endpoint` or running
-`Clear model cache` wipes `cachedModels` and `cachedAt` together.
+Tool support is the `toolCalling` flag a chapter close needs
+([`memory/chapter-close.md → Tool calling`](./memory/chapter-close.md#tool-calling)).
+OpenAI, Anthropic (whose every model takes tools), Google, llama.cpp,
+Ollama, vLLM, LM Studio and NVIDIA NIM publish nothing about tools on
+`/models`, so their models stay unknown, which a close runs on. No
+catalog publishes an embedding flag: `embedding` comes from the id
+pattern alone. NIM's list drops ids whose name parts — the lowercased
+pieces between separators, each less a trailing run of digits — equal
+an exclude pattern, so `med` doesn't drop an id holding `medium`.
+
+`cachedModels` holds detected values only. On the same endpoint a
+fetch's published value replaces the stored one, `false` included, and
+a fetch that publishes none keeps the last seen `contextWindow`,
+`toolCalling`, `embedding` and probed `embeddingDim`, for custom ids as
+for listed ones. After a refresh the list holds the fetched ids, plus
+the stored entries whose id is among the provider's `customModelIds`.
+Editing the provider's normalized `endpoint` or running
+`Clear model cache` wipes `cachedModels` and `cachedAt` together, and a
+fetch or a dimension probe still running against the old endpoint
+writes nothing.
+
 User-set capability flags — `toolCalling`, `reasoning`,
-`structuredOutput`, `embedding`, `taggedBlockReliable`,
-`matryoshkaSupported`, `matryoshkaDims`, and `maxInputTokens` — live
-in the provider's sibling `capabilityOverrides[modelId]` map beside
-`contextWindowOverrides`, never in `cachedModels`
+`structuredOutput`, `embedding`, `matryoshkaSupported`,
+`matryoshkaDims`, and `maxInputTokens` — live in the provider's sibling
+`capabilityOverrides[modelId]` map beside `contextWindowOverrides`,
+never in `cachedModels`
 ([`data-model.md → App settings storage`](./data-model.md#app-settings-storage)).
 `resolveModelCapabilities` merges `{ ...detected, ...override }`
 (guarded with `Object.hasOwn`), so user overrides survive refreshes and
-endpoint edits and apply equally to `customModelIds`. Disabling a
-detected-on capability writes an explicit `false` in
-`capabilityOverrides[modelId]`; deleting the key inherits detection
-again. Legacy rows that stored flags or `maxInputTokens` directly in
-`cachedModels[].capabilities` continue resolving cleanly.
+endpoint edits and apply equally to `customModelIds`, which have no
+cached entry. Disabling a detected-on capability writes an explicit
+`false` in `capabilityOverrides[modelId]`; deleting the key inherits
+detection again.
 
 ### The pre-send check
 

@@ -735,11 +735,10 @@ app_settings.providers[].cachedModels[].capabilities = {
   reasoning?: boolean,
   structuredOutput?: boolean,
   toolCalling?: boolean,            // chapter-close.md → Tool calling
-  embedding?: boolean,              // /models metadata or /embed/i id pattern
+  embedding?: boolean,              // /embed/i id pattern; no catalog publishes it
   embeddingDim?: number,            // native output dimension learned by a probe; never user-overridden
   matryoshkaSupported?: boolean,
   matryoshkaDims?: number[],        // detected dim ladder, e.g. [256, 512, 1024, 1536, 2048]
-  maxInputTokens?: number,          // legacy read-fallback only; M7.1 writes to capabilityOverrides
   contextWindow?: number,           // generation window, detected; not the embedder's (architecture.md → Model context window)
 }
 
@@ -749,7 +748,6 @@ app_settings.providers[].capabilityOverrides[modelId] = {
   structuredOutput?: boolean,
   toolCalling?: boolean,
   embedding?: boolean,
-  taggedBlockReliable?: boolean,
   matryoshkaSupported?: boolean,    // user-asserted MRL support (edited via 🪆 Popover/Sheet)
   matryoshkaDims?: number[],        // user-asserted positive integers (required ≥ 1 rung when enabled, < embeddingDim once probed)
   maxInputTokens?: number,          // longest accepted input; user-supplied, never detected
@@ -811,9 +809,7 @@ which the generation window reads
 embedder doesn't read them yet
 ([`parked.md → Pre-filling the embedder's window from the catalog`](../parked.md#pre-filling-the-embedders-window-from-the-catalog)).
 So the field is user-supplied only — written to
-`capabilityOverrides[modelId].maxInputTokens` (with legacy values on
-`cachedModels[].capabilities.maxInputTokens` still read during merge)
-so it survives endpoint wipes and works on `customModelIds` — and its
+`capabilityOverrides[modelId].maxInputTokens`, so it survives endpoint wipes and works on `customModelIds` — and its
 absence means unestablished rather than unlimited. Until it is set,
 `embedderInputWindow` answers with an assumption — 8192, matching the
 dominant hosted models — and labels it `assumed`, which a surface must

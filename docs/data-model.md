@@ -2019,20 +2019,20 @@ app_settings.providers: Array<{
   displayName: string                        // user-chosen; e.g. 'Anthropic (work)'
   apiKey: string                             // see encryption note below
   endpoint?: string                          // override default; required for openai-compatible
+  customHeaders?: Record<string, string>     // header name → value, sent on every call to this provider (catalog fetch, Test, generation, embedding) over the app's fixed headers, so a name the user sets wins. Names are valid HTTP header names, non-empty and unique ignoring case. Saved whole, never merged key by key, so a deleted header stays deleted. Values are redacted in diagnostics by header name; see docs/observability.md → Header redaction
   embedBatchTokenLimit?: number              // positive integer; max estimated o200k_base tokens packed into one provider embedding HTTP request (unset = 64,000; requests also cap at 96 rows). User-authored: survives catalog refreshes and endpoint edits; orthogonal to per-model maxInputTokens. See docs/memory/model-management.md → Embed failure is blocking
   favoriteModelIds: string[]                 // user's working set; floats to top of selectors
-  cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only. Wiped (with cachedAt) when the provider's normalized endpoint changes; survives offline restarts otherwise
+  cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only, never a user's choice (those live in capabilityOverrides). A refresh keeps the fetched ids plus stored entries for customModelIds. Wiped (with cachedAt) when the provider's normalized endpoint changes; survives offline restarts otherwise. See docs/architecture.md → Detection for what each provider type publishes
     id: string
     capabilities?: {
-      reasoning?: boolean
-      structuredOutput?: boolean
-      toolCalling?: boolean                  // model takes native tool calls; chapter close's agent refuses a model flagged off and runs on an unknown one. Detected where a catalog publishes it (OpenRouter's supported_parameters, Mistral's capabilities.function_calling): a fresh value replaces it, false included, a fetch without one keeps it on the same endpoint. See docs/architecture.md → Detection and docs/memory/chapter-close.md → Tool calling
-      embedding?: boolean                    // model serves the provider's embedding endpoint; drives the Providers-tab Embedding models split and the Memory-tab embedder picker. Detected from /models metadata (or /embed/i id pattern) where reported; user-overridable via capabilityOverrides
+      reasoning?: boolean                    // detected where the type's catalog publishes it (Anthropic, Google, OpenRouter, NanoGPT)
+      structuredOutput?: boolean             // detected where the type's catalog publishes it (Anthropic, OpenRouter, NanoGPT)
+      toolCalling?: boolean                  // model takes native tool calls; chapter close's agent refuses a model flagged off and runs on an unknown one. Detected where a catalog publishes it (OpenRouter's supported_parameters, NanoGPT's capabilities, Mistral's capabilities.function_calling): a fresh value replaces it, false included, a fetch without one keeps it on the same endpoint. See docs/architecture.md → Detection and docs/memory/chapter-close.md → Tool calling
+      embedding?: boolean                    // model serves the provider's embedding endpoint; drives the Providers-tab Embedding models split and the Memory-tab embedder picker. Detected from the /embed/i id pattern alone (no catalog publishes it); a fetch without it keeps it on the same endpoint; user-overridable via capabilityOverrides
       embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected or probed; probed server fact only, never user-overridden. Same-endpoint /models refreshes preserve probed embeddingDim for customModelIds; endpoint edits and `Clear model cache` wipe it
       matryoshkaSupported?: boolean          // detected model support for Matryoshka representation truncation (rarely published; user assertions live in capabilityOverrides). See docs/memory/retrieval.md → Matryoshka effective dim
       matryoshkaDims?: number[]              // detected positive-integer dim ladder (e.g., [256, 512, 1024, 1536, 2048]); no fabricated fallback ladder. Consumers filter strictly < embeddingDim; Custom… accepts 1 ≤ N < embeddingDim.
-      maxInputTokens?: number                // legacy storage for embedder input window; M7.1 writes user-supplied maxInputTokens to capabilityOverrides[modelId] so it survives endpoint wipes and works on customModelIds (resolveModelCapabilities reads both). See docs/memory/retrieval.md → Capability flags — provider-side
-      contextWindow?: number                 // generation window as the server published it (max_model_len, meta.n_ctx; Anthropic's max_input_tokens once its adapter lands, M7.1). Detected only: a fresh value replaces it, a fetch without one keeps it on the same endpoint, and `Clear detected` removes it. See docs/architecture.md → Model context window
+      contextWindow?: number                 // generation window as the server published it (max_model_len or meta.n_ctx on OpenAI-compatible types, Anthropic's max_input_tokens, Google's inputTokenLimit, OpenRouter's and NanoGPT's context_length). Detected only: a fresh value replaces it, a fetch without one keeps it on the same endpoint, and `Clear detected` removes it. See docs/architecture.md → Model context window
     }
   }>
   customModelIds?: string[]                  // user-added model ids not in the fetched catalog (custom OpenAI-compatible deployments, fine-tunes). Picker walks cachedModels + customModelIds; user overrides in contextWindowOverrides and capabilityOverrides apply identically to listed and custom ids.
@@ -2042,7 +2042,6 @@ app_settings.providers: Array<{
     structuredOutput?: boolean
     toolCalling?: boolean
     embedding?: boolean
-    taggedBlockReliable?: boolean
     matryoshkaSupported?: boolean            // user-asserted MRL support (edited via the 🪆 Popover/Sheet); disabling also clears user matryoshkaDims
     matryoshkaDims?: number[]                // positive integers (deduplicated, sorted ascending; required ≥ 1 rung when enabling Matryoshka, strictly < embeddingDim once probed)
     maxInputTokens?: number                  // embedder input window; user-supplied only. See docs/memory/retrieval.md → Capability flags — provider-side

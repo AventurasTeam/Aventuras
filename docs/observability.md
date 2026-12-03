@@ -894,20 +894,21 @@ then resolves to completed in one transition.
 #### Header redaction
 
 API keys are redacted at the **sink boundary** by value-matching
-header values against the known key set from
-`app_settings.providers`. Header names are not gated — the
+header values against the known secret set: the stored providers'
+keys and custom-header values, plus each provider value a call
+registers before it is stored. Header names are not gated for keys — the
 comparator catches the key regardless of which header it's been
 placed in.
 
 ```ts
-const knownKeys = providersStore.getKnownApiKeys()
-// refreshes on app_settings.providers changes
+// knownSecrets (lib/diagnostics/sinks/http-redaction.ts): keys and long
+// custom-header values, stored or registered by a call; only grows (below)
 
 function redactHeaderValue(value: string): string {
-  if (knownKeys.has(value)) return '***'
+  if (knownSecrets.has(value)) return '***'
   // Strip common auth-scheme prefixes ('Bearer ', 'Basic ', 'Token ')
   const stripped = stripAuthPrefix(value)
-  if (stripped !== value && knownKeys.has(stripped)) return '***'
+  if (stripped !== value && knownSecrets.has(stripped)) return '***'
   return value
 }
 ```
@@ -935,6 +936,27 @@ without that maintenance burden. **Response cookies (`set-cookie`)
 from provider endpoints are not OUR secrets** and pass through
 unredacted; they belong to the provider's session management and
 are useful for debugging.
+
+**The secret set only grows during an app session.** Every rehydrate
+adds the stored keys and custom-header values; none removes one. A run
+works on the settings it snapshotted when it started, so it keeps
+sending a key the user has since replaced, and that key must stay
+hidden until the app quits. Every call that is handed a provider value
+— the catalog fetch, `Test`, the generation adapters, the embed call
+and the dimension probe — registers that value's key and header
+values through `registerProviderSecrets(provider)` in `lib/diagnostics`
+before its first request, since the value may never have been stored
+(onboarding and the add step fetch before anything is written). Tests
+get a reset the app never calls.
+
+**Custom headers are hidden by name.** A provider's `customHeaders`
+([`data-model.md → App settings storage`](./data-model.md#app-settings-storage))
+carry values the user chose, which may be secrets or may be `true`.
+A captured request shows any header whose name is registered as one of
+them as `'***'`, names compared without regard to case. A value also
+joins the value-matching set only at 20 characters or more, long
+enough to be distinctive: a short one there would blank that word
+everywhere it appears.
 
 **Net effect.** API keys exist in unredacted form only at the
 actual `fetch()` boundary; they never reach the Zustand store,
@@ -1289,13 +1311,13 @@ The in-memory-only stance changes the privacy profile materially.
   `sk-1234`, `lm-studio`, `token-abc123`) — is redacted only when it
   sits in a URL query-param value or userinfo the parser can cleanly
   isolate, and otherwise passes through unredacted.** This is not two
-  co-equal layers. No provider path in this app puts a key in a URL —
-  `lib/ai/providers.ts`, `lib/ai/catalog.ts`, and `lib/ai/embedding.ts`
-  all send it via an `Authorization` or `x-api-key` header through the
-  provider SDKs — so the substring pass is the protection that
-  actually matters here; the URL-aware pass exists because a
-  user-configured endpoint _could_ carry a key, not because one
-  currently does.
+  co-equal layers. One provider path puts a key in a URL: Google's
+  catalog fetch and `Test` send it as the `key` query parameter, which
+  the URL-aware pass isolates. Every other path, Google's generation
+  calls included, sends it in a header (`Authorization`, `x-api-key`,
+  `x-goog-api-key`), so the substring pass is the protection that
+  matters most; the URL-aware pass also covers a user-configured
+  endpoint that carries a key.
 
   The 6-character floor is a specific choice, not a round number:
   `ollama` (6 chars) is the shortest documented local-server key
@@ -1326,8 +1348,8 @@ The in-memory-only stance changes the privacy profile materially.
   implicit-grant shape) isn't structurally parsed at all, though a 6+
   character fragment secret still falls to the substring pass.
 
-  `knownSecrets` (`setHttpCallKnownSecretValues`) also isn't populated
-  until app-settings hydrates, so a renderer rejection during early boot
+  `knownSecrets` also isn't populated until app-settings first
+  hydrates, so a renderer rejection during early boot
   has nothing to redact against regardless. Electron main-process
   records drain only after `rehydrateAppSettings` settles
   ([Main-process emit (Electron)](#main-process-emit-electron)), so
@@ -1564,7 +1586,7 @@ ALWAYS_RECORDED.has(kind)`, plus `isDiagnosticsDebugEnabled()` for
   on Android/iOS/plain web) and is mounted in `app/_layout.tsx` once
   `phase !== 'loading'` — after `runBootstrap()` has run both
   `ensureDiagnosticsGate()` and `rehydrateAppSettings()` (which
-  populates `setHttpCallKnownSecretValues`). Drained boot records thus
+  adds the stored keys to `knownSecrets`). Drained boot records thus
   evaluate against the hydrated gate and populated secret list.
 - **Diagnostics Hub (Tab 4 — Logs):** No new columns, filter chips, or
   subsystem entries. Main-process records order reverse-chronologically by

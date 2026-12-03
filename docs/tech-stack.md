@@ -71,7 +71,7 @@ Defer until the first real form exists; no reason to install speculatively.
 Schema library; single source of truth for every data shape that crosses a boundary:
 
 - **Form validation** — paired with react-hook-form (item 3); Zod schemas double as runtime validation AND TypeScript types (one definition, both uses)
-- **LLM structured outputs** — same schemas flow into Vercel AI SDK's `generateObject` (item 5), translated to JSON Schema internally, then validate the parsed result on the way back
+- **LLM structured outputs** — same schemas render into the call's JSON contract, or go out as the provider-native response format when a profile asks for it (item 5), then validate the parsed result on the way back
 - **Runtime validation at system boundaries** — SQLite row parsing, user-imported JSON (story export/import), external API responses
 - Types flow automatically to TypeScript via `z.infer<typeof schema>` — one schema, every use
 
@@ -79,12 +79,15 @@ The virtue is that the classifier's output shape lives in exactly one file and d
 
 ### 5. Vercel AI SDK
 
-Provider-agnostic LLM layer. Same shape as the old app — proven choice.
+Provider-agnostic LLM layer on the SDK's v7 line. Same shape as the v1 app — proven choice.
 
-- `ai` for the core API + `@ai-sdk/anthropic` / `@ai-sdk/openai` / `@ai-sdk/google` per supported provider
-- `generateObject({ schema: zodSchema })` for structured outputs when the provider supports them; fall back to `generateText` + `jsonrepair` + `zodSchema.parse()` otherwise
-- `streamText` / `streamObject` for incremental rendering during AI replies
-- Provider + model + API key are per-story settings (`stories.settings` in the data model), with keys persisted in SQLite per the local data strategy
+- **Seven provider types**, ported from the v1 app's provider code: `@ai-sdk/anthropic`, `@ai-sdk/openai` (the Responses API), `@ai-sdk/google`, `@openrouter/ai-sdk-provider`, and `@ai-sdk/openai-compatible` for NanoGPT, NVIDIA NIM and any OpenAI-compatible server. Each type's base URL, key placement and catalog path sit in one wire table in `lib/ai` that the catalog fetch, `Test` and the adapters all read
+- **Per-type behaviour.** Ported from the v1 app: `<think>` tags extracted as reasoning on NIM and OpenAI-compatible, OpenRouter's attribution headers naming this app, and Google's safety settings at `BLOCK_NONE`. New here: OpenAI's Responses API called with `store: false`. A provider's `customHeaders` go out on every call it makes, over the app's fixed headers, so a header the user names wins ([`data-model.md → App settings storage`](./data-model.md#app-settings-storage))
+- **Not ported:** the v1 app's response patch that writes zero usage into a reply that has none — a reply missing the usage an adapter requires fails the call instead of recording zeros — and its always-on JSON repair inside the model chain, which would close a cut reply before the cut check sees it. Repair runs once, after that check (item 7)
+- **Structured output** renders the schema into the prompt by default on every type; a profile's `structuredOutput` can ask for the provider-native format instead ([`architecture.md → Structured output`](./architecture.md#structured-output--the-json-contract-is-not-pack-content))
+- `streamText` for the narrative; native tool calling for a chapter close's agent steps
+- **Desktop transport.** Provider calls run in the renderer, so Electron main answers CORS for them: its one `onHeadersReceived` listener, the one that sets the content security policy, deletes every CORS header a response carries, in any casing, and sets one set — allow-origin `*`, allow-headers `*, Authorization`, every response header exposed (a rate limit's `retry-after` stays readable), and a max-age. Replacing rather than filling in matters twice: a server that already sends allow-origin would otherwise send it doubled, which fails the browser's check, and a preflight that lists its allowed headers by name would refuse a user's custom header. Nothing the app sends carries credentials, so the wildcards hold
+- Providers, profiles and keys are app-level settings (`app_settings` in the data model); a story's override picks a provider's model for one slot. Keys persist in SQLite per the local data strategy
 
 ### 6. js-tiktoken
 

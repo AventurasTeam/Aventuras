@@ -20,8 +20,10 @@ _None active._
 ## UX
 
 - **Milestone 7's canon batch.** Milestone 7's planning made twenty-six
-  rulings that change canon. R4, per-tab saves, has landed (2026-12-03,
-  with Milestone 7c's R1); the other twenty-five haven't. One design
+  rulings that change canon. Landed 2026-12-03: R4 (per-tab saves, with
+  Milestone 7c's R1); R1, R7, R16, R18 and R19 (providers, desktop CORS,
+  detection, custom headers), with R5's redaction part. The rest
+  haven't. One design
   session lands them, a few paragraphs each; the list, with the docs
   each ruling changes, is
   [Milestone 7 → Open questions](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#open-questions)

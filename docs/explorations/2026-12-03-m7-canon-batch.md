@@ -144,3 +144,100 @@ names a settings tab switch; both wireframes mark one tab dirty, not
 the surface; `calendars.md` stops saying the bar hides under the
 keyboard; both followups entries say what has landed. The two Save
 session paragraphs were trimmed to what differs from the pattern.
+
+## Cluster A — wire layer and providers
+
+### Cluster A design
+
+**Providers (R1, R16).** Seven types on the AI SDK's v7 line, ported
+from the v1 app's provider code, one package per type and
+`@ai-sdk/openai-compatible` for NanoGPT, NIM and OpenAI-compatible.
+Per-type behaviour: `<think>` extraction on NIM and OpenAI-compatible,
+OpenRouter's attribution headers, Google's safety settings at
+`BLOCK_NONE`, OpenAI's Responses API with `store: false`. A provider's
+`customHeaders` go on every call over the app's fixed headers. Not
+ported: the zero-usage response patch and the always-on JSON repair in
+the model chain. `tech-stack.md` item 5 is rewritten whole, since it
+also still called providers per-story settings; its structured-output
+line moves to R2's terms (prompt by default, native on request), with
+R2's full treatment left to cluster B. The parked v7 entry goes: the
+work is scheduled (Slice 7.1, which also re-checks the raw-usage
+shape the entry warned about).
+
+**Desktop CORS (R7).** Provider calls run in the renderer; Electron
+main's one `onHeadersReceived` listener replaces every response's CORS
+headers with one set. Lands in `tech-stack.md`'s Desktop bullet, the
+only place canon describes the desktop transport. Slice 7.2's first
+task proves it; a failed proof reopens the milestone and rewrites this.
+
+**Detection (R16, R18).** A per-type source table. The generic
+OpenAI-compatible read keeps `max_model_len` then `meta.n_ctx` and
+keeps refusing `context_length`, which local servers use for the
+trained maximum; only the OpenRouter and NanoGPT fetchers read it,
+where hosted catalogs mean the served limit. Fetchers are chosen by
+provider type, so a local server never meets those reads. The cache
+holds detected values only, keeping four keys across a same-endpoint
+refresh that publishes none (`contextWindow`, `toolCalling`,
+`embedding`, `embeddingDim`).
+
+**Storage (R16, R18, R19).** `customHeaders` joins the provider shape:
+names non-empty and unique ignoring case, saved whole. The
+`taggedBlockReliable` override goes. The cached
+`maxInputTokens` goes too: in code the cache schema is its only home
+today, with no writer; once C2 adds the override map and C1 makes the
+cache detected-only it is dead, so canon keeps only
+`capabilityOverrides[modelId].maxInputTokens`.
+
+**Redaction (C2, for R16 and R5).** The secret set only grows during
+an app session, so a run on its snapshot keeps a replaced key hidden;
+every call handed a provider value registers it first. A custom
+header's value is hidden by the header's name, and joins the
+value-matching set only at 20 characters or more. Google's catalog
+fetch and `Test` put the key in the URL; its generation calls send
+`x-goog-api-key` (checked against the SDK's docs). R5's part lands
+here so the section changes once.
+
+### Cluster A adversarial notes
+
+- **`context_length`** is the load-bearing hazard: read on a local
+  server it would take a trained maximum for the window. The read is
+  per type, and canon says so.
+- **A short custom-header value** in the value-matching set would blank
+  that word across diagnostics; the 20-character floor plus by-name
+  hiding covers it.
+- **R7 is unproven** until Slice 7.2's first task. Writing the ruling
+  now costs nothing extra if the proof fails, since that reopens the
+  milestone and canon gets rewritten either way.
+
+### Cluster A integration plan
+
+- `docs/tech-stack.md`: the Desktop bullet (R7), the installed-items
+  line, item 4's structured-output bullet, item 5 rewritten.
+- `docs/parked.md`: "AI SDK v7 migration" removed (no inbound refs).
+- `docs/architecture.md` → Detection: per-type table, the
+  `context_length` rule, detected-only cache, overrides without
+  `taggedBlockReliable` or the legacy-rows sentence.
+- `docs/data-model.md` → App settings storage: `customHeaders`, the
+  detection comments, the cached `maxInputTokens` and the
+  `taggedBlockReliable` override removed.
+- `docs/memory/retrieval.md` → Capability flags — provider-side: the
+  same two removals and the legacy-read clause.
+- `docs/observability.md` → Header redaction (the growing set,
+  registration, custom headers by name) and Privacy (Google's query
+  key; the replaced set-function name).
+
+**Renames:** none. **Patterns adopted:** none. **Followups resolved:**
+none whole. **Followups introduced:** none. **Left for cluster E:**
+`memory/retrieval.md`'s paragraph on setting the window and tokenizer
+"on the embedder tab in M7.1" (R10).
+
+**Drift-pass additions (applied):** the CORS listener moves from
+"Currently installed" into item 5, since it isn't built yet, and the
+installed-items line stays on what `package.json` holds (Slice 7.1
+moves it); OpenAI's `store: false` is listed as new, not a v1 port;
+the secret set's description names call-registered values;
+`diagnostics.md`'s URL column stops saying URLs are never redacted;
+`customHeaders` names must be valid HTTP header names; the
+canon-batch followup names what has landed. Left to their owners:
+`parked.md`'s stale OpenRouter cache note (Slice 7.6) and
+`followups.md`'s "v6 to v7 upgrade is wanted" sentence (Slice 7.1).
