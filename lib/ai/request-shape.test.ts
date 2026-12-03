@@ -1,13 +1,14 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { APICallError } from 'ai'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { generateStructured, streamText, type PromptHalves } from './generate'
 import { getModel } from './model'
 import { schemaToTypeScriptBlock, type JsonSchema } from './prompt-schema'
-import type { ModelSettings } from '../db'
+import { createProviderModel } from './providers'
+import type { ModelSettings, ProviderInstance } from '../db'
 import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import { generateToolStep } from './tool-step'
 import type { CallRetryError } from './transport/call-with-retry'
@@ -431,4 +432,141 @@ describe('the capability hint on a tool step', () => {
       possibleCapabilityMismatch: { capability: 'toolCalling', matched },
     })
   })
+})
+
+// D1: three ids through the adapter as the app builds it; the unlisted one gets no figure of the
+// app's own, so it sends what 4.x picks for an id it doesn't know.
+const ANTHROPIC_IDS = ['claude-3-haiku-20240307', 'claude-sonnet-5-5', 'claude-nova-1'] as const
+type AnthropicId = (typeof ANTHROPIC_IDS)[number]
+const BROWSER_ACCESS = 'anthropic-dangerous-direct-browser-access'
+
+describe('Anthropic 4.x request', () => {
+  let sentHeaders: Headers[] = []
+
+  function useAnthropic(
+    modelId: AnthropicId,
+    params: ModelSettings = {},
+    endpoint?: string,
+  ): ResolveModelConfig {
+    const provider: ProviderInstance = {
+      id: 'prov',
+      type: 'anthropic',
+      displayName: 'Anthropic',
+      apiKey: 'test-key',
+      favoriteModelIds: [],
+      ...(endpoint === undefined ? {} : { endpoint }),
+    }
+    vi.mocked(getModel).mockReturnValue(createProviderModel(provider, modelId))
+    vi.mocked(resolveModel).mockReturnValue({
+      ok: true,
+      providerId: 'prov',
+      providerType: 'anthropic',
+      modelId: 'm',
+      params,
+      fromOverride: false,
+    })
+    return { providers: [provider], profiles: [], assignments: {} }
+  }
+
+  // createProviderModel's fetch is the global one; it answers the same 400 as `capture` above.
+  beforeEach(() => {
+    sentHeaders = []
+    vi.stubGlobal('fetch', async (request: Request) => {
+      sentHeaders.push(request.headers)
+      bodies.push((await request.json()) as Body)
+      return Response.json(rejection, { status: 400 })
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['claude-3-haiku-20240307', 0.7],
+    ['claude-sonnet-5-5', undefined],
+    ['claude-nova-1', undefined],
+  ] as const)('sends %s a set temperature of 0.7 as %s', async (id, sent) => {
+    const body = await structured(HALVES, useAnthropic(id, { temperature: 0.7 }))
+
+    expect(body.temperature).toBe(sent)
+  })
+
+  it.each([
+    ['claude-3-haiku-20240307', {}, 4096],
+    ['claude-sonnet-5-5', {}, 128_000],
+    ['claude-nova-1', {}, 128_000],
+    ['claude-3-haiku-20240307', { maxOutput: 1000 }, 1000],
+    ['claude-sonnet-5-5', { maxOutput: 1000 }, 1000],
+    ['claude-nova-1', { maxOutput: 1000 }, 1000],
+    ['claude-3-haiku-20240307', { maxOutput: 8000 }, 4096],
+    ['claude-sonnet-5-5', { maxOutput: 8000 }, 8000],
+    ['claude-nova-1', { maxOutput: 8000 }, 8000],
+  ] as const)('sends %s under settings %j max_tokens %d', async (id, params, maxTokens) => {
+    const body = await structured(HALVES, useAnthropic(id, params))
+
+    expect(body.max_tokens).toBe(maxTokens)
+  })
+
+  it.each([
+    ['claude-3-haiku-20240307', 1000, { type: 'enabled', budget_tokens: 2048 }, 3048],
+    ['claude-sonnet-5-5', 1000, { type: 'adaptive' }, 1000],
+    ['claude-nova-1', 1000, { type: 'enabled', budget_tokens: 2048 }, 3048],
+    ['claude-3-haiku-20240307', undefined, { type: 'enabled', budget_tokens: 2048 }, 4096],
+    ['claude-sonnet-5-5', undefined, { type: 'adaptive' }, 128_000],
+    ['claude-nova-1', undefined, { type: 'enabled', budget_tokens: 2048 }, 130_048],
+  ] as const)(
+    'sends %s a 2048 thinking budget under max output %s as %j, max_tokens %d',
+    async (id, maxOutput, thinking, maxTokens) => {
+      const params = { thinking: 2048, ...(maxOutput === undefined ? {} : { maxOutput }) }
+
+      const body = await structured(HALVES, useAnthropic(id, params))
+
+      expect(body.thinking).toEqual(thinking)
+      expect(body.max_tokens).toBe(maxTokens)
+    },
+  )
+
+  it.each([
+    ['claude-3-haiku-20240307', { type: 'disabled' }],
+    ['claude-sonnet-5-5', { type: 'between_tools' }],
+    ['claude-nova-1', { type: 'disabled' }],
+  ] as const)('sends %s a disabled thinking setting as %j', async (id, thinking) => {
+    const body = await structured(HALVES, useAnthropic(id, { thinking: 0 }))
+
+    expect(body.thinking).toEqual(thinking)
+  })
+
+  it.each(['claude-sonnet-5-5', 'claude-nova-1'] as const)(
+    'sends %s force-on structured output as output_config.format',
+    async (id) => {
+      const body = await structured(HALVES, useAnthropic(id, { structuredOutput: 'force-on' }))
+
+      expect(body).toMatchObject({ output_config: { format: { type: 'json_schema' } } })
+      expect(body).not.toHaveProperty('tools')
+    },
+  )
+
+  it('sends claude-3-haiku-20240307 force-on structured output as a forced JSON tool', async () => {
+    const config = useAnthropic('claude-3-haiku-20240307', { structuredOutput: 'force-on' })
+
+    const body = await structured(HALVES, config)
+
+    expect(body).not.toHaveProperty('output_config')
+    expect(body.tools).toEqual([expect.objectContaining({ name: 'json' })])
+    expect(body.tool_choice).toMatchObject({ type: 'any' })
+  })
+
+  it.each(ANTHROPIC_IDS)(
+    'sends %s the browser-access header on the default host only',
+    async (id) => {
+      await structured(HALVES, useAnthropic(id))
+      expect(sentHeaders[0]?.get(BROWSER_ACCESS)).toBe('true')
+
+      bodies = []
+      sentHeaders = []
+      await structured(HALVES, useAnthropic(id, {}, 'https://proxy.example.com/v1'))
+      expect(sentHeaders[0]?.get(BROWSER_ACCESS)).toBeNull()
+    },
+  )
 })
