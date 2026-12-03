@@ -20,9 +20,10 @@ _None active._
 ## UX
 
 - **Milestone 7's canon batch.** Milestone 7's planning made twenty-six
-  rulings that change canon, and none has landed. One design session
-  lands them all, a few paragraphs each; the list, with the docs each
-  ruling changes, is
+  rulings that change canon. R4, per-tab saves, has landed (2026-12-03,
+  with Milestone 7c's R1); the other twenty-five haven't. One design
+  session lands them, a few paragraphs each; the list, with the docs
+  each ruling changes, is
   [Milestone 7 → Open questions](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#open-questions)
   (the "Canon batch" entry, R1 to R26). Most land in the App Settings
   and onboarding screen docs with their wireframes; the rest in the data
@@ -55,8 +56,9 @@ _None active._
   to, which the developer confirms there.
 
 - **Milestone 7c's canon rulings.** Milestone 7c's planning made six
-  rulings that change canon (R1 to R6, the last a batch of eight), and
-  none has landed: Story Settings saves per tab, the lead writes at
+  rulings that change canon (R1 to R6, the last a batch of eight). R1,
+  Story Settings saving per tab, landed with Milestone 7's R4
+  (2026-12-03). The rest haven't: the lead writes at
   once and a save is refused only when it makes the story need one, no
   write clears every branch's redo stack, four bundled macros change
   group, the classifier's status block shows only what is stored, and
@@ -66,9 +68,8 @@ _None active._
   tab's two warn-boxes, Keyword retrieval in the mirror). The list,
   with the docs each changes, is
   [Milestone 7c → Open questions](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#open-questions)
-  ("Rulings made at promotion"). R1 extends Milestone 7's R4 and edits
-  the same four docs, so the two belong in one pass. Most of the rest
-  land in `story-settings.md` and its wireframe. What waits on it is
+  ("Rulings made at promotion"). Most of the rest land in
+  `story-settings.md` and its wireframe. What waits on it is
   the screen slices' gated tasks
   ([C9](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#c9--canon));
   the four engine slices start without it. No design session of its own

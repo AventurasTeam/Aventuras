@@ -34,9 +34,25 @@ reversible action.
 - **Session starts** on the first field edit (form becomes dirty).
 - **Form-local state** is held by react-hook-form (already in
   stack); nothing writes to the Zustand store or SQLite until Save.
-- **Tab switching is within session** — editing across multiple tabs
-  is one session. Settings surfaces with section + tab nav (Story
-  Settings, App Settings) treat the entire surface as one session.
+- **Tabs in a detail pane are within the session** — editing across
+  an entity's Overview and Identity tabs on World is one session for
+  the row.
+- **A settings surface saves per tab.** On a surface with a tab rail
+  (Story Settings, App Settings) one tab can be dirty at a time, and
+  Save commits the shown tab's fields only, so a save never writes a
+  field the user can't see. Every tab change while dirty raises the
+  [navigate-away guard](#navigate-away-guard--global-intercept): a rail
+  press, back to the tab list on phone, a breadcrumb segment, and a link
+  that arrives while the surface is open. The change runs once the
+  session is clean. A section reads stored values for whatever another
+  tab owns.
+  - **Form tabs and instant tabs.** A form tab rides the session. An
+    instant tab's controls write at once, and it never shows a bar.
+    Each surface's doc lists which is which.
+  - **A form tab may hold write-at-once controls** — adding or deleting
+    a row behind a confirm, `Test`, refresh, a self-contained block
+    like Story Settings' Embedder. They write at once and never count
+    toward the bar.
 - **Save commits** all session changes in one write. On surfaces
   whose rows are delta-logged — the World / Plot detail panes this
   pattern was written from — that is a set of deltas under a single
@@ -122,11 +138,10 @@ editable pane, a **sibling of the pane's scroller rather than a
 child of it**. It stays anchored to the pane's bottom edge no
 matter how long the form is. On tablet and desktop it spans the
 editable pane only — never the rail or the surrounding chrome. On
-phone, where a two-pane surface collapses to one pane at a time, a
-surface-wide session's bar sits below whichever pane is showing —
-list or detail — so the session stays saveable from the list state
-(a per-row session guards the collapse instead); see
-[`story-settings.md → Mobile expression`](../screens/story-settings/story-settings.md#mobile-expression).
+phone, where a two-pane surface collapses to one pane at a time, the
+bar sits on the detail pane it belongs to, and the collapse back to the
+list is guarded, so the list state never holds a dirty session; see
+[`touch.md → Save bar on phone`](../foundations/mobile/touch.md#save-bar-on-phone).
 Pinned by layout — the scroller is the flex sibling that shrinks —
 not by `position: sticky`.
 
@@ -192,9 +207,9 @@ Three actions, no implicit default:
 **Intercept categories** (the "intent to leave" can be any of):
 
 - **Selection change within the surface** — picking another row in
-  a master-detail list (World, Plot), opening a different entity
-  via the Browse rail or peek drawer, switching the active branch
-  in the reader. Not a navigation event; just a state change that
+  a master-detail list (World, Plot), switching tabs on a settings
+  surface, opening a different entity via the Browse rail or peek
+  drawer, switching the active branch in the reader. Not a navigation event; just a state change that
   would replace the dirty surface's content.
 - **In-app navigation** — clicking a navigation link, ← Return,
   Actions-menu route jumps, anything that fires a router event
@@ -259,10 +274,10 @@ where the explicit-save pattern applies.
   (one session per detail row).
 - [Plot panel](../screens/plot/plot.md) — thread / happening detail
   pane.
-- [Story Settings](../screens/story-settings/story-settings.md) —
-  all tabs share one session.
-- [App Settings](../screens/app-settings/app-settings.md) — all
-  tabs share one session.
+- [Story Settings](../screens/story-settings/story-settings.md#save-session)
+  — per-tab variant: one session per tab, the shown one's.
+- [App Settings](../screens/app-settings/app-settings.md#save-session)
+  — per-tab variant, with instant tabs that hold no session.
 - [Chapter Timeline](../screens/chapter-timeline/chapter-timeline.md#save-session--per-card)
   — per-card variant: one session per chapter card, the expanded
   one's. Expanding another card, collapsing the open one,

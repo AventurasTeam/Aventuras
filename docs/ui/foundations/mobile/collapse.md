@@ -161,12 +161,17 @@ Phone (< 640 px) — same collapse for all three surface families:
   tabs).
 - **Save-session navigate-away guard** fires on the back action
   if the content is dirty (per
-  [`patterns/save-sessions.md`](../../patterns/save-sessions.md))
-  when the session is per-row — World and Plot, where back to the
-  list leaves the row. Confirm modal asks discard / save; same as
-  desktop. Settings' session spans every tab, so back to the rail
-  stays inside it: no guard, and the save bar rides below the list
-  per [`touch.md → Save bar on phone`](./touch.md#save-bar-on-phone).
+  [`patterns/save-sessions.md`](../../patterns/save-sessions.md)),
+  on all three families: back to the list leaves World's and Plot's
+  row, and Settings' tab, each of which is its own session. Confirm
+  modal asks save / discard / cancel; same as desktop. The list state
+  never holds a dirty session, so the save bar rides on the detail
+  route only, per
+  [`touch.md → Save bar on phone`](./touch.md#save-bar-on-phone).
+- **A reflow into phone while dirty shows the detail.** Folding a
+  device or narrowing a window while a row or tab is dirty lands on
+  its detail route, not the list, so a dirty session is never hidden
+  behind the list with no bar.
 - **Per-row import** (World/Plot only) and other list-state
   affordances open their modals as on desktop.
 - **List-first on first mount** unless the user navigated to the

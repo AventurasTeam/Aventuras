@@ -299,12 +299,10 @@
         .err-banner .err-action { margin-left: 0; }
 
         .md-layout { grid-template-columns: 1fr; }
-        /* Save bar lifts to surface level on phone (mobile/touch.md -> Save
-           bar on phone): it sits below whichever pane shows, so a dirty
-           session collapsed to the list stays saveable. The pane stays in
-           flow and empties instead, landing the one save-bar element there. */
-        body[data-md-state="list"] .settings-pane > *:not(.save-bar) { display: none; }
-        body[data-md-state="list"] .md-layout { grid-template-rows: minmax(0, 1fr) auto; }
+        /* The save bar rides on the dirty tab's own route (mobile/touch.md ->
+           Save bar on phone): back to the list while dirty raises the
+           navigate-away guard, so the list state never shows a bar. */
+        body[data-md-state="list"] .settings-pane { display: none; }
         body[data-md-state="detail"] .settings-rail { display: none; }
 
         /* List-state nav rows: 44 px tap-target floor, sentence-case sans
@@ -1826,10 +1824,23 @@
       })();
 
       (function () {
+        // Per-tab save sessions (app-settings.md -> Save session): the dirty
+        // toggle marks the shown tab dirty when it is a form tab, and the bar
+        // shows on that tab only. Instant tabs write at once and never show a
+        // bar. In the app a tab change while dirty raises the navigate-away guard.
+        const FORM_TABS = new Set(['providers', 'profiles', 'memory', 'composer']);
+        let activeTab = 'profiles';
+        let dirtyTab = null;
+        const saveBar = document.getElementById('save-bar');
+        function syncSaveBar() {
+          saveBar.classList.toggle('dirty', dirtyTab !== null && dirtyTab === activeTab);
+        }
         function setTab(tabId) {
+          activeTab = tabId;
           document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === tabId));
           document.querySelectorAll('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.nav === tabId));
           document.querySelectorAll('[data-tab].rb-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+          syncSaveBar();
         }
         document.querySelectorAll('.nav-item').forEach((n) => n.addEventListener('click', () => setTab(n.dataset.nav)));
         document.querySelectorAll('[data-tab].rb-btn').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
@@ -1842,12 +1853,12 @@
           });
         });
 
-        // dirty toggle
-        const saveBar = document.getElementById('save-bar');
+        // dirty toggle — marks the shown tab dirty; the bar shows on form tabs only
         document.querySelectorAll('[data-dirty]').forEach((b) =>
           b.addEventListener('click', () => {
             const state = b.dataset.dirty;
-            saveBar.classList.toggle('dirty', state === 'dirty');
+            dirtyTab = state === 'dirty' && FORM_TABS.has(activeTab) ? activeTab : null;
+            syncSaveBar();
             document.querySelectorAll('[data-dirty]').forEach((x) => x.classList.toggle('active', x.dataset.dirty === state));
           })
         );

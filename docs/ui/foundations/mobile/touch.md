@@ -118,16 +118,15 @@ The save bar (per
 sits at the bottom of the editable pane on desktop. On phone a
 two-pane surface collapses to one pane at a time per
 [`./collapse.md → Two-pane navigation surfaces (World, Plot, Settings)`](./collapse.md#two-pane-navigation-surfaces-world-plot-settings),
-so there is no one pane to anchor it to.
+and the bar anchors to the detail route, the one pane a dirty session
+can show.
 
 Behavior contract on phone:
 
-- **Save bar sits at the surface's bottom edge, below whichever
-  pane the phone shows** — the tab-list state included — when no
-  keyboard is active. A dirty session collapsed back to the list
-  therefore stays saveable without re-entering a detail route. This
-  is the surface-wide session (Settings); a per-row session (World,
-  Plot) guards the collapse instead, per
+- **Save bar sits at the bottom edge of the detail route** it
+  belongs to when no keyboard is active. The list state never shows
+  one: the collapse back to the list is guarded while dirty, on
+  World's and Plot's rows and on Settings' tabs alike, per
   [`collapse.md → Two-pane navigation surfaces`](./collapse.md#two-pane-navigation-surfaces-world-plot-settings).
 - **Save bar stays visible when the soft keyboard opens**, riding
   directly above it. The surface reserves the keyboard's height and

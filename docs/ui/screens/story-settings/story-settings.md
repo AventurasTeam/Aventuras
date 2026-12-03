@@ -1158,10 +1158,15 @@ fields can be freely retuned; first turn locks them in operationally.
 
 ## Save session
 
-Standard [save-session pattern](../../patterns/save-sessions.md).
-Session boundary: this entire surface — any tab, any field. Save
-commits all dirty fields under one `action_id`; Definitional-change
-confirmation (above) intercepts the commit when applicable.
+Standard [save-session pattern](../../patterns/save-sessions.md),
+[per tab](../../patterns/save-sessions.md#session-semantics). Every
+tab is a form tab. The tab changes the guard covers here: the rail,
+back to the tab list on phone, the breadcrumb's `Story Settings`
+segment, the status pill's jump to Memory, and a link arriving while
+the screen is open. Save commits the tab's dirty fields in one write;
+[Definitional-change confirmation](#definitional-change-confirmations)
+intercepts the commit when applicable. The [Embedder](#embedder) block
+writes at once, outside the session.
 
 ## Top-bar
 
@@ -1269,13 +1274,12 @@ anywhere` to break long monospace strings cleanly when 2-col
   chip-row pattern for `Export story as JSON` and
   `View raw settings JSON` — chips wrap left-aligned on narrow
   tiers.
-- **Save bar on phone** is lifted to the surface level: it sits at
-  the bottom edge below whichever pane the phone shows, so a dirty
-  session collapsed back to the tab list still shows Save / Discard
-  without re-entering a tab (the desktop bar stays inside the detail
-  pane per
-  [`patterns/save-sessions.md`](../../patterns/save-sessions.md#save-bar--the-visible-ui));
-  stays above the soft keyboard per
+- **Save bar on phone** sits at the bottom edge of the dirty tab's
+  own route, as the desktop bar sits inside the detail pane per
+  [`patterns/save-sessions.md`](../../patterns/save-sessions.md#save-bar--the-visible-ui);
+  back to the tab list while dirty raises the navigate-away guard, so
+  the list state never shows a bar. The bar stays above the soft
+  keyboard per
   [`mobile/touch.md → Save bar on phone`](../../foundations/mobile/touch.md#save-bar-on-phone),
   with the panes compressing to make room, so a field edit is
   committable without dismissing the keyboard first. Navigate-away

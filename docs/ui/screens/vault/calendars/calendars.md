@@ -493,7 +493,7 @@ clean two-pane navigation collapse. Per
 - **Modals stay Modal** at every tier (calendar swap warnings,
   JSON import, delete-confirm).
 - **Save bar on phone** stays at the bottom edge of the Layer 2
-  canvas; hides while keyboard is open per
+  canvas, riding above the soft keyboard when one is open, per
   [`mobile/touch.md → Save bar on phone`](../../../foundations/mobile/touch.md#save-bar-on-phone).
 - **Stack-aware Return.** Layer 2 → Layer 1 (Vault home /
   Calendars grid) on back. Dirty-state navigate-away guard fires

@@ -1101,8 +1101,30 @@ toggle.
 
 ## Save session
 
-Standard [save-session pattern](../../patterns/save-sessions.md).
-Session boundary: this entire surface — any tab, any field.
+Standard [save-session pattern](../../patterns/save-sessions.md),
+[per tab](../../patterns/save-sessions.md#session-semantics). The tab
+changes the guard covers here: the rail, back to the tab list on
+phone, and a link arriving while the screen is open, such as the
+reader's `Fix profile`.
+
+- **Form tabs:** Providers, Profiles, Memory, Composer. On Providers a
+  card's display name, key, endpoint, custom headers and embedding
+  batch limit ride the session; on Profiles a profile's name, model and
+  model settings, and the Assignments zone; on Memory and Composer the
+  Story Defaults fields, and on Memory the lore cap too.
+- **Instant tabs:** Embedding models, Appearance, Language, Data,
+  About, Diagnostics.
+- **Write-at-once controls on form tabs:** adding a provider or
+  profile, deleting one behind a confirm, favorites, custom model ids,
+  the window and Matryoshka popovers, refresh, `Test`, `Set as default`,
+  reset, and Memory's embedder card with its effective-dimension row.
+- **A draft that names something gone is invalid.** A draft pointing
+  at a provider or profile no longer stored refuses the save with its
+  reason, so the reference is never written back. Deleting a provider
+  discards its card's draft.
+- **Refresh waits for a save.** A card's refresh is disabled while its
+  key, endpoint or custom headers are dirty: refresh fetches with the
+  stored values, `Test` with the typed ones.
 
 ## Top-bar
 
