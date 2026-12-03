@@ -115,8 +115,11 @@ at
 missing`. Click still opens the picker at the top of the list (no
   broken row to anchor; `initialScrollRowId` omitted, showing
   Favorites if any, then the first existing provider).
-- **Model not in catalog** (provider exists, model id not in
-  fetched list). Trigger renders `⚠ <modelId>` with warning Tag
+- **Model not in catalog** (provider exists, model id not in its
+  fetched list). Only a provider with a fetched list can mark it;
+  without one its models show as plain values
+  ([`data-model.md → App settings storage`](../../data-model.md#app-settings-storage)).
+  Trigger renders `⚠ <modelId>` with warning Tag
   wrapping the id. Click opens the picker scrolled to that
   provider's section by anchoring `initialScrollRowId` on its first
   model row (opening at the top if that provider currently has 0
@@ -256,7 +259,8 @@ favorite exists. Each row carries a `[Provider]` Tag at the
 right-edge column so the user can tell which provider the favorite
 lives on (two providers can share the same `modelId`).
 
-**Broken favorite — model removed from provider catalog.** Row
+**Broken favorite — model removed from provider catalog.** Only on a
+provider with a fetched list, as for the trigger. Row
 renders with warning-tone `⚠` indicator at the left and the same
 warning Tag treatment the trigger uses. Click still commits
 (consumer's profile-level error state then surfaces the broken

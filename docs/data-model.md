@@ -1819,7 +1819,7 @@ stories.settings: {
   embedding_swap_source_dim?: number   // storage family the story reads before Phase 2; lets cancellation distinguish in-place same-dim re-indexing from a same-model-id swap staged into another dim family
   embedding_swap_target_dim?: number   // storage family Phase 1 stages into. Seeded from resolved config and corrected atomically with the first batch if the served dimension differs
   embedding_upgrade_declined?: string  // app-default model id the user declined at the story-open upgrade prompt. Suppresses that prompt for as long as app_settings.embedding_model_id still equals this value; a default change to any other model lifts it. Optional, so no backfill migration is owed. See docs/memory/retrieval.md → Model swap UX
-  embedding_provider_id?: string    // required when embeddingBackend === 'provider'; FK into app_settings.providers[].id picking which provider supplies the embedding endpoint. Distinct from the narrative-side provider routing (a user may run e.g. OpenAI for narrative and a local embedding provider, or vice versa). Null / undefined when embeddingBackend === 'local'.
+  embedding_provider_id?: string    // required when embeddingBackend === 'provider'; FK into app_settings.providers[].id picking which provider supplies the embedding endpoint. Distinct from the narrative-side provider routing (a user may run e.g. OpenAI for narrative and a local OpenAI-compatible server for embeddings; only an OpenAI-compatible provider embeds in v1). Null / undefined when embeddingBackend === 'local'.
   retrievalBudgets: {                // per-type token budgets, hard partitions in v1 (no spillover); see docs/memory/retrieval.md → Per-type retrieval budgets
     entities: number
     lore: number

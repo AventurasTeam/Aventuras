@@ -169,8 +169,8 @@ Each provider carries:
   custom routing. Collapsed by default.
 - **Embedding batch limit** — collapsed disclosure below Custom headers,
   rendered only on embedding-capable provider types
-  (`providerTypeSupportsEmbedding`, e.g. OpenAI-compatible; omitted on
-  Anthropic). Summary shows the configured figure when set
+  (`providerTypeSupportsEmbedding`: OpenAI-compatible alone in v1;
+  omitted on every native type). Summary shows the configured figure when set
   (`▸ Embedding batch limit · 8,192 tokens`). Expands to one positive-
   integer `NumberInput` (**Max tokens per request**, placeholder
   `64,000 (default)`), writing `providers[].embedBatchTokenLimit`
@@ -196,13 +196,17 @@ models →` toggle that expands to a search + filter view of the
   - **Per-row actions** — favorite star (☆ / ★), capability badges
     (🧠 reasoning, ⚙ structured output where capability data is
     available), the [context-window chip](#context-window) on text
-    models, remove-from-cache (×).
+    models, and `×` on custom ids alone, whether or not the catalog
+    also lists the id. A row whose id isn't a custom id has no `×`: the
+    next refresh would list it again. Removing a custom id keeps its
+    favorite and overrides, which are keyed by model id.
   - **Threshold for showing "View all"** — providers with very few
     models (e.g., a local Ollama instance with 3 models) skip the
     favorites/all distinction and just show the full list inline. The
     smart pattern only earns its weight when the catalog is
     non-trivial.
-- **Add custom model id** — always available below the model list.
+- **Add custom model id** — always available below the model list,
+  except in a native card's Embedding section, where no type embeds.
   For fine-tunes / local models / anything the provider's `/models`
   endpoint doesn't list. Especially relevant for OpenAI-compatible
   where auto-discovery may be limited or unreliable.
@@ -240,15 +244,19 @@ within its card:
 
 Both sections **default collapsed** showing only their head row
 (name + count + `Refresh`). The user expands a section to see
-the model list, favorites/full/search affordances, and add-custom-id.
+the model list, favorites/full/search affordances, and add-custom-id
+(not under a native card's empty Embedding section).
 Refetch is per-section: clicking `Refresh` on the head row
 refreshes only that capability category.
 
-For providers that don't expose embedding-capable models (e.g.
-Anthropic today), the Embedding models head shows
-`Embedding models · none` and the expanded body has an explanatory
-empty state. The section isn't hidden — explicit empty surface is
-more discoverable than a missing one.
+Only an OpenAI-compatible provider embeds in v1. On every other type
+the Embedding models head shows `Embedding models · none` and the
+expanded body has an empty state saying this provider type doesn't
+embed in this version
+([`parked.md → Embedding through a native provider type`](../../../parked.md#embedding-through-a-native-provider-type)).
+A model classified as embedding on such a card shows in neither
+section. The section isn't hidden — explicit empty surface is more
+discoverable than a missing one.
 
 Both sections are populated from the same `/models` endpoint at
 fetch time; detected capability metadata lives in
@@ -369,11 +377,9 @@ detected value, or **`Clear detected`** when only a detected value is
 present (deleting `cachedModels[i].capabilities.contextWindow` back to
 `ctx ?` so a stale router figure can be dropped without hardcoding an
 override). Custom model ids carry the chip too: their figure is stored
-by model id on the provider, not on the catalog row. Embedding models
-have no chip: the embedder's input window is its own user-supplied
-`maxInputTokens`
-([`retrieval.md → Capability flags — provider-side`](../../../memory/retrieval.md#capability-flags--provider-side)),
-whose editor lands with the embedder tab in M7.1. Lowering a figure below the model's maximum caps every role using the
+by model id on the provider, not on the catalog row.
+
+Lowering a figure below the model's maximum caps every role using the
 model: narrative calls past it are refused rather than shortened. A
 small window also splits a chapter close into parts
 ([`chapter-close.md → Parts`](../../../memory/chapter-close.md#parts))
@@ -381,6 +387,17 @@ and shrinks or trims periodic classifier passes
 ([`classifier.md → Prompt budget`](../../../memory/classifier.md#prompt-budget)),
 which can lower their quality, since no single call then sees the whole
 chapter or full roster.
+
+Embedding model rows carry an **input-window chip** in place of the
+context-window chip: the
+longest input the endpoint accepts, `maxInputTokens`, which no server
+publishes, so it is the user's figure only
+([`retrieval.md → Capability flags — provider-side`](../../../memory/retrieval.md#capability-flags--provider-side)).
+Set, it reads as set by you; unset, it shows as unknown, never as the
+8,192 the embedder assumes meanwhile, which is not the endpoint's
+answer. Clicking it opens the same Popover or Sheet with a positive whole-number input and `Clear`, writing
+`capabilityOverrides[modelId].maxInputTokens` and committing on its
+own.
 
 **Deep-link routing (`Set window`).** Every `Set window` surface
 (reader failure entries, `ai_reply` window cut-off notices, suggestion
@@ -514,8 +531,10 @@ override's instead
 
 One configured provider can be marked default (⭐ badge on the row).
 Set during [Onboarding](../onboarding/onboarding.md#what-gets-seeded-silently),
-editable here. The default provider seeds the Narrative profile
-model and "Reset to defaults" actions across the rest of the app.
+editable here. The first provider added becomes the default when none
+is set
+([`data-model.md → App settings storage`](../../../data-model.md#app-settings-storage)). The default provider seeds the Narrative profile model and
+"Reset to defaults" actions across the rest of the app.
 
 **Cannot be deleted while default.** The Remove action surfaces the
 blocker dialog ("This provider is the default … pick a different
@@ -538,7 +557,11 @@ assignments anchor the bottom.
 ### Narrative profile (always present)
 
 Always visible at the top, "big" — narrative is the storyteller, the
-single most-edited profile. Cannot be deleted; can be reconfigured.
+single most-edited profile. Always present: a fresh install, a skipped
+onboarding or a reset with no defaults leaves it with no model, and
+its card shows `No model selected` until one is picked
+([Per-profile error states](#per-profile-error-states)). Cannot be
+deleted; can be reconfigured.
 
 Its fields are the
 [model settings form](../../patterns/model-settings.md#fields) for a
@@ -627,7 +650,13 @@ deployment), the action still runs but the result is a single
 empty narrative profile + empty assignments. The dialog warns
 explicitly: `<provider type> has no recommended defaults — reset
 will clear all profiles and assignments. You'll need to configure
-manually after reset.` Destructive CTA copy stays the same.
+manually after reset.` Destructive CTA copy stays the same. **No
+default provider set** takes the same path, and the dialog says why.
+
+A role whose recommended model is absent from the provider's fetched
+list seeds its profile without a model (`No model selected`); with no
+fetched list the defaults seed as written
+([`data-model.md → App settings storage`](../../../data-model.md#app-settings-storage)).
 
 The button mirrors the standard
 [`Reset to defaults` semantic](../../../data-model.md#app-settings-storage)
@@ -641,7 +670,11 @@ Profiles render their own error state when broken — red border /
 error icon / inline error text:
 
 - "Provider key missing — open Providers"
-- "Model `gpt-4o` no longer in provider's catalog"
+- "Model `gpt-4o` no longer in provider's catalog" — only when the
+  provider has a fetched list to check against, the same test the
+  [model picker's](../../patterns/provider-model-picker.md#trigger)
+  broken mark uses, so a card and its picker agree. A provider with
+  no fetched list marks nothing.
 - "No model selected"
 - "Provider missing" — the profile's `modelRef.providerId` references
   a deleted provider (per the
@@ -723,7 +756,12 @@ Tapping the row expands to:
 - `Execution provider` picker. Defaults to the catalog's
   `default_ep[platform]` for curated entries, or the user's pick
   at import time for custom entries. Override persists in the
-  model's `runtime.json`.
+  model's `runtime.json`. Shown only where the platform's runtime
+  offers more than one execution provider; with one there is nothing
+  to pick.
+
+Rows carry no `Set as default`: [Memory](#memory)'s card picks the
+default embedder.
 
 **Damaged / incomplete installs:** When a folder has `missingFiles`
 (any of the 4 core files or recorded `*.onnx_data` sidecars absent) or
@@ -735,6 +773,7 @@ or reinstall cleanly.
 Overflow menu (`⋯`) on the collapsed row: `Remove…` (warn-and-
 confirm; evicts runtime session caches and deletes the folder per
 [`memory/model-management.md → Removal`](../../../memory/model-management.md#removal)).
+`Remove…` is refused while the model is in use (same link).
 
 `+ Add model` opens an action picker with three paths:
 
@@ -749,8 +788,8 @@ confirm; evicts runtime session caches and deletes the folder per
   fetches model card + file listing live, validates the four required
   ONNX/tokenizer files (`model.onnx`, `config.json`, `tokenizer.json`,
   `tokenizer_config.json`, plus companion `*.onnx_data` sidecars) are
-  present, then runs license fetch + EP picker & optional collapsed
-  `Advanced` prefixes + download + verify (computed hashes) +
+  present, then runs license fetch + EP picker (where the platform
+  offers more than one) & optional collapsed `Advanced` prefixes + download + verify (computed hashes) +
   smoke-test dim capture. Uses the
   [embedder download dialog's custom HF id variant](../../patterns/embedder-download.md#custom-hf-id-variant).
 - **Import custom files…** — filesystem-supplied. Four-file
@@ -785,6 +824,10 @@ Per the
 [settings scope policy](../../principles.md#settings-architecture--split-by-location)
 (copy-at-creation): editing these does not propagate to existing
 stories.
+
+Memory and Composer save through their tab's session, the lore cap
+included; Memory's embedder card writes at once
+([Save session](#save-session)).
 
 ### Memory
 
@@ -848,8 +891,7 @@ overhead)` when the default narrative profile's model has a known
   at their creation-time dim.
 
 - **App-wide limits (app-only subsection).** Visually separated below
-  the Story Defaults subsections with helper copy `"Applies
-immediately to the next chapter close on every story."` Holds
+  the Story Defaults subsections with helper copy `"Applies from the next chapter close."` Holds
   `Lore creates per chapter` (`app_settings.close_lore_create_cap` /
   `closeLoreCreateCap`, integer `0–20`, default `3`; caption `"0
 disables automatic lore creation; existing lore can still be

@@ -14,8 +14,10 @@ User-pickable backend per story (or app-default), both producing the
 same memory algorithm:
 
 - **Provider embedding endpoint.** Self-hosted or cloud, depending on
-  the user's configured provider. Anthropic doesn't expose
-  embeddings; OpenAI, Voyage, Google do. Detected embedding capability
+  the user's configured provider. Only an OpenAI-compatible provider
+  embeds in v1; native types (OpenAI, Google and the rest) are parked
+  ([`parked.md → Embedding through a native provider type`](../parked.md#embedding-through-a-native-provider-type)).
+  Detected embedding capability
   lives in `app_settings.providers[].cachedModels[].capabilities` and
   user overrides in `capabilityOverrides[modelId]`, merged by
   `resolveModelCapabilities`.
@@ -759,7 +761,13 @@ per-story swap picker runs a mandatory native, untruncated probe
 (`ensureProviderEmbeddingDim`) **before** committing the selection when
 `embeddingDim` is not already cached. If the probe fails, the surface
 blocks selection and reports the typed error inline so no active app
-default or swap target lands without a known `embeddingDim`. A
+default or swap target lands without a known `embeddingDim`. A story
+whose untruncated provider embedder still reaches a run with no known
+dimension (a default set before the probe rule, or a cache an endpoint
+change or `Clear model cache` wiped) is probed once at run time, and
+the run goes on with the result, rather than failing for a dimension
+it can learn. A truncating story whose native dimension is unknown is
+left as it is. A
 successful probe persists the positive dimension on that cached model
 (and same-endpoint `/models` refreshes preserve probed `embeddingDim`
 entries for `customModelIds` so launch refreshes do not strip them;
@@ -825,12 +833,13 @@ embedding HTTP request.
 The same gap applies to counting. A provider model has no tokenizer to
 load, so the composer's counter falls back to an estimate and marks
 itself inexact — and the estimate is a different encoding from the one
-the endpoint actually bills, so it is approximate even for OpenAI. Both
-this and the window are set by hand on the embedder tab in
-[M7.1](../implementation/roadmap.md#m7--app-settings--diagnostics--onboarding);
-a tokenizer assigned there is a plain `tokenizer.json`, which is
-sufficient on its own — `tokenizer_config.json` contributes only
-`model_max_length`, which is what the window field supplies instead.
+the endpoint actually bills, so it is approximate even for OpenAI. The
+window is set by hand on the model's row, through the input-window chip
+on App Settings · Providers' Embedding models
+([`app-settings.md → Context window`](../ui/screens/app-settings/app-settings.md#context-window)).
+A tokenizer assigned to a provider model is parked
+([`parked.md → Tokenizer assignment for a provider embedder`](../parked.md#tokenizer-assignment-for-a-provider-embedder)),
+so the count stays an estimate.
 
 `matryoshkaDims` is the **declared or user-asserted** ladder — there is
 no hardcoded `[512, 1024, 2048]` fallback. `dimLadder` returns sorted,

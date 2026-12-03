@@ -482,3 +482,73 @@ knob list, "Keys" as Providers, GENERATION's line, `tech-stack.md`'s
 language line, and the followup scoped to R11 and R22's App Settings
 half. App Settings' Layout now points at Story Settings for the
 stored-override rule instead of restating it.
+
+## Cluster E2 — models, embedders and profiles
+
+### Cluster E2 design
+
+**Providers (R9, R10, R23).** Only OpenAI-compatible embeds, so every
+other type's Embedding head reads `Embedding models · none` with an
+empty state, never hidden. Embedding rows carry an input-window chip
+writing `capabilityOverrides[modelId].maxInputTokens`, the user's
+figure only, never showing the assumed 8,192 as the endpoint's. The
+`×` sits on custom ids alone, since a refresh lists a listed model
+again; a removed id's favorite and overrides stay.
+
+**Profiles (R8, R20, R25).** The first provider added becomes the
+default; the narrative profile always exists and shows
+`No model selected` until a model is picked. A reset with no default
+provider takes the no-defaults path; a recommended model absent from a
+fetched list seeds unset; an empty list seeds as written. The card's
+and the picker's not-in-catalog marks need a fetched list.
+
+**Embedders (R17, R21, R24).** The execution-provider picker shows
+only where the runtime offers more than one; a provider embedder with
+no known dimension at run time is probed once. `Remove` is refused
+while the model is in use (a run, drain or swap of a story using it,
+or any call on it), the check and the removal mark in one step. One
+control picks the default embedder: Memory's card.
+
+**Story Defaults (Milestone 7c's R6.5).** Memory and Composer save
+through their tab's session; the embedder card writes at once; the
+lore cap reads "Applies from the next chapter close."
+
+### Cluster E2 adversarial notes
+
+- **The fetched-list test** must exclude custom ids and probe-only
+  entries, or a probe on an empty cache marks every other model
+  missing; data-model holds it, the card, reset and picker cite it.
+- **Remove vs an admitted embed:** the user-visible rule is canon; the
+  one-step check and mark is C7's implementation contract, stated
+  here only as far as its effect (an embed after the mark fails as an
+  embedder error).
+
+### Cluster E2 integration plan
+
+- `docs/ui/screens/app-settings/app-settings.md`: Models split,
+  Context window (the input-window chip), Provider list (`×`),
+  Default provider, Narrative profile, Reset Profiles, Per-profile
+  error states, Installed local models, STORY DEFAULTS and its Memory
+  lore-cap copy; `app-settings.html` to match.
+- `docs/ui/patterns/provider-model-picker.md` → Trigger and Broken
+  favorite: the fetched-list condition.
+- `docs/memory/model-management.md` → Removal, Embedder config.
+- `docs/memory/retrieval.md` → Capability flags — provider-side: the
+  run-time probe, the window by hand, the tokenizer parked.
+
+**Renames:** none. **Followups:** none resolved whole; both canon-batch
+entries updated.
+
+**Drift-pass additions (applied):** R9's sweep reached `retrieval.md`'s
+provider-endpoint line, `data-model.md`'s embedding-provider comment
+and the batch-limit line; R17's single-EP rule reached the import and
+download dialogs; the run-time probe covers untruncated configs only,
+after an endpoint change or `Clear model cache`; a custom id the
+catalog also lists keeps its `×`; the Memory card is App Settings' one
+default-embedder control, onboarding's Step 4 setting it once. R21's
+refusal copy is in `model-management.md → Removal` (approved: a story's
+title and what it is running, up to three titles then `+<K> more`, or
+"in use by a test"). Duplicates trimmed to pointers: R21 in App
+Settings, the fetched-list rule in Reset and the picker, the first
+provider as default, the Story Defaults save note. The wireframe's
+input chips carry their states, with a legend.

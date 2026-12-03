@@ -552,7 +552,6 @@
                         <span class="cap-badge on" title="tool calling">&#128295;</span>
                       </span>
                       <span class="win-chip" data-win="sonnet" title="context window &middot; detected">200k</span>
-                      <span class="remove" title="remove from cache">&times;</span>
                     </div>
                     <div class="win-popover" data-win-popover="sonnet" hidden>
                       <div class="win-title">Context window &middot; claude-sonnet-4-7</div>
@@ -569,7 +568,6 @@
                         <span class="cap-badge on" title="tool calling">&#128295;</span>
                       </span>
                       <span class="win-chip" title="context window &middot; detected">200k</span>
-                      <span class="remove" title="remove from cache">&times;</span>
                     </div>
                   </div>
                   <div class="model-actions">
@@ -587,28 +585,24 @@
                           <span class="m-name">claude-sonnet-4-7</span>
                           <span class="m-caps"><span class="cap-badge on">&#129504;</span><span class="cap-badge on">&#9881;</span><span class="cap-badge on">&#128295;</span></span>
                           <span class="win-chip">200k</span>
-                          <span class="remove">&times;</span>
                         </div>
                         <div class="model-row">
                           <span class="pin on">&#9733;</span>
                           <span class="m-name">claude-opus-4-7</span>
                           <span class="m-caps"><span class="cap-badge on">&#129504;</span><span class="cap-badge on">&#9881;</span><span class="cap-badge on">&#128295;</span></span>
                           <span class="win-chip">200k</span>
-                          <span class="remove">&times;</span>
                         </div>
                         <div class="model-row">
                           <span class="pin">&#9734;</span>
                           <span class="m-name">claude-haiku-4-5</span>
                           <span class="m-caps"><span class="cap-badge">&#129504;</span><span class="cap-badge on">&#9881;</span><span class="cap-badge unknown" title="tool calling unknown: a close still runs">&#128295;</span></span>
                           <span class="win-chip">200k</span>
-                          <span class="remove">&times;</span>
                         </div>
                         <div class="model-row">
                           <span class="pin">&#9734;</span>
                           <span class="m-name">claude-3-5-haiku</span>
                           <span class="m-caps"><span class="cap-badge">&#129504;</span><span class="cap-badge on">&#9881;</span><span class="cap-badge unknown" title="tool calling unknown: a close still runs">&#128295;</span></span>
                           <span class="win-chip">200k</span>
-                          <span class="remove">&times;</span>
                         </div>
                         <div style="font-size: 10px; color: var(--ink-faint); padding: 6px 8px; text-align: center;">&hellip; 8 more &hellip;</div>
                       </div>
@@ -626,11 +620,11 @@
                 <div class="model-list-head" data-mcap-toggle="anthropic-embed" style="cursor: pointer;">
                   <span class="chevron" style="font-size: 11px;">&#9656;</span>
                   <h4 style="margin-left: 4px;">Embedding models</h4>
-                  <span class="meta" style="color: var(--ink-faint);">none &middot; this provider doesn't expose embeddings</span>
+                  <span class="meta" style="color: var(--ink-faint);">none</span>
                   <span class="refresh" data-no-toggle>&#8635; Refresh</span>
                 </div>
                 <div class="model-section-body" hidden>
-                  <div style="font-size: 11px; color: var(--ink-muted); padding: 10px 4px; font-style: italic;">No embedding-capable models on this provider. Provider's <code>/models</code> endpoint either doesn't list embedding models or marks none of them as embedding-capable.</div>
+                  <div style="font-size: 11px; color: var(--ink-muted); padding: 10px 4px; font-style: italic;">Anthropic providers don't embed in this version: only an OpenAI-compatible provider does.</div>
                 </div>
               </div>
             </div>
@@ -734,7 +728,6 @@
                         <span class="cap-badge unknown" title="capability data unavailable &middot; chapter close still runs">&#128295;</span>
                       </span>
                       <span class="win-chip set" data-win="llama" title="context window &middot; set by you">32k</span>
-                      <span class="remove">&times;</span>
                     </div>
                     <div class="win-popover" data-win-popover="llama" hidden>
                       <div class="win-title">Context window &middot; llama3.1:70b</div>
@@ -751,7 +744,6 @@
                         <span class="cap-badge unknown" title="capability data unavailable &middot; chapter close still runs">&#128295;</span>
                       </span>
                       <span class="win-chip unknown" data-win="qwen" title="context window &middot; unknown">ctx ?</span>
-                      <span class="remove">&times;</span>
                     </div>
                     <div class="win-popover" data-win-popover="qwen" hidden>
                       <div class="win-title">Context window &middot; qwen2.5-coder:32b</div>
@@ -796,7 +788,7 @@
                       <span class="m-caps">
                         <span class="cap-badge" data-mrl="nomic" style="cursor: pointer;" title="Matryoshka — click to configure">&#129738;</span>
                       </span>
-                      <span class="remove">&times;</span>
+                      <span class="win-chip set" title="input window &middot; set by you">512&bull;</span>
                     </div>
                     <div class="win-popover" data-mrl-popover="nomic" hidden>
                       <div class="win-title">Matryoshka truncation &middot; nomic-embed-text</div>
@@ -812,7 +804,7 @@
                       <span class="m-caps">
                         <span class="cap-badge on" data-mrl="mxbai" style="cursor: pointer;" title="Matryoshka &middot; 256, 512 (set by you)">&#129738;&bull;</span>
                       </span>
-                      <span class="remove">&times;</span>
+                      <span class="win-chip unknown" title="input window &middot; unknown &mdash; click to set">in ?</span>
                     </div>
                     <div class="win-popover" data-mrl-popover="mxbai" hidden>
                       <div class="win-title">Matryoshka truncation &middot; mxbai-embed-large</div>
@@ -827,6 +819,7 @@
                   <span class="add-custom-model">+ Add custom model id</span>
                   <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px; font-style: italic;">
                     🪆 = Matryoshka truncation &mdash; click to assert MRL support and set supported dims (🪆&bull; = set by you). Default and per-story dim pickers live in Memory and story creation.
+                    in ? = input window unknown &mdash; no server publishes it; click to set it. 512&bull; = set by you.
                   </div>
                 </div>
               </div>
@@ -1266,7 +1259,7 @@
           </div>
 
           <div class="tab-section" style="margin-top: 22px; padding-top: 14px; border-top: 1px dashed var(--border);">
-            <div class="tab-section-title">App-wide limits <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; app-only &middot; applies immediately to the next chapter close on every story</span></div>
+            <div class="tab-section-title">App-wide limits <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; app-only &middot; applies from the next chapter close</span></div>
           </div>
           <div class="field-row">
             <div class="field-label">lore creates per chapter

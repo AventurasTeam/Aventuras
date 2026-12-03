@@ -368,7 +368,9 @@ downloading → verifying → done states with two differences:
   pass/fail (just hash computation).
 - **EP picker & optional prefixes** appear before download, since
   there's no catalog `default_ep` or curated integration entry to fall
-  back on. Same EP picker and collapsed `Advanced` disclosure
+  back on. The EP picker shows only where the platform's runtime offers
+  more than one execution provider; with one, that one is used and the
+  row is absent. Same EP picker and collapsed `Advanced` disclosure
   (`Document prefix` / `Query prefix`, default empty, preserved
   verbatim without trimming trailing whitespace, plus a note that v1
   uses mean pooling + L2 normalization) as the custom-import variant;
@@ -484,7 +486,7 @@ Import progresses through `validating → done` (validate via
 smoke-test embed under picked EP). Validation failures surface
 their own state: `validation-failed (smoke-test crashed under EP X)`
 with a Cancel-and-pick-different-EP affordance routing back to the
-EP picker.
+EP picker (or, where the platform offers one EP, a plain Cancel).
 
 The license-related states (fetch in-flight, fetch failed) don't
 apply — there's no live license to fetch, and the user's

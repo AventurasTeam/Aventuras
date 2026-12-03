@@ -27,8 +27,10 @@ _None active._
   models out of generation pickers), with the data-model half of R20
   and R25; R5 (a run's settings snapshot and the leave rule), amended
   to gate the Data tab; R12, R13 and R15 (the rail, the banner's host,
-  Diagnostics), and R11 and R22's App Settings half (language). The rest
-  haven't. One design
+  Diagnostics), and R11 and R22's App Settings half (language); R9,
+  R10, R17, R20, R21, R23, R24 and R25 (models, embedders, profiles)
+  with R8's reset. The rest — R6 and R14, and R8, R9, R11 and R22's
+  onboarding halves — haven't. One design
   session lands them, a few paragraphs each; the list, with the docs
   each ruling changes, is
   [Milestone 7 → Open questions](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#open-questions)
@@ -65,13 +67,14 @@ _None active._
 - **Milestone 7c's canon rulings.** Milestone 7c's planning made six
   rulings that change canon (R1 to R6, the last a batch of eight). R1,
   Story Settings saving per tab, landed with Milestone 7's R4
-  (2026-12-03). The rest haven't: the lead writes at
+  (2026-12-03), and R6.5, how Story Defaults saves, with Milestone 7's
+  App Settings rulings. The rest haven't: the lead writes at
   once and a save is refused only when it makes the story need one, no
   write clears every branch's redo stack, four bundled macros change
   group, the classifier's status block shows only what is stored, and
   the batch (the Advanced tab, the pack validator's parked parts,
   `Run classifier now` off an open story, the regenerate run's one
-  phase, how Story Defaults saves, the budget warning, the Generation
+  phase, the budget warning, the Generation
   tab's two warn-boxes, Keyword retrieval in the mirror). The list,
   with the docs each changes, is
   [Milestone 7c → Open questions](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#open-questions)

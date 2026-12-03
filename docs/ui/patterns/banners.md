@@ -31,11 +31,12 @@ Three banner shapes are defined today:
   `⚠ Memory not configured — set up an embedder to create stories. [Open settings →]`.
   CTA routes to
   [App Settings · Memory](../screens/app-settings/app-settings.md#memory),
-  whose card is the one control that picks the default embedder.
+  whose card is App Settings' one control that picks the default
+  embedder.
   Story creation is hard-gated until resolved, by the same check.
 - **Profile errors** — fires when at least one profile has a
-  configuration error (e.g., references a model that's no longer
-  in the provider's catalog). Copy:
+  configuration error (e.g., references a model its provider's
+  fetched list no longer holds). Copy:
   `⚠ N profiles have configuration errors. [Open settings →]`.
   CTA routes to
   [App Settings · Profiles](../screens/app-settings/app-settings.md#generation--profiles).

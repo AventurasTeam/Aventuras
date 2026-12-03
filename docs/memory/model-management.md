@@ -359,7 +359,9 @@ Flow:
 
 1. **EP picker & optional prefixes** — user selects the execution
    provider this model should run under (CPU, NNAPI, CoreML, xnnpack,
-   etc., filtered to what the ORT build supports). Warning copy explains
+   etc., filtered to what the ORT build supports). Shown only where the
+   platform's runtime offers more than one; with one, that one is used
+   and no picker shows, here or on the model's row. Warning copy explains
    that the wrong choice can crash the app on subsequent embed calls. A
    collapsed `Advanced` disclosure offers optional `Document prefix` and
    `Query prefix` text inputs (default empty, preserved verbatim without
@@ -439,6 +441,27 @@ story currently has the model selected:
   > embeddings are preserved.
   >
   > `[ Cancel ]` `[ Remove ]`
+
+**Remove is refused while the model is in use.** App Settings can
+open above a running story
+([`app-settings.md → During a run`](../ui/screens/app-settings/app-settings.md#during-a-run)),
+and a run's settings snapshot doesn't cover files on disk, so a remove
+could delete a model under a turn that is embedding with it. `Remove`
+is refused, with a message naming why, while any story using the model
+has a run, a drain or a swap in flight, or while any call on the model
+is running, `Test embedder` among them. The message names what is
+running:
+
+- A story: `<model> is in use: "<story title>" is <generating | updating memory | re-indexing>. Remove it when that finishes.`
+  Several stories list up to three titles in recency order, then
+  `+<K> more`, as the deletion dialogs do.
+- A call no story owns: `<model> is in use by a test. Try again in a moment.`
+
+The in-use check and the mark
+that a remove is under way are one step, and while the mark stands the
+runtime refuses embeds, smoke tests and token counts on that model and
+the live resolver reads it as not installed, so an embed admitted after
+the check fails as an embedder error rather than reading deleted files.
 
 The removal dialog deliberately does **not** offer an inline
 re-index. Re-indexing requires picking a replacement embedder
@@ -688,7 +711,8 @@ story default):
 - Catalog list, Import custom, and Remove. Each installed model
   carries:
   - A `Test embedder` button that runs init then a smoke-test embed.
-  - An `Execution provider` picker — defaults to the catalog
+  - An `Execution provider` picker, shown only where the platform's
+    runtime offers more than one — defaults to the catalog
     `default_ep[platform]` for curated entries, or the user's pick
     at import time for custom entries. Override persists in the
     model's `runtime.json`. Warning copy on the picker explains
@@ -705,7 +729,9 @@ each provider's Embedding models list under
 [`Providers`](../ui/screens/app-settings/app-settings.md#generation--providers).
 
 **App Settings · Memory tab** — the **default selection only** that
-seeds new stories' settings:
+seeds new stories' settings, and App Settings' one control that picks
+the default embedder: the Embedding models rows carry no
+`Set as default`. Onboarding's Step 4 sets it too, once.
 
 - Embedder backend default (`local | provider`).
 - The default-model selector: which installed local model (backend

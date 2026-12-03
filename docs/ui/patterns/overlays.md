@@ -51,8 +51,9 @@ Used by:
   override the defaults below; on phone the peek is a level of the
   rail's bottom Sheet, not a Sheet of its own.
 - [App Settings · Context window](../screens/app-settings/app-settings.md#context-window):
-  a Popover anchored on a text model row's window chip, a bottom
-  Sheet on phone, holding the figure's number input.
+  a Popover anchored on a text model row's window chip, or an
+  embedding row's input-window chip, a bottom Sheet on phone, holding
+  the figure's number input.
 - [App Settings · Matryoshka truncation](../screens/app-settings/app-settings.md#models--split-by-capability):
   a Popover anchored on an embedding model row's `🪆` badge, a bottom
   Sheet on phone, holding the user-assertion switch, native-dim probe
