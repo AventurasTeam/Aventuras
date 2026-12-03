@@ -1247,6 +1247,35 @@ describe('periodicClassifierPhase', () => {
       })
     })
 
+    // A cancel after a bound has already fired must not surface that earlier timeout as a failure.
+    it('does not reclassify a late-cancel as a timeout once the outer signal aborts', async () => {
+      const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
+      await wireClassifier()
+      vi.mocked(runProviderCall).mockImplementation(stall)
+      const controller = new AbortController()
+      vi.useFakeTimers()
+      try {
+        const pass = drain({ ...h.ctx, abortSignal: controller.signal })
+        // The first attempt's 300 s bound expires; the retry starts after the 500 ms backoff.
+        await vi.advanceTimersByTimeAsync(300_000 + 500)
+        expect(timeline()).toEqual([
+          [0, 300_000],
+          [300_500, Number.NaN],
+        ])
+        controller.abort()
+        await vi.advanceTimersByTimeAsync(10_000)
+        const { events, result } = await pass
+
+        expect(result).toEqual({ status: 'aborted' })
+        expect(events).toEqual([
+          { type: 'recoverable_error', error: timedOut('classifier: timeout after 300000ms') },
+        ])
+        expect(h.status()).toMatchObject({ state: 'running', lastError: null })
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('lets a profile timeout run each attempt longer than five minutes', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
       await wireClassifier(900)
@@ -1350,37 +1379,6 @@ describe('periodicClassifierPhase', () => {
 
     expect(result).toEqual({ status: 'aborted' })
     expect(h.status()).toMatchObject({ state: 'running', lastError: null })
-  })
-
-  // A cancel the call reports late is still a cancel, never a timeout.
-  it('does not reclassify a late-cancel as a timeout once the outer signal aborts', async () => {
-    vi.useFakeTimers()
-    try {
-      const controller = new AbortController()
-      vi.mocked(generateStructured).mockImplementation(
-        (...args: unknown[]) =>
-          new Promise((resolve) => {
-            const signal = args[4] as AbortSignal
-            const settle = () =>
-              setTimeout(() => resolve({ status: 'aborted', recoverable: [] } as never), 5_000)
-            if (signal.aborted) settle()
-            else signal.addEventListener('abort', settle)
-          }) as never,
-      )
-      const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
-      const pass = drain({ ...h.ctx, abortSignal: controller.signal })
-
-      // Cancel past the 300 s attempt bound, then run on past the call's 5 s wind-down.
-      await vi.advanceTimersByTimeAsync(301_000)
-      controller.abort()
-      await vi.advanceTimersByTimeAsync(10_000)
-      const { result } = await pass
-
-      expect(result).toEqual({ status: 'aborted' })
-      expect(h.status()).toMatchObject({ state: 'running', lastError: null })
-    } finally {
-      vi.useRealTimers()
-    }
   })
 
   it('fails without advancing the watermark on a provider failure', async () => {
