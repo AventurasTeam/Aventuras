@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 
 import { expect, test } from '@playwright/test'
 
-import { CALL_TIMEOUT_DEFAULT_MS } from '@/lib/ai'
+import { ATTEMPT_TIMEOUT_DEFAULT_MS } from '@/lib/ai'
 
 import { currentBranchId, queryApp } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
@@ -17,8 +17,8 @@ import { reader } from '../locators/reader'
 const LLM_URL = process.env.SMOKE_LLM_URL
 const LLM_MODEL = process.env.SMOKE_LLM_MODEL
 
-// No profile timeout, so the default call bound; +60 s covers reconcile's embeds and writes.
-const PASS_WAIT_MS = CALL_TIMEOUT_DEFAULT_MS + 60_000
+// No profile timeout: up to 3 attempts (2 provider, 2 parse budgets); +60 s backoff and reconcile.
+const PASS_WAIT_MS = 3 * ATTEMPT_TIMEOUT_DEFAULT_MS + 60_000
 // A settled pass's status leaving `running`.
 const STATUS_SETTLE_MS = 10_000
 const COMPOSER_VISIBLE_MS = 30_000
@@ -231,7 +231,7 @@ test.describe('periodic classifier — real provider smoke', () => {
         .poll(async () => (await runAt(rowid))[4], {
           timeout: PASS_WAIT_MS,
           intervals: [interval],
-          message: `the ${label} pass did not settle within one call bound`,
+          message: `the ${label} pass did not settle within ${PASS_WAIT_MS} ms`,
         })
         .not.toBeNull()
 

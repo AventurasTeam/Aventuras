@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, sql, type SQL } from 'drizzle-orm'
 
-import { CALL_TIMEOUT_DEFAULT_MS, modelConfigOf } from '@/lib/ai'
+import { modelConfigOf } from '@/lib/ai'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import {
   buildClassifierActions,
@@ -85,9 +85,6 @@ async function readWindowEntries(
     .orderBy(asc(storyEntries.position))
     .limit(maxEntries + 1)) as StoryEntry[]
 }
-
-/** classifier.md → Failure policy: the bound when the classifier profile sets no timeout. */
-export const PASS_TIMEOUT_DEFAULT_MS = CALL_TIMEOUT_DEFAULT_MS
 
 const CLASSIFY_PHASE = 'classify'
 

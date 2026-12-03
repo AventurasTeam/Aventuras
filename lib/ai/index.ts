@@ -8,8 +8,6 @@ export {
 } from './agents'
 export {
   ATTEMPT_TIMEOUT_DEFAULT_MS,
-  CALL_TIMEOUT_DEFAULT_MS,
-  callTimeoutMs,
   providerTimeoutDetail,
   runBoundedAttempt,
 } from './call-timeout'
