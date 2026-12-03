@@ -600,10 +600,13 @@ app's own imports of `lib/ai`.
 - **The sent body** reads back on v7 once a call asks for it:
   `provider-call.test.ts` compares the result's request body with the
   body the adapter sent.
-- **A stream ends on abort** with an `abort` part and no throw:
-  `narrative-timeout-sdk.test.ts` passes on v7, its stalled stream
-  ended by the bound's abort and read as a timeout. Task 8 pins the
-  same under React Native's abort classes.
+- **A stream ends on abort** with an `abort` part and no throw, read in
+  `ai` 7.0.188 `dist/index.js:5999-6031`: the read loop checks the
+  call's own signal, enqueues the `abort` part and closes. Task 8's
+  `lib/ai/hermes-abort.test.ts` pins it under React Native's abort
+  classes. `narrative-timeout-sdk.test.ts` passes on v7 and shows only
+  that a stalled stream ended by the bound's abort reads as a timeout,
+  committing nothing: it can't tell an `abort` part from a throw.
 
 **The dist scan (Task 2).** The six packages' dists and their v7
 dependencies (`@ai-sdk/provider-utils`, `@ai-sdk/provider`,
