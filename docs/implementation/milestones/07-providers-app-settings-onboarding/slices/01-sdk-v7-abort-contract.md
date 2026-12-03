@@ -733,17 +733,8 @@ test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
   there.
 - **Desktop** (`pnpm desktop`, slot 1, against the slot's mock): a
   turn completed and committed its reply.
-- **Deviations from the plan.**
-  - The emulation test also pins that a timed stream's request carries
-    the bound's signal and a plain one the run's own; a fix round
-    showed the first check couldn't tell them apart.
-  - The shim's leak test asserts that every source's listener is
-    removed after the first abort; the first version's order couldn't
-    catch a listener that removes only itself.
-  - The narrative's reasoning-text read, the per-attempt bound's
-    release after an expiry, and the tool-step retry's bound each
-    gained an assertion that can fail.
-  - One tool-step timing case advances 70,500 ms, not 70,000, for the
-    500 ms backoff before a provider retry.
-  - The Hermes lessons entry also names provider-utils' experimental
-    entries among the `throwIfAborted` sites.
+- **Tests beyond the slice's list.** `lib/ai/hermes-abort.test.ts` also
+  pins that a timed stream's request carries the bound's signal and a
+  plain stream's the run's own. `lib/polyfills/abort-signal.test.ts`
+  pins that `any` removes its listener from every source as soon as the
+  first one aborts.
