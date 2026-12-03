@@ -93,59 +93,24 @@ fallback is a possible later extension; v1 keeps it bundled-only.
 
 ## Onboarding
 
-A new screen joins the first-launch flow after provider
-configuration. Hard-gated: story creation is blocked until the user
-either configures an embedder (curated download, custom import, or
-provider embedder) or explicitly skips into Settings. There is no
-retrieval fallback in v1 — embedder is required to create a story.
-LLM-only retrieval is post-v1 parked-until-signal, see
+Onboarding's Step 4 picks the embedder, after provider configuration.
+Hard-gated: story creation is blocked until the user configures an
+embedder, there or later in Settings. There is no retrieval fallback
+in v1 — embedder is required to create a story. LLM-only retrieval is
+post-v1 parked-until-signal, see
 [`parked.md → Mode-3 (LLM-only retrieval)`](../parked.md#mode-3-llm-only-retrieval).
 
-Layout sketch:
+The step's layout, its single grouped picker, its exits and the
+advanced-setup link are
+[`onboarding.md → Step 4 — Pick an embedder`](../ui/screens/onboarding/onboarding.md#step-4--pick-an-embedder).
+A curated pick runs this doc's [Download flow](#download-flow); the
+advanced-setup link lands on App Settings · Embedding models, where
+[custom file import](#custom-file-import) and HuggingFace-id installs
+live.
 
-```
-┌─────────────────────────────────────────────┐
-│ Memory                                      │
-│                                             │
-│ Aventuras uses an embedding model to find   │
-│ relevant memories during retrieval. Pick    │
-│ one to download now, or configure later in  │
-│ Settings.                                   │
-│                                             │
-│ ┌─ Curated models ──────────────────────┐   │
-│ │ ○ MiniLM-L6 (lightweight)   25 MB     │   │
-│ │ ○ BGE-base-en (mid)        120 MB     │   │
-│ │ ○ ...                                 │   │
-│ └───────────────────────────────────────┘   │
-│                                             │
-│ Advanced setup → Settings · Memory          │
-│ (use a provider's embedder or import a      │
-│ custom model file)                          │
-│                                             │
-│ [ Skip ]                          [ Next ]  │
-└─────────────────────────────────────────────┘
-```
-
-Actions:
-
-- **Pick a curated model + Next** — proceeds to the
-  [Download flow](#download-flow) (license dialog, download,
-  verification, attestation).
-- **Advanced setup** — routes to Settings · Memory for cases
-  onboarding doesn't surface inline: a
-  [custom file import](#custom-file-import), or a provider embedder
-  from a provider other than the one just configured. (An embedder
-  on the just-configured provider is picked inline — onboarding
-  Path B.) Returns to onboarding on completion.
-- **Skip** — onboarding completes with the embedder unconfigured.
-  Story creation is blocked until the user returns to Settings.
-  This isn't a "fallback mode," just a deferred decision.
-
-Onboarding shape mirrors the existing provider-configuration step
-(see
-[`onboarding.md → What gets seeded silently`](../ui/screens/onboarding/onboarding.md#what-gets-seeded-silently)
-for the parallel pattern). Provider config and embedder config are
-the two configuration gates v1 imposes on first-launch.
+Provider config and embedder config are the two configuration gates
+v1 imposes on first-launch, written together by the wizard's exit
+([`onboarding.md → What gets seeded silently`](../ui/screens/onboarding/onboarding.md#what-gets-seeded-silently)).
 
 ---
 
@@ -264,7 +229,9 @@ verifies, and persists.
 
 For curated catalog entries:
 
-1. User picks a model in onboarding or in Settings · Memory.
+1. User picks a curated model in onboarding, in App Settings ·
+   Embedding models · Add model, or in Story Settings · Memory's
+   Switch embedder.
 2. App fetches the model card from HuggingFace at the catalog
    entry's pinned `huggingfaceRevision`. If the fetch fails
    (network, HF unreachable), block with `Couldn't reach the model

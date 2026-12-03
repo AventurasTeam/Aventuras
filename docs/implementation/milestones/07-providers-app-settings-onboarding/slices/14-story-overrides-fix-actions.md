@@ -88,7 +88,8 @@ already copies the chain's settings when it is made (`pickedOverride`,
 `models-panel-state.ts:127-139`), but nothing shows or edits them.
 Slice 7.11 builds the one form profiles and overrides share; this slice
 mounts it on each row inside the collapse canon gives an override. In the
-reader every `Fix profile`, `Assign profile` and `Fix default` pushes
+reader every `Fix profile`, `Assign profile` and `Fix default` (the
+code's label for a missing provider) pushes
 `/settings?tab=providers` through the leave guard, and
 `Fix story override` opens the Models tab with no slot
 (`components/reader/system-entry-actions.tsx:132-138,533,592`); 7.4 moves
@@ -279,19 +280,21 @@ no `Remove`, and no inspector or writer exists.
 
 Every link below is C6's; `<slot>` is the agent the failure names.
 
-| Action               | Raised by                                                                                                                                                                                | Link                                               |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `Fix profile`        | `profile-missing`, `tool-calling-off`, `no-model-selected` (7.3); a reply cut off at `max-output` or `unknown`, on a failure entry or an `ai_reply` notice; a provider's capability hint | `/settings?tab=profiles&slot=<slot>`               |
-| `Assign profile`     | `no-profile-assigned`                                                                                                                                                                    | `/settings?tab=profiles&slot=<slot>`               |
-| `Fix default`        | `provider-missing`, on any slot (the code's label, kept: C6)                                                                                                                             | `/settings?tab=profiles&slot=<slot>`               |
-| `Fix story override` | `override-provider-missing`, and every `Fix profile` when the story overrides the slot now                                                                                               | `/story-settings/<storyId>?tab=models&slot=<slot>` |
-| `Set up in Settings` | the wizard's assist with no usable `wizard-assist` model, a provider stored                                                                                                              | `/settings?tab=profiles&slot=wizard-assist`        |
-| `Set up in Settings` | the same, no provider stored                                                                                                                                                             | `/settings?tab=providers&add=1`                    |
+| Action               | Raised by                                                                                                                                                                                                                                 | Link                                               |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `Fix profile`        | `profile-missing`, `provider-missing` on any slot (R8's amendment), `tool-calling-off`, `no-model-selected` (7.3); a reply cut off at `max-output` or `unknown`, on a failure entry or an `ai_reply` notice; a provider's capability hint | `/settings?tab=profiles&slot=<slot>`               |
+| `Assign profile`     | `no-profile-assigned`                                                                                                                                                                                                                     | `/settings?tab=profiles&slot=<slot>`               |
+| `Fix story override` | `override-provider-missing`, and every `Fix profile` when the story overrides the slot now                                                                                                                                                | `/story-settings/<storyId>?tab=models&slot=<slot>` |
+| `Set up in Settings` | the wizard's assist with no usable `wizard-assist` model, a provider stored                                                                                                                                                               | `/settings?tab=profiles&slot=wizard-assist`        |
+| `Set up in Settings` | the same, no provider stored                                                                                                                                                                                                              | `/settings?tab=providers&add=1`                    |
 
-- **`Fix default`** keeps the label the code gives every
-  `provider-missing` (`FIX_LABEL`, `system-entry-actions.tsx:124-130`)
-  and pushes the failing slot (C6). It doesn't follow a story override:
-  a slot the story overrides fails `override-provider-missing` instead.
+- **A missing provider reads `Fix profile`** (R8, amended at the canon
+  batch, 2026-12-03): `FIX_LABEL` (`system-entry-actions.tsx:124-130`)
+  maps `provider-missing` to `Fix profile` in place of `Fix default`,
+  and the `fixDefault` locale key goes. It pushes the failing slot
+  (C6) and, like every `Fix profile`, reads `Fix story override` when
+  the story overrides the slot now; a slot the story overrode at the
+  failure fails `override-provider-missing` instead.
 - **The slot.** A system entry's is `profileFixSlot(failure)`
   (`system-entry-actions.tsx:563`): the persisted `systemFailure.target`,
   else a pass's `classifier`, a close's `lore-mgmt`, else `narrative`.
@@ -557,10 +560,11 @@ the draft, and another card's draft is never touched.
   step when no provider is stored.
 - `reader-composer.md → Transient pipeline failures`: the narrative
   profile's and an assigned agent profile's `provider missing` rows read
-  `Fix default`, the label C6 keeps, landing on the failing slot's
+  `Fix profile` (R8's amendment), landing on the failing slot's
   profile; the `Agent default model's provider missing` row goes, since
   the resolver walks override, assignment and profile and has no
-  per-agent default model (`lib/ai/resolve-model.ts:71-100`).
+  per-agent default model (`lib/ai/resolve-model.ts:71-100`). The
+  canon batch made both edits; check, don't redo.
 - `app-settings.md → Provider menu (⋯)`: a removed provider's unsaved
   card edits leave the Providers session with it, if the R4 canon pass
   left this out.
@@ -702,16 +706,18 @@ The `slot` landing:
 The reader's fix actions:
 
 13. For each reader row of the fix-action table, the hook pushes exactly
-    that link for a failure naming `narrative`, `classifier` and
-    `lore-mgmt`, `Fix default` included,
+    that link, under that row's label (a `provider-missing` failure
+    reads `Fix profile`, and the `fixDefault` locale key is gone), for a
+    failure naming `narrative`, `classifier` and `lore-mgmt`, a missing
+    provider's `Fix profile` included,
     and for an entry with no target (a pass's, a close's, a turn's)
     (`components/reader/system-entry-actions.test.tsx`, the
     `useConfigFixAction`, `useProfileFixAction` and
     `useSystemEntryActions` blocks).
 14. With the story overriding the slot, each `Fix profile` reads
     `Fix story override` and navigates to the Story Settings link with
-    that slot; `Assign profile` and `Fix default` don't follow the
-    override (same test file).
+    that slot, a missing provider's included; `Assign profile` doesn't
+    follow the override (same test file).
 15. The suggestion strip's config failure links `slot=suggestion`, and
     the `ai_reply` cut-off notice's fix links `slot=narrative` (same test
     file, driving the hooks as the reader calls them).

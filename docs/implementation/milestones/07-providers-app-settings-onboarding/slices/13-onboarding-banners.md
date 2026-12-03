@@ -372,7 +372,10 @@ no profile values to parse.
   statement after the seed's sets the narrative profile's `modelRef` to
   it. It finds the profile by its kind, since there is exactly one
   (R20). A server with one chat model and one embedding model still
-  fills it.
+  fills it. By R6's amendment (canon batch, 2026-12-03) it also
+  inserts one agent profile, `Default`, on the same model, and assigns
+  every agent in the registry to it, so no agent is left unassigned
+  and the profile-errors banner stays quiet.
 - **The embedder**, on `Finish`: the embedder-defaults statement 7.12
   exports, the one `setEmbedderDefaults`
   (`lib/actions/settings/embedder.ts:17-39`) runs, joined to the
@@ -684,9 +687,10 @@ and R22; this PR checks they landed and adds:
   the action rejects; a rehydrate that fails after the commit rejects
   with `AppSettingsStaleStoreError`, checked by its `name`.
 - The single-model pick: one listed model sets the narrative
-  `modelRef`; two leave it unset; one chat model and one embedding model
-  set it to the chat model; a native type never takes it; Skip on Step
-  4 with one listed model sets it too.
+  `modelRef` and inserts the `Default` agent profile on it with every
+  registry agent assigned; two leave both unset; one chat model and one
+  embedding model set it to the chat model; a native type never takes
+  it; Skip on Step 4 with one listed model sets it too.
 - A type with no entry, and an OpenAI-compatible pick, leave the
   narrative profile unset with no agent profile.
 

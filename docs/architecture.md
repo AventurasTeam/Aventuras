@@ -854,7 +854,8 @@ fail: `app_settings` (master config), `stories.definition`,
   _"Couldn't load settings. Open the corrupted file?"_ with two
   desktop actions: `Open file` (deep-links the SQLite file in the OS
   file manager) and `Reset settings` (writes a fresh default
-  `app_settings` row, preserving everything else). Android omits
+  `app_settings` row, preserving everything else; the fresh row has no
+  onboarding stamp, so the onboarding wizard opens next). Android omits
   `Open file` and offers reset only; the mobile database-repair path
   is not designed. No silent crash; no automatic reset because losing
   user-configured providers + keys is destructive.

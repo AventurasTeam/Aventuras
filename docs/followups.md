@@ -19,31 +19,6 @@ _None active._
 
 ## UX
 
-- **Milestone 7's canon batch.** Milestone 7's planning made twenty-six
-  rulings that change canon. Landed 2026-12-03: R4 (per-tab saves, with
-  Milestone 7c's R1); R1, R7, R16, R18 and R19 (providers, desktop CORS,
-  detection, custom headers), with R5's redaction part; R2, R3, R8 and
-  R26 (structured output, reasoning, the unset profile, embedding
-  models out of generation pickers), with the data-model half of R20
-  and R25; R5 (a run's settings snapshot and the leave rule), amended
-  to gate the Data tab; R12, R13 and R15 (the rail, the banner's host,
-  Diagnostics), and R11 and R22's App Settings half (language); R9,
-  R10, R17, R20, R21, R23, R24 and R25 (models, embedders, profiles)
-  with R8's reset. The rest — R6 and R14, and R8, R9, R11 and R22's
-  onboarding halves — haven't. One design
-  session lands them, a few paragraphs each; the list, with the docs
-  each ruling changes, is
-  [Milestone 7 → Open questions](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#open-questions)
-  (the "Canon batch" entry, R1 to R26). Most land in the App Settings
-  and onboarding screen docs with their wireframes; the rest in the data
-  model, the pipeline, the memory docs, the tech stack and the
-  observability doc. Run it before the slices' gated tasks start:
-  [C12](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#c12--canon-and-flips)
-  lists what can start without it, which is Slice 7.1 whole and parts
-  of 7.2, 7.3, 7.5, 7.9, 7.10 and 7.15. Milestones 7b and 7c have since
-  added rulings of their own (the next two items): fold them in if the
-  session hasn't run by then.
-
 - **Milestone 7b's canon rulings and the hub's wireframe.** Milestone
   7b's planning made five rulings that change canon (R1 to R5), and none
   has landed: names in the hub read from the database per row branch,
@@ -51,8 +26,8 @@ _None active._
   mapper, a streamed call on native marked as not captured, and what
   the call log holds. The list, with the docs each changes, is
   [Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions)
-  ("Rulings made at promotion"). They land with the canon batch above or
-  in a short session of their own. The same session brings the hub's
+  ("Rulings made at promotion"). They land in a short session of their
+  own. The same session brings the hub's
   wireframe up to its doc: the designs of 2026-11-30 and 2026-12-01
   changed `diagnostics.md` and left `diagnostics.html` without run
   summaries, the branch label, the evicted-bodies note and main-process

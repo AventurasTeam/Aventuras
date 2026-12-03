@@ -745,8 +745,9 @@ imports a builder and never writes a link by hand.
   the wizard's embed-failure button push `/settings?tab=memory` and
   `/settings?tab=embedding-models`
   (`components/wizard/embedder-gate-blocked.tsx:22-31`). Both tabs stay
-  in the rail (C3). The reader's `Fix default`, which the code shows
-  for a missing provider on any slot, pushes `slot=<the failing slot>`.
+  in the rail (C3). The reader's fix for a missing provider on any slot,
+  `Fix profile` by R8's amendment (the code shows `Fix default`), pushes
+  `slot=<the failing slot>`.
 - The wizard's `Set up in Settings` link pushes `slot=wizard-assist`
   when a provider exists and the `add=1` link when none does, since
   Assignments offers nothing to do without one.
@@ -936,7 +937,9 @@ entries). Consumer: 7.13.
   defaults as written, and a profile whose model can't be checked
   against an empty list doesn't read as broken.
 - **The single-model pick (R6)** is not the builder's: onboarding adds
-  one statement beside it that sets the narrative profile's model.
+  statements beside it that set the narrative profile's model and, by
+  R6's amendment, insert a `Default` agent profile on the same model
+  with every registry agent assigned to it.
 - 7.3 ships the type, the seed and reset actions tested against a
   fixture table, and an empty constant. 7.11 fills the entries, with
   the model ids supplied by the developer at its planning.
@@ -1139,10 +1142,13 @@ entries). Consumer: 7.13.
   exports 7.8 takes (C7); the theme following its stored id (C8); the
   request body on structured calls (C5); R6's landing rule; and each
   slice doc's last amendments. Read them all at slice planning.
-- **Canon batch: not landed.** Twenty-six rulings were made at
+- **Canon batch: landed 2026-12-03.** Twenty-six rulings were made at
   promotion (2026-12-02), the last eight at the audits' and the slice
-  writers' triage. One `aventuras-design` pass lands them before the tasks C12
-  gates start. What each is, and the canon it changes:
+  writers' triage. One `aventuras-design` pass landed them, in seven
+  commits, with Milestone 7c's R1 and R6.5; it amended R5 (the Data
+  tab's gate) and R8 (`Fix profile`), each marked below. A slice's
+  "if the batch hasn't" canon edits check against it. What each is,
+  and the canon it changes:
   - **R1, providers.** Seven types (Anthropic, OpenAI, Google,
     OpenRouter, NanoGPT, NVIDIA NIM, OpenAI-compatible), ported from
     the v1 app's provider code, on AI SDK v7. Not ported: its response
@@ -1215,7 +1221,12 @@ entries). Consumer: 7.13.
     its wireframe; `memory/model-management.md` (its onboarding
     paragraph, which sends the link to a different tab and has it
     return to the wizard); `app-settings.md` (Onboarding adjacency,
-    which calls a skip permanent).
+    which calls a skip permanent). **Amended 2026-12-03 at the canon
+    batch:** the one-model OpenAI-compatible path also seeds one agent
+    profile, `Default`, on that model, with every agent in the registry
+    assigned to it, so `Finish` leaves no agent unassigned and the
+    profile-errors banner doesn't fire, as Slice 7.13's E2E expects.
+    Canon: `onboarding.md` (What gets seeded silently).
   - **R7, desktop CORS.** As C1. Canon: `architecture.md` or
     `tech-stack.md`, wherever the desktop transport is described.
   - **R8, provider defaults and the unset profile.** As C10 and C2.
@@ -1225,7 +1236,12 @@ entries). Consumer: 7.13.
     `reader-composer.md` (Error surface: the new kind, and the
     provider-missing rows, which become `Fix default` as the code has
     it and lose the one describing a per-agent default the resolver no
-    longer has).
+    longer has). **Amended 2026-12-03 at the canon batch:** the
+    provider-missing rows read `Fix profile`, not the code's
+    `Fix default`: the fix re-picks that profile's model, and no
+    default is involved since the per-agent default is gone. Like every
+    `Fix profile`, it follows a story override of the slot. Slice 7.14
+    changes the code's label.
   - **R9, which types embed.** OpenAI-compatible only. Native cards
     read `Embedding models · none`, and onboarding's provider-embedder
     group appears only for an OpenAI-compatible pick. Canon:

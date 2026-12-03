@@ -30,8 +30,8 @@ Cross-cutting principles that govern this surface are in
 │   A few preferences before we get started. All of these      │
 │   are editable later in App Settings.                        │
 │                                                              │
-│   Language    [System (English) ▾]                           │
-│   Theme       [Default Light ▾]                              │
+│   Language    [English ▾]                                    │
+│   Theme       [System ▾]                                     │
 │   Density     [Default ▾]                                    │
 │                                                              │
 │                                                              │
@@ -51,43 +51,49 @@ footer along with the persistent `Skip for now` link.
 
 These shape every step:
 
-- **Four steps, no welcome screen.** The wizard opens directly on
-  Step 1. Marketing/pitch copy belongs to the website, not the
-  installed app's first interaction.
-- **Skippable, no resume.** `Skip for now` ends onboarding
-  permanently — `app_settings.onboarding_completed_at` records the
-  timestamp regardless of whether the user finished or skipped.
-  The wizard never re-opens after first dismissal. Users who skip
-  rely on the [Story list banner](#story-list-integration--banner)
-  to discover the missing setup.
-- **No mid-wizard persistence beyond Step 1.** Step 1 selections
-  commit on `Next` (they're valid `app_settings.appearance` /
-  `app_settings.ui_language` values either way). Steps 2-4 are
-  in-memory until the user clicks `Finish` — partial provider /
-  embedder config is invalid by zod/TS contract and never touches
-  the DB. Closing the window mid-wizard is identical to clicking
-  `Skip`: Step 1 commits stay, Steps 2-4 selections are dropped,
-  onboarding is marked done.
+- **Four steps on every path, no welcome screen.** The wizard opens
+  directly on Step 1, and every provider pick, native or
+  OpenAI-compatible, runs all four steps: Step 3's button is `Next`,
+  and `Finish` lives on Step 4. Marketing/pitch copy belongs to the
+  website, not the installed app's first interaction.
+- **Nothing past Step 1 is written until the exit.** Step 1's values
+  commit on its `Next` (valid `app_settings.appearance` and
+  `app_settings.ui_language` values either way). Steps 2-4 stay in
+  memory: partial provider or embedder config is invalid by zod/TS
+  contract and never touches the DB. **The exit** is one action that
+  stamps `app_settings.onboarding_completed_at` and writes:
+  - `Finish` on Step 4 — the provider, the
+    [seeded profiles](#what-gets-seeded-silently) and the embedder;
+  - a skip from Step 4, or its advanced-setup link — the provider and
+    the seeded profiles;
+  - a skip from Steps 1-3, or Step 2's footer link — Step 1's current
+    values, nothing else.
+- **A skip or a `Finish` ends onboarding for good**, with one way back:
+  a [full settings reset](../../../architecture.md#settings-strict-types-defaults-at-load)
+  clears the stamp and reopens the wizard. Users who skip rely on the
+  [Story list banner](#story-list-integration--banner) to discover
+  the missing setup.
+- **Closing the app mid-wizard is not a skip.** Nothing past Step 1
+  was written and no stamp was set, so the wizard opens again on the
+  next launch, on Step 1 with Step 1's stored values.
 - **Defaults are sensible.** Every Step 1 field has a default that
   works without thinking. The user can `Next` through Step 1
   without touching anything; nothing here is load-bearing for the
   app to function.
-- **Pre-Step-1 language flicker is acceptable.** If the OS locale
-  isn't supported, Step 1 renders in the i18next fallback (English)
-  before the user picks their language. Lands with i18n
-  implementation; not a wireframe-stage decision.
 
 ## Step 1 — App basics
 
 Three fields, all with defaults:
 
-- **Language** — i18next-backed dropdown. Defaults to OS locale,
-  rendered as `System (<locale>)` so the user knows what they'll get.
-  Same control surfaces in
-  [App Settings · Language](../app-settings/app-settings.md#app--language).
-- **Theme** — picker. Defaults to a curated default (final pick
-  lands at session 6 of the
-  [foundations pass](../../foundations/README.md)). **Render mode
+- **Language** — i18next-backed dropdown, opening on the language
+  showing: the one seeded from the OS locale on first launch, English
+  when the OS language isn't one the app ships. Picking a language
+  applies it at once — Step 1 comes back in it, the theme and density
+  picks kept — and writes nothing until `Next`; nothing is open yet,
+  so nothing is lost to the rebuild. Same control surfaces in
+  [App Settings · Language](../app-settings/app-settings.md#app--language),
+  where a change shows from the next start.
+- **Theme** — picker. Defaults to `System`, below. **Render mode
   is dropdown, not segment**, because Aventuras supports a curated
   gallery of palettes — each mode-locked (`light` | `dark`) — that
   grows past the segment threshold and will eventually be joined by
@@ -96,8 +102,11 @@ Three fields, all with defaults:
   `Parchment`); the actual catalog ships with session 6 of the
   visual identity pass. Same control as
   [App Settings · Appearance](../app-settings/app-settings.md#app--appearance).
-  No "System" entry — OS dark/light follow is parked-until-signal
-  per [`parked.md`](../../../parked.md#os-darklight-follow).
+  The list opens with a `System` entry, the default, which picks a
+  theme from the OS's light or dark scheme once per launch
+  ([`theming.md → Persistence`](../../foundations/theming.md#persistence));
+  following the OS live, mid-session, is parked
+  ([`parked.md`](../../../parked.md#os-darklight-follow)).
 - **Density** — picker. Defaults to `'default'` (sentinel
   resolving to `regular` on phone+tablet, `compact` on desktop
   per [`spacing.md → Density toggle`](../../foundations/spacing.md#density-toggle)).
@@ -110,8 +119,8 @@ Three fields, all with defaults:
   Same control surfaces in
   [App Settings · Appearance](../app-settings/app-settings.md#app--appearance).
 
-`Next →` advances to Step 2 and writes the three values into
-`app_settings.appearance`.
+`Next →` advances to Step 2 and writes the three values:
+`app_settings.appearance` and `app_settings.ui_language`.
 
 ## Step 2 — Pick your provider
 
@@ -152,21 +161,26 @@ wizard. They're available in
 along with the other types.
 
 **The footer link is a real wizard exit, not a passive hint.**
-Clicking it has the same effect as `Skip for now` (commits any
-Step 1 changes, drops Step 2/3 selections, marks
+Clicking it has the same effect as `Skip for now` from this step
+(writes nothing past Step 1, drops the Step 2 pick, marks
 `onboarding_completed_at`) — but routes to **App Settings ·
 Providers** with the `+ Add provider ▾` type picker open instead
 of dropping the user on Story list. Same end state as Skip, just
-landing the user where they're trying to go. Three exits total:
-`Skip for now` (→ Story list, banner fires), this footer link
-(→ App Settings · Providers, banner fires when they later visit
-Story list), `Finish` on Step 3 (→ Story list, no banner).
+landing the user where they're trying to go. Exits: `Skip for now`
+(→ Story list, banner fires), this footer link (→ App Settings ·
+Providers, banner fires when they later visit Story list), Step 4's
+advanced-setup link, and `Finish` on Step 4 (landing per
+[Where Finish lands](#where-finish-lands)).
 
 `Next →` requires a selection.
 
 ## Step 3 — Configure provider
 
-Step 3 morphs based on the Step 2 selection.
+Step 3 morphs based on the Step 2 selection. Its button is `Next` on
+every path: it fetches the provider's model list with the typed
+values, under a brief loading state (30 s bound), and writes nothing.
+`Next` runs the fetch on every press, so a key edited after a
+successful fetch is fetched again.
 
 ### Native (OpenRouter / NanoGPT / NVIDIA NIM)
 
@@ -181,39 +195,28 @@ Step 3 morphs based on the Step 2 selection.
 │   Don't have one? Get an API key from <Provider> →     │
 │                                                         │
 └────────────────────────────────────────────────────────┘
-   [ Skip for now ]              [ ← Back ]   [ Finish ]
+   [ Skip for now ]              [ ← Back ]   [ Next → ]
 ```
 
-- **`Test`** is optional. Hits the provider's `/models` (or
-  equivalent auth endpoint). Success → green check. Failure → inline
-  warning: `Couldn't reach <Provider>. Check the key, or finish
-setup and fix later in Settings.` **Does not block `Finish`** —
+- **`Test`** is optional. Checks the typed key against the provider.
+  Success → green check. Failure → inline warning:
+  `Couldn't reach <Provider>. Check the key, or finish
+setup and fix later in Settings.` **Does not block `Next`** —
   same skippable philosophy as the rest of the wizard.
 - **Helper link** opens the provider's API-key acquisition page in
   the user's default browser.
 
-`Finish` →
+`Next →` fetches the model list. Three outcomes:
 
-1. Writes the provider to `app_settings.providers` with `displayName`
-   defaulted to the provider type.
-2. Marks it as `default_provider_id`.
-3. **Foreground model-catalog fetch with a brief loading state**
-   (matches the OpenAI-compatible pattern below). Three outcomes:
-   - **Success.** Continue to step 4 — seed
-     [silent profile / assignment defaults](#what-gets-seeded-silently),
-     mark `onboarding_completed_at`, route to **Story list** with
-     the success toast:
-     `<Provider> connected. Default model: <auto-pick>. Change anytime in Settings.`
-   - **Fetch error / timeout (30s).** Inline error on Step 3:
-     _"Couldn't reach <provider>. Check your connection and try
-     again."_ `Retry` re-fires the fetch. `Skip for now` follows
-     the existing skip path (onboarding marked complete, warning
-     banner on Story list). Step 3 stays in the error state; the
-     flow doesn't advance until success or skip.
-   - **Empty model list.** Should not occur for native providers
-     in practice (curated set always returns something), but if it
-     does, treat as fetch error so the user gets a recovery affordance
-     rather than an empty downstream picker.
+- **Success.** Advances to Step 4, holding the list.
+- **Fetch error / timeout.** Inline error on Step 3:
+  _"Couldn't reach <provider>. Check your connection and try
+  again."_ `Retry` re-fires the fetch. `Skip for now` follows the
+  [skip path](#skip-behavior). Step 3 stays in the error state; the
+  flow doesn't advance until success or skip.
+- **Empty model list.** Should not occur for native providers in
+  practice, but if it does, it is treated as a fetch error so the user
+  gets a recovery affordance rather than an empty downstream picker.
 
 ### OpenAI-compatible
 
@@ -229,11 +232,11 @@ setup and fix later in Settings.` **Does not block `Finish`** —
 │             require one)                               │
 │   [                                            ] [Test]│
 │                                                         │
-│   ⚠ You'll need to pick a model in Settings before     │
-│      generation works. We'll take you there.           │
+│   ⚠ If your server lists more than one model, you'll   │
+│      pick the narrative model in Settings after Finish. │
 │                                                         │
 └────────────────────────────────────────────────────────┘
-   [ Skip for now ]              [ ← Back ]   [ Finish ]
+   [ Skip for now ]              [ ← Back ]   [ Next → ]
 ```
 
 - **Endpoint URL** — required. Surfaced inline (not collapsed)
@@ -241,44 +244,23 @@ setup and fix later in Settings.` **Does not block `Finish`** —
   endpoint". Same field as
   [App Settings · Providers (OpenAI-compatible variations)](../app-settings/app-settings.md#openai-compatible--variations).
 - **API key** — optional. Local servers (Ollama, LM Studio) typically
-  don't authenticate. Empty allowed.
-- **Warning copy** sets expectation: completing this step does NOT
-  finish setup; the user still has to pick a model.
+  don't authenticate. Empty allowed. `Test` is the one way to learn
+  the endpoint answers before moving on.
+- **Warning copy** sets expectation: the wizard picks the narrative
+  model only when the server lists exactly one.
 
-`Finish` →
-
-1. Writes the provider with `type: 'openai-compatible'`,
-   `endpoint`, and (optional) `apiKey`.
-2. Marks it as `default_provider_id`.
-3. Triggers a model auto-fetch synchronously (with a brief loading
-   state).
-4. **Routes by fetch outcome**:
-   - **Models returned** → routes to
-     [App Settings · Profiles](../app-settings/app-settings.md#generation--profiles)
-     so the user can pick which model the Narrative profile uses.
-     Reasoning: most local Ollama installs already have a model
-     loaded; jumping straight to model selection completes setup
-     in one more click.
-   - **No models / fetch error** → routes to
-     [App Settings · Providers](../app-settings/app-settings.md#generation--providers)
-     with this provider's row pre-expanded and the
-     `+ Add custom model id` affordance highlighted. The user adds
-     a model id manually, then can navigate to Profiles. Some
-     OpenAI-compatible providers don't expose a `/models` endpoint
-     at all (custom server implementations, certain local-model
-     frontends) — this same routing handles that case gracefully:
-     the user lands on the manual model-id form rather than seeing
-     an error to fix.
-5. Marks `onboarding_completed_at`.
-6. The Story list banner does **not** fire on this path until the
-   user actually navigates there — they're already in Settings,
-   the work is in front of them.
+`Next →` fetches the model list and **advances whatever the outcome**:
+some OpenAI-compatible servers expose no `/models` at all, so a
+failure or an empty list isn't an error here. Step 4 follows, and the
+fetch's outcome decides where `Finish` lands
+([Where Finish lands](#where-finish-lands)).
 
 ## Step 4 — Pick an embedder
 
 Story creation requires an embedder for retrieval-driven memory.
 Step 4 is a single grouped picker covering both the curated catalog
-(the common path) and any configured provider's embedding models.
+(the common path) and, on an OpenAI-compatible pick, that provider's
+embedding models.
 Custom-file import is power-user-only and lives in
 [App Settings · Embedding models](../app-settings/app-settings.md#generation--embedding-models),
 not the wizard.
@@ -299,9 +281,9 @@ not the wizard.
 │       Small, fast, English-focused.                     │
 │   • BGE-base-en (mid)                   120 MB          │
 │       Higher quality, English-focused.                  │
-│   ── Provider models ── (when configured provider       │
-│                          supports embeddings)           │
-│   • OpenRouter / text-embedding-3-small                 │
+│   ── Provider models ── (OpenAI-compatible pick only,   │
+│                          when it lists any)             │
+│   • OpenAI-compatible / nomic-embed-text                │
 │                                                          │
 │  Advanced setup → install from a HuggingFace id, or     │
 │  import custom files — Settings · Embedding models      │
@@ -321,7 +303,9 @@ groups. Selecting an entry implicitly determines the backend
 
 Selecting a curated entry and clicking `Finish`:
 
-1. **Triggers the curated download flow** — the
+1. **A curated model already installed and ready skips the download**
+   (a settings reset keeps the embedders folder) and goes straight to
+   the exit in step 3. Any other **triggers the curated download flow** — the
    [embedder download dialog](../../patterns/embedder-download.md)
    (live model-card fetch at the catalog's pinned
    `huggingfaceRevision`, license dialog with source URL +
@@ -334,48 +318,70 @@ Selecting a curated entry and clicking `Finish`:
    SHA256-verifies, runs the smoke-test embed, and writes `LICENSE.txt`,
    `.attestation`, and `meta.json` per
    [`memory/model-management.md → Download flow`](../../../memory/model-management.md#download-flow).
-3. Seeds:
+3. Runs [the exit](#cross-cutting-decisions), whose embedder default
+   is:
    - `app_settings.embedding_model_id = '<picked-id>'`
    - `app_settings.embedding_provider_id = null` (null ⇒ local backend)
-4. Routes to Story list (no banner — embedder configured).
+4. Lands per [Where Finish lands](#where-finish-lands).
 
 If the user **declines the license** or **cancels mid-download**,
 the download dialog dismisses back to Step 4 with the picker
-unchanged — no defaults seed, the wizard remains on Step 4 so the
+unchanged — nothing is written, the wizard remains on Step 4 so the
 user can pick a different entry, retry, or skip. License-acceptance
 is contingent on completion (see
 [`memory/model-management.md → License attestation`](../../../memory/model-management.md#license-attestation)).
 
 ### Path B — Provider embedder
 
-The "Provider models" group only appears in the dropdown when the
-just-configured provider exposes embedding-capable models (per the
-capability classification in
+The "Provider models" group appears only for an OpenAI-compatible
+pick, the one type that embeds in v1, and only when its fetched list
+holds models classified as embedding (per
 [App Settings · Providers' Embedding models section](../app-settings/app-settings.md#models--split-by-capability)).
-For providers without embedding capability (e.g. Anthropic today),
-the group is omitted entirely rather than shown disabled.
+Otherwise the group is omitted entirely rather than shown disabled.
 
 Selecting a provider entry and clicking `Finish`:
 
 1. No download — the model lives on the provider, nothing to fetch
-   locally.
-2. Seeds:
+   locally. Its native dimension is probed first, with the typed
+   provider and writing nothing; a failure shows inline and writes
+   nothing, and the user can retry, pick another entry or skip. No
+   default lands without a known dimension.
+2. Runs [the exit](#cross-cutting-decisions), whose embedder default
+   is:
    - `app_settings.embedding_model_id = '<picked-id>'`
    - `app_settings.embedding_provider_id = '<picked-provider-id>'`
      (non-null ⇒ provider backend; the top-level pointers mirror
      `default_provider_id`, and a new story copies them at creation —
      see
      [`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)).
-3. Routes to Story list (no banner).
+3. Lands per [Where Finish lands](#where-finish-lands).
 
 ### Skip on Step 4
 
-Same shape as Skip on any earlier step — onboarding marked done,
-Steps 2-4 in-memory state dropped (provider config from Step 3
-still gets committed on Skip from Step 4 — behavior parity with
-clicking `Finish` on a provider-configured wizard, just without
-the embedder seed). Story list banner fires noting embedder needs
+Runs [the exit](#cross-cutting-decisions) without the embedder and
+lands on Story list, where the banner notes the embedder needs
 configuration.
+
+The **advanced-setup link** is a skip from Step 4 that lands
+elsewhere, on
+[App Settings · Embedding models](../app-settings/app-settings.md#generation--embedding-models),
+where both power-user paths live. It does not return to the wizard.
+
+### Where Finish lands
+
+`Finish` lands where the next step of setup is:
+
+- **Providers**, with the `+ Add custom model id` field highlighted,
+  for an OpenAI-compatible pick whose server listed no usable model
+  (none, only embedding models, or the fetch failed): the user adds a
+  model id by hand.
+- **Profiles**, when `Finish` leaves the narrative profile without a
+  model: an OpenAI-compatible pick whose server listed several
+  models, a native type with no `PROVIDER_DEFAULTS` entry, or one whose
+  default model is absent from the fetched list.
+- **Story list** otherwise, with the toast
+  `<Provider> connected. Default model: <model>. Change anytime in Settings.`
+  With an embedder configured and the seed complete, no banner fires.
 
 ### Why no power-user paths here
 
@@ -387,37 +393,36 @@ power-user paths that belong in App Settings · Embedding models,
 not in a first-launch wizard. They share enough ceremony (EP
 picker, validation, smoke-test) that the wizard would balloon.
 The wizard's advanced-setup link routes to Settings for either
-path.
+path, as a [skip from Step 4](#skip-on-step-4).
 
 ## Skip behavior
 
 `Skip for now` is present on every step. Clicking it:
 
-1. Commits whatever Step 1 changes the user made (defaults if they
-   didn't touch anything).
-2. Commits Step 3 provider config if Step 3 was completed (i.e.,
-   skip-from-Step-4 keeps the provider; skip-from-earlier-steps
-   drops provider config too).
-3. Drops Step 4 in-memory selection (no embedder seeds).
-4. Marks `onboarding_completed_at` with the skip timestamp.
-5. Routes to **Story list**, where the
-   [banner](#story-list-integration--banner) fires noting whatever
-   remains unconfigured (provider, embedder, or both).
+1. Runs [the exit](#cross-cutting-decisions) for the step it is
+   pressed on: Step 1's current values alone on Steps 1-3, the
+   provider and the seed on Step 4.
+2. Drops the rest of the in-memory selections.
+3. Routes to **Story list**, whatever it leaves unset; the
+   [banner](#story-list-integration--banner) names what is missing
+   (provider, embedder, or a profile without a model).
 
-The wizard never re-opens. Users who skipped configure providers
-the same way as users whose initial provider stopped working: from
+Users who skipped configure providers the same way as users whose
+initial provider stopped working: from
 [App Settings · Providers](../app-settings/app-settings.md#generation--providers).
 
-**No "Continue setup" or "Resume wizard" UX exists.** Once dismissed
-the wizard is done. This is intentional — a one-shot wizard whose
+**No "Continue setup" or "Resume wizard" UX exists.** The only way
+back into the wizard is a full settings reset
+([Cross-cutting decisions](#cross-cutting-decisions)). This is
+intentional — a one-shot wizard whose
 state can resurface unexpectedly is a worse experience than a clear
 banner the user can dismiss when they're ready to act on it.
 
 ## What gets seeded silently
 
-Whether the user clicks `Finish` on a native provider or completes
-the OAI-compat path, the same set of `app_settings` records get
-written without any user-facing UI. The narrative profile, agent
+On `Finish`, or a skip from Step 4, the exit writes the same set of
+`app_settings` records without any user-facing UI, in the one action
+that writes the provider. The narrative profile, agent
 profile set, and assignment matrix all source from the
 [`PROVIDER_DEFAULTS` code constant](../../../data-model.md#app-settings-storage)
 keyed on the just-configured provider's type — the same source the
@@ -428,13 +433,21 @@ action consults.
 - **Default provider** — the just-configured provider becomes
   `default_provider_id`.
 - **Narrative profile** — created with `kind: 'narrative'`, name
-  `Narrative`, fields sourced from `PROVIDER_DEFAULTS[type].narrative`
-  for native providers, or left `unset` for OAI-compat (no
-  baked-in defaults; user picks a model in Settings after onboarding).
+  `Narrative`, fields sourced from `PROVIDER_DEFAULTS[type].narrative`.
+  It is left without a model when the type has no entry (OAI-compat
+  never does; the right model varies per deployment) or when the
+  entry's model is absent from the fetched list, and the user picks
+  one in Settings after onboarding
+  ([Where Finish lands](#where-finish-lands)). One exception: an
+  OAI-compat server that lists exactly one model not detected as an
+  embedding model gives the narrative profile that model, and seeds
+  the agents too (below), so setup needs nothing more.
 - **Agent profiles** — created from `PROVIDER_DEFAULTS[type].agentProfiles`.
   For canonical native providers: `Fast tasks` (cheap routine agents)
   and `Heavy reasoning` (chapter-close work). OAI-compat: no agent
-  profiles seeded; user creates them after onboarding.
+  profiles seeded; user creates them after onboarding — except on the
+  one-model path, which seeds a single agent profile, `Default`, on
+  that same model.
 - **Assignments** — every agent in the
   [agent registry](../../../data-model.md#app-settings-storage)
   gets wired per `PROVIDER_DEFAULTS[type].defaultAssignments`
@@ -443,7 +456,8 @@ action consults.
   [Story creation wizard](../wizard/wizard.md)), seeded to
   the `Fast tasks` profile by default on native providers. OAI-compat:
   empty assignment matrix; agents surface broken-state until the user
-  configures profiles and assigns them.
+  configures profiles and assigns them — except on the one-model path,
+  which assigns every agent in the registry to `Default`.
 - **Embedder default** (Step 4) — when the user finishes Step 4
   with a curated pick or provider pick:
   - `app_settings.embedding_model_id` set to the chosen model id,
@@ -471,8 +485,8 @@ deliberately. Onboarding never mentions the words "profile",
 ## Story list integration — banner
 
 When the user skips this wizard (per [Skip behavior](#skip-behavior)),
-the story list shows a persistent warn bar driving them back to App
-Settings · Providers when ready. Banner copy, mutual exclusion with
+the story list shows a persistent warn bar naming what is still
+missing and linking to where it is set in App Settings. Banner copy, mutual exclusion with
 the profile-error banner, and the no-Resume-Setup-CTA rationale all
 live in
 [principles → Persistent app-level banners](../../principles.md#persistent-app-level-banners).
@@ -527,9 +541,10 @@ phone-tier specifics below.
 Schema-side changes settled in this pass:
 
 - **`app_settings.onboarding_completed_at`** — singleton timestamp
-  set on first dismissal (whether `Finish`, `Skip for now`, or the
-  Step 2 footer-link exit). Driving condition for whether the
-  wizard renders as root on app boot. Schema authority in
+  set by the wizard's exit (`Finish`, `Skip for now`, the Step 2
+  footer link or Step 4's advanced-setup link), never by closing the
+  app mid-wizard; a full settings reset clears it. Driving condition
+  for whether the wizard renders as root on app boot. Schema authority in
   [`data-model.md → App settings storage`](../../../data-model.md#app-settings-storage).
 - **Provider type enum** — `app_settings.providers[].type` now
   includes `'nvidia-nim'` alongside the existing six. Schema
@@ -547,12 +562,12 @@ Open implementation TODO (not a decision):
 
 ## Screen-specific open questions
 
-- **OAI-compat with mixed result on auto-fetch** — what counts as
-  "models returned"? An empty array clearly routes to Providers; a
-  non-empty array clearly routes to Profiles. Edge case: fetch
-  returns 200 OK with a single garbage entry. Lean: trust the count;
-  any non-empty list routes to Profiles, the user filters from
-  there. Revisit if real endpoints surface bad data.
+- **OAI-compat with a garbage entry on auto-fetch** — the count
+  decides the landing ([Where Finish lands](#where-finish-lands)), so
+  a 200 OK holding a single garbage entry seeds that entry as the
+  narrative model and lands on the story list. Lean: trust the count;
+  the first failed turn names the model. Revisit if real endpoints
+  surface bad data.
 - **Banner dismissal** — should the no-providers banner be
   dismissible (e.g. "Don't show again" → silent until app
   restart)? Lean: no. The banner is the only standing reminder

@@ -488,8 +488,8 @@ If the batch has missed one when this slice starts, the PR makes it.
 - The model settings form and its window line under max output (which
   emits C6's second row through this slice's builder), Profiles and the
   Profiles landings: [Slice 7.11](./11-profiles-model-settings-form.md).
-- `Fix profile`, `Assign profile`, `Fix story override` and
-  `Fix default` landings, and the model picker's fixes: its section
+- `Fix profile` (a missing provider's included, R8's amendment),
+  `Assign profile` and `Fix story override` landings, and the model picker's fixes: its section
   refresh and that refresh's results, its `Wrench` glyph for structured
   output (canon's ⚙ is structured and 🔧 is tool
   calling, which this slice's badges follow), and keeping a model that

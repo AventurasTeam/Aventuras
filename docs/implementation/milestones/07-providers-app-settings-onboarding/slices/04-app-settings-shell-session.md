@@ -416,7 +416,8 @@ on it.
   write and proves its absence instead, since after 7.3 the first
   provider added is the default anyway.
 - **Links that reached the interim form follow it (C3).** The reader's
-  config fixes (`Assign profile`, `Fix profile`, `Fix default`, and
+  config fixes (`Assign profile`, `Fix profile`, the code's
+  `Fix default` (relabelled `Fix profile` by R8's amendment), and
   7.3's `no-model-selected`) push `/settings?tab=profiles` instead of
   `tab=providers` (`components/reader/system-entry-actions.tsx:132`),
   and the wizard's `Set up in Settings` pushes `/settings?tab=profiles`
@@ -508,8 +509,8 @@ and Android back from a dirty tab raising the guard.
   `profileId` landings, and removing the interim picker,
   `quickWireModel` and `setAssignments`
   ([Slice 7.11](./11-profiles-model-settings-form.md)).
-- The fixes landing on the failing slot or profile, `Fix default`
-  pushing the failing slot, the wizard's `slot=wizard-assist` and
+- The fixes landing on the failing slot or profile, a missing
+  provider's fix pushing the failing slot, the wizard's `slot=wizard-assist` and
   `add=1` links, the model picker's fixes, and keeping embedding-only
   models out of generation pickers (R26), which the interim picker
   doesn't do ([Slice 7.14](./14-story-overrides-fix-actions.md)).

@@ -954,8 +954,9 @@ of it, Milestone 7's Slice 7.9's, one Slice 7.5 may add and one Slice
 ### C9 — Canon
 
 - **Six rulings change canon** ([Open questions](#open-questions), R1
-  to R6). They join Milestone 7's canon batch, or run as a short pass
-  of their own; either way before the tasks they govern.
+  to R6). R1 and R6.5 landed with Milestone 7's canon batch
+  (2026-12-03); the rest run as a short pass of their own, before the
+  tasks they govern.
 - **Startable without it:** all of 7c.4 except the four macros' canon
   example list; all of 7c.6; all of 7c.5's engine; 7c.7 except the
   phase list's wording; all of 7c.8, whose PR makes the canon edits it

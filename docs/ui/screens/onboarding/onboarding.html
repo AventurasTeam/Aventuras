@@ -208,13 +208,13 @@
         <div class="form-row">
           <div class="label">Language</div>
           <div class="control">
-            <div class="select">System (English)</div>
+            <div class="select">English</div>
           </div>
         </div>
         <div class="form-row">
           <div class="label">Theme</div>
           <div class="control">
-            <div class="select">Default Light</div>
+            <div class="select">System</div>
           </div>
         </div>
         <div class="form-row">
@@ -311,7 +311,7 @@
           </div>
 
           <div class="config-warn">
-            &#9888; You'll need to pick a model in Settings before generation works. We'll take you there after Finish.
+            &#9888; If your server lists more than one model, you'll pick the narrative model in Settings after Finish.
           </div>
         </div>
 
@@ -322,7 +322,7 @@
         <h3 class="step-title">Pick an embedder</h3>
         <div class="step-rule"></div>
         <p class="step-intro">
-          An embedding model lets Aventuras find relevant memory rows when generating responses. Pick a curated local model to download, or use one from your provider.
+          An embedding model lets Aventuras find relevant memory rows when generating responses. Pick a curated local model to download, or, with an OpenAI-compatible provider, one it serves.
         </p>
 
         <div class="field-group">
@@ -334,7 +334,7 @@
                 <option value="local:BAAI/bge-base-en-v1.5">BGE-base-en (mid) — 120 MB</option>
               </optgroup>
               <optgroup label="Provider models" id="embedder-provider-group">
-                <option value="provider:text-embedding-3-small" id="embedder-provider-option">OpenRouter / text-embedding-3-small</option>
+                <option value="provider:nomic-embed-text" id="embedder-provider-option">OpenAI-compatible / nomic-embed-text</option>
               </optgroup>
             </select>
           </div>
@@ -342,11 +342,11 @@
         </div>
 
         <div class="config-info" style="margin-top: 14px; padding: 10px 12px; background: var(--bg-region); border-left: 3px solid var(--line-soft); border-radius: 3px; font-size: 11px; color: var(--ink-muted);">
-          <b>Curated picks</b> trigger the model download flow on Finish (license dialog + download + SHA256 verify) — same UI as Settings &middot; Embedding models &middot; Add model. <b>Provider picks</b> seed instantly with no download.
+          <b>Curated picks</b> trigger the model download flow on Finish (license dialog + download + SHA256 verify) — same UI as Settings &middot; Embedding models &middot; Add model. <b>Provider picks</b> (an OpenAI-compatible provider only) need no download; the model's dimension is probed before Finish writes anything.
         </div>
 
         <div class="helper-link" style="margin-top: 14px; font-size: 11px; color: var(--ink-faint);">
-          Advanced setup &rarr; <a href="#">Install from a HuggingFace id, or import custom files &mdash; Settings &middot; Embedding models</a>
+          Advanced setup &rarr; <a href="#">Install from a HuggingFace id, or import custom files &mdash; Settings &middot; Embedding models</a> (ends the wizard as Skip does, keeping your provider)
         </div>
 
         <div class="config-warn" style="margin-top: 14px;">
@@ -453,8 +453,11 @@
     document.getElementById('native-provider-name').textContent = name;
     document.getElementById('fail-provider-name').textContent = name;
     document.getElementById('helper-provider-name').textContent = name;
+    // Only an OpenAI-compatible pick embeds in v1, so the provider group shows for it alone.
+    const embedGroup = document.getElementById('embedder-provider-group');
+    if (embedGroup) embedGroup.style.display = (p === 'oaicompat') ? '' : 'none';
     const embedOption = document.getElementById('embedder-provider-option');
-    if (embedOption) embedOption.textContent = name + ' / text-embedding-3-small';
+    if (embedOption) embedOption.disabled = (p !== 'oaicompat');
   }
 
   providerCards.forEach(c => c.addEventListener('click', () => setProvider(c.dataset.providerCard)));
@@ -478,7 +481,7 @@
   const embedderDescriptions = {
     'local:Xenova/all-MiniLM-L6-v2-q8': 'Small, fast, English-focused. Default for mobile.',
     'local:BAAI/bge-base-en-v1.5': 'Higher quality, English-focused. ~5x larger than MiniLM-L6.',
-    'provider:text-embedding-3-small': 'Runs on the configured provider — no local download.',
+    'provider:nomic-embed-text': 'Runs on the configured provider — no local download.',
   };
   if (embedderSelect && embedderDetail) {
     embedderSelect.addEventListener('change', () => {

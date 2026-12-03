@@ -114,8 +114,8 @@ Seven provider **types** available in v1:
 ### Provider list
 
 Empty by default after install (until
-[Onboarding](../onboarding/onboarding.md#step-3--configure-provider)
-seeds one, or the user skips and adds one here directly). Each
+[Onboarding](../onboarding/onboarding.md#cross-cutting-decisions)'s
+exit writes one, or the user skips and adds one here directly). Each
 configured provider renders as a collapsible row:
 
 ```
@@ -1237,9 +1237,10 @@ The provider chosen during Onboarding seeds the initial default
 provider, the Narrative profile model, and the two default agent
 profiles. See
 [Onboarding → What gets seeded silently](../onboarding/onboarding.md#what-gets-seeded-silently).
-Skipped Onboarding is permanent — there's no "resume the wizard"
-affordance from here; users who skipped configure the same way as
-anyone else.
+There's no "resume the wizard" affordance from here; users who
+skipped configure the same way as anyone else. Only a full settings
+reset reopens the wizard
+([Onboarding → Cross-cutting decisions](../onboarding/onboarding.md#cross-cutting-decisions)).
 
 ## Mobile expression
 

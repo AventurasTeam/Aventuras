@@ -14,7 +14,8 @@ supplied).
 Used by (single canonical component invoked from three surfaces):
 
 - [Onboarding · Step 4 — Pick an embedder](../screens/onboarding/onboarding.md#step-4--pick-an-embedder),
-  triggered when the user picks a curated entry and hits `Finish`.
+  triggered when the user picks a curated entry and hits `Finish`,
+  unless that model is already installed and ready.
 - [App Settings · Embedding models · Add model](../screens/app-settings/app-settings.md#installed-local-models),
   triggered by `+ Add model` → curated catalog entry.
 - [Story Settings · Memory · Switch embedder](../screens/story-settings/story-settings.md#memory-tab) →

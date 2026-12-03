@@ -433,7 +433,8 @@ and the Profiles panel resolves them with a pure
 - The panel resolves a landing whenever the shell hands it new
   parameters, not only on mount, since a link can arrive while App
   Settings is open (C3).
-- The reader's `Fix default` pushes `slot=<the failing slot>` (C6),
+- The reader's fix for a missing provider (`Fix profile` by R8's
+  amendment; `Fix default` in the code) pushes `slot=<the failing slot>` (C6),
   once 7.14 adds the slot, and lands as any `slot` does: an agent's on
   its profile or its row, the narrative's on the narrative card. Until
   then 7.4's retargeted fixes push a bare `tab=profiles`, which opens at

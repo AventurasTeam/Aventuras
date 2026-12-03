@@ -898,8 +898,9 @@ its side of those pairs too.
 ### C8 — Canon
 
 - **Five rulings change canon** ([Open questions](#open-questions),
-  R1 to R5). They join Milestone 7's canon batch, or run as a short
-  pass of their own; either way before the tasks they govern. Not
+  R1 to R5). They run as a short pass of their own (Milestone 7's
+  canon batch landed 2026-12-03 without them), before the tasks they
+  govern. Not
   gated, and startable now: all of 7b.1 except the `bodyCaptured`
   field's canon text and the mapper's; all of 7b.2; all of 7b.3. R5's
   log line narrows nothing a user sees and isn't gated either.

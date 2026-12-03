@@ -552,3 +552,81 @@ title and what it is running, up to three titles then `+<K> more`, or
 Settings, the fetched-list rule in Reset and the picker, the first
 provider as default, the Story Defaults save note. The wireframe's
 input chips carry their states, with a legend.
+
+## Cluster F — onboarding
+
+### Cluster F design
+
+**The flow (R6).** Four steps on every path: Step 3's `Next` fetches
+the model list and writes nothing (a native type's failure stays on
+Step 3 with `Retry`; an OpenAI-compatible fetch advances whatever its
+outcome). Nothing past Step 1 is written until the exit, one action:
+`Finish` on Step 4 writes the provider, the seed and the embedder and
+stamps; a skip from Step 4 (or the advanced-setup link) the same
+without the embedder; an earlier skip the stamp alone. Closing the app
+mid-wizard is not a skip: the wizard opens again, as it does after a
+full settings reset. `Finish` lands on Providers (an
+OpenAI-compatible server with no usable model), Profiles (the
+narrative profile left without a model) or the story list; a skip
+always lands on the story list. A ready curated install skips the
+download; one OpenAI-compatible model goes to the narrative profile.
+
+**The rest.** Path B only for an OpenAI-compatible pick, probed before
+anything is written (R9); seeding from `PROVIDER_DEFAULTS`, unset where
+the type has no entry or the model is absent (R8); Step 1's language
+seeded from the OS and applied at once (R11, R22); a `System` theme
+entry, the default, with live OS following still parked (R14).
+
+**`Fix profile` (R8 amended).** The developer took the `Fix profile`
+label for provider-missing over the code's `Fix default`: the fix
+re-picks the profile's model and no default is involved. Like every
+`Fix profile` it follows a story override of the slot. Recorded in
+Milestone 7's R8 and C6, and Slices 7.4, 7.7, 7.11 and 7.14.
+
+### Cluster F adversarial notes
+
+- **Close-mid-wizard is load-bearing:** before, a close was a skip, so
+  nothing could half-write; now the exit must be the only writer past
+  Step 1, or a reopened wizard would meet a stored provider. Canon
+  says the exit is one action.
+- **`Finish` landing vs the banner:** a `Finish` on Profiles can leave
+  the narrative profile unset, so the story list's banner fires when
+  the user goes there; correct, not a double nag.
+
+### Cluster F integration plan
+
+- `docs/ui/screens/onboarding/onboarding.md`: Layout, Cross-cutting
+  decisions, Step 1, Step 2's footer link, Step 3, Step 4 (Paths A and
+  B, Skip on Step 4, new Where Finish lands), Skip behavior, What gets
+  seeded silently, Data-model touchpoints; `onboarding.html` to match.
+- `docs/memory/model-management.md` → Onboarding: rewritten as
+  pointers to `onboarding.md`, the advanced link a skip to Embedding
+  models.
+- `docs/ui/screens/app-settings/app-settings.md` → Onboarding
+  adjacency: the reset exception. `docs/data-model.md`: the stamp's
+  comment.
+- `docs/ui/screens/reader-composer/reader-composer.md`: the two
+  provider-missing rows read `Fix profile`.
+- `docs/followups.md`: the Milestone 7 canon-batch entry removed,
+  resolved; Milestone 7's Open questions mark the batch landed.
+
+**Renames:** none; new anchor `#where-finish-lands`.
+
+**Drift-pass additions (applied):** a skip from Steps 1-3 writes Step
+1's current values (I had written "if its `Next` wrote them", which
+would have dropped an applied language); the `Finish` toast is back on
+the story-list landing. **R6 amended (developer's ruling A):** the
+one-model OpenAI-compatible path also seeds a `Default` agent profile
+on that model with every registry agent assigned, since otherwise the
+unassigned agents fire the profile-errors banner and the first close
+fails on `lore-mgmt`; recorded in Milestone 7's R6 and C10 and Slice
+7.13. Also: the exit's write set, the reset exception and "no resume"
+each stated once with pointers; `model-management.md`'s onboarding
+section down to pointers; the full settings reset linked to
+`architecture.md`, which now says it reopens the wizard; Step 4's intro
+and Path B's example; the open question's lean; App Settings' provider
+list and Onboarding adjacency; the onboarding wireframe's detail map
+and intro; App Settings' theme shows `System`; the download trigger's
+ready-install skip; the curated-install pointer in `model-management.md`;
+Milestones 7b's C8 and 7c's C9 no longer wait on this batch; Slice
+7.14's canon list and its label check.
