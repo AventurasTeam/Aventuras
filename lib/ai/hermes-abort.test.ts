@@ -87,19 +87,23 @@ function finishingModel(): MockLanguageModelV4 {
   })
 }
 
-// Opens, then holds the stream until the call's signal aborts, as a fetch does.
-function stallingModel(): MockLanguageModelV4 {
+// Opens, then holds the stream until the call's signal aborts, as a fetch does. `received` collects
+// the signal each request was sent with.
+function stallingModel(received: (AbortSignal | undefined)[] = []): MockLanguageModelV4 {
   return new MockLanguageModelV4({
-    doStream: async ({ abortSignal }) => ({
-      stream: new ReadableStream<StreamPart>({
-        start(controller) {
-          for (const part of OPENING) controller.enqueue(part)
-          abortSignal?.addEventListener('abort', () =>
-            controller.error(new DOMException('The operation was aborted.', 'AbortError')),
-          )
-        },
-      }),
-    }),
+    doStream: async ({ abortSignal }) => {
+      received.push(abortSignal)
+      return {
+        stream: new ReadableStream<StreamPart>({
+          start(controller) {
+            for (const part of OPENING) controller.enqueue(part)
+            abortSignal?.addEventListener('abort', () =>
+              controller.error(new DOMException('The operation was aborted.', 'AbortError')),
+            )
+          },
+        }),
+      }
+    },
   })
 }
 
@@ -235,12 +239,16 @@ describe("with the shim, on React Native's abort classes", () => {
   })
 
   it('ends a cancelled stream with an abort part, throwing nothing', async () => {
-    useModel(stallingModel())
+    const received: (AbortSignal | undefined)[] = []
+    useModel(stallingModel(received))
     const run = new AbortController()
 
     const { parts, thrown } = await readParts(narrative(run.signal).stream, () => run.abort())
     await settle()
 
+    // With no timeout set, the request carries the run's own signal, merged with nothing.
+    expect(received).toHaveLength(1)
+    expect(received[0]).toBe(run.signal)
     expect(thrown).toBeUndefined()
     expect(parts).not.toContain('error')
     expect(parts[parts.length - 1]).toBe('abort')
@@ -248,14 +256,19 @@ describe("with the shim, on React Native's abort classes", () => {
   })
 
   it('ends a cancel under a set timeout as a cancel, not a timeout', async () => {
-    useModel(stallingModel(), { timeout: 30 })
+    const received: (AbortSignal | undefined)[] = []
+    useModel(stallingModel(received), { timeout: 30 })
     const run = new AbortController()
     const call = narrative(run.signal)
 
     const { parts, thrown } = await readParts(call.stream, () => run.abort())
     await settle()
 
+    // The bound's signal sits between the run's and the request, so the stop reaches it relayed.
     expect(call.timeoutMs).toBe(30_000)
+    expect(received).toHaveLength(1)
+    expect(received[0]).toBeDefined()
+    expect(received[0]).not.toBe(run.signal)
     expect(thrown).toBeUndefined()
     expect(parts[parts.length - 1]).toBe('abort')
     expect(call.timedOut()).toBe(false)
