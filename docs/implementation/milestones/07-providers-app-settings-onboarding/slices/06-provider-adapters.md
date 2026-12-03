@@ -485,7 +485,7 @@ C5 leaves the reserved keys and the merge's place to this slice, for
 
 ### Flips and stale notes
 
-- `lib/ai/providers.test.ts:30-33` ("still throws for an unsupported
+- `lib/ai/providers.test.ts:38-41` ("still throws for an unsupported
   provider type") and `lib/ai/model.test.ts:110-125` (`openai`, "not
   supported in Slice 1.4") flip: every type builds. The default branch's
   message goes with them.

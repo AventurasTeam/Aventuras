@@ -160,8 +160,8 @@ quietly (C6). Canon wins wherever this summary differs.
   `suggestion-refresh.ts:256`. The five tests pinning those arrays
   change with them: `lib/pipeline/definitions/per-turn.test.ts:202`,
   `lib/actions/turns/submit-turn.test.ts:110`,
-  `lib/pipeline/definitions/chapter-close.test.ts:257`,
-  `lib/pipeline/definitions/periodic-classifier.test.ts:2299` and
+  `lib/pipeline/definitions/chapter-close.test.ts:253`,
+  `lib/pipeline/definitions/periodic-classifier.test.ts:2289` and
   `lib/pipeline/definitions/suggestion-refresh.test.ts:220`.
 - **The declaration,** in a new
   `lib/pipeline/definitions/chapter-summary-regen.ts`, registered by
@@ -846,7 +846,7 @@ Every site below compiles unchanged today and does the wrong thing.
     `periodic-classifier.ts:431` today) and, if the constant is used, its
     import. Their tests in those files pass with only the two pinned
     arrays changed (`per-turn.test.ts:202`,
-    `periodic-classifier.test.ts:2299` today).
+    `periodic-classifier.test.ts:2289` today).
 
 **Canon and gates**
 

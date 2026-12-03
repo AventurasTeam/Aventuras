@@ -432,7 +432,7 @@ directly and run on the test database.
   `lib/classifier/reconcile.ts`, exported from the `lib/classifier`
   barrel beside `scoreDescriptions`.
 - **`scoreDescriptions` bounds its call.** It takes
-  `boundedSignal(signal, RECONCILE_EMBED_TIMEOUT_MS)` (`lib/abort.ts:15-48`),
+  `boundedSignal(signal, RECONCILE_EMBED_TIMEOUT_MS)` (`lib/abort.ts:14-47`),
   calls the embedder with the bounded signal, and races the call against
   that signal's abort, so the wait ends at the bound even when an
   embedder ignores its signal. The losing call's later rejection is
@@ -822,7 +822,7 @@ counter).
 38. Slice 7.1: `PASS_TIMEOUT_DEFAULT_MS` and its import of
     `CALL_TIMEOUT_DEFAULT_MS` stay gone; the hooks at `:391-409` keep
     their bare `lastError`; 7.1's cases at
-    `periodic-classifier.test.ts:2873,2914,2957` pass with the bare
+    `periodic-classifier.test.ts:2863,2904,2947` pass with the bare
     cause, and so does this slice's resolve-failure case.
     `lib/ai/context-window.ts` keeps `countStructuredPrompt` beside
     7.1's `:296` edit, and `lib/ai/window-check.test.ts` keeps this
@@ -887,7 +887,7 @@ counter).
   - `lib/pipeline/definitions/periodic-classifier-window.test.ts` (new):
     the pass through the orchestrator on `MockLanguageModelV4`, where
     the real pre-send check runs. The other pass suites mock
-    `generateStructured` (`periodic-classifier.test.ts:80-83`), so the
+    `generateStructured` (`periodic-classifier.test.ts:81-84`), so the
     check never runs there.
   - `lib/classifier/reconcile.test.ts`: the bound, a cancel, the breaker.
   - `lib/pipeline/definitions/per-turn-creates.test.ts`: the item bound.

@@ -223,7 +223,7 @@ provider as `user`, `assistant` and `tool` messages after the pair, the
 system half only in the call's system parameter.
 
 - `generateToolStep` puts the user half first in `messages` and the
-  system half in `system` (`lib/ai/tool-step.ts:179-190`), and
+  system half in `instructions` (`lib/ai/tool-step.ts:179-190`), and
   `ToolStepRequest.messages` is "what follows the pair" (`:48-49`). A
   part's conversation therefore goes as
   `{ prompt: { system, user: openingUser }, messages: tail }`, with no

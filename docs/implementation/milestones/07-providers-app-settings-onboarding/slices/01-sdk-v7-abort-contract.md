@@ -190,7 +190,7 @@ gets its retry, and two of the three `lastError` writers add a
   `AbortSignal.prototype.throwIfAborted` when they are absent**, so the
   web, Electron and Node keep their own. It is built from a controller,
   since abort-controller 3 can't construct a signal directly and drops an
-  abort's reason (`lib/abort.ts:1-3`). `any` aborts on the first source
+  abort's reason (`lib/abort.ts:1-2`). `any` aborts on the first source
   that aborts, and at once on one already aborted. `throwIfAborted`
   throws the signal's reason, or an error named `AbortError` when it has
   none, which on abort-controller 3 is always. App code doesn't call
@@ -458,7 +458,7 @@ gets its retry, and two of the three `lastError` writers add a
   `lib/pipeline/bounded-structured-call.test.ts`, `structuredCallFailure`
   has no `aborted` arm, and an aborted call returns `aborted`.
 - **Bare `lastError`.** `lib/pipeline/__tests__/preflight-orchestration.test.ts:249,280`,
-  `periodic-classifier.test.ts:2873,2914,2957` and
+  `periodic-classifier.test.ts:2863,2904,2947` and
   `e2e/tests/periodic-classifier.spec.ts:621,651` expect the cause with
   no `classifier: ` prefix, and the suites that pin `PipelineError.detail`
   with the prefix still pass.
@@ -507,7 +507,7 @@ gets its retry, and two of the three `lastError` writers add a
     has landed: its parity cases in `lib/ai/window-check.test.ts` pass
     on v7 beside this slice's `:433` edit, and its count helper
     (`countStructuredPrompt` in `lib/ai/context-window.ts`, beside this
-    slice's `:294` edit; `promptEstimateOf` in
+    slice's `:296` edit; `promptEstimateOf` in
     `lib/ai/prompt-sections.ts`) follows any change this
     slice makes to how the system half reaches the request: `system`
     becoming `instructions` in `promptParams`, or the contract's system
@@ -519,7 +519,7 @@ gets its retry, and two of the three `lastError` writers add a
     (the pass body, `:196-334` today), and its `readKnownHappenings`
     (`:92-109`); 7c.6's resolve-failure case passes with the bare
     cause, as this slice's cases at
-    `periodic-classifier.test.ts:2873,2914,2957` do.
+    `periodic-classifier.test.ts:2863,2904,2947` do.
   - If [Slice
     7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
     has landed: the per-attempt bound cases in
@@ -527,7 +527,7 @@ gets its retry, and two of the three `lastError` writers add a
     argument, `CLOSE_METADATA_SITE`; and `per-turn.ts` (`:612` today)
     and `periodic-classifier.ts` (`:431`) keep `chapter-summary-regen`
     in their `blockedBy`, with the arrays their tests pin
-    (`per-turn.test.ts:202`, `periodic-classifier.test.ts:2299`).
+    (`per-turn.test.ts:202`, `periodic-classifier.test.ts:2289`).
 
 ## Tests
 
