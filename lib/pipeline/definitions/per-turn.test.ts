@@ -3666,6 +3666,9 @@ describe('narrative — how the reply ended', () => {
       reasoningDeltas: THOUGHT,
     })
 
+    expect(entry?.metadata?.reasoning).toBe(
+      'The keeper lied about the tide, so the lantern is a signal.',
+    )
     expect(entry?.metadata?.reasoningEstimate).toBe(thoughtCount)
     expect(entry?.metadata?.tokens).not.toHaveProperty('reasoning')
   })
