@@ -49,6 +49,10 @@ sqlx = { version = "0.9.0", features = ["sqlite", "runtime-tokio"] }
 hex = "0.4.3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 futures-util = "0.3"
+# SPIKE(search-index)
+sqlite-vec = "=0.1.9"
+libsqlite3-sys = "0.30"
+model2vec-rs = { version = "0.5", default-features = false, features = ["fancy-regex", "local-only"] }
 
 # OS trust store on top of the bundled roots, Windows and Linux only. Android and iOS have no store
 # rustls-native-certs can read; on macOS every request would walk the keychain.

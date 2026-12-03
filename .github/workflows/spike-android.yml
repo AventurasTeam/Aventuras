@@ -1,0 +1,14 @@
+# SPIKE(search-index): an unpublished, signed APK of this branch for on-device timing. Throwaway.
+name: Spike Android
+
+on:
+  push:
+    branches:
+      - spike/search-index
+
+jobs:
+  build-android:
+    uses: ./.github/workflows/build-android.yml
+    with:
+      publish: false
+    secrets: inherit
