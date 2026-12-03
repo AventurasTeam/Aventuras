@@ -14,7 +14,7 @@ import { logger } from '@/lib/diagnostics'
 import type { ModelSettings, PromptSections, ProviderInstance } from '../db'
 import type { ResolveTarget } from './agents'
 import { anthropicCacheMarkerMiddleware } from './cache-marker'
-import { providerTimeoutDetail } from './call-timeout'
+import { ATTEMPT_TIMEOUT_DEFAULT_MS, runBoundedAttempt } from './call-timeout'
 import {
   ContextWindowError,
   countPromptText,
@@ -51,7 +51,6 @@ import { callWithRetry, type CallRetryError } from './transport/call-with-retry'
 import {
   capabilityHintOf,
   CARRIED_NOTHING,
-  ProviderTimeoutError,
   type CapabilityHint,
   type CarriedCapabilities,
 } from './transport/classify-provider-error'
@@ -596,16 +595,15 @@ export async function generateStructured<T>(
     return value
   }
 
-  const { timeoutMs } = resolved
+  const attemptMs = resolved.timeoutMs ?? ATTEMPT_TIMEOUT_DEFAULT_MS
   const result = await callWithRetry<T, StructuredReply>(
-    async (sig) => {
-      // Per attempt, so a retry gets the whole bound again.
-      const bounded = timeoutMs === undefined ? null : boundedSignal(sig, timeoutMs)
-      try {
+    // Per attempt, so a retry gets the whole bound again.
+    (sig) =>
+      runBoundedAttempt(sig, attemptMs, target, async (bounded) => {
         const call = await runProviderCall({
           model,
           ...promptParams(prompt),
-          abortSignal: bounded?.signal ?? sig,
+          abortSignal: bounded,
           ...resolved.callSettings,
           ...(maxOutput === undefined ? {} : { maxOutputTokens: maxOutput }),
         })
@@ -618,14 +616,7 @@ export async function generateStructured<T>(
           ...attribution,
         })
         return { text: call.text, finishReason: call.finishReason, usage: call.usage }
-      } catch (error) {
-        if (bounded?.expired())
-          throw new ProviderTimeoutError(providerTimeoutDetail(target, timeoutMs))
-        throw error
-      } finally {
-        bounded?.dispose()
-      }
-    },
+      }),
     parse,
     {
       maxProviderAttempts: 2,

@@ -261,6 +261,36 @@ describe('streamText', () => {
     })
   })
 
+  // generation-pipeline.md → Two retry tiers: the prose streams live under Stop, with no limit.
+  it('arms no bound on a stream when the settings set no timeout, so it runs past 300000 ms', () => {
+    vi.useFakeTimers()
+    try {
+      const untimed = {
+        ...STREAM_CFG,
+        profiles: STREAM_CFG.profiles.map(({ timeout: _, ...profile }) => profile),
+      }
+      const controller = new AbortController()
+      vi.mocked(streamProviderCall).mockClear()
+
+      const result = streamText('narrative', {
+        prompt: PROMPT,
+        config: untimed,
+        abortSignal: controller.signal,
+      })
+      const call = vi.mocked(streamProviderCall).mock.calls.at(-1)?.[0]
+      if (!result.ok || call === undefined) throw new Error('expected a stream')
+
+      expect(result.timeoutMs).toBeUndefined()
+      expect(call.abortSignal).toBe(controller.signal)
+      expect(vi.getTimerCount()).toBe(0)
+      vi.advanceTimersByTime(300_001)
+      expect(controller.signal.aborted).toBe(false)
+      expect(result.timedOut()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // architecture.md → System and user halves: providers reject an empty system message.
   it.each(['', ' \n '])('sends no system message for a blank system half (%j)', (system) => {
     vi.mocked(streamProviderCall).mockClear()
@@ -625,6 +655,112 @@ describe('generateStructured', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // generation-pipeline.md → Two retry tiers: 300 s per attempt when the settings set no timeout.
+  describe('the per-attempt bound', () => {
+    const TIMEOUT = {
+      tier: 'provider',
+      reason: 'timeout',
+      detail: 'classifier: timeout after 300000ms',
+    } as const
+    // Each attempt's signal, in call order.
+    let attempts: AbortSignal[] = []
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      vi.mocked(runProviderCall).mockClear()
+      attempts = []
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    // Stalls until the attempt's signal aborts, then rejects as an aborted fetch does.
+    const stall = ({ abortSignal }: { abortSignal?: AbortSignal }): Promise<never> => {
+      if (abortSignal === undefined) throw new Error('expected a bound')
+      attempts.push(abortSignal)
+      return new Promise((_resolve, reject) => {
+        abortSignal.addEventListener(
+          'abort',
+          () => reject(new DOMException('aborted', 'AbortError')),
+          { once: true },
+        )
+      })
+    }
+    const answer = ({ abortSignal }: { abortSignal?: AbortSignal }): Promise<never> => {
+      if (abortSignal === undefined) throw new Error('expected a bound')
+      attempts.push(abortSignal)
+      return Promise.resolve({ text: '{"description":"A tale."}' } as never)
+    }
+    const classify = (signal: AbortSignal = new AbortController().signal) =>
+      generateStructured('classifier', PROMPT, schema, STRUCTURED_CFG, signal, { actionId: null })
+
+    // The milestone's delayed-mock check.
+    it('retries an attempt that outlasts 300000 ms, returning the second reply with the timeout recovered', async () => {
+      vi.mocked(runProviderCall).mockImplementationOnce(stall).mockImplementationOnce(answer)
+
+      const pending = classify()
+      await vi.advanceTimersByTimeAsync(299_999)
+      expect(attempts.map((signal) => signal.aborted)).toEqual([false])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(attempts.map((signal) => signal.aborted)).toEqual([true])
+      await vi.advanceTimersByTimeAsync(500)
+
+      expect(await pending).toEqual({
+        status: 'ok',
+        value: { description: 'A tale.' },
+        recoverable: [TIMEOUT],
+      })
+      expect(attempts).toHaveLength(2)
+      expect(attempts[1]?.aborted).toBe(false)
+    })
+
+    it('fails the call after a second stall, with the one timeout in recoverable', async () => {
+      vi.mocked(runProviderCall).mockImplementation(stall)
+      const settled = vi.fn()
+
+      void classify().then(settled)
+      // Two 300 s attempts and the 500 ms backoff between them.
+      await vi.advanceTimersByTimeAsync(600_499)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+
+      expect(settled).toHaveBeenCalledWith({
+        status: 'failed',
+        error: TIMEOUT,
+        recoverable: [TIMEOUT],
+      })
+      expect(attempts.map((signal) => signal.aborted)).toEqual([true, true])
+    })
+
+    it('returns aborted, never a timeout, when the caller cancels during an attempt', async () => {
+      vi.mocked(runProviderCall).mockImplementation(stall)
+      const controller = new AbortController()
+
+      const pending = classify(controller.signal)
+      await vi.advanceTimersByTimeAsync(100_000)
+      controller.abort()
+
+      expect(await pending).toEqual({ status: 'aborted', recoverable: [] })
+      expect(attempts).toHaveLength(1)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('returns aborted with the timeout recovered when the caller cancels during the backoff, sending no second attempt', async () => {
+      vi.mocked(runProviderCall).mockImplementation(stall)
+      const controller = new AbortController()
+
+      const pending = classify(controller.signal)
+      // Inside the 500 ms backoff that follows the first attempt's expiry.
+      await vi.advanceTimersByTimeAsync(300_250)
+      expect(attempts.map((signal) => signal.aborted)).toEqual([true])
+      controller.abort()
+      await vi.advanceTimersByTimeAsync(1_000)
+
+      expect(await pending).toEqual({ status: 'aborted', recoverable: [TIMEOUT] })
+      expect(attempts).toHaveLength(1)
+    })
   })
 
   it('returns not-configured when the resolver fails', async () => {
