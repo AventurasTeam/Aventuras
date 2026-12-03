@@ -96,9 +96,11 @@ const OPENROUTER_NO_TOOLS_BODY = JSON.stringify({
 })
 
 describe('classifyProviderError', () => {
-  it('maps a ProviderTimeoutError to a retryable timeout', () => {
-    expect(classifyProviderError(new ProviderTimeoutError())).toEqual({
-      error: { tier: 'provider', reason: 'timeout' },
+  it('maps a ProviderTimeoutError to a retryable timeout carrying its detail', () => {
+    expect(
+      classifyProviderError(new ProviderTimeoutError('classifier: timeout after 300000ms')),
+    ).toEqual({
+      error: { tier: 'provider', reason: 'timeout', detail: 'classifier: timeout after 300000ms' },
       retryable: true,
     })
   })

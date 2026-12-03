@@ -14,6 +14,7 @@ import { logger } from '@/lib/diagnostics'
 import type { ModelSettings, PromptSections, ProviderInstance } from '../db'
 import type { ResolveTarget } from './agents'
 import { anthropicCacheMarkerMiddleware } from './cache-marker'
+import { providerTimeoutDetail } from './call-timeout'
 import {
   ContextWindowError,
   countPromptText,
@@ -618,7 +619,8 @@ export async function generateStructured<T>(
         })
         return { text: call.text, finishReason: call.finishReason, usage: call.usage }
       } catch (error) {
-        if (bounded?.expired()) throw new ProviderTimeoutError()
+        if (bounded?.expired())
+          throw new ProviderTimeoutError(providerTimeoutDetail(target, timeoutMs))
         throw error
       } finally {
         bounded?.dispose()

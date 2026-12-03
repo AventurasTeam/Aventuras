@@ -575,11 +575,12 @@ describe('generateStructured', () => {
       expect(attempts.map((signal) => signal.aborted)).toEqual([false])
       await vi.advanceTimersByTimeAsync(31_000)
 
-      expect(await pending).toEqual({
-        status: 'failed',
-        error: { tier: 'provider', reason: 'timeout' },
-        recoverable: [{ tier: 'provider', reason: 'timeout' }],
-      })
+      const timeout = {
+        tier: 'provider',
+        reason: 'timeout',
+        detail: 'wizard-assist: timeout after 30000ms',
+      }
+      expect(await pending).toEqual({ status: 'failed', error: timeout, recoverable: [timeout] })
       expect(attempts.map((signal) => signal.aborted)).toEqual([true, true])
       expect(outer.signal.aborted).toBe(false)
       expect(vi.mocked(runProviderCall).mock.calls[0]?.[0]).not.toHaveProperty('timeout')

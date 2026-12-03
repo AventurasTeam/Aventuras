@@ -6,7 +6,13 @@ export {
   type ResolveTarget,
   type StoryOverrideTarget,
 } from './agents'
-export { CALL_TIMEOUT_DEFAULT_MS, callTimeoutMs, providerTimeoutDetail } from './call-timeout'
+export {
+  ATTEMPT_TIMEOUT_DEFAULT_MS,
+  CALL_TIMEOUT_DEFAULT_MS,
+  callTimeoutMs,
+  providerTimeoutDetail,
+  runBoundedAttempt,
+} from './call-timeout'
 export { fetchModelCatalog, normalizeModelCatalog, type CatalogEntry } from './catalog'
 export {
   ContextWindowError,
