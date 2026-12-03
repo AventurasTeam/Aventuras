@@ -128,8 +128,10 @@ function narrative(abortSignal: AbortSignal) {
 async function readParts(
   stream: NarrativeStream,
   onDelta: () => void = () => {},
-): Promise<{ parts: string[]; thrown: unknown }> {
+): Promise<{ parts: string[]; threw: boolean; thrown: unknown }> {
   const parts: string[] = []
+  // Apart from `thrown`: a React Native abort's reason is undefined, so its throw reads as none.
+  let threw = false
   let thrown: unknown
   try {
     for await (const part of stream.stream) {
@@ -137,9 +139,10 @@ async function readParts(
       if (part.type === 'text-delta') onDelta()
     }
   } catch (error) {
+    threw = true
     thrown = error
   }
-  return { parts, thrown }
+  return { parts, threw, thrown }
 }
 
 function step(signal: AbortSignal) {
@@ -243,12 +246,15 @@ describe("with the shim, on React Native's abort classes", () => {
     useModel(stallingModel(received))
     const run = new AbortController()
 
-    const { parts, thrown } = await readParts(narrative(run.signal).stream, () => run.abort())
+    const { parts, threw, thrown } = await readParts(narrative(run.signal).stream, () =>
+      run.abort(),
+    )
     await settle()
 
     // With no timeout set, the request carries the run's own signal, merged with nothing.
     expect(received).toHaveLength(1)
     expect(received[0]).toBe(run.signal)
+    expect(threw).toBe(false)
     expect(thrown).toBeUndefined()
     expect(parts).not.toContain('error')
     expect(parts[parts.length - 1]).toBe('abort')
@@ -261,13 +267,14 @@ describe("with the shim, on React Native's abort classes", () => {
     const run = new AbortController()
     const call = narrative(run.signal)
 
-    const { parts, thrown } = await readParts(call.stream, () => run.abort())
+    const { parts, threw, thrown } = await readParts(call.stream, () => run.abort())
     await settle()
 
     // The bound's signal sits between the run's and the request, so the stop reaches it relayed.
     expect(call.timeoutMs).toBe(30_000)
     expect(received).toHaveLength(1)
     expect(received[0]).not.toBe(run.signal)
+    expect(threw).toBe(false)
     expect(thrown).toBeUndefined()
     expect(parts[parts.length - 1]).toBe('abort')
     expect(call.timedOut()).toBe(false)
