@@ -203,10 +203,10 @@ The OpenAI-compatible type differs from the others:
 - **API key optional** — local servers typically don't authenticate.
   Empty key allowed; field shows `(empty — not required)`.
 - **Capability data unavailable** — no provider-level capability
-  flags. `auto` for structured output resolves to `force-off`
-  (conservative); reasoning slider visible but with the
-  `capability data unavailable` info text. User can flip per profile
-  if they know the model supports it.
+  flags. Structured output's `In the prompt` works on any server;
+  the reasoning control shows with the `capability data unavailable`
+  info text. User can set either per profile if they know the model
+  supports it.
 - **Context window often unknown** — most compatible servers publish
   no usable figure, and several cut an overlong prompt silently, so
   the [context-window chip](#context-window) reads `ctx ?` until the
@@ -401,7 +401,7 @@ than second-guessing it.
 If a request later fails for what looks like a capability mismatch,
 the provider-error mapper does best-effort keyword matching against the
 response body for the three capabilities a request carries — `thinking`,
-`reasoning` or `budget_tokens` for reasoning, `response_format` or
+`reasoning`, `effort` or `budget_tokens` for reasoning, `response_format` or
 `json_schema` for structured output, `tool_choice`, `tool choice`,
 `tools` or `tool use` for tool calling — and, when the request as sent
 carried the capability named, threads the capability and the matched
@@ -410,8 +410,8 @@ word through
 [`generation-pipeline.md → Fatal error categories`](../../../generation-pipeline.md#fatal-error-categories)).
 The error surface phrases it as a hint, never an assertion, because
 provider error strings aren't standardized. It points at the two places
-the capability lives: the profile's per-call setting (the thinking
-slider, the structured-output mode), which its `Fix profile` opens, and
+the capability lives: the profile's per-call setting (the reasoning
+level, the structured-output option), which its `Fix profile` opens, and
 the model's badge on this tab. Under a story's override both read the
 override's instead
 ([`generation-pipeline.md → Cut-off replies`](../../../generation-pipeline.md#cut-off-replies)).
@@ -528,8 +528,8 @@ single most-edited profile. Cannot be deleted; can be reconfigured.
 
 Its fields are the
 [model settings form](../../patterns/model-settings.md#fields) for a
-narrative profile: model, temperature, max output, thinking, timeout and
-custom JSON. The model picker sets `modelRef: {providerId, modelId}`.
+narrative profile: model, temperature, max output, reasoning, timeout
+and custom JSON. The model picker sets `modelRef: {providerId, modelId}`.
 
 ### Agent profiles
 

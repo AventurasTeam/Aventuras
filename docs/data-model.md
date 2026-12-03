@@ -328,7 +328,7 @@ erDiagram
         json assignments "Record<agentId, profileId>; which profile each agent uses by default"
         text default_provider_id "FK into providers[].id; seeds Narrative + 'Reset to defaults'"
         text embedding_model_id "canonical embedding model id; filename-derived for local downloads (includes quant suffix), provider id for provider mode, user-supplied label for power-user file imports. Any textual change fires the re-index dialog unconditionally. See docs/memory/retrieval.md → Embedding infrastructure"
-        text embedding_provider_id "FK into providers[].id when default_story_settings.embeddingBackend defaults to 'provider'; null when defaults to 'local'. Users may run a different provider for embeddings than for narrative LLM calls. Distinct from default_provider_id (narrative) — embedders have no LLM-profile parameter shape (no temperature, max output, thinking, structured-output) so they don't route through the Profiles tab."
+        text embedding_provider_id "FK into providers[].id when default_story_settings.embeddingBackend defaults to 'provider'; null when defaults to 'local'. Users may run a different provider for embeddings than for narrative LLM calls. Distinct from default_provider_id (narrative) — embedders have no LLM-profile parameter shape (no temperature, max output, reasoning, structured-output) so they don't route through the Profiles tab."
         json default_story_settings "see 'Story settings shape' — copy-at-creation source for new stories"
         text default_calendar_id "id into the merged calendar registry (built-ins from code + vault_calendars rows); nullable — null means follow built-in default ('earth-gregorian'); seeds new stories' calendarSystemId"
         json default_suggestion_categories "{ adventure: SuggestionCategory[], creative: SuggestionCategory[] } — per-mode copy-at-creation source for new stories' suggestionCategories"
@@ -2052,7 +2052,8 @@ app_settings.providers: Array<{
 
 `app_settings.default_provider_id` references one of the above; the
 default seeds Narrative profile creation and "Reset to defaults"
-actions across the rest of the app.
+actions across the rest of the app. The first provider added becomes
+the default when none is set.
 
 **Profiles — narrative + agents.**
 
@@ -2061,9 +2062,9 @@ actions across the rest of the app.
 type ModelSettings = {
   temperature?: number                       // 0-2 (provider-dependent; Anthropic caps at 1, OpenAI/Google allow 2)
   maxOutput?: number                         // a positive whole number
-  thinking?: number                          // reasoning slider; conditional on model capability; a whole number, 0 turns it off
+  reasoning?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'  // effort level; unset = the provider's default, no field sent; 'none' is sent. Not sent at all to a model whose reasoning capability resolves false
   timeout?: number                           // seconds per attempt; unset = no limit on narrative streams, 300 s per attempt on agent calls
-  structuredOutput?: 'auto' | 'force-on' | 'force-off'  // agents only
+  structuredOutput?: 'auto' | 'force-on' | 'force-off'  // agents only; a stored 'force-off' behaves as 'auto'. See docs/architecture.md → Structured output
   closeConversation?: 'split' | 'single'     // agents only; chapter close's shape, default split. See docs/memory/chapter-close.md → Conversations
   closeTools?: 'separate' | 'shared'         // agents only; default separate; has no effect under closeConversation 'single'
   customJson?: Record<string, unknown>       // advanced — per-field merge over constructed payload
@@ -2071,10 +2072,10 @@ type ModelSettings = {
 
 app_settings.profiles: Array<{
   id: string                                 // stable UUID
-  kind: 'narrative' | 'agent'                // narrative is special-cased (always present, undeletable)
+  kind: 'narrative' | 'agent'                // narrative is special-cased: always present, undeletable; the defaults hold one with no model, and a stored row without one gains it before the settings load
   name: string                               // 'Narrative' / 'Fast tasks' / 'Heavy reasoning' / etc.
   description?: string                       // user-authored, agent profiles only
-  modelRef: { providerId: string; modelId: string }  // composite — disambiguates same modelId across providers
+  modelRef?: { providerId: string; modelId: string }  // composite — disambiguates same modelId across providers. Unset until a model is picked; a call resolving to a profile without one fails `no-model-selected` at pre-flight
 } & ModelSettings>
 
 // A story's override (stories.settings.models[slot]), flat where a profile nests modelRef.
@@ -2121,14 +2122,11 @@ defaults` action both source from a baked-in code constant indexed
 by `(providerType, role)`:
 
 ```ts
-type RoleDefaults = {
-  modelId: string
-  temperature?: number
-  maxOutput?: number
-  thinking?: number
-  timeout?: number
-  // structuredOutput on agent-profile entries
-}
+// Derived from ModelSettings, so a settings field change reaches it with no edit.
+type RoleDefaults = { modelId: string } & Pick<
+  ModelSettings,
+  'temperature' | 'maxOutput' | 'reasoning' | 'timeout' | 'structuredOutput' // structuredOutput on agent-profile entries
+>
 
 type ProviderTypeDefaults = {
   narrative: RoleDefaults // seeds the narrative profile
@@ -2161,10 +2159,17 @@ defaults` — it has no presence in the hot render path.
 - **Found.** Replace `app_settings.profiles[]` with the seeded
   narrative + agent profiles (fresh UUIDs at seed time). Replace
   `app_settings.assignments` with the seeded matrix (profile-name
-  → newly-generated id resolution).
+  → newly-generated id resolution). A role whose default model is
+  absent from the provider's fetched list seeds that profile without
+  a model rather than pointing at a model that isn't there. An empty
+  list is unknown, not wrong: only a list a catalog fetch stored
+  (`cachedAt` set, and at least one cached model that isn't a custom
+  id) can show a model absent, so after `Clear model cache` or an
+  endpoint change the defaults seed as written.
 - **Undefined** (e.g. `openai-compatible`, where the right model
-  varies per deployment). `profiles[]` becomes a single empty
-  narrative profile (no `modelRef`, default params blank).
+  varies per deployment), **or no default provider set**. `profiles[]`
+  becomes a single empty narrative profile (no `modelRef`, default
+  params blank).
   `assignments` becomes an empty Record. The standard broken-state
   vocabulary surfaces at next fire time — profile cards render
   warning trim, agent rows show `⚠ No profile assigned`, global

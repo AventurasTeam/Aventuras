@@ -727,6 +727,10 @@ checks:
 - For each agent the pipeline would invoke: `assignments[agentId]`
   resolves to an existing profile (or, for narrative, the
   `kind: 'narrative'` profile exists).
+- For each resolved profile: it has a model set. A profile without a
+  `modelRef` (the narrative profile before the user picks one, an
+  agent profile created with New, or a seed that found its default
+  model absent) fails `no-model-selected`.
 - For each resolved model: its provider — a profile's
   `modelRef.providerId`, or a story-level override's own `providerId`
   at `stories.settings.models[agentId]` — resolves to an existing
@@ -2296,7 +2300,7 @@ type CarriedCapabilities = Readonly<Record<CapabilityHint['capability'], boolean
 
 type CapabilityHint = // matched: the keyword that matched, for the copy
   | { capability: 'structuredOutput'; matched: 'response_format' | 'json_schema' }
-  | { capability: 'reasoning'; matched: 'budget_tokens' | 'thinking' | 'reasoning' }
+  | { capability: 'reasoning'; matched: 'budget_tokens' | 'thinking' | 'reasoning' | 'effort' }
   | { capability: 'toolCalling'; matched: 'tool_choice' | 'tool choice' | 'tools' | 'tool use' }
 
 type ContextWindowFailure = {
@@ -2490,7 +2494,7 @@ The failure carries `fromOverride`, and the narrative mark keeps it, so
 every surface that names an agent's setting says whose it was: a
 cut-off's limit ("the narrative profile's 4,096-token max output", or
 "the 4,096-token max output of this story's narrative override"), a
-capability hint's thinking or structured-output setting. The fix action
+capability hint's reasoning or structured-output setting. The fix action
 doesn't read it. Every `Fix profile`, whatever its failure, follows
 where the slot's settings live when the surface renders: it reads
 `Fix story override` and opens Story Settings → Models at that slot's row
@@ -2655,16 +2659,18 @@ banner / dialog for persistent.
 
 **`provider.possibleCapabilityMismatch`** (best-effort hint, A5).
 `classifyProviderError` matches a 4xx body against words naming the
-three capabilities a request can carry: `thinking`, `reasoning` and
-`budget_tokens` for **reasoning**, `response_format` and `json_schema`
+three capabilities a request can carry: `thinking`, `reasoning`,
+`effort` and `budget_tokens` for **reasoning** (`effort` being where
+Anthropic's adaptive models carry the level), `response_format` and `json_schema`
 for **structured output**, `tool_choice`, `tool choice`, `tools` and
 `tool use` for **tool calling**, the spaced pair being vLLM's 400 and
 OpenRouter's 404 wording for a server or model that takes no tools.
 Only the words of a capability the request
 as sent carried are matched, a profile's `customJson` keys included.
-Reasoning is carried when an Anthropic call sent a thinking budget; a
-disabled setting carries none, though the adapter still sends a
-thinking block for it.
+Reasoning is carried when a reasoning level went out, on any provider
+type, a stored `none` included, since `none` is sent. An unset level
+sends no field, and neither does any level on a model whose
+`reasoning` capability resolves `false`, so neither carries it.
 Structured output is carried when the JSON response format went out: a
 structured call under `force-on`, since under `auto` the schema rides
 the prompt. Tool calling is carried when a non-empty tool list went
@@ -2688,14 +2694,14 @@ Best-effort only — provider error messages are not standardised;
 the field is a hint for the UI, never an assertion that a user
 override was wrong. The copy names the setting and hedges: "The
 provider rejected the request. Its message mentions `thinking`. That
-can mean this model doesn't support reasoning: check the profile's thinking setting and
+can mean this model doesn't support reasoning: check the profile's reasoning setting and
 the model's 🧠 badge. The provider may also have rejected the request
 for another reason." Its action is `Fix profile`, since the profile
 holds the per-call setting and App Settings · Providers the model's
 badge
 ([`app-settings.md → Override semantic — trust-the-user`](./ui/screens/app-settings/app-settings.md#override-semantic--trust-the-user)).
 Under a story's override the hint carries `fromOverride`, and the copy
-reads "check this story's override's thinking setting";
+reads "check this story's override's reasoning setting";
 the action follows the rule in
 [Cut-off replies → Whose setting it was](#cut-off-replies).
 

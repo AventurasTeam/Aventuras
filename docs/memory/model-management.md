@@ -672,8 +672,8 @@ actively in that story.
 ## Embedder config — where it lives in Settings
 
 Embedder configuration is **not** routed through the Profiles tab.
-Profiles are LLM-agent-shaped (temperature, max output, thinking
-slider, structured output) — embedders share none of those
+Profiles are LLM-agent-shaped (temperature, max output, reasoning
+level, structured output) — embedders share none of those
 parameters. Forcing them into the profile shape would create UI
 noise and a misleading conceptual link between two unrelated
 concerns.

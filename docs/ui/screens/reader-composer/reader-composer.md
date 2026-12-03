@@ -831,14 +831,14 @@ chrome blip.
 | **Memory update failed**, branch held (an earlier update couldn't be undone, so Send is refused)                                                                                                                       | `Dismiss`                                  |
 | **Memory updated** on `Retry`, its text kept on the entry ([Custody of the turn's text](#custody-of-the-turns-text))                                                                                                   | `Dismiss`                                  |
 | **Embed call failed** mid-turn (blocking per [`memory/retrieval.md → Compute lifecycle`](../../../memory/retrieval.md#compute-lifecycle); the composer is not gated — a resubmit re-runs the same blocking sync stage) | `Switch embedder` · `Retry` · `Dismiss`    |
-| **Narrative profile's provider missing** (pre-flight or resolver-time)                                                                                                                                                 | `Fix profile` · `Retry` · `Dismiss`        |
+| **Narrative profile's provider missing** (pre-flight or resolver-time)                                                                                                                                                 | `Fix default` · `Retry` · `Dismiss`        |
+| **Profile has no model set** (pre-flight or resolver-time; the narrative profile before a model is picked, or an assigned agent profile without one)                                                                   | `Fix profile` · `Retry` · `Dismiss`        |
 | **Chapter close failed** before the turn, failing the Send ([`memory/chapter-close.md → Failure modes`](../../../memory/chapter-close.md#failure-modes-and-atomic-rollback))                                           | `Retry` · `Dismiss`                        |
 | **Chapter closed** on a `Retry` whose close committed, its text kept on the entry ([Custody of the turn's text](#custody-of-the-turns-text))                                                                           | `Dismiss`                                  |
 | **Nothing left to close** on a `Retry` that found none owed, or whose pick can no longer end a chapter, its text kept on the entry ([Custody of the turn's text](#custody-of-the-turns-text))                          | `Dismiss`                                  |
 | **Chapter close's model can't call tools** (pre-flight; [`memory/chapter-close.md → Tool calling`](../../../memory/chapter-close.md#tool-calling))                                                                     | `Fix profile` · `Retry` · `Dismiss`        |
-| **Assigned agent profile's provider missing** (pre-flight or resolver-time)                                                                                                                                            | `Fix profile` · `Retry` · `Dismiss`        |
+| **Assigned agent profile's provider missing** (pre-flight or resolver-time)                                                                                                                                            | `Fix default` · `Retry` · `Dismiss`        |
 | **Agent has no profile assigned** (`assignments[agentId]` unset)                                                                                                                                                       | `Assign profile` · `Retry` · `Dismiss`     |
-| **Agent default model's provider missing**                                                                                                                                                                             | `Fix default` · `Retry` · `Dismiss`        |
 | **Story override's provider missing** (pre-flight or resolver-time)                                                                                                                                                    | `Fix story override` · `Retry` · `Dismiss` |
 
 An entry keeping the turn's text shows it above its buttons, and an
@@ -928,9 +928,9 @@ race case, from a resolver-time failure mid-turn. The user can't
 distinguish which layer caught it — same vocabulary either way. The
 [deletion-semantics design](../../../data-model.md#app-settings-storage)
 is what makes these resolver inputs go missing in the first place.
-Action buttons route to the relevant settings surface: profile /
-default / assignment, and — for a per-story override — that story's
-Models tab. An override whose provider is gone fails pre-flight as
+Action buttons route to the relevant settings surface: the slot's
+profile or assignment (`Fix default` lands on the profile too), and —
+for a per-story override — that story's Models tab. An override whose provider is gone fails pre-flight as
 `override-provider-missing` rather than the chain's `provider-missing`,
 because App Settings has nothing to repair in that state;
 [`story-settings.md → Models tab`](../story-settings/story-settings.md#models-tab--overrides-only)
@@ -1253,7 +1253,8 @@ state — it is not an anchor, so the previous reply's chips hold.
 - `error` — generation failed. The notice sits **above the chips it
   failed to replace**, which stay tappable, on the same reasoning
   that keeps them under the `loading` spinner. A deterministic
-  config failure (no profile assigned, profile or provider missing)
+  config failure (no profile assigned, profile or provider missing, no
+  model set)
   shows the route to settings in place of Retry, which could not
   succeed. A reply cut off at its limit names the limit, as the
   reader's cut-off copy does: the suggestion profile's max output

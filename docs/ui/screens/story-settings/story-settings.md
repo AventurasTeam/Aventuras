@@ -207,8 +207,8 @@ alone
   the override was created in this session, so the copied values are
   seen before Save, and collapsed otherwise. Custom JSON sits under a
   collapsed Advanced, as on a profile card.
-- **Re-picking the model** keeps the settings; thinking's visibility
-  follows the new model's capability.
+- **Re-picking the model** keeps the settings; the reasoning control's
+  visibility follows the new model's capability.
 - **The save session** keeps one dirty label per slot: a changed
   setting marks it as a new model does. Discard rolls the row back
   whole.

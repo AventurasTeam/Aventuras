@@ -550,9 +550,9 @@ consumers (Story Settings, App Settings, Plot) all use this shape.
   Segment is for cardinality ≥ 2 with semantically meaningful
   options; using it for boolean on/off makes the user pick between
   two values when one toggle suffices. SwitchRow is the right
-  primitive for boolean. Multi-state tri-state cases
-  (`[auto | force on | force off]`) and semantic two-option picks
-  (`[first-person | third-person]`) stay segment.
+  primitive for boolean. Multi-state cases
+  (`[1st | 2nd | 3rd]`) and semantic two-option picks
+  (`[In the prompt | Native]`) stay segment.
 
 Modern desktop OSes have converged on row-tappable toggles:
 macOS Ventura+ System Settings, Windows 11 Settings, GNOME

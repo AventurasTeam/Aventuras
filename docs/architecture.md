@@ -433,12 +433,14 @@ request time, so templates carry creative content only and a pack
 edit can never break reply parsing. Field descriptions authored with
 `.describe()` on the schema reach the model as comments on the
 rendered interface. The `structuredOutput` param of the call's
-settings, the profile's or a story override's, picks the mechanism: `force-on` sends the schema as the provider-native
-response format; `force-off` renders it into the prompt as a
+settings, the profile's or a story override's, picks the mechanism.
+`auto` (the form's `In the prompt`) renders it into the prompt as a
 TypeScript `interface Response` block via AI SDK middleware
-(`lib/ai/prompt-schema.ts`); `auto` takes the prompt-injection path
-until provider capability detection lands, at which point it will
-follow the detected capability.
+(`lib/ai/prompt-schema.ts`), on every provider type; a stored
+`force-off` does the same. `force-on` (`Native`) sends the schema as
+the provider-native response format, whatever the model's detected
+`structuredOutput` capability says: detection informs the model's
+badge, never the path a call takes.
 
 The injected contract is split across the
 [two halves](#system-and-user-halves). Its lead-in and the interface

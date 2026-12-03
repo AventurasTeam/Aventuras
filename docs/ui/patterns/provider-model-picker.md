@@ -38,6 +38,7 @@ type Capabilities = {
 type ModelEntry = {
   id: string // modelId
   capabilities?: Capabilities // absent = capability data unavailable
+  offered?: false // false = kept for the trigger, listed nowhere; absent = offered
 }
 
 type ProviderSource = {
@@ -224,6 +225,20 @@ position for the favorite toggle. When the same model surfaces in
 both the Favorites strip and its provider section, both mirrors tint
 together.
 
+**Embedding models aren't offered.** Every host of the picker fills a
+generation slot, so a model whose resolved `embedding` capability is
+`true` — read through the provider's capability overrides, the same
+rule that files it under Embedding models in
+[`app-settings.md → Models — split by capability`](../screens/app-settings/app-settings.md#models--split-by-capability)
+— comes in marked `offered: false`. The provider sections, the
+Favorites section and search list no such row, and a favorite naming
+one is skipped rather than drawn as broken. The trigger still reads
+every entry, so a profile or override already stored on one shows it
+as its value, not as broken. An id typed in the custom-add composer is
+the user's explicit pick and goes through. An `embedding: false`
+override brings a misfiled model back, as it moves the row to Text models in
+App Settings.
+
 **Row click semantics.**
 
 - Click on the row body → commit and close. Idempotent: clicking
@@ -379,8 +394,8 @@ mode. Composer's `Under:` auto-selects the single provider; chooser
 becomes a static label.
 
 **Capability data unavailable.** Mirrors the
-[`app-settings.md → Narrative profile · thinking slider`](../screens/app-settings/app-settings.md#narrative-profile-always-present)
-conditional rule: capability column stays blank (no `?`, no grey
+[`model-settings.md → Fields`](./model-settings.md#fields) reasoning
+control's conditional rule: capability column stays blank (no `?`, no grey
 placeholder). No `unavailable` glyph in rows — too noisy at scale.
 
 **Custom-added models.** Render as ordinary rows inside the

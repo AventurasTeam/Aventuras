@@ -794,7 +794,7 @@
                   </div>
                   <span class="add-custom-model">+ Add custom model id</span>
                   <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px; font-style: italic;">
-                    Capability data unavailable for OpenAI-compatible &mdash; auto resolves to force-off; flip per-profile if your model supports it.
+                    Capability data unavailable for OpenAI-compatible &mdash; structured output stays in the prompt unless a profile picks Native; set reasoning per profile if your model supports it.
                   </div>
                   <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px; font-style: italic;">
                     ctx ? = context window unknown &mdash; most local servers publish none; click a chip to set it. 32k&bull; = set by you.
@@ -979,13 +979,10 @@
             </div>
 
             <div class="field-row">
-              <div class="field-label">thinking
+              <div class="field-label">reasoning
                 <span class="hint">conditional &middot; if model supports</span>
               </div>
-              <div class="slider-row">
-                <div class="slider"><span class="slider-thumb" style="left: 30%;"></span></div>
-                <input class="slider-value-input" value="low" />
-              </div>
+              <div class="input-select"><span>low</span><span style="color: var(--ink-faint);">&#9662;</span></div>
             </div>
 
             <div class="field-row">
@@ -1062,8 +1059,8 @@
                 </div>
               </div>
               <div class="field-row">
-                <div class="field-label">thinking</div>
-                <div style="font-size: 12px; color: var(--ink-faint); padding-top: 7px; font-style: italic;">not supported by this model</div>
+                <div class="field-label">reasoning</div>
+                <div style="font-size: 12px; color: var(--ink-faint); padding-top: 7px; font-style: italic;">Reasoning: not supported &middot; no level is sent to this model</div>
               </div>
               <div class="field-row">
                 <div class="field-label">timeout</div>
@@ -1073,16 +1070,12 @@
                 </div>
               </div>
               <div class="field-row">
-                <div class="field-label">structured output
-                  <span class="hint">enum &middot; auto / on / off</span>
-                </div>
+                <div class="field-label">structured output</div>
                 <div>
                   <div class="segment">
-                    <span class="seg active">auto</span>
-                    <span class="seg">force on</span>
-                    <span class="seg">force off</span>
+                    <span class="seg active">In the prompt</span>
+                    <span class="seg">Native</span>
                   </div>
-                  <div class="ctx-info"><b>auto</b> resolves to <b>force-on</b> for this model (capability supported).</div>
                 </div>
               </div>
 

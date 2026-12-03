@@ -241,3 +241,95 @@ the secret set's description names call-registered values;
 canon-batch followup names what has landed. Left to their owners:
 `parked.md`'s stale OpenRouter cache note (Slice 7.6) and
 `followups.md`'s "v6 to v7 upgrade is wanted" sentence (Slice 7.1).
+
+## Cluster B — model settings and the pipeline
+
+### Cluster B design
+
+**Reasoning (R3).** An effort level replaces the thinking budget:
+unset (the provider's default, no field sent), then `none` to `max`; a
+stored `none` is sent. A model whose `reasoning` capability resolves
+`false` gets no reasoning field whatever is stored, so a hidden level
+never goes out. The capability hint counts reasoning as carried when a
+level went out, `none` included, and matches `effort`.
+
+**Structured output (R2).** Two options: `In the prompt` (`auto`) and
+`Native` (`force-on`); a stored `force-off` behaves as `auto`. `Native`
+sends the native format whatever the detected capability says, so
+detection informs the badge, never the path. `architecture.md`'s
+promise that `auto` would follow detection once it landed goes.
+
+**The unset profile and provider defaults (R8, with R20's and R25's
+data-model half).** `modelRef` is optional; the narrative profile
+always exists, unset until a model is picked; the first provider added
+becomes the default. A profile without a model fails
+`no-model-selected` at pre-flight, which the reader shows with
+`Fix profile`. The reader's provider-missing rows take the code's
+`Fix default`, kept by C6 (`Fix profile` was proposed at review; the
+cluster was approved as written), and the row for a per-agent default the resolver no
+longer has goes. The seed derives `RoleDefaults` from `ModelSettings`;
+no default provider takes the no-defaults path; a default model absent
+from a fetched list seeds unset, and an empty list is unknown.
+
+**Embedding models stay out of generation pickers (R26).** A model
+whose merged `embedding` capability is `true` comes in marked
+`offered: false`: listed nowhere, still read by the trigger, so a
+stored value shows plainly; a custom-add id goes through; an
+`embedding: false` override brings it back.
+
+### Cluster B adversarial notes
+
+- **Load-bearing:** "a model flagged off sends nothing". Without it a
+  hidden level would go out, and the hint would read it as carried.
+  Pattern, data model and the hint's rule all state it.
+- **A stale `force-off`** from before R2 must not silently mean
+  something new: it behaves as `auto`, which it already did on the
+  prompt path, so no stored value changes behaviour.
+- **`Fix default`** names nothing on the Profiles tab it lands on; kept
+  as ruled.
+- **Wire facts left to Slice 7.6:** what budget Anthropic and Google
+  derive from a level, which moves the sent `max_tokens`
+  (`generation-pipeline.md → Cut-off replies` and `parked.md`'s "A
+  window cut with thinking on" still speak of a thinking budget).
+
+### Cluster B integration plan
+
+- `docs/ui/patterns/model-settings.md` → Fields: reasoning, structured
+  output.
+- `docs/data-model.md` → App settings storage: `ModelSettings`
+  (`reasoning`, `structuredOutput`), profiles (`modelRef` optional, the
+  narrative profile), the default provider, `RoleDefaults`, reset
+  semantics; the embedder note's "thinking".
+- `docs/architecture.md` → Structured output.
+- `docs/generation-pipeline.md` → Config pre-flight validation
+  (`no-model-selected`) and Fatal error categories (carried reasoning,
+  `effort`, the hint copy).
+- `docs/ui/screens/app-settings/app-settings.md` → Override semantic.
+- `docs/ui/screens/story-settings/story-settings.md` → An override row.
+- `docs/ui/screens/reader-composer/reader-composer.md` → Transient
+  pipeline failures: the new row, `Fix default`, the removed row.
+- `docs/testing.md` → Mock LLM and Known limitations: force-on sends
+  the schema.
+- `docs/ui/patterns/provider-model-picker.md` → API, Sections + rows,
+  Edge states.
+
+**Renames:** the `thinking` field becomes `reasoning`, swept through
+canon and the App Settings, Story Settings and reader wireframes.
+**Patterns adopted:** none new. **Followups:** none resolved whole or
+introduced. **Left for cluster E:** App Settings' Reset Profiles,
+Narrative profile and Per-profile error sections (R8, R20, R25).
+
+**Drift-pass additions (applied):** the rename reached
+`app-settings.md`'s OpenAI-compatible variations and Narrative
+profile, `model-management.md`, `patterns/README.md`, `forms.md`'s
+segment example, the hint type's `effort` and Cut-off replies'
+"reasoning setting"; the App Settings Profiles panel (reasoning row,
+two structured-output options; the `wizard-assist` row stays Slice
+7.11's), Story Settings' override row and the reader's hint copy in
+the wireframes; the reader's no-model row reads "pre-flight or
+resolver-time" and joins the suggestion strip's config failures; New
+agent profiles join pre-flight's list; the fix-routing sentence loses
+"default". The model-settings pattern and the data-model comment
+point at architecture for the structured-output mechanism instead of
+restating it. Left for cluster E: `app-settings.md → Default provider`
+(the first provider added becomes the default).

@@ -41,12 +41,18 @@ Used by:
   where a call falls back to a default (a close step and the boundary
   call send 16,384) the user sets max output to fit
   ([`chapter-close.md → When a task stops`](../../memory/chapter-close.md#when-a-task-stops)).
-- **thinking** — slider, **conditional** rendering rules:
-  - Provider known + model supports → slider visible.
-  - Provider known + model doesn't → slider hidden, info text
-    `Reasoning: not supported`.
-  - Capability data unavailable → slider visible, info text
-    `Reasoning: capability data unavailable — slider applies if model supports it`.
+- **reasoning** — an effort level: `Provider default` (unset; no
+  reasoning field is sent), then `none`, `minimal`, `low`, `medium`,
+  `high`, `xhigh`, `max`. A stored `none` is sent, asking the model not
+  to reason; it is not the same as unset. Each provider type maps the
+  level onto its own wire. **Conditional** rendering rules:
+  - Provider known + model supports → control visible.
+  - Provider known + model doesn't → control hidden, info text
+    `Reasoning: not supported`. A model flagged off gets no reasoning
+    field whatever level is stored, so a level the user can't see
+    never goes out.
+  - Capability data unavailable → control visible, info text
+    `Reasoning: capability data unavailable — the level applies if the model supports it`.
 
   The rules follow the model the form holds, so picking another model
   re-evaluates them; the stored value stays.
@@ -56,11 +62,13 @@ Used by:
   attempt on agent calls (`generateStructured` and `generateToolStep`,
   so two provider attempts stay within ~10 minutes; see
   [`generation-pipeline.md → Two retry tiers`](../../generation-pipeline.md#two-retry-tiers-both-at-phase-level)).
-- **structured output** — agents only; not on narrative. `auto` /
-  `force on` / `force off`:
-  - **`auto`** uses capability data: model supports → force-on; model
-    doesn't → force-off; data unavailable → force-off (conservative).
-  - **force on / force off** override the auto logic.
+- **structured output** — agents only; not on narrative. Two options:
+  `In the prompt` (stores `auto`; a stored `force-off` shows as it) and
+  `Native` (stores `force-on`), which applies even on a model whose
+  `structuredOutput` capability reads `false`
+  ([`app-settings.md → Override semantic`](../screens/app-settings/app-settings.md#override-semantic--trust-the-user)).
+  How each reaches the wire:
+  [`architecture.md → Structured output`](../../architecture.md#structured-output--the-json-contract-is-not-pack-content).
 - **Chapter close** — two segment selectors, the close's two switches
   ([`data-model.md`](../../data-model.md#app-settings-storage)
   `closeConversation` and `closeTools`), setting how a close uses the model,

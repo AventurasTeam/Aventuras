@@ -22,8 +22,10 @@ _None active._
 - **Milestone 7's canon batch.** Milestone 7's planning made twenty-six
   rulings that change canon. Landed 2026-12-03: R4 (per-tab saves, with
   Milestone 7c's R1); R1, R7, R16, R18 and R19 (providers, desktop CORS,
-  detection, custom headers), with R5's redaction part. The rest
-  haven't. One design
+  detection, custom headers), with R5's redaction part; R2, R3, R8 and
+  R26 (structured output, reasoning, the unset profile, embedding
+  models out of generation pickers), with the data-model half of R20
+  and R25. The rest haven't. One design
   session lands them, a few paragraphs each; the list, with the docs
   each ruling changes, is
   [Milestone 7 → Open questions](./implementation/milestones/07-providers-app-settings-onboarding/milestone.md#open-questions)

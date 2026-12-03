@@ -624,13 +624,11 @@ takes its step at release, and a cut or an overflow answers without
 taking one, leaving it for the next call.
 
 Block-matching keys on the **auto** (prompt-injection) path the fixture
-uses — the only path E2E relies on. A `force-on` profile takes the
-native path instead, but the app doesn't set the openai-compatible
-provider's `supportsStructuredOutputs`, so force-on currently sends
-`response_format: { type: 'json_object' }` with **no schema on the
-wire**; the `structured-force-on` spec pins that (and will flag it if
-the provider flag is ever wired — an app followup, since native schema
-output needs endpoint support and `optional`→`nullable` schemas).
+uses — the only path E2E relies on. A `force-on` (`Native`) profile
+takes the native path instead: on the OpenAI-compatible family it
+sends `response_format` of type `json_schema` with the schema on the
+wire, whatever the model's `structuredOutput` capability reads, and
+the `structured-force-on` spec pins that.
 
 Only the LLM is mocked — the pipeline, transport, entry writes, and
 delta log all run for real; the `turn` and `classifier` specs assert
@@ -954,9 +952,3 @@ missing library fails the launch loudly rather than the suite quietly.
 
 - **Embedder download flow** is manual-only — the origin-seam setup
   isn't worth the payoff for one flow (see the embedder section).
-- **`force-on` structured output doesn't put the schema on the wire.**
-  The app never sets the openai-compatible provider's
-  `supportsStructuredOutputs`, so a force-on profile degrades to
-  schema-less `json_object`. Wiring the flag (capability-gated, with
-  `optional`→`nullable` schemas) is an app followup; the
-  `structured-force-on` spec pins current behavior meanwhile.
