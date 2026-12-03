@@ -79,7 +79,7 @@ classes in Node (`lib/ai/hermes-abort.test.ts`).
   hit's caller; `--include='*.js'` skips the maps and typings:
 
   ```sh
-  grep -rnoE --include='*.js' 'AbortSignal\.(any|timeout)|throwIfAborted' node_modules/ai/dist node_modules/@ai-sdk/*/dist node_modules/@openrouter/ai-sdk-provider/dist node_modules/@workflow/serde/dist
+  grep -rnoE --include='*.js' 'AbortSignal\.(any|timeout)|throwIfAborted' node_modules/ai/dist node_modules/@ai-sdk/*/dist node_modules/@openrouter/ai-sdk-provider/dist node_modules/@workflow/serde/dist node_modules/eventsource-parser/dist
   ```
 
 Found 2026-12-03, planning Slice 7.1's move to AI SDK v7.

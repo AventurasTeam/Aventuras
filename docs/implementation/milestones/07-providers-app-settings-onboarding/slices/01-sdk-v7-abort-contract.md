@@ -603,14 +603,17 @@ and the app reaches no site beyond the two known ones:
 
 - `AbortSignal.any` and `AbortSignal.timeout`: only `mergeAbortSignals`
   in `ai`. The shim covers `any`; no call passes the SDK's `timeout`.
-- `throwIfAborted`: 21 sites in `ai`, of which `parseToolCall`'s, on an
-  invalid tool call, is the one the app reaches; also `@ai-sdk/google`,
+- `throwIfAborted`: 13 sites in `ai` (8 more hits are
+  `WebSocketChatTransport`'s own method of that name), of which
+  `parseToolCall`'s, on an invalid tool call, is the one the app
+  reaches; also `@ai-sdk/google`,
   `@openrouter/ai-sdk-provider` and provider-utils' experimental entries.
   The shim covers them all.
 - `structuredClone`: UI-message and tool-approval paths in `ai` only.
 - `TextDecoderStream`, and a `TextDecoder` built at module load in
   provider-utils and in OpenRouter: Expo's native runtime installs both.
-  The Android load ran only the module-load `TextDecoder` builds.
+  On Android the load ran the module-load `TextDecoder` builds, and
+  the completed turn's stream parsing built a `TextDecoderStream`.
 - `Intl.Segmenter`: `smoothStream` only, which the app doesn't use.
   `groupBy` in the gateway is a request parameter. No `withResolvers`,
   `fromAsync` or `toSorted`.
@@ -635,7 +638,7 @@ test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
     installed adapter. Settled for Slice 7.6 too.
   - The two abort APIs React Native lacks are shimmed in
     `lib/polyfills/abort-signal.ts`, not patched into `ai`:
-    `throwIfAborted` sits at 21 sites in `ai` 7.0.188 alone, plus the
+    `throwIfAborted` sits at 13 sites in `ai` 7.0.188 alone, plus the
     Google and OpenRouter adapters, and a patch would be redone on
     every bump.
   - Anthropic's thinking tokens (found while planning): 4.x reports

@@ -1124,8 +1124,10 @@ entries). Consumer: 7.13.
   patch, the stale-reference refusal and the named secret-registration
   function; C3's shared shell, its link-while-open rule and the
   retargeted fix links; C4's move to Slice 7.15 and its
-  embeds-stay-live decision; C5's shim, read from package source and
-  then run on an Android dev client in Slice 7.1
+  embeds-stay-live decision; C5's shim, read from package source, its
+  `any` path then run on an Android dev client in Slice 7.1 (a turn and
+  its Stop) and its `throwIfAborted` path only in Node, under
+  abort-controller 3's classes (`lib/ai/hermes-abort.test.ts`)
   ([Implementation notes](./slices/01-sdk-v7-abort-contract.md#implementation-notes));
   C7's removal design, its per-endpoint probe and onboarding's
   dimension; C8's language rule; C10's empty-list rule; and the splits
@@ -1315,7 +1317,9 @@ entries). Consumer: 7.13.
   - 7.1: that every v7 package loads under Metro on Android, the web
     export, the Electron renderer, and the Node-side loaders; that the
     sent request body is still readable, which the `max_tokens` check
-    depends on; that a stream ends cleanly on abort.
+    depends on; that a stream ends cleanly on abort. Slice 7.1 answered
+    all three
+    ([Implementation notes](./slices/01-sdk-v7-abort-contract.md#implementation-notes)).
   - 7.2: the CORS proof in C1, and whether the packaged app can reach a
     plain `http://` server on the local network.
   - 7.6: what budget the Anthropic and Google adapters derive from each
