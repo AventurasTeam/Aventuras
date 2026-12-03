@@ -635,3 +635,115 @@ when it loads. Quick-crypto loads lazily for the embedder download's
 hashing, after `lib/polyfills` runs, so on Android it takes the shim's
 `any`, which keeps the same contract. The other hits are build, dev and
 test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
+
+- **Developer decisions.**
+  - An Anthropic `claude-` id the 4.x adapter doesn't list: the app
+    sends no max output of its own. With none set in the profile, 4.x
+    sends such an id `max_tokens` 128,000 and drops its temperature; a
+    model whose cap is lower refuses the call with a 400 that names the
+    cap, and the profile's max output is the fix. Every current Claude
+    family is listed in 4.0.113, so the case is a family newer than the
+    installed adapter. Settled for Slice 7.6 too.
+  - The two abort APIs React Native lacks are shimmed in
+    `lib/polyfills/abort-signal.ts`, not patched into `ai`:
+    `throwIfAborted` sits at 21 sites in `ai` 7.0.188 alone, plus the
+    Google and OpenRouter adapters, and a patch would be redone on
+    every bump.
+  - Anthropic's thinking tokens (found while planning): 4.x reports
+    `usage.output_tokens_details.thinking_tokens`, and
+    `tokenFiguresOf` now reads it as `reasoning` for `anthropic` and
+    `stub`, as canon records a reasoning figure whenever the provider
+    sends one. Beyond the slice doc's scope.
+  - A stream that closes with no finish signal (found while planning):
+    on v7, openai-compatible 3.x fails it with an error part and an
+    `error` finish, and Anthropic 4.x reports `interrupted`. The app
+    reads both as `interrupted`, as canon requires: `replyStopOf` reads
+    `interrupted`, and `noFinishSignalMiddleware`
+    (`lib/ai/reply-cut-off.ts`) wraps the openai-compatible model in
+    `providers.ts`, matching that one error by class and message.
+    Slice 7.6 keeps the wrap when it rewrites `providers.ts`.
+    Cut-off replies' description of the SDK's report now names v7's.
+- **Packages.** Caret ranges, resolved to `ai` 7.0.188,
+  `@ai-sdk/anthropic` 4.0.113, `@ai-sdk/openai-compatible` 3.0.98,
+  `@ai-sdk/openai` 4.0.128, `@ai-sdk/google` 4.0.130 and
+  `@openrouter/ai-sdk-provider` 3.1.0. The lockfile moved only the
+  SDK's graph: those six, `@ai-sdk/provider` 4.0.40,
+  `@ai-sdk/provider-utils` 5.0.87 (its two 4.0.x copies collapse into
+  it), `@ai-sdk/gateway` 4.0.161 and `eventsource-parser` 3.1.1, plus
+  new `@opentelemetry/api` 1.9.1 and `@workflow/serde` 4.1.0.
+- **Aliases.** Every deprecated alias moved, none kept: `system` to
+  `instructions` (`promptParams`, the tool step's call), `onFinish` to
+  `onEnd` (the narrative facade), `fullStream` to `stream` and the
+  top-level `reasoningText` to `finalStep` (`per-turn.ts`), the
+  top-level `request` and `response` to `finalStep` (`tool-step.ts`),
+  and `textEmbeddingModel` to `embeddingModel` (`embedding.ts`). The
+  five middleware objects declare `specificationVersion: 'v4'`
+  explicitly, so the next major shows. The unit mocks moved from
+  `MockLanguageModelV3` to `MockLanguageModelV4`: a V3 mock reaches v7
+  through a compatibility wrapper no production adapter takes.
+- **The sent body.** `runProviderCall` forces
+  `include: { requestBody: true }`, as it forces `maxRetries: 0`, so a
+  tool step's `sentMaxOutput` reads the figure the request sent.
+  `StructuredReply` gains a body field in Slice 7.6, beside the reader
+  that uses it. `streamText` keeps v7's default and reads no body.
+- **Anthropic 4.x, pinned in `request-shape.test.ts`** for
+  `claude-3-haiku-20240307`, `claude-sonnet-5-5` and the unlisted
+  `claude-nova-1`. A set temperature is sent only on the haiku id.
+  With no max output, `max_tokens` is 4,096, 128,000 and 128,000; a
+  set max output is sent as set, clamped to 4,096 on the haiku id. A
+  thinking budget of 2,048 is sent as an enabled thinking block with
+  that budget on the haiku and nova ids, and `max_tokens` is the budget
+  plus the max output (3,048 under a max output of 1,000; 4,096 on the
+  haiku id and 130,048 on the nova id with none); the sonnet id gets an
+  adaptive block and `max_tokens` as the max output. A disabled setting
+  now sends a disabled block on the haiku and nova ids and a
+  `between_tools` one on the sonnet id, where 3.x sent nothing.
+  Force-on sends `output_config.format` on the two 128,000 rows and the
+  JSON tool on the haiku id. The browser-access header is sent on the
+  default host and not on a proxy endpoint.
+- **Per-attempt bound.** One helper, `runBoundedAttempt` in
+  `lib/ai/call-timeout.ts`, bounds each attempt of `generateStructured`
+  and `generateToolStep` and maps an expiry to `ProviderTimeoutError`
+  carrying `<target>: timeout after <ms>ms`. `boundedStructuredCall`
+  bounds nothing now and is `phaseStructuredCall`
+  (`lib/pipeline/phase-structured-call.ts`, outcome
+  `PhaseStructuredOutcome`): Slices 7.15, 7c.6 and 7c.7 rebase one
+  import line in `periodic-classifier.ts`,
+  `chapter-close-boundary-call.ts` and
+  `chapter-close-metadata-call.ts`. The Node-side waits (the
+  real-provider smoke, the dataset build, the classifier probe) are
+  `3 * ATTEMPT_TIMEOUT_DEFAULT_MS + 60_000`: a provider budget of two
+  and a parse budget of two make three attempts at most. The mock's
+  panel and README now count a `hang` on a structured or tool lane as
+  retried once.
+- **Bare `lastError`.** `structuredCallFailure` drops exactly the
+  leading `<target>: ` from a provider timeout's detail, keyed on the
+  timeout reason. The pre-flight hook records the error's kind when a
+  `PipelineError` carries no detail, which no pre-flight raises; the
+  old template literal stored `classifier: undefined` there.
+- **Android** (slot 1, AVD `Aventuras_Slot_1`, debug dev client over
+  Metro, against the slot's mock): a turn streamed to completion and
+  committed its reply. Stop (the composer's Cancel) during a second
+  turn's stream, with text already streamed, ended that run as
+  `aborted`, committed nothing of it and handed the draft back, as on
+  desktop. Logcat held no `AbortSignal` or `throwIfAborted` error. The
+  dev client's LogBox showed the logger's `pipeline.run_aborted` line
+  as an error toast after the cancel; the logger emits it at error
+  level on native whatever the cause, and the slice changed nothing
+  there.
+- **Desktop** (`pnpm desktop`, slot 1, against the slot's mock): a
+  turn completed and committed its reply.
+- **Deviations from the plan.**
+  - The emulation test also pins that a timed stream's request carries
+    the bound's signal and a plain one the run's own; a fix round
+    showed the first check couldn't tell them apart.
+  - The shim's leak test asserts that every source's listener is
+    removed after the first abort; the first version's order couldn't
+    catch a listener that removes only itself.
+  - The narrative's reasoning-text read, the per-attempt bound's
+    release after an expiry, and the tool-step retry's bound each
+    gained an assertion that can fail.
+  - One tool-step timing case advances 70,500 ms, not 70,000, for the
+    500 ms backoff before a provider retry.
+  - The Hermes lessons entry also names provider-utils' experimental
+    entries among the `throwIfAborted` sites.
