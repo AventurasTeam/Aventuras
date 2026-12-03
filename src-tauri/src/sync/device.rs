@@ -430,7 +430,9 @@ mod tests {
 
     #[tokio::test]
     async fn every_story_and_pack_table_is_counted_or_excluded() {
-        let pool = schema().await;
+        // The whole list, not `schema()`'s pinned prefix: a later migration's table must be seen.
+        let pool = memory_pool().await;
+        run_migrations(&pool, 0, i64::MAX).await;
         assert_eq!(uncovered_tables(&pool).await, BTreeSet::new());
 
         exec(&pool, "DROP TRIGGER sync_edit_chapters_del").await;
