@@ -59,6 +59,12 @@ const TIMEOUT: CallRetryError = {
   reason: 'timeout',
   detail: 'lore-mgmt: timeout after 45000ms',
 }
+// The same timeout as the run reports it, its detail still prefixed.
+const TIMEOUT_ERROR = {
+  kind: 'provider',
+  reason: 'timeout',
+  detail: 'lore-mgmt: timeout after 45000ms',
+}
 
 async function run(
   signal: AbortSignal = new AbortController().signal,
@@ -176,16 +182,7 @@ describe('phaseStructuredCall', () => {
     generateStructuredMock.mockResolvedValue({ status: 'aborted', recoverable: [TIMEOUT] })
 
     expect(await run()).toEqual({
-      events: [
-        {
-          type: 'recoverable_error',
-          error: {
-            kind: 'provider',
-            reason: 'timeout',
-            detail: 'lore-mgmt: timeout after 45000ms',
-          },
-        },
-      ],
+      events: [{ type: 'recoverable_error', error: TIMEOUT_ERROR }],
       outcome: { status: 'aborted' },
     })
   })
@@ -197,17 +194,12 @@ describe('phaseStructuredCall', () => {
       error: TIMEOUT,
       recoverable: [TIMEOUT],
     })
-    const prefixed = {
-      kind: 'provider',
-      reason: 'timeout',
-      detail: 'lore-mgmt: timeout after 45000ms',
-    }
 
     expect(await run()).toEqual({
-      events: [{ type: 'recoverable_error', error: prefixed }],
+      events: [{ type: 'recoverable_error', error: TIMEOUT_ERROR }],
       outcome: {
         status: 'failed',
-        error: prefixed,
+        error: TIMEOUT_ERROR,
         lastError: 'timeout after 45000ms',
         cause: { status: 'failed', error: TIMEOUT, recoverable: [TIMEOUT] },
       },

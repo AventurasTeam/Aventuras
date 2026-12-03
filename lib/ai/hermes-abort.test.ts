@@ -89,7 +89,7 @@ function finishingModel(): MockLanguageModelV4 {
 
 // Opens, then holds the stream until the call's signal aborts, as a fetch does. `received` collects
 // the signal each request was sent with.
-function stallingModel(received: (AbortSignal | undefined)[] = []): MockLanguageModelV4 {
+function stallingModel(received: (AbortSignal | undefined)[]): MockLanguageModelV4 {
   return new MockLanguageModelV4({
     doStream: async ({ abortSignal }) => {
       received.push(abortSignal)

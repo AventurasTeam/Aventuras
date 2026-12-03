@@ -22,6 +22,7 @@ import {
 } from '@/lib/stores'
 
 import { createPhaseDb, hydrateEntries, resetPhaseDb, type PhaseDb } from './__tests__/phase-db'
+import { realGenerateStructured, stallEachAttempt, timedOut } from './__tests__/stalled-provider'
 import { chapterBoundarySchema } from './chapter-boundary-schema'
 import {
   hasCandidates,
@@ -46,31 +47,6 @@ vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   runProviderCall: vi.fn(),
 }))
-
-// The real call, for a case that runs its per-attempt bound over a stalled provider.
-const { generateStructured: realGenerateStructured } = await vi.importActual<{
-  generateStructured: typeof generateStructured
-}>('@/lib/ai')
-
-// Stalls each provider attempt until its signal aborts, as a hung server does; returns each wait.
-function stallEachAttempt(): number[] {
-  const waited: number[] = []
-  vi.mocked(runProviderCall).mockImplementation(
-    ({ abortSignal }) =>
-      new Promise<never>((_resolve, reject) => {
-        const startedAt = Date.now()
-        abortSignal?.addEventListener(
-          'abort',
-          () => {
-            waited.push(Date.now() - startedAt)
-            reject(new DOMException('aborted', 'AbortError'))
-          },
-          { once: true },
-        )
-      }),
-  )
-  return waited
-}
 
 const DEFINITION = {
   mode: 'adventure' as const,
@@ -489,11 +465,7 @@ describe('requestChapterBoundary — outcomes', () => {
       // Past two 300 s attempts and the backoff between them.
       await vi.advanceTimersByTimeAsync(1_000_000)
 
-      const timeout = {
-        kind: 'provider',
-        reason: 'timeout',
-        detail: 'lore-mgmt: timeout after 300000ms',
-      }
+      const timeout = timedOut('lore-mgmt: timeout after 300000ms')
       expect(await pending).toEqual({
         events: [{ type: 'recoverable_error', error: timeout }],
         outcome: { status: 'failed', error: timeout },

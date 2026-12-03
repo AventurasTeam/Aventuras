@@ -24,6 +24,12 @@ import {
 
 import { createPhaseDb, hydrateEntries, resetPhaseDb, type PhaseDb } from './__tests__/phase-db'
 import {
+  providerReply,
+  realGenerateStructured,
+  stallEachAttempt,
+  timedOut,
+} from './__tests__/stalled-provider'
+import {
   readCloseRangeEntries,
   readMetadataInputs,
   requestChapterMetadata,
@@ -49,35 +55,6 @@ vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   runProviderCall: vi.fn(),
 }))
-
-// The real call, for the cases that run its per-attempt bound over a programmed provider.
-const { generateStructured: realGenerateStructured } = await vi.importActual<{
-  generateStructured: typeof generateStructured
-}>('@/lib/ai')
-
-// Stalls each provider attempt until its signal aborts, as a hung server does; returns each wait.
-function stallEachAttempt(): number[] {
-  const waited: number[] = []
-  vi.mocked(runProviderCall).mockImplementation(
-    ({ abortSignal }) =>
-      new Promise<never>((_resolve, reject) => {
-        const startedAt = Date.now()
-        abortSignal?.addEventListener(
-          'abort',
-          () => {
-            waited.push(Date.now() - startedAt)
-            reject(new DOMException('aborted', 'AbortError'))
-          },
-          { once: true },
-        )
-      }),
-  )
-  return waited
-}
-
-// A provider attempt's reply, as runProviderCall returns it.
-const providerReply = (value: unknown) =>
-  ({ text: JSON.stringify(value), finishReason: 'stop', usage: undefined }) as never
 
 const DEFINITION = {
   mode: 'adventure' as const,
@@ -714,11 +691,7 @@ describe('requestChapterMetadata', () => {
 
       const { events, outcome } = await runOnFakeClock()
 
-      const timeout = {
-        kind: 'provider',
-        reason: 'timeout',
-        detail: 'lore-mgmt: timeout after 45000ms',
-      }
+      const timeout = timedOut('lore-mgmt: timeout after 45000ms')
       expect(waited).toEqual([45_000, 45_000])
       expect(events).toEqual([{ type: 'recoverable_error', error: timeout }])
       expect(outcome).toEqual({ status: 'failed', error: timeout })
@@ -748,7 +721,7 @@ describe('requestChapterMetadata', () => {
       expect(waited).toEqual([300_000, 300_000])
       expect(outcome).toEqual({
         status: 'failed',
-        error: { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 300000ms' },
+        error: timedOut('lore-mgmt: timeout after 300000ms'),
       })
     })
   })
@@ -1001,11 +974,7 @@ describe('requestChapterMetadata over parts', () => {
       await vi.advanceTimersByTimeAsync(1_000_000)
       const { events, outcome } = await call
 
-      const timeout = {
-        kind: 'provider',
-        reason: 'timeout',
-        detail: 'lore-mgmt: timeout after 45000ms',
-      }
+      const timeout = timedOut('lore-mgmt: timeout after 45000ms')
       expect(waited).toEqual([45_000, 45_000])
       expect(events).toEqual([{ type: 'recoverable_error', error: timeout }])
       expect(outcome).toEqual({ status: 'failed', error: timeout })

@@ -547,11 +547,11 @@ describe('generateToolStep: the output limit', () => {
   })
 })
 
+const timedOut = (detail: string) => ({ tier: 'provider', reason: 'timeout', detail }) as const
+
 // generation-pipeline.md → Two retry tiers: each attempt holds the agent's bound, a provider retry
 // a whole one of its own, and no timer or listener outlives a settled step.
 describe('generateToolStep: the per-attempt bound', () => {
-  const timedOut = (detail: string) => ({ tier: 'provider', reason: 'timeout', detail }) as const
-
   it("bounds each attempt by lore-mgmt's profile timeout, retrying the first as a timeout", async () => {
     vi.useFakeTimers()
     answers = [hang, hang]
@@ -1072,11 +1072,7 @@ describe('generateToolStep: the bound across a cut-off retry', () => {
     // The cut at 25 000 ms, the retry's first attempt to 55 000, the backoff, its second to 85 500.
     await vi.advanceTimersByTimeAsync(85_500)
 
-    const timeout = {
-      tier: 'provider',
-      reason: 'timeout',
-      detail: 'lore-mgmt: timeout after 30000ms',
-    } as const
+    const timeout = timedOut('lore-mgmt: timeout after 30000ms')
     expect(await pending).toEqual({
       status: 'failed',
       error: timeout,

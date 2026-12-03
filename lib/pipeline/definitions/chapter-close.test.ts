@@ -26,6 +26,7 @@ import {
   openCloseFixture,
   type CloseFixture,
 } from './__tests__/close-fixture'
+import { realGenerateStructured, stallEachAttempt, timedOut } from './__tests__/stalled-provider'
 import {
   CHAPTER_CLOSE_AGENT_RESOLVES,
   CHAPTER_CLOSE_RESOLVES,
@@ -71,11 +72,6 @@ vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   runProviderCall: vi.fn(),
 }))
-
-// The real call, for a case that runs its per-attempt bound over a stalled provider.
-const { generateStructured: realGenerateStructured } = await vi.importActual<{
-  generateStructured: typeof generateStructured
-}>('@/lib/ai')
 
 let f: CloseFixture
 
@@ -661,25 +657,12 @@ describe('a failed close', () => {
   it("fails after two attempts at the lore-mgmt profile's timeout, not the classifier's", async () => {
     await rewire(withTimeouts({ 'lore-mgmt': 0.05, classifier: 2 }))
     vi.mocked(generateStructured).mockImplementation(realGenerateStructured)
-    vi.mocked(runProviderCall).mockImplementation(
-      ({ abortSignal }) =>
-        new Promise<never>((_resolve, reject) => {
-          abortSignal?.addEventListener(
-            'abort',
-            () => reject(new DOMException('aborted', 'AbortError')),
-            { once: true },
-          )
-        }),
-    )
+    stallEachAttempt()
 
     const run = await runClose(f.replyIds[2]!)
 
     expect(run.outcome).toBe('failed')
-    expect(run.error).toEqual({
-      kind: 'provider',
-      reason: 'timeout',
-      detail: 'lore-mgmt: timeout after 50ms',
-    })
+    expect(run.error).toEqual(timedOut('lore-mgmt: timeout after 50ms'))
     expect(runProviderCall).toHaveBeenCalledTimes(2)
     expect(await chapterRows()).toEqual([])
   })

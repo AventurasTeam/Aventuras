@@ -1,6 +1,6 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { generateText, streamText } from 'ai'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { createProviderModel } from './providers'
 import type { ProviderInstanceWithStub } from './types'
@@ -18,6 +18,14 @@ const oai: ProviderInstanceWithStub = {
   displayName: 'Local',
   apiKey: 'sk-local',
   endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+}
+
+const anthropic: ProviderInstanceWithStub = {
+  id: 'prov-a',
+  type: 'anthropic',
+  displayName: 'Anthropic',
+  apiKey: 'sk-ant',
   favoriteModelIds: [],
 }
 
@@ -85,14 +93,6 @@ describe('createProviderModel · openai-compatible streams', () => {
 })
 
 describe('createProviderModel · anthropic', () => {
-  const anthropic: ProviderInstanceWithStub = {
-    id: 'prov-a',
-    type: 'anthropic',
-    displayName: 'Anthropic',
-    apiKey: 'sk-ant',
-    favoriteModelIds: [],
-  }
-
   async function sentHeaders(provider: ProviderInstanceWithStub): Promise<Headers> {
     const requests: Request[] = []
     vi.stubGlobal('fetch', async (request: Request) => {
@@ -148,6 +148,10 @@ describe('createProviderModel · anthropic', () => {
 // generation-pipeline.md → Cut-off replies: a stream that closes with no finish signal reads as
 // interrupted, never as a failure.
 describe('createProviderModel · a stream with no finish signal', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   async function streamed(model: Parameters<typeof streamText>[0]['model']) {
     const errors: unknown[] = []
     const result = streamText({
@@ -179,16 +183,13 @@ describe('createProviderModel · a stream with no finish signal', () => {
         },
       ]),
     )
-    try {
-      expect(await streamed(createProviderModel(oai, 'my-model'))).toEqual({
-        text: 'The door',
-        errors: [],
-        finishReason: 'interrupted',
-        rawFinishReason: undefined,
-      })
-    } finally {
-      vi.unstubAllGlobals()
-    }
+
+    expect(await streamed(createProviderModel(oai, 'my-model'))).toEqual({
+      text: 'The door',
+      errors: [],
+      finishReason: 'interrupted',
+      rawFinishReason: undefined,
+    })
   })
 
   it('passes any other error part through', async () => {
@@ -203,14 +204,11 @@ describe('createProviderModel · a stream with no finish signal', () => {
         { error: { message: 'upstream overloaded', type: 'server_error' } },
       ]),
     )
-    try {
-      const { errors, finishReason } = await streamed(createProviderModel(oai, 'my-model'))
-      expect(errors).toHaveLength(1)
-      expect(errors[0]).toMatchObject({ message: expect.stringContaining('upstream overloaded') })
-      expect(finishReason).toBe('error')
-    } finally {
-      vi.unstubAllGlobals()
-    }
+
+    const { errors, finishReason } = await streamed(createProviderModel(oai, 'my-model'))
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatchObject({ message: expect.stringContaining('upstream overloaded') })
+    expect(finishReason).toBe('error')
   })
 
   // The anthropic adapter reports the same stream as interrupted on its own.
@@ -238,22 +236,12 @@ describe('createProviderModel · a stream with no finish signal', () => {
       async () =>
         new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
     )
-    const anthropic: ProviderInstanceWithStub = {
-      id: 'prov-a',
-      type: 'anthropic',
-      displayName: 'Anthropic',
-      apiKey: 'sk-ant',
-      favoriteModelIds: [],
-    }
-    try {
-      expect(await streamed(createProviderModel(anthropic, 'claude-test'))).toEqual({
-        text: 'The door',
-        errors: [],
-        finishReason: 'interrupted',
-        rawFinishReason: undefined,
-      })
-    } finally {
-      vi.unstubAllGlobals()
-    }
+
+    expect(await streamed(createProviderModel(anthropic, 'claude-test'))).toEqual({
+      text: 'The door',
+      errors: [],
+      finishReason: 'interrupted',
+      rawFinishReason: undefined,
+    })
   })
 })

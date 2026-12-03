@@ -60,6 +60,7 @@ import {
   threadsStore,
 } from '@/lib/stores'
 
+import { providerReply, realGenerateStructured, timedOut } from './__tests__/stalled-provider'
 import { __resetClassifierEmbedder, configureClassifierEmbedder } from './description-embedder'
 import { passChainsTo, unprocessedEntryCount } from './memory-chain'
 import { PER_TURN_KIND } from './per-turn'
@@ -86,11 +87,6 @@ vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   runProviderCall: vi.fn(),
 }))
-
-// The real call, for the cases that run its per-attempt bound over a programmed provider.
-const { generateStructured: realGenerateStructured } = await vi.importActual<{
-  generateStructured: typeof generateStructured
-}>('@/lib/ai')
 
 const CHAR_KAEL = 'char_11111111-1111-1111-1111-111111111111'
 const CHAR_ARIA = 'char_22222222-2222-2222-2222-222222222222'
@@ -1174,8 +1170,6 @@ describe('periodicClassifierPhase', () => {
 
   // classifier.md → Failure policy: each attempt is bounded; one timeout retries, a second fails.
   describe('the per-attempt bound on the call', () => {
-    const timedOut = (detail: string) => ({ kind: 'provider', reason: 'timeout', detail })
-
     // Each provider attempt's start and end on the fake clock.
     let spans: { start: number; end: number }[] = []
     // [start, end] per attempt, from the first attempt's start.
@@ -1339,11 +1333,7 @@ describe('periodicClassifierPhase', () => {
       })
       vi.mocked(runProviderCall)
         .mockImplementationOnce(stall)
-        .mockResolvedValueOnce({
-          text: JSON.stringify(reply),
-          finishReason: 'stop',
-          usage: undefined,
-        } as never)
+        .mockResolvedValueOnce(providerReply(reply))
 
       const { events, result } = await runOnFakeClock(h)
 
