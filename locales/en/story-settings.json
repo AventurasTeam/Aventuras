@@ -168,6 +168,7 @@
     "broken": {
       "no-profile-assigned": "App default: no profile assigned in App Settings",
       "profile-missing": "App default: the assigned profile was deleted",
+      "no-model-selected": "App default: the profile has no model selected",
       "provider-missing": "App default: the profile's provider is missing",
       "override-provider-missing": "This override's provider is missing"
     },

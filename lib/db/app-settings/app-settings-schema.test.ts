@@ -256,6 +256,18 @@ describe('modelProfileSchema', () => {
   it('rejects a temperature outside 0-2', () => {
     expect(modelProfileSchema.safeParse({ ...VALID_PROFILE, temperature: 2.5 }).success).toBe(false)
   })
+
+  it('accepts a profile with no model selected, leaving modelRef absent', () => {
+    const { modelRef: _unset, ...unset } = VALID_PROFILE
+    const parsed = modelProfileSchema.parse(unset)
+    expect('modelRef' in parsed).toBe(false)
+  })
+
+  it('still refuses a modelRef missing one of its keys', () => {
+    expect(
+      modelProfileSchema.safeParse({ ...VALID_PROFILE, modelRef: { providerId: 'p1' } }).success,
+    ).toBe(false)
+  })
 })
 
 describe('modelProfileSchema — numeric limits', () => {

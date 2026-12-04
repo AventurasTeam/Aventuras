@@ -37,6 +37,14 @@ const EXPECTED: Record<ConfigFailureKind, Record<WordingSet, string>> = {
     suggestion: 'reader:suggestions.failure.profileMissing',
     fix: 'reader:systemEntry.fixProfile',
   },
+  // A profile with no model is fixed on the profile, as profile-missing is.
+  'no-model-selected': {
+    turn: 'reader:systemEntry.failure.noModelSelected',
+    pass: 'reader:systemEntry.failure.memoryNoModelSelected',
+    close: 'reader:systemEntry.failure.closeNoModelSelected',
+    suggestion: 'reader:suggestions.failure.noModelSelected',
+    fix: 'reader:systemEntry.fixProfile',
+  },
   'provider-missing': {
     turn: 'reader:systemEntry.failure.providerMissing',
     pass: 'reader:systemEntry.failure.memoryProviderMissing',
@@ -90,14 +98,24 @@ function resolve(kind: ConfigFailureKind, set: WordingSet): string | undefined {
 }
 
 describe('resolver failure copy', () => {
-  // Distinct copy per key is what lets the per-kind checks below tell a swap apart. Two kinds share
-  // a key only in the fix set, where profile-missing and tool-calling-off open the same screen.
+  // Distinct copy per key is what lets the per-kind checks below tell a swap apart. Kinds share a
+  // key only in the fix set, where profile-missing, no-model-selected and tool-calling-off open the
+  // same screen.
   it.each(SETS)('gives each kind its own real %s copy', (set) => {
     const keys = KINDS.map((kind) => EXPECTED[kind][set])
     expect(keys.filter((key) => !hasCopy(key))).toEqual([])
     expect(new Set(keys.map(copyOf)).size).toBe(new Set(keys).size)
-    expect(new Set(keys).size).toBe(set === 'fix' ? KINDS.length - 1 : KINDS.length)
+    expect(new Set(keys).size).toBe(set === 'fix' ? KINDS.length - 2 : KINDS.length)
   })
+
+  // Story Settings' broken chain row reads its copy through a key template, so a kind without a key
+  // shows the raw key there.
+  it.each(KINDS.filter((kind) => kind !== 'tool-calling-off'))(
+    "gives Story Settings' broken chain row copy for a %s failure",
+    (kind) => {
+      expect(hasCopy(`storySettings:models.broken.${kind}`)).toBe(true)
+    },
+  )
 
   it.each(KINDS.flatMap((kind) => SETS.map((set) => [kind, set] as const)))(
     'resolves a %s failure to its own %s copy',

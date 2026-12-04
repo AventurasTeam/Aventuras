@@ -131,7 +131,8 @@ export const modelProfileSchema = z.object({
   kind: z.enum(['narrative', 'agent']),
   name: z.string(),
   description: z.string().optional(),
-  modelRef: z.object({ providerId: z.string(), modelId: z.string() }),
+  /** Absent until the user picks a model; the chain then fails `no-model-selected`. */
+  modelRef: z.object({ providerId: z.string(), modelId: z.string() }).optional(),
   ...modelSettingsSchema.shape,
 })
 

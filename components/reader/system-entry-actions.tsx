@@ -99,6 +99,7 @@ export async function dismissSystemEntry(deps: DismissDeps): Promise<void> {
 const TURN_RESOLVER_COPY = {
   'no-profile-assigned': 'reader:systemEntry.failure.noProfileAssigned',
   'profile-missing': 'reader:systemEntry.failure.profileMissing',
+  'no-model-selected': 'reader:systemEntry.failure.noModelSelected',
   'provider-missing': 'reader:systemEntry.failure.providerMissing',
   'override-provider-missing': 'reader:systemEntry.failure.overrideProviderMissing',
 } as const satisfies Record<ResolveFailureKind, string>
@@ -106,6 +107,7 @@ const TURN_RESOLVER_COPY = {
 const PASS_RESOLVER_COPY = {
   'no-profile-assigned': 'reader:systemEntry.failure.memoryNoProfileAssigned',
   'profile-missing': 'reader:systemEntry.failure.memoryProfileMissing',
+  'no-model-selected': 'reader:systemEntry.failure.memoryNoModelSelected',
   'provider-missing': 'reader:systemEntry.failure.memoryProviderMissing',
   'override-provider-missing': 'reader:systemEntry.failure.memoryOverrideProviderMissing',
 } as const satisfies Record<ResolveFailureKind, string>
@@ -114,6 +116,7 @@ const PASS_RESOLVER_COPY = {
 const CLOSE_RESOLVER_COPY = {
   'no-profile-assigned': 'reader:systemEntry.failure.closeNoProfileAssigned',
   'profile-missing': 'reader:systemEntry.failure.closeProfileMissing',
+  'no-model-selected': 'reader:systemEntry.failure.closeNoModelSelected',
   'provider-missing': 'reader:systemEntry.failure.closeProviderMissing',
   'override-provider-missing': 'reader:systemEntry.failure.closeOverrideProviderMissing',
   'tool-calling-off': 'reader:systemEntry.failure.closeToolCallingOff',
@@ -124,6 +127,7 @@ const FIX_PROFILE = 'reader:systemEntry.fixProfile'
 const FIX_LABEL = {
   'no-profile-assigned': 'reader:systemEntry.assignProfile',
   'profile-missing': FIX_PROFILE,
+  'no-model-selected': FIX_PROFILE,
   'provider-missing': 'reader:systemEntry.fixDefault',
   'override-provider-missing': 'reader:systemEntry.fixOverride',
   'tool-calling-off': FIX_PROFILE,
