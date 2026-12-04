@@ -210,10 +210,13 @@ slice-planning gate forces its resolution before that slice is planned.
   trailing whitespace from header values
   (`new Headers({a:'Bearer sk-abc \n'}).get('a')` gives
   `'Bearer sk-abc'`), so the captured header no longer matches the
-  registered secret; `registerProviderSecrets` inherits this. Found at
+  registered secret; `registerProviderSecrets` inherits this. A leading
+  space escapes too where the key is the whole header value
+  (Anthropic's `x-api-key`: `new Headers` trims both ends), while a
+  Bearer value keeps it after the prefix and still matches. Found at
   Slice 7.2's review (2026-12-04). **Settled by** registering
-  `apiKey.trim()` as well, or trimming keys at save (Slice 7.3's
-  derivation).
+  `apiKey.trim()` as well (where Slice 7.3 derives the set), or
+  trimming keys at save.
 
 - **A scheme-less endpoint resolves against the app's own origin, and
   the key goes with it.** An endpoint such as `192.168.1.5:8080/v1`
@@ -224,7 +227,31 @@ slice-planning gate forces its resolution before that slice is planned.
   protocol handler, and the catalog fetch fails as `http`, not as a bad
   endpoint. `localhost:1234/v1` parses as a `localhost:` scheme and
   rejects instead. The stored `endpoint` has no URL validation
-  (`lib/db/app-settings/app-settings-schema.ts:63`). Found at
-  Slice 7.2's review (2026-12-04). **Settled by** validating or
-  normalizing the endpoint at save (Slice 7.3's `normalizeEndpoint` is
-  the likely home), refusing a value with no scheme.
+  (`lib/db/app-settings/app-settings-schema.ts:63`). On Android the
+  native fetch refuses such a URL (`MalformedURLException`) and the call
+  fails as `network` with nothing sent (device run at Slice 7.2's
+  review). Other endpoint shapes break too: one with a scheme that
+  doesn't parse (a bad port, a space in the host) fails as `network`
+  with no call-log row, since the capture builds its `Request` before
+  logging; one carrying a query string (`?api-version=…`) or a fragment
+  joins the path into it (`…?api-version=X/models`). Found at
+  Slice 7.2's review (2026-12-04). **Settled by** refusing at entry
+  anything but an absolute `http:` or `https:` URL with no query or
+  fragment. Slice 7.4's invalid-draft check already refuses a "non-URL
+  endpoint" and is the likely home; Slice 7.3's `normalizeEndpoint`
+  only trims and strips trailing slashes for comparison, and runs at
+  no save.
+
+- **Two catalog filters let non-chat models through.** NIM's
+  whole-part filter (`lib/ai/catalog-rows.ts:51-95`) keeps
+  `nvidia/nv-embedcode-7b-v1`, `nvidia/nv-rerankqa-mistral-4b-v3` and
+  `nvidia/llama-3.2-nv-rerankqa-1b-v2`: no part is `rerank`, and
+  `embedcode` fuses `embed` into one part. Master dropped them through
+  its 24B floor, which C1 removed. None is in NIM's list today (31 ids,
+  2026-12-04). Google's filter (`:169-184`) keeps a `-tts` id that lists
+  `generateContent`, such as `gemini-2.5-flash-preview-tts`; whether
+  Google's live list gives a TTS model `generateContent` is unchecked.
+  Found at Slice 7.2's review (2026-12-04). **Settled by** adding the
+  reranker and fused-embedding parts to `NIM_EXCLUDED_PARTS` and `-tts`
+  to Google's id filter, with Slice 7.2's filter text and
+  [architecture.md → Detection](../architecture.md#detection) amended.

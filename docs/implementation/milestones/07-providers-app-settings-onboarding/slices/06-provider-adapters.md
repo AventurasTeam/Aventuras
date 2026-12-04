@@ -829,6 +829,14 @@ other slice's tests pass after the rebase.
   configurable set leaves out, though its `safetySettings` schema
   accepts the value, so it goes out. If the API refuses it in the manual
   turn, it goes.
+- **NanoGPT's host.** The wire table's base is
+  `https://nano-gpt.com/api/v1`
+  ([Slice 7.2 → The wire table](./02-provider-catalogs-cors.md#the-wire-table-and-built_provider_types-c1-r1)).
+  NanoGPT's docs use `https://api.nano-gpt.com` throughout and
+  recommend it for the API (read through Context7 at Slice 7.2's
+  review, 2026-12-04, not re-checked against the live hosts). This
+  slice's adapter reads its base from the table, so the generation host
+  and the catalog host are settled together, here.
 - **An Anthropic id the adapter doesn't recognise (7.1's hand-off).**
   Whether the app sends a max output of its own for such an id is the
   developer's call at this slice's planning. Read in `@ai-sdk/anthropic`

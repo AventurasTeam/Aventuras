@@ -985,6 +985,16 @@ mutate, run, restore with `cp`; never `git stash`):
 - **The review cap.** About 55 non-doc files at this scope, under
   CodeRabbit's 100. If the plan's diff nears it, main's log is the upper
   stacked PR.
+- **A call whose `Request` can't be built leaves no row.**
+  `createFetchWithCapture` builds its `Request`
+  (`lib/ai/transport/fetch.ts:53`) before `beginCall` (`:56`), so an
+  unparseable URL (a bad port, a space in the host) or a header value
+  the `Request` refuses (a key holding a zero-width space or a newline)
+  throws with no call-log row; Slice 7.2's catalog fetch reports it as
+  `network`. On Android whatwg-fetch builds the `Request` without
+  validating, so the call is logged there. Whether the capture logs such
+  a call as failed is this slice's, beside `failCall`'s error name.
+  Found at Slice 7.2's review (2026-12-04).
 
 ## Implementation notes
 
