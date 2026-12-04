@@ -6,13 +6,15 @@ export type ReceivedResponse = {
 
 export type RewrittenResponse = {
   responseHeaders: Record<string, string[]>
-  statusLine?: string
+  statusLine?: typeof PREFLIGHT_STATUS_LINE
 }
 
 // Replaced on every response rather than filled in where missing: a server that allows headers by
 // name (OpenRouter) would refuse a custom one. A wildcard doesn't cover Authorization, so it is
-// named beside it; nothing the app sends carries credentials, so the wildcards hold.
-export const CORS_RESPONSE_HEADERS: Readonly<Record<string, readonly string[]>> = {
+// named beside it; no request sets `credentials: 'include'`, so the wildcards hold.
+export const CORS_RESPONSE_HEADERS: Readonly<
+  Record<`Access-Control-${string}`, readonly string[]>
+> = {
   'Access-Control-Allow-Origin': ['*'],
   'Access-Control-Allow-Headers': ['*, Authorization'],
   'Access-Control-Expose-Headers': ['*'],
