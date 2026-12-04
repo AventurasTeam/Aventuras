@@ -122,18 +122,13 @@ async function fetchPage(
 ): Promise<CatalogPage> {
   const { type, bounded } = call
   const wire = PROVIDER_WIRE[type]
-  const { url, headers } = buildProviderRequest(
-    { type, apiKey: call.apiKey },
-    call.base,
-    '/models',
-    {
-      query: {
-        ...wire.catalogQuery,
-        ...(cursor !== undefined ? { [cursor.param]: cursor.value } : {}),
-      },
-      sendKey: wire.catalogKey !== 'withheld',
+  const { url, headers } = buildProviderRequest(call, call.base, '/models', {
+    query: {
+      ...wire.catalogQuery,
+      ...(cursor !== undefined ? { [cursor.param]: cursor.value } : {}),
     },
-  )
+    sendKey: wire.catalogKey !== 'withheld',
+  })
   const response = await settle(bounded, () =>
     call.send(url, { method: 'GET', headers, signal: bounded.signal }),
   )

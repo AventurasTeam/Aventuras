@@ -69,12 +69,7 @@ async function checkKeyRoute(
   base: string,
   path: string,
 ): Promise<TestProviderResult | undefined> {
-  const { url, headers } = buildProviderRequest(
-    { type: call.type, apiKey: call.apiKey },
-    base,
-    path,
-    { sendKey: true },
-  )
+  const { url, headers } = buildProviderRequest(call, base, path, { sendKey: true })
   let response: Response
   try {
     response = await call.send(url, { method: 'GET', headers, signal: call.bounded.signal })
@@ -95,12 +90,9 @@ async function checkNimChat(
   entries: readonly CatalogEntry[],
 ): Promise<TestProviderResult | undefined> {
   if (entries.length === 0) return failed({ kind: 'empty' })
-  const { url, headers } = buildProviderRequest(
-    { type: call.type, apiKey: call.apiKey },
-    call.base,
-    '/chat/completions',
-    { sendKey: true },
-  )
+  const { url, headers } = buildProviderRequest(call, call.base, '/chat/completions', {
+    sendKey: true,
+  })
   for (const { id } of entries) {
     const attempt = boundedSignal(call.bounded.signal, NIM_KEY_CHECK_TRY_MS)
     let response: Response
