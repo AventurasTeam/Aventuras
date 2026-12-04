@@ -50,10 +50,10 @@ type BuildFlags = {
    * the query behind it is skipped and the variable comes back empty.
    */
   templateId: TemplateId
-  // Whether THIS turn's tagged block will actually be consumed — only the
-  // narrative phase knows this (piggybackMode + resolved model capability), so
-  // it stays caller-supplied. Defaults false for every other consumer, which
-  // never emits state-emission instructions in the first place.
+  // Whether THIS turn's tagged block will actually be consumed — the narrative
+  // phase reads it off the story's piggybackMode, so it stays caller-supplied.
+  // Defaults false for every other consumer, which never emits state-emission
+  // instructions in the first place.
   piggybackFires?: boolean
   // Whether THIS call should emit the <suggestions> fragment — only the calling
   // fold knows this (suggestionsEnabled + enabled categories + no suggestions

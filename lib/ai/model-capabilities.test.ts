@@ -23,13 +23,12 @@ describe('resolveModelCapabilities', () => {
           capabilities: {
             reasoning: true,
             structuredOutput: true,
-            taggedBlockReliable: true,
           },
         },
         {
           id: 'claude-3-haiku',
           capabilities: {
-            taggedBlockReliable: false,
+            toolCalling: false,
           },
         },
         {
@@ -51,14 +50,13 @@ describe('resolveModelCapabilities', () => {
     expect(caps).toEqual({
       reasoning: true,
       structuredOutput: true,
-      taggedBlockReliable: true,
     })
   })
 
-  it('returns capabilities when taggedBlockReliable is false', () => {
+  it('returns capabilities holding an explicit false', () => {
     const caps = resolveModelCapabilities('prov-1', 'claude-3-haiku', mockProviders)
     expect(caps).toEqual({
-      taggedBlockReliable: false,
+      toolCalling: false,
     })
   })
 

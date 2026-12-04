@@ -234,11 +234,11 @@ describe('refreshProviderCatalog', () => {
     ])
   })
 
-  it('keeps the stored window, tool flag, dimension and tagged-block flag the server leaves out', async () => {
+  it('keeps the stored window, tool flag and dimension the server leaves out', async () => {
     const cachedModels = [
       {
         id: 'seed/narrative',
-        capabilities: { contextWindow: 32_768, toolCalling: true, taggedBlockReliable: true },
+        capabilities: { contextWindow: 32_768, toolCalling: true },
       },
       { id: 'nomic-embed-text', capabilities: { embedding: true, embeddingDim: 768 } },
     ]

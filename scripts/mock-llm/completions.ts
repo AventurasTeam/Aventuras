@@ -106,12 +106,12 @@ function resolveUpstream(ctx: MockContext, lane: Lane) {
   return ctx.state.upstreams.find((u) => u.id === lane.upstreamId) ?? null
 }
 
-// Narrative carried <state> yet a classifier still ran: the fold failed (block unparsed, or model
-// lacks taggedBlockReliable); otherwise this path looks identical to the real one.
+// Narrative carried <state> yet a classifier still ran: the fold failed (block unparsed, or the
+// story's piggybackMode is off); otherwise this path looks identical to the real one.
 function piggybackNote(ctx: MockContext, key: string): string | undefined {
   if (!PER_TURN_CLASSIFIER_LANES.has(key)) return undefined
   if (ctx.log.lastNarrativeHadState === true)
-    return 'fallback classifier fired though the narrative carried <state> — the block failed to parse, or the resolved narrative model has no taggedBlockReliable'
+    return "fallback classifier fired though the narrative carried <state> — the block failed to parse, or the story's piggybackMode is off"
   if (ctx.log.lastNarrativeHadState === false)
     return 'fallback classifier fired because the narrative carried no <state> block'
   return undefined

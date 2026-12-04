@@ -1,15 +1,8 @@
 import { z } from 'zod'
 
-import {
-  describeCallRetryError,
-  generateStructured,
-  modelConfigOf,
-  resolveModel,
-  resolveModelCapabilities,
-} from '@/lib/ai'
+import { describeCallRetryError, generateStructured, modelConfigOf } from '@/lib/ai'
 import type {
   GenerateStructuredResult,
-  ModelCapabilities,
   PromptHalves,
   ResolveModelConfig,
   StructuredCallOptions,
@@ -39,7 +32,6 @@ import type {
   PhaseContext,
   PhaseEmittedEvent,
   PhaseResult,
-  PreflightSnapshot,
   ResolverInput,
 } from '@/lib/pipeline/types'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
@@ -54,12 +46,9 @@ import { loadPerTurnWorkingSet } from './working-set'
 
 export const PIGGYBACK_FALLBACK_PHASE_NAME = 'piggyback-fallback-classifier'
 
-export function resolvePiggybackFires(opts: {
-  piggybackMode: 'on' | 'off'
-  narrativeModelCapabilities?: ModelCapabilities
-}): boolean {
-  if (opts.piggybackMode !== 'on') return false
-  return opts.narrativeModelCapabilities?.taggedBlockReliable === true
+// The story's piggybackMode is the only switch (memory/piggyback.md → When piggyback fires).
+export function resolvePiggybackFires(opts: { piggybackMode: 'on' | 'off' }): boolean {
+  return opts.piggybackMode === 'on'
 }
 
 export type PiggybackOutcome = { attempted: boolean; succeeded: boolean }
@@ -754,26 +743,10 @@ export async function* piggybackFallbackClassifierPhase(
   return { status: 'completed' }
 }
 
-function resolveNarrativeCapabilities(snapshot: PreflightSnapshot): ModelCapabilities | undefined {
-  const resolved = resolveModel(
-    'narrative',
-    modelConfigOf(snapshot.appSettings, snapshot.storySettings),
-  )
-  if (!resolved.ok) return undefined
-  return resolveModelCapabilities(
-    resolved.providerId,
-    resolved.modelId,
-    snapshot.appSettings.providers,
-  )
-}
-
 export const PIGGYBACK_FALLBACK_RESOLVES: readonly ResolverInput[] = [
   {
     target: 'classifier',
     when: (snapshot) =>
-      !resolvePiggybackFires({
-        piggybackMode: snapshot.storySettings?.piggybackMode ?? 'off',
-        narrativeModelCapabilities: resolveNarrativeCapabilities(snapshot),
-      }),
+      !resolvePiggybackFires({ piggybackMode: snapshot.storySettings?.piggybackMode ?? 'off' }),
   },
 ]

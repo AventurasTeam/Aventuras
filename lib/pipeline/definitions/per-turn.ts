@@ -7,8 +7,6 @@ import {
   replyStopOf,
   streamErrorReason,
   modelConfigOf,
-  resolveModel,
-  resolveModelCapabilities,
   streamText,
   type ReplyCutOffFailure,
   providerTimeoutDetail,
@@ -150,25 +148,12 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
 
   const cfg = appSettingsStore.getAppSettings()
 
-  // Resolved ahead of the call (not just from the post-call providerId/modelId)
-  // so the prompt itself can skip the state-emission apparatus when we already
-  // know this turn's tagged block would be thrown away — piggyback off, or the
-  // resolved model isn't capability-flagged reliable, means the per-turn
-  // fallback classifier redoes the extraction from scratch regardless
-  // (docs/memory/piggyback.md → Capability gate). Pure resolution over the same
-  // config streamText resolves internally, so the two can't disagree.
   const modelConfig = modelConfigOf(cfg, open.settings)
-  const resolvedNarrativeModel = resolveModel('narrative', modelConfig)
-  const narrativeCapabilities = resolvedNarrativeModel.ok
-    ? resolveModelCapabilities(
-        resolvedNarrativeModel.providerId,
-        resolvedNarrativeModel.modelId,
-        cfg.providers,
-      )
-    : undefined
+  // The story's switch alone (docs/memory/piggyback.md → When piggyback fires). Read ahead of the
+  // call so an off turn's prompt skips the state-emission apparatus: the per-turn fallback
+  // classifier extracts that turn's state instead.
   const piggybackShouldFire = resolvePiggybackFires({
     piggybackMode: open.settings.piggybackMode ?? 'off',
-    narrativeModelCapabilities: narrativeCapabilities,
   })
 
   // Suggestions ride the same tagged emission as <state>, so they require it to

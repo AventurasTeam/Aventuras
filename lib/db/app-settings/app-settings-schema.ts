@@ -22,7 +22,6 @@ export const appearanceSchema = z.object({
 export const providerCapabilitiesSchema = z.object({
   reasoning: z.boolean().optional(),
   structuredOutput: z.boolean().optional(),
-  taggedBlockReliable: z.boolean().optional(),
   matryoshkaSupported: z.boolean().optional(),
   matryoshkaDims: z.array(z.number()).optional(),
   embedding: z.boolean().optional(),

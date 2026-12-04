@@ -66,6 +66,17 @@ describe('providerInstanceSchema', () => {
       false,
     )
   })
+
+  // Spelled in parts: the retired tagged-block flag's name appears nowhere in the tree.
+  const RETIRED_FLAG = ['tagged', 'Block', 'Reliable'].join('')
+
+  it('parses a cached entry that still holds the retired tagged-block flag, dropping it', () => {
+    const parsed = providerInstanceSchema.parse({
+      ...VALID_PROVIDER,
+      cachedModels: [{ id: 'm1', capabilities: { reasoning: true, [RETIRED_FLAG]: true } }],
+    })
+    expect(parsed.cachedModels?.[0].capabilities).toStrictEqual({ reasoning: true })
+  })
 })
 
 describe('providerInstanceSchema — context window keys', () => {

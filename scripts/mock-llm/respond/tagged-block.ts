@@ -16,7 +16,7 @@ import {
   type SuggestionRef,
 } from '@/lib/piggyback'
 
-// Renders a narrative reply the way a taggedBlockReliable model would: prose,
+// Renders a narrative reply the way a model writing the piggyback blocks would: prose,
 // then the trailing blocks the piggyback path folds in-band. Tag names come
 // from the app's own constants and the output is round-tripped through the
 // app's real parsers in tagged-block.test.ts, so the mock cannot serve markup

@@ -1026,14 +1026,14 @@ describe('normalizeModelCatalog', () => {
       [
         {
           id: 'm',
-          capabilities: { reasoning: true, structuredOutput: false, taggedBlockReliable: true },
+          capabilities: { reasoning: true, structuredOutput: false },
         },
       ],
     )
     expect(result).toStrictEqual([
       {
         id: 'm',
-        capabilities: { reasoning: false, structuredOutput: true, taggedBlockReliable: true },
+        capabilities: { reasoning: false, structuredOutput: true },
       },
     ])
   })
@@ -1048,20 +1048,20 @@ describe('normalizeModelCatalog', () => {
     ])
   })
 
-  it('keeps a probed dimension and taggedBlockReliable, which no fetch publishes', () => {
+  it('keeps a probed dimension, which no fetch publishes', () => {
     const result = normalizeModelCatalog(
       [{ id: 'seed/narrative', contextWindow: 131072 }],
       [
         {
           id: 'seed/narrative',
-          capabilities: { taggedBlockReliable: true, embeddingDim: 768, contextWindow: 65536 },
+          capabilities: { embeddingDim: 768, contextWindow: 65536 },
         },
       ],
     )
     expect(result).toStrictEqual([
       {
         id: 'seed/narrative',
-        capabilities: { taggedBlockReliable: true, embeddingDim: 768, contextWindow: 131072 },
+        capabilities: { embeddingDim: 768, contextWindow: 131072 },
       },
     ])
   })

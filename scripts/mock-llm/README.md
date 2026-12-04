@@ -231,13 +231,14 @@ opening lanes are read the same way, though their prompt spells a roster row
 
 ## Piggyback
 
-Only `seed/narrative` carries `taggedBlockReliable` in the dev seed, and
-there is no capability editor in app settings, so `/v1/models` advertises
-that exact id. If the narrative model resolves to anything else,
-`resolvePiggybackFires` returns false and every turn quietly runs the
-_fallback_ classifier instead. The log flags this on any per-turn classifier
-call. `mock/no-tagged-block` is advertised for when you want that fallback
-path on purpose.
+Piggyback fires on the story's `piggybackMode` alone
+([`piggyback.md → When piggyback fires`](../../docs/memory/piggyback.md#when-piggyback-fires)).
+The dev seed's stories have it on, so their turns fold the narrative's tagged
+blocks in-band; turn it off in Story Settings to run the _fallback_ classifier
+on every turn. The log flags a per-turn classifier call that followed a
+narrative carrying `<state>`: the block failed to parse, or the story's mode is
+off. `/v1/models` advertises `seed/narrative`, the id the dev seed's profiles
+name, so a catalog refresh keeps it.
 
 ## State
 
