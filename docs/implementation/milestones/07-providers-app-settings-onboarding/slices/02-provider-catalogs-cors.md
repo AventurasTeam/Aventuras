@@ -813,4 +813,88 @@ Canon and gates:
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### CORS proof
+
+**Planning probe (2026-12-04, no keys).** Renderer fetches by Playwright `page.evaluate`, in
+the packaged app (Electron 41.2.2, Chrome 146) and in a dev launch of `electron/dist/main.js`
+loading a page from a loopback `http://127.0.0.1` origin, each under its own Xvfb with a
+temporary `userData`: first as shipped, with the content security policy listener alone, then
+with the replace rule installed in main by `app.evaluate`. Only bogus keys were sent.
+
+| Call (renderer fetch)                                                | As shipped                               | Under the replace rule                                |
+| -------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------- |
+| NIM `GET /v1/models`, Bearer                                         | `TypeError: Failed to fetch`, both modes | 200, `x-request-id` read non-null from JS, both modes |
+| OpenRouter `GET /api/v1/models`, `X-Aventuras-Probe` and Bearer      | `Failed to fetch`, both modes            | 200, both modes                                       |
+| Anthropic `GET /v1/models`, bogus `x-api-key`, browser-access header | 401, readable                            | 401, readable, its own CORS headers not doubled       |
+| llama.cpp at the probing machine's own LAN address, Bearer           | 200 (it echoes the origin)               | 200                                                   |
+| The LAN gateway, `GET /`, Bearer                                     | `Failed to fetch`                        | `Failed to fetch`: its preflight answered 400         |
+| The same, with an erroring `OPTIONS` rewritten to 204                | not run                                  | 200, both modes                                       |
+
+The listener saw every preflight in both modes: `OPTIONS 200` from NIM, `OPTIONS 204` from
+OpenRouter, `OPTIONS 200` from llama.cpp and `OPTIONS 400` from the gateway, each followed by
+its `GET`. So Electron 41's listener sees preflights, and NIM answers its own with 200. The
+gateway answers 400 to any `OPTIONS`, bare or preflight-shaped, and 200 to a `GET` with
+`Authorization` (curl). In the app under the header rule alone, a `GET` with no preflight
+returned 200 while a Bearer `GET` and a JSON `POST`, both preflighted, failed at the
+`OPTIONS 400`; with the status-line rewrite all three reached the server, the `POST` reading the
+server's own 404. Every chat call is a JSON `POST`, always preflighted, so on such a server a
+model list would work and every generation would fail as `network`: this is why the listener
+rewrites an erroring `OPTIONS` on every response.
+
+The LAN check, against llama.cpp on another machine (it echoes the origin and answers a
+preflight 200 with `Access-Control-Allow-Headers: *`): a `GET /v1/models` with no auth, a Bearer
+`GET` and a Bearer JSON `POST /v1/chat/completions` all succeeded in both modes, as shipped and
+under the header rule. The packaged app's `app://bundle` origin (`isSecureContext` true) reached
+plain `http://` on the LAN with no mixed-content or local-network block.
+
+**Keyed server facts (2026-12-04, curl, the developer's keys).** These don't depend on the
+origin, so curl stood in for the app.
+
+- Anthropic under `anthropic-version: 2023-06-01`: `/v1/models?limit=1000` answered 200 with 14
+  models on one page (`has_more: false`). `max_input_tokens` is an integer on all 14, and
+  `capabilities` is present on all, with boolean `thinking.supported` and
+  `structured_outputs.supported`. The fetch keeps `2023-06-01`.
+- NIM's list held 31 ids, the same keyed and keyless. The whole-part filter keeps 15 and drops
+  16, the same split as master's substring rule on that list.
+- NIM's key check, `POST /chat/completions` naming a listed id with no messages: a bad key gets
+  403 and no key 401, in about 0.1 s, so NIM checks the key before the model. A good key gets
+  400, 404 or 422 on 14 of the 15 kept ids, never 401 or 403. `z-ai/glm-5.3-flash` sent no
+  headers within 90 s, twice. An id NIM doesn't list gets 404 for good and bad keys alike, so the
+  check has to name a listed id.
+- NanoGPT: `/api/personalized/v1/models` answers 200 to the good key and 401 to a bad one. The
+  keyed `/api/v1/models?detailed=true` holds 283 entries, exactly the personalized list, where
+  the keyless catalog holds 606: a keyed catalog lists the account's own selection.
+  `context_length` is an integer and the three flags booleans on all 283.
+
+**In-app proof (2026-12-04, this PR's listener).** `electron/response-headers.ts` behind main's
+one listener, built by `pnpm build:desktop:linux`, in the dev app (`electron/dist/main.js`
+loading the `pnpm build:web` export from a loopback `http://127.0.0.1` origin) and the packaged
+app (`app://bundle`), Electron 41.2.2. Each mode ran on a fresh launch with a seeded
+temporary `userData`; renderer fetches by `page.evaluate` carried the developer's NIM and
+Anthropic keys, which nothing recorded. A preflight is "seen" when `webRequest.onCompleted`
+reported its `OPTIONS`, and "inferred" otherwise: each call carried a header outside the
+CORS-safelisted set, so the call succeeding means its preflight passed. A call that succeeds had
+one allow-origin header, since a doubled one fails the browser's check.
+
+| Call (renderer fetch)                                         | Dev                                                                                                                          | Packaged                                                                                                                     |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic `GET /v1/models?limit=1000`                         | pass: 200, 14 models, allow-origin `*`; preflight seen (200)                                                                 | pass: 200, 14 models, allow-origin `*`; preflight seen (200)                                                                 |
+| Anthropic `POST /v1/messages`                                 | pass: 200, model `claude-haiku-4-5-20251001`, allow-origin `*`; preflight seen (200)                                         | pass: 200, model `claude-haiku-4-5-20251001`, allow-origin `*`; preflight seen (200)                                         |
+| NIM `GET /v1/models` (Bearer)                                 | pass: 200, 31 models, `x-request-id` read from JS, allow-origin `*`; preflight seen (200)                                    | pass: 200, 31 models, `x-request-id` read from JS, allow-origin `*`; preflight seen (200)                                    |
+| NIM streamed `POST /v1/chat/completions` (Bearer)             | pass: 200, model `nvidia/nemotron-3.5-lightning-30b-a3b`, 7 events, read to `[DONE]`, allow-origin `*`; preflight seen (200) | pass: 200, model `nvidia/nemotron-3.5-lightning-30b-a3b`, 7 events, read to `[DONE]`, allow-origin `*`; preflight seen (200) |
+| OpenRouter `GET /api/v1/models` (Bearer, `X-Aventuras-Probe`) | pass: 200, 468 models, allow-origin `*`; preflight seen (204)                                                                | pass: 200, 468 models, allow-origin `*`; preflight seen (204)                                                                |
+| Interim form `Fetch models` at the LAN server (Bearer)        | pass: 19 models stored with `cachedAt`; preflight seen (200)                                                                 | pass: 19 models stored with `cachedAt`; preflight seen (200)                                                                 |
+| LAN llama.cpp `GET /v1/models` (Bearer)                       | pass: 200, 19 models, allow-origin `*`; preflight seen (200)                                                                 | pass: 200, 19 models, allow-origin `*`; preflight seen (200)                                                                 |
+
+The two LAN rows share one `OPTIONS`: the form's request was preflighted, and the renderer
+fetch after it was answered from Chromium's preflight cache, filled under the listener's
+`Access-Control-Max-Age: 7200`. No server in these runs refused a preflight, so a keyless
+check covered the status-line rewrite: a loopback server answering every `OPTIONS` with 400
+and no CORS headers. In both modes `webRequest.onCompleted` reported its preflights as
+`OPTIONS 204`, and a Bearer `GET` and a JSON `POST` to it both read 200.
+
+The interim form's `Fetch models` ran against the seeded OpenAI-compatible provider, saved with
+the LAN server's plain `http://` endpoint and a Bearer key so its request was preflighted, and
+stored the server's list with `cachedAt`. The mock: `pnpm test:e2e` (257 passed, 2 skipped) and
+`pnpm test:e2e:packaged` (255 passed, 4 skipped) passed whole with the listener in place. The stop
+rule did not trigger.
