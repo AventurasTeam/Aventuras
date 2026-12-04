@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { providerInstanceSchema } from '@/lib/db'
+import { appSettingsStore } from '@/lib/stores'
 
 import {
+  CATALOG_FETCH_TIMEOUT_MS,
   fetchModelCatalog,
   normalizeModelCatalog,
   readContextWindow,
   readToolCalling,
 } from './catalog'
+import { CatalogFetchError, type CatalogFailureKind } from './catalog-error'
 import {
   dedupeCatalogEntries,
   isEmbeddingId,
@@ -18,18 +21,9 @@ import {
 import type { ProviderType } from './provider-wire'
 import type { ProviderInstanceWithStub } from './types'
 
-const provider: ProviderInstanceWithStub = {
-  id: 'prov-1',
-  type: 'openai-compatible',
-  displayName: 'Local',
-  apiKey: 'sk-local',
-  endpoint: 'http://localhost:1234/v1',
-  favoriteModelIds: [],
-}
-
-function jsonResponse(body: unknown): Response {
+function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status: 200,
+    status,
     headers: { 'content-type': 'application/json' },
   })
 }
@@ -249,69 +243,488 @@ describe('readToolCalling', () => {
   })
 })
 
-describe('fetchModelCatalog', () => {
-  it('fetches GET {endpoint}/models and returns one entry per model', async () => {
-    let calledUrl = ''
-    const fetchImpl: typeof fetch = async (input) => {
-      calledUrl = new Request(input).url
-      return jsonResponse({ data: [{ id: 'model-a' }, { id: 'model-b' }] })
+const KEY_OF = {
+  anthropic: 'sk-ant-catalog-0001',
+  openai: 'sk-openai-catalog-0002',
+  google: 'AIzaCatalogKey0003',
+  openrouter: 'sk-or-catalog-0004',
+  nanogpt: 'nano-catalog-0005',
+  'nvidia-nim': 'nvapi-catalog-0006',
+  'openai-compatible': 'sk-local-catalog-0007',
+} satisfies Record<ProviderType, string>
+
+const EMPTY_PAGE_OF = {
+  anthropic: { data: [], has_more: false },
+  openai: { object: 'list', data: [] },
+  google: { models: [] },
+  openrouter: { data: [] },
+  nanogpt: { object: 'list', data: [] },
+  'nvidia-nim': { object: 'list', data: [] },
+  'openai-compatible': { data: [] },
+} satisfies Record<ProviderType, unknown>
+
+// Google's documented 400 for a bad key.
+const GOOGLE_KEY_INVALID = {
+  error: {
+    code: 400,
+    message: 'API key not valid. Please pass a valid API key.',
+    status: 'INVALID_ARGUMENT',
+    details: [
+      {
+        '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+        reason: 'API_KEY_INVALID',
+        domain: 'googleapis.com',
+      },
+    ],
+  },
+}
+
+// A value as onboarding holds it: never stored.
+function valueOf(
+  type: ProviderType,
+  overrides: Partial<ProviderInstanceWithStub> = {},
+): ProviderInstanceWithStub {
+  return {
+    id: `unsaved-${type}`,
+    type,
+    displayName: type,
+    apiKey: KEY_OF[type],
+    favoriteModelIds: [],
+    ...(type === 'openai-compatible' ? { endpoint: 'http://localhost:1234/v1' } : {}),
+    ...overrides,
+  }
+}
+
+type Sent = { method: string; url: string; headers: Record<string, string>; signal: AbortSignal }
+
+// A fetchImpl that records each request and answers it by its position.
+function serve(answer: (sent: Sent, index: number) => Response | Promise<Response>): {
+  fetchImpl: typeof fetch
+  sent: Sent[]
+} {
+  const sent: Sent[] = []
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const request = input instanceof Request ? input : new Request(input, init)
+    const entry: Sent = {
+      method: request.method,
+      url: request.url,
+      headers: Object.fromEntries(request.headers.entries()),
+      signal: request.signal,
     }
-    const entries = await fetchModelCatalog(provider, { fetchImpl })
-    expect(calledUrl).toBe('http://localhost:1234/v1/models')
-    expect(entries).toStrictEqual([{ id: 'model-a' }, { id: 'model-b' }])
+    sent.push(entry)
+    return answer(entry, sent.length - 1)
+  }
+  return { fetchImpl, sent }
+}
+
+// Never answers, rejecting as a fetch does once its signal aborts.
+function hang(signal: AbortSignal): Promise<Response> {
+  return new Promise((_resolve, reject) => {
+    if (signal.aborted) reject(signal.reason)
+    else signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })
+}
+
+const REQUEST_OF: [ProviderType, string, Record<string, string>][] = [
+  [
+    'anthropic',
+    'https://api.anthropic.com/v1/models?limit=1000',
+    {
+      'x-api-key': KEY_OF.anthropic,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    },
+  ],
+  ['openai', 'https://api.openai.com/v1/models', { authorization: `Bearer ${KEY_OF.openai}` }],
+  [
+    'google',
+    `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${KEY_OF.google}`,
+    {},
+  ],
+  ['openrouter', 'https://openrouter.ai/api/v1/models', {}],
+  [
+    'nanogpt',
+    'https://nano-gpt.com/api/v1/models?detailed=true',
+    { authorization: `Bearer ${KEY_OF.nanogpt}` },
+  ],
+  [
+    'nvidia-nim',
+    'https://integrate.api.nvidia.com/v1/models',
+    { authorization: `Bearer ${KEY_OF['nvidia-nim']}` },
+  ],
+  [
+    'openai-compatible',
+    'http://localhost:1234/v1/models',
+    { authorization: `Bearer ${KEY_OF['openai-compatible']}` },
+  ],
+]
+
+describe('fetchModelCatalog', () => {
+  it('bounds a fetch at 30 s', () => {
+    expect(CATALOG_FETCH_TIMEOUT_MS).toBe(30_000)
   })
 
-  it("carries each entry's published window, read from fields the schema doesn't name", async () => {
-    const fetchImpl: typeof fetch = async () => jsonResponse(ROUTER_CATALOG)
-    expect(await fetchModelCatalog(provider, { fetchImpl })).toStrictEqual([
+  it.each(REQUEST_OF)(
+    '%s sends one GET to %s, its key where the table puts it',
+    async (type, url, headers) => {
+      const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF[type]))
+      expect(await fetchModelCatalog(valueOf(type), { fetchImpl })).toStrictEqual([])
+      expect(sent).toHaveLength(1)
+      expect(sent[0]).toMatchObject({ method: 'GET', url })
+      expect(sent[0].headers).toStrictEqual(headers)
+    },
+  )
+
+  it('sends no auth for a keyless OpenAI-compatible provider', async () => {
+    const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF['openai-compatible']))
+    await fetchModelCatalog(valueOf('openai-compatible', { apiKey: '' }), { fetchImpl })
+    expect(sent[0].headers).toStrictEqual({})
+  })
+
+  it('sends the browser-access header only to api.anthropic.com', async () => {
+    const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF.anthropic))
+    await fetchModelCatalog(valueOf('anthropic', { endpoint: 'https://proxy.test/anthropic/v1' }), {
+      fetchImpl,
+    })
+    expect(sent[0].url).toBe('https://proxy.test/anthropic/v1/models?limit=1000')
+    expect(sent[0].headers).toStrictEqual({
+      'x-api-key': KEY_OF.anthropic,
+      'anthropic-version': '2023-06-01',
+    })
+  })
+
+  it.each<[ProviderType, string, string]>([
+    ['openai', ' https://proxy.test/openai/v1// ', 'https://proxy.test/openai/v1/models'],
+    ['nvidia-nim', 'http://10.0.0.5:4321/v1', 'http://10.0.0.5:4321/v1/models'],
+    [
+      'google',
+      'https://proxy.test/gemini/v1beta',
+      `https://proxy.test/gemini/v1beta/models?pageSize=1000&key=${KEY_OF.google}`,
+    ],
+    ['nanogpt', 'https://proxy.test/nano/v1', 'https://proxy.test/nano/v1/models?detailed=true'],
+  ])('%s: the endpoint %j replaces the base', async (type, endpoint, url) => {
+    const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF[type]))
+    await fetchModelCatalog(valueOf(type, { endpoint }), { fetchImpl })
+    expect(sent.map((request) => request.url)).toStrictEqual([url])
+  })
+
+  it("reads a router's windows by meta.n_ctx through the fetch", async () => {
+    const { fetchImpl } = serve(() => jsonResponse(ROUTER_CATALOG))
+    expect(await fetchModelCatalog(valueOf('openai-compatible'), { fetchImpl })).toStrictEqual([
       { id: 'Gemma4-26B-A4B-QAT-MTP', contextWindow: 65536 },
       { id: 'Gemma4-26B' },
     ])
   })
 
-  it("carries each entry's published tool support, and none where a row publishes nothing", async () => {
-    const fetchImpl: typeof fetch = async () =>
-      jsonResponse({ data: [...OPENROUTER_CATALOG.data, { id: 'local-model' }] })
-    expect(await fetchModelCatalog(provider, { fetchImpl })).toStrictEqual([
-      { id: 'qwen/qwen3-32b', toolCalling: true },
-      { id: 'sao10k/l3-euryale-70b', toolCalling: false },
-      { id: 'local-model' },
+  it("reads OpenRouter's served window and flags through the fetch", async () => {
+    const { fetchImpl } = serve(() => jsonResponse(OPENROUTER_CATALOG))
+    expect(await fetchModelCatalog(valueOf('openrouter'), { fetchImpl })).toStrictEqual([
+      {
+        id: 'qwen/qwen3-32b',
+        contextWindow: 40960,
+        toolCalling: true,
+        reasoning: false,
+        structuredOutput: false,
+      },
+      {
+        id: 'sao10k/l3-euryale-70b',
+        contextWindow: 8192,
+        toolCalling: false,
+        reasoning: false,
+        structuredOutput: false,
+      },
     ])
   })
 
-  it('sends a bearer auth header when an api key is set', async () => {
-    let authHeader: string | null = null
-    const fetchImpl: typeof fetch = async (input) => {
-      authHeader = new Request(input).headers.get('authorization')
-      return jsonResponse({ data: [] })
-    }
-    await fetchModelCatalog(provider, { fetchImpl })
-    expect(authHeader).toBe('Bearer sk-local')
-  })
-
-  it('omits the auth header for a keyless endpoint', async () => {
-    let hasAuth = true
-    const fetchImpl: typeof fetch = async (input) => {
-      hasAuth = new Request(input).headers.has('authorization')
-      return jsonResponse({ data: [] })
-    }
-    await fetchModelCatalog({ ...provider, apiKey: '' }, { fetchImpl })
-    expect(hasAuth).toBe(false)
-  })
-
-  it('flags an embed-shaped id on its entry', async () => {
-    const fetchImpl: typeof fetch = async () =>
-      jsonResponse({ data: [{ id: 'nomic-embed-text' }, { id: 'model-a' }] })
-    expect(await fetchModelCatalog(provider, { fetchImpl })).toStrictEqual([
-      { id: 'nomic-embed-text', embedding: true },
-      { id: 'model-a' },
-    ])
-  })
-
-  it('throws a clear error when the endpoint is missing', async () => {
-    await expect(fetchModelCatalog({ ...provider, endpoint: undefined })).rejects.toThrow(
-      /endpoint/,
+  it('returns every row deduped: ids trimmed, empty ones dropped, the first entry kept', async () => {
+    const { fetchImpl } = serve(() =>
+      jsonResponse({
+        data: [
+          { id: ' local-a ' },
+          { id: 'local-a', max_model_len: 4096 },
+          { id: '  ' },
+          { id: 'local-b' },
+        ],
+      }),
     )
+    expect(await fetchModelCatalog(valueOf('openai-compatible'), { fetchImpl })).toStrictEqual([
+      { id: 'local-a', contextWindow: 4096 },
+      { id: 'local-b' },
+    ])
+  })
+
+  it("follows Anthropic's after_id while has_more", async () => {
+    const pages = [
+      { data: [{ id: 'claude-a' }], has_more: true, first_id: 'claude-a', last_id: 'claude-a' },
+      { data: [{ id: 'claude-b' }], has_more: false, first_id: 'claude-b', last_id: 'claude-b' },
+    ]
+    const { fetchImpl, sent } = serve((_sent, index) => jsonResponse(pages[index]))
+    expect(await fetchModelCatalog(valueOf('anthropic'), { fetchImpl })).toStrictEqual([
+      { id: 'claude-a' },
+      { id: 'claude-b' },
+    ])
+    expect(sent.map((request) => request.url)).toStrictEqual([
+      'https://api.anthropic.com/v1/models?limit=1000',
+      'https://api.anthropic.com/v1/models?limit=1000&after_id=claude-a',
+    ])
+  })
+
+  it("follows Google's pageToken, the key on every page", async () => {
+    const pages = [
+      { models: [{ name: 'models/gemini-a' }], nextPageToken: 'page-2' },
+      { models: [{ name: 'models/gemini-b' }] },
+    ]
+    const { fetchImpl, sent } = serve((_sent, index) => jsonResponse(pages[index]))
+    expect(await fetchModelCatalog(valueOf('google'), { fetchImpl })).toStrictEqual([
+      { id: 'gemini-a' },
+      { id: 'gemini-b' },
+    ])
+    expect(sent.map((request) => request.url)).toStrictEqual([
+      `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${KEY_OF.google}`,
+      `https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&pageToken=page-2&key=${KEY_OF.google}`,
+    ])
+  })
+
+  it('stops at a cursor it already sent', async () => {
+    const pages = [
+      { data: [{ id: 'claude-a' }], has_more: true, last_id: 'cursor-x' },
+      { data: [{ id: 'claude-b' }], has_more: true, last_id: 'cursor-y' },
+      { data: [{ id: 'claude-c' }], has_more: true, last_id: 'cursor-x' },
+    ]
+    const { fetchImpl, sent } = serve((_sent, index) => jsonResponse(pages[Math.min(index, 2)]))
+    expect(await fetchModelCatalog(valueOf('anthropic'), { fetchImpl })).toStrictEqual([
+      { id: 'claude-a' },
+      { id: 'claude-b' },
+      { id: 'claude-c' },
+    ])
+    expect(sent.map((request) => request.url)).toStrictEqual([
+      'https://api.anthropic.com/v1/models?limit=1000',
+      'https://api.anthropic.com/v1/models?limit=1000&after_id=cursor-x',
+      'https://api.anthropic.com/v1/models?limit=1000&after_id=cursor-y',
+    ])
+  })
+
+  it.each<
+    [
+      string,
+      ProviderType,
+      (sent: Sent) => Response | Promise<Response>,
+      CatalogFailureKind,
+      number | undefined,
+    ]
+  >([
+    ['a 401', 'google', () => jsonResponse({}, 401), 'auth', 401],
+    ['a 403', 'google', () => jsonResponse({}, 403), 'auth', 403],
+    [
+      "Google's 400 naming API_KEY_INVALID",
+      'google',
+      () => jsonResponse(GOOGLE_KEY_INVALID, 400),
+      'auth',
+      400,
+    ],
+    [
+      "Google's other 400",
+      'google',
+      () => jsonResponse({ error: { code: 400, message: 'Invalid page size.' } }, 400),
+      'http',
+      400,
+    ],
+    [
+      "another type's 400 naming API_KEY_INVALID",
+      'openai',
+      () => jsonResponse(GOOGLE_KEY_INVALID, 400),
+      'http',
+      400,
+    ],
+    ['a 500', 'google', () => new Response('upstream down', { status: 500 }), 'http', 500],
+    [
+      'a rejected fetch',
+      'google',
+      (sent) => Promise.reject(new TypeError(`fetch failed: ${sent.url}`)),
+      'network',
+      undefined,
+    ],
+    ['a 200 not shaped as the catalog', 'google', () => jsonResponse({ models: {} }), 'http', 200],
+    [
+      'an HTML 200',
+      'google',
+      () =>
+        new Response('<!doctype html><title>Sign in</title>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        }),
+      'http',
+      200,
+    ],
+    [
+      'a truncated JSON 200',
+      'google',
+      () => new Response('{"models": [{"name": "models/gem', { status: 200 }),
+      'http',
+      200,
+    ],
+  ])(
+    'rejects %s on %s as its kind, holding neither URL nor key',
+    async (_label, type, answer, kind, status) => {
+      const { fetchImpl, sent } = serve(answer)
+      const error = await fetchModelCatalog(valueOf(type), { fetchImpl }).catch(
+        (thrown: unknown) => thrown,
+      )
+      expect(error).toBeInstanceOf(CatalogFetchError)
+      expect(error).toMatchObject({ kind, status })
+      expect((error as Error).cause).toBeUndefined()
+      for (const text of [(error as Error).message, JSON.stringify(error)]) {
+        expect(text).not.toContain(KEY_OF[type])
+        expect(text).not.toContain(new URL(sent[0].url).host)
+      }
+    },
+  )
+
+  it('names the kind and the status in its message', async () => {
+    const { fetchImpl } = serve(() => jsonResponse({}, 401))
+    await expect(fetchModelCatalog(valueOf('openai'), { fetchImpl })).rejects.toThrow(
+      'Model catalog fetch failed: auth 401',
+    )
+  })
+
+  it("rejects with page 2's failure, returning nothing from page 1", async () => {
+    const { fetchImpl } = serve((_sent, index) =>
+      index === 0
+        ? jsonResponse({ data: [{ id: 'claude-a' }], has_more: true, last_id: 'claude-a' })
+        : new Response('upstream down', { status: 500 }),
+    )
+    const error = await fetchModelCatalog(valueOf('anthropic'), { fetchImpl }).catch(
+      (thrown: unknown) => thrown,
+    )
+    expect(error).toBeInstanceOf(CatalogFetchError)
+    expect(error).toMatchObject({ kind: 'http', status: 500 })
+  })
+
+  it('refuses a stub value with a plain error, sending nothing', async () => {
+    const { fetchImpl, sent } = serve(() => jsonResponse({ data: [] }))
+    const error = await fetchModelCatalog(
+      { ...valueOf('openai'), type: 'stub' },
+      { fetchImpl },
+    ).catch((thrown: unknown) => thrown)
+    expect(error).toBeInstanceOf(Error)
+    expect(error).not.toBeInstanceOf(CatalogFetchError)
+    expect((error as Error).message).toMatch(/stub/)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('refuses an OpenAI-compatible value with no endpoint, sending nothing', async () => {
+    const { fetchImpl, sent } = serve(() => jsonResponse({ data: [] }))
+    await expect(
+      fetchModelCatalog(valueOf('openai-compatible', { endpoint: undefined }), { fetchImpl }),
+    ).rejects.toThrow(/endpoint/)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('fetches a native value with no endpoint from its table base, reading and writing no store', async () => {
+    appSettingsStore.__reset()
+    const before = appSettingsStore.getAppSettings()
+    expect(before.providers).toStrictEqual([])
+    const { fetchImpl, sent } = serve(() => jsonResponse({ data: [{ id: 'qwen/qwen3-32b' }] }))
+    expect(await fetchModelCatalog(valueOf('openrouter'), { fetchImpl })).toStrictEqual([
+      { id: 'qwen/qwen3-32b' },
+    ])
+    expect(sent.map((request) => request.url)).toStrictEqual([
+      'https://openrouter.ai/api/v1/models',
+    ])
+    expect(appSettingsStore.getAppSettings()).toStrictEqual(before)
+  })
+})
+
+describe('fetchModelCatalog: the bound and aborts', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('rejects a fetch that never answers at 30 s as timeout, its signal aborted', async () => {
+    const { fetchImpl, sent } = serve((request) => hang(request.signal))
+    const settled = fetchModelCatalog(valueOf('openai'), { fetchImpl }).catch(
+      (thrown: unknown) => thrown,
+    )
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(sent[0].signal.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    const error = await settled
+    expect(error).toBeInstanceOf(CatalogFetchError)
+    expect(error).toMatchObject({ kind: 'timeout', status: undefined })
+    expect((error as Error).message).toBe('Model catalog fetch failed: timeout')
+    expect(sent[0].signal.aborted).toBe(true)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("rejects with the caller's abort, not a CatalogFetchError", async () => {
+    const controller = new AbortController()
+    const reason = new DOMException('stopped', 'AbortError')
+    const { fetchImpl } = serve((request) => hang(request.signal))
+    const settled = fetchModelCatalog(valueOf('openai'), {
+      fetchImpl,
+      signal: controller.signal,
+    }).catch((thrown: unknown) => thrown)
+    await vi.advanceTimersByTimeAsync(1_000)
+    controller.abort(reason)
+    expect(await settled).toBe(reason)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('rejects with an abort the caller made before the fetch', async () => {
+    const controller = new AbortController()
+    const reason = new DOMException('stopped', 'AbortError')
+    controller.abort(reason)
+    const { fetchImpl } = serve((request) => hang(request.signal))
+    await expect(
+      fetchModelCatalog(valueOf('openai'), { fetchImpl, signal: controller.signal }),
+    ).rejects.toBe(reason)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('leaves no timer once a fetch resolves', async () => {
+    const { fetchImpl } = serve(() => jsonResponse(EMPTY_PAGE_OF.openai))
+    await fetchModelCatalog(valueOf('openai'), { fetchImpl })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("rejects with the caller's abort during page 2", async () => {
+    const controller = new AbortController()
+    const reason = new DOMException('stopped', 'AbortError')
+    const { fetchImpl, sent } = serve((request, index) =>
+      index === 0
+        ? jsonResponse({ data: [{ id: 'claude-a' }], has_more: true, last_id: 'claude-a' })
+        : hang(request.signal),
+    )
+    const settled = fetchModelCatalog(valueOf('anthropic'), {
+      fetchImpl,
+      signal: controller.signal,
+    }).catch((thrown: unknown) => thrown)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toHaveLength(2)
+    controller.abort(reason)
+    expect(await settled).toBe(reason)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('rejects as timeout when the bound expires during page 2', async () => {
+    const { fetchImpl, sent } = serve((request, index) =>
+      index === 0
+        ? jsonResponse({ data: [{ id: 'claude-a' }], has_more: true, last_id: 'claude-a' })
+        : hang(request.signal),
+    )
+    const settled = fetchModelCatalog(valueOf('anthropic'), { fetchImpl }).catch(
+      (thrown: unknown) => thrown,
+    )
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(sent).toHaveLength(2)
+    expect(sent[1].signal.aborted).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    const error = await settled
+    expect(error).toBeInstanceOf(CatalogFetchError)
+    expect(error).toMatchObject({ kind: 'timeout' })
   })
 })
 

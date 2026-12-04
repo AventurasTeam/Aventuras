@@ -84,3 +84,5 @@ export {
   type ProviderType,
   type ProviderWire,
 } from './provider-wire'
+export { CATALOG_FETCH_TIMEOUT_MS } from './catalog'
+export { CatalogFetchError, type CatalogFailureKind } from './catalog-error'
