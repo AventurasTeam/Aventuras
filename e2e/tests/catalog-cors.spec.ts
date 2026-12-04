@@ -130,9 +130,15 @@ async function expectListedAtLaunch(shape: ServerShape): Promise<void> {
       }),
     )
   } finally {
-    await app?.close()
-    removeUserDataDir(userDataDir)
-    await server.close()
+    try {
+      await app?.close()
+    } finally {
+      try {
+        removeUserDataDir(userDataDir)
+      } finally {
+        await server.close()
+      }
+    }
   }
 }
 
