@@ -5,16 +5,27 @@ import { ProviderModelPicker, type ModelRef } from '@/components/compounds/provi
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
-import { addProvider, quickWireModel, updateProvider } from '@/lib/actions'
-import { fetchModelCatalog, normalizeModelCatalog } from '@/lib/ai'
+import {
+  addProvider,
+  quickWireModel,
+  refreshProviderCatalog,
+  updateProvider,
+  type CatalogRefreshResult,
+} from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
+import { attempt } from '@/lib/thrown'
 
 const PROVIDER_ID = 'interim-oai-compat'
 
 type CatalogState = 'idle' | 'fetching' | 'failed'
+
+// Superseded isn't a failure: the provider changed or went while the fetch ran.
+function settledCatalogState(result: CatalogRefreshResult): CatalogState {
+  return result.ok || result.kind === 'superseded' ? 'idle' : 'failed'
+}
 
 export function ProviderSetupForm() {
   const provider = appSettingsStore.useAppSettings((s) => s.providers[0])
@@ -66,28 +77,10 @@ export function ProviderSetupForm() {
   const onFetchModels = async () => {
     if (provider === undefined) return
     setCatalog('fetching')
-    try {
-      const entries = await fetchModelCatalog({
-        ...provider,
-        displayName,
-        endpoint,
-        apiKey,
-      })
-      await updateProvider(
-        provider.id,
-        {
-          cachedModels: normalizeModelCatalog(entries, provider.cachedModels),
-          cachedAt: Date.now(),
-        },
-        { db, runInTransaction },
-      )
-      setCatalog('idle')
-    } catch (e) {
-      logger.error('provider.setup_fetch_models_failed', {
-        error: e instanceof Error ? e.message : String(e),
-      })
-      setCatalog('failed')
-    }
+    const refreshed = await attempt(() =>
+      refreshProviderCatalog(provider.id, { db, runInTransaction }),
+    )
+    setCatalog(refreshed.ok ? settledCatalogState(refreshed.value) : 'failed')
   }
 
   const onQuickWire = async () => {
