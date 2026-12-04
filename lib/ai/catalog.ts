@@ -65,7 +65,7 @@ type PageRequest = {
 }
 
 /**
- * Every page of the value's catalog under one bound, deduped; reads nothing from the store.
+ * Every page of the value's catalog under one bound, deduped; reads no stored provider.
  * Rejects with a CatalogFetchError, with a caller's abort as it came, or with a plain Error for a
  * value that has no catalog to fetch (`stub`, OpenAI-compatible without an endpoint).
  */
@@ -148,7 +148,7 @@ async function settle<T>(bounded: Bound, run: () => Promise<T>): Promise<T> {
   return result
 }
 
-// Throws the caller's abort reason, which the bound relays; React Native drops it for an AbortError.
+// Throws the caller's abort reason, relayed by the bound (an AbortError on React Native).
 function throwIfStopped(bounded: Bound): void {
   if (bounded.expired()) throw new CatalogFetchError('timeout')
   bounded.signal.throwIfAborted()

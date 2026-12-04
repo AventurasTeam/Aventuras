@@ -73,7 +73,10 @@ function skipsLaunchRefresh(provider: ProviderInstance): boolean {
   return provider.apiKey === '' && PROVIDER_WIRE[provider.type].catalogKey === 'required'
 }
 
-/** Every stored provider's catalog, one at a time in stored order; never rejects. */
+/**
+ * The stored providers' catalogs one at a time in stored order, skipping a keyless provider whose
+ * catalog needs a key and an OpenAI-compatible one with no endpoint; never rejects.
+ */
 export async function refreshCatalogsAtLaunch(ctx: DbCtx): Promise<void> {
   const ids = appSettingsStore.getAppSettings().providers.map((p) => p.id)
   for (const id of ids) {

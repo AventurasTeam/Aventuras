@@ -104,7 +104,7 @@ const NIM_LISTED_IDS = [
   'z-ai/glm-5.3-flash',
 ]
 
-// The 15 of them that generate text.
+// The 15 of them the exclude list keeps.
 const NIM_KEPT_IDS = [
   'google/gemma-3-12b-it',
   'google/gemma-3-4b-it',
@@ -1072,7 +1072,7 @@ describe('dedupeCatalogEntries', () => {
 })
 
 describe('nimKeepsModel', () => {
-  it("keeps the 15 of NIM's 31 listed ids that generate text", () => {
+  it("keeps 15 of NIM's 31 listed ids", () => {
     expect(NIM_LISTED_IDS.filter((id) => nimKeepsModel(id))).toStrictEqual(NIM_KEPT_IDS)
   })
 
@@ -1133,7 +1133,7 @@ describe('parseCatalogPage', () => {
     return { id, name: `models/${id}`, ...fields }
   }
 
-  // GET /v1/models?limit=1000 under anthropic-version 2023-06-01, trimmed.
+  // GET /v1/models?limit=1000 under anthropic-version 2023-06-01, trimmed, plus edge rows.
   const ANTHROPIC_PAGE = {
     data: [
       {
@@ -1162,7 +1162,7 @@ describe('parseCatalogPage', () => {
     last_id: 'claude-legacy',
   }
 
-  // GET /v1beta/models?pageSize=1000, trimmed.
+  // GET /v1beta/models?pageSize=1000, trimmed, plus edge rows.
   const GOOGLE_PAGE = {
     models: [
       {
@@ -1233,7 +1233,7 @@ describe('parseCatalogPage', () => {
     ],
   }
 
-  // GET /api/v1/models?detailed=true, trimmed.
+  // GET /api/v1/models?detailed=true, trimmed, plus edge rows.
   const NANOGPT_PAGE = {
     object: 'list',
     data: [
