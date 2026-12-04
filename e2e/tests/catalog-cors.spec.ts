@@ -73,7 +73,8 @@ async function startCatalogServer(shape: ServerShape): Promise<CatalogServer> {
     seen,
     close: () =>
       new Promise<void>((resolve) => {
-        // Chromium keeps its connections open; close() alone waits for them to end.
+        // close() ends idle keep-alive sockets itself, but waits on one mid-request or one that
+        // never sent a request.
         server.closeAllConnections()
         server.close(() => resolve())
       }),
