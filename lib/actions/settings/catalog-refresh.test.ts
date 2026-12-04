@@ -194,6 +194,7 @@ describe('refreshProviderCatalog', () => {
       kind: 'superseded',
     })
     expect(requests).toEqual([])
+    expect(logsOf('provider.catalog_refresh_failed')).toEqual([])
   })
 
   it('is superseded and writes nothing when the provider goes while its fetch runs', async () => {
@@ -209,9 +210,10 @@ describe('refreshProviderCatalog', () => {
     expect(await refreshing).toEqual({ ok: false, kind: 'superseded' })
     expect(appSettingsStore.getAppSettings().providers).toEqual([other])
     expect(logsOf('provider.catalog_refreshed')).toEqual([])
+    expect(logsOf('provider.catalog_refresh_failed')).toEqual([])
   })
 
-  it('keeps a dimension probed while its fetch ran', async () => {
+  it('keeps a dimension stored before its fetch landed', async () => {
     await storeProviders([
       { ...LOCAL, cachedModels: [{ id: 'nomic-embed-text', capabilities: { embedding: true } }] },
     ])
@@ -327,6 +329,11 @@ describe('refreshCatalogsAtLaunch', () => {
     await storeProviders([
       provider('oc-no-endpoint', 'openai-compatible', { apiKey: 'sk-oc-key' }),
       provider('oc-blank-endpoint', 'openai-compatible', { apiKey: 'sk-oc-key', endpoint: '   ' }),
+      provider('oc-slash-endpoint', 'openai-compatible', { apiKey: 'sk-oc-key', endpoint: '/' }),
+      provider('oc-slashes-endpoint', 'openai-compatible', {
+        apiKey: 'sk-oc-key',
+        endpoint: ' // ',
+      }),
       provider('anthropic-keyless', 'anthropic'),
       provider('openai-keyless', 'openai'),
       provider('google-keyless', 'google'),

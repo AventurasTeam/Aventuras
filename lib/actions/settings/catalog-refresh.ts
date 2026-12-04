@@ -51,7 +51,7 @@ export async function refreshProviderCatalog(
   }
 
   // Re-read with no await before updateProvider, whose existence check is synchronous: a provider
-  // gone by now is superseded, and a dimension probed while the fetch ran is kept.
+  // gone by now is superseded, and a dimension stored before the fetch landed is kept.
   const current = storedProvider(providerId)
   if (current === undefined) return { ok: false, kind: 'superseded' }
   await updateProvider(
@@ -67,10 +67,11 @@ export async function refreshProviderCatalog(
   return { ok: true, count: entries.length }
 }
 
-// An OpenAI-compatible provider has no base without its endpoint, and a keyless fetch of a catalog
-// that needs a key can only fail auth.
+// An OpenAI-compatible provider has no base without its endpoint (resolveProviderBase trims
+// slashes too), and a keyless fetch of a catalog that needs a key can only fail auth.
 function skipsLaunchRefresh(provider: ProviderInstance): boolean {
-  if (provider.type === 'openai-compatible' && (provider.endpoint ?? '').trim() === '') return true
+  const base = (provider.endpoint ?? '').trim().replace(/\/+$/, '')
+  if (provider.type === 'openai-compatible' && base === '') return true
   return provider.apiKey === '' && PROVIDER_WIRE[provider.type].catalogNeedsKey
 }
 
