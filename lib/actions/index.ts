@@ -110,6 +110,7 @@ export {
   probeProviderEmbeddingDim,
   quickWireModel,
   recordProviderEmbeddingDim,
+  refreshCatalogsAtLaunch,
   refreshProviderCatalog,
   resetAppSettings,
   setAppearanceThemeId,

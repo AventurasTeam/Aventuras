@@ -2,6 +2,7 @@ import {
   deltaActionPort,
   normalizeAppSettingsRow,
   readHeldClassifierStoryIds,
+  refreshCatalogsAtLaunch,
   registerAllDomains,
   resetStuckClassifierRunState,
 } from '@/lib/actions'
@@ -140,6 +141,15 @@ async function runCrashRecovery(ctx: DbCtx): Promise<void> {
   })
 }
 
+// app-settings.md → Model fetching strategy: once per JS runtime, like crash recovery, so a remount
+// or Fast Refresh doesn't fetch every catalog again.
+let catalogRefresh: Promise<void> | null = null
+
+/** Tests boot more than once per module instance. */
+export function __resetCatalogRefreshGuard(): void {
+  catalogRefresh = null
+}
+
 export async function runBootstrap(ctx: DbCtx): Promise<BootHydrateResult> {
   // Registry must be populated before recovery drives reverse-replay (resolves by target_table).
   registerAllDomains()
@@ -169,6 +179,8 @@ export async function runBootstrap(ctx: DbCtx): Promise<BootHydrateResult> {
         error: err instanceof Error ? err.message : String(err),
       })
     }
+    // Unawaited: boot never waits on a provider, and the refresh never rejects.
+    catalogRefresh ??= refreshCatalogsAtLaunch(ctx)
   }
   return result
 }

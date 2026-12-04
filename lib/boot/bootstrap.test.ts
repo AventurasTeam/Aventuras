@@ -21,7 +21,7 @@ import {
   storyEntries,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { __resetDiagnosticsGate } from '@/lib/diagnostics'
+import { __resetDiagnosticsGate, clearBuffers, getDiagnosticsSnapshot } from '@/lib/diagnostics'
 import { embedClassifierDescriptions } from '@/lib/embedder-swap'
 import {
   __resetRegistry as __resetPipelineRegistry,
@@ -37,10 +37,16 @@ import {
   holdBranchWriteExclusive,
   releaseBranchWriteExclusive,
 } from '@/lib/pipeline/runtime/action-port'
-import { appSettingsStore, recoveryReportStore, resetAllStores } from '@/lib/stores'
+import {
+  appSettingsStore,
+  recoveryReportStore,
+  rehydrateAppSettings,
+  resetAllStores,
+} from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
 import {
+  __resetCatalogRefreshGuard,
   __resetCrashRecoveryGuard,
   ensureDeltaActionPort,
   ensureTruncationNotice,
@@ -58,6 +64,7 @@ beforeEach(async () => {
   ctx = { db: t.db, runInTransaction: t.runInTransaction, sqlite: t.sqlite }
   __resetDiagnosticsGate()
   __resetCrashRecoveryGuard()
+  __resetCatalogRefreshGuard()
 })
 afterEach(() => resetAllStores())
 
@@ -505,6 +512,117 @@ describe('runBootstrap', () => {
       .from(branches)
       .where(eq(branches.id, 'b1'))
     expect(branch.status).toMatchObject({ state: 'idle', processedThrough: 2 })
+  })
+})
+
+describe('the launch catalog refresh', () => {
+  const PROVIDER = {
+    id: 'prov_boot',
+    type: 'openai-compatible' as const,
+    displayName: 'Boot',
+    apiKey: 'sk-boot-key',
+    endpoint: 'http://llm.test/v1',
+    favoriteModelIds: [],
+  }
+
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    })
+  // A macrotask: every microtask a started refresh needs to reach fetch has run by then.
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 10))
+  const storedModels = () =>
+    appSettingsStore.getAppSettings().providers.find((p) => p.id === PROVIDER.id)?.cachedModels
+
+  function stubFetch(answer: () => Promise<Response>) {
+    const fetchMock = vi.fn(answer)
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  type Pending = { request: Request; answer: (response: Response) => void }
+
+  function deferFetch(): Pending[] {
+    const pending: Pending[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((resolve) => {
+            const request = input instanceof Request ? input : new Request(input, init)
+            pending.push({ request, answer: resolve })
+          }),
+      ),
+    )
+    return pending
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('starts after a clean hydrate, and boot resolves while its fetch is pending', async () => {
+    await seedRow({ providers: [PROVIDER] })
+    const pending = deferFetch()
+
+    const boot = runBootstrap(ctx)
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+    expect(await Promise.race([boot, settle().then(() => 'still booting')])).toEqual({
+      status: 'ok',
+    })
+    expect(pending[0].request.url).toBe('http://llm.test/v1/models')
+
+    pending[0].answer(json({ data: [{ id: 'm-1' }] }))
+    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1' }]))
+  })
+
+  it('starts none after a config-corrupt hydrate, though the store still holds a provider', async () => {
+    await seedRow({ providers: [PROVIDER] })
+    expect(await rehydrateAppSettings(ctx.db)).toEqual({ status: 'ok' })
+    await ctx.db
+      .update(appSettings)
+      .set({ providers: 'not-an-array' as unknown as [] })
+      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+    const fetchMock = stubFetch(async () => json({ data: [] }))
+
+    expect((await runBootstrap(ctx)).status).toBe('config-corrupt')
+    await settle()
+
+    expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([PROVIDER.id])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sends no second request on a second boot in the same runtime', async () => {
+    await seedRow({ providers: [PROVIDER] })
+    const fetchMock = stubFetch(async () => json({ data: [{ id: 'm-1' }] }))
+
+    await runBootstrap(ctx)
+    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1' }]))
+    await runBootstrap(ctx)
+    await settle()
+
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('resolves boot when the fetch rejects, the refresh logging the failure', async () => {
+    clearBuffers()
+    // runBootstrap's gate reads the stored toggle, so the row turns diagnostics on.
+    await seedRow({
+      providers: [PROVIDER],
+      diagnostics: { enabled: true, debug_level_enabled: false },
+    })
+    stubFetch(() => Promise.reject(new TypeError('Failed to fetch')))
+
+    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+
+    await vi.waitFor(() =>
+      expect(
+        getDiagnosticsSnapshot()
+          .logEntries.filter((entry) => entry.kind === 'provider.catalog_refresh_failed')
+          .map((entry) => entry.fields),
+      ).toEqual([{ providerId: PROVIDER.id, type: 'openai-compatible', kind: 'network' }]),
+    )
   })
 })
 

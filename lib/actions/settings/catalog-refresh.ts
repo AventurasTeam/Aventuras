@@ -2,12 +2,14 @@ import {
   CatalogFetchError,
   fetchModelCatalog,
   normalizeModelCatalog,
+  PROVIDER_WIRE,
   type CatalogEntry,
   type CatalogFailureKind,
 } from '@/lib/ai'
 import type { ProviderInstance } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { appSettingsStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
 import { updateProvider } from './providers'
 import type { DbCtx } from '../types'
@@ -63,4 +65,29 @@ export async function refreshProviderCatalog(
     count: entries.length,
   })
   return { ok: true, count: entries.length }
+}
+
+// An OpenAI-compatible provider has no base without its endpoint, and a keyless fetch of a catalog
+// that needs a key can only fail auth.
+function skipsLaunchRefresh(provider: ProviderInstance): boolean {
+  if (provider.type === 'openai-compatible' && (provider.endpoint ?? '').trim() === '') return true
+  return provider.apiKey === '' && PROVIDER_WIRE[provider.type].catalogNeedsKey
+}
+
+/** Every stored provider's catalog, one at a time in stored order; never rejects. */
+export async function refreshCatalogsAtLaunch(ctx: DbCtx): Promise<void> {
+  const ids = appSettingsStore.getAppSettings().providers.map((p) => p.id)
+  for (const id of ids) {
+    const provider = storedProvider(id)
+    if (provider === undefined || skipsLaunchRefresh(provider)) continue
+    try {
+      await refreshProviderCatalog(id, ctx)
+    } catch (err) {
+      logger.warn('provider.catalog_refresh_failed', {
+        providerId: id,
+        type: provider.type,
+        error: redactSecretsInText(messageOf(err)),
+      })
+    }
+  }
 }

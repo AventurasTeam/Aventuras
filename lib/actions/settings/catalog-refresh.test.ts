@@ -18,7 +18,7 @@ import {
 } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import { refreshProviderCatalog } from './catalog-refresh'
+import { refreshCatalogsAtLaunch, refreshProviderCatalog } from './catalog-refresh'
 import { recordProviderEmbeddingDim, updateProvider } from './providers'
 
 // Calls through; a case makes one write throw.
@@ -271,5 +271,126 @@ describe('refreshProviderCatalog', () => {
     await expect(refreshProviderCatalog('prov_local', ctx())).rejects.toThrow('disk I/O error')
 
     expect(stored('prov_local')?.cachedAt).toBeUndefined()
+  })
+})
+
+describe('refreshCatalogsAtLaunch', () => {
+  const ONE: ProviderInstance = {
+    ...LOCAL,
+    id: 'prov_one',
+    apiKey: 'sk-launch-one',
+    endpoint: 'http://one.test/v1',
+  }
+  const TWO: ProviderInstance = {
+    ...LOCAL,
+    id: 'prov_two',
+    apiKey: 'sk-launch-two',
+    endpoint: 'http://two.test/v1',
+  }
+
+  // A macrotask: a loop that didn't wait would have sent its next request by then.
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 10))
+  const modelIds = (id: string) => stored(id)?.cachedModels?.map((model) => model.id)
+
+  it('refreshes one provider at a time in stored order, each after the last has stored its list', async () => {
+    await storeProviders([ONE, TWO])
+    const pending = deferFetch()
+    const run = refreshCatalogsAtLaunch(ctx())
+
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+    await settle()
+    expect(pending.map(({ request }) => request.url)).toEqual(['http://one.test/v1/models'])
+
+    pending[0].answer(json({ data: [{ id: 'one-model' }] }))
+    await vi.waitFor(() => expect(pending).toHaveLength(2))
+    expect(modelIds('prov_one')).toEqual(['one-model'])
+    expect(pending[1].request.url).toBe('http://two.test/v1/models')
+
+    pending[1].answer(json({ data: [{ id: 'two-model' }] }))
+    await run
+    expect(modelIds('prov_two')).toEqual(['two-model'])
+  })
+
+  it('skips an endpoint-less OpenAI-compatible provider and a keyless one whose catalog needs a key', async () => {
+    const provider = (
+      id: string,
+      type: ProviderInstance['type'],
+      fields: Partial<ProviderInstance> = {},
+    ): ProviderInstance => ({
+      id,
+      type,
+      displayName: id,
+      apiKey: '',
+      favoriteModelIds: [],
+      ...fields,
+    })
+    await storeProviders([
+      provider('oc-no-endpoint', 'openai-compatible', { apiKey: 'sk-oc-key' }),
+      provider('oc-blank-endpoint', 'openai-compatible', { apiKey: 'sk-oc-key', endpoint: '   ' }),
+      provider('anthropic-keyless', 'anthropic'),
+      provider('openai-keyless', 'openai'),
+      provider('google-keyless', 'google'),
+      provider('anthropic-keyed', 'anthropic', { apiKey: 'sk-ant-key' }),
+      provider('openrouter-keyless', 'openrouter'),
+      provider('nanogpt-keyless', 'nanogpt'),
+      provider('nim-keyless', 'nvidia-nim'),
+      provider('oc-keyless', 'openai-compatible', { endpoint: 'http://local.test/v1' }),
+    ])
+    const requests = stubFetch(() => json({ data: [] }))
+
+    await refreshCatalogsAtLaunch(ctx())
+
+    expect(requests.map((request) => new URL(request.url).host)).toEqual([
+      'api.anthropic.com',
+      'openrouter.ai',
+      'nano-gpt.com',
+      'integrate.api.nvidia.com',
+      'local.test',
+    ])
+    expect(
+      appSettingsStore
+        .getAppSettings()
+        .providers.filter((p) => p.cachedAt !== undefined)
+        .map((p) => p.id),
+    ).toEqual([
+      'anthropic-keyed',
+      'openrouter-keyless',
+      'nanogpt-keyless',
+      'nim-keyless',
+      'oc-keyless',
+    ])
+    // A skip that let an endpoint-less provider through would log its configuration error here.
+    expect(logsOf('provider.catalog_refresh_failed')).toEqual([])
+  })
+
+  it('logs a refresh that throws, redacted, and goes on to the next provider', async () => {
+    await storeProviders([ONE, TWO])
+    stubFetch(() => json({ data: [{ id: 'listed' }] }))
+    vi.mocked(updateProvider).mockRejectedValueOnce(new Error('write failed for sk-launch-one'))
+
+    await expect(refreshCatalogsAtLaunch(ctx())).resolves.toBeUndefined()
+
+    expect(logsOf('provider.catalog_refresh_failed')).toEqual([
+      { providerId: 'prov_one', type: 'openai-compatible', error: 'write failed for ***' },
+    ])
+    expect(stored('prov_one')?.cachedAt).toBeUndefined()
+    expect(modelIds('prov_two')).toEqual(['listed'])
+  })
+
+  it('goes on to the next provider when one is removed while its fetch runs', async () => {
+    await storeProviders([ONE, TWO])
+    const pending = deferFetch()
+    const run = refreshCatalogsAtLaunch(ctx())
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+
+    await storeProviders([TWO])
+    pending[0].answer(json({ data: [{ id: 'one-model' }] }))
+    await vi.waitFor(() => expect(pending).toHaveLength(2))
+    pending[1].answer(json({ data: [{ id: 'two-model' }] }))
+
+    await expect(run).resolves.toBeUndefined()
+    expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual(['prov_two'])
+    expect(modelIds('prov_two')).toEqual(['two-model'])
+    expect(logsOf('provider.catalog_refresh_failed')).toEqual([])
   })
 })
