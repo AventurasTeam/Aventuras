@@ -1,5 +1,5 @@
 import type { JSONSchema7 } from 'json-schema'
-import type { LanguageModelMiddleware } from 'ai'
+import { extractJsonMiddleware, type LanguageModelMiddleware } from 'ai'
 import { jsonrepair } from 'jsonrepair'
 import { createLogger } from '#lib/log.ts'
 
@@ -71,44 +71,35 @@ function firstParsableValue(text: string, root: JsonRoot): string | null {
  * so the schema check reports the model's own reply.
  */
 export function cleanStructuredText(text: string, root: JsonRoot | undefined): string {
-  const unthought = text.replace(THINK_BLOCK, '')
-  const parsable = root ? firstParsableValue(unthought, root) : null
-  if (parsable !== null) {
-    if (parsable !== text) log('JSON cleaned before parsing')
-    return parsable
-  }
-  const candidates = root ? [cutToRoot(unthought, root), unthought] : [unthought]
+  const cleaned = extractJson(text.replace(THINK_BLOCK, ''), root) ?? text
+  if (cleaned !== text) log('JSON cleaned before parsing')
+  return cleaned
+}
+
+function extractJson(text: string, root: JsonRoot | undefined): string | null {
+  const parsable = root ? firstParsableValue(text, root) : null
+  if (parsable !== null) return parsable
+  const candidates = root ? [cutToRoot(text, root), text] : [text]
   for (const candidate of candidates) {
     try {
-      const repaired = jsonrepair(candidate)
-      if (repaired !== text) log('JSON cleaned before parsing')
-      return repaired
+      return jsonrepair(candidate)
     } catch (e) {
       log('jsonrepair failed:', e)
     }
   }
-  return text
+  return null
 }
 
-/** Cleans structured replies; reads the expected root type from the request's response format. */
+/** The SDK's JSON extractor, with a transform that knows the root type the request asks for. */
 export function jsonExtractMiddleware(): LanguageModelMiddleware {
   return {
     specificationVersion: 'v4',
-    wrapGenerate: async ({ doGenerate, params }) => {
-      const root = jsonRoot(params.responseFormat)
-      const clean = (text: string) => cleanStructuredText(text, root)
-      const result = await doGenerate()
-      return {
-        ...result,
-        content: result.content.map((part) =>
-          part.type === 'text' ? { ...part, text: clean(part.text) } : part,
-        ),
-        // Not on the V4 result type, but some providers set it and the SDK reads it first.
-        ...('structuredOutputText' in result &&
-          typeof result.structuredOutputText === 'string' && {
-            structuredOutputText: clean(result.structuredOutputText),
-          }),
-      }
+    wrapGenerate: (options) => {
+      const root = jsonRoot(options.params.responseFormat)
+      const { wrapGenerate } = extractJsonMiddleware({
+        transform: (text) => cleanStructuredText(text, root),
+      })
+      return wrapGenerate!(options)
     },
   }
 }

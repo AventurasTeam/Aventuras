@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { StoryEntry, StyleReview } from '#lib/types/index.ts'
-import {
-  guidanceFor,
-  narrationsAfter,
-  narrationsSinceReview,
-  newestNarration,
-} from './styleReviewSelection'
+import { guidanceFor, narrationsSinceReview, newestNarration } from './styleReviewSelection'
 
 type PathEntry = Pick<StoryEntry, 'id' | 'type'>
 
@@ -33,17 +28,11 @@ function review(entryId: string, failed = false): StyleReview {
 
 const schedule = { triggerInterval: 6, recentEntriesCount: 32 }
 
-describe('narrationsAfter', () => {
-  it('counts every narration when nothing has been reviewed', () => {
-    expect(narrationsAfter(turns(4), null)).toBe(4)
-  })
-
-  it('counts narrations after the entry', () => {
-    expect(narrationsAfter(turns(10), 'n4')).toBe(6)
-  })
-})
-
 describe('when a review is due', () => {
+  it('counts every narration when nothing has been reviewed', () => {
+    expect(narrationsSinceReview(turns(4), [])).toBe(4)
+  })
+
   it('counts from the newest review on the path', () => {
     expect(narrationsSinceReview(turns(22), [review('n10'), review('n16')])).toBe(6)
   })

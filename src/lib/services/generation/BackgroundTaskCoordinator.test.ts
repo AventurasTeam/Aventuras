@@ -82,7 +82,7 @@ function setup(over: Overrides = {}) {
       enabled: false,
       triggerInterval: 3,
       recentEntriesCount: 10,
-      narrationsSinceReview: 0,
+      reviews: [],
       newTurn: false,
       source: 'test',
     },
@@ -322,8 +322,7 @@ describe('a cut chapter', () => {
       ...t.input.styleReview,
       enabled: true,
       newTurn: true,
-      narrationsSinceReview: 5,
-      entries: [{ id: 'n1', type: 'narration' }] as never,
+      entries: ['n1', 'n2', 'n3'].map((id) => ({ id, type: 'narration' })) as never,
     }
     t.deps.styleReview.analyzeStyle = vi.fn(
       () =>

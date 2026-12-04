@@ -22,7 +22,7 @@ import type {
 } from '#lib/types/index.ts'
 import type { AventuraExport, ExportedStoryEntry, IdMaps, PackRuntimeVariableExport } from './types'
 import { remapRuntimeVars } from '#lib/services/packs/index.ts'
-import { phraseAnalysisSchema } from '#lib/services/ai/sdk/schemas/index.ts'
+import { toStyleReview, validPhrases } from '#lib/services/ai/sdk/schemas/index.ts'
 import type { RuntimeVariable, RuntimeEntityType } from '#lib/services/packs/index.ts'
 import type { PackBindingResolution } from './packBinding'
 import { createMappers } from './idMaps'
@@ -601,7 +601,7 @@ export async function importStructure(
 
 /** A review as a file carries it, rebound to the imported story and entry. */
 function importedStyleReview(review: StyleReview, storyId: string, entryId: string): StyleReview {
-  const base = {
+  const fields = {
     id: crypto.randomUUID(),
     storyId,
     entryId,
@@ -609,10 +609,5 @@ function importedStyleReview(review: StyleReview, storyId: string, entryId: stri
     reviewedEntryCount: Number.isFinite(review.reviewedEntryCount) ? review.reviewedEntryCount : 0,
     createdAt: Number.isFinite(review.createdAt) ? review.createdAt : Date.now(),
   }
-  const phrases = Array.isArray(review.phrases)
-    ? review.phrases.filter((phrase) => phraseAnalysisSchema.safeParse(phrase).success)
-    : []
-  return phrases.length > 0 || (Array.isArray(review.phrases) && review.phrases.length === 0)
-    ? { ...base, phrases, failure: null }
-    : { ...base, phrases: null, failure: review.failure || 'Analysis failed.' }
+  return toStyleReview(fields, validPhrases(review.phrases), review.failure)
 }

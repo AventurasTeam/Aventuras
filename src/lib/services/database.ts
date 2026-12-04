@@ -24,7 +24,6 @@ import type {
   EntryPreview,
   PersistentRetryState,
   StyleReview,
-  PersistentPhraseAnalysis,
   TimeTracker,
   TimeAnchor,
   EmbeddedImage,
@@ -60,6 +59,7 @@ import {
 import type { PackExport } from '#lib/services/packs/validation.ts'
 import type { SyncEntityType, SyncPeer, SyncSection, SyncVector } from '#lib/types/sync.ts'
 import { readStorySettings } from '#lib/utils/storySettings.ts'
+import { toStyleReview, validPhrases } from '#lib/services/ai/sdk/schemas/index.ts'
 import { uniqueTerms } from '#lib/utils/text.ts'
 import { stringToDescriptors } from '#lib/utils/visualDescriptors.ts'
 import {
@@ -233,8 +233,9 @@ interface StyleReviewRow {
   created_at: number
 }
 
+/** A row whose phrases cannot be read is treated as a failed review, not as an error. */
 function rowToStyleReview(row: StyleReviewRow): StyleReview {
-  const base = {
+  const fields = {
     id: row.id,
     storyId: row.story_id,
     entryId: row.entry_id,
@@ -242,9 +243,15 @@ function rowToStyleReview(row: StyleReviewRow): StyleReview {
     reviewedEntryCount: row.reviewed_entry_count,
     createdAt: row.created_at,
   }
-  return row.phrases === null
-    ? { ...base, phrases: null, failure: row.failure ?? '' }
-    : { ...base, phrases: JSON.parse(row.phrases) as PersistentPhraseAnalysis[], failure: null }
+  return toStyleReview(fields, row.phrases === null ? null : readPhrases(row.phrases), row.failure)
+}
+
+function readPhrases(json: string) {
+  try {
+    return validPhrases(JSON.parse(json))
+  } catch {
+    return null
+  }
 }
 
 function parseInjection(raw: string | null): Entry['injection'] {

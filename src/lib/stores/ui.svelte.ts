@@ -19,12 +19,13 @@ import * as z from 'zod'
 import type { BranchScope } from '#lib/utils/branchScope.ts'
 import type { ActionChoice } from '#lib/services/ai/sdk/schemas/actionchoices.ts'
 import type { Suggestion } from '#lib/services/ai/sdk/schemas/suggestions.ts'
-import { actionChoiceSchema, suggestionSchema } from '#lib/services/ai/sdk/schemas/index.ts'
-import type { StyleReviewResult } from '#lib/services/ai/generation/StyleReviewerService.ts'
 import {
-  guidanceFor,
-  narrationsSinceReview,
-} from '#lib/services/ai/generation/styleReviewSelection.ts'
+  actionChoiceSchema,
+  suggestionSchema,
+  toStyleReview,
+} from '#lib/services/ai/sdk/schemas/index.ts'
+import type { StyleReviewResult } from '#lib/services/ai/generation/StyleReviewerService.ts'
+import { guidanceFor } from '#lib/services/ai/generation/styleReviewSelection.ts'
 import type {
   EntryRetrievalResult,
   ActivationTracker,
@@ -300,7 +301,7 @@ class UIStore {
 
   // Style reviewer state
   /** Every review of the current story, on any branch; selection filters to the path. */
-  styleReviews = $state<StyleReview[]>([])
+  styleReviews = $state.raw<StyleReview[]>([])
   styleReviewLoading = $state(false)
   private currentStyleReviewStoryId = $state<string | null>(null)
 
@@ -1582,7 +1583,7 @@ class UIStore {
 
   /** Stores a finished review, failed or not, on the narration it ran after. */
   async recordStyleReview(result: StyleReviewResult, storyId: string, entryId: string) {
-    const base = {
+    const fields = {
       id: crypto.randomUUID(),
       storyId,
       entryId,
@@ -1590,16 +1591,10 @@ class UIStore {
       reviewedEntryCount: result.reviewedEntryCount,
       createdAt: result.timestamp,
     }
-    const review: StyleReview = result.failure
-      ? { ...base, phrases: null, failure: result.failure }
-      : { ...base, phrases: result.phrases, failure: null }
+    const review = toStyleReview(fields, result.failure ? null : result.phrases, result.failure)
     if (!(await database.insertStyleReview(review))) return
     if (storyId === this.currentStyleReviewStoryId)
       this.styleReviews = [...this.styleReviews, review]
-  }
-
-  narrationsSinceStyleReview(path: readonly StoryEntry[]): number {
-    return narrationsSinceReview(path, this.styleReviews)
   }
 
   styleGuidance(

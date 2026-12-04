@@ -3,10 +3,14 @@
  * Runs a review after a new turn once enough narrations follow the newest review on the path.
  */
 
-import type { StoryEntry, StoryMode, POV, Tense } from '#lib/types/index.ts'
+import type { StoryEntry, StoryMode, POV, Tense, StyleReview } from '#lib/types/index.ts'
 import type { StyleReviewResult } from '#lib/services/ai/generation/StyleReviewerService.ts'
 import { createLogger } from '#lib/log.ts'
-import { newestNarration } from '#lib/services/ai/generation/styleReviewSelection.ts'
+import {
+  narrationsSinceReview,
+  newestNarration,
+} from '#lib/services/ai/generation/styleReviewSelection.ts'
+import { failedStyleReviewResult } from '#lib/services/ai/sdk/schemas/index.ts'
 import {
   closeStep,
   describeActivityError,
@@ -29,8 +33,8 @@ export interface StyleReviewCheckInput {
   enabled: boolean
   triggerInterval: number
   recentEntriesCount: number
-  /** Narrations on the path since its newest review, failed or not. */
-  narrationsSinceReview: number
+  /** Every review of the story; only those on the path count. */
+  reviews: readonly StyleReview[]
   /** Only a new turn may start a review; regenerating and retrying never do. */
   newTurn: boolean
   source: string
@@ -90,23 +94,18 @@ export class StyleReviewScheduler {
       enabled,
       triggerInterval,
       recentEntriesCount,
-      narrationsSinceReview,
+      reviews,
       newTurn,
       source,
     } = input
 
-    if (!enabled || !storyId) return { triggered: false }
+    if (!enabled || !storyId || !newTurn) return { triggered: false }
 
-    log('Style review counter', {
-      source,
-      storyId,
-      narrationsSinceReview,
-      triggerInterval,
-      newTurn,
-    })
+    const since = narrationsSinceReview(entries, reviews)
+    log('Style review counter', { source, storyId, narrationsSinceReview: since, triggerInterval })
 
     const entryId = newestNarration(entries)
-    if (!newTurn || narrationsSinceReview < triggerInterval || !entryId) return { triggered: false }
+    if (since < triggerInterval || !entryId) return { triggered: false }
     if (reviewing.has(storyId)) {
       log('Style review already running for this story')
       return { triggered: false }
@@ -139,13 +138,7 @@ export class StyleReviewScheduler {
       failStep(activity, stepId, error)
       log('Style review failed (non-fatal)', error)
       await uiCallbacks?.setResult(
-        {
-          phrases: [],
-          overallAssessment: 'Analysis failed.',
-          reviewedEntryCount: 0,
-          timestamp: Date.now(),
-          failure: describeActivityError(error),
-        },
+        failedStyleReviewResult(describeActivityError(error), 0),
         storyId,
         entryId,
       )

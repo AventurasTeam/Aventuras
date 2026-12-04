@@ -4,17 +4,17 @@ import { StyleReviewScheduler, type StyleReviewCheckInput } from './StyleReviewS
 
 const input = (over: Partial<StyleReviewCheckInput> = {}): StyleReviewCheckInput => ({
   storyId: 'story',
-  entries: [
-    { id: 'a1', type: 'user_action' },
-    { id: 'n1', type: 'narration' },
-  ] as StyleReviewCheckInput['entries'],
+  entries: ['n1', 'n2', 'n3'].map((id) => ({
+    id,
+    type: 'narration',
+  })) as StyleReviewCheckInput['entries'],
   mode: 'adventure',
   pov: 'second',
   tense: 'present',
   enabled: true,
   triggerInterval: 3,
   recentEntriesCount: 10,
-  narrationsSinceReview: 3,
+  reviews: [],
   newTurn: true,
   source: 'test',
   ...over,
@@ -57,7 +57,7 @@ describe('the recorded style review', () => {
     const analyzeStyle = vi.fn(async () => review())
 
     await new StyleReviewScheduler({ analyzeStyle }).checkAndTrigger(
-      input({ narrationsSinceReview: 2 }),
+      input({ triggerInterval: 4 }),
       undefined,
       reporting,
     )
@@ -81,7 +81,7 @@ describe('the recorded style review', () => {
     expect(setResult).toHaveBeenCalledWith(
       expect.objectContaining({ failure: '401 · invalid API key' }),
       'story',
-      'n1',
+      'n3',
     )
   })
 
@@ -89,7 +89,7 @@ describe('the recorded style review', () => {
     const analyzeStyle = vi.fn(async () => review())
 
     const result = await new StyleReviewScheduler({ analyzeStyle }).checkAndTrigger(
-      input({ newTurn: false, narrationsSinceReview: 6 }),
+      input({ newTurn: false }),
     )
 
     expect(result).toEqual({ triggered: false })
@@ -113,7 +113,7 @@ describe('the recorded style review', () => {
     expect(setResult).toHaveBeenCalledWith(
       expect.objectContaining({ failure: 'provider down' }),
       'story',
-      'n1',
+      'n3',
     )
     expect(steps()[0]).toMatchObject({ status: 'failed', error: 'provider down' })
   })

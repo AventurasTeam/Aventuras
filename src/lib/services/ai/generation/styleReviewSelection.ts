@@ -2,27 +2,19 @@ import type { StoryEntry, StyleGuidance, StyleReview } from '#lib/types/index.ts
 
 type PathEntry = Pick<StoryEntry, 'id' | 'type'>
 
-/** The newest review whose entry is on `path`, among those `keep` accepts. */
+/** The newest of `reviews` on the path and the narrations after it; all of them when none is. */
 function newestOnPath<R extends StyleReview>(
   path: readonly PathEntry[],
-  reviews: readonly StyleReview[],
-  keep: (review: StyleReview) => review is R,
-): R | null {
-  const byEntry = new Map(reviews.filter(keep).map((review) => [review.entryId, review]))
+  reviews: readonly R[],
+): { review: R | null; narrationsAfter: number } {
+  const byEntry = new Map(reviews.map((review) => [review.entryId, review]))
+  let narrationsAfter = 0
   for (let i = path.length - 1; i >= 0; i--) {
     const review = byEntry.get(path[i].id)
-    if (review) return review
+    if (review) return { review, narrationsAfter }
+    if (path[i].type === 'narration') narrationsAfter++
   }
-  return null
-}
-
-const anyReview = (_review: StyleReview): _review is StyleReview => true
-const isGuidance = (review: StyleReview): review is StyleGuidance => review.failure === null
-
-/** Narrations on `path` after `entryId`; every narration on it when there is none. */
-export function narrationsAfter(path: readonly PathEntry[], entryId: string | null): number {
-  const from = entryId === null ? -1 : path.findIndex((entry) => entry.id === entryId)
-  return path.slice(from + 1).filter((entry) => entry.type === 'narration').length
+  return { review: null, narrationsAfter }
 }
 
 /** Narrations since the newest review on the path, failed or not: what decides the next one. */
@@ -30,7 +22,7 @@ export function narrationsSinceReview(
   path: readonly PathEntry[],
   reviews: readonly StyleReview[],
 ): number {
-  return narrationsAfter(path, newestOnPath(path, reviews, anyReview)?.entryId ?? null)
+  return newestOnPath(path, reviews).narrationsAfter
 }
 
 /** The narration a review starting now is stored on. */
@@ -47,8 +39,9 @@ export function guidanceFor(
   reviews: readonly StyleReview[],
   { triggerInterval, recentEntriesCount }: { triggerInterval: number; recentEntriesCount: number },
 ): StyleGuidance | null {
-  const guidance = newestOnPath(path, reviews, isGuidance)
-  if (!guidance) return null
-  const staleAfter = Math.max(triggerInterval, recentEntriesCount / 2)
-  return narrationsAfter(path, guidance.entryId) <= staleAfter ? guidance : null
+  const guidance = reviews.filter((review): review is StyleGuidance => review.failure === null)
+  const { review, narrationsAfter } = newestOnPath(path, guidance)
+  return review && narrationsAfter <= Math.max(triggerInterval, recentEntriesCount / 2)
+    ? review
+    : null
 }

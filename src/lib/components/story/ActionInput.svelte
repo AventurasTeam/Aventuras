@@ -394,7 +394,7 @@
         enabled: settings.systemServicesSettings.styleReviewer.enabled,
         triggerInterval: settings.systemServicesSettings.styleReviewer.triggerInterval,
         recentEntriesCount: settings.systemServicesSettings.styleReviewer.recentEntriesCount,
-        narrationsSinceReview: ui.narrationsSinceStyleReview(story.entries),
+        reviews: ui.styleReviews,
         newTurn: countStyleReview,
         source: styleReviewSource,
       },

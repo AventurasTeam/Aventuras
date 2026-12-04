@@ -5,6 +5,7 @@
  */
 
 import * as z from 'zod'
+import type { StyleReview } from '#lib/types/index.ts'
 
 export const phraseAnalysisSchema = z.object({
   phrase: z.string().describe('The repeated phrase or pattern'),
@@ -23,20 +24,49 @@ export const styleReviewResultSchema = z.object({
 export type PhraseAnalysis = z.infer<typeof phraseAnalysisSchema>
 export type StyleReviewResult = z.infer<typeof styleReviewResultSchema>
 
-/**
- * Keeps the valid phrases of a reply the schema rejected. Null when none survive: an empty review
- * here means the reply failed, not that the prose is clean.
- */
-export function salvageStyleReview(raw: unknown): StyleReviewResult | null {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
-  const { phrases, overallAssessment } = raw as { phrases?: unknown; overallAssessment?: unknown }
-  if (!Array.isArray(phrases)) return null
+export const ANALYSIS_FAILED = 'Analysis failed.'
 
-  const kept = phrases.flatMap((item) => {
+/**
+ * The valid phrases of an untrusted list. Null when it is not a list or none of a non-empty one
+ * survive: a list that lost every phrase is a failed review, not clean prose.
+ */
+export function validPhrases(raw: unknown): PhraseAnalysis[] | null {
+  if (!Array.isArray(raw)) return null
+  const kept = raw.flatMap((item) => {
     const parsed = phraseAnalysisSchema.safeParse(item)
     return parsed.success ? [parsed.data] : []
   })
-  if (kept.length === 0) return null
+  return kept.length > 0 || raw.length === 0 ? kept : null
+}
+
+/** A stored review: clean with its phrases, or failed without any. */
+export function toStyleReview(
+  fields: Omit<StyleReview, 'phrases' | 'failure'>,
+  phrases: PhraseAnalysis[] | null,
+  failure: string | null | undefined,
+): StyleReview {
+  return phrases
+    ? { ...fields, phrases, failure: null }
+    : { ...fields, phrases: null, failure: failure || ANALYSIS_FAILED }
+}
+
+/** The service's result for a review that produced nothing. */
+export function failedStyleReviewResult(failure: string, reviewedEntryCount: number) {
+  return {
+    phrases: [],
+    overallAssessment: ANALYSIS_FAILED,
+    reviewedEntryCount,
+    timestamp: Date.now(),
+    failure,
+  }
+}
+
+/** Keeps the valid phrases of a reply the schema rejected. Null when the reply has none. */
+export function salvageStyleReview(raw: unknown): StyleReviewResult | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const { phrases, overallAssessment } = raw as { phrases?: unknown; overallAssessment?: unknown }
+  const kept = validPhrases(phrases)
+  if (!kept?.length) return null
 
   return {
     phrases: kept,

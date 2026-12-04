@@ -11,11 +11,11 @@ import { BaseAIService } from '../BaseAIService'
 import { ContextBuilder } from '#lib/services/context/index.ts'
 import { createLogger } from '#lib/log.ts'
 import {
+  failedStyleReviewResult,
   salvageStyleReview,
   styleReviewResultSchema,
   type PhraseAnalysis,
 } from '../sdk/schemas/style'
-import { cleanStructuredText } from '../sdk/middleware/jsonExtract'
 import { NoObjectGeneratedError } from 'ai'
 import { CLEAN_FOR_REVIEW, CLEAN_NONE } from '#lib/utils/narrationClean.ts'
 import { buildReviewPassages } from './styleReviewPassages'
@@ -140,21 +140,16 @@ export class StyleReviewerService extends BaseAIService {
         return { ...salvaged, reviewedEntryCount: count, timestamp: Date.now() }
       }
       log('analyzeStyle failed', error)
-      return {
-        phrases: [],
-        overallAssessment: 'Analysis failed.',
-        reviewedEntryCount: count,
-        timestamp: Date.now(),
-        failure: describeActivityError(error),
-      }
+      return failedStyleReviewResult(describeActivityError(error), count)
     }
   }
 }
 
+// The text has already been through the JSON extract middleware; only parsing remains.
 function salvage(error: unknown) {
   if (!NoObjectGeneratedError.isInstance(error) || !error.text) return null
   try {
-    return salvageStyleReview(JSON.parse(cleanStructuredText(error.text, 'object')))
+    return salvageStyleReview(JSON.parse(error.text))
   } catch {
     return null
   }
