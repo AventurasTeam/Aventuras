@@ -1,4 +1,4 @@
-import { APICallError, tool, wrapLanguageModel, type ToolSet } from 'ai'
+import { APICallError, generateText, tool, wrapLanguageModel, type ToolSet } from 'ai'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
@@ -265,7 +265,7 @@ describe('tool lanes through the app transport', () => {
     expect(result.finishReason).toBe('tool-calls')
     expect(result.toolCalls).toMatchObject([{ toolName: 'lookup', input: { query: 'the door' } }])
     expect(result.toolCalls[0]).not.toHaveProperty('invalid')
-    expect(result.reasoningText).toBe('The door first.')
+    expect(result.finalStep.reasoningText).toBe('The door first.')
     expect(mock.ctx.log.list()[0]?.lane).toBe(LOOKUP_LANE)
     expect(mock.ctx.log.list()[0]?.served).toEqual(LOOK_AT_THE_DOOR)
     expect(mock.ctx.discovered.get(LOOKUP_LANE)).toMatchObject({ key: LOOKUP_LANE, block: null })
@@ -394,12 +394,19 @@ describe('tool lanes through the app transport', () => {
     cannedSteps(LOOK_AT_THE_DOOR)
     mock.ctx.lane(LOOKUP_LANE).failure = { kind: 'length', status: 500, remaining: 1 }
 
-    const result = await sendToolStep()
+    // v7 keeps a step's response body only when asked.
+    const result = await generateText({
+      model: createProviderModel(provider(), 'seed/narrative'),
+      prompt: 'Open the door.',
+      tools: { lookup },
+      maxRetries: 0,
+      include: { responseBody: true },
+    })
 
     expect(result.finishReason).toBe('length')
     expect(result.toolCalls).toMatchObject([{ toolName: 'lookup', input: { query: 'the door' } }])
     expect(result.toolCalls[0]).not.toHaveProperty('invalid')
-    expect(result.response.body).toMatchObject({
+    expect(result.finalStep.response.body).toMatchObject({
       choices: [
         {
           finish_reason: 'length',

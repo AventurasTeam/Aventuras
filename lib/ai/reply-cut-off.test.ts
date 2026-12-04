@@ -1,9 +1,10 @@
-import type { FinishReason, LanguageModelUsage } from 'ai'
+import { InvalidResponseDataError, type FinishReason, type LanguageModelUsage } from 'ai'
 import { describe, expect, it } from 'vitest'
 
 import {
   describeReplyCutOff,
   isCutOff,
+  noFinishSignalMiddleware,
   ReplyCutOffError,
   replyCutOff,
   replyStopOf,
@@ -60,6 +61,7 @@ describe('replyStopOf', () => {
     ['content-filter', 'content_filter', 'content-filter'],
     ['content-filter', 'refusal', 'content-filter'],
     ['other', undefined, 'interrupted'],
+    ['interrupted', undefined, 'interrupted'],
     ['other', 'eos', null],
     ['stop', 'stop', null],
     ['stop', undefined, null],
@@ -312,5 +314,49 @@ describe('ReplyCutOffError', () => {
         'model model-1 on provider prov-1',
     )
     expect(error.name).toBe('ReplyCutOffError')
+  })
+})
+
+describe('noFinishSignalMiddleware', () => {
+  const NO_FINISH = 'Response stream ended without a finish reason.'
+  const finish = { unified: 'error', raw: undefined }
+
+  async function run(error: unknown) {
+    const parts = [
+      { type: 'error', error },
+      { type: 'finish', finishReason: finish, usage: {} },
+    ]
+    const doStream = async () => ({
+      stream: new ReadableStream({
+        start(controller) {
+          for (const part of parts) controller.enqueue(part)
+          controller.close()
+        },
+      }),
+    })
+    const wrapped = await noFinishSignalMiddleware().wrapStream!({ doStream } as never)
+    const out: unknown[] = []
+    for await (const part of wrapped.stream as unknown as AsyncIterable<unknown>) out.push(part)
+    return out
+  }
+
+  it('drops the adapter error and marks the finish interrupted', async () => {
+    expect(await run(new InvalidResponseDataError({ data: null, message: NO_FINISH }))).toEqual([
+      { type: 'finish', finishReason: { unified: 'interrupted', raw: undefined }, usage: {} },
+    ])
+  })
+
+  it.each([
+    [
+      'an InvalidResponseDataError with another message',
+      () => new InvalidResponseDataError({ data: null, message: 'Bad chunk.' }),
+    ],
+    ['a plain Error with the no-finish message', () => new Error(NO_FINISH)],
+  ])('passes %s through and leaves the finish as it was', async (_name, make) => {
+    const error = make()
+    expect(await run(error)).toEqual([
+      { type: 'error', error },
+      { type: 'finish', finishReason: finish, usage: {} },
+    ])
   })
 })

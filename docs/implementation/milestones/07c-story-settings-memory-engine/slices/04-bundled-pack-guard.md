@@ -52,8 +52,8 @@
     `runSettings` field required and adds the shared test builder
     `phaseContextFor`.
 - **Read, not edited:** `chapter-close-boundary-call.ts` (Milestone 7's
-  Slice 7.15 edits it), `chapter-close-metadata-call.ts` (7.1, 7.15 and
-  7c.7), and the close agent's task files (7c.5).
+  Slices 7.1 and 7.15 edit it), `chapter-close-metadata-call.ts` (7.1,
+  7.15 and 7c.7), and the close agent's task files (7c.5).
   `components/wizard/wizard-assist.ts` is edited here around `:156`
   (`generateFromState`, `:142-158`), which Slice 7.1 cites and doesn't
   edit. No other slice of the three milestones names

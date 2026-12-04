@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import type {
@@ -8,7 +8,7 @@ import type {
   ResolveModelConfig,
 } from '@/lib/ai'
 
-import { boundedStructuredCall, type BoundedStructuredOutcome } from './bounded-structured-call'
+import { phaseStructuredCall, type PhaseStructuredOutcome } from './phase-structured-call'
 import type { PhaseEmittedEvent } from './types'
 
 const { generateStructuredMock } = vi.hoisted(() => ({
@@ -24,7 +24,6 @@ const schema = z.object({ answer: z.string() })
 const PROMPT = { system: 'Answer in one word.', user: 'Which turn?' }
 const OPTIONS = { actionId: 'act_1', defaultMaxOutput: 8_000 }
 
-// Profile timeouts are seconds: lore-mgmt's bound is 45 000 ms.
 const CONFIG: ResolveModelConfig = {
   providers: [
     {
@@ -54,15 +53,27 @@ const PARSE_RETRY: CallRetryError = {
   attempt: 1,
 }
 const NETWORK_RETRY: CallRetryError = { tier: 'provider', reason: 'network' }
+// generateStructured's error for an attempt past lore-mgmt's 45 s bound.
+const TIMEOUT: CallRetryError = {
+  tier: 'provider',
+  reason: 'timeout',
+  detail: 'lore-mgmt: timeout after 45000ms',
+}
+// The same timeout as the run reports it, its detail still prefixed.
+const TIMEOUT_ERROR = {
+  kind: 'provider',
+  reason: 'timeout',
+  detail: 'lore-mgmt: timeout after 45000ms',
+}
 
 async function run(
   signal: AbortSignal = new AbortController().signal,
   options: { actionId: string; defaultMaxOutput?: number } = OPTIONS,
 ): Promise<{
   events: PhaseEmittedEvent[]
-  outcome: BoundedStructuredOutcome<{ answer: string }>
+  outcome: PhaseStructuredOutcome<{ answer: string }>
 }> {
-  const call = boundedStructuredCall({
+  const call = phaseStructuredCall({
     target: 'lore-mgmt',
     phaseName: 'boundary',
     prompt: PROMPT,
@@ -79,35 +90,26 @@ async function run(
   }
 }
 
-// Answers `aborted` once the signal it was handed aborts, reporting the ms it waited.
-function hangUntilAborted(recoverable: readonly CallRetryError[] = []): Promise<number> {
-  return new Promise((reportElapsed) => {
-    generateStructuredMock.mockImplementation(
-      (...args: unknown[]) =>
-        new Promise((resolve) => {
-          const signal = args[4] as AbortSignal
-          const startedAt = Date.now()
-          const settle = () => {
-            reportElapsed(Date.now() - startedAt)
-            resolve({ status: 'aborted', recoverable })
-          }
-          if (signal.aborted) settle()
-          else signal.addEventListener('abort', settle)
-        }) as never,
-    )
-  })
+// Answers `aborted` once the signal it was handed aborts.
+function hangUntilAborted(recoverable: readonly CallRetryError[] = []): void {
+  generateStructuredMock.mockImplementation(
+    (...args: unknown[]) =>
+      new Promise((resolve) => {
+        const signal = args[4] as AbortSignal
+        const settle = () => resolve({ status: 'aborted', recoverable })
+        if (signal.aborted) settle()
+        else signal.addEventListener('abort', settle)
+      }) as never,
+  )
 }
 
 beforeEach(() => {
   generateStructuredMock.mockReset()
 })
 
-afterEach(() => {
-  vi.useRealTimers()
-})
-
-describe('boundedStructuredCall', () => {
-  it('hands the call its target, prompt, schema, config and options, under a signal of its own', async () => {
+describe('phaseStructuredCall', () => {
+  // generateStructured bounds each attempt: the phase arms nothing of its own.
+  it("hands the call its target, prompt, schema, config and options, under the caller's own signal", async () => {
     generateStructuredMock.mockResolvedValue({
       status: 'ok',
       value: { answer: 't2' },
@@ -125,8 +127,7 @@ describe('boundedStructuredCall', () => {
     expect(sentSchema).toBe(schema)
     expect(config).toBe(CONFIG)
     expect(options).toEqual({ actionId: 'act_1', defaultMaxOutput: 8_000 })
-    expect(signal).not.toBe(outer)
-    expect(signal.aborted).toBe(false)
+    expect(signal).toBe(outer)
   })
 
   it('sends only the action and the max output, an absent max output left absent', async () => {
@@ -164,7 +165,7 @@ describe('boundedStructuredCall', () => {
   })
 
   it('returns aborted on a cancel, after the events of the attempts it retried', async () => {
-    void hangUntilAborted([NETWORK_RETRY])
+    hangUntilAborted([NETWORK_RETRY])
     const controller = new AbortController()
 
     const pending = run(controller.signal)
@@ -176,50 +177,33 @@ describe('boundedStructuredCall', () => {
     })
   })
 
-  it("fails an expiry as a provider timeout at the agent's bound, the abort kept as the cause", async () => {
-    vi.useFakeTimers()
-    const elapsed = hangUntilAborted()
+  // An attempt that timed out before the cancel stays a retried attempt; the call is a cancel.
+  it('returns aborted for an aborted call, a timeout before it among the events', async () => {
+    generateStructuredMock.mockResolvedValue({ status: 'aborted', recoverable: [TIMEOUT] })
 
-    const pending = run()
-    // Past every bound under test, so a wrong one still expires and the assertion names it.
-    await vi.advanceTimersByTimeAsync(1_000_000)
+    expect(await run()).toEqual({
+      events: [{ type: 'recoverable_error', error: TIMEOUT_ERROR }],
+      outcome: { status: 'aborted' },
+    })
+  })
 
-    expect(await elapsed).toBe(45_000)
-    expect(await pending).toEqual({
-      events: [],
+  // classifier.md → Status block: the status keeps the bare cause, the reader the target's prefix.
+  it('fails a call that timed out twice with the bare cause and the prefixed detail', async () => {
+    generateStructuredMock.mockResolvedValue({
+      status: 'failed',
+      error: TIMEOUT,
+      recoverable: [TIMEOUT],
+    })
+
+    expect(await run()).toEqual({
+      events: [{ type: 'recoverable_error', error: TIMEOUT_ERROR }],
       outcome: {
         status: 'failed',
-        error: { kind: 'provider', reason: 'timeout', detail: 'lore-mgmt: timeout after 45000ms' },
+        error: TIMEOUT_ERROR,
         lastError: 'timeout after 45000ms',
-        cause: { status: 'aborted', recoverable: [] },
+        cause: { status: 'failed', error: TIMEOUT, recoverable: [TIMEOUT] },
       },
     })
-  })
-
-  it('disarms its bound once the call settles', async () => {
-    vi.useFakeTimers()
-    generateStructuredMock.mockResolvedValue({
-      status: 'ok',
-      value: { answer: 't2' },
-      recoverable: [],
-    })
-
-    await run()
-    const signal = generateStructuredMock.mock.calls[0]![4]
-    await vi.advanceTimersByTimeAsync(1_000_000)
-
-    expect(signal.aborted).toBe(false)
-  })
-
-  it('disarms its bound when the call throws', async () => {
-    vi.useFakeTimers()
-    generateStructuredMock.mockRejectedValue(new Error('boom'))
-
-    await expect(run()).rejects.toThrow('boom')
-    const signal = generateStructuredMock.mock.calls[0]![4]
-    await vi.advanceTimersByTimeAsync(1_000_000)
-
-    expect(signal.aborted).toBe(false)
   })
 
   it('fails a call whose model does not resolve as a config fault at its phase', async () => {
@@ -276,12 +260,12 @@ describe('boundedStructuredCall', () => {
   })
 })
 
-describe('boundedStructuredCall options (checked by tsc)', () => {
+describe('phaseStructuredCall options (checked by tsc)', () => {
   it("takes no prompt sections, whose counts its outcome doesn't carry", () => {
     const none = { named: [], unnamed: [] }
     const sections: PromptSectionsInput = { halves: { system: none, user: none } }
     const call = () =>
-      boundedStructuredCall({
+      phaseStructuredCall({
         target: 'lore-mgmt',
         phaseName: 'boundary',
         prompt: PROMPT,
@@ -293,7 +277,7 @@ describe('boundedStructuredCall options (checked by tsc)', () => {
       })
     const withSections = { ...OPTIONS, sections }
     const callWithVariable = () =>
-      boundedStructuredCall({
+      phaseStructuredCall({
         target: 'lore-mgmt',
         phaseName: 'boundary',
         prompt: PROMPT,

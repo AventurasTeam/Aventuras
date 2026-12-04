@@ -430,7 +430,7 @@ describe('the window check on a request carrying tools', () => {
     const sentTools: NonNullable<ModelTools> = []
     // Before the check, so it records the definitions exactly as the check receives them.
     const recordTools: LanguageModelMiddleware = {
-      specificationVersion: 'v3',
+      specificationVersion: 'v4',
       transformParams: async ({ params }) => {
         sentTools.push(...(params.tools ?? []))
         return params
@@ -451,7 +451,7 @@ describe('the window check on a request carrying tools', () => {
 
     const error = await generateText({
       model,
-      system: HALVES.system,
+      instructions: HALVES.system,
       prompt: HALVES.user,
       tools: {
         lookup: tool({

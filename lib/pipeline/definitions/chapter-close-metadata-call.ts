@@ -36,7 +36,7 @@ import {
 import { closeParts } from './close-agent/parts'
 import { CLOSE_TARGET, CLOSE_PHASE, type CloseRange } from './intermediates'
 import { storesHoldBranch } from './stores-hold-branch'
-import { boundedStructuredCall } from '../bounded-structured-call'
+import { phaseStructuredCall } from '../phase-structured-call'
 import type { PhaseContext, PhaseEmittedEvent, PhaseFailure, PipelineError } from '../types'
 
 const TARGET = CLOSE_TARGET
@@ -129,15 +129,15 @@ type CallOutcome<T> =
   | { status: 'aborted' }
   | { status: 'failed'; error: PipelineError }
 
-// One lore-mgmt call under its agent's bound, with no output default (a cut fails the close);
-// the phase reports the run's error alone.
+// One lore-mgmt call, each attempt under the agent's bound, with no output default (a cut fails
+// the close); the phase reports the run's error alone.
 async function* metadataCall<T>(
   ctx: PhaseContext,
   prompt: PromptHalves,
   schema: z.ZodType<T>,
   modelConfig: ResolveModelConfig,
 ): AsyncGenerator<PhaseEmittedEvent, CallOutcome<T>> {
-  const call = yield* boundedStructuredCall({
+  const call = yield* phaseStructuredCall({
     target: TARGET,
     phaseName: CLOSE_PHASE.metadata,
     prompt,

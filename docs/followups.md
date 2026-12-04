@@ -574,21 +574,17 @@ token breakdown (landed) and the [memory probe](./memory/probe.md)
     sends lists as JSON strings (a traits list arriving as one quoted
     string of an array) and has looped on it: the first probe's run 7
     Identity resent it seven times. The SDK doesn't reject such a call
-    outright. `ai` 6.0.193's `parseToolCall` (`node_modules/ai/dist/index.mjs`,
-    from about line 3717) calls `generateText`'s `experimental_repairToolCall`
-    on an invalid input and re-validates what it returns; `null` keeps
-    today's invalid call. `tool-step.ts` passes none. A deterministic
-    repair, JSON-parsing a string where the schema expects an array,
-    needs no model call. Write the hook against the SDK's exported
-    `ToolCallRepairFunction` type and read only `toolCall.input`, not
-    `system`, so it ports to AI SDK v7 unchanged but for the option
-    name: v7 (7.0.176) makes it stable as `repairToolCall`, keeps
-    `experimental_repairToolCall` as a deprecated alias, renames
-    `system` to `instructions`, and types the call as
-    `LanguageModelV4ToolCall` (v6: `LanguageModelV3ToolCall`). That is
-    checked from both versions' type definitions, not their runtime. The
-    option is experimental in v6. A v6 to v7 upgrade is wanted at some
-    point, outside this item.
+    outright. `ai` 7's `parseToolCall`
+    (`node_modules/ai/dist/default-stop-condition-*.js`) calls
+    `generateText`'s `repairToolCall` on an invalid input and
+    re-validates what it returns; `null` keeps today's invalid call.
+    `tool-step.ts` passes none. A deterministic repair, JSON-parsing a
+    string where the schema expects an array, needs no model call.
+    Write the hook against the SDK's exported `ToolCallRepairFunction`
+    type and read only `toolCall.input`, a `LanguageModelV4ToolCall`,
+    not `instructions`. The option's old `experimental_repairToolCall`
+    name and the function's `system` field remain only as deprecated
+    aliases. Read from `ai` 7's type definitions, not run.
   - **Sampling: a question to measure, not a fix.** The close's
     tool-step request sends no sampling parameters (run 2's Identity
     retry request carries only `model`, `max_tokens` 16,384 and

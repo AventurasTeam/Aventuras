@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { CALL_TIMEOUT_DEFAULT_MS } from '@/lib/ai'
+import { ATTEMPT_TIMEOUT_DEFAULT_MS } from '@/lib/ai'
 import {
   type ClassifierStatus,
   modelProfileSchema,
@@ -52,8 +52,8 @@ const MOCK_MODEL = 'dataset/mock'
 const PER_TURN = 'per-turn'
 const PERIODIC = 'periodic-classifier'
 
-// No profile timeout here, so the default call bound; +60 s covers reconcile's embeds and writes.
-const PASS_WAIT_MS = CALL_TIMEOUT_DEFAULT_MS + 60_000
+// No profile timeout: up to 3 attempts (2 provider, 2 parse budgets); +60 s backoff and reconcile.
+const PASS_WAIT_MS = 3 * ATTEMPT_TIMEOUT_DEFAULT_MS + 60_000
 const TURN_SETTLE_MS = 240_000
 // A Send can run an owed pass before its turn (classifier.md → Failure policy).
 const SEND_SETTLE_MS = PASS_WAIT_MS + TURN_SETTLE_MS
@@ -243,7 +243,7 @@ async function settleChainedPass(d: Drive, turnRow: number): Promise<string> {
     .poll(async () => (await pass())?.outcome ?? null, {
       timeout: PASS_WAIT_MS,
       intervals: [3000],
-      message: 'the chained pass did not settle within one call bound',
+      message: `the chained pass did not settle within ${PASS_WAIT_MS} ms`,
     })
     .not.toBeNull()
   // A pass that throws, or is cancelled, commits its run's outcome before a hook writes the branch

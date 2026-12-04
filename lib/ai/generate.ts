@@ -14,6 +14,7 @@ import { logger } from '@/lib/diagnostics'
 import type { ModelSettings, PromptSections, ProviderInstance } from '../db'
 import type { ResolveTarget } from './agents'
 import { anthropicCacheMarkerMiddleware } from './cache-marker'
+import { runBoundedAttempt } from './call-timeout'
 import {
   ContextWindowError,
   countPromptText,
@@ -50,7 +51,6 @@ import { callWithRetry, type CallRetryError } from './transport/call-with-retry'
 import {
   capabilityHintOf,
   CARRIED_NOTHING,
-  ProviderTimeoutError,
   type CapabilityHint,
   type CarriedCapabilities,
 } from './transport/classify-provider-error'
@@ -182,14 +182,14 @@ export function windowCheck(
 }
 
 // After every middleware that changes the request, so it reads the request as sent; `carried()` is
-// the latest request's. The anthropic adapter sends no `thinking` field for a disabled setting.
+// the latest request's. Only `enabled` carries reasoning: anthropic sends a disabled one too.
 export function carriedCapabilities(): {
   carried: () => CarriedCapabilities
   middleware: LanguageModelMiddleware
 } {
   let carried = CARRIED_NOTHING
   const middleware: LanguageModelMiddleware = {
-    specificationVersion: 'v3',
+    specificationVersion: 'v4',
     transformParams: async ({ params }) => {
       const thinking = params.providerOptions?.anthropic?.thinking
       carried = {
@@ -214,9 +214,9 @@ export function carriedCapabilities(): {
 export type PromptHalves = { readonly system: string; readonly user: string }
 
 // Providers reject an empty system message.
-export function promptParams(prompt: PromptHalves): { system?: string; prompt: string } {
+export function promptParams(prompt: PromptHalves): { instructions?: string; prompt: string } {
   return {
-    ...(prompt.system.trim() !== '' ? { system: prompt.system } : {}),
+    ...(prompt.system.trim() !== '' ? { instructions: prompt.system } : {}),
     prompt: prompt.user,
   }
 }
@@ -297,7 +297,7 @@ export function streamText(target: ResolveTarget, opts: StreamTextOptions): Stre
     ...(opts.onError !== undefined ? { onError: opts.onError } : {}),
     // Not disposed on an error: the SDK reports each error part and reads on, so a stall can
     // follow. After a fatal one the timer lapses on a call nothing awaits.
-    onFinish: ({ usage }) => {
+    onEnd: ({ usage }) => {
       bounded?.dispose()
       checkInputTokens({
         usage,
@@ -595,16 +595,14 @@ export async function generateStructured<T>(
     return value
   }
 
-  const { timeoutMs } = resolved
   const result = await callWithRetry<T, StructuredReply>(
-    async (sig) => {
-      // Per attempt, so a retry gets the whole bound again.
-      const bounded = timeoutMs === undefined ? null : boundedSignal(sig, timeoutMs)
-      try {
+    // Per attempt, so a retry gets the whole bound again.
+    (sig) =>
+      runBoundedAttempt(sig, resolved.timeoutMs, target, async (bounded) => {
         const call = await runProviderCall({
           model,
           ...promptParams(prompt),
-          abortSignal: bounded?.signal ?? sig,
+          abortSignal: bounded,
           ...resolved.callSettings,
           ...(maxOutput === undefined ? {} : { maxOutputTokens: maxOutput }),
         })
@@ -617,13 +615,7 @@ export async function generateStructured<T>(
           ...attribution,
         })
         return { text: call.text, finishReason: call.finishReason, usage: call.usage }
-      } catch (error) {
-        if (bounded?.expired()) throw new ProviderTimeoutError()
-        throw error
-      } finally {
-        bounded?.dispose()
-      }
-    },
+      }),
     parse,
     {
       maxProviderAttempts: 2,

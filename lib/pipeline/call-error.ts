@@ -5,7 +5,6 @@ import {
   type CallRetryError,
   type GenerateStructuredResult,
   type ResolveTarget,
-  providerTimeoutDetail,
 } from '@/lib/ai'
 
 import type { ConfigResolverError, PhaseEmittedEvent, PipelineError } from './types'
@@ -38,27 +37,30 @@ export function toPipelineError(e: CallRetryError, target: ResolveTarget): Pipel
   }
 }
 
-export type StructuredCallFailure = Exclude<GenerateStructuredResult<unknown>, { status: 'ok' }>
+export type StructuredCallFailure = Exclude<
+  GenerateStructuredResult<unknown>,
+  { status: 'ok' } | { status: 'aborted' }
+>
+
+// classifier.md → Status block: a provider timeout's detail opens on its target
+// (providerTimeoutDetail), which the status block leaves out.
+function bareCause(error: CallRetryError, target: ResolveTarget): string {
+  const described = describeCallRetryError(error)
+  const prefix = `${target}: `
+  return error.tier === 'provider' && error.reason === 'timeout' && described.startsWith(prefix)
+    ? described.slice(prefix.length)
+    : described
+}
 
 /**
- * A structured call that didn't return a value, as the run's error. `lastError` keeps the bare
- * cause for a status block; the error is what the reader shows. An `aborted` result must be an
- * expiry: the caller returns a cancel as an aborted phase first.
+ * A structured call that failed, as the run's error. `lastError` keeps the bare cause for a status
+ * block; the error, which the reader shows, keeps the target's prefix.
  */
 export function structuredCallFailure(
   result: StructuredCallFailure,
-  call: { target: ResolveTarget; phaseName: string; timeoutMs: number },
+  call: { target: ResolveTarget; phaseName: string },
 ): { lastError: string; error: PipelineError } {
   switch (result.status) {
-    case 'aborted':
-      return {
-        lastError: `timeout after ${call.timeoutMs}ms`,
-        error: {
-          kind: 'provider',
-          reason: 'timeout',
-          detail: providerTimeoutDetail(call.target, call.timeoutMs),
-        },
-      }
     // A config fault, so the reader's entry can offer its fix.
     case 'not-configured':
       return {
@@ -72,7 +74,7 @@ export function structuredCallFailure(
       }
     case 'failed':
       return {
-        lastError: describeCallRetryError(result.error),
+        lastError: bareCause(result.error, call.target),
         error: toPipelineError(result.error, call.target),
       }
   }

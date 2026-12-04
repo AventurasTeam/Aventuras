@@ -592,9 +592,9 @@ Consumers: 7c.9, and Milestone 7's Slices 7.6, 7.11 and 7.14.
   later tasks get their instructions through the call's system half or
   a user message. The AI SDK version Slice 7.1 moves to rejects a
   system message inside the messages a step sends
-  (`lib/ai/tool-step.ts:184`). The carrier fits the request's existing
+  (`lib/ai/tool-step.ts:181`). The carrier fits the request's existing
   `messages`, and the resets read the window stop a non-first call
-  already returns (`:249-256`), so 7c.5 edits no line of that file,
+  already returns (`:240-247`), so 7c.5 edits no line of that file,
   only its test.
 - **The lore cap is stored.** `app_settings.close_lore_create_cap`,
   integer, `NOT NULL DEFAULT 3`; `closeLoreCreateCap` in the config
@@ -625,7 +625,7 @@ Milestone 7b's
 - **`chapter-summary-regen` joins the framework** (7c.7): `BlockingKind`
   (`lib/pipeline/types.ts:169-174`), `PipelineInputMap` with
   `{ chapterId: string }` (`:117-119`), and the `blockedBy` of the four
-  mutating pipelines: `per-turn.ts:613`, `periodic-classifier.ts:433`,
+  mutating pipelines: `per-turn.ts:612`, `periodic-classifier.ts:431`,
   `chapter-close.ts:45` and `suggestion-refresh.ts:256`. Five tests pin
   those arrays. It declares no `anchorMode`, so it takes Milestone 7b's
   default.
@@ -672,7 +672,7 @@ Milestone 7b's
   barrel, to 7b's C1. The others keep it. If 7c.6 has landed, 7b.1
   records nothing at the empty-window return.
 - **7c.6 and 7c.7 both edit `periodic-classifier.ts`:** 7c.6 the pass
-  body (`:198-336`), 7c.7 one array (`:433`). Different lines.
+  body (`:196-334`), 7c.7 one array (`:431`). Different lines.
 
 ### C7 — Prompts after the guard lands
 
@@ -762,12 +762,12 @@ none: the later slice reads the earlier one's result.
   mount there; 7c.2 adds the lead picker's host
   ([C2](#c2--the-definition-save-and-the-lead)). One line each.
 - **`lib/ai/tool-step.test.ts`.** 7.1 rewrites the function under it:
-  the system parameter (`tool-step.ts:189`), the run bound
-  (`:228-243`), the expired arm of `outcome` (`:275-288`); 7.15 changes
-  an argument the test pins. 7c.5 edits no source line there
-  ([C5](#c5--a-closes-switches-and-the-lore-cap)) and adds one
-  carried-history case, which must pass under 7.1's version with no
-  system message in the messages.
+  the system parameter (`tool-step.ts:188`), the run bound, which
+  becomes one per attempt (`:183-204`), and `outcome`, whose expired arm
+  goes (`:257-269`); 7.15 changes an argument the test pins. 7c.5 edits
+  no source line there ([C5](#c5--a-closes-switches-and-the-lore-cap))
+  and adds one carried-history case, which must pass under 7.1's
+  version with no system message in the messages.
 - **Two close test helpers.** 7.15 makes the close agent's
   phase-context helper and the close awareness fixture delegate to its
   shared builder; 7c.5 makes the same two park the lore cap.
@@ -777,8 +777,9 @@ none: the later slice reads the earlier one's result.
 - **`lib/ai/index.ts`.** 7.1, 7.2, 7.3, 7.6 and 7.11 append exports;
   7c.6 appends two and 7c.8 one.
 - **`lib/ai/context-window.ts` and `lib/ai/window-check.test.ts`.** 7.1
-  edits one line of each and runs the test file as its regression net
-  for the SDK move. 7c.6 adds a count helper to the first and both
+  edits one literal and adds two `case` labels in the first, edits two
+  lines of the second and runs the test file as its regression net for
+  the SDK move. 7c.6 adds a count helper to the first and both
   7c.6 and 7c.8 add their parity cases to the second. If either has
   landed, 7.1 keeps those cases passing, and the helper follows any
   change to how the system half reaches a request.
@@ -800,23 +801,24 @@ none: the later slice reads the earlier one's result.
   settings store onto the run's snapshot. 7c.5's lore cap is a seventh
   read of that kind: if 7.15 has landed it reads the snapshot, and if
   not, 7.15's doc gains the site. 7c.6's window resolve reads through
-  the pass's existing read (`periodic-classifier.ts:195`) and 7c.7's
+  the pass's existing read (`periodic-classifier.ts:193`) and 7c.7's
   run through the metadata call's (`chapter-close-metadata-call.ts:106`),
   so each moves with 7.15's own edit and adds no site.
-- **`lib/pipeline/definitions/periodic-classifier.ts`.** 7.1 edits
-  `:89-90` and `:393-411` and its `lib/ai` import, 7.15 `:195`, 7b.1
-  `:203-216`, 7b.6 `:287`, 7c.6 `:198-336` with the import (`:3`) and
-  the known-happenings read (`:95-112`), and 7c.7 `:433`. 7c.6's edits surround 7.15's read
+- **`lib/pipeline/definitions/periodic-classifier.ts`.** 7.1 removes
+  `PASS_TIMEOUT_DEFAULT_MS` and edits `:391-409`, the call at `:247`
+  and its imports, 7.15 `:193`, 7b.1 `:201-214`, 7b.6 `:285`, 7c.6
+  `:196-334` with the import (`:3`) and the known-happenings read
+  (`:92-109`), and 7c.7 `:431`. 7c.6's edits surround 7.15's read
   and 7b.1's summary and sit beside 7b.6's embedder binding; whichever
   lands later keeps the others' lines.
 - **`lib/pipeline/definitions/per-turn.ts` and
   `per-turn-piggyback.ts`.** 7.1, 7.3, 7.7, 7.15, 7b.1 and 7b.6 edit
   the first; 7.3, 7.15 (`:513`) and 7b.6 (`:639`) the second. 7c.3
   writes the in-block cut-off mark into the narrative report the first
-  builds (`:467-476`), which it only logs today (`:394`), near 7.7's
+  builds (`:466-475`), which it only logs today (`:393`), near 7.7's
   cut-off mark, and at the second's fallback rebuilds
   (`:445-463,676-687`). 7c.7 edits the `blockedBy` at
-  `per-turn.ts:613`, inside the literal 7b.1 adds `anchorMode` to; each
+  `per-turn.ts:612`, inside the literal 7b.1 adds `anchorMode` to; each
   of those slices keeps the new entry there and in
   `periodic-classifier.ts`.
 - **The chapter-close files.** 7.15 moves the settings read in
@@ -861,7 +863,7 @@ none: the later slice reads the earlier one's result.
   other's.
 - **Two schema test files.** 7.6 and 7c.5 both add cases to the story
   config schema's test and the app settings schema's test.
-- **Read, not edited.** 7c.6 reads `bounded-structured-call.ts` and
+- **Read, not edited.** 7c.6 reads `phase-structured-call.ts` and
   `prompt-schema.ts`, which 7.1 edits; 7c.4's parity test reads
   `chapter-close-boundary-call.ts`, which 7.15 edits.
 - **E2E harness and mock.** `e2e/harness/seed.ts`,

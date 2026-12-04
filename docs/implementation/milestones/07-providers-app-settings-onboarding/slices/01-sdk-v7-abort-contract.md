@@ -43,11 +43,13 @@
   `lib/ai/tool-step.test.ts`, where 7c.5 adds a carried-history case
   and edits no line of `tool-step.ts`. With
   [Slice 7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md):
-  `periodic-classifier.ts` (this slice its `lastError` writers and its
-  `lib/ai` import, 7c.6 the pass body, the import block and
-  `readKnownHappenings`), `lib/ai/context-window.ts` (this slice one
-  literal, 7c.6 `countStructuredPrompt`), `lib/ai/window-check.test.ts`
-  (this slice a test fake, 7c.6 its parity cases) and `lib/ai/index.ts`.
+  `periodic-classifier.ts` (this slice its `lastError` writers, its
+  imports and the structured call in the pass body, 7c.6 the pass
+  body, the import block and `readKnownHappenings`),
+  `lib/ai/context-window.ts` (this slice one literal and two `case`
+  labels, 7c.6 `countStructuredPrompt`), `lib/ai/window-check.test.ts`
+  (this slice a test fake and a call's `instructions`, 7c.6 its parity
+  cases) and `lib/ai/index.ts`.
   With
   [Slice 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md):
   `chapter-close-metadata-call.test.ts`, where this slice pins its bound
@@ -188,7 +190,7 @@ gets its retry, and two of the three `lastError` writers add a
   `AbortSignal.prototype.throwIfAborted` when they are absent**, so the
   web, Electron and Node keep their own. It is built from a controller,
   since abort-controller 3 can't construct a signal directly and drops an
-  abort's reason (`lib/abort.ts:1-3`). `any` aborts on the first source
+  abort's reason (`lib/abort.ts:1-2`). `any` aborts on the first source
   that aborts, and at once on one already aborted. `throwIfAborted`
   throws the signal's reason, or an error named `AbortError` when it has
   none, which on abort-controller 3 is always. App code doesn't call
@@ -247,11 +249,11 @@ gets its retry, and two of the three `lastError` writers add a
   step's figure, pinned rather than assumed.
 - **Anthropic 4.x behaviour**, pinned by tests through the captured
   fetch for three ids: the stub's `claude-3-haiku-20240307`, a listed
-  current model, and an unlisted `claude-` id. Each pins the sent
-  temperature, `max_tokens` with and without a set max output and with a
-  thinking budget, `thinking`, force-on's structured path and the
+  current model, and a `claude-` id 4.x doesn't recognise. Each pins the
+  sent temperature, `max_tokens` with and without a set max output and
+  with a thinking budget, `thinking`, force-on's structured path and the
   browser-access header. Read while writing this doc, not run: 4.x drops
-  the temperature for an id it doesn't list, with only a warning, and
+  the temperature for an id it doesn't recognise, with only a warning, and
   sends such an id `max_tokens` 128,000 when none is set, where 3.x sent
   4,096 (`@ai-sdk/anthropic` 4.0.113 `dist/index.js:890-935,1062,4977-4999,5181`).
   See [Open questions](#open-questions).
@@ -456,7 +458,7 @@ gets its retry, and two of the three `lastError` writers add a
   `lib/pipeline/bounded-structured-call.test.ts`, `structuredCallFailure`
   has no `aborted` arm, and an aborted call returns `aborted`.
 - **Bare `lastError`.** `lib/pipeline/__tests__/preflight-orchestration.test.ts:249,280`,
-  `periodic-classifier.test.ts:2802,2843,2886` and
+  `periodic-classifier.test.ts:2863,2904,2947` and
   `e2e/tests/periodic-classifier.spec.ts:621,651` expect the cause with
   no `classifier: ` prefix, and the suites that pin `PipelineError.detail`
   with the prefix still pass.
@@ -496,7 +498,7 @@ gets its retry, and two of the three `lastError` writers add a
     passes on v7, with the system half sent through the renamed
     parameter, `allowSystemInMessages` unset and no system message
     inside the request's `messages`; and `failedOutcome` still returns
-    the `window` stop a non-first call reads (`tool-step.ts:249-256`
+    the `window` stop a non-first call reads (`tool-step.ts:240-247`
     today), which 7c.5's resets hang on.
   - If [Slice
     7c.6](../../07c-story-settings-memory-engine/slices/06-periodic-pass-window.md)
@@ -505,7 +507,7 @@ gets its retry, and two of the three `lastError` writers add a
     has landed: its parity cases in `lib/ai/window-check.test.ts` pass
     on v7 beside this slice's `:433` edit, and its count helper
     (`countStructuredPrompt` in `lib/ai/context-window.ts`, beside this
-    slice's `:294` edit; `promptEstimateOf` in
+    slice's `:296` edit; `promptEstimateOf` in
     `lib/ai/prompt-sections.ts`) follows any change this
     slice makes to how the system half reaches the request: `system`
     becoming `instructions` in `promptParams`, or the contract's system
@@ -514,18 +516,18 @@ gets its retry, and two of the three `lastError` writers add a
     and `promptEstimateOf` beside `ATTEMPT_TIMEOUT_DEFAULT_MS`.
   - If 7c.6 has landed: `periodic-classifier.ts` keeps its resolve, its
     fit and its run summary, in that order before the `running` write
-    (the pass body, `:198-336` today), and its `readKnownHappenings`
-    (`:95-112`); 7c.6's resolve-failure case passes with the bare
+    (the pass body, `:196-334` today), and its `readKnownHappenings`
+    (`:92-109`); 7c.6's resolve-failure case passes with the bare
     cause, as this slice's cases at
-    `periodic-classifier.test.ts:2802,2843,2886` do.
+    `periodic-classifier.test.ts:2863,2904,2947` do.
   - If [Slice
     7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
     has landed: the per-attempt bound cases in
     `chapter-close-metadata-call.test.ts` pass with the close's site
-    argument, `CLOSE_METADATA_SITE`; and `per-turn.ts` (`:613` today)
-    and `periodic-classifier.ts` (`:433`) keep `chapter-summary-regen`
+    argument, `CLOSE_METADATA_SITE`; and `per-turn.ts` (`:612` today)
+    and `periodic-classifier.ts` (`:431`) keep `chapter-summary-regen`
     in their `blockedBy`, with the arrays their tests pin
-    (`per-turn.test.ts:202`, `periodic-classifier.test.ts:2228`).
+    (`per-turn.test.ts:202`, `periodic-classifier.test.ts:2289`).
 
 ## Tests
 
@@ -555,22 +557,200 @@ gets its retry, and two of the three `lastError` writers add a
 
 ## Open questions
 
-- **An Anthropic id the adapter doesn't list.** 4.x drops its
-  temperature and sends it `max_tokens` 128,000 when the settings set no
-  max output (see The migration). A model whose output cap is below that
-  refuses every such call, where 3.x's 4,096 went through. This slice
-  pins the behaviour and reports it; whether the app sends a max output
-  of its own for an unlisted id is the developer's call at planning, and
-  may belong to Slice 7.6, which owns the adapter switch.
-- **Shim or patch.** This doc assumes the shim. A `pnpm` patch of `ai`
-  would have to be redone on every SDK bump, and would cover `ai` alone
-  while the tool-call parser's `throwIfAborted` and any adapter that
-  later calls it on a path the app builds would still need the method.
-  (Google's and OpenRouter's adapters call it today only on paths the
-  app never builds.) Confirm at planning.
-- **`boundedStructuredCall`'s name**, now that it bounds nothing.
-- **Whatever else the first task's scan finds** in the six dists.
+None open. Each was answered at slice planning or in the work; the
+answers are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+**Load proofs.** On `ai` 7.0.188, `@ai-sdk/anthropic`
+4.0.113, `@ai-sdk/openai-compatible` 3.0.98, `@ai-sdk/openai` 4.0.128,
+`@ai-sdk/google` 4.0.130 and `@openrouter/ai-sdk-provider` 3.1.0. A
+temporary module in `lib/ai`, imported by the barrel on every target,
+built a provider and a language model from `@ai-sdk/openai`,
+`@ai-sdk/google` and `@openrouter/ai-sdk-provider` at module load and
+logged a `[v7-load-proof]` line; it was removed before the PR. `ai`,
+`@ai-sdk/anthropic` and `@ai-sdk/openai-compatible` load through the
+app's own imports of `lib/ai`.
+
+- **Metro on Android** (`pnpm dev:android`, slot 1, Metro on
+  `localhost:8082`): the dev client booted to the story list and
+  `ReactNativeJS` logged the proof line. No native module, so no
+  rebuild.
+- **`pnpm build:web`:** the export finished, and the web bundle holds
+  `openrouter` and the proof module.
+- **`pnpm desktop`:** the app booted to the story list, with the proof
+  line in the renderer's console.
+- **`pnpm mock`, `pnpm probe:classifier` and `pnpm probe:close`**
+  (`tsx`, Node 24's `require(esm)`): each printed the proof line, then
+  its banner or its own skip line.
+- **Playwright:** `pnpm test:e2e -- classifier-real-provider.smoke`,
+  after `pnpm build:web` and `pnpm electron:compile`, loaded `@/lib/ai`
+  and skipped for want of `SMOKE_LLM_URL`.
+- **The sent body** reads back on v7 once a call asks for it:
+  `provider-call.test.ts` compares the result's request body with the
+  body the adapter sent.
+- **A stream ends on abort** with an `abort` part and no throw, read in
+  `ai` 7.0.188 `dist/index.js:5988-6032`: the read loop checks the
+  call's own signal, enqueues the `abort` part and closes.
+  `lib/ai/hermes-abort.test.ts` pins it under React Native's abort
+  classes. `narrative-timeout-sdk.test.ts` passes on v7 and shows only
+  that a stalled stream ended by the bound's abort reads as a timeout,
+  committing nothing: it can't tell an `abort` part from a throw.
+
+**The dist scan.** The six packages' dists and their v7
+dependencies (`@ai-sdk/provider-utils`, `@ai-sdk/provider`,
+`@ai-sdk/gateway`, `@workflow/serde`) were searched for the runtime
+APIs React Native's globals may lack. The hits match the planning read,
+and the app reaches no site beyond the two known ones:
+
+- `AbortSignal.any` and `AbortSignal.timeout`: only `mergeAbortSignals`
+  in `ai`. The shim covers `any`; no call passes the SDK's `timeout`.
+- `throwIfAborted`: 13 sites in `ai` (8 more hits are
+  `WebSocketChatTransport`'s own method of that name), of which
+  `parseToolCall`'s, on an invalid tool call, is the one the app
+  reaches; also `@ai-sdk/google`,
+  `@openrouter/ai-sdk-provider` and provider-utils' experimental entries.
+  The shim covers them all.
+- `structuredClone`: UI-message and tool-approval paths in `ai` only.
+- `TextDecoderStream`, and a `TextDecoder` built at module load in
+  provider-utils and in OpenRouter: Expo's native runtime installs both.
+  On Android the load ran the module-load `TextDecoder` builds, and
+  the completed turn's stream parsing built a `TextDecoderStream`.
+- `Intl.Segmenter`: `smoothStream` only, which the app doesn't use.
+  `groupBy` in the gateway is a request parameter. No `withResolvers`,
+  `fromAsync` or `toSorted`.
+
+**Feature detection elsewhere.** Of the app's other
+dependencies, only `react-native-quick-crypto` ships one: its nested
+`readable-stream` 4.7.0 takes `AbortSignal.any`, else its own fallback,
+when it loads. Quick-crypto loads lazily for the embedder download's
+hashing, after `lib/polyfills` runs, so on Android it takes the shim's
+`any`, which keeps the same contract. The other hits are build, dev and
+test tools, and `expo-server`'s Vercel adapter, none in the app bundle.
+
+**What the slice settled and shipped.**
+
+- **Developer decisions.**
+  - An Anthropic `claude-` id the 4.x adapter doesn't recognise: the
+    app sends no max output of its own. With none set in the profile,
+    4.x sends such an id `max_tokens` 128,000 and drops its temperature;
+    a model whose cap is lower refuses the call with a 400 that names
+    the cap, and the profile's max output is the fix. Settled for Slice
+    7.6 too. The adapter recognises an id it lists; one that holds a
+    listed family's hyphenated name anywhere, so a provider prefix or a
+    date still matches (`anthropic/claude-sonnet-4-5`); and a Claude 3
+    or older id, dotted or hyphenated, which takes a legacy row of 4,096
+    (`dist/index.js:827-829,950-1035`). Two kinds of id miss it: a
+    family newer than the installed adapter, and a current model that a
+    proxy spells its own way, with a dotted version
+    (`claude-sonnet-4.5`, `anthropic/claude-sonnet-4.5`,
+    `claude-haiku-4.5`) or as an alias with no version
+    (`claude-sonnet-latest`). The second kind costs what it didn't on
+    3.x, which sent these ids 4,096 and the temperature: a 400 naming
+    a lower cap until a max output is set (Haiku 4.5's is 64,000), and
+    a temperature dropped with only a warning the app doesn't show,
+    though the model takes one. The premise the decision was taken on,
+    that every current family is listed in 4.0.113 so the case is a
+    newer family, missed that kind (found in 7.1's closing review); the
+    decision stands (developer R1: A, 2026-12-03). How the app learns
+    that an id has no row is Slice 7.6's
+    ([Open questions](./06-provider-adapters.md#open-questions)).
+  - The two abort APIs React Native lacks are shimmed in
+    `lib/polyfills/abort-signal.ts`, not patched into `ai`:
+    `throwIfAborted` sits at 13 sites in `ai` 7.0.188 alone, plus the
+    Google and OpenRouter adapters, and a patch would be redone on
+    every bump.
+  - Anthropic's thinking tokens (found while planning): 4.x reports
+    `usage.output_tokens_details.thinking_tokens`, and
+    `tokenFiguresOf` now reads it as `reasoning` for `anthropic` and
+    `stub`, as canon records a reasoning figure whenever the provider
+    sends one. Beyond the slice doc's scope.
+  - A stream that closes with no finish signal (found while planning):
+    on v7, openai-compatible 3.x fails it with an error part and an
+    `error` finish, and Anthropic 4.x reports `interrupted`. The app
+    reads both as `interrupted`, as canon requires: `replyStopOf` reads
+    `interrupted`, and `noFinishSignalMiddleware`
+    (`lib/ai/reply-cut-off.ts`) wraps the openai-compatible model in
+    `providers.ts`, matching that one error by class and message.
+    Slice 7.6 keeps the wrap when it rewrites `providers.ts`.
+    Cut-off replies' description of the SDK's report now names v7's.
+- **Packages.** Caret ranges, resolved to `ai` 7.0.188,
+  `@ai-sdk/anthropic` 4.0.113, `@ai-sdk/openai-compatible` 3.0.98,
+  `@ai-sdk/openai` 4.0.128, `@ai-sdk/google` 4.0.130 and
+  `@openrouter/ai-sdk-provider` 3.1.0. The lockfile moved only the
+  SDK's graph: those six, `@ai-sdk/provider` 4.0.40,
+  `@ai-sdk/provider-utils` 5.0.87 (its two 4.0.x copies collapse into
+  it), `@ai-sdk/gateway` 4.0.161 and `eventsource-parser` 3.1.1, plus
+  new `@workflow/serde` 4.1.0. `@opentelemetry/api` 1.9.1 was already
+  resolved; it is now an optional snapshot, since `ai` no longer
+  depends on it.
+- **Aliases.** Every deprecated alias moved, none kept: `system` to
+  `instructions` (`promptParams`, the tool step's call), `onFinish` to
+  `onEnd` (the narrative facade), `fullStream` to `stream` and the
+  top-level `reasoningText` to `finalStep` (`per-turn.ts`), the
+  top-level `request` and `response` to `finalStep` (`tool-step.ts`),
+  and `textEmbeddingModel` to `embeddingModel` (`embedding.ts`). The
+  six middleware objects declare `specificationVersion: 'v4'`
+  explicitly, so the next major shows. The unit mocks moved from
+  `MockLanguageModelV3` to `MockLanguageModelV4`: a V3 mock reaches v7
+  through a compatibility wrapper no production adapter takes.
+- **The sent body.** `runProviderCall` forces
+  `include: { requestBody: true }`, as it forces `maxRetries: 0`, so a
+  tool step's `sentMaxOutput` reads the figure the request sent.
+  `StructuredReply` gains a body field in Slice 7.6, beside the reader
+  that uses it. `streamText` keeps v7's default and reads no body.
+- **Anthropic 4.x, pinned in `request-shape.test.ts`** for
+  `claude-3-haiku-20240307`, `claude-sonnet-5-5` and the unlisted
+  `claude-nova-1`. A set temperature is sent only on the haiku id.
+  With no max output, `max_tokens` is 4,096, 128,000 and 128,000; a
+  set max output is sent as set, clamped to 4,096 on the haiku id. A
+  thinking budget of 2,048 is sent as an enabled thinking block with
+  that budget on the haiku and nova ids, and `max_tokens` is the budget
+  plus the max output, clamped to the model's cap where the adapter
+  lists one (3,048 under a max output of 1,000; with none, 4,096 on
+  the haiku id, clamped, and 130,048 on the nova id, unclamped); the
+  sonnet id gets an adaptive block and `max_tokens` as the max output.
+  A disabled setting now sends a disabled block on the haiku and nova
+  ids and a `between_tools` one on the sonnet id, where 3.x sent
+  nothing.
+  Force-on sends `output_config.format` on the two 128,000 rows and the
+  JSON tool on the haiku id. The browser-access header is sent on the
+  default host and not on a proxy endpoint.
+- **Per-attempt bound.** One helper, `runBoundedAttempt` in
+  `lib/ai/call-timeout.ts`, bounds each attempt of `generateStructured`
+  and `generateToolStep` and maps an expiry to `ProviderTimeoutError`
+  carrying `<target>: timeout after <ms>ms`. `boundedStructuredCall`
+  bounds nothing now and is `phaseStructuredCall`
+  (`lib/pipeline/phase-structured-call.ts`, outcome
+  `PhaseStructuredOutcome`): Slices 7.15, 7c.6 and 7c.7 rebase its
+  import line and its call line in each of `periodic-classifier.ts`
+  (`:247`), `chapter-close-boundary-call.ts` (`:134`) and
+  `chapter-close-metadata-call.ts` (`:140`). The Node-side waits (the
+  real-provider smoke, the dataset build, the classifier probe) are
+  `3 * ATTEMPT_TIMEOUT_DEFAULT_MS + 60_000`: a provider budget of two
+  and a parse budget of two make three attempts at most. The mock's
+  panel and README now count a `hang` on a structured or tool lane as
+  retried once.
+- **Bare `lastError`.** `structuredCallFailure` drops exactly the
+  leading `<target>: ` from a provider timeout's detail, keyed on the
+  timeout reason. The pre-flight hook records the error's kind when a
+  `PipelineError` carries no detail, which no pre-flight raises; the
+  old template literal stored `classifier: undefined` there.
+- **Android** (slot 1, AVD `Aventuras_Slot_1`, debug dev client over
+  Metro, against the slot's mock): a turn streamed to completion and
+  committed its reply. Stop (the composer's Cancel) during a second
+  turn's stream, with text already streamed, ended that run as
+  `aborted`, committed nothing of it and handed the draft back, as on
+  desktop. Logcat held no `AbortSignal` or `throwIfAborted` error. The
+  dev client's LogBox showed the logger's `pipeline.run_aborted` line
+  as an error toast after the cancel: the orchestrator logs it at error
+  level on every platform whatever the cause, LogBox being only what
+  displays it, and the slice changed nothing there.
+- **Desktop** (`pnpm desktop`, slot 1, against the slot's mock): a
+  turn completed and committed its reply.
+- **Assertions beyond the acceptance criteria.**
+  `lib/ai/hermes-abort.test.ts` also pins the signal the request
+  carries: under a set timeout it is one other than the run's, which
+  the run's stop still reaches, and with none set it is the run's own.
+  `lib/polyfills/abort-signal.test.ts` pins that `any` removes its
+  listener from every source once it aborts.

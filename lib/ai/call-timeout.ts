@@ -1,19 +1,30 @@
+import { boundedSignal } from '@/lib/abort'
+
 import type { ResolveTarget } from './agents'
-import { profileTimeoutMs } from './generate'
-import { resolveModel, type ResolveModelConfig } from './resolve-model'
+import { ProviderTimeoutError } from './transport/classify-provider-error'
 
-/** classifier.md → Failure policy, M5 milestone → C2: the bound when the settings set no timeout. */
-export const CALL_TIMEOUT_DEFAULT_MS = 600_000
+/** generation-pipeline.md → Two retry tiers: each agent attempt's bound when no timeout is set. */
+export const ATTEMPT_TIMEOUT_DEFAULT_MS = 300_000
 
-/** An expired call's error detail, one shape for every agent and the narrative. */
-export function providerTimeoutDetail(target: string, timeoutMs: number | undefined): string {
-  return `${target}: timeout after ${timeoutMs}ms`
-}
-
-/** The agent's `timeout`, its override's or profile's, over a whole structured call with retries. */
-export function callTimeoutMs(target: ResolveTarget, config: ResolveModelConfig): number {
-  const resolved = resolveModel(target, config)
-  return (
-    profileTimeoutMs(resolved.ok ? resolved.params.timeout : undefined) ?? CALL_TIMEOUT_DEFAULT_MS
-  )
+/**
+ * Runs `attempt` under its own bound, `timeoutMs` or the default, disarmed once it settles.
+ * A rejection after expiry becomes a ProviderTimeoutError, even if `signal` was cancelled too;
+ * callWithRetry reads that as a cancel. Nothing races the attempt: one ignoring its signal hangs.
+ */
+export async function runBoundedAttempt<R>(
+  signal: AbortSignal,
+  timeoutMs: number | undefined,
+  target: ResolveTarget,
+  attempt: (bounded: AbortSignal) => Promise<R>,
+): Promise<R> {
+  const boundMs = timeoutMs ?? ATTEMPT_TIMEOUT_DEFAULT_MS
+  const bounded = boundedSignal(signal, boundMs)
+  try {
+    return await attempt(bounded.signal)
+  } catch (error) {
+    if (bounded.expired()) throw new ProviderTimeoutError(target, boundMs)
+    throw error
+  } finally {
+    bounded.dispose()
+  }
 }

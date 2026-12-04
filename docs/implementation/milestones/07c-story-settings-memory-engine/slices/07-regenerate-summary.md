@@ -155,13 +155,13 @@ quietly (C6). Canon wins wherever this summary differs.
   `PipelineInputMap` (`:117-119`) gains
   `'chapter-summary-regen': { chapterId: string }`, so `runPipeline`
   requires the input at its call site.
-- The four mutating pipelines' `blockedBy` gain it: `per-turn.ts:613`,
-  `periodic-classifier.ts:433`, `chapter-close.ts:45` and
+- The four mutating pipelines' `blockedBy` gain it: `per-turn.ts:612`,
+  `periodic-classifier.ts:431`, `chapter-close.ts:45` and
   `suggestion-refresh.ts:256`. The five tests pinning those arrays
   change with them: `lib/pipeline/definitions/per-turn.test.ts:202`,
   `lib/actions/turns/submit-turn.test.ts:110`,
-  `lib/pipeline/definitions/chapter-close.test.ts:260`,
-  `lib/pipeline/definitions/periodic-classifier.test.ts:2228` and
+  `lib/pipeline/definitions/chapter-close.test.ts:253`,
+  `lib/pipeline/definitions/periodic-classifier.test.ts:2289` and
   `lib/pipeline/definitions/suggestion-refresh.test.ts:220`.
 - **The declaration,** in a new
   `lib/pipeline/definitions/chapter-summary-regen.ts`, registered by
@@ -791,7 +791,7 @@ Every site below compiles unchanged today and does the wrong thing.
     written by the regen, and 7c.5's tests pass unedited.
 45. Slice 7c.6: if it has landed, `periodic-classifier.ts` keeps its
     pass-body edits and this slice changes only the `blockedBy` literal
-    (`:433` today); the summary type and sink method are 7c.6's as
+    (`:431` today); the summary type and sink method are 7c.6's as
     built (criterion 43).
 46. Slice 7c.4: if it has landed, the regen renders the three chapter
     metadata templates through the unchanged builders, so it adds no
@@ -828,7 +828,7 @@ Every site below compiles unchanged today and does the wrong thing.
     7c.2's cases in `components/compounds/app-actions-menu.test.tsx`
     pass unedited.
 52. Slice 7c.3: if it has landed, `per-turn.ts` keeps 7c.3's in-block
-    cut-off mark in the narrative report (`:467-476` today) beside the
+    cut-off mark in the narrative report (`:466-475` today) beside the
     widened `blockedBy`; `per-turn.test.ts` keeps 7c.3's piggyback cases
     beside this slice's array at `:202`;
     `hooks/use-memory-run-outcomes.test.tsx` keeps 7c.3's three expected
@@ -842,11 +842,11 @@ Every site below compiles unchanged today and does the wrong thing.
 54. The widened `blockedBy` literals: whichever of Slices 7.1, 7.3, 7.7,
     7.15, 7b.1 and 7b.6 has landed, `per-turn.ts` and
     `periodic-classifier.ts` keep their lines. This slice's diff in each
-    file is one array element (`per-turn.ts:613`,
-    `periodic-classifier.ts:433` today) and, if the constant is used, its
+    file is one array element (`per-turn.ts:612`,
+    `periodic-classifier.ts:431` today) and, if the constant is used, its
     import. Their tests in those files pass with only the two pinned
     arrays changed (`per-turn.test.ts:202`,
-    `periodic-classifier.test.ts:2228` today).
+    `periodic-classifier.test.ts:2289` today).
 
 **Canon and gates**
 

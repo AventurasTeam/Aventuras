@@ -4,12 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDeltaActionGroupWithOutcomes } from '@/lib/actions/delta/apply-delta-action'
 import { isContentEditDelta } from '@/lib/actions/story-entries/classifier-facts'
 import type { ActionOutcome, GroupOutcome, PipelineAction } from '@/lib/actions/types'
-import {
-  generateStructured,
-  generateToolStep,
-  type GenerateStructuredResult,
-  type ToolStepResult,
-} from '@/lib/ai'
+import { generateStructured, generateToolStep, type ToolStepResult } from '@/lib/ai'
+import { runProviderCall } from '@/lib/ai/transport/provider-call'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import { chapters, deltas, storyEntries, type Delta } from '@/lib/db'
 import {
@@ -30,6 +26,7 @@ import {
   openCloseFixture,
   type CloseFixture,
 } from './__tests__/close-fixture'
+import { realGenerateStructured, stallEachAttempt, timedOut } from './__tests__/stalled-provider'
 import {
   CHAPTER_CLOSE_AGENT_RESOLVES,
   CHAPTER_CLOSE_RESOLVES,
@@ -69,6 +66,11 @@ vi.mock('@/lib/ai', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   generateStructured: vi.fn(),
   generateToolStep: vi.fn(),
+}))
+
+vi.mock('@/lib/ai/transport/provider-call', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  runProviderCall: vi.fn(),
 }))
 
 let f: CloseFixture
@@ -224,15 +226,6 @@ function withTimeouts(seconds: { 'lore-mgmt': number; classifier: number }) {
       profiles: s.profiles.map((p) => ({ ...p, timeout: byProfile.get(p.id) ?? p.timeout })),
     }
   }
-}
-
-function abortsOnSignal(): void {
-  vi.mocked(generateStructured).mockImplementation(
-    (_target, _prompt, _schema, _config, signal) =>
-      new Promise<GenerateStructuredResult<never>>((resolve) => {
-        signal.addEventListener('abort', () => resolve({ status: 'aborted', recoverable: [] }))
-      }),
-  )
 }
 
 describe('the chapter-close declaration', () => {
@@ -660,18 +653,17 @@ describe('a failed close', () => {
     expect(await branchState()).toEqual(before)
   })
 
-  it("fails at the lore-mgmt profile's timeout, not the classifier's", async () => {
+  // Real timers: two 50 ms attempts and the 500 ms backoff between them.
+  it("fails after two attempts at the lore-mgmt profile's timeout, not the classifier's", async () => {
     await rewire(withTimeouts({ 'lore-mgmt': 0.05, classifier: 2 }))
-    abortsOnSignal()
+    vi.mocked(generateStructured).mockImplementation(realGenerateStructured)
+    stallEachAttempt()
 
     const run = await runClose(f.replyIds[2]!)
 
     expect(run.outcome).toBe('failed')
-    expect(run.error).toEqual({
-      kind: 'provider',
-      reason: 'timeout',
-      detail: 'lore-mgmt: timeout after 50ms',
-    })
+    expect(run.error).toEqual(timedOut('lore-mgmt: timeout after 50ms'))
+    expect(runProviderCall).toHaveBeenCalledTimes(2)
     expect(await chapterRows()).toEqual([])
   })
 

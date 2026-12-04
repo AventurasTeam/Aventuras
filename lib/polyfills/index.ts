@@ -1,3 +1,5 @@
+import { installAbortSignalShims } from './abort-signal'
+
 // Hermes exposes no global `crypto`, so `crypto.randomUUID()` (the id seam in
 // lib/ids) throws on native; web, Electron, and Node already provide it, so this
 // shim only ever runs there. Math.random is adequate: these ids are local,
@@ -23,3 +25,6 @@ if (typeof existing?.randomUUID !== 'function') {
     value: { ...(existing ?? {}), randomUUID },
   })
 }
+
+// React Native's AbortSignal is abort-controller 3's; abort-signal.ts says what it lacks.
+if (typeof AbortSignal !== 'undefined') installAbortSignalShims(AbortSignal)

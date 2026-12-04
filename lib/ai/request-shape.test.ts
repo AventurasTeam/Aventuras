@@ -1,13 +1,14 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { APICallError } from 'ai'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
 import { generateStructured, streamText, type PromptHalves } from './generate'
 import { getModel } from './model'
 import { schemaToTypeScriptBlock, type JsonSchema } from './prompt-schema'
-import type { ModelSettings } from '../db'
+import { createProviderModel } from './providers'
+import type { ModelSettings, ProviderInstance } from '../db'
 import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import { generateToolStep } from './tool-step'
 import type { CallRetryError } from './transport/call-with-retry'
@@ -229,9 +230,19 @@ describe('the capability hint', () => {
     expect(error).toMatchObject({ tier: 'provider', possibleCapabilityMismatch: REASONING })
   })
 
-  // The anthropic adapter sends nothing for a disabled setting; openai-compatible never gets one.
+  // The anthropic adapter sends a disabled setting as such; only an enabled one carries reasoning.
+  it('gives no reasoning hint for anthropic with thinking disabled', async () => {
+    rejection = rejectionOf('thinking is not supported by this model')
+
+    const error = await structuredFailure(useProvider('anthropic', { thinking: 0 }))
+
+    expect(lastBody().thinking).toEqual({ type: 'disabled' })
+    expect(error).toMatchObject({ tier: 'provider' })
+    expect(error).not.toHaveProperty('possibleCapabilityMismatch')
+  })
+
+  // No setting sends no `thinking` field; openai-compatible never gets one.
   it.each([
-    ['anthropic with thinking disabled', 'anthropic', { thinking: 0 }],
     ['anthropic with no thinking setting', 'anthropic', {}],
     ['openai-compatible with a thinking budget', 'openai-compatible', { thinking: 2048 }],
   ] as const)('gives no reasoning hint for %s', async (_label, type, params) => {
@@ -421,4 +432,159 @@ describe('the capability hint on a tool step', () => {
       possibleCapabilityMismatch: { capability: 'toolCalling', matched },
     })
   })
+})
+
+// Three ids through the adapter as the app builds it; the unlisted one gets no figure of the
+// app's own, so it sends what 4.x picks for an id it doesn't know.
+const ANTHROPIC_IDS = ['claude-3-haiku-20240307', 'claude-sonnet-5-5', 'claude-nova-1'] as const
+type AnthropicId = (typeof ANTHROPIC_IDS)[number]
+const BROWSER_ACCESS = 'anthropic-dangerous-direct-browser-access'
+
+describe('Anthropic 4.x request', () => {
+  let sentHeaders: Headers[] = []
+
+  function useAnthropic(
+    modelId: AnthropicId,
+    params: ModelSettings = {},
+    endpoint?: string,
+  ): ResolveModelConfig {
+    const provider: ProviderInstance = {
+      id: 'prov',
+      type: 'anthropic',
+      displayName: 'Anthropic',
+      apiKey: 'test-key',
+      favoriteModelIds: [],
+      ...(endpoint === undefined ? {} : { endpoint }),
+    }
+    vi.mocked(getModel).mockReturnValue(createProviderModel(provider, modelId))
+    vi.mocked(resolveModel).mockReturnValue({
+      ok: true,
+      providerId: 'prov',
+      providerType: 'anthropic',
+      modelId: 'm',
+      params,
+      fromOverride: false,
+    })
+    return { providers: [provider], profiles: [], assignments: {} }
+  }
+
+  // createProviderModel's fetch is the global one; it answers the same 400 as `capture` above.
+  beforeEach(() => {
+    sentHeaders = []
+    vi.stubGlobal('fetch', async (request: Request) => {
+      sentHeaders.push(request.headers)
+      bodies.push((await request.json()) as Body)
+      return Response.json(rejection, { status: 400 })
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['claude-3-haiku-20240307', 'sends it', 0.7],
+    ['claude-sonnet-5-5', 'drops it', undefined],
+    ['claude-nova-1', 'drops it', undefined],
+  ] as const)('given %s a temperature of 0.7 the request %s', async (id, _outcome, sent) => {
+    const body = await structured(HALVES, useAnthropic(id, { temperature: 0.7 }))
+
+    expect(body.temperature).toBe(sent)
+  })
+
+  it.each([
+    ['claude-3-haiku-20240307', {}, 4096],
+    ['claude-sonnet-5-5', {}, 128_000],
+    ['claude-nova-1', {}, 128_000],
+    ['claude-3-haiku-20240307', { maxOutput: 1000 }, 1000],
+    ['claude-sonnet-5-5', { maxOutput: 1000 }, 1000],
+    ['claude-nova-1', { maxOutput: 1000 }, 1000],
+    ['claude-3-haiku-20240307', { maxOutput: 8000 }, 4096],
+    ['claude-sonnet-5-5', { maxOutput: 8000 }, 8000],
+    ['claude-nova-1', { maxOutput: 8000 }, 8000],
+  ] as const)('sends %s under settings %j max_tokens %d', async (id, params, maxTokens) => {
+    const body = await structured(HALVES, useAnthropic(id, params))
+
+    expect(body.max_tokens).toBe(maxTokens)
+  })
+
+  it.each([
+    [
+      'claude-3-haiku-20240307',
+      'max output 1000',
+      1000,
+      { type: 'enabled', budget_tokens: 2048 },
+      3048,
+    ],
+    ['claude-sonnet-5-5', 'max output 1000', 1000, { type: 'adaptive' }, 1000],
+    ['claude-nova-1', 'max output 1000', 1000, { type: 'enabled', budget_tokens: 2048 }, 3048],
+    [
+      'claude-3-haiku-20240307',
+      'no max output',
+      undefined,
+      { type: 'enabled', budget_tokens: 2048 },
+      4096,
+    ],
+    ['claude-sonnet-5-5', 'no max output', undefined, { type: 'adaptive' }, 128_000],
+    [
+      'claude-nova-1',
+      'no max output',
+      undefined,
+      { type: 'enabled', budget_tokens: 2048 },
+      130_048,
+    ],
+  ] as const)(
+    'sends %s a 2048 thinking budget under %s with the thinking and max_tokens that model takes',
+    async (id, _label, maxOutput, thinking, maxTokens) => {
+      const params = { thinking: 2048, ...(maxOutput === undefined ? {} : { maxOutput }) }
+
+      const body = await structured(HALVES, useAnthropic(id, params))
+
+      expect(body.thinking).toEqual(thinking)
+      expect(body.max_tokens).toBe(maxTokens)
+    },
+  )
+
+  it.each([
+    ['claude-3-haiku-20240307', { type: 'disabled' }],
+    ['claude-sonnet-5-5', { type: 'between_tools' }],
+    ['claude-nova-1', { type: 'disabled' }],
+  ] as const)('sends %s a disabled thinking setting as %j', async (id, thinking) => {
+    const body = await structured(HALVES, useAnthropic(id, { thinking: 0 }))
+
+    expect(body.thinking).toEqual(thinking)
+  })
+
+  it.each(['claude-sonnet-5-5', 'claude-nova-1'] as const)(
+    'sends %s force-on structured output as output_config.format',
+    async (id) => {
+      const body = await structured(HALVES, useAnthropic(id, { structuredOutput: 'force-on' }))
+
+      expect(body).toMatchObject({ output_config: { format: { type: 'json_schema' } } })
+      expect(body).not.toHaveProperty('tools')
+    },
+  )
+
+  it('sends claude-3-haiku-20240307 force-on structured output as a forced JSON tool', async () => {
+    const config = useAnthropic('claude-3-haiku-20240307', { structuredOutput: 'force-on' })
+
+    const body = await structured(HALVES, config)
+
+    expect(body).not.toHaveProperty('output_config')
+    expect(body.tools).toEqual([expect.objectContaining({ name: 'json' })])
+    expect(body.tool_choice).toMatchObject({ type: 'any' })
+  })
+
+  it.each(ANTHROPIC_IDS)(
+    'sends %s the browser-access header on the default host only',
+    async (id) => {
+      await structured(HALVES, useAnthropic(id))
+      expect(sentHeaders[0]?.get(BROWSER_ACCESS)).toBe('true')
+
+      bodies = []
+      sentHeaders = []
+      await structured(HALVES, useAnthropic(id, {}, 'https://proxy.example.com/v1'))
+      expect(sentHeaders[0]?.get(BROWSER_ACCESS)).toBeNull()
+    },
+  )
 })

@@ -712,12 +712,12 @@ If [Slice
 has landed: `entry-metadata.ts` keeps `blockCutOff` in `stateReport`
 beside this slice's `modelRef` in the `cutOff` and `systemFailure`
 arms; `per-turn.ts`'s narrative report keeps passing `blockCutOff: true`
-on an in-block cut (`:467-476` today) beside this slice's `modelRef` on
+on an in-block cut (`:466-475` today) beside this slice's `modelRef` on
 a `window` mark in `cutOffMark`; and 7c.3's `blockCutOff` tests pass. If
 [Slice
 7c.7](../../07c-story-settings-memory-engine/slices/07-regenerate-summary.md)
 has landed: `per-turn.ts` keeps `chapter-summary-regen` in its
-`blockedBy` (`:613` today), and `per-turn.test.ts` its assertion of
+`blockedBy` (`:612` today), and `per-turn.test.ts` its assertion of
 that array.
 
 ## Tests

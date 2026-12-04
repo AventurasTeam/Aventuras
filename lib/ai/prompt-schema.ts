@@ -166,7 +166,7 @@ function appendToLastUser(prompt: ModelPrompt, closing: string): ModelPrompt {
 /** Declares the JSON output contract on the call so a provider with native structured output (or the prompt-injection middleware below) can act on it. */
 export function jsonResponseFormatMiddleware(schema: JsonSchema): LanguageModelMiddleware {
   return {
-    specificationVersion: 'v3',
+    specificationVersion: 'v4',
     transformParams: async ({ params }) => ({
       ...params,
       responseFormat: { type: 'json', schema },
@@ -180,7 +180,7 @@ export function jsonResponseFormatMiddleware(schema: JsonSchema): LanguageModelM
  */
 export function promptSchemaMiddleware(): LanguageModelMiddleware {
   return {
-    specificationVersion: 'v3',
+    specificationVersion: 'v4',
     transformParams: async ({ params }) => {
       const { responseFormat } = params
 

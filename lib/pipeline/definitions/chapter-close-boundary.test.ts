@@ -1,5 +1,5 @@
 import { APICallError } from 'ai'
-import { MockLanguageModelV3 } from 'ai/test'
+import { MockLanguageModelV4 } from 'ai/test'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
@@ -440,8 +440,8 @@ const USAGE = {
 type Scripted = { text: string; cutOff?: true } | { error: unknown }
 
 // Answers each call with the next scripted reply; a call past the script fails the test.
-function scriptModel(replies: Scripted[]): MockLanguageModelV3 {
-  const model = new MockLanguageModelV3({
+function scriptModel(replies: Scripted[]): MockLanguageModelV4 {
+  const model = new MockLanguageModelV4({
     doGenerate: async () => {
       const next = replies.shift()
       if (next == null) throw new Error('boundary test: the model was called past its script')
@@ -465,7 +465,7 @@ const RATIONALE = 'The guard waving her through closes the crossing.'
 const reply = (turn: string): string => JSON.stringify({ end_entry_id: turn, rationale: RATIONALE })
 
 // The text of the request's last user message, the prompt's user half with the reply contract.
-function sentUser(model: MockLanguageModelV3): string {
+function sentUser(model: MockLanguageModelV4): string {
   const message = model.doGenerateCalls[0]?.prompt.filter((m) => m.role === 'user').at(-1)
   if (message?.role !== 'user') throw new Error('the request carried no user message')
   return message.content.map((part) => (part.type === 'text' ? part.text : '')).join('')

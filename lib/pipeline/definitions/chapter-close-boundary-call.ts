@@ -11,8 +11,8 @@ import { firstLastSentences, oneLine } from '@/lib/text'
 import { refineBoundaryReply } from './chapter-boundary-schema'
 import { CLOSE_PHASE, CLOSE_TARGET } from './intermediates'
 import { storesHoldBranch } from './stores-hold-branch'
-import { boundedStructuredCall } from '../bounded-structured-call'
 import type { StructuredCallFailure } from '../call-error'
+import { phaseStructuredCall } from '../phase-structured-call'
 import type { PhaseContext, PhaseEmittedEvent, PhaseFailure, PipelineError } from '../types'
 
 // chapter-close.md → Phase 1: the boundary reply's output bound when the settings set none.
@@ -131,7 +131,7 @@ export async function* requestChapterBoundary(
     boundaryLengthTo: lengths.to,
     boundaryActiveThreads: inputs.activeThreads.map((thread) => ({ title: oneLine(thread.title) })),
   })
-  const call = yield* boundedStructuredCall({
+  const call = yield* phaseStructuredCall({
     target: CLOSE_TARGET,
     phaseName: CLOSE_PHASE.boundary,
     prompt,

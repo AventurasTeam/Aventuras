@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, sql, type SQL } from 'drizzle-orm'
 
-import { CALL_TIMEOUT_DEFAULT_MS, modelConfigOf } from '@/lib/ai'
+import { modelConfigOf } from '@/lib/ai'
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import {
   buildClassifierActions,
@@ -56,8 +56,8 @@ import { PER_TURN_KIND } from './per-turn'
 import { storesHoldBranch } from './stores-hold-branch'
 import { definePipeline } from '../authoring/define'
 import { getPipeline } from '../authoring/registry'
-import { boundedStructuredCall } from '../bounded-structured-call'
 import { pipelineErrorDetail } from '../call-error'
+import { phaseStructuredCall } from '../phase-structured-call'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult, ResolverInput } from '../types'
 
 export { PERIODIC_CLASSIFIER_KIND }
@@ -85,9 +85,6 @@ async function readWindowEntries(
     .orderBy(asc(storyEntries.position))
     .limit(maxEntries + 1)) as StoryEntry[]
 }
-
-/** classifier.md → Failure policy: the bound when the classifier profile sets no timeout. */
-export const PASS_TIMEOUT_DEFAULT_MS = CALL_TIMEOUT_DEFAULT_MS
 
 const CLASSIFY_PHASE = 'classify'
 
@@ -167,6 +164,7 @@ function advanceWatermark(ctx: StatusCtx, coversThrough: number): Promise<void> 
   return patchStatus(ctx, watermarkKey(coversThrough))
 }
 
+// classifier.md → Status block: `detail` is the bare cause, with no `classifier: ` prefix.
 async function recordFailure(ctx: StatusCtx, detail: string): Promise<void> {
   const status = nextStatusOnFailure(await readStatus(ctx), { error: detail, at: Date.now() })
   await writeStatus(ctx, status)
@@ -246,7 +244,7 @@ export async function* periodicClassifierPhase(
   // Read by the status block; left behind by a crash, it holds the branch until a boot clears it.
   await writeStatus(ctx, nextStatusOnStart(status))
 
-  const call = yield* boundedStructuredCall({
+  const call = yield* phaseStructuredCall({
     target: 'classifier',
     phaseName: CLASSIFY_PHASE,
     prompt,
@@ -392,14 +390,14 @@ export function ensurePeriodicClassifierPipelineRegistered(): void {
       affordance: 'pill-and-banner',
       onPreflightFailure: async (ctx, error) => {
         const detail = error.kind === 'config-resolver' ? error.failure : pipelineErrorDetail(error)
-        await recordFailure(ctx, `classifier: ${detail}`)
+        // Undefined only for a provider error with no detail, which no pre-flight raises.
+        await recordFailure(ctx, detail ?? error.kind)
       },
       // A rejected write throws past the phase (orchestrator.ts runPhases) rather than
       // returning `{ status: 'failed' }`, so this hook is what persists the failure.
       onPhaseException: async (ctx, error) => {
-        const detail = `classifier: ${error.detail}`
         try {
-          await recordFailure(ctx, detail)
+          await recordFailure(ctx, error.detail)
         } catch (e) {
           // A failed attempt lands nothing; unrecorded, the branch stays running until boot.
           logger.warn(
@@ -407,7 +405,7 @@ export function ensurePeriodicClassifierPipelineRegistered(): void {
             { branchId: ctx.branchId, error: e instanceof Error ? e.message : String(e) },
             { actionId: ctx.actionId },
           )
-          await recordFailure(ctx, detail)
+          await recordFailure(ctx, error.detail)
         }
       },
       // Not in the phase: a reversal that can't commit leaves `running` for boot recovery.

@@ -36,9 +36,9 @@
     rewrites and this slice adds one case to.
   - Milestone 7's 7.1, 7.6 and 7.15: `lib/ai/tool-step.test.ts`. This
     slice expects no edit to `lib/ai/tool-step.ts` itself: a part's
-    conversation rides in the request's `messages` (`:184`) and a reset
+    conversation rides in the request's `messages` (`:181`) and a reset
     hangs on the window stop `failedOutcome` already returns
-    (`:252-255`).
+    (`:243-246`).
   - 7.6 and 7.11: `lib/ai/model-settings.ts`, the model settings schema
     and `lib/ai/model-settings.test.ts`. 7.6 also: the schema tests
     `lib/db/app-settings/app-settings-schema.test.ts` and
@@ -223,13 +223,13 @@ provider as `user`, `assistant` and `tool` messages after the pair, the
 system half only in the call's system parameter.
 
 - `generateToolStep` puts the user half first in `messages` and the
-  system half in `system` (`lib/ai/tool-step.ts:182-191`), and
-  `ToolStepRequest.messages` is "what follows the pair" (`:49-50`). A
+  system half in `instructions` (`lib/ai/tool-step.ts:179-190`), and
+  `ToolStepRequest.messages` is "what follows the pair" (`:48-49`). A
   part's conversation therefore goes as
   `{ prompt: { system, user: openingUser }, messages: tail }`, with no
   change to the request type, the window check or the cache marker.
 - Slice 7.1 moves to an SDK that rejects a system message inside
-  `messages`, renames `system` (`:189`), and keeps
+  `messages`, renames `system` (`:188`), and keeps
   `allowSystemInMessages` off. The tail never holds one: a later task's
   instructions arrive as its user half, a user message, and its system
   half must equal the conversation's or the conversation resets
@@ -456,7 +456,7 @@ system half only in the call's system parameter.
   [Open questions](#open-questions) for what counts).
 - **`firstCall`** is `step === 1` on a fresh conversation and false on a
   carried one (`:213`), so a carried overflow comes back as a `window`
-  stop (`tool-step.ts:252-255`), the hook the resets below hang on.
+  stop (`tool-step.ts:243-246`), the hook the resets below hang on.
 - **The read set** starts fresh for every task, seeded from that task's
   own start (`:186-188`), whether or not its conversation carries
   earlier tasks'. `CloseIds` is chapter-wide and never resets.
@@ -513,7 +513,7 @@ earlier task's turns.
 - **`empty-finish` is a new trigger value**: canon's list has none for
   this clear ([Open questions](#open-questions)), and this PR adds it.
 - The overflow behind a reset still logs `provider.context_window` at
-  `warn` from the step (`tool-step.ts:249-251`).
+  `warn` from the step (`tool-step.ts:240-242`).
 
 ### The mock's tool lanes (C8)
 
@@ -654,7 +654,7 @@ and the later review's outcome.
   one.
 - Cache breakpoints past the system half on Anthropic under `single`:
   the cache marker stays on the system prefix
-  (`lib/ai/tool-step.ts:176-178`).
+  (`lib/ai/tool-step.ts:173-175`).
 - Measuring the switches and the prompts on real models:
   [followups → Tuning and play testing](../../../../followups.md#tuning-and-play-testing)
   ("Tune the close's agent").
@@ -942,7 +942,7 @@ and the later review's outcome.
     `ctx.runSettings.appSettings` (its shipped name), the boundary phase
     reads no store for it, `closePhaseContext` and the close awareness
     fixture park the cap beside `phaseContextFor`, and
-    `tool-step.test.ts:736` keeps 7.15's argument.
+    `tool-step.test.ts:774` keeps 7.15's argument.
 40. **Slice 7b.1** (`chapter-close-boundary.ts`). If 7b.1 has landed,
     `parkRange` and `parkRerunRange` keep their `recordSummary` calls,
     and the cap's read stays above the re-run branch.

@@ -7,6 +7,7 @@ import {
   UnsupportedFunctionalityError,
 } from 'ai'
 
+import type { ResolveTarget } from '../agents'
 import type { ContextWindowFailure } from '../context-window'
 import type { ReplyCutOffFailure } from '../reply-cut-off'
 
@@ -26,12 +27,22 @@ export type CallRetryError =
   | ({ tier: 'context-window' } & ContextWindowFailure)
   | ({ tier: 'reply-cut-off' } & ReplyCutOffFailure)
 
-// Thrown by a callFn when its own per-attempt timeout fires (so callWithRetry
-// classifies it as a retryable provider timeout, not a user-cancel abort).
+/** An expired call's error detail, one shape for every agent and the narrative. */
+export function providerTimeoutDetail(target: string, timeoutMs: number | undefined): string {
+  return `${target}: timeout after ${timeoutMs}ms`
+}
+
+// Thrown when an attempt's own bound fires (runBoundedAttempt), so callWithRetry classifies it as
+// a retryable provider timeout, not a user-cancel abort.
 export class ProviderTimeoutError extends Error {
-  constructor(message = 'provider call timed out') {
-    super(message)
+  /** `<target>: timeout after <ms>ms`, the failure's detail as classified. */
+  readonly detail: string
+
+  constructor(target: ResolveTarget, timeoutMs: number) {
+    const detail = providerTimeoutDetail(target, timeoutMs)
+    super(detail)
     this.name = 'ProviderTimeoutError'
+    this.detail = detail
   }
 }
 
@@ -275,7 +286,7 @@ export function classifyProviderError(
   retryAfterMs?: number
 } {
   if (error instanceof ProviderTimeoutError) {
-    return { error: { tier: 'provider', reason: 'timeout' }, retryable: true }
+    return { error: { tier: 'provider', reason: 'timeout', detail: error.detail }, retryable: true }
   }
   if (APICallError.isInstance(error)) {
     const status = error.statusCode

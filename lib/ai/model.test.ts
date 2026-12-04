@@ -82,7 +82,7 @@ describe('getModel', () => {
     expect(model).toMatchObject({
       modelId,
       provider: 'anthropic.messages',
-      specificationVersion: 'v3',
+      specificationVersion: 'v4',
     })
   })
 

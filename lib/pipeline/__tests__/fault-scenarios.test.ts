@@ -45,7 +45,8 @@ function stubPhase(scenario: StubScenario): PhaseFn {
       } catch (e) {
         // The mid-stream-timeout stub rejects with a timeout-class error; surface it
         // as a retryable provider timeout. A true user cancel aborts `signal` instead.
-        if (treatRejectionAsTimeout && !signal.aborted) throw new ProviderTimeoutError()
+        if (treatRejectionAsTimeout && !signal.aborted)
+          throw new ProviderTimeoutError('classifier', 30_000)
         throw e
       }
     }
@@ -136,7 +137,11 @@ describe('stub fault scenarios', () => {
     const result = expectRan(await runPipeline('stub', ctx))
 
     expect(result.outcome).toBe('failed')
-    expect(result.error).toMatchObject({ kind: 'provider', reason: 'timeout' })
+    expect(result.error).toMatchObject({
+      kind: 'provider',
+      reason: 'timeout',
+      detail: 'classifier: timeout after 30000ms',
+    })
     expect(recoverableCount()).toBe(1) // maxProviderAttempts - 1
   })
 

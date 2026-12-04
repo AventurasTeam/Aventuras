@@ -147,7 +147,7 @@ function streamCall(
 function failingStreamCall() {
   return streamCall({
     stream: {
-      fullStream: (async function* () {
+      stream: (async function* () {
         throw new Error('stop after call')
       })(),
     },
@@ -317,12 +317,12 @@ describe('per-turn pipeline declaration', () => {
     hydrateEntries(phaseDb, 'b1', [])
     entitiesStore.hydrate('b1', [])
     const controller = new AbortController()
-    // ai@6 fullStream ends without throwing on abort (an 'abort' part, no
+    // ai@7's stream ends without throwing on abort (an 'abort' part, no
     // onError) — the phase must classify via the signal, not a stream error.
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             controller.abort()
           })(),
         },
@@ -349,7 +349,7 @@ describe('per-turn pipeline declaration', () => {
         timedOut: () => true,
         timeoutMs: 45_000,
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: 'text-delta', text: 'The lantern gutt' }
           })(),
         },
@@ -381,7 +381,7 @@ describe('per-turn pipeline declaration', () => {
         timedOut: () => expired,
         timeoutMs: 45_000,
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: 'text-delta', text: 'The lantern gutt' }
             opts.onError?.({ error: new Error('upstream overloaded') })
             expired = true
@@ -418,7 +418,7 @@ describe('per-turn pipeline declaration', () => {
         timedOut: () => expired,
         timeoutMs: 45_000,
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: 'text-delta', text: 'The lantern gutt' }
             expired = true
             opts.onError?.({ error: new Error('fetch failed: The operation was aborted.') })
@@ -511,7 +511,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield {
               type: 'text-delta',
               text: 'The story begins.\n<state><scene_entities>c1</scene_entities><world_time_delta>15</world_time_delta></state>',
@@ -626,7 +626,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield {
               type: 'text-delta',
               text:
@@ -708,7 +708,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: 'text-delta', text: raw }
           })(),
         },
@@ -777,7 +777,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield {
               type: 'text-delta',
               text: 'The story begins.\n<state><scene_entities>c99</scene_entities><world_time_delta>15</world_time_delta></state>',
@@ -860,7 +860,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield {
               type: 'text-delta',
               text: 'The story begins.\n<state><current_location>l999</current_location></state>',
@@ -936,7 +936,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield {
               type: 'text-delta',
               text: 'Going back in time?\n<state><world_time_delta>-30</world_time_delta></state>',
@@ -1013,7 +1013,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield {
               type: 'text-delta',
               text: 'Narrative text\n<state><scene_entities>char_1</scene_entities><visual_changes><entity id="char_1" type="attire">torn cloak</state>',
@@ -1099,7 +1099,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: 'text-delta', text: 'Narrative text\n<state></state>' }
           })(),
         },
@@ -1178,7 +1178,7 @@ describe('per-turn pipeline declaration', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: 'text-delta', text: 'Narrative text and nothing else.' }
           })(),
         },
@@ -1360,7 +1360,7 @@ async function runNarrativeWith(opts: {
   streamTextMock.mockReturnValue(
     streamCall({
       stream: {
-        fullStream: (async function* () {
+        stream: (async function* () {
           yield { type: 'text-delta', text: opts.narrative }
         })(),
       },
@@ -1872,7 +1872,7 @@ describe('narrative fold — creates', () => {
     streamTextMock.mockReturnValue(
       streamCall({
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: 'text-delta', text }
           })(),
         },
@@ -3151,7 +3151,7 @@ describe('narrative — how the reply ended', () => {
         promptEstimate: () => estimate,
         ...opts.call,
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             for (const text of opts.reasoningDeltas ?? []) yield { type: 'reasoning-delta', text }
             if (opts.text !== '') yield { type: 'text-delta', text: opts.text }
             estimate = opts.promptEstimate ?? null
@@ -3159,7 +3159,7 @@ describe('narrative — how the reply ended', () => {
           finishReason: opts.finishReason,
           rawFinishReason: opts.rawFinishReason,
           usage: opts.usage,
-          reasoningText: opts.reasoningDeltas?.join(''),
+          finalStep: Promise.resolve({ reasoningText: opts.reasoningDeltas?.join('') }),
         },
       }),
     )
@@ -3666,6 +3666,9 @@ describe('narrative — how the reply ended', () => {
       reasoningDeltas: THOUGHT,
     })
 
+    expect(entry?.metadata?.reasoning).toBe(
+      'The keeper lied about the tide, so the lantern is a signal.',
+    )
     expect(entry?.metadata?.reasoningEstimate).toBe(thoughtCount)
     expect(entry?.metadata?.tokens).not.toHaveProperty('reasoning')
   })
@@ -3784,7 +3787,7 @@ describe('narrative — a stream error', () => {
         fromOverride,
         promptSections: () => promptSections,
         stream: {
-          fullStream: (async function* () {
+          stream: (async function* () {
             yield { type: 'text-delta', text: 'The lantern gutt' }
             opts.onError?.({ error })
           })(),

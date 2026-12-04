@@ -52,7 +52,9 @@ slice plans when relevant.
   — Android's Hermes 0.14.1 has no `toSorted`, `Object.groupBy`,
   `Promise.withResolvers` or Set algebra; a lint rejects the names it
   can match in shipped code; check the runtime library for anything
-  newer than ES2022.
+  newer than ES2022. React Native's `AbortSignal` lacks `any` and
+  `throwIfAborted`, which AI SDK v7 calls; `lib/polyfills` installs
+  both.
 - [RN's global `fetch` cannot stream](./rn-fetch-cannot-stream.md)
   — whatwg-fetch is XHR-backed and exposes no `body`, so SSE calls
   fail as an AI SDK `Failed to process successful response` at

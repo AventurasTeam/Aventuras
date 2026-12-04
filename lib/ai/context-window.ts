@@ -199,6 +199,8 @@ function countPartTokens(part: PromptPart): number {
     case 'tool-result':
       return countOnce(part.toolName) + countOnce(outputText(part.output))
     case 'file':
+    case 'reasoning-file':
+    case 'custom':
     case 'tool-approval-response':
       return 0
     default: {
@@ -291,7 +293,7 @@ export function windowCheckMiddleware(opts: {
     }
   }
   return {
-    specificationVersion: 'v3',
+    specificationVersion: 'v4',
     wrapGenerate: ({ params, doGenerate }) => checked(params.prompt, params.tools, doGenerate),
     wrapStream: ({ params, doStream }) => checked(params.prompt, params.tools, doStream),
   }

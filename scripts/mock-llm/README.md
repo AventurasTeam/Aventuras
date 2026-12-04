@@ -115,10 +115,12 @@ obvious.
 
 **Structured calls retry once.** `generateStructured` wraps the call in
 `callWithRetry` with `maxProviderAttempts: 2`, so a failure budget of 1 on a
-structured lane is swallowed before the app ever sees it. Use 2 or more.
-`http` with a status the app doesn't retry (401, 403), `hang` with no profile
-timeout, `length` and the two overflow kinds are the exceptions: a cut reply and an
-overflow rejection are never retried, so a budget of 1 reaches the app.
+structured lane is swallowed before the app ever sees it. Use 2 or more. A
+`hang` counts too: each attempt has a bound of its own (the profile's `timeout`,
+or 300 s), so the retry runs once the first attempt's bound expires. `http`
+with a status the app doesn't retry (401, 403), `length` and the two overflow
+kinds are the exceptions: a cut reply and an overflow rejection are never
+retried, so a budget of 1 reaches the app.
 
 `malformed`, `stream-cut` and `length` alter a canned reply, so on a passthrough
 lane they do nothing and stay armed; `http`, `hang` and the overflow kinds still
@@ -133,9 +135,8 @@ with a note that there was no call to cut. `length` keeps the
 calls whole and ends with `finish_reason: 'length'`: the app drops the
 reply and sends the step once more, so a budget of 1 there is swallowed
 too, and 2 stops the task as cut off. A `length` reply doesn't move a
-sequence on, so the retry gets the same step. `http` acts as on a
-structured lane. A `hang` is never retried: the step has one bound over
-the whole call, so it fails the step when it expires. An overflow kind
+sequence on, so the retry gets the same step. `http` and `hang` act as
+on a structured lane. An overflow kind
 stops the task, or fails the close on a task's first call.
 The panel's retry warning follows these rules on a tool lane.
 
@@ -145,7 +146,8 @@ Narrative has no such wrapper, so one `http` failure fails the run, as does a
 The other kinds commit: `malformed` through
 piggyback parse recovery, `stream-cut` as a reply holding what arrived, with
 an `interrupted` notice when the cut fell in the prose (the SDK reports the
-missing stop frame as `other` with no raw reason), and `length` as below.
+missing stop frame as an error and an `error` finish; the app drops the error
+and reads the finish as `interrupted`), and `length` as below.
 
 Where a narrative `length` cut lands depends on the active response: the mock
 halves the rendered reply, prose plus its trailing blocks. On "Long scene" the

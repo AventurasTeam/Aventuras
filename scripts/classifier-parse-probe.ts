@@ -7,6 +7,7 @@ import { drizzle } from 'drizzle-orm/sqlite-proxy'
 import { z } from 'zod'
 
 import {
+  ATTEMPT_TIMEOUT_DEFAULT_MS,
   describeCallRetryError,
   generateStructured,
   type CallRetryError,
@@ -38,10 +39,7 @@ import {
 import { dbSchema } from '@/lib/db/schema'
 import { IdBiMap } from '@/lib/ids'
 import { buildClassifierContext } from '@/lib/pipeline/definitions/classifier-context'
-import {
-  PASS_TIMEOUT_DEFAULT_MS,
-  readKnownHappenings,
-} from '@/lib/pipeline/definitions/periodic-classifier'
+import { readKnownHappenings } from '@/lib/pipeline/definitions/periodic-classifier'
 import { renderTemplate, TEMPLATE_IDS, type RenderedPrompt } from '@/lib/prompts'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 import { resolveLead } from '@/lib/world'
@@ -338,7 +336,8 @@ async function attempt(
     prompt,
     schema,
     config,
-    AbortSignal.timeout(PASS_TIMEOUT_DEFAULT_MS),
+    // Up to 3 attempts of the default bound (2 provider, 2 parse budgets); +60 s for a backoff.
+    AbortSignal.timeout(3 * ATTEMPT_TIMEOUT_DEFAULT_MS + 60_000),
     { actionId: null },
   )
   if (result.status === 'not-configured')
