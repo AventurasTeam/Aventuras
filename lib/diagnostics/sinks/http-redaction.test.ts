@@ -109,6 +109,26 @@ describe('http redaction', () => {
     )
   })
 
+  it('redacts a known secret from a URL fragment', () => {
+    registerProviderSecrets({ apiKey: REALISTIC_SECRET })
+    const redacted = redactUrl(
+      `https://generativelanguage.googleapis.com/v1beta#/models?pageSize=1000&key=${REALISTIC_SECRET}`,
+    )
+
+    expect(redacted).not.toContain(REALISTIC_SECRET)
+    expect(redacted).toBe(
+      'https://generativelanguage.googleapis.com/v1beta#/models?pageSize=1000&key=***',
+    )
+  })
+
+  it('returns a URL whose fragment holds no secret as it came', () => {
+    registerProviderSecrets({ apiKey: REALISTIC_SECRET })
+    // Re-serialized, the spaces would come back percent-encoded.
+    const url = 'https://g.test/v1beta#/models?note=no secret here'
+
+    expect(redactUrl(url)).toBe(url)
+  })
+
   it('redacts an OAI-compat key across header placements by value', () => {
     setHttpCallKnownSecretValues(['sk-oai-compat-xyz'])
 
