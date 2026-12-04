@@ -394,14 +394,13 @@
         enabled: settings.systemServicesSettings.styleReviewer.enabled,
         triggerInterval: settings.systemServicesSettings.styleReviewer.triggerInterval,
         recentEntriesCount: settings.systemServicesSettings.styleReviewer.recentEntriesCount,
-        currentCounter: ui.messagesSinceLastStyleReview,
-        shouldIncrement: countStyleReview,
+        narrationsSinceReview: ui.narrationsSinceStyleReview(story.entries),
+        newTurn: countStyleReview,
         source: styleReviewSource,
       },
       styleReviewCallbacks: {
-        incrementCounter: ui.incrementStyleReviewCounter.bind(ui),
         setLoading: ui.setStyleReviewLoading.bind(ui),
-        setResult: ui.setStyleReview.bind(ui),
+        setResult: ui.recordStyleReview.bind(ui),
       },
       chapterCheck: {
         storyId,
@@ -695,11 +694,9 @@
         storyMode: currentStoryRef.mode ?? 'adventure',
         pov: story.pov,
         tense: story.tense,
-        // Gated on the setting, not just on the scheduler: `lastStyleReview` is persisted
-        // and restored on load, so a review produced before the feature was switched off
-        // would otherwise keep reaching the narrator prompt forever.
+        // Gated on the setting: stored reviews would otherwise outlive switching it off.
         styleReview: settings.systemServicesSettings.styleReviewer.enabled
-          ? ui.lastStyleReview
+          ? ui.styleGuidance(story.entries, settings.systemServicesSettings.styleReviewer)
           : null,
         activationTracker,
         translationSettings: settings.translationSettings,

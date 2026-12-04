@@ -1,0 +1,114 @@
+import { describe, it, expect } from 'vitest'
+import type { StoryEntry, StyleReview } from '#lib/types/index.ts'
+import {
+  guidanceFor,
+  narrationsAfter,
+  narrationsSinceReview,
+  newestNarration,
+} from './styleReviewSelection'
+
+type PathEntry = Pick<StoryEntry, 'id' | 'type'>
+
+/** `n1`..`nN` narrations, each after a user action `a1`..`aN`. */
+function turns(count: number, prefix = 'n'): PathEntry[] {
+  return Array.from({ length: count }, (_, i) => [
+    { id: `a-${prefix}${i + 1}`, type: 'user_action' as const },
+    { id: `${prefix}${i + 1}`, type: 'narration' as const },
+  ]).flat()
+}
+
+function review(entryId: string, failed = false): StyleReview {
+  const base = {
+    id: `r-${entryId}`,
+    storyId: 's1',
+    entryId,
+    overallAssessment: '',
+    reviewedEntryCount: 32,
+    createdAt: 0,
+  }
+  return failed
+    ? { ...base, phrases: null, failure: 'provider down' }
+    : { ...base, phrases: [], failure: null }
+}
+
+const schedule = { triggerInterval: 6, recentEntriesCount: 32 }
+
+describe('narrationsAfter', () => {
+  it('counts every narration when nothing has been reviewed', () => {
+    expect(narrationsAfter(turns(4), null)).toBe(4)
+  })
+
+  it('counts narrations after the entry', () => {
+    expect(narrationsAfter(turns(10), 'n4')).toBe(6)
+  })
+})
+
+describe('when a review is due', () => {
+  it('counts from the newest review on the path', () => {
+    expect(narrationsSinceReview(turns(22), [review('n10'), review('n16')])).toBe(6)
+  })
+
+  it('counts from a failed review too', () => {
+    expect(narrationsSinceReview(turns(22), [review('n10'), review('n16', true)])).toBe(6)
+  })
+
+  it('counts from the earlier review when the newest one was regenerated away', () => {
+    // n22 was regenerated: its review went with it, and the new narration takes its place.
+    const path = [
+      ...turns(21),
+      { id: 'a-n22', type: 'user_action' },
+      { id: 'n22b', type: 'narration' },
+    ] as PathEntry[]
+    expect(narrationsSinceReview(path, [review('n16'), review('n22')])).toBe(6)
+  })
+
+  it('does not count turns on another branch', () => {
+    const branchA = turns(14)
+    const branchB = [...turns(10), ...turns(4, 'b')]
+    const reviews = [review('n10')]
+
+    expect(narrationsSinceReview(branchB, reviews)).toBe(4)
+    expect(narrationsSinceReview(branchA, reviews)).toBe(4)
+  })
+
+  it('stores a new review on the newest narration', () => {
+    expect(newestNarration([...turns(3), { id: 'a-last', type: 'user_action' }])).toBe('n3')
+  })
+})
+
+describe('the guidance the narrator receives', () => {
+  it('uses the newest successful review on the path', () => {
+    expect(guidanceFor(turns(22), [review('n10'), review('n16')], schedule)?.entryId).toBe('n16')
+  })
+
+  it('keeps the earlier guidance when the newest review failed', () => {
+    expect(guidanceFor(turns(22), [review('n10'), review('n16', true)], schedule)?.entryId).toBe(
+      'n10',
+    )
+  })
+
+  it("does not use another branch's review", () => {
+    const branchA = turns(12)
+    const reviews = [review('b2')]
+    expect(guidanceFor(branchA, reviews, schedule)).toBeNull()
+  })
+
+  it('inherits a review from before the fork', () => {
+    const branchB = [...turns(10), ...turns(2, 'b')]
+    expect(guidanceFor(branchB, [review('n10')], schedule)?.entryId).toBe('n10')
+  })
+
+  it('drops guidance more than half the reviewed window old', () => {
+    expect(guidanceFor(turns(26), [review('n10')], schedule)?.entryId).toBe('n10')
+    expect(guidanceFor(turns(27), [review('n10')], schedule)).toBeNull()
+  })
+
+  it('never expires guidance before a long interval comes round', () => {
+    const long = { triggerInterval: 20, recentEntriesCount: 32 }
+    expect(guidanceFor(turns(28), [review('n10')], long)?.entryId).toBe('n10')
+  })
+
+  it('treats a review with no phrases as clean, not as missing', () => {
+    expect(guidanceFor(turns(12), [review('n6'), review('n10')], schedule)?.phrases).toEqual([])
+  })
+})

@@ -11,6 +11,7 @@ mod image_profiles;
 mod migration_patch;
 #[cfg(test)]
 mod reasoning_effort;
+mod style_reviews;
 mod sync;
 #[cfg(test)]
 mod test_db;
@@ -322,6 +323,12 @@ pub(crate) fn migrations() -> Vec<Migration> {
             version: 48,
             description: "hold_sync_suspend",
             sql: include_str!("../migrations/048_hold_sync_suspend.sql"),
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 49,
+            description: "style_reviews",
+            sql: include_str!("../migrations/049_style_reviews.sql"),
             kind: MigrationKind::Up,
         },
     ]

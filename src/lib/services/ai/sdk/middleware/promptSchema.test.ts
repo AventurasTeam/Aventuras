@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { z } from 'zod'
 import type { JSONSchema7 } from 'json-schema'
 import { schemaToTypeScriptBlock } from './promptSchema'
+import { styleReviewResultSchema } from '../schemas/style'
 
 /** The shape the middleware actually receives: whatever Zod emits for the service schema. */
 function asJsonSchema(schema: z.ZodType): JSONSchema7 {
@@ -54,5 +55,13 @@ describe('schemaToTypeScriptBlock', () => {
     expect(block.startsWith('interface Response {')).toBe(true)
     expect(block).toContain('a: string;')
     expect(block).toContain('b?: string;')
+  })
+
+  it('gives the Style Reviewer its severity levels and a numeric frequency', () => {
+    const block = schemaToTypeScriptBlock(asJsonSchema(styleReviewResultSchema))
+
+    expect(block).toContain('low: 2-3 occurrences, medium: 4-5, high: 6 or more')
+    expect(block).toContain('as a number')
+    expect(block).not.toContain('contexts')
   })
 })

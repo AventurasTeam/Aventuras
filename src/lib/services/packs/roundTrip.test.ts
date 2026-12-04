@@ -81,6 +81,7 @@ vi.mock('#lib/services/database.ts', () => ({
     getBranches: vi.fn(async () => []),
     getChapters: vi.fn(async () => []),
     getTimeAnchors: vi.fn(async () => []),
+    getStyleReviews: vi.fn(async () => []),
     getWorldStateRecordsForStory: vi.fn(async () => []),
     getWorldStateMarksForStory: vi.fn(async () => []),
     setTimeAnchor: vi.fn(async () => {}),
@@ -129,7 +130,7 @@ beforeEach(() => {
 async function exportStory() {
   const data = await gatherStoryData('story-1')
   await exportService.exportToAventura(
-    { id: 'story-1', title: 'Yuka', styleReviewState: null, settings: {} } as never,
+    { id: 'story-1', title: 'Yuka', settings: {} } as never,
     [{ id: 'entry-1', type: 'narration', content: 'c', parentId: null, position: 0 }] as never,
     [
       {

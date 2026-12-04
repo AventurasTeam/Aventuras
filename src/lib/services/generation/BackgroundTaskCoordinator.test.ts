@@ -82,8 +82,8 @@ function setup(over: Overrides = {}) {
       enabled: false,
       triggerInterval: 3,
       recentEntriesCount: 10,
-      currentCounter: 0,
-      shouldIncrement: false,
+      narrationsSinceReview: 0,
+      newTurn: false,
       source: 'test',
     },
     chapterCheck: {
@@ -318,7 +318,13 @@ describe('a cut chapter', () => {
   it('starts the card on the cut, without waiting for the style review', async () => {
     const t = setup()
     let finishReview!: () => void
-    t.input.styleReview = { ...t.input.styleReview, enabled: true, currentCounter: 5 }
+    t.input.styleReview = {
+      ...t.input.styleReview,
+      enabled: true,
+      newTurn: true,
+      narrationsSinceReview: 5,
+      entries: [{ id: 'n1', type: 'narration' }] as never,
+    }
     t.deps.styleReview.analyzeStyle = vi.fn(
       () =>
         new Promise((resolve) => {

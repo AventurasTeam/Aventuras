@@ -21,7 +21,7 @@ import type {
   WorldStateDelta,
   WorldStateMark,
   WorldStateRecord,
-  PersistentStyleReviewState,
+  StyleReview,
   EmbeddedImage,
 } from '#lib/types/index.ts'
 import type {
@@ -95,7 +95,7 @@ export interface AventuraExport {
   items: Item[]
   storyBeats: StoryBeat[]
   lorebookEntries?: Entry[] // Added in v1.1.0
-  styleReviewState?: PersistentStyleReviewState | null // Added in v1.2.0
+  // v1.2.0 to v1.11.0 carried a single `styleReviewState`, which import ignores.
   // Note: story.timeTracker added in v1.3.0
   embeddedImages?: EmbeddedImage[] // Added in v1.4.0
   checkpoints?: ExportedCheckpoint[] // Added in v1.6.0
@@ -106,6 +106,7 @@ export interface AventuraExport {
   timeAnchors?: TimeAnchor[] // Added in v1.10.0
   worldStateRecords?: WorldStateRecord[] // Added in v1.11.0
   worldStateMarks?: WorldStateMark[] // Added in v1.11.0
+  styleReviews?: StyleReview[] // Added in v1.12.0
 }
 
 /**
@@ -134,8 +135,10 @@ export interface AventuraExport {
  * - v1.11.0 Added worldStateRecords (State Tracking's change records, headers and breaks) and
  *          worldStateMarks (where each chapter and checkpoint falls among them).
  *          Absent from `FEATURE_HISTORY` for the same reason: only Labs stories have any.
+ * - v1.12.0 Added styleReviews (one per reviewed narration) and dropped styleReviewState.
+ *          Absent from `FEATURE_HISTORY`: a story without reviews is normal.
  */
-export const EXPORT_FORMAT_VERSION = '1.11.0'
+export const EXPORT_FORMAT_VERSION = '1.12.0'
 
 export interface ImportResult {
   success: boolean

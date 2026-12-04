@@ -9,8 +9,8 @@ import type {
   Item,
   StoryBeat,
   ActionInputType,
-  PersistentStyleReviewState,
-  PersistentStyleReviewResult,
+  StyleGuidance,
+  StyleReview,
   TimeTracker,
   EmbeddedImageMeta,
   PersistentCharacterSnapshot,
@@ -21,6 +21,10 @@ import type { ActionChoice } from '#lib/services/ai/sdk/schemas/actionchoices.ts
 import type { Suggestion } from '#lib/services/ai/sdk/schemas/suggestions.ts'
 import { actionChoiceSchema, suggestionSchema } from '#lib/services/ai/sdk/schemas/index.ts'
 import type { StyleReviewResult } from '#lib/services/ai/generation/StyleReviewerService.ts'
+import {
+  guidanceFor,
+  narrationsSinceReview,
+} from '#lib/services/ai/generation/styleReviewSelection.ts'
 import type {
   EntryRetrievalResult,
   ActivationTracker,
@@ -295,11 +299,10 @@ class UIStore {
   suggestionsRegenerationNeeded = $state(false)
 
   // Style reviewer state
-  messagesSinceLastStyleReview = $state(0)
-  lastStyleReview = $state<StyleReviewResult | null>(null)
+  /** Every review of the current story, on any branch; selection filters to the path. */
+  styleReviews = $state<StyleReview[]>([])
   styleReviewLoading = $state(false)
   private currentStyleReviewStoryId = $state<string | null>(null)
-  styleReviewStateWrite = Promise.resolve()
 
   // Cached retrieval result, reused by retry and regenerate to skip the whole phase.
   lastRetrievalResult = $state<RetrievalResult | null>(null)
@@ -1544,35 +1547,13 @@ class UIStore {
 
   // Style reviewer methods
 
-  /**
-   * Set the current story ID for style review state tracking.
-   * Called when switching stories.
-   */
-  setCurrentStyleReviewStoryId(storyId: string | null) {
-    this.currentStyleReviewStoryId = storyId
-  }
-
-  /**
-   * Load style review state from persistent storage.
-   * Called when a story is loaded.
-   */
-  loadStyleReviewState(storyId: string, state: PersistentStyleReviewState | null) {
+  /** Loads a story's reviews. A story opened while they load keeps its own. */
+  async loadStyleReviews(storyId: string) {
     this.currentStyleReviewStoryId = storyId
     this.styleReviewLoading = false
-    if (state) {
-      this.messagesSinceLastStyleReview = state.messagesSinceLastReview
-      // Convert persistent format to StyleReviewResult (they're compatible)
-      this.lastStyleReview = state.lastReview as StyleReviewResult | null
-      console.log('[UI] Restored style review state', {
-        storyId,
-        messagesSinceLastReview: state.messagesSinceLastReview,
-        hasLastReview: !!state.lastReview,
-      })
-    } else {
-      // Reset to defaults for new stories or stories without style review data
-      this.messagesSinceLastStyleReview = 0
-      this.lastStyleReview = null
-    }
+    this.styleReviews = []
+    const reviews = await database.getStyleReviews(storyId)
+    if (this.currentStyleReviewStoryId === storyId) this.styleReviews = reviews
   }
 
   /**
@@ -1580,8 +1561,7 @@ class UIStore {
    * Only clears in-memory state, does not affect DB.
    */
   clearStyleReviewState() {
-    this.messagesSinceLastStyleReview = 0
-    this.lastStyleReview = null
+    this.styleReviews = []
     this.styleReviewLoading = false
     this.currentStyleReviewStoryId = null
   }
@@ -1596,61 +1576,33 @@ class UIStore {
     this.setLastLorebookRetrieval(null, null)
   }
 
-  /**
-   * Persist current style review state to database.
-   */
-  private persistStyleReviewState() {
-    const storyId = this.currentStyleReviewStoryId
-    if (!storyId) return
-
-    const state: PersistentStyleReviewState = {
-      messagesSinceLastReview: this.messagesSinceLastStyleReview,
-      lastReview: this.lastStyleReview as PersistentStyleReviewResult | null,
+  /** Stores a finished review, failed or not, on the narration it ran after. */
+  async recordStyleReview(result: StyleReviewResult, storyId: string, entryId: string) {
+    const base = {
+      id: crypto.randomUUID(),
+      storyId,
+      entryId,
+      overallAssessment: result.overallAssessment,
+      reviewedEntryCount: result.reviewedEntryCount,
+      createdAt: result.timestamp,
     }
-
-    this.persistStyleReviewStateForStory(storyId, state)
+    const review: StyleReview = result.failure
+      ? { ...base, phrases: null, failure: result.failure }
+      : { ...base, phrases: result.phrases, failure: null }
+    if (!(await database.insertStyleReview(review))) return
+    if (storyId === this.currentStyleReviewStoryId)
+      this.styleReviews = [...this.styleReviews, review]
   }
 
-  /**
-   * Persist style review state for a specific story without changing in-memory state.
-   */
-  private persistStyleReviewStateForStory(storyId: string, state: PersistentStyleReviewState) {
-    this.styleReviewStateWrite = this.styleReviewStateWrite
-      .catch(() => {})
-      .then(() => database.saveStyleReviewState(storyId, state))
-      .catch((err) => {
-        console.warn('[UI] Failed to persist style review state:', err)
-      })
+  narrationsSinceStyleReview(path: readonly StoryEntry[]): number {
+    return narrationsSinceReview(path, this.styleReviews)
   }
 
-  incrementStyleReviewCounter() {
-    this.messagesSinceLastStyleReview++
-    this.persistStyleReviewState()
-  }
-
-  resetStyleReviewCounter() {
-    this.messagesSinceLastStyleReview = 0
-    this.persistStyleReviewState()
-  }
-
-  setStyleReview(result: StyleReviewResult, storyId?: string | null) {
-    if (storyId && storyId !== this.currentStyleReviewStoryId) {
-      const state: PersistentStyleReviewState = {
-        messagesSinceLastReview: 0,
-        lastReview: result as PersistentStyleReviewResult,
-      }
-      this.persistStyleReviewStateForStory(storyId, state)
-      return
-    }
-
-    this.lastStyleReview = result
-    this.messagesSinceLastStyleReview = 0
-    this.persistStyleReviewState()
-  }
-
-  clearStyleReview() {
-    this.lastStyleReview = null
-    this.persistStyleReviewState()
+  styleGuidance(
+    path: readonly StoryEntry[],
+    schedule: { triggerInterval: number; recentEntriesCount: number },
+  ): StyleGuidance | null {
+    return guidanceFor(path, this.styleReviews, schedule)
   }
 
   setStyleReviewLoading(loading: boolean, storyId?: string | null) {

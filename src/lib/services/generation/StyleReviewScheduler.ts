@@ -1,13 +1,15 @@
 /**
  * StyleReviewScheduler - Handles style review scheduling logic extracted from ActionInput.svelte.
- * Manages counter state via callbacks and triggers review when threshold is met.
+ * Runs a review after a new turn once enough narrations follow the newest review on the path.
  */
 
 import type { StoryEntry, StoryMode, POV, Tense } from '#lib/types/index.ts'
 import type { StyleReviewResult } from '#lib/services/ai/generation/StyleReviewerService.ts'
 import { createLogger } from '#lib/log.ts'
+import { newestNarration } from '#lib/services/ai/generation/styleReviewSelection.ts'
 import {
   closeStep,
+  describeActivityError,
   failStep,
   NO_ACTIVITY,
   type ActivityReporter,
@@ -24,8 +26,10 @@ export interface StyleReviewCheckInput {
   enabled: boolean
   triggerInterval: number
   recentEntriesCount: number
-  currentCounter: number
-  shouldIncrement: boolean
+  /** Narrations on the path since its newest review, failed or not. */
+  narrationsSinceReview: number
+  /** Only a new turn may start a review; regenerating and retrying never do. */
+  newTurn: boolean
   source: string
 }
 
@@ -47,9 +51,9 @@ export interface StyleReviewActivity {
 }
 
 export interface StyleReviewUICallbacks {
-  incrementCounter: () => void
   setLoading: (loading: boolean, storyId: string) => void
-  setResult: (result: StyleReviewResult, storyId: string) => void
+  /** Stores the review, failed or not, on `entryId`. */
+  setResult: (result: StyleReviewResult, storyId: string, entryId: string) => Promise<void>
 }
 
 export interface StyleReviewCheckResult {
@@ -83,29 +87,23 @@ export class StyleReviewScheduler {
       enabled,
       triggerInterval,
       recentEntriesCount,
-      currentCounter,
-      shouldIncrement,
+      narrationsSinceReview,
+      newTurn,
       source,
     } = input
 
     if (!enabled || !storyId) return { triggered: false }
 
-    // Increment counter for new messages if requested
-    let effectiveCounter = currentCounter
-    if (shouldIncrement) {
-      effectiveCounter = currentCounter + 1
-      uiCallbacks?.incrementCounter()
-    }
-
     log('Style review counter', {
       source,
       storyId,
-      counter: effectiveCounter,
+      narrationsSinceReview,
       triggerInterval,
-      incremented: shouldIncrement,
+      newTurn,
     })
 
-    if (effectiveCounter < triggerInterval) return { triggered: false }
+    const entryId = newestNarration(entries)
+    if (!newTurn || narrationsSinceReview < triggerInterval || !entryId) return { triggered: false }
 
     log('Triggering style review...')
     uiCallbacks?.setLoading(true, storyId)
@@ -126,12 +124,23 @@ export class StyleReviewScheduler {
         stepId || undefined,
       )
       closeStep(activity, stepId, result.failure)
-      uiCallbacks?.setResult(result, storyId)
+      await uiCallbacks?.setResult(result, storyId, entryId)
       log('Style review complete', { phrasesFound: result.phrases.length })
       return { triggered: true, result }
     } catch (error) {
       failStep(activity, stepId, error)
       log('Style review failed (non-fatal)', error)
+      await uiCallbacks?.setResult(
+        {
+          phrases: [],
+          overallAssessment: 'Analysis failed.',
+          reviewedEntryCount: 0,
+          timestamp: Date.now(),
+          failure: describeActivityError(error),
+        },
+        storyId,
+        entryId,
+      )
       return { triggered: false, failed: true }
     } finally {
       uiCallbacks?.setLoading(false, storyId)

@@ -40,6 +40,7 @@ const calls = {
   checkpoints: [] as any[],
   images: [] as any[],
   anchors: [] as any[],
+  reviews: [] as any[],
   branchUpdates: [] as any[],
   currentBranch: [] as any[],
 }
@@ -60,6 +61,7 @@ vi.mock('#lib/services/database.ts', () => ({
     transaction: vi.fn(async () => []),
     createEmbeddedImage: vi.fn(async (i: any) => void calls.images.push(i)),
     setTimeAnchor: vi.fn(async (a: any) => void calls.anchors.push(a)),
+    insertStyleReview: vi.fn(async (r: any) => (calls.reviews.push(r), true)),
     updateBranch: vi.fn(async (id: string, u: any) => void calls.branchUpdates.push({ id, ...u })),
     setStoryCurrentBranch: vi.fn(
       async (s: string, b: string) => void calls.currentBranch.push({ s, b }),
@@ -338,6 +340,65 @@ describe('importFromContent — time anchors', () => {
     } finally {
       warn.mockRestore()
     }
+  })
+})
+
+describe('importFromContent — style reviews', () => {
+  const review = (entryId: string, failed = false) => ({
+    id: `review-${entryId}`,
+    storyId: 'story-old',
+    entryId,
+    phrases: failed
+      ? null
+      : [{ phrase: 'eyes widening', frequency: 5, severity: 'medium', alternatives: [] }],
+    overallAssessment: 'Repetitive.',
+    reviewedEntryCount: 32,
+    failure: failed ? 'provider down' : null,
+    createdAt: 1,
+  })
+  const reviewed = (overrides: Record<string, any> = {}) =>
+    baseExport({
+      version: '1.12.0',
+      entries: [
+        { id: 'e1', type: 'narration', content: 'first', parentId: null, position: 0 },
+        { id: 'e2', type: 'narration', content: 'second', parentId: 'e1', position: 1 },
+      ],
+      styleReviews: [review('e1'), review('e2', true)],
+      ...overrides,
+    })
+
+  it('binds each review to the imported copy of its entry, once, across branches', async () => {
+    const data = reviewed({
+      branches: [
+        { id: 'br1', name: 'A branch', parentBranchId: null, forkEntryId: 'e1', createdAt: 1 },
+      ],
+    })
+
+    await exportService.importFromContent(json(data))
+
+    expect(calls.reviews.map((r) => r.entryId)).toEqual([calls.entries[0].id, calls.entries[1].id])
+    for (const r of calls.reviews) expect(r.storyId).toBe(calls.stories[0].id)
+    expect(calls.reviews[1]).toMatchObject({ phrases: null, failure: 'provider down' })
+  })
+
+  it('drops a review whose entry did not survive the import', async () => {
+    await exportService.importFromContent(json(reviewed({ styleReviews: [review('gone')] })))
+    expect(calls.reviews).toEqual([])
+  })
+
+  it('imports a file with the earlier single review state with no reviews', async () => {
+    const data = baseExport({
+      version: '1.11.0',
+      styleReviewState: {
+        messagesSinceLastReview: 3,
+        lastReview: { phrases: [], overallAssessment: '' },
+      },
+    })
+
+    await exportService.importFromContent(json(data))
+
+    expect(calls.reviews).toEqual([])
+    expect(calls.stories[0]).not.toHaveProperty('styleReviewState')
   })
 })
 
