@@ -81,7 +81,8 @@ async function checkKey(
   run: KeyCheckRun,
   entries: readonly CatalogEntry[],
 ): Promise<TestProviderResult | undefined> {
-  switch (PROVIDER_WIRE[run.type].keyCheck) {
+  const { keyCheck } = PROVIDER_WIRE[run.type]
+  switch (keyCheck) {
     case 'catalog':
       return undefined
     case 'openrouter-key':
@@ -90,6 +91,10 @@ async function checkKey(
       return checkKeyRoute(run, run.base.replace(/\/v1$/, ''), '/personalized/v1/models')
     case 'nim-chat':
       return checkNimChat(run, entries)
+    default: {
+      const unreachable: never = keyCheck
+      return unreachable
+    }
   }
 }
 
