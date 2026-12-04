@@ -399,4 +399,70 @@ describe('refreshCatalogsAtLaunch', () => {
     expect(modelIds('prov_two')).toEqual(['two-model'])
     expect(logsOf('provider.catalog_refresh_failed')).toEqual([])
   })
+
+  it('passes over a provider removed before its turn and goes on to the next', async () => {
+    const THREE: ProviderInstance = {
+      ...LOCAL,
+      id: 'prov_three',
+      apiKey: 'sk-launch-three',
+      endpoint: 'http://three.test/v1',
+    }
+    await storeProviders([ONE, TWO, THREE])
+    const pending = deferFetch()
+    const run = refreshCatalogsAtLaunch(ctx())
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+
+    await storeProviders([ONE, THREE])
+    pending[0].answer(json({ data: [{ id: 'one-model' }] }))
+    await vi.waitFor(() => expect(pending).toHaveLength(2))
+    pending[1].answer(json({ data: [{ id: 'three-model' }] }))
+
+    await expect(run).resolves.toBeUndefined()
+    expect(pending.map(({ request }) => request.url)).toEqual([
+      'http://one.test/v1/models',
+      'http://three.test/v1/models',
+    ])
+    expect(modelIds('prov_three')).toEqual(['three-model'])
+    expect(logsOf('provider.catalog_refresh_failed')).toEqual([])
+  })
+
+  it('goes on to the next provider after a fetch that fails', async () => {
+    await storeProviders([ONE, TWO])
+    stubFetch((request) =>
+      new URL(request.url).host === 'one.test'
+        ? json({ error: 'boom' }, 500)
+        : json({ data: [{ id: 'two-model' }] }),
+    )
+
+    await expect(refreshCatalogsAtLaunch(ctx())).resolves.toBeUndefined()
+
+    expect(stored('prov_one')?.cachedAt).toBeUndefined()
+    expect(modelIds('prov_two')).toEqual(['two-model'])
+    expect(logsOf('provider.catalog_refresh_failed')).toEqual([
+      { providerId: 'prov_one', type: 'openai-compatible', kind: 'http', status: 500 },
+    ])
+  })
+
+  it('skips a provider whose key is cleared after the loop starts, before its turn', async () => {
+    const ANTHROPIC: ProviderInstance = {
+      id: 'prov_anthropic',
+      type: 'anthropic',
+      displayName: 'Anthropic',
+      apiKey: 'sk-ant-launch',
+      favoriteModelIds: [],
+    }
+    await storeProviders([ONE, ANTHROPIC])
+    const pending = deferFetch()
+    const run = refreshCatalogsAtLaunch(ctx())
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+
+    await storeProviders([ONE, { ...ANTHROPIC, apiKey: '' }])
+    pending[0].answer(json({ data: [{ id: 'one-model' }] }))
+    await vi.waitFor(() => expect(modelIds('prov_one')).toEqual(['one-model']))
+    await settle()
+
+    expect(pending.map(({ request }) => request.url)).toEqual(['http://one.test/v1/models'])
+    await expect(run).resolves.toBeUndefined()
+    expect(stored('prov_anthropic')?.cachedAt).toBeUndefined()
+  })
 })
