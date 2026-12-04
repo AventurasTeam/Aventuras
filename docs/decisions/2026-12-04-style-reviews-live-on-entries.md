@@ -1,0 +1,77 @@
+---
+summary: 'Store each style review on the narration it ran after, and read reviews from the current path, never per story.'
+tags: [persistence]
+scope: [src/lib/services/ai/generation, src/lib/services/generation]
+---
+
+# Style reviews live on entries and are read from the path
+
+## Context and Problem Statement
+
+The Style Reviewer kept one review per story, with a counter towards the next one, in
+`stories.style_review_state`. After a branch switch, a rollback or a deletion, the narrator went on
+receiving guidance about narration no longer on its path; turns on one branch counted towards the
+next review on another; and a failed review replaced the last good one, so a failing provider left
+the narrator with no guidance at all. Where should a review live so that it follows the story's
+history as entries do?
+
+## Considered Options
+
+- One row per review on the narration it ran after, read from the current path
+- One review per story, anchored on the newest entry it read
+- One review per story that keeps the ids of every narration it read
+- Records in `world_state_changes`, beside State Tracking's changes
+- Plain-text guidance, with no stored structure
+
+## Decision Outcome
+
+Chosen option: "One row per review on the narration it ran after, read from the current path",
+because the entry already carries everything a review must follow: branches inherit it, and
+regenerate, revert and range deletion remove it.
+
+- **Storage.** `style_reviews` (migration 049) is shaped like `time_anchors`: one row per entry
+  (`UNIQUE entry_id`), `ON DELETE CASCADE` on the entry and the story, owned by the story. The
+  entry is the newest narration on the path when the review starts. A failed review is a row with
+  no phrases and a failure message. Every row is kept until its entry goes.
+- **Selection** (`styleReviewSelection.ts`). The narrator gets the newest review on the path that did
+  not fail, unless more than `max(triggerInterval, recentEntriesCount / 2)` narrations follow it.
+  The `max` keeps a long trigger interval from expiring guidance before the next review is due.
+- **Scheduling.** A review is due when the narrations on the path since its newest review, failed or
+  not, reach the trigger interval. Only a new turn starts one: regenerate, retry and a branch switch
+  never do, and one never starts while another for the same story is running.
+- **Failures.** A failed review restarts the count, so a failing provider is not called every turn,
+  but never replaces guidance; a reply that keeps no valid phrase is a failure, not clean prose.
+- **Transport.** Story files (format 1.12.0) and sync carry the reviews; import binds each to its
+  entry's new id and drops one whose entry is not imported.
+- **Sync.** The table is excluded from edit counting: the app writes it on its own after a counted
+  narration, as [automatic-writes-dont-count](2026-11-27-automatic-writes-dont-count.md) rules.
+
+### Consequences
+
+- Good, because a review never reaches the narrator on a path it was not written for, and a branch
+  forked after a review inherits it without bookkeeping.
+- Good, because the count cannot leak between branches and a regenerate costs no review.
+- Bad, because regenerating the narration a review ran after deletes that review: the narrator falls
+  back to the one before, about one interval older.
+- Bad, because the cascade is safe only while no path deletes an entry and re-inserts it under the
+  same id, as for time anchors. Checkpoint restoration, the one such path, is unreachable.
+- Bad, because rows accumulate, about one per interval; pruning would have to know which branches
+  can still reach a row, since an older review on a parent is the fallback for every child.
+- Bad, because a database past 049 cannot be opened by an older build.
+
+## More Information
+
+Rejected options:
+
+- **One review per story, anchored on one entry**: regenerating the anchored narration lost the newest
+  review and, with a count read from the path, started a full review of `recentEntriesCount`
+  narrations that would not reuse the prompt cache.
+- **Keeping every reviewed narration's id**: overlapping windows (32 entries every 6 turns) store each
+  id about five times, for a fallback the previous review already gives.
+- **`world_state_changes`**: it is gated on State Tracking, which is off by default and writes
+  nothing while off, and its rows are world edits a revert replays.
+- **Plain text**: it loses the formatter's control over what the narrator reads and the schema check
+  on the reply, and it fixes the guidance's wording in prompt packs that never update.
+
+Where the code sits: [persistence.md](../architecture/persistence.md) and
+[overview.md](../architecture/overview.md).
