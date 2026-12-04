@@ -100,12 +100,15 @@ export function requireCatalogType(provider: ProviderInstanceWithStub): Provider
   return type
 }
 
+/** The endpoint less spaces and trailing slashes, else the type's default; null with neither. */
+export function providerBase(type: ProviderType, endpoint: string | undefined): string | null {
+  const trimmed = (endpoint ?? '').trim().replace(/\/+$/, '')
+  return trimmed.length > 0 ? trimmed : PROVIDER_WIRE[type].baseUrl
+}
+
 /** Throws a plain Error for `stub`, and for OpenAI-compatible with no endpoint. */
 export function resolveProviderBase(provider: ProviderInstanceWithStub): string {
-  const type = requireCatalogType(provider)
-  const endpoint = (provider.endpoint ?? '').trim().replace(/\/+$/, '')
-  if (endpoint.length > 0) return endpoint
-  const base = PROVIDER_WIRE[type].baseUrl
+  const base = providerBase(requireCatalogType(provider), provider.endpoint)
   if (base === null) {
     throw new Error(`Provider "${provider.id}" requires an endpoint to fetch a model catalog`)
   }

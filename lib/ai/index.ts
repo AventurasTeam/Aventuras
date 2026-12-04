@@ -80,6 +80,7 @@ export {
 export {
   BUILT_PROVIDER_TYPES,
   PROVIDER_WIRE,
+  providerBase,
   resolveProviderBase,
   type ProviderType,
   type ProviderWire,

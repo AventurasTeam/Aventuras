@@ -3,6 +3,7 @@ import {
   fetchModelCatalog,
   normalizeModelCatalog,
   PROVIDER_WIRE,
+  providerBase,
   type CatalogEntry,
   type CatalogFailure,
 } from '@/lib/ai'
@@ -65,11 +66,9 @@ export async function refreshProviderCatalog(
   return { ok: true, count: entries.length }
 }
 
-// An OpenAI-compatible provider has no base without its endpoint (resolveProviderBase trims
-// slashes too), and a keyless fetch of a catalog that needs a key can only fail auth.
+// A keyless fetch of a catalog that needs a key can only fail auth.
 function skipsLaunchRefresh(provider: ProviderInstance): boolean {
-  const base = (provider.endpoint ?? '').trim().replace(/\/+$/, '')
-  if (provider.type === 'openai-compatible' && base === '') return true
+  if (providerBase(provider.type, provider.endpoint) === null) return true
   return provider.apiKey === '' && PROVIDER_WIRE[provider.type].catalogKey === 'required'
 }
 
