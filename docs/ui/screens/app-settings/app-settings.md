@@ -451,7 +451,10 @@ override's instead
 
 - **Refresh on app launch** — automatic on startup, **staggered**
   across configured providers to avoid hammering the network with
-  parallel calls.
+  parallel calls: one provider at a time, in stored order, each
+  starting once the last has settled. A provider with no key whose
+  catalog needs one (Anthropic, OpenAI, Google) is skipped, as is an
+  OpenAI-compatible provider with no endpoint.
 - **Manual refresh** per provider, per capability section via the
   `↻` button on the section head row.
 - **Cached results persisted** in SQLite alongside provider config;

@@ -508,7 +508,12 @@ real transport (`lib/ai/transport`) rather than bypassing it, and works
 identically in `dev` and `packaged` modes — unlike the `stub` provider,
 which is `__DEV__`-gated and so throws in both. It sends
 CORS headers (and answers the preflight) because the renderer's fetch
-is cross-origin.
+is cross-origin. On desktop, Electron main replaces those headers with
+its own set, as it does on every response
+([`tech-stack.md → Vercel AI SDK`](./tech-stack.md#5-vercel-ai-sdk)).
+`catalog-cors.spec.ts` pins that against servers of its own: one that
+sends no CORS headers, one whose headers would refuse the app, and one
+that answers its preflight `405`.
 
 **One endpoint, many output shapes.** A single turn fans out into
 several calls on the same `…/chat/completions` URL, so the mock routes
@@ -582,9 +587,30 @@ the prompt would.
 reject the next matching call with a 400 in llama.cpp's overflow shape
 (`'llamacpp'`, the default) or OpenAI's (`'openai'`)
 ([`architecture.md → Recognizing an overflow rejection`](./architecture.md#recognizing-an-overflow-rejection)),
-recorded in `requests` like any call. The harness serves no `/models`,
-so a spec makes a model's window known through the user's figure,
+recorded in `requests` like any call. The harness serves no `/models`
+unless a spec opts in to OpenRouter's catalog (below), so a spec makes
+a model's window known through the user's figure,
 `setContextWindowOverride` in `e2e/harness/seed.ts`.
+
+**OpenRouter's catalog, opt-in.** Every launch refreshes each stored
+provider's model list
+([`app-settings.md → Model fetching strategy`](./ui/screens/app-settings/app-settings.md#model-fetching-strategy)),
+so the fixture's provider sends one `GET …/models` at boot: to the mock
+when a spec has pointed it there, otherwise to the closed loopback port
+`createSeededUserDataDir` gives it in place of the dataset's endpoint
+(the dev mock's port), so no spec's launch reaches a running
+`pnpm mock`.
+Until a spec calls `serveOpenRouterCatalog(models)`, the harness mock
+answers `GET …/models` and `GET …/key` with `404`, so that refresh
+writes nothing. From the call on, the first answers `200` in
+OpenRouter's shape, `data[]` of `MockCatalogModel` (`id`,
+`context_length`, `supported_parameters`), and the second `200`, both
+with the mock's CORS headers: what an `openrouter` provider pointed at
+the mock reads for its catalog and `Test`. Neither is pushed to
+`requests`, which holds chat calls. The shape parses as an
+OpenAI-compatible list too, so once a spec has opted in, a refresh of
+the fixture's provider on the same mock lists the served models and
+drops `seed/narrative`, with its flags, unless the served list holds it.
 
 **Tool lanes.** A close's tool steps go to lanes of their own: a
 non-streamed request carrying a non-empty `tools` list is keyed

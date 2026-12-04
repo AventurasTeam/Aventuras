@@ -153,11 +153,15 @@ OpenRouter among them, refuses a custom header.
   set and a server's goes. The policy header is set on every response,
   as today.
 
-- **The status line.** NIM answered a curl preflight (`OPTIONS`, origin
-  `app://bundle`) with `200` and no CORS headers on 2026-12-02, so no
-  rewrite is expected. Only if the proof finds NIM answering a preflight
-  with an error status does the listener rewrite the status line of an
-  `OPTIONS` response, with a unit case.
+- **The status line** (amended at planning, 2026-12-04: the preflight
+  status line in [Implementation notes](#implementation-notes)). The
+  listener rewrites the status line of every `OPTIONS` response whose
+  status is outside 2xx to `HTTP/1.1 204 No Content`, in both modes,
+  with unit cases. NIM answers its preflight `200` (curl, origin
+  `app://bundle`, 2026-12-02), but a server or proxy that rejects
+  `OPTIONS` fails every preflighted call without the rewrite, every
+  chat `POST` among them: the planning probe's LAN gateway answers any
+  `OPTIONS` with `400`. The app sends no `OPTIONS` of its own.
 
 - **The proof.** Before any other task, in the dev app (`pnpm desktop`,
   origin `http://localhost:8081`) and in the packaged one (`app://bundle`,
@@ -348,12 +352,16 @@ OpenRouter among them, refuses a custom header.
 - It runs the type's catalog fetch, then the type's key check where the
   table gives one, under one 30 s bound. A `CatalogFetchError` maps to its
   kind. A key check's 401 or 403 is `auth`. OpenRouter's and NanoGPT's
-  checks pass on a 2xx and are `http` on anything else. NIM's passes on any
-  status but 401 and 403, on the assumption that NIM authenticates before
-  it refuses the empty request: a bad key got 403, and the proof checks a
-  good key (Open questions). Then an empty list is `empty`. NIM with an
-  empty list has no model to name, so it skips the check and returns
-  `empty`.
+  checks pass on a 2xx and are `http` on anything else. NIM's (amended at
+  planning, 2026-12-04: NIM's key check in
+  [Implementation notes](#implementation-notes)) names the filtered
+  list's ids in order, each try under its own 5 s bound, and moves to the
+  next id when a try gets no answer, all inside the 30 s bound. NIM
+  authenticates before it refuses the empty request, but one listed id
+  sends nothing on a good key. Any status but 401 and 403 passes; every
+  id silent until the bound, or the list run out, is `timeout`. Then an
+  empty list is `empty`. NIM with an empty list has no model to name, so
+  it skips the check and returns `empty`.
 - A caller's abort rejects with the abort.
 
 ### Registering what is sent (C1, C2)
@@ -557,8 +565,13 @@ The CORS proof and the listener:
    and `access-control-allow-methods`) comes out with those four and no
    other `access-control-*` header in any casing. Every other header,
    `x-request-id` among them, keeps its name and value. The content
-   security policy is set on every response
-   (`electron/response-headers.test.ts`, under `pnpm test:run`).
+   security policy is set on every response. An `OPTIONS` response with
+   status 400, 401 or 405 comes out with the status line
+   `HTTP/1.1 204 No Content`, and an `OPTIONS` 200 or 204, a `GET` 404
+   and a `POST` 500 keep their own (`electron/response-headers.test.ts`,
+   under `pnpm test:run`). The status-line cases were amended at
+   planning, 2026-12-04: the preflight status line in
+   [Implementation notes](#implementation-notes).
 2. `electron/main.ts` registers one `onHeadersReceived` listener
    (`grep -c onHeadersReceived electron/main.ts` prints `1`).
 3. `e2e/tests/catalog-cors.spec.ts` starts a server that sends no CORS
@@ -570,22 +583,28 @@ The CORS proof and the listener:
    headers would refuse the call (a Title-Case
    `Access-Control-Allow-Origin` naming another origin and
    `Access-Control-Allow-Headers: Content-Type`, which leaves out
-   `Authorization`), lands too. It passes in both projects,
-   `pnpm test:e2e` and `pnpm test:e2e:packaged`, each run with the file
-   filter `catalog-cors`. In dev mode, with `pnpm electron:compile` rerun
-   after each edit, both cases fail with the listener's CORS headers
-   removed, and the second fails with the rule cut back to supplying
-   headers only where a response has none (mutation checks, restored by
-   copy).
+   `Authorization`), lands too, and so does a third, a server that
+   sends no CORS headers and answers its preflight `405` (amended at
+   planning, 2026-12-04: the preflight status line in
+   [Implementation notes](#implementation-notes)). It passes in both
+   projects, `pnpm test:e2e` and `pnpm test:e2e:packaged`, each run with
+   the file filter `catalog-cors`. In dev mode, with
+   `pnpm electron:compile` rerun after each edit, all three cases fail
+   with the listener's CORS headers removed, the second fails with the
+   rule cut back to supplying headers only where a response has none,
+   and the third fails with the status-line rewrite removed (mutation
+   checks, restored by copy).
 4. `pnpm test:e2e` and `pnpm test:e2e:packaged` pass whole.
 5. Implementation notes record, for NIM (`/models` and a streamed
    `/chat/completions`), Anthropic (`/models` and `/messages`),
    OpenRouter (`/models` with a custom header and `Authorization`) and
    the mock, in the dev app and the packaged app: the preflight answered,
    the call succeeded, and (NIM) a non-safelisted response header read
-   non-null from JS. They also record the LAN check's outcome. A
-   status-line rewrite exists only if NIM's preflight errored, with its
-   own case in criterion 1's test file.
+   non-null from JS. They also record the LAN check's outcome. (Amended
+   at planning, 2026-12-04: the status-line rewrite no longer waits on
+   NIM's preflight, which answers `200`. Criterion 1 covers it, and the
+   preflight status line in [Implementation notes](#implementation-notes)
+   says why.)
 
 The wire table and the fetch:
 
@@ -637,9 +656,14 @@ The wire table and the fetch:
     catalog, NanoGPT's personalized route 401, NIM's 403, Anthropic's and
     OpenAI's 401 and Google's 400 `API_KEY_INVALID`; `empty`, NIM's
     included with no key check sent; `network`; `timeout` at 30 s across
-    both requests; `http` on a 500. A caller's abort rejects, and the app
-    settings store is unchanged after every case
-    (`lib/ai/test-provider.test.ts`).
+    both requests; `http` on a 500. NIM's check falls through a silent
+    id: the first id silent and the second answering `422` passes, the
+    first silent and the second `403` is `auth`, and every id silent is
+    `timeout` at 30 s under fake timers. A caller's abort rejects, and
+    the app settings store is unchanged after every case
+    (`lib/ai/test-provider.test.ts`). The fall-through cases were
+    amended at planning, 2026-12-04: NIM's key check in
+    [Implementation notes](#implementation-notes).
 
 Redaction:
 
