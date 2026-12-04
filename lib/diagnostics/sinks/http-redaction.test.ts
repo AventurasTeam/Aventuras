@@ -291,4 +291,10 @@ describe('registerProviderSecrets', () => {
 
     expect(redactHeaderValue('')).toBe('')
   })
+
+  it('adds a key shorter than the substring floor, which exact matches still redact', () => {
+    registerProviderSecrets({ apiKey: '123' })
+
+    expect(redactHeaderValue('Bearer 123')).toBe('***')
+  })
 })
