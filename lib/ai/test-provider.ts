@@ -10,6 +10,9 @@ import type { ProviderInstanceWithStub } from './types'
 /** Each NIM key-check try's own wait; a try that gets no answer moves on to the next model. */
 export const NIM_KEY_CHECK_TRY_MS = 5_000
 
+// NanoGPT's subscription-only and paid-only bases share the default base's personalized route.
+const NANOGPT_BASE_SUFFIX = /\/(?:subscription\/|paid\/)?v1$/
+
 type TestFailure = CatalogFailure | { kind: 'empty' }
 
 /** `auth` and `http` carry the status; `timeout`, `network` and `empty` none. */
@@ -54,7 +57,11 @@ async function checkKey(
     case 'openrouter-key':
       return checkKeyRoute(call, call.base, '/key')
     case 'nanogpt-personalized':
-      return checkKeyRoute(call, call.base.replace(/\/v1$/, ''), '/personalized/v1/models')
+      return checkKeyRoute(
+        call,
+        call.base.replace(NANOGPT_BASE_SUFFIX, ''),
+        '/personalized/v1/models',
+      )
     case 'nim-chat':
       return checkNimChat(call, entries)
     default: {

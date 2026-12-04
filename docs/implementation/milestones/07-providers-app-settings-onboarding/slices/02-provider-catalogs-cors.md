@@ -209,15 +209,15 @@ OpenRouter among them, refuses a custom header.
   and its SDK defaults where master left them empty; auth and routes from
   master's `modelFetcher.ts`:
 
-  | Type                | Base URL                                           | The key                                                                                                                      | Catalog                                                                               | `Test`'s key check                                                                 |
-  | ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-  | `anthropic`         | `https://api.anthropic.com/v1`                     | header `x-api-key`, with `anthropic-version: 2023-06-01`, and the browser-access header when the host is `api.anthropic.com` | `GET /models?limit=1000`, paged by `after_id` (the page's `last_id`) while `has_more` | the catalog (401 on a bad key)                                                     |
-  | `openai`            | `https://api.openai.com/v1`                        | Bearer                                                                                                                       | `GET /models`                                                                         | the catalog (401)                                                                  |
-  | `google`            | `https://generativelanguage.googleapis.com/v1beta` | query parameter `key`                                                                                                        | `GET /models?pageSize=1000`, paged by `pageToken`                                     | the catalog (400 naming `API_KEY_INVALID`; 403 without a key)                      |
-  | `openrouter`        | `https://openrouter.ai/api/v1`                     | Bearer                                                                                                                       | `GET /models`, sent without the key, as master does                                   | `GET /key` (401)                                                                   |
-  | `nanogpt`           | `https://nano-gpt.com/api/v1`                      | Bearer                                                                                                                       | `GET /models?detailed=true`                                                           | `GET` the base with its final `/v1` replaced by `/personalized/v1/models` (401)    |
-  | `nvidia-nim`        | `https://integrate.api.nvidia.com/v1`              | Bearer                                                                                                                       | `GET /models`                                                                         | `POST /chat/completions` naming a listed model with no messages (403 on a bad key) |
-  | `openai-compatible` | none: the endpoint is required                     | Bearer, only when a key is set                                                                                               | `GET /models`                                                                         | the catalog                                                                        |
+  | Type                | Base URL                                           | The key                                                                                                                      | Catalog                                                                               | `Test`'s key check                                                                                                |
+  | ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+  | `anthropic`         | `https://api.anthropic.com/v1`                     | header `x-api-key`, with `anthropic-version: 2023-06-01`, and the browser-access header when the host is `api.anthropic.com` | `GET /models?limit=1000`, paged by `after_id` (the page's `last_id`) while `has_more` | the catalog (401 on a bad key)                                                                                    |
+  | `openai`            | `https://api.openai.com/v1`                        | Bearer                                                                                                                       | `GET /models`                                                                         | the catalog (401)                                                                                                 |
+  | `google`            | `https://generativelanguage.googleapis.com/v1beta` | query parameter `key`                                                                                                        | `GET /models?pageSize=1000`, paged by `pageToken`                                     | the catalog (400 naming `API_KEY_INVALID`; 403 without a key)                                                     |
+  | `openrouter`        | `https://openrouter.ai/api/v1`                     | Bearer                                                                                                                       | `GET /models`, sent without the key, as master does                                   | `GET /key` (401)                                                                                                  |
+  | `nanogpt`           | `https://nano-gpt.com/api/v1`                      | Bearer                                                                                                                       | `GET /models?detailed=true`                                                           | `GET` the base with its final `/v1`, `/subscription/v1` or `/paid/v1` replaced by `/personalized/v1/models` (401) |
+  | `nvidia-nim`        | `https://integrate.api.nvidia.com/v1`              | Bearer                                                                                                                       | `GET /models`                                                                         | `POST /chat/completions` naming a listed model with no messages (403 on a bad key)                                |
+  | `openai-compatible` | none: the endpoint is required                     | Bearer, only when a key is set                                                                                               | `GET /models`                                                                         | the catalog                                                                                                       |
 
   The statuses were checked with curl and a bad key on 2026-12-02. The
   catalogs of OpenRouter, NanoGPT and NIM answer a bad key or none with
@@ -956,6 +956,20 @@ rule did not trigger.
   learned about each model (a probed dimension, a stored flag), with
   nothing. Scope's `http` and Rows bullets and criterion 12 were
   amended for it.
+- **NanoGPT's key route from its variant bases** (developer decision,
+  R3: b, 2026-12-04). Before adding `/personalized/v1/models`, the key
+  route strips a trailing `/subscription/v1` or `/paid/v1` as well as
+  `/v1`, so NanoGPT's documented subscription-only and paid-only bases
+  (`/api/subscription/v1` and `/api/paid/v1`, on `nano-gpt.com` and
+  `api.nano-gpt.com`) check the key at `/api/personalized/v1/models`,
+  the one personalized route NanoGPT documents. Kept to `/v1`, they
+  asked for `/api/subscription/personalized/v1/models` and
+  `/api/paid/personalized/v1/models`, which NanoGPT answers `404` (curl
+  at the review: both to a bogus key, the first to the developer's
+  too), so `Test` failed every key. A proxy base keeps the slice's
+  rule. The wire table's NanoGPT row and NanoGPT's key route
+  in [Choices that bind later slices](#choices-that-bind-later-slices)
+  were amended for it.
 
 ### Choices that bind later slices
 
@@ -970,10 +984,14 @@ rule did not trigger.
   kind, with the status: an underlying network error's text can hold
   the URL, and Google's URL holds the key. The failed call stays in the
   call log with its URL redacted.
-- **NanoGPT's key route** is the resolved base with a trailing `/v1`
-  replaced by `/personalized/v1/models`, or that path appended when the
-  base ends otherwise: the slice's rule for the default base, carried
-  to a custom one.
+- **NanoGPT's key route** is the resolved base with a trailing
+  `/subscription/v1`, `/paid/v1` or `/v1` replaced by
+  `/personalized/v1/models`, or that path appended when the base ends
+  otherwise: the slice's rule for the default base, carried to a
+  custom one. The two longer suffixes are NanoGPT's documented
+  subscription-only and paid-only bases, which reach the default
+  base's route (R3: b, in
+  [Decisions settled at the slice review](#decisions-settled-at-the-slice-review)).
 - **The launch refresh lives beside the manual one.**
   `refreshCatalogsAtLaunch` sits in
   `lib/actions/settings/catalog-refresh.ts` with

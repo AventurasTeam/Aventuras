@@ -248,6 +248,31 @@ describe('testProvider', () => {
   it.each<[string, string | undefined, string]>([
     ['the default base', undefined, 'https://nano-gpt.com/api/personalized/v1/models'],
     [
+      'the subscription base',
+      'https://nano-gpt.com/api/subscription/v1',
+      'https://nano-gpt.com/api/personalized/v1/models',
+    ],
+    [
+      'the paid base',
+      'https://nano-gpt.com/api/paid/v1',
+      'https://nano-gpt.com/api/personalized/v1/models',
+    ],
+    [
+      'the subscription base on api.nano-gpt.com',
+      'https://api.nano-gpt.com/api/subscription/v1',
+      'https://api.nano-gpt.com/api/personalized/v1/models',
+    ],
+    [
+      'the paid base on api.nano-gpt.com',
+      'https://api.nano-gpt.com/api/paid/v1',
+      'https://api.nano-gpt.com/api/personalized/v1/models',
+    ],
+    [
+      'a proxy base ending /v1',
+      'https://proxy.test/nano/v1',
+      'https://proxy.test/nano/personalized/v1/models',
+    ],
+    [
       'a base without /v1',
       'https://proxy.test/nano',
       'https://proxy.test/nano/personalized/v1/models',
