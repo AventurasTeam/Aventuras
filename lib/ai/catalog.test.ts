@@ -545,6 +545,20 @@ describe('fetchModelCatalog', () => {
       500,
     ],
     [
+      'a 429',
+      'google',
+      () => jsonResponse({ error: { code: 429, status: 'RESOURCE_EXHAUSTED' } }, 429),
+      'http',
+      429,
+    ],
+    [
+      'a 404',
+      'google',
+      () => jsonResponse({ error: { code: 404, status: 'NOT_FOUND' } }, 404),
+      'http',
+      404,
+    ],
+    [
       'a rejected fetch',
       'google',
       (sent) => Promise.reject(new TypeError(`fetch failed: ${sent.url}`)),

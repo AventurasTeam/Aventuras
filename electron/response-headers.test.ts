@@ -47,6 +47,8 @@ describe('appResponseHeaders · CORS headers', () => {
           'access-control-allow-headers': ['content-type'],
           'Access-Control-Allow-Credentials': ['true'],
           'access-control-allow-methods': ['GET'],
+          'access-control-max-age': ['600'],
+          'access-control-expose-headers': ['x-foo'],
         },
       }),
       POLICY,

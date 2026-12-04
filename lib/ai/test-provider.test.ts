@@ -268,6 +268,23 @@ describe('testProvider', () => {
       2,
     ],
     [
+      "openrouter's /key 403 with a listed catalog",
+      'openrouter',
+      (index) =>
+        index === 0
+          ? json(OPENROUTER_PAGE)
+          : json({ error: { code: 403, message: 'Denied' } }, 403),
+      403,
+      2,
+    ],
+    [
+      "nanogpt's personalized route 403",
+      'nanogpt',
+      (index) => (index === 0 ? json(NANOGPT_PAGE) : json({ error: 'Forbidden' }, 403)),
+      403,
+      2,
+    ],
+    [
       "nvidia-nim's key check 403",
       'nvidia-nim',
       (index) =>
