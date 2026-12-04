@@ -477,6 +477,13 @@ describe('fetchModelCatalog', () => {
     ])
   })
 
+  // Spread into push, a page this long overflows the call stack.
+  it('returns every row of a 200,000-row page', async () => {
+    const rows = Array.from({ length: 200_000 }, (_, index) => ({ id: `m-${index}` }))
+    const { fetchImpl } = serve(() => jsonResponse({ object: 'list', data: rows }))
+    expect(await fetchModelCatalog(valueOf('openai'), { fetchImpl })).toHaveLength(200_000)
+  })
+
   it("follows Anthropic's after_id while has_more", async () => {
     const pages = [
       { data: [{ id: 'claude-a' }], has_more: true, first_id: 'claude-a', last_id: 'claude-a' },

@@ -93,7 +93,8 @@ export async function fetchModelCatalog(
     let cursor: string | undefined
     do {
       const page = await fetchPage(request, cursor)
-      entries.push(...page.entries)
+      // Not push(...entries): spread as arguments, a page of ~130k rows overflows the stack.
+      for (const entry of page.entries) entries.push(entry)
       cursor = page.next !== undefined && !cursorsSent.has(page.next) ? page.next : undefined
       if (cursor !== undefined) cursorsSent.add(cursor)
     } while (cursor !== undefined)
