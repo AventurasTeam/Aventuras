@@ -135,6 +135,16 @@ describe('PROVIDER_WIRE', () => {
     expect(Object.keys(partial)).toEqual(['anthropic'])
   })
 
+  it('types the rows readonly so a caller cannot rewrite the shared table', () => {
+    const rewrite = () => {
+      // @ts-expect-error a row's field is readonly
+      PROVIDER_WIRE.openai.baseUrl = 'https://x.test/v1'
+      // @ts-expect-error a row's nested host is readonly
+      PROVIDER_WIRE.anthropic.browserAccess!.host = 'x.test'
+    }
+    expect(typeof rewrite).toBe('function')
+  })
+
   it.each(BASES)('%s defaults to the base %s', (type, base) => {
     expect(PROVIDER_WIRE[type].baseUrl).toBe(base)
   })

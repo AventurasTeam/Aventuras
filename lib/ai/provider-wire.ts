@@ -7,17 +7,20 @@ export type KeyCheck = 'catalog' | 'openrouter-key' | 'nanogpt-personalized' | '
 
 export type ProviderWire = {
   /** Default base; `null` when the provider's endpoint is required. */
-  baseUrl: string | null
-  keyPlacement: KeyPlacement
+  readonly baseUrl: string | null
+  readonly keyPlacement: KeyPlacement
   /** Fixed query the catalog request carries. */
-  catalogQuery: Readonly<Record<string, string>>
+  readonly catalogQuery: Readonly<Record<string, string>>
   /** OpenRouter's catalog goes out without the key. */
-  catalogSendsKey: boolean
+  readonly catalogSendsKey: boolean
   /** A keyless catalog fetch is refused; the launch refresh skips such a provider. */
-  catalogNeedsKey: boolean
-  keyCheck: KeyCheck
+  readonly catalogNeedsKey: boolean
+  readonly keyCheck: KeyCheck
   /** Headers a browser origin needs, sent only when the base's host is `host` (Anthropic's row). */
-  browserAccess?: { host: string; headers: Readonly<Record<string, string>> }
+  readonly browserAccess?: {
+    readonly host: string
+    readonly headers: Readonly<Record<string, string>>
+  }
 }
 
 export const PROVIDER_WIRE: { readonly [T in ProviderType]: ProviderWire } = {
