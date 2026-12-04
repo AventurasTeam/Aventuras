@@ -77,6 +77,28 @@ function hang(signal: AbortSignal): Promise<Response> {
   })
 }
 
+// expo/fetch on Android: clone() throws, and a cancelled request's text() resolves with the body
+// read so far rather than rejecting.
+function expoCancelledRead(signal: AbortSignal, partial: string, status: number): Response {
+  const response = new Response(null, {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
+  Object.defineProperty(response, 'clone', {
+    value: () => {
+      throw new Error('Not implemented')
+    },
+  })
+  Object.defineProperty(response, 'text', {
+    value: () =>
+      new Promise<string>((resolve) => {
+        if (signal.aborted) resolve(partial)
+        else signal.addEventListener('abort', () => resolve(partial), { once: true })
+      }),
+  })
+  return response
+}
+
 function later(ms: number, response: Response): Promise<Response> {
   return new Promise((resolve) => {
     setTimeout(() => resolve(response), ms)
@@ -632,6 +654,65 @@ describe('testProvider', () => {
       expect(sent).toHaveLength(2)
       controller.abort(reason)
       expect(await run.outcome).toBe(reason)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it.each<[ProviderType, unknown]>([
+      ['openrouter', OPENROUTER_PAGE],
+      ['nanogpt', NANOGPT_PAGE],
+    ])(
+      "%s: rejects with the caller's abort during a key-check body read that resolves truncated",
+      async (type, page) => {
+        const controller = new AbortController()
+        const reason = new DOMException('stopped', 'AbortError')
+        const { fetchImpl, sent } = serve((request, index) =>
+          index === 0 ? json(page) : expoCancelledRead(request.signal, '{"data": ', 200),
+        )
+        const run = watch(testProvider(valueOf(type), { fetchImpl, signal: controller.signal }))
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(sent).toHaveLength(2)
+        expect(run.settled()).toBe(false)
+        controller.abort(reason)
+        expect(await run.outcome).toBe(reason)
+      },
+    )
+
+    it("openrouter: timeout when the 30 s bound expires during /key's body read that resolves truncated", async () => {
+      const { fetchImpl } = serve((request, index) =>
+        index === 0 ? json(OPENROUTER_PAGE) : expoCancelledRead(request.signal, '{"data": ', 200),
+      )
+      const run = watch(testProvider(valueOf('openrouter'), { fetchImpl }))
+      await vi.advanceTimersByTimeAsync(29_999)
+      expect(run.settled()).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await run.outcome).toStrictEqual({ ok: false, kind: 'timeout' })
+    })
+
+    it("rejects with the caller's abort during NIM's key-check body read that resolves truncated", async () => {
+      const controller = new AbortController()
+      const reason = new DOMException('stopped', 'AbortError')
+      const { fetchImpl, sent } = serve((request, index) =>
+        index === 0 ? json(NIM_PAGE) : expoCancelledRead(request.signal, '{"status": 4', 400),
+      )
+      const run = watch(
+        testProvider(valueOf('nvidia-nim'), { fetchImpl, signal: controller.signal }),
+      )
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(sent).toHaveLength(2)
+      expect(run.settled()).toBe(false)
+      controller.abort(reason)
+      expect(await run.outcome).toBe(reason)
+    })
+
+    it("NIM: a 400 whose body read the try's own 5 s wait cut short still passes", async () => {
+      const { fetchImpl } = serve((request, index) =>
+        index === 0 ? json(NIM_PAGE) : expoCancelledRead(request.signal, '{"status": 4', 400),
+      )
+      const run = watch(testProvider(valueOf('nvidia-nim'), { fetchImpl }))
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(run.settled()).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await run.outcome).toStrictEqual({ ok: true })
       expect(vi.getTimerCount()).toBe(0)
     })
   })

@@ -112,6 +112,8 @@ async function checkKeyRoute(
   } catch {
     return rejected(run)
   }
+  // Android's expo/fetch resolves a cancelled request's body read truncated, not rejected.
+  if (run.bounded.signal.aborted) return rejected(run)
   const { status } = response
   if (status === 401 || status === 403) return failed({ kind: 'auth', status })
   return response.ok ? undefined : failed({ kind: 'http', status })
@@ -132,19 +134,24 @@ async function checkNimChat(
   )
   for (const { id } of entries) {
     const attempt = boundedSignal(run.bounded.signal, NIM_KEY_CHECK_TRY_MS)
+    let response: Response
     try {
-      const { status } = await run.send(url, {
+      response = await run.send(url, {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
         body: JSON.stringify({ model: id }),
         signal: attempt.signal,
       })
-      return status === 401 || status === 403 ? failed({ kind: 'auth', status }) : undefined
     } catch {
       if (!attempt.expired() || run.bounded.expired()) return rejected(run)
+      continue
     } finally {
       attempt.dispose()
     }
+    // A status whose body read the try's own wait cut short still answered; the run's stop doesn't.
+    if (run.bounded.signal.aborted) return rejected(run)
+    const { status } = response
+    return status === 401 || status === 403 ? failed({ kind: 'auth', status }) : undefined
   }
   return failed({ kind: 'timeout' })
 }
