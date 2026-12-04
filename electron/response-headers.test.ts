@@ -81,6 +81,16 @@ describe('appResponseHeaders · CORS headers', () => {
     const result = appResponseHeaders({ method: 'GET', statusCode: 200 }, POLICY)
     expect(result.responseHeaders).toEqual({ ...CORS_SET, 'Content-Security-Policy': [POLICY] })
   })
+
+  it('returns lists of its own: changing one leaves the set and the next call unchanged', () => {
+    const first = appResponseHeaders(received(), POLICY)
+    for (const values of Object.values(corsHeadersOf(first.responseHeaders))) {
+      values.push('changed')
+    }
+
+    expect(CORS_RESPONSE_HEADERS).toEqual(CORS_SET)
+    expect(corsHeadersOf(appResponseHeaders(received(), POLICY).responseHeaders)).toEqual(CORS_SET)
+  })
 })
 
 describe('appResponseHeaders · content security policy', () => {
