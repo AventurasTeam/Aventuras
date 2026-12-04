@@ -8,6 +8,7 @@ import {
   redactSecretsInText,
   redactUrl,
   redactUrlsInText,
+  registerProviderSecrets,
   setHttpCallKnownSecretValues,
 } from './http-redaction'
 
@@ -247,5 +248,27 @@ describe('http redaction', () => {
     // into the param value and fails exact-match — only the substring pass catches it.
     const text = `Error: url=https://a.test/v1?api_key=${REALISTIC_SECRET};status=401`
     expect(redactSecretsInText(text)).toBe('Error: url=https://a.test/v1?api_key=***;status=401')
+  })
+})
+
+describe('registerProviderSecrets', () => {
+  afterEach(() => setHttpCallKnownSecretValues([]))
+
+  it('adds a handed key beside the keys already known', () => {
+    setHttpCallKnownSecretValues(['sk-known-aaaa'])
+    registerProviderSecrets({ apiKey: 'sk-handed-bbbb' })
+
+    expect(redactHeaderValue('sk-known-aaaa')).toBe('***')
+    expect(redactHeaderValue('sk-handed-bbbb')).toBe('***')
+    expect(redactHeaderValue('Bearer sk-handed-bbbb')).toBe('***')
+    expect(redactUrl('https://g.test/v1beta/models?pageSize=1000&key=sk-handed-bbbb')).toBe(
+      'https://g.test/v1beta/models?pageSize=1000&key=***',
+    )
+  })
+
+  it('skips an empty key', () => {
+    registerProviderSecrets({ apiKey: '' })
+
+    expect(redactHeaderValue('')).toBe('')
   })
 })

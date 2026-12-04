@@ -9,6 +9,11 @@ export function setHttpCallKnownSecretValues(values: Iterable<string>): void {
   knownSecrets = new Set(Array.from(values).filter((value) => value.length > 0))
 }
 
+/** Adds the value's key to the known-secret set; never removes one. */
+export function registerProviderSecrets(provider: { apiKey: string }): void {
+  if (provider.apiKey.length > 0) knownSecrets.add(provider.apiKey)
+}
+
 export function redactHeaderValue(value: string): string {
   if (knownSecrets.has(value)) return REDACTED
 
