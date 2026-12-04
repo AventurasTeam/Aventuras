@@ -329,7 +329,6 @@ export async function startMockLlm(): Promise<MockLlm> {
   // isn't blocked in dev (http origin) the way it would be without headers.
   const cors = CORS_HEADERS
 
-  // The body of an opted-in catalog route, or null when the path is neither.
   const catalogBody = (url: string | undefined): string | null => {
     if (openRouterCatalog === null) return null
     const path = new URL(url ?? '/', 'http://mock.local').pathname
