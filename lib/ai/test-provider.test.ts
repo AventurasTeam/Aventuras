@@ -549,6 +549,38 @@ describe('testProvider', () => {
       expect(vi.getTimerCount()).toBe(0)
     })
 
+    it("rejects an aborted Test whose URL doesn't parse with the abort, holding neither URL nor key", async () => {
+      const controller = new AbortController()
+      const reason = new DOMException('stopped', 'AbortError')
+      controller.abort(reason)
+      const { fetchImpl, sent } = serve(() => json({ models: [] }))
+      const error = await testProvider(
+        valueOf('google', { endpoint: 'https://generativelanguage.googleapis.com:999999/v1beta' }),
+        { fetchImpl, signal: controller.signal },
+      ).catch((thrown: unknown) => thrown)
+      expect(error).toBe(reason)
+      expect(String(error)).not.toContain(KEY)
+      expect(String(error)).not.toContain('generativelanguage')
+      expect(sent).toHaveLength(0)
+    })
+
+    it.each<[ProviderType, unknown]>([
+      ['openrouter', OPENROUTER_PAGE],
+      ['nanogpt', NANOGPT_PAGE],
+    ])("%s: rejects with the caller's abort while the key check hangs", async (type, page) => {
+      const controller = new AbortController()
+      const reason = new DOMException('stopped', 'AbortError')
+      const { fetchImpl, sent } = serve((request, index) =>
+        index === 0 ? json(page) : hang(request.signal),
+      )
+      const run = watch(testProvider(valueOf(type), { fetchImpl, signal: controller.signal }))
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(sent).toHaveLength(2)
+      controller.abort(reason)
+      expect(await run.outcome).toBe(reason)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
     it("rejects with the caller's abort during NIM's key check", async () => {
       const controller = new AbortController()
       const reason = new DOMException('stopped', 'AbortError')

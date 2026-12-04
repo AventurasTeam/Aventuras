@@ -59,13 +59,14 @@ export function normalizeModelCatalog(
   )
 }
 
+type Bound = ReturnType<typeof boundedSignal>
+
 type PageRequest = {
   type: ProviderType
   apiKey: string
   base: string
   send: typeof fetch
-  bounded: ReturnType<typeof boundedSignal>
-  callerSignal: AbortSignal | undefined
+  bounded: Bound
 }
 
 /**
@@ -86,14 +87,7 @@ export async function fetchModelCatalog(
   })
   const bounded = boundedSignal(opts?.signal, CATALOG_FETCH_TIMEOUT_MS)
   try {
-    const request: PageRequest = {
-      type,
-      apiKey: provider.apiKey,
-      base,
-      send,
-      bounded,
-      callerSignal: opts?.signal,
-    }
+    const request: PageRequest = { type, apiKey: provider.apiKey, base, send, bounded }
     const entries: CatalogEntry[] = []
     const cursorsSent = new Set<string>()
     let cursor: string | undefined
@@ -125,32 +119,41 @@ async function fetchPage(request: PageRequest, cursor: string | undefined): Prom
       sendKey: wire.catalogSendsKey,
     },
   )
-  const response = await settle(request, () =>
+  const response = await settle(bounded, () =>
     request.send(url, { method: 'GET', headers, signal: bounded.signal }),
   )
   const { status } = response
   if (status === 401 || status === 403) throw new CatalogFetchError('auth', status)
   if (type === 'google' && status === 400) {
     // Google answers a bad key with 400, naming the reason in the body.
-    const text = await settle(request, () => response.text())
+    const text = await settle(bounded, () => response.text())
     throw new CatalogFetchError(text.includes('API_KEY_INVALID') ? 'auth' : 'http', status)
   }
   if (!response.ok) throw new CatalogFetchError('http', status)
-  const text = await settle(request, () => response.text())
+  const text = await settle(bounded, () => response.text())
   const page = parseCatalogPage(type, parseJson(text))
   if (page === null) throw new CatalogFetchError('http', status)
   return page
 }
 
-// Keeps no `cause`: a rejection's text can hold the URL, and Google's URL holds the key.
-async function settle<T>(request: PageRequest, run: () => Promise<T>): Promise<T> {
+// Keeps nothing it caught: a rejection's text can hold the URL, and Google's URL holds the key.
+async function settle<T>(bounded: Bound, run: () => Promise<T>): Promise<T> {
+  let result: T
   try {
-    return await run()
-  } catch (error) {
-    if (request.bounded.expired()) throw new CatalogFetchError('timeout')
-    if (request.callerSignal?.aborted) throw error
+    result = await run()
+  } catch {
+    throwIfStopped(bounded)
     throw new CatalogFetchError('network')
   }
+  // Android's expo/fetch resolves text() truncated, not rejected, once the request is cancelled.
+  throwIfStopped(bounded)
+  return result
+}
+
+// Throws the caller's abort reason, which the bound relays; React Native drops it for an AbortError.
+function throwIfStopped(bounded: Bound): void {
+  if (bounded.expired()) throw new CatalogFetchError('timeout')
+  bounded.signal.throwIfAborted()
 }
 
 function parseJson(text: string): unknown {

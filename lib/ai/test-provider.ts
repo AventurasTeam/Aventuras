@@ -29,7 +29,6 @@ type KeyCheckRun = {
   base: string
   send: typeof fetch
   bounded: ReturnType<typeof boundedSignal>
-  callerSignal: AbortSignal | undefined
 }
 
 /**
@@ -66,7 +65,6 @@ export async function testProvider(
         ...(opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
       }),
       bounded,
-      callerSignal: opts?.signal,
     }
     const refused = await checkKey(run, entries)
     if (refused !== undefined) return refused
@@ -112,8 +110,8 @@ async function checkKeyRoute(
   let response: Response
   try {
     response = await run.send(url, { method: 'GET', headers, signal: run.bounded.signal })
-  } catch (error) {
-    return rejected(run, error)
+  } catch {
+    return rejected(run)
   }
   const { status } = response
   if (status === 401 || status === 403) return failure('auth', status)
@@ -143,8 +141,8 @@ async function checkNimChat(
         signal: attempt.signal,
       })
       return status === 401 || status === 403 ? failure('auth', status) : undefined
-    } catch (error) {
-      if (!attempt.expired() || run.bounded.expired()) return rejected(run, error)
+    } catch {
+      if (!attempt.expired() || run.bounded.expired()) return rejected(run)
     } finally {
       attempt.dispose()
     }
@@ -152,9 +150,10 @@ async function checkNimChat(
   return failure('timeout')
 }
 
-function rejected(run: KeyCheckRun, error: unknown): TestProviderResult {
+// A caller's abort throws its reason, relayed by the bound: the transport's error can name the URL.
+function rejected(run: KeyCheckRun): TestProviderResult {
   if (run.bounded.expired()) return failure('timeout')
-  if (run.callerSignal?.aborted) throw error
+  run.bounded.signal.throwIfAborted()
   return failure('network')
 }
 

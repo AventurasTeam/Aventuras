@@ -324,6 +324,31 @@ function hang(signal: AbortSignal): Promise<Response> {
   })
 }
 
+// expo/fetch on Android: clone() throws, and a cancelled request's text() resolves with the body
+// read so far rather than rejecting.
+function expoCancelledRead(signal: AbortSignal, partial: string): Response {
+  const response = new Response(null, {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
+  Object.defineProperty(response, 'clone', {
+    value: () => {
+      throw new Error('Not implemented')
+    },
+  })
+  Object.defineProperty(response, 'text', {
+    value: () =>
+      new Promise<string>((resolve) => {
+        if (signal.aborted) resolve(partial)
+        else signal.addEventListener('abort', () => resolve(partial), { once: true })
+      }),
+  })
+  return response
+}
+
+// A port past 65535: the request can't be built, and the transport's error names the URL.
+const UNPARSEABLE_GOOGLE_ENDPOINT = 'https://generativelanguage.googleapis.com:999999/v1beta'
+
 const REQUEST_OF: [ProviderType, string, Record<string, string>][] = [
   [
     'anthropic',
@@ -724,6 +749,51 @@ describe('fetchModelCatalog: the bound and aborts', () => {
     }).catch((thrown: unknown) => thrown)
     await vi.advanceTimersByTimeAsync(1_000)
     expect(sent).toHaveLength(2)
+    controller.abort(reason)
+    expect(await settled).toBe(reason)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("rejects an aborted fetch whose URL doesn't parse with the abort, holding neither URL nor key", async () => {
+    const controller = new AbortController()
+    const reason = new DOMException('stopped', 'AbortError')
+    controller.abort(reason)
+    const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF.google))
+    const error = await fetchModelCatalog(
+      valueOf('google', { endpoint: UNPARSEABLE_GOOGLE_ENDPOINT }),
+      { fetchImpl, signal: controller.signal },
+    ).catch((thrown: unknown) => thrown)
+    expect(error).toBe(reason)
+    expect(String(error)).not.toContain(KEY_OF.google)
+    expect(String(error)).not.toContain('generativelanguage')
+    expect(sent).toHaveLength(0)
+  })
+
+  it('rejects as timeout when the bound expires during a body read that resolves truncated', async () => {
+    const { fetchImpl } = serve((request) =>
+      expoCancelledRead(request.signal, '{"data": [{"id": "gpt-4'),
+    )
+    const settled = fetchModelCatalog(valueOf('openai'), { fetchImpl }).catch(
+      (thrown: unknown) => thrown,
+    )
+    await vi.advanceTimersByTimeAsync(CATALOG_FETCH_TIMEOUT_MS)
+    const error = await settled
+    expect(error).toBeInstanceOf(CatalogFetchError)
+    expect(error).toMatchObject({ kind: 'timeout' })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it("rejects with the caller's abort during a body read that resolves truncated", async () => {
+    const controller = new AbortController()
+    const reason = new DOMException('stopped', 'AbortError')
+    const { fetchImpl } = serve((request) =>
+      expoCancelledRead(request.signal, '{"data": [{"id": "gpt-4'),
+    )
+    const settled = fetchModelCatalog(valueOf('openai'), {
+      fetchImpl,
+      signal: controller.signal,
+    }).catch((thrown: unknown) => thrown)
+    await vi.advanceTimersByTimeAsync(1_000)
     controller.abort(reason)
     expect(await settled).toBe(reason)
     expect(vi.getTimerCount()).toBe(0)
