@@ -86,3 +86,4 @@ export {
 } from './provider-wire'
 export { CATALOG_FETCH_TIMEOUT_MS } from './catalog'
 export { CatalogFetchError, type CatalogFailureKind } from './catalog-error'
+export { NIM_KEY_CHECK_TRY_MS, testProvider, type TestProviderResult } from './test-provider'
