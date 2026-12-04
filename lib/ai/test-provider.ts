@@ -104,7 +104,7 @@ async function checkNimChat(
         signal: attempt.signal,
       })
     } catch {
-      if (!attempt.expired() || call.bounded.expired()) return rejected(call)
+      if (!attempt.expired() || call.bounded.signal.aborted) return rejected(call)
       continue
     } finally {
       attempt.dispose()

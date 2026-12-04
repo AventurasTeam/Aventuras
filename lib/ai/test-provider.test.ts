@@ -77,6 +77,14 @@ function hang(signal: AbortSignal): Promise<Response> {
   })
 }
 
+// `hang`, its rejection held until `released`: a transport that reports a cancellation late.
+function hangReportingLate(signal: AbortSignal, released: Promise<void>): Promise<Response> {
+  return hang(signal).catch(async (error: unknown) => {
+    await released
+    throw error
+  })
+}
+
 // expo/fetch on Android: clone() throws, and a cancelled request's text() resolves with the body
 // read so far rather than rejecting.
 function expoCancelledRead(signal: AbortSignal, partial: string, status: number): Response {
@@ -656,6 +664,35 @@ describe('testProvider', () => {
       expect(await run.outcome).toBe(reason)
       expect(vi.getTimerCount()).toBe(0)
     })
+
+    it.each<[string, unknown]>([
+      ['the only kept model', nimPage(['z-ai/glm-5.3-flash'])],
+      ['the first of three kept models', NIM_PAGE],
+    ])(
+      "NIM: rejects with the caller's abort landing after the try on %s expired, before its fetch rejects",
+      async (_label, page) => {
+        const controller = new AbortController()
+        const reason = new DOMException('stopped', 'AbortError')
+        let release = () => {}
+        const released = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        const { fetchImpl, sent } = serve((request, index) =>
+          index === 0 ? json(page) : hangReportingLate(request.signal, released),
+        )
+        const run = watch(
+          testProvider(valueOf('nvidia-nim'), { fetchImpl, signal: controller.signal }),
+        )
+        await vi.advanceTimersByTimeAsync(NIM_KEY_CHECK_TRY_MS)
+        expect(sent[1].signal.aborted).toBe(true)
+        expect(run.settled()).toBe(false)
+        controller.abort(reason)
+        release()
+        expect(await run.outcome).toBe(reason)
+        expect(sent.slice(1).map(modelOf)).toStrictEqual(['z-ai/glm-5.3-flash'])
+        expect(vi.getTimerCount()).toBe(0)
+      },
+    )
 
     it.each<[ProviderType, unknown]>([
       ['openrouter', OPENROUTER_PAGE],
