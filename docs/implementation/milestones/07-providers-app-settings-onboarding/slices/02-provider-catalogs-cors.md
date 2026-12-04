@@ -966,9 +966,11 @@ rule did not trigger.
   asked for `/api/subscription/personalized/v1/models` and
   `/api/paid/personalized/v1/models`, which NanoGPT answers `404` (curl
   at the review: both to a bogus key, the first to the developer's
-  too), so `Test` failed every key. A proxy base keeps the slice's
-  rule. The wire table's NanoGPT row and NanoGPT's key route
-  in [Choices that bind later slices](#choices-that-bind-later-slices)
+  too), so `Test` failed every key. The strip doesn't look at the
+  host: a base on any host, a proxy's included, that ends in one of
+  those suffixes loses it, and any other base keeps the slice's rule.
+  The wire table's NanoGPT row and NanoGPT's key route in
+  [Choices that bind later slices](#choices-that-bind-later-slices)
   were amended for it.
 
 ### Choices that bind later slices
