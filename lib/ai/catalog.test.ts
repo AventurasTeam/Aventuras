@@ -625,7 +625,7 @@ describe('parseCatalogPage', () => {
         type: 'model',
         id: 'claude-haiku-4-5-20251001',
         max_input_tokens: 200000,
-        capabilities: { structured_outputs: { supported: false }, thinking: { supported: false } },
+        capabilities: { structured_outputs: { supported: true }, thinking: { supported: false } },
       },
       { type: 'model', id: 'claude-legacy', capabilities: null, context_length: 100000 },
     ],
@@ -691,6 +691,16 @@ describe('parseCatalogPage', () => {
         context_length: 8192,
         supported_parameters: ['max_tokens', 'temperature'],
       },
+      {
+        id: 'mistralai/mixtral-8x7b-instruct',
+        context_length: 32768,
+        supported_parameters: ['max_tokens', 'structured_outputs', 'tools'],
+      },
+      {
+        id: 'deepseek/deepseek-r1',
+        context_length: 65536,
+        supported_parameters: ['max_tokens', 'reasoning', 'tools'],
+      },
       { id: 'openai/text-embedding-3-small', context_length: 8192 },
     ],
   }
@@ -715,7 +725,17 @@ describe('parseCatalogPage', () => {
       {
         id: 'meta-llama/llama-3.3-70b-instruct',
         context_length: null,
-        capabilities: { reasoning: false, tool_calling: false, structured_output: false },
+        capabilities: { reasoning: true, tool_calling: false, structured_output: false },
+      },
+      {
+        id: 'moonshotai/kimi-k2-instruct',
+        context_length: 131072,
+        capabilities: { reasoning: false, tool_calling: true, structured_output: true },
+      },
+      {
+        id: 'deepseek/deepseek-r1',
+        context_length: 65536,
+        capabilities: { reasoning: true, tool_calling: true, structured_output: false },
       },
       {
         id: 'qwen/qwen3-embedding-8b',
@@ -756,7 +776,7 @@ describe('parseCatalogPage', () => {
           id: 'claude-haiku-4-5-20251001',
           contextWindow: 200000,
           reasoning: false,
-          structuredOutput: false,
+          structuredOutput: true,
         },
         { id: 'claude-legacy' },
       ],
@@ -822,6 +842,20 @@ describe('parseCatalogPage', () => {
           reasoning: false,
           structuredOutput: false,
         },
+        {
+          id: 'mistralai/mixtral-8x7b-instruct',
+          contextWindow: 32768,
+          toolCalling: true,
+          reasoning: false,
+          structuredOutput: true,
+        },
+        {
+          id: 'deepseek/deepseek-r1',
+          contextWindow: 65536,
+          toolCalling: true,
+          reasoning: true,
+          structuredOutput: false,
+        },
         { id: 'openai/text-embedding-3-small', contextWindow: 8192, embedding: true },
       ],
     })
@@ -840,7 +874,21 @@ describe('parseCatalogPage', () => {
         {
           id: 'meta-llama/llama-3.3-70b-instruct',
           toolCalling: false,
+          reasoning: true,
+          structuredOutput: false,
+        },
+        {
+          id: 'moonshotai/kimi-k2-instruct',
+          contextWindow: 131072,
+          toolCalling: true,
           reasoning: false,
+          structuredOutput: true,
+        },
+        {
+          id: 'deepseek/deepseek-r1',
+          contextWindow: 65536,
+          toolCalling: true,
+          reasoning: true,
           structuredOutput: false,
         },
         { id: 'qwen/qwen3-embedding-8b', contextWindow: 32768, embedding: true },
