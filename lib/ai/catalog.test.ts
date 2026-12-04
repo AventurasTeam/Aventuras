@@ -536,7 +536,14 @@ describe('fetchModelCatalog', () => {
       'http',
       400,
     ],
-    ['a 500', 'google', () => new Response('upstream down', { status: 500 }), 'http', 500],
+    [
+      'a 500',
+      'google',
+      () =>
+        jsonResponse({ error: { code: 500, message: 'Internal error.', status: 'INTERNAL' } }, 500),
+      'http',
+      500,
+    ],
     [
       'a rejected fetch',
       'google',
@@ -591,7 +598,7 @@ describe('fetchModelCatalog', () => {
     const { fetchImpl } = serve((_sent, index) =>
       index === 0
         ? jsonResponse({ data: [{ id: 'claude-a' }], has_more: true, last_id: 'claude-a' })
-        : new Response('upstream down', { status: 500 }),
+        : jsonResponse({ data: [{ id: 'claude-b' }], has_more: false }, 500),
     )
     const error = await fetchModelCatalog(valueOf('anthropic'), { fetchImpl }).catch(
       (thrown: unknown) => thrown,
