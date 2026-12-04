@@ -5,6 +5,10 @@ export type CatalogFailure =
 
 export type CatalogFailureKind = CatalogFailure['kind']
 
+export function isAuthStatus(status: number): boolean {
+  return status === 401 || status === 403
+}
+
 /** A catalog fetch's failure; its message and fields never hold the URL, which can carry a key. */
 export class CatalogFetchError extends Error {
   readonly failure: CatalogFailure

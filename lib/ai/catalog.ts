@@ -2,7 +2,7 @@ import { boundedSignal } from '@/lib/abort'
 import { registerProviderSecrets } from '@/lib/diagnostics'
 
 import type { ProviderInstance } from '../db'
-import { CatalogFetchError } from './catalog-error'
+import { CatalogFetchError, isAuthStatus } from './catalog-error'
 import {
   dedupeCatalogEntries,
   parseCatalogPage,
@@ -138,7 +138,7 @@ async function fetchPage(
     call.send(url, { method: 'GET', headers, signal: bounded.signal }),
   )
   const { status } = response
-  if (status === 401 || status === 403) throw new CatalogFetchError('auth', status)
+  if (isAuthStatus(status)) throw new CatalogFetchError('auth', status)
   if (type === 'google' && status === 400) {
     // Google answers a bad key with 400, naming the reason in the body.
     const text = await settle(bounded, () => response.text())

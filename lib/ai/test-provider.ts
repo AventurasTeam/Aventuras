@@ -2,7 +2,7 @@ import { boundedSignal } from '@/lib/abort'
 import { registerProviderSecrets } from '@/lib/diagnostics'
 
 import { fetchCatalogPages, openProviderCall, type ProviderCall } from './catalog'
-import { CatalogFetchError, type CatalogFailure } from './catalog-error'
+import { CatalogFetchError, isAuthStatus, type CatalogFailure } from './catalog-error'
 import type { CatalogEntry } from './catalog-rows'
 import { buildProviderRequest, PROVIDER_WIRE } from './provider-wire'
 import type { ProviderInstanceWithStub } from './types'
@@ -84,7 +84,7 @@ async function checkKeyRoute(
   // Android's expo/fetch resolves a cancelled request's body read truncated, not rejected.
   if (call.bounded.signal.aborted) return rejected(call)
   const { status } = response
-  if (status === 401 || status === 403) return failed({ kind: 'auth', status })
+  if (isAuthStatus(status)) return failed({ kind: 'auth', status })
   return response.ok ? undefined : failed({ kind: 'http', status })
 }
 
@@ -120,7 +120,7 @@ async function checkNimChat(
     // A status whose body read the try's own wait cut short still answered; the call's stop doesn't.
     if (call.bounded.signal.aborted) return rejected(call)
     const { status } = response
-    return status === 401 || status === 403 ? failed({ kind: 'auth', status }) : undefined
+    return isAuthStatus(status) ? failed({ kind: 'auth', status }) : undefined
   }
   return failed({ kind: 'timeout' })
 }
