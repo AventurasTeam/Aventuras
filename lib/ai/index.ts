@@ -77,3 +77,10 @@ export {
   type ToolStepResult,
   type ToolStepTool,
 } from './tool-step'
+export {
+  BUILT_PROVIDER_TYPES,
+  PROVIDER_WIRE,
+  resolveProviderBase,
+  type ProviderType,
+  type ProviderWire,
+} from './provider-wire'
