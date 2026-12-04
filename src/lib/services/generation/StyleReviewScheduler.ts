@@ -17,6 +17,9 @@ import {
 
 const log = createLogger('StyleReviewScheduler')
 
+// Module-level: a scheduler is built per turn, and a review can outlast the turn that started it.
+const reviewing = new Set<string>()
+
 export interface StyleReviewCheckInput {
   storyId: string
   entries: StoryEntry[]
@@ -104,6 +107,10 @@ export class StyleReviewScheduler {
 
     const entryId = newestNarration(entries)
     if (!newTurn || narrationsSinceReview < triggerInterval || !entryId) return { triggered: false }
+    if (reviewing.has(storyId)) {
+      log('Style review already running for this story')
+      return { triggered: false }
+    }
 
     log('Triggering style review...')
     uiCallbacks?.setLoading(true, storyId)
@@ -114,6 +121,7 @@ export class StyleReviewScheduler {
       isLLM: true,
     })
 
+    reviewing.add(storyId)
     try {
       const result = await this.deps.analyzeStyle(
         entries,
@@ -143,6 +151,7 @@ export class StyleReviewScheduler {
       )
       return { triggered: false, failed: true }
     } finally {
+      reviewing.delete(storyId)
       uiCallbacks?.setLoading(false, storyId)
     }
   }

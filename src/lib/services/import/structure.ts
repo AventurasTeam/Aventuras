@@ -22,6 +22,7 @@ import type {
 } from '#lib/types/index.ts'
 import type { AventuraExport, ExportedStoryEntry, IdMaps, PackRuntimeVariableExport } from './types'
 import { remapRuntimeVars } from '#lib/services/packs/index.ts'
+import { phraseAnalysisSchema } from '#lib/services/ai/sdk/schemas/index.ts'
 import type { RuntimeVariable, RuntimeEntityType } from '#lib/services/packs/index.ts'
 import type { PackBindingResolution } from './packBinding'
 import { createMappers } from './idMaps'
@@ -606,9 +607,12 @@ function importedStyleReview(review: StyleReview, storyId: string, entryId: stri
     entryId,
     overallAssessment: typeof review.overallAssessment === 'string' ? review.overallAssessment : '',
     reviewedEntryCount: Number.isFinite(review.reviewedEntryCount) ? review.reviewedEntryCount : 0,
-    createdAt: review.createdAt ?? Date.now(),
+    createdAt: Number.isFinite(review.createdAt) ? review.createdAt : Date.now(),
   }
-  return Array.isArray(review.phrases)
-    ? { ...base, phrases: review.phrases, failure: null }
-    : { ...base, phrases: null, failure: review.failure ?? 'Analysis failed.' }
+  const phrases = Array.isArray(review.phrases)
+    ? review.phrases.filter((phrase) => phraseAnalysisSchema.safeParse(phrase).success)
+    : []
+  return phrases.length > 0 || (Array.isArray(review.phrases) && review.phrases.length === 0)
+    ? { ...base, phrases, failure: null }
+    : { ...base, phrases: null, failure: review.failure || 'Analysis failed.' }
 }

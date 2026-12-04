@@ -11,6 +11,10 @@ const wrappings = {
   fence: (json: string) => '```json\n' + json + '\n```',
   'think block': (json: string) => `<think>Counting openers: 5 of 7.</think>\n${json}`,
   'think block with brackets': (json: string) => `<think>maybe {"a":1} or [2]?</think>\n${json}`,
+  'brackets in the prose': (json: string) => `I flagged {3} patterns [roughly]:\n${json}`,
+  'an unclosed bracket in the prose': (json: string) => `Patterns { and [ follow:\n${json}`,
+  'think block after prose': (json: string) =>
+    `Sure. <think>maybe {"a":1} or [2]?</think>\n${json}\nDone {ok}.`,
 }
 
 describe('cleanStructuredText', () => {

@@ -381,6 +381,21 @@ describe('importFromContent — style reviews', () => {
     expect(calls.reviews[1]).toMatchObject({ phrases: null, failure: 'provider down' })
   })
 
+  it('keeps only valid phrases, and a review with none left is a failure', async () => {
+    const valid = review('e1').phrases![0]
+    const data = reviewed({
+      styleReviews: [
+        { ...review('e1'), phrases: [valid, { phrase: 'x' }] },
+        { ...review('e2'), phrases: [{ phrase: 'y' }] },
+      ],
+    })
+
+    await exportService.importFromContent(json(data))
+
+    expect(calls.reviews[0]).toMatchObject({ phrases: [valid], failure: null })
+    expect(calls.reviews[1]).toMatchObject({ phrases: null, failure: 'Analysis failed.' })
+  })
+
   it('drops a review whose entry did not survive the import', async () => {
     await exportService.importFromContent(json(reviewed({ styleReviews: [review('gone')] })))
     expect(calls.reviews).toEqual([])

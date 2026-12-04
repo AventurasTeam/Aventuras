@@ -12,7 +12,7 @@ const BRACKETS = {
   array: ['[', ']'],
 } as const satisfies Record<JsonRoot, readonly [string, string]>
 
-const LEADING_THINK = /^\s*(?:<think>[\s\S]*?<\/think>\s*)+/
+const THINK_BLOCK = /<think>[\s\S]*?<\/think>/g
 
 type ResponseFormat = { type: 'text' } | { type: 'json'; schema?: unknown } | undefined
 
@@ -29,13 +29,54 @@ function cutToRoot(text: string, root: JsonRoot): string {
   return start === -1 || end < start ? text : text.slice(start, end + 1)
 }
 
+/** The end of the bracketed span opening at `start`, skipping brackets inside strings. */
+function spanEnd(text: string, start: number): number {
+  let depth = 0
+  let inString = false
+  for (let i = start; i < text.length; i++) {
+    const char = text[i]
+    if (inString) {
+      if (char === '\\') i++
+      else if (char === '"') inString = false
+    } else if (char === '"') inString = true
+    else if (char === '{' || char === '[') depth++
+    else if ((char === '}' || char === ']') && --depth === 0) return i
+  }
+  return -1
+}
+
+/** The first span of the root type that is already valid JSON, so prose with brackets is skipped. */
+function firstParsableValue(text: string, root: JsonRoot): string | null {
+  const [open] = BRACKETS[root]
+  for (let start = text.indexOf(open); start !== -1; start = text.indexOf(open, start + 1)) {
+    const end = spanEnd(text, start)
+    if (end === -1) continue
+    const candidate = text.slice(start, end + 1)
+    try {
+      const value: unknown = JSON.parse(candidate)
+      const isArray = Array.isArray(value)
+      if (root === 'array' ? isArray : !isArray && typeof value === 'object' && value !== null) {
+        return candidate
+      }
+    } catch {
+      // Not JSON on its own: try the next opening bracket.
+    }
+  }
+  return null
+}
+
 /**
- * Strips a leading `<think>` block, cuts to the outermost value of the expected root type, then
- * repairs. Returns the text unchanged when nothing can be made of it, so the schema check reports
- * the model's own reply.
+ * Strips `<think>` blocks and takes the first valid value of the expected root type; failing that,
+ * cuts to the outermost one and repairs. Returns the text unchanged when nothing can be made of it,
+ * so the schema check reports the model's own reply.
  */
 export function cleanStructuredText(text: string, root: JsonRoot | undefined): string {
-  const unthought = text.replace(LEADING_THINK, '')
+  const unthought = text.replace(THINK_BLOCK, '')
+  const parsable = root ? firstParsableValue(unthought, root) : null
+  if (parsable !== null) {
+    if (parsable !== text) log('JSON cleaned before parsing')
+    return parsable
+  }
   const candidates = root ? [cutToRoot(unthought, root), unthought] : [unthought]
   for (const candidate of candidates) {
     try {

@@ -117,4 +117,24 @@ describe('the recorded style review', () => {
     )
     expect(steps()[0]).toMatchObject({ status: 'failed', error: 'provider down' })
   })
+
+  it('does not start a second review while one is running for the story', async () => {
+    let finish!: () => void
+    const analyzeStyle = vi.fn(
+      () => new Promise<ReturnType<typeof review>>((resolve) => (finish = () => resolve(review()))),
+    )
+    const scheduler = new StyleReviewScheduler({ analyzeStyle })
+
+    const first = scheduler.checkAndTrigger(input())
+    const second = await new StyleReviewScheduler({ analyzeStyle }).checkAndTrigger(input())
+
+    expect(second).toEqual({ triggered: false })
+    expect(analyzeStyle).toHaveBeenCalledTimes(1)
+    finish()
+    await first
+    const later = await new StyleReviewScheduler({
+      analyzeStyle: async () => review(),
+    }).checkAndTrigger(input())
+    expect(later.triggered).toBe(true)
+  })
 })

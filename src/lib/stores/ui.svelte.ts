@@ -1552,7 +1552,11 @@ class UIStore {
     this.currentStyleReviewStoryId = storyId
     this.styleReviewLoading = false
     this.styleReviews = []
-    const reviews = await database.getStyleReviews(storyId)
+    // Reviews only feed optional guidance, so a read failure must not stop the story opening.
+    const reviews = await database.getStyleReviews(storyId).catch((error: unknown) => {
+      console.warn('[UI] Could not load style reviews', { storyId, error })
+      return []
+    })
     if (this.currentStyleReviewStoryId === storyId) this.styleReviews = reviews
   }
 
