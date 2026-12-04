@@ -806,34 +806,8 @@ Canon and gates:
 
 ## Open questions
 
-- **Does the listener see preflights?** Chromium answers CORS in its
-  network service. Whether Electron 41's `onHeadersReceived` sees the
-  `OPTIONS` response in both modes is the proof's first question. If it
-  doesn't, the proof has failed (C1).
-- **NIM's key check with a good key.** A bad key's empty request got 403
-  (curl, 2026-12-02); a good key's answer is unverified. The proof has
-  the key: if a good key gets a 401 or 403, or a 2xx that generates, NIM's
-  `Test` falls back to the catalog alone and can't report `auth`. Record
-  it, and tell 7.13, whose Step 3 relies on catching a bad key.
-- **NIM's keyed list.** The keyless list held thirty ids, and NIM's
-  response varies on `Authorization`. The proof's keyed fetch records
-  which ids the filter keeps; a family the whole-part rule lets through
-  goes to the developer.
-- **`anthropic-version: 2023-06-01`.** Master and the SDK send it. The
-  List Models reference's example sends a 2026 version and documents
-  `max_input_tokens` and the `capabilities` object. The proof's live
-  Anthropic call checks both arrive under `2023-06-01`; if they don't,
-  the fetcher sends a version that carries them.
-- **The launch refresh in every E2E launch.** Each launch now sends one
-  `GET /models` to the harness mock, which answers `404`. No spec counts
-  captured HTTP calls today (grep); recheck at planning.
-- **Settled by the milestone since this doc was first written:** custom
-  headers against servers with their own CORS (C1 replaces the headers
-  on every response); what a failed LAN check means (C1: stop and
-  report, the milestone reopens); NIM's substring patterns (C1, R16:
-  whole name parts, no size floor); the function the registration goes
-  through (C2: `registerProviderSecrets`) and the file it lives in
-  (C11).
+None open. Each was answered at slice planning or in the work; the
+answers are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
@@ -922,3 +896,117 @@ the LAN server's plain `http://` endpoint and a Bearer key so its request was pr
 stored the server's list with `cachedAt`. The mock: `pnpm test:e2e` (257 passed, 2 skipped) and
 `pnpm test:e2e:packaged` (255 passed, 4 skipped) passed whole with the listener in place. The stop
 rule did not trigger.
+
+### Decisions settled at planning
+
+- **The preflight status line** (developer decision, 2026-12-04). The
+  listener rewrites every `OPTIONS` response whose status is outside
+  2xx to `HTTP/1.1 204 No Content`, on every response and in both
+  modes, where the slice first planned a rewrite only if NIM's
+  preflight errored. NIM answers its preflight `200`, but the planning
+  probe met a LAN gateway that answers any `OPTIONS` with `400`: under
+  the header rule alone a keyless `GET` there worked, while a Bearer
+  `GET` and a JSON `POST`, the shape of every chat call, failed as
+  `network`. With the rewrite the real request goes out and reports
+  its own status. The app sends no `OPTIONS` of its own. The accepted
+  cost: a server that refuses the app's origin on every request reads
+  as its `403`, an `auth` failure, not `network`. Scope's status line
+  and criteria 1, 3 and 5 were amended for it, and
+  [`tech-stack.md → Vercel AI SDK`](../../../../tech-stack.md#5-vercel-ai-sdk)
+  carries the rule.
+- **Server facts settled by curl** (developer decision, 2026-12-04).
+  The facts that don't depend on the origin were settled at planning
+  with the developer's keys, so no task carried a branch on them; they
+  are in the CORS proof above. The in-app keyed runs stayed in the
+  proof. One binds later slices: NanoGPT's catalog varies on the key,
+  and a keyed fetch returns the account's own selection, 283 entries
+  against the 606 of its keyless catalog, so a refresh with a key lists
+  what the account has chosen to show.
+- **NIM's key check** (developer decision, 2026-12-04). It names the
+  filtered list's ids in order, each try under its own 5 s bound
+  (`NIM_KEY_CHECK_TRY_MS`), and moves on when a try gets no answer, all
+  inside `testProvider`'s 30 s bound. NIM checks the key before the
+  model: a bad key gets `403` and none `401` in about 0.1 s, the silent
+  id included, and a good key gets `400`, `404` or `422`. But one listed
+  id, `z-ai/glm-5.3-flash`, sent nothing for 90 s and more on a good
+  key, twice, and an id NIM doesn't list gets `404` before auth, so the
+  check has to name a listed id and can't wait on one. A `401` or `403`
+  is `auth`, any other status passes, and every id silent is `timeout`.
+  Scope's `testProvider` sentence and criterion 15 were amended for it.
+
+### Choices that bind later slices
+
+- **A configuration error throws.** `stub`, and an OpenAI-compatible
+  provider with no endpoint, throw a plain `Error`, not a
+  `CatalogFetchError`: neither is a fetch result. `fetchModelCatalog`,
+  `testProvider` and `refreshProviderCatalog` let it through, so their
+  callers, the add step's `Test` and refresh and onboarding's Step 3,
+  handle a throw beside the result kinds. The launch refresh skips an
+  endpoint-less OpenAI-compatible provider and catches anything thrown.
+- **`CatalogFetchError` carries no cause.** Its message is fixed per
+  kind, with the status: an underlying network error's text can hold
+  the URL, and Google's URL holds the key. The failed call stays in the
+  call log with its URL redacted.
+- **NanoGPT's key route** is the resolved base with a trailing `/v1`
+  replaced by `/personalized/v1/models`, or that path appended when the
+  base ends otherwise: the slice's rule for the default base, carried
+  to a custom one.
+- **The launch refresh lives beside the manual one.**
+  `refreshCatalogsAtLaunch` sits in
+  `lib/actions/settings/catalog-refresh.ts` with
+  `refreshProviderCatalog`; `runBootstrap` only starts it, unawaited,
+  once per runtime. The meet moves both onto C2's writer there.
+- **NIM models listed but not callable** on the developer's account,
+  for Slice 7.6's NIM turn: `google/gemma-3-12b-it`,
+  `google/gemma-3-4b-it` and `nvidia/cosmos-reason2-8b` answer `404`
+  ("Function … Not found for account"), and `z-ai/glm-5.3-flash` sends
+  nothing.
+
+### Mutation checks on the CORS spec
+
+`catalog-cors.spec.ts` was mutation-checked in the dev project, with
+`pnpm electron:compile` before the runs, against a stand-in for
+`electron/response-headers.ts` that drops one part of the rule per run.
+With nothing dropped, all three cases passed. With the CORS set
+dropped, all three failed. With the set supplied only where a response
+carries no CORS header, the second case (the server's own refusing
+headers) failed and the other two passed. With the status-line rewrite
+dropped, the third (the `405` preflight) failed and the other two
+passed. One part the spec doesn't pin: with
+`Access-Control-Allow-Headers` cut to `*` alone, all three cases still
+passed, since Electron 41's Chromium accepted `*` as covering
+`Authorization`, so the explicit `Authorization` is held only by the
+unit test's literal.
+
+### The meet, left to Slice 7.3
+
+This slice lands before [Slice 7.3](./03-settings-write-layer.md), so
+criteria 22–25 are 7.3's: `normalizeModelCatalog` made detected-only,
+both refreshes moved onto C2's catalog-store writer, where an endpoint
+changed during a fetch returns `superseded`, `customHeaders` sent on
+the catalog and `Test` calls, and the base resolved through
+`normalizeEndpoint`. Until then two gaps are accepted: an endpoint
+changed while a fetch runs isn't detected, and a rehydrate during a
+call can drop a key `registerProviderSecrets` just added.
+
+### Open questions, answered
+
+- **Does the listener see preflights?** Yes, in both modes (the CORS
+  proof above).
+- **NIM's key check with a good key:** never `401` or `403`, but one
+  listed id never answers; see NIM's key check above.
+- **NIM's keyed list:** the same 31 ids as the keyless one. The
+  whole-part filter keeps 15 and drops 16, master's split, and no
+  family slips through.
+- **`anthropic-version: 2023-06-01`** carries `max_input_tokens` and
+  `capabilities` (14 models, one page), so it stays.
+- **The launch refresh in every E2E launch.** Each launch sends one
+  `GET …/models`. A spec that points the fixture at the harness mock
+  gets `404`: nothing is written and one
+  `provider.catalog_refresh_failed` warning is logged. A spec that
+  starts no mock sends it to the closed loopback port the seed now
+  gives the fixture's provider, never to a running dev mock on the
+  dataset's `4319`. No spec counts captured calls.
+  `classifier-real-provider.smoke.spec.ts` and
+  `dataset-chapter.build.spec.ts` seed a real endpoint, whose list the
+  launch now refreshes from the real server.

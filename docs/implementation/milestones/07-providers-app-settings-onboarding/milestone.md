@@ -1122,8 +1122,11 @@ entries). Consumer: 7.13.
 
 - **Unaudited.** The contract audit ran its two rechecks and stopped,
   as planned. Nothing rechecked what the second recheck and the slice
-  writers' reports then changed: C1's replace-every-response CORS rule,
-  its key-check routes and its detected-only meet; C2's kept keys, its
+  writers' reports then changed: C1's replace-every-response CORS rule
+  and its key-check routes, both since run against the live servers in
+  Slice 7.2
+  ([Implementation notes](./slices/02-provider-catalogs-cors.md#implementation-notes)),
+  and its detected-only meet; C2's kept keys, its
   refresh rule, the landed-or-refused result, the narrow provider
   patch, the stale-reference refusal and the named secret-registration
   function; C3's shared shell, its link-while-open rule and the
@@ -1345,7 +1348,10 @@ entries). Consumer: 7.13.
     all three
     ([Implementation notes](./slices/01-sdk-v7-abort-contract.md#implementation-notes)).
   - 7.2: the CORS proof in C1, and whether the packaged app can reach a
-    plain `http://` server on the local network.
+    plain `http://` server on the local network. Slice 7.2 answered
+    both, and its listener also answers a preflight's error status with
+    `204`
+    ([Implementation notes](./slices/02-provider-catalogs-cors.md#implementation-notes)).
   - 7.6: what budget the Anthropic and Google adapters derive from each
     reasoning level on models that take a budget, and how that moves
     the sent `max_tokens`.
