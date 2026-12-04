@@ -176,13 +176,13 @@ describe('BUILT_PROVIDER_TYPES', () => {
     expect(BUILT_PROVIDER_TYPES).toEqual(['anthropic', 'openai-compatible'])
   })
 
-  it.each(BUILT_PROVIDER_TYPES)('createProviderModel builds a %s model', (type) => {
+  it.each(BUILT_PROVIDER_TYPES)('createProviderModel builds a model of type %s', (type) => {
     const provider = providerOf(type, { endpoint: 'http://localhost:1234/v1' })
     expect(() => createProviderModel(provider, 'model-x')).not.toThrow()
   })
 
   it.each(SCHEMA_TYPES.filter((type) => !BUILT_PROVIDER_TYPES.includes(type)))(
-    'createProviderModel refuses a %s model',
+    'createProviderModel refuses a model of type %s',
     (type) => {
       const provider = providerOf(type, { endpoint: 'http://localhost:1234/v1' })
       expect(() => createProviderModel(provider, 'model-x')).toThrow()
@@ -203,7 +203,7 @@ describe('requireCatalogType', () => {
 })
 
 describe('resolveProviderBase', () => {
-  it.each(NATIVE_BASES)('a %s value with no endpoint fetches from %s', (type, base) => {
+  it.each(NATIVE_BASES)('%s with no endpoint fetches from %s', (type, base) => {
     expect(resolveProviderBase(providerOf(type))).toBe(base)
   })
 
@@ -260,7 +260,22 @@ describe('buildProviderRequest', () => {
     })
   })
 
-  it.each(['https://proxy.example.test/v1', 'not a url'])(
+  it('sends the browser-access header to api.anthropic.com named with its default port', () => {
+    expect(
+      buildProviderRequest(
+        { type: 'anthropic', apiKey: 'sk-ant' },
+        'https://api.anthropic.com:443/v1',
+        '/models',
+        { sendKey: true },
+      ).headers,
+    ).toEqual({
+      'x-api-key': 'sk-ant',
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true',
+    })
+  })
+
+  it.each(['https://proxy.example.test/v1', 'https://api.anthropic.com:8443/v1', 'not a url'])(
     'leaves the browser-access header off for the base %s',
     (base) => {
       expect(

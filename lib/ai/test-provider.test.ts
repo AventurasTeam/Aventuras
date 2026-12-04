@@ -541,6 +541,33 @@ describe('testProvider', () => {
       expect(vi.getTimerCount()).toBe(0)
     })
 
+    it.each<[string, () => ProviderInstanceWithStub]>([
+      ['a stub value', () => ({ ...valueOf('openai'), type: 'stub' })],
+      [
+        'an OpenAI-compatible value with no endpoint',
+        () => valueOf('openai-compatible', { endpoint: undefined }),
+      ],
+    ])('leaves no timer after refusing %s', async (_label, value) => {
+      const { fetchImpl } = serve(() => json({ data: [] }))
+      await expect(testProvider(value(), { fetchImpl })).rejects.toThrow()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it.each<[string, () => Response | Promise<Response>, TestProviderResult]>([
+      ['a 401', () => json({}, 401), { ok: false, kind: 'auth', status: 401 }],
+      ['a 500', () => json({}, 500), { ok: false, kind: 'http', status: 500 }],
+      [
+        'a rejected fetch',
+        () => Promise.reject(new TypeError('Failed to fetch')),
+        { ok: false, kind: 'network' },
+      ],
+      ['a malformed 200', () => json({ data: {} }), { ok: false, kind: 'http', status: 200 }],
+    ])('leaves no timer once the catalog fails on %s', async (_label, answer, result) => {
+      const { fetchImpl } = serve(answer)
+      expect(await testProvider(valueOf('openai'), { fetchImpl })).toStrictEqual(result)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
     it('NIM: an answered try leaves no timer behind', async () => {
       const { fetchImpl } = serve((_sent, index) =>
         index === 0 ? json(NIM_PAGE) : json({ status: 400 }, 400),

@@ -19,9 +19,11 @@ const OPENAI_KEY = 'sk-openai-redaction-probe-0002'
 const GOOGLE_KEY = 'AIzaRedactionProbe0003'
 const OPENROUTER_KEY = 'sk-or-redaction-probe-0004'
 const NIM_KEY = 'nvapi-redaction-probe-0005'
+const NANOGPT_KEY = 'nano-redaction-probe-0006'
 
 const OPENROUTER_PAGE = { data: [{ id: 'qwen/qwen3-32b' }] }
 const NIM_PAGE = { object: 'list', data: [{ id: 'meta/llama-3.3-70b-instruct' }] }
+const NANOGPT_PAGE = { object: 'list', data: [{ id: 'prism-ml/ternary-bonsai-2-27b' }] }
 
 const ANTHROPIC_PAGE = { data: [{ id: 'claude-haiku-4-5-20251001' }], has_more: false }
 const OPENAI_PAGE = { object: 'list', data: [{ id: 'gpt-4o' }] }
@@ -89,6 +91,17 @@ describe('catalog fetch capture, for a key no stored provider holds', () => {
     expect(new URL(call.url).searchParams.get('key')).toBe('***')
     expect(JSON.stringify(capturedCalls())).not.toContain(GOOGLE_KEY)
   })
+
+  it("hides NanoGPT's Bearer token", async () => {
+    await fetchModelCatalog(unsavedValue('nanogpt', NANOGPT_KEY), {
+      fetchImpl: answering(NANOGPT_PAGE),
+    })
+    expect(capturedCalls()).toHaveLength(1)
+    const [call] = capturedCalls()
+    expect(call.source).toBe('provider:unsaved-nanogpt')
+    expect(call.requestHeaders.authorization).toBe('***')
+    expect(JSON.stringify(capturedCalls())).not.toContain(NANOGPT_KEY)
+  })
 })
 
 describe('testProvider capture, for a key no stored provider holds', () => {
@@ -131,6 +144,18 @@ describe('testProvider capture, for a key no stored provider holds', () => {
     expect(keyCall?.source).toBe('provider:unsaved-openrouter')
     expect(keyCall?.requestHeaders.authorization).toBe('***')
     expect(JSON.stringify(capturedCalls())).not.toContain(OPENROUTER_KEY)
+  })
+
+  it("hides the Bearer token on NanoGPT's personalized route", async () => {
+    expect(
+      await testProvider(unsavedValue('nanogpt', NANOGPT_KEY), {
+        fetchImpl: answering(NANOGPT_PAGE),
+      }),
+    ).toStrictEqual({ ok: true })
+    const keyCall = capturedCalls().find((call) => call.url.endsWith('/personalized/v1/models'))
+    expect(keyCall?.source).toBe('provider:unsaved-nanogpt')
+    expect(keyCall?.requestHeaders.authorization).toBe('***')
+    expect(JSON.stringify(capturedCalls())).not.toContain(NANOGPT_KEY)
   })
 
   it("hides the Bearer token on NIM's key-check POST", async () => {

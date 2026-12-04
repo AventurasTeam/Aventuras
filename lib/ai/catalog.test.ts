@@ -749,6 +749,31 @@ describe('fetchModelCatalog: the bound and aborts', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
+  it.each<[string, () => ProviderInstanceWithStub]>([
+    ['a stub value', () => ({ ...valueOf('openai'), type: 'stub' })],
+    [
+      'an OpenAI-compatible value with no endpoint',
+      () => valueOf('openai-compatible', { endpoint: undefined }),
+    ],
+  ])('leaves no timer after refusing %s', async (_label, value) => {
+    const { fetchImpl } = serve(() => jsonResponse(EMPTY_PAGE_OF.openai))
+    await expect(fetchModelCatalog(value(), { fetchImpl })).rejects.toThrow()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it.each<[string, () => Response | Promise<Response>]>([
+    ['a 401', () => jsonResponse({}, 401)],
+    ['a 500', () => jsonResponse({}, 500)],
+    ['a rejected fetch', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a malformed 200', () => jsonResponse({ data: {} })],
+  ])('leaves no timer once a fetch fails on %s', async (_label, answer) => {
+    const { fetchImpl } = serve(answer)
+    await expect(fetchModelCatalog(valueOf('openai'), { fetchImpl })).rejects.toBeInstanceOf(
+      CatalogFetchError,
+    )
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('leaves no timer once a fetch resolves', async () => {
     const { fetchImpl } = serve(() => jsonResponse(EMPTY_PAGE_OF.openai))
     await fetchModelCatalog(valueOf('openai'), { fetchImpl })
@@ -1112,6 +1137,17 @@ describe('nimKeepsModel', () => {
     },
   )
 
+  it.each(['acme/foo_embed', 'acme/foo:guard'])(
+    'drops %s, its parts split on _ and : too',
+    (id) => {
+      expect(nimKeepsModel(id)).toBe(false)
+    },
+  )
+
+  it('drops acme/gliner12-pii, a part read less its whole run of trailing digits', () => {
+    expect(nimKeepsModel('acme/gliner12-pii')).toBe(false)
+  })
+
   it('reads parts case-insensitively', () => {
     expect(nimKeepsModel('NVIDIA/Embed-QA-4')).toBe(false)
   })
@@ -1345,8 +1381,9 @@ describe('parseCatalogPage', () => {
     })
   })
 
-  it('reads a Google page with no models key as an empty page', () => {
+  it('reads a Google page with no models key, or a null one, as an empty page', () => {
     expect(parseCatalogPage('google', {})).toStrictEqual({ entries: [] })
+    expect(parseCatalogPage('google', { models: null })).toStrictEqual({ entries: [] })
     expect(parseCatalogPage('google', { nextPageToken: 'page-3' })).toStrictEqual({
       entries: [],
       next: { param: 'pageToken', value: 'page-3' },
