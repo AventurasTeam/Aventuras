@@ -124,6 +124,11 @@ const FAILURES: [string, () => Response | Promise<Response>, Failure][] = [
       }),
     { kind: 'http', status: 200 },
   ],
+  [
+    'a 200 whose rows carry no id',
+    () => json({ data: [{ model: 'm-a' }, { model: 'm-b' }] }),
+    { kind: 'http', status: 200 },
+  ],
   ['a rejected fetch', () => Promise.reject(new TypeError('Failed to fetch')), { kind: 'network' }],
 ]
 

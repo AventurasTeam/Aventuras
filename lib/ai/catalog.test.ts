@@ -598,6 +598,13 @@ describe('fetchModelCatalog', () => {
     ],
     ['a 200 not shaped as the catalog', 'google', () => jsonResponse({ models: {} }), 'http', 200],
     [
+      'a 203 whose rows carry no id',
+      'openai',
+      () => jsonResponse({ object: 'list', data: [{ model: 'gpt-4o' }] }, 203),
+      'http',
+      203,
+    ],
+    [
       'an HTML 200',
       'google',
       () =>
@@ -662,6 +669,48 @@ describe('fetchModelCatalog', () => {
     )
     expect(error).toBeInstanceOf(CatalogFetchError)
     expect(error).toMatchObject({ kind: 'http', status: 500 })
+  })
+
+  it('rejects as http when page 2 has rows and none of them read, returning nothing from page 1', async () => {
+    const { fetchImpl, sent } = serve((_sent, index) =>
+      index === 0
+        ? jsonResponse({ data: [{ id: 'claude-a' }], has_more: true, last_id: 'claude-a' })
+        : jsonResponse({ data: [{ type: 'model', display_name: 'Claude B' }], has_more: false }),
+    )
+    const error = await fetchModelCatalog(valueOf('anthropic'), { fetchImpl }).catch(
+      (thrown: unknown) => thrown,
+    )
+    expect(error).toBeInstanceOf(CatalogFetchError)
+    expect(error).toMatchObject({ kind: 'http', status: 200 })
+    expect(sent).toHaveLength(2)
+  })
+
+  it('returns an empty list for a page whose rows all read and NIM drops', async () => {
+    const { fetchImpl } = serve(() =>
+      jsonResponse({ object: 'list', data: [{ id: 'nvidia/embed-qa-4' }, { id: 'baai/bge-m3' }] }),
+    )
+    expect(await fetchModelCatalog(valueOf('nvidia-nim'), { fetchImpl })).toStrictEqual([])
+  })
+
+  it("follows Google's pageToken past a page whose rows all read and its filters drop", async () => {
+    const pages = [
+      {
+        models: [
+          { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
+          {
+            name: 'models/gemini-2.5-flash-image',
+            supportedGenerationMethods: ['generateContent'],
+          },
+        ],
+        nextPageToken: 'page-2',
+      },
+      { models: [{ name: 'models/gemini-b' }] },
+    ]
+    const { fetchImpl, sent } = serve((_sent, index) => jsonResponse(pages[index]))
+    expect(await fetchModelCatalog(valueOf('google'), { fetchImpl })).toStrictEqual([
+      { id: 'gemini-b' },
+    ])
+    expect(sent).toHaveLength(2)
   })
 
   it('refuses a stub value with a plain error, sending nothing', async () => {
@@ -1603,5 +1652,82 @@ describe('parseCatalogPage', () => {
     ['openai-compatible', null],
   ])('%s reads %j as no catalog page', (type, body) => {
     expect(parseCatalogPage(type, body)).toBeNull()
+  })
+
+  it.each<[string, ProviderType, unknown]>([
+    [
+      'openai',
+      'openai',
+      { object: 'list', data: [{ object: 'model', model: 'gpt-4o' }, 'gpt-4o'] },
+    ],
+    ['openrouter', 'openrouter', { data: [{ name: 'Qwen3 32B', context_length: 40960 }] }],
+    ['nanogpt', 'nanogpt', { object: 'list', data: [{ name: 'Ternary Bonsai 2 27B' }] }],
+    ['nvidia-nim', 'nvidia-nim', { object: 'list', data: [{ model: 'z-ai/glm-5.3-flash' }] }],
+    ['an openai-compatible data page', 'openai-compatible', { data: [{ model: 'local-model' }] }],
+    [
+      'an openai-compatible bare array',
+      'openai-compatible',
+      [{ model: 'local-model' }, { id: 7 }, 'local-model', null],
+    ],
+    [
+      'anthropic, a next page announced',
+      'anthropic',
+      { data: [{ type: 'model', display_name: 'Claude' }], has_more: true, last_id: 'claude-x' },
+    ],
+    [
+      'google, a next page announced',
+      'google',
+      {
+        models: [
+          { displayName: 'Gemini', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/' },
+        ],
+        nextPageToken: 'page-2',
+      },
+    ],
+    ['ids that trim to nothing', 'openai', { object: 'list', data: [{ id: '  ' }, { id: '' }] }],
+  ])('reads a page of rows none of which read, %s, as no catalog page', (_label, type, body) => {
+    expect(parseCatalogPage(type, body)).toBeNull()
+  })
+
+  it.each<[string, ProviderType, unknown, unknown]>([
+    [
+      "NIM's exclude patterns",
+      'nvidia-nim',
+      { object: 'list', data: [{ id: 'nvidia/embed-qa-4' }, { id: 'baai/bge-m3' }] },
+      { entries: [] },
+    ],
+    [
+      "Google's generateContent check",
+      'google',
+      {
+        models: [
+          { name: 'models/gemini-embedding-001', supportedGenerationMethods: ['embedContent'] },
+        ],
+        nextPageToken: 'page-2',
+      },
+      { entries: [], next: { param: 'pageToken', value: 'page-2' } },
+    ],
+    [
+      "Google's -image check",
+      'google',
+      {
+        models: [
+          {
+            name: 'models/gemini-2.5-flash-image',
+            supportedGenerationMethods: ['generateContent'],
+          },
+        ],
+      },
+      { entries: [] },
+    ],
+    [
+      "Google's nano-banana check",
+      'google',
+      { models: [{ name: 'models/nano-banana-pro-preview' }] },
+      { entries: [] },
+    ],
+  ])('reads a page emptied by %s alone as an empty page', (_label, type, body, page) => {
+    expect(parseCatalogPage(type, body)).toStrictEqual(page)
   })
 })

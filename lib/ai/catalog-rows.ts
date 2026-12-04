@@ -135,6 +135,9 @@ export type CatalogPage = { entries: CatalogEntry[]; next?: CatalogCursor }
 
 type RowReader = (row: Record<string, unknown>) => CatalogEntry | undefined
 
+/** A type's deliberate filter over its read rows: a row it drops was still read. */
+type RowFilter = (entry: CatalogEntry, row: Record<string, unknown>) => boolean
+
 const GOOGLE_NAME_PREFIX = 'models/'
 
 function flag(value: unknown): boolean | undefined {
@@ -154,7 +157,7 @@ function rowEntry(
   id: unknown,
   fields: Omit<CatalogEntry, 'id' | 'embedding'>,
 ): CatalogEntry | undefined {
-  if (typeof id !== 'string' || id.length === 0) return undefined
+  if (typeof id !== 'string' || id.trim().length === 0) return undefined
   return compactEntry(id, isEmbeddingId(id) ? { ...fields, embedding: true } : fields)
 }
 
@@ -170,20 +173,23 @@ function readAnthropicRow(row: Record<string, unknown>): CatalogEntry | undefine
 }
 
 function readGoogleRow(row: Record<string, unknown>): CatalogEntry | undefined {
-  const { name, supportedGenerationMethods: methods } = row
+  const { name } = row
   if (typeof name !== 'string') return undefined
-  const generates =
-    methods === undefined ||
-    methods === null ||
-    (Array.isArray(methods) && methods.includes('generateContent'))
-  if (!generates) return undefined
   const id = name.startsWith(GOOGLE_NAME_PREFIX) ? name.slice(GOOGLE_NAME_PREFIX.length) : name
-  // Image models list generateContent too.
-  if (id.includes('-image') || id.includes('nano-banana')) return undefined
   return rowEntry(id, {
     contextWindow: asWindow(row.inputTokenLimit),
     reasoning: flag(row.thinking),
   })
+}
+
+function googleKeepsRow({ id }: CatalogEntry, row: Record<string, unknown>): boolean {
+  const { supportedGenerationMethods: methods } = row
+  const generates =
+    methods === undefined ||
+    methods === null ||
+    (Array.isArray(methods) && methods.includes('generateContent'))
+  // Image models list generateContent too.
+  return generates && !id.includes('-image') && !id.includes('nano-banana')
 }
 
 function readOpenRouterRow(row: Record<string, unknown>): CatalogEntry | undefined {
@@ -223,25 +229,46 @@ function readBareRow(row: Record<string, unknown>): CatalogEntry | undefined {
   })
 }
 
-function readRows(rows: readonly unknown[], read: RowReader): CatalogEntry[] {
-  return rows.flatMap((row) => {
-    const entry = isJsonObject(row) ? read(row) : undefined
-    return entry === undefined ? [] : [entry]
-  })
+/** Null when there are rows and none reads: they aren't the type's catalog rows. */
+function readRows(
+  rows: readonly unknown[],
+  read: RowReader,
+  keeps?: RowFilter,
+): CatalogEntry[] | null {
+  const entries: CatalogEntry[] = []
+  let anyRead = false
+  for (const row of rows) {
+    if (!isJsonObject(row)) continue
+    const entry = read(row)
+    if (entry === undefined) continue
+    anyRead = true
+    if (keeps === undefined || keeps(entry, row)) entries.push(entry)
+  }
+  return anyRead || rows.length === 0 ? entries : null
 }
 
 function pageOf(
-  entries: CatalogEntry[],
+  entries: CatalogEntry[] | null,
   param: CatalogCursor['param'],
   value: string | undefined,
-): CatalogPage {
+): CatalogPage | null {
+  if (entries === null) return null
   return value === undefined ? { entries } : { entries, next: { param, value } }
 }
 
-function dataPage(body: unknown, read: RowReader): CatalogPage | null {
+function rowsPage(
+  rows: readonly unknown[],
+  read: RowReader,
+  keeps?: RowFilter,
+): CatalogPage | null {
+  const entries = readRows(rows, read, keeps)
+  return entries === null ? null : { entries }
+}
+
+function dataPage(body: unknown, read: RowReader, keeps?: RowFilter): CatalogPage | null {
   if (!isJsonObject(body)) return null
   const { data } = body
-  return Array.isArray(data) ? { entries: readRows(data, read) } : null
+  return Array.isArray(data) ? rowsPage(data, read, keeps) : null
 }
 
 /** One page's rows; null when the body isn't the type's catalog shape. */
@@ -260,7 +287,7 @@ export function parseCatalogPage(type: ProviderType, body: unknown): CatalogPage
       const models = body.models ?? []
       if (!Array.isArray(models)) return null
       return pageOf(
-        readRows(models, readGoogleRow),
+        readRows(models, readGoogleRow, googleKeepsRow),
         'pageToken',
         nonEmptyString(body.nextPageToken),
       )
@@ -269,17 +296,11 @@ export function parseCatalogPage(type: ProviderType, body: unknown): CatalogPage
       return dataPage(body, readOpenRouterRow)
     case 'nanogpt':
       return dataPage(body, readNanoGptRow)
-    case 'nvidia-nim': {
-      const page = dataPage(body, readOpenAiRow)
-      return page === null
-        ? null
-        : { entries: page.entries.filter((entry) => nimKeepsModel(entry.id)) }
-    }
+    case 'nvidia-nim':
+      return dataPage(body, readOpenAiRow, ({ id }) => nimKeepsModel(id))
     case 'openai':
       return dataPage(body, readOpenAiRow)
     case 'openai-compatible':
-      return Array.isArray(body)
-        ? { entries: readRows(body, readBareRow) }
-        : dataPage(body, readOpenAiRow)
+      return Array.isArray(body) ? rowsPage(body, readBareRow) : dataPage(body, readOpenAiRow)
   }
 }

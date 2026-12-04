@@ -264,7 +264,9 @@ OpenRouter among them, refuses a custom header.
   - `timeout`: the bound expired;
   - `network`: the fetch rejected, a refused cross-origin check included;
   - `http`: any other non-2xx, or a 2xx whose body isn't the type's
-    catalog shape.
+    catalog shape, which includes a page that has rows and reads none
+    of them (amended at the slice review, 2026-12-04:
+    [Decisions settled at the slice review](#decisions-settled-at-the-slice-review)).
 
   A caller's abort rejects with the abort, not a `CatalogFetchError`. No
   message or field holds the request URL, since Google's carries the key.
@@ -275,7 +277,11 @@ OpenRouter among them, refuses a custom header.
   integer (today's `asWindow`), a flag only as a boolean. An entry whose
   id matches `/embed/i` carries `embedding: true`: no catalog publishes
   the flag, so the id pattern alone fills it (C1). Paging stops on a
-  repeated cursor.
+  repeated cursor. A row reads when it is an object whose id, trimmed,
+  isn't empty. NIM's and Google's filters drop rows that read, so a
+  page they empty is an empty page, as is a page with no rows; a page
+  with rows and none read is `http`, and on a paged catalog it fails
+  the whole fetch.
 
 - **Per type.** Reads marked R16 wait for the canon batch (Metadata):
 
@@ -644,7 +650,13 @@ The wire table and the fetch:
 12. 401 and 403 are `auth`, Google's 400 naming `API_KEY_INVALID` is
     `auth`, any other 400 and a 500 are `http`, a rejected fetch is
     `network`, a malformed 200 is `http`; no error's message or fields
-    hold the request URL (`lib/ai/catalog.test.ts`).
+    hold the request URL (`lib/ai/catalog.test.ts`). A 2xx page with
+    rows and none read is `http` for each row shape (a `data` page, the
+    bare array, Anthropic's and Google's), on a second page too, while
+    a page NIM's or Google's filters empty is an empty page; a refresh
+    of such a page leaves the stored list and `cachedAt` as they were
+    (`lib/actions/settings/catalog-refresh.test.ts`). Amended at the
+    slice review, 2026-12-04.
 13. A native provider value with no endpoint fetches from its base, and a
     value no stored provider holds fetches with an empty store
     (`lib/ai/catalog.test.ts`).
@@ -933,6 +945,17 @@ rule did not trigger.
   check has to name a listed id and can't wait on one. A `401` or `403`
   is `auth`, any other status passes, and every id silent is `timeout`.
   Scope's `testProvider` sentence and criterion 15 were amended for it.
+
+### Decisions settled at the slice review
+
+- **A page with rows and none read is `http`** (developer decision,
+  R2: b, 2026-12-04). Nothing is stored, and rows count before NIM's
+  and Google's filters, so a page those filters empty stays an empty
+  page. Rows without an id aren't catalog rows, and parsing them as an
+  empty list made a refresh replace the stored list, and what was
+  learned about each model (a probed dimension, a stored flag), with
+  nothing. Scope's `http` and Rows bullets and criterion 12 were
+  amended for it.
 
 ### Choices that bind later slices
 
