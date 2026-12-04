@@ -11,11 +11,10 @@
   [C7](../milestone.md#c7--prompts-after-the-guard-lands) whole.
   Follows [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon).
-- **Gated by C9:** no task. R4's canon text (the Macros example list)
-  and R6.2's (the Variable registry section and `parked.md`) are the
-  canon pass's. The one canon sentence this PR adds (Scope: in, last
-  section) lands in a section that pass also edits; whichever lands
-  second keeps the other's text.
+- **Gated by C9:** no task. R4's and R6.2's canon text landed with the
+  canon pass (2026-12-04). The one canon sentence this PR adds (Scope:
+  in, last section) goes into the Variable registry section that pass
+  edited, and keeps its text.
 - **Unordered pairs, each with a criterion below:**
   - [Slice 7c.5](./05-close-conversations-lore-cap.md): the seven close
     task renders this slice pins, the lore template's wording at a cap
@@ -482,8 +481,7 @@ than passes empty.
   only. The bundled pack's own test closes that by requiring, at every
   site, each name the macro reads to be an include key or a variable
   its caller supplies. It also doesn't read the expression strings of
-  LiquidJS's `_exp` filters. R6.2's text in the same section is the
-  canon pass's.
+  LiquidJS's `_exp` filters.
 - Code comments: `lib/prompts/bundled/index.ts:128-129,139`,
   `validate-includes.ts:13-14` (macros now included), and the
   registry's above.
@@ -509,8 +507,6 @@ than passes empty.
   ([Pack validation contract](../../../../parked.md#pack-validation-contract)).
 - Running `validatePackVariables` in `loadPack` or at app start: canon
   keeps load structural.
-- R4's canon example list and R6.2's canon text: the canon pass
-  ([C9](../milestone.md#c9--canon)).
 - Template wording: the lore task's wording at a cap of 0 and what a
   carried conversation's later tasks are told
   ([Slice 7c.5](./05-close-conversations-lore-cap.md)); the

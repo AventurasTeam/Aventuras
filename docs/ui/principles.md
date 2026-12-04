@@ -296,7 +296,7 @@ Implementation contract is in
   → Post. Triggered by user send / regenerate. User is actively
   waiting; the existing reader-chrome status pill plus the streaming
   narrative are sufficient affordance. Phase contracts in
-  [`architecture.md → Translation as a pipeline concern`](../architecture.md).
+  [`architecture.md → Translation as a pipeline concern`](../architecture.md#translation-as-a-pipeline-concern).
 - **Periodic classifier pass** — chained after a turn every N
   entries, so it runs while the user reads the reply. A **blocking
   pipeline** with the banner. Phase detail in
@@ -311,7 +311,8 @@ Implementation contract is in
   [`memory/chapter-close.md`](../memory/chapter-close.md).
 - **Chapter summary regeneration** (`chapter-summary-regen`) —
   user-triggered metadata-only refresh on any closed chapter
-  (`chapter-metadata` → `display-translation`) under one `actionId`.
+  (`chapter-metadata`, then `display-translation` once translation
+  ships in M8) under one `actionId`.
   A **blocking pipeline** with the banner affordance; not
   interruptible by head reversals, and Cancel aborts cleanly with
   nothing deferred to the next turn. Contract in

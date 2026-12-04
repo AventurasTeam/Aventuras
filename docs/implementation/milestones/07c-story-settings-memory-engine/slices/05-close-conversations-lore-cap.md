@@ -20,8 +20,7 @@
   lore template's edit), [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon). The form task consumes 7.11's
   `ModelSettingsForm`, its draft helpers and `ownerFieldsOf`.
-- **Gated by C9:** no. None of R1 to R6 touches this slice, and C9 lists
-  its engine as startable. The canon its own open questions settle is
+- **Gated by C9:** no. None of R1 to R6 touches this slice. The canon its own open questions settle is
   edited in its own PR (below).
 - **Shares files (C8).** Each is an unordered pair with a "second to
   land" criterion under

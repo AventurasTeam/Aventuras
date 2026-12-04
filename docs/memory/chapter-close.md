@@ -1479,7 +1479,8 @@ with caller input `{ chapterId: string }`, `affordance: 'pill-and-banner'`,
    `abortSignal` before each call and emitting
    `metadata_progress` events (`{ part, total, stage: 'part' | 'merge' }`)
    for the banner.
-4. Phase 2 (`display-translation`) populates
+4. Phase 2 (`display-translation`), which arrives with translation (M8;
+   until then the run ends after phase 1), populates
    `intermediates.intendedTranslations` for the chapter's updated `title`
    and `summary` when `translation.targetLanguage` is set, with the
    standard per-call graceful degradation

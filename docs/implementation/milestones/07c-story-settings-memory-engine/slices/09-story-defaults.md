@@ -53,12 +53,8 @@
   [C3](../../07-providers-app-settings-onboarding/milestone.md#c3--the-app-settings-shell-and-its-save-session).
   Follows [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon).
-- **Gated by C9:** R6.5 (Memory and Composer as form tabs, the
-  embedder card immediate, the cap saving with Memory, its helper copy)
-  and R6.8 (Keyword retrieval in the mirror) govern the two panels and
-  the registry change. Once the dependencies above have landed, the
-  three operations with the two pinned tests, the Composer controls'
-  lift and the draft helpers can start before the canon pass.
+- **Gated by C9:** cleared. R6.5 landed with Milestone 7's canon batch
+  (2026-12-03) and R6.8 with this milestone's pass (2026-12-04).
 - **Size:** about 16 tasks: the default-story-settings operation with
   its allow-list and interleaved test 2; the categories and cap
   operations 1; the two pinned tests, the rehydrate rows and the
@@ -106,7 +102,7 @@ unwraps the inner defaults
 (`lib/db/stories/story-config-schema.ts:162-177`). Milestone 7's
 operations, registry, session and card exist on paper only; where a
 name below is "7.3's" or "7.4's", the shipped name wins. Canon is
-authoritative, and R6.5 and R6.8 win over it until the canon pass.
+authoritative; it carries R6.5 and R6.8.
 
 ## Required reading
 
@@ -450,8 +446,9 @@ In 7.4's registry (`components/app-settings/tabs.ts` in its doc):
 
 ### Canon, comments and inventory its PR makes
 
-The canon pass lands R6.5 and R6.8 in `app-settings.md`. This PR makes
-the edits no ruling lists, and any of those the pass left out:
+R6.5 and R6.8 are in `app-settings.md` and its wireframe (the helper
+copy for App-wide limits, the Keyword retrieval block). This PR makes
+the edits no ruling lists:
 
 - `app-settings.md → Suggestion categories`: the reset fills the tab's
   draft and Save commits it; an empty list reads as not configured and
@@ -460,10 +457,9 @@ the edits no ruling lists, and any of those the pass left out:
   the keys the allow-list holds, and, if the developer takes the
   recommended answer, that an absent key tracks the current code
   default and App Settings stores only the keys that differ from it.
-- `app-settings.html`, the Memory panel: R6.5's helper copy for App-wide
-  limits, a Keyword retrieval block and the budgets' total line, if
-  the canon pass left them; neither ruling's canon list names the
-  wireframe.
+- `app-settings.html`, the Memory panel: the Retrieval budgets total
+  line canon's Story Defaults section specifies, which the wireframe
+  lacks.
 - The stale comment at `lib/db/stories/story-settings-defaults.ts:49-56`,
   which says the app-level defaults carry only `activePackId`.
 - `docs/ui/component-inventory.md`: `ComposerControls` shipped.

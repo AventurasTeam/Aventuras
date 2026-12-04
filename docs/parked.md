@@ -231,12 +231,16 @@ The structural and static-analysis foundation — macro include
 compatibility (including macro→macro chains and cycles via
 `validatePackIncludes`), Liquid parse errors, per-template undeclared
 variable reads against `TEMPLATE_VARIABLES`, and unknown filter names
-against `engine.filters` (`validatePackVariables`) — is settled for M7.2
+against `engine.filters` (`validatePackVariables`) — is settled and built
+in Milestone 7c as a guard on the bundled pack
 ([`architecture.md → Variable registry`](./architecture.md#variable-registry-for-the-prompt-editor),
 [`2026-11-30-template-context-map-and-validator.md`](./explorations/2026-11-30-template-context-map-and-validator.md)).
 
 What remains parked for the post-v1 pack-editor / custom-pack pass:
 
+- **A pack's own declared variables** — the validator's option to
+  accept variables a pack declares beside the registry's, which waits
+  with the [Pack tab](#story-settings-pack-tab)'s pack variables.
 - **When the full linter runs** — pack activation (story creation,
   story-settings swap, app start with active pack) vs live in the
   editor?
@@ -2366,7 +2370,8 @@ The tab that edits a story's live prompt pack is parked with the
 without an editor there is one bundled pack and nothing to pick or
 edit. Milestone 7c keeps the template registry and the pack validator
 as a guard on the bundled pack, and removes the `pack` rail entry from
-Story Settings. Parked at Milestone 7's promotion (2026-12-02).
+Story Settings. The validator's option for a pack's own declared
+variables, and any screen that shows its warnings, wait with this tab. Parked at Milestone 7's promotion (2026-12-02).
 **Revisit signal:** the pack editor's design session.
 
 The tab's spec, moved here from `story-settings.md` by the Milestone 7

@@ -13,8 +13,7 @@
   [C7](../milestone.md#c7--prompts-after-the-guard-lands),
   [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon).
-- **Gated by C9:** no. None of the six rulings touches this slice, and
-  C9 lists all of it as startable before the canon pass.
+- **Gated by C9:** no. None of the six rulings touches this slice.
 - **Shares files, every pair unordered (C8).** The second to land keeps
   the other's lines (Acceptance criteria, "Shared files"):
   - `lib/pipeline/definitions/periodic-classifier.ts` with

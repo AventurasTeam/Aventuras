@@ -189,8 +189,8 @@ Every macro is created with a **context group tag**. The group drives:
    macro can only include other `staticContent` macros. Local edge validity
    guarantees transitive group safety across macro→macro chains, and
    `validatePackIncludes` also rejects include cycles (`include-cycle`). The
-   editor flags mismatches at author time; `loadPack` rejects them at load
-   time. Full post-v1 linter and editor UX lands with pack-design — see
+   editor, once it ships, flags mismatches at author time; `loadPack`
+   rejects them at load time. Full post-v1 linter and editor UX lands with pack-design — see
    [`parked.md → Pack validation contract`](./parked.md#pack-validation-contract)
 
 Example built-in macros:
@@ -200,6 +200,16 @@ Example built-in macros:
   ([Entity state on the template surface](#entity-state-on-the-template-surface))
 - `macro_item_line` (`generationContext`) — one held or loose item's
   line, shared by `Holds:` and `Here:`
+- `macro_memory_blocks` (`generationContext`) — the pinned and
+  retrieved memory sections of a turn's prompt, read straight from the
+  group's retrieval variables
+- `macro_state_emission` (`generationContext`) — the piggyback state
+  block's output contract, which reads whether places are listed and
+  the world-time basis
+- `macro_suggestion_emission` and `macro_suggestion_emission_json`
+  (`generationContext`) — the tagged and JSON suggestion instructions,
+  which read the suggestion count and slots and include
+  `macro_suggestion_voice`
 - `macro_narrator_instructions` (`staticContent`) — the narrator's
   standing instructions: its role and the mode, lead and narration
   rules, given as parameters, shared by the per-turn narrative and the
@@ -312,8 +322,9 @@ wrap person and the lead's name. The tagged and the JSON suggestion
 emissions include it, so every path that writes chips carries it: the
 narrator's reply, the fallback classifier's fold and the refresh call
 ([`reader-composer.md → Next-turn suggestions`](./ui/screens/reader-composer/reader-composer.md#next-turn-suggestions)).
-Each reads no context variable, only its parameters, as the memory
-blocks macro does, so each is `staticContent`, and a
+Each reads no context variable, only its parameters, so each is
+`staticContent`; the two suggestion emissions that include the voice
+read the group's variables and are `generationContext`. A
 template passes the lead its context resolves: `lead`, the branch's
 lead through `resolveLeadLogged`, absent when the branch has none
 ([`data-model.md → The lead`](./data-model.md#the-lead)), or the
@@ -520,7 +531,9 @@ real feature. Deferred with the pack system generally.
 
 ### Author extensibility — v1 and beyond
 
-**V1 scope:**
+**Editor scope** (parked with the
+[prompt-pack editor](./parked.md#prompt-pack-editor-desktop-spec--mobile-retrofit);
+v1 ships the one bundled pack):
 
 - Users edit `.liquid` prompt files via the CodeMirror editor (desktop/web)
 - Editor autocompletes variable names, filter names, and includable
@@ -623,12 +636,14 @@ What the registry contains:
      chains, and binds include hash parameters) and AST filter walking
      (`Template.arguments()` + `Template.children(true, true)` against
      `engine.filters`). Checks every template's `system` and `user`
-     halves against `variableNamesForTemplate(id)` (plus any custom
-     pack-declared variables), flagging `parse-error`,
+     halves against `variableNamesForTemplate(id)`, flagging `parse-error`,
      `undeclared-variable`, `unknown-filter`, `unmapped-template`,
      `template-group-mismatch`, `include-violation`, and `id-collision`.
-     CI holds the bundled pack to zero issues across all 28 templates;
-     user-authored packs surface issues as non-blocking warnings.
+     CI holds the bundled pack to zero issues across all 28 templates,
+     and nothing else calls it in v1: with one bundled pack there is no
+     user pack to warn about. Its option for a pack's own declared
+     variables, and any screen that shows its warnings, wait with
+     [Story Settings' Pack tab](./parked.md#story-settings-pack-tab).
 
 The runtime shape of each context is whatever its builder emits;
 bidirectional parity tests pin every template's runtime keys to
@@ -1352,6 +1367,12 @@ code and the same `translations` table (see
 [`data-model.md → Translation`](./data-model.md#translation)) but
 differing in position and failure semantics. Both write translation
 rows keyed by `(branch_id, target_kind, target_id, field, language)`.
+Translation calls arrive with translation's milestone (M8); until then
+nothing translates. The per-turn run's `user-action-translation` phase
+exists and takes only its same-language short-circuit. Every run whose
+phase list names `display-translation`, the per-turn run, the close and
+a chapter summary regeneration among them, ships without that phase
+and runs the rest in order. `translation-retry` arrives with M8.
 
 ### `user-action-translation` (pre-narrative)
 

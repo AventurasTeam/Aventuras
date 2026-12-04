@@ -19,18 +19,6 @@ _None active._
 
 ## UX
 
-- **Milestone 7c's canon rulings.** Milestone 7c's planning made six
-  rulings that change canon (R1 to R6, the last a batch of eight). R1
-  and R6.5 landed with Milestone 7's canon batch (2026-12-03), and the
-  Story Settings rulings (R2, R3, R5, R6.1, R6.3, R6.7) on 2026-12-04.
-  Left: four bundled macros change group (R4), the pack validator's
-  parked parts (R6.2), the regenerate run's one phase (R6.4) and
-  Keyword retrieval in the Story Defaults mirror (R6.8); R6.6 is
-  Slice 7c.8's PR. The list, with the docs each changes, is
-  [Milestone 7c → Open questions](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#open-questions)
-  ("Rulings made at promotion"); what waits on it is
-  [C9](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#c9--canon).
-
 - **The memory probe's screen design.** Milestone 7b's two probe
   screen slices (7b.7, 7b.8) have no slice docs: they wait for one
   design session, because the probe screen doc and the probe contract

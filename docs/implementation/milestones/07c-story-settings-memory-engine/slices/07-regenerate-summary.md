@@ -14,9 +14,9 @@
   [C9](../milestone.md#c9--canon). Writes Milestone 7b's
   [C1](../../07b-diagnostics-hub-probe/milestone.md#c1--what-the-sinks-hold)
   summary type when no other slice has.
-- **Gated by C9:** only the wording of the run's phase list (R6.4),
-  which the canon pass writes. Every task starts now: the run ships its
-  one phase either way.
+- **Gated by C9:** cleared. R6.4 landed in canon (2026-12-04): canon
+  keeps the run's `display-translation` phase and marks it as arriving
+  with translation (M8), so the run ships its one phase.
 - **Pairs, unordered (each has an acceptance criterion under "The
   pairs"):**
   - [Slice 7c.2](./02-generation-tab-lead.md) on the Chapter Timeline's
@@ -528,10 +528,9 @@ Every site below compiles unchanged today and does the wrong thing.
 - `docs/ui/component-inventory.md`: the ChapterCard row (`onRegenerate`;
   the button live), a shipped row for `ChapterRegenerateConfirm`, and
   the MemoryRunBanner row (the three regen labels and their Cancel).
-- **Not this PR:** R6.4's text, that the run has no `display-translation`
-  phase (`chapter-close.md`'s steps and writes, `principles.md`'s
-  `(chapter-metadata → display-translation)`, `architecture.md`'s
-  display-translation reuse line). That is C9's canon pass.
+- **Not this PR:** R6.4's text, which landed with the canon pass: the
+  second phase is marked as M8's in `chapter-close.md`, `principles.md`
+  and `architecture.md → Translation as a pipeline concern`.
   `generation-pipeline.md`'s `PipelineInputMap` text becomes true with
   this slice and needs no edit.
 
