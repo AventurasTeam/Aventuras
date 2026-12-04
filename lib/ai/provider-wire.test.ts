@@ -40,8 +40,7 @@ const ROWS: readonly [ProviderType, Omit<ProviderWire, 'baseUrl' | 'browserAcces
     {
       keyPlacement: 'x-api-key',
       catalogQuery: { limit: '1000' },
-      catalogSendsKey: true,
-      catalogNeedsKey: true,
+      catalogKey: 'required',
       keyCheck: 'catalog',
     },
   ],
@@ -50,8 +49,7 @@ const ROWS: readonly [ProviderType, Omit<ProviderWire, 'baseUrl' | 'browserAcces
     {
       keyPlacement: 'bearer',
       catalogQuery: {},
-      catalogSendsKey: true,
-      catalogNeedsKey: true,
+      catalogKey: 'required',
       keyCheck: 'catalog',
     },
   ],
@@ -60,8 +58,7 @@ const ROWS: readonly [ProviderType, Omit<ProviderWire, 'baseUrl' | 'browserAcces
     {
       keyPlacement: 'query-key',
       catalogQuery: { pageSize: '1000' },
-      catalogSendsKey: true,
-      catalogNeedsKey: true,
+      catalogKey: 'required',
       keyCheck: 'catalog',
     },
   ],
@@ -70,8 +67,7 @@ const ROWS: readonly [ProviderType, Omit<ProviderWire, 'baseUrl' | 'browserAcces
     {
       keyPlacement: 'bearer',
       catalogQuery: {},
-      catalogSendsKey: false,
-      catalogNeedsKey: false,
+      catalogKey: 'withheld',
       keyCheck: 'openrouter-key',
     },
   ],
@@ -80,8 +76,7 @@ const ROWS: readonly [ProviderType, Omit<ProviderWire, 'baseUrl' | 'browserAcces
     {
       keyPlacement: 'bearer',
       catalogQuery: { detailed: 'true' },
-      catalogSendsKey: true,
-      catalogNeedsKey: false,
+      catalogKey: 'optional',
       keyCheck: 'nanogpt-personalized',
     },
   ],
@@ -90,8 +85,7 @@ const ROWS: readonly [ProviderType, Omit<ProviderWire, 'baseUrl' | 'browserAcces
     {
       keyPlacement: 'bearer',
       catalogQuery: {},
-      catalogSendsKey: true,
-      catalogNeedsKey: false,
+      catalogKey: 'optional',
       keyCheck: 'nim-chat',
     },
   ],
@@ -100,8 +94,7 @@ const ROWS: readonly [ProviderType, Omit<ProviderWire, 'baseUrl' | 'browserAcces
     {
       keyPlacement: 'bearer',
       catalogQuery: {},
-      catalogSendsKey: true,
-      catalogNeedsKey: false,
+      catalogKey: 'optional',
       keyCheck: 'catalog',
     },
   ],
@@ -143,6 +136,19 @@ describe('PROVIDER_WIRE', () => {
       PROVIDER_WIRE.anthropic.browserAccess!.host = 'x.test'
     }
     expect(typeof rewrite).toBe('function')
+  })
+
+  it("types a native row's base as a string and OpenAI-compatible's as null", () => {
+    const typeOnly = (type: ProviderType): (string | null)[] => {
+      const native: string = PROVIDER_WIRE.google.baseUrl
+      const anyRow: string | null = PROVIDER_WIRE[type].baseUrl
+      // @ts-expect-error OpenAI-compatible has no default base
+      const compatible: string = PROVIDER_WIRE['openai-compatible'].baseUrl
+      // @ts-expect-error a row read through a type variable may have none
+      const unknownRow: string = PROVIDER_WIRE[type].baseUrl
+      return [native, anyRow, compatible, unknownRow]
+    }
+    expect(typeof typeOnly).toBe('function')
   })
 
   it.each(BASES)('%s defaults to the base %s', (type, base) => {

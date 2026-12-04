@@ -4,6 +4,11 @@ import type { ProviderInstanceWithStub } from './types'
 export type ProviderType = ProviderInstance['type']
 export type KeyPlacement = 'x-api-key' | 'bearer' | 'query-key'
 export type KeyCheck = 'catalog' | 'openrouter-key' | 'nanogpt-personalized' | 'nim-chat'
+/**
+ * The key on a catalog request: `required`, refused without one (the launch refresh skips a keyless
+ * provider); `optional`, sent when set; `withheld`, never sent (OpenRouter's).
+ */
+export type CatalogKey = 'required' | 'optional' | 'withheld'
 
 export type ProviderWire = {
   /** Default base; `null` when the provider's endpoint is required. */
@@ -11,10 +16,7 @@ export type ProviderWire = {
   readonly keyPlacement: KeyPlacement
   /** Fixed query the catalog request carries. */
   readonly catalogQuery: Readonly<Record<string, string>>
-  /** OpenRouter's catalog goes out without the key. */
-  readonly catalogSendsKey: boolean
-  /** A keyless catalog fetch is refused; the launch refresh skips such a provider. */
-  readonly catalogNeedsKey: boolean
+  readonly catalogKey: CatalogKey
   readonly keyCheck: KeyCheck
   /** Headers a browser origin needs, sent only when the base's host is `host` (Anthropic's row). */
   readonly browserAccess?: {
@@ -23,13 +25,17 @@ export type ProviderWire = {
   }
 }
 
-export const PROVIDER_WIRE: { readonly [T in ProviderType]: ProviderWire } = {
+// A native row's base reads as a string; only OpenAI-compatible's is null.
+export const PROVIDER_WIRE: {
+  readonly [T in ProviderType]: ProviderWire & {
+    readonly baseUrl: T extends 'openai-compatible' ? null : string
+  }
+} = {
   anthropic: {
     baseUrl: 'https://api.anthropic.com/v1',
     keyPlacement: 'x-api-key',
     catalogQuery: { limit: '1000' },
-    catalogSendsKey: true,
-    catalogNeedsKey: true,
+    catalogKey: 'required',
     keyCheck: 'catalog',
     // Anthropic's preflight refuses a browser origin without it; the key is the user's own.
     browserAccess: {
@@ -41,16 +47,14 @@ export const PROVIDER_WIRE: { readonly [T in ProviderType]: ProviderWire } = {
     baseUrl: 'https://api.openai.com/v1',
     keyPlacement: 'bearer',
     catalogQuery: {},
-    catalogSendsKey: true,
-    catalogNeedsKey: true,
+    catalogKey: 'required',
     keyCheck: 'catalog',
   },
   google: {
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     keyPlacement: 'query-key',
     catalogQuery: { pageSize: '1000' },
-    catalogSendsKey: true,
-    catalogNeedsKey: true,
+    catalogKey: 'required',
     keyCheck: 'catalog',
   },
   // These three catalogs answer 200 to a bad key or none, so `Test` checks the key elsewhere.
@@ -58,32 +62,28 @@ export const PROVIDER_WIRE: { readonly [T in ProviderType]: ProviderWire } = {
     baseUrl: 'https://openrouter.ai/api/v1',
     keyPlacement: 'bearer',
     catalogQuery: {},
-    catalogSendsKey: false,
-    catalogNeedsKey: false,
+    catalogKey: 'withheld',
     keyCheck: 'openrouter-key',
   },
   nanogpt: {
     baseUrl: 'https://nano-gpt.com/api/v1',
     keyPlacement: 'bearer',
     catalogQuery: { detailed: 'true' },
-    catalogSendsKey: true,
-    catalogNeedsKey: false,
+    catalogKey: 'optional',
     keyCheck: 'nanogpt-personalized',
   },
   'nvidia-nim': {
     baseUrl: 'https://integrate.api.nvidia.com/v1',
     keyPlacement: 'bearer',
     catalogQuery: {},
-    catalogSendsKey: true,
-    catalogNeedsKey: false,
+    catalogKey: 'optional',
     keyCheck: 'nim-chat',
   },
   'openai-compatible': {
     baseUrl: null,
     keyPlacement: 'bearer',
     catalogQuery: {},
-    catalogSendsKey: true,
-    catalogNeedsKey: false,
+    catalogKey: 'optional',
     keyCheck: 'catalog',
   },
 }

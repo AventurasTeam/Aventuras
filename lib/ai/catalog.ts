@@ -117,7 +117,7 @@ async function fetchPage(request: PageRequest, cursor: string | undefined): Prom
         ...wire.catalogQuery,
         ...(cursor !== undefined && cursorParam !== undefined ? { [cursorParam]: cursor } : {}),
       },
-      sendKey: wire.catalogSendsKey,
+      sendKey: wire.catalogKey !== 'withheld',
     },
   )
   const response = await settle(bounded, () =>

@@ -70,7 +70,7 @@ export async function refreshProviderCatalog(
 function skipsLaunchRefresh(provider: ProviderInstance): boolean {
   const base = (provider.endpoint ?? '').trim().replace(/\/+$/, '')
   if (provider.type === 'openai-compatible' && base === '') return true
-  return provider.apiKey === '' && PROVIDER_WIRE[provider.type].catalogNeedsKey
+  return provider.apiKey === '' && PROVIDER_WIRE[provider.type].catalogKey === 'required'
 }
 
 /** Every stored provider's catalog, one at a time in stored order; never rejects. */
