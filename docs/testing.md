@@ -588,14 +588,17 @@ reject the next matching call with a 400 in llama.cpp's overflow shape
 (`'llamacpp'`, the default) or OpenAI's (`'openai'`)
 ([`architecture.md → Recognizing an overflow rejection`](./architecture.md#recognizing-an-overflow-rejection)),
 recorded in `requests` like any call. The harness serves no `/models`
-unless a spec opts in to OpenRouter's catalog (below), so a spec makes
-a model's window known through the user's figure,
-`setContextWindowOverride` in `e2e/harness/seed.ts`.
+until a spec opts in to OpenRouter's catalog (below), and even then the
+fixture's OpenAI-compatible provider reads no window from it (that
+type never reads `context_length`), so a spec makes a model's window
+known through the user's figure, `setContextWindowOverride` in
+`e2e/harness/seed.ts`.
 
-**OpenRouter's catalog, opt-in.** Every launch refreshes each stored
-provider's model list
-([`app-settings.md → Model fetching strategy`](./ui/screens/app-settings/app-settings.md#model-fetching-strategy)),
-so the fixture's provider sends one `GET …/models` at boot: to the mock
+**OpenRouter's catalog, opt-in.** Every launch refreshes the model
+list of each stored provider it can fetch
+([`app-settings.md → Model fetching strategy`](./ui/screens/app-settings/app-settings.md#model-fetching-strategy)
+says which it skips), and the fixture's provider is one, so it sends
+one `GET …/models` at boot: to the mock
 when a spec has pointed it there, otherwise to the closed loopback port
 `createSeededUserDataDir` gives it in place of the dataset's endpoint
 (the dev mock's port), so no spec's launch reaches a running

@@ -882,7 +882,7 @@ one allow-origin header, since a doubled one fails the browser's check.
 | NIM streamed `POST /v1/chat/completions` (Bearer)             | pass: 200, model `nvidia/nemotron-3.5-lightning-30b-a3b`, 7 events, read to `[DONE]`, allow-origin `*`; preflight seen (200) | pass: 200, model `nvidia/nemotron-3.5-lightning-30b-a3b`, 7 events, read to `[DONE]`, allow-origin `*`; preflight seen (200) |
 | OpenRouter `GET /api/v1/models` (Bearer, `X-Aventuras-Probe`) | pass: 200, 468 models, allow-origin `*`; preflight seen (204)                                                                | pass: 200, 468 models, allow-origin `*`; preflight seen (204)                                                                |
 | Interim form `Fetch models` at the LAN server (Bearer)        | pass: 19 models stored with `cachedAt`; preflight seen (200)                                                                 | pass: 19 models stored with `cachedAt`; preflight seen (200)                                                                 |
-| LAN llama.cpp `GET /v1/models` (Bearer)                       | pass: 200, 19 models, allow-origin `*`; preflight seen (200)                                                                 | pass: 200, 19 models, allow-origin `*`; preflight seen (200)                                                                 |
+| LAN llama.cpp `GET /v1/models` (Bearer)                       | pass: 200, 19 models, allow-origin `*`; preflight cached (the form's `OPTIONS`)                                              | pass: 200, 19 models, allow-origin `*`; preflight cached (the form's `OPTIONS`)                                              |
 
 The two LAN rows share one `OPTIONS`: the form's request was preflighted, and the renderer
 fetch after it was answered from Chromium's preflight cache, filled under the listener's
@@ -987,10 +987,17 @@ unit test's literal.
   provider. NIM's `/models` and streamed `/chat/completions` ran as
   renderer fetches through the real listener, and the interim form's
   `Fetch models` ran against the LAN server rather than pointed at NIM.
-- **"No endpoint" at launch** also covers an endpoint of slashes and
-  whitespace only, the same test `resolveProviderBase` applies, so the
-  launch refresh skips such a provider instead of logging a
-  configuration error on every launch.
+- **"No endpoint" at launch** also covers an endpoint that is only
+  trailing slashes, with or without whitespace around them (`'/'`,
+  `' // '`), the same test `resolveProviderBase` applies, so the launch
+  refresh skips such a provider instead of logging a configuration
+  error on every launch. Slashes split by whitespace (`' / / '`) leave
+  a non-empty base, as they do for `resolveProviderBase`.
+- **Criterion 19's `stub` skip is structural.** The stored schema's
+  type enum has no `stub`, so no stored provider is one and the launch
+  refresh has no `stub` branch. `resolveProviderBase` throwing for a
+  `stub` value (`lib/ai/provider-wire.test.ts`) pins it, not
+  `catalog-refresh.test.ts`.
 - **Left to [triage](../../../triage.md):** three pre-existing gaps the
   reviews found, a failed call's error text stored unredacted, a key
   with trailing whitespace escaping redaction, and a scheme-less
