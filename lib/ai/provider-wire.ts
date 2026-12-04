@@ -1,4 +1,5 @@
 import type { ProviderInstance } from '../db'
+import { normalizeEndpoint } from './endpoint'
 import type { ProviderInstanceWithStub } from './types'
 
 export type ProviderType = ProviderInstance['type']
@@ -102,8 +103,8 @@ export function requireCatalogType(provider: ProviderInstanceWithStub): Provider
 
 /** The endpoint less spaces and trailing slashes, else the type's default; null with neither. */
 export function providerBase(type: ProviderType, endpoint: string | undefined): string | null {
-  const trimmed = (endpoint ?? '').trim().replace(/\/+$/, '')
-  return trimmed.length > 0 ? trimmed : PROVIDER_WIRE[type].baseUrl
+  const normalized = normalizeEndpoint(endpoint)
+  return normalized.length > 0 ? normalized : PROVIDER_WIRE[type].baseUrl
 }
 
 /** Throws a plain Error for `stub`, and for OpenAI-compatible with no endpoint. */
