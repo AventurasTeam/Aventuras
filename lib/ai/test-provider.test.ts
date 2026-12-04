@@ -5,7 +5,7 @@ import { setHttpCallKnownSecretValues } from '@/lib/diagnostics'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 
 import type { ProviderType } from './provider-wire'
-import { NIM_KEY_CHECK_TRY_MS, testProvider } from './test-provider'
+import { NIM_KEY_CHECK_TRY_MS, testProvider, type TestProviderResult } from './test-provider'
 import type { ProviderInstanceWithStub } from './types'
 
 const KEY = 'sk-typed-test-key-0001'
@@ -164,6 +164,17 @@ describe('testProvider', () => {
 
   it("gives each of NIM's key-check tries 5 s", () => {
     expect(NIM_KEY_CHECK_TRY_MS).toBe(5_000)
+  })
+
+  it('types a status onto auth and http alone', () => {
+    const typeOnly = (): TestProviderResult[] => [
+      { ok: false, kind: 'http', status: 500 },
+      // @ts-expect-error an auth failure carries its status
+      { ok: false, kind: 'auth' },
+      // @ts-expect-error an empty list carries none
+      { ok: false, kind: 'empty', status: 200 },
+    ]
+    expect(typeof typeOnly).toBe('function')
   })
 
   it.each<[ProviderType, unknown]>([

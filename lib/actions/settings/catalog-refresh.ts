@@ -4,7 +4,7 @@ import {
   normalizeModelCatalog,
   PROVIDER_WIRE,
   type CatalogEntry,
-  type CatalogFailureKind,
+  type CatalogFailure,
 } from '@/lib/ai'
 import type { ProviderInstance } from '@/lib/db'
 import { logger, redactSecretsInText } from '@/lib/diagnostics'
@@ -16,7 +16,7 @@ import type { DbCtx } from '../types'
 
 export type CatalogRefreshResult =
   | { ok: true; count: number }
-  | { ok: false; kind: CatalogFailureKind; status?: number }
+  | ({ ok: false } & CatalogFailure)
   | { ok: false; kind: 'superseded' }
 
 function storedProvider(providerId: string): ProviderInstance | undefined {
@@ -40,14 +40,12 @@ export async function refreshProviderCatalog(
     entries = await fetchModelCatalog(provider)
   } catch (err) {
     if (!(err instanceof CatalogFetchError)) throw err
-    const status = err.status !== undefined ? { status: err.status } : {}
     logger.warn('provider.catalog_refresh_failed', {
       providerId,
       type: provider.type,
-      kind: err.kind,
-      ...status,
+      ...err.failure,
     })
-    return { ok: false, kind: err.kind, ...status }
+    return { ok: false, ...err.failure }
   }
 
   // Re-read with no await before updateProvider, whose existence check is synchronous: a provider

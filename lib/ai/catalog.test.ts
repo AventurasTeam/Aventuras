@@ -632,6 +632,18 @@ describe('fetchModelCatalog', () => {
     },
   )
 
+  it('ties the status to the kind: auth and http carry one, timeout and network none', () => {
+    expect(new CatalogFetchError('http', 500).failure).toStrictEqual({ kind: 'http', status: 500 })
+    expect(new CatalogFetchError('network').failure).toStrictEqual({ kind: 'network' })
+    const typeOnly = () => [
+      // @ts-expect-error an http failure carries its status
+      new CatalogFetchError('http'),
+      // @ts-expect-error a timeout carries no status
+      new CatalogFetchError('timeout', 500),
+    ]
+    expect(typeof typeOnly).toBe('function')
+  })
+
   it('names the kind and the status in its message', async () => {
     const { fetchImpl } = serve(() => jsonResponse({}, 401))
     await expect(fetchModelCatalog(valueOf('openai'), { fetchImpl })).rejects.toThrow(

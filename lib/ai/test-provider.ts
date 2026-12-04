@@ -2,7 +2,7 @@ import { boundedSignal } from '@/lib/abort'
 import { registerProviderSecrets } from '@/lib/diagnostics'
 
 import { CATALOG_FETCH_TIMEOUT_MS, fetchModelCatalog } from './catalog'
-import { CatalogFetchError } from './catalog-error'
+import { CatalogFetchError, type CatalogFailure } from './catalog-error'
 import type { CatalogEntry } from './catalog-rows'
 import {
   buildProviderRequest,
@@ -17,11 +17,10 @@ import type { ProviderInstanceWithStub } from './types'
 /** Each NIM key-check try's own wait; a try that gets no answer moves on to the next model. */
 export const NIM_KEY_CHECK_TRY_MS = 5_000
 
-export type TestProviderResult =
-  | { ok: true }
-  | { ok: false; kind: 'auth' | 'network' | 'timeout' | 'empty' | 'http'; status?: number }
+type TestFailure = CatalogFailure | { kind: 'empty' }
 
-type FailureKind = Extract<TestProviderResult, { ok: false }>['kind']
+/** `auth` and `http` carry the status; `timeout`, `network` and `empty` none. */
+export type TestProviderResult = { ok: true } | ({ ok: false } & TestFailure)
 
 type KeyCheckRun = {
   type: ProviderType
@@ -52,8 +51,8 @@ export async function testProvider(
         signal: bounded.signal,
       })
     } catch (error) {
-      if (error instanceof CatalogFetchError) return failure(error.kind, error.status)
-      if (bounded.expired()) return failure('timeout')
+      if (error instanceof CatalogFetchError) return failed(error.failure)
+      if (bounded.expired()) return failed({ kind: 'timeout' })
       throw error
     }
     const run: KeyCheckRun = {
@@ -68,7 +67,7 @@ export async function testProvider(
     }
     const refused = await checkKey(run, entries)
     if (refused !== undefined) return refused
-    return entries.length === 0 ? failure('empty') : { ok: true }
+    return entries.length === 0 ? failed({ kind: 'empty' }) : { ok: true }
   } finally {
     bounded.dispose()
   }
@@ -114,8 +113,8 @@ async function checkKeyRoute(
     return rejected(run)
   }
   const { status } = response
-  if (status === 401 || status === 403) return failure('auth', status)
-  return response.ok ? undefined : failure('http', status)
+  if (status === 401 || status === 403) return failed({ kind: 'auth', status })
+  return response.ok ? undefined : failed({ kind: 'http', status })
 }
 
 // NIM checks the key before the model: a listed model named with no messages gets 401/403 for a
@@ -124,7 +123,7 @@ async function checkNimChat(
   run: KeyCheckRun,
   entries: readonly CatalogEntry[],
 ): Promise<TestProviderResult | undefined> {
-  if (entries.length === 0) return failure('empty')
+  if (entries.length === 0) return failed({ kind: 'empty' })
   const { url, headers } = buildProviderRequest(
     { type: run.type, apiKey: run.apiKey },
     run.base,
@@ -140,23 +139,23 @@ async function checkNimChat(
         body: JSON.stringify({ model: id }),
         signal: attempt.signal,
       })
-      return status === 401 || status === 403 ? failure('auth', status) : undefined
+      return status === 401 || status === 403 ? failed({ kind: 'auth', status }) : undefined
     } catch {
       if (!attempt.expired() || run.bounded.expired()) return rejected(run)
     } finally {
       attempt.dispose()
     }
   }
-  return failure('timeout')
+  return failed({ kind: 'timeout' })
 }
 
 // A caller's abort throws its reason, relayed by the bound: the transport's error can name the URL.
 function rejected(run: KeyCheckRun): TestProviderResult {
-  if (run.bounded.expired()) return failure('timeout')
+  if (run.bounded.expired()) return failed({ kind: 'timeout' })
   run.bounded.signal.throwIfAborted()
-  return failure('network')
+  return failed({ kind: 'network' })
 }
 
-function failure(kind: FailureKind, status?: number): TestProviderResult {
-  return status === undefined ? { ok: false, kind } : { ok: false, kind, status }
+function failed(failure: TestFailure): TestProviderResult {
+  return { ok: false, ...failure }
 }
