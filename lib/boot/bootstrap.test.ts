@@ -605,7 +605,7 @@ describe('the launch catalog refresh', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
-  it('resolves boot when the fetch rejects, the refresh logging the failure', async () => {
+  it('logs a rejected launch fetch as a warning, recorded with debug logging off', async () => {
     clearBuffers()
     // runBootstrap's gate reads the stored toggle, so the row turns diagnostics on.
     await seedRow({
