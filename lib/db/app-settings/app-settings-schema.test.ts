@@ -134,6 +134,112 @@ describe('providerInstanceSchema — tool calling', () => {
   })
 })
 
+describe('providerInstanceSchema — custom headers, batch limit, capability overrides', () => {
+  const withHeaders = (customHeaders: Record<string, string>) => ({
+    ...VALID_PROVIDER,
+    customHeaders,
+  })
+  const headersParse = (customHeaders: Record<string, string>) =>
+    providerInstanceSchema.safeParse(withHeaders(customHeaders)).success
+
+  it('parses a provider holding all three, keeping each as stored', () => {
+    const parsed = providerInstanceSchema.parse({
+      ...VALID_PROVIDER,
+      customHeaders: { 'X-Proxy-Auth': 'tok-123', 'cf-access-client-id': 'abc.access' },
+      embedBatchTokenLimit: 32_000,
+      capabilityOverrides: {
+        'claude-3.5': { toolCalling: false, reasoning: true },
+        'org/model:tag': {
+          embedding: true,
+          structuredOutput: false,
+          matryoshkaSupported: true,
+          matryoshkaDims: [256, 1024],
+          maxInputTokens: 8192,
+        },
+      },
+    })
+    expect(parsed.customHeaders).toStrictEqual({
+      'X-Proxy-Auth': 'tok-123',
+      'cf-access-client-id': 'abc.access',
+    })
+    expect(parsed.embedBatchTokenLimit).toBe(32_000)
+    expect(parsed.capabilityOverrides).toStrictEqual({
+      'claude-3.5': { toolCalling: false, reasoning: true },
+      'org/model:tag': {
+        embedding: true,
+        structuredOutput: false,
+        matryoshkaSupported: true,
+        matryoshkaDims: [256, 1024],
+        maxInputTokens: 8192,
+      },
+    })
+  })
+
+  it('leaves all three absent on a provider stored without them', () => {
+    const parsed = providerInstanceSchema.parse(VALID_PROVIDER)
+    expect('customHeaders' in parsed).toBe(false)
+    expect('embedBatchTokenLimit' in parsed).toBe(false)
+    expect('capabilityOverrides' in parsed).toBe(false)
+  })
+
+  it('refuses two header names that differ only in case, which fetch folds together', () => {
+    expect(headersParse({ 'X-Key': 'a', 'x-key': 'b' })).toBe(false)
+  })
+
+  it.each(['', 'X Key', 'X-Key:', 'X-Kéy'])(
+    'refuses the header name %j, which fetch throws on',
+    (name) => {
+      expect(headersParse({ [name]: 'v' })).toBe(false)
+    },
+  )
+
+  it.each(["!#$%&'*+-.^_`|~", 'X-Api-Key', 'x-api-key2'])('takes the header name %j', (name) => {
+    expect(headersParse({ [name]: 'v' })).toBe(true)
+  })
+
+  it.each([
+    ['a line feed', 'tok\nInjected: 1'],
+    ['a carriage return', 'tok\r'],
+    ['a NUL', 'tok\u0000'],
+    ['a euro sign', 'tok€'],
+    ['an accented letter', 'toké'],
+  ])('refuses a header value holding %s', (_label, value) => {
+    expect(headersParse({ 'X-Key': value })).toBe(false)
+  })
+
+  it.each([
+    ['an inner space', 'Bearer tok'],
+    ['a tab', 'a\tb'],
+    ['leading and trailing spaces', ' tok '],
+    ['nothing', ''],
+  ])('takes a header value holding %s, unchanged', (_label, value) => {
+    expect(
+      providerInstanceSchema.parse(withHeaders({ 'X-Key': value })).customHeaders,
+    ).toStrictEqual({ 'X-Key': value })
+  })
+
+  it.each([0, -1, 1.5])('refuses an embedBatchTokenLimit of %s', (embedBatchTokenLimit) => {
+    expect(
+      providerInstanceSchema.safeParse({ ...VALID_PROVIDER, embedBatchTokenLimit }).success,
+    ).toBe(false)
+  })
+
+  it.each([
+    ['matryoshkaDims', [0]],
+    ['matryoshkaDims', [256, 1.5]],
+    ['maxInputTokens', 0],
+    ['maxInputTokens', 1.5],
+    ['toolCalling', 'no'],
+  ] as const)('refuses an override %s of %j', (key, value) => {
+    expect(
+      providerInstanceSchema.safeParse({
+        ...VALID_PROVIDER,
+        capabilityOverrides: { m: { [key]: value } },
+      }).success,
+    ).toBe(false)
+  })
+})
+
 describe('modelProfileSchema', () => {
   it('accepts a minimal narrative profile', () => {
     expect(modelProfileSchema.safeParse(VALID_PROFILE).success).toBe(true)

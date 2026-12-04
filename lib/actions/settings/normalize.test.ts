@@ -115,4 +115,24 @@ describe('normalizeAppSettingsRow', () => {
       APP_SETTINGS_DEFAULTS.defaultStorySettings,
     )
   })
+
+  // The three provider fields carry no default, so a stored provider gains nothing at boot.
+  it('adds nothing to a provider stored without customHeaders, embedBatchTokenLimit or capabilityOverrides', async () => {
+    const provider = {
+      id: 'p1',
+      type: 'openai-compatible' as const,
+      displayName: 'Local',
+      apiKey: 'sk-x',
+      endpoint: 'http://localhost:1234/v1',
+      favoriteModelIds: [],
+    }
+    await db.insert(appSettings).values({
+      id: APP_SETTINGS_SINGLETON_ID,
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [provider],
+    })
+    const res = await normalizeAppSettingsRow({ db, runInTransaction })
+    expect(res.status === 'normalized' ? res.columns : []).not.toContain('providers')
+    expect((await readRow())?.providers).toStrictEqual([provider])
+  })
 })
