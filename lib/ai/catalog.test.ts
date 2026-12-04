@@ -13,7 +13,9 @@ import {
   isEmbeddingId,
   NIM_EXCLUDED_PARTS,
   nimKeepsModel,
+  parseCatalogPage,
 } from './catalog-rows'
+import type { ProviderType } from './provider-wire'
 import type { ProviderInstanceWithStub } from './types'
 
 const provider: ProviderInstanceWithStub = {
@@ -583,5 +585,411 @@ describe('nimKeepsModel', () => {
 
   it('reads parts case-insensitively', () => {
     expect(nimKeepsModel('NVIDIA/Embed-QA-4')).toBe(false)
+  })
+})
+
+describe('parseCatalogPage', () => {
+  // Each type's container around the given rows.
+  const PAGE_OF: Record<ProviderType, (rows: unknown[]) => unknown> = {
+    anthropic: (rows) => ({ data: rows, has_more: false }),
+    google: (rows) => ({ models: rows }),
+    openrouter: (rows) => ({ data: rows }),
+    nanogpt: (rows) => ({ object: 'list', data: rows }),
+    'nvidia-nim': (rows) => ({ object: 'list', data: rows }),
+    openai: (rows) => ({ object: 'list', data: rows }),
+    'openai-compatible': (rows) => ({ data: rows }),
+  }
+
+  // A row every type reads the id `id` from: Google's `name` less `models/`, the rest `id`.
+  function rowNamed(id: string, fields: Record<string, unknown> = {}): Record<string, unknown> {
+    return { id, name: `models/${id}`, ...fields }
+  }
+
+  // GET /v1/models?limit=1000 under anthropic-version 2023-06-01, trimmed.
+  const ANTHROPIC_PAGE = {
+    data: [
+      {
+        type: 'model',
+        id: 'claude-opus-4-5-20251101',
+        display_name: 'Claude Opus 4.5',
+        created_at: '2025-11-01T00:00:00Z',
+        max_input_tokens: 200000,
+        max_tokens: 64000,
+        capabilities: {
+          effort: { supported: true },
+          structured_outputs: { supported: true },
+          thinking: { supported: true, types: { adaptive: { supported: true } } },
+        },
+      },
+      {
+        type: 'model',
+        id: 'claude-haiku-4-5-20251001',
+        max_input_tokens: 200000,
+        capabilities: { structured_outputs: { supported: false }, thinking: { supported: false } },
+      },
+      { type: 'model', id: 'claude-legacy', capabilities: null, context_length: 100000 },
+    ],
+    has_more: false,
+    first_id: 'claude-opus-4-5-20251101',
+    last_id: 'claude-legacy',
+  }
+
+  // GET /v1beta/models?pageSize=1000, trimmed.
+  const GOOGLE_PAGE = {
+    models: [
+      {
+        name: 'models/gemini-2.5-pro',
+        displayName: 'Gemini 2.5 Pro',
+        inputTokenLimit: 1048576,
+        outputTokenLimit: 65536,
+        supportedGenerationMethods: ['generateContent', 'countTokens', 'createCachedContent'],
+        thinking: true,
+      },
+      {
+        name: 'models/gemini-2.0-flash',
+        inputTokenLimit: 1048576,
+        supportedGenerationMethods: ['generateContent', 'countTokens'],
+        thinking: false,
+      },
+      {
+        name: 'models/gemini-embedding-001',
+        inputTokenLimit: 2048,
+        supportedGenerationMethods: ['embedContent', 'countTextTokens'],
+      },
+      {
+        name: 'models/gemini-2.5-flash-image',
+        inputTokenLimit: 32768,
+        supportedGenerationMethods: ['generateContent'],
+      },
+      { name: 'models/nano-banana-pro-preview', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemma-3-27b-it', inputTokenLimit: 131072 },
+      {
+        name: 'models/text-embedding-004',
+        inputTokenLimit: 2048,
+        supportedGenerationMethods: null,
+      },
+    ],
+    nextPageToken: 'page-2',
+  }
+
+  // GET /api/v1/models, trimmed.
+  const OPENROUTER_PAGE = {
+    data: [
+      {
+        id: 'qwen/qwen3-32b',
+        context_length: 40960,
+        supported_parameters: [
+          'max_tokens',
+          'reasoning',
+          'structured_outputs',
+          'tool_choice',
+          'tools',
+        ],
+      },
+      {
+        id: 'sao10k/l3-euryale-70b',
+        context_length: 8192,
+        supported_parameters: ['max_tokens', 'temperature'],
+      },
+      { id: 'openai/text-embedding-3-small', context_length: 8192 },
+    ],
+  }
+
+  // GET /api/v1/models?detailed=true, trimmed.
+  const NANOGPT_PAGE = {
+    object: 'list',
+    data: [
+      {
+        id: 'prism-ml/ternary-bonsai-2-27b',
+        name: 'Ternary Bonsai 2 27B',
+        context_length: 262144,
+        max_output_tokens: 32768,
+        capabilities: {
+          vision: true,
+          reasoning: true,
+          tool_calling: true,
+          parallel_tool_calls: false,
+          structured_output: true,
+        },
+      },
+      {
+        id: 'meta-llama/llama-3.3-70b-instruct',
+        context_length: null,
+        capabilities: { reasoning: false, tool_calling: false, structured_output: false },
+      },
+      {
+        id: 'qwen/qwen3-embedding-8b',
+        context_length: 32768,
+        capabilities: { tool_calling: 'yes' },
+      },
+    ],
+  }
+
+  // NIM's listed ids, one row carrying fields canon doesn't read.
+  const NIM_PAGE = {
+    object: 'list',
+    data: NIM_LISTED_IDS.map((id) =>
+      id === 'moonshotai/kimi-k3.1-pro'
+        ? {
+            id,
+            object: 'model',
+            owned_by: 'moonshotai',
+            context_window: 262144,
+            supports_tools: true,
+            supports_thinking: true,
+            supports_structured_output: true,
+          }
+        : { id, object: 'model', owned_by: id.split('/')[0] },
+    ),
+  }
+
+  it("reads Anthropic's max_input_tokens and its two capability flags, none from null capabilities", () => {
+    expect(parseCatalogPage('anthropic', ANTHROPIC_PAGE)).toStrictEqual({
+      entries: [
+        {
+          id: 'claude-opus-4-5-20251101',
+          contextWindow: 200000,
+          reasoning: true,
+          structuredOutput: true,
+        },
+        {
+          id: 'claude-haiku-4-5-20251001',
+          contextWindow: 200000,
+          reasoning: false,
+          structuredOutput: false,
+        },
+        { id: 'claude-legacy' },
+      ],
+    })
+  })
+
+  it.each<[string, Record<string, unknown>, string | undefined]>([
+    ['has_more true with a last_id', { has_more: true, last_id: 'claude-b' }, 'claude-b'],
+    ['has_more false', { has_more: false, last_id: 'claude-b' }, undefined],
+    ['has_more true without a last_id', { has_more: true }, undefined],
+    ['has_more true with an empty last_id', { has_more: true, last_id: '' }, undefined],
+    ['has_more as a string', { has_more: 'true', last_id: 'claude-b' }, undefined],
+  ])("takes Anthropic's next cursor from %s", (_label, fields, next) => {
+    const entries = [{ id: 'claude-a' }]
+    expect(parseCatalogPage('anthropic', { data: [{ id: 'claude-a' }], ...fields })).toStrictEqual(
+      next === undefined ? { entries } : { entries, next },
+    )
+  })
+
+  it("reads Google's id less models/, inputTokenLimit and thinking; drops non-generating and image models", () => {
+    expect(parseCatalogPage('google', GOOGLE_PAGE)).toStrictEqual({
+      entries: [
+        { id: 'gemini-2.5-pro', contextWindow: 1048576, reasoning: true },
+        { id: 'gemini-2.0-flash', contextWindow: 1048576, reasoning: false },
+        { id: 'gemma-3-27b-it', contextWindow: 131072 },
+        { id: 'text-embedding-004', contextWindow: 2048, embedding: true },
+      ],
+      next: 'page-2',
+    })
+  })
+
+  it.each<[string, unknown]>([
+    ['an empty nextPageToken', ''],
+    ['a non-string nextPageToken', 7],
+  ])('takes no Google cursor from %s', (_label, token) => {
+    expect(parseCatalogPage('google', { models: [], nextPageToken: token })).toStrictEqual({
+      entries: [],
+    })
+  })
+
+  it('reads a Google page with no models key as an empty page', () => {
+    expect(parseCatalogPage('google', {})).toStrictEqual({ entries: [] })
+    expect(parseCatalogPage('google', { nextPageToken: 'page-3' })).toStrictEqual({
+      entries: [],
+      next: 'page-3',
+    })
+  })
+
+  it("reads OpenRouter's context_length and its three flags from supported_parameters", () => {
+    expect(parseCatalogPage('openrouter', OPENROUTER_PAGE)).toStrictEqual({
+      entries: [
+        {
+          id: 'qwen/qwen3-32b',
+          contextWindow: 40960,
+          toolCalling: true,
+          reasoning: true,
+          structuredOutput: true,
+        },
+        {
+          id: 'sao10k/l3-euryale-70b',
+          contextWindow: 8192,
+          toolCalling: false,
+          reasoning: false,
+          structuredOutput: false,
+        },
+        { id: 'openai/text-embedding-3-small', contextWindow: 8192, embedding: true },
+      ],
+    })
+  })
+
+  it("reads NanoGPT's context_length and its three capability flags", () => {
+    expect(parseCatalogPage('nanogpt', NANOGPT_PAGE)).toStrictEqual({
+      entries: [
+        {
+          id: 'prism-ml/ternary-bonsai-2-27b',
+          contextWindow: 262144,
+          toolCalling: true,
+          reasoning: true,
+          structuredOutput: true,
+        },
+        {
+          id: 'meta-llama/llama-3.3-70b-instruct',
+          toolCalling: false,
+          reasoning: false,
+          structuredOutput: false,
+        },
+        { id: 'qwen/qwen3-embedding-8b', contextWindow: 32768, embedding: true },
+      ],
+    })
+  })
+
+  it("keeps NIM's text models from its listed ids, reading none of the fields canon leaves out", () => {
+    expect(parseCatalogPage('nvidia-nim', NIM_PAGE)).toStrictEqual({
+      entries: NIM_KEPT_IDS.map((id) => ({ id })),
+    })
+  })
+
+  it.each<ProviderType>(['nvidia-nim', 'openai'])(
+    '%s reads the window and tools the OpenAI-compatible way',
+    (type) => {
+      const row = { id: 'm', max_model_len: 32768, supported_parameters: ['tools'] }
+      expect(parseCatalogPage(type, PAGE_OF[type]([row, MISTRAL_ROW]))).toStrictEqual({
+        entries: [
+          { id: 'm', contextWindow: 32768, toolCalling: true },
+          { id: 'mistral-small-latest', toolCalling: true },
+        ],
+      })
+    },
+  )
+
+  it("reads an OpenAI-compatible router's windows by meta.n_ctx", () => {
+    expect(parseCatalogPage('openai-compatible', ROUTER_CATALOG)).toStrictEqual({
+      entries: [{ id: 'Gemma4-26B-A4B-QAT-MTP', contextWindow: 65536 }, { id: 'Gemma4-26B' }],
+    })
+  })
+
+  it('reads an OpenAI-compatible bare array of { id } or { name }, the id preferred', () => {
+    const body = [
+      { id: 'a', name: 'not-a' },
+      { name: 'b' },
+      { id: '', name: 'c' },
+      { id: 7, name: 'd' },
+      { id: 'e', meta: { n_ctx: 4096 } },
+      'f',
+      {},
+    ]
+    expect(parseCatalogPage('openai-compatible', body)).toStrictEqual({
+      entries: [
+        { id: 'a' },
+        { id: 'b' },
+        { id: 'c' },
+        { id: 'd' },
+        { id: 'e', contextWindow: 4096 },
+      ],
+    })
+  })
+
+  it.each<ProviderType>(['anthropic', 'google', 'nvidia-nim', 'openai', 'openai-compatible'])(
+    '%s never reads context_length',
+    (type) => {
+      expect(
+        parseCatalogPage(type, PAGE_OF[type]([rowNamed('m', { context_length: 4096 })])),
+      ).toStrictEqual({ entries: [{ id: 'm' }] })
+    },
+  )
+
+  const WINDOW_FIELDS: [ProviderType, string][] = [
+    ['anthropic', 'max_input_tokens'],
+    ['google', 'inputTokenLimit'],
+    ['openrouter', 'context_length'],
+    ['nanogpt', 'context_length'],
+  ]
+
+  it.each(WINDOW_FIELDS)('%s reads its window from %s', (type, field) => {
+    expect(
+      parseCatalogPage(type, PAGE_OF[type]([rowNamed('m', { [field]: 131072 })])),
+    ).toStrictEqual({ entries: [{ id: 'm', contextWindow: 131072 }] })
+  })
+
+  it.each(
+    WINDOW_FIELDS.flatMap(([type, field]) =>
+      [null, 1.5, 2 ** 53, 0, -1, '4096'].map((value): [ProviderType, string, unknown] => [
+        type,
+        field,
+        value,
+      ]),
+    ),
+  )('%s ignores a %s of %s', (type, field, value) => {
+    expect(
+      parseCatalogPage(type, PAGE_OF[type]([rowNamed('m', { [field]: value })])),
+    ).toStrictEqual({ entries: [{ id: 'm' }] })
+  })
+
+  it.each<ProviderType>([
+    'anthropic',
+    'google',
+    'openrouter',
+    'nanogpt',
+    'nvidia-nim',
+    'openai',
+    'openai-compatible',
+  ])('%s flags an embed-shaped id from the id pattern', (type) => {
+    expect(parseCatalogPage(type, PAGE_OF[type]([rowNamed('acme/nvembedder-1b')]))).toStrictEqual({
+      entries: [{ id: 'acme/nvembedder-1b', embedding: true }],
+    })
+  })
+
+  it.each<[ProviderType, Record<string, unknown>]>([
+    [
+      'anthropic',
+      { capabilities: { thinking: { supported: 'true' }, structured_outputs: { supported: 1 } } },
+    ],
+    ['anthropic', { capabilities: { thinking: true, structured_outputs: null } }],
+    ['google', { thinking: 'yes' }],
+    ['openrouter', { supported_parameters: ['tools', 'reasoning', 7] }],
+    ['openrouter', { supported_parameters: 'tools,reasoning' }],
+    ['nanogpt', { capabilities: { tool_calling: 'yes', reasoning: 1, structured_output: null } }],
+    ['nanogpt', { capabilities: ['tool_calling'] }],
+  ])('%s reads no flag from %j', (type, fields) => {
+    expect(parseCatalogPage(type, PAGE_OF[type]([rowNamed('m', fields)]))).toStrictEqual({
+      entries: [{ id: 'm' }],
+    })
+  })
+
+  it('drops rows that are not objects or whose id is not a non-empty string', () => {
+    expect(
+      parseCatalogPage('openai', {
+        data: [{ id: '' }, { id: 42 }, {}, 'gpt-x', null, { id: 'gpt-4o' }],
+      }),
+    ).toStrictEqual({ entries: [{ id: 'gpt-4o' }] })
+    expect(
+      parseCatalogPage('google', {
+        models: [{ name: 'models/' }, { displayName: 'Gemini' }, { name: 'models/gemini-x' }],
+      }),
+    ).toStrictEqual({ entries: [{ id: 'gemini-x' }] })
+  })
+
+  it.each<[ProviderType, unknown]>([
+    ['anthropic', {}],
+    ['anthropic', { data: {} }],
+    ['anthropic', []],
+    ['google', { models: {} }],
+    ['google', []],
+    ['google', 'models'],
+    ['openrouter', { data: {} }],
+    ['nanogpt', { data: null }],
+    ['nvidia-nim', {}],
+    ['openai', [{ id: 'gpt-4o' }]],
+    ['openai-compatible', { data: {} }],
+    ['openai-compatible', { models: [] }],
+    ['openai-compatible', '<!doctype html>'],
+    ['openai-compatible', null],
+  ])('%s reads %j as no catalog page', (type, body) => {
+    expect(parseCatalogPage(type, body)).toBeNull()
   })
 })

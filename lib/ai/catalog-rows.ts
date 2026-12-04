@@ -1,5 +1,7 @@
 import { isJsonObject } from '@/lib/json-object'
 
+import type { ProviderType } from './provider-wire'
+
 /** One catalog row: its id, the window and flags its catalog published, and the id pattern's `embedding`. */
 export type CatalogEntry = {
   id: string
@@ -123,4 +125,150 @@ export function dedupeCatalogEntries(entries: readonly CatalogEntry[]): CatalogE
     )
   }
   return [...byId.values()]
+}
+
+/** One catalog page: its entries, and the next page's cursor where the catalog pages. */
+export type CatalogPage = { entries: CatalogEntry[]; next?: string }
+
+type RowReader = (row: Record<string, unknown>) => CatalogEntry | undefined
+
+const GOOGLE_NAME_PREFIX = 'models/'
+
+function flag(value: unknown): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
+
+// Anthropic publishes each capability as an object holding a `supported` boolean.
+function supported(capability: unknown): boolean | undefined {
+  return isJsonObject(capability) ? flag(capability.supported) : undefined
+}
+
+function rowEntry(
+  id: unknown,
+  fields: Omit<CatalogEntry, 'id' | 'embedding'>,
+): CatalogEntry | undefined {
+  if (typeof id !== 'string' || id.length === 0) return undefined
+  return compactEntry(id, isEmbeddingId(id) ? { ...fields, embedding: true } : fields)
+}
+
+function readAnthropicRow(row: Record<string, unknown>): CatalogEntry | undefined {
+  const capabilities: Record<string, unknown> = isJsonObject(row.capabilities)
+    ? row.capabilities
+    : {}
+  return rowEntry(row.id, {
+    contextWindow: asWindow(row.max_input_tokens),
+    reasoning: supported(capabilities.thinking),
+    structuredOutput: supported(capabilities.structured_outputs),
+  })
+}
+
+function readGoogleRow(row: Record<string, unknown>): CatalogEntry | undefined {
+  const { name, supportedGenerationMethods: methods } = row
+  if (typeof name !== 'string') return undefined
+  const generates =
+    methods === undefined ||
+    methods === null ||
+    (Array.isArray(methods) && methods.includes('generateContent'))
+  if (!generates) return undefined
+  const id = name.startsWith(GOOGLE_NAME_PREFIX) ? name.slice(GOOGLE_NAME_PREFIX.length) : name
+  // Image models list generateContent too.
+  if (id.includes('-image') || id.includes('nano-banana')) return undefined
+  return rowEntry(id, {
+    contextWindow: asWindow(row.inputTokenLimit),
+    reasoning: flag(row.thinking),
+  })
+}
+
+function readOpenRouterRow(row: Record<string, unknown>): CatalogEntry | undefined {
+  const parameters = supportedParameters(row)
+  return rowEntry(row.id, {
+    contextWindow: asWindow(row.context_length),
+    toolCalling: readToolCalling(row),
+    reasoning: parameters?.includes('reasoning'),
+    structuredOutput: parameters?.includes('structured_outputs'),
+  })
+}
+
+function readNanoGptRow(row: Record<string, unknown>): CatalogEntry | undefined {
+  const capabilities: Record<string, unknown> = isJsonObject(row.capabilities)
+    ? row.capabilities
+    : {}
+  return rowEntry(row.id, {
+    contextWindow: asWindow(row.context_length),
+    toolCalling: flag(capabilities.tool_calling),
+    reasoning: flag(capabilities.reasoning),
+    structuredOutput: flag(capabilities.structured_output),
+  })
+}
+
+// Local servers publish context_length as the trained maximum, so these rows never read it.
+function readOpenAiRow(row: Record<string, unknown>): CatalogEntry | undefined {
+  return rowEntry(row.id, {
+    contextWindow: readContextWindow(row),
+    toolCalling: readToolCalling(row),
+  })
+}
+
+function readBareRow(row: Record<string, unknown>): CatalogEntry | undefined {
+  return rowEntry(nonEmptyString(row.id) ?? row.name, {
+    contextWindow: readContextWindow(row),
+    toolCalling: readToolCalling(row),
+  })
+}
+
+function readRows(rows: readonly unknown[], read: RowReader): CatalogEntry[] {
+  return rows.flatMap((row) => {
+    const entry = isJsonObject(row) ? read(row) : undefined
+    return entry === undefined ? [] : [entry]
+  })
+}
+
+function pageOf(entries: CatalogEntry[], next: string | undefined): CatalogPage {
+  return next === undefined ? { entries } : { entries, next }
+}
+
+function dataPage(body: unknown, read: RowReader): CatalogPage | null {
+  if (!isJsonObject(body)) return null
+  const { data } = body
+  return Array.isArray(data) ? { entries: readRows(data, read) } : null
+}
+
+/** One page's rows; null when the body isn't the type's catalog shape. */
+export function parseCatalogPage(type: ProviderType, body: unknown): CatalogPage | null {
+  switch (type) {
+    case 'anthropic': {
+      if (!isJsonObject(body)) return null
+      const { data } = body
+      if (!Array.isArray(data)) return null
+      const next = body.has_more === true ? nonEmptyString(body.last_id) : undefined
+      return pageOf(readRows(data, readAnthropicRow), next)
+    }
+    case 'google': {
+      if (!isJsonObject(body)) return null
+      // A protobuf list's JSON omits an empty repeated field, so an absent `models` is an empty page.
+      const models = body.models ?? []
+      if (!Array.isArray(models)) return null
+      return pageOf(readRows(models, readGoogleRow), nonEmptyString(body.nextPageToken))
+    }
+    case 'openrouter':
+      return dataPage(body, readOpenRouterRow)
+    case 'nanogpt':
+      return dataPage(body, readNanoGptRow)
+    case 'nvidia-nim': {
+      const page = dataPage(body, readOpenAiRow)
+      return page === null
+        ? null
+        : { entries: page.entries.filter((entry) => nimKeepsModel(entry.id)) }
+    }
+    case 'openai':
+      return dataPage(body, readOpenAiRow)
+    case 'openai-compatible':
+      return Array.isArray(body)
+        ? { entries: readRows(body, readBareRow) }
+        : dataPage(body, readOpenAiRow)
+  }
 }
