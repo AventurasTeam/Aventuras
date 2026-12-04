@@ -255,8 +255,9 @@ slice-planning gate forces its resolution before that slice is planned.
   `nvidia/llama-3.2-nv-rerankqa-1b-v2`: no part is `rerank`, and
   `embedcode` fuses `embed` into one part. Master dropped them through
   its 24B floor, which C1 removed. None is in NIM's list today (31 ids,
-  2026-12-04). Google's filter (`:169-184`) keeps a `-tts` id that lists
-  `generateContent`, such as `gemini-2.5-flash-preview-tts`; whether
+  2026-12-04). Google's filter (`googleKeepsRow`, `:185-193`) keeps a
+  `-tts` id that lists `generateContent`, such as
+  `gemini-2.5-flash-preview-tts`; whether
   Google's live list gives a TTS model `generateContent` is unchecked.
   Found at Slice 7.2's review (2026-12-04). **Settled by** adding the
   reranker and fused-embedding parts to `NIM_EXCLUDED_PARTS` and `-tts`
