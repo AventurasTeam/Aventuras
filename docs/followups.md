@@ -20,22 +20,20 @@ _None active._
 ## UX
 
 - **Milestone 7b's canon rulings and the hub's wireframe.** Milestone
-  7b's planning made five rulings that change canon (R1 to R5), and none
-  has landed: names in the hub read from the database per row branch,
-  the delta log's footer controls and entry link, the write-error
-  mapper, a streamed call on native marked as not captured, and what
-  the call log holds. The list, with the docs each changes, is
+  7b's planning made five rulings that change canon (R1 to R5). R1 and
+  R2, names in the hub read from the database per row branch and the
+  delta log's footer controls and entry link, landed 2026-12-04 with
+  the wireframe's delta rows. The rest haven't: the write-error mapper,
+  a streamed call on native marked as not captured, and what the call
+  log holds. The list, with the docs each changes, is
   [Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions)
-  ("Rulings made at promotion"). They land in a short session of their
-  own. The same session brings the hub's
-  wireframe up to its doc: the designs of 2026-11-30 and 2026-12-01
-  changed `diagnostics.md` and left `diagnostics.html` without run
-  summaries, the branch label, the evicted-bodies note and main-process
-  rows, and R2 adds the footer controls. What waits on it is small
+  ("Rulings made at promotion"). The same pass brings the rest of the
+  hub's wireframe up to its doc: run summaries, the evicted-bodies note
+  and main-process rows. What waits on it is small
   ([C8](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#c8--canon)):
-  Slice 7b.1's `bodyCaptured` field and its mapper code, one note's
-  wording in 7b.4, and 7b.5's lookups loader and row footer. Slices
-  7b.2 and 7b.3 start without it. One more canon change rides Slice
+  Slice 7b.1's `bodyCaptured` field and its mapper code, and one note's
+  wording in 7b.4. Slices 7b.2, 7b.3 and 7b.5 start without it. One
+  more canon change rides Slice
   7b.6's own planning, not this session: which turn a user edit belongs
   to, which the developer confirms there.
 

@@ -3432,19 +3432,23 @@ presets' "now" anchor.
 
 The [Tab 5 row-body tap](./ui/screens/diagnostics/diagnostics.md#row-tap-behavior)
 opens the Raw JSON viewer Sheet (stays in hub for `undo_payload`
-inspection). World/Plot wire DeltaLogRow's `onPress` differently
-— "open in target detail pane" — exiting to the entity / lore /
-thread / happening surface. Tab 5 could add a separate "navigate
-to target home" affordance — likely a hover-revealed icon button
-(`↗`) on the row's right edge that jumps to the target's home
-in World/Plot.
+inspection), and the row's footer links back to its entry in a reader
+beneath the hub. Nothing in the hub opens a row's target (the entity,
+lore, thread or happening) in World or Plot. Outside it, World's and
+Plot's own History rows open their entry in the reader, since the
+target is already open there, and the chapter review window's rows
+open their target. Tab 5 could add a "navigate to target home"
+affordance, a third footer control after the actionId chip and the
+entry link.
 
-Cost: adds chrome to a row that already has a tap target on the
-body + a nested actionId chip + (on arrival) a Turn Tag chip in
-the filter row. Three interactive elements per row is busy.
-Surface again if users report needing to navigate from a
-diagnostics inspection to a target's home surface frequently
-(currently they can search/list at the target's home).
+Cost: a third control in a footer that already holds two, on every
+row. And opening World or Plot from the hub meets the questions the
+entry link avoids by only returning to a reader beneath: opening a
+story that isn't open (the hub opened from the Story List), and a
+story surface stacked above the hub. Surface again if users
+report needing to navigate from a diagnostics inspection to a target's
+home surface frequently (currently they can search/list at the
+target's home).
 
 #### Diagnostics Call log — streaming partial-content visible during in-flight expand
 

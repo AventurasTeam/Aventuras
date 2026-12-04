@@ -843,10 +843,13 @@ the field-name summary.
   collision flag reads its partner's name when set, else `none`; its
   reason doesn't show, so a change to the reason alone renders nothing.
 - **A ref** names its row as a link row's other end is named, else
-  "Unknown row". A ref the branch's working set doesn't hold reads
-  `(deleted)` after its name: the working set holds every entity and
-  happening of the branch, whatever its status, so such a row is gone,
-  and a merge re-points every ref to its deleted loser onto a namesake
+  "Unknown row". A ref the branch doesn't hold reads `(deleted)` after
+  its name. World and Plot ask their working set, which holds every
+  entity and happening of the branch, whatever its status, so such a
+  row is gone; the Diagnostics Hub, whose rows span branches, asks a
+  read of the row's branch in the database instead
+  ([Row identity and branch attribution](../diagnostics/diagnostics.md#row-identity-and-branch-attribution-all-branches-scope)).
+  A merge re-points every ref to its deleted loser onto a namesake
   ([Merge](#merge)).
   The mark is read when the row renders, not when its name was found.
   Whenever two or more distinct row IDs rendered within the same clause

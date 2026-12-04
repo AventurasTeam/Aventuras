@@ -16,10 +16,9 @@
   [C3](../milestone.md#c3--change-prose-for-twelve-tables). Follows
   [C7](../milestone.md#c7--shared-files) and
   [C8](../milestone.md#c8--canon).
-- **Gated by C8:** the lookups loader (R1) and the row's footer with
-  its entry link (R2) start once the canon pass has landed those
-  rulings' text. The measurement, the query layer and its filters,
-  `useDiffOutcomes`' keys and `branchLabel` aren't gated.
+- **Gated by C8:** no longer. The lookups loader (R1) and the row's
+  footer with its entry link (R2) waited on those rulings' canon text,
+  which landed 2026-12-04.
 - **Shares files, all ordered by the graph, so no pair (C7):**
   - `lib/history/` (the barrel, and `prose-fields.ts` if the path arm
     below needs its known paths exported),

@@ -29,11 +29,16 @@ Used by:
   prefixing variant (`Entity · Kael`, `Thread · Iron Pact`, etc.);
   host wires `onPress` to open the [Raw JSON viewer Sheet](./data.md#raw-json-viewer--shared-modal-pattern)
   with the row's `undo_payload`, diverging from World's and Plot's
-  History tabs, whose press opens the row's entry in the reader.
+  History tabs, whose press opens the row's entry in the reader. Its
+  [footer](#footer) holds the row's actionId chip and its entry, a link
+  back to a reader of the row's branch beneath the hub or plain text
+  otherwise, and the row passes `entryId: null`.
 - [Diagnostics Hub · Per-turn inspector — Deltas section](../screens/diagnostics/diagnostics.md#deltas-per-turn-inspector)
   — the deltas emitted during a turn (pipeline emissions +
-  user-edit deltas), turn- or run-scoped; `source`-labeled per row,
-  `onPress` routes to the Delta log tab focused on the row.
+  user-edit deltas), turn- or run-scoped; `source`-labeled per row.
+  Same row as the Delta log tab's, press and footer included, with a
+  `↗` at the footer's end that routes to the Delta log tab focused on
+  the row.
 - [Chapter Timeline · Review window](../screens/chapter-timeline/chapter-timeline.md#review-window)
   — the changes of one chapter close, grouped by area by the host. Each
   row carries the write's `why` and its entry link in a
@@ -161,7 +166,7 @@ Muted foreground (`text-fg-muted text-xs`), middle-dot separators:
   `main`, `fork-1`), omitted when `null` or undefined. Populated in
   multi-branch views (Diagnostics Delta log's `All branches` scope) so
   copied pre-fork rows carry their branch attribution
-  (`fork-1 · classifier · entry #47 · 2h ago`); single-branch surfaces
+  (`fork-1 · classifier · 2h ago`); single-branch surfaces
   omit it.
 - **Source label** — compound owns the enum → label mapping, through
   `t('history:source.<enum>')`:
@@ -175,7 +180,9 @@ Muted foreground (`text-fg-muted text-xs`), middle-dot separators:
 - **Entry ref** — `entry #<n>` when `entryId` non-null; omitted
   when null. Plain meta text, not a link — see
   [Click behavior](#click-behavior). Host supplies the
-  pre-formatted "entry #47" via the entry's position.
+  pre-formatted "entry #47" via the entry's position. A host that
+  names the entry in its [footer](#footer) passes `null` (the review
+  window, the Diagnostics Hub).
 - **Time** — `createdAtRelative` opaque to the compound. The host
   renders it relative under a week (`just now`, `5m ago`, `2h ago`,
   `3d ago`), then as the date and time in the shape its locale string
@@ -199,8 +206,9 @@ in the footer's link.
 button and starts at the summary column, past the op badge and its gap.
 An invisible, unannounced copy of the badge holds that width, so the
 footer lines up in any locale. A control in it is a control of its own,
-never nested in the row's. The review window puts the write's `why` and
-its entry link there:
+never nested in the row's. The Diagnostics Hub puts the row's actionId
+chip and entry there. The review window puts the write's `why` and its entry
+link there:
 
 ```
 ┌──────────────────────────────────────────────────┐
@@ -227,17 +235,22 @@ entry anchor resolved to a label, and it opens that entry in the
 reader, through the pane's unsaved-changes guard. The target row is
 already open on the pane the tab lives in, so the entry is where a
 press has to go. A row whose anchor is deleted or off the branch
-passes none and stays non-interactive. The Diagnostics delta log's
-link is an
-[M7 carried deferral](../../implementation/roadmap.md#m7--app-settings--diagnostics--onboarding).
+passes none and stays non-interactive. The Diagnostics Hub's rows
+open the Raw JSON viewer instead and carry their entry link in the
+[footer](#footer), shown only when a reader of the row's branch is in
+the stack beneath the hub
+([Row tap behavior](../screens/diagnostics/diagnostics.md#row-tap-behavior)).
 
 A pressable row is a button named `<op> <target>` (`update Kael`). A
-row whose `branchLabel` is non-null adds the branch name after a comma,
-and a row whose `entryId` is non-null adds the entry label after a comma
-(`update Entity · Kael, fork-1, entry #47` via `history:rowLabelWithBranch`
-/ `history:rowLabelWithEntryAndBranch`), because rows of one target —
-and copied pre-fork rows across branches in `All branches` — read alike
-while a press opens different entries or branch payloads. That holds for
+row whose `entryId` is non-null adds the entry label after a comma
+(`update Kael, entry #47`), because rows of one target read alike while
+a press opens different entries. A row whose `branchLabel` is non-null
+adds the branch name after a comma (`update Entity · Kael, fork-1`, via
+`history:rowLabelWithBranch`), because copied pre-fork rows in
+`All branches` read alike while a press opens different branches'
+payloads. A row with both adds the branch, then the entry
+(`history:rowLabelWithEntryAndBranch`); the Diagnostics Hub, the one host
+with branch labels, names its entry in the footer instead. That holds for
 any host's pressable row, whatever its press opens. A button's name
 stands for its content, so the field path, summary and meta line are its
 description, read after the name. A non-interactive row isn't a control:

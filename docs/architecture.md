@@ -1762,11 +1762,13 @@ payload, on the walk's branch, and records them on every entry. For
 `character_relationships` walks, each entry also records
 `pairIds: [aId, bId]` so sideless renderers (Diagnostics) can name both
 character views without an extra query. With no ref there is no read,
-and a failed one fails the walk. The renderer names a ref from the
-working set first, marks one the working set lacks `(deleted)` when
+and a failed one fails the walk. The renderer names a ref from its
+host's live names first (World's and Plot's working set; for the
+Diagnostics Hub, a read of the row's own branch in the database, since
+its rows span branches), marks one those names lack `(deleted)` when
 the row renders, and disambiguates colliding namesake refs within a
-clause using the short ID already present on `old`/`new` (no extra
-`DiffCacheEntry` fields or DB queries; see
+clause using the short ID already present on `old`/`new` (the
+disambiguation adds no `DiffCacheEntry` fields or DB queries; see
 [`world.md → Change prose`](./ui/screens/world/world.md#change-prose)).
 On the write side, term-list producers (`dedupeTerms`, World UI drafts
 via `cleanList`, merge term unions, classifier, and chapter close)

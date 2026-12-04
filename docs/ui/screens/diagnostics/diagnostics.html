@@ -158,10 +158,27 @@
   .call-row .cr-action { font-family: ui-monospace, monospace; font-size: 11px; padding: 1px 6px; border: 1px solid var(--info); border-radius: 3px; background: var(--info-bg); color: var(--info); text-align: center; cursor: pointer; align-self: center; }
   .call-row .cr-action.empty { border: 1px dashed var(--line-soft); background: transparent; color: var(--ink-faint); cursor: default; }
 
-  /* Tab 5 (Delta log) DeltaLogRow visualization */
-  .delta-row { padding: 10px 20px; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; display: grid; grid-template-columns: 1fr 90px; gap: 10px; align-items: start; }
-  .delta-row:hover { background: var(--bg-highlight); }
-  .delta-row .dr-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  /* Turn-scope actionId chip on the inspector's cross-cut rows */
+  .pt-chip { font-family: ui-monospace, monospace; font-size: 11px; padding: 1px 6px; border: 1px solid var(--info); border-radius: 3px; background: var(--info-bg); color: var(--info); text-align: center; cursor: pointer; }
+
+  /* Tab 5 (Delta log) DeltaLogRow visualization. The row's press (.dr-body) opens the Raw JSON viewer;
+     its own controls sit in .dr-footer, outside the press target (delta-log-row.md → Footer). */
+  .delta-row { padding: 10px 20px; border-bottom: 1px solid var(--line-soft); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .delta-row.in-section { padding: 8px 0; }
+  .delta-row.in-section.last { border-bottom: none; }
+  .delta-row .dr-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; cursor: pointer; }
+  .delta-row .dr-body:hover { background: var(--bg-highlight); }
+  .delta-row .dr-footer { display: flex; align-items: center; gap: 10px; font-size: 11px; }
+  .delta-row .dr-entry-link { color: var(--ink); text-decoration: underline; cursor: pointer; }
+  .delta-row .dr-entry-text { color: var(--ink-muted); }
+  .delta-row .dr-footer .pt-open-in-tab { margin-left: auto; width: 22px; height: 22px; border: 1px dashed var(--line); border-radius: 3px; display: flex; align-items: center; justify-content: center; color: var(--ink-muted); font-size: 12px; cursor: pointer; }
+  /* Branch label leads the meta line in `All branches` only. */
+  .delta-row .dr-branch { display: none; color: var(--ink); }
+  body[data-mode="hub-all-branches"] .tab-body-delta-log .dr-branch { display: inline; }
+  body[data-mode="hub-all-branches"] .branch-segment .seg-this.active { background: var(--bg-region); color: var(--ink-muted); }
+  body[data-mode="hub-all-branches"] .branch-segment .seg-all { background: var(--ink); color: #fff; }
+  .delta-row-fork { display: none; }
+  body[data-mode="hub-all-branches"] .delta-row-fork { display: flex; }
   .delta-row .dr-target-line { display: flex; align-items: center; gap: 8px; }
   .delta-row .dr-op { font-family: ui-monospace, monospace; font-size: 9px; padding: 1px 6px; border-radius: 3px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; flex-shrink: 0; }
   .delta-row .dr-op.create { background: var(--ok-bg); color: var(--ok); }
@@ -173,8 +190,7 @@
   .delta-row .dr-summary { font-size: 12px; color: var(--ink); line-height: 1.4; }
   .delta-row .dr-meta { font-size: 11px; color: var(--ink-muted); }
   .delta-row .dr-meta .dr-meta-sep { color: var(--ink-faint); margin: 0 4px; }
-  .delta-row .dr-action { font-family: ui-monospace, monospace; font-size: 11px; padding: 1px 6px; border: 1px solid var(--info); border-radius: 3px; background: var(--info-bg); color: var(--info); text-align: center; cursor: pointer; align-self: start; }
-  .delta-row .dr-action.empty { border: 1px dashed var(--line-soft); background: transparent; color: var(--ink-faint); cursor: default; }
+  .delta-row .dr-action { font-family: ui-monospace, monospace; font-size: 11px; padding: 1px 6px; border: 1px solid var(--info); border-radius: 3px; background: var(--info-bg); color: var(--info); text-align: center; cursor: pointer; }
 
   /* Branch segment (Tab 5 filter) — 2-segment Select */
   .branch-segment { display: inline-flex; height: 24px; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
@@ -254,20 +270,9 @@
   /* Gantt run-group label (turn-scope: bars grouped by run) */
   .pt-gantt-grouplabel { font-family: ui-monospace, monospace; font-size: 10px; color: var(--ink-faint); padding: 4px 0 2px; }
 
-  /* Deltas section row — reuses the DeltaLogRow shape (op badge, target, source/entry meta) */
-  .pt-cross-delta-row { display: grid; grid-template-columns: 24px 64px 1fr 150px 28px; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; }
-  .pt-cross-delta-row.last { border-bottom: none; }
-  .pt-cross-delta-row .dr-chevron { color: var(--ink-faint); font-size: 10px; transform: rotate(-90deg); }
-  .pt-cross-delta-row .dr-op { font-size: 10px; padding: 1px 6px; border-radius: 3px; text-align: center; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; border: 1px solid; }
-  .pt-cross-delta-row .dr-op.create { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
-  .pt-cross-delta-row .dr-op.update { background: var(--bg-raised); color: var(--ink); border-color: var(--line); }
-  .pt-cross-delta-row .dr-op.delete { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
-  .pt-cross-delta-row .dr-target { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pt-cross-delta-row .dr-meta { font-family: ui-monospace, monospace; font-size: 10px; color: var(--ink-muted); text-align: right; }
-  .pt-cross-delta-row .pt-open-in-tab { width: 22px; height: 22px; border: 1px dashed var(--line); border-radius: 3px; display: flex; align-items: center; justify-content: center; color: var(--ink-muted); font-size: 12px; cursor: pointer; }
 
   /* Cross-cut row inside Calls/Logs section — reuse call-row/log-row visually, drop the actionId chip column, add the "↗ Open in tab" icon-action */
-  .pt-cross-row { display: grid; grid-template-columns: 24px 80px 50px 1fr 70px 70px 28px; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; }
+  .pt-cross-row { display: grid; grid-template-columns: 24px 80px 50px 1fr 70px 70px 64px 28px; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; }
   .pt-cross-row.last { border-bottom: none; }
   .pt-cross-row .cr-chevron { color: var(--ink-faint); font-size: 10px; transform: rotate(-90deg); align-self: center; }
   .pt-cross-row .cr-time { font-family: ui-monospace, monospace; color: var(--ink-muted); font-size: 11px; }
@@ -280,7 +285,7 @@
   .pt-cross-row .pt-open-in-tab { width: 22px; height: 22px; border: 1px dashed var(--line); border-radius: 3px; display: flex; align-items: center; justify-content: center; color: var(--ink-muted); font-size: 12px; cursor: pointer; }
   .pt-cross-row .pt-open-in-tab:hover { color: var(--ink); border-color: var(--ink-muted); }
   /* Log cross-cut row (for Logs section) reuses log-row 5-col shape minus the actionId */
-  .pt-cross-log-row { display: grid; grid-template-columns: 24px 80px 64px 1fr 28px; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; }
+  .pt-cross-log-row { display: grid; grid-template-columns: 24px 80px 64px 1fr 64px 28px; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; }
   .pt-cross-log-row.last { border-bottom: none; }
   .pt-cross-log-row .lr-chevron { color: var(--ink-faint); font-size: 10px; transform: rotate(-90deg); align-self: center; }
   .pt-cross-log-row .lr-time { font-family: ui-monospace, monospace; color: var(--ink-muted); font-size: 11px; }
@@ -431,16 +436,17 @@
     <button class="rb-btn" data-mode-btn="hub-no-selection">Tab 2 · no turn picked</button>
     <button class="rb-btn" data-mode-btn="hub-aged-out">Tab 2 · aged-out arrival</button>
     <button class="rb-btn" data-mode-btn="hub-buffer-truth">Tab 2 · buffer-truth note</button>
+    <button class="rb-btn" data-mode-btn="hub-all-branches">Tab 5 · All branches</button>
     <button class="rb-btn" data-mode-btn="hub-phone">Phone tier</button>
     <button class="rb-btn" data-mode-btn="hub-no-story">Story-anchored, no story</button>
     <button class="rb-btn" data-mode-btn="master-off">Master toggle off</button>
   </span>
-  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tabs 3 + 5 show defaults — variant detail in prose at <strong>diagnostics.md</strong>.</span>
+  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Tab 3 shows defaults — variant detail in prose at <strong>diagnostics.md</strong>.</span>
 </div>
 
 <div class="vp-stage">
   <div class="vp-stage-wrap">
-    <div class="vp-stage-meta">surface · <strong>App Settings → Actions menu → Open Diagnostics Hub</strong> · gated by <strong>effective master gate (app_settings.diagnostics.enabled or __DEV__)</strong></div>
+    <div class="vp-stage-meta">surface · <strong>Actions menu → Open Diagnostics Hub</strong> (from main's reader in the Tab 2 and Tab 5 demos) · gated by <strong>effective master gate (app_settings.diagnostics.enabled or __DEV__)</strong></div>
 
     <div class="viewport">
 
@@ -765,6 +771,7 @@
                       <span class="cr-url">api.anthropic.com/v1/messages</span>
                       <span class="cr-status s-2xx">200</span>
                       <span class="cr-duration">1.40s</span>
+                      <span class="pt-chip">tr_a3kf</span>
                       <span class="pt-open-in-tab" title="Open in Call log">↗</span>
                     </div>
                     <div class="pt-cross-row">
@@ -774,6 +781,7 @@
                       <span class="cr-url">api.openai.com/v1/embeddings</span>
                       <span class="cr-status s-2xx">200</span>
                       <span class="cr-duration">0.20s</span>
+                      <span class="pt-chip">tr_a3kf</span>
                       <span class="pt-open-in-tab" title="Open in Call log">↗</span>
                     </div>
                     <div class="pt-cross-row last">
@@ -783,6 +791,7 @@
                       <span class="cr-url">api.anthropic.com/v1/messages</span>
                       <span class="cr-status s-5xx">504</span>
                       <span class="cr-duration">2.10s</span>
+                      <span class="pt-chip">tr_92mp</span>
                       <span class="pt-open-in-tab" title="Open in Call log">↗</span>
                     </div>
                   </div>
@@ -797,6 +806,7 @@
                       <span class="lr-time">14:01:34</span>
                       <span class="lr-level warn">warn</span>
                       <span class="lr-kind"><span class="kind-sub">retrieval.</span>row_skipped_stale</span>
+                      <span class="pt-chip">tr_a3kf</span>
                       <span class="pt-open-in-tab" title="Open in Logs">↗</span>
                     </div>
                     <div class="pt-cross-log-row">
@@ -804,6 +814,7 @@
                       <span class="lr-time">14:01:35</span>
                       <span class="lr-level warn">warn</span>
                       <span class="lr-kind"><span class="kind-sub">classifier.</span>delta_clamped</span>
+                      <span class="pt-chip">tr_92mp</span>
                       <span class="pt-open-in-tab" title="Open in Logs">↗</span>
                     </div>
                     <div class="pt-cross-log-row last">
@@ -811,42 +822,64 @@
                       <span class="lr-time">14:01:36</span>
                       <span class="lr-level error">error</span>
                       <span class="lr-kind"><span class="kind-sub">classifier.</span>timeout</span>
+                      <span class="pt-chip">tr_92mp</span>
                       <span class="pt-open-in-tab" title="Open in Logs">↗</span>
                     </div>
                   </div>
                 </div>
 
-                <!-- Section 4: Deltas (NEW) — pipeline emissions + user-edit deltas; rows route to Tab 5 -->
+                <!-- Section 4: Deltas — pipeline emissions + user-edit deltas -->
                 <div class="pt-section" style="border-bottom: none;">
-                  <div class="pt-section-header">Deltas <span class="pt-section-count">(4)</span></div>
+                  <div class="pt-section-header">Deltas <span class="pt-section-count">(3)</span></div>
                   <div class="pt-section-body">
-                    <div class="pt-cross-delta-row">
-                      <span class="dr-chevron">▾</span>
-                      <span class="dr-op create">create</span>
-                      <span class="dr-target">story_entries · #46</span>
-                      <span class="dr-meta">per-turn · entry #46</span>
-                      <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
+                    <!-- Same row as Tab 5: press opens the Raw JSON viewer; footer = actionId chip (turn-scope), entry, ↗.
+                         The failed classifier's writes were reversed, so only the per-turn run's and a user edit show. -->
+                    <div class="delta-row in-section">
+                      <div class="dr-body">
+                        <div class="dr-target-line">
+                          <span class="dr-op create">create</span>
+                          <span class="dr-target"><span class="dr-target-prefix">Entry ·</span> entry #46</span>
+                        </div>
+                        <div class="dr-summary">Created</div>
+                        <div class="dr-meta">classifier <span class="dr-meta-sep">·</span> 2h ago</div>
+                      </div>
+                      <div class="dr-footer">
+                        <span class="dr-action">tr_a3kf</span>
+                        <span class="dr-entry-link" title="Return to the reader beneath, at this entry">entry #46 →</span>
+                        <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
+                      </div>
                     </div>
-                    <div class="pt-cross-delta-row">
-                      <span class="dr-chevron">▾</span>
-                      <span class="dr-op update">update</span>
-                      <span class="dr-target">Kael · state.visual</span>
-                      <span class="dr-meta">piggyback · entry #46</span>
-                      <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
+                    <div class="delta-row in-section">
+                      <div class="dr-body">
+                        <div class="dr-target-line">
+                          <span class="dr-op update">update</span>
+                          <span class="dr-target"><span class="dr-target-prefix">Entity ·</span> Kael</span>
+                          <span class="dr-field">· state.visual</span>
+                        </div>
+                        <div class="dr-summary">Visual: added "torn cloak"</div>
+                        <div class="dr-meta">piggyback <span class="dr-meta-sep">·</span> 2h ago</div>
+                      </div>
+                      <div class="dr-footer">
+                        <span class="dr-action">tr_a3kf</span>
+                        <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
+                      </div>
                     </div>
-                    <div class="pt-cross-delta-row">
-                      <span class="dr-chevron">▾</span>
-                      <span class="dr-op update">update</span>
-                      <span class="dr-target">Mira · description</span>
-                      <span class="dr-meta">user · entry #44</span>
-                      <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
-                    </div>
-                    <div class="pt-cross-delta-row last">
-                      <span class="dr-chevron">▾</span>
-                      <span class="dr-op create">create</span>
-                      <span class="dr-target">happening · ambush</span>
-                      <span class="dr-meta">background classifier · entry #45</span>
-                      <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
+                    <!-- A user edit attributed to this turn by its place in the log -->
+                    <div class="delta-row in-section last">
+                      <div class="dr-body">
+                        <div class="dr-target-line">
+                          <span class="dr-op update">update</span>
+                          <span class="dr-target"><span class="dr-target-prefix">Entry ·</span> entry #46</span>
+                          <span class="dr-field">· content</span>
+                        </div>
+                        <div class="dr-summary">Content: "…the ford." → "…the ford at dusk."</div>
+                        <div class="dr-meta">user <span class="dr-meta-sep">·</span> 2h ago</div>
+                      </div>
+                      <div class="dr-footer">
+                        <span class="dr-action">tr_u7m1</span>
+                        <span class="dr-entry-link" title="Return to the reader beneath, at this entry">entry #46 →</span>
+                        <span class="pt-open-in-tab" title="Open in Delta log">↗</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -974,8 +1007,8 @@
             </div>
             <div class="tb-secondary">
               <span class="branch-segment">
-                <span class="seg active">This branch</span>
-                <span class="seg">All branches</span>
+                <span class="seg seg-this active">This branch</span>
+                <span class="seg seg-all">All branches</span>
               </span>
             </div>
             <div class="tb-secondary" style="margin-left: auto;">
@@ -983,19 +1016,25 @@
             </div>
           </div>
 
-          <!-- Delta list — DeltaLogRow examples across ops, targets, sources -->
+          <!-- Delta list. The hub was opened from main's reader, so main's rows link their entry.
+               fork-1 forked from main 1h ago: in All branches mode its own rows and its copy of
+               every older row show, each with its branch, entries as plain text (no fork-1 reader
+               beneath). A delta's entry is its survival anchor (data-model.md → deltas.entry_id):
+               a fold's state write and an entity / lore edit carry none. -->
           <div class="log-list">
-            <div class="delta-row">
+            <div class="delta-row delta-row-fork">
               <div class="dr-body">
                 <div class="dr-target-line">
                   <span class="dr-op update">update</span>
                   <span class="dr-target"><span class="dr-target-prefix">Entity ·</span> Kael</span>
-                  <span class="dr-field">· state.traits</span>
+                  <span class="dr-field">· state.visual</span>
                 </div>
-                <div class="dr-summary">Traits: added "former soldier"</div>
-                <div class="dr-meta">classifier <span class="dr-meta-sep">·</span> entry #47 <span class="dr-meta-sep">·</span> 2h ago</div>
+                <div class="dr-summary">Visual: added "scar over left eye"</div>
+                <div class="dr-meta"><span class="dr-branch">fork-1 <span class="dr-meta-sep">·</span></span>piggyback <span class="dr-meta-sep">·</span> 20m ago</div>
               </div>
-              <span class="dr-action">tr_a3kf</span>
+              <div class="dr-footer">
+                <span class="dr-action">tr_f2k8</span>
+              </div>
             </div>
             <div class="delta-row">
               <div class="dr-body">
@@ -1004,9 +1043,12 @@
                   <span class="dr-target"><span class="dr-target-prefix">Happening ·</span> The Bridge Collapse</span>
                 </div>
                 <div class="dr-summary">Created</div>
-                <div class="dr-meta">classifier <span class="dr-meta-sep">·</span> entry #47 <span class="dr-meta-sep">·</span> 2h ago</div>
+                <div class="dr-meta"><span class="dr-branch">main <span class="dr-meta-sep">·</span></span>periodic classifier <span class="dr-meta-sep">·</span> 30m ago</div>
               </div>
-              <span class="dr-action">tr_a3kf</span>
+              <div class="dr-footer">
+                <span class="dr-action">tr_b7q1</span>
+                <span class="dr-entry-link" title="Return to the reader beneath, at this entry">entry #48 →</span>
+              </div>
             </div>
             <div class="delta-row">
               <div class="dr-body">
@@ -1016,21 +1058,44 @@
                   <span class="dr-field">· status</span>
                 </div>
                 <div class="dr-summary">Status: Pending → Active</div>
-                <div class="dr-meta">lore agent <span class="dr-meta-sep">·</span> chapter close <span class="dr-meta-sep">·</span> 4h ago</div>
+                <div class="dr-meta"><span class="dr-branch">main <span class="dr-meta-sep">·</span></span>chapter close <span class="dr-meta-sep">·</span> 45m ago</div>
               </div>
-              <span class="dr-action empty">—</span>
+              <div class="dr-footer">
+                <span class="dr-action">tr_c71x</span>
+                <span class="dr-entry-link" title="Return to the reader beneath, at this entry">entry #48 →</span>
+              </div>
             </div>
             <div class="delta-row">
               <div class="dr-body">
                 <div class="dr-target-line">
-                  <span class="dr-op delete">delete</span>
-                  <span class="dr-target"><span class="dr-target-prefix">Lore ·</span> Forgotten ritual</span>
+                  <span class="dr-op update">update</span>
+                  <span class="dr-target"><span class="dr-target-prefix">Entity ·</span> Kael</span>
+                  <span class="dr-field">· state.traits</span>
                 </div>
-                <div class="dr-summary">Deleted</div>
-                <div class="dr-meta">user <span class="dr-meta-sep">·</span> 6h ago</div>
+                <div class="dr-summary">Traits: added "former soldier"</div>
+                <div class="dr-meta"><span class="dr-branch">main <span class="dr-meta-sep">·</span></span>periodic classifier <span class="dr-meta-sep">·</span> 2h ago</div>
               </div>
-              <span class="dr-action empty">—</span>
+              <div class="dr-footer">
+                <span class="dr-action">tr_k2p9</span>
+                <span class="dr-entry-link" title="Return to the reader beneath, at this entry">entry #45 →</span>
+              </div>
             </div>
+            <div class="delta-row delta-row-fork">
+              <div class="dr-body">
+                <div class="dr-target-line">
+                  <span class="dr-op update">update</span>
+                  <span class="dr-target"><span class="dr-target-prefix">Entity ·</span> Kael</span>
+                  <span class="dr-field">· state.traits</span>
+                </div>
+                <div class="dr-summary">Traits: added "former soldier"</div>
+                <div class="dr-meta"><span class="dr-branch">fork-1 <span class="dr-meta-sep">·</span></span>periodic classifier <span class="dr-meta-sep">·</span> 2h ago</div>
+              </div>
+              <div class="dr-footer">
+                <span class="dr-action">tr_k2p9</span>
+                <span class="dr-entry-text">entry #45</span>
+              </div>
+            </div>
+            <!-- A cache miss: the field-name summary until the walk resolves. -->
             <div class="delta-row">
               <div class="dr-body">
                 <div class="dr-target-line">
@@ -1038,22 +1103,55 @@
                   <span class="dr-target"><span class="dr-target-prefix">Entity ·</span> Aria</span>
                   <span class="dr-field">· state.current_location_id</span>
                 </div>
-                <!-- A cache miss: the field-name summary until the walk resolves. -->
                 <div class="dr-summary">Modified Current location</div>
-                <div class="dr-meta">classifier <span class="dr-meta-sep">·</span> entry #46 <span class="dr-meta-sep">·</span> 6h ago</div>
+                <div class="dr-meta"><span class="dr-branch">main <span class="dr-meta-sep">·</span></span>periodic classifier <span class="dr-meta-sep">·</span> 6h ago</div>
               </div>
-              <span class="dr-action">tr_92mp</span>
+              <div class="dr-footer">
+                <span class="dr-action">tr_m4d0</span>
+                <span class="dr-entry-link" title="Return to the reader beneath, at this entry">entry #44 →</span>
+              </div>
             </div>
+            <div class="delta-row delta-row-fork">
+              <div class="dr-body">
+                <div class="dr-target-line">
+                  <span class="dr-op update">update</span>
+                  <span class="dr-target"><span class="dr-target-prefix">Entity ·</span> Aria</span>
+                  <span class="dr-field">· state.current_location_id</span>
+                </div>
+                <div class="dr-summary">Modified Current location</div>
+                <div class="dr-meta"><span class="dr-branch">fork-1 <span class="dr-meta-sep">·</span></span>periodic classifier <span class="dr-meta-sep">·</span> 6h ago</div>
+              </div>
+              <div class="dr-footer">
+                <span class="dr-action">tr_m4d0</span>
+                <span class="dr-entry-text">entry #44</span>
+              </div>
+            </div>
+            <!-- A user edit to lore: no entry anchor, so the footer holds the chip alone. -->
             <div class="delta-row">
               <div class="dr-body">
                 <div class="dr-target-line">
-                  <span class="dr-op create">create</span>
-                  <span class="dr-target"><span class="dr-target-prefix">Translation ·</span> entry #47 (es)</span>
+                  <span class="dr-op delete">delete</span>
+                  <span class="dr-target"><span class="dr-target-prefix">Lore ·</span> Forgotten ritual</span>
                 </div>
-                <div class="dr-summary">Created</div>
-                <div class="dr-meta">classifier <span class="dr-meta-sep">·</span> entry #47 <span class="dr-meta-sep">·</span> 2h ago</div>
+                <div class="dr-summary">Deleted</div>
+                <div class="dr-meta"><span class="dr-branch">main <span class="dr-meta-sep">·</span></span>user <span class="dr-meta-sep">·</span> 6h ago</div>
               </div>
-              <span class="dr-action empty">—</span>
+              <div class="dr-footer">
+                <span class="dr-action">tr_u9q2</span>
+              </div>
+            </div>
+            <div class="delta-row delta-row-fork">
+              <div class="dr-body">
+                <div class="dr-target-line">
+                  <span class="dr-op delete">delete</span>
+                  <span class="dr-target"><span class="dr-target-prefix">Lore ·</span> Forgotten ritual</span>
+                </div>
+                <div class="dr-summary">Deleted</div>
+                <div class="dr-meta"><span class="dr-branch">fork-1 <span class="dr-meta-sep">·</span></span>user <span class="dr-meta-sep">·</span> 6h ago</div>
+              </div>
+              <div class="dr-footer">
+                <span class="dr-action">tr_u9q2</span>
+              </div>
             </div>
           </div>
 

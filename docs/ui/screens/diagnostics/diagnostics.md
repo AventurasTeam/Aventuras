@@ -117,7 +117,8 @@ pane renders one run or the whole turn depending on selection.
 │                                         │  ▾ 14:02:18  warn  retrieval.…       ↗   │
 │                                         │                                          │
 │                                         │  Deltas (12)                             │
-│                                         │  ▾ [●update] Kael · state   user     ↗   │
+│                                         │  [●update] Entity · Kael · state         │
+│                                         │  tr_a3kf  entry #47 →                ↗   │
 └─────────────────────────────────────────┴──────────────────────────────────────────┘
 ```
 
@@ -137,9 +138,14 @@ expandable to its **run children**. Default **collapsed**.
   out-of-place failure is spotted on a scan; expand to see which run.
   An aborted per-turn run that never produced an entry has no
   `anchorEntryId` and renders as a singleton turn keyed on its
-  `actionId`. If `anchorEntryId` is set on a capture but that entry was
-  later reversed or deleted, the turn parent keeps grouping on
-  `(branchId, anchorEntryId)` and labels the parent `entry (removed)`.
+  `actionId`. Entry labels (the parent's, a run's `→ entry #<index>`
+  and the context header's) resolve from the database on the capture's
+  branch, as the Delta log's names do
+  ([Row identity and branch attribution](#row-identity-and-branch-attribution-all-branches-scope)).
+  If `anchorEntryId` is set on a capture but that read doesn't find the
+  entry (it was later reversed or deleted), the turn parent keeps
+  grouping on `(branchId, anchorEntryId)` and labels the parent
+  `entry (removed)`.
   A turn whose per-turn capture is absent (a pass
   anchored to the opening, or a turn whose per-turn capture
   evicted) is a **memory-only turn** — a normal parent with only the
@@ -228,7 +234,8 @@ and run-scope** — only the data scope differs:
 
 Sections render as plain heading rows in section-uppercase tone; the
 only accordion in the pane is the row-level accordion within Calls /
-Logs / Deltas (`type="single"`, inherited from Tabs 3 / 4 / 5).
+Logs (`type="single"`, inherited from Tabs 3 / 4). A Deltas row opens
+the Raw JSON viewer, as Tab 5's does.
 Section-level collapse is omitted — the gantt is bounded and the three
 cross-cut sections virtualize internally per
 [`patterns/lists.md`](../../patterns/lists.md).
@@ -330,11 +337,17 @@ table-prefixed unscoped variant, same as Tab 5).
   `log_position` falls in the turn's span; "tied to the latest turn").
 
 Each row shows its `source` (`user` / `periodic classifier` /
-`chapter close` / …) and `entry #N` provenance, so a classifier fact
-about an _earlier_ entry is visible-but-labeled, not hidden — the
-attribution is by _when_ the write happened (this turn), the target
-column shows _what_ it wrote. `↗` on a row → Tab 5 (Delta log) focused
-on that delta. Section header carries a count (`Deltas (12)`). Empty:
+`chapter close` / …) in its meta line and its `entry #N` provenance in
+its footer, so a classifier fact about an _earlier_ entry is
+visible-but-labeled, not hidden — the attribution is by _when_ the
+write happened (this turn), the target line shows _what_ it wrote.
+Rows resolve their names on their own branch, as Tab 5's do
+([Row identity and branch attribution](#row-identity-and-branch-attribution-all-branches-scope)).
+A row's press opens the Raw JSON viewer, as in Tab 5. Its footer holds
+the actionId chip (at turn-scope only, as in Calls / Logs), the entry
+([Row tap behavior](#row-tap-behavior)), and the `↗` → Tab 5 (Delta
+log) focused on that delta, which the viewer's header carries too.
+Section header carries a count (`Deltas (12)`). Empty:
 `No deltas emitted during this turn.`
 
 Unlike Calls / Logs, the Deltas section sources the **persisted** delta
@@ -492,9 +505,9 @@ handled by progressive push:
 - Back steps detail → tree → tab strip. The outcome chip row stays at
   the top of the tree view.
 - Detail sub-sections: gantt scrolls horizontally when needed; Calls /
-  Logs / Deltas rows use the Tab 3 / 4 / 5 phone shapes (two-line row →
-  Raw JSON viewer Sheet), the `↗` icon-action moving to the Sheet
-  header.
+  Logs rows use the Tab 3 / 4 phone shapes (two-line row → Raw JSON
+  viewer Sheet), the `↗` icon-action moving to the Sheet header. Deltas
+  rows keep Tab 5's phone shape, footer and `↗` included.
 
 #### Implementation notes (Per-turn inspector)
 
@@ -1081,14 +1094,20 @@ individually** (no collapsing or deduplication) under these rules:
 - **Branch attribution:** in `All branches`, each row passes
   `branchLabel` (the branch's name, e.g., `main`, `fork-1`) to
   [`DeltaLogRow`](../../patterns/delta-log-row.md#meta-line), rendering
-  leading in the meta line (`fork-1 · classifier · entry #47 · 2h ago`)
+  leading in the meta line (`fork-1 · classifier · 2h ago`)
   and included in the pressable row's accessible label. In `This branch`,
   `branchLabel` is `null` (omitted).
-- **Per-row branch-local resolution:** every row in `All branches`
+- **Per-row branch-local resolution:** every row, in either scope,
   resolves its `targetDisplayName`, `entry #n` label, `chapterLabel`,
   `formatWorldTime` (with that branch's `branch_era_flips`), live
-  entity/happening names, and `diffCache` entry against **`delta.branchId`**,
-  never against the story selector's active branch.
+  entity / lore / thread / happening names, and `diffCache` entry
+  against **`delta.branchId`**, never against the story selector's
+  active branch. The names and labels come from one read of the row's
+  branch in the database per page of rows, the loaded branch included:
+  the hub never reads the reader's working set, which holds one branch
+  and would mark every other branch's refs deleted. A ref the row's
+  branch doesn't hold reads `(deleted)`, under
+  [World → Change prose](../world/world.md#change-prose)'s rule.
 - **Deterministic ordering and cursor paging:** `This branch` orders by
   `log_position DESC`. `All branches` orders by
   `created_at DESC, log_position DESC, branch_id ASC, id ASC` with a
@@ -1098,7 +1117,18 @@ individually** (no collapsing or deduplication) under these rules:
 
 #### Row tap behavior
 
-Tab 5 rows have two distinct tap targets:
+A Tab 5 row's press opens its Sheet; the row's own controls sit in a
+[footer](../../patterns/delta-log-row.md#footer) line under it, outside
+the row's button, each a control of its own:
+
+```
+┌──────────────────────────────────────────────────┐
+│ [● update]  Entity · Kael · state.traits         │
+│             Traits: added "former soldier"       │
+│             classifier · 2h ago                  │
+│             [tr_a3kf]  entry #47 →               │
+└──────────────────────────────────────────────────┘
+```
 
 - **Row body** → opens the [Raw JSON viewer Sheet](../../patterns/data.md#raw-json-viewer--shared-modal-pattern)
   showing the `undo_payload` JSON. Sheet header:
@@ -1106,27 +1136,45 @@ Tab 5 rows have two distinct tap targets:
     `Delta · update · Entity · Kael · 2h ago`).
   - `All branches`: `Delta · <branch> · <op> · <target> · <time>` (e.g.,
     `Delta · fork-1 · update · Entity · Kael · 2h ago`).
-- **ActionId chip** → cross-tab nav to per-turn inspector when
-  present AND turn capture is still in ring buffer. When the
-  turn has aged out: chip is informational only — tap shows
+- **ActionId chip** (first in the footer) → cross-tab nav to per-turn inspector when present AND turn capture is
+  still in ring buffer. When the turn has aged out: chip is
+  informational only — tap shows
   `this turn's diagnostic data has aged out — only its deltas
 remain` as a muted tooltip (desktop) / inline toast (phone).
+- **Entry** (after the chip) → a link, `entry #47 →`, when a reader of
+  the row's branch is in the navigation stack beneath the hub. A press
+  sets that reader's entry and dismisses down to it, so the reader
+  lands on the entry; Back from there doesn't return to the hub. Every
+  other row shows `entry #47` as plain text: a branch with no reader
+  beneath, another branch of the story beneath, a different story, and
+  the hub opened from the Story List, or from Story Settings opened
+  from the Story List. A reader in the stack is on its story's current
+  branch, since a branch switch replaces the stack, so no separate
+  current-branch test is made. The link opens no story and resets no
+  stack, and the hub mounts no leave guard of its own; a World, Plot or
+  Story Settings screen with unsaved edits between the hub and the
+  reader asks first through its own guard. An entry whose label doesn't
+  resolve shows nothing, as World's rows drop it.
 
-**No inline accordion expansion.** Tab 5 rows are already
-3-line (op badge + target line + summary + meta). Stacking a
+The row passes `entryId: null` to the pattern, as the
+[review window](../chapter-timeline/chapter-timeline.md#review-window)'s
+rows do, so the entry sits in the footer alone (the pattern's
+[Click behavior](../../patterns/delta-log-row.md#click-behavior)).
+
+**No inline accordion expansion.** Tab 5 rows are already four
+lines (op badge + target line, summary, meta, footer). Stacking a
 tall expanded body below would dominate the list; the Sheet
 overlay is the right surface for the full `undo_payload`. The
 previously-deferred [DeltaLogRow inline-diff-expansion](../../patterns/delta-log-row.md#what-this-design-defers)
 followup stays deferred.
 
-**Divergence from World/Plot tap behavior.** World/Plot wire
-DeltaLogRow's `onPress` to "open in target detail pane" (exits
-to the entity/lore/thread/happening home surface). Tab 5 wires
-it to "open Raw JSON viewer Sheet" (stays in hub for
-inspection). Per the [pattern doc's host-wired contract](../../patterns/delta-log-row.md#click-behavior),
-divergence is allowed; the implementer wires `onPress` to open
-the Sheet here. Cross-hub-out "navigate to target detail pane"
-is parked-until-signal (see
+**Divergence from World/Plot tap behavior.** World's and Plot's
+History rows wire DeltaLogRow's `onPress` to open the row's entry in
+the reader. Tab 5 wires it to "open Raw JSON viewer Sheet" (stays in
+hub for inspection) and carries the entry link in its footer, as the
+review window does. Per the [pattern doc's host-wired contract](../../patterns/delta-log-row.md#click-behavior),
+divergence is allowed. Opening a row's target (the entity, lore,
+thread or happening) from the hub is parked-until-signal (see
 [`parked.md → Diagnostics Delta log — cross-hub-out detail-pane navigation`](../../../parked.md#diagnostics-delta-log--cross-hub-out-detail-pane-navigation)).
 
 #### Filters (Delta log)
@@ -1185,7 +1233,7 @@ set → filters-hide-all empty state fires naturally.
 
 #### Cross-tab nav (Delta log)
 
-Outbound: actionId chip → per-turn inspector. A **run-emitted**
+Outbound: the footer's actionId chip → per-turn inspector. A **run-emitted**
 delta (its `actionId` matches a buffer-resident capture) resolves to
 that capture's turn and selects the run child (`actionId=X`). A
 **user-edit** delta (`source = user_edit`, no run capture) routes to
@@ -1261,8 +1309,10 @@ persist as long as master is on; clear on master toggle-off.
 Delta log is story-anchored — the story selector + branch picker
 remain visible on phone (consistent with the hub-level mobile
 expression rule). Phone-tier row inherits DeltaLogRow's natural
-3-line layout (op badge + target line / summary / meta line);
-no separate phone-tier shape needed.
+layout (op badge + target line / summary / meta line) and its footer
+line (actionId chip, entry); no separate phone-tier shape needed. The
+footer's controls take the touch floor on phone, as the review
+window's footer link does.
 
 Filter row follows the [Toolbar cross-tier overflow rule](../../patterns/toolbar.md#cross-tier-overflow-rule):
 Filter on own row at `md`, secondary cluster (Source MS + Target
@@ -1286,9 +1336,12 @@ dependencies.
 
 - **Single-tap-target on row body**: `Pressable` row wires
   `onPress` to open the Raw JSON viewer Sheet with the
-  delta's `undo_payload`. ActionId chip is a nested
-  `Pressable` with `stopPropagation` so its tap doesn't bubble
-  to the row body.
+  delta's `undo_payload`. The actionId chip and the entry link sit in
+  the pattern's footer, outside the row's `Pressable`, never nested in it.
+- **The entry link reads the stack once**, when the rows mount: the
+  stack can't change while the hub is on top. A press sets `entry` on
+  the matched reader's route and dismisses to it, never pushing a
+  reader.
 - **Auto-emphasis tint** on focus-row arrival: ~1.5s ease-out
   background tint via CSS keyframe (web) / Reanimated
   `withTiming` (native). One-shot animation triggered by the

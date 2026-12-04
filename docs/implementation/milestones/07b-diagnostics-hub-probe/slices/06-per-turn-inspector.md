@@ -651,10 +651,10 @@ are C7's.
 ### Canon, wireframe and docs this PR edits
 
 - `diagnostics.md` → Tab 2:
-  - Turn tree: entry labels resolve from the database on the capture's
-    branch (R1, whose list in the milestone doc names the turn tree),
-    with a placeholder while the read is loading and `entry (removed)`
-    only from a read issued after the anchor was set; the singleton's
+  - Turn tree: beside R1's sentence, which the canon pass landed
+    (entry labels from the database on the capture's branch), a
+    placeholder while the read is loading and `entry (removed)` only
+    from a read issued after the anchor was set; the singleton's
     `no entry` label; turns ordered by their earliest resident run; a
     selection made on a singleton follows its run into its turn.
   - Selection mechanic and Phone tier: the header's open action on
