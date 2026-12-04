@@ -8,6 +8,12 @@ import {
   readContextWindow,
   readToolCalling,
 } from './catalog'
+import {
+  dedupeCatalogEntries,
+  isEmbeddingId,
+  NIM_EXCLUDED_PARTS,
+  nimKeepsModel,
+} from './catalog-rows'
 import type { ProviderInstanceWithStub } from './types'
 
 const provider: ProviderInstanceWithStub = {
@@ -65,6 +71,99 @@ const MISTRAL_ROW = {
   capabilities: { completion_chat: true, function_calling: true, vision: false },
   max_context_length: 32768,
 }
+
+// NIM's GET /v1/models on 2026-12-04, keyed and keyless alike, in the order it lists them.
+const NIM_LISTED_IDS = [
+  'bigcode/starcoder2-15b',
+  'fastino/gliner2-pii',
+  'google/gemma-3-12b-it',
+  'google/gemma-3-4b-it',
+  'minimaxai/minimax-m3.1-flash',
+  'mistralai/mistral-large-4-1t-a52b',
+  'moonshotai/kimi-k3.1-pro',
+  'nvidia/ai-synthetic-video-detector',
+  'nvidia/cosmos-reason2-8b',
+  'nvidia/embed-qa-4',
+  'nvidia/ising-calibration-1.5-31b',
+  'nvidia/llama-3.1-nemoguard-8b-topic-control',
+  'nvidia/llama-3.1-nemotron-safety-guard-8b-v3',
+  'nvidia/llama-3.2-nemoretriever-1b-vlm-embed-v1',
+  'nvidia/llama-3.2-nv-embedqa-1b-v1',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+  'nvidia/nemotron-3-ultra-550b-a55b',
+  'nvidia/nemotron-3.5-bolt-e4b',
+  'nvidia/nemotron-3.5-content-safety',
+  'nvidia/nemotron-3.5-embed-1b',
+  'nvidia/nemotron-3.5-embed-8b',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'nvidia/nemotron-3.5-super-vl-120b-a12b',
+  'nvidia/nv-embedqa-mistral-7b-v2',
+  'nvidia/nvclip',
+  'nvidia/riva-translate-4b-instruct-v2',
+  'poolside/laguna-xs-2.1',
+  'snowflake/arctic-embed-l',
+  'stepfun-ai/step-5-preview',
+  'thinkingmachines/inkling-2-small',
+  'z-ai/glm-5.3-flash',
+]
+
+// The 15 of them that generate text.
+const NIM_KEPT_IDS = [
+  'google/gemma-3-12b-it',
+  'google/gemma-3-4b-it',
+  'minimaxai/minimax-m3.1-flash',
+  'mistralai/mistral-large-4-1t-a52b',
+  'moonshotai/kimi-k3.1-pro',
+  'nvidia/cosmos-reason2-8b',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+  'nvidia/nemotron-3-ultra-550b-a55b',
+  'nvidia/nemotron-3.5-bolt-e4b',
+  'nvidia/nemotron-3.5-lightning-30b-a3b',
+  'nvidia/riva-translate-4b-instruct-v2',
+  'poolside/laguna-xs-2.1',
+  'stepfun-ai/step-5-preview',
+  'thinkingmachines/inkling-2-small',
+  'z-ai/glm-5.3-flash',
+]
+
+// One id per excluded part, each holding that part and no other.
+const NIM_DROPPED_BY_PART: [string, string][] = [
+  ['nvidia/embed-qa-4', 'embed'],
+  ['nvidia/nv-retriever-qa-v1', 'retriever'],
+  ['baai/bge-m3', 'bge'],
+  ['meta/llama-guard-4-12b', 'guard'],
+  ['nvidia/shield-8b', 'shield'],
+  ['nvidia/nemotron-3.5-content-safety', 'safety'],
+  ['fastino/gliner2-pii', 'gliner'],
+  ['nvidia/llama-3.1-nemotron-70b-reward', 'reward'],
+  ['microsoft/phi-3-vision-128k-instruct', 'vision'],
+  ['microsoft/phi-4-multimodal-instruct', 'multimodal'],
+  ['nvidia/nemotron-3.5-super-vl-120b-a12b', 'vl'],
+  ['nvidia/cosmos-vlm-8b', 'vlm'],
+  ['nvidia/nvclip', 'nvclip'],
+  ['google/paligemma', 'paligemma'],
+  ['microsoft/kosmos-2', 'kosmos'],
+  ['google/deplot', 'deplot'],
+  ['adept/fuyu-8b', 'fuyu'],
+  ['nvidia/neva-22b', 'neva'],
+  ['nvidia/vila', 'vila'],
+  ['nvidia/nemotron-parse', 'parse'],
+  ['nvidia/ai-synthetic-video-detector', 'video'],
+  ['nvidia/ising-calibration-1.5-31b', 'calibration'],
+  ['ibm/granite-34b-code-instruct', 'code'],
+  ['writer/palmyra-med-70b', 'med'],
+  ['writer/palmyra-fin-70b-32k', 'fin'],
+  ['nvidia/llama3-chatqa-1.5-8b', 'chatqa'],
+  ['bigcode/starcoder2-15b', 'starcoder'],
+  ['deepseek-ai/deepseek-coder-6.7b-instruct', 'coder'],
+  ['meta/codellama-70b', 'codellama'],
+  ['google/codegemma-7b', 'codegemma'],
+  ['mistralai/codestral-22b-instruct-v0.1', 'codestral'],
+  ['nvidia/nemoretriever-graphic-elements-v1', 'nemoretriever'],
+  ['nvidia/llama-3.1-nemoguard-8b-topic-control', 'nemoguard'],
+  ['google/shieldgemma-9b', 'shieldgemma'],
+  ['nvidia/llama-3.2-nv-embedqa-1b-v1', 'embedqa'],
+]
 
 describe('readContextWindow', () => {
   it('reads max_model_len', () => {
@@ -198,6 +297,15 @@ describe('fetchModelCatalog', () => {
     expect(hasAuth).toBe(false)
   })
 
+  it('flags an embed-shaped id on its entry', async () => {
+    const fetchImpl: typeof fetch = async () =>
+      jsonResponse({ data: [{ id: 'nomic-embed-text' }, { id: 'model-a' }] })
+    expect(await fetchModelCatalog(provider, { fetchImpl })).toStrictEqual([
+      { id: 'nomic-embed-text', embedding: true },
+      { id: 'model-a' },
+    ])
+  })
+
   it('throws a clear error when the endpoint is missing', async () => {
     await expect(fetchModelCatalog({ ...provider, endpoint: undefined })).rejects.toThrow(
       /endpoint/,
@@ -206,16 +314,24 @@ describe('fetchModelCatalog', () => {
 })
 
 describe('normalizeModelCatalog', () => {
-  it('marks an embedding-shaped id detected, leaves a chat model bare', () => {
-    expect(normalizeModelCatalog([{ id: 'text-embedding-3-small' }, { id: 'gpt-4o' }])).toEqual([
+  it("marks an entry carrying the id pattern's embedding as detected, leaves a chat model bare", () => {
+    expect(
+      normalizeModelCatalog([{ id: 'text-embedding-3-small', embedding: true }, { id: 'gpt-4o' }]),
+    ).toEqual([
       { id: 'text-embedding-3-small', capabilities: { embedding: true } },
       { id: 'gpt-4o' },
     ])
   })
 
+  it('runs no id pattern of its own: an embed-shaped id without the entry flag stays bare', () => {
+    expect(normalizeModelCatalog([{ id: 'text-embedding-3-small' }])).toStrictEqual([
+      { id: 'text-embedding-3-small' },
+    ])
+  })
+
   it('preserves a user-set override over a fresh detection pass', () => {
     const result = normalizeModelCatalog(
-      [{ id: 'text-embedding-3-small' }],
+      [{ id: 'text-embedding-3-small', embedding: true }],
       [{ id: 'text-embedding-3-small', capabilities: { embedding: false } }],
     )
     expect(result).toEqual([{ id: 'text-embedding-3-small', capabilities: { embedding: false } }])
@@ -223,7 +339,7 @@ describe('normalizeModelCatalog', () => {
 
   it('keeps other user-set capabilities while filling in the detected one', () => {
     const result = normalizeModelCatalog(
-      [{ id: 'text-embedding-3-small' }],
+      [{ id: 'text-embedding-3-small', embedding: true }],
       [{ id: 'text-embedding-3-small', capabilities: { reasoning: true } }],
     )
     expect(result).toEqual([
@@ -257,7 +373,7 @@ describe('normalizeModelCatalog', () => {
 
   it('keeps a stored embedding: false over detection while taking the fresh window', () => {
     const result = normalizeModelCatalog(
-      [{ id: 'text-embedding-3-small', contextWindow: 8192 }],
+      [{ id: 'text-embedding-3-small', contextWindow: 8192, embedding: true }],
       [{ id: 'text-embedding-3-small', capabilities: { embedding: false } }],
     )
     expect(result).toEqual([
@@ -294,6 +410,58 @@ describe('normalizeModelCatalog', () => {
     expect(normalizeModelCatalog([{ id: 'qwen' }])).toStrictEqual([{ id: 'qwen' }])
   })
 
+  it('stores published reasoning and structuredOutput on a model seen first', () => {
+    expect(
+      normalizeModelCatalog([{ id: 'm', reasoning: true, structuredOutput: false }]),
+    ).toStrictEqual([{ id: 'm', capabilities: { reasoning: true, structuredOutput: false } }])
+  })
+
+  it('replaces stored reasoning and structuredOutput with freshly published ones, false included', () => {
+    const result = normalizeModelCatalog(
+      [{ id: 'm', reasoning: false, structuredOutput: true }],
+      [
+        {
+          id: 'm',
+          capabilities: { reasoning: true, structuredOutput: false, taggedBlockReliable: true },
+        },
+      ],
+    )
+    expect(result).toStrictEqual([
+      {
+        id: 'm',
+        capabilities: { reasoning: false, structuredOutput: true, taggedBlockReliable: true },
+      },
+    ])
+  })
+
+  it('keeps the stored reasoning and structuredOutput when the fetch publishes none', () => {
+    const result = normalizeModelCatalog(
+      [{ id: 'm' }],
+      [{ id: 'm', capabilities: { reasoning: true, structuredOutput: false } }],
+    )
+    expect(result).toStrictEqual([
+      { id: 'm', capabilities: { reasoning: true, structuredOutput: false } },
+    ])
+  })
+
+  it('keeps a probed dimension and taggedBlockReliable, which no fetch publishes', () => {
+    const result = normalizeModelCatalog(
+      [{ id: 'seed/narrative', contextWindow: 131072 }],
+      [
+        {
+          id: 'seed/narrative',
+          capabilities: { taggedBlockReliable: true, embeddingDim: 768, contextWindow: 65536 },
+        },
+      ],
+    )
+    expect(result).toStrictEqual([
+      {
+        id: 'seed/narrative',
+        capabilities: { taggedBlockReliable: true, embeddingDim: 768, contextWindow: 131072 },
+      },
+    ])
+  })
+
   it('yields a toolCalling the stored schema keeps', () => {
     const cachedModels = normalizeModelCatalog([{ id: 'qwen', toolCalling: false }])
     expect(providerInstanceSchema.partial().parse({ cachedModels }).cachedModels).toStrictEqual([
@@ -301,8 +469,119 @@ describe('normalizeModelCatalog', () => {
     ])
   })
 
+  it('yields the new flags as the stored schema keeps them', () => {
+    const cachedModels = normalizeModelCatalog([
+      { id: 'm', reasoning: true, structuredOutput: false, embedding: true },
+    ])
+    expect(providerInstanceSchema.partial().parse({ cachedModels }).cachedModels).toStrictEqual([
+      { id: 'm', capabilities: { embedding: true, reasoning: true, structuredOutput: false } },
+    ])
+  })
+
   it('yields capabilities the stored schema accepts, at the largest safe window', () => {
     const cachedModels = normalizeModelCatalog([{ id: 'm', contextWindow: 2 ** 53 - 1 }])
     expect(() => providerInstanceSchema.partial().parse({ cachedModels })).not.toThrow()
+  })
+})
+
+describe('isEmbeddingId', () => {
+  it.each(['text-embedding-3-small', 'nomic-ai/nomic-EMBED-text-v1.5', 'acme/nvembedder-1b'])(
+    'reads %s as an embedding model',
+    (id) => {
+      expect(isEmbeddingId(id)).toBe(true)
+    },
+  )
+
+  it.each(['gpt-4o', 'meta/llama-3.3-70b-instruct'])('reads %s as no embedding model', (id) => {
+    expect(isEmbeddingId(id)).toBe(false)
+  })
+})
+
+describe('dedupeCatalogEntries', () => {
+  it('trims ids and drops empty ones', () => {
+    expect(
+      dedupeCatalogEntries([{ id: '  gpt-4o ' }, { id: '' }, { id: '   ' }, { id: 'o3' }]),
+    ).toStrictEqual([{ id: 'gpt-4o' }, { id: 'o3' }])
+  })
+
+  it('folds a repeated id into its first entry, in first-seen order', () => {
+    expect(
+      dedupeCatalogEntries([
+        { id: 'a', contextWindow: 1000, reasoning: true },
+        { id: 'b' },
+        { id: ' a', contextWindow: 2000, reasoning: false },
+      ]),
+    ).toStrictEqual([{ id: 'a', contextWindow: 1000, reasoning: true }, { id: 'b' }])
+  })
+
+  it("lets a later duplicate fill only the first entry's gaps, false included", () => {
+    expect(
+      dedupeCatalogEntries([
+        { id: 'a', toolCalling: false },
+        {
+          id: 'a',
+          toolCalling: true,
+          contextWindow: 4096,
+          structuredOutput: false,
+          embedding: true,
+        },
+        { id: 'a', reasoning: true },
+      ]),
+    ).toStrictEqual([
+      {
+        id: 'a',
+        toolCalling: false,
+        contextWindow: 4096,
+        structuredOutput: false,
+        embedding: true,
+        reasoning: true,
+      },
+    ])
+  })
+})
+
+describe('nimKeepsModel', () => {
+  it("keeps the 15 of NIM's 31 listed ids that generate text", () => {
+    expect(NIM_LISTED_IDS.filter((id) => nimKeepsModel(id))).toStrictEqual(NIM_KEPT_IDS)
+  })
+
+  it.each(NIM_DROPPED_BY_PART)('drops %s, whose name holds the part %s', (id) => {
+    expect(nimKeepsModel(id)).toBe(false)
+  })
+
+  it('excludes exactly the parts that table names', () => {
+    expect([...NIM_EXCLUDED_PARTS].sort()).toStrictEqual(
+      NIM_DROPPED_BY_PART.map(([, part]) => part).sort(),
+    )
+  })
+
+  it.each([
+    'bigcode/starcoder2-15b',
+    'fastino/gliner2-pii',
+    'nvidia/llama-3.1-nemoguard-8b-topic-control',
+    'nvidia/llama-3.2-nv-embedqa-1b-v1',
+    'nvidia/nv-embedqa-mistral-7b-v2',
+  ])('drops %s, a compound name whole parts alone would let through', (id) => {
+    expect(nimKeepsModel(id)).toBe(false)
+  })
+
+  it.each([
+    'mistralai/mistral-medium-3-instruct',
+    'infinitylabs/infinity-instruct-7b',
+    'acme/videogame-narrator-8b',
+    'acme/medley-70b',
+  ])('keeps %s, whose parts only contain an excluded word', (id) => {
+    expect(nimKeepsModel(id)).toBe(true)
+  })
+
+  it.each(['google/gemma-3-4b-it', 'nvidia/nemotron-3.5-bolt-e4b'])(
+    'keeps %s: there is no size floor',
+    (id) => {
+      expect(nimKeepsModel(id)).toBe(true)
+    },
+  )
+
+  it('reads parts case-insensitively', () => {
+    expect(nimKeepsModel('NVIDIA/Embed-QA-4')).toBe(false)
   })
 })

@@ -1,10 +1,16 @@
 import { z } from 'zod'
 
-import { isJsonObject } from '@/lib/json-object'
-
 import type { ProviderInstance } from '../db'
+import {
+  isEmbeddingId,
+  readContextWindow,
+  readToolCalling,
+  type CatalogEntry,
+} from './catalog-rows'
 import { createFetchWithCapture } from './transport/fetch'
 import type { ProviderInstanceWithStub } from './types'
+
+export { readContextWindow, readToolCalling, type CatalogEntry } from './catalog-rows'
 
 // Loose, so readContextWindow and readToolCalling see the fields the schema doesn't name.
 const catalogSchema = z.object({
@@ -14,68 +20,30 @@ const catalogSchema = z.object({
 type CachedModel = NonNullable<ProviderInstance['cachedModels']>[number]
 type ProviderCapabilities = NonNullable<CachedModel['capabilities']>
 
-/** One `/models` entry: its id, and the generation window and tool support it published, if any. */
-export type CatalogEntry = { id: string; contextWindow?: number; toolCalling?: boolean }
-
-// Best-effort, id-pattern detection only — providers rarely expose a
-// structured capability flag over /models. False negatives fall back to the
-// Memory-tab picker's free-text entry; false positives are rare (embed/
-// almost never appears in a non-embedding model id).
-function detectCapabilities(modelId: string): ProviderCapabilities {
-  const capabilities: ProviderCapabilities = {}
-  if (/embed/i.test(modelId)) capabilities.embedding = true
-  return capabilities
-}
-
-// Safe integers only: the capabilities schema's int() rejects larger ones, failing the whole save.
-function asWindow(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined
-}
-
-/** max_model_len, then meta.n_ctx; positive safe integers only (architecture.md → Detection). */
-export function readContextWindow(raw: Record<string, unknown>): number | undefined {
-  const { meta } = raw
-  return asWindow(raw.max_model_len) ?? asWindow(isJsonObject(meta) ? meta.n_ctx : undefined)
-}
-
-// OpenRouter lists the request parameters each model accepts.
-function supportedParameters(raw: Record<string, unknown>): readonly string[] | undefined {
-  const value = raw.supported_parameters
-  return Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : undefined
-}
-
 /**
- * A catalog's published tool support (architecture.md → Detection); undefined where it publishes
- * none. OpenRouter's `tools` parameter is tool calling; `tool_choice` alone is not.
- */
-export function readToolCalling(raw: Record<string, unknown>): boolean | undefined {
-  const parameters = supportedParameters(raw)
-  if (parameters !== undefined) return parameters.includes('tools')
-  const { capabilities } = raw
-  const flag = isJsonObject(capabilities) ? capabilities.function_calling : undefined
-  return typeof flag === 'boolean' ? flag : undefined
-}
-
-/**
- * Later wins: id-pattern flags, the cached entry, then the published window and tool support; an
- * absent one keeps the stored value (architecture.md → Detection). A stored flag, even `false`,
- * beats the id pattern, so turn a flag off by storing `false`: a deleted key is re-detected on the
- * next refresh.
+ * Later wins: the entry's `embedding` (the id pattern), the cached entry, then the published
+ * window and flags; an absent one keeps the stored value (architecture.md → Detection). A stored
+ * flag, even `false`, beats the id pattern, so turn a flag off by storing `false`: a deleted key
+ * is re-detected on the next refresh.
  */
 export function normalizeModelCatalog(
   entries: readonly CatalogEntry[],
   existing?: readonly CachedModel[],
 ): CachedModel[] {
   const existingById = new Map((existing ?? []).map((model) => [model.id, model]))
-  return entries.map(({ id, contextWindow, toolCalling }) => {
-    const capabilities: ProviderCapabilities = {
-      ...detectCapabilities(id),
-      ...existingById.get(id)?.capabilities,
-      ...(contextWindow !== undefined ? { contextWindow } : {}),
-      ...(toolCalling !== undefined ? { toolCalling } : {}),
-    }
-    return Object.keys(capabilities).length > 0 ? { id, capabilities } : { id }
-  })
+  return entries.map(
+    ({ id, contextWindow, toolCalling, reasoning, structuredOutput, embedding }) => {
+      const capabilities: ProviderCapabilities = {
+        ...(embedding ? { embedding: true } : {}),
+        ...existingById.get(id)?.capabilities,
+        ...(contextWindow !== undefined ? { contextWindow } : {}),
+        ...(toolCalling !== undefined ? { toolCalling } : {}),
+        ...(reasoning !== undefined ? { reasoning } : {}),
+        ...(structuredOutput !== undefined ? { structuredOutput } : {}),
+      }
+      return Object.keys(capabilities).length > 0 ? { id, capabilities } : { id }
+    },
+  )
 }
 
 function joinModelsUrl(endpoint: string): string {
@@ -112,6 +80,7 @@ export async function fetchModelCatalog(
       id: model.id,
       ...(contextWindow !== undefined ? { contextWindow } : {}),
       ...(toolCalling !== undefined ? { toolCalling } : {}),
+      ...(isEmbeddingId(model.id) ? { embedding: true } : {}),
     }
   })
 }
