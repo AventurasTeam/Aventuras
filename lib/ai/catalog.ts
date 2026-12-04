@@ -84,9 +84,8 @@ export function openProviderCall(
 }
 
 /**
- * Every page of the value's catalog under one bound, deduped; reads no stored provider.
- * Rejects with a CatalogFetchError, with a caller's abort as it came, or with a plain Error for a
- * value that has no catalog to fetch (`stub`, OpenAI-compatible without an endpoint).
+ * Every page under one bound, deduped; reads no stored provider. Rejects with a CatalogFetchError,
+ * the caller's abort as it came, or a plain Error for `stub` and endpoint-less OpenAI-compatible.
  */
 export async function fetchModelCatalog(
   provider: ProviderInstanceWithStub,
@@ -101,7 +100,7 @@ export async function fetchModelCatalog(
   }
 }
 
-/** Every page of the call's catalog, deduped; rejects as `fetchModelCatalog` does. */
+/** Every page of the call's catalog, deduped; rejects with a CatalogFetchError or the abort. */
 export async function fetchCatalogPages(call: ProviderCall): Promise<CatalogEntry[]> {
   const entries: CatalogEntry[] = []
   const cursorsSent = new Set<string>()

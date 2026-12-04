@@ -9,9 +9,8 @@ export type RewrittenResponse = {
   statusLine?: typeof PREFLIGHT_STATUS_LINE
 }
 
-// Replaced on every response rather than filled in where missing: a server that allows headers by
-// name (OpenRouter) would refuse a custom one. A wildcard doesn't cover Authorization, so it is
-// named beside it; no request sets `credentials: 'include'`, so the wildcards hold.
+// Replaced, not filled in: a server that allows headers by name (OpenRouter) refuses a custom one.
+// `*` omits Authorization, so it's named; wildcards hold only without `credentials: 'include'`.
 export const CORS_RESPONSE_HEADERS: Readonly<
   Record<`Access-Control-${string}`, readonly string[]>
 > = {

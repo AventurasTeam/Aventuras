@@ -325,8 +325,7 @@ function hang(signal: AbortSignal): Promise<Response> {
   })
 }
 
-// expo/fetch on Android: clone() throws, and a cancelled request's text() resolves with the body
-// read so far rather than rejecting.
+// Android's expo/fetch: clone() throws, and text() on a cancelled request resolves truncated.
 function expoCancelledRead(signal: AbortSignal, partial: string): Response {
   const response = new Response(null, {
     status: 200,

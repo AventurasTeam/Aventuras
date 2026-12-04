@@ -73,8 +73,7 @@ async function startCatalogServer(shape: ServerShape): Promise<CatalogServer> {
     seen,
     close: () =>
       new Promise<void>((resolve) => {
-        // close() ends idle keep-alive sockets itself, but waits on one mid-request or one that
-        // never sent a request.
+        // close() alone waits on a socket mid-request or one that never sent a request.
         server.closeAllConnections()
         server.close(() => resolve())
       }),
