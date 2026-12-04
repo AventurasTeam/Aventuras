@@ -9,6 +9,7 @@ import {
   normalizeModelCatalog,
   readContextWindow,
   readToolCalling,
+  type CatalogEntry,
 } from './catalog'
 import { CatalogFetchError, type CatalogFailureKind } from './catalog-error'
 import {
@@ -847,6 +848,12 @@ describe('normalizeModelCatalog', () => {
     ])
   })
 
+  it("types an entry's embedding as true alone, and drops a false one", () => {
+    // @ts-expect-error only the id pattern sets embedding, and only to true
+    const entry: CatalogEntry = { id: 'm', embedding: false }
+    expect(normalizeModelCatalog([entry])).toStrictEqual([{ id: 'm' }])
+  })
+
   it('runs no id pattern of its own: an embed-shaped id without the entry flag stays bare', () => {
     expect(normalizeModelCatalog([{ id: 'text-embedding-3-small' }])).toStrictEqual([
       { id: 'text-embedding-3-small' },
@@ -1313,7 +1320,7 @@ describe('parseCatalogPage', () => {
   ])("takes Anthropic's next cursor from %s", (_label, fields, next) => {
     const entries = [{ id: 'claude-a' }]
     expect(parseCatalogPage('anthropic', { data: [{ id: 'claude-a' }], ...fields })).toStrictEqual(
-      next === undefined ? { entries } : { entries, next },
+      next === undefined ? { entries } : { entries, next: { param: 'after_id', value: next } },
     )
   })
 
@@ -1325,7 +1332,7 @@ describe('parseCatalogPage', () => {
         { id: 'gemma-3-27b-it', contextWindow: 131072 },
         { id: 'text-embedding-004', contextWindow: 2048, embedding: true },
       ],
-      next: 'page-2',
+      next: { param: 'pageToken', value: 'page-2' },
     })
   })
 
@@ -1342,7 +1349,7 @@ describe('parseCatalogPage', () => {
     expect(parseCatalogPage('google', {})).toStrictEqual({ entries: [] })
     expect(parseCatalogPage('google', { nextPageToken: 'page-3' })).toStrictEqual({
       entries: [],
-      next: 'page-3',
+      next: { param: 'pageToken', value: 'page-3' },
     })
   })
 

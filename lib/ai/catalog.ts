@@ -6,6 +6,7 @@ import { CatalogFetchError } from './catalog-error'
 import {
   dedupeCatalogEntries,
   parseCatalogPage,
+  type CatalogCursor,
   type CatalogEntry,
   type CatalogPage,
 } from './catalog-rows'
@@ -26,12 +27,6 @@ type ProviderCapabilities = NonNullable<CachedModel['capabilities']>
 
 /** The one bound over a catalog fetch, every page included. */
 export const CATALOG_FETCH_TIMEOUT_MS = 30_000
-
-// The catalogs that page, and the query parameter each takes the next page's cursor in.
-const CURSOR_PARAMS: Partial<Record<ProviderType, string>> = {
-  anthropic: 'after_id',
-  google: 'pageToken',
-}
 
 /**
  * Later wins: the entry's `embedding` (the id pattern), the cached entry, then the published
@@ -90,13 +85,13 @@ export async function fetchModelCatalog(
     const request: PageRequest = { type, apiKey: provider.apiKey, base, send, bounded }
     const entries: CatalogEntry[] = []
     const cursorsSent = new Set<string>()
-    let cursor: string | undefined
+    let cursor: CatalogCursor | undefined
     do {
       const page = await fetchPage(request, cursor)
       // Not push(...entries): spread as arguments, a page of ~130k rows overflows the stack.
       for (const entry of page.entries) entries.push(entry)
-      cursor = page.next !== undefined && !cursorsSent.has(page.next) ? page.next : undefined
-      if (cursor !== undefined) cursorsSent.add(cursor)
+      cursor = page.next !== undefined && !cursorsSent.has(page.next.value) ? page.next : undefined
+      if (cursor !== undefined) cursorsSent.add(cursor.value)
     } while (cursor !== undefined)
     return dedupeCatalogEntries(entries)
   } finally {
@@ -104,10 +99,12 @@ export async function fetchModelCatalog(
   }
 }
 
-async function fetchPage(request: PageRequest, cursor: string | undefined): Promise<CatalogPage> {
+async function fetchPage(
+  request: PageRequest,
+  cursor: CatalogCursor | undefined,
+): Promise<CatalogPage> {
   const { type, bounded } = request
   const wire = PROVIDER_WIRE[type]
-  const cursorParam = CURSOR_PARAMS[type]
   const { url, headers } = buildProviderRequest(
     { type, apiKey: request.apiKey },
     request.base,
@@ -115,7 +112,7 @@ async function fetchPage(request: PageRequest, cursor: string | undefined): Prom
     {
       query: {
         ...wire.catalogQuery,
-        ...(cursor !== undefined && cursorParam !== undefined ? { [cursorParam]: cursor } : {}),
+        ...(cursor !== undefined ? { [cursor.param]: cursor.value } : {}),
       },
       sendKey: wire.catalogKey !== 'withheld',
     },

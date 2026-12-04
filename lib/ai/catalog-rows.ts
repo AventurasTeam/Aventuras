@@ -9,7 +9,7 @@ export type CatalogEntry = {
   toolCalling?: boolean
   reasoning?: boolean
   structuredOutput?: boolean
-  embedding?: boolean
+  embedding?: true
 }
 
 // Safe integers only: the capabilities schema's int() rejects larger ones, failing the whole save.
@@ -127,8 +127,11 @@ export function dedupeCatalogEntries(entries: readonly CatalogEntry[]): CatalogE
   return [...byId.values()]
 }
 
+/** The next page's cursor, and the query parameter the catalog takes it in. */
+export type CatalogCursor = { param: 'after_id' | 'pageToken'; value: string }
+
 /** One catalog page: its entries, and the next page's cursor where the catalog pages. */
-export type CatalogPage = { entries: CatalogEntry[]; next?: string }
+export type CatalogPage = { entries: CatalogEntry[]; next?: CatalogCursor }
 
 type RowReader = (row: Record<string, unknown>) => CatalogEntry | undefined
 
@@ -227,8 +230,12 @@ function readRows(rows: readonly unknown[], read: RowReader): CatalogEntry[] {
   })
 }
 
-function pageOf(entries: CatalogEntry[], next: string | undefined): CatalogPage {
-  return next === undefined ? { entries } : { entries, next }
+function pageOf(
+  entries: CatalogEntry[],
+  param: CatalogCursor['param'],
+  value: string | undefined,
+): CatalogPage {
+  return value === undefined ? { entries } : { entries, next: { param, value } }
 }
 
 function dataPage(body: unknown, read: RowReader): CatalogPage | null {
@@ -245,14 +252,18 @@ export function parseCatalogPage(type: ProviderType, body: unknown): CatalogPage
       const { data } = body
       if (!Array.isArray(data)) return null
       const next = body.has_more === true ? nonEmptyString(body.last_id) : undefined
-      return pageOf(readRows(data, readAnthropicRow), next)
+      return pageOf(readRows(data, readAnthropicRow), 'after_id', next)
     }
     case 'google': {
       if (!isJsonObject(body)) return null
       // Protobuf JSON omits an empty repeated field, so an absent `models` is an empty page.
       const models = body.models ?? []
       if (!Array.isArray(models)) return null
-      return pageOf(readRows(models, readGoogleRow), nonEmptyString(body.nextPageToken))
+      return pageOf(
+        readRows(models, readGoogleRow),
+        'pageToken',
+        nonEmptyString(body.nextPageToken),
+      )
     }
     case 'openrouter':
       return dataPage(body, readOpenRouterRow)
