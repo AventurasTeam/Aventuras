@@ -39,9 +39,9 @@
   [C8](../../07-providers-app-settings-onboarding/milestone.md#c8--app-level-controls-and-the-diagnostics-gate)
   (`useDiagnosticsGate()`). Follows [C7](../milestone.md#c7--shared-files)
   and [C8](../milestone.md#c8--canon).
-- **Gated by C8:** only the not-captured note's wording, which is R4's
-  canon text. The Source filter takes its options from the buffer, so
-  R5 changes no code here. Everything else starts as above.
+- **Gated by C8:** no longer. The not-captured note's wording, R4's
+  canon text, landed 2026-12-04. The Source filter takes its options
+  from the buffer, so R5 changes no code here.
 - **Shares files, unordered unless noted
   ([C7](../milestone.md#c7--shared-files)).** Different lines in each;
   the second to land rebases and keeps the other's (Acceptance criteria,
@@ -646,13 +646,16 @@ Tabs, and any detail a tab pushes on phone, are state.
 
 ### The selector strip and the branch picker (C2)
 
-- **Tablet and desktop.** A strip under the top bar: `Story [▾]` and
-  `Branch [▾]`, two dropdown Selects over the stories with a current
-  branch and the selected story's branches, showing "Pick a story" and
-  an empty branch until a pick. It stays on every tab, as canon has it;
-  app-global tabs ignore it.
+- **Where.** Under the tab strip, on the three story-anchored tabs
+  only, at every tier; Call log and Logs don't show it, and a tab switch
+  never moves the tab strip (canon's
+  [Story selector](../../../../ui/screens/diagnostics/diagnostics.md#story-selector),
+  settled at the canon pass, 2026-12-04).
+- **Tablet and desktop.** `Story [▾]` and `Branch [▾]`, two dropdown
+  Selects over the stories with a current branch and the selected
+  story's branches, showing "Pick a story" and an empty branch until a
+  pick.
 - **Phone.** One row with the story's name and a tap-to-switch picker.
-  It hides while Call log or Logs is active (canon's Mobile expression).
   The branch picker leaves the strip.
 - **The exported branch picker.** `HubBranchPicker`
   (`components/diagnostics/branch-picker.tsx`) reads the hub store's
@@ -822,12 +825,15 @@ over `httpCalls`, newest `startedAt` first.
     duration, body.
   - Failed: `─── Error ───`, then the message (`error`), the kind
     (`errorName`, C1) when present, and any response body captured.
-  - `bodiesEvicted`: both bodies give way to canon's muted italic note;
-    everything else renders.
+  - `bodiesEvicted`: each body that was held gives way to its own
+    muted italic note, canon's wording; a `GET` or `HEAD` request slot
+    shows no body, as before; everything else renders.
   - `bodyCaptured: false` (R4): the response body gives way to a muted
     italic note that it wasn't captured, worded as R4's canon text has
-    it; the duration is time to headers.
-  - **Both marks: the evicted note alone** (C1).
+    it; the duration is time to headers, muted italic in the row and
+    named `time to headers`, and the expansion reads `0.42s (to headers)`.
+  - **Both marks: each slot's own note** (C1): the request's evicted
+    note, the response's not-captured note.
   - **Bodies are text** (`lib/ai/transport/fetch.ts:23`, `:95`, `:114`,
     `:124`). A body that parses as JSON shows as that JSON; any other
     text (an event stream) shows as its text, monospace with the same
@@ -1159,13 +1165,15 @@ with `pnpm vitest run --project storybook <file>`.
     filter predicate, the search ignoring case and reading the URL alone
     on an evicted row, a statusless row passing Status, the badge's
     three tones, `statusBucket`, and the expansion's sections per state:
-    both body marks give the evicted note alone; `errorName` shows on a
+    both body marks give the request's evicted note and the response's
+    not-captured note; `errorName` shows on a
     failed call; a JSON body parses, an event-stream body stays text.
 22. `components/diagnostics/call-log/call-log-tab.stories.tsx` plays: a
     row in each state and its expansion; an in-flight row's status reads
     `In flight` and, completed in the store, reads its code with the
     same row element and its expansion still open; the not-captured and
-    evicted notes; each empty state, each of whose buttons does what its
+    evicted notes, and a not-captured row's duration muted, named
+    `time to headers`, reading `0.42s (to headers)` in its expansion; each empty state, each of whose buttons does what its
     label says; the Turn tag's × keeps the nudged values; an arrival
     with a focus row far down scrolls it into view expanded; a call
     added while the list is scrolled down leaves the visible row in
@@ -1248,8 +1256,9 @@ mutate, run, restore with `cp`; never `git stash`):
 36. Each turns its named test red: `setDiagnosticsEnabled(false)`
     without the hub reset (2); a read applied under an older sequence
     number (5); the nudge replacing a selection instead of adding to it
-    (7); the nudge clearing the search (7); the evicted note dropped when
-    `bodyCaptured` is false too (21); 4xx toned danger (21); the hub
+    (7); the nudge clearing the search (7); the response's not-captured
+    note replaced by the evicted note when both marks are set (21); 4xx
+    toned danger (21); the hub
     link taking its param from the `story` prop (17); the hub entry
     pushed with `router.push` (17); dropping an arrival advancing the
     selection's sequence number (10).
@@ -1324,10 +1333,6 @@ mutate, run, restore with `cp`; never `git stash`):
   log line or a call nothing will ever be edited. Planning asks the
   developer whether the hub's Sheets drop it (a viewer prop) or keep
   canon's shape; the default is canon's.
-- **The selector strip on desktop for app-global tabs.** The doc hides
-  it on phone only; the wireframe's comment hides it whenever an
-  app-global tab is active. This slice follows the doc and leaves the
-  question to the canon pass that updates the wireframe (C8).
 - **The short action id's length.** Canon draws four characters; with a
   hundred resident captures, four hex characters collide often enough to
   mislead. Planning picks the length once for every hub surface.

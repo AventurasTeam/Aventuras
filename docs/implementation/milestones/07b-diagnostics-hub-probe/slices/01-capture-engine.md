@@ -13,10 +13,9 @@
   [C6](../milestone.md#c6--a-failed-writes-table-row-and-constraint)
   whole. Follows [C7](../milestone.md#c7--shared-files) and
   [C8](../milestone.md#c8--canon).
-- **Gated by C8:** the `bodyCaptured` field (R4) and the mapper's code
-  (R3) start once the canon pass has landed those rulings' text.
-  Everything else starts now, the mapper's first task included, since it
-  changes no code. R5's log line isn't gated.
+- **Gated by C8:** no longer. The `bodyCaptured` field (R4) and the
+  mapper's code (R3) waited on those rulings' canon text, which landed
+  2026-12-04.
 - **Shares files with Milestone 7, and one doc line with Slice 7b.2,
   unordered ([C7](../milestone.md#c7--shared-files)).** Different lines in each;
   the second to land rebases and keeps the other's (Acceptance criteria,
@@ -271,7 +270,8 @@ there holds the write it failed on.
   No other branch passes the field: every other path completes with the
   body or fails the call.
 - Such a row still holds its request body, so byte pressure can strip it
-  and leave both marks. Which note shows is the hub's (C1).
+  and leave both marks. Which notes show is the hub's (C1: each body
+  slot its own).
 
 ### A failed call's error name (C1)
 
@@ -517,10 +517,8 @@ As canon's Main-process emit draws it:
   - anything else: no fields, and the message stays.
 
   C6 pins the `constraintViolated` shape: the kind, then what SQLite
-  names. Canon's type comment lists kinds alone
-  (`'UNIQUE' | 'CHECK' | 'FK'`); the canon pass's R3 text wins if it
-  differs, and the parser follows it. The expression-index case is the
-  same rule applied to what SQLite names there.
+  names, as canon's R3 text has it, the expression-index case included
+  ([Fatal error categories](../../../../generation-pipeline.md#fatal-error-categories)).
 
 - **The row.** `targetId` is set only when exactly one prepared target
   names the parsed table, for one delta and a group alike. A
@@ -639,7 +637,7 @@ rest:
 - The Logs-tab half of "Main-process errors reach the log". This slice
   proves the record reaches the renderer's log; the tab that shows it is
   7b.4's.
-- Which note a row with both body marks shows (C1), and the Android
+- Which notes a row with both body marks shows (C1), and the Android
   device check of a streamed call: 7b.4.
 - The `chapter-summary-regen` site (Milestone 7c, with its pipeline),
   `translation-retry`'s (Milestone 8), and moving the classifier's

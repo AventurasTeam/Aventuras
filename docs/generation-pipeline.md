@@ -2616,10 +2616,10 @@ type PipelineError =
     }
   | {
       kind: 'action-layer'
-      detail: string // schema/constraint failure on persisted write
-      tableName?: string // which target_table
-      targetId?: string
-      constraintViolated?: string // 'UNIQUE' | 'CHECK' | 'FK' | etc.
+      detail: string // schema/constraint failure on persisted write; the SQLite message
+      tableName?: string // the table SQLite's message names, which may be 'deltas'
+      targetId?: string // the row, only when exactly one prepared write targets that table
+      constraintViolated?: string // the kind, then what SQLite names: 'UNIQUE t.a, t.b' | 'NOT NULL t.a' | 'CHECK name' | 'FOREIGN KEY'
     }
   | { kind: 'orchestrator'; detail: string } // abort-path wrap (catches DeltaReplayError, etc.)
   | ({
@@ -2740,11 +2740,36 @@ code knows them; the orchestrator returns a phase's failure as it is,
 and `pipeline.phase_failed` logs the phase either way, so a bare
 `phase-logic` loses nothing a reader needs. An attempt number stays in
 `lib/ai`, where the retry runs, and reaches the pipeline as one
-`recoverable_error` per retried attempt. `tableName` / `targetId` /
-`constraintViolated` for the action-layer variant come from the SQLite
-error mapper.
-Diagnostics UI renders structured fields when present, falls back
-to `detail` alone otherwise.
+`recoverable_error` per retried attempt.
+
+**A failed write's fields.** `tableName`, `targetId` and
+`constraintViolated` describe a write the database refused. The action
+layer's transaction catches the throw and rethrows a typed error that
+holds the cause and its prepared writes: each action's target row and
+the rows its delete cascades to, each a table and a row id. The
+orchestrator's catch hands it to the action port's
+`describeWriteError`, which answers for that typed error alone, so a
+handler's throw or a throw after the commit is never described as a
+failed write.
+
+- **Table and constraint come from SQLite's message**, never from the
+  action: one delta is several statements (the `deltas` log row, then
+  the target row, then any cascade), so the action's table would blame
+  the wrong one when the log insert fails. UNIQUE and NOT NULL name
+  `table.column`, or a UNIQUE on an expression index names the index and
+  no table; CHECK names its constraint and no table; a foreign-key
+  failure names nothing. A message the mapper can't parse leaves all
+  three fields out, and `detail` keeps the message.
+- **The row** is set only when exactly one prepared write targets the
+  parsed table. The `deltas` log row isn't a prepared write, since its
+  id never exists once the transaction rolls back.
+- **Where they show.** The fields ride `pipeline.phase_exception`, and
+  `pipeline.run_aborted` when the failure it reports is that error; when
+  the rollback throws, `run_aborted` reports the rollback's own error
+  and carries none. No screen gives them a place of their own: the
+  [Logs tab](./ui/screens/diagnostics/diagnostics.md#tab-4--logs) shows
+  them as any entry's fields. An `action-layer` error a producer returns
+  as a refusal, rather than from a database throw, carries none.
 
 ---
 

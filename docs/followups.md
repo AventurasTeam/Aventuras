@@ -19,24 +19,6 @@ _None active._
 
 ## UX
 
-- **Milestone 7b's canon rulings and the hub's wireframe.** Milestone
-  7b's planning made five rulings that change canon (R1 to R5). R1 and
-  R2, names in the hub read from the database per row branch and the
-  delta log's footer controls and entry link, landed 2026-12-04 with
-  the wireframe's delta rows. The rest haven't: the write-error mapper,
-  a streamed call on native marked as not captured, and what the call
-  log holds. The list, with the docs each changes, is
-  [Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions)
-  ("Rulings made at promotion"). The same pass brings the rest of the
-  hub's wireframe up to its doc: run summaries, the evicted-bodies note
-  and main-process rows. What waits on it is small
-  ([C8](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#c8--canon)):
-  Slice 7b.1's `bodyCaptured` field and its mapper code, and one note's
-  wording in 7b.4. Slices 7b.2, 7b.3 and 7b.5 start without it. One
-  more canon change rides Slice
-  7b.6's own planning, not this session: which turn a user edit belongs
-  to, which the developer confirms there.
-
 - **Milestone 7c's canon rulings.** Milestone 7c's planning made six
   rulings that change canon (R1 to R6, the last a batch of eight). R1,
   Story Settings saving per tab, landed with Milestone 7's R4
@@ -71,8 +53,8 @@ _None active._
   [Milestone 7b → Open questions](./implementation/milestones/07b-diagnostics-hub-probe/milestone.md#open-questions)
   ("Probe design session"). After it lands, the two slice docs are
   written in a short second planning pass. Nothing else in Milestone 7b
-  waits on it, and that milestone's five promotion rulings (the item
-  above) don't wait for it either.
+  waits on it; that milestone's five promotion rulings landed without it
+  (2026-12-04).
 
 - **Measure the encoder build and a CJK count on a phone.** Slice 5.1
   measured the build on an x86_64 emulator's debug build, 942 to 1,325 ms

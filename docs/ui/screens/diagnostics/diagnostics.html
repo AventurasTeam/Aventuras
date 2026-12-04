@@ -155,6 +155,19 @@
   @keyframes cr-pulse { 0%, 100% { opacity: 0.4; transform: scale(1); } 50% { opacity: 1; transform: scale(1.05); } }
   .call-row .cr-duration { font-family: ui-monospace, monospace; color: var(--ink-muted); font-size: 11px; text-align: right; }
   .call-row .cr-duration.empty { color: var(--ink-faint); }
+  /* bodyCaptured: false — the duration is time to headers, muted italic */
+  .call-row .cr-duration.to-headers { font-style: italic; color: var(--ink-faint); }
+  .call-expansion { display: none; }
+  .call-expansion .jb-section { font-family: ui-monospace, monospace; font-size: 11px; color: var(--ink-muted); margin: 6px 0 2px; }
+  .call-expansion .jb-note { font-size: 11px; font-style: italic; color: var(--ink-muted); margin: 2px 0 4px; }
+  body[data-mode="hub-bodies-evicted"] .call-row-evicted,
+  body[data-mode="hub-not-captured"] .call-row-streamed { background: var(--bg-raised); }
+  body[data-mode="hub-bodies-evicted"] .call-row-evicted .cr-chevron,
+  body[data-mode="hub-not-captured"] .call-row-streamed .cr-chevron { transform: rotate(0deg); color: var(--ink-muted); }
+  body[data-mode="hub-bodies-evicted"] .call-row-evicted-expansion,
+  body[data-mode="hub-not-captured"] .call-row-streamed-expansion { display: block; }
+  .call-row-streamed, .call-row-streamed-expansion { display: none; }
+  body[data-mode="hub-not-captured"] .call-row-streamed { display: grid; }
   .call-row .cr-action { font-family: ui-monospace, monospace; font-size: 11px; padding: 1px 6px; border: 1px solid var(--info); border-radius: 3px; background: var(--info-bg); color: var(--info); text-align: center; cursor: pointer; align-self: center; }
   .call-row .cr-action.empty { border: 1px dashed var(--line-soft); background: transparent; color: var(--ink-faint); cursor: default; }
 
@@ -205,7 +218,7 @@
 
   /* ===== Tab 2 (Per-turn inspector) — two-pane shape ===== */
   .pt-pane { display: flex; flex-direction: row; min-height: 0; flex: 1; }
-  .pt-list { width: 320px; min-width: 280px; border-right: 1px solid var(--line); display: flex; flex-direction: column; background: var(--bg); }
+  .pt-list { width: 360px; min-width: 280px; border-right: 1px solid var(--line); display: flex; flex-direction: column; background: var(--bg); }
   .pt-list-filters { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: var(--bg); }
   .pt-list-filters .tb-secondary-label { font-size: 10px; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; }
   .pt-list-scroll { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
@@ -224,7 +237,7 @@
   .pt-dot.danger { background: var(--danger); }
   .pt-dot.pulse { background: var(--ink-muted); animation: cr-pulse 1.5s ease-in-out infinite; }
   /* run child rows under an expanded turn */
-  .pt-run-row { display: grid; grid-template-columns: 12px 96px 44px 1fr 56px; gap: 8px; align-items: center; padding: 6px 12px 6px 24px; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; background: var(--bg); }
+  .pt-run-row { display: grid; grid-template-columns: 12px 92px 40px 1fr 56px; gap: 8px; align-items: center; padding: 6px 12px 6px 24px; border-bottom: 1px solid var(--line-soft); font-size: 12px; cursor: pointer; background: var(--bg); }
   .pt-run-row:hover { background: var(--bg-highlight); }
   .pt-run-row.selected { background: var(--bg-raised); border-left: 2px solid var(--ink); padding-left: 22px; }
   .pt-run-kind { font-family: ui-monospace, monospace; color: var(--ink); font-size: 11px; }
@@ -436,12 +449,14 @@
     <button class="rb-btn" data-mode-btn="hub-no-selection">Tab 2 · no turn picked</button>
     <button class="rb-btn" data-mode-btn="hub-aged-out">Tab 2 · aged-out arrival</button>
     <button class="rb-btn" data-mode-btn="hub-buffer-truth">Tab 2 · buffer-truth note</button>
+    <button class="rb-btn" data-mode-btn="hub-bodies-evicted">Tab 3 · bodies evicted</button>
+    <button class="rb-btn" data-mode-btn="hub-not-captured">Tab 3 · not captured (phone)</button>
     <button class="rb-btn" data-mode-btn="hub-all-branches">Tab 5 · All branches</button>
     <button class="rb-btn" data-mode-btn="hub-phone">Phone tier</button>
     <button class="rb-btn" data-mode-btn="hub-no-story">Story-anchored, no story</button>
     <button class="rb-btn" data-mode-btn="master-off">Master toggle off</button>
   </span>
-  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Tab 3 shows defaults — variant detail in prose at <strong>diagnostics.md</strong>.</span>
+  <span class="rb-note">Mode states map per tab: Tab 4 carries hub-expanded / hub-arrived / hub-no-match / hub-empty / hub-phone. Tab 2 adds hub-no-selection / hub-aged-out / hub-buffer-truth. Tab 3 adds hub-bodies-evicted / hub-not-captured. Tab 5 adds hub-all-branches. Tab 5 and Tab 2's Deltas assume the hub was opened from main's reader, so main's rows link their entry. Other variant detail is in prose at <strong>diagnostics.md</strong>.</span>
 </div>
 
 <div class="vp-stage">
@@ -457,14 +472,6 @@
         <div class="topbar-right">
           <div class="icon-btn" title="Actions menu">⚲</div>
         </div>
-      </div>
-
-      <!-- Story selector — visible only when a story-anchored tab is active (hidden for Logs default). Renders in the hub-no-story demo. -->
-      <div class="story-strip">
-        <span class="ss-label">Story</span>
-        <button class="ss-picker placeholder">Pick a story ▾</button>
-        <span class="ss-label" style="margin-left: 16px;">Branch</span>
-        <button class="ss-picker placeholder">— ▾</button>
       </div>
 
       <!-- Tab strip (desktop) -->
@@ -485,6 +492,14 @@
           <option>Call log (87)</option>
           <option>Delta log</option>
         </select>
+      </div>
+
+      <!-- Story selector — under the tab strip, so a tab switch never moves the tabs; only on story-anchored tabs (hidden for the Logs default). Renders in the hub-no-story demo. -->
+      <div class="story-strip">
+        <span class="ss-label">Story</span>
+        <button class="ss-picker placeholder">Pick a story ▾</button>
+        <span class="ss-label" style="margin-left: 16px;">Branch</span>
+        <button class="ss-picker placeholder">— ▾</button>
       </div>
 
       <!-- Body wrapper — switches body content per active tab -->
@@ -586,6 +601,15 @@
             <span class="lr-fields">{ rowId: "ent_…1f7", expectedHash: "sha1:…b3" }</span>
             <span class="lr-action empty">—</span>
           </div>
+          <!-- A main-process record: no actionId, origin in its fields (observability.md → Renderer ingestion) -->
+          <div class="log-row">
+            <span class="lr-chevron">▾</span>
+            <span class="lr-time">13:50:41</span>
+            <span class="lr-level error">error</span>
+            <span class="lr-kind"><span class="kind-sub">app.</span>unhandled_rejection</span>
+            <span class="lr-fields">{ id: "main:3", error: "EPIPE: broken pipe", process: "main" }</span>
+            <span class="lr-action empty">—</span>
+          </div>
           <div class="log-row">
             <span class="lr-chevron">▾</span>
             <span class="lr-time">13:48:09</span>
@@ -633,6 +657,13 @@
             <span class="lrp-action empty">—</span>
             <span class="lrp-kind"><span class="kind-sub">embedder.</span>staleness_detected</span>
           </div>
+          <div class="log-row-phone">
+            <span class="lrp-time">13:50:41</span>
+            <span class="lrp-level error">error</span>
+            <span></span>
+            <span class="lrp-action empty">—</span>
+            <span class="lrp-kind"><span class="kind-sub">app.</span>unhandled_rejection</span>
+          </div>
         </div>
 
         <!-- Empty state — buffer empty -->
@@ -655,7 +686,7 @@
         <div class="tab-body tab-body-per-turn">
           <div class="pt-pane">
 
-            <!-- List pane: outcome chip filter + turn tree (parents collapsed by default; one expanded+selected to demo) -->
+            <!-- List pane: outcome chip filter + turn tree (parents collapsed by default; three expanded to show the run summaries, #46 selected) -->
             <div class="pt-list">
               <div class="pt-list-filters">
                 <span class="tb-secondary-label">Outcome</span>
@@ -664,6 +695,63 @@
                 <span class="chip danger active">failed</span>
               </div>
               <div class="pt-list-scroll">
+
+                <!-- Turn: entry #48 — the newest; its per-turn run chained a close that's in flight, before Phase 2 numbers it -->
+                <div class="pt-turn-row">
+                  <span class="pt-turn-chevron">▾</span>
+                  <span class="pt-turn-id">entry #48 <span class="pt-turn-time">· 14:02:38</span></span>
+                  <span class="pt-dots-preview"><span class="pt-dot ok"></span><span class="pt-dot pulse"></span></span>
+                  <span class="pt-turn-count">2 runs</span>
+                </div>
+                <div class="pt-run-row">
+                  <span class="pt-dot ok"></span>
+                  <span class="pt-run-kind">per-turn</span>
+                  <span class="pt-run-dur">7.9s</span>
+                  <span class="pt-run-summary"><span class="pt-turn-summary-link">→ entry #48</span></span>
+                  <span class="pt-run-aid">tr_w6t1</span>
+                </div>
+                <div class="pt-run-row">
+                  <span class="pt-dot pulse"></span>
+                  <span class="pt-run-kind">chapter close</span>
+                  <span class="pt-run-dur">——</span>
+                  <span class="pt-run-summary">closing…</span>
+                  <span class="pt-run-aid">tr_q2v9</span>
+                </div>
+                <!-- Turn: entry #47 — expanded to show each run kind's summary (TurnCaptureSummary) -->
+                <div class="pt-turn-row">
+                  <span class="pt-turn-chevron">▾</span>
+                  <span class="pt-turn-id">entry #47 <span class="pt-turn-time">· 14:02:18</span></span>
+                  <span class="pt-dots-preview"><span class="pt-dot ok"></span><span class="pt-dot ok"></span><span class="pt-dot ok"></span><span class="pt-dot ok"></span></span>
+                  <span class="pt-turn-count">4 runs</span>
+                </div>
+                <div class="pt-run-row">
+                  <span class="pt-dot ok"></span>
+                  <span class="pt-run-kind">per-turn</span>
+                  <span class="pt-run-dur">8.4s</span>
+                  <span class="pt-run-summary"><span class="pt-turn-summary-link">→ entry #47</span></span>
+                  <span class="pt-run-aid">tr_h5w2</span>
+                </div>
+                <div class="pt-run-row">
+                  <span class="pt-dot ok"></span>
+                  <span class="pt-run-kind">classifier</span>
+                  <span class="pt-run-dur">1.2s</span>
+                  <span class="pt-run-summary">#44–47</span>
+                  <span class="pt-run-aid">tr_j8n4</span>
+                </div>
+                <div class="pt-run-row">
+                  <span class="pt-dot ok"></span>
+                  <span class="pt-run-kind">chapter close</span>
+                  <span class="pt-run-dur">412s</span>
+                  <span class="pt-run-summary">ch. 3</span>
+                  <span class="pt-run-aid">tr_p1c6</span>
+                </div>
+                <div class="pt-run-row">
+                  <span class="pt-dot ok"></span>
+                  <span class="pt-run-kind">chapter close</span>
+                  <span class="pt-run-dur">388s</span>
+                  <span class="pt-run-summary">ch. 3 · re-run</span>
+                  <span class="pt-run-aid">tr_r7d3</span>
+                </div>
 
                 <!-- Turn: entry #46 — expanded + selected (turn-scope). 2 runs: reply ok, classifier failed -->
                 <div class="pt-turn-row selected">
@@ -687,22 +775,13 @@
                   <span class="pt-run-aid">tr_92mp</span>
                 </div>
 
-                <!-- Turn: entry #47 — collapsed, dot preview (3 completed runs) -->
+                <!-- Turn: entry #45 — collapsed, one completed run -->
                 <div class="pt-turn-row">
                   <span class="pt-turn-chevron">▸</span>
-                  <span class="pt-turn-id">entry #47 <span class="pt-turn-time">· 14:02:18</span></span>
-                  <span class="pt-dots-preview"><span class="pt-dot ok"></span><span class="pt-dot ok"></span><span class="pt-dot ok"></span></span>
-                  <span class="pt-turn-count">3 runs</span>
-                </div>
-
-                <!-- Turn: entry #45 — collapsed, one in-flight run -->
-                <div class="pt-turn-row">
-                  <span class="pt-turn-chevron">▸</span>
-                  <span class="pt-turn-id">entry #45 <span class="pt-turn-time">· 14:02:38</span></span>
-                  <span class="pt-dots-preview"><span class="pt-dot pulse"></span></span>
+                  <span class="pt-turn-id">entry #45 <span class="pt-turn-time">· 13:59:40</span></span>
+                  <span class="pt-dots-preview"><span class="pt-dot ok"></span></span>
                   <span class="pt-turn-count">1 run</span>
                 </div>
-
                 <!-- Turn: aborted-before-entry singleton (no anchor entry → keyed on actionId) -->
                 <div class="pt-turn-row">
                   <span class="pt-turn-chevron">▸</span>
@@ -907,7 +986,7 @@
           </div>
         </div><!-- end .tab-body-per-turn -->
 
-        <!-- Tab 3 (Call log) body — basic example, no state variants here -->
+        <!-- Tab 3 (Call log) body — rows in each state; hub-bodies-evicted and hub-not-captured expand a row -->
         <div class="tab-body tab-body-call-log">
 
           <!-- Filter row — Toolbar pattern (Search + State chips + Source MS + Status MS) -->
@@ -950,7 +1029,29 @@
               <span class="cr-duration">1.84s</span>
               <span class="cr-action">tr_a3kf</span>
             </div>
-            <div class="call-row">
+            <!-- hub-not-captured: a streamed narrative call on a phone, completed at its headers (bodyCaptured: false).
+                 The phone opens its body in a Sheet; drawn inline here to show what the body holds. -->
+            <div class="call-row call-row-streamed">
+              <span class="cr-chevron">▾</span>
+              <span class="cr-time">14:02:16</span>
+              <span class="cr-method">POST</span>
+              <span class="cr-url">openrouter.ai/api/v1/chat/completions</span>
+              <span class="cr-status s-2xx">200</span>
+              <span class="cr-duration to-headers" title="time to headers">0.42s</span>
+              <span class="cr-action">tr_a3kf</span>
+            </div>
+            <div class="json-block call-expansion call-row-streamed-expansion">
+              <button class="jb-copy">📋 Copy</button>
+              <div class="jb-section">POST openrouter.ai/api/v1/chat/completions</div>
+              <pre>{ "authorization": "***", "content-type": "application/json" }
+{ "model": "…", "stream": true, "messages": [ … ] }</pre>
+              <div class="jb-section">─── Response ───</div>
+              <pre>200 · 0.42s (to headers)
+{ "content-type": "text/event-stream" }</pre>
+              <div class="jb-note">(response body not captured: streamed responses aren't recorded on mobile)</div>
+            </div>
+            <!-- hub-bodies-evicted: both bodies stripped on byte pressure; metadata stays, each slot shows its own note. -->
+            <div class="call-row call-row-evicted">
               <span class="cr-chevron">▾</span>
               <span class="cr-time">14:02:16</span>
               <span class="cr-method">POST</span>
@@ -958,6 +1059,16 @@
               <span class="cr-status s-5xx">503</span>
               <span class="cr-duration">12.3s</span>
               <span class="cr-action">tr_a3kf</span>
+            </div>
+            <div class="json-block call-expansion call-row-evicted-expansion">
+              <button class="jb-copy">📋 Copy</button>
+              <div class="jb-section">POST api.anthropic.com/v1/messages</div>
+              <pre>{ "x-api-key": "***", "content-type": "application/json" }</pre>
+              <div class="jb-note">(request body evicted to stay under the memory ceiling)</div>
+              <div class="jb-section">─── Response ───</div>
+              <pre>503 · 12.3s
+{ "content-type": "application/json" }</pre>
+              <div class="jb-note">(response body evicted to stay under the memory ceiling)</div>
             </div>
             <div class="call-row">
               <span class="cr-chevron">▾</span>
@@ -990,7 +1101,7 @@
 
         </div><!-- end .tab-body-call-log -->
 
-        <!-- Tab 5 (Delta log) body — basic example, no state variants here -->
+        <!-- Tab 5 (Delta log) body — hub-all-branches adds the fork's rows and branch labels -->
         <div class="tab-body tab-body-delta-log">
 
           <!-- Filter row — Toolbar pattern (Search + Source MS + Target MS + Branch segment + Time Select) -->

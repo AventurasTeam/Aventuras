@@ -27,7 +27,7 @@ Used by:
   first consumer. Subsystem multi-select against the open-ended
   `LogSubsystem` union.
 - [Diagnostics Hub · Call log tab — Source + Status range filters](../screens/diagnostics/diagnostics.md#filters-call-log) —
-  Source multi-select against provider/embedder enum; Status
+  Source multi-select over the buffer's sources, one per provider; Status
   range multi-select against five HTTP status buckets
   (`1xx / 2xx / 3xx / 4xx / 5xx`). Status range adopts a
   per-row severity-color dot inside the overlay (consumer-side

@@ -51,7 +51,7 @@
 - **Contracts:** provides
   [C5](../milestone.md#c5--the-probe-capture-and-the-simulator) whole.
   Follows C7 and [C8](../milestone.md#c8--canon).
-- **Gated by C8:** nothing. C8 names all of 7b.2 startable now.
+- **Gated by C8:** nothing.
 - **Size:** about 20 tasks: the identity run 3 (captured fixtures, the
   light walk, the deep path), the edit, its refusals and the result 2,
   the two faithfulness reasons 2, the format 4 (failure types and the

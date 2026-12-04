@@ -57,9 +57,11 @@ Three storage modes coexist:
 
 All three in-memory slices live in **one renderer-side Zustand
 `diagnosticsStore`** with three slices: `turnCaptures`,
-`httpCalls`, `logEntries`. Renderer-side because all HTTP and
-classifier work happens renderer-side in both Electron and React
-Native. Cross-platform with no IPC dance.
+`httpCalls`, `logEntries`. Renderer-side because all provider HTTP
+and classifier work happens renderer-side in both Electron and React
+Native; Electron main's own requests, the embedder's file downloads,
+aren't call-log traffic ([`httpCallSink`](#httpcallsink)).
+Cross-platform with no IPC dance.
 
 **Persistence is the exception, not the default.** The heuristic:
 persistence is justified when the use case is "return to it
@@ -760,8 +762,13 @@ enforced. Lands when the logger module is built.
 
 ### `httpCallSink`
 
-Every outbound HTTP request, app-global. Browser-dev-tools-Network
-mental model.
+Every request through the provider transport, app-global:
+`createFetchWithCapture` (`lib/ai/transport/fetch.ts`), which wraps
+each provider's fetch. That covers generation and agent calls, provider
+embeddings, catalog fetches and `Test`. Embedder downloads and the
+Hugging Face metadata requests don't go through it and aren't recorded
+here; their failures reach the Logs tab as `embedder.*` entries.
+Browser-dev-tools-Network mental model.
 
 ```ts
 type HttpCall = {
@@ -771,7 +778,7 @@ type HttpCall = {
   url: string
   requestHeaders: Record<string, string>   // redacted at sink boundary
   requestBody?: unknown
-  source?: string                  // 'provider:<id>' | 'embedder:download' | ...
+  source?: string                  // 'provider:<id>', the transport's one source
   actionId?: string                // present when call was made inside a turn
 
   state: 'in_flight' | 'completed' | 'failed'
@@ -783,6 +790,7 @@ type HttpCall = {
   responseBody?: unknown
   bodiesEvicted?: boolean          // true when requestBody/responseBody were stripped to stay under the byte ceiling
   streamed?: boolean
+  bodyCaptured?: false             // a streamed response on native, completed at its headers: no responseBody ever, and durationMs is time to headers
   error?: string
 }
 
@@ -800,6 +808,7 @@ httpCallSink.completeCall(id: string, args: {
   responseHeaders: Record<string, string>
   responseBody?: unknown
   streamed?: boolean
+  bodyCaptured?: false             // written only when given
 }): void
 
 httpCallSink.failCall(id: string, error: string): void
@@ -841,8 +850,21 @@ const fetchWithCapture = (source: string, actionId?: string) => async (url, opts
 Body accumulation during streaming happens **inside the wrapper**
 — no incremental sink updates during the stream. At stream end,
 `completeCall` fires once with the final concatenated body and
-`streamed: true`. UI shows the in-flight indicator throughout,
-then resolves to completed in one transition.
+`streamed: true`. UI shows the in-flight indicator throughout the
+stream, then resolves to completed in one transition.
+
+**On native, a streamed body isn't captured.** The native fetch's
+response can't be cloned, and reading the stream itself would put a
+tee in every provider call. So the wrapper completes a streamed call at
+its headers, with `streamed: true`, `bodyCaptured: false` and no
+response body; its `durationMs` is then time to headers, not the
+stream's length. The request body is captured as everywhere else. No
+other path sets `bodyCaptured`: every other branch completes with the
+body or fails the call. The narrative call is the one that streams, so
+on a phone its reply, piggyback block included, can't be inspected in
+the [Call log](./ui/screens/diagnostics/diagnostics.md#row-expansion--tablet-call-log).
+Capturing it is
+[parked](./parked.md#observability--streamed-response-bodies-on-native).
 
 #### Ring buffer behavior
 

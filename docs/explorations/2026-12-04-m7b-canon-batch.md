@@ -104,3 +104,102 @@ the chip at turn-scope only, as Calls and Logs do.
   Slice 7b.5's gate line record R1 and R2 as landed.
 - No renames, no new pattern adoption (the hub already cites
   `delta-log-row.md`). The 7b followup closes with Cluster B.
+
+## Cluster B — what the sinks hold
+
+### Cluster B design
+
+**R3, a failed write's fields.** `tableName`, `targetId` and
+`constraintViolated` on an `action-layer` error describe a write the
+database refused. The action layer's transaction rethrows a typed error
+holding its prepared writes; the orchestrator asks the action port's
+`describeWriteError`, which answers for that error alone. Table and
+constraint come from SQLite's message, never the action's table, since
+one delta runs several statements. The row is set only when exactly one
+prepared write targets the parsed table, and the `deltas` log row isn't
+a prepared write. The fields ride `pipeline.phase_exception`, and
+`pipeline.run_aborted` unless the rollback's own error replaced the
+failure. No screen gives them a place: the Logs tab shows them as
+fields. The developer ruled to drop canon's "Diagnostics UI renders
+structured fields" for both variants and file `phase-logic`'s unlogged
+`subsystem` and `targetRef` to triage.
+
+**R4, a streamed body on native.** The native fetch's response can't be
+cloned, so a streamed call completes at its headers with
+`bodyCaptured: false`, no response body, and time to headers as its
+duration. Only the narrative call streams, so on a phone its reply,
+piggyback block included, can't be inspected. Two additions, ruled by
+the developer: a row with both body marks shows each slot's own note,
+the request's evicted note and the response's not-captured note (C1
+said the evicted note alone, which claimed a response body that never
+existed); and the collapsed row's duration reads muted italic, named
+`time to headers`, with the expansion reading `0.42s (to headers)`,
+since every narrative call on a phone would otherwise read as fast.
+
+**The selector strip's place.** Slice 7b.4 left one wireframe question
+to this pass: the doc hid the story selector strip on phone only for
+the app-global tabs, the wireframe on every tier, and hiding it above
+the tabs moves the tab strip under the pointer on a switch. The
+developer ruled it moves under the tab strip and shows on the three
+story-anchored tabs only, at every tier.
+
+**R5, what the call log holds.** Every request through the provider
+transport: generation and agent calls, provider embeddings, catalog
+fetches and `Test`. Embedder downloads and the Hugging Face metadata
+requests stay out; their failures reach the Logs tab. The Source
+filter lists the buffer's sources, one per provider, by name.
+
+### Cluster B adversarial pass
+
+- **Load-bearing: only the narrative call streams.** Verified:
+  `streamText` is called only from `lib/pipeline/definitions/per-turn.ts`;
+  every other caller uses the structured or text generate paths, which
+  capture their bodies on native through the consume-and-rebuild branch
+  of `lib/ai/transport/fetch.ts`.
+- **The transport is the one sink writer.** Verified: `beginCall` is
+  called only from `createFetchWithCapture`, and every caller passes
+  `provider:<id>` (`lib/ai/providers.ts`, `lib/ai/catalog.ts`).
+- **A per-slot note on a request that never had a body.** A `GET` or
+  `HEAD` request carries none (`captureRequestBody`), so its request
+  slot shows no note after eviction; the sink keeps one
+  `bodiesEvicted` flag, so the method is what tells the slots apart.
+- **The log kinds.** Verified: `pipeline.phase_exception` and
+  `pipeline.run_aborted` exist (`lib/pipeline/runtime/orchestrator.ts`);
+  observability's inventory lists the second only. Slice 7b.1 adds the
+  write fields to that inventory, per its own canon list.
+- **Assumed:** that SQLite's text is the same on desktop and Android;
+  Slice 7b.1's first task captures both.
+- **Assumed, not hit today:** a bodyless `POST`, or a response with an
+  empty body, would show an evicted note for a body it never had, since
+  the sink keeps one flag and only `GET` and `HEAD` are told apart. The
+  provider transport's `POST`s always carry a body.
+- **`subsystem` is live.** Two call sites set it and the reader reads
+  it; what's missing is a log entry carrying it, which is what the
+  triage line asks to settle.
+
+### Cluster B integration plan
+
+- `docs/generation-pipeline.md` → Fatal error categories: the
+  `action-layer` type comments; a "failed write's fields" paragraph
+  replacing the mapper sentence and the UI claim.
+- `docs/observability.md` → `httpCallSink`: the intro (the provider
+  transport, what stays out), `source`, `bodyCaptured` on the type and
+  on `completeCall`; Streaming (the native path).
+- `docs/ui/screens/diagnostics/diagnostics.md`:
+  - Tab 2 → Detail-pane composition: the mobile exception to "already
+    in Calls".
+  - Tab 3 → Row shape (the muted duration), Row expansion (the
+    not-captured state; per-slot evicted notes), Filters (Source).
+- `docs/parked.md` → streamed response bodies on native: points at
+  canon.
+- `docs/implementation/triage.md`: `phase-logic`'s structured fields.
+- `docs/ui/screens/diagnostics/diagnostics.html`: run summaries in the
+  turn tree (`#44–47`, `ch. 3`, `ch. 3 · re-run`, `closing…`); a
+  main-process row in Logs; Tab 3 modes for the evicted and
+  not-captured expansions.
+- Housekeeping: the 7b followup removed (resolved), the probe-design
+  followup's pointer reworded; Milestone 7b's C1 (both marks), C8 and
+  Open questions marked landed; Slices 7b.1 and 7b.4's gate lines, and
+  7b.4's expansion bullets and checks 21 and 36 for the per-slot notes
+  and the duration.
+- No renames, no new pattern adoption.

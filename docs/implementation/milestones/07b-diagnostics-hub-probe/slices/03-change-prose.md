@@ -12,8 +12,8 @@
   [C3](../milestone.md#c3--change-prose-for-twelve-tables) whole.
   Follows [C7](../milestone.md#c7--shared-files) and
   [C8](../milestone.md#c8--canon).
-- **Gated by C8:** no. C8 names all of 7b.3 as startable now. The R1
-  canon edits (names in the hub) are the canon batch's, not this PR's.
+- **Gated by C8:** no. The R1 canon edits (names in the hub) are the
+  canon batch's, not this PR's; they landed 2026-12-04.
 - **Shares files:** `lib/history/`, `components/history/history-tab.tsx`
   and `locales/en/history.json` with 7b.5, which follows this slice, so
   no pair. No source file with 7b.1 or 7b.2 (C7). No Milestone 7 slice

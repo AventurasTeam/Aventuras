@@ -220,7 +220,10 @@ open.
   time to headers. No other path sets the field: every other branch
   completes with the body or fails the call. Such a row still holds its
   request body, so byte pressure can strip it too; a row carrying both
-  marks shows the evicted note alone.
+  marks shows each body slot's own note, the evicted one for the request
+  and the not-captured one for the response (amended at the canon pass,
+  2026-12-04: the evicted note alone claimed a response body that never
+  existed).
 - **A failed call names its error.** Canon's Call log shows an error
   kind such as `NetworkError` on a failed row, and `failCall` keeps
   only the message (`http-call-sink.ts:125`). `HttpCall` gains
@@ -790,8 +793,7 @@ in code; the Logs tab shows the fields as it shows any.
   `deltas` carries its table and constraint and no row.
 - **`constraintViolated` names the kind, then what SQLite names**:
   `UNIQUE t.a, t.b`, `NOT NULL t.a`, `CHECK name`, `FOREIGN KEY`.
-  Canon's type comment lists kinds only; the canon pass's text for R3
-  wins if it differs.
+  Canon's type comment carries the same shape since the canon pass.
 - **Refusals aren't mapped.** Three producers return an `action-layer`
   error as a refusal, not from a database throw
   (`chapter-close-metadata.ts:184`, `close-stackables.ts:115`,
@@ -898,17 +900,11 @@ its side of those pairs too.
 ### C8 — Canon
 
 - **Five rulings change canon** ([Open questions](#open-questions),
-  R1 to R5). They run as a short pass of their own (Milestone 7's
-  canon batch landed 2026-12-03 without them), before the tasks they
-  govern. R1 and R2 landed 2026-12-04, so 7b.5 is no longer gated. Not
-  gated, and startable now: all of 7b.1 except the `bodyCaptured`
-  field's canon text and the mapper's; all of 7b.2; all of 7b.3. R5's
-  log line narrows nothing a user sees and isn't gated either.
-- **The hub's wireframe is behind its doc.** The 2026-11-30 and
-  2026-12-01 designs changed `diagnostics.md` and left
-  `diagnostics.html` without run summaries, the branch label, the
-  evicted-bodies note or main-process rows. The same pass updates it,
-  with the footer controls R2 adds.
+  R1 to R5). They landed in a short pass of their own on 2026-12-04,
+  after Milestone 7's canon batch, so no task here waits on them.
+- **The hub's wireframe caught up with its doc** in the same pass: run
+  summaries, the branch label, the evicted-bodies and not-captured
+  notes, main-process rows, and the footer controls R2 adds.
 - **Each slice's PR makes the canon edits its doc lists**, among them
   the stale notes this planning found.
 - **Milestone 7's slice docs change in this milestone's commit.**
@@ -1041,7 +1037,14 @@ docs are written.
   open, which is stale if re-capture stays; and correcting
   `memory-probe.md` against `probe.md`. Tracked
   in [`followups.md`](../../../followups.md#ux).
-- **Rulings made at promotion (2026-12-02).** Each changes canon:
+- **Rulings made at promotion (2026-12-02).** Each changes canon. All
+  five landed 2026-12-04, R4 with two additions: a row with both body
+  marks shows each slot's own note (C1, amended), and a not-captured
+  row's duration reads muted as time to headers. R3's pass dropped
+  canon's claim that the Diagnostics UI renders the error's structured
+  fields, and filed `phase-logic`'s unlogged ones to triage. The same
+  pass settled where the story selector strip sits, which 7b.4 had left
+  to it: under the tab strip, on the story-anchored tabs only:
   - **R1, names in the hub.** Names, entry labels, chapter labels and
     world time resolve from the database per row branch, for every row.
     Canon: `diagnostics.md` (Tab 5, Tab 2's Deltas and its turn tree,
@@ -1062,12 +1065,12 @@ docs are written.
     `delta-log-row.md` (Click behavior, which still points at the
     roadmap; Used by; the meta line's entry ref), and the `parked.md`
     entry on cross-hub-out navigation, whose claim about World's and
-    Plot's rows is stale.
+    Plot's rows was stale.
   - **R3, the write-error mapper.** Attached at the orchestrator's
     catch from a typed error the action layer throws; the fields ride
     two existing log entries; table and constraint from the message;
     the row only when one prepared write targets the table (C6). Canon:
-    `generation-pipeline.md` (Fatal error categories), which says the
+    `generation-pipeline.md` (Fatal error categories), which said the
     Diagnostics UI renders the fields.
   - **R4, streamed bodies on native.** A streamed call on Android is
     marked as not captured, with time to headers as its duration.
@@ -1080,7 +1083,7 @@ docs are written.
     metadata requests stay out; their failures reach the Logs tab.
     Canon: `observability.md` (`httpCallSink`, and the
     `embedder:download` source example), `diagnostics.md` (Tab 3's
-    Source filter, which still lists embedder sources).
+    Source filter, which listed embedder sources).
 - **Decided before this promotion** (Milestone 7's, 2026-12-02): the
   probe's scope; that the hub over a story isn't leaving it; that
   `RankAllInput` isn't widened.

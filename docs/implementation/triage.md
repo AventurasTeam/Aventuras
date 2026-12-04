@@ -170,3 +170,21 @@ slice-planning gate forces its resolution before that slice is planned.
   `usage-figures.test.ts` and `request-shape.test.ts`. **Settled by**
   a shared module where the shapes converge, or by deciding the copies
   read better local.
+
+- **`phase-logic`'s structured fields reach no log entry, and canon's
+  type doesn't match the code's.** `subsystem` is set at two sites
+  (`lib/pipeline/definitions/per-turn.ts`, `EMPTY_REPLY`;
+  `suggestion-refresh.ts`, `SUGGESTIONS_UNUSABLE`) and read by the
+  reader (`components/reader/system-entry-actions.tsx`,
+  `components/reader/suggestion-failure.ts`), but
+  `pipeline.phase_failed` logs only the phase, `errorKind` and
+  `errorDetail` (`lib/pipeline/runtime/orchestrator.ts`,
+  `pipelineErrorDetail` in `lib/pipeline/call-error.ts`). Canon's type
+  ([generation-pipeline.md → Fatal error categories](../generation-pipeline.md#fatal-error-categories))
+  also carries `targetRef` and `retryAttempt`, which the code's
+  (`lib/pipeline/types.ts:42`) lacks and canon's own prose says stays in
+  `lib/ai`, and its example `subsystem` values aren't the code's. Found
+  at Milestone 7b's canon batch (2026-12-04), which dropped canon's claim
+  that the Diagnostics UI renders them. **Settled by** logging
+  `subsystem` on `phase_failed`, and aligning canon's `phase-logic` type
+  with the code's.

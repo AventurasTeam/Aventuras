@@ -31,7 +31,8 @@ on (`app_settings.diagnostics.enabled` or `__DEV__`).
 ## Story selector
 
 Three of the five tabs are story-anchored. The hub renders a
-**story selector strip** below the top-bar:
+**story selector strip** below the tab strip, on those three tabs only,
+at every tier:
 
 ```
 Story  [The Tower of Aria ▾]   Branch  [main ▾]
@@ -39,7 +40,9 @@ Story  [The Tower of Aria ▾]   Branch  [main ▾]
 
 Single source of truth for "which story are we inspecting"; the
 three story-anchored tabs subscribe to it. App-global tabs ignore
-the selector.
+the selector and don't show it. It sits under the tabs, not above
+them, so a switch between a story-anchored tab and an app-global one
+never moves the tab strip.
 
 When the user opens the hub from an in-story context, the
 selector pre-fills with the current story + branch. When opened
@@ -244,7 +247,9 @@ A previous pass carried a dedicated **Classifier raw output** section;
 it is removed. A periodic classifier's structured output is its LLM
 call's response body, and a per-turn run's piggyback output is part of
 the narrative call's body — both already appear in **Calls**, the
-general "all LLM calls" view. `httpCallSink` retains up to 500 rows
+general "all LLM calls" view, except on mobile, where the narrative
+call streams and its body isn't captured
+([Row expansion](#row-expansion--tablet-call-log)). `httpCallSink` retains up to 500 rows
 with tiered eviction (preferring unattributed/non-resident calls first,
 and stripping oldest bodies past the memory ceiling while keeping row
 metadata intact), so recent runs' outputs stay inspectable in Calls.
@@ -563,7 +568,10 @@ Visual treatment:
   ([`observability.md → Privacy`](../../../observability.md#privacy)).
 - **Status slot** — focal state-aware visual. See
   [Row state-aware visual](#row-state-aware-visual-tab-3) below.
-- **Duration** — `1.84s` or `——` for in-flight. Right-aligned.
+- **Duration** — `1.84s` or `——` for in-flight. Right-aligned. On a
+  row whose body wasn't captured (`bodyCaptured: false`) it is the time
+  to headers, muted italic, named `time to headers` on hover and to a
+  screen reader.
 - **ActionId chip** — same treatment as Tab 4: labeled box with
   `--info` tone when present, dashed-border placeholder when
   empty.
@@ -612,14 +620,24 @@ response…` muted line.
 - **Completed**: request section + `─── Response ───` divider +
   response section (status, response headers with redaction,
   duration, response body).
+- **Not captured (`bodyCaptured: false`)**: a streamed call on mobile
+  ([`observability.md → Streaming`](../../../observability.md#streaming)).
+  Renders as completed, the duration reading `0.42s (to headers)`, with
+  a muted italic note in place of the response body:
+  `(response body not captured: streamed responses aren't recorded on mobile)`.
 - **Failed**: request section + `─── Error ───` divider + error
   section (error message, error kind like `NetworkError` /
   `TimeoutError`, any partial response chunks if captured).
 - **Bodies evicted (`bodiesEvicted: true`)**: request/response metadata
   (method, URL, redacted headers, status, duration, error) renders
-  normally; in place of `requestBody` / `responseBody`, render a muted
-  italic note:
-  `(request and response bodies evicted to stay under the memory ceiling)`.
+  normally. Each body slot shows its own muted italic note: in place of
+  `requestBody`, `(request body evicted to stay under the memory ceiling)`,
+  and in place of `responseBody`,
+  `(response body evicted to stay under the memory ceiling)`. A slot
+  that never held a body keeps its own reading: a `GET` or `HEAD`
+  request carries no body, so its request slot shows none, and a row
+  also marked `bodyCaptured: false` keeps the not-captured note in the
+  response slot.
 
 Expand state survives the in-flight → resolved transition per
 the stable-identity contract: if the user expanded while
@@ -649,7 +667,8 @@ api.anthropic.com/v1/messages
 ```
 
 Top line: time, method, status slot, duration, actionId chip.
-Bottom line: URL (full, no truncate).
+Bottom line: URL (full, no truncate). A not-captured row's duration is
+muted as on desktop: time to headers, named `time to headers`.
 
 Sheet header for the opened entry: `HTTP · <method> · <URL host>
 · <time>` (e.g., `HTTP · POST · api.anthropic.com · 14:02:17`).
@@ -666,9 +685,13 @@ Four dimensions composing the [Toolbar pattern](../../patterns/toolbar.md):
   severity-coded [Chip primitive](../../patterns/chips.md):
   in-flight neutral, completed success, failed danger. Three
   fixed values → chips by the Tab 4 precedent.
-- **Source** ([MultiSelect](../../patterns/multi-select.md)) —
-  provider/embedder/etc. enum. Could grow (multiple providers +
-  embedders ship). MultiSelect.
+- **Source** ([MultiSelect](../../patterns/multi-select.md)) — the
+  `source` values in the buffer, today one per provider
+  (`provider:<id>`), each named by the provider's name, or by the raw
+  value once the provider is removed. The log holds the provider
+  transport's calls only
+  ([`observability.md → httpCallSink`](../../../observability.md#httpcallsink)).
+  Grows with providers, so MultiSelect.
 - **Status range** (MultiSelect) — five fixed buckets `1xx / 2xx /
 3xx / 4xx / 5xx`. Five is at the chip boundary; chose
   MultiSelect to keep the chrome cluster manageable on phone.
@@ -744,9 +767,9 @@ is on; clear on master toggle-off.
 
 #### Mobile expression (Call log)
 
-Call log is app-global. On phone with Call log active, both
-story selector and branch picker hide entirely (same rule as
-Tab 4). Filter row follows the
+Call log is app-global, so neither the story selector nor the
+branch picker shows ([Story selector](#story-selector)). Filter row
+follows the
 [Toolbar cross-tier overflow rule](../../patterns/toolbar.md#cross-tier-overflow-rule).
 Tab strip falls back to Select per the Group C cardinality
 cascade.
@@ -994,10 +1017,9 @@ reopening finds it intact. State clears on master toggle-off
 
 #### Mobile expression (Logs)
 
-Logs is app-global. On phone with Logs active, both the story
-selector and branch picker hide entirely — Logs doesn't care about
-story selection, and showing them would be misleading chrome.
-Saves ~32px of phone chrome.
+Logs is app-global, so neither the story selector nor the branch
+picker shows ([Story selector](#story-selector)) — Logs doesn't care
+about story selection, and showing them would be misleading chrome.
 
 Filter row follows the [Toolbar cross-tier overflow rule](../../patterns/toolbar.md#cross-tier-overflow-rule)
 (Kind own row, Level chips + Subsystem trigger wrap below). Row
@@ -1404,10 +1426,8 @@ existing mobile design carries over unchanged.
 Story selector strip on phone collapses to a single-row affordance
 showing only the active story name with a tap-to-switch picker;
 branch picker moves to the per-tab filter row when a
-story-anchored tab is active. When an **app-global** tab is active
-(Logs, Call log) both story selector and branch picker hide
-entirely — saves ~32px of phone chrome; the app-global tabs don't
-care about story selection and showing them would be misleading.
+story-anchored tab is active. An **app-global** tab (Logs, Call log)
+shows neither, as on every tier ([Story selector](#story-selector)).
 
 ## Screen-specific open questions
 
