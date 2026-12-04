@@ -237,9 +237,8 @@ export type MockLlm = {
     opts?: { mayEndEarly?: boolean },
   ) => void
   /**
-   * From now on `GET …/models` answers `{ data: models }` (OpenRouter's catalog shape) and
-   * `GET …/key` answers 200; both are 404 before it, so a launch refresh stores nothing. Neither is
-   * recorded in `requests`.
+   * From now on `GET …/models` answers `{ data: models }` and `GET …/key` answers 200; both 404
+   * before it, so a launch refresh stores nothing. Neither is recorded in `requests`.
    */
   serveOpenRouterCatalog: (models: readonly MockCatalogModel[]) => void
   /** Every completion request received, in order. */

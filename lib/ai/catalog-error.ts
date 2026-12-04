@@ -1,6 +1,6 @@
 export type CatalogFailureKind = 'auth' | 'timeout' | 'network' | 'http'
 
-/** A catalog fetch's failure; its message and fields never hold the request URL, which can carry a key. */
+/** A catalog fetch's failure; its message and fields never hold the URL, which can carry a key. */
 export class CatalogFetchError extends Error {
   readonly kind: CatalogFailureKind
   readonly status: number | undefined

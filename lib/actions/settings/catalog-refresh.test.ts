@@ -74,7 +74,6 @@ function requestOf(input: RequestInfo | URL, init?: RequestInit): Request {
   return input instanceof Request ? input : new Request(input, init)
 }
 
-/** Answers each request as it arrives; returns every request seen. */
 function stubFetch(answer: (request: Request) => Response | Promise<Response>): Request[] {
   const requests: Request[] = []
   vi.stubGlobal(

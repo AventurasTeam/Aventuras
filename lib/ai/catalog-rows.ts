@@ -2,7 +2,7 @@ import { isJsonObject } from '@/lib/json-object'
 
 import type { ProviderType } from './provider-wire'
 
-/** One catalog row: its id, the window and flags its catalog published, and the id pattern's `embedding`. */
+/** A catalog row: the window and flags its catalog published, and the id pattern's `embedding`. */
 export type CatalogEntry = {
   id: string
   contextWindow?: number
@@ -86,7 +86,7 @@ export const NIM_EXCLUDED_PARTS: ReadonlySet<string> = new Set([
   'embedqa',
 ])
 
-/** False when a name part, less its trailing digits, is excluded: `starcoder2` reads as `starcoder`. */
+/** False when a name part, less trailing digits, is excluded: `starcoder2` reads as `starcoder`. */
 export function nimKeepsModel(id: string): boolean {
   return !id
     .toLowerCase()
@@ -106,7 +106,7 @@ function compactEntry(id: string, fields: Omit<CatalogEntry, 'id'>): CatalogEntr
   }
 }
 
-/** Ids trimmed, empty ones dropped; a repeated id keeps its first entry, a later one filling only its gaps. */
+/** Ids trimmed, empties dropped; a repeated id keeps its first entry, later ones fill only gaps. */
 export function dedupeCatalogEntries(entries: readonly CatalogEntry[]): CatalogEntry[] {
   const byId = new Map<string, CatalogEntry>()
   for (const entry of entries) {
@@ -249,7 +249,7 @@ export function parseCatalogPage(type: ProviderType, body: unknown): CatalogPage
     }
     case 'google': {
       if (!isJsonObject(body)) return null
-      // A protobuf list's JSON omits an empty repeated field, so an absent `models` is an empty page.
+      // Protobuf JSON omits an empty repeated field, so an absent `models` is an empty page.
       const models = body.models ?? []
       if (!Array.isArray(models)) return null
       return pageOf(readRows(models, readGoogleRow), nonEmptyString(body.nextPageToken))

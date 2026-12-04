@@ -42,7 +42,6 @@ type Sent = {
   signal: AbortSignal
 }
 
-// A fetchImpl that records each request and answers it by its position.
 function serve(route: (sent: Sent, index: number) => Response | Promise<Response>): {
   fetchImpl: typeof fetch
   sent: Sent[]

@@ -12,9 +12,8 @@ import {
   setProviderEndpoint,
 } from '../harness/seed'
 
-// tech-stack.md → Vercel AI SDK, Desktop transport: Electron main replaces every response's CORS
-// headers and answers an erroring preflight with 204. Each server here refuses the renderer without
-// that. The launch refresh makes the call; its Bearer key is what sends a preflight first.
+// tech-stack.md → Vercel AI SDK, Desktop transport: Electron main replaces CORS headers and 204s
+// an erroring preflight; each server here needs that. The refresh's Bearer key forces a preflight.
 
 const CATALOG_IDS = ['cors-a', 'cors-b']
 const API_KEY = 'sk-e2e-cors'
@@ -30,7 +29,6 @@ const REFUSING_CORS = {
 type ServerShape = {
   /** Sent on every response, in this casing. */
   ownHeaders: Readonly<Record<string, string>>
-  /** What an `OPTIONS` request gets. */
   preflightStatus: number
 }
 

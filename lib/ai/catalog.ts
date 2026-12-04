@@ -142,8 +142,7 @@ async function fetchPage(request: PageRequest, cursor: string | undefined): Prom
   return page
 }
 
-// The bound expiring is a timeout and a caller's abort passes through as it came; any other
-// rejection is the network's. No cause is kept: its text can hold the URL, and Google's the key.
+// Keeps no `cause`: a rejection's text can hold the URL, and Google's URL holds the key.
 async function settle<T>(request: PageRequest, run: () => Promise<T>): Promise<T> {
   try {
     return await run()

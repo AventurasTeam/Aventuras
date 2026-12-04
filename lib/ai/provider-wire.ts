@@ -140,9 +140,7 @@ export function buildProviderRequest(
     Object.assign(headers, wire.browserAccess.headers)
   }
   const search = params.toString()
-  // Joined, not parsed: an unparseable custom base still builds a request, and not always a failing
-  // one. Scheme-less `localhost:1234/v1` parses as a `localhost:` scheme and rejects, but
-  // `192.168.1.5:8080/v1` is a path on the app's own origin: packaged, it answers 200 with
-  // index.html and receives the Bearer key.
+  // Joined, not parsed: scheme-less `localhost:1234/v1` rejects, but `192.168.1.5:8080/v1` resolves
+  // on the app's own origin: packaged, it answers 200 with index.html and receives the Bearer key.
   return { url: search.length > 0 ? `${base}${path}?${search}` : `${base}${path}`, headers }
 }

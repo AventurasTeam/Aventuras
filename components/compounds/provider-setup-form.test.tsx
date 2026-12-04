@@ -18,8 +18,8 @@ vi.mock('@/lib/actions', async (importOriginal) => ({
   refreshProviderCatalog: refresh,
 }))
 
-// The unit project can't load the real chrome (Spinner's react-native-svg, Text's slot, the picker's
-// overlay list); the form's handler and its failed line are what this file pins.
+// The unit project can't load the real chrome (Spinner's react-native-svg, Text's slot, the
+// picker's overlay list); the form's handler and its failed line are what this file pins.
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))

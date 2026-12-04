@@ -297,7 +297,6 @@ function valueOf(
 
 type Sent = { method: string; url: string; headers: Record<string, string>; signal: AbortSignal }
 
-// A fetchImpl that records each request and answers it by its position.
 function serve(answer: (sent: Sent, index: number) => Response | Promise<Response>): {
   fetchImpl: typeof fetch
   sent: Sent[]
@@ -1023,7 +1022,6 @@ describe('nimKeepsModel', () => {
 })
 
 describe('parseCatalogPage', () => {
-  // Each type's container around the given rows.
   const PAGE_OF: Record<ProviderType, (rows: unknown[]) => unknown> = {
     anthropic: (rows) => ({ data: rows, has_more: false }),
     google: (rows) => ({ models: rows }),

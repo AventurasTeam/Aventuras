@@ -152,7 +152,6 @@ async function checkNimChat(
   return failure('timeout')
 }
 
-// The bound expiring is a timeout and a caller's abort passes through; anything else is the network.
 function rejected(run: KeyCheckRun, error: unknown): TestProviderResult {
   if (run.bounded.expired()) return failure('timeout')
   if (run.callerSignal?.aborted) throw error

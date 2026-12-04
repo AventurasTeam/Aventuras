@@ -29,7 +29,7 @@ function isRefusedPreflight({ method, statusCode }: ReceivedResponse): boolean {
   return method === 'OPTIONS' && (statusCode < 200 || statusCode > 299)
 }
 
-/** What main hands back for a response: its headers, and a 204 status line for a refused preflight. */
+/** Main's rewrite of a response: its headers, and a 204 status line for a refused preflight. */
 export function appResponseHeaders(
   details: ReceivedResponse,
   contentSecurityPolicy: string,
