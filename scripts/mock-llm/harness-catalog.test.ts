@@ -55,6 +55,18 @@ describe('startMockLlm — the opt-in OpenRouter catalog', () => {
     expect(llm.requests).toEqual([])
   })
 
+  it('serves /models to a GET with a query, and answers a POST to it 404', async () => {
+    const llm = await started()
+    llm.serveOpenRouterCatalog(MODELS)
+
+    const queried = await fetch(`${llm.url}/models?x=1`)
+    expect(queried.status).toBe(200)
+    expect(await queried.json()).toEqual({ data: MODELS })
+
+    expect((await fetch(`${llm.url}/models`, { method: 'POST' })).status).toBe(404)
+    expect(llm.requests).toEqual([])
+  })
+
   it('lists the served models with their windows and flags, recording nothing', async () => {
     const llm = await started()
     llm.serveOpenRouterCatalog(MODELS)
