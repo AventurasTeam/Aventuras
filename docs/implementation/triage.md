@@ -167,9 +167,16 @@ slice-planning gate forces its resolution before that slice is planned.
   abort classes and its cleanup in `hermes-abort.test.ts` and
   `lib/polyfills/abort-signal.test.ts`; and the provider fixtures and
   event-stream builders across `providers.test.ts`,
-  `usage-figures.test.ts` and `request-shape.test.ts`. **Settled by**
-  a shared module where the shapes converge, or by deciding the copies
-  read better local.
+  `usage-figures.test.ts` and `request-shape.test.ts`. Slice 7.2 adds
+  two more groups, already drifting apart: the catalog suites'
+  `serve`, `hang`, `expoCancelledRead`, `valueOf` and JSON responders
+  across `catalog.test.ts`, `test-provider.test.ts` and
+  `catalog-redaction.test.ts`; and `json`, `stubFetch` and `deferFetch`
+  in both `lib/boot/bootstrap.test.ts` and
+  `lib/actions/settings/catalog-refresh.test.ts`, which cross two
+  modules (found by its closing review's simplifier, 2026-12-04).
+  **Settled by** a shared module where the shapes converge, or by
+  deciding the copies read better local.
 
 - **`phase-logic`'s structured fields reach no log entry, and canon's
   type doesn't match the code's.** `subsystem` is set at two sites
