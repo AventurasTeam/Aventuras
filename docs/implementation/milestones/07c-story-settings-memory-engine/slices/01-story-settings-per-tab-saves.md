@@ -25,11 +25,9 @@
   [C1](../milestone.md#c1--story-settings-saves-per-tab) whole. Follows
   [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon).
-- **Gated by C9:** R1 governs the per-tab work and R6.1 the Advanced
-  tab, and C9 lists none of this slice as startable before the canon
-  pass. The rail removals are Milestone 7's R12, which its own canon
-  batch writes; that task could start earlier, but the slice waits on
-  Slice 7.14 regardless.
+- **Gated by C9:** cleared. R1 landed with Milestone 7's canon batch
+  (2026-12-03) and R6.1 with this milestone's pass (2026-12-04). The
+  slice still waits on Slice 7.14.
 - **Shares files, all ordered by the graph, so no pair:**
   - The settings shell `components/shells/story-settings-shell.tsx`,
     which 7.4 renames with `git mv` (C8). This doc cites today's path
@@ -80,7 +78,8 @@ dirty goes through the session's leave request, which already queues
 the change behind Save, Discard or Cancel. The session's core needs
 nothing new; the work is in the route, which has to guard every way a
 tab changes without guarding the switch the prompt itself releases.
-Canon predates R1 and R6.1; where they differ, the ruling stands.
+Canon carries R1 and R6.1; where it and this summary differ, canon
+wins.
 
 ## Required reading
 
@@ -362,8 +361,7 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 ### The Advanced tab (R6.1)
 
 - **`components/story-settings/advanced-panel.tsx`**, testID
-  `advanced-panel`, rows as the wireframe draws them
-  (`story-settings.html:1320-1345`), less the export chip:
+  `advanced-panel`, rows as the wireframe's Advanced panel draws them:
   - Story id.
   - Created and updated: the stories row's `createdAt` and `updatedAt`,
     formatted with `common:relativeTime.dateWithYear`, as
@@ -441,52 +439,9 @@ and 7c.8 read `activeTab`; neither calls `requestTab` or `selectTab`.
 
 ### Canon the C9 pass changes for R1 and R6.1
 
-Not this PR's, unless the pass missed one; then this PR makes it.
-
-- **R1:**
-  - `story-settings.md → Save session`: "Session boundary: this entire
-    surface — any tab, any field. Save commits all dirty fields under
-    one `action_id`" becomes one tab's fields, with a tab change while
-    dirty raising the guard (R2 edits the same sentence's commit).
-  - `story-settings.md → Mobile expression`: "Save bar on phone is
-    lifted to the surface level: it sits at the bottom edge below
-    whichever pane the phone shows, so a dirty session collapsed back to
-    the tab list still shows Save / Discard without re-entering a tab"
-    becomes the bar on the tab's pane and a guarded collapse.
-  - Not here: R1's edit to `story-settings.md → Retrieval budgets`,
-    where the estimator reads other tabs' unsaved drafts, is
-    [Slice 7c.8](./08-memory-headroom.md)'s PR, which builds the
-    estimator, so only one PR makes it.
-  - `save-sessions.md → Session semantics`: "Tab switching is within
-    session", and the settings surfaces (Story Settings, App Settings)
-    "treat the entire surface as one session".
-  - `save-sessions.md → Visual`, Positioning: "a surface-wide session's
-    bar sits below whichever pane is showing — list or detail — so the
-    session stays saveable from the list state".
-  - `save-sessions.md → Where applied`: "Story Settings — all tabs share
-    one session." The intercept categories' "Selection change within the
-    surface" gains a settings surface's tab switch.
-  - `collapse.md → Two-pane navigation surfaces`: "Settings' session
-    spans every tab, so back to the rail stays inside it: no guard, and
-    the save bar rides below the list".
-  - `touch.md → Save bar on phone`: "Save bar sits at the surface's
-    bottom edge, below whichever pane the phone shows — the tab-list
-    state included … This is the surface-wide session (Settings)".
-  - The wireframe's phone list state: the comment and rule that lift the
-    bar (`story-settings.html:206-213`).
-- **R6.1:**
-  - `story-settings.md → Two sections under one roof`, Section split:
-    "**Advanced** — story ID, timestamps, branch info, diagnostics
-    (export JSON, view raw settings)" loses the export and gains the
-    branch count.
-  - `story-settings.md → Mobile expression`: the "Diagnostics row" that
-    holds `Export story as JSON` and `View raw settings JSON` keeps the
-    second only.
-  - `story-settings.md → Screen-specific open questions`: the "Advanced
-    tab depth" item, which lists an export action among what the tab
-    shows, loses it.
-  - The wireframe's Advanced panel (`story-settings.html:1320-1345`):
-    the export chip goes and an updated row joins.
+Both landed: R1 with Milestone 7's canon batch (2026-12-03), R6.1 with
+this milestone's pass (2026-12-04). A line either left stale that this
+slice finds is this PR's to fix.
 
 ### What 7.4 and 7.14 leave for this slice
 

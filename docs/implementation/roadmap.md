@@ -288,8 +288,8 @@ CI; and `Regenerate summary`.
 
 Changed at promotion (2026-12-03), each a ruling in that milestone
 doc's Open questions: the story-wide redo clear this entry carried is
-dropped, since nothing a definition save writes can be contradicted by
-a redo any more; the lead writes at once, outside the save; and Story
+dropped, since the one redo a definition save can contradict leaves a
+branch without a lead, which its next turn refuses; the lead writes at once, outside the save; and Story
 Settings saves per tab, as App Settings does. Moved out: the
 `display-translation` phase of `chapter-summary-regen` and Story
 Settings' `translation` rail entry, both to

@@ -130,8 +130,12 @@ card `⋯ → Edit info` routes to `About` directly.
 - **Calendar** — active calendar system + read-only summary; full
   spec in
   [`patterns/calendar-picker.md`](../../patterns/calendar-picker.md)
-- **Advanced** — story ID, timestamps, branch info, diagnostics
-  (export JSON, view raw settings)
+- **Advanced** — story ID, created and updated times, the current
+  branch's name with its entry and chapter counts, the branch count,
+  and `View raw settings JSON`, which shows the story's settings and
+  definition with Copy. Per-story export is the story list card's
+  [`⋯ → Export`](../story-list/story-list.md#story-card--text-first),
+  not this tab's.
 
 ## Models tab — overrides only
 
@@ -317,19 +321,25 @@ Houses three groupings, each with its own sub-section:
 ### Orthogonal axes
 
 - **mode** — `Adventure | Creative` segment.
-- **lead** — character picker for the lead on this branch: the lead
-  is per branch, so its hint says so, unlike every other field on the
-  screen. Required when `mode='adventure'` OR
-  `narration ∈ {first, second}`
-  ([`data-model.md → The lead`](../../../data-model.md#the-lead)); the
-  save checks the current branch, the lead picked in the session
-  included, and is rejected with copy explaining why. Where neither
-  holds, the picker also offers `No lead`, which unsets it. Setting or
-  unsetting is the same logged change as `Set as lead`, undoable from
-  the reader.
+- **lead** — character picker for the lead on this branch. It writes
+  when picked, outside the save: setting or unsetting is the same
+  logged change as `Set as lead`. The lead is per branch, a change
+  applies at once and the reader's undo reverses it; its hint says all
+  three, unlike every other field on the screen. Required when
+  `mode='adventure'` OR `narration ∈ {first, second}`
+  ([`data-model.md → The lead`](../../../data-model.md#the-lead)).
+  Where neither holds in the stored definition, the picker also offers
+  `No lead`, which unsets it. Under the field, while the draft needs a
+  lead and the branch has none, a line says the story needs a lead on
+  this branch.
+  - **A save is refused only when it makes the story need a lead.**
+    When a mode or narration change is what makes the story need one
+    and the current branch has none, Save is refused with copy
+    explaining why. A story that already needed a lead saves whatever
+    the branch holds: a branch without one refuses its next turn
+    instead.
 - **narration** — `1st | 2nd | 3rd` segment. Picking 1st or 2nd
-  while the branch has no lead surfaces an inline lead-required prompt before
-  save can succeed.
+  while the branch has no lead brings up the lead field's line.
 
 ### Story content
 
@@ -347,10 +357,13 @@ allowed — user can author label + prose from scratch.
   place. Future Vault setting templates are deferred per
   [parked.md → Vault content types for genre / tone / setting templates](../../../parked.md#vault-content-types-for-genre--tone--setting-templates).
 
-**Soft warn-box at the top of the Generation tab** when narrative
-exists: "Edits to genre, tone and setting propagate from the next turn
+**Soft warn-box above Story content**, shown on every story but a
+draft, whose fields render disabled; a run in flight doesn't hide it:
+"Edits to genre, tone and setting propagate from the next turn
 forward. They replace the current text — undo doesn't reach story
-settings." Story content prose changes do **not** trigger the
+settings." It shows before the first turn too, since the wizard has
+already written the prose by then. Story content prose changes do
+**not** trigger the
 [Definitional-change confirmation modal](#definitional-change-confirmations) —
 they shift AI output gradually without coherence breaks.
 
@@ -368,13 +381,16 @@ after it has been typed over.
 
 ### Modal-flagged fields (existing scope, unchanged)
 
-Mode and narration trigger the
+Mode, narration and wrap POV trigger the
 [Definitional-change confirmation modal](#definitional-change-confirmations)
 at save when changed mid-story. The tab additionally surfaces a
-warn-box at the top once any entry has been written; the actual
+warn-box at its top once the story has a turn, the confirm's own rule
+([When the story is empty](#when-the-story-is-empty)): it says a save
+that changes mode, narration or wrap POV asks first. The actual
 confirmation lives at the save-session commit step. Lead is **not**
 flagged — lead-switching is a first-class action per
-[principles → Mode, lead, narration](../../principles.md#mode-lead-and-narration--three-orthogonal-concepts).
+[principles → Mode, lead, narration](../../principles.md#mode-lead-and-narration--three-orthogonal-concepts),
+and the field writes outside the save.
 
 ### Suggestion categories
 
@@ -576,19 +592,23 @@ this section captures what the screen renders.
   Its hint says what it costs: the place map grows with every place
   the story mentions, not only the ones it visits. A change applies
   from the next pass; prose already classified isn't revisited.
-- **Status block** — current state for the active branch, one of
-  _idle / running / held / failed_
+- **Status block** — what the active branch's stored status holds, one
+  of _idle / running / held / failed_
   ([`memory/classifier.md → Status block`](../../../memory/classifier.md#status-block)).
-  _Running_ renders only while a pass is actively in flight; _held_
+  _Idle_ renders the last run's time, the entry it read through and how
+  many entries wait past it; _running_ renders only while a pass is
+  actively in flight, with no figure; _held_
   (`isClassifierHeld`: persisted `running` with no live pass) warns
   that the branch is held until restart; _failed_ renders the bare
   `classifier_status.lastError` cause and appends `"It runs again
 before your next turn."` **only when** a pass is actually owed
   (`owedWorkAtSend`).
-- **`Run classifier now`** button. Disabled while a run is
-  actively in flight; enabled in idle and failed states (lets the
-  user retry without taking a turn). The pass it starts holds
-  the story like any other.
+- **`Run classifier now`** button. Enabled in idle and failed states
+  (lets the user retry without taking a turn); disabled with its
+  reason while a run is in flight, while the branch is held, and when
+  the story isn't open on that branch
+  ([`memory/classifier.md → Manual override`](../../../memory/classifier.md#manual-override)).
+  The pass it starts holds the story like any other.
 
 ### Embedder
 
@@ -1043,7 +1063,8 @@ restores.
 ## Definitional-change confirmations
 
 A small set of fields trigger a confirmation modal at **save** when
-the dirty session changes them and the story has at least one entry.
+the dirty session changes them and the story has a turn
+([When the story is empty](#when-the-story-is-empty)).
 The modal sits between the user clicking `Save` and the session
 committing — `Cancel` returns to the dirty editor, `Save anyway`
 commits per the normal
@@ -1068,12 +1089,13 @@ to inform, not to gatekeep.
 
 Not flagged, deliberately:
 
-- `lead` — first-class action; see
+- `lead` — first-class action that writes when picked, outside the
+  save, so no save carries it; see
   [principles → Mode, lead, narration](../../principles.md#mode-lead-and-narration--three-orthogonal-concepts).
 - `genre` / `tone` / `setting` — story-shaping content shifts AI
   output from the next turn forward without coherence breaks per
   [principles → Story-shaping content](../../principles.md#story-shaping-content--genre-tone-setting).
-  The Generation tab carries a soft warn-box at the top instead.
+  The Generation tab carries a soft warn-box above Story content instead.
 - `worldTimeOrigin` — display-only shift. Stored worldTimes are
   unchanged; only the calendar formatter renders them differently.
 - All operational tuning (memory, translation, models, pack
@@ -1140,7 +1162,8 @@ segment, the status pill's jump to Memory, and a link arriving while
 the screen is open. Save commits the tab's dirty fields in one write;
 [Definitional-change confirmation](#definitional-change-confirmations)
 intercepts the commit when applicable. The [Embedder](#embedder) block
-writes at once, outside the session.
+and the Generation tab's [lead](#orthogonal-axes) write at once,
+outside the session.
 
 ## Top-bar
 
@@ -1245,10 +1268,8 @@ anywhere` to break long monospace strings cleanly when 2-col
   cardinality — per
   [`forms.md → Select primitive`](../../patterns/forms.md#select-primitive)'s
   preset+custom note.
-- **Diagnostics row** in the Advanced tab uses the same
-  chip-row pattern for `Export story as JSON` and
-  `View raw settings JSON` — chips wrap left-aligned on narrow
-  tiers.
+- **Diagnostics row** in the Advanced tab holds one button,
+  `View raw settings JSON`, left-aligned under the stacked-row rule.
 - **Save bar on phone** sits at the bottom edge of the dirty tab's
   own route, as the desktop bar sits inside the detail pane per
   [`patterns/save-sessions.md`](../../patterns/save-sessions.md#save-bar--the-visible-ui);
@@ -1278,6 +1299,6 @@ anywhere` to break long monospace strings cleanly when 2-col
 
 - **Cover upload**: drag-drop + pick-from-assets. Detailed UX (crop,
   aspect enforcement) deferred.
-- **Advanced tab depth**: currently shows identifiers + an export
-  action + raw-settings view. Likely grows over time (debug flags,
-  retry counts, cache stats).
+- **Advanced tab depth**: currently shows identifiers, the current
+  branch's line and the raw-settings view. Likely grows over time
+  (debug flags, retry counts, cache stats).

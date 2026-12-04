@@ -20,25 +20,16 @@ _None active._
 ## UX
 
 - **Milestone 7c's canon rulings.** Milestone 7c's planning made six
-  rulings that change canon (R1 to R6, the last a batch of eight). R1,
-  Story Settings saving per tab, landed with Milestone 7's R4
-  (2026-12-03), and R6.5, how Story Defaults saves, with Milestone 7's
-  App Settings rulings. The rest haven't: the lead writes at
-  once and a save is refused only when it makes the story need one, no
-  write clears every branch's redo stack, four bundled macros change
-  group, the classifier's status block shows only what is stored, and
-  the batch (the Advanced tab, the pack validator's parked parts,
-  `Run classifier now` off an open story, the regenerate run's one
-  phase, the budget warning, the Generation
-  tab's two warn-boxes, Keyword retrieval in the mirror). The list,
-  with the docs each changes, is
+  rulings that change canon (R1 to R6, the last a batch of eight). R1
+  and R6.5 landed with Milestone 7's canon batch (2026-12-03), and the
+  Story Settings rulings (R2, R3, R5, R6.1, R6.3, R6.7) on 2026-12-04.
+  Left: four bundled macros change group (R4), the pack validator's
+  parked parts (R6.2), the regenerate run's one phase (R6.4) and
+  Keyword retrieval in the Story Defaults mirror (R6.8); R6.6 is
+  Slice 7c.8's PR. The list, with the docs each changes, is
   [Milestone 7c → Open questions](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#open-questions)
-  ("Rulings made at promotion"). Most of the rest land in
-  `story-settings.md` and its wireframe. What waits on it is
-  the screen slices' gated tasks
-  ([C9](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#c9--canon));
-  the four engine slices start without it. No design session of its own
-  is owed: every item is a ruling, a few paragraphs each.
+  ("Rulings made at promotion"); what waits on it is
+  [C9](./implementation/milestones/07c-story-settings-memory-engine/milestone.md#c9--canon).
 
 - **The memory probe's screen design.** Milestone 7b's two probe
   screen slices (7b.7, 7b.8) have no slice docs: they wait for one

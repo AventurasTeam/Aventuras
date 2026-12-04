@@ -22,16 +22,8 @@
   link out asks first, through the session's `requestLeave`, which
   exists today. Follows [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon).
-- **Gated by C9:** the status block's four lines (R5) and
-  `Run classifier now`'s disabled states (R6.3) wait for the canon pass
-  to land those rulings' text, and their copy follows it. One wording
-  goes to that pass under R6.3, since canon names only idle and failed:
-  the button is disabled with no reason before the status's first read
-  lands, and enabled when the status can't be read, because the pass
-  refuses a held branch itself. The toggle, the slots,
-  `stateReport.blockCutOff`, the record, the side-effect-free owed
-  read, the panel's reads, the toasts and the comment fix aren't gated:
-  canon already says what they do.
+- **Gated by C9:** cleared. R5 and R6.3 landed in canon (2026-12-04),
+  the button's two extra states with them.
 - **Shares files, unordered (C8).** Each has an "If Slice X has landed"
   criterion below (criteria 30 to 38).
   - With [Slice 7c.8](./08-memory-headroom.md) (C3):
@@ -390,13 +382,14 @@ maps, and writes nothing. It works with no story open.
   `generationStore.useGeneration((s) => passLiveIn(s.txState, branchId))`.
   A failed read logs `app.classifier_panel_read_failed` (warn, with
   `branchId` and `error`).
-- **The lines (R5).** As the canon pass words them in
+- **The lines (R5).** As canon words them in
   [Status block](../../../../memory/classifier.md#status-block):
   - idle: the last run's time through `relativeTimeLabel`, the entry it
     read through through `formatEntryRef(processedThrough)`, and how
     many entries wait when more than none. A part whose value is null
-    is left out; with none of the three, a line that says no update has
-    run on the branch yet;
+    is left out; with neither a time nor a watermark, the line that
+    says no update has run on the branch yet, then the count when
+    entries wait;
   - running: the running line, with no figure;
   - held: canon's held warning;
   - failed: canon's failed line with the bare reason, and the sentence
@@ -421,8 +414,9 @@ maps, and writes nothing. It works with no story open.
 
 - **Canon and R6.3:** enabled in idle and failed; disabled while a run
   is in flight, while the branch is held, and when the story isn't
-  open. Two states canon doesn't name, worded for the canon pass under
-  R6.3 (Metadata): before the first read lands it is disabled with no
+  open. Two more states, canon's since the pass
+  ([Manual override](../../../../memory/classifier.md#manual-override)):
+  before the first read lands it is disabled with no
   reason, since the block doesn't know yet whether the branch is held;
   when the status can't be read it is enabled, since a failed read must
   not strand the manual retry and the pass refuses a held branch itself
@@ -566,7 +560,8 @@ follow.
 
 ### Comment and canon edits in this PR
 
-R5's and R6.3's own text is the canon pass's (C9). This PR makes the
+R5's and R6.3's own text landed with the canon pass (C9, 2026-12-04).
+This PR makes the
 rest:
 
 - **The comment** at `lib/pipeline/definitions/generation-context.ts:53-56`
@@ -633,8 +628,6 @@ piggyback on or off with `setPiggybackMode`
 - The cadence field, its buffer-aware indicator and
   `Create mentioned places`, shipped in Slice 4.4. Cadence stays in the
   save session; "in-place" in canon means on the panel.
-- R5's and R6.3's canon text and the wireframe's status lines (the
-  canon pass, [C9](../milestone.md#c9--canon)).
 - A card notice for `blockCutOff`: canon shows none
   ([Entry metadata shape](../../../../data-model.md#entry-metadata-shape)).
 - Per-pass counts or progress on `ClassifierStatus`: R5 dropped them.
@@ -967,9 +960,6 @@ mutate, run, restore with `cp`; never `git stash`):
   (C1), so the two reads run whenever Story Settings is open. They are
   two small queries keyed on settles; recommended: no visibility gate.
   If 7c.8 builds one for the estimator, planning may reuse it.
-- **The idle line with nothing to show.** A branch never classified has
-  no time and no watermark. Recommended copy: that no memory update has
-  run on the branch yet, unless the canon pass's R5 text words it.
 
 ## Implementation notes
 

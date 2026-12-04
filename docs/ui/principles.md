@@ -761,7 +761,8 @@ narration ∈ { 'first', 'second' }
 The two are independent; either alone requires a lead. Optional only
 in `mode='creative'` with `narration='third'`, the omniscient-narrator
 ensemble case. The rule is checked where a branch acts — the wizard's
-Finish, the Story Settings save, the turn — per
+Finish, a Story Settings save that makes the story need one, the turn —
+per
 [`data-model.md → The lead`](../data-model.md#the-lead).
 
 **Lead is a generation-level concept, not a UI gate.** The UI never
@@ -788,7 +789,8 @@ points:
 - **Story Settings · Generation** — the `lead character` form field
   on the Generation tab is the form-shaped surface; assigning lead
   via field is shaped differently from the per-character
-  `Set as lead` action above but it's the same mutation. See
+  `Set as lead` action above but it's the same mutation, and like
+  the others it writes when picked, outside the tab's save. See
   [story-settings.md → Generation tab](./screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids).
 
 All four are redundant entry points for the same mutation. Lead is
@@ -830,8 +832,8 @@ substantial rewrites — do **not** trigger the
 Unlike `mode` / `narration` / `composerWrapPov` (which reframe the
 user's relationship to the story or invalidate established
 patterns), prose content shifts AI output from the next turn forward
-without coherence breaks. A soft warn-box at the top of the
-Generation tab ("edits propagate from the next turn") is sufficient
+without coherence breaks. A soft warn-box above the Generation tab's
+Story content ("edits propagate from the next turn") is sufficient
 guidance.
 
 ### Single canonical edit surface

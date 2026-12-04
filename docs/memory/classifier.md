@@ -1178,10 +1178,19 @@ window of 20 is a starting guess, tuned in play.
 
 ### Status block
 
-Reflects the classifier's current state on the active branch:
+Reflects what the active branch's stored status holds
+([Persistence](#persistence)) and whether a pass is live. Nothing is
+stored per pass, so no line counts a pass's work:
 
-- **Idle** — `Last run N turns ago, processed P happenings + Q awareness rows.`
-- **Running** — `Running... processed N of M turns.` Mirrors the pill;
+- **Idle** — when the last run finished, the entry it read through,
+  and how many entries wait past it:
+  `Last run 2 h ago, through entry #47. 3 entries waiting.` A part with
+  nothing stored is left out, and the count when none wait. With no
+  time and no watermark stored, the line says no update has run, and
+  still gives the count:
+  `No memory update has run on this branch yet. 3 entries waiting.`
+- **Running** — `Updating memory…`, the memory banner's words, with no
+  figure;
   shown only while a periodic-classifier run is actively in flight on
   the branch.
 - **Held** (`isClassifierHeld`: persisted `state === 'running'` with
@@ -1190,8 +1199,9 @@ Reflects the classifier's current state on the active branch:
   `⚠ Branch held: last memory run did not finish cleanly. Restart the app to recover.`
   Never pretends a pass is actively running or will run before the
   next turn.
-- **Failed** — `⚠ Last run failed: [reason].` Inline
-  `[View error details]`. Append
+- **Failed** — `⚠ Last run failed: [reason].`, or
+  `⚠ Last run failed.` when no error is stored. No error details to
+  open: the stored error is the reason itself. Append
   `It runs again before your next turn.` **only when** a pass is
   actually owed (`owedWorkAtSend`: branch not held, and at least one
   of `deferred.pass`, cadence due via `shouldCadenceFire`, or
@@ -1208,12 +1218,26 @@ Reflects the classifier's current state on the active branch:
   toast, and a system entry when the pass fails a Send
   ([Failure policy](#failure-policy)).
 
+A status that can't be read shows a muted line saying so. Before the
+first read lands, the block shows nothing.
+
 ### Manual override
 
 `[Run classifier now]` triggers an immediate pass over unprocessed
-turns, gated like any pass. Disabled while a run is actively in
-flight; enabled in **idle** and **failed** (lets the user retry
-without taking a turn).
+turns, gated like any pass. Enabled in **idle** and **failed** (lets
+the user retry without taking a turn), and when the status can't be
+read: a failed read mustn't strand the manual retry, and the pass
+refuses a held branch itself. Disabled, with its reason:
+
+- while a run is actively in flight;
+- while the branch is held;
+- when the story isn't open on that branch, since a pass runs only on
+  the open story's branch.
+
+Before the status's first read lands it is disabled with no reason,
+since the block doesn't yet know whether the branch is held. A press
+refused at its start, as one is while an embedder swap is pending,
+toasts why.
 
 ### Failure policy
 

@@ -470,7 +470,7 @@ Built now, against today's synchronous resolve, so that whichever of
 - probe.md → Followups → v1-internal: "Simulator math validation" is
   resolved by the identity tests. The resolution goes into the
   Simulator contract's text and the entry goes.
-- `data-model.md:339` and `:1838`: "no-op while enabled is off" becomes
+- `data-model.md:339` and `:1839`: "no-op while enabled is off" becomes
   the effective gate (`isDiagnosticsEnabled()`).
 - [observability.md → Subsystem emission inventory](../../../../observability.md#subsystem-emission-inventory):
   the `retrieval.*` line (`:284`) gains `unexpected_failed`. Slice 7b.1

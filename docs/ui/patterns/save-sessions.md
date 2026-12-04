@@ -51,7 +51,8 @@ reversible action.
     Each surface's doc lists which is which.
   - **A form tab may hold write-at-once controls** — adding or deleting
     a row behind a confirm, `Test`, refresh, a self-contained block
-    like Story Settings' Embedder. They write at once and never count
+    like Story Settings' Embedder, or a field whose write is its own
+    logged change, like Story Settings' lead. They write at once and never count
     toward the bar.
 - **Save commits** all session changes in one write. On surfaces
   whose rows are delta-logged — the World / Plot detail panes this

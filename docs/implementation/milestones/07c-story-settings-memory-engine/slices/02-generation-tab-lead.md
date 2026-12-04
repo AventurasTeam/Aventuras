@@ -16,15 +16,10 @@
   `ComposerControls` pair with 7c.9),
   [C8](../milestone.md#c8--shared-files) and
   [C9](../milestone.md#c9--canon).
-- **Gated by C9:** R2 governs the lead field's write-through, its hint,
-  `No lead`, and the save's needs-a-lead check with its copy and the
-  route's mapping of it. R6.7 governs the two warn-boxes. R3 builds
-  nothing (criterion 15 only). Everything else starts before the canon
-  pass: the definition builder and write, the definition states, the
-  session channel, the lead query, the axes and content fields, the
-  flagged fields, Authoring aids' draft mode, the menu entry and the
-  picker. In practice the pass lands first: this slice follows 7c.1,
-  which follows Milestone 7's 7.14.
+- **Gated by C9:** cleared. R2, R3 and R6.7 landed in canon
+  (2026-12-04), R6.7 amended: the story-content warn-box shows before
+  the first turn too
+  ([milestone Open questions](../milestone.md#open-questions)).
 - **Shares files, unordered (C8).** Different lines in each; the second
   to land rebases and keeps the other's (criteria 47 to 51):
   - `components/story-settings/authoring-aids-panel.tsx`, with
@@ -109,9 +104,8 @@ yet. The Actions menu builds `STORY TOOLS` only around a closable
 chapter (`components/compounds/story-tools-group.ts:16`), and the close
 modal's opener runs the focused screen's leave guard
 (`lib/stores/ui/chapter-overlays.ts:130-134,150-153`). Rulings R2, R3
-and R6.7 change canon; until the canon pass lands, where a ruling and
-canon differ the ruling wins, and elsewhere canon wins over this
-summary.
+and R6.7 are in canon since its pass (2026-12-04); where canon and this
+summary differ, canon wins.
 
 ## Required reading
 
@@ -433,13 +427,13 @@ In `components/story-settings/save-session.tsx` and
   `presetValue(preset)` (`lib/wizard/presets.ts:20-22`) into the draft,
   with no confirm (Open questions). The preset and label row wraps to
   two rows at narrow width. **Setting** is prose only. No AI assist.
-- **The warn-boxes (R6.7)** show once the story has a turn, by the
-  route's `storyHasTurns` read, which fails closed
-  (`[storyId].tsx:103-127`): the flagged-fields box at the tab's top
-  says a save that changes mode, narration or wrap POV asks first; the
-  story-content box above Story content carries canon's copy (edits
-  propagate from the next turn and replace the text; undo doesn't reach
-  story settings).
+- **The warn-boxes (R6.7).** The flagged-fields box at the tab's top
+  shows once the story has a turn, by the route's `storyHasTurns` read,
+  which fails closed (`[storyId].tsx:103-127`), and says a save that
+  changes mode, narration or wrap POV asks first. The story-content box
+  above Story content shows on every story but a draft, first turn or
+  not and during a run, with canon's copy (edits propagate from the next
+  turn and replace the text; undo doesn't reach story settings).
 - **States.** `missing` and `corrupt` render a line saying the
   definition is missing or can't be read in place of the axes' mode and
   narration and the content fields; the lead field and Authoring aids
@@ -633,8 +627,8 @@ and the lead-required reason); `storySettings:confirm.consequence.mode.adventure
 
 ### Canon and comments this PR edits
 
-R2's, R3's and R6.7's own text is the canon pass's (C9; listed in Open
-questions for it). This PR makes the rest:
+R2's, R3's and R6.7's own text landed with the canon pass (C9,
+2026-12-04). This PR makes the rest:
 
 - [actions-menu.md → Curated core](../../../../ui/patterns/actions-menu.md#curated-core):
   `STORY TOOLS` is "present only when a story is open"; it becomes
@@ -667,15 +661,6 @@ questions for it). This PR makes the rest:
 - The Memory tab's branch of the route
   ([Slice 7c.3](./03-classifier-panel-piggyback.md),
   [Slice 7c.8](./08-memory-headroom.md)).
-- The canon text of R2, R3 and R6.7 (the canon pass, C9; the
-  milestone's R2 and R6.7 lists carry them), among it:
-  - [principles.md → Mode, lead, and narration](../../../../ui/principles.md#mode-lead-and-narration--three-orthogonal-concepts),
-    "The rule is checked where a branch acts — the wizard's Finish, the
-    Story Settings save, the turn" (R2);
-  - [principles.md → Story-shaping content](../../../../ui/principles.md#story-shaping-content--genre-tone-setting),
-    "A soft warn-box at the top of the Generation tab" (R6.7);
-  - the wireframe's lead hint, "the lead on this branch" (R2), and its
-    two warn-boxes' copy and trigger (R6.7).
 - `Flip era…`, era flips and the Calendar tab (M8.3); the Pack tab and
   `activePackId`'s flagged row (parked).
 - AI assist on genre, tone and setting outside the wizard; a replace
@@ -806,8 +791,9 @@ questions for it). This PR makes the rest:
 
 22. `components/story-settings/generation-panel.stories.tsx`, on a save
     harness that refreshes synchronously: a story with a turn shows both
-    warn-boxes, one with none shows neither, and the flagged box sits
-    above the axes and the content box above Story content.
+    warn-boxes, one with none shows only the content box, and the
+    flagged box sits above the axes and the content box above Story
+    content.
 23. Same file: on a creative story whose branch has no lead, switching
     the draft to adventure shows the inline prompt under the lead field
     and the bar's `Generation:` lead reason with Save disabled;
@@ -1023,38 +1009,6 @@ questions for it). This PR makes the rest:
 
 ## Open questions
 
-- **The canon pass's text for R2, R3 and R6.7.** Recommended
-  replacements, for the pass to word:
-  - R2, `story-settings.md` → Orthogonal axes, the lead bullet: "the
-    save checks the current branch, the lead picked in the session
-    included, and is rejected with copy explaining why" becomes: the
-    lead writes when picked, outside the save, and a save is refused
-    only when its mode or narration change is what makes the story need
-    a lead and the current branch has none. "its hint says so" gains
-    that the change applies at once.
-  - R2, `story-settings.md` → Save session: "Save commits all dirty
-    fields under one `action_id`" loses the action id: `stories`
-    carries no deltas, and the lead is no longer in the save (7c.1's
-    R1 edits the same paragraph's boundary sentence).
-  - R2, `data-model.md` → The lead: "a Story Settings save checks the
-    current branch" becomes "a Story Settings save that makes the story
-    need a lead checks the current branch".
-  - R2, `principles.md` → Mode, lead, and narration: "The rule is
-    checked where a branch acts — the wizard's Finish, the Story
-    Settings save, the turn" narrows the same way.
-  - R2, the wireframe's lead hint ("the lead on this branch") gains
-    that it applies at once.
-  - R3, `data-model.md` → Entry mutability & rollback: "a story-level
-    write a redo could contradict every branch of its story's" goes;
-    the sentence keeps "a delta-logged write its own branch's". The
-    roadmap's bullet (`docs/implementation/roadmap.md:292,377`) goes.
-  - R6.7, `story-settings.md` → Story content: "Soft warn-box at the
-    top of the Generation tab when narrative exists" becomes: above
-    Story content, once the story has a turn. Modal-flagged fields:
-    "once any entry has been written" becomes "once the story has a
-    turn". `principles.md` → Story-shaping content's "A soft warn-box at
-    the top of the Generation tab" follows. The wireframe's two boxes
-    take the `.md` copy and the trigger.
 - **The preset picker.** Canon calls it a Select-primitive variant; the
   wizard ships `PresetBrowser`, a searchable list behind an icon, and no
   preset id is stored for a Select to show. Recommended: reuse

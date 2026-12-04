@@ -161,7 +161,7 @@
   .save-bar .save-btn { padding: 6px 18px; border: 1px solid var(--ink); border-radius: 3px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px; }
   .save-bar .save-btn .kbd { font-size: 10px; opacity: 0.7; font-family: ui-monospace, monospace; }
 
-  /* Definitional-change confirmation modal — fires on Save when flagged fields are dirty AND story has entries */
+  /* Definitional-change confirmation modal — fires on Save when flagged fields are dirty AND the story has a turn */
   .def-modal-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,0.18); display: none; align-items: center; justify-content: center; z-index: 30; }
   .def-modal-backdrop.show { display: flex; }
   .def-modal { background: var(--bg-region); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,0.16); width: 100%; max-width: 520px; }
@@ -334,9 +334,9 @@
     <button class="rb-btn" data-dirty="dirty">dirty</button>
   </div>
   <div class="rb-group">
-    <span class="gl">entries:</span>
-    <button class="rb-btn active" data-entries="has">has entries</button>
-    <button class="rb-btn" data-entries="empty">story empty</button>
+    <span class="gl">turns:</span>
+    <button class="rb-btn active" data-entries="has">has a turn</button>
+    <button class="rb-btn" data-entries="empty">no turn yet</button>
   </div>
   <span class="rb-note">click Save with dirty + flagged-tab to see definitional-change modal &middot; flip viewport via 1/2/3</span>
 </div>
@@ -481,8 +481,10 @@
 
       <!-- GENERATION -->
       <div class="tab-panel" data-panel="generation">
-        <div class="warn-box">
-          <b>&#9888; These fields affect how the AI generates.</b> Mode, narration, and composer wrap POV (Authoring aids) become effectively immutable once narrative exists &mdash; changing them mid-story can break coherence. Saving changes to any of them surfaces a confirmation modal if the story has entries. Story content (genre / tone / setting) edits propagate from the next turn forward without a confirmation modal &mdash; see the soft warn line above the Story content section. See <code>story-settings.md &rarr; Definitional-change confirmations</code>.
+        <!-- Shown once the story has a turn, the confirm's own rule
+             (story-settings.md -> Modal-flagged fields). -->
+        <div class="warn-box" data-when-turn>
+          <b>&#9888; These fields affect how the AI generates.</b> Saving a change to mode, narration or composer wrap POV (Authoring aids) asks first, since the story is under way. See <code>story-settings.md &rarr; Definitional-change confirmations</code>.
         </div>
 
         <div class="tab-section">
@@ -501,7 +503,7 @@
 
         <div class="field-row">
           <div class="field-label">lead character
-            <span class="hint">the lead on this branch<br>required in adventure<br>required when narration is 1st or 2nd<br>optional in creative + 3rd, which offers "No lead"</span>
+            <span class="hint">the lead on this branch<br>applies at once, outside Save; the reader's undo reverses it<br>required in adventure<br>required when narration is 1st or 2nd<br>optional in creative + 3rd, which offers "No lead"</span>
           </div>
           <div class="input-select">
             <span>&#9786; Aria <span style="font-size: 10px; color: var(--ink-muted); margin-left: 6px;">(character)</span></span>
@@ -524,8 +526,11 @@
           <div class="tab-section-title">Story content</div>
         </div>
 
+        <!-- Shown on every story but a draft, before the first turn too:
+             the wizard already wrote the prose (story-settings.md ->
+             Story content). -->
         <div class="warn-box" style="margin-bottom: 12px;">
-          Edits to genre / tone / setting propagate from the next turn forward. No confirmation modal &mdash; the AI shifts vibe gradually without coherence breaks.
+          Edits to genre, tone and setting propagate from the next turn forward. They replace the current text &mdash; undo doesn't reach story settings.
         </div>
 
         <div class="field-row">
@@ -876,27 +881,29 @@
           <div class="classifier-status">
             <div class="status-tabs" style="display: flex; gap: 4px; margin-bottom: 8px; font-size: 10px;">
               <span class="status-tab active" data-cstate="idle" style="padding: 3px 8px; border: 1px solid var(--border); background: var(--bg-highlight); cursor: pointer;">idle</span>
+              <span class="status-tab" data-cstate="never" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">idle (never run)</span>
               <span class="status-tab" data-cstate="running" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">running</span>
               <span class="status-tab" data-cstate="held" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">held</span>
               <span class="status-tab" data-cstate="failed-owed" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">failed (owed)</span>
               <span class="status-tab" data-cstate="failed-idle" style="padding: 3px 8px; border: 1px solid var(--border); cursor: pointer;">failed (not owed)</span>
             </div>
             <div class="status-body" data-cstate="idle">
-              <span style="font-size: 12px;">Last run <b>3 turns ago</b>, processed 4 happenings + 2 awareness rows.</span>
+              <span style="font-size: 12px;">Last run <b>2 h ago</b>, through entry #47. 3 entries waiting.</span>
+            </div>
+            <div class="status-body" data-cstate="never" hidden>
+              <span style="font-size: 12px;">No memory update has run on this branch yet.</span>
             </div>
             <div class="status-body" data-cstate="running" hidden>
-              <span style="font-size: 12px;">Running&hellip; processed <b>2 of 8</b> turns.</span>
+              <span style="font-size: 12px;">Updating memory&hellip;</span>
             </div>
             <div class="status-body" data-cstate="held" hidden>
               <div style="font-size: 12px; color: var(--warn);">&#9888; Branch held: last memory run did not finish cleanly. Restart the app to recover.</div>
             </div>
             <div class="status-body" data-cstate="failed-owed" hidden>
-              <div style="font-size: 12px; color: var(--warn); margin-bottom: 6px;">&#9888; Last run failed: <i>rate limit exceeded</i>. It runs again before your next turn.</div>
-              <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">View error details</span>
+              <div style="font-size: 12px; color: var(--warn);">&#9888; Last run failed: <i>rate limit exceeded</i>. It runs again before your next turn.</div>
             </div>
             <div class="status-body" data-cstate="failed-idle" hidden>
-              <div style="font-size: 12px; color: var(--warn); margin-bottom: 6px;">&#9888; Last run failed: <i>rate limit exceeded</i>.</div>
-              <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">View error details</span>
+              <div style="font-size: 12px; color: var(--warn);">&#9888; Last run failed: <i>rate limit exceeded</i>.</div>
             </div>
           </div>
         </div>
@@ -905,7 +912,7 @@
           <div class="field-label">&nbsp;</div>
           <div>
             <span class="add-chip" style="padding: 4px 14px; font-size: 11px;">Run classifier now</span>
-            <span style="font-size: 10px; color: var(--ink-faint); margin-left: 8px;">disabled while a run is in flight</span>
+            <span style="font-size: 10px; color: var(--ink-faint); margin-left: 8px;">disabled, with its reason, while a run is in flight, while the branch is held, or when the story isn't open on this branch</span>
           </div>
         </div>
 
@@ -1256,17 +1263,20 @@
           <span class="placeholder-text">2026-02-14 19:04</span>
         </div>
         <div class="field-row">
+          <div class="field-label">updated</div>
+          <span class="placeholder-text">2026-03-02 21:40</span>
+        </div>
+        <div class="field-row">
           <div class="field-label">current branch</div>
           <span class="placeholder-text">main &middot; 26 entries &middot; 3 chapters</span>
         </div>
         <div class="field-row">
-          <div class="field-label">total branches</div>
+          <div class="field-label">branches</div>
           <span>3</span>
         </div>
         <div class="field-row">
           <div class="field-label">diagnostics</div>
           <div class="chip-row">
-            <span class="add-chip" style="padding: 4px 10px;">Export story as JSON</span>
             <span class="add-chip" style="padding: 4px 10px;">View raw settings JSON</span>
           </div>
         </div>
@@ -1288,7 +1298,7 @@
 
 </div>
 
-<!-- Definitional-change confirmation modal (fires on Save when story has entries AND a flagged field is dirty) -->
+<!-- Definitional-change confirmation modal (fires on Save when the story has a turn AND a flagged field is dirty) -->
 <div class="def-modal-backdrop" id="def-modal-backdrop">
   <div class="def-modal" role="dialog" aria-labelledby="def-modal-title">
     <div class="def-modal-head" id="def-modal-title">Confirm definitional changes</div>
@@ -1367,7 +1377,7 @@
     memory: ['Memory', 'Chapter closure and prompt-context buffer.'],
     translation: ['Translation', 'Multi-language output for LLM-generated text.'],
     calendar: ['Calendar', 'Active calendar system for in-world date display.'],
-    advanced: ['Advanced', 'Identifiers, diagnostics, raw exports.'],
+    advanced: ['Advanced', 'Identifiers and the raw settings view.'],
   };
   // Per-tab save sessions (story-settings.md -> Save session): the dirty
   // toggle marks the shown tab dirty, and the bar shows on that tab only.
@@ -1399,12 +1409,13 @@
   document.querySelectorAll('[data-dirty]').forEach(b => b.addEventListener('click', () => setDirty(b.dataset.dirty)));
 
   // Definitional-change confirmation modal — Save click triggers it
-  // when the story has entries AND the active tab is one of the flagged
+  // when the story has a turn AND the active tab is one of the flagged
   // tab (Generation). Modal copy is fixed; in production the
   // body would render only the dirty flagged fields.
-  let entriesState = 'has'; // 'has' | 'empty'
+  let entriesState = 'has'; // 'has' | 'empty' (no turn yet)
   function setEntries(s) {
     entriesState = s;
+    document.querySelectorAll('[data-when-turn]').forEach(el => { el.hidden = s !== 'has'; });
     document.querySelectorAll('[data-entries]').forEach(b => b.classList.toggle('active', b.dataset.entries === s));
   }
   document.querySelectorAll('[data-entries]').forEach(b => b.addEventListener('click', () => setEntries(b.dataset.entries)));

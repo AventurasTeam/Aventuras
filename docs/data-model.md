@@ -1515,7 +1515,8 @@ character.
 third-person story may have none, the omniscient-narrator ensemble
 case. The rule is checked where a branch acts, not at the `definition`
 boundary: the wizard's Finish refuses a story that needs a lead and has
-none, a Story Settings save checks the current branch, and on a branch
+none, a Story Settings save that makes the story need a lead checks the
+current branch, and on a branch
 that needs a lead and has none every action that starts a turn refuses
 ([`principles.md → Composer mode`](./ui/principles.md#composer-mode--send-time-transform-narration-aware)).
 A pass or a close runs regardless; its context treats a missing lead
@@ -3434,8 +3435,9 @@ wizard's drafts. Definition edits are
 rare and deliberate rather than turn-by-turn, which doesn't warrant
 widening delta scope past the branch, but the surfaces that write them
 must disclose it where a field holds prose the user would have to
-retype — Story Settings does so in the Generation tab's warn-box (see
-[`story-settings.md → Story-shaping content`](./ui/screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)).
+retype — Story Settings does so in the warn-box above the Generation
+tab's Story content, before the first turn too (see
+[`story-settings.md → Story content`](./ui/screens/story-settings/story-settings.md#story-content)).
 
 **No per-column exemptions inside a delta-scoped table.** Every
 `story_entries` mutation is logged: creates when an AI reply or user
@@ -3531,12 +3533,13 @@ close's re-run has no redo: its undo writes a journal back, which redo
 can't replay, so re-running is the way back, and its undo clears the
 branch's stack, whose snapshots can hold the re-run's values.
 
-**One redo stack per branch.** A write clears the stacks of the
-branches it can change: a delta-logged write its own branch's, a
-story-level write a redo could contradict every branch of its story's.
-A write on one
-branch can't touch another's rows or log positions, so another
-branch's stack stays exact. Undo on a branch, look at another branch
+**One redo stack per branch.** A delta-logged write clears its own
+branch's stack. A write on one branch can't touch another's rows or log
+positions, so another branch's stack stays exact. A story-level write
+clears no stack: the one redo a definition save can contradict leaves a
+branch without the lead a new mode or narration needs, a state
+[The lead](#the-lead) already handles, since the branch's next turn
+refuses and says why. Undo on a branch, look at another branch
 or story, and Redo is still waiting on return; a fork leaves the
 parent's stack as it was. Deleting a branch or a story drops its
 stacks. Redo is runtime-only; no schema support needed. If the app

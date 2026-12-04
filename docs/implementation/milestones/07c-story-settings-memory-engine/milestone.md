@@ -955,8 +955,9 @@ of it, Milestone 7's Slice 7.9's, one Slice 7.5 may add and one Slice
 
 - **Six rulings change canon** ([Open questions](#open-questions), R1
   to R6). R1 and R6.5 landed with Milestone 7's canon batch
-  (2026-12-03); the rest run as a short pass of their own, before the
-  tasks they govern.
+  (2026-12-03). R2, R3, R5, R6.1, R6.3 and R6.7 landed with this
+  milestone's canon pass (2026-12-04); R4, R6.2, R6.4 and R6.8 are its
+  second commit. R6.6 is 7c.8's PR.
 - **Startable without it:** all of 7c.4 except the four macros' canon
   example list; all of 7c.6; all of 7c.5's engine; 7c.7 except the
   phase list's wording; all of 7c.8, whose PR makes the canon edits it
@@ -1097,7 +1098,10 @@ of it, Milestone 7's Slice 7.9's, one Slice 7.5 may add and one Slice
 ## Open questions
 
 - **Rulings made at promotion (2026-12-02 and 2026-12-03).** Each
-  changes canon:
+  changes canon. R1 and R6.5 landed with Milestone 7's canon batch
+  (2026-12-03); R2, R3, R5, R6.1, R6.3 and R6.7 with this milestone's
+  canon pass (2026-12-04), R6.7 amended there (below). R6.6 is 7c.8's
+  PR.
   - **R1, Story Settings saves per tab.** As C1. It extends Milestone
     7's R4 and joins that ruling's edits, except the Retrieval budgets
     sentences, which 7c.8's PR rewrites with the estimator it builds.
@@ -1147,9 +1151,10 @@ of it, Milestone 7's Slice 7.9's, one Slice 7.5 may add and one Slice
     3. `Run classifier now` is disabled with a reason when the story
        isn't open, and while the branch is held. Canon: `classifier.md`
        (Manual override), `story-settings.md` (Classifier). 7c.3 adds
-       two states canon doesn't name: before the status's first read
+       two states canon didn't name: before the status's first read
        the button is disabled, and when the status can't be read it
-       stays enabled.
+       stays enabled. Both written into Manual override at the canon
+       pass (2026-12-04).
     4. `chapter-summary-regen` ships with its metadata phase; M8 adds
        display translation. Canon: `chapter-close.md` (Regenerating a
        chapter summary), `principles.md` (where it lists the run's two
@@ -1174,7 +1179,11 @@ of it, Milestone 7's Slice 7.9's, one Slice 7.5 may add and one Slice
        Canon: `story-settings.md` (Story content, Modal-flagged fields,
        Tab-level warn-box vs save-time modal) and its wireframe;
        `principles.md` (Story-shaping content, which places the
-       warn-box).
+       warn-box). Amended at the canon pass (2026-12-04): the genre,
+       tone and setting box shows before the first turn too, on every
+       story but a draft. Its no-undo sentence holds as soon as
+       the wizard has written the prose, and `data-model.md` requires
+       that disclosure wherever a field holds prose.
     8. Keyword retrieval joins the Story Defaults mirror. Canon lists
        four Memory sections; the code has a fifth, which would
        otherwise have no default. Canon: `app-settings.md` (Story
