@@ -83,7 +83,15 @@ describe('appResponseHeaders · CORS headers', () => {
 
 describe('appResponseHeaders · content security policy', () => {
   it.each<[string, ReceivedResponse]>([
-    ['a GET 200 with headers', received({ responseHeaders: { 'content-type': ['text/html'] } })],
+    [
+      'a GET 200 with headers',
+      received({
+        responseHeaders: {
+          'content-type': ['text/html'],
+          'Content-Security-Policy': ['default-src *'],
+        },
+      }),
+    ],
     ['a POST 500', received({ method: 'POST', statusCode: 500 })],
     ['a refused preflight', received({ method: 'OPTIONS', statusCode: 405 })],
     ['a response with no headers', { method: 'GET', statusCode: 304 }],
