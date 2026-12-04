@@ -22,7 +22,7 @@ const PROVIDER_ID = 'interim-oai-compat'
 
 type CatalogState = 'idle' | 'fetching' | 'failed'
 
-// Superseded isn't a failure: the provider changed or went while the fetch ran.
+// Superseded isn't a failure (C1): the provider went while the fetch ran.
 function settledCatalogState(result: CatalogRefreshResult): CatalogState {
   return result.ok || result.kind === 'superseded' ? 'idle' : 'failed'
 }

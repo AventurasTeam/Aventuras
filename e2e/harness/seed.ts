@@ -96,7 +96,7 @@ export function addProviderCustomModel(dbPath: string, modelId: string): void {
   })
 }
 
-// The harness serves no /models, so a spec makes a model's window known through the user's figure.
+// The harness serves no /models unless a spec opts in, so a spec makes a model's window known through the user's figure.
 // Runs before launch.
 export function setContextWindowOverride(dbPath: string, modelId: string, tokens: number): void {
   updateProviders<{
