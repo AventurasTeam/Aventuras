@@ -16,6 +16,10 @@ export function removeUserDataDir(dir: string | undefined): void {
   if (dir) rmSync(dir, { recursive: true, force: true })
 }
 
+// Every launch refreshes each provider's model list. The dataset's endpoint is the dev mock's port,
+// so a fixture left on it would list a running `pnpm mock`'s models; port 9 serves nothing.
+export const E2E_CLOSED_ENDPOINT = 'http://127.0.0.1:9/v1'
+
 // Build a throwaway Electron userData dir seeded with the dev fixture. The DB
 // lands at <dir>/aventuras.db — exactly where getDbFilePath() resolves under
 // --user-data-dir — so a launched app opens it with zero product changes.
@@ -27,6 +31,7 @@ export function createSeededUserDataDir(): { userDataDir: string; dbPath: string
   const dbPath = join(userDataDir, 'aventuras.db')
   try {
     execFileSync('pnpm', ['db:seed', dbPath], { cwd: REPO_ROOT, stdio: 'pipe' })
+    setProviderEndpoint(dbPath, E2E_CLOSED_ENDPOINT)
   } catch (err) {
     // Don't orphan the dir if seeding fails after mkdtemp.
     removeUserDataDir(userDataDir)
@@ -58,6 +63,19 @@ export function setProviderEndpoint(dbPath: string, url: string): void {
     for (const provider of providers) {
       if (provider.type === 'openai-compatible') provider.endpoint = url
     }
+  })
+}
+
+// A set key goes out as a Bearer header, which makes a cross-origin catalog call preflight first;
+// the fixture's key is empty. Runs before launch.
+export function setProviderApiKey(dbPath: string, apiKey: string): void {
+  updateProviders<{ type: string; apiKey: string }>(dbPath, (providers) => {
+    const targets = providers.filter((provider) => provider.type === 'openai-compatible')
+    // Unwritten, the catalog call sends no preflight, the one thing a CORS spec exists to exercise.
+    if (targets.length === 0) {
+      throw new Error('cannot set the API key: the fixture has no openai-compatible provider')
+    }
+    for (const provider of targets) provider.apiKey = apiKey
   })
 }
 
