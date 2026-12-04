@@ -292,8 +292,15 @@ convention, and the expectation that subsystems route through
   `http_call_buffer_full`, `wizard_assist_failed` and
   `wizard_assist_threw` (a wizard call that failed, or threw before it
   went out), `wizard_opening_unresolved_refs`, `setup_save_failed`,
-  `setup_fetch_models_failed`, `setup_quick_wire_failed`,
-  `setup_add_custom_failed`, `reply_cut_off` (warn:
+  `setup_quick_wire_failed`, `setup_add_custom_failed`,
+  `catalog_refresh_failed` (warn,
+  `lib/actions/settings/catalog-refresh.ts`: a model-list refresh's
+  fetch failed, with `providerId`, `type`, the failure's `kind` and its
+  `status`, never a URL; the launch refresh also logs it when a refresh
+  threw, a failed write among them, with `providerId`, `type` and the
+  error's message, secrets redacted, as `error`), `catalog_refreshed`
+  (debug, the same file: a refresh stored its list, with `providerId`,
+  `type` and the `count`), `reply_cut_off` (warn:
   a reply stopped short, at a length limit, by a filter or with no
   finish signal; logged with the
   cause, the numbers and an `outcome`, `refused` or `accepted` for a

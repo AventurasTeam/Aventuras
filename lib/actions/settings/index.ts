@@ -1,4 +1,9 @@
 export { setAppearanceThemeId, setReaderRailCollapsed } from './appearance'
+export {
+  refreshCatalogsAtLaunch,
+  refreshProviderCatalog,
+  type CatalogRefreshResult,
+} from './catalog-refresh'
 export { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 export {
   ensureProviderEmbeddingDim,

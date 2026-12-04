@@ -28,6 +28,7 @@ import {
 import { evictPipeline, listInstalled } from './embedder/service'
 import type { EmbedderAttestation } from './embedder/types'
 import { NATIVE_CHANNELS } from './native/channels'
+import { appResponseHeaders } from './response-headers'
 
 // Abort handles for in-flight downloads, so a renderer cancel actually stops
 // the transfer instead of only hiding its progress.
@@ -118,12 +119,11 @@ function contentSecurityPolicy(): string {
   ].join('; ')
 }
 
-function applyContentSecurityPolicy(): void {
+// Electron keeps one such listener per session: a second registration would replace this one.
+function applyResponseHeaders(): void {
   const policy = contentSecurityPolicy()
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [policy] },
-    })
+    callback(appResponseHeaders(details, policy))
   })
 }
 
@@ -278,7 +278,7 @@ async function boot(): Promise<void> {
   if (!isPrimaryInstance) return
   if (!isDev) Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform)))
   await initDb()
-  applyContentSecurityPolicy()
+  applyResponseHeaders()
   registerBundleProtocol()
 
   // electron-context-menu v4 is ESM-only; dynamic import loads it cleanly from

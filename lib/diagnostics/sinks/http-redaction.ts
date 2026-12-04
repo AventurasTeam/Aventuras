@@ -9,6 +9,11 @@ export function setHttpCallKnownSecretValues(values: Iterable<string>): void {
   knownSecrets = new Set(Array.from(values).filter((value) => value.length > 0))
 }
 
+/** Adds the value's key to the known-secret set, until setHttpCallKnownSecretValues replaces it. */
+export function registerProviderSecrets(provider: { apiKey: string }): void {
+  if (provider.apiKey.length > 0) knownSecrets.add(provider.apiKey)
+}
+
 export function redactHeaderValue(value: string): string {
   if (knownSecrets.has(value)) return REDACTED
 
@@ -37,8 +42,8 @@ export function redactResponseHeaders(headers: Record<string, string>): Record<s
   )
 }
 
-// Fragments (e.g. #access_token=…) aren't parsed: providers here are header/API-key
-// auth, and a long fragment secret still falls to the substring pass below.
+// A fragment isn't parsed as params (an endpoint ending in '#' puts the whole query there), so
+// only the substring pass scrubs it: a key under that pass's floor stays.
 export function redactUrl(url: string): string {
   const base = 'http://aventuras.local'
   const parsed = new URL(url, base)
@@ -62,6 +67,12 @@ export function redactUrl(url: string): string {
     for (const [key, value] of redactedEntries) {
       parsed.searchParams.append(key, value)
     }
+  }
+
+  const hash = redactKnownSecretSubstrings(parsed.hash)
+  if (hash !== parsed.hash) {
+    parsed.hash = hash
+    changed = true
   }
 
   if (!changed) return url

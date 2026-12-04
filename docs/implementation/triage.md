@@ -167,9 +167,16 @@ slice-planning gate forces its resolution before that slice is planned.
   abort classes and its cleanup in `hermes-abort.test.ts` and
   `lib/polyfills/abort-signal.test.ts`; and the provider fixtures and
   event-stream builders across `providers.test.ts`,
-  `usage-figures.test.ts` and `request-shape.test.ts`. **Settled by**
-  a shared module where the shapes converge, or by deciding the copies
-  read better local.
+  `usage-figures.test.ts` and `request-shape.test.ts`. Slice 7.2 adds
+  two more groups, already drifting apart: the catalog suites'
+  `serve`, `hang`, `expoCancelledRead`, `valueOf` and JSON responders
+  across `catalog.test.ts`, `test-provider.test.ts` and
+  `catalog-redaction.test.ts`; and `json`, `stubFetch` and `deferFetch`
+  in both `lib/boot/bootstrap.test.ts` and
+  `lib/actions/settings/catalog-refresh.test.ts`, which cross two
+  modules (found by its closing review's simplifier, 2026-12-04).
+  **Settled by** a shared module where the shapes converge, or by
+  deciding the copies read better local.
 
 - **`phase-logic`'s structured fields reach no log entry, and canon's
   type doesn't match the code's.** `subsystem` is set at two sites
@@ -188,3 +195,71 @@ slice-planning gate forces its resolution before that slice is planned.
   that the Diagnostics UI renders them. **Settled by** logging
   `subsystem` on `phase_failed`, and aligning canon's `phase-logic` type
   with the code's.
+
+- **`failCall` stores a transport error's message unredacted, though
+  `beginCall` redacts the URL.** `lib/diagnostics/sinks/http-call-sink.ts`
+  `failCall` (~:125-135) stores `error.message`, or `String(error)`,
+  as it comes, while `beginCall` stores the URL through `redactUrl`
+  (~:97). A transport rejection whose text quoted the request URL
+  would put Google's `?key=` into the captured row. The code is
+  verified; whether any real transport (Chromium, OkHttp, URLSession)
+  puts the URL in its rejection text is not. Slice 7b.1 rewrites
+  `failCall` (`errorName`) and is the likely owner, though its doc
+  doesn't mention redacting the message. Found at Slice 7.2's review
+  (2026-12-04). **Settled by** passing the stored message through
+  `redactSecretsInText`.
+
+- **A key with trailing whitespace goes out working, but its captured
+  header isn't redacted.** The known-secret set holds the raw `apiKey`
+  (`lib/diagnostics/sinks/http-redaction.ts:8-28`, fed by
+  `lib/stores/app-settings/app-settings.ts:123`), and nothing trims keys
+  (`lib/db/app-settings/app-settings-schema.ts:62`). `fetch` strips
+  trailing whitespace from header values
+  (`new Headers({a:'Bearer sk-abc \n'}).get('a')` gives
+  `'Bearer sk-abc'`), so the captured header no longer matches the
+  registered secret; `registerProviderSecrets` inherits this. A leading
+  space escapes too where the key is the whole header value
+  (Anthropic's `x-api-key`: `new Headers` trims both ends), while a
+  Bearer value keeps it after the prefix and still matches. Found at
+  Slice 7.2's review (2026-12-04). **Settled by** registering
+  `apiKey.trim()` as well (where Slice 7.3 derives the set), or
+  trimming keys at save.
+
+- **A scheme-less endpoint resolves against the app's own origin, and
+  the key goes with it.** An endpoint such as `192.168.1.5:8080/v1`
+  isn't an absolute URL, so the renderer's fetch resolves it against
+  the page: in the packaged app `app://bundle/192.168.1.5:8080/v1/models`,
+  which the bundle protocol's SPA fallback (`electron/bundle-path.ts`)
+  answers `200` with `index.html`. The Bearer key reaches the app's own
+  protocol handler, and the catalog fetch fails as `http`, not as a bad
+  endpoint. `localhost:1234/v1` parses as a `localhost:` scheme and
+  rejects instead. The stored `endpoint` has no URL validation
+  (`lib/db/app-settings/app-settings-schema.ts:63`). On Android the
+  native fetch refuses such a URL (`MalformedURLException`) and the call
+  fails as `network` with nothing sent (device run at Slice 7.2's
+  review). Other endpoint shapes break too: one with a scheme that
+  doesn't parse (a bad port, a space in the host) fails as `network`
+  with no call-log row, since the capture builds its `Request` before
+  logging; one carrying a query string (`?api-version=…`) or a fragment
+  joins the path into it (`…?api-version=X/models`). Found at
+  Slice 7.2's review (2026-12-04). **Settled by** refusing at entry
+  anything but an absolute `http:` or `https:` URL with no query or
+  fragment. Slice 7.4's invalid-draft check already refuses a "non-URL
+  endpoint" and is the likely home; Slice 7.3's `normalizeEndpoint`
+  only trims and strips trailing slashes for comparison, and runs at
+  no save.
+
+- **Two catalog filters let non-chat models through.** NIM's
+  whole-part filter (`lib/ai/catalog-rows.ts:51-95`) keeps
+  `nvidia/nv-embedcode-7b-v1`, `nvidia/nv-rerankqa-mistral-4b-v3` and
+  `nvidia/llama-3.2-nv-rerankqa-1b-v2`: no part is `rerank`, and
+  `embedcode` fuses `embed` into one part. Master dropped them through
+  its 24B floor, which C1 removed. None is in NIM's list today (31 ids,
+  2026-12-04). Google's filter (`googleKeepsRow`, `:185-193`) keeps a
+  `-tts` id that lists `generateContent`, such as
+  `gemini-2.5-flash-preview-tts`; whether
+  Google's live list gives a TTS model `generateContent` is unchecked.
+  Found at Slice 7.2's review (2026-12-04). **Settled by** adding the
+  reranker and fused-embedding parts to `NIM_EXCLUDED_PARTS` and `-tts`
+  to Google's id filter, with Slice 7.2's filter text and
+  [architecture.md → Detection](../architecture.md#detection) amended.

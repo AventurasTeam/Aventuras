@@ -153,11 +153,15 @@ OpenRouter among them, refuses a custom header.
   set and a server's goes. The policy header is set on every response,
   as today.
 
-- **The status line.** NIM answered a curl preflight (`OPTIONS`, origin
-  `app://bundle`) with `200` and no CORS headers on 2026-12-02, so no
-  rewrite is expected. Only if the proof finds NIM answering a preflight
-  with an error status does the listener rewrite the status line of an
-  `OPTIONS` response, with a unit case.
+- **The status line** (amended at planning, 2026-12-04: the preflight
+  status line in [Implementation notes](#implementation-notes)). The
+  listener rewrites the status line of every `OPTIONS` response whose
+  status is outside 2xx to `HTTP/1.1 204 No Content`, in both modes,
+  with unit cases. NIM answers its preflight `200` (curl, origin
+  `app://bundle`, 2026-12-02), but a server or proxy that rejects
+  `OPTIONS` fails every preflighted call without the rewrite, every
+  chat `POST` among them: the planning probe's LAN gateway answers any
+  `OPTIONS` with `400`. The app sends no `OPTIONS` of its own.
 
 - **The proof.** Before any other task, in the dev app (`pnpm desktop`,
   origin `http://localhost:8081`) and in the packaged one (`app://bundle`,
@@ -205,15 +209,15 @@ OpenRouter among them, refuses a custom header.
   and its SDK defaults where master left them empty; auth and routes from
   master's `modelFetcher.ts`:
 
-  | Type                | Base URL                                           | The key                                                                                                                      | Catalog                                                                               | `Test`'s key check                                                                 |
-  | ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-  | `anthropic`         | `https://api.anthropic.com/v1`                     | header `x-api-key`, with `anthropic-version: 2023-06-01`, and the browser-access header when the host is `api.anthropic.com` | `GET /models?limit=1000`, paged by `after_id` (the page's `last_id`) while `has_more` | the catalog (401 on a bad key)                                                     |
-  | `openai`            | `https://api.openai.com/v1`                        | Bearer                                                                                                                       | `GET /models`                                                                         | the catalog (401)                                                                  |
-  | `google`            | `https://generativelanguage.googleapis.com/v1beta` | query parameter `key`                                                                                                        | `GET /models?pageSize=1000`, paged by `pageToken`                                     | the catalog (400 naming `API_KEY_INVALID`; 403 without a key)                      |
-  | `openrouter`        | `https://openrouter.ai/api/v1`                     | Bearer                                                                                                                       | `GET /models`, sent without the key, as master does                                   | `GET /key` (401)                                                                   |
-  | `nanogpt`           | `https://nano-gpt.com/api/v1`                      | Bearer                                                                                                                       | `GET /models?detailed=true`                                                           | `GET` the base with its final `/v1` replaced by `/personalized/v1/models` (401)    |
-  | `nvidia-nim`        | `https://integrate.api.nvidia.com/v1`              | Bearer                                                                                                                       | `GET /models`                                                                         | `POST /chat/completions` naming a listed model with no messages (403 on a bad key) |
-  | `openai-compatible` | none: the endpoint is required                     | Bearer, only when a key is set                                                                                               | `GET /models`                                                                         | the catalog                                                                        |
+  | Type                | Base URL                                           | The key                                                                                                                      | Catalog                                                                               | `Test`'s key check                                                                                                |
+  | ------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+  | `anthropic`         | `https://api.anthropic.com/v1`                     | header `x-api-key`, with `anthropic-version: 2023-06-01`, and the browser-access header when the host is `api.anthropic.com` | `GET /models?limit=1000`, paged by `after_id` (the page's `last_id`) while `has_more` | the catalog (401 on a bad key)                                                                                    |
+  | `openai`            | `https://api.openai.com/v1`                        | Bearer                                                                                                                       | `GET /models`                                                                         | the catalog (401)                                                                                                 |
+  | `google`            | `https://generativelanguage.googleapis.com/v1beta` | query parameter `key`                                                                                                        | `GET /models?pageSize=1000`, paged by `pageToken`                                     | the catalog (400 naming `API_KEY_INVALID`; 403 without a key)                                                     |
+  | `openrouter`        | `https://openrouter.ai/api/v1`                     | Bearer                                                                                                                       | `GET /models`, sent without the key, as master does                                   | `GET /key` (401)                                                                                                  |
+  | `nanogpt`           | `https://nano-gpt.com/api/v1`                      | Bearer                                                                                                                       | `GET /models?detailed=true`                                                           | `GET` the base with its final `/v1`, `/subscription/v1` or `/paid/v1` replaced by `/personalized/v1/models` (401) |
+  | `nvidia-nim`        | `https://integrate.api.nvidia.com/v1`              | Bearer                                                                                                                       | `GET /models`                                                                         | `POST /chat/completions` naming a listed model with no messages (403 on a bad key)                                |
+  | `openai-compatible` | none: the endpoint is required                     | Bearer, only when a key is set                                                                                               | `GET /models`                                                                         | the catalog                                                                                                       |
 
   The statuses were checked with curl and a bad key on 2026-12-02. The
   catalogs of OpenRouter, NanoGPT and NIM answer a bad key or none with
@@ -260,7 +264,9 @@ OpenRouter among them, refuses a custom header.
   - `timeout`: the bound expired;
   - `network`: the fetch rejected, a refused cross-origin check included;
   - `http`: any other non-2xx, or a 2xx whose body isn't the type's
-    catalog shape.
+    catalog shape, which includes a page that has rows and reads none
+    of them (amended at the slice review, 2026-12-04:
+    [Decisions settled at the slice review](#decisions-settled-at-the-slice-review)).
 
   A caller's abort rejects with the abort, not a `CatalogFetchError`. No
   message or field holds the request URL, since Google's carries the key.
@@ -271,7 +277,11 @@ OpenRouter among them, refuses a custom header.
   integer (today's `asWindow`), a flag only as a boolean. An entry whose
   id matches `/embed/i` carries `embedding: true`: no catalog publishes
   the flag, so the id pattern alone fills it (C1). Paging stops on a
-  repeated cursor.
+  repeated cursor. A row reads when it is an object whose id, trimmed,
+  isn't empty. NIM's and Google's filters drop rows that read, so a
+  page they empty is an empty page, as is a page with no rows; a page
+  with rows and none read is `http`, and on a paged catalog it fails
+  the whole fetch.
 
 - **Per type.** Reads marked R16 wait for the canon batch (Metadata):
 
@@ -348,12 +358,16 @@ OpenRouter among them, refuses a custom header.
 - It runs the type's catalog fetch, then the type's key check where the
   table gives one, under one 30 s bound. A `CatalogFetchError` maps to its
   kind. A key check's 401 or 403 is `auth`. OpenRouter's and NanoGPT's
-  checks pass on a 2xx and are `http` on anything else. NIM's passes on any
-  status but 401 and 403, on the assumption that NIM authenticates before
-  it refuses the empty request: a bad key got 403, and the proof checks a
-  good key (Open questions). Then an empty list is `empty`. NIM with an
-  empty list has no model to name, so it skips the check and returns
-  `empty`.
+  checks pass on a 2xx and are `http` on anything else. NIM's (amended at
+  planning, 2026-12-04: NIM's key check in
+  [Implementation notes](#implementation-notes)) names the filtered
+  list's ids in order, each try under its own 5 s bound, and moves to the
+  next id when a try gets no answer, all inside the 30 s bound. NIM
+  authenticates before it refuses the empty request, but one listed id
+  sends nothing on a good key. Any status but 401 and 403 passes; every
+  id silent until the bound, or the list run out, is `timeout`. Then an
+  empty list is `empty`. NIM with an empty list has no model to name, so
+  it skips the check and returns `empty`.
 - A caller's abort rejects with the abort.
 
 ### Registering what is sent (C1, C2)
@@ -557,8 +571,13 @@ The CORS proof and the listener:
    and `access-control-allow-methods`) comes out with those four and no
    other `access-control-*` header in any casing. Every other header,
    `x-request-id` among them, keeps its name and value. The content
-   security policy is set on every response
-   (`electron/response-headers.test.ts`, under `pnpm test:run`).
+   security policy is set on every response. An `OPTIONS` response with
+   status 400, 401 or 405 comes out with the status line
+   `HTTP/1.1 204 No Content`, and an `OPTIONS` 200 or 204, a `GET` 404
+   and a `POST` 500 keep their own (`electron/response-headers.test.ts`,
+   under `pnpm test:run`). The status-line cases were amended at
+   planning, 2026-12-04: the preflight status line in
+   [Implementation notes](#implementation-notes).
 2. `electron/main.ts` registers one `onHeadersReceived` listener
    (`grep -c onHeadersReceived electron/main.ts` prints `1`).
 3. `e2e/tests/catalog-cors.spec.ts` starts a server that sends no CORS
@@ -570,22 +589,28 @@ The CORS proof and the listener:
    headers would refuse the call (a Title-Case
    `Access-Control-Allow-Origin` naming another origin and
    `Access-Control-Allow-Headers: Content-Type`, which leaves out
-   `Authorization`), lands too. It passes in both projects,
-   `pnpm test:e2e` and `pnpm test:e2e:packaged`, each run with the file
-   filter `catalog-cors`. In dev mode, with `pnpm electron:compile` rerun
-   after each edit, both cases fail with the listener's CORS headers
-   removed, and the second fails with the rule cut back to supplying
-   headers only where a response has none (mutation checks, restored by
-   copy).
+   `Authorization`), lands too, and so does a third, a server that
+   sends no CORS headers and answers its preflight `405` (amended at
+   planning, 2026-12-04: the preflight status line in
+   [Implementation notes](#implementation-notes)). It passes in both
+   projects, `pnpm test:e2e` and `pnpm test:e2e:packaged`, each run with
+   the file filter `catalog-cors`. In dev mode, with
+   `pnpm electron:compile` rerun after each edit, all three cases fail
+   with the listener's CORS headers removed, the second fails with the
+   rule cut back to supplying headers only where a response has none,
+   and the third fails with the status-line rewrite removed (mutation
+   checks, restored by copy).
 4. `pnpm test:e2e` and `pnpm test:e2e:packaged` pass whole.
 5. Implementation notes record, for NIM (`/models` and a streamed
    `/chat/completions`), Anthropic (`/models` and `/messages`),
    OpenRouter (`/models` with a custom header and `Authorization`) and
    the mock, in the dev app and the packaged app: the preflight answered,
    the call succeeded, and (NIM) a non-safelisted response header read
-   non-null from JS. They also record the LAN check's outcome. A
-   status-line rewrite exists only if NIM's preflight errored, with its
-   own case in criterion 1's test file.
+   non-null from JS. They also record the LAN check's outcome. (Amended
+   at planning, 2026-12-04: the status-line rewrite no longer waits on
+   NIM's preflight, which answers `200`. Criterion 1 covers it, and the
+   preflight status line in [Implementation notes](#implementation-notes)
+   says why.)
 
 The wire table and the fetch:
 
@@ -625,7 +650,13 @@ The wire table and the fetch:
 12. 401 and 403 are `auth`, Google's 400 naming `API_KEY_INVALID` is
     `auth`, any other 400 and a 500 are `http`, a rejected fetch is
     `network`, a malformed 200 is `http`; no error's message or fields
-    hold the request URL (`lib/ai/catalog.test.ts`).
+    hold the request URL (`lib/ai/catalog.test.ts`). A 2xx page with
+    rows and none read is `http` for each row shape (a `data` page, the
+    bare array, Anthropic's and Google's), on a second page too, while
+    a page NIM's or Google's filters empty is an empty page; a refresh
+    of such a page leaves the stored list and `cachedAt` as they were
+    (`lib/actions/settings/catalog-refresh.test.ts`). Amended at the
+    slice review, 2026-12-04.
 13. A native provider value with no endpoint fetches from its base, and a
     value no stored provider holds fetches with an empty store
     (`lib/ai/catalog.test.ts`).
@@ -637,9 +668,14 @@ The wire table and the fetch:
     catalog, NanoGPT's personalized route 401, NIM's 403, Anthropic's and
     OpenAI's 401 and Google's 400 `API_KEY_INVALID`; `empty`, NIM's
     included with no key check sent; `network`; `timeout` at 30 s across
-    both requests; `http` on a 500. A caller's abort rejects, and the app
-    settings store is unchanged after every case
-    (`lib/ai/test-provider.test.ts`).
+    both requests; `http` on a 500. NIM's check falls through a silent
+    id: the first id silent and the second answering `422` passes, the
+    first silent and the second `403` is `auth`, and every id silent is
+    `timeout` at 30 s under fake timers. A caller's abort rejects, and
+    the app settings store is unchanged after every case
+    (`lib/ai/test-provider.test.ts`). The fall-through cases were
+    amended at planning, 2026-12-04: NIM's key check in
+    [Implementation notes](#implementation-notes).
 
 Redaction:
 
@@ -782,35 +818,263 @@ Canon and gates:
 
 ## Open questions
 
-- **Does the listener see preflights?** Chromium answers CORS in its
-  network service. Whether Electron 41's `onHeadersReceived` sees the
-  `OPTIONS` response in both modes is the proof's first question. If it
-  doesn't, the proof has failed (C1).
-- **NIM's key check with a good key.** A bad key's empty request got 403
-  (curl, 2026-12-02); a good key's answer is unverified. The proof has
-  the key: if a good key gets a 401 or 403, or a 2xx that generates, NIM's
-  `Test` falls back to the catalog alone and can't report `auth`. Record
-  it, and tell 7.13, whose Step 3 relies on catching a bad key.
-- **NIM's keyed list.** The keyless list held thirty ids, and NIM's
-  response varies on `Authorization`. The proof's keyed fetch records
-  which ids the filter keeps; a family the whole-part rule lets through
-  goes to the developer.
-- **`anthropic-version: 2023-06-01`.** Master and the SDK send it. The
-  List Models reference's example sends a 2026 version and documents
-  `max_input_tokens` and the `capabilities` object. The proof's live
-  Anthropic call checks both arrive under `2023-06-01`; if they don't,
-  the fetcher sends a version that carries them.
-- **The launch refresh in every E2E launch.** Each launch now sends one
-  `GET /models` to the harness mock, which answers `404`. No spec counts
-  captured HTTP calls today (grep); recheck at planning.
-- **Settled by the milestone since this doc was first written:** custom
-  headers against servers with their own CORS (C1 replaces the headers
-  on every response); what a failed LAN check means (C1: stop and
-  report, the milestone reopens); NIM's substring patterns (C1, R16:
-  whole name parts, no size floor); the function the registration goes
-  through (C2: `registerProviderSecrets`) and the file it lives in
-  (C11).
+None open. Each was answered at slice planning or in the work; the
+answers are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### CORS proof
+
+**Planning probe (2026-12-04, no keys).** Renderer fetches by Playwright `page.evaluate`, in
+the packaged app (Electron 41.2.2, Chrome 146) and in a dev launch of `electron/dist/main.js`
+loading a page from a loopback `http://127.0.0.1` origin, each under its own Xvfb with a
+temporary `userData`: first as shipped, with the content security policy listener alone, then
+with the replace rule installed in main by `app.evaluate`. Only bogus keys were sent.
+
+| Call (renderer fetch)                                                | As shipped                               | Under the replace rule                                |
+| -------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------- |
+| NIM `GET /v1/models`, Bearer                                         | `TypeError: Failed to fetch`, both modes | 200, `x-request-id` read non-null from JS, both modes |
+| OpenRouter `GET /api/v1/models`, `X-Aventuras-Probe` and Bearer      | `Failed to fetch`, both modes            | 200, both modes                                       |
+| Anthropic `GET /v1/models`, bogus `x-api-key`, browser-access header | 401, readable                            | 401, readable, its own CORS headers not doubled       |
+| llama.cpp at the probing machine's own LAN address, Bearer           | 200 (it echoes the origin)               | 200                                                   |
+| The LAN gateway, `GET /`, Bearer                                     | `Failed to fetch`                        | `Failed to fetch`: its preflight answered 400         |
+| The same, with an erroring `OPTIONS` rewritten to 204                | not run                                  | 200, both modes                                       |
+
+The listener saw every preflight in both modes: `OPTIONS 200` from NIM, `OPTIONS 204` from
+OpenRouter, `OPTIONS 200` from llama.cpp and `OPTIONS 400` from the gateway, each followed by
+its `GET`. So Electron 41's listener sees preflights, and NIM answers its own with 200. The
+gateway answers 400 to any `OPTIONS`, bare or preflight-shaped, and 200 to a `GET` with
+`Authorization` (curl). In the app under the header rule alone, a `GET` with no preflight
+returned 200 while a Bearer `GET` and a JSON `POST`, both preflighted, failed at the
+`OPTIONS 400`; with the status-line rewrite all three reached the server, the `POST` reading the
+server's own 404. Every chat call is a JSON `POST`, always preflighted, so on such a server a
+model list would work and every generation would fail as `network`: this is why the listener
+rewrites an erroring `OPTIONS` on every response.
+
+The LAN check, against llama.cpp on another machine (it echoes the origin and answers a
+preflight 200 with `Access-Control-Allow-Headers: *`): a `GET /v1/models` with no auth, a Bearer
+`GET` and a Bearer JSON `POST /v1/chat/completions` all succeeded in both modes, as shipped and
+under the header rule. The packaged app's `app://bundle` origin (`isSecureContext` true) reached
+plain `http://` on the LAN with no mixed-content or local-network block.
+
+**Keyed server facts (2026-12-04, curl, the developer's keys).** These don't depend on the
+origin, so curl stood in for the app.
+
+- Anthropic under `anthropic-version: 2023-06-01`: `/v1/models?limit=1000` answered 200 with 14
+  models on one page (`has_more: false`). `max_input_tokens` is an integer on all 14, and
+  `capabilities` is present on all, with boolean `thinking.supported` and
+  `structured_outputs.supported`. The fetch keeps `2023-06-01`.
+- NIM's list held 31 ids, the same keyed and keyless. The whole-part filter keeps 15 and drops
+  16, the same split as master's substring rule on that list.
+- NIM's key check, `POST /chat/completions` naming a listed id with no messages: a bad key gets
+  403 and no key 401, in about 0.1 s, so NIM checks the key before the model. A good key gets
+  400, 404 or 422 on 14 of the 15 kept ids, never 401 or 403. `z-ai/glm-5.3-flash` sent no
+  headers within 90 s, twice. An id NIM doesn't list gets 404 for good and bad keys alike, so the
+  check has to name a listed id.
+- NanoGPT: `/api/personalized/v1/models` answers 200 to the good key and 401 to a bad one. The
+  keyed `/api/v1/models?detailed=true` holds 283 entries, exactly the personalized list, where
+  the keyless catalog holds 606: a keyed catalog lists the account's own selection.
+  `context_length` is an integer and the three flags booleans on all 283.
+
+**In-app proof (2026-12-04, this PR's listener).** `electron/response-headers.ts` behind main's
+one listener, built by `pnpm build:desktop:linux`, in the dev app (`electron/dist/main.js`
+loading the `pnpm build:web` export from a loopback `http://127.0.0.1` origin) and the packaged
+app (`app://bundle`), Electron 41.2.2. Each mode ran on a fresh launch with a seeded
+temporary `userData`; renderer fetches by `page.evaluate` carried the developer's NIM and
+Anthropic keys, which nothing recorded. A preflight is "seen" when `webRequest.onCompleted`
+reported its `OPTIONS`, and "inferred" otherwise: each call carried a header outside the
+CORS-safelisted set, so the call succeeding means its preflight passed. A call that succeeds had
+one allow-origin header, since a doubled one fails the browser's check.
+
+| Call (renderer fetch)                                         | Dev                                                                                                                          | Packaged                                                                                                                     |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic `GET /v1/models?limit=1000`                         | pass: 200, 14 models, allow-origin `*`; preflight seen (200)                                                                 | pass: 200, 14 models, allow-origin `*`; preflight seen (200)                                                                 |
+| Anthropic `POST /v1/messages`                                 | pass: 200, model `claude-haiku-4-5-20251001`, allow-origin `*`; preflight seen (200)                                         | pass: 200, model `claude-haiku-4-5-20251001`, allow-origin `*`; preflight seen (200)                                         |
+| NIM `GET /v1/models` (Bearer)                                 | pass: 200, 31 models, `x-request-id` read from JS, allow-origin `*`; preflight seen (200)                                    | pass: 200, 31 models, `x-request-id` read from JS, allow-origin `*`; preflight seen (200)                                    |
+| NIM streamed `POST /v1/chat/completions` (Bearer)             | pass: 200, model `nvidia/nemotron-3.5-lightning-30b-a3b`, 7 events, read to `[DONE]`, allow-origin `*`; preflight seen (200) | pass: 200, model `nvidia/nemotron-3.5-lightning-30b-a3b`, 7 events, read to `[DONE]`, allow-origin `*`; preflight seen (200) |
+| OpenRouter `GET /api/v1/models` (Bearer, `X-Aventuras-Probe`) | pass: 200, 468 models, allow-origin `*`; preflight seen (204)                                                                | pass: 200, 468 models, allow-origin `*`; preflight seen (204)                                                                |
+| Interim form `Fetch models` at the LAN server (Bearer)        | pass: 19 models stored with `cachedAt`; preflight seen (200)                                                                 | pass: 19 models stored with `cachedAt`; preflight seen (200)                                                                 |
+| LAN llama.cpp `GET /v1/models` (Bearer)                       | pass: 200, 19 models, allow-origin `*`; preflight cached (the form's `OPTIONS`)                                              | pass: 200, 19 models, allow-origin `*`; preflight cached (the form's `OPTIONS`)                                              |
+
+The two LAN rows share one `OPTIONS`: the form's request was preflighted, and the renderer
+fetch after it was answered from Chromium's preflight cache, filled under the listener's
+`Access-Control-Max-Age: 7200`. No server in these runs refused a preflight, so a keyless
+check covered the status-line rewrite: a loopback server answering every `OPTIONS` with 400
+and no CORS headers. In both modes `webRequest.onCompleted` reported its preflights as
+`OPTIONS 204`, and a Bearer `GET` and a JSON `POST` to it both read 200.
+
+The interim form's `Fetch models` ran against the seeded OpenAI-compatible provider, saved with
+the LAN server's plain `http://` endpoint and a Bearer key so its request was preflighted, and
+stored the server's list with `cachedAt`. The mock: `pnpm test:e2e` (257 passed, 2 skipped) and
+`pnpm test:e2e:packaged` (255 passed, 4 skipped) passed whole with the listener in place. The stop
+rule did not trigger.
+
+### Decisions settled at planning
+
+- **The preflight status line** (developer decision, 2026-12-04). The
+  listener rewrites every `OPTIONS` response whose status is outside
+  2xx to `HTTP/1.1 204 No Content`, on every response and in both
+  modes, where the slice first planned a rewrite only if NIM's
+  preflight errored. NIM answers its preflight `200`, but the planning
+  probe met a LAN gateway that answers any `OPTIONS` with `400`: under
+  the header rule alone a keyless `GET` there worked, while a Bearer
+  `GET` and a JSON `POST`, the shape of every chat call, failed as
+  `network`. With the rewrite the real request goes out and reports
+  its own status. The app sends no `OPTIONS` of its own. The accepted
+  cost: a server that refuses the app's origin on every request reads
+  as its `403`, an `auth` failure, not `network`. Scope's status line
+  and criteria 1, 3 and 5 were amended for it, and
+  [`tech-stack.md → Vercel AI SDK`](../../../../tech-stack.md#5-vercel-ai-sdk)
+  carries the rule.
+- **Server facts settled by curl** (developer decision, 2026-12-04).
+  The facts that don't depend on the origin were settled at planning
+  with the developer's keys, so no task carried a branch on them; they
+  are in the CORS proof above. The in-app keyed runs stayed in the
+  proof. One binds later slices: NanoGPT's catalog varies on the key,
+  and a keyed fetch returns the account's own selection, 283 entries
+  against the 606 of its keyless catalog, so a refresh with a key lists
+  what the account has chosen to show.
+- **NIM's key check** (developer decision, 2026-12-04). It names the
+  filtered list's ids in order, each try under its own 5 s bound
+  (`NIM_KEY_CHECK_TRY_MS`), and moves on when a try gets no answer, all
+  inside `testProvider`'s 30 s bound. NIM checks the key before the
+  model: a bad key gets `403` and none `401` in about 0.1 s, the silent
+  id included, and a good key gets `400`, `404` or `422`. But one listed
+  id, `z-ai/glm-5.3-flash`, sent nothing for 90 s and more on a good
+  key, twice, and an id NIM doesn't list gets `404` before auth, so the
+  check has to name a listed id and can't wait on one. A `401` or `403`
+  is `auth`, any other status passes, and every id silent is `timeout`.
+  Scope's `testProvider` sentence and criterion 15 were amended for it.
+
+### Decisions settled at the slice review
+
+- **A page with rows and none read is `http`** (developer decision,
+  R2: b, 2026-12-04). Nothing is stored, and rows count before NIM's
+  and Google's filters, so a page those filters empty stays an empty
+  page. Rows without an id aren't catalog rows, and parsing them as an
+  empty list made a refresh replace the stored list, and what was
+  learned about each model (a probed dimension, a stored flag), with
+  nothing. Scope's `http` and Rows bullets and criterion 12 were
+  amended for it.
+- **NanoGPT's key route from its variant bases** (developer decision,
+  R3: b, 2026-12-04). Before adding `/personalized/v1/models`, the key
+  route strips a trailing `/subscription/v1` or `/paid/v1` as well as
+  `/v1`, so NanoGPT's documented subscription-only and paid-only bases
+  (`/api/subscription/v1` and `/api/paid/v1`, on `nano-gpt.com` and
+  `api.nano-gpt.com`) check the key at `/api/personalized/v1/models`,
+  the one personalized route NanoGPT documents. Kept to `/v1`, they
+  asked for `/api/subscription/personalized/v1/models` and
+  `/api/paid/personalized/v1/models`, which NanoGPT answers `404` (curl
+  at the review: both to a bogus key, the first to the developer's
+  too), so `Test` failed every key. The strip doesn't look at the
+  host: a base on any host, a proxy's included, that ends in one of
+  those suffixes loses it, and any other base keeps the slice's rule.
+  The wire table's NanoGPT row and NanoGPT's key route in
+  [Choices that bind later slices](#choices-that-bind-later-slices)
+  were amended for it.
+
+### Choices that bind later slices
+
+- **A configuration error throws.** `stub`, and an OpenAI-compatible
+  provider with no endpoint, throw a plain `Error`, not a
+  `CatalogFetchError`: neither is a fetch result. `fetchModelCatalog`,
+  `testProvider` and `refreshProviderCatalog` let it through, so their
+  callers, the add step's `Test` and refresh and onboarding's Step 3,
+  handle a throw beside the result kinds. The launch refresh skips an
+  endpoint-less OpenAI-compatible provider and catches anything thrown.
+- **`CatalogFetchError` carries no cause.** Its message is fixed per
+  kind, with the status: an underlying network error's text can hold
+  the URL, and Google's URL holds the key. The failed call stays in the
+  call log with its URL redacted.
+- **NanoGPT's key route** is the resolved base with a trailing
+  `/subscription/v1`, `/paid/v1` or `/v1` replaced by
+  `/personalized/v1/models`, or that path appended when the base ends
+  otherwise: the slice's rule for the default base, carried to a
+  custom one. The two longer suffixes are NanoGPT's documented
+  subscription-only and paid-only bases, which reach the default
+  base's route (R3: b, in
+  [Decisions settled at the slice review](#decisions-settled-at-the-slice-review)).
+- **The launch refresh lives beside the manual one.**
+  `refreshCatalogsAtLaunch` sits in
+  `lib/actions/settings/catalog-refresh.ts` with
+  `refreshProviderCatalog`; `runBootstrap` only starts it, unawaited,
+  once per runtime. The meet moves both onto C2's writer there.
+- **NIM models listed but not callable** on the developer's account,
+  for Slice 7.6's NIM turn: `google/gemma-3-12b-it`,
+  `google/gemma-3-4b-it` and `nvidia/cosmos-reason2-8b` answer `404`
+  ("Function … Not found for account"), and `z-ai/glm-5.3-flash` sends
+  nothing.
+
+### Mutation checks on the CORS spec
+
+`catalog-cors.spec.ts` was mutation-checked in the dev project, with
+`pnpm electron:compile` before the runs, against a stand-in for
+`electron/response-headers.ts` that drops one part of the rule per run.
+With nothing dropped, all three cases passed. With the CORS set
+dropped, all three failed. With the set supplied only where a response
+carries no CORS header, the second case (the server's own refusing
+headers) failed and the other two passed. With the status-line rewrite
+dropped, the third (the `405` preflight) failed and the other two
+passed. One part the spec doesn't pin: with
+`Access-Control-Allow-Headers` cut to `*` alone, all three cases still
+passed, since Electron 41's Chromium accepted `*` as covering
+`Authorization`, so the explicit `Authorization` is held only by the
+unit test's literal.
+
+### Deviations in the work
+
+- **The proof's dev half and its NIM runs.** The dev app ran
+  `electron/dist/main.js` loading the `pnpm build:web` export from a
+  loopback `http://127.0.0.1` origin, not `pnpm desktop` on
+  `http://localhost:8081`; both origins are cross-origin to every
+  provider. NIM's `/models` and streamed `/chat/completions` ran as
+  renderer fetches through the real listener, and the interim form's
+  `Fetch models` ran against the LAN server rather than pointed at NIM.
+- **"No endpoint" at launch** also covers an endpoint that is only
+  trailing slashes, with or without whitespace around them (`'/'`,
+  `' // '`), the same test `resolveProviderBase` applies, so the launch
+  refresh skips such a provider instead of logging a configuration
+  error on every launch. Slashes split by whitespace (`' / / '`) leave
+  a non-empty base, as they do for `resolveProviderBase`.
+- **Criterion 19's `stub` skip is structural.** The stored schema's
+  type enum has no `stub`, so no stored provider is one and the launch
+  refresh has no `stub` branch. `resolveProviderBase` throwing for a
+  `stub` value (`lib/ai/provider-wire.test.ts`) pins it, not
+  `catalog-refresh.test.ts`.
+- **Left to [triage](../../../triage.md):** three pre-existing gaps the
+  reviews found, a failed call's error text stored unredacted, a key
+  with trailing whitespace escaping redaction, and a scheme-less
+  endpoint resolving against the app's own origin.
+
+### The meet, left to Slice 7.3
+
+This slice lands before [Slice 7.3](./03-settings-write-layer.md), so
+criteria 22–25 are 7.3's: `normalizeModelCatalog` made detected-only,
+both refreshes moved onto C2's catalog-store writer, where an endpoint
+changed during a fetch returns `superseded`, `customHeaders` sent on
+the catalog and `Test` calls, and the base resolved through
+`normalizeEndpoint`. Until then two gaps are accepted: an endpoint
+changed while a fetch runs isn't detected, and a rehydrate during a
+call can drop a key `registerProviderSecrets` just added.
+
+### Open questions, answered
+
+- **Does the listener see preflights?** Yes, in both modes (the CORS
+  proof above).
+- **NIM's key check with a good key:** never `401` or `403`, but one
+  listed id never answers; see NIM's key check above.
+- **NIM's keyed list:** the same 31 ids as the keyless one. The
+  whole-part filter keeps 15 and drops 16, master's split, and no
+  family slips through.
+- **`anthropic-version: 2023-06-01`** carries `max_input_tokens` and
+  `capabilities` (14 models, one page), so it stays.
+- **The launch refresh in every E2E launch.** Each launch sends one
+  `GET …/models`. A spec that points the fixture at the harness mock
+  gets `404`: nothing is written and one
+  `provider.catalog_refresh_failed` warning is logged. A spec that
+  starts no mock sends it to the closed loopback port the seed now
+  gives the fixture's provider, never to a running dev mock on the
+  dataset's `4319`. No spec counts captured calls.
+  `classifier-real-provider.smoke.spec.ts` and
+  `dataset-chapter.build.spec.ts` seed a real endpoint, whose list the
+  launch now refreshes from the real server.

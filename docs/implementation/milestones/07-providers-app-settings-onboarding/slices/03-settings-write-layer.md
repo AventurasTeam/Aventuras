@@ -1099,6 +1099,18 @@ slice's tests pass after the rebase.
   If planning passes 20, the defaults (the type, the seed builder,
   `resetProfiles` and the unset narrative profile) split out as a slice
   of their own, which 7.11 and 7.13 wait on and 7.4 doesn't.
+- **The interim form after a thrown write, at the meet.** This doc
+  says only a fetch failure shows the form's failed state (The interim
+  form, above, and its test). Slice 7.2's criterion 20 also shows it
+  for a thrown write other than C2's "committed, store stale", and its
+  criterion 23 shows idle for that one
+  ([Slice 7.2 → Acceptance criteria](./02-provider-catalogs-cors.md#acceptance-criteria)).
+  Settle which a write failing outright shows. 7.2's
+  `components/compounds/provider-setup-form.test.tsx` pins today's
+  "committed, store stale" shape (`persistConfig`'s "Failed to
+  rehydrate app settings", `lib/actions/settings/providers.ts:36`) as
+  failed; the meet flips that case to idle. Found at Slice 7.2's
+  review (2026-12-04).
 
 ## Implementation notes
 

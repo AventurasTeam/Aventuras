@@ -67,6 +67,13 @@ export type MockRequest = {
 /** A function step reads the call it answers, so it can name placeholders that prompt holds. */
 export type MockToolStepReply = MockToolStep | ((request: MockRequest) => MockToolStep)
 
+/** One row of the opt-in OpenRouter catalog, in OpenRouter's `/models` shape. */
+export type MockCatalogModel = {
+  id: string
+  context_length?: number
+  supported_parameters?: readonly string[]
+}
+
 // Exported so scripts/mock-llm/shapes.test.ts can assert every registered shape
 // still has one and that each is schema-valid — a shape added to the shared
 // registry without an entry here would otherwise serve `undefined` mid-suite.
@@ -229,6 +236,11 @@ export type MockLlm = {
     steps: readonly MockToolStepReply[],
     opts?: { mayEndEarly?: boolean },
   ) => void
+  /**
+   * From now on `GET …/models` answers `{ data: models }` and `GET …/key` answers 200; both 404
+   * before it, so a launch refresh stores nothing. Neither is recorded in `requests`.
+   */
+  serveOpenRouterCatalog: (models: readonly MockCatalogModel[]) => void
   /** Every completion request received, in order. */
   requests: MockRequest[]
   /**
@@ -283,6 +295,8 @@ export async function startMockLlm(): Promise<MockLlm> {
   const mayEndEarly = new Set<string>()
   // An unheld call's throw has no caller to reach, so close() rethrows the first one.
   let unheldThrow: { error: unknown } | undefined
+  // Null until a spec opts in: /models and /key stay 404, as every non-chat path is.
+  let openRouterCatalog: readonly MockCatalogModel[] | null = null
 
   // Spent by the next stream to finish, so a held stream released later takes it.
   const narrativeFinish = (): FinishReason => {
@@ -313,6 +327,14 @@ export async function startMockLlm(): Promise<MockLlm> {
   // triggers a CORS preflight; answer it and tag every response, so the call
   // isn't blocked in dev (http origin) the way it would be without headers.
   const cors = CORS_HEADERS
+
+  const catalogBody = (url: string | undefined): string | null => {
+    if (openRouterCatalog === null) return null
+    const path = new URL(url ?? '/', 'http://mock.local').pathname
+    if (path.endsWith('/models')) return JSON.stringify({ data: openRouterCatalog })
+    if (path.endsWith('/key')) return JSON.stringify({ data: { label: 'mock' } })
+    return null
+  }
 
   // A server refuses an overlong prompt before generating, so nothing streams.
   const rejectOverflow = (res: ServerResponse, shape: OverflowShape, prompt: string): void => {
@@ -430,6 +452,12 @@ export async function startMockLlm(): Promise<MockLlm> {
         res.writeHead(204, cors).end()
         return
       }
+      const catalog = req.method === 'GET' ? catalogBody(req.url) : null
+      if (catalog !== null) {
+        res.writeHead(200, { ...cors, 'content-type': 'application/json' })
+        res.end(catalog)
+        return
+      }
       if (!req.url?.endsWith('/chat/completions') || req.method !== 'POST') {
         res.writeHead(404, cors).end()
         return
@@ -534,6 +562,9 @@ export async function startMockLlm(): Promise<MockLlm> {
       toolSteps.set(lane, [...steps])
       if (opts?.mayEndEarly === true) mayEndEarly.add(lane)
       else mayEndEarly.delete(lane)
+    },
+    serveOpenRouterCatalog: (models) => {
+      openRouterCatalog = [...models]
     },
     requests,
     close: () =>

@@ -110,6 +110,8 @@ export {
   probeProviderEmbeddingDim,
   quickWireModel,
   recordProviderEmbeddingDim,
+  refreshCatalogsAtLaunch,
+  refreshProviderCatalog,
   resetAppSettings,
   setAppearanceThemeId,
   setAssignments,
@@ -120,6 +122,7 @@ export {
   setReaderRailCollapsed,
   updateProvider,
   upsertProfile,
+  type CatalogRefreshResult,
 } from './settings'
 export {
   createStoryWithBranch,
