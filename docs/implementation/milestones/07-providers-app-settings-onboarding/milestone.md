@@ -1123,8 +1123,8 @@ entries). Consumer: 7.13.
 - **Unaudited.** The contract audit ran its two rechecks and stopped,
   as planned. Nothing rechecked what the second recheck and the slice
   writers' reports then changed: C1's replace-every-response CORS rule
-  and its key-check routes, both since run against the live servers in
-  Slice 7.2
+  and NIM's and NanoGPT's key-check routes, both since run against the
+  live servers with real keys in Slice 7.2
   ([Implementation notes](./slices/02-provider-catalogs-cors.md#implementation-notes)),
   and its detected-only meet; C2's kept keys, its
   refresh rule, the landed-or-refused result, the narrow provider

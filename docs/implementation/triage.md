@@ -188,3 +188,29 @@ slice-planning gate forces its resolution before that slice is planned.
   that the Diagnostics UI renders them. **Settled by** logging
   `subsystem` on `phase_failed`, and aligning canon's `phase-logic` type
   with the code's.
+
+- **`failCall` stores a transport error's message unredacted, though
+  `beginCall` redacts the URL.** `lib/diagnostics/sinks/http-call-sink.ts`
+  `failCall` (~:125-135) stores `error.message`, or `String(error)`,
+  as it comes, while `beginCall` stores the URL through `redactUrl`
+  (~:97). A transport rejection whose text quoted the request URL
+  would put Google's `?key=` into the captured row. The code is
+  verified; whether any real transport (Chromium, OkHttp, URLSession)
+  puts the URL in its rejection text is not. Slice 7b.1 rewrites
+  `failCall` (`errorName`) and is the likely owner, though its doc
+  doesn't mention redacting the message. Found at Slice 7.2's review
+  (2026-12-04). **Settled by** passing the stored message through
+  `redactSecretsInText`.
+
+- **A key with trailing whitespace goes out working, but its captured
+  header isn't redacted.** The known-secret set holds the raw `apiKey`
+  (`lib/diagnostics/sinks/http-redaction.ts:8-28`, fed by
+  `lib/stores/app-settings/app-settings.ts:123`), and nothing trims keys
+  (`lib/db/app-settings/app-settings-schema.ts:62`). `fetch` strips
+  trailing whitespace from header values
+  (`new Headers({a:'Bearer sk-abc \n'}).get('a')` gives
+  `'Bearer sk-abc'`), so the captured header no longer matches the
+  registered secret; `registerProviderSecrets` inherits this. Found at
+  Slice 7.2's review (2026-12-04). **Settled by** registering
+  `apiKey.trim()` as well, or trimming keys at save (Slice 7.3's
+  derivation).
