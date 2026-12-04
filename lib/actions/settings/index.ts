@@ -13,6 +13,7 @@ export {
   type ProviderEmbeddingDimResult,
   type RunEmbedderProbe,
 } from './embedder'
+export { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
 export {
   addProvider,
   quickWireModel,

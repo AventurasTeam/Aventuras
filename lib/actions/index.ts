@@ -105,6 +105,8 @@ export {
 } from './row-delete/delete-row'
 export {
   addProvider,
+  AppSettingsStaleReferenceError,
+  AppSettingsStaleStoreError,
   ensureProviderEmbeddingDim,
   normalizeAppSettingsRow,
   probeProviderEmbeddingDim,

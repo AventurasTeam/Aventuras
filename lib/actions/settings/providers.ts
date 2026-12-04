@@ -1,8 +1,7 @@
-import { eq, sql, type SQL } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 
 import {
   AGENT_IDS,
-  APP_SETTINGS_SINGLETON_ID,
   type ModelProfile,
   type ProviderInstance,
   appSettings,
@@ -10,38 +9,22 @@ import {
   providerInstanceSchema,
 } from '@/lib/db'
 import { generateId } from '@/lib/ids'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore } from '@/lib/stores'
 
 import { jsonArg, jsonMergeArrayElementById, jsonUpsertArrayElementById } from './json-write'
+import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import type { DbCtx } from '../types'
-
-async function persistConfig(
-  ctx: DbCtx,
-  patch: Partial<{
-    providers: ProviderInstance[] | SQL
-    profiles: ModelProfile[] | SQL
-    assignments: Record<string, string>
-    defaultProviderId: string | null
-  }>,
-): Promise<void> {
-  await ctx.runInTransaction([
-    ctx.db
-      .update(appSettings)
-      .set(patch)
-      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-      .toSQL(),
-  ])
-  const result = await rehydrateAppSettings(ctx.db)
-  if (result.status !== 'ok') {
-    throw new Error(`Failed to rehydrate app settings: ${result.error}`)
-  }
-}
 
 export async function addProvider(provider: ProviderInstance, ctx: DbCtx): Promise<void> {
   const parsed = providerInstanceSchema.parse(provider)
-  await persistConfig(ctx, {
-    providers: sql`json_insert(${appSettings.providers}, '$[#]', ${jsonArg(parsed)})`,
-  })
+  await persistAppSettingsOps(
+    [
+      appSettingsUpdateOp(ctx.db, {
+        providers: sql`json_insert(${appSettings.providers}, '$[#]', ${jsonArg(parsed)})`,
+      }),
+    ],
+    ctx,
+  )
 }
 
 export async function updateProvider(
@@ -56,9 +39,14 @@ export async function updateProvider(
   // Only the patch is validated here; the merged row is re-parsed by
   // rehydrateAppSettings on read-back.
   const parsed = providerInstanceSchema.partial().parse(patch)
-  await persistConfig(ctx, {
-    providers: jsonMergeArrayElementById(appSettings.providers, id, parsed),
-  })
+  await persistAppSettingsOps(
+    [
+      appSettingsUpdateOp(ctx.db, {
+        providers: jsonMergeArrayElementById(appSettings.providers, id, parsed),
+      }),
+    ],
+    ctx,
+  )
 }
 
 // The nested upsert runs inside SQLite so two probes for different models on one
@@ -103,27 +91,37 @@ export async function recordProviderEmbeddingDim(
   if (!appSettingsStore.getAppSettings().providers.some((p) => p.id === providerId)) {
     throw new Error(`Provider with id "${providerId}" not found`)
   }
-  await persistConfig(ctx, {
-    providers: upsertCachedModelCapabilities(providerId, modelId, embeddingDim),
-  })
+  await persistAppSettingsOps(
+    [
+      appSettingsUpdateOp(ctx.db, {
+        providers: upsertCachedModelCapabilities(providerId, modelId, embeddingDim),
+      }),
+    ],
+    ctx,
+  )
 }
 
 export async function setDefaultProvider(id: string | null, ctx: DbCtx): Promise<void> {
-  await persistConfig(ctx, { defaultProviderId: id })
+  await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { defaultProviderId: id })], ctx)
 }
 
 export async function upsertProfile(profile: ModelProfile, ctx: DbCtx): Promise<void> {
   const parsed = modelProfileSchema.parse(profile)
-  await persistConfig(ctx, {
-    profiles: jsonUpsertArrayElementById(appSettings.profiles, parsed.id, parsed),
-  })
+  await persistAppSettingsOps(
+    [
+      appSettingsUpdateOp(ctx.db, {
+        profiles: jsonUpsertArrayElementById(appSettings.profiles, parsed.id, parsed),
+      }),
+    ],
+    ctx,
+  )
 }
 
 export async function setAssignments(
   assignments: Record<string, string>,
   ctx: DbCtx,
 ): Promise<void> {
-  await persistConfig(ctx, { assignments })
+  await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { assignments })], ctx)
 }
 
 // One-control "use this model for narrative and agent tasks": creates a fresh
@@ -150,9 +148,14 @@ export async function quickWireModel(
   const assignments: Record<string, string> = {}
   for (const id of AGENT_IDS) assignments[id] = agent.id
 
-  await persistConfig(ctx, {
-    profiles: [narrative, agent],
-    assignments,
-    defaultProviderId: modelRef.providerId,
-  })
+  await persistAppSettingsOps(
+    [
+      appSettingsUpdateOp(ctx.db, {
+        profiles: [narrative, agent],
+        assignments,
+        defaultProviderId: modelRef.providerId,
+      }),
+    ],
+    ctx,
+  )
 }
