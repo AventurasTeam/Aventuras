@@ -214,3 +214,17 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7.2's review (2026-12-04). **Settled by** registering
   `apiKey.trim()` as well, or trimming keys at save (Slice 7.3's
   derivation).
+
+- **A scheme-less endpoint resolves against the app's own origin, and
+  the key goes with it.** An endpoint such as `192.168.1.5:8080/v1`
+  isn't an absolute URL, so the renderer's fetch resolves it against
+  the page: in the packaged app `app://bundle/192.168.1.5:8080/v1/models`,
+  which the bundle protocol's SPA fallback (`electron/bundle-path.ts`)
+  answers `200` with `index.html`. The Bearer key reaches the app's own
+  protocol handler, and the catalog fetch fails as `http`, not as a bad
+  endpoint. `localhost:1234/v1` parses as a `localhost:` scheme and
+  rejects instead. The stored `endpoint` has no URL validation
+  (`lib/db/app-settings/app-settings-schema.ts:63`). Found at
+  Slice 7.2's review (2026-12-04). **Settled by** validating or
+  normalizing the endpoint at save (Slice 7.3's `normalizeEndpoint` is
+  the likely home), refusing a value with no scheme.

@@ -978,6 +978,24 @@ passed, since Electron 41's Chromium accepted `*` as covering
 `Authorization`, so the explicit `Authorization` is held only by the
 unit test's literal.
 
+### Deviations in the work
+
+- **The proof's dev half and its NIM runs.** The dev app ran
+  `electron/dist/main.js` loading the `pnpm build:web` export from a
+  loopback `http://127.0.0.1` origin, not `pnpm desktop` on
+  `http://localhost:8081`; both origins are cross-origin to every
+  provider. NIM's `/models` and streamed `/chat/completions` ran as
+  renderer fetches through the real listener, and the interim form's
+  `Fetch models` ran against the LAN server rather than pointed at NIM.
+- **"No endpoint" at launch** also covers an endpoint of slashes and
+  whitespace only, the same test `resolveProviderBase` applies, so the
+  launch refresh skips such a provider instead of logging a
+  configuration error on every launch.
+- **Left to [triage](../../../triage.md):** three pre-existing gaps the
+  reviews found, a failed call's error text stored unredacted, a key
+  with trailing whitespace escaping redaction, and a scheme-less
+  endpoint resolving against the app's own origin.
+
 ### The meet, left to Slice 7.3
 
 This slice lands before [Slice 7.3](./03-settings-write-layer.md), so
