@@ -389,10 +389,10 @@ profile shapes this slice owns (C11):
   `endpoint-changed`: a probe that outlives an endpoint change would
   otherwise put the old endpoint's dimension back, and nothing would
   probe again. It still throws on a provider the store doesn't hold
-  (C7). Once a fetch has stored a list (`cachedAt` set) it appends an
-  entry only for one of `customModelIds`: it still updates a listed
-  model's entry, and for any other id writes nothing and returns
-  `not-listed`, so a probe's entry never makes a list (C10). The same
+  (C7). Once a fetch has landed (`cachedAt` set) it appends an entry
+  only for one of `customModelIds`: it still updates an entry the cache
+  holds, and for any other id writes nothing and returns `not-listed`
+  (C10). The same
   statement decides it on the row, never a read before the batch.
 - **Its caller reports the refusal.** `probeProviderEmbeddingDim`
   (`lib/actions/settings/embedder.ts:41-67`) passes the endpoint of the
@@ -874,14 +874,14 @@ followed by its path.
 - Same file: `recordProviderEmbeddingDim` handed an endpoint the row no
   longer holds writes nothing and reports `endpoint-changed`.
 - Same file: with `cachedAt` set, `recordProviderEmbeddingDim` updates
-  a listed model's entry and appends a custom id's, and for any other
+  an entry the cache holds and appends a custom id's, and for any other
   id writes nothing and reports `not-listed`; with it unset it
   appends. After a fetch that listed nothing, a probe of a non-custom
   id leaves the row as it was and the predicate false.
 - `lib/actions/settings/embedder.test.ts`: a probe whose stored
   endpoint changes while it runs returns `ok: false` and stores no
-  dimension; a probe of an id the fetched list doesn't name returns
-  `ok: false` of kind `not-listed`.
+  dimension; a probe of a non-custom id the landed fetch didn't list
+  returns `ok: false` of kind `not-listed`.
 
 **The capability merge.**
 

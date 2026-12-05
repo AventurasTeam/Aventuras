@@ -933,11 +933,9 @@ entries). Consumer: 7.13.
   does once a custom id it kept is removed. An entry stored before the
   flag existed reads as unknown until the next refresh.
   The probe appends an entry only while `cachedAt` is unset or for a
-  custom id; once a fetch has stored a list it updates a listed
-  model's entry and appends nothing else, so its entry never makes
-  every other model read as absent, after a fetch that listed nothing
-  too. A model the list doesn't name keeps no dimension until it is
-  added as a custom id. So the catalog-store writer sets `cachedAt` and
+  custom id; once a fetch has landed it updates an entry the cache
+  holds and appends nothing else. A model the last fetch didn't list
+  keeps no dimension until it is added as a custom id. So the catalog-store writer sets `cachedAt` and
   the flags, the endpoint wipe and `Clear model cache` remove them, the
   probe sets neither, and onboarding's inserted provider (7.13) carries
   `cachedAt` and the flag on each entry its fetch listed. 7.3 exports
