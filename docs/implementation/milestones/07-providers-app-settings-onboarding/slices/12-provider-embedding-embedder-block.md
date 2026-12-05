@@ -896,12 +896,12 @@ change amends the scope above.
 - **The default-embedder card's Test, as 7.3 left it.** Three gaps in
   `components/compounds/embedder-default-card.tsx`, found at Slice
   7.3's review (2026-12-05), for the rebuilt card to settle or carry
-  forward. Its `onTest` (`:241-254`) maps any throw to an `init`
+  forward. Its `onTest` (`:235-248`) maps any throw to an `init`
   failure, `AppSettingsStaleStoreError` included, though the dimension
-  was stored. It probes with the untrimmed model draft (`:243`) while
+  was stored. It probes with the untrimmed model draft (`:237`) while
   the save trims it, so a padded model id's probe appends its entry
   under the untrimmed id. And its two result aliases
-  (`:28-30`) are swapped: `ProbeResult` names `testEmbedder`'s result,
+  (`:27-29`) are swapped: `ProbeResult` names `testEmbedder`'s result,
   `TestResult` the probe's.
 - **The dimension probe's dedupe key, once it holds the endpoint.**
   `ensureProviderEmbeddingDim` keys its in-flight probes by
