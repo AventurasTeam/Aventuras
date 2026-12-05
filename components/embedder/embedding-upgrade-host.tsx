@@ -2,7 +2,7 @@ import { useRouter, type Href } from 'expo-router'
 import { useCallback, useState } from 'react'
 
 import {
-  useInstalledModels,
+  useInstalledModelsForOpen,
   type InstalledModelInfo,
   type InstalledModelsState,
 } from '@/hooks/use-installed-models'
@@ -63,9 +63,9 @@ function appDefaultUsable(
 }
 
 /**
- * The ONE mount of the upgrade prompt, beside SwapResumeHost. Keyed on the story-open
- * event: each `openStory` reads the gate once, when installed models are known, so a
- * mid-session default change waits for the next open and route hydration is not an open.
+ * The ONE mount of the upgrade prompt, beside SwapResumeHost. Each `openStory` scans the
+ * installed models afresh and reads the gate once, at the first render its verdict is known:
+ * a mid-session default change waits for the next open, and route hydration is not an open.
  * A swap marker or unacknowledged recovery report at the open drops the prompt, unqueued.
  */
 export function EmbeddingUpgradeHost({
@@ -88,7 +88,7 @@ export function EmbeddingUpgradeHost({
   const embeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
   const defaultStorySettings = appSettingsStore.useAppSettings((s) => s.defaultStorySettings)
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
-  const { state: inventory } = useInstalledModels(listInstalled)
+  const inventory = useInstalledModelsForOpen(openSeq, listInstalled)
   const swapRunning = embedderSwapStore.useSwap(
     (s) => embedderSwapStore.progressFor(s, storyId) != null,
   )

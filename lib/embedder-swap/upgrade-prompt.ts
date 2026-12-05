@@ -4,7 +4,7 @@ export type EmbeddingUpgradePromptInput = {
   swapTarget: string | null
   declined: string | null
   appDefault: string | null
-  /** The creation gate's verdict on the app default; null while the inventory loads. */
+  /** The creation gate's verdict on the app default; null until the open's inventory scan lands. */
   defaultUsable: boolean | null
   swapRunning: boolean
   deferred: boolean

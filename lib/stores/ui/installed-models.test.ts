@@ -108,6 +108,38 @@ describe('installedModelsStore', () => {
     expect(installedModelsStore.getState()).toBe(before)
   })
 
+  it('counts each refresh begun as the newest', () => {
+    const before = installedModelsStore.getRefreshes()
+    const token = installedModelsStore.beginRefresh()
+    expect(installedModelsStore.getRefreshes()).toStrictEqual({
+      newest: token,
+      landed: before.landed,
+    })
+    expect(token).toBeGreaterThan(before.newest)
+  })
+
+  it('marks a refresh landed even when its equal listing kept the state', () => {
+    installedModelsStore.settleRefresh(installedModelsStore.beginRefresh(), [MODEL])
+    const token = installedModelsStore.beginRefresh()
+    installedModelsStore.settleRefresh(token, [{ ...MODEL }])
+    expect(installedModelsStore.getRefreshes().landed).toBe(token)
+  })
+
+  it('marks a failed refresh landed', () => {
+    const token = installedModelsStore.beginRefresh()
+    installedModelsStore.failRefresh(token, 'bridge gone')
+    expect(installedModelsStore.getRefreshes().landed).toBe(token)
+  })
+
+  it('never marks a superseded refresh landed', () => {
+    const older = installedModelsStore.beginRefresh()
+    const before = installedModelsStore.getRefreshes().landed
+    installedModelsStore.beginRefresh()
+    installedModelsStore.settleRefresh(older, [MODEL])
+    installedModelsStore.failRefresh(older, 'bridge gone')
+    expect(installedModelsStore.getRefreshes().landed).toBe(before)
+  })
+
   it('discards a refresh begun before a reset', () => {
     const token = installedModelsStore.beginRefresh()
     installedModelsStore.__reset()

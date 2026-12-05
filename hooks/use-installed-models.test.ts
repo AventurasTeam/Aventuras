@@ -3,9 +3,9 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { InstalledModelInfo } from '@/lib/embedder'
-import { installedModelsStore } from '@/lib/stores'
+import { installedModelsStore, type InstalledModelsState } from '@/lib/stores'
 
-import { useInstalledModels } from './use-installed-models'
+import { useInstalledModels, useInstalledModelsForOpen } from './use-installed-models'
 
 const embedder = vi.hoisted(() => ({
   listInstalledLocal: vi.fn<() => Promise<InstalledModelInfo[]>>(),
@@ -41,6 +41,9 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 
 const ids = (models: InstalledModelInfo[] | null): string[] | null =>
   models?.map((model) => model.id) ?? null
+
+const installed = (state: InstalledModelsState): InstalledModelInfo[] | null =>
+  state.status === 'ready' ? state.models : null
 
 beforeEach(() => {
   installedModelsStore.__reset()
@@ -160,5 +163,110 @@ describe('useInstalledModels', () => {
       await mountScan.promise
     })
     expect(ids(result.current.installed)).toEqual(['acme/kept'])
+  })
+})
+
+describe('useInstalledModelsForOpen', () => {
+  const renderForOpen = (openSeq: number) =>
+    renderHook((props: { openSeq: number }) => useInstalledModelsForOpen(props.openSeq), {
+      initialProps: { openSeq },
+    })
+
+  it('scans nothing before the first open', async () => {
+    embedder.listInstalledLocal.mockResolvedValue([])
+
+    const { result } = renderForOpen(0)
+    await act(async () => {})
+
+    expect(embedder.listInstalledLocal).not.toHaveBeenCalled()
+    expect(result.current).toStrictEqual({ status: 'loading' })
+  })
+
+  it('reads a new open as loading until its own scan lands, over a listing already known', async () => {
+    const second = deferred<InstalledModelInfo[]>()
+    embedder.listInstalledLocal
+      .mockResolvedValueOnce([ready('acme/a')])
+      .mockReturnValueOnce(second.promise)
+    const { result, rerender } = renderForOpen(1)
+    await waitFor(() => expect(ids(installed(result.current))).toEqual(['acme/a']))
+
+    rerender({ openSeq: 2 })
+
+    expect(result.current).toStrictEqual({ status: 'loading' })
+    expect(embedder.listInstalledLocal).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      second.resolve([])
+      await second.promise
+    })
+    expect(result.current).toStrictEqual({ status: 'ready', models: [] })
+  })
+
+  it('reads an open once its scan lands, even a listing equal to the last one', async () => {
+    const second = deferred<InstalledModelInfo[]>()
+    embedder.listInstalledLocal
+      .mockResolvedValueOnce([ready('acme/a')])
+      .mockReturnValueOnce(second.promise)
+    const { result, rerender } = renderForOpen(1)
+    await waitFor(() => expect(ids(installed(result.current))).toEqual(['acme/a']))
+
+    rerender({ openSeq: 2 })
+    expect(result.current).toStrictEqual({ status: 'loading' })
+    await act(async () => {
+      second.resolve([ready('acme/a')])
+      await second.promise
+    })
+
+    expect(ids(installed(result.current))).toEqual(['acme/a'])
+  })
+
+  it('reads a failed scan as an error for that open, and scans again on the next', async () => {
+    embedder.listInstalledLocal
+      .mockRejectedValueOnce(new Error('bridge gone'))
+      .mockResolvedValueOnce([ready('acme/a')])
+    const { result, rerender } = renderForOpen(1)
+    await waitFor(() =>
+      expect(result.current).toStrictEqual({ status: 'error', message: 'bridge gone' }),
+    )
+
+    rerender({ openSeq: 2 })
+
+    await waitFor(() => expect(ids(installed(result.current))).toEqual(['acme/a']))
+  })
+
+  it('waits for a scan begun at the open, not a mount scan already in flight', async () => {
+    const before = deferred<InstalledModelInfo[]>()
+    const atOpen = deferred<InstalledModelInfo[]>()
+    embedder.listInstalledLocal
+      .mockReturnValueOnce(before.promise)
+      .mockReturnValueOnce(atOpen.promise)
+    renderHook(() => useInstalledModels())
+
+    const { result } = renderForOpen(1)
+    expect(embedder.listInstalledLocal).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      before.resolve([ready('acme/removed')])
+      await before.promise
+    })
+    expect(result.current).toStrictEqual({ status: 'loading' })
+
+    await act(async () => {
+      atOpen.resolve([])
+      await atOpen.promise
+    })
+    expect(result.current).toStrictEqual({ status: 'ready', models: [] })
+  })
+
+  it("lets a mount refresh join the open's scan", async () => {
+    const scan = deferred<InstalledModelInfo[]>()
+    embedder.listInstalledLocal.mockReturnValue(scan.promise)
+
+    renderForOpen(1)
+    renderHook(() => useInstalledModels())
+
+    expect(embedder.listInstalledLocal).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      scan.resolve([])
+      await scan.promise
+    })
   })
 })
