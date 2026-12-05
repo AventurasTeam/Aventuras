@@ -50,7 +50,27 @@ const PROFILE_KEYS: ReadonlySet<string> = new Set(
 const PROVIDER_WHOLE_KEYS: ReadonlySet<string> = new Set(['customHeaders'])
 const PROFILE_WHOLE_KEYS: ReadonlySet<string> = new Set(['customJson', 'modelRef'])
 
-type CheckedPatch = { set: Record<string, unknown>; remove: readonly string[] }
+type CheckedPatch = {
+  readonly set: Readonly<Record<string, unknown>>
+  readonly remove: readonly string[]
+}
+
+declare const applied: unique symbol
+
+/** Minted by `applyProviderPatch` alone, so the statement writes the element its patch produced. */
+export type AppliedProviderPatch = {
+  /** The provider as the patch leaves it, parsed: the values the statement writes. */
+  readonly element: ProviderInstance
+  readonly patch: CheckedPatch
+  readonly [applied]: true
+}
+
+/** Minted by `applyProfilePatch` alone, as `AppliedProviderPatch` is. */
+export type AppliedProfilePatch = {
+  readonly element: ModelProfile
+  readonly patch: CheckedPatch
+  readonly [applied]: true
+}
 
 function checkedPatch(
   element: 'provider' | 'profile',
@@ -82,31 +102,33 @@ function withPatch(current: object, { set, remove }: CheckedPatch): Record<strin
 }
 
 /**
- * The provider as `patch` leaves it, parsed: the values its statement writes. Throws, before any
- * SQL, on a key the patch may not touch and on a merged element the schema rejects.
+ * `patch` applied to the provider and parsed. Throws, before any SQL, on a key the patch may not
+ * touch and on a merged element the schema rejects.
  */
 export function applyProviderPatch(
   current: ProviderInstance,
   patch: ProviderPatch,
-): ProviderInstance {
+): AppliedProviderPatch {
   const checked = checkedPatch('provider', patch, PROVIDER_SETTABLE, PROVIDER_REMOVABLE)
-  return providerInstanceSchema.parse(withPatch(current, checked))
+  const element = providerInstanceSchema.parse(withPatch(current, checked))
+  return { element, patch: checked } as AppliedProviderPatch
 }
 
-/** The profile as `patch` leaves it, parsed; throws as `applyProviderPatch` does. */
-export function applyProfilePatch(current: ModelProfile, patch: ProfilePatch): ModelProfile {
+/** `patch` applied to the profile and parsed; throws as `applyProviderPatch` does. */
+export function applyProfilePatch(current: ModelProfile, patch: ProfilePatch): AppliedProfilePatch {
   const checked = checkedPatch('profile', patch, PROFILE_KEYS, PROFILE_KEYS)
-  return modelProfileSchema.parse(withPatch(current, checked))
+  const element = modelProfileSchema.parse(withPatch(current, checked))
+  return { element, patch: checked } as AppliedProfilePatch
 }
 
 // Every path is `$.<key>` for a key checkedPatch admitted from a closed set, never an id.
 function elementPatchExpr(
   elem: SQL,
   { set, remove }: CheckedPatch,
-  applied: object,
+  element: object,
   whole: ReadonlySet<string>,
 ): SQL {
-  const values = applied as Record<string, unknown>
+  const values = element as Record<string, unknown>
   const merge: Record<string, unknown> = {}
   for (const key of Object.keys(set)) {
     if (!whole.has(key)) merge[key] = values[key]
@@ -125,14 +147,12 @@ function elementPatchExpr(
   return expr
 }
 
-/** `elem`, a stored provider element, with `patch` written; `applied` is `applyProviderPatch`'s result. */
-export function providerPatchExpr(elem: SQL, patch: ProviderPatch, applied: ProviderInstance): SQL {
-  const checked = checkedPatch('provider', patch, PROVIDER_SETTABLE, PROVIDER_REMOVABLE)
-  return elementPatchExpr(elem, checked, applied, PROVIDER_WHOLE_KEYS)
+/** `elem`, a stored provider element, with the applied patch written. */
+export function providerPatchExpr(elem: SQL, { element, patch }: AppliedProviderPatch): SQL {
+  return elementPatchExpr(elem, patch, element, PROVIDER_WHOLE_KEYS)
 }
 
-/** `elem`, a stored profile element, with `patch` written; `applied` is `applyProfilePatch`'s result. */
-export function profilePatchExpr(elem: SQL, patch: ProfilePatch, applied: ModelProfile): SQL {
-  const checked = checkedPatch('profile', patch, PROFILE_KEYS, PROFILE_KEYS)
-  return elementPatchExpr(elem, checked, applied, PROFILE_WHOLE_KEYS)
+/** `elem`, a stored profile element, with the applied patch written. */
+export function profilePatchExpr(elem: SQL, { element, patch }: AppliedProfilePatch): SQL {
+  return elementPatchExpr(elem, patch, element, PROFILE_WHOLE_KEYS)
 }

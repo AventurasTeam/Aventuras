@@ -53,7 +53,7 @@ describe('applyProviderPatch', () => {
       applyProviderPatch(PROVIDER, {
         set: { displayName: 'Renamed' },
         remove: ['embedBatchTokenLimit'],
-      }),
+      }).element,
     ).toStrictEqual({
       id: 'prov-1',
       type: 'openai-compatible',
@@ -74,16 +74,17 @@ describe('applyProviderPatch', () => {
   })
 
   it('treats a set key whose value is undefined as unchanged', () => {
-    const applied = applyProviderPatch(PROVIDER, {
+    const { element } = applyProviderPatch(PROVIDER, {
       set: { endpoint: undefined, displayName: 'Renamed' },
     })
-    expect(applied.endpoint).toBe('http://x/v1')
-    expect(applied.displayName).toBe('Renamed')
+    expect(element.endpoint).toBe('http://x/v1')
+    expect(element.displayName).toBe('Renamed')
   })
 
   it('replaces custom headers whole', () => {
     expect(
-      applyProviderPatch(PROVIDER, { set: { customHeaders: { 'X-A': 'a' } } }).customHeaders,
+      applyProviderPatch(PROVIDER, { set: { customHeaders: { 'X-A': 'a' } } }).element
+        .customHeaders,
     ).toStrictEqual({ 'X-A': 'a' })
   })
 
@@ -116,7 +117,7 @@ describe('applyProfilePatch', () => {
       applyProfilePatch(PROFILE, {
         set: { temperature: 1.2, customJson: { a: null } },
         remove: ['modelRef'],
-      }),
+      }).element,
     ).toStrictEqual({
       id: 'prof-a',
       kind: 'agent',
@@ -175,7 +176,7 @@ describe('the patch expressions, written in SQL', () => {
     await t.runInTransaction([
       appSettingsUpdateOp(t.db, {
         providers: jsonRewriteArrayElementById(appSettings.providers, PROVIDER.id, (elem) =>
-          providerPatchExpr(elem, patch, applied),
+          providerPatchExpr(elem, applied),
         ),
       }),
     ])
@@ -186,7 +187,7 @@ describe('the patch expressions, written in SQL', () => {
     await t.runInTransaction([
       appSettingsUpdateOp(t.db, {
         profiles: jsonRewriteArrayElementById(appSettings.profiles, PROFILE.id, (elem) =>
-          profilePatchExpr(elem, patch, applied),
+          profilePatchExpr(elem, applied),
         ),
       }),
     ])
