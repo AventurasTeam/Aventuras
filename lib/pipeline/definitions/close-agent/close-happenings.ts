@@ -184,7 +184,14 @@ async function* embedRange(
   const { phase, branchId } = ctx
   const range = await readRangeHappenings(ctx)
   if (range.length < 2) return { status: 'completed' }
-  const deps = testDeps ?? (await resolveCloseEmbedDeps(phase))
+  let deps: CloseEmbedDeps | PhaseFailure
+  try {
+    deps = testDeps ?? (await resolveCloseEmbedDeps(phase))
+  } catch (error) {
+    // A stopped close must end aborted, not failed, whatever the listing raised.
+    if (phase.abortSignal.aborted) return { status: 'aborted' }
+    throw error
+  }
   // A stop during the listing outranks a resolution failure the stopped close would raise.
   if (phase.abortSignal.aborted) return { status: 'aborted' }
   if ('status' in deps) return deps
