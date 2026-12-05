@@ -310,6 +310,26 @@ describe('storeModelCatalog: the merge', () => {
     ])
   })
 
+  it("keeps a custom id's entry by the row's custom ids, not the store's", async () => {
+    await storeProviders([P1])
+    writeRowProviders([
+      {
+        ...P1,
+        customModelIds: ['c-new'],
+        cachedModels: [{ id: 'c-new', capabilities: { embedding: true, embeddingDim: 64 } }],
+      },
+    ])
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx())).toBe(
+      'landed',
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'm1', listed: true },
+      { id: 'c-new', capabilities: { embedding: true, embeddingDim: 64 } },
+    ])
+  })
+
   it("leaves a sibling provider's element as it was", async () => {
     const P0: ProviderInstance = {
       ...P1,
