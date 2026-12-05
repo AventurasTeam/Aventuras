@@ -1,5 +1,5 @@
 import {
-  hasFetchedModelList,
+  checkableModelIds,
   modelSettingsOf,
   overrideSettingsOf,
   PROVIDER_DEFAULTS,
@@ -76,28 +76,16 @@ function entrySeed(
  */
 export function buildProfileSeedOps(
   input: {
-    provider: Pick<ProviderInstance, 'id' | 'type'>
-    modelIds: readonly string[]
+    provider: Pick<ProviderInstance, 'id' | 'type' | 'cachedAt' | 'cachedModels' | 'customModelIds'>
     table?: ProviderDefaultsTable
   },
   db: DbCtx['db'],
 ): SqlOp[] {
-  const entry = (input.table ?? PROVIDER_DEFAULTS)[input.provider.type]
+  const { provider } = input
+  const entry = (input.table ?? PROVIDER_DEFAULTS)[provider.type]
   const seed =
-    entry === undefined ? unsetSeed() : entrySeed(entry, input.provider.id, input.modelIds)
+    entry === undefined ? unsetSeed() : entrySeed(entry, provider.id, checkableModelIds(provider))
   return [appSettingsUpdateOp(db, seed)]
-}
-
-// The ids a fetched list makes checkable: its flagged entries and the custom ids (an unflagged
-// entry is a probe's or a removed custom id's leftover); none with no fetched list (C10).
-function listedModelIds(provider: ProviderInstance): string[] {
-  if (!hasFetchedModelList(provider)) return []
-  return [
-    ...new Set([
-      ...(provider.cachedModels ?? []).filter((model) => model.listed === true).map((m) => m.id),
-      ...(provider.customModelIds ?? []),
-    ]),
-  ]
 }
 
 /**
@@ -115,8 +103,7 @@ export async function resetProfiles(
     await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, unsetSeed())], ctx)
     return { path: 'no-defaults', sourceType: null }
   }
-  const modelIds = listedModelIds(provider)
-  await persistAppSettingsOps(buildProfileSeedOps({ provider, modelIds, table }, ctx.db), ctx)
+  await persistAppSettingsOps(buildProfileSeedOps({ provider, table }, ctx.db), ctx)
   return {
     path: table[provider.type] === undefined ? 'no-defaults' : 'defaults',
     sourceType: provider.type,
