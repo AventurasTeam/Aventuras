@@ -402,7 +402,7 @@ describe('resetProfiles', () => {
     expect(seededModels()).toEqual(AS_WRITTEN)
   })
 
-  it('seeds every default as written after a fetch that listed nothing and then a probe', async () => {
+  it('seeds every default as written after a fetch that listed nothing and then a landed probe', async () => {
     await seedRow({ providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id })
     await storeModelCatalog(ANTHROPIC.id, { endpoint: undefined, models: [], fetchedAt: 5 }, ctx())
     expect(
@@ -410,8 +410,10 @@ describe('resetProfiles', () => {
         { providerId: ANTHROPIC.id, modelId: 'embed-x', embeddingDim: 512, endpoint: undefined },
         ctx(),
       ),
-    ).toBe('not-listed')
-    expect(storedProvider(ANTHROPIC.id).cachedModels).toEqual([])
+    ).toBe('landed')
+    expect(storedProvider(ANTHROPIC.id).cachedModels).toStrictEqual([
+      { id: 'embed-x', capabilities: { embedding: true, embeddingDim: 512 } },
+    ])
     expect(hasFetchedModelList(storedProvider(ANTHROPIC.id))).toBe(false)
 
     await resetProfiles(ctx(), { table: TABLE })

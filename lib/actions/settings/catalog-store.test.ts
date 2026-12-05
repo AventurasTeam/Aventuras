@@ -470,20 +470,22 @@ describe('storeModelCatalog beside the dimension writer', () => {
     ])
   })
 
-  it('after a fetch that lists nothing, a probe of a non-custom id stores nothing, so no list reads as fetched', async () => {
+  it('after a fetch that lists nothing, a probe of a non-custom id appends unflagged, so no list reads as fetched', async () => {
     await storeProviders([{ ...P1, customModelIds: ['c1'], cachedModels: [{ id: 'c1' }] }])
     expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', []), ctx())).toBe('landed')
-    const afterFetch = rowProvidersText()
 
     expect(
       await recordProviderEmbeddingDim(
         { providerId: 'p1', modelId: 'e1', embeddingDim: 768, endpoint: 'http://x/v1' },
         ctx(),
       ),
-    ).toBe('not-listed')
+    ).toBe('landed')
 
-    expect(rowProvidersText()).toBe(afterFetch)
-    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'c1' }])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'c1' },
+      { id: 'e1', capabilities: { embedding: true, embeddingDim: 768 } },
+    ])
+    expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
     expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(false)
   })
 })
