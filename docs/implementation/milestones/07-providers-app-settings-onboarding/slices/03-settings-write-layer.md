@@ -274,7 +274,8 @@ profile shapes this slice owns (C11):
   it on every stored fetch, one that lists nothing included, the
   endpoint wipe and `clearModelCache` remove it, and the dimension
   writer never sets it, even when it appends the first entry to an
-  empty cache (`providers.ts:74,86-89`). The fetched-list predicate
+  empty cache (`providers.ts:74,86-89`); once it is set, that writer
+  appends only a custom id's entry. The fetched-list predicate
   under Provider defaults reads it.
 
 ### Session operations (C2, R4)
@@ -385,11 +386,15 @@ profile shapes this slice owns (C11):
   `endpoint-changed`: a probe that outlives an endpoint change would
   otherwise put the old endpoint's dimension back, and nothing would
   probe again. It still throws on a provider the store doesn't hold
-  (C7).
+  (C7). Once a fetch has stored a list (`cachedAt` set) it appends an
+  entry only for one of `customModelIds`: it still updates a listed
+  model's entry, and for any other id writes nothing and returns
+  `not-listed`, so a probe's entry never makes a list (C10). The same
+  statement decides it on the row, never a read before the batch.
 - **Its caller reports the refusal.** `probeProviderEmbeddingDim`
   (`lib/actions/settings/embedder.ts:41-67`) passes the endpoint of the
-  provider value it probed with, and on `endpoint-changed` returns a
-  failure, never `ok`: a silent refusal would look like a stored
+  provider value it probed with, and on `endpoint-changed` or
+  `not-listed` returns a failure of that kind, never `ok`: a silent refusal would look like a stored
   dimension to the caller above it. The failure's kind is the plan's;
   7.12 rebuilds the function on its value form afterwards (C7, C11).
 
@@ -529,7 +534,8 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
   they survive a cache clear, and a refresh keeps their entries even
   when the fetch lists nothing, so a fetch that listed nothing reads as
   unknown though it set `cachedAt`. Neither does an entry a dimension
-  probe appended, since the probe never sets `cachedAt`. 7.11's profile
+  probe appended: the probe never sets `cachedAt`, and once a fetch
+  has set it, appends only a custom id's entry. 7.11's profile
   health, 7.14's picker mark and 7.13's banner read it, so a card and
   its picker agree; `resetProfiles` below reads it too.
 - **The seed builder.** `buildProfileSeedOps` takes a provider value,
@@ -554,7 +560,8 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
   provider, `modelIds` is its listed ids, `cachedModels`' and
   `customModelIds`'. Without a fetched list, after `Clear model cache`
   or an endpoint change, after a fetch that listed nothing, and even
-  once a probe has appended an entry, `modelIds` is empty and the
+  once a probe has stored a dimension, before any fetch or after one
+  that listed nothing, `modelIds` is empty and the
   defaults seed as written, custom ids or not (R25). With no
   default provider it takes the no-defaults path, leaving the unset
   narrative profile R20 guarantees. It reports which path ran and the
@@ -850,13 +857,20 @@ followed by its path.
   entry survives a fetch that doesn't list it; a listed model the fetch
   drops is gone.
 - Same file: a `storeModelCatalog` and a `recordProviderEmbeddingDim`
-  for another model, run concurrently, both land. Moving the merge out
+  for another model, a custom id or one the fetch lists, run
+  concurrently, both land. Moving the merge out
   of SQL turns it red.
 - Same file: `recordProviderEmbeddingDim` handed an endpoint the row no
   longer holds writes nothing and reports `endpoint-changed`.
+- Same file: with `cachedAt` set, `recordProviderEmbeddingDim` updates
+  a listed model's entry and appends a custom id's, and for any other
+  id writes nothing and reports `not-listed`; with it unset it
+  appends. After a fetch that listed nothing, a probe of a non-custom
+  id leaves the row as it was and the predicate false.
 - `lib/actions/settings/embedder.test.ts`: a probe whose stored
   endpoint changes while it runs returns `ok: false` and stores no
-  dimension.
+  dimension; a probe of an id the fetched list doesn't name returns
+  `ok: false` of kind `not-listed`.
 
 **The capability merge.**
 
