@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { logger } from '@/lib/diagnostics'
-import { listInstalledLocal } from '@/lib/embedder'
+import { listInstalledLocal, type InstalledModelInfo } from '@/lib/embedder'
 
-export type InstalledModelInfo = { id: string; sizeBytes: number }
+export type { InstalledModelInfo }
 
 export type InstalledModelsState =
   | { status: 'loading' }

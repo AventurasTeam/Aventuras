@@ -69,8 +69,34 @@ function buildSettings(overrides: Partial<StorySettings> = {}): StorySettings {
 }
 
 const INSTALLED: InstalledModelInfo[] = [
-  { id: MINILM, sizeBytes: 90_000_000 },
-  { id: GEMMA, sizeBytes: 300_000_000 },
+  {
+    id: MINILM,
+    dirName: 'xenova--all-minilm-l6-v2',
+    sizeBytes: 90_000_000,
+    corruptMeta: false,
+    source: 'catalog',
+    installedAt: 0,
+    dim: 384,
+    files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+    missingFiles: [],
+  },
+  {
+    id: GEMMA,
+    dirName: 'onnx-community--embeddinggemma-300m-onnx',
+    sizeBytes: 300_000_000,
+    corruptMeta: false,
+    source: 'catalog',
+    installedAt: 0,
+    dim: 768,
+    files: [
+      'model.onnx',
+      'model_quantized.onnx_data',
+      'config.json',
+      'tokenizer.json',
+      'tokenizer_config.json',
+    ],
+    missingFiles: [],
+  },
 ]
 
 const listInstalled = async () => INSTALLED

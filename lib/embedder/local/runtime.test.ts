@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderBridge } from '@/types/embedder-bridge'
+import type { EmbedderBridge, EmbedderInstalledFolder } from '@/types/embedder-bridge'
 
-import { embedLocal, envelopeToError } from './runtime'
+import { embedLocal, envelopeToError, listInstalledLocal } from './runtime'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
 type EmbedArgs = Parameters<EmbedderBridge['embed']>[0]
@@ -218,5 +218,55 @@ describe('embedLocal', () => {
     await Promise.resolve()
 
     expect(warn).toHaveBeenCalledWith('embedder.cancel_embed_failed', { error: 'bridge closed' })
+  })
+})
+
+describe('listInstalledLocal', () => {
+  const LEGACY_MINILM: EmbedderInstalledFolder = {
+    id: 'Xenova/all-MiniLM-L6-v2',
+    dirName: 'xenova--all-minilm-l6-v2',
+    sizeBytes: 90_000,
+    fileNames: [
+      'meta.json',
+      'model.onnx',
+      'config.json',
+      'tokenizer.json',
+      'tokenizer_config.json',
+    ],
+    meta: { ok: true, value: { id: 'Xenova/all-MiniLM-L6-v2', installedAt: 123 } },
+    runtime: null,
+    lastTest: null,
+  }
+
+  it("derives main's folder listing, backfilling a legacy curated manifest from the catalog", async () => {
+    vi.stubGlobal('window', {
+      aventurasEmbedder: { listInstalled: vi.fn(async () => [LEGACY_MINILM]) },
+    })
+
+    await expect(listInstalledLocal()).resolves.toEqual([
+      {
+        id: 'Xenova/all-MiniLM-L6-v2',
+        dirName: 'xenova--all-minilm-l6-v2',
+        sizeBytes: 90_000,
+        corruptMeta: false,
+        source: 'catalog',
+        installedAt: 123,
+        dim: 384,
+        files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+        missingFiles: [],
+      },
+    ])
+  })
+
+  it('rejects when the listing does, rather than reading as nothing installed', async () => {
+    vi.stubGlobal('window', {
+      aventurasEmbedder: {
+        listInstalled: vi.fn(async () => {
+          throw new Error('EACCES: embedders root')
+        }),
+      },
+    })
+
+    await expect(listInstalledLocal()).rejects.toThrow('EACCES: embedders root')
   })
 })

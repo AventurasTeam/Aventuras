@@ -2,15 +2,27 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor } from 'storybook/test'
 
-import { EMBEDDER_CATALOG } from '@/lib/embedder'
+import { EMBEDDER_CATALOG, sanitizeModelDirName, type InstalledModelInfo } from '@/lib/embedder'
 
 import { EmbeddingModelsPanel } from './embedding-models-panel'
 
 const [LIGHTWEIGHT, MULTILINGUAL] = EMBEDDER_CATALOG.models
 
 const noneInstalled = () => Promise.resolve([])
-const oneInstalled = () =>
-  Promise.resolve([{ id: LIGHTWEIGHT.id, sizeBytes: LIGHTWEIGHT.size_bytes }])
+const oneInstalled = (): Promise<InstalledModelInfo[]> =>
+  Promise.resolve([
+    {
+      id: LIGHTWEIGHT.id,
+      dirName: sanitizeModelDirName(LIGHTWEIGHT.id),
+      sizeBytes: LIGHTWEIGHT.size_bytes,
+      corruptMeta: false,
+      source: 'catalog',
+      installedAt: 0,
+      dim: LIGHTWEIGHT.dim,
+      files: Object.keys(LIGHTWEIGHT.files),
+      missingFiles: [],
+    },
+  ])
 // createEmbedderDownloadDriver isn't exercised by these stories (no story
 // drives the download dialog open) — a never-resolving stub keeps the type
 // contract without pulling in the real desktop/native bridge.

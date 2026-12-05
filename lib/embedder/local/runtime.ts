@@ -2,6 +2,7 @@ import { logger } from '@/lib/diagnostics'
 import type { EmbedderBridge, EmbedderErrorEnvelope } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
+import { deriveInstalledModels, type InstalledModelInfo } from '../installed'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
 export type LocalEmbedResult = {
@@ -97,7 +98,7 @@ export async function smokeTestLocal(modelId: string): Promise<{ dim: number }> 
   return { dim: result.dim }
 }
 
-export async function listInstalledLocal(): Promise<{ id: string; sizeBytes: number }[]> {
-  const installed = await resolveBridge().listInstalled()
-  return installed.map(({ id, sizeBytes }) => ({ id, sizeBytes }))
+/** Main can't import lib/, so the catalog backfill and the health derivation run here. */
+export async function listInstalledLocal(): Promise<InstalledModelInfo[]> {
+  return deriveInstalledModels(await resolveBridge().listInstalled())
 }

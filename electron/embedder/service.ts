@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { embeddersRoot } from './paths'
-import type { EmbedderErrorEnvelope, EmbedderInstalled } from './types'
+import type { EmbedderErrorEnvelope, EmbedderInstalledFolder } from './types'
 
 type EmbeddingTensor = { tolist(): number[][]; dims: number[] }
 
@@ -259,29 +259,74 @@ function folderSizeBytes(dir: string): number {
   return size
 }
 
-export function listInstalled(): EmbedderInstalled[] {
-  const root = embeddersRoot()
+type ManifestRead = EmbedderInstalledFolder['meta']
+
+function parseJson(text: string): ManifestRead {
+  try {
+    return { ok: true, value: JSON.parse(text) as unknown }
+  } catch (error) {
+    return { ok: false, error: messageOf(error) }
+  }
+}
+
+// Optional sidecars: unreadable or malformed reads as absent, never as a damaged install.
+function readOptionalJson(path: string): unknown {
+  try {
+    const parsed = parseJson(readFileSync(path, 'utf8'))
+    return parsed.ok ? parsed.value : null
+  } catch {
+    return null
+  }
+}
+
+function manifestId(dirName: string, meta: ManifestRead): string {
+  const value = meta.ok ? meta.value : null
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string'
+  ) {
+    return value.id
+  }
+  return dirName.replaceAll('--', '/')
+}
+
+function readInstalledFolder(dir: string, dirName: string): EmbedderInstalledFolder | null {
+  const fileNames = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => entry.name)
+  if (!fileNames.includes('meta.json')) return null
+  const meta = parseJson(readFileSync(join(dir, 'meta.json'), 'utf8'))
+  return {
+    id: manifestId(dirName, meta),
+    dirName,
+    sizeBytes: folderSizeBytes(dir),
+    fileNames,
+    meta,
+    runtime: fileNames.includes('runtime.json')
+      ? readOptionalJson(join(dir, 'runtime.json'))
+      : null,
+    lastTest: fileNames.includes('last-test.json')
+      ? readOptionalJson(join(dir, 'last-test.json'))
+      : null,
+  }
+}
+
+/** Every folder holding a meta.json under `root`, userData's embedders/ by default; the
+ *  renderer derives each one's health. */
+export function listInstalled(root: string = embeddersRoot()): EmbedderInstalledFolder[] {
   if (!existsSync(root)) return []
 
-  const installed: EmbedderInstalled[] = []
+  const folders: EmbedderInstalledFolder[] = []
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue
-    const dir = join(root, entry.name)
-    if (!existsSync(join(dir, 'model.onnx')) || !existsSync(join(dir, 'meta.json'))) continue
-    // A corrupt meta.json in one folder must not sink the whole list — skip it.
     try {
-      const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')) as {
-        id: string
-        installedAt: number
-      }
-      installed.push({
-        id: meta.id,
-        installedAt: meta.installedAt,
-        sizeBytes: folderSizeBytes(dir),
-      })
+      const folder = readInstalledFolder(join(root, entry.name), entry.name)
+      if (folder) folders.push(folder)
     } catch {
-      continue
+      // Deleted or unreadable mid-scan, a remove beside the scan among them: drop only this folder.
     }
   }
-  return installed
+  return folders
 }

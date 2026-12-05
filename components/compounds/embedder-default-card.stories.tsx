@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
-import { EMBEDDER_CATALOG } from '@/lib/embedder'
+import { EMBEDDER_CATALOG, sanitizeModelDirName, type InstalledModelInfo } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { hydrateAppSettings } from '@/lib/stores'
 
@@ -46,8 +46,20 @@ const PROVIDER_WITH_EMBEDDING_MODELS = {
 }
 
 const noneInstalled = () => Promise.resolve([])
-const localInstalled = () =>
-  Promise.resolve([{ id: LOCAL_ENTRY.id, sizeBytes: LOCAL_ENTRY.size_bytes }])
+const localInstalled = (): Promise<InstalledModelInfo[]> =>
+  Promise.resolve([
+    {
+      id: LOCAL_ENTRY.id,
+      dirName: sanitizeModelDirName(LOCAL_ENTRY.id),
+      sizeBytes: LOCAL_ENTRY.size_bytes,
+      corruptMeta: false,
+      source: 'catalog',
+      installedAt: 0,
+      dim: LOCAL_ENTRY.dim,
+      files: Object.keys(LOCAL_ENTRY.files),
+      missingFiles: [],
+    },
+  ])
 
 const meta: Meta<typeof EmbedderDefaultCard> = {
   title: 'Compounds/EmbedderDefaultCard',

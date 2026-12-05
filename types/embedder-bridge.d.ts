@@ -14,8 +14,6 @@ export type EmbedderDownloadReason =
   | 'invalid-request'
   | 'cancelled'
 
-export type EmbedderInstalled = { id: string; sizeBytes: number; installedAt: number }
-
 /** One folder under the embedders root that holds a meta.json, as main or the native scan sees it. */
 export type EmbedderInstalledFolder = {
   /** The manifest's string `id` when meta.json parses to an object holding one, else
@@ -73,7 +71,7 @@ export type EmbedderBridge = {
   smokeTest(args: {
     modelId: string
   }): Promise<{ ok: true; dim: number } | { ok: false; error: EmbedderErrorEnvelope }>
-  listInstalled(): Promise<EmbedderInstalled[]>
+  listInstalled(): Promise<EmbedderInstalledFolder[]>
   downloadFile(args: {
     url: string
     modelId: string
