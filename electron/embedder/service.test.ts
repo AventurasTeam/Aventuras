@@ -68,6 +68,29 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
+// Fails one synchronous fs call on one path, as a folder deleted or locked mid-scan does.
+const syncFsFault = vi.hoisted(() => ({
+  call: null as string | null,
+  path: null as string | null,
+  code: null as string | null,
+}))
+
+type FsSync = Record<string, (...args: unknown[]) => unknown>
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<FsSync>()
+  const faultable =
+    (name: string) =>
+    (...args: unknown[]) => {
+      const { call, path, code } = syncFsFault
+      if (call === name && path === String(args[0])) {
+        throw Object.assign(new Error(`${code}: ${name} '${path}'`), { code })
+      }
+      return actual[name](...args)
+    }
+  return { ...actual, readdirSync: faultable('readdirSync') }
+})
+
 const embeddersDir = join(USERDATA, 'embedders')
 
 // embed() re-encodes through the pipeline's own tokenizer to learn what was cut.
@@ -342,15 +365,45 @@ describe('listInstalled', () => {
     ])
   })
 
-  it('drops only a folder that fails mid-scan', () => {
-    writeFolder('valid--model', {
-      'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
+  describe('when a folder fails mid-scan', () => {
+    afterEach(() => {
+      syncFsFault.call = null
+      syncFsFault.path = null
+      syncFsFault.code = null
+      vi.restoreAllMocks()
     })
-    const broken = writeFolder('broken--model', { 'meta.json': '{}' })
-    // A self-referencing link fails its stat with ELOOP, not with a vanished-file ENOENT.
-    symlinkSync('model.onnx', join(broken, 'model.onnx'))
 
-    expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
+    function failListingOf(dir: string, code: string): void {
+      syncFsFault.call = 'readdirSync'
+      syncFsFault.path = dir
+      syncFsFault.code = code
+    }
+
+    it('drops only that folder, and warns naming it', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      writeFolder('valid--model', {
+        'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
+      })
+      failListingOf(writeFolder('broken--model', { 'meta.json': '{}' }), 'EIO')
+
+      expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('broken--model'),
+        expect.objectContaining({ code: 'EIO' }),
+      )
+    })
+
+    it('drops a folder deleted beside the scan without a warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      writeFolder('valid--model', {
+        'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
+      })
+      failListingOf(writeFolder('gone--model', { 'meta.json': '{}' }), 'ENOENT')
+
+      expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
+      expect(warn).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps a folder listed when a file vanishes between its listing and its stat', () => {

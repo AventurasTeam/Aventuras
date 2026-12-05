@@ -409,8 +409,11 @@ export function listInstalled(root: string = embeddersRoot()): EmbedderInstalled
     try {
       const folder = readInstalledFolder(join(root, entry.name), entry.name)
       if (folder) folders.push(folder)
-    } catch {
-      // Deleted or unreadable mid-scan, a remove beside the scan among them: drop only this folder.
+    } catch (error) {
+      // Drop only this folder; a remove beside the scan (ENOENT) is no fault worth a trace.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.warn(`[embedder] listing skipped ${entry.name}:`, error)
+      }
     }
   }
   return folders
