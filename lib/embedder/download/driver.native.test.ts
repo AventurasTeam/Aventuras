@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { logger } from '@/lib/diagnostics'
 
 import { getCatalogEntry } from '../catalog'
 import { createEmbedderDownloadDriver } from './driver.native'
@@ -11,6 +13,7 @@ const disk = vi.hoisted(() => ({
   dirs: new Set<string>(),
   log: [] as string[],
   failRenameTo: null as string | null,
+  failDeleteOf: null as RegExp | null,
 }))
 
 vi.mock('expo-file-system', () => {
@@ -45,6 +48,7 @@ vi.mock('expo-file-system', () => {
       disk.files.set(this.uri, content)
     }
     delete(): void {
+      if (disk.failDeleteOf?.test(this.name)) throw new Error('delete failed')
       disk.log.push(`delete ${this.name}`)
       disk.files.delete(this.uri)
     }
@@ -90,11 +94,16 @@ const META = {
 const fileAt = (name: string): string | undefined =>
   disk.files.get(`${modelDir(entry.id).uri}/${name}`)
 
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 beforeEach(() => {
   disk.files.clear()
   disk.dirs.clear()
   disk.log = []
   disk.failRenameTo = null
+  disk.failDeleteOf = null
   vi.mocked(smokeTestLocal).mockReset()
 })
 
@@ -194,6 +203,26 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     expect(fileAt('meta.json')).toBeUndefined()
     expect([...disk.files.keys()].filter((path) => path.endsWith('.tmp'))).toEqual([])
     expect(fileAt('LICENSE.txt')).toBe('Gemma terms')
+  })
+
+  it("surfaces the rename's error when removing the temporary file fails too", async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    disk.failRenameTo = 'meta.json'
+    disk.failDeleteOf = /^meta\.json\..+\.tmp$/
+
+    await expect(
+      createEmbedderDownloadDriver(entry).persistInstall({
+        meta: META,
+        licenseText: 'Gemma terms',
+        dim: 768,
+      }),
+    ).rejects.toThrow('rename failed')
+
+    expect(fileAt('meta.json')).toBeUndefined()
+    expect(warn).toHaveBeenCalledWith(
+      'embedder.manifest_temp_cleanup_failed',
+      expect.objectContaining({ error: 'delete failed' }),
+    )
   })
 
   it('refuses a manifest that fails the schema before writing anything', async () => {
