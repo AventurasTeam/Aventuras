@@ -52,3 +52,12 @@ export {
 export { swapResumePromptOpen, type SwapResumePromptInput } from './resume-prompt'
 
 export { refreshInstalledModels } from './installed-models'
+
+export {
+  listLocalModelUsers,
+  removeLocalModel,
+  type LocalModelActivity,
+  type LocalModelUser,
+  type RemoveLocalModelRefusal,
+  type RemoveLocalModelResult,
+} from './remove-local-model'
