@@ -11,6 +11,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { storeModelCatalog, type FetchedCatalog } from './catalog-store'
+import { recordProviderEmbeddingDim } from './providers'
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>
 const ctx = () => ({ db: testDb.db, runInTransaction: testDb.runInTransaction })
@@ -335,5 +336,57 @@ describe('storeModelCatalog: the stale store', () => {
     )
 
     expect(rowProvider('p1')?.cachedModels).toBeUndefined()
+  })
+})
+
+describe('storeModelCatalog beside the dimension writer', () => {
+  // Order matters: the probe's statement runs first, and both calls read the store before either
+  // re-reads it, so a merge built from the store's copy would write the list back without the
+  // dimension. Neither writer awaits before its runInTransaction call, which the test database
+  // runs synchronously, so keep the pre-batch work synchronous.
+  it('a probe for a custom id the fetch skips and the fetch, run together, both land', async () => {
+    await storeProviders([{ ...P1, customModelIds: ['embed-custom'] }])
+
+    const results = await Promise.all([
+      recordProviderEmbeddingDim(
+        { providerId: 'p1', modelId: 'embed-custom', embeddingDim: 768, endpoint: 'http://x/v1' },
+        ctx(),
+      ),
+      storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'chat-a' }]), ctx()),
+    ])
+
+    expect(results).toEqual(['landed', 'landed'])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'chat-a' },
+      { id: 'embed-custom', capabilities: { embedding: true, embeddingDim: 768 } },
+    ])
+    expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
+  })
+
+  it('a probe for a model the fetch lists and the fetch, run together, both land', async () => {
+    await storeProviders([
+      { ...P1, cachedModels: [{ id: 'embed-b', capabilities: { embedding: true } }] },
+    ])
+
+    const results = await Promise.all([
+      recordProviderEmbeddingDim(
+        { providerId: 'p1', modelId: 'embed-b', embeddingDim: 1_024, endpoint: 'http://x/v1' },
+        ctx(),
+      ),
+      storeModelCatalog(
+        'p1',
+        fetchedFrom('http://x/v1', [
+          { id: 'chat-a' },
+          { id: 'embed-b', capabilities: { embedding: true } },
+        ]),
+        ctx(),
+      ),
+    ])
+
+    expect(results).toEqual(['landed', 'landed'])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'chat-a' },
+      { id: 'embed-b', capabilities: { embedding: true, embeddingDim: 1_024 } },
+    ])
   })
 })

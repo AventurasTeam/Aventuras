@@ -227,7 +227,15 @@ describe('refreshProviderCatalog', () => {
     const refreshing = refreshProviderCatalog('prov_local', ctx())
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
-    await recordProviderEmbeddingDim('prov_local', 'nomic-embed-text', 768, ctx())
+    await recordProviderEmbeddingDim(
+      {
+        providerId: 'prov_local',
+        modelId: 'nomic-embed-text',
+        embeddingDim: 768,
+        endpoint: LOCAL.endpoint,
+      },
+      ctx(),
+    )
     pending[0].answer(json({ data: [{ id: 'nomic-embed-text' }] }))
 
     expect(await refreshing).toEqual({ ok: true, count: 1 })

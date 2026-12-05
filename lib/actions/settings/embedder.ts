@@ -9,7 +9,9 @@ import { recordProviderEmbeddingDim } from './providers'
 import type { DbCtx } from '../types'
 
 export type ProviderEmbeddingDimInput = { providerId: string; modelId: string }
-export type ProviderEmbeddingDimResult = Awaited<ReturnType<typeof testEmbedder>>
+export type ProviderEmbeddingDimResult =
+  | Awaited<ReturnType<typeof testEmbedder>>
+  | { ok: false; kind: 'endpoint-changed'; message: string }
 export type RunEmbedderProbe = typeof testEmbedder
 
 const pendingDimensionProbes = new Map<string, Promise<ProviderEmbeddingDimResult>>()
@@ -60,8 +62,23 @@ export async function probeProviderEmbeddingDim(
     },
     provider,
   )
-  if (result.ok) {
-    await recordProviderEmbeddingDim(input.providerId, input.modelId, result.dim, ctx)
+  if (!result.ok) return result
+  const stored = await recordProviderEmbeddingDim(
+    {
+      providerId: input.providerId,
+      modelId: input.modelId,
+      embeddingDim: result.dim,
+      endpoint: provider.endpoint,
+    },
+    ctx,
+  )
+  // A refusal is no stored dimension, so it can't read as `ok` to the caller.
+  if (stored === 'endpoint-changed') {
+    return {
+      ok: false,
+      kind: 'endpoint-changed',
+      message: 'The provider endpoint changed while probing',
+    }
   }
   return result
 }

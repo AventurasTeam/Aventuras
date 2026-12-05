@@ -1,7 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { eq, sql } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { resolveModel } from '@/lib/ai'
-import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
+  type ProviderInstance,
+} from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { redactHeaderValue, setHttpCallKnownSecretValues } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
@@ -68,8 +74,14 @@ describe('provider mutators', () => {
     await addProvider(oaiProvider, { db, runInTransaction })
 
     await Promise.all([
-      recordProviderEmbeddingDim('prov-1', 'm-a', 1024, { db, runInTransaction }),
-      recordProviderEmbeddingDim('prov-1', 'm-b', 512, { db, runInTransaction }),
+      recordProviderEmbeddingDim(
+        { providerId: 'prov-1', modelId: 'm-a', embeddingDim: 1024, endpoint: 'http://x/v1' },
+        { db, runInTransaction },
+      ),
+      recordProviderEmbeddingDim(
+        { providerId: 'prov-1', modelId: 'm-b', embeddingDim: 512, endpoint: 'http://x/v1' },
+        { db, runInTransaction },
+      ),
     ])
 
     const cached = appSettingsStore.getAppSettings().providers[0].cachedModels ?? []
@@ -81,7 +93,10 @@ describe('provider mutators', () => {
     await addProvider(oaiProvider, { db, runInTransaction })
 
     await Promise.all([
-      recordProviderEmbeddingDim('prov-1', 'm-a', 1024, { db, runInTransaction }),
+      recordProviderEmbeddingDim(
+        { providerId: 'prov-1', modelId: 'm-a', embeddingDim: 1024, endpoint: 'http://x/v1' },
+        { db, runInTransaction },
+      ),
       updateProvider('prov-1', { displayName: 'Renamed' }, { db, runInTransaction }),
     ])
 
@@ -101,5 +116,170 @@ describe('provider mutators', () => {
     const bad = { id: 'x', type: 'nope', displayName: 'X', apiKey: 'k', favoriteModelIds: [] }
     // @ts-expect-error invalid provider type — rejected by Zod at the write boundary
     await expect(addProvider(bad, { db, runInTransaction })).rejects.toThrow()
+  })
+})
+
+describe('recordProviderEmbeddingDim', () => {
+  const ctx = () => ({ db, runInTransaction })
+  const dim = (fields: { modelId?: string; embeddingDim?: number; endpoint?: string }) => ({
+    providerId: 'prov-1',
+    modelId: fields.modelId ?? 'm-a',
+    embeddingDim: fields.embeddingDim ?? 1024,
+    endpoint: 'endpoint' in fields ? fields.endpoint : 'http://x/v1',
+  })
+
+  async function rowProvider(id: string): Promise<ProviderInstance | undefined> {
+    const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
+    return row.providers.find((p) => p.id === id)
+  }
+
+  // Behind the store's back: the store keeps the endpoint it read.
+  async function moveRowEndpoint(endpoint: string): Promise<void> {
+    await db
+      .update(appSettings)
+      .set({ providers: [{ ...oaiProvider, endpoint }] })
+      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  }
+
+  // The re-read fails while the providers column still lands: the schema rejects this density.
+  async function breakTheReRead(): Promise<void> {
+    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+  }
+
+  it('lands for the endpoint the store holds, compared normalized', async () => {
+    await addProvider(oaiProvider, ctx())
+
+    expect(await recordProviderEmbeddingDim(dim({ endpoint: ' http://x/v1/ ' }), ctx())).toBe(
+      'landed',
+    )
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+      { id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } },
+    ])
+  })
+
+  it.each([0, -1, 1.5])('rejects a dimension of %s before any SQL', async (embeddingDim) => {
+    await addProvider(oaiProvider, ctx())
+    const run = vi.fn(runInTransaction)
+
+    await expect(
+      recordProviderEmbeddingDim(dim({ embeddingDim }), { db, runInTransaction: run }),
+    ).rejects.toThrow('Invalid embedding dimension')
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('throws AppSettingsStaleReferenceError for a provider the store does not hold, before any SQL', async () => {
+    await addProvider(oaiProvider, ctx())
+    const run = vi.fn(runInTransaction)
+
+    const error = await recordProviderEmbeddingDim(
+      { ...dim({}), providerId: 'prov-gone' },
+      { db, runInTransaction: run },
+    ).catch((thrown: unknown) => thrown)
+
+    expect(error).toHaveProperty('name', 'AppSettingsStaleReferenceError')
+    expect(error).toHaveProperty('missingProviderIds', ['prov-gone'])
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('reports endpoint-changed for an endpoint the store no longer holds, writing and re-reading nothing', async () => {
+    await addProvider({ ...oaiProvider, endpoint: 'http://y/v1' }, ctx())
+    const before = await rowProvider('prov-1')
+    const run = vi.fn(runInTransaction)
+    const select = vi.spyOn(db, 'select')
+
+    expect(await recordProviderEmbeddingDim(dim({}), { db, runInTransaction: run })).toBe(
+      'endpoint-changed',
+    )
+
+    expect(run).not.toHaveBeenCalled()
+    expect(select).not.toHaveBeenCalled()
+    select.mockRestore()
+    expect(await rowProvider('prov-1')).toEqual(before)
+  })
+
+  it('reports endpoint-changed when the row moved after the store was read, and catches the store up', async () => {
+    await addProvider(oaiProvider, ctx())
+    await moveRowEndpoint('http://y/v1')
+
+    expect(await recordProviderEmbeddingDim(dim({}), ctx())).toBe('endpoint-changed')
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toBeUndefined()
+    expect(appSettingsStore.getAppSettings().providers[0].endpoint).toBe('http://y/v1')
+  })
+
+  it('reports endpoint-changed, not a stale store, when the statement refuses and the re-read fails', async () => {
+    await addProvider(oaiProvider, ctx())
+    await moveRowEndpoint('http://y/v1')
+    await breakTheReRead()
+
+    expect(await recordProviderEmbeddingDim(dim({}), ctx())).toBe('endpoint-changed')
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toBeUndefined()
+  })
+
+  it('throws AppSettingsStaleStoreError when it lands and the re-read fails, the dimension on disk', async () => {
+    await addProvider(oaiProvider, ctx())
+    await breakTheReRead()
+
+    await expect(recordProviderEmbeddingDim(dim({}), ctx())).rejects.toHaveProperty(
+      'name',
+      'AppSettingsStaleStoreError',
+    )
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+      { id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } },
+    ])
+  })
+
+  it('never sets cachedAt, even appending the first entry to an empty cache', async () => {
+    await addProvider(oaiProvider, ctx())
+
+    expect(await recordProviderEmbeddingDim(dim({}), ctx())).toBe('landed')
+
+    const stored = await rowProvider('prov-1')
+    expect(stored?.cachedModels).toEqual([
+      { id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } },
+    ])
+    expect(stored).not.toHaveProperty('cachedAt')
+  })
+
+  it.each(['claude-3.5', 'org/model:tag'])(
+    'stores the dimension of %s under its literal id',
+    async (modelId) => {
+      await addProvider(oaiProvider, ctx())
+
+      expect(await recordProviderEmbeddingDim(dim({ modelId, embeddingDim: 64 }), ctx())).toBe(
+        'landed',
+      )
+
+      expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+        { id: modelId, capabilities: { embedding: true, embeddingDim: 64 } },
+      ])
+    },
+  )
+
+  it('lands for a native provider with no endpoint, probed with none', async () => {
+    await addProvider(
+      {
+        id: 'prov-native',
+        type: 'openrouter',
+        displayName: 'OpenRouter',
+        apiKey: 'sk-or-dim',
+        favoriteModelIds: [],
+      },
+      ctx(),
+    )
+
+    expect(
+      await recordProviderEmbeddingDim(
+        { providerId: 'prov-native', modelId: 'embed-n', embeddingDim: 512, endpoint: undefined },
+        ctx(),
+      ),
+    ).toBe('landed')
+
+    expect((await rowProvider('prov-native'))?.cachedModels).toEqual([
+      { id: 'embed-n', capabilities: { embedding: true, embeddingDim: 512 } },
+    ])
   })
 })

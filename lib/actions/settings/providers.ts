@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm'
 
+import { normalizeEndpoint } from '@/lib/ai'
 import {
   AGENT_IDS,
   type ModelProfile,
@@ -9,10 +10,17 @@ import {
   providerInstanceSchema,
 } from '@/lib/db'
 import { generateId } from '@/lib/ids'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 
-import { jsonArg, jsonMergeArrayElementById, jsonUpsertArrayElementById } from './json-write'
-import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
+import { readRowProvider, type GuardedWriteResult } from './catalog-store'
+import { AppSettingsStaleReferenceError } from './errors'
+import {
+  jsonArg,
+  jsonMergeArrayElementById,
+  jsonRewriteArrayElementById,
+  jsonUpsertArrayElementById,
+} from './json-write'
+import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
 import type { DbCtx } from '../types'
 
 export async function addProvider(provider: ProviderInstance, ctx: DbCtx): Promise<void> {
@@ -49,56 +57,76 @@ export async function updateProvider(
   )
 }
 
-// The nested upsert runs inside SQLite so two probes for different models on one
-// provider cannot each persist a cachedModels snapshot taken before the other
-// landed. Probe dedup (embedder.ts) is keyed by `providerId:modelId`, so those
-// two calls are concurrent by design.
+// The nested upsert runs inside SQLite so two probes for different models on one provider cannot
+// each persist a cachedModels snapshot taken before the other landed. Probe dedup (embedder.ts) is
+// keyed by `providerId:modelId`, so those two calls are concurrent by design.
 function upsertCachedModelCapabilities(
-  providerId: string,
+  elem: SQL,
+  heldEndpoint: string | undefined,
   modelId: string,
   embeddingDim: number,
 ): SQL {
   const patch = { capabilities: { embedding: true, embeddingDim } }
-  const cached = sql`COALESCE(json_extract(prov.value, '$.cachedModels'), '[]')`
-  // json() around the subquery: SQLite 3.54 drops the JSON subtype across a scalar
-  // subquery, and json_set would then store the array as a quoted string.
-  return sql`(SELECT json_group_array(
-    CASE WHEN json_extract(prov.value, '$.id') = ${providerId}
-      THEN json_set(prov.value, '$.cachedModels', json((
-        SELECT json_group_array(json(merged)) FROM (
-          SELECT CASE WHEN json_extract(model.value, '$.id') = ${modelId}
-                      THEN json_patch(model.value, ${jsonArg(patch)})
-                      ELSE model.value END AS merged
-          FROM json_each(${cached}) model
-          UNION ALL
-          SELECT ${jsonArg({ id: modelId, ...patch })}
-          WHERE NOT EXISTS (
-            SELECT 1 FROM json_each(${cached}) probe
-            WHERE json_extract(probe.value, '$.id') = ${modelId})))))
-      ELSE prov.value END)
-    FROM json_each(${appSettings.providers}) prov)`
+  const cached = sql`COALESCE(json_extract(${elem}, '$.cachedModels'), '[]')`
+  // json() around the subquery: SQLite 3.54 drops the JSON subtype across a scalar subquery, and
+  // json_set would then store the array as a quoted string.
+  return sql`CASE WHEN json_extract(${elem}, '$.endpoint') IS ${heldEndpoint ?? null}
+    THEN json_set(${elem}, '$.cachedModels', json((
+      SELECT json_group_array(json(merged)) FROM (
+        SELECT CASE WHEN json_extract(model.value, '$.id') = ${modelId}
+                    THEN json_patch(model.value, ${jsonArg(patch)})
+                    ELSE model.value END AS merged
+        FROM json_each(${cached}) model
+        UNION ALL
+        SELECT ${jsonArg({ id: modelId, ...patch })}
+        WHERE NOT EXISTS (
+          SELECT 1 FROM json_each(${cached}) probe
+          WHERE json_extract(probe.value, '$.id') = ${modelId})))))
+    ELSE ${elem} END`
 }
 
+/**
+ * Stores a probed dimension, with `embedding`, on the model's cached entry while the provider's
+ * endpoint is still the one probed; `endpoint-changed` writes nothing. Never sets `cachedAt`: a
+ * probed entry is not a fetched list (C10).
+ */
 export async function recordProviderEmbeddingDim(
-  providerId: string,
-  modelId: string,
-  embeddingDim: number,
+  input: {
+    providerId: string
+    modelId: string
+    embeddingDim: number
+    endpoint: string | undefined
+  },
   ctx: DbCtx,
-): Promise<void> {
+): Promise<GuardedWriteResult> {
+  const { providerId, modelId, embeddingDim } = input
   if (!Number.isInteger(embeddingDim) || embeddingDim < 1) {
     throw new Error(`Invalid embedding dimension: ${embeddingDim}`)
   }
-  if (!appSettingsStore.getAppSettings().providers.some((p) => p.id === providerId)) {
-    throw new Error(`Provider with id "${providerId}" not found`)
+  const held = appSettingsStore.getAppSettings().providers.find((p) => p.id === providerId)
+  if (held === undefined) throw new AppSettingsStaleReferenceError({ providerIds: [providerId] })
+  if (normalizeEndpoint(input.endpoint) !== normalizeEndpoint(held.endpoint)) {
+    return 'endpoint-changed'
   }
-  await persistAppSettingsOps(
-    [
-      appSettingsUpdateOp(ctx.db, {
-        providers: upsertCachedModelCapabilities(providerId, modelId, embeddingDim),
-      }),
-    ],
-    ctx,
+
+  const providers = jsonRewriteArrayElementById(appSettings.providers, providerId, (elem) =>
+    upsertCachedModelCapabilities(elem, held.endpoint, modelId, embeddingDim),
   )
+  await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, { providers })])
+  // runInTransaction reports nothing, so whether the statement matched is read back.
+  const row = await readRowProvider(ctx.db, providerId)
+  const landed =
+    row !== undefined &&
+    row.endpoint === held.endpoint &&
+    row.cachedModels?.find((model) => model.id === modelId)?.capabilities?.embeddingDim ===
+      embeddingDim
+  if (!landed) {
+    // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
+    await rehydrateAppSettings(ctx.db)
+    return 'endpoint-changed'
+  }
+  await rehydrateOrThrowStale(ctx)
+  return 'landed'
 }
 
 export async function setDefaultProvider(id: string | null, ctx: DbCtx): Promise<void> {
