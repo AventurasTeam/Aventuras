@@ -861,7 +861,11 @@ overhead)` when the default narrative profile's model has a known
     folders) from [Embedding models](#generation--embedding-models).
     Inline `manage →` link routes there for installation / EP override
     / removal. `Test embedder` reads `installed.dim` from
-    `InstalledModelInfo`.
+    `InstalledModelInfo`. A stored default that isn't a ready install
+    (removed, damaged, or never installed on this device) stays stored
+    and reads `<id> — not installed` under the picker, with
+    `Test embedder` disabled until a ready model is picked or that
+    model is installed again.
   - **`provider`** — lists embedding-capable models grouped by
     provider, sourced from each provider's Embedding models list
     in [Providers](#generation--providers). No separate config

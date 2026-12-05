@@ -26,8 +26,8 @@ import {
 import { logger } from '@/lib/diagnostics'
 import {
   getCatalogEntry,
-  providerHasEmbeddingEndpoint,
-  providerTypeSupportsEmbedding,
+  isInstalledModelReady,
+  providerEmbeddingBlock,
   resolveEmbedderConfig,
 } from '@/lib/embedder'
 import {
@@ -49,21 +49,12 @@ import {
 import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
+import { memoryReasonText } from './memory-reason'
+
 const ctx = { db, runInTransaction }
 
 const declineStoryUpgrade: DeclineEmbeddingUpgradeFn = (storyId, modelId) =>
   declineEmbeddingUpgrade(storyId, modelId, ctx)
-
-// Unresolvable-config reasons the memory tab can explain (see resolveEmbedderConfig);
-// every local failure reads as "the model is gone" to the user.
-const REASON_KEY = {
-  'no-model': 'modelMissing',
-  'no-provider': 'providerUnconfigured',
-  'unknown-local-model': 'modelMissing',
-  'model-not-installed': 'modelMissing',
-  'model-files-missing': 'modelMissing',
-  'missing-local-integration': 'modelMissing',
-} as const
 
 type MemoryPanelProps = {
   storyId: string
@@ -130,21 +121,24 @@ export function MemoryPanel({
       isCurrent: sameEmbeddingTarget(target, storyTarget),
     })
 
-    const local = (installed ?? []).map((model) =>
-      candidate(
-        { modelId: model.id, backend: 'local' },
-        getCatalogEntry(model.id)?.displayName ?? model.id,
-        t('storySettings:swap.sourceLocal'),
-      ),
-    )
+    const local = (installed ?? [])
+      .filter(isInstalledModelReady)
+      .map((model) =>
+        candidate(
+          { modelId: model.id, backend: 'local' },
+          getCatalogEntry(model.id)?.displayName ?? model.id,
+          t('storySettings:swap.sourceLocal'),
+        ),
+      )
     const provider = providers.find((p) => p.id === appEmbeddingProviderId)
-    const providerUsable =
-      provider != null &&
-      appEmbeddingModelId != null &&
-      appEmbeddingModelId.trim() !== '' &&
-      providerTypeSupportsEmbedding(provider.type) &&
-      providerHasEmbeddingEndpoint(provider)
-    if (!providerUsable) return local
+    if (
+      provider === undefined ||
+      providerEmbeddingBlock(provider) !== null ||
+      appEmbeddingModelId == null ||
+      appEmbeddingModelId.trim() === ''
+    ) {
+      return local
+    }
 
     // Deliberately NOT de-duplicated by model id: a model installed locally and
     // also served by the provider is two embedders the user can choose between.
@@ -186,17 +180,23 @@ export function MemoryPanel({
   ])
 
   const reasonLine = useMemo(() => {
+    // A listing that hasn't landed (loading or failed) is not an empty one: no false "not installed".
+    if (settings.embeddingBackend === 'local' && installed === null) return null
     // resolveEmbedderConfig reads `settings` (the panel's own prop) directly rather
     // than storiesStore, so this reflects exactly what the panel is showing — no
     // dependency on a second, possibly-unsynced global read.
-    const resolution = resolveEmbedderConfig(settings, {
-      embeddingModelId: appEmbeddingModelId,
-      embeddingProviderId: appEmbeddingProviderId,
-      defaultStorySettings: {},
-    })
-    if (!resolution.ok) return t(`storySettings:memory.reason.${REASON_KEY[resolution.reason]}`)
+    const resolution = resolveEmbedderConfig(
+      settings,
+      {
+        embeddingModelId: appEmbeddingModelId,
+        embeddingProviderId: appEmbeddingProviderId,
+        defaultStorySettings: {},
+      },
+      { installedLocal: installed ?? [] },
+    )
+    if (!resolution.ok) return memoryReasonText(resolution)
     return staleTotal > 0 ? t('storySettings:memory.reason.retrying') : null
-  }, [settings, appEmbeddingModelId, appEmbeddingProviderId, staleTotal])
+  }, [settings, installed, appEmbeddingModelId, appEmbeddingProviderId, staleTotal])
 
   const {
     report: reportEngineFailure,

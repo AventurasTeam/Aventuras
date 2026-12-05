@@ -33,13 +33,6 @@ type RunTestFn = (
   provider?: Parameters<typeof testEmbedder>[1],
 ) => Promise<TestResult>
 
-// Technical detail under the translated init-failure line, as an EmbedderInitError's message is.
-function localTestRefusal(modelId: string, notReady: boolean): string {
-  return notReady
-    ? `Model "${modelId}" is not a ready install`
-    : `No embedder integration registered for model "${modelId}"`
-}
-
 type EmbedderDefaultCardProps = {
   /** Switches App Settings to the Embedding models tab (host-owned nav). */
   onManage?: () => void
@@ -117,14 +110,29 @@ export function EmbedderDefaultCard({
   const [testState, setTestState] = useState<'idle' | 'running' | TestResult>('idle')
   useEffect(() => setTestState('idle'), [backend, embeddingModelId, embeddingProviderId])
 
+  const readyInstalls = useMemo(() => (installed ?? []).filter(isInstalledModelReady), [installed])
+
   const localOptions = useMemo<SelectOption[]>(
     () =>
-      (installed ?? []).flatMap((row) => {
-        const entry = getCatalogEntry(row.id)
-        return entry ? [{ value: row.id, label: entry.displayName }] : []
-      }),
-    [installed],
+      readyInstalls.map((model) => ({
+        value: model.id,
+        label: getCatalogEntry(model.id)?.displayName ?? model.id,
+      })),
+    [readyInstalls],
   )
+
+  const storedLocalId =
+    embeddingModelId != null && embeddingModelId.trim() !== '' ? embeddingModelId : null
+  const defaultInstall = useMemo(() => {
+    if (storedLocalId === null) return undefined
+    const match = findInstalledModel(readyInstalls, storedLocalId)
+    return match !== undefined && isInstalledModelReady(match) ? match : undefined
+  }, [readyInstalls, storedLocalId])
+  // Only a listing that has landed can say the stored default isn't there.
+  const notInstalledId =
+    installedState.status === 'ready' && storedLocalId !== null && defaultInstall === undefined
+      ? storedLocalId
+      : null
 
   const providerOptions = useMemo<SelectOption[]>(
     () => providers.map((p) => ({ value: p.id, label: p.displayName })),
@@ -214,23 +222,18 @@ export function EmbedderDefaultCard({
   }
 
   const onTest = useCallback(async () => {
-    setTestState('running')
     if (backend === 'local') {
-      const model =
-        embeddingModelId == null ? undefined : findInstalledModel(installed ?? [], embeddingModelId)
-      const built =
-        model !== undefined && isInstalledModelReady(model) ? localEmbedderConfig(model) : null
-      if (built === null || !built.ok) {
-        setTestState({
-          ok: false,
-          kind: 'init',
-          message: localTestRefusal(embeddingModelId ?? '', built === null),
-        })
+      if (defaultInstall === undefined) return
+      setTestState('running')
+      const built = localEmbedderConfig(defaultInstall)
+      if (!built.ok) {
+        setTestState({ ok: false, kind: 'init', message: built.reason })
         return
       }
       setTestState(await runTest(built.config))
       return
     }
+    setTestState('running')
     try {
       const result = await probeProviderEmbeddingDim(
         { providerId: providerIdDraft, modelId: modelIdDraft },
@@ -245,7 +248,7 @@ export function EmbedderDefaultCard({
         message: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [backend, embeddingModelId, installed, runTest, providerIdDraft, modelIdDraft])
+  }, [backend, defaultInstall, runTest, providerIdDraft, modelIdDraft])
 
   const backendOptions: SelectOption[] = [
     { value: 'local', label: t('settings:embedderDefault.backendLocal') },
@@ -287,7 +290,7 @@ export function EmbedderDefaultCard({
           {localOptions.length > 0 ? (
             <Select
               options={localOptions}
-              value={embeddingModelId ?? ''}
+              value={defaultInstall?.id ?? ''}
               onValueChange={persistLocal}
               label={t('settings:embedderDefault.localModelLabel')}
             />
@@ -304,8 +307,13 @@ export function EmbedderDefaultCard({
               {t('settings:embedderDefault.localEmptyState')}
             </Text>
           )}
+          {notInstalledId !== null ? (
+            <Text size="sm" className="text-warning">
+              {t('settings:embedderDefault.notInstalled', { id: notInstalledId })}
+            </Text>
+          ) : null}
           <TestRow
-            disabled={testState === 'running' || !embeddingModelId}
+            disabled={testState === 'running' || defaultInstall === undefined}
             onPress={() => void onTest()}
             testState={testState}
           />

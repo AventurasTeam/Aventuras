@@ -45,7 +45,9 @@ describe('resolveEmbedderConfig', () => {
       defaultStorySettings: { embeddingBackend: 'provider' },
     })
 
-    const result = resolveEmbedderConfig(story, app)
+    const result = resolveEmbedderConfig(story, app, {
+      installedLocal: [installedModel('Xenova/all-MiniLM-L6-v2')],
+    })
 
     expect(result).toEqual({
       ok: true,
@@ -62,7 +64,9 @@ describe('resolveEmbedderConfig', () => {
   it('null story falls back to app defaults, local happy path', () => {
     const app = appDefaults({ embeddingModelId: 'Xenova/all-MiniLM-L6-v2' })
 
-    const result = resolveEmbedderConfig(null, app)
+    const result = resolveEmbedderConfig(null, app, {
+      installedLocal: [installedModel('Xenova/all-MiniLM-L6-v2')],
+    })
 
     expect(result).toEqual({
       ok: true,
@@ -82,24 +86,14 @@ describe('resolveEmbedderConfig', () => {
       defaultStorySettings: {},
     })
 
-    const result = resolveEmbedderConfig(null, app)
+    const result = resolveEmbedderConfig(null, app, {
+      installedLocal: [installedModel('Xenova/all-MiniLM-L6-v2')],
+    })
 
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.config.backend).toBe('local')
     }
-  })
-
-  it('local backend with unknown model id fails with unknown-local-model', () => {
-    const story: StoryInput = {
-      embeddingBackend: 'local',
-      embedding_model_id: 'not-a-real-model',
-      embedding_provider_id: undefined,
-    }
-
-    const result = resolveEmbedderConfig(story, appDefaults())
-
-    expect(result).toEqual({ ok: false, reason: 'unknown-local-model' })
   })
 
   it('local backend with missing model id fails with no-model', () => {
@@ -109,13 +103,15 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: undefined,
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-model' })
   })
 
   it('null story + no app model id fails with no-model', () => {
-    const result = resolveEmbedderConfig(null, appDefaults({ embeddingModelId: null }))
+    const result = resolveEmbedderConfig(null, appDefaults({ embeddingModelId: null }), {
+      installedLocal: [],
+    })
 
     expect(result).toEqual({ ok: false, reason: 'no-model' })
   })
@@ -127,7 +123,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: undefined,
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-provider' })
   })
@@ -139,7 +135,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: '',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-provider' })
   })
@@ -151,7 +147,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: 'openai',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-model' })
   })
@@ -163,7 +159,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: 'openai',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-model' })
   })
@@ -175,7 +171,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: '  \t ',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-provider' })
   })
@@ -187,7 +183,10 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: 'openai',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults(), { providerDim: 1536 })
+    const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [],
+      providerDim: 1536,
+    })
 
     expect(result).toEqual({
       ok: true,
@@ -208,7 +207,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: 'openai',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({
       ok: true,
@@ -231,6 +230,7 @@ describe('resolveEmbedderConfig', () => {
     }
 
     const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [],
       providerDim: 1536,
       matryoshkaSupported: true,
     })
@@ -255,7 +255,10 @@ describe('resolveEmbedderConfig', () => {
       effectiveDim: 1024,
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults(), { providerDim: 1536 })
+    const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [],
+      providerDim: 1536,
+    })
 
     expect(result).toEqual({
       ok: true,
@@ -277,7 +280,10 @@ describe('resolveEmbedderConfig', () => {
       effectiveDim: 1024,
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults(), { matryoshkaSupported: true })
+    const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [installedModel('Xenova/all-MiniLM-L6-v2')],
+      matryoshkaSupported: true,
+    })
 
     expect(result).toEqual({
       ok: true,
@@ -301,7 +307,7 @@ describe('resolveEmbedderConfig', () => {
       defaultStorySettings: { embeddingBackend: 'provider' },
     })
 
-    const result = resolveEmbedderConfig(null, app, { providerDim: 1536 })
+    const result = resolveEmbedderConfig(null, app, { installedLocal: [], providerDim: 1536 })
 
     expect(result).toEqual({
       ok: true,

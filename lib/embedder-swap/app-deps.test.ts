@@ -371,7 +371,7 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
     )
 
     // Resolving the target against the story's still-local backend is the
-    // `unknown-local-model` failure cross-backend targets exist to avoid.
+    // `model-not-installed` failure cross-backend targets exist to avoid.
     expect(resolution).toMatchObject({
       ok: true,
       config: { backend: 'provider', providerId: 'prov1', modelId: TARGET_MODEL },
@@ -1051,7 +1051,7 @@ describe('crash recovery resolves its target from the marker', () => {
     await expect(resumeStorySwap('s1', ctx)).resolves.toBe('completed')
 
     // The marker is the only record a crash leaves behind. Resolving it against
-    // the story's still-local backend fails as `unknown-local-model`, which wedges
+    // the story's still-local backend fails as `model-not-installed`, which wedges
     // resume AND cancel and leaves the marker disabling every other action.
     expect(seen()?.targetConfig).toMatchObject({
       backend: 'provider',
@@ -1116,7 +1116,7 @@ describe('crash recovery resolves its target from the marker', () => {
     vi.mocked(cancelSwap).mockImplementationOnce(async () => {})
 
     // Resolving the marker against the story's local backend would fail as
-    // `unknown-local-model` and throw SwapConfigError before reaching the unwind,
+    // `model-not-installed` and throw SwapConfigError before reaching the unwind,
     // so getting 'cancelled' at all is half the assertion.
     await expect(cancelStorySwap('s1', ctx)).resolves.toBe('cancelled')
 

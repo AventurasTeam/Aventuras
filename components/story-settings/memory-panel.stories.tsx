@@ -15,6 +15,7 @@ import {
   storySettingsSchema,
   type StorySettings,
 } from '@/lib/db'
+import { CORE_LOCAL_FILES } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import {
   appSettingsStore,
@@ -112,6 +113,56 @@ const lateListInstalled = () =>
 const failingListInstalled = async (): Promise<InstalledModelInfo[]> => {
   throw new Error('listing failed')
 }
+
+const CUSTOM = 'acme/custom-embedder'
+const BROKEN = 'acme/broken-embedder'
+const GARBLED = 'acme/garbled-embedder'
+
+const READY_CUSTOM: InstalledModelInfo = {
+  id: CUSTOM,
+  dirName: 'acme--custom-embedder',
+  sizeBytes: 40_000_000,
+  corruptMeta: false,
+  source: 'custom-import',
+  installedAt: 1_700_000_000_000,
+  dim: 512,
+  files: [...CORE_LOCAL_FILES],
+  missingFiles: [],
+}
+
+const MISSING_FILES_INSTALL: InstalledModelInfo = {
+  id: BROKEN,
+  dirName: 'acme--broken-embedder',
+  sizeBytes: 20_000_000,
+  corruptMeta: false,
+  source: 'custom-import',
+  installedAt: 1_700_000_000_000,
+  dim: 512,
+  files: [...CORE_LOCAL_FILES],
+  missingFiles: ['tokenizer.json'],
+}
+
+const GARBLED_INSTALL: InstalledModelInfo = {
+  id: GARBLED,
+  dirName: 'acme--garbled-embedder',
+  sizeBytes: 12_000,
+  corruptMeta: true,
+  source: null,
+  installedAt: null,
+  dim: null,
+  files: [],
+  missingFiles: [],
+}
+
+const listWithDamaged = async (): Promise<InstalledModelInfo[]> => [
+  ...INSTALLED,
+  READY_CUSTOM,
+  MISSING_FILES_INSTALL,
+  GARBLED_INSTALL,
+]
+
+// Never lands: the inventory stays loading for the whole story.
+const pendingListInstalled = () => new Promise<InstalledModelInfo[]>(() => {})
 
 async function seedEmbeddingDefault(
   embeddingModelId: string | null,
@@ -224,7 +275,7 @@ export const StaleWithReason: Story = {
   },
 }
 
-export const ReasonModelMissing: Story = {
+export const ReasonModelNotInstalled: Story = {
   args: {
     storyId: STORY_ID,
     settings: buildSettings({ embedding_model_id: 'not-a-catalog-model' }),
@@ -236,7 +287,9 @@ export const ReasonModelMissing: Story = {
   },
   play: async () => {
     expect(await screen.findByText('7 rows pending re-embed.')).toBeInTheDocument()
-    expect(screen.getByText(t('storySettings:memory.reason.modelMissing'))).toBeInTheDocument()
+    expect(
+      await screen.findByText(t('storySettings:memory.reason.modelNotInstalled')),
+    ).toBeInTheDocument()
   },
 }
 
@@ -254,7 +307,77 @@ export const ReasonRetrying: Story = {
     // Config resolves fine (valid local model) — a non-zero stale count with
     // no config error means transient embed failures, not a blocked config.
     expect(await screen.findByText('3 rows pending re-embed.')).toBeInTheDocument()
-    expect(screen.getByText(t('storySettings:memory.reason.retrying'))).toBeInTheDocument()
+    expect(await screen.findByText(t('storySettings:memory.reason.retrying'))).toBeInTheDocument()
+  },
+}
+
+export const ReasonFilesMissing: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({ embedding_model_id: BROKEN }),
+    listInstalled: listWithDamaged,
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 2)
+  },
+  play: async () => {
+    expect(
+      await screen.findByText(
+        t('storySettings:memory.reason.filesMissing', { files: 'tokenizer.json' }),
+      ),
+    ).toBeInTheDocument()
+  },
+}
+
+export const ReasonDamagedInstall: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({ embedding_model_id: GARBLED }),
+    listInstalled: listWithDamaged,
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 2)
+  },
+  play: async () => {
+    expect(await screen.findByText(t('storySettings:memory.reason.damaged'))).toBeInTheDocument()
+  },
+}
+
+export const ReasonHiddenWhileInventoryLoads: Story = {
+  // A listing that hasn't landed is not an empty one: no false "not installed".
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({ embedding_model_id: 'not-a-catalog-model' }),
+    listInstalled: pendingListInstalled,
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 4)
+  },
+  play: async () => {
+    expect(await screen.findByText('4 rows pending re-embed.')).toBeInTheDocument()
+    for (const key of ['modelNotInstalled', 'modelMissing', 'retrying'] as const) {
+      expect(screen.queryByText(t(`storySettings:memory.reason.${key}`))).not.toBeInTheDocument()
+    }
+  },
+}
+
+export const CandidatesListReadyInstallsOnly: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: listWithDamaged },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    openEmbedderSwapDialog(STORY_ID)
+  },
+  play: async () => {
+    const custom = await screen.findByTestId(`swap-candidate-local:${CUSTOM}`)
+    // A non-catalog install has no display name; the id labels it.
+    expect(within(custom).getByText(CUSTOM)).toBeInTheDocument()
+    expect(screen.getByTestId(`swap-candidate-local:${GEMMA}`)).toBeInTheDocument()
+    expect(screen.queryByTestId(`swap-candidate-local:${BROKEN}`)).not.toBeInTheDocument()
+    expect(screen.queryByTestId(`swap-candidate-local:${GARBLED}`)).not.toBeInTheDocument()
   },
 }
 

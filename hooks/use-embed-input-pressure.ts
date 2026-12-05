@@ -12,6 +12,8 @@ import {
 import { countTokens } from '@/lib/retrieval'
 import { appSettingsStore, currentStoryStore } from '@/lib/stores'
 
+import { useInstalledModels } from './use-installed-models'
+
 // 300ms is about not re-entering the tokenizer, not about it being slow — the count is
 // sub-millisecond. A fast typist re-counts once rather than per keystroke.
 const DEBOUNCE_MS = 300
@@ -50,6 +52,7 @@ export function useEmbedInputPressure(text: string): EmbedInputPressure {
     (o) => o?.settings.embedding_provider_id ?? null,
   )
   const storyEffectiveDim = currentStoryStore.useCurrentStory((o) => o?.settings.effectiveDim)
+  const { installed } = useInstalledModels()
 
   const resolution = useMemo(
     () =>
@@ -67,6 +70,8 @@ export function useEmbedInputPressure(text: string): EmbedInputPressure {
           embeddingProviderId: appProviderId,
           defaultStorySettings: { embeddingBackend: appBackend },
         },
+        // Until the listing lands a local story resolves not-installed, so no window is read.
+        { installedLocal: installed ?? [] },
       ),
     [
       storyBackend,
@@ -76,6 +81,7 @@ export function useEmbedInputPressure(text: string): EmbedInputPressure {
       appModelId,
       appProviderId,
       appBackend,
+      installed,
     ],
   )
 

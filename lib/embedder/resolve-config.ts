@@ -1,6 +1,5 @@
 import type { StorySettings } from '@/lib/db'
 
-import { localModelDim } from './catalog'
 import {
   findInstalledModel,
   isInstalledModelReady,
@@ -13,12 +12,7 @@ import type { EmbedderConfig } from './types'
 export type EmbedderConfigFailure =
   | {
       ok: false
-      reason:
-        | 'no-model'
-        | 'no-provider'
-        | 'model-not-installed'
-        | 'missing-local-integration'
-        | 'unknown-local-model'
+      reason: 'no-model' | 'no-provider' | 'model-not-installed' | 'missing-local-integration'
     }
   | { ok: false; reason: 'model-files-missing'; missingFiles: string[]; corruptMeta: boolean }
 
@@ -31,8 +25,8 @@ export type EmbedderAppDefaults = {
 }
 
 export type EmbedderResolveOpts = {
-  /** The local models on disk. Without it the local arm reads the catalog alone. */
-  installedLocal?: readonly InstalledModelInfo[]
+  /** The local installs to resolve against; a local model absent from it is not installed. */
+  installedLocal: readonly InstalledModelInfo[]
   providerDim?: number
   matryoshkaSupported?: boolean
 }
@@ -96,24 +90,6 @@ export function localEmbedderConfig(
   }
 }
 
-// No listing: the catalog alone answers, blind to what is on disk.
-function catalogOnlyLocalConfig(modelId: string): EmbedderConfigResolution {
-  const dim = localModelDim(modelId)
-  if (dim === undefined) return { ok: false, reason: 'unknown-local-model' }
-  const integration = EMBEDDER_INTEGRATIONS[modelId]
-  if (integration === undefined) return { ok: false, reason: 'missing-local-integration' }
-  return {
-    ok: true,
-    config: {
-      backend: 'local',
-      modelId,
-      dim,
-      documentPrefix: integration.documentPrefix,
-      queryPrefix: integration.queryPrefix,
-    },
-  }
-}
-
 function resolveInstalledLocal(
   modelId: string,
   installedLocal: readonly InstalledModelInfo[],
@@ -135,7 +111,7 @@ export function resolveEmbedderConfig(
     'embeddingBackend' | 'embedding_model_id' | 'embedding_provider_id' | 'effectiveDim'
   > | null,
   app: EmbedderAppDefaults,
-  opts?: EmbedderResolveOpts,
+  opts: EmbedderResolveOpts,
 ): EmbedderConfigResolution {
   const backend = embedderBackendOf(story, app)
   const modelId = story !== null ? story.embedding_model_id : app.embeddingModelId
@@ -145,9 +121,7 @@ export function resolveEmbedderConfig(
     if (!nonEmpty(modelId)) {
       return { ok: false, reason: 'no-model' }
     }
-    return opts?.installedLocal === undefined
-      ? catalogOnlyLocalConfig(modelId)
-      : resolveInstalledLocal(modelId, opts.installedLocal)
+    return resolveInstalledLocal(modelId, opts.installedLocal)
   }
 
   if (!nonEmpty(providerId)) {
@@ -157,7 +131,7 @@ export function resolveEmbedderConfig(
     return { ok: false, reason: 'no-model' }
   }
   // null = unknown until first embed; the facade skips the dim check for it.
-  const dim = opts?.providerDim ?? null
+  const dim = opts.providerDim ?? null
   const effectiveDim = story?.effectiveDim ?? null
   return {
     ok: true,
@@ -168,7 +142,7 @@ export function resolveEmbedderConfig(
       dim,
       truncation:
         effectiveDim != null
-          ? { effectiveDim, serverSide: opts?.matryoshkaSupported ?? false }
+          ? { effectiveDim, serverSide: opts.matryoshkaSupported ?? false }
           : null,
     },
   }

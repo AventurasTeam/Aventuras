@@ -344,23 +344,13 @@ export async function finishWizard(
     },
   )
   if (!embedResolution.ok) {
-    if (embedResolution.reason === 'model-files-missing') {
-      return {
-        status: 'embed-blocked',
-        reason: embedResolution.reason,
-        backend: settings.embeddingBackend,
-        missingFiles: embedResolution.missingFiles,
-        corruptMeta: embedResolution.corruptMeta,
-      }
-    }
-    const { reason } = embedResolution
     return {
       status: 'embed-blocked',
-      reason:
-        reason === 'no-model' || reason === 'no-provider' || reason === 'missing-local-integration'
-          ? reason
-          : 'model-not-installed',
+      reason: embedResolution.reason,
       backend: settings.embeddingBackend,
+      ...(embedResolution.reason === 'model-files-missing'
+        ? { missingFiles: embedResolution.missingFiles, corruptMeta: embedResolution.corruptMeta }
+        : {}),
     }
   }
   const embedConfig = embedResolution.config

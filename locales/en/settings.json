@@ -79,6 +79,7 @@
     "testOk": "OK · dim {{dim}} · {{ms}} ms",
     "localListFailed": "Couldn't read your installed models. Open Embedding models to retry.",
     "localLoading": "Checking installed models…",
+    "notInstalled": "{{id}} — not installed",
     "testFailed": {
       "init": "The embedder couldn’t start. Check the model or provider settings above.",
       "call": "The embedder started but the test embed failed."

@@ -66,15 +66,7 @@ export function resolveEmbedderGate(
         corruptMeta: resolution.corruptMeta,
       }
     }
-    const { reason } = resolution
-    return {
-      usable: false,
-      backend,
-      reason:
-        reason === 'no-model' || reason === 'no-provider' || reason === 'missing-local-integration'
-          ? reason
-          : 'model-not-installed',
-    }
+    return { usable: false, backend, reason: resolution.reason }
   }
 
   const config = resolution.config

@@ -368,7 +368,7 @@ describe('embedder-swap engine', () => {
     const s = storySettings(sqlite)
     // A model-id-only flip would leave the story pointing at a provider model
     // under its old local backend — the shape that resolves as
-    // `unknown-local-model` on the next embed.
+    // `model-not-installed` on the next embed.
     expect(s?.embedding_model_id).toBe(NEW)
     expect(s?.embeddingBackend).toBe('provider')
     expect(s?.embedding_provider_id).toBe('prov1')

@@ -5,7 +5,7 @@ import type { SqlOp } from '../types'
  * Where a swap is sending the story. `backend` and `providerId` ride along
  * because a cross-backend swap has to survive a crash: the marker is the only
  * record of the target, and resolving a provider model id against the story's
- * still-current local backend fails as `unknown-local-model`.
+ * still-current local backend finds no install and fails as `model-not-installed`.
  */
 export type EmbeddingTarget = {
   modelId: string
