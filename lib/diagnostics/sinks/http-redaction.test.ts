@@ -347,6 +347,14 @@ describe('registerProviderSecrets', () => {
     )
   })
 
+  it('redacts a key stored with a space at both ends as fetch captures it behind a Bearer prefix', () => {
+    registerProviderSecrets({ apiKey: ' sk-abc-789 ' })
+    const sent = new Headers({ authorization: 'Bearer  sk-abc-789 ' }).get('authorization') ?? ''
+
+    expect(sent).toBe('Bearer  sk-abc-789')
+    expect(redactHeaders({ authorization: sent })).toEqual({ authorization: '***' })
+  })
+
   it('hides a registered custom header by name in any casing, whatever its value', () => {
     registerProviderSecrets({
       apiKey: '',
