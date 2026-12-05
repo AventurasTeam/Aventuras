@@ -13,7 +13,14 @@ import {
 } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { getCatalogEntry, testEmbedder, type EmbedderConfig } from '@/lib/embedder'
+import {
+  findInstalledModel,
+  getCatalogEntry,
+  isInstalledModelReady,
+  localEmbedderConfig,
+  testEmbedder,
+  type EmbedderConfig,
+} from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
@@ -25,6 +32,13 @@ type RunTestFn = (
   config: EmbedderConfig,
   provider?: Parameters<typeof testEmbedder>[1],
 ) => Promise<TestResult>
+
+// Technical detail under the translated init-failure line, as an EmbedderInitError's message is.
+function localTestRefusal(modelId: string, notReady: boolean): string {
+  return notReady
+    ? `Model "${modelId}" is not a ready install`
+    : `No embedder integration registered for model "${modelId}"`
+}
 
 type EmbedderDefaultCardProps = {
   /** Switches App Settings to the Embedding models tab (host-owned nav). */
@@ -202,13 +216,19 @@ export function EmbedderDefaultCard({
   const onTest = useCallback(async () => {
     setTestState('running')
     if (backend === 'local') {
-      const entry = embeddingModelId ? getCatalogEntry(embeddingModelId) : undefined
-      const result = await runTest({
-        backend: 'local',
-        modelId: embeddingModelId ?? '',
-        dim: entry?.dim ?? 0,
-      })
-      setTestState(result)
+      const model =
+        embeddingModelId == null ? undefined : findInstalledModel(installed ?? [], embeddingModelId)
+      const built =
+        model !== undefined && isInstalledModelReady(model) ? localEmbedderConfig(model) : null
+      if (built === null || !built.ok) {
+        setTestState({
+          ok: false,
+          kind: 'init',
+          message: localTestRefusal(embeddingModelId ?? '', built === null),
+        })
+        return
+      }
+      setTestState(await runTest(built.config))
       return
     }
     try {
@@ -225,7 +245,7 @@ export function EmbedderDefaultCard({
         message: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [backend, embeddingModelId, runTest, providerIdDraft, modelIdDraft])
+  }, [backend, embeddingModelId, installed, runTest, providerIdDraft, modelIdDraft])
 
   const backendOptions: SelectOption[] = [
     { value: 'local', label: t('settings:embedderDefault.backendLocal') },

@@ -327,7 +327,12 @@ export async function finishWizard(
   )
   if (!embedResolution.ok) {
     const reason =
-      embedResolution.reason === 'unknown-local-model' ? 'unknown-model' : embedResolution.reason
+      embedResolution.reason === 'unknown-local-model'
+        ? 'unknown-model'
+        : embedResolution.reason === 'model-files-missing' ||
+            embedResolution.reason === 'missing-local-integration'
+          ? 'model-not-installed'
+          : embedResolution.reason
     return { status: 'embed-blocked', reason, backend: settings.embeddingBackend }
   }
   const embedConfig = embedResolution.config

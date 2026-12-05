@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { EMBEDDER_CATALOG, sanitizeModelDirName, type InstalledModelInfo } from '@/lib/embedder'
+import { t } from '@/lib/i18n'
 
 import { EmbeddingModelsPanel } from './embedding-models-panel'
 
@@ -111,5 +112,76 @@ export const BothEntries: Story = {
   play: async () => {
     await expect(screen.findByText(LIGHTWEIGHT.displayName)).resolves.toBeTruthy()
     await expect(screen.findByText(MULTILINGUAL.displayName)).resolves.toBeTruthy()
+  },
+}
+
+// Gemma's prefixes are non-empty, so a config that drops them can't match.
+const GEMMA_READY_INSTALL: InstalledModelInfo = {
+  id: MULTILINGUAL.id,
+  dirName: 'onnx-community--embeddinggemma-300m-onnx',
+  sizeBytes: MULTILINGUAL.size_bytes,
+  corruptMeta: false,
+  source: 'catalog',
+  installedAt: 1_700_000_000_000,
+  dim: 768,
+  files: Object.keys(MULTILINGUAL.files),
+  missingFiles: [],
+}
+
+const MINILM_MISSING_TOKENIZER: InstalledModelInfo = {
+  id: LIGHTWEIGHT.id,
+  dirName: 'xenova--all-minilm-l6-v2',
+  sizeBytes: LIGHTWEIGHT.size_bytes,
+  corruptMeta: false,
+  source: 'catalog',
+  installedAt: 1_700_000_000_000,
+  dim: 384,
+  files: Object.keys(LIGHTWEIGHT.files),
+  missingFiles: ['tokenizer.json'],
+}
+
+export const TestRunsOnTheInstall: Story = {
+  args: {
+    listInstalled: () => Promise.resolve([GEMMA_READY_INSTALL]),
+    createDriver: stubDriver,
+    runTest: fn(async () => ({ ok: true as const, dim: 768, ms: 7 })),
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByText(MULTILINGUAL.displayName))
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: t('settings:embedding.testA11y', { model: MULTILINGUAL.displayName }),
+      }),
+    )
+    await waitFor(() => expect(args.runTest).toHaveBeenCalledTimes(1))
+    expect(args.runTest).toHaveBeenCalledWith({
+      backend: 'local',
+      modelId: 'onnx-community/embeddinggemma-300m-ONNX',
+      dim: 768,
+      documentPrefix: 'title: none | text: ',
+      queryPrefix: 'task: search result | query: ',
+    })
+  },
+}
+
+export const TestRefusesADamagedInstall: Story = {
+  args: {
+    listInstalled: () => Promise.resolve([MINILM_MISSING_TOKENIZER]),
+    createDriver: stubDriver,
+    runTest: fn(async () => ({ ok: true as const, dim: 384, ms: 1 })),
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByText(LIGHTWEIGHT.displayName))
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: t('settings:embedding.testA11y', { model: LIGHTWEIGHT.displayName }),
+      }),
+    )
+    await waitFor(() =>
+      expect(
+        screen.getByText('Model "Xenova/all-MiniLM-L6-v2" is not a ready install'),
+      ).toBeTruthy(),
+    )
+    expect(args.runTest).not.toHaveBeenCalled()
   },
 }

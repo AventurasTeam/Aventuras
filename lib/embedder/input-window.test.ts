@@ -7,7 +7,13 @@ import {
 } from './input-window'
 import type { EmbedderConfig } from './types'
 
-const local = (modelId: string): EmbedderConfig => ({ backend: 'local', modelId, dim: 384 })
+const local = (modelId: string): EmbedderConfig => ({
+  backend: 'local',
+  modelId,
+  dim: 384,
+  documentPrefix: '',
+  queryPrefix: '',
+})
 const provider: EmbedderConfig = {
   backend: 'provider',
   providerId: 'p1',

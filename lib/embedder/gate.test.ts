@@ -32,7 +32,13 @@ describe('resolveEmbedderGate', () => {
 
     expect(result).toEqual({
       usable: true,
-      config: { backend: 'local', modelId: LOCAL_CATALOG_ID, dim: 384 },
+      config: {
+        backend: 'local',
+        modelId: LOCAL_CATALOG_ID,
+        dim: 384,
+        documentPrefix: '',
+        queryPrefix: '',
+      },
     })
   })
 
@@ -84,7 +90,13 @@ describe('resolveEmbedderGate', () => {
 
     expect(result).toEqual({
       usable: true,
-      config: { backend: 'local', modelId: LOCAL_CATALOG_ID, dim: 384 },
+      config: {
+        backend: 'local',
+        modelId: LOCAL_CATALOG_ID,
+        dim: 384,
+        documentPrefix: '',
+        queryPrefix: '',
+      },
     })
   })
 

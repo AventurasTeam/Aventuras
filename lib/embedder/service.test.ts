@@ -69,7 +69,13 @@ describe('embedTexts routing + prefixing', () => {
   it('routes local MiniLM with unprefixed texts and returns unit-norm vectors', async () => {
     vi.mocked(embedLocal).mockResolvedValue({ vectors: [unit([0.6, 0.8])], dim: 2, truncated: [] })
 
-    const config: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 2 }
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 2,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
     const result = await embedTexts(config, ['hello'], 'document')
 
     expect(embedLocal).toHaveBeenCalledWith(MINILM, ['hello'], undefined)
@@ -77,24 +83,47 @@ describe('embedTexts routing + prefixing', () => {
     expect(result.dim).toBe(2)
   })
 
-  it('applies Gemma document/query prefixes per intent', async () => {
+  it("applies the config's document/query prefixes per intent", async () => {
     vi.mocked(embedLocal).mockResolvedValue({ vectors: [unit([1, 0])], dim: 2, truncated: [] })
-    const config: EmbedderConfig = { backend: 'local', modelId: GEMMA, dim: 2 }
+    // A catalog id under prefixes unlike its integration row: the config, not the row, decides.
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: GEMMA,
+      dim: 2,
+      documentPrefix: 'doc> ',
+      queryPrefix: 'ask> ',
+    }
 
     await embedTexts(config, ['world'], 'document')
-    expect(embedLocal).toHaveBeenLastCalledWith(GEMMA, ['title: none | text: world'], undefined)
+    expect(embedLocal).toHaveBeenLastCalledWith(GEMMA, ['doc> world'], undefined)
 
     await embedTexts(config, ['world'], 'query')
-    expect(embedLocal).toHaveBeenLastCalledWith(
-      GEMMA,
-      ['task: search result | query: world'],
-      undefined,
-    )
+    expect(embedLocal).toHaveBeenLastCalledWith(GEMMA, ['ask> world'], undefined)
+  })
+
+  it('embeds a ready non-catalog model, which has no integration row', async () => {
+    vi.mocked(embedLocal).mockResolvedValue({ vectors: [unit([1, 0])], dim: 2, truncated: [] })
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: 'acme/custom-embed',
+      dim: 2,
+      documentPrefix: 'passage: ',
+      queryPrefix: 'query: ',
+    }
+
+    await expect(embedTexts(config, ['world'], 'document')).resolves.toMatchObject({ dim: 2 })
+    expect(embedLocal).toHaveBeenLastCalledWith('acme/custom-embed', ['passage: world'], undefined)
   })
 
   it('forwards the abort signal to the local runtime', async () => {
     vi.mocked(embedLocal).mockResolvedValue({ vectors: [unit([1, 0])], dim: 2, truncated: [] })
-    const config: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 2 }
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 2,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
     const controller = new AbortController()
 
     await embedTexts(config, ['hello'], 'document', undefined, controller.signal)
@@ -142,7 +171,13 @@ describe('embedTexts routing + prefixing', () => {
 describe('embedTexts dim verification', () => {
   it('throws EmbedderCallError when returned dim differs from a known config dim', async () => {
     vi.mocked(embedLocal).mockResolvedValue({ vectors: [unit([1, 0])], dim: 2, truncated: [] })
-    const config: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 384 }
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 384,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
 
     await expect(embedTexts(config, ['a'])).rejects.toBeInstanceOf(EmbedderCallError)
     await expect(embedTexts(config, ['a'])).rejects.toThrow('expected 384, got 2')
@@ -187,6 +222,8 @@ describe('embedTexts dim verification', () => {
       backend: 'local',
       modelId: 'Xenova/all-MiniLM-L6-v2',
       dim: 384,
+      documentPrefix: '',
+      queryPrefix: '',
     }
 
     await expect(embedTexts(config, ['a'])).rejects.toThrow(
@@ -365,7 +402,13 @@ describe('embedAndBuildVecOps integration', () => {
     const queryVec = oneHot(384, 3)
     vi.mocked(embedLocal).mockResolvedValue({ vectors: [queryVec], dim: 384, truncated: [] })
 
-    const config: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 384 }
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 384,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
     const ops = await embedAndBuildVecOps(
       config,
       [{ kind: 'entity', id: 'e1', branchId: 'b1', fields: ['Kara', 'a scout'] }],
@@ -391,7 +434,13 @@ describe('embedAndBuildVecOps integration', () => {
 
   it('rethrows a failing vec-table ensure as EmbedderCallError', async () => {
     vi.mocked(embedLocal).mockResolvedValue({ vectors: [oneHot(384, 0)], dim: 384, truncated: [] })
-    const config: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 384 }
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 384,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
 
     const failingExec = async () => {
       throw new Error('disk full')
@@ -413,7 +462,13 @@ describe('embedAndBuildVecOps integration', () => {
   })
 
   it('returns no ops for an empty row set', async () => {
-    const config: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 384 }
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 384,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
     const ops = await embedAndBuildVecOps(config, [], async () => {})
     expect(ops).toEqual([])
     expect(embedLocal).not.toHaveBeenCalled()
@@ -423,7 +478,13 @@ describe('embedAndBuildVecOps integration', () => {
 describe('testEmbedder', () => {
   it('returns a success result with a non-negative duration', async () => {
     vi.mocked(embedLocal).mockResolvedValue({ vectors: [unit([1, 0])], dim: 2, truncated: [] })
-    const config: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 2 }
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 2,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
 
     const result = await testEmbedder(config)
     expect(result.ok).toBe(true)
@@ -435,7 +496,13 @@ describe('testEmbedder', () => {
 
   it('captures an init failure into the result union without throwing', async () => {
     vi.mocked(embedLocal).mockRejectedValue(new EmbedderInitError('session never came up'))
-    const config: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 2 }
+    const config: EmbedderConfig = {
+      backend: 'local',
+      modelId: MINILM,
+      dim: 2,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
 
     const result = await testEmbedder(config)
     expect(result).toEqual({ ok: false, kind: 'init', message: 'session never came up' })
@@ -461,7 +528,13 @@ describe('embedAndBuildVecOps — vector/row alignment', () => {
     vi.mocked(embedLocal).mockResolvedValue({ vectors, dim: 3, truncated: [] })
 
     const ops = await embedAndBuildVecOps(
-      { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', dim: 3 },
+      {
+        backend: 'local',
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        dim: 3,
+        documentPrefix: '',
+        queryPrefix: '',
+      },
       rows,
       async () => {},
     )
@@ -492,7 +565,13 @@ describe('embedAndBuildVecOps — vector/row alignment', () => {
     })
 
     await embedAndBuildVecOps(
-      { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', dim: 2 },
+      {
+        backend: 'local',
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        dim: 2,
+        documentPrefix: '',
+        queryPrefix: '',
+      },
       rows,
       async () => {},
     )
@@ -503,7 +582,13 @@ describe('embedAndBuildVecOps — vector/row alignment', () => {
 })
 
 describe('truncation reporting', () => {
-  const localConfig = { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', dim: 2 } as const
+  const localConfig = {
+    backend: 'local',
+    modelId: 'Xenova/all-MiniLM-L6-v2',
+    dim: 2,
+    documentPrefix: '',
+    queryPrefix: '',
+  } as const
   const rows = [
     { kind: 'entity', id: 'e1', branchId: 'b1', fields: ['Kara', 'a scout'] },
     { kind: 'lore', id: 'l1', branchId: 'b1', fields: ['Harbour', 'a long body'] },
@@ -575,7 +660,13 @@ describe('truncation reporting', () => {
 
 describe('embedRowsToVecOps — per-kind guard against a source row that moved on', () => {
   const KINDS: VecTargetKind[] = ['entity', 'lore', 'happening', 'thread', 'chapter']
-  const cfg: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 384 }
+  const cfg: EmbedderConfig = {
+    backend: 'local',
+    modelId: MINILM,
+    dim: 384,
+    documentPrefix: '',
+    queryPrefix: '',
+  }
 
   beforeEach(() => {
     vi.mocked(embedLocal).mockImplementation(async (_id, texts: string[]) => ({

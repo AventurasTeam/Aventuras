@@ -359,7 +359,7 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
     // a provider model: ok at resolve time, a 4xx on the first embed.
     expect(resolution).toMatchObject({
       ok: true,
-      config: { backend: 'local', modelId: MINILM, dim: 384 },
+      config: { backend: 'local', modelId: MINILM, dim: 384, documentPrefix: '', queryPrefix: '' },
     })
   })
 
@@ -1001,7 +1001,13 @@ describe('crash recovery resolves its target from the marker', () => {
 })
 
 describe('composeRetrievalEmbedDeps', () => {
-  const LOCAL_CONFIG: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 384 }
+  const LOCAL_CONFIG: EmbedderConfig = {
+    backend: 'local',
+    modelId: MINILM,
+    dim: 384,
+    documentPrefix: '',
+    queryPrefix: '',
+  }
   const PROVIDER_CONFIG: EmbedderConfig = {
     backend: 'provider',
     providerId: 'prov1',
@@ -1242,10 +1248,10 @@ describe('buildDrainController', () => {
     buildDrainController({ db: {} as DbCtx['db'], runInTransaction: vi.fn() })
     const drainDeps = vi.mocked(createDrainController).mock.calls.at(-1)?.[0]
 
-    const out = await drainDeps!.revalidateRows({ backend: 'local', modelId: MINILM, dim: 384 }, [
-      fresh,
-      drifted,
-    ])
+    const out = await drainDeps!.revalidateRows(
+      { backend: 'local', modelId: MINILM, dim: 384, documentPrefix: '', queryPrefix: '' },
+      [fresh, drifted],
+    )
 
     expect(out.staleRows).toEqual([drifted])
     expect(out.freshOps.map((op) => op.params)).toEqual([['ent_fresh', 'b1', 'Kael', 'A knight.']])

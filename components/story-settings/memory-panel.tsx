@@ -55,11 +55,14 @@ const declineStoryUpgrade: DeclineEmbeddingUpgradeFn = (storyId, modelId) =>
   declineEmbeddingUpgrade(storyId, modelId, ctx)
 
 // Unresolvable-config reasons the memory tab can explain (see resolveEmbedderConfig);
-// 'no-model' and 'unknown-local-model' both read as "the model is gone" to the user.
+// every local failure reads as "the model is gone" to the user.
 const REASON_KEY = {
   'no-model': 'modelMissing',
   'no-provider': 'providerUnconfigured',
   'unknown-local-model': 'modelMissing',
+  'model-not-installed': 'modelMissing',
+  'model-files-missing': 'modelMissing',
+  'missing-local-integration': 'modelMissing',
 } as const
 
 type MemoryPanelProps = {

@@ -13,7 +13,13 @@ const mocks = vi.hoisted(() => ({ embedLocal: vi.fn() }))
 vi.mock('./local/runtime', () => ({ embedLocal: mocks.embedLocal }))
 
 const MINILM = 'Xenova/all-MiniLM-L6-v2'
-const cfg: EmbedderConfig = { backend: 'local', modelId: MINILM, dim: 384 }
+const cfg: EmbedderConfig = {
+  backend: 'local',
+  modelId: MINILM,
+  dim: 384,
+  documentPrefix: '',
+  queryPrefix: '',
+}
 
 function row(id: string): EmbeddedFieldRow {
   return { kind: 'entity', id, branchId: 'b1', fields: [`Name ${id}`, `Desc ${id}`] }
@@ -154,7 +160,13 @@ describe('drain controller', () => {
   // one pass resolves ok again, under a different embedder.
   it('withholds the clears when a swap completes onto another model mid-pass', async () => {
     let calls = 0
-    const swapped: EmbedderConfig = { backend: 'local', modelId: 'Xenova/bge-small-en', dim: 384 }
+    const swapped: EmbedderConfig = {
+      backend: 'local',
+      modelId: 'Xenova/bge-small-en',
+      dim: 384,
+      documentPrefix: '',
+      queryPrefix: '',
+    }
     const { runInTransaction, onDrained } = await clearsWithheldWhen({
       resolveConfig: () => {
         calls += 1

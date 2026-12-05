@@ -8,7 +8,7 @@ import { hydrateAppSettings } from '@/lib/stores'
 
 import { EmbedderDefaultCard } from './embedder-default-card'
 
-const [LOCAL_ENTRY] = EMBEDDER_CATALOG.models
+const [LOCAL_ENTRY, GEMMA_ENTRY] = EMBEDDER_CATALOG.models
 
 type RawConfig = {
   providers?: unknown[]
@@ -140,5 +140,44 @@ export const ProviderProbeDeclaresUnknownDim: Story = {
       expect.objectContaining({ backend: 'provider', dim: null }),
       expect.anything(),
     )
+  },
+}
+
+const GEMMA_READY_INSTALL: InstalledModelInfo = {
+  id: GEMMA_ENTRY.id,
+  dirName: 'onnx-community--embeddinggemma-300m-onnx',
+  sizeBytes: GEMMA_ENTRY.size_bytes,
+  corruptMeta: false,
+  source: 'catalog',
+  installedAt: 1_700_000_000_000,
+  dim: 768,
+  files: Object.keys(GEMMA_ENTRY.files),
+  missingFiles: [],
+}
+
+export const LocalTestRunsOnTheInstall: Story = {
+  args: {
+    listInstalled: () => Promise.resolve([GEMMA_READY_INSTALL]),
+    onManage: fn(),
+    runTest: fn(async () => ({ ok: true as const, dim: 768, ms: 1 })),
+  },
+  beforeEach: seed({
+    embeddingModelId: GEMMA_ENTRY.id,
+    defaultStorySettings: { embeddingBackend: 'local' },
+  }),
+  play: async ({ args }) => {
+    // The picker renders once the listing lands; a Test pressed before it finds no install.
+    await screen.findByText(GEMMA_ENTRY.displayName)
+    await userEvent.click(
+      screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    await waitFor(() => expect(args.runTest).toHaveBeenCalledTimes(1))
+    expect(args.runTest).toHaveBeenCalledWith({
+      backend: 'local',
+      modelId: 'onnx-community/embeddinggemma-300m-ONNX',
+      dim: 768,
+      documentPrefix: 'title: none | text: ',
+      queryPrefix: 'task: search result | query: ',
+    })
   },
 }

@@ -19,10 +19,13 @@ import { logger } from '@/lib/diagnostics'
 import {
   EMBEDDER_CATALOG,
   createEmbedderDownloadDriver,
+  isInstalledModelReady,
+  localEmbedderConfig,
   sanitizeModelDirName,
   testEmbedder,
   toDialogCatalogEntry,
   type CatalogModelEntry,
+  type EmbedderConfig,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
@@ -34,11 +37,14 @@ type LocalTestResult =
   | { ok: true; dim: number; ms: number }
   | { ok: false; kind: 'init' | 'call'; message: string }
 
-type RunTestFn = (config: {
-  backend: 'local'
-  modelId: string
-  dim: number
-}) => Promise<LocalTestResult>
+type RunTestFn = (config: Extract<EmbedderConfig, { backend: 'local' }>) => Promise<LocalTestResult>
+
+// Technical detail under the translated init-failure line, as an EmbedderInitError's message is.
+function localTestRefusal(modelId: string, notReady: boolean): string {
+  return notReady
+    ? `Model "${modelId}" is not a ready install`
+    : `No embedder integration registered for model "${modelId}"`
+}
 
 type CreateDriverFn = (entry: CatalogModelEntry) => DialogDriver
 
@@ -174,9 +180,20 @@ function CatalogEntryRow({
 
   const onTest = useCallback(async () => {
     setTestState('running')
-    const result = await runTest({ backend: 'local', modelId: entry.id, dim: entry.dim })
-    setTestState(result)
-  }, [runTest, entry.id, entry.dim])
+    const built =
+      installedInfo != null && isInstalledModelReady(installedInfo)
+        ? localEmbedderConfig(installedInfo)
+        : null
+    if (built === null || !built.ok) {
+      setTestState({
+        ok: false,
+        kind: 'init',
+        message: localTestRefusal(entry.id, built === null),
+      })
+      return
+    }
+    setTestState(await runTest(built.config))
+  }, [runTest, installedInfo, entry.id])
 
   return (
     <>

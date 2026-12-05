@@ -29,8 +29,13 @@ export type {
   RuntimeEp,
 } from './installed'
 
-export { embedderReadDim, resolveEmbedderConfig } from './resolve-config'
-export type { EmbedderAppDefaults, EmbedderConfigResolution } from './resolve-config'
+export { embedderReadDim, localEmbedderConfig, resolveEmbedderConfig } from './resolve-config'
+export type {
+  EmbedderAppDefaults,
+  EmbedderConfigFailure,
+  EmbedderConfigResolution,
+  EmbedderResolveOpts,
+} from './resolve-config'
 
 export { createDrainController } from './drain'
 export type { DrainDeps } from './drain'

@@ -58,6 +58,13 @@ export function resolveEmbedderGate(
     if (resolution.reason === 'unknown-local-model') {
       return { usable: false, backend, reason: 'unknown-model' }
     }
+    // Only a listing produces these, and the gate passes none yet.
+    if (
+      resolution.reason === 'model-files-missing' ||
+      resolution.reason === 'missing-local-integration'
+    ) {
+      return { usable: false, backend, reason: 'model-not-installed' }
+    }
     return { usable: false, backend, reason: resolution.reason }
   }
 

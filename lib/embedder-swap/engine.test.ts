@@ -33,7 +33,13 @@ const OLD = 'model-old'
 const NEW = 'model-new'
 const DIM = 384
 
-const cfg = (modelId: string, dim = DIM): EmbedderConfig => ({ backend: 'local', modelId, dim })
+const cfg = (modelId: string, dim = DIM): EmbedderConfig => ({
+  backend: 'local',
+  modelId,
+  dim,
+  documentPrefix: '',
+  queryPrefix: '',
+})
 
 function fakeVec(dim: number, seed: number): Uint8Array {
   const arr = new Float32Array(dim)
