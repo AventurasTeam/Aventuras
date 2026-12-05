@@ -13,7 +13,11 @@ import {
   type InstalledModelInfo,
   type ReadyInstalledModel,
 } from '@/lib/embedder'
-import type { LocalModelUser, RemoveLocalModelResult } from '@/lib/embedder-swap'
+import {
+  refreshInstalledModels,
+  type LocalModelUser,
+  type RemoveLocalModelResult,
+} from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
@@ -98,12 +102,17 @@ const getName = (entry: CatalogModelEntry) =>
   t('settings:embedding.getA11y', { model: entry.displayName })
 const testName = (label: string) => t('settings:embedding.testA11y', { model: label })
 
-const rowOf = (id: string) => screen.findByTestId(`embedding-model-row-${id}`)
+const rowTestId = (id: string) => `embedding-model-row-${id}`
+const rowOf = (id: string) => screen.findByTestId(rowTestId(id))
 
 async function expand(id: string): Promise<HTMLElement> {
   const row = await rowOf(id)
   await userEvent.click(within(row).getByText(id))
   return row
+}
+
+function triggerOf(row: HTMLElement, id: string): HTMLElement | null {
+  return within(row).getByText(id).closest('button')
 }
 
 const meta: Meta<typeof EmbeddingModelsPanel> = {
@@ -280,6 +289,26 @@ export const RowMenuSlot: Story = {
       const row = await rowOf(id)
       expect(within(row).getByTestId(`row-menu-${id}`)).toBeInTheDocument()
     }
+  },
+}
+
+/** A row that leaves the listing and returns, as a remove then a reinstall do, comes back collapsed. */
+export const ReturningRowStartsCollapsed: Story = {
+  args: { listInstalled: listing(curated(LIGHTWEIGHT), CUSTOM), createDriver: stubDriver },
+  play: async () => {
+    const row = await expand(LIGHTWEIGHT.id)
+    await waitFor(() =>
+      expect(triggerOf(row, LIGHTWEIGHT.id)).toHaveAttribute('aria-expanded', 'true'),
+    )
+    // CUSTOM stays listed throughout, so the accordion itself never unmounts.
+    await refreshInstalledModels(listing(CUSTOM))
+    await waitFor(() => expect(screen.queryByTestId(rowTestId(LIGHTWEIGHT.id))).toBeNull())
+    await refreshInstalledModels(listing(curated(LIGHTWEIGHT), CUSTOM))
+    const back = await rowOf(LIGHTWEIGHT.id)
+    expect(triggerOf(back, LIGHTWEIGHT.id)).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      within(back).queryByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    ).not.toBeInTheDocument()
   },
 }
 

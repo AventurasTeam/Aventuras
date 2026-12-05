@@ -46,6 +46,11 @@ function removeRowMenu(model: InstalledModelInfo): ReactNode {
   return <RemoveLocalModelRowMenu model={model} />
 }
 
+function keepListed(dirNames: string[], installed: InstalledModelInfo[] | null): string[] {
+  const kept = dirNames.filter((dirName) => installed?.some((m) => m.dirName === dirName))
+  return kept.length === dirNames.length ? dirNames : kept
+}
+
 export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's listInstalledLocal. */
   listInstalled?: () => Promise<InstalledModelInfo[]>
@@ -73,6 +78,13 @@ export function EmbeddingModelsPanel({
   const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   // One clock per mount, so every row's "last tested" reads against the same now.
   const [nowMs] = useState(() => Date.now())
+  // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
+  const [expanded, setExpanded] = useState<string[]>([])
+  const [listedFor, setListedFor] = useState(installed)
+  if (listedFor !== installed) {
+    setListedFor(installed)
+    setExpanded((prev) => keepListed(prev, installed))
+  }
 
   const notInstalled = useMemo(
     () =>
@@ -133,7 +145,7 @@ export function EmbeddingModelsPanel({
         </Text>
       ) : null}
       {installed != null && installed.length > 0 ? (
-        <Accordion type="multiple">
+        <Accordion type="multiple" value={expanded} onValueChange={setExpanded}>
           {installed.map((model) => (
             <AccordionItem
               key={model.dirName}
