@@ -885,21 +885,13 @@ merged first, it is regenerated on top of that one, as it is on top of
 
 ## Open questions
 
-The four planning questions are settled (Implementation notes: the
-last test's home, what a remove does to the app default, the removal
-design's audit, releasing the session before the delete). One is open
-with the developer:
-
-- **Does the creation gate name the model?** The Removal paragraph in
-  model-management.md says a removed app default leaves new stories
-  "blocked at the creation gate with `model-not-installed`, naming the
-  model", and D17's reasoning leans on it, but the gate's copy names no
-  model. Either the gate's copy gains the model's name, or that
-  paragraph drops "naming the model".
+None open. The four planning questions and the one raised at review
+(whether the creation gate names the model) are settled in
+Implementation notes.
 
 ## Implementation notes
 
-Shipped as two stacked PRs: #854 (health: Tasks 1–16) and PR 2
+Shipped as two stacked PRs: #854 (health: Tasks 1–16) and #858
 (removal and the swap trap: Tasks 17–24). The stack merges together:
 PR 1 alone lists damaged rows without `Remove…` and keeps the cancel's
 live target resolve.
@@ -913,8 +905,9 @@ live target resolve.
   remove takes it, a reinstall reads `—`, no migration.
 - **What a remove does to the app default (D17).** The pointer stays;
   the Remove dialog adds a line when the model is the default for new
-  stories. Whether the creation gate's copy names the model is open
-  with the developer (see Decisions pending on the PR).
+  stories. The creation gate names the model (developer, 2026-12-05):
+  its `model-not-installed`, missing-files and damaged bodies carry the
+  model's catalog name, or its id for a model outside the catalog.
 - **The upgrade prompt and the card's stale default (D18).** Folded in
   (Scope: in, "The upgrade prompt and the card's stale default"). The
   prompt also reads every non-inventory blocker at the open, so a
