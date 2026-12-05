@@ -893,7 +893,7 @@ Implementation notes.
 
 Shipped as two stacked PRs: #854 (health: Tasks 1–16) and #858
 (removal and the swap trap: Tasks 17–24). The stack merges together:
-PR 1 alone lists damaged rows without `Remove…` and keeps the cancel's
+#854 alone lists damaged rows without `Remove…` and keeps the cancel's
 live target resolve.
 
 ### Developer decisions
@@ -909,12 +909,12 @@ live target resolve.
   its `model-not-installed`, missing-files and damaged bodies carry the
   model's catalog name, or its id for a model outside the catalog.
 - **The upgrade prompt and the card's stale default (D18).** Folded in
-  (Scope: in, "The upgrade prompt and the card's stale default"). The
+  ([The upgrade prompt and the card's stale default](#the-upgrade-prompt-and-the-cards-stale-default)). The
   prompt also reads every non-inventory blocker at the open, so a
   recovery report at the open still drops it while the inventory loads
   (provisional, from #854's review).
-- **Slice size (D19).** Kept whole, shipped as the stack. PR 1 moved
-  Task 16's two comment-only spec edits into PR 2 to stay at 98
+- **Slice size (D19).** Kept whole, shipped as the stack. #854 moved
+  Task 16's two comment-only spec edits into #858 to stay at 98
   non-docs files (provisional).
 - **Drafts.** The Remove dialog's story list and count leave out
   `status = 'draft'` stories, as canon's other deletion dialogs do; the
@@ -932,8 +932,10 @@ live target resolve.
   synchronous `resolveConfig(storyId, installed)` serves every later
   check, so no scan sits between a check and its commit. The controller
   reports `runningStoryId()`. The drain is no longer one of
-  `resolveEmbedderConfigLive`'s callers (the list under "The resolver
-  and its callers" predates this).
+  `resolveEmbedderConfigLive`'s callers (the list under
+  [The resolver and its callers](#the-resolver-and-its-callers) predates
+  this), and `embedClassifierDescriptions` resolves through
+  `resolveStorySwapConfigLive` directly.
 - **Identity is the folder (D3).** The mark, the hold, the funnel's
   users and native eviction key on `sanitizeModelDirName(id)`.
 - **Admission targets (D4).** Recorded for `startStorySwap` and
