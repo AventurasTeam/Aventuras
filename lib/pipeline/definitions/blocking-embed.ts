@@ -1,6 +1,6 @@
 import type { StorySettings } from '@/lib/db'
 import { embedderReadDim, type EmbedderConfig } from '@/lib/embedder'
-import { resolveStorySwapConfig } from '@/lib/embedder-swap'
+import { resolveStorySwapConfigLive } from '@/lib/embedder-swap'
 
 import type { PhaseFailure } from '../types'
 
@@ -12,12 +12,15 @@ export function embedderInitFailure(detail: string): PhaseFailure {
   return { status: 'failed', error: { kind: 'embedder', reason: 'init', detail, staleCount: null } }
 }
 
-/** The story's embedder and its probed dim, or the init failure that ends the run. */
-export function resolveStoryEmbedder(
+/**
+ * The story's embedder and its probed dim, or the init failure that ends the run. A failed
+ * read of the installed models rejects: it says nothing about whether the model is there.
+ */
+export async function resolveStoryEmbedder(
   storyId: string,
   settings: StorySettings,
-): { config: EmbedderConfig; dim: number } | PhaseFailure {
-  const resolution = resolveStorySwapConfig(storyId, {
+): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
+  const resolution = await resolveStorySwapConfigLive(storyId, {
     modelId: settings.embedding_model_id,
     backend: settings.embeddingBackend,
     providerId: settings.embedding_provider_id,

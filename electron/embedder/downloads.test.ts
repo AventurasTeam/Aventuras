@@ -1,13 +1,48 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deletePartial, downloadFile, persistInstall } from './downloads'
+import type { EmbedderManifestInput } from './types'
+
+// downloads.ts imports ./paths, which imports electron's app; the writer never reads it.
+vi.mock('electron', () => ({ app: {} }))
+
+// Records the writer's file operations in order, and can make the final rename fail.
+const fsHook = vi.hoisted(() => ({ log: [] as string[], failMetaRename: false }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  const writeFile = actual.writeFile as (...args: unknown[]) => Promise<void>
+  const rename = actual.rename as (from: string, to: string) => Promise<void>
+  const nameOf = (path: string): string => path.split(/[\\/]/).pop() ?? path
+  return {
+    ...actual,
+    writeFile: async (...args: unknown[]): Promise<void> => {
+      fsHook.log.push(`write ${nameOf(String(args[0]))}`)
+      return writeFile(...args)
+    },
+    rename: async (from: string, to: string): Promise<void> => {
+      if (fsHook.failMetaRename && nameOf(to) === 'meta.json') {
+        throw new Error('EIO: rename failed')
+      }
+      fsHook.log.push(`rename ${nameOf(from)} -> ${nameOf(to)}`)
+      return rename(from, to)
+    },
+  }
+})
 
 const PAYLOAD = Buffer.from('a'.repeat(20000) + 'the-quick-brown-fox' + 'b'.repeat(20000))
 const PAYLOAD_SHA = createHash('sha256').update(PAYLOAD).digest('hex')
@@ -348,27 +383,127 @@ describe('downloadFile — disk failures', () => {
   })
 })
 
+const MANIFEST: EmbedderManifestInput = {
+  source: 'catalog',
+  dim: 384,
+  files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+}
+
+const ATTESTATION = {
+  timestamp: 1_700_000_000_000,
+  licenseSha256: 'abc123',
+  sourceUrl: 'https://huggingface.co/x',
+  revision: 'rev123',
+}
+
+// `unknown`: the refusal cases hand main what a compromised renderer could.
+function persistArgs(dir: string, manifest: unknown = MANIFEST, attestation = ATTESTATION) {
+  return {
+    destDir: dir,
+    modelId: 'Xenova/all-MiniLM-L6-v2',
+    licenseText: 'MIT License text',
+    attestation,
+    manifest: manifest as EmbedderManifestInput,
+  }
+}
+
 describe('persistInstall', () => {
-  it('writes LICENSE.txt, .attestation, and meta.json', async () => {
+  beforeEach(() => {
+    fsHook.log = []
+    fsHook.failMetaRename = false
+  })
+
+  it('writes LICENSE.txt, .attestation, then the full manifest through a temporary file', async () => {
     const dir = freshDir()
-    const attestation = {
-      timestamp: 1_700_000_000_000,
-      licenseSha256: 'abc123',
-      sourceUrl: 'https://huggingface.co/x',
-      revision: 'rev123',
-    }
-    await persistInstall({
-      destDir: dir,
-      modelId: 'Xenova/all-MiniLM-L6-v2',
-      licenseText: 'MIT License text',
-      attestation,
-    })
+
+    await persistInstall(persistArgs(dir))
+
     expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe('MIT License text')
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(attestation)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(ATTESTATION)
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'Xenova/all-MiniLM-L6-v2',
-      installedAt: attestation.timestamp,
+      source: 'catalog',
+      installedAt: ATTESTATION.timestamp,
+      dim: 384,
+      files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
     })
+    expect(fsHook.log).toEqual([
+      'write LICENSE.txt',
+      'write .attestation',
+      expect.stringMatching(/^write meta\.json\.[^\\/]+\.tmp$/),
+      expect.stringMatching(/^rename meta\.json\.[^\\/]+\.tmp -> meta\.json$/),
+    ])
+    expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
+  })
+
+  it('keeps the prefixes a caller supplies and no key it does not know', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, {
+        ...MANIFEST,
+        source: 'custom-import',
+        documentPrefix: 'passage: ',
+        queryPrefix: '',
+        id: 'evil/override',
+        installedAt: 0,
+        extra: true,
+      }),
+    )
+
+    expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
+      id: 'Xenova/all-MiniLM-L6-v2',
+      source: 'custom-import',
+      installedAt: ATTESTATION.timestamp,
+      dim: 384,
+      files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+      documentPrefix: 'passage: ',
+      queryPrefix: '',
+    })
+  })
+
+  it('leaves no meta.json, and no temporary file, when the rename fails', async () => {
+    const dir = freshDir()
+    fsHook.failMetaRename = true
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow('EIO: rename failed')
+
+    expect(existsSync(join(dir, 'meta.json'))).toBe(false)
+    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt'])
+  })
+
+  it.each([
+    ['dim 0', { ...MANIFEST, dim: 0 }, /dim/],
+    ['a fractional dim', { ...MANIFEST, dim: 384.5 }, /dim/],
+    [
+      'a files entry that escapes the folder',
+      { ...MANIFEST, files: [...MANIFEST.files, '../x'] },
+      /Invalid file name/,
+    ],
+    ['a files entry that is not a string', { ...MANIFEST, files: [...MANIFEST.files, 7] }, /files/],
+    [
+      'files without tokenizer.json',
+      { ...MANIFEST, files: MANIFEST.files.filter((name) => name !== 'tokenizer.json') },
+      /tokenizer\.json/,
+    ],
+    ['an unknown source', { ...MANIFEST, source: 'web' }, /source/],
+    ['a prefix that is not a string', { ...MANIFEST, documentPrefix: 3 }, /documentPrefix/],
+  ])('refuses a manifest with %s and writes nothing', async (_label, manifest, message) => {
+    const dir = freshDir()
+
+    await expect(persistInstall(persistArgs(dir, manifest))).rejects.toThrow(message)
+
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('refuses an attestation without a finite timestamp and writes nothing', async () => {
+    const dir = freshDir()
+
+    await expect(
+      persistInstall(persistArgs(dir, MANIFEST, { ...ATTESTATION, timestamp: Number.NaN })),
+    ).rejects.toThrow(/timestamp/)
+
+    expect(readdirSync(dir)).toEqual([])
   })
 })
 

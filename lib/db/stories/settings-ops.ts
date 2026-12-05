@@ -2,10 +2,9 @@ import { storySettingsSchema, type StorySettings } from './story-config-schema'
 import type { SqlOp } from '../types'
 
 /**
- * Where a swap is sending the story. `backend` and `providerId` ride along
- * because a cross-backend swap has to survive a crash: the marker is the only
- * record of the target, and resolving a provider model id against the story's
- * still-current local backend fails as `unknown-local-model`.
+ * Where a swap is sending the story. `backend` and `providerId` ride along: the marker is
+ * the only record of the target after a crash, and a provider model id resolved against the
+ * still-local backend fails as `model-not-installed`.
  */
 export type EmbeddingTarget = {
   modelId: string

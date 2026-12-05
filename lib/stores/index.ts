@@ -27,6 +27,7 @@ import {
 } from './ui/chapter-overlays'
 import { embedderSwapStore } from './ui/embedder-swap'
 import { embeddingStatusStore } from './ui/embedding-status'
+import { installedModelsStore } from './ui/installed-models'
 import { listCollapseStore } from './ui/list-collapse'
 import { readerHoldStore } from './ui/reader-hold'
 import { readerRailStore } from './ui/reader-rail'
@@ -55,6 +56,7 @@ export function resetAllStores(): void {
   appSettingsStore.__reset()
   embedderSwapStore.__reset()
   embeddingStatusStore.__reset()
+  installedModelsStore.__reset()
   blockingOverlaysStore.__reset()
   chapterOverlaysStore.__reset()
   listCollapseStore.__reset()
@@ -83,6 +85,7 @@ export {
   happeningInvolvementsStore,
   happeningsStore,
   hydrateAppSettings,
+  installedModelsStore,
   listCollapseStore,
   loreStore,
   navigationStore,
@@ -150,6 +153,7 @@ export type {
 } from './generation/generation'
 export type { NavigationSnapshot } from './navigation/navigation'
 export type { OpenFailure, OpenFailureKind, StoriesSnapshot } from './stories/stories'
+export type { InstalledModelsState } from './ui/installed-models'
 export type { RecoveryReportSnapshot } from './ui/recovery-report'
 export type {
   ChapterOverlaysState,

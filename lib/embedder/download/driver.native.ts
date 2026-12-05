@@ -8,17 +8,18 @@
 // API's createDownloadResumable is the only one that gives both, so this file
 // imports it explicitly from 'expo-file-system/legacy' alongside the new
 // Directory/File classes for everything else.
-import { File } from 'expo-file-system'
+import { File, type Directory } from 'expo-file-system'
 import { createDownloadResumable } from 'expo-file-system/legacy'
 
 import type { DialogDriver } from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
 import type { EmbedderAttestation } from '@/types/embedder-bridge'
 
-import { buildDownloadPlan, findPlanRow } from './catalog-files'
+import { buildDownloadPlan, findPlanRow, requireCatalogDim } from './catalog-files'
 import { EmbedderDownloadError } from './failure'
 import { fetchModelCard, resolveHfModel } from './model-card'
 import type { CatalogModelEntry } from '../catalog'
+import { localModelMetaSchema, type LocalModelMeta } from '../installed'
 import { lazyModule } from '../lazy-module'
 import { modelDir } from '../local/paths.native'
 import { evictBundle, smokeTestLocal } from '../local/runtime.native'
@@ -88,6 +89,21 @@ class DownloadCancelledError extends Error {
   readonly cancelled = true
   constructor() {
     super('Download cancelled')
+  }
+}
+
+// expo's File.rename refuses an existing destination, so a reinstall drops the old manifest just
+// before the rename; a crash between the two leaves no meta.json, which every scan reads as partial.
+function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
+  const temp = new File(dir, `meta.json.${crypto.randomUUID()}.tmp`)
+  temp.write(JSON.stringify(manifest, null, 2))
+  try {
+    const current = new File(dir, 'meta.json')
+    if (current.exists) current.delete()
+    temp.rename('meta.json')
+  } catch (error) {
+    if (temp.exists) temp.delete()
+    throw error
   }
 }
 
@@ -196,26 +212,31 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
       return (await hashFile(new File(dir, row.fileName))).toLowerCase()
     },
 
-    // `ep` isn't forwarded: the ORT session is built from the entry's own
-    // default_ep when the bundle is first created.
     async smokeTestEmbed() {
-      await smokeTestLocal(entry.id)
+      const { dim } = await smokeTestLocal(entry.id)
+      return requireCatalogDim(entry, dim)
     },
 
-    async persistInstall({ meta, licenseText }) {
-      const dir = modelDir(entry.id)
-      if (!dir.exists) dir.create({ intermediates: true })
+    async persistInstall({ meta, licenseText, dim }) {
+      const timestamp = Date.now()
+      const manifest = localModelMetaSchema.parse({
+        id: entry.id,
+        source: 'catalog',
+        installedAt: timestamp,
+        dim,
+        files: Object.keys(entry.files),
+      })
       const attestation: EmbedderAttestation = {
-        timestamp: Date.now(),
+        timestamp,
         licenseSha256: await sha256Hex(licenseText),
         sourceUrl: meta.source,
         revision: meta.revision,
       }
+      const dir = modelDir(entry.id)
+      if (!dir.exists) dir.create({ intermediates: true })
       new File(dir, 'LICENSE.txt').write(licenseText)
       new File(dir, '.attestation').write(JSON.stringify(attestation, null, 2))
-      new File(dir, 'meta.json').write(
-        JSON.stringify({ id: entry.id, installedAt: attestation.timestamp }, null, 2),
-      )
+      writeManifest(dir, manifest)
     },
 
     async cancelDownload() {

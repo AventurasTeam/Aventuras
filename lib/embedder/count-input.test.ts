@@ -6,7 +6,13 @@ import type { EmbedderConfig } from './types'
 
 vi.mock('./local/runtime', () => ({ countTokensLocal: vi.fn() }))
 
-const local: EmbedderConfig = { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', dim: 384 }
+const local: EmbedderConfig = {
+  backend: 'local',
+  modelId: 'Xenova/all-MiniLM-L6-v2',
+  dim: 384,
+  documentPrefix: '',
+  queryPrefix: '',
+}
 const provider: EmbedderConfig = {
   backend: 'provider',
   providerId: 'p1',

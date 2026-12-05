@@ -11,7 +11,6 @@ import {
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 
-import { EMBEDDER_INTEGRATIONS } from './integrations'
 import { l2Normalize } from './local/pooling'
 import { embedLocal } from './local/runtime'
 import { EmbedderCallError, EmbedderInitError, type EmbedderConfig } from './types'
@@ -19,17 +18,6 @@ import { EmbedderCallError, EmbedderInitError, type EmbedderConfig } from './typ
 export type EmbedIntent = 'document' | 'query'
 
 type RawEmbedding = { vectors: Float32Array[]; dim: number; truncated: number[] | null }
-
-function localPrefix(modelId: string, intent: EmbedIntent): string {
-  const integration = EMBEDDER_INTEGRATIONS[modelId]
-  // Falling back to '' would embed a prefix-sensitive model prefix-free: the
-  // vectors look valid, land with a fresh source_hash, and quietly degrade
-  // retrieval forever. Refuse instead.
-  if (integration === undefined) {
-    throw new EmbedderInitError(`No embedder integration registered for model "${modelId}"`)
-  }
-  return intent === 'query' ? integration.queryPrefix : integration.documentPrefix
-}
 
 async function embedRaw(
   config: EmbedderConfig,
@@ -39,7 +27,7 @@ async function embedRaw(
   abortSignal?: AbortSignal,
 ): Promise<RawEmbedding> {
   if (config.backend === 'local') {
-    const prefix = localPrefix(config.modelId, intent)
+    const prefix = intent === 'query' ? config.queryPrefix : config.documentPrefix
     const prefixed = prefix === '' ? texts : texts.map((text) => prefix + text)
     // A local cancel lands at the runtime's next batch boundary, never
     // mid-inference: one ONNX run cannot be interrupted.

@@ -25,6 +25,7 @@ export {
   relabelStory,
   resolveDrainConfig,
   resolveStorySwapConfig,
+  resolveStorySwapConfigLive,
   RelabelBlockedError,
   resumeStorySwap,
   setDrainKickSink,
@@ -41,11 +42,13 @@ export {
 
 export {
   dismissUpgradePrompt,
-  embeddingUpgradePromptOpen,
   latchUpgradePrompt,
   UPGRADE_PROMPT_LATCH_INITIAL,
+  upgradePromptGate,
   upgradePromptShown,
   type EmbeddingUpgradePromptInput,
   type UpgradePromptLatch,
 } from './upgrade-prompt'
 export { swapResumePromptOpen, type SwapResumePromptInput } from './resume-prompt'
+
+export { refreshInstalledModels } from './installed-models'

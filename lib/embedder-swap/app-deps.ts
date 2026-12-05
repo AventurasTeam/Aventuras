@@ -33,11 +33,17 @@ import {
   embedderReadDim,
   embedRowsToVecOps,
   embedTexts,
+  findInstalledModel,
+  isLocalModelRemovalMarked,
+  listInstalledLocal,
   type DrainDeps,
   resolveEmbedderConfig,
+  resolveEmbedderConfigLive,
   type EmbedderAppDefaults,
   type EmbedderConfig,
   type EmbedderConfigResolution,
+  type EmbedderResolveOpts,
+  type InstalledModelInfo,
 } from '@/lib/embedder'
 import {
   appSettingsStore,
@@ -289,14 +295,19 @@ function markerTarget(settings: StorySettings): EmbeddingTarget {
   }
 }
 
-export function resolveStorySwapConfig(
+type StorySwapResolveInput = {
+  story: StorySettings
+  app: EmbedderAppDefaults
+  opts: Omit<EmbedderResolveOpts, 'installedLocal'>
+}
+
+function storySwapResolveInput(
   storyId: string,
   target: EmbeddingTarget,
-): EmbedderConfigResolution {
+): StorySwapResolveInput | null {
   const app = appSettingsStore.getAppSettings()
-  const story = storiesStore.getStories().rows.find((row) => row.id === storyId)
-  const settings = story?.settings ?? null
-  if (settings == null) return { ok: false, reason: 'no-model' }
+  const settings = storiesStore.getStories().rows.find((row) => row.id === storyId)?.settings
+  if (settings == null) return null
 
   // The TARGET's provider, not the story's: a cross-backend swap resolves a
   // provider model whose capabilities live under the provider it is served by.
@@ -306,26 +317,43 @@ export function resolveStorySwapConfig(
     providerId != null
       ? resolveModelCapabilities(providerId, target.modelId, app.providers)
       : undefined
-  // Target overrides the story's recorded backend / id / provider — resolving a
-  // provider model against the story's still-current local backend is the
-  // `unknown-local-model` failure cross-backend swaps exist to avoid.
-  // effectiveDim stays the story's locked dim (canon: re-index reuses the stored
-  // dim, never re-picks).
-  return resolveEmbedderConfig(
-    {
+  return {
+    // Target overrides backend/id/provider, else a provider model is looked up among the
+    // local installs. effectiveDim stays the story's locked dim (re-index never re-picks).
+    story: {
       ...settings,
       embeddingBackend: target.backend,
       embedding_model_id: target.modelId,
       embedding_provider_id: providerId ?? undefined,
     },
-    appEmbedderDefaults(app),
-    caps != null
-      ? {
-          providerDim: caps.embeddingDim,
-          matryoshkaSupported: caps.matryoshkaSupported,
-        }
-      : undefined,
-  )
+    app: appEmbedderDefaults(app),
+    opts:
+      caps != null
+        ? { providerDim: caps.embeddingDim, matryoshkaSupported: caps.matryoshkaSupported }
+        : {},
+  }
+}
+
+/** Takes the caller's listing so one pass scans the model folders once; a lone caller resolves live. */
+export function resolveStorySwapConfig(
+  storyId: string,
+  target: EmbeddingTarget,
+  installedLocal: readonly InstalledModelInfo[],
+): EmbedderConfigResolution {
+  const input = storySwapResolveInput(storyId, target)
+  if (input === null) return { ok: false, reason: 'no-model' }
+  return resolveEmbedderConfig(input.story, input.app, { ...input.opts, installedLocal })
+}
+
+/** `resolveStorySwapConfig` over a fresh listing for a local target; a failed listing rejects. */
+export async function resolveStorySwapConfigLive(
+  storyId: string,
+  target: EmbeddingTarget,
+  listInstalled?: () => Promise<InstalledModelInfo[]>,
+): Promise<EmbedderConfigResolution> {
+  const input = storySwapResolveInput(storyId, target)
+  if (input === null) return { ok: false, reason: 'no-model' }
+  return resolveEmbedderConfigLive(input.story, input.app, input.opts, listInstalled)
 }
 
 function providerFor(config: EmbedderConfig): ProviderInstanceWithStub | undefined {
@@ -408,19 +436,26 @@ export function composeRetrievalEmbedDeps(config: EmbedderConfig): {
 }
 
 /**
- * Transient decision-time embed for classifier disambiguation — NOT a persisted
- * embedding write, so it sits outside the embedding-compute boundary
- * (classifier.md). An unopened story or an unresolvable config yields no
- * vectors rather than throwing: the caller reads that as "no signal".
+ * Transient classifier-disambiguation embed, NOT a persisted write, so outside the
+ * embedding-compute boundary (classifier.md). An unopened story, a swap owning it or an
+ * unresolvable config yields no vectors ("no signal"); a failed installed-models read rejects.
  */
 export async function embedClassifierDescriptions(
   texts: string[],
   signal: AbortSignal,
 ): Promise<{ vectors: Float32Array[]; dim: number }> {
-  const storyId = currentStoryStore.getCurrentStory()?.storyId
-  if (storyId == null) return { vectors: [], dim: 0 }
-  const resolution = resolveDrainConfig(storyId)
-  if (!resolution.ok) return { vectors: [], dim: 0 }
+  const open = currentStoryStore.getCurrentStory()
+  if (open == null) return { vectors: [], dim: 0 }
+  const { storyId, settings } = open
+  // Same reason as resolveDrainConfig's guard: a swap owns the space these would land in.
+  if (isStorySwapPending(storyId)) return { vectors: [], dim: 0 }
+  const resolution = await resolveStorySwapConfigLive(storyId, {
+    modelId: settings.embedding_model_id,
+    backend: settings.embeddingBackend,
+    providerId: settings.embedding_provider_id,
+  })
+  // Re-read past the listing's await: a swap admitted while it ran owns the story now.
+  if (!resolution.ok || isStorySwapPending(storyId)) return { vectors: [], dim: 0 }
   return embedTexts(resolution.config, texts, 'document', providerFor(resolution.config), signal)
 }
 
@@ -562,7 +597,7 @@ async function runStagingSwap(
   return runUserEmbedderAction(storyId, async () => {
     const { settings, branchIds } = await loadSwapContext(storyId, ctx)
     const target = resolveTarget(settings)
-    const resolution = resolveStorySwapConfig(storyId, target)
+    const resolution = await resolveStorySwapConfigLive(storyId, target)
     if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
     const deps = composeSwapDeps(storyId, ctx)
     embedderSwapStore.beginProgress(storyId)
@@ -647,7 +682,7 @@ export async function cancelStorySwap(
         return active != null ? 'already-completed' : 'nothing-pending'
       }
       const target = markerTarget(settings)
-      const resolution = resolveStorySwapConfig(storyId, target)
+      const resolution = await resolveStorySwapConfigLive(storyId, target)
       if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
       await cancelSwap(composeSwapDeps(storyId, ctx), {
         storyId,
@@ -676,14 +711,25 @@ export async function relabelStory(
     // flight would have staged exactly those, so refuse until it settles.
     if (settings.embedding_swap_target != null) throw new RelabelBlockedError(storyId)
 
-    // Relabel rewrites the recorded model and the vec rows' model_id but never moves
-    // a row between dim families, so it only holds while the target is READ at the
-    // dim the vectors already live at. The engine refuses when it is not.
-    //
-    // Unresolvable is NOT a refusal here: relabel is the one path that may name a
-    // model the catalog has never heard of (a renamed local copy, an id served
-    // elsewhere), so an unknown target simply yields an unknown dim and no guard.
-    const resolution = resolveStorySwapConfig(storyId, target)
+    // Relabel never moves rows between dim families, so the engine refuses unless the
+    // target is READ at the vectors' existing dim: the resolved config's, else an install's
+    // readable manifest dim (damaged, or ready without an integration row). Absent or corrupt
+    // is NOT a refusal: relabel may name a model no install answers for (renamed copy, id
+    // served elsewhere) -> no guard.
+    let listed: InstalledModelInfo[] = []
+    const resolution = await resolveStorySwapConfigLive(storyId, target, async () => {
+      listed = await listInstalledLocal()
+      return listed
+    })
+    const installed =
+      !resolution.ok && resolution.reason !== 'model-not-installed'
+        ? findInstalledModel(listed, target.modelId)
+        : undefined
+    const targetReadDim = resolution.ok
+      ? embedderReadDim(resolution.config)
+      : installed != null && !installed.corruptMeta
+        ? installed.dim
+        : null
     // Bracketed like runStagingSwap: relabel holds the embedder admission for its
     // duration (through runUserEmbedderAction), so isStorySwapPending refuses
     // turns, but without a progress entry the reader's own gate stays blind and
@@ -695,7 +741,7 @@ export async function relabelStory(
         branchIds,
         oldModelId: settings.embedding_model_id,
         target,
-        targetReadDim: resolution.ok ? embedderReadDim(resolution.config) : null,
+        targetReadDim,
       })
       await refreshStores(storyId, ctx)
     } finally {
@@ -725,6 +771,17 @@ export function kickStoryDrain(storyId: string): void {
   drainKickSink?.(storyId)
 }
 
+let drainRunningProbe: (() => string | null) | null = null
+
+export function setDrainRunningProbe(probe: (() => string | null) | null): void {
+  drainRunningProbe = probe
+}
+
+/** The story the drain's running pass is for, or null. */
+export function drainRunningStoryId(): string | null {
+  return drainRunningProbe?.() ?? null
+}
+
 async function loadStaleRows(branchIds: readonly string[]): Promise<EmbeddedFieldRow[]> {
   const out: EmbeddedFieldRow[] = []
   for (const kind of Object.keys(VEC_FAMILIES) as VecTargetKind[]) {
@@ -735,7 +792,10 @@ async function loadStaleRows(branchIds: readonly string[]): Promise<EmbeddedFiel
   return out
 }
 
-export function resolveDrainConfig(storyId: string): EmbedderConfigResolution {
+export function resolveDrainConfig(
+  storyId: string,
+  installed: readonly InstalledModelInfo[],
+): EmbedderConfigResolution {
   const open = currentStoryStore.getCurrentStory()
   if (open?.storyId !== storyId) return { ok: false, reason: 'no-model' }
   // A swap in flight owns the vec tables; let its batched embeds and the blocking
@@ -749,11 +809,23 @@ export function resolveDrainConfig(storyId: string): EmbedderConfigResolution {
   // embedding_stale on rows phase 2 then deletes — vectors gone, flags clean,
   // and nothing re-derives staleness today.
   if (isStorySwapPending(storyId)) return { ok: false, reason: 'no-model' }
-  return resolveStorySwapConfig(storyId, {
-    modelId: open.settings.embedding_model_id,
-    backend: open.settings.embeddingBackend,
-    providerId: open.settings.embedding_provider_id,
-  })
+  return resolveStorySwapConfig(
+    storyId,
+    {
+      modelId: open.settings.embedding_model_id,
+      backend: open.settings.embeddingBackend,
+      providerId: open.settings.embedding_provider_id,
+    },
+    installed,
+  )
+}
+
+/** The listing a drain pass resolves against: none for a provider story, so no scan. */
+async function snapshotDrainInstalled(storyId: string): Promise<readonly InstalledModelInfo[]> {
+  const open = currentStoryStore.getCurrentStory()
+  if (open?.storyId !== storyId || open.settings.embeddingBackend !== 'local') return []
+  // A folder being removed reads as not installed, as the live resolver reads it.
+  return (await listInstalledLocal()).filter((model) => !isLocalModelRemovalMarked(model.id))
 }
 
 export function buildDrainController(
@@ -770,7 +842,7 @@ export function buildDrainController(
     if (currentStoryStore.getCurrentStory()?.storyId !== storyId) return
     void refreshEmbeddingStatus(storyId, ctx)
   })
-  return createDrainController({
+  const controller = createDrainController({
     hasActiveRun: generationStore.hasActiveRun,
     // Scope asymmetry by design: the worker warms only the open branch, while the
     // swap engine re-embeds every branch of a story. Stale rows in other branches
@@ -780,6 +852,7 @@ export function buildDrainController(
       return open?.storyId === storyId ? [open.branchId] : []
     },
     loadStaleRows,
+    snapshotInstalled: snapshotDrainInstalled,
     resolveConfig: resolveDrainConfig,
     revalidateRows: revalidateAgainstStoredVectors,
     embedRows: drainEmbedRows,
@@ -791,4 +864,6 @@ export function buildDrainController(
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   })
+  setDrainRunningProbe(() => controller.runningStoryId())
+  return controller
 }

@@ -2,9 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderBridge } from '@/types/embedder-bridge'
+import type { EmbedderBridge, EmbedderInstalledFolder } from '@/types/embedder-bridge'
 
-import { embedLocal, envelopeToError } from './runtime'
+import { __resetRemovalMarksForTest, tryMarkLocalModelForRemoval } from './removal-mark'
+import {
+  countTokensLocal,
+  embedLocal,
+  envelopeToError,
+  listInstalledLocal,
+  smokeTestLocal,
+} from './runtime'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
 type EmbedArgs = Parameters<EmbedderBridge['embed']>[0]
@@ -37,6 +44,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  __resetRemovalMarksForTest()
 })
 
 describe('envelopeToError', () => {
@@ -218,5 +226,103 @@ describe('embedLocal', () => {
     await Promise.resolve()
 
     expect(warn).toHaveBeenCalledWith('embedder.cancel_embed_failed', { error: 'bridge closed' })
+  })
+})
+
+describe('listInstalledLocal', () => {
+  const LEGACY_MINILM: EmbedderInstalledFolder = {
+    id: 'Xenova/all-MiniLM-L6-v2',
+    dirName: 'xenova--all-minilm-l6-v2',
+    sizeBytes: 90_000,
+    fileNames: [
+      'meta.json',
+      'model.onnx',
+      'config.json',
+      'tokenizer.json',
+      'tokenizer_config.json',
+    ],
+    meta: { ok: true, value: { id: 'Xenova/all-MiniLM-L6-v2', installedAt: 123 } },
+    runtime: null,
+    lastTest: null,
+  }
+
+  it("derives main's folder listing, backfilling a legacy curated manifest from the catalog", async () => {
+    vi.stubGlobal('window', {
+      aventurasEmbedder: { listInstalled: vi.fn(async () => [LEGACY_MINILM]) },
+    })
+
+    await expect(listInstalledLocal()).resolves.toEqual([
+      {
+        id: 'Xenova/all-MiniLM-L6-v2',
+        dirName: 'xenova--all-minilm-l6-v2',
+        sizeBytes: 90_000,
+        corruptMeta: false,
+        source: 'catalog',
+        installedAt: 123,
+        dim: 384,
+        files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+        missingFiles: [],
+      },
+    ])
+  })
+
+  it('rejects when the listing does, rather than reading as nothing installed', async () => {
+    vi.stubGlobal('window', {
+      aventurasEmbedder: {
+        listInstalled: vi.fn(async () => {
+          throw new Error('EACCES: embedders root')
+        }),
+      },
+    })
+
+    await expect(listInstalledLocal()).rejects.toThrow('EACCES: embedders root')
+  })
+})
+
+describe('the removal mark and the hold (desktop)', () => {
+  const MODEL = 'Acme/Held-Model'
+
+  function heldCallBridge() {
+    return {
+      embed: vi.fn(async (_args: EmbedArgs) => ONE_VECTOR),
+      countTokens: vi.fn(async () => ({ ok: true as const, counts: [3] })),
+      smokeTest: vi.fn(async () => ({ ok: true as const, dim: 2 })),
+      cancelEmbed: vi.fn(async () => undefined),
+    }
+  }
+
+  type HeldCall = [
+    name: string,
+    method: 'embed' | 'countTokens' | 'smokeTest',
+    call: () => Promise<unknown>,
+  ]
+  const HELD_CALLS: HeldCall[] = [
+    ['embedLocal', 'embed', () => embedLocal(MODEL, ['a text'])],
+    ['countTokensLocal', 'countTokens', () => countTokensLocal(MODEL, ['a text'])],
+    ['smokeTestLocal', 'smokeTest', () => smokeTestLocal(MODEL)],
+  ]
+
+  it.each(HELD_CALLS)(
+    '%s refuses a marked model without reaching the bridge',
+    async (_name, method, call) => {
+      const bridge = heldCallBridge()
+      vi.stubGlobal('window', { aventurasEmbedder: bridge })
+      tryMarkLocalModelForRemoval(MODEL)
+
+      const error = await rejectionOf(call())
+
+      expect(error).toBeInstanceOf(EmbedderInitError)
+      expect(bridge[method]).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(HELD_CALLS)('%s holds the model until it settles', async (_name, _method, call) => {
+    vi.stubGlobal('window', { aventurasEmbedder: heldCallBridge() })
+
+    const pending = call()
+    expect(tryMarkLocalModelForRemoval(MODEL)).toEqual({ ok: false, reason: 'held' })
+    await pending
+
+    expect(tryMarkLocalModelForRemoval(MODEL).ok).toBe(true)
   })
 })

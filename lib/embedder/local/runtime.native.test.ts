@@ -5,8 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
 
-import { countTokensLocal, embedLocal } from './runtime.native'
-import { EmbedderCallError, EmbedderCancelledError } from '../types'
+import { __resetRemovalMarksForTest, tryMarkLocalModelForRemoval } from './removal-mark'
+import {
+  countTokensLocal,
+  embedLocal,
+  evictBundle,
+  listInstalledLocal,
+  smokeTestLocal,
+} from './runtime.native'
+import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
 const harness = vi.hoisted(() => ({
   runCalls: 0,
@@ -26,19 +33,84 @@ const harness = vi.hoisted(() => ({
   sessionCreates: 0,
   // Tokenizer constructions, so a second parse of tokenizer.json is assertable.
   tokenizerBuilds: 0,
+  // Builds that still have to fail before the next one succeeds.
+  failSessionCreates: 0,
+  failTokenizerBuilds: 0,
+}))
+
+const fakeFs = vi.hoisted(() => ({
+  rootExists: true,
+  /** Folder name under the embedders root → file name → contents. */
+  folders: {} as Record<string, Record<string, string>>,
+  /** Folders whose list() throws, as one deleted mid-scan does. */
+  unlistable: new Set<string>(),
+  /** File names that list() still returns but that are gone: expo reads their size as null. */
+  vanished: new Set<string>(),
 }))
 
 vi.mock('expo-file-system', () => {
-  class Directory {}
+  const ROOT = 'file:///documents/embedders'
+  const uriOf = (parent: unknown): string =>
+    typeof parent === 'string' ? parent : (parent as { uri: string }).uri
+  const baseName = (uri: string): string => uri.slice(uri.lastIndexOf('/') + 1)
+  // [folder, file] below the root; empty for anything outside the fake tree.
+  const below = (uri: string): string[] =>
+    uri.startsWith(`${ROOT}/`) ? uri.slice(ROOT.length + 1).split('/') : []
+  const contentOf = (uri: string): string | undefined => {
+    const [folder, file] = below(uri)
+    return folder === undefined || file === undefined ? undefined : fakeFs.folders[folder]?.[file]
+  }
+
   class File {
     readonly uri: string
-    constructor(_parent: unknown, name: string) {
-      this.uri = `file:///embedders/fake/${name}`
+    constructor(parent: unknown, name: string) {
+      this.uri = `${uriOf(parent)}/${name}`
+    }
+    get name(): string {
+      return baseName(this.uri)
+    }
+    get exists(): boolean {
+      return contentOf(this.uri) !== undefined
+    }
+    get size(): number {
+      // The typings say number; the module returns null for a file that is gone.
+      if (fakeFs.vanished.has(this.name)) return null as unknown as number
+      return contentOf(this.uri)?.length ?? 0
     }
     text(): Promise<string> {
-      return Promise.resolve('{}')
+      const [folder] = below(this.uri)
+      // Outside the scanned tree these are the embed tests' tokenizer files: any JSON will do.
+      if (folder === undefined || !(folder in fakeFs.folders)) return Promise.resolve('{}')
+      const content = contentOf(this.uri)
+      return content === undefined
+        ? Promise.reject(new Error(`no such file: ${this.uri}`))
+        : Promise.resolve(content)
     }
   }
+
+  class Directory {
+    readonly uri: string
+    constructor(parent: unknown, name: string) {
+      this.uri = `${uriOf(parent)}/${name}`
+    }
+    get name(): string {
+      return baseName(this.uri)
+    }
+    get exists(): boolean {
+      if (this.uri === ROOT) return fakeFs.rootExists
+      const [folder] = below(this.uri)
+      return folder !== undefined && folder in fakeFs.folders
+    }
+    list(): (Directory | File)[] {
+      if (this.uri === ROOT) {
+        return Object.keys(fakeFs.folders).map((name) => new Directory(this, name))
+      }
+      if (fakeFs.unlistable.has(this.name)) throw new Error(`cannot list ${this.name}`)
+      const names = [...Object.keys(fakeFs.folders[this.name] ?? {}), ...fakeFs.vanished]
+      return names.map((name) => new File(this, name))
+    }
+  }
+
   return { Directory, File, Paths: { document: 'file:///documents' } }
 })
 
@@ -46,6 +118,10 @@ vi.mock('onnxruntime-react-native', () => ({
   InferenceSession: {
     create: () => {
       harness.sessionCreates++
+      if (harness.failSessionCreates > 0) {
+        harness.failSessionCreates--
+        return Promise.reject(new Error('session build failed'))
+      }
       return Promise.resolve({
         inputNames: ['input_ids', 'attention_mask'],
         outputNames: ['last_hidden_state'],
@@ -83,6 +159,10 @@ vi.mock('@huggingface/transformers', () => ({
   // A transformers.js tokenizer instance is callable, so the constructor returns it.
   PreTrainedTokenizer: function PreTrainedTokenizer() {
     harness.tokenizerBuilds++
+    if (harness.failTokenizerBuilds > 0) {
+      harness.failTokenizerBuilds--
+      throw new Error('tokenizer build failed')
+    }
     // Every token carries the text's code point, so the session mock can still
     // identify the text from data[0] however many tokens the text encodes to.
     const encode = (text: string, options?: { truncation?: boolean }) => {
@@ -126,10 +206,19 @@ beforeEach(() => {
   harness.fedTokens = []
   harness.sessionCreates = 0
   harness.tokenizerBuilds = 0
+  harness.failSessionCreates = 0
+  harness.failTokenizerBuilds = 0
+  fakeFs.rootExists = true
+  fakeFs.folders = {}
+  fakeFs.unlistable = new Set()
+  fakeFs.vanished = new Set()
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  __resetRemovalMarksForTest()
+})
 
 describe('embedLocal (native)', () => {
   it('runs one inference per text and keeps their order', async () => {
@@ -315,5 +404,193 @@ describe('countTokensLocal (native)', () => {
 
     expect(harness.tokenizerBuilds).toBe(1)
     expect(harness.sessionCreates).toBe(1)
+  })
+})
+
+describe('listInstalledLocal (native)', () => {
+  const MINILM = 'Xenova/all-MiniLM-L6-v2'
+  const MINILM_DIR = 'xenova--all-minilm-l6-v2'
+  const LEGACY_META = JSON.stringify({ id: MINILM, installedAt: 123 })
+  const CONFIG_AND_TOKENIZERS = {
+    'config.json': '{}',
+    'tokenizer.json': '{}',
+    'tokenizer_config.json': '{}',
+  }
+
+  it('skips a folder without meta.json, without logging it', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    fakeFs.folders = { 'partial--model': { 'model.onnx': 'weights' } }
+
+    await expect(listInstalledLocal()).resolves.toEqual([])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('lists a folder without model.onnx, naming the missing file', async () => {
+    fakeFs.folders = { [MINILM_DIR]: { 'meta.json': LEGACY_META, ...CONFIG_AND_TOKENIZERS } }
+
+    const installed = await listInstalledLocal()
+
+    expect(installed).toEqual([
+      expect.objectContaining({
+        id: MINILM,
+        dirName: MINILM_DIR,
+        corruptMeta: false,
+        sizeBytes: LEGACY_META.length + 6,
+        missingFiles: ['model.onnx'],
+      }),
+    ])
+  })
+
+  it('lists a folder holding invalid JSON as a damaged install, under its derived id', async () => {
+    fakeFs.folders = {
+      'corrupt--model': { 'meta.json': '{ not valid json', 'model.onnx': 'weights' },
+    }
+
+    await expect(listInstalledLocal()).resolves.toEqual([
+      {
+        id: 'corrupt/model',
+        dirName: 'corrupt--model',
+        sizeBytes: '{ not valid json'.length + 'weights'.length,
+        corruptMeta: true,
+        source: null,
+        installedAt: null,
+        dim: null,
+        files: [],
+        missingFiles: [],
+      },
+    ])
+  })
+
+  it('drops only a folder it cannot list, and leaves a trace', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    fakeFs.folders = {
+      'broken--model': { 'meta.json': '{}' },
+      [MINILM_DIR]: { 'meta.json': LEGACY_META, 'model.onnx': 'w', ...CONFIG_AND_TOKENIZERS },
+    }
+    fakeFs.unlistable.add('broken--model')
+
+    const installed = await listInstalledLocal()
+
+    expect(installed.map((model) => model.dirName)).toEqual([MINILM_DIR])
+    expect(warn).toHaveBeenCalledWith('embedder.installed_entry_skipped', {
+      dir: 'broken--model',
+      error: 'cannot list broken--model',
+    })
+  })
+
+  it('keeps a folder listed, counting a vanished file as empty, when its size reads null', async () => {
+    fakeFs.folders = {
+      [MINILM_DIR]: { 'meta.json': LEGACY_META, 'model.onnx': 'w', ...CONFIG_AND_TOKENIZERS },
+    }
+    fakeFs.vanished.add('last-test.json.tmp')
+
+    const installed = await listInstalledLocal()
+
+    expect(installed).toEqual([
+      expect.objectContaining({ dirName: MINILM_DIR, sizeBytes: LEGACY_META.length + 7 }),
+    ])
+  })
+
+  it('reads runtime.json and last-test.json onto the entry', async () => {
+    fakeFs.folders = {
+      [MINILM_DIR]: {
+        'meta.json': LEGACY_META,
+        'model.onnx': 'w',
+        ...CONFIG_AND_TOKENIZERS,
+        'runtime.json': JSON.stringify({ ep: 'nnapi', source: 'user' }),
+        'last-test.json': JSON.stringify({ at: 1_700_000_000_000, ok: true }),
+      },
+    }
+
+    await expect(listInstalledLocal()).resolves.toEqual([
+      expect.objectContaining({
+        missingFiles: [],
+        runtimeEp: { ep: 'nnapi', source: 'user' },
+        lastTest: { at: 1_700_000_000_000, ok: true },
+      }),
+    ])
+  })
+
+  it('lists nothing when the embedders root is absent', async () => {
+    fakeFs.rootExists = false
+    fakeFs.folders = { [MINILM_DIR]: { 'meta.json': LEGACY_META } }
+
+    await expect(listInstalledLocal()).resolves.toEqual([])
+  })
+})
+
+describe('the removal mark and the hold (native)', () => {
+  type HeldCall = [name: string, call: (modelId: string) => Promise<unknown>]
+  const HELD_CALLS: HeldCall[] = [
+    ['embedLocal', (modelId) => embedLocal(modelId, ['a'])],
+    ['countTokensLocal', (modelId) => countTokensLocal(modelId, ['a'])],
+    ['smokeTestLocal', (modelId) => smokeTestLocal(modelId)],
+  ]
+
+  it.each(HELD_CALLS)(
+    '%s refuses a marked model before loading a tokenizer or a session',
+    async (name, call) => {
+      const modelId = `acme/marked-${name}`
+      tryMarkLocalModelForRemoval(modelId)
+
+      const error = await rejectionOf(call(modelId))
+
+      expect(error).toBeInstanceOf(EmbedderInitError)
+      expect(harness.tokenizerBuilds).toBe(0)
+      expect(harness.sessionCreates).toBe(0)
+    },
+  )
+
+  it.each(HELD_CALLS)('%s holds the model until it settles', async (name, call) => {
+    const modelId = `acme/held-${name}`
+
+    const pending = call(modelId)
+    expect(tryMarkLocalModelForRemoval(modelId)).toEqual({ ok: false, reason: 'held' })
+    await pending
+
+    expect(tryMarkLocalModelForRemoval(modelId).ok).toBe(true)
+  })
+})
+
+describe('the session cache keyed by folder (native)', () => {
+  it('shares one session between ids that differ only in case', async () => {
+    await embedLocal('Acme/Shared-Case', ['a'])
+    await embedLocal('acme/shared-case', ['a'])
+
+    expect(harness.sessionCreates).toBe(1)
+  })
+
+  // A damaged row removes by its lowercase derived id.
+  it('evicts by the lowercase derived id the bundle cached under the mixed-case id', async () => {
+    await embedLocal('Acme/Evict-Case', ['a'])
+    evictBundle('acme/evict-case')
+    await embedLocal('Acme/Evict-Case', ['a'])
+
+    expect(harness.sessionCreates).toBe(2)
+  })
+
+  it('evicts the token-only tokenizer under the same folder key', async () => {
+    await countTokensLocal('Acme/Evict-Tokens', ['a'])
+    evictBundle('acme/evict-tokens')
+    await countTokensLocal('Acme/Evict-Tokens', ['a'])
+
+    expect(harness.tokenizerBuilds).toBe(2)
+  })
+
+  // A catalog id is mixed case: the failed promise must leave under the folder key it was cached under.
+  it('retries a failed session build under a mixed-case id', async () => {
+    harness.failSessionCreates = 1
+    await rejectionOf(embedLocal('Acme/Retry-Session', ['a']))
+
+    await expect(embedLocal('Acme/Retry-Session', ['a'])).resolves.toMatchObject({ dim: 2 })
+    expect(harness.sessionCreates).toBe(2)
+  })
+
+  it('retries a failed tokenizer load under a mixed-case id', async () => {
+    harness.failTokenizerBuilds = 1
+    await rejectionOf(countTokensLocal('Acme/Retry-Tokens', ['a']))
+
+    await expect(countTokensLocal('Acme/Retry-Tokens', ['a'])).resolves.toEqual([1])
+    expect(harness.tokenizerBuilds).toBe(2)
   })
 })

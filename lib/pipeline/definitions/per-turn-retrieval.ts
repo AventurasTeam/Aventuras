@@ -37,7 +37,16 @@ export async function* retrievalPhase(
 
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
-  const embedder = resolveStoryEmbedder(open.storyId, open.settings)
+  let embedder: Awaited<ReturnType<typeof resolveStoryEmbedder>>
+  try {
+    embedder = await resolveStoryEmbedder(open.storyId, open.settings)
+  } catch (error) {
+    // A cancelled turn must end aborted, not failed, whatever the listing raised.
+    if (ctx.abortSignal.aborted) return { status: 'aborted' }
+    throw error
+  }
+  // A cancel during the listing outranks a resolution failure the cancelled turn would raise.
+  if (ctx.abortSignal.aborted) return { status: 'aborted' }
   if ('status' in embedder) return embedder
 
   const tail = entries.at(-1)

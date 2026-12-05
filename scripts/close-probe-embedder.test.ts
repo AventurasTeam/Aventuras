@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -182,6 +182,16 @@ describe('probeEmbedderBridge', () => {
       probeEmbedderBridge(ROOT).embed({ modelId: '../outside', texts: ['a'] }),
     ).rejects.toThrow('Invalid model id "../outside"')
     expect(factory).not.toHaveBeenCalled()
+  })
+
+  // The range embed resolves the story's model live, so the probe's bridge must list.
+  it('lists the models under its root', async () => {
+    mkdirSync(MODEL_DIR, { recursive: true })
+    writeFileSync(join(MODEL_DIR, 'meta.json'), JSON.stringify({ id: MODEL, installedAt: 1 }))
+
+    const folders = await probeEmbedderBridge(ROOT).listInstalled()
+
+    expect(folders.map((folder) => folder.dirName)).toEqual(['xenova--all-minilm-l6-v2'])
   })
 })
 

@@ -524,6 +524,24 @@ embedder, so the rows' `Set as default` goes.
 - A helper deletes a named file from an installed copy before launch,
   for the damaged-install spec.
 
+### The upgrade prompt and the card's stale default
+
+Folded in at planning as a slice amendment: this slice makes a
+dangling or damaged app default reachable (Remove, damaged rows) and
+owns the installed-models state both fixes read.
+
+- The story-open upgrade prompt fires only for a usable app default,
+  by the creation gate's check (`resolveEmbedderGate` over the
+  installed-models state). `embeddingUpgradePromptOpen`
+  (`lib/embedder-swap/upgrade-prompt.ts`) compared ids only, so a
+  dangling or damaged default prompted every story on another model
+  and landed on a swap picker that couldn't offer it. Its per-open
+  latch waits for the installed models instead of latching "no
+  prompt" while they load.
+- App Settings · Memory's card shows a stored local default that
+  isn't a ready install as `<id> — not installed`, with `Test`
+  disabled.
+
 ### Canon edits its PR makes
 
 - [model-management.md → Config resolution and missing-files health pre-flight](../../../../memory/model-management.md#config-resolution-and-missing-files-health-pre-flight):
@@ -541,6 +559,12 @@ embedder, so the rows' `Set as default` goes.
   a model is installed when its folder holds a `meta.json` (`model.onnx`
   is no longer the key); the harness writes canon's manifest for a
   synthetic id; the damaged-install helper.
+- [retrieval.md → The story-open upgrade prompt](../../../../memory/retrieval.md#the-story-open-upgrade-prompt):
+  the prompt fires only for a usable app default, and the open's
+  reading waits for the installed models.
+- [app-settings.md → Memory](../../../../ui/screens/app-settings/app-settings.md#memory):
+  the card's not-installed state for a stored local default that
+  isn't a ready install.
 - Stale code comments: `lib/embedder/types.ts:17-22` (a local dimension
   from the catalog), `lib/embedder/resolve-config.ts:23-30`,
   `lib/embedder/gate.ts:7-16,55-57` (catalog-only),

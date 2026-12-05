@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { StorySettings } from '@/lib/db'
 
+import { corruptInstalledModel, installedModel } from './__tests__/installed-fixtures'
 import { resolveEmbedderGate } from './gate'
 
 type GateApp = {
@@ -12,6 +13,7 @@ type GateApp = {
 }
 
 const LOCAL_CATALOG_ID = 'Xenova/all-MiniLM-L6-v2'
+const CUSTOM_ID = 'acme/custom-embed'
 
 const baseApp = (overrides: Partial<GateApp> = {}): GateApp => ({
   embeddingModelId: null,
@@ -21,73 +23,115 @@ const baseApp = (overrides: Partial<GateApp> = {}): GateApp => ({
   ...overrides,
 })
 
-describe('resolveEmbedderGate', () => {
-  it('local happy: catalog id + installed -> usable with dim 384', () => {
-    const app = baseApp({
-      embeddingModelId: LOCAL_CATALOG_ID,
-      defaultStorySettings: { embeddingBackend: 'local' },
-    })
+const localApp = (modelId: string): GateApp =>
+  baseApp({ embeddingModelId: modelId, defaultStorySettings: { embeddingBackend: 'local' } })
 
-    const result = resolveEmbedderGate(app, [LOCAL_CATALOG_ID])
-
-    expect(result).toEqual({
+describe('resolveEmbedderGate — local', () => {
+  it('passes a ready catalog install at its installed dim', () => {
+    expect(
+      resolveEmbedderGate(localApp(LOCAL_CATALOG_ID), [installedModel(LOCAL_CATALOG_ID)]),
+    ).toEqual({
       usable: true,
-      config: { backend: 'local', modelId: LOCAL_CATALOG_ID, dim: 384 },
+      config: {
+        backend: 'local',
+        modelId: LOCAL_CATALOG_ID,
+        dim: 384,
+        documentPrefix: '',
+        queryPrefix: '',
+      },
     })
   })
 
-  it('local set but not installed -> model-not-installed', () => {
-    const app = baseApp({
-      embeddingModelId: LOCAL_CATALOG_ID,
-      defaultStorySettings: { embeddingBackend: 'local' },
+  it('passes a ready non-catalog install under its manifest prefixes', () => {
+    const install = installedModel(CUSTOM_ID, {
+      source: 'custom-import',
+      dim: 1024,
+      documentPrefix: 'passage: ',
     })
 
-    const result = resolveEmbedderGate(app, [])
-
-    expect(result).toEqual({ usable: false, backend: 'local', reason: 'model-not-installed' })
+    expect(resolveEmbedderGate(localApp(CUSTOM_ID), [install])).toEqual({
+      usable: true,
+      config: {
+        backend: 'local',
+        modelId: CUSTOM_ID,
+        dim: 1024,
+        documentPrefix: 'passage: ',
+        queryPrefix: '',
+      },
+    })
   })
 
-  it('local unknown id, installed -> unknown-model (installed-ness irrelevant once unknowable)', () => {
-    const app = baseApp({
-      embeddingModelId: 'not-a-real-model',
-      defaultStorySettings: { embeddingBackend: 'local' },
+  it('blocks a catalog model nobody installed as model-not-installed', () => {
+    expect(resolveEmbedderGate(localApp(LOCAL_CATALOG_ID), [])).toEqual({
+      usable: false,
+      backend: 'local',
+      reason: 'model-not-installed',
     })
-
-    const result = resolveEmbedderGate(app, ['not-a-real-model'])
-
-    expect(result).toEqual({ usable: false, backend: 'local', reason: 'unknown-model' })
   })
 
-  it('local unknown id, not installed -> unknown-model', () => {
-    const app = baseApp({
-      embeddingModelId: 'not-a-real-model',
-      defaultStorySettings: { embeddingBackend: 'local' },
+  it('blocks an id the catalog has never heard of, not installed, as model-not-installed', () => {
+    expect(
+      resolveEmbedderGate(localApp('not-a-real-model'), [installedModel(LOCAL_CATALOG_ID)]),
+    ).toEqual({ usable: false, backend: 'local', reason: 'model-not-installed' })
+  })
+
+  it('blocks a damaged install with model-files-missing, naming the files', () => {
+    const damaged = installedModel(LOCAL_CATALOG_ID, { missingFiles: ['tokenizer.json'] })
+
+    expect(resolveEmbedderGate(localApp(LOCAL_CATALOG_ID), [damaged])).toEqual({
+      usable: false,
+      backend: 'local',
+      reason: 'model-files-missing',
+      missingFiles: ['tokenizer.json'],
+      corruptMeta: false,
     })
+  })
 
-    const result = resolveEmbedderGate(app, [])
+  it('blocks a corrupt manifest, found by its folder, with model-files-missing', () => {
+    expect(
+      resolveEmbedderGate(localApp(LOCAL_CATALOG_ID), [
+        corruptInstalledModel('xenova--all-minilm-l6-v2'),
+      ]),
+    ).toEqual({
+      usable: false,
+      backend: 'local',
+      reason: 'model-files-missing',
+      missingFiles: [],
+      corruptMeta: true,
+    })
+  })
 
-    expect(result).toEqual({ usable: false, backend: 'local', reason: 'unknown-model' })
+  it('blocks a curated install with no integration row as missing-local-integration', () => {
+    const id = 'acme/curated-without-row'
+
+    expect(resolveEmbedderGate(localApp(id), [installedModel(id, { source: 'catalog' })])).toEqual({
+      usable: false,
+      backend: 'local',
+      reason: 'missing-local-integration',
+    })
   })
 
   it('nothing set -> no-model', () => {
     const app = baseApp({ defaultStorySettings: { embeddingBackend: 'local' } })
 
-    const result = resolveEmbedderGate(app, [])
-
-    expect(result).toEqual({ usable: false, backend: 'local', reason: 'no-model' })
+    expect(resolveEmbedderGate(app, [])).toEqual({
+      usable: false,
+      backend: 'local',
+      reason: 'no-model',
+    })
   })
 
   it('backend default absent -> treated as local', () => {
     const app = baseApp({ embeddingModelId: LOCAL_CATALOG_ID, defaultStorySettings: {} })
 
-    const result = resolveEmbedderGate(app, [LOCAL_CATALOG_ID])
-
-    expect(result).toEqual({
+    expect(resolveEmbedderGate(app, [installedModel(LOCAL_CATALOG_ID)])).toMatchObject({
       usable: true,
-      config: { backend: 'local', modelId: LOCAL_CATALOG_ID, dim: 384 },
+      config: { backend: 'local', modelId: LOCAL_CATALOG_ID },
     })
   })
+})
 
+describe('resolveEmbedderGate — provider', () => {
   it('provider happy: provider instance present -> usable, dim unprobed', () => {
     const app = baseApp({
       embeddingModelId: 'text-embedding-3-small',
@@ -98,9 +142,7 @@ describe('resolveEmbedderGate', () => {
       ],
     })
 
-    const result = resolveEmbedderGate(app, [])
-
-    expect(result).toEqual({
+    expect(resolveEmbedderGate(app, [])).toEqual({
       usable: true,
       config: {
         backend: 'provider',
@@ -144,9 +186,11 @@ describe('resolveEmbedderGate', () => {
       providers: [],
     })
 
-    const result = resolveEmbedderGate(app, [])
-
-    expect(result).toEqual({ usable: false, backend: 'provider', reason: 'no-provider' })
+    expect(resolveEmbedderGate(app, [])).toEqual({
+      usable: false,
+      backend: 'provider',
+      reason: 'no-provider',
+    })
   })
 
   it('provider backend missing model -> no-model', () => {
@@ -156,29 +200,14 @@ describe('resolveEmbedderGate', () => {
       providers: [{ id: 'prov-1', type: 'openai-compatible' }],
     })
 
-    const result = resolveEmbedderGate(app, [])
-
-    expect(result).toEqual({ usable: false, backend: 'provider', reason: 'no-model' })
-  })
-
-  it('provider that has no embedding endpoint -> provider-cannot-embed, not usable', () => {
-    const app = baseApp({
-      embeddingModelId: 'claude-3-5-sonnet',
-      embeddingProviderId: 'prov-anthropic',
-      defaultStorySettings: { embeddingBackend: 'provider' },
-      providers: [{ id: 'prov-anthropic', type: 'anthropic' }],
-    })
-
-    const result = resolveEmbedderGate(app, [])
-
-    expect(result).toEqual({
+    expect(resolveEmbedderGate(app, [])).toEqual({
       usable: false,
       backend: 'provider',
-      reason: 'provider-cannot-embed',
+      reason: 'no-model',
     })
   })
 
-  it.each(['openai', 'google', 'openrouter', 'nanogpt', 'nvidia-nim'])(
+  it.each(['anthropic', 'openai', 'google', 'openrouter', 'nanogpt', 'nvidia-nim'])(
     'provider type %s cannot embed in v1, so the gate blocks rather than deferring to commit time',
     (type) => {
       const app = baseApp({

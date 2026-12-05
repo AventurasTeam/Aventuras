@@ -12,8 +12,31 @@ export type { CatalogModelEntry, EmbedderCatalog } from './catalog'
 export { EMBEDDER_INTEGRATIONS } from './integrations'
 export type { EmbedderIntegration } from './integrations'
 
-export { embedderReadDim, resolveEmbedderConfig } from './resolve-config'
-export type { EmbedderAppDefaults, EmbedderConfigResolution } from './resolve-config'
+export {
+  CORE_LOCAL_FILES,
+  deriveInstalledModels,
+  findInstalledModel,
+  isInstalledModelReady,
+  localModelMetaSchema,
+  parseLastTest,
+} from './installed'
+export type {
+  InstalledModelInfo,
+  LastTestOutcome,
+  LocalModelMeta,
+  LocalModelSource,
+  ReadyInstalledModel,
+  RuntimeEp,
+} from './installed'
+
+export { embedderReadDim, localEmbedderConfig, resolveEmbedderConfig } from './resolve-config'
+export type {
+  EmbedderAppDefaults,
+  EmbedderConfigFailure,
+  EmbedderConfigResolution,
+  EmbedderResolveOpts,
+} from './resolve-config'
+export { resolveEmbedderConfigLive } from './resolve-live'
 
 export { createDrainController } from './drain'
 export type { DrainDeps } from './drain'
@@ -32,7 +55,12 @@ export type { InputPressure, InputWindow, InputWindowSource } from './input-wind
 export { resolveEmbedderGate } from './gate'
 export type { EmbedderGateResult } from './gate'
 
-export { providerHasEmbeddingEndpoint, providerTypeSupportsEmbedding } from './provider-support'
+export {
+  providerEmbeddingBlock,
+  providerHasEmbeddingEndpoint,
+  providerTypeSupportsEmbedding,
+} from './provider-support'
+export type { ProviderEmbeddingBlock } from './provider-support'
 
 export { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from './types'
 export type {
@@ -42,13 +70,29 @@ export type {
   EmbedderOutcomeKind,
 } from './types'
 
-export { countTokensLocal, embedLocal, listInstalledLocal, smokeTestLocal } from './local/runtime'
+export {
+  countTokensLocal,
+  embedLocal,
+  listInstalledLocal,
+  recordLocalTestOutcome,
+  smokeTestLocal,
+} from './local/runtime'
 export type { LocalEmbedResult } from './local/runtime'
 
 export { sanitizeModelDirName } from './local/sanitize'
 
+export {
+  __resetRemovalMarksForTest,
+  isLocalModelRemovalMarked,
+  tryMarkLocalModelForRemoval,
+  withLocalModelHold,
+} from './local/removal-mark'
+
 export { embedAndBuildVecOps, embedRowsToVecOps, embedTexts, testEmbedder } from './service'
 export type { EmbedIntent } from './service'
+
+export { testInstalledModel } from './test-installed'
+export type { EmbedderTestResult } from './test-installed'
 
 export { createEmbedderDownloadDriver } from './download/driver'
 

@@ -9,13 +9,38 @@ export type EmbedderDownloadReason =
   | 'invalid-request'
   | 'cancelled'
 
-export type EmbedderInstalled = { id: string; sizeBytes: number; installedAt: number }
+/** One folder under the embedders root that holds a meta.json, as main or the native scan sees it. */
+export type EmbedderInstalledFolder = {
+  /** The manifest's string `id` when meta.json parses to an object holding one, else
+   *  `dirName.replaceAll('--', '/')`. Raw readers (E2E) use it; the lib derivation applies
+   *  canon's id rule itself. */
+  id: string
+  dirName: string
+  sizeBytes: number
+  /** Top-level regular file names, as on disk. */
+  fileNames: string[]
+  meta: { ok: true; value: unknown } | { ok: false; error: string }
+  /** Parsed runtime.json, or null when absent or not JSON. */
+  runtime: unknown
+  /** Parsed last-test.json, or null when absent or not JSON. */
+  lastTest: unknown
+}
 
 export type EmbedderAttestation = {
   timestamp: number
   licenseSha256: string
   sourceUrl: string
   revision: string
+}
+
+/** The manifest fields a caller supplies; main adds `id` and `installedAt` and refuses a
+ *  manifest whose fields don't validate. */
+export type EmbedderManifestInput = {
+  source: 'catalog' | 'hf-id' | 'custom-import'
+  dim: number
+  files: string[]
+  documentPrefix?: string
+  queryPrefix?: string
 }
 
 export type EmbedderDownloadProgress = {
@@ -51,7 +76,12 @@ export type EmbedderBridge = {
   smokeTest(args: {
     modelId: string
   }): Promise<{ ok: true; dim: number } | { ok: false; error: EmbedderErrorEnvelope }>
-  listInstalled(): Promise<EmbedderInstalled[]>
+  /** Records a `Test embedder` outcome in the model's folder; refuses one without `meta.json`. */
+  recordTestOutcome(args: {
+    modelId: string
+    outcome: { at: number; ok: boolean; message?: string }
+  }): Promise<{ ok: true } | { ok: false; message: string }>
+  listInstalled(): Promise<EmbedderInstalledFolder[]>
   downloadFile(args: {
     url: string
     modelId: string
@@ -62,6 +92,7 @@ export type EmbedderBridge = {
     modelId: string
     licenseText: string
     attestation: EmbedderAttestation
+    manifest: EmbedderManifestInput
   }): Promise<void>
   cancelDownload(args: { modelId: string }): Promise<void>
   /** Cancels at the embed's next chunk boundary; a completed or unknown

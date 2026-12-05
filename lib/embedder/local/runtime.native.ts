@@ -2,10 +2,14 @@ import { Directory, File } from 'expo-file-system'
 import type { InferenceSession, Tensor } from 'onnxruntime-react-native'
 
 import { logger } from '@/lib/diagnostics'
+import type { EmbedderInstalledFolder } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
 import { embeddersRoot, modelDir } from './paths.native'
 import { meanPoolAndNormalize } from './pooling'
+import { withLocalModelHold } from './removal-mark'
+import { sanitizeModelDirName } from './sanitize'
+import { deriveInstalledModels, type InstalledModelInfo, type LastTestOutcome } from '../installed'
 import { lazyModule } from '../lazy-module'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
@@ -44,8 +48,9 @@ const loadOrt = lazyModule(
   () => import('onnxruntime-react-native') as unknown as Promise<OrtRuntime>,
 )
 
-// Lazy per-model session+tokenizer cache. A model isn't loaded until first embed;
-// a failed load evicts itself so a later call can retry after the user reinstalls.
+// Lazy per-model session+tokenizer cache; a failed load evicts itself so a retry can follow
+// a reinstall. Keyed by folder: case-only id variants share one, and a damaged row's
+// lowercase derived id must still evict the bundle cached under the catalog id.
 const bundles = new Map<string, Promise<SessionBundle>>()
 
 // A live token count must not build the inference session — the ~300MB half. One
@@ -57,16 +62,18 @@ const tokenizerOnly = new Map<string, Promise<TokenizerFn>>()
 // model and write vectors tagged with the new id. Desktop evicts via
 // evictPipeline; this is the native counterpart.
 export function evictBundle(modelId: string): void {
-  bundles.delete(modelId)
-  tokenizerOnly.delete(modelId)
+  const key = sanitizeModelDirName(modelId)
+  bundles.delete(key)
+  tokenizerOnly.delete(key)
 }
 
 function getTokenizerOnly(modelId: string): Promise<TokenizerFn> {
-  let tokenizer = tokenizerOnly.get(modelId)
+  const key = sanitizeModelDirName(modelId)
+  let tokenizer = tokenizerOnly.get(key)
   if (!tokenizer) {
     tokenizer = loadTokenizer(modelDir(modelId))
-    tokenizerOnly.set(modelId, tokenizer)
-    tokenizer.catch(() => tokenizerOnly.delete(modelId))
+    tokenizerOnly.set(key, tokenizer)
+    tokenizer.catch(() => tokenizerOnly.delete(key))
   }
   return tokenizer
 }
@@ -75,7 +82,11 @@ function getTokenizerOnly(modelId: string): Promise<TokenizerFn> {
  * Exact token counts from the model's own tokenizer. A tiktoken estimate runs up to
  * 3x under on the scripts WordPiece fragments, so user-facing numbers come from here.
  */
-export async function countTokensLocal(modelId: string, texts: string[]): Promise<number[]> {
+export function countTokensLocal(modelId: string, texts: string[]): Promise<number[]> {
+  return withLocalModelHold(modelId, () => countWithTokenizer(modelId, texts))
+}
+
+async function countWithTokenizer(modelId: string, texts: string[]): Promise<number[]> {
   if (texts.length === 0) return []
   let tokenizer: TokenizerFn
   try {
@@ -98,16 +109,17 @@ export async function countTokensLocal(modelId: string, texts: string[]): Promis
 }
 
 function getBundle(modelId: string): Promise<SessionBundle> {
-  let bundle = bundles.get(modelId)
+  const key = sanitizeModelDirName(modelId)
+  let bundle = bundles.get(key)
   if (!bundle) {
     bundle = buildBundle(modelId)
-    bundles.set(modelId, bundle)
+    bundles.set(key, bundle)
     bundle.catch((error: unknown) => {
       logger.error('embedder.bundle_build_failed', {
         modelId,
         error: error instanceof Error ? error.message : String(error),
       })
-      bundles.delete(modelId)
+      bundles.delete(key)
     })
   }
   return bundle
@@ -177,7 +189,15 @@ async function embedOne(
   return { vector: meanPoolAndNormalize(hiddenData, mask, dim), dim, truncated }
 }
 
-export async function embedLocal(
+export function embedLocal(
+  modelId: string,
+  texts: string[],
+  signal?: AbortSignal,
+): Promise<LocalEmbedResult> {
+  return withLocalModelHold(modelId, () => embedWithSession(modelId, texts, signal))
+}
+
+async function embedWithSession(
   modelId: string,
   texts: string[],
   signal?: AbortSignal,
@@ -228,9 +248,12 @@ export async function embedLocal(
   }
 }
 
-export async function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
-  const { dim } = await embedLocal(modelId, ['smoke test'])
-  return { dim }
+export function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
+  // The nested embedLocal holds again; the count makes that harmless.
+  return withLocalModelHold(modelId, async () => {
+    const { dim } = await embedLocal(modelId, ['smoke test'])
+    return { dim }
+  })
 }
 
 function folderSizeBytes(dir: Directory): number {
@@ -241,25 +264,96 @@ function folderSizeBytes(dir: Directory): number {
   return size
 }
 
-export async function listInstalledLocal(): Promise<{ id: string; sizeBytes: number }[]> {
+type ManifestRead = EmbedderInstalledFolder['meta']
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function parseJson(text: string): ManifestRead {
+  try {
+    return { ok: true, value: JSON.parse(text) as unknown }
+  } catch (error) {
+    return { ok: false, error: messageOf(error) }
+  }
+}
+
+// Optional sidecars: unreadable or malformed reads as absent, never as a damaged install.
+async function readOptionalJson(file: File): Promise<unknown> {
+  try {
+    const parsed = parseJson(await file.text())
+    return parsed.ok ? parsed.value : null
+  } catch {
+    return null
+  }
+}
+
+function manifestId(dirName: string, meta: ManifestRead): string {
+  const value = meta.ok ? meta.value : null
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string'
+  ) {
+    return value.id
+  }
+  return dirName.replaceAll('--', '/')
+}
+
+async function readInstalledFolder(dir: Directory): Promise<EmbedderInstalledFolder | null> {
+  const fileNames = dir
+    .list()
+    .filter((entry) => entry instanceof File)
+    .map((file) => file.name)
+  if (!fileNames.includes('meta.json')) return null
+  const meta = parseJson(await new File(dir, 'meta.json').text())
+  return {
+    id: manifestId(dir.name, meta),
+    dirName: dir.name,
+    sizeBytes: folderSizeBytes(dir),
+    fileNames,
+    meta,
+    runtime: fileNames.includes('runtime.json')
+      ? await readOptionalJson(new File(dir, 'runtime.json'))
+      : null,
+    lastTest: fileNames.includes('last-test.json')
+      ? await readOptionalJson(new File(dir, 'last-test.json'))
+      : null,
+  }
+}
+
+export async function listInstalledLocal(): Promise<InstalledModelInfo[]> {
   const root = embeddersRoot()
   if (!root.exists) return []
 
-  const installed: { id: string; sizeBytes: number }[] = []
+  const folders: EmbedderInstalledFolder[] = []
   for (const entry of root.list()) {
     if (!(entry instanceof Directory)) continue
-    if (!new File(entry, 'model.onnx').exists || !new File(entry, 'meta.json').exists) continue
     try {
-      const meta = JSON.parse(await new File(entry, 'meta.json').text()) as { id: string }
-      installed.push({ id: meta.id, sizeBytes: folderSizeBytes(entry) })
+      const folder = await readInstalledFolder(entry)
+      if (folder) folders.push(folder)
     } catch (error) {
-      // A corrupt meta.json must not sink the whole list, but a model silently
-      // vanishing from Settings needs to leave a trace.
-      logger.warn('embedder.installed_entry_skipped', {
-        dir: entry.name,
-        error: error instanceof Error ? error.message : String(error),
-      })
+      // Deleted or unreadable mid-scan: drop only this folder, but leave a trace of it.
+      logger.warn('embedder.installed_entry_skipped', { dir: entry.name, error: messageOf(error) })
     }
   }
-  return installed
+  return deriveInstalledModels(folders)
+}
+
+const LAST_TEST_MESSAGE_MAX = 500
+
+export async function recordLocalTestOutcome(
+  modelId: string,
+  outcome: LastTestOutcome,
+): Promise<void> {
+  const dir = modelDir(modelId)
+  // A test can outlive its model's folder; recording must not bring the folder back.
+  if (!new File(dir, 'meta.json').exists) {
+    throw new Error(`No installed model in ${dir.name}`)
+  }
+  const record: LastTestOutcome = outcome.ok
+    ? { at: outcome.at, ok: true }
+    : { at: outcome.at, ok: false, message: outcome.message.slice(0, LAST_TEST_MESSAGE_MAX) }
+  new File(dir, 'last-test.json').write(JSON.stringify(record))
 }

@@ -1,19 +1,85 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { EMBEDDER_CATALOG } from '@/lib/embedder'
+import { Text } from '@/components/ui/text'
+import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
+import {
+  CORE_LOCAL_FILES,
+  EMBEDDER_CATALOG,
+  sanitizeModelDirName,
+  type CatalogModelEntry,
+  type EmbedderTestResult,
+  type InstalledModelInfo,
+  type ReadyInstalledModel,
+} from '@/lib/embedder'
+import { relativeTimeLabel, t } from '@/lib/i18n'
+import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
 
 import { EmbeddingModelsPanel } from './embedding-models-panel'
 
 const [LIGHTWEIGHT, MULTILINGUAL] = EMBEDDER_CATALOG.models
 
-const noneInstalled = () => Promise.resolve([])
-const oneInstalled = () =>
-  Promise.resolve([{ id: LIGHTWEIGHT.id, sizeBytes: LIGHTWEIGHT.size_bytes }])
-// createEmbedderDownloadDriver isn't exercised by these stories (no story
-// drives the download dialog open) — a never-resolving stub keeps the type
-// contract without pulling in the real desktop/native bridge.
+// Over a week old and fixed, so the row shows a date a play can recompute exactly.
+const TESTED_AT = Date.UTC(2026, 0, 15, 9, 30)
+
+type ManifestInstalledModel = Extract<InstalledModelInfo, { corruptMeta: false }>
+
+function curated(
+  entry: CatalogModelEntry,
+  over: Partial<ManifestInstalledModel> = {},
+): ManifestInstalledModel {
+  return {
+    id: entry.id,
+    dirName: sanitizeModelDirName(entry.id),
+    sizeBytes: entry.size_bytes,
+    corruptMeta: false,
+    source: 'catalog',
+    installedAt: TESTED_AT,
+    dim: entry.dim,
+    files: Object.keys(entry.files),
+    missingFiles: [],
+    ...over,
+  }
+}
+
+const CUSTOM: ReadyInstalledModel = {
+  id: 'acme/tiny-embed',
+  dirName: 'acme--tiny-embed',
+  sizeBytes: 48_000_000,
+  corruptMeta: false,
+  source: 'custom-import',
+  installedAt: TESTED_AT,
+  dim: 256,
+  files: [...CORE_LOCAL_FILES],
+  missingFiles: [],
+}
+
+const HF: ReadyInstalledModel = {
+  ...CUSTOM,
+  id: 'BAAI/bge-small-en-v1.5',
+  dirName: 'baai--bge-small-en-v1.5',
+  source: 'hf-id',
+  dim: 384,
+}
+
+// LIGHTWEIGHT's own folder with a manifest that won't parse: listed by its derived, lowercased id.
+const CORRUPT: InstalledModelInfo = {
+  id: 'xenova/all-minilm-l6-v2',
+  dirName: 'xenova--all-minilm-l6-v2',
+  sizeBytes: 23_000_000,
+  corruptMeta: true,
+  source: null,
+  installedAt: null,
+  dim: null,
+  files: [],
+  missingFiles: [],
+}
+
+const listing = (...models: InstalledModelInfo[]) =>
+  fn((): Promise<InstalledModelInfo[]> => Promise.resolve(models))
+
+// No story drives the dialog through: never-settling methods satisfy the type without a bridge.
 const stubDriver = () => ({
   fetchModelCard: () => new Promise<never>(() => {}),
   resolveHfModel: () => new Promise<never>(() => {}),
@@ -25,11 +91,27 @@ const stubDriver = () => ({
   deletePartial: () => new Promise<never>(() => {}),
 })
 
+const getName = (entry: CatalogModelEntry) =>
+  t('settings:embedding.getA11y', { model: entry.displayName })
+const testName = (label: string) => t('settings:embedding.testA11y', { model: label })
+
+const rowOf = (id: string) => screen.findByTestId(`embedding-model-row-${id}`)
+
+async function expand(id: string): Promise<HTMLElement> {
+  const row = await rowOf(id)
+  await userEvent.click(within(row).getByText(id))
+  return row
+}
+
 const meta: Meta<typeof EmbeddingModelsPanel> = {
   title: 'Compounds/EmbeddingModelsPanel',
   component: EmbeddingModelsPanel,
   parameters: { layout: 'padded' },
   tags: ['autodocs'],
+  beforeEach: () => {
+    installedModelsStore.__reset()
+    appSettingsStore.__reset()
+  },
   decorators: [
     (Story) => (
       <View style={{ width: 560 }}>
@@ -43,61 +125,219 @@ export default meta
 type Story = StoryObj<typeof EmbeddingModelsPanel>
 
 export const AllUninstalled: Story = {
-  args: {
-    listInstalled: noneInstalled,
-    createDriver: stubDriver,
+  args: { listInstalled: listing(), createDriver: stubDriver },
+  play: async () => {
+    expect(await screen.findByText(t('settings:embedding.noneInstalled'))).toBeInTheDocument()
+    expect(screen.getByText(t('settings:embedding.notInstalledHeading'))).toBeInTheDocument()
+    for (const entry of [LIGHTWEIGHT, MULTILINGUAL]) {
+      expect(screen.getByText(entry.displayName)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: getName(entry) })).toBeInTheDocument()
+    }
   },
 }
 
-export const MixedInstalled: Story = {
+export const InstalledAndAvailable: Story = {
+  args: { listInstalled: listing(curated(LIGHTWEIGHT)), createDriver: stubDriver },
+  play: async () => {
+    const row = await rowOf(LIGHTWEIGHT.id)
+    expect(within(row).getByText(LIGHTWEIGHT.displayName)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: getName(MULTILINGUAL) })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: getName(LIGHTWEIGHT) })).not.toBeInTheDocument()
+  },
+}
+
+export const MissingFilesRow: Story = {
   args: {
-    listInstalled: oneInstalled,
+    listInstalled: listing(curated(LIGHTWEIGHT, { missingFiles: ['tokenizer.json'] })),
     createDriver: stubDriver,
+  },
+  play: async () => {
+    const row = await rowOf(LIGHTWEIGHT.id)
+    expect(
+      within(row).getByText(
+        `⚠ ${t('settings:embedding.missingFiles', { files: 'tokenizer.json' })}`,
+      ),
+    ).toBeInTheDocument()
+    await expand(LIGHTWEIGHT.id)
+    expect(
+      await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    ).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+export const DamagedInstallRow: Story = {
+  args: { listInstalled: listing(CORRUPT), createDriver: stubDriver },
+  play: async () => {
+    const row = await rowOf(CORRUPT.id)
+    expect(within(row).getByText(`⚠ ${t('settings:embedding.damagedInstall')}`)).toBeInTheDocument()
+    // The damaged folder is LIGHTWEIGHT's, matched by folder name: no Get into an occupied folder.
+    expect(screen.queryByRole('button', { name: getName(LIGHTWEIGHT) })).not.toBeInTheDocument()
+    await expand(CORRUPT.id)
+    expect(await within(row).findByRole('button', { name: testName(CORRUPT.id) })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  },
+}
+
+export const NonCatalogRows: Story = {
+  args: { listInstalled: listing(CUSTOM, HF), createDriver: stubDriver },
+  play: async () => {
+    const custom = await rowOf(CUSTOM.id)
+    const hf = await rowOf(HF.id)
+    expect(within(custom).getByText(t('settings:embedding.tagCustom'))).toBeInTheDocument()
+    expect(within(custom).queryByText(t('settings:embedding.tagHf'))).not.toBeInTheDocument()
+    expect(within(hf).getByText(t('settings:embedding.tagHf'))).toBeInTheDocument()
+    expect(within(hf).queryByText(t('settings:embedding.tagCustom'))).not.toBeInTheDocument()
+  },
+}
+
+export const UntestedRow: Story = {
+  args: { listInstalled: listing(curated(LIGHTWEIGHT)), createDriver: stubDriver },
+  play: async () => {
+    const row = await rowOf(LIGHTWEIGHT.id)
+    expect(within(row).getByLabelText(t('settings:embedding.statusNever'))).toHaveTextContent('—')
+    // No renderRowMenu, no ⋯ handle.
+    expect(within(row).queryByText('⋯')).not.toBeInTheDocument()
+    await expand(LIGHTWEIGHT.id)
+    expect(await within(row).findByText(t('settings:embedding.neverTested'))).toBeInTheDocument()
+  },
+}
+
+export const TestedRows: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT, { lastTest: { at: TESTED_AT, ok: true } }), {
+      ...CUSTOM,
+      lastTest: { at: TESTED_AT, ok: false, message: 'ONNX runtime init failed' },
+    }),
+    createDriver: stubDriver,
+  },
+  play: async () => {
+    const passed = await rowOf(LIGHTWEIGHT.id)
+    const failed = await rowOf(CUSTOM.id)
+    expect(within(passed).getByLabelText(t('settings:embedding.statusPassed'))).toHaveTextContent(
+      '✓',
+    )
+    expect(within(failed).getByLabelText(t('settings:embedding.statusFailed'))).toHaveTextContent(
+      '⚠',
+    )
+
+    await expand(LIGHTWEIGHT.id)
+    expect(
+      await within(passed).findByText(
+        t('settings:embedding.lastTested', { time: relativeTimeLabel(TESTED_AT, Date.now()) }),
+      ),
+    ).toBeInTheDocument()
+    expect(within(passed).getByText(t('settings:embedding.statusPassed'))).toBeInTheDocument()
+
+    await expand(CUSTOM.id)
+    expect(await within(failed).findByText('ONNX runtime init failed')).toBeInTheDocument()
+    expect(within(failed).getByText(t('settings:embedding.statusFailed'))).toBeInTheDocument()
+  },
+}
+
+// The Memory card picks the default; the app default's row carries no control for it.
+export const DefaultRowHasNoSetDefault: Story = {
+  args: { listInstalled: listing(curated(LIGHTWEIGHT)), createDriver: stubDriver },
+  beforeEach: async () => {
+    const result = await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      embeddingModelId: LIGHTWEIGHT.id,
+      defaultStorySettings: {
+        ...APP_SETTINGS_DEFAULTS.defaultStorySettings,
+        embeddingBackend: 'local',
+      },
+    }))
+    if (result.status !== 'ok') throw new Error(`App settings seed rejected: ${result.error}`)
+  },
+  play: async () => {
+    const row = await expand(LIGHTWEIGHT.id)
+    // Positive control: the expanded content is on screen.
+    expect(
+      await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    ).toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: /default/i })).not.toBeInTheDocument()
+    expect(within(row).queryByText(/set as default/i)).not.toBeInTheDocument()
+    expect(within(row).queryByText('Default')).not.toBeInTheDocument()
+  },
+}
+
+export const RowMenuSlot: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT), CUSTOM),
+    createDriver: stubDriver,
+    renderRowMenu: (model) => <Text testID={`row-menu-${model.id}`}>⋯</Text>,
+  },
+  play: async () => {
+    for (const id of [LIGHTWEIGHT.id, CUSTOM.id]) {
+      const row = await rowOf(id)
+      expect(within(row).getByTestId(`row-menu-${id}`)).toBeInTheDocument()
+    }
   },
 }
 
 export const TestSuccess: Story = {
   args: {
-    listInstalled: oneInstalled,
+    listInstalled: listing(curated(LIGHTWEIGHT)),
     createDriver: stubDriver,
-    runTest: () => Promise.resolve({ ok: true, dim: LIGHTWEIGHT.dim, ms: 42 }),
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(async () => ({
+      ok: true,
+      dim: LIGHTWEIGHT.dim,
+      ms: 42,
+    })),
   },
-  play: async () => {
-    await userEvent.click(await screen.findByText(LIGHTWEIGHT.displayName))
+  play: async ({ args }) => {
+    const { listInstalled, runTest } = args
+    if (listInstalled == null || runTest == null) throw new Error('The story injects both seams')
+    const row = await expand(LIGHTWEIGHT.id)
+    const listed = mocked(listInstalled).mock.calls.length
+    // Held back, so the row is checked before the fresh listing lands and again after it.
+    let release: () => void = () => {}
+    const recorded = new Promise<InstalledModelInfo[]>((resolve) => {
+      release = () => resolve([curated(LIGHTWEIGHT, { lastTest: { at: TESTED_AT, ok: true } })])
+    })
+    mocked(listInstalled).mockImplementation(() => recorded)
+
     await userEvent.click(
-      await screen.findByRole('button', { name: `Test ${LIGHTWEIGHT.displayName}` }),
+      await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
     )
-    await waitFor(() =>
-      expect(screen.getByText(`OK · dim ${LIGHTWEIGHT.dim} · 42 ms`)).toBeTruthy(),
-    )
+
+    expect(
+      await within(row).findByText(
+        t('settings:embedding.testOk', { dim: LIGHTWEIGHT.dim, ms: 42 }),
+      ),
+    ).toBeInTheDocument()
+    expect(runTest).toHaveBeenCalledWith(expect.objectContaining({ id: LIGHTWEIGHT.id }))
+    await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBe(listed + 1))
+    release()
+    // The recorded outcome reaches the row through that listing, which must not unmount it.
+    expect(
+      await within(row).findByText(
+        t('settings:embedding.lastTested', { time: relativeTimeLabel(TESTED_AT, Date.now()) }),
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(row).getByText(t('settings:embedding.testOk', { dim: LIGHTWEIGHT.dim, ms: 42 })),
+    ).toBeInTheDocument()
   },
 }
 
 export const TestFailure: Story = {
   args: {
-    listInstalled: oneInstalled,
+    listInstalled: listing(curated(LIGHTWEIGHT)),
     createDriver: stubDriver,
-    runTest: () =>
-      Promise.resolve({ ok: false, kind: 'init', message: 'ONNX runtime init failed' }),
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(async () => ({
+      ok: false,
+      kind: 'init',
+      message: 'ONNX runtime init failed',
+    })),
   },
   play: async () => {
-    await userEvent.click(await screen.findByText(LIGHTWEIGHT.displayName))
+    const row = await expand(LIGHTWEIGHT.id)
     await userEvent.click(
-      await screen.findByRole('button', { name: `Test ${LIGHTWEIGHT.displayName}` }),
+      await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
     )
-    await waitFor(() => expect(screen.getByText('ONNX runtime init failed')).toBeTruthy())
-  },
-}
-
-// Sanity check the second catalog entry (multilingual, larger, uninstalled)
-// renders its tags/size correctly alongside the first.
-export const BothEntries: Story = {
-  args: {
-    listInstalled: noneInstalled,
-    createDriver: stubDriver,
-  },
-  play: async () => {
-    await expect(screen.findByText(LIGHTWEIGHT.displayName)).resolves.toBeTruthy()
-    await expect(screen.findByText(MULTILINGUAL.displayName)).resolves.toBeTruthy()
+    expect(await within(row).findByText('ONNX runtime init failed')).toBeInTheDocument()
+    expect(within(row).getByText(t('settings:embedding.testFailed.init'))).toBeInTheDocument()
   },
 }

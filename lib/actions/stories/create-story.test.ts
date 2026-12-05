@@ -44,6 +44,8 @@ const LOCAL_CONFIG: EmbedderConfig = {
   backend: 'local',
   modelId: 'Xenova/all-MiniLM-L6-v2',
   dim: 384,
+  documentPrefix: '',
+  queryPrefix: '',
 }
 
 const LEAD_ID = 'char_11111111-1111-1111-1111-111111111111'

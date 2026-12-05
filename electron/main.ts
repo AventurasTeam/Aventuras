@@ -18,6 +18,7 @@ import {
 import type { DbProxyMethod, DbProxyQuery } from './db/types'
 import { deletePartial, downloadFile, persistInstall } from './embedder/downloads'
 import { embedderCallHandlers } from './embedder/handlers'
+import { recordTestOutcome } from './embedder/last-test'
 import {
   assertAllowedDownloadUrl,
   assertSafeFileName,
@@ -26,7 +27,7 @@ import {
   requireModelDir,
 } from './embedder/paths'
 import { evictPipeline, listInstalled } from './embedder/service'
-import type { EmbedderAttestation } from './embedder/types'
+import type { EmbedderAttestation, EmbedderManifestInput } from './embedder/types'
 import { NATIVE_CHANNELS } from './native/channels'
 import { appResponseHeaders } from './response-headers'
 
@@ -338,6 +339,8 @@ async function boot(): Promise<void> {
   ipcMain.handle('embedder:smoke-test', (_e, args: { modelId: string }) =>
     embedderCalls.smokeTest(args),
   )
+  // The payload is validated in recordTestOutcome; a compromised renderer can't name a path.
+  ipcMain.handle('embedder:record-test', (_e, args: unknown) => recordTestOutcome(args))
   ipcMain.handle('embedder:list-installed', () => listInstalled())
   ipcMain.handle(
     'embedder:download-file',
@@ -389,12 +392,21 @@ async function boot(): Promise<void> {
   })
   ipcMain.handle(
     'embedder:persist-install',
-    (_e, args: { modelId: string; licenseText: string; attestation: EmbedderAttestation }) =>
+    (
+      _e,
+      args: {
+        modelId: string
+        licenseText: string
+        attestation: EmbedderAttestation
+        manifest: EmbedderManifestInput
+      },
+    ) =>
       persistInstall({
         destDir: requireModelDir(args.modelId),
         modelId: args.modelId,
         licenseText: args.licenseText,
         attestation: args.attestation,
+        manifest: args.manifest,
       }),
   )
   ipcMain.handle('embedder:delete-partial', (_e, args: { modelId: string }) => {

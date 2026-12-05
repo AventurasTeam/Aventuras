@@ -33,6 +33,14 @@ export function buildDownloadPlan(entry: CatalogModelEntry): DownloadPlanRow[] {
   }))
 }
 
+/** The smoke test's `{ dim }` when it matches the catalog entry's; otherwise throws naming both. */
+export function requireCatalogDim(entry: CatalogModelEntry, dim: number): { dim: number } {
+  if (dim !== entry.dim) {
+    throw new Error(`${entry.id} embedded at dimension ${dim}; the catalog declares ${entry.dim}`)
+  }
+  return { dim }
+}
+
 // The dialog machine's CatalogEntry.source is rendered as-is in the license
 // screen AND concatenated by the shipped container into a download URL
 // (`${entry.source}/resolve/${entry.revision}/${file}` — see

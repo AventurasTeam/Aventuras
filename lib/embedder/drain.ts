@@ -1,6 +1,7 @@
 import { embeddingTargetKey, type DbCtx, type EmbeddedFieldRow, type SqlOp } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 
+import type { InstalledModelInfo } from './installed'
 import { embedderReadDim, type EmbedderConfigResolution } from './resolve-config'
 import type { EmbedderConfig } from './types'
 
@@ -8,7 +9,12 @@ export type DrainDeps = {
   hasActiveRun: () => boolean
   branchIdsFor: (storyId: string) => readonly string[]
   loadStaleRows: (branchIds: readonly string[]) => Promise<EmbeddedFieldRow[]>
-  resolveConfig: (storyId: string) => EmbedderConfigResolution
+  /** Once per pass; [] without a scan for a provider-backed story. */
+  snapshotInstalled: (storyId: string) => Promise<readonly InstalledModelInfo[]>
+  resolveConfig: (
+    storyId: string,
+    installed: readonly InstalledModelInfo[],
+  ) => EmbedderConfigResolution
   /** Splits the dirty set: the rows that genuinely drifted, plus flag-clear ops
    *  for the rest (retrieval.md → Compute lifecycle). */
   revalidateRows: (
@@ -39,6 +45,7 @@ export function createDrainController(deps: DrainDeps) {
   let timer: unknown = null
   let timerStoryId: string | null = null
   let running = false
+  let runningStory: string | null = null
   let stopped = false
   let pendingKickStoryId: string | null = null
   // Rows that failed alone while their batch-mates succeeded. Runtime-only and
@@ -95,15 +102,23 @@ export function createDrainController(deps: DrainDeps) {
     return failed.length
   }
 
-  function stillServedBy(storyId: string, servedBy: string): boolean {
-    const current = deps.resolveConfig(storyId)
+  function stillServedBy(
+    storyId: string,
+    installed: readonly InstalledModelInfo[],
+    servedBy: string,
+  ): boolean {
+    const current = deps.resolveConfig(storyId, installed)
     return current.ok && configIdentity(current.config) === servedBy
   }
 
   // The window a commit may still land in. Named once so the positive and negated
   // readings below cannot drift apart.
-  function stillOursToWrite(storyId: string, servedBy: string): boolean {
-    return !stopped && !deps.hasActiveRun() && stillServedBy(storyId, servedBy)
+  function stillOursToWrite(
+    storyId: string,
+    installed: readonly InstalledModelInfo[],
+    servedBy: string,
+  ): boolean {
+    return !stopped && !deps.hasActiveRun() && stillServedBy(storyId, installed, servedBy)
   }
 
   async function drain(storyId: string): Promise<void> {
@@ -111,9 +126,13 @@ export function createDrainController(deps: DrainDeps) {
     timerStoryId = null
     if (stopped || running || deps.hasActiveRun()) return
     running = true
+    runningStory = storyId
     try {
+      // The pass's one listing: every later check resolves against it synchronously, so no
+      // scan sits between a check and the commit it guards.
+      const installed = await deps.snapshotInstalled(storyId)
       const branchIds = deps.branchIdsFor(storyId)
-      const resolution = deps.resolveConfig(storyId)
+      const resolution = deps.resolveConfig(storyId, installed)
       if (!resolution.ok) return // unconfigured is not an error here
       if (storyId !== lastStoryId) {
         lastStoryId = storyId
@@ -127,7 +146,7 @@ export function createDrainController(deps: DrainDeps) {
       // Own commit ahead of the batches: a matching stored vector justifies the
       // clear regardless, and an all-fresh pass runs no batch that would report it.
       // Re-checked like the batches — a swap mid-revalidation strands the clears.
-      if (freshOps.length > 0 && stillOursToWrite(storyId, servedBy)) {
+      if (freshOps.length > 0 && stillOursToWrite(storyId, installed, servedBy)) {
         await deps.runInTransaction(freshOps)
         deps.onDrained(storyId)
       }
@@ -138,7 +157,7 @@ export function createDrainController(deps: DrainDeps) {
         // Per batch, not just at entry: a torn-down controller must stop draining,
         // and a mid-drain swap would clear flags its phase-2 flip then deletes.
         // By identity, not `.ok` — a swap can settle mid-pass and resolve ok again.
-        if (!stillOursToWrite(storyId, servedBy)) return
+        if (!stillOursToWrite(storyId, installed, servedBy)) return
         const batch = rows.slice(i, i + BATCH_SIZE)
         try {
           const ops = await deps.embedRows(resolution.config, batch)
@@ -186,6 +205,7 @@ export function createDrainController(deps: DrainDeps) {
       if (!stopped) schedule(storyId, BACKOFF_MS[backoffIdx])
     } finally {
       running = false
+      runningStory = null
       if (!stopped && pendingKickStoryId != null) {
         const storyId = pendingKickStoryId
         pendingKickStoryId = null
@@ -217,6 +237,10 @@ export function createDrainController(deps: DrainDeps) {
       if (timer != null) deps.clearTimer(timer)
       timer = null
       timerStoryId = null
+    },
+    /** The story the running pass is for, from its first await until it settles; else null. */
+    runningStoryId(): string | null {
+      return runningStory
     },
   }
 }

@@ -15,6 +15,7 @@ import {
   type WizardWorkingState,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
 import { generateId, IdBiMap, parseAndSubstitute } from '@/lib/ids'
 import { navigationStore, storiesStore } from '@/lib/stores'
 import { openingOutputSchema } from '@/lib/wizard'
@@ -46,7 +47,7 @@ const APP_DEFAULTS = {
   embeddingProviderId: null,
   defaultSuggestionCategories: { adventure: [], creative: [] },
   providers: [],
-  installedLocalIds: [LOCAL_MODEL],
+  installedLocal: [installedModel(LOCAL_MODEL)],
 }
 
 type MakeStateInput = {

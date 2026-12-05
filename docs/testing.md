@@ -470,9 +470,12 @@ The embedder is central to the story flow, so E2E exercises the real
 embedding and retrieval machinery — with only the LLM mocked.
 
 "Installed" is purely on-disk state: a model is installed when
-`<userData>/embedders/<id>/` holds `model.onnx` + `meta.json`
-(`electron/embedder/service.ts`), and `embed()` loads it through
-transformers.js with `local_files_only: true`. So the harness seeds
+`<userData>/embedders/<folder>/` holds a `meta.json`, the install's commit
+marker, and the scan lists a folder missing a core or recorded file as
+a damaged install
+([`model-management.md → On-disk manifest`](./memory/model-management.md#on-disk-manifest-metajson-and-inventory-scan)).
+`embed()` loads a ready one through transformers.js with
+`local_files_only: true`. So the harness seeds
 a real ONNX model on disk next to the fixture DB — **no product
 change, no network**. The seed dataset marks embeddings stale but
 cannot populate vectors (the `vec0` tables are virtual and absent
@@ -490,6 +493,20 @@ the machinery under test.
   from. So a run on a cold cache needs Hugging Face, even one filtered
   to specs that never embed. CI keeps the directory in its cache,
   keyed on the catalog.
+- **Manifests:** the default model's cached copy keeps a legacy
+  `{ id, installedAt }` manifest, so every spec that installs it
+  exercises the renderer's catalog backfill. `installEmbedderModel`
+  with `idOverride` copies it under a synthetic id and writes canon's
+  manifest for the copy (`source: 'custom-import'`, its `dim` and
+  `files`): a ready non-catalog install and a second swap candidate,
+  with no second download.
+- **Damaged installs:** `deleteInstalledModelFile` deletes one file
+  from an installed copy before launch, so the scan lists the model
+  with that file missing; `installedModelDir` names a copy's folder for
+  assertions on disk. A missing file fails a turn at the resolve,
+  before any embed; a spec that needs the sync stage's embed to fail
+  installs the model and breaks a file it loads, as
+  `retrieval-embed-failure.spec.ts` does with `config.json`.
 - **Download flow is not E2E-tested — manual only.**
   `assertAllowedDownloadUrl` (`electron/embedder/paths.ts`) hardcodes a
   single allowed origin, so the download IPC path can't target a local

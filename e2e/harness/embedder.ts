@@ -4,12 +4,8 @@ import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-// A model is "installed" purely as on-disk state: model.onnx + meta.json (read
-// by listInstalled) plus the config/tokenizer files transformers.js loads
-// (electron/embedder/service.ts). The harness provisions the default catalog
-// model into a cache once, then copies it into each run's userData/embedders —
-// no product change, and the real embed path runs. See docs/testing.md →
-// Embedder in E2E.
+// Installed = a folder under userData/embedders with a meta.json; the default catalog model is
+// provisioned into a cache once and copied per run. See docs/testing.md → Embedder in E2E.
 
 const REPO_ROOT = join(__dirname, '..', '..')
 
@@ -86,35 +82,54 @@ export async function ensureEmbedderModel(): Promise<{ modelId: string; dim: num
       throw new Error(`sha256 mismatch for ${onDiskName}: expected ${file.sha256}, got ${actual}`)
     }
   }
-  // listInstalled requires meta.json alongside model.onnx.
+  // Legacy `{ id, installedAt }` on purpose: every spec's default install exercises the
+  // renderer's catalog backfill.
   writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id: model.id, installedAt: 0 }))
   // Marker last, stamped with the revision the cache now holds.
   writeFileSync(join(dir, MARKER), model.huggingfaceRevision)
   return { modelId: model.id, dim: model.dim }
 }
 
+/** `modelId`'s folder in a run's userData, named the way the app names it. */
+export function installedModelDir(userDataDir: string, modelId: string): string {
+  return join(userDataDir, 'embedders', sanitizeModelDirName(modelId))
+}
+
 /**
- * Copy the provisioned model into a run's userData so the app sees it
- * installed. `idOverride` copies into a second on-disk dir and rewrites that
- * copy's meta.json id, yielding a second `listInstalled()` entry — a distinct
- * swap-dialog candidate — without a second download. The id is synthetic, so
- * it resolves no catalog entry: only paths that don't call
- * `resolveEmbedderConfig` (relabel) can target it. The cache is never touched.
+ * Copy the provisioned model into a run's userData so the app sees it installed. The default
+ * model's copy keeps the cache's legacy manifest. `idOverride` copies into a second folder and
+ * writes canon's manifest for it (`source: 'custom-import'`): a ready non-catalog install, a
+ * second swap candidate, with no second download. The cache is never touched.
  */
 export async function installEmbedderModel(
   userDataDir: string,
   opts?: { idOverride?: string },
 ): Promise<{ modelId: string; dim: number }> {
   const info = await ensureEmbedderModel()
-  const dirName = sanitizeModelDirName(info.modelId)
   const modelId = opts?.idOverride ?? info.modelId
-  const destDir = join(userDataDir, 'embedders', sanitizeModelDirName(modelId))
-  cpSync(join(cacheRoot(), dirName), destDir, { recursive: true })
+  const destDir = installedModelDir(userDataDir, modelId)
+  cpSync(join(cacheRoot(), sanitizeModelDirName(info.modelId)), destDir, { recursive: true })
   if (opts?.idOverride) {
-    const metaPath = join(destDir, 'meta.json')
-    const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { id: string; installedAt: number }
-    meta.id = modelId
-    writeFileSync(metaPath, JSON.stringify(meta))
+    writeFileSync(
+      join(destDir, 'meta.json'),
+      JSON.stringify({
+        id: modelId,
+        source: 'custom-import',
+        installedAt: Date.now(),
+        dim: info.dim,
+        files: Object.keys(defaultModel().files),
+      }),
+    )
   }
   return { modelId, dim: info.dim }
+}
+
+/** Deletes one file from an installed copy before launch, so the scan lists it damaged. */
+export function deleteInstalledModelFile(
+  userDataDir: string,
+  modelId: string,
+  fileName: string,
+): void {
+  // No `force`: a name that isn't there would leave the model whole and the spec testing nothing.
+  rmSync(join(installedModelDir(userDataDir, modelId), fileName))
 }

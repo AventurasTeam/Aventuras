@@ -5,10 +5,11 @@ import type { DialogDriver } from '@/components/compounds/embedder-download-dial
 import { logger } from '@/lib/diagnostics'
 import type { EmbedderAttestation, EmbedderBridge } from '@/types/embedder-bridge'
 
-import { buildDownloadPlan, findPlanRow } from './catalog-files'
+import { buildDownloadPlan, findPlanRow, requireCatalogDim } from './catalog-files'
 import { EmbedderDownloadError } from './failure'
 import { fetchModelCard, resolveHfModel } from './model-card'
 import type { CatalogModelEntry } from '../catalog'
+import { smokeTestLocal } from '../local/runtime'
 
 // Thrown when the user cancels: distinguishes a deliberate stop from a network
 // failure so the dialog doesn't render "your download failed".
@@ -124,11 +125,11 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
     async smokeTestEmbed() {
       // `ep` isn't threaded to the bridge: transformers.js picks its own
       // WASM/CPU backend, so there's no EP choice to forward at this layer.
-      const result = await resolveBridge().smokeTest({ modelId: entry.id })
-      if (!result.ok) throw new Error(result.error.message)
+      const { dim } = await smokeTestLocal(entry.id)
+      return requireCatalogDim(entry, dim)
     },
 
-    async persistInstall({ meta, licenseText }) {
+    async persistInstall({ meta, licenseText, dim }) {
       const licenseSha256 = await sha256Hex(licenseText)
       const attestation: EmbedderAttestation = {
         timestamp: Date.now(),
@@ -136,7 +137,12 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
         sourceUrl: meta.source,
         revision: meta.revision,
       }
-      await resolveBridge().persistInstall({ modelId: entry.id, licenseText, attestation })
+      await resolveBridge().persistInstall({
+        modelId: entry.id,
+        licenseText,
+        attestation,
+        manifest: { source: 'catalog', dim, files: Object.keys(entry.files) },
+      })
     },
 
     async deletePartial() {
