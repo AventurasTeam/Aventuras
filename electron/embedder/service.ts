@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { readdir, rm } from 'node:fs/promises'
+import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { embeddersRoot, requireModelDir } from './paths'
@@ -299,11 +299,17 @@ export async function removeInstalledModel(args: {
 // meta.json goes last: every scan skips a folder without it, so a delete that fails
 // half way must leave it behind to list the folder as damaged with Remove still offered.
 async function deleteFolderKeepingManifestLast(dir: string): Promise<void> {
-  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+  const stat = await lstat(dir).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return null
     throw error
   })
-  if (!names) return
+  if (!stat) return
+  // Listing a symlinked folder reads through it and would empty its target; drop the link alone.
+  if (!stat.isDirectory()) {
+    await rm(dir, { force: true })
+    return
+  }
+  const names = await readdir(dir)
   const entries = names.filter((name) => name !== 'meta.json')
   const results = await Promise.allSettled(
     entries.map((name) => rm(join(dir, name), { recursive: true, force: true })),

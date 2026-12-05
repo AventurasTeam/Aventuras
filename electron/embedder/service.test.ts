@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { basename, join } from 'node:path'
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -608,6 +616,41 @@ describe('removeInstalledModel', () => {
     await expect(
       removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
+  })
+
+  it('removes a model folder that is a symlink as the link only, leaving its target alone', async () => {
+    const outside = join(USERDATA, 'linked-target')
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'meta.json'), '{}')
+    writeFileSync(join(outside, 'keep.txt'), 'keep')
+    const dir = requireModelDir(MODEL, root)
+    mkdirSync(root, { recursive: true })
+    symlinkSync(outside, dir)
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(() => lstatSync(dir)).toThrow()
+    expect(existsSync(join(outside, 'keep.txt'))).toBe(true)
+    expect(existsSync(join(outside, 'meta.json'))).toBe(true)
+    rmSync(outside, { recursive: true, force: true })
+  })
+
+  it('removes a symlinked entry inside the folder as the link only', async () => {
+    const outside = join(USERDATA, 'linked-entry-target')
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'keep.txt'), 'keep')
+    const dir = installFolder(MODEL)
+    symlinkSync(outside, join(dir, 'onnx'))
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(existsSync(dir)).toBe(false)
+    expect(existsSync(join(outside, 'keep.txt'))).toBe(true)
+    rmSync(outside, { recursive: true, force: true })
   })
 
   it('keeps meta.json when an entry cannot be deleted, so the folder still lists as damaged', async () => {
