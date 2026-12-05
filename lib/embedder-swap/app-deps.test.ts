@@ -17,6 +17,7 @@ import {
   VEC_FAMILIES,
   type DbCtx,
   type EmbeddedFieldRow,
+  type EmbeddingTarget,
   type ProviderInstance,
   type StorySettings,
 } from '@/lib/db'
@@ -871,6 +872,139 @@ describe('cancelStorySwap outcome', () => {
     expect(outcome).toBe('cancelled')
     const settings = storiesStore.getStories().rows.find((row) => row.id === 's1')?.settings
     expect(settings?.embedding_swap_target).toBeUndefined()
+  })
+})
+
+describe('lastErrorByStory', () => {
+  const TARGET: EmbeddingTarget = {
+    modelId: TARGET_MODEL,
+    backend: 'provider',
+    providerId: 'prov1',
+  }
+  const PROVIDERS = [cachedProvider('prov1', [{ id: PROVIDER_MODEL }, { id: TARGET_MODEL }])]
+  // A provider target resolves without reading the installed models.
+  const onProvider = (): StorySettings =>
+    storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1')
+  const lastError = (): string | undefined => embedderSwapStore.getState().lastErrorByStory.s1
+
+  it.each([
+    [
+      'start',
+      (ctx: DbCtx) => startStorySwap('s1', TARGET, ctx),
+      () => vi.mocked(startSwap).mockRejectedValue(new Error('provider down')),
+    ],
+    [
+      'resume',
+      (ctx: DbCtx) => resumeStorySwap('s1', ctx),
+      () => vi.mocked(resumeSwap).mockRejectedValue(new Error('provider down')),
+    ],
+    [
+      're-index',
+      (ctx: DbCtx) => reindexStoryNow('s1', ctx),
+      () => vi.mocked(reindexStory).mockRejectedValue(new Error('provider down')),
+    ],
+  ])('a %s that fails records its message', async (_label, invoke, failEngine) => {
+    const { ctx } = await seedStores(
+      { ...onProvider(), embedding_swap_target: TARGET_MODEL },
+      PROVIDERS,
+    )
+    failEngine()
+
+    await expect(invoke(ctx)).rejects.toThrow('provider down')
+
+    expect(lastError()).toBe('provider down')
+  })
+
+  it('the next start clears an older error before the engine runs', async () => {
+    const { ctx } = await seedStores(onProvider(), PROVIDERS)
+    embedderSwapStore.setLastError('s1', 'older failure')
+    let seenByEngine: string | undefined = 'engine never ran'
+    vi.mocked(startSwap).mockImplementation(async () => {
+      seenByEngine = lastError()
+      return 'completed'
+    })
+
+    await expect(startStorySwap('s1', TARGET, ctx)).resolves.toBe('completed')
+
+    expect(seenByEngine).toBeUndefined()
+  })
+
+  it('a completion clears an error recorded while the run was in flight', async () => {
+    const { ctx } = await seedStores(onProvider(), PROVIDERS)
+    vi.mocked(startSwap).mockImplementation(async () => {
+      embedderSwapStore.setLastError('s1', 'recorded mid-run')
+      return 'completed'
+    })
+
+    await expect(startStorySwap('s1', TARGET, ctx)).resolves.toBe('completed')
+
+    expect(lastError()).toBeUndefined()
+  })
+
+  it('a run that stops on a cancel records nothing', async () => {
+    const { ctx } = await seedStores(onProvider(), PROVIDERS)
+    vi.mocked(startSwap).mockResolvedValue('cancelled')
+
+    await expect(startStorySwap('s1', TARGET, ctx)).resolves.toBe('cancelled')
+
+    expect(lastError()).toBeUndefined()
+  })
+
+  it('a busy rejection neither records nor clears', async () => {
+    const { ctx } = await seedStores(onProvider(), PROVIDERS)
+    embedderSwapStore.setLastError('s1', 'older failure')
+    let release: () => void = () => {}
+    const held = runExclusive(
+      's1',
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+
+    await expect(startStorySwap('s1', TARGET, ctx)).rejects.toBeInstanceOf(SwapBusyError)
+    release()
+    await held
+
+    expect(lastError()).toBe('older failure')
+  })
+
+  it('the generation-in-flight rejection neither records nor clears', async () => {
+    const { ctx } = await seedStores(onProvider(), PROVIDERS)
+    embedderSwapStore.setLastError('s1', 'older failure')
+    startHardGate()
+
+    await expect(startStorySwap('s1', TARGET, ctx)).resolves.toEqual({
+      status: 'rejected',
+      reason: 'generation in flight',
+    })
+
+    expect(lastError()).toBe('older failure')
+  })
+
+  it('a cancel clears it', async () => {
+    const { ctx } = await seedStores(onProvider(), PROVIDERS)
+    embedderSwapStore.setLastError('s1', 'older failure')
+
+    await expect(cancelStorySwap('s1', ctx)).resolves.toBe('nothing-pending')
+
+    expect(lastError()).toBeUndefined()
+  })
+
+  it('a cancel waiting on a run that fails clears the error that run records', async () => {
+    const { ctx } = await seedStores(onProvider(), PROVIDERS)
+    vi.mocked(startSwap).mockImplementation(async () => {
+      // The engine commits the marker before phase 1, so a throw here leaves it.
+      await ctx.runInTransaction([setSwapTargetOp('s1', TARGET, 2000)])
+      throw new Error('provider down')
+    })
+
+    const run = startStorySwap('s1', TARGET, ctx).catch(() => {})
+    const outcome = await cancelStorySwap('s1', ctx)
+    await run
+
+    expect(outcome).toBe('cancelled')
+    expect(lastError()).toBeUndefined()
   })
 })
 

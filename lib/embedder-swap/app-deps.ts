@@ -619,6 +619,22 @@ export async function countStoryEmbeddableRows(
   }
 }
 
+// A busy refusal is the user racing their own click, not a failure of the target.
+async function recordingLastError(
+  storyId: string,
+  stage: () => Promise<'completed' | 'cancelled'>,
+): Promise<'completed' | 'cancelled'> {
+  embedderSwapStore.clearLastError(storyId)
+  try {
+    const outcome = await stage()
+    if (outcome === 'completed') embedderSwapStore.clearLastError(storyId)
+    return outcome
+  } catch (error) {
+    if (!(error instanceof SwapBusyError)) embedderSwapStore.setLastError(storyId, messageOf(error))
+    throw error
+  }
+}
+
 async function runStagingSwap(
   storyId: string,
   ctx: DbCtx,
@@ -628,30 +644,31 @@ async function runStagingSwap(
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
   return runUserEmbedderAction(
     storyId,
-    async () => {
-      const { settings, branchIds } = await loadSwapContext(storyId, ctx)
-      const target = resolveTarget(settings)
-      const resolution = await resolveStorySwapConfigLive(storyId, target)
-      if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
-      const deps = composeSwapDeps(storyId, ctx)
-      embedderSwapStore.beginProgress(storyId)
-      try {
-        return await invoke(deps, {
-          storyId,
-          branchIds,
-          // Current recorded model id — stays OLD until phase-2 commits, so both
-          // resume and re-index read the same value the flip will replace.
-          currentModelId: settings.embedding_model_id,
-          currentSwapTarget: settings.embedding_swap_target ?? null,
-          sourceDim: settings.embedding_swap_source_dim,
-          targetDim: settings.embedding_swap_target_dim,
-          targetConfig: resolution.config,
-        })
-      } finally {
-        await syncStoresAfterEngine(storyId, ctx)
-        embedderSwapStore.clearProgress(storyId)
-      }
-    },
+    () =>
+      recordingLastError(storyId, async () => {
+        const { settings, branchIds } = await loadSwapContext(storyId, ctx)
+        const target = resolveTarget(settings)
+        const resolution = await resolveStorySwapConfigLive(storyId, target)
+        if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
+        const deps = composeSwapDeps(storyId, ctx)
+        embedderSwapStore.beginProgress(storyId)
+        try {
+          return await invoke(deps, {
+            storyId,
+            branchIds,
+            // Current recorded model id — stays OLD until phase-2 commits, so both
+            // resume and re-index read the same value the flip will replace.
+            currentModelId: settings.embedding_model_id,
+            currentSwapTarget: settings.embedding_swap_target ?? null,
+            sourceDim: settings.embedding_swap_source_dim,
+            targetDim: settings.embedding_swap_target_dim,
+            targetConfig: resolution.config,
+          })
+        } finally {
+          await syncStoresAfterEngine(storyId, ctx)
+          embedderSwapStore.clearProgress(storyId)
+        }
+      }),
     localTarget,
   )
 }
@@ -693,10 +710,7 @@ export function reindexStoryNow(
  */
 export type SwapCancelOutcome = 'cancelled' | 'already-completed' | 'nothing-pending'
 
-export async function cancelStorySwap(
-  storyId: string,
-  ctx: DbCtx = defaultCtx(),
-): Promise<SwapCancelOutcome> {
+async function cancelPendingSwap(storyId: string, ctx: DbCtx): Promise<SwapCancelOutcome> {
   // Signal a running staging loop to unwind itself via its isCancelRequested check.
   embedderSwapStore.requestCancel(storyId)
   const active = inFlight.get(storyId)
@@ -733,6 +747,16 @@ export async function cancelStorySwap(
       embedderSwapStore.clearProgress(storyId)
     }
   })
+}
+
+export async function cancelStorySwap(
+  storyId: string,
+  ctx: DbCtx = defaultCtx(),
+): Promise<SwapCancelOutcome> {
+  // After the unwind: a staging run that fails while the cancel waits on it records first.
+  const outcome = await cancelPendingSwap(storyId, ctx)
+  embedderSwapStore.clearLastError(storyId)
+  return outcome
 }
 
 export async function relabelStory(

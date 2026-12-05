@@ -28,6 +28,11 @@ type EmbedderSwapState = {
   resumeDeferredFor: string | null
   /** Session-scoped per retrieval.md; `deleteStory` prunes a deleted story's entry. */
   upgradeDeferred: ReadonlySet<string>
+  /**
+   * The last staging failure per story, shown inline on the resume surfaces while the target
+   * resolves. `deleteStory` prunes a deleted story's entry.
+   */
+  lastErrorByStory: Readonly<Record<string, string>>
 }
 
 const INITIAL: EmbedderSwapState = {
@@ -35,6 +40,7 @@ const INITIAL: EmbedderSwapState = {
   progress: {},
   resumeDeferredFor: null,
   upgradeDeferred: new Set<string>(),
+  lastErrorByStory: {},
 }
 
 const store = createStore<EmbedderSwapState>()(() => INITIAL)
@@ -118,6 +124,15 @@ export const embedderSwapStore = {
       const next = new Set(s.upgradeDeferred)
       next.delete(storyId)
       return { upgradeDeferred: next }
+    }),
+  setLastError: (storyId: string, message: string): void =>
+    store.setState((s) => ({ lastErrorByStory: { ...s.lastErrorByStory, [storyId]: message } })),
+  clearLastError: (storyId: string): void =>
+    store.setState((s) => {
+      if (!Object.hasOwn(s.lastErrorByStory, storyId)) return s
+      const next = { ...s.lastErrorByStory }
+      delete next[storyId]
+      return { lastErrorByStory: next }
     }),
   __reset: (): void => store.setState(INITIAL),
 }

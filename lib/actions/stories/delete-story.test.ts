@@ -215,6 +215,26 @@ describe('deleteStory', () => {
     expect(embedderSwapStore.getState().upgradeDeferred).toEqual(new Set(['victim']))
   })
 
+  it('prunes the deleted story last swap error and keeps the survivor one', async () => {
+    const { listTables, ctx } = await setup()
+    embedderSwapStore.setLastError('victim', 'provider down')
+    embedderSwapStore.setLastError('survivor', 'ORT init failed')
+
+    await deleteStory('victim', ctx, listTables)
+
+    expect(embedderSwapStore.getState().lastErrorByStory).toEqual({ survivor: 'ORT init failed' })
+  })
+
+  it('keeps the last swap error when the delete does not commit', async () => {
+    const { listTables, ctx } = await setup()
+    embedderSwapStore.setLastError('victim', 'provider down')
+    const failingCtx = { ...ctx, runInTransaction: () => Promise.reject(new Error('write failed')) }
+
+    await expect(deleteStory('victim', failingCtx, listTables)).rejects.toThrow('write failed')
+
+    expect(embedderSwapStore.getState().lastErrorByStory).toEqual({ victim: 'provider down' })
+  })
+
   async function storyRowsOf(db: Awaited<ReturnType<typeof setup>>['db'], id: string) {
     return db.select({ id: stories.id }).from(stories).where(eq(stories.id, id))
   }
