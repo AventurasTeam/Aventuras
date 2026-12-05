@@ -44,7 +44,7 @@ const fakeFs = vi.hoisted(() => ({
   folders: {} as Record<string, Record<string, string>>,
   /** Folders whose list() throws, as one deleted mid-scan does. */
   unlistable: new Set<string>(),
-  /** File names that list() still returns but whose stat has since failed, as a renamed temp file's does. */
+  /** File names that list() still returns but that are gone: expo reads their size as null. */
   vanished: new Set<string>(),
 }))
 
@@ -70,10 +70,11 @@ vi.mock('expo-file-system', () => {
       return baseName(this.uri)
     }
     get exists(): boolean {
-      return !fakeFs.vanished.has(this.name) && contentOf(this.uri) !== undefined
+      return contentOf(this.uri) !== undefined
     }
     get size(): number {
-      if (fakeFs.vanished.has(this.name)) throw new Error(`no such file: ${this.uri}`)
+      // The typings say number; the module returns null for a file that is gone.
+      if (fakeFs.vanished.has(this.name)) return null as unknown as number
       return contentOf(this.uri)?.length ?? 0
     }
     text(): Promise<string> {
@@ -477,7 +478,7 @@ describe('listInstalledLocal (native)', () => {
     })
   })
 
-  it('keeps a folder listed when a file vanishes between its listing and its size read', async () => {
+  it('keeps a folder listed, counting a vanished file as empty, when its size reads null', async () => {
     fakeFs.folders = {
       [MINILM_DIR]: { 'meta.json': LEGACY_META, 'model.onnx': 'w', ...CONFIG_AND_TOKENIZERS },
     }
