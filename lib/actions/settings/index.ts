@@ -51,4 +51,5 @@ export {
   type DeleteProfileResult,
 } from './profiles'
 export { normalizeAppSettingsRow, type NormalizeAppSettingsResult } from './normalize'
+export { buildProfileSeedOps, resetProfiles, type ResetProfilesResult } from './provider-defaults'
 export { resetAppSettings } from './reset'

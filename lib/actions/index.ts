@@ -110,6 +110,7 @@ export {
   addProviderOps,
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
+  buildProfileSeedOps,
   clearDetectedContextWindow,
   clearModelCache,
   commitAppSettingsOps,
@@ -126,6 +127,7 @@ export {
   removeCustomModelId,
   removeFavoriteModel,
   resetAppSettings,
+  resetProfiles,
   setAppearanceThemeId,
   setAssignments,
   setCapabilityOverride,
@@ -146,6 +148,7 @@ export {
   type GuardedWriteResult,
   type ProfilePatch,
   type ProviderPatch,
+  type ResetProfilesResult,
 } from './settings'
 export {
   createStoryWithBranch,
