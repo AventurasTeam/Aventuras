@@ -10,18 +10,14 @@ import {
 
 import { jsonArg } from './json-write'
 
-export const PROVIDER_PATCH_SET_KEYS = [
+const PROVIDER_PATCH_SET_KEYS = [
   'displayName',
   'apiKey',
   'endpoint',
   'customHeaders',
   'embedBatchTokenLimit',
 ] as const
-export const PROVIDER_PATCH_REMOVE_KEYS = [
-  'endpoint',
-  'customHeaders',
-  'embedBatchTokenLimit',
-] as const
+const PROVIDER_PATCH_REMOVE_KEYS = ['endpoint', 'customHeaders', 'embedBatchTokenLimit'] as const
 
 /** A provider card's own fields. Model lists, overrides and the cache have writers of their own. */
 export type ProviderPatch = {
@@ -32,7 +28,7 @@ export type ProviderPatch = {
 type ProfileFields = Omit<ModelProfile, 'id' | 'kind'>
 
 /** The profile keys the schema lets go missing: the only ones a patch may remove. */
-export type OptionalProfileKey = {
+type OptionalProfileKey = {
   [K in keyof ProfileFields]-?: object extends Pick<ProfileFields, K> ? K : never
 }[keyof ProfileFields]
 
