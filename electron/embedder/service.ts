@@ -305,13 +305,15 @@ export async function removeInstalledModel(
   }
 }
 
+function nullIfMissing(error: NodeJS.ErrnoException): null {
+  if (error.code === 'ENOENT') return null
+  throw error
+}
+
 // meta.json goes last: every scan skips a folder without it, so a delete that fails
 // half way must leave it behind to list the folder as damaged with Remove still offered.
 async function deleteFolderKeepingManifestLast(dir: string): Promise<void> {
-  const stat = await lstat(dir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null
-    throw error
-  })
+  const stat = await lstat(dir).catch(nullIfMissing)
   if (!stat) return
   // Listing a symlinked folder reads through it and would empty its target; drop the link alone.
   if (!stat.isDirectory()) {
@@ -319,10 +321,7 @@ async function deleteFolderKeepingManifestLast(dir: string): Promise<void> {
     return
   }
   // A second remove can win the folder between the stat and the listing.
-  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null
-    throw error
-  })
+  const names = await readdir(dir).catch(nullIfMissing)
   if (!names) return
   const entries = names.filter((name) => name !== 'meta.json')
   const results = await Promise.allSettled(
