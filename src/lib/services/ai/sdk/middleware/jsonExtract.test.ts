@@ -74,6 +74,12 @@ describe('cleanStructuredText', () => {
     })
   })
 
+  it('strips a reasoning block that follows an unmatched bracket in the prose', () => {
+    expect(
+      JSON.parse(cleanStructuredText('Note [ <think>{"x":1}</think> {"x":2}', 'object')),
+    ).toEqual({ x: 2 })
+  })
+
   it('keeps a think tag inside a JSON string', () => {
     const reply = '{"overallAssessment":"Avoid <think>hidden</think> tags.","phrases":[]}'
     expect(cleanStructuredText(`<think>plan</think>\n${reply}`, 'object')).toBe(reply)

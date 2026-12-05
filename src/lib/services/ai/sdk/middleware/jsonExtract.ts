@@ -12,8 +12,7 @@ const BRACKETS = {
   array: ['[', ']'],
 } as const satisfies Record<JsonRoot, readonly [string, string]>
 
-const THINK_OPEN = '<think>'
-const THINK_CLOSE = '</think>'
+const THINK_BLOCK = /<think>[\s\S]*?<\/think>/g
 
 type ResponseFormat = { type: 'text' } | { type: 'json'; schema?: unknown } | undefined
 
@@ -46,29 +45,27 @@ function spanEnd(text: string, start: number): number {
   return -1
 }
 
-/** Removes complete `<think>` blocks outside any bracket, so one inside a JSON string survives. */
-function stripReasoning(text: string): string {
-  let out = ''
-  let depth = 0
-  let inString = false
-  for (let i = 0; i < text.length; i++) {
-    if (depth === 0 && text.startsWith(THINK_OPEN, i)) {
-      const close = text.indexOf(THINK_CLOSE, i)
-      if (close !== -1) {
-        i = close + THINK_CLOSE.length - 1
-        continue
-      }
+/** The balanced bracketed spans at the top level of `text`, as [start, end] pairs. */
+function topLevelSpans(text: string): [number, number][] {
+  const spans: [number, number][] = []
+  for (let start = openerFrom(text, 0); start !== -1;) {
+    const end = spanEnd(text, start)
+    if (end === -1) {
+      start = openerFrom(text, start + 1)
+      continue
     }
-    const char = text[i]
-    out += char
-    if (inString) {
-      if (char === '\\' && i + 1 < text.length) out += text[++i]
-      else if (char === '"') inString = false
-    } else if (depth > 0 && char === '"') inString = true
-    else if (char === '{' || char === '[') depth++
-    else if ((char === '}' || char === ']') && depth > 0) depth--
+    spans.push([start, end])
+    start = openerFrom(text, end + 1)
   }
-  return out
+  return spans
+}
+
+/** Removes complete `<think>` blocks, except one inside a JSON value, such as in a string. */
+function stripReasoning(text: string): string {
+  const spans = topLevelSpans(text)
+  return text.replace(THINK_BLOCK, (block, offset: number) =>
+    spans.some(([start, end]) => start < offset && offset + block.length - 1 < end) ? block : '',
+  )
 }
 
 function parses(text: string): { ok: true; value: unknown } | { ok: false } {
@@ -93,12 +90,7 @@ function isRoot(value: unknown, root: JsonRoot): boolean {
  */
 function topLevelValue(text: string, root: JsonRoot): string | null {
   const [open] = BRACKETS[root]
-  for (let start = openerFrom(text, 0); start !== -1;) {
-    const end = spanEnd(text, start)
-    if (end === -1) {
-      start = openerFrom(text, start + 1)
-      continue
-    }
+  for (const [start, end] of topLevelSpans(text)) {
     const candidate = text.slice(start, end + 1)
     const parsed = parses(candidate)
     if (parsed.ok && (isRoot(parsed.value, root) || holdsRoot(parsed.value, root))) {
@@ -111,7 +103,6 @@ function topLevelValue(text: string, root: JsonRoot): string | null {
         log('jsonrepair failed:', e)
       }
     }
-    start = openerFrom(text, end + 1)
   }
   return null
 }
