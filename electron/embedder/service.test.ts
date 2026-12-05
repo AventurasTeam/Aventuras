@@ -134,6 +134,119 @@ describe('pipeline cache eviction', () => {
 
     __setPipelineFactoryForTest(null)
   })
+
+  describe('when a build fails', () => {
+    afterEach(() => {
+      __setPipelineFactoryForTest(null)
+      __setTokenizerFactoryForTest(null)
+    })
+
+    it('builds the pipeline afresh on the next call', async () => {
+      let builds = 0
+      __setPipelineFactoryForTest(async () => {
+        builds += 1
+        if (builds === 1) throw new Error('model.onnx missing')
+        return stubPipeline(async (texts: string[]) => ({
+          tolist: () => texts.map(() => [1]),
+          dims: [texts.length, 1],
+        }))
+      })
+
+      await embed({ modelDir: '/models/retry', texts: ['a'] })
+
+      await expect(embed({ modelDir: '/models/retry', texts: ['a'] })).resolves.toMatchObject({
+        ok: true,
+      })
+      expect(builds).toBe(2)
+    })
+
+    it('loads the tokenizer afresh on the next call', async () => {
+      let loads = 0
+      __setTokenizerFactoryForTest(async () => {
+        loads += 1
+        if (loads === 1) throw new Error('tokenizer.json missing')
+        return (text: string) => ({ input_ids: { dims: [1, text.length] } })
+      })
+
+      await countTokens({ modelDir: '/models/retry-tokens', texts: ['a'] })
+
+      await expect(
+        countTokens({ modelDir: '/models/retry-tokens', texts: ['ab'] }),
+      ).resolves.toEqual({ ok: true, counts: [2] })
+      expect(loads).toBe(2)
+    })
+  })
+
+  describe('when a build an evict dropped fails after its rebuild', () => {
+    afterEach(() => {
+      __setPipelineFactoryForTest(null)
+      __setTokenizerFactoryForTest(null)
+    })
+
+    it('keeps the rebuilt pipeline cached, so the next evict releases it', async () => {
+      const dir = '/models/evict-pending'
+      const dispose = vi.fn(async () => {})
+      let failFirstBuild: (error: Error) => void = () => {}
+      let builds = 0
+      __setPipelineFactoryForTest(() => {
+        builds += 1
+        if (builds === 1) {
+          return new Promise<never>((_resolve, reject) => {
+            failFirstBuild = reject
+          })
+        }
+        return Promise.resolve(
+          Object.assign(
+            stubPipeline(async (texts: string[]) => ({
+              tolist: () => texts.map(() => [1]),
+              dims: [texts.length, 1],
+            })),
+            { dispose },
+          ),
+        )
+      })
+
+      const stale = embed({ modelDir: dir, texts: ['a'] })
+      const eviction = evictPipeline(dir)
+      await embed({ modelDir: dir, texts: ['b'] })
+      failFirstBuild(new Error('stale build failed'))
+      await expect(stale).resolves.toMatchObject({ ok: false, error: { kind: 'init' } })
+      await eviction
+
+      await evictPipeline(dir)
+
+      expect(builds).toBe(2)
+      expect(dispose).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the reloaded tokenizer cached', async () => {
+      const dir = '/models/evict-pending-tokens'
+      const encode = (text: string) => ({ input_ids: { dims: [1, text.length] } })
+      let failFirstLoad: (error: Error) => void = () => {}
+      let loads = 0
+      __setTokenizerFactoryForTest(() => {
+        loads += 1
+        if (loads === 1) {
+          return new Promise<never>((_resolve, reject) => {
+            failFirstLoad = reject
+          })
+        }
+        return Promise.resolve(encode)
+      })
+
+      const stale = countTokens({ modelDir: dir, texts: ['a'] })
+      await evictPipeline(dir)
+      await countTokens({ modelDir: dir, texts: ['bb'] })
+      failFirstLoad(new Error('stale load failed'))
+      await expect(stale).resolves.toMatchObject({ ok: false, error: { kind: 'init' } })
+
+      await expect(countTokens({ modelDir: dir, texts: ['ccc'] })).resolves.toEqual({
+        ok: true,
+        counts: [3],
+      })
+      expect(loads).toBe(2)
+    })
+  })
 })
 
 describe('chunked embed', () => {

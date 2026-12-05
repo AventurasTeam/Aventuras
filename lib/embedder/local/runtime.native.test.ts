@@ -37,6 +37,9 @@ const harness = vi.hoisted(() => ({
   // Builds that still have to fail before the next one succeeds.
   failSessionCreates: 0,
   failTokenizerBuilds: 0,
+  // Builds that stay pending until the test fails them through `heldSessionCreates`.
+  holdSessionCreates: 0,
+  heldSessionCreates: [] as ((error: Error) => void)[],
   // What a remove did to a folder or a session, in order.
   removalEvents: [] as string[],
 }))
@@ -53,6 +56,9 @@ const fakeFs = vi.hoisted(() => ({
   undeletable: new Set<string>(),
   /** `folder/file` of each file delete() that succeeded, in order. */
   deletedFiles: [] as string[],
+  /** Reads that stay pending until the test fails them through `heldReads`. */
+  holdReads: 0,
+  heldReads: [] as ((error: Error) => void)[],
 }))
 
 vi.mock('expo-file-system', () => {
@@ -92,6 +98,12 @@ vi.mock('expo-file-system', () => {
       fakeFs.deletedFiles.push(`${folder}/${file}`)
     }
     text(): Promise<string> {
+      if (fakeFs.holdReads > 0) {
+        fakeFs.holdReads--
+        return new Promise((_resolve, reject) => {
+          fakeFs.heldReads.push(reject)
+        })
+      }
       const [folder] = below(this.uri)
       // Outside the scanned tree these are the embed tests' tokenizer files: any JSON will do.
       if (folder === undefined || !(folder in fakeFs.folders)) return Promise.resolve('{}')
@@ -136,6 +148,12 @@ vi.mock('onnxruntime-react-native', () => ({
   InferenceSession: {
     create: () => {
       harness.sessionCreates++
+      if (harness.holdSessionCreates > 0) {
+        harness.holdSessionCreates--
+        return new Promise((_resolve, reject) => {
+          harness.heldSessionCreates.push(reject)
+        })
+      }
       if (harness.failSessionCreates > 0) {
         harness.failSessionCreates--
         return Promise.reject(new Error('session build failed'))
@@ -231,6 +249,8 @@ beforeEach(() => {
   harness.tokenizerBuilds = 0
   harness.failSessionCreates = 0
   harness.failTokenizerBuilds = 0
+  harness.holdSessionCreates = 0
+  harness.heldSessionCreates = []
   harness.removalEvents = []
   fakeFs.rootExists = true
   fakeFs.folders = {}
@@ -238,6 +258,8 @@ beforeEach(() => {
   fakeFs.vanished = new Set()
   fakeFs.undeletable = new Set()
   fakeFs.deletedFiles = []
+  fakeFs.holdReads = 0
+  fakeFs.heldReads = []
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
@@ -618,6 +640,39 @@ describe('the session cache keyed by folder (native)', () => {
 
     await expect(countTokensLocal('Acme/Retry-Tokens', ['a'])).resolves.toEqual([1])
     expect(harness.tokenizerBuilds).toBe(2)
+  })
+
+  describe('when a build an evict dropped fails after its rebuild', () => {
+    it('keeps the rebuilt session cached, so the next evict releases it', async () => {
+      vi.spyOn(logger, 'error').mockImplementation(() => {})
+      harness.holdSessionCreates = 1
+      const stale = rejectionOf(embedLocal('acme/evict-pending', ['a']))
+      await vi.waitFor(() => expect(harness.heldSessionCreates).toHaveLength(1))
+      const eviction = evictBundle('acme/evict-pending')
+      await embedLocal('acme/evict-pending', ['a'])
+
+      harness.heldSessionCreates[0]?.(new Error('stale build failed'))
+      await expect(stale).resolves.toBeInstanceOf(EmbedderInitError)
+      await eviction
+      await evictBundle('acme/evict-pending')
+
+      expect(harness.sessionCreates).toBe(2)
+      expect(harness.removalEvents).toEqual(['release'])
+    })
+
+    it('keeps the reloaded tokenizer cached', async () => {
+      fakeFs.holdReads = 1
+      const stale = rejectionOf(countTokensLocal('acme/evict-pending-tokens', ['a']))
+      await vi.waitFor(() => expect(fakeFs.heldReads).toHaveLength(1))
+      await evictBundle('acme/evict-pending-tokens')
+      await countTokensLocal('acme/evict-pending-tokens', ['a'])
+
+      fakeFs.heldReads[0]?.(new Error('stale read failed'))
+      await expect(stale).resolves.toBeInstanceOf(EmbedderInitError)
+      await countTokensLocal('acme/evict-pending-tokens', ['a'])
+
+      expect(harness.tokenizerBuilds).toBe(1)
+    })
   })
 })
 

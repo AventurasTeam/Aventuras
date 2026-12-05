@@ -44,15 +44,19 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+// After an evict the key may hold a rebuild, which a later evict must still release.
+function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: Promise<T>): void {
+  if (cache.get(key) === entry) cache.delete(key)
+}
+
 function getPipeline(modelDir: string): Promise<FeaturePipeline> {
-  let pipe = pipelines.get(modelDir)
-  if (!pipe) {
-    pipe = pipelineFactory(modelDir)
-    pipelines.set(modelDir, pipe)
-    // A failed init must not poison the cache — drop it so a later call can retry
-    // once the user fixes the model dir.
-    pipe.catch(() => pipelines.delete(modelDir))
-  }
+  const cached = pipelines.get(modelDir)
+  if (cached) return cached
+  const pipe = pipelineFactory(modelDir)
+  pipelines.set(modelDir, pipe)
+  // A failed init must not poison the cache — drop it so a later call can retry
+  // once the user fixes the model dir.
+  pipe.catch(() => forgetIfCached(pipelines, modelDir, pipe))
   return pipe
 }
 
@@ -100,12 +104,11 @@ async function buildTokenizer(modelDir: string): Promise<PipelineTokenizer> {
 }
 
 function getTokenizer(modelDir: string): Promise<PipelineTokenizer> {
-  let tokenizer = tokenizers.get(modelDir)
-  if (!tokenizer) {
-    tokenizer = tokenizerFactory(modelDir)
-    tokenizers.set(modelDir, tokenizer)
-    tokenizer.catch(() => tokenizers.delete(modelDir))
-  }
+  const cached = tokenizers.get(modelDir)
+  if (cached) return cached
+  const tokenizer = tokenizerFactory(modelDir)
+  tokenizers.set(modelDir, tokenizer)
+  tokenizer.catch(() => forgetIfCached(tokenizers, modelDir, tokenizer))
   return tokenizer
 }
 
