@@ -107,8 +107,7 @@ export function EmbedderDefaultCard({
 
   const [providerIdDraft, setProviderIdDraft] = useState(embeddingProviderId ?? '')
   const [modelIdDraft, setModelIdDraft] = useState(embeddingModelId ?? '')
-  // Drafts track the store only on backend switch; while editing, the input is the source of
-  // truth until a persisted write round-trips back through the selectors above.
+  // Drafts reset to the store when the backend or a stored id changes; between, the input leads.
   useEffect(() => {
     setProviderIdDraft(embeddingProviderId ?? '')
     setModelIdDraft(embeddingModelId ?? '')
