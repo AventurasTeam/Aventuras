@@ -1,5 +1,8 @@
+import { eq, sql, type AnyColumn, type SQL } from 'drizzle-orm'
+
 import { clearTruncationNotices, normalizeEndpoint } from '@/lib/ai'
 import {
+  APP_SETTINGS_SINGLETON_ID,
   appSettings,
   type AgentId,
   type DbCtx,
@@ -7,7 +10,7 @@ import {
   type ProviderInstance,
   type SqlOp,
 } from '@/lib/db'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 
 import {
   applyProfilePatch,
@@ -21,7 +24,7 @@ import {
   type ProviderPatch,
 } from './element-patch'
 import { AppSettingsStaleReferenceError } from './errors'
-import { jsonMergeObject, jsonRewriteArrayElementById } from './json-write'
+import { jsonArg, jsonMergeObject, jsonRewriteArrayElementById } from './json-write'
 import { appSettingsUpdateOp, rehydrateOrThrowStale } from './persist'
 
 /**
@@ -85,9 +88,10 @@ function referencesOf(ops: readonly AppSettingsOp[]): References {
 // References are checked before any patch is parsed, so a stale one reports as stale whatever else
 // the list holds. Then each op applies to a working copy in list order, so a later op on an element
 // sees the earlier one's result, as its statement does in SQL.
-function planOps(ops: readonly AppSettingsOp[]): PlannedOp[] {
+function planOps(ops: readonly AppSettingsOp[]): { planned: PlannedOp[]; refs: References } {
   const held = appSettingsStore.getAppSettings()
-  const missing = missingReferences(referencesOf(ops), held)
+  const refs = referencesOf(ops)
+  const missing = missingReferences(refs, held)
   if (missing !== null) throw new AppSettingsStaleReferenceError(missing)
   const providers = new Map<string, ProviderInstance>(held.providers.map((p) => [p.id, p]))
   const profiles = new Map<string, ModelProfile>(held.profiles.map((p) => [p.id, p]))
@@ -118,7 +122,7 @@ function planOps(ops: readonly AppSettingsOp[]): PlannedOp[] {
       planned.push(op)
     }
   }
-  return planned
+  return { planned, refs }
 }
 
 function opStatement(db: DbCtx['db'], op: PlannedOp): SqlOp {
@@ -149,18 +153,56 @@ function opStatement(db: DbCtx['db'], op: PlannedOp): SqlOp {
   }
 }
 
+function anyMissing(ids: readonly string[], column: AnyColumn): SQL {
+  return sql`EXISTS (SELECT 1 FROM json_each(${jsonArg(ids)}) wanted WHERE NOT EXISTS (
+    SELECT 1 FROM json_each(${column}) present
+    WHERE json_extract(present.value, '$.id') = wanted.value))`
+}
+
+// First in the batch and read against the row, not the store: an id deleted since the store's
+// read sets providers to NULL, which the column's NOT NULL refuses, rolling the whole batch back.
+function referenceGuardOp(db: DbCtx['db'], refs: References): SqlOp {
+  return appSettingsUpdateOp(db, {
+    providers: sql`CASE
+      WHEN ${anyMissing(refs.providerIds, appSettings.providers)}
+        OR ${anyMissing(refs.profileIds, appSettings.profiles)}
+      THEN NULL ELSE ${appSettings.providers} END`,
+  })
+}
+
+async function missingFromRow(refs: References, db: DbCtx['db']): Promise<References | null> {
+  const [row] = await db
+    .select({ providers: appSettings.providers, profiles: appSettings.profiles })
+    .from(appSettings)
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  return row === undefined ? null : missingReferences(refs, row)
+}
+
 /**
- * A save session's commit: every op in one transaction, then one re-read. An op naming a provider
- * or profile the store doesn't hold throws `AppSettingsStaleReferenceError` with nothing written; a
- * write that landed with a failed re-read throws `AppSettingsStaleStoreError`.
+ * A save session's commit: every op in one transaction, then one re-read. A reference to a provider
+ * or profile no longer stored throws `AppSettingsStaleReferenceError` with nothing written, whether
+ * the store or only the row has lost it; a write that landed with a failed re-read throws
+ * `AppSettingsStaleStoreError`.
  */
 export async function commitAppSettingsOps(
   ops: readonly AppSettingsOp[],
   ctx: DbCtx,
 ): Promise<void> {
   if (ops.length === 0) return
-  const planned = planOps(ops)
-  await ctx.runInTransaction(planned.map((op) => opStatement(ctx.db, op)))
+  const { planned, refs } = planOps(ops)
+  try {
+    await ctx.runInTransaction([
+      referenceGuardOp(ctx.db, refs),
+      ...planned.map((op) => opStatement(ctx.db, op)),
+    ])
+  } catch (error) {
+    // Told apart by the row, never the error text, which differs between the SQLite drivers.
+    const missing = await missingFromRow(refs, ctx.db).catch(() => null)
+    if (missing === null) throw error
+    // The store then drops what the row lost, so the tab's own invalid reason shows.
+    await rehydrateAppSettings(ctx.db)
+    throw new AppSettingsStaleReferenceError(missing)
+  }
   const rearmed = new Set(
     planned.flatMap((op) =>
       op.kind === 'patch-provider' && op.wipe.kind === 'always' ? [op.providerId] : [],

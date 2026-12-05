@@ -526,3 +526,83 @@ describe('the endpoint wipe', () => {
     expect(sink).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('the in-batch reference guard', () => {
+  // The row loses the element after the store's read; the store still holds it.
+  function deleteFromRow(column: 'providers' | 'profiles', id: string): void {
+    t.sqlite.exec(
+      `UPDATE app_settings SET ${column} = (SELECT json_group_array(json(value)) FROM json_each(${column}) WHERE json_extract(value, '$.id') <> '${id}')`,
+    )
+  }
+
+  function storeIds(column: 'providers' | 'profiles'): string[] {
+    const held = appSettingsStore.getAppSettings()
+    return column === 'providers' ? held.providers.map((p) => p.id) : held.profiles.map((p) => p.id)
+  }
+
+  it.each<
+    [
+      string,
+      'providers' | 'profiles',
+      string,
+      AppSettingsOp,
+      { missingProviderIds: string[]; missingProfileIds: string[] },
+    ]
+  >([
+    [
+      'a slot assigned to a profile',
+      'profiles',
+      'prof-b',
+      { kind: 'set-assignment', agent: 'lore-mgmt', profileId: 'prof-b' },
+      { missingProviderIds: [], missingProfileIds: ['prof-b'] },
+    ],
+    [
+      'a modelRef naming a provider',
+      'providers',
+      'prov-2',
+      {
+        kind: 'patch-profile',
+        profileId: 'prof-a',
+        patch: { set: { modelRef: { providerId: 'prov-2', modelId: 'claude-x' } } },
+      },
+      { missingProviderIds: ['prov-2'], missingProfileIds: [] },
+    ],
+    [
+      'a patch of a provider',
+      'providers',
+      'prov-2',
+      rename('prov-2', 'Renamed'),
+      { missingProviderIds: ['prov-2'], missingProfileIds: [] },
+    ],
+  ])(
+    'refuses %s deleted since the store read, the row unchanged and the store reloaded',
+    async (_label, column, id, op, missing) => {
+      deleteFromRow(column, id)
+      expect(storeIds(column)).toContain(id)
+      const before = rawRow()
+
+      await expect(commit([op])).rejects.toMatchObject({
+        name: 'AppSettingsStaleReferenceError',
+        ...missing,
+      })
+
+      expect(rawRow()).toEqual(before)
+      expect(storeIds(column)).not.toContain(id)
+    },
+  )
+
+  it('rethrows a batch failure that no missing reference explains', async () => {
+    const failing: DbCtx = {
+      db: t.db,
+      runInTransaction: () => Promise.reject(new Error('disk I/O error')),
+    }
+    const before = rawRow()
+    await expect(
+      commitAppSettingsOps(
+        [{ kind: 'set-assignment', agent: 'lore-mgmt', profileId: 'prof-b' }],
+        failing,
+      ),
+    ).rejects.toMatchObject({ name: 'Error', message: 'disk I/O error' })
+    expect(rawRow()).toEqual(before)
+  })
+})
