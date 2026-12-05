@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { buildProviderRequest, PROVIDER_WIRE } from '@/lib/ai/provider-wire'
+
 import {
   __resetHttpCallKnownSecrets,
   redactHeaderValue,
@@ -344,6 +346,26 @@ describe('registerProviderSecrets', () => {
 
     expect(redactUrl('https://a.test/v1?key=%20sk-abc-456&n=1')).toBe(
       'https://a.test/v1?key=***&n=1',
+    )
+  })
+
+  it('redacts a key stored with a trailing space in the raw form a Google catalog URL carries', () => {
+    const provider = {
+      type: 'google',
+      apiKey: 'AIza-trailing-key-123 ',
+      customHeaders: {},
+    } as const
+    registerProviderSecrets(provider)
+    const { url } = buildProviderRequest(provider, PROVIDER_WIRE.google.baseUrl, '/models', {
+      query: PROVIDER_WIRE.google.catalogQuery,
+      sendKey: true,
+    })
+
+    expect(url).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=AIza-trailing-key-123+',
+    )
+    expect(redactUrl(url)).toBe(
+      'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=***',
     )
   })
 
