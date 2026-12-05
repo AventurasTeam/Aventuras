@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
-import type { EmbedderInstalledFolder, EmbedderLastTestOutcome } from '@/types/embedder-bridge'
+import type {
+  EmbedderInstalledFolder,
+  EmbedderLastTestOutcome,
+  EmbedderManifestInput,
+} from '@/types/embedder-bridge'
 
 import { getCatalogEntry } from './catalog'
 import { sanitizeModelDirName } from './local/sanitize'
@@ -12,7 +16,14 @@ export const CORE_LOCAL_FILES = [
   'tokenizer_config.json',
 ] as const
 
-export type LocalModelSource = 'catalog' | 'hf-id' | 'custom-import'
+export type LocalModelSource = EmbedderManifestInput['source']
+
+// Keyed by the source union: a new member fails to compile until it is listed here.
+const LOCAL_MODEL_SOURCES = {
+  catalog: 'catalog',
+  'hf-id': 'hf-id',
+  'custom-import': 'custom-import',
+} as const satisfies { [S in LocalModelSource]: S }
 
 export type LocalModelMeta = {
   id: string
@@ -26,7 +37,7 @@ export type LocalModelMeta = {
 
 export const localModelMetaSchema: z.ZodType<LocalModelMeta> = z.object({
   id: z.string().min(1),
-  source: z.enum(['catalog', 'hf-id', 'custom-import']),
+  source: z.enum(LOCAL_MODEL_SOURCES),
   installedAt: z.number(),
   dim: z.number().int().positive(),
   files: z.array(z.string()),

@@ -211,14 +211,15 @@ async function downloadAttempt(
   return { ok: true }
 }
 
-const MANIFEST_SOURCES: readonly EmbedderManifestInput['source'][] = [
-  'catalog',
-  'hf-id',
-  'custom-import',
-]
+// Keyed by the source union: a new member fails to compile until it is listed here.
+const MANIFEST_SOURCES = {
+  catalog: true,
+  'hf-id': true,
+  'custom-import': true,
+} as const satisfies Record<EmbedderManifestInput['source'], true>
 
 function isManifestSource(value: unknown): value is EmbedderManifestInput['source'] {
-  return MANIFEST_SOURCES.some((source) => source === value)
+  return typeof value === 'string' && Object.hasOwn(MANIFEST_SOURCES, value)
 }
 
 function optionalPrefix(value: unknown, field: string): string | undefined {

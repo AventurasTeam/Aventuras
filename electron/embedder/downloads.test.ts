@@ -487,6 +487,7 @@ describe('persistInstall', () => {
       /tokenizer\.json/,
     ],
     ['an unknown source', { ...MANIFEST, source: 'web' }, /source/],
+    ['a source inherited from Object', { ...MANIFEST, source: 'toString' }, /source/],
     ['a prefix that is not a string', { ...MANIFEST, documentPrefix: 3 }, /documentPrefix/],
   ])('refuses a manifest with %s and writes nothing', async (_label, manifest, message) => {
     const dir = freshDir()
