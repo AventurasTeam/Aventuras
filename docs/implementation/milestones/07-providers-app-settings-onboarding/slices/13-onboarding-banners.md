@@ -343,9 +343,10 @@ no profile values to parse.
   name (7.4's add step's), the typed key and, for OpenAI-compatible,
   the endpoint. When the fetch returned a list, the value carries it as
   its model cache, detected values only (C1), with `cachedAt` set to
-  the fetch's time (C10), so App Settings needs no refetch and C10's
-  fetched-list predicate reads a non-empty list as fetched; without
-  `cachedAt` every profile on it would read as unchecked. A failed
+  the fetch's time and `listed: true` on each entry the fetch listed
+  (C10), so App Settings needs no refetch and C10's fetched-list
+  predicate reads it as fetched; without both every profile on it
+  would read as unchecked. A failed
   fetch stores neither. A probed dimension goes into that cache
   (C7): the picked model's entry carries `embedding: true` and
   `embeddingDim`, the two keys the dimension writer stores together
@@ -356,8 +357,9 @@ no profile values to parse.
   set explicitly: `addProviderOps` sets it only when none is set (R20),
   and a database that reached the wizard may hold one.
 - **The seed**: C10's builder, 7.3's `buildProfileSeedOps`, given the
-  provider value, its id and the fetched model ids, returns the profile
-  and assignment writes, which join the transaction unchanged. The exit
+  provider value the action inserts (whose `listed` flags and
+  `cachedAt` carry the fetched list), returns the profile and
+  assignment writes, which join the transaction unchanged. The exit
   action passes its table through, so tests run it against a fixture
   table rather than the shipped entries. A type with no entry, and every
   OpenAI-compatible pick, takes the no-defaults path; a default whose

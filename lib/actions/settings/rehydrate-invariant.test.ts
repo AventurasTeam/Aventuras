@@ -1,0 +1,332 @@
+import { eq } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  APP_SETTINGS_DEFAULTS,
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
+  appSettingsConfigSchema,
+  appSettingsDiagnosticsSchema,
+  type DbCtx,
+  type ModelProfile,
+  type ProviderInstance,
+} from '@/lib/db'
+import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { __resetHttpCallKnownSecrets, redactHeaderValue } from '@/lib/diagnostics'
+import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
+
+import {
+  addCustomModelId,
+  addFavoriteModel,
+  addProvider,
+  clearDetectedContextWindow,
+  clearModelCache,
+  commitAppSettingsOps,
+  createProfile,
+  deleteProfile,
+  duplicateProfile,
+  ensureProviderEmbeddingDim,
+  probeProviderEmbeddingDim,
+  quickWireModel,
+  recordProviderEmbeddingDim,
+  refreshCatalogsAtLaunch,
+  refreshProviderCatalog,
+  removeCustomModelId,
+  removeFavoriteModel,
+  resetProfiles,
+  setAppearanceThemeId,
+  setAssignments,
+  setCapabilityOverride,
+  setContextWindowOverride,
+  setDebugLevelEnabled,
+  setDefaultProvider,
+  setDiagnosticsEnabled,
+  setEmbedderDefaults,
+  setReaderRailCollapsed,
+  storeModelCatalog,
+  updateProvider,
+} from './index'
+
+const SEED_KEY = 'sk-invariant-key-1'
+// 24 characters: over the 20-character floor, so the value set holds it.
+const HEADER_VALUE = 'proxy-token-0123456789ab'
+const ENDPOINT = 'http://invariant.test/v1'
+
+const PROVIDER: ProviderInstance = {
+  id: 'prov-inv',
+  type: 'openai-compatible',
+  displayName: 'Invariant',
+  apiKey: SEED_KEY,
+  endpoint: ENDPOINT,
+  customHeaders: { 'X-Proxy-Auth': HEADER_VALUE },
+  favoriteModelIds: ['m-fav'],
+  customModelIds: ['m-custom'],
+  cachedModels: [
+    { id: 'm-listed', capabilities: { contextWindow: 8192 }, listed: true },
+    { id: 'embed-a', listed: true },
+  ],
+  cachedAt: 1,
+}
+const NARRATIVE: ModelProfile = {
+  id: 'prof-inv-narrative',
+  kind: 'narrative',
+  name: 'Narrative',
+  modelRef: { providerId: PROVIDER.id, modelId: 'm-listed' },
+}
+const AGENT: ModelProfile = {
+  id: 'prof-inv-agent',
+  kind: 'agent',
+  name: 'Agent tasks',
+  modelRef: { providerId: PROVIDER.id, modelId: 'm-listed' },
+}
+
+let t: Awaited<ReturnType<typeof createTestDb>>
+const ctx = (): DbCtx => ({ db: t.db, runInTransaction: t.runInTransaction })
+
+beforeEach(async () => {
+  t = await createTestDb()
+  await t.db.insert(appSettings).values({
+    id: APP_SETTINGS_SINGLETON_ID,
+    ...APP_SETTINGS_DEFAULTS,
+    providers: [PROVIDER],
+    profiles: [NARRATIVE, AGENT],
+    assignments: { classifier: AGENT.id, suggestion: AGENT.id },
+    defaultProviderId: PROVIDER.id,
+  })
+  expect(await rehydrateAppSettings(t.db)).toEqual({ status: 'ok' })
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  resetAllStores()
+  __resetHttpCallKnownSecrets()
+})
+
+// The store's whole snapshot as a fresh parse of the row gives it.
+async function storedSettings() {
+  const [row] = await t.db
+    .select()
+    .from(appSettings)
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  return {
+    snapshot: {
+      ...appSettingsConfigSchema.parse(row),
+      diagnostics: appSettingsDiagnosticsSchema.parse(row.diagnostics),
+    },
+    providers: row.providers,
+  }
+}
+
+// Every stored key, and every header value at or over the floor the value set takes.
+function storedSecrets(providers: readonly ProviderInstance[]): string[] {
+  return providers.flatMap((provider) => [
+    ...(provider.apiKey.trim() === '' ? [] : [provider.apiKey]),
+    ...Object.values(provider.customHeaders ?? {}).filter((value) => value.trim().length >= 20),
+  ])
+}
+
+function stubCatalogFetch(): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ data: [{ id: 'm-fetched' }] }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+    ),
+  )
+}
+
+const stubProbe = () => vi.fn(async () => ({ ok: true as const, dim: 384, ms: 1 }))
+
+type Case = (c: DbCtx) => Promise<void>
+
+// One per function the settings barrel exports that writes the row. Each makes a change the store
+// must show, and none is refused.
+const CASES = {
+  addCustomModelId: async (c) => {
+    await addCustomModelId(PROVIDER.id, 'm-new-custom', c)
+  },
+  addFavoriteModel: async (c) => {
+    await addFavoriteModel(PROVIDER.id, 'm-listed', c)
+  },
+  addProvider: async (c) => {
+    await addProvider(
+      {
+        id: 'prov-inv-2',
+        type: 'openai-compatible',
+        displayName: 'Second',
+        apiKey: 'sk-invariant-key-2',
+        endpoint: 'http://second.test/v1',
+        favoriteModelIds: [],
+      },
+      c,
+    )
+  },
+  clearDetectedContextWindow: async (c) => {
+    await clearDetectedContextWindow(PROVIDER.id, 'm-listed', c)
+  },
+  clearModelCache: async (c) => {
+    await clearModelCache(PROVIDER.id, c)
+  },
+  commitAppSettingsOps: async (c) => {
+    await commitAppSettingsOps(
+      [
+        {
+          kind: 'patch-provider',
+          providerId: PROVIDER.id,
+          patch: { set: { displayName: 'Committed' } },
+        },
+        { kind: 'set-assignment', agent: 'lore-mgmt', profileId: AGENT.id },
+      ],
+      c,
+    )
+  },
+  createProfile: async (c) => {
+    expect(await createProfile({ name: 'Fresh' }, c)).toMatch(/^prof_/)
+  },
+  deleteProfile: async (c) => {
+    expect(await deleteProfile(AGENT.id, c)).toEqual({
+      status: 'deleted',
+      unsetAgents: ['classifier', 'suggestion'],
+    })
+  },
+  duplicateProfile: async (c) => {
+    expect(await duplicateProfile(AGENT.id, { name: 'Agent tasks (copy)' }, c)).toMatch(/^prof_/)
+  },
+  ensureProviderEmbeddingDim: async (c) => {
+    // embed-a is listed with no cached dimension, so this probes and writes, not answers from the
+    // store.
+    const probe = stubProbe()
+    expect(
+      await ensureProviderEmbeddingDim({ providerId: PROVIDER.id, modelId: 'embed-a' }, c, probe),
+    ).toEqual({ ok: true, dim: 384, ms: 1 })
+    expect(probe).toHaveBeenCalledOnce()
+  },
+  probeProviderEmbeddingDim: async (c) => {
+    const probe = stubProbe()
+    expect(
+      await probeProviderEmbeddingDim({ providerId: PROVIDER.id, modelId: 'embed-a' }, c, probe),
+    ).toEqual({ ok: true, dim: 384, ms: 1 })
+    expect(probe).toHaveBeenCalledOnce()
+  },
+  quickWireModel: async (c) => {
+    await quickWireModel({ providerId: PROVIDER.id, modelId: 'm-listed' }, c)
+  },
+  recordProviderEmbeddingDim: async (c) => {
+    expect(
+      await recordProviderEmbeddingDim(
+        { providerId: PROVIDER.id, modelId: 'embed-a', embeddingDim: 768, endpoint: ENDPOINT },
+        c,
+      ),
+    ).toBe('landed')
+  },
+  refreshCatalogsAtLaunch: async (c) => {
+    stubCatalogFetch()
+    await refreshCatalogsAtLaunch(c)
+  },
+  refreshProviderCatalog: async (c) => {
+    stubCatalogFetch()
+    expect(await refreshProviderCatalog(PROVIDER.id, c)).toEqual({ ok: true, count: 1 })
+  },
+  removeCustomModelId: async (c) => {
+    await removeCustomModelId(PROVIDER.id, 'm-custom', c)
+  },
+  removeFavoriteModel: async (c) => {
+    await removeFavoriteModel(PROVIDER.id, 'm-fav', c)
+  },
+  resetProfiles: async (c) => {
+    // OpenAI-compatible never has an entry (C10), so reset takes the no-defaults path.
+    expect(await resetProfiles(c)).toEqual({ path: 'no-defaults', sourceType: 'openai-compatible' })
+  },
+  setAppearanceThemeId: async (c) => {
+    await setAppearanceThemeId('dark', c)
+  },
+  setAssignments: async (c) => {
+    await setAssignments({ classifier: AGENT.id }, c)
+  },
+  setCapabilityOverride: async (c) => {
+    await setCapabilityOverride(PROVIDER.id, 'm-listed', { set: { toolCalling: false } }, c)
+  },
+  setContextWindowOverride: async (c) => {
+    await setContextWindowOverride(PROVIDER.id, 'm-listed', 4096, c)
+  },
+  setDebugLevelEnabled: async (c) => {
+    await setDebugLevelEnabled(true, c)
+  },
+  setDefaultProvider: async (c) => {
+    await setDefaultProvider(null, c)
+  },
+  setDiagnosticsEnabled: async (c) => {
+    await setDiagnosticsEnabled(true, c)
+  },
+  setEmbedderDefaults: async (c) => {
+    await setEmbedderDefaults(
+      { backend: 'provider', modelId: 'embed-a', providerId: PROVIDER.id },
+      c,
+    )
+  },
+  setReaderRailCollapsed: async (c) => {
+    await setReaderRailCollapsed(true, c)
+  },
+  storeModelCatalog: async (c) => {
+    expect(
+      await storeModelCatalog(
+        PROVIDER.id,
+        { endpoint: ENDPOINT, models: [{ id: 'm-fetched' }], fetchedAt: 2 },
+        c,
+      ),
+    ).toBe('landed')
+  },
+  updateProvider: async (c) => {
+    await updateProvider(PROVIDER.id, { set: { displayName: 'Renamed' } }, c)
+  },
+} satisfies Record<string, Case>
+
+// Out of the table by design: the boot normalize writes before the first load, the recovery
+// screen's reset returns its hydrate result, the op builders run nothing, and the error classes.
+const EXCLUDED = [
+  'AppSettingsStaleReferenceError',
+  'AppSettingsStaleStoreError',
+  'addProviderOps',
+  'buildProfileSeedOps',
+  'normalizeAppSettingsRow',
+  'resetAppSettings',
+]
+
+describe('every settings writer re-reads the store', () => {
+  it.each(Object.entries(CASES))(
+    '%s leaves the store equal to a fresh parse of the row, its secrets registered',
+    async (_name, write) => {
+      const before = await storedSettings()
+      __resetHttpCallKnownSecrets()
+      expect(redactHeaderValue(SEED_KEY)).toBe(SEED_KEY)
+
+      await write(ctx())
+
+      const after = await storedSettings()
+      // A write the store must show, so a missing re-read can't pass unseen.
+      expect(after.snapshot).not.toEqual(before.snapshot)
+      expect(appSettingsStore.getAppSettings()).toEqual(after.snapshot)
+      expect(redactHeaderValue(SEED_KEY)).toBe('***')
+      expect(redactHeaderValue(HEADER_VALUE)).toBe('***')
+      for (const secret of storedSecrets(after.providers)) {
+        expect(redactHeaderValue(secret)).toBe('***')
+      }
+    },
+  )
+})
+
+describe('the table', () => {
+  it('holds every function the settings barrel exports, as a case or by name as excluded', async () => {
+    const exported = Object.entries(await import('./index'))
+      .filter(([, value]) => typeof value === 'function')
+      .map(([name]) => name)
+
+    expect([...exported].sort()).toEqual([...Object.keys(CASES), ...EXCLUDED].sort())
+  })
+
+  it('names no function both as a case and as excluded', () => {
+    expect(Object.keys(CASES).filter((name) => EXCLUDED.includes(name))).toEqual([])
+  })
+})

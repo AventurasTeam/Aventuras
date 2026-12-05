@@ -2140,11 +2140,7 @@ const appSettingsRow: NewAppSettings = {
       // leaves a real local provider available as a passthrough upstream.
       endpoint: 'http://localhost:4319/v1',
       favoriteModelIds: ['seed/narrative'],
-      // taggedBlockReliable lets piggyback ride in-band on the narrative call;
-      // the classifier profile below still backs the periodic classifier, the
-      // piggyback fallback, and the suggestion-refresh agent so every agent
-      // target resolves on seeded data.
-      cachedModels: [{ id: 'seed/narrative', capabilities: { taggedBlockReliable: true } }],
+      cachedModels: [{ id: 'seed/narrative' }],
     }),
   ],
   profiles: [

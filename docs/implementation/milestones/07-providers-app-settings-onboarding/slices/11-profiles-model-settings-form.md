@@ -232,11 +232,11 @@ session; the host wraps it
   draws the trigger's broken tag and the card's error state together
   ([`app-settings.md → Per-profile error states`](../../../../ui/screens/app-settings/app-settings.md#per-profile-error-states)),
   so they follow one rule: C10's fetched-list predicate, which 7.3
-  exports (`cachedAt` set and the cached models non-empty; custom ids
-  never count, nor an entry a dimension probe appended to an empty
-  cache). `ProviderSource` gains `hasFetchedList`, which the moved
-  `providerSources` sets from that predicate, never from its own test.
-  The trigger's `model-not-in-catalog`
+  exports (`cachedAt` set and at least one cached entry flagged
+  `listed`; a custom id's kept entry and an entry a dimension probe
+  appended carry no flag). `ProviderSource` gains `hasFetchedList`,
+  which the moved `providerSources` sets from that predicate, never
+  from its own test. The trigger's `model-not-in-catalog`
   (`provider-model-picker.tsx:413-420`) and a favourite's broken mark
   (`:446`) apply only when it isn't `false`, so after
   `Clear model cache`, an endpoint change or a probe on an empty cache
@@ -662,7 +662,8 @@ lands the rulings (C12) and is made here only where that pass hasn't.
 
 - `components/compounds/provider-model-picker-sources.test.ts`:
   `hasFetchedList` is `true` for a provider with `cachedAt` set and
-  one cached model, `false` with none, `false` with custom ids only,
+  one cached entry flagged `listed`, `false` with none or with only
+  unflagged entries, `false` with custom ids only,
   and `false` for a cache holding only a probed entry with no
   `cachedAt`. A mutation check that swaps the call to C10's predicate
   for a bare length test turns the last case red.
@@ -706,7 +707,8 @@ lands the rulings (C12) and is made here only where that pass hasn't.
   profile serves and stays open while pending; the reset dialog shows
   the no-defaults copy for an OpenAI-compatible default and the
   no-default-provider copy with none, and the seed-without-a-model line
-  for a default provider whose fetched list (`cachedAt` set) lacks an
+  for a default provider whose fetched list (C10's predicate: `cachedAt`
+  set and an entry flagged `listed`) lacks an
   entry's id but not for one whose cache is empty; `Reset to defaults`
   and Duplicate
   are disabled with their reasons on a dirty tab and a dirty card;
@@ -864,6 +866,31 @@ removes `setAssignments` and `quickWireModel` from it.
   Lean: show the control, and under a stored `none` note the level that
   goes out instead, without rewriting the stored value. Settled at
   planning against 7.6 as shipped; the canon edit follows it.
+- **A new profile's model reference, against a session commit's.**
+  7.3's `createProfile` stores a `modelRef` naming a provider the store
+  doesn't hold, and `duplicateProfile` copies the source's as it is,
+  while `commitAppSettingsOps` refuses the same reference in a profile
+  patch with `AppSettingsStaleReferenceError`. `+ New profile` passes
+  no model, so the gap opens only if the dialog or Duplicate hands one
+  over. Decide whether the immediate writers check the reference as a
+  commit does. Found at Slice 7.3's review (2026-12-05).
+- **Duplicate profile names in a defaults entry.** 7.3's
+  `buildProfileSeedOps` resolves `defaultAssignments` by name, and an
+  entry holding two agent profiles of one name resolves to the later
+  one with no error, where an unknown name throws. Filling
+  `PROVIDER_DEFAULTS`, decide whether a repeated name throws too, with
+  a test. Found at Slice 7.3's review (2026-12-05).
+
+- **Which ids the reset dialog and the health rule count.** The reset
+  dialog's body and `model-not-in-catalog` above count a model as
+  listed when it is among the provider's cached models or custom ids,
+  every cached entry included. 7.3's `resetProfiles` counts only the
+  entries a fetch flagged `listed`, plus the custom ids, through
+  `checkableModelIds` in `lib/ai`: a removed custom id's leftover entry,
+  or one a probe appended, reads as listed to the dialog and the health
+  rule while the reset seeds that default without a model. Default:
+  both read `checkableModelIds`, so the dialog's line matches the seed.
+  Found at Slice 7.3's review (2026-12-05).
 
 ## Implementation notes
 

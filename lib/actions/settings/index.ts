@@ -4,6 +4,13 @@ export {
   refreshProviderCatalog,
   type CatalogRefreshResult,
 } from './catalog-refresh'
+export { commitAppSettingsOps, type AppSettingsOp } from './commit-ops'
+export {
+  clearModelCache,
+  storeModelCatalog,
+  type FetchedCatalog,
+  type GuardedWriteResult,
+} from './catalog-store'
 export { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 export {
   ensureProviderEmbeddingDim,
@@ -13,14 +20,36 @@ export {
   type ProviderEmbeddingDimResult,
   type RunEmbedderProbe,
 } from './embedder'
+export type { ProfilePatch, ProviderPatch } from './element-patch'
+export { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
+export {
+  addCustomModelId,
+  addFavoriteModel,
+  removeCustomModelId,
+  removeFavoriteModel,
+} from './model-lists'
+export {
+  clearDetectedContextWindow,
+  setCapabilityOverride,
+  setContextWindowOverride,
+  type CapabilityOverrideChange,
+} from './model-overrides'
 export {
   addProvider,
+  addProviderOps,
   quickWireModel,
   recordProviderEmbeddingDim,
   setAssignments,
   setDefaultProvider,
   updateProvider,
-  upsertProfile,
 } from './providers'
+export {
+  createProfile,
+  deleteProfile,
+  duplicateProfile,
+  type CreateProfileInput,
+  type DeleteProfileResult,
+} from './profiles'
 export { normalizeAppSettingsRow, type NormalizeAppSettingsResult } from './normalize'
+export { buildProfileSeedOps, resetProfiles, type ResetProfilesResult } from './provider-defaults'
 export { resetAppSettings } from './reset'

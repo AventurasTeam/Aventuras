@@ -14,6 +14,7 @@ import {
   APP_SETTINGS_SINGLETON_ID,
   appSettings,
   branches,
+  DEFAULT_NARRATIVE_PROFILE_ID,
   deltas,
   happenings,
   pipelineRuns,
@@ -91,6 +92,35 @@ describe('runBootstrap', () => {
     await seedRow({ providers: 'not-an-array' as unknown as [] })
     const r = await runBootstrap(ctx)
     expect(r.status).toBe('config-corrupt')
+  })
+
+  it('boots a row with no narrative profile to a store holding the unset one', async () => {
+    await seedRow({ profiles: [] })
+
+    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+
+    const unsetNarrative = {
+      id: DEFAULT_NARRATIVE_PROFILE_ID,
+      kind: 'narrative',
+      name: 'Narrative',
+    }
+    expect(appSettingsStore.getAppSettings().profiles).toEqual([unsetNarrative])
+    const [row] = await ctx.db.select({ profiles: appSettings.profiles }).from(appSettings)
+    expect(row.profiles).toStrictEqual([unsetNarrative])
+  })
+
+  it('leaves an unparseable profiles column as stored, and the boot reports config-corrupt', async () => {
+    await seedRow({ profiles: 'not-an-array' as unknown as [] })
+    const storedProfiles = () =>
+      ctx.sqlite
+        .prepare('SELECT profiles FROM app_settings WHERE id = ?')
+        .get(APP_SETTINGS_SINGLETON_ID)
+    const before = storedProfiles()
+
+    const r = await runBootstrap(ctx)
+
+    expect(r.status).toBe('config-corrupt')
+    expect(storedProfiles()).toEqual(before)
   })
 
   it('diagnostics-only corruption → ok, toggles default off', async () => {
@@ -574,7 +604,7 @@ describe('the launch catalog refresh', () => {
     expect(pending[0].request.url).toBe('http://llm.test/v1/models')
 
     pending[0].answer(json({ data: [{ id: 'm-1' }] }))
-    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1' }]))
+    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
   })
 
   it('starts none after a config-corrupt hydrate, though the store still holds a provider', async () => {
@@ -598,7 +628,7 @@ describe('the launch catalog refresh', () => {
     const fetchMock = stubFetch(async () => json({ data: [{ id: 'm-1' }] }))
 
     await runBootstrap(ctx)
-    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1' }]))
+    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
     await runBootstrap(ctx)
     await settle()
 

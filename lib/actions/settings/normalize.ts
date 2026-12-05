@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 
 import {
+  APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
   appSettings,
   appSettingsConfigSchema,
@@ -54,14 +55,14 @@ function addMissingDefaults(stored: unknown, parsed: unknown): unknown {
   return merged
 }
 
+const DEFAULT_NARRATIVE = APP_SETTINGS_DEFAULTS.profiles.filter(
+  (profile) => profile.kind === 'narrative',
+)
+
 /**
- * Boot-time row normalization: materialize schema-added default fields that are
- * absent from a stored app-settings column, so new fields live in the DB
- * instead of only as parse-time defaults — the row is the settings editing
- * surface until M7. Add-only: unknown keys and stored values are preserved, so
- * a downgrade never prunes a newer build's data. Columns that fail to parse are
- * left untouched (corrupt data stays inspectable); steady-state boots diff
- * clean and write nothing.
+ * Boot-time, pre-load: fills schema-added defaults absent from storage and appends the unset
+ * narrative profile when none exists. Add-only (a downgrade never prunes); a schema-rejected row
+ * is left for the recovery screen; a steady-state boot writes nothing.
  */
 export async function normalizeAppSettingsRow(ctx: DbCtx): Promise<NormalizeAppSettingsResult> {
   const [row] = await ctx.db
@@ -81,6 +82,10 @@ export async function normalizeAppSettingsRow(ctx: DbCtx): Promise<NormalizeAppS
     const stored = (row as Record<string, unknown>)[key]
     const merged = addMissingDefaults(stored, parsedValue)
     if (!jsonEqual(merged, stored)) patch[key] = merged
+  }
+  if (!config.data.profiles.some((profile) => profile.kind === 'narrative')) {
+    const profiles = (patch.profiles ?? row.profiles) as unknown[]
+    patch.profiles = [...profiles, ...DEFAULT_NARRATIVE]
   }
   const diag = appSettingsDiagnosticsSchema.safeParse(row.diagnostics)
   if (diag.success) {

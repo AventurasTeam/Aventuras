@@ -167,4 +167,57 @@ describe('provider embedding dimension probes', () => {
     ).resolves.toMatchObject({ ok: true, dim: 768 })
     expect(runTest).not.toHaveBeenCalled()
   })
+
+  it.each<[string, boolean]>([
+    ['in the row and the store', true],
+    ['in the row alone, the store left stale', false],
+  ])(
+    'fails as endpoint-changed and stores no dimension when the endpoint moves %s while it probes',
+    async (_label, rehydrate) => {
+      await addProvider(provider, { db, runInTransaction })
+      const moved = { ...provider, endpoint: 'http://moved.test/v1', cachedModels: [] }
+      const runTest = vi.fn(async () => {
+        await db
+          .update(appSettings)
+          .set({ providers: [moved] })
+          .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+        if (rehydrate) await rehydrateAppSettings(db)
+        return { ok: true as const, dim: 1536, ms: 12 }
+      })
+
+      await expect(
+        probeProviderEmbeddingDim(
+          { providerId: 'prov-1', modelId: 'embed-1' },
+          { db, runInTransaction },
+          runTest,
+        ),
+      ).resolves.toEqual({
+        ok: false,
+        kind: 'endpoint-changed',
+        message: 'The provider endpoint changed while probing',
+      })
+
+      const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
+      expect(row.providers[0].cachedModels).toEqual([])
+    },
+  )
+
+  it('stores the dimension of a non-custom id the cache lacks once a fetch has landed', async () => {
+    await addProvider({ ...provider, cachedAt: 1000 }, { db, runInTransaction })
+    const runTest = vi.fn(async () => ({ ok: true as const, dim: 1536, ms: 12 }))
+
+    await expect(
+      probeProviderEmbeddingDim(
+        { providerId: 'prov-1', modelId: 'embed-unlisted' },
+        { db, runInTransaction },
+        runTest,
+      ),
+    ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
+
+    const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
+    expect(row.providers[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+      { id: 'embed-unlisted', capabilities: { embedding: true, embeddingDim: 1536 } },
+    ])
+  })
 })

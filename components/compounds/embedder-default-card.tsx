@@ -24,14 +24,14 @@ import {
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
-type TestResult =
-  | { ok: true; dim: number; ms: number }
-  | { ok: false; kind: 'init' | 'call'; message: string }
+type ProbeResult = Awaited<ReturnType<typeof testEmbedder>>
+
+type TestResult = Awaited<ReturnType<typeof probeProviderEmbeddingDim>>
 
 type RunTestFn = (
   config: EmbedderConfig,
   provider?: Parameters<typeof testEmbedder>[1],
-) => Promise<TestResult>
+) => Promise<ProbeResult>
 
 type EmbedderDefaultCardProps = {
   /** Switches App Settings to the Embedding models tab (host-owned nav). */

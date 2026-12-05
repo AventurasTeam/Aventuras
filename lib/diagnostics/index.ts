@@ -1,11 +1,11 @@
 export {
+  __resetHttpCallKnownSecrets,
   redactHeaderValue,
   redactHeaders,
   redactResponseHeaders,
   redactSecretsInText,
   redactUrl,
   registerProviderSecrets,
-  setHttpCallKnownSecretValues,
 } from './sinks/http-redaction'
 export { httpCallSink } from './sinks/http-call-sink'
 export { logger, makeLogger } from './core/logger'

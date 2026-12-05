@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
-import { setHttpCallKnownSecretValues } from '@/lib/diagnostics'
+import { __resetHttpCallKnownSecrets } from '@/lib/diagnostics'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 
 import type { ProviderType } from './provider-wire'
@@ -189,7 +189,7 @@ describe('testProvider', () => {
   afterEach(() => {
     expect(appSettingsStore.getAppSettings()).toStrictEqual(before)
     appSettingsStore.__reset()
-    setHttpCallKnownSecretValues([])
+    __resetHttpCallKnownSecrets()
   })
 
   it("gives each of NIM's key-check tries 5 s", () => {
@@ -777,5 +777,72 @@ describe('testProvider', () => {
       expect(await run.outcome).toStrictEqual({ ok: true })
       expect(vi.getTimerCount()).toBe(0)
     })
+  })
+})
+
+describe('testProvider: custom headers', () => {
+  const PROXY = { 'X-Proxy-Auth': 'proxy-token-0002' }
+
+  // Registering a value adds its header names to the redaction set, which only grows.
+  afterEach(() => __resetHttpCallKnownSecrets())
+
+  it('openrouter: sends it on the catalog and on /key', async () => {
+    const { fetchImpl, sent } = serve((_sent, index) =>
+      index === 0 ? json(OPENROUTER_PAGE) : json({ data: { label: 'sk-or-…0001' } }),
+    )
+
+    expect(
+      await testProvider(valueOf('openrouter', { customHeaders: PROXY }), { fetchImpl }),
+    ).toStrictEqual({ ok: true })
+    expect(sent.map((request) => request.headers)).toStrictEqual([
+      { 'x-proxy-auth': 'proxy-token-0002' },
+      { authorization: `Bearer ${KEY}`, 'x-proxy-auth': 'proxy-token-0002' },
+    ])
+  })
+
+  it('nanogpt: sends it on the personalized route', async () => {
+    const { fetchImpl, sent } = serve((_sent, index) =>
+      index === 0 ? json(NANOGPT_PAGE) : json({ object: 'list', data: [] }),
+    )
+
+    expect(
+      await testProvider(valueOf('nanogpt', { customHeaders: PROXY }), { fetchImpl }),
+    ).toStrictEqual({ ok: true })
+    expect(sent[1].url).toBe('https://nano-gpt.com/api/personalized/v1/models')
+    expect(sent[1].headers).toStrictEqual({
+      authorization: `Bearer ${KEY}`,
+      'x-proxy-auth': 'proxy-token-0002',
+    })
+  })
+
+  it("nvidia-nim: sends it on the chat check beside the check's JSON content type", async () => {
+    const { fetchImpl, sent } = serve((_sent, index) =>
+      index === 0 ? json(NIM_PAGE) : json({ status: 400, title: 'Bad Request' }, 400),
+    )
+
+    expect(
+      await testProvider(valueOf('nvidia-nim', { customHeaders: PROXY }), { fetchImpl }),
+    ).toStrictEqual({ ok: true })
+    expect(sent[1].method).toBe('POST')
+    expect(sent[1].headers).toStrictEqual({
+      authorization: `Bearer ${KEY}`,
+      'content-type': 'application/json',
+      'x-proxy-auth': 'proxy-token-0002',
+    })
+  })
+
+  it("nvidia-nim: a custom Content-Type replaces the chat check's, not joining it", async () => {
+    const { fetchImpl, sent } = serve((_sent, index) =>
+      index === 0 ? json(NIM_PAGE) : json({ status: 400, title: 'Bad Request' }, 400),
+    )
+
+    expect(
+      await testProvider(
+        valueOf('nvidia-nim', { customHeaders: { 'Content-Type': 'application/vnd.proxy+json' } }),
+        { fetchImpl },
+      ),
+    ).toStrictEqual({ ok: true })
+    expect(sent[1].headers['content-type']).toBe('application/vnd.proxy+json')
+    expect(sent[1].body).toBe(JSON.stringify({ model: 'z-ai/glm-5.3-flash' }))
   })
 })

@@ -28,8 +28,12 @@ export function modelConfigOf(
   }
 }
 
-/** Breakage in the App Settings chain: assignment → profile → the profile's provider. */
-export type AppChainFailureKind = 'no-profile-assigned' | 'profile-missing' | 'provider-missing'
+/** Breakage in the App Settings chain: assignment → profile → the profile's model → its provider. */
+export type AppChainFailureKind =
+  | 'no-profile-assigned'
+  | 'profile-missing'
+  | 'no-model-selected'
+  | 'provider-missing'
 
 // A story override carries its own provider, so its breakage is repaired on that
 // story's Models tab — App Settings has nothing to fix.
@@ -55,13 +59,15 @@ function fromProfile(
   config: ResolveModelConfig,
   target: ResolveTarget,
 ): ResolveModelResult {
-  const provider = config.providers.find((p) => p.id === profile.modelRef.providerId)
+  const { modelRef } = profile
+  if (modelRef === undefined) return { ok: false, kind: 'no-model-selected', target }
+  const provider = config.providers.find((p) => p.id === modelRef.providerId)
   if (provider === undefined) return { ok: false, kind: 'provider-missing', target }
   return {
     ok: true,
     providerId: provider.id,
     providerType: provider.type,
-    modelId: profile.modelRef.modelId,
+    modelId: modelRef.modelId,
     params: modelSettingsOf(profile),
     fromOverride: false,
     profileId: profile.id,

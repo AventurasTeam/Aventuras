@@ -7,8 +7,8 @@ import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
 import {
   createSeededUserDataDir,
-  disablePiggybackCapability,
   removeUserDataDir,
+  setPiggybackModeForAllStories,
   setProviderEndpoint,
 } from '../harness/seed'
 import { home } from '../locators/home'
@@ -33,7 +33,7 @@ test.describe('turn fanning out to the fallback classifier', () => {
     mock = await startMockLlm()
     mock.setNarrative('E2E-CLASSIFIER-TURN the courier moves.')
     setProviderEndpoint(seeded.dbPath, mock.url)
-    disablePiggybackCapability(seeded.dbPath)
+    setPiggybackModeForAllStories(seeded.dbPath, 'off')
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
 

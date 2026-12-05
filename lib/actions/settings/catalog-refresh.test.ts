@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CatalogFailureKind } from '@/lib/ai'
@@ -14,14 +14,16 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  setHttpCallKnownSecretValues,
+  __resetHttpCallKnownSecrets,
 } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { refreshCatalogsAtLaunch, refreshProviderCatalog } from './catalog-refresh'
+import { storeModelCatalog } from './catalog-store'
 import { recordProviderEmbeddingDim, updateProvider } from './providers'
 
-// Calls through; a case makes one write throw.
+// Both call through: a case makes one write throw; the refresh never calls updateProvider.
+vi.mock('./catalog-store', { spy: true })
 vi.mock('./providers', { spy: true })
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
@@ -38,7 +40,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
   resetAllStores()
-  setHttpCallKnownSecretValues([])
+  __resetHttpCallKnownSecrets()
   __resetDiagnosticsGate()
 })
 
@@ -146,8 +148,8 @@ describe('refreshProviderCatalog', () => {
     expect(requests[0].headers.get('authorization')).toBe('Bearer sk-stored-key')
     const provider = stored('prov_local')
     expect(provider?.cachedModels).toEqual([
-      { id: 'm-a', capabilities: { contextWindow: 8192 } },
-      { id: 'nomic-embed-text', capabilities: { embedding: true } },
+      { id: 'm-a', capabilities: { contextWindow: 8192 }, listed: true },
+      { id: 'nomic-embed-text', capabilities: { embedding: true }, listed: true },
     ])
     expect(provider?.cachedAt).toBeGreaterThanOrEqual(before)
     expect(provider?.cachedAt).toBeLessThanOrEqual(Date.now())
@@ -225,20 +227,32 @@ describe('refreshProviderCatalog', () => {
     const refreshing = refreshProviderCatalog('prov_local', ctx())
     await vi.waitFor(() => expect(pending).toHaveLength(1))
 
-    await recordProviderEmbeddingDim('prov_local', 'nomic-embed-text', 768, ctx())
+    await recordProviderEmbeddingDim(
+      {
+        providerId: 'prov_local',
+        modelId: 'nomic-embed-text',
+        embeddingDim: 768,
+        endpoint: LOCAL.endpoint,
+      },
+      ctx(),
+    )
     pending[0].answer(json({ data: [{ id: 'nomic-embed-text' }] }))
 
     expect(await refreshing).toEqual({ ok: true, count: 1 })
     expect(stored('prov_local')?.cachedModels).toEqual([
-      { id: 'nomic-embed-text', capabilities: { embedding: true, embeddingDim: 768 } },
+      {
+        id: 'nomic-embed-text',
+        capabilities: { embedding: true, embeddingDim: 768 },
+        listed: true,
+      },
     ])
   })
 
-  it('keeps the stored window, tool flag, dimension and tagged-block flag the server leaves out', async () => {
+  it('keeps the stored window, tool flag and dimension the server leaves out', async () => {
     const cachedModels = [
       {
         id: 'seed/narrative',
-        capabilities: { contextWindow: 32_768, toolCalling: true, taggedBlockReliable: true },
+        capabilities: { contextWindow: 32_768, toolCalling: true },
       },
       { id: 'nomic-embed-text', capabilities: { embedding: true, embeddingDim: 768 } },
     ]
@@ -247,7 +261,9 @@ describe('refreshProviderCatalog', () => {
 
     expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 2 })
 
-    expect(stored('prov_local')?.cachedModels).toEqual(cachedModels)
+    expect(stored('prov_local')?.cachedModels).toEqual(
+      cachedModels.map((model) => ({ ...model, listed: true })),
+    )
   })
 
   it('lets a configuration error through, fetching and logging nothing', async () => {
@@ -272,11 +288,80 @@ describe('refreshProviderCatalog', () => {
   it('throws a failed write', async () => {
     await storeProviders([LOCAL])
     stubFetch(() => json({ data: [{ id: 'm-a' }] }))
-    vi.mocked(updateProvider).mockRejectedValueOnce(new Error('disk I/O error'))
+    vi.mocked(storeModelCatalog).mockRejectedValueOnce(new Error('disk I/O error'))
 
     await expect(refreshProviderCatalog('prov_local', ctx())).rejects.toThrow('disk I/O error')
 
     expect(stored('prov_local')?.cachedAt).toBeUndefined()
+  })
+
+  it('stores through storeModelCatalog alone, handing it the endpoint it fetched from', async () => {
+    await storeProviders([LOCAL])
+    stubFetch(() => json({ data: [{ id: 'm-a', max_model_len: 8192 }] }))
+    const refreshCtx = ctx()
+
+    expect(await refreshProviderCatalog('prov_local', refreshCtx)).toEqual({ ok: true, count: 1 })
+
+    expect(storeModelCatalog).toHaveBeenCalledOnce()
+    expect(storeModelCatalog).toHaveBeenCalledWith(
+      'prov_local',
+      {
+        endpoint: 'http://stored.test/v1',
+        models: [{ id: 'm-a', capabilities: { contextWindow: 8192 } }],
+        fetchedAt: expect.any(Number),
+      },
+      refreshCtx,
+    )
+    expect(updateProvider).not.toHaveBeenCalled()
+  })
+
+  it('is superseded and writes nothing when the endpoint changes while its fetch runs', async () => {
+    await storeProviders([{ ...LOCAL, cachedModels: [{ id: 'old-model' }], cachedAt: 1 }])
+    const pending = deferFetch()
+    const refreshing = refreshProviderCatalog('prov_local', ctx())
+    await vi.waitFor(() => expect(pending).toHaveLength(1))
+
+    const moved: ProviderInstance = { ...LOCAL, endpoint: 'http://moved.test/v1' }
+    await storeProviders([moved])
+    pending[0].answer(json({ data: [{ id: 'm-a' }] }))
+
+    expect(await refreshing).toEqual({ ok: false, kind: 'superseded' })
+    // The endpoint read before the fetch, not the one the store holds by the time it answers.
+    expect(storeModelCatalog).toHaveBeenCalledWith(
+      'prov_local',
+      expect.objectContaining({ endpoint: 'http://stored.test/v1' }),
+      expect.anything(),
+    )
+    expect(stored('prov_local')).toEqual(moved)
+    expect(logsOf('provider.catalog_refreshed')).toEqual([])
+    expect(logsOf('provider.catalog_refresh_failed')).toEqual([])
+  })
+
+  it("keeps a probe's embedding and dimension on a model the id pattern doesn't flag", async () => {
+    const probed = { id: 'bge-m3', capabilities: { embedding: true, embeddingDim: 1024 } }
+    await storeProviders([{ ...LOCAL, cachedModels: [probed] }])
+    stubFetch(() => json({ data: [{ id: 'bge-m3' }] }))
+
+    expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 1 })
+
+    expect(stored('prov_local')?.cachedModels).toEqual([{ ...probed, listed: true }])
+  })
+
+  it('lets a stale-store error through unwrapped, with the list on disk', async () => {
+    await storeProviders([LOCAL])
+    // The re-read fails while the providers column still lands: the schema rejects this density.
+    await db.run(sql`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+    stubFetch(() => json({ data: [{ id: 'm-a' }] }))
+
+    await expect(refreshProviderCatalog('prov_local', ctx())).rejects.toHaveProperty(
+      'name',
+      'AppSettingsStaleStoreError',
+    )
+
+    const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
+    expect(row.providers[0].cachedModels).toEqual([{ id: 'm-a', listed: true }])
+    expect(row.providers[0].cachedAt).toEqual(expect.any(Number))
+    expect(logsOf('provider.catalog_refreshed')).toEqual([])
   })
 })
 
@@ -377,7 +462,7 @@ describe('refreshCatalogsAtLaunch', () => {
   it('logs a refresh that throws, redacted, and goes on to the next provider', async () => {
     await storeProviders([ONE, TWO])
     stubFetch(() => json({ data: [{ id: 'listed' }] }))
-    vi.mocked(updateProvider).mockRejectedValueOnce(new Error('write failed for sk-launch-one'))
+    vi.mocked(storeModelCatalog).mockRejectedValueOnce(new Error('write failed for sk-launch-one'))
 
     await expect(refreshCatalogsAtLaunch(ctx())).resolves.toBeUndefined()
 
@@ -469,5 +554,22 @@ describe('refreshCatalogsAtLaunch', () => {
     expect(pending.map(({ request }) => request.url)).toEqual(['http://one.test/v1/models'])
     await expect(run).resolves.toBeUndefined()
     expect(stored('prov_anthropic')?.cachedAt).toBeUndefined()
+  })
+
+  it('stores each list through storeModelCatalog with the endpoint it fetched from', async () => {
+    await storeProviders([ONE, TWO])
+    stubFetch(() => json({ data: [{ id: 'listed' }] }))
+
+    await refreshCatalogsAtLaunch(ctx())
+
+    expect(
+      vi
+        .mocked(storeModelCatalog)
+        .mock.calls.map(([providerId, fetched]) => [providerId, fetched.endpoint]),
+    ).toEqual([
+      ['prov_one', 'http://one.test/v1'],
+      ['prov_two', 'http://two.test/v1'],
+    ])
+    expect(updateProvider).not.toHaveBeenCalled()
   })
 })

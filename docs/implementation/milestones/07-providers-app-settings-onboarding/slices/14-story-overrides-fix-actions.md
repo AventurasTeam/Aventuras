@@ -944,6 +944,17 @@ Canon and hygiene:
 - **The row's scroll into view** inside the shell's detail pane: the
   shell holds the scroller, and whether it needs a handle for this is the
   implementer's to settle at planning.
+- **The Models panel's app-level writes, as 7.3 left them.** Two gaps
+  in the handlers this slice removes, for whatever replaces them to
+  settle. `reportProviderWriteFailure`
+  (`components/story-settings/models-panel.tsx:54-64`) toasts "write
+  failed" on `AppSettingsStaleStoreError`, though the write landed. The
+  custom add's listed-id guard, `providerListsModel`
+  (`models-panel-state.ts:86-91`), counts any cached entry, so an entry
+  a dimension probe appended reads as listed and the add picks it
+  without storing a custom id; a `listed` flag on fetched entries
+  (C10) now tells the two apart. Found at Slice 7.3's review
+  (2026-12-05).
 
 ## Implementation notes
 
