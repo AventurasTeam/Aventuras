@@ -27,9 +27,7 @@ export function SwapResumeHost() {
   )
   const deferred = embedderSwapStore.useSwap((s) => s.resumeDeferredFor)
   const lastError = embedderSwapStore.useSwap((s) =>
-    storyId != null && Object.hasOwn(s.lastErrorByStory, storyId)
-      ? s.lastErrorByStory[storyId]
-      : null,
+    storyId == null ? null : (s.lastErrorByStory.get(storyId) ?? null),
   )
   const recoveryActive = recoveryReportStore.useRecoveryReport(
     (s) => s.activeRecoveryReport != null || s.pendingRecoveryReport != null,

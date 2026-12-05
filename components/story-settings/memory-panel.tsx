@@ -102,9 +102,7 @@ export function MemoryPanel({
     [listInstalled],
   )
   const preflight = useSwapPreflight(settings, resumeOpen, preflightCheck)
-  const lastError = embedderSwapStore.useSwap((s) =>
-    Object.hasOwn(s.lastErrorByStory, storyId) ? s.lastErrorByStory[storyId] : null,
-  )
+  const lastError = embedderSwapStore.useSwap((s) => s.lastErrorByStory.get(storyId) ?? null)
 
   const { installed } = useInstalledModels(listInstalled)
   const appEmbeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)

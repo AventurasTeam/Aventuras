@@ -942,7 +942,8 @@ describe('lastErrorByStory', () => {
   // A provider target resolves without reading the installed models.
   const onProvider = (): StorySettings =>
     storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1')
-  const lastError = (): string | undefined => embedderSwapStore.getState().lastErrorByStory.s1
+  const lastError = (): string | undefined =>
+    embedderSwapStore.getState().lastErrorByStory.get('s1')
 
   it.each([
     [

@@ -222,7 +222,9 @@ describe('deleteStory', () => {
 
     await deleteStory('victim', ctx, listTables)
 
-    expect(embedderSwapStore.getState().lastErrorByStory).toEqual({ survivor: 'ORT init failed' })
+    expect(embedderSwapStore.getState().lastErrorByStory).toEqual(
+      new Map([['survivor', 'ORT init failed']]),
+    )
   })
 
   it('keeps the last swap error when the delete does not commit', async () => {
@@ -232,7 +234,9 @@ describe('deleteStory', () => {
 
     await expect(deleteStory('victim', failingCtx, listTables)).rejects.toThrow('write failed')
 
-    expect(embedderSwapStore.getState().lastErrorByStory).toEqual({ victim: 'provider down' })
+    expect(embedderSwapStore.getState().lastErrorByStory).toEqual(
+      new Map([['victim', 'provider down']]),
+    )
   })
 
   async function storyRowsOf(db: Awaited<ReturnType<typeof setup>>['db'], id: string) {
