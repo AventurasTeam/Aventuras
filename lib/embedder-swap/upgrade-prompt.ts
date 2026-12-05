@@ -65,7 +65,6 @@ export function upgradePromptShown(
   openSeq: number,
   gateOpen: boolean | null,
 ): boolean {
-  // Only a read verdict of closed hides a shown prompt; an unread gate leaves it up.
   return latch.promptSeq === openSeq && gateOpen !== false
 }
 
