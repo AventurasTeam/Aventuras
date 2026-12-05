@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EmbedderBridge, EmbedderDownloadProgress } from '@/types/embedder-bridge'
 
 import { getCatalogEntry } from '../catalog'
+import { __resetRemovalMarksForTest, tryMarkLocalModelForRemoval } from '../local/removal-mark'
+import { EmbedderInitError } from '../types'
 import { buildDownloadPlan } from './catalog-files'
 import { createEmbedderDownloadDriver } from './driver'
 
@@ -38,6 +40,7 @@ async function sha256Hex(text: string): Promise<string> {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  __resetRemovalMarksForTest()
 })
 
 describe('createEmbedderDownloadDriver — downloadFile', () => {
@@ -174,12 +177,40 @@ describe('createEmbedderDownloadDriver — computeSha256', () => {
 })
 
 describe('createEmbedderDownloadDriver — smokeTestEmbed', () => {
-  it('resolves when the bridge smoke-test succeeds', async () => {
+  it("resolves the bridge's dimension when it matches the catalog entry", async () => {
     const bridge = makeBridge({ smokeTest: vi.fn(async () => ({ ok: true, dim: 384 }) as const) })
     vi.stubGlobal('window', { aventurasEmbedder: bridge })
     const driver = createEmbedderDownloadDriver(entry)
 
-    await expect(driver.smokeTestEmbed({ ep: 'cpu' })).resolves.toBeUndefined()
+    await expect(driver.smokeTestEmbed({ ep: 'cpu' })).resolves.toEqual({ dim: 384 })
+    expect(bridge.smokeTest).toHaveBeenCalledWith({ modelId: entry.id })
+  })
+
+  it('rejects naming both dimensions when the bridge reports another', async () => {
+    const bridge = makeBridge({ smokeTest: vi.fn(async () => ({ ok: true, dim: 768 }) as const) })
+    vi.stubGlobal('window', { aventurasEmbedder: bridge })
+    const driver = createEmbedderDownloadDriver(entry)
+
+    const error = await driver.smokeTestEmbed({ ep: 'cpu' }).then(
+      () => null,
+      (thrown: unknown) => thrown,
+    )
+
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toContain('768')
+    expect((error as Error).message).toContain('384')
+  })
+
+  it('runs under the model hold, so a model marked for removal never reaches the bridge', async () => {
+    const bridge = makeBridge()
+    vi.stubGlobal('window', { aventurasEmbedder: bridge })
+    const driver = createEmbedderDownloadDriver(entry)
+    const mark = tryMarkLocalModelForRemoval(entry.id)
+    if (!mark.ok) throw new Error(`expected the mark, got ${mark.reason}`)
+
+    await expect(driver.smokeTestEmbed({ ep: 'cpu' })).rejects.toThrow(EmbedderInitError)
+    expect(bridge.smokeTest).not.toHaveBeenCalled()
+    mark.release()
   })
 
   it('throws with the bridge error message on smoke-test failure', async () => {
@@ -212,13 +243,18 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     const expectedHash = await sha256Hex(licenseText)
 
     const before = Date.now()
-    await driver.persistInstall({ meta, licenseText })
+    await driver.persistInstall({ meta, licenseText, dim: 384 })
     const after = Date.now()
 
     expect(bridge.persistInstall).toHaveBeenCalledTimes(1)
     const call = vi.mocked(bridge.persistInstall).mock.calls[0][0]
     expect(call.modelId).toBe(entry.id)
     expect(call.licenseText).toBe(licenseText)
+    expect(call.manifest).toEqual({
+      source: 'catalog',
+      dim: 384,
+      files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+    })
     expect(call.attestation.licenseSha256).toBe(expectedHash)
     expect(call.attestation.sourceUrl).toBe(meta.source)
     expect(call.attestation.revision).toBe(meta.revision)

@@ -26,7 +26,7 @@ import {
   requireModelDir,
 } from './embedder/paths'
 import { evictPipeline, listInstalled } from './embedder/service'
-import type { EmbedderAttestation } from './embedder/types'
+import type { EmbedderAttestation, EmbedderManifestInput } from './embedder/types'
 import { NATIVE_CHANNELS } from './native/channels'
 import { appResponseHeaders } from './response-headers'
 
@@ -389,12 +389,21 @@ async function boot(): Promise<void> {
   })
   ipcMain.handle(
     'embedder:persist-install',
-    (_e, args: { modelId: string; licenseText: string; attestation: EmbedderAttestation }) =>
+    (
+      _e,
+      args: {
+        modelId: string
+        licenseText: string
+        attestation: EmbedderAttestation
+        manifest: EmbedderManifestInput
+      },
+    ) =>
       persistInstall({
         destDir: requireModelDir(args.modelId),
         modelId: args.modelId,
         licenseText: args.licenseText,
         attestation: args.attestation,
+        manifest: args.manifest,
       }),
   )
   ipcMain.handle('embedder:delete-partial', (_e, args: { modelId: string }) => {

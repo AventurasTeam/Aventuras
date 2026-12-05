@@ -199,7 +199,7 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
     // `ep` isn't forwarded: the ORT session is built from the entry's own
     // default_ep when the bundle is first created.
     async smokeTestEmbed() {
-      await smokeTestLocal(entry.id)
+      return smokeTestLocal(entry.id)
     },
 
     async persistInstall({ meta, licenseText }) {

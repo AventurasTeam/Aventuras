@@ -38,6 +38,16 @@ export type EmbedderAttestation = {
   revision: string
 }
 
+/** The manifest fields a caller supplies; main adds `id` and `installedAt` and refuses a
+ *  manifest whose fields don't validate. */
+export type EmbedderManifestInput = {
+  source: 'catalog' | 'hf-id' | 'custom-import'
+  dim: number
+  files: string[]
+  documentPrefix?: string
+  queryPrefix?: string
+}
+
 export type EmbedderDownloadProgress = {
   modelId: string
   fileName: string
@@ -82,6 +92,7 @@ export type EmbedderBridge = {
     modelId: string
     licenseText: string
     attestation: EmbedderAttestation
+    manifest: EmbedderManifestInput
   }): Promise<void>
   cancelDownload(args: { modelId: string }): Promise<void>
   /** Cancels at the embed's next chunk boundary; a completed or unknown

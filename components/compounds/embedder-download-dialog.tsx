@@ -994,10 +994,15 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
       // tokenizer.json, a mismatched weights sidecar, an EP the device rejects).
       // Loading once here keeps a broken model from being written as installed
       // and resurfacing much later as a bare init error at Finish.
+      let smoke: { dim: number }
       try {
-        await driver.smokeTestEmbed({ ep: smokeTestEp })
-      } catch {
+        smoke = await driver.smokeTestEmbed({ ep: smokeTestEp })
+      } catch (err: unknown) {
         if (cancelled) return
+        logger.error('embedder.smoke_test_failed', {
+          ep: smokeTestEp,
+          error: err instanceof Error ? err.message : String(err),
+        })
         void driver.deletePartial().catch(() => {})
         dispatch({ type: 'smoke-test-failed', ep: smokeTestEp })
         return
@@ -1009,6 +1014,7 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
         await driver.persistInstall({
           meta,
           licenseText: licenseTextRef.current,
+          dim: smoke.dim,
         })
       } catch (err: unknown) {
         if (cancelled) return
