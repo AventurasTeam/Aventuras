@@ -11,8 +11,9 @@ export function jsonArg(value: unknown): SQL {
 
 /**
  * RFC 7386 merge of `patch` onto a JSON object column, inside SQLite: absent keys keep their stored
- * value (no stale-snapshot clobber between writers); a `null` patch value deletes its key. A value
- * that may itself hold `null` (a profile's `customJson`) is written whole.
+ * value (no stale-snapshot clobber between writers); a `null` patch value deletes its key, so a
+ * value that may itself hold `null` (a profile's `customJson`) must not go through this merge:
+ * write it whole.
  */
 export function jsonMergeObject(column: AnyColumn, patch: object): SQL {
   return sql`json_patch(${column}, ${jsonArg(patch)})`

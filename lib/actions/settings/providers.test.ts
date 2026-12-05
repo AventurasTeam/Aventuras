@@ -534,8 +534,6 @@ describe('addProvider and the default provider', () => {
   })
 
   it('addProviderOps throws on a value the schema rejects, building nothing', () => {
-    // Calling a missing export throws too; this keeps the case red until the builder exists.
-    expect(typeof addProviderOps).toBe('function')
     // @ts-expect-error an unknown provider type, rejected before any op is built
     expect(() => addProviderOps({ ...oaiProvider, type: 'nope' }, db)).toThrow()
   })

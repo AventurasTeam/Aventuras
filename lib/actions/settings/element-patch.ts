@@ -55,8 +55,8 @@ const PROFILE_KEYS: ReadonlySet<string> = new Set(
   Object.keys(modelProfileSchema.shape).filter((key) => key !== 'id' && key !== 'kind'),
 )
 
-// json_patch merges an object key by key: a merged header map keeps a header the user deleted, a
-// null among customJson's values would delete its key, and modelRef must land with both its keys.
+// json_patch merges key by key: a merged value keeps stored keys the new one lacks (a header the
+// user deleted, a model ref's), and a null among customJson's values would delete its key.
 const PROVIDER_WHOLE_KEYS: ReadonlySet<string> = new Set(['customHeaders'])
 const PROFILE_WHOLE_KEYS: ReadonlySet<string> = new Set(['customJson', 'modelRef'])
 
@@ -95,7 +95,7 @@ function checkedPatch(
   )
   const remove = patch.remove ?? []
   // The patch type is a compile-time claim: a key it doesn't list throws here, where the parse
-  // would strip it and drop the caller's field unseen.
+  // would strip it unseen or keep a field this patch may not touch.
   for (const key of Object.keys(set)) {
     if (!settable.has(key)) throw new Error(`A ${element} patch can't set "${key}"`)
   }
