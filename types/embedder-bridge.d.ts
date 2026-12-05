@@ -104,6 +104,9 @@ export type EmbedderBridge = {
    *  `requestId` is a no-op. */
   cancelEmbed(args: { requestId: string }): Promise<void>
   deletePartial(args: { modelId: string }): Promise<void>
+  /** Evicts the model's cached session and tokenizer, then deletes its folder. Refused while
+   *  one of main's own calls runs on it; never rejects. */
+  removeInstalled(args: { modelId: string }): Promise<{ ok: true } | { ok: false; message: string }>
   onDownloadProgress(cb: (progress: EmbedderDownloadProgress) => void): () => void
 }
 

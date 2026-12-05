@@ -248,7 +248,7 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
     },
 
     async deletePartial() {
-      evictBundle(entry.id)
+      await evictBundle(entry.id)
       const dir = modelDir(entry.id)
       if (dir.exists) dir.delete()
     },

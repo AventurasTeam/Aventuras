@@ -53,6 +53,7 @@ const embedderBridge: EmbedderBridge & {
   cancelDownload: (args) => ipcRenderer.invoke('embedder:cancel-download', args),
   cancelEmbed: (args) => ipcRenderer.invoke('embedder:cancel-embed', args),
   deletePartial: (args) => ipcRenderer.invoke('embedder:delete-partial', args),
+  removeInstalled: (args) => ipcRenderer.invoke('embedder:remove-installed', args),
   onDownloadProgress: (cb) => {
     const listener = (_e: unknown, progress: EmbedderDownloadProgress): void => cb(progress)
     ipcRenderer.on('embedder:download-progress', listener)

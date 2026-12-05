@@ -26,7 +26,7 @@ import {
   modelDir,
   requireModelDir,
 } from './embedder/paths'
-import { evictPipeline, listInstalled } from './embedder/service'
+import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
 import type { EmbedderAttestation, EmbedderManifestInput } from './embedder/types'
 import { NATIVE_CHANNELS } from './native/channels'
 import { appResponseHeaders } from './response-headers'
@@ -409,11 +409,14 @@ async function boot(): Promise<void> {
         manifest: args.manifest,
       }),
   )
-  ipcMain.handle('embedder:delete-partial', (_e, args: { modelId: string }) => {
+  ipcMain.handle('embedder:delete-partial', async (_e, args: { modelId: string }) => {
     const dir = requireModelDir(args.modelId)
-    evictPipeline(dir)
+    await evictPipeline(dir)
     return deletePartial(dir)
   })
+  ipcMain.handle('embedder:remove-installed', (_e, args: { modelId: string }) =>
+    removeInstalledModel({ modelId: args.modelId, isFolderBusy: embedderCalls.isFolderBusy }),
+  )
 
   createWindow()
 

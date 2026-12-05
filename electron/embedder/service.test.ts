@@ -1,8 +1,9 @@
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { requireModelDir } from './paths'
 import {
   __setPipelineFactoryForTest,
   __setTokenizerFactoryForTest,
@@ -10,6 +11,7 @@ import {
   embed,
   evictPipeline,
   listInstalled,
+  removeInstalledModel,
 } from './service'
 
 const { USERDATA } = vi.hoisted(() => ({
@@ -57,7 +59,7 @@ describe('pipeline cache eviction', () => {
     await embed({ modelDir: dir, texts: ['b'] })
     expect(builds).toBe(1)
 
-    evictPipeline(dir)
+    await evictPipeline(dir)
     await embed({ modelDir: dir, texts: ['c'] })
     expect(builds).toBe(2)
 
@@ -461,5 +463,129 @@ describe('countTokens', () => {
       counts: [],
     })
     expect(builds).toBe(0)
+  })
+})
+
+describe('removeInstalledModel', () => {
+  const root = join(USERDATA, 'remove-root')
+  const MODEL = 'Xenova/all-MiniLM-L6-v2'
+  const idle = () => false
+  const unitVectors = async (texts: string[]) => ({
+    tolist: () => texts.map(() => [1, 0]),
+    dims: [texts.length, 2],
+  })
+
+  function installFolder(modelId: string, meta = '{}'): string {
+    const dir = requireModelDir(modelId, root)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'meta.json'), meta)
+    writeFileSync(join(dir, 'model.onnx'), 'onnx')
+    return dir
+  }
+
+  afterEach(() => {
+    __setPipelineFactoryForTest(null)
+    __setTokenizerFactoryForTest(null)
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('disposes the cached pipeline while the folder is still there, then deletes it, so a reinstall builds afresh', async () => {
+    const dir = installFolder(MODEL)
+    const disposedWithFolder: boolean[] = []
+    let builds = 0
+    __setPipelineFactoryForTest(async () => {
+      builds += 1
+      return Object.assign(stubPipeline(unitVectors), {
+        dispose: async () => {
+          disposedWithFolder.push(existsSync(dir))
+        },
+      })
+    })
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(disposedWithFolder).toEqual([true])
+    expect(existsSync(dir)).toBe(false)
+    installFolder(MODEL)
+    await embed({ modelDir: dir, texts: ['b'] })
+    expect(builds).toBe(2)
+  })
+
+  it('drops the cached tokenizer with it', async () => {
+    const dir = installFolder(MODEL)
+    let builds = 0
+    __setTokenizerFactoryForTest(async () => {
+      builds += 1
+      return (text: string) => ({ input_ids: { dims: [1, text.length] } })
+    })
+    await countTokens({ modelDir: dir, texts: ['abc'] })
+
+    await removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle })
+    installFolder(MODEL)
+    await countTokens({ modelDir: dir, texts: ['abc'] })
+
+    expect(builds).toBe(2)
+  })
+
+  it('deletes a folder whose manifest is corrupt by the id derived from its name', async () => {
+    const dir = installFolder('acme/custom-embedder', '{ not json')
+
+    await expect(
+      removeInstalledModel({ modelId: 'acme/custom-embedder', root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('refuses an id that escapes the root and deletes nothing', async () => {
+    const outside = join(USERDATA, 'outside')
+    mkdirSync(outside, { recursive: true })
+
+    await expect(
+      removeInstalledModel({ modelId: '../outside', root, isFolderBusy: idle }),
+    ).resolves.toEqual({
+      ok: false,
+      message: expect.stringContaining('Invalid model id "../outside"'),
+    })
+
+    expect(existsSync(outside)).toBe(true)
+  })
+
+  it("refuses while one of main's own calls runs on the folder, evicting and deleting nothing", async () => {
+    const dir = installFolder(MODEL)
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () => Object.assign(stubPipeline(unitVectors), { dispose }))
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: (folder) => folder === dir }),
+    ).resolves.toEqual({
+      ok: false,
+      message: `${MODEL} is running an embedder call. Try again in a moment.`,
+    })
+
+    expect(existsSync(dir)).toBe(true)
+    expect(dispose).not.toHaveBeenCalled()
+  })
+
+  it('still deletes the folder when releasing the pipeline throws', async () => {
+    const dir = installFolder(MODEL)
+    __setPipelineFactoryForTest(async () =>
+      Object.assign(stubPipeline(unitVectors), {
+        dispose: async () => {
+          throw new Error('session already released')
+        },
+      }),
+    )
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(existsSync(dir)).toBe(false)
   })
 })

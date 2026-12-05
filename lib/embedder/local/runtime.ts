@@ -123,3 +123,10 @@ export async function recordLocalTestOutcome(
   const result = await resolveBridge().recordTestOutcome({ modelId, outcome })
   if (!result.ok) throw new Error(result.message)
 }
+
+/** Main evicts the model's cached pipeline and tokenizer, then deletes its folder. */
+export async function removeInstalledLocal(
+  modelId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  return resolveBridge().removeInstalled({ modelId })
+}

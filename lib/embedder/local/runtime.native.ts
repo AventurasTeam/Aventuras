@@ -57,14 +57,25 @@ const bundles = new Map<string, Promise<SessionBundle>>()
 // tokenizer per model, shared with the bundle and evicted under the same key.
 const tokenizerOnly = new Map<string, Promise<TokenizerFn>>()
 
-// A successfully-built session outlives the files it was built from, so a
-// remove/reinstall in the same session would keep embedding through the deleted
-// model and write vectors tagged with the new id. Desktop evicts via
-// evictPipeline; this is the native counterpart.
-export function evictBundle(modelId: string): void {
+// A built session outlives the files it was built from, so a remove/reinstall would keep
+// embedding through the deleted model; releasing also frees the session's memory and file handle.
+export async function evictBundle(modelId: string): Promise<void> {
   const key = sanitizeModelDirName(modelId)
+  const cached = bundles.get(key)
   bundles.delete(key)
   tokenizerOnly.delete(key)
+  if (cached == null) return
+  let bundle: SessionBundle
+  try {
+    bundle = await cached
+  } catch {
+    return
+  }
+  try {
+    await bundle.session.release()
+  } catch (error) {
+    logger.warn('embedder.session_release_failed', { modelId, error: messageOf(error) })
+  }
 }
 
 function getTokenizerOnly(modelId: string): Promise<TokenizerFn> {
@@ -356,4 +367,22 @@ export async function recordLocalTestOutcome(
     ? { at: outcome.at, ok: true }
     : { at: outcome.at, ok: false, message: outcome.message.slice(0, LAST_TEST_MESSAGE_MAX) }
   new File(dir, 'last-test.json').write(JSON.stringify(record))
+}
+
+export async function removeInstalledLocal(
+  modelId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  // Mirrors main's resolveModelDir: no segment may walk out of the embedders folder.
+  const segments = modelId.split(/[/\\]/)
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return { ok: false, message: `Invalid model id: ${modelId}` }
+  }
+  try {
+    await evictBundle(modelId)
+    const dir = modelDir(modelId)
+    if (dir.exists) dir.delete()
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, message: messageOf(error) }
+  }
 }
