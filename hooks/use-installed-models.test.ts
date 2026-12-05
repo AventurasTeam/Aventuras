@@ -7,6 +7,16 @@ import { installedModelsStore } from '@/lib/stores'
 
 import { useInstalledModels } from './use-installed-models'
 
+const embedder = vi.hoisted(() => ({
+  listInstalledLocal: vi.fn<() => Promise<InstalledModelInfo[]>>(),
+}))
+
+// Only the default lister is replaced, so a hook with no argument scans through this stub.
+vi.mock('@/lib/embedder', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  listInstalledLocal: embedder.listInstalledLocal,
+}))
+
 function ready(id: string): InstalledModelInfo {
   return {
     id,
@@ -34,6 +44,7 @@ const ids = (models: InstalledModelInfo[] | null): string[] | null =>
 
 beforeEach(() => {
   installedModelsStore.__reset()
+  embedder.listInstalledLocal.mockReset()
 })
 
 afterEach(() => {
@@ -109,5 +120,45 @@ describe('useInstalledModels', () => {
     })
 
     await waitFor(() => expect(ids(result.current.installed)).toEqual(['acme/a']))
+  })
+
+  it('lets every consumer mounting during one default scan share it', async () => {
+    const scan = deferred<InstalledModelInfo[]>()
+    embedder.listInstalledLocal.mockReturnValue(scan.promise)
+
+    const first = renderHook(() => useInstalledModels())
+    const second = renderHook(() => useInstalledModels())
+    expect(embedder.listInstalledLocal).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      scan.resolve([ready('acme/a')])
+      await scan.promise
+    })
+    expect(ids(first.result.current.installed)).toEqual(['acme/a'])
+    expect(ids(second.result.current.installed)).toEqual(['acme/a'])
+  })
+
+  it('starts a fresh default scan on refresh and keeps its listing over a mount scan landing later', async () => {
+    const mountScan = deferred<InstalledModelInfo[]>()
+    const refreshScan = deferred<InstalledModelInfo[]>()
+    embedder.listInstalledLocal
+      .mockReturnValueOnce(mountScan.promise)
+      .mockReturnValueOnce(refreshScan.promise)
+    const { result } = renderHook(() => useInstalledModels())
+
+    await act(async () => {
+      result.current.refresh()
+    })
+    expect(embedder.listInstalledLocal).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      refreshScan.resolve([ready('acme/kept')])
+      await refreshScan.promise
+    })
+    await act(async () => {
+      mountScan.resolve([ready('acme/kept'), ready('acme/removed')])
+      await mountScan.promise
+    })
+    expect(ids(result.current.installed)).toEqual(['acme/kept'])
   })
 })
