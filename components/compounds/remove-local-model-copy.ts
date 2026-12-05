@@ -1,4 +1,5 @@
 import type {
+  BusyLocalModelUser,
   LocalModelActivity,
   LocalModelUser,
   RemoveLocalModelRefusal,
@@ -7,8 +8,6 @@ import { t } from '@/lib/i18n'
 
 // model-management.md → Removal: up to three titles, then `+<K> more`.
 const MAX_TITLES = 3
-
-type BusyLocalModelUser = Extract<RemoveLocalModelRefusal, { kind: 'stories' }>['stories'][number]
 
 const ACTIVITY_KEY = {
   generating: 'settings:embedding.remove.activity.generating',

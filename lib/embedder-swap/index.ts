@@ -56,6 +56,7 @@ export { refreshInstalledModels } from './installed-models'
 export {
   listLocalModelUsers,
   removeLocalModel,
+  type BusyLocalModelUser,
   type LocalModelActivity,
   type LocalModelUser,
   type RemoveLocalModelRefusal,
