@@ -301,14 +301,8 @@ export default function WizardRoute() {
           if (result.status === 'embed-blocked') {
             // The embedder was removed mid-session; drop back to the entry-gate
             // surface (same rendering) so the fix path is the settings route.
-            setGate({
-              status: 'blocked',
-              reason: result.reason,
-              backend: result.backend,
-              missingFiles: result.missingFiles,
-              corruptMeta: result.corruptMeta,
-              modelLabel: result.modelLabel,
-            })
+            const { status: _status, ...blocked } = result
+            setGate({ status: 'blocked', ...blocked })
             flushAutosave()
             return
           }
