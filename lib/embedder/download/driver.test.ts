@@ -243,7 +243,7 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     const expectedHash = await sha256Hex(licenseText)
 
     const before = Date.now()
-    await driver.persistInstall({ meta, licenseText, dim: 384 })
+    await driver.persistInstall({ meta, licenseText, dim: 512 })
     const after = Date.now()
 
     expect(bridge.persistInstall).toHaveBeenCalledTimes(1)
@@ -252,7 +252,7 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     expect(call.licenseText).toBe(licenseText)
     expect(call.manifest).toEqual({
       source: 'catalog',
-      dim: 384,
+      dim: 512,
       files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
     })
     expect(call.attestation.licenseSha256).toBe(expectedHash)
