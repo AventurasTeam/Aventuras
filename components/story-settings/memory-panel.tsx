@@ -94,17 +94,12 @@ export function MemoryPanel({
   const progress = embedderSwapStore.useSwap((s) => embedderSwapStore.progressFor(s, storyId))
   const resumeOpen = settings.embedding_swap_target != null && progress == null
   // The story seam reaches the pre-flight too, so a story controls what the card's check lists.
-  const preflightCheck = useMemo(
-    () =>
-      listInstalled == null
-        ? undefined
-        : (current: StorySettings) => checkSwapTarget(current, listInstalled),
+  const preflightCheck = useCallback(
+    (current: StorySettings) => checkSwapTarget(current, listInstalled),
     [listInstalled],
   )
   const preflight = useSwapPreflight(settings, resumeOpen, preflightCheck)
-  const lastError = embedderSwapStore.useSwap((s) =>
-    Object.hasOwn(s.lastErrorByStory, storyId) ? s.lastErrorByStory[storyId] : null,
-  )
+  const lastError = embedderSwapStore.useSwap((s) => embedderSwapStore.lastErrorFor(s, storyId))
 
   const { installed } = useInstalledModels(listInstalled)
   const appEmbeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)

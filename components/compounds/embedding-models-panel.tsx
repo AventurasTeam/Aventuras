@@ -20,10 +20,12 @@ import {
   findInstalledModel,
   getCatalogEntry,
   isInstalledModelReady,
+  modelFilesMissing,
   testInstalledModel,
   toDialogCatalogEntry,
   type CatalogModelEntry,
   type EmbedderTestResult,
+  type ModelFilesMissing,
 } from '@/lib/embedder'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
@@ -44,6 +46,11 @@ function formatModelSize(bytes: number): string {
 
 function removeRowMenu(model: InstalledModelInfo): ReactNode {
   return <RemoveLocalModelRowMenu model={model} />
+}
+
+function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[] | null): string[] {
+  const kept = dirNames.filter((dirName) => installed?.some((m) => m.dirName === dirName))
+  return kept.length === dirNames.length ? dirNames : kept
 }
 
 export type EmbeddingModelsPanelProps = {
@@ -71,17 +78,32 @@ export function EmbeddingModelsPanel({
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
   )
   const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
-  // One clock per mount, so every row's "last tested" reads against the same now.
-  const [nowMs] = useState(() => Date.now())
+  // Every row's "last tested" reads one clock, retaken per listing so no result postdates it.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
+  const [expanded, setExpanded] = useState<string[]>([])
+  const [listedFor, setListedFor] = useState(installed)
+  if (listedFor !== installed) {
+    setListedFor(installed)
+    setNowMs(Date.now())
+    setExpanded((prev) => keepListed(prev, installed))
+  }
+
+  // A refresh that fails keeps the Get rows on the last ready listing, so an open download
+  // dialog isn't unmounted with its row. That listing may be stale, so no new Get starts from
+  // it: a Get over a model installed since, then cancelled, would delete the install.
+  const [lastReady, setLastReady] = useState(installed)
+  if (installed !== null && installed !== lastReady) setLastReady(installed)
+  const getListing = installed ?? lastReady
 
   const notInstalled = useMemo(
     () =>
-      installed == null
+      getListing == null
         ? []
         : EMBEDDER_CATALOG.models.filter(
-            (entry) => findInstalledModel(installed, entry.id) === undefined,
+            (entry) => findInstalledModel(getListing, entry.id) === undefined,
           ),
-    [installed],
+    [getListing],
   )
 
   const setDefault = useCallback((modelId: string) => {
@@ -133,7 +155,7 @@ export function EmbeddingModelsPanel({
         </Text>
       ) : null}
       {installed != null && installed.length > 0 ? (
-        <Accordion type="multiple">
+        <Accordion type="multiple" value={expanded} onValueChange={setExpanded}>
           {installed.map((model) => (
             <AccordionItem
               key={model.dirName}
@@ -160,6 +182,7 @@ export function EmbeddingModelsPanel({
               entry={entry}
               createDriver={createDriver}
               onInstalled={onInstalled}
+              getDisabled={installed === null}
             />
           ))}
         </View>
@@ -168,10 +191,10 @@ export function EmbeddingModelsPanel({
   )
 }
 
-function damageLine(model: InstalledModelInfo): string {
-  return model.missingFiles.length > 0
-    ? t('settings:embedding.missingFiles', { files: model.missingFiles.join(', ') })
-    : t('settings:embedding.damagedInstall')
+function damageLine(damage: ModelFilesMissing): string {
+  return damage.corruptMeta
+    ? t('settings:embedding.damagedInstall')
+    : t('settings:embedding.missingFiles', { files: damage.missingFiles.join(', ') })
 }
 
 function InstalledModelRow({
@@ -235,7 +258,7 @@ function InstalledModelRow({
               </View>
               {ready ? null : (
                 <Text size="xs" className="text-danger">
-                  {`⚠ ${damageLine(model)}`}
+                  {`⚠ ${damageLine(modelFilesMissing(model))}`}
                 </Text>
               )}
             </View>
@@ -284,7 +307,7 @@ function InstalledModelRow({
 function TestStatusGlyph({ lastTest }: { lastTest: LastTest }) {
   if (lastTest == null) {
     return (
-      <Text size="xs" variant="muted" accessibilityLabel={t('settings:embedding.statusNever')}>
+      <Text size="xs" variant="muted" role="img" aria-label={t('settings:embedding.statusNever')}>
         —
       </Text>
     )
@@ -293,7 +316,8 @@ function TestStatusGlyph({ lastTest }: { lastTest: LastTest }) {
     <Text
       size="xs"
       className="text-success"
-      accessibilityLabel={t('settings:embedding.statusPassed')}
+      role="img"
+      aria-label={t('settings:embedding.statusPassed')}
     >
       ✓
     </Text>
@@ -301,7 +325,8 @@ function TestStatusGlyph({ lastTest }: { lastTest: LastTest }) {
     <Text
       size="xs"
       className="text-danger"
-      accessibilityLabel={t('settings:embedding.statusFailed')}
+      role="img"
+      aria-label={t('settings:embedding.statusFailed')}
     >
       ⚠
     </Text>
@@ -361,10 +386,12 @@ function CatalogDownloadRow({
   entry,
   createDriver,
   onInstalled,
+  getDisabled,
 }: {
   entry: CatalogModelEntry
   createDriver: CreateDriverFn
   onInstalled: (modelId: string) => void
+  getDisabled: boolean
 }) {
   const [dialogOpen, setDialogOpen] = useState(false)
 
@@ -406,6 +433,7 @@ function CatalogDownloadRow({
       </View>
       <Button
         size="sm"
+        disabled={getDisabled}
         accessibilityLabel={t('settings:embedding.getA11y', { model: entry.displayName })}
         onPress={() => setDialogOpen(true)}
       >

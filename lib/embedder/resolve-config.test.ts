@@ -331,16 +331,16 @@ describe('embedderReadDim', () => {
     truncation,
   })
 
-  it('reads a local config at the catalog dim', () => {
+  it("reads a local config at the config's own dim, not the catalog's", () => {
     expect(
       embedderReadDim({
         backend: 'local',
         modelId: 'Xenova/all-MiniLM-L6-v2',
-        dim: 384,
+        dim: 512,
         documentPrefix: '',
         queryPrefix: '',
       }),
-    ).toBe(384)
+    ).toBe(512)
   })
 
   it('reads an untruncated provider config at its probed native dim', () => {
@@ -408,7 +408,7 @@ describe('resolveEmbedderConfig against the installed listing', () => {
       installedLocal: [installedModel(GEMMA)],
     })
 
-    expect(result).toEqual({ ok: false, reason: 'model-not-installed' })
+    expect(result).toEqual({ ok: false, reason: 'model-not-installed', modelId: MINILM })
   })
 
   it('reads an id the catalog has never heard of, not installed, as not installed', () => {
@@ -416,7 +416,11 @@ describe('resolveEmbedderConfig against the installed listing', () => {
       installedLocal: [],
     })
 
-    expect(result).toEqual({ ok: false, reason: 'model-not-installed' })
+    expect(result).toEqual({
+      ok: false,
+      reason: 'model-not-installed',
+      modelId: 'acme/never-installed',
+    })
   })
 
   it('reports a damaged install with the files it is missing', () => {
@@ -427,6 +431,7 @@ describe('resolveEmbedderConfig against the installed listing', () => {
     expect(result).toEqual({
       ok: false,
       reason: 'model-files-missing',
+      modelId: MINILM,
       missingFiles: ['tokenizer.json'],
       corruptMeta: false,
     })
@@ -445,6 +450,21 @@ describe('resolveEmbedderConfig against the installed listing', () => {
     expect(result).toEqual({
       ok: false,
       reason: 'model-files-missing',
+      modelId: MINILM,
+      missingFiles: [],
+      corruptMeta: true,
+    })
+  })
+
+  it('reads a not-ready install that lacks no file as damaged, never as an empty file list', () => {
+    const result = resolveEmbedderConfig(localStory(MINILM), appDefaults(), {
+      installedLocal: [installedModel(MINILM, { dim: 0 })],
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'model-files-missing',
+      modelId: MINILM,
       missingFiles: [],
       corruptMeta: true,
     })
@@ -459,6 +479,17 @@ describe('resolveEmbedderConfig against the installed listing', () => {
 
     expect(result).toEqual({ ok: false, reason: 'missing-local-integration' })
   })
+
+  it.each(['constructor', '__proto__'])(
+    'fails a curated install named %s, a key the integration map only inherits',
+    (id) => {
+      const result = resolveEmbedderConfig(localStory(id), appDefaults(), {
+        installedLocal: [installedModel(id, { source: 'catalog' })],
+      })
+
+      expect(result).toEqual({ ok: false, reason: 'missing-local-integration' })
+    },
+  )
 
   it("resolves a ready curated install at its installed dim, under its integration's prefixes", () => {
     // 512, not the catalog's 768: only the install can be where the dim came from.

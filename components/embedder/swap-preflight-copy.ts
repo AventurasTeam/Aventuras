@@ -16,10 +16,10 @@ const REASON_KEY = {
 /** The callout's reason: missing files by name, a corrupt manifest as a damaged install. */
 export function swapPreflightReasonText(preflight: Unresolvable): string {
   if (preflight.reason === 'model-files-missing') {
-    return preflight.corruptMeta === true
+    return preflight.corruptMeta
       ? t('storySettings:swap.preflight.reason.model-damaged')
       : t('storySettings:swap.preflight.reason.model-files-missing', {
-          files: (preflight.missingFiles ?? []).join(', '),
+          files: preflight.missingFiles.join(', '),
         })
   }
   return t(REASON_KEY[preflight.reason])

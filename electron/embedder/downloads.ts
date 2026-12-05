@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
 import { assertSafeFileName } from './paths'
+import { messageOf } from './thrown'
 import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
 
 export type DownloadResult =
@@ -24,10 +25,6 @@ const DISK_ERROR_CODES = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EROFS', 'EMFILE
 
 // Emit progress at most every 256KB (plus a terminal emit) to bound IPC chatter.
 const PROGRESS_INTERVAL_BYTES = 256 * 1024
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 function isDiskError(error: unknown): boolean {
   return (
@@ -211,14 +208,15 @@ async function downloadAttempt(
   return { ok: true }
 }
 
-const MANIFEST_SOURCES: readonly EmbedderManifestInput['source'][] = [
-  'catalog',
-  'hf-id',
-  'custom-import',
-]
+// Keyed by the source union: a new member fails to compile until it is listed here.
+const MANIFEST_SOURCES = {
+  catalog: true,
+  'hf-id': true,
+  'custom-import': true,
+} as const satisfies Record<EmbedderManifestInput['source'], true>
 
 function isManifestSource(value: unknown): value is EmbedderManifestInput['source'] {
-  return MANIFEST_SOURCES.some((source) => source === value)
+  return typeof value === 'string' && Object.hasOwn(MANIFEST_SOURCES, value)
 }
 
 function optionalPrefix(value: unknown, field: string): string | undefined {

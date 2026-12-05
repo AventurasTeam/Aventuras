@@ -1,6 +1,10 @@
 import { z } from 'zod'
 
-import type { EmbedderInstalledFolder } from '@/types/embedder-bridge'
+import type {
+  EmbedderInstalledFolder,
+  EmbedderLastTestOutcome,
+  EmbedderManifestInput,
+} from '@/types/embedder-bridge'
 
 import { getCatalogEntry } from './catalog'
 import { sanitizeModelDirName } from './local/sanitize'
@@ -12,7 +16,14 @@ export const CORE_LOCAL_FILES = [
   'tokenizer_config.json',
 ] as const
 
-export type LocalModelSource = 'catalog' | 'hf-id' | 'custom-import'
+export type LocalModelSource = EmbedderManifestInput['source']
+
+// Keyed by the source union: a new member fails to compile until it is listed here.
+const LOCAL_MODEL_SOURCES = {
+  catalog: 'catalog',
+  'hf-id': 'hf-id',
+  'custom-import': 'custom-import',
+} as const satisfies { [S in LocalModelSource]: S }
 
 export type LocalModelMeta = {
   id: string
@@ -26,7 +37,7 @@ export type LocalModelMeta = {
 
 export const localModelMetaSchema: z.ZodType<LocalModelMeta> = z.object({
   id: z.string().min(1),
-  source: z.enum(['catalog', 'hf-id', 'custom-import']),
+  source: z.enum(LOCAL_MODEL_SOURCES),
   installedAt: z.number(),
   dim: z.number().int().positive(),
   files: z.array(z.string()),
@@ -45,7 +56,7 @@ const runtimeEpSchema = z.object({
   source: z.enum(['catalog', 'user']),
 })
 
-export type LastTestOutcome = { at: number; ok: true } | { at: number; ok: false; message: string }
+export type LastTestOutcome = EmbedderLastTestOutcome
 
 const lastTestSchema = z.union([
   z.object({ at: z.number(), ok: z.literal(true) }),
@@ -66,24 +77,24 @@ export type InstalledModelInfo =
       source: LocalModelSource
       installedAt: number
       dim: number
-      files: string[]
+      files: readonly string[]
       documentPrefix?: string
       queryPrefix?: string
-      missingFiles: string[]
+      missingFiles: readonly string[]
     })
   | (InstalledModelBase & {
       corruptMeta: true
       source: null
       installedAt: null
       dim: null
-      files: []
-      missingFiles: []
+      files: readonly []
+      missingFiles: readonly []
     })
 
 /** A manifest-valid install with no missing file, as `isInstalledModelReady` proves. The
  *  `missingFiles: []` member keeps the guard's false branch holding both arms. */
 export type ReadyInstalledModel = Extract<InstalledModelInfo, { corruptMeta: false }> & {
-  missingFiles: []
+  missingFiles: readonly []
 }
 
 export function parseLastTest(value: unknown): LastTestOutcome | undefined {
@@ -153,7 +164,6 @@ function deriveInstalledModel(folder: EmbedderInstalledFolder): InstalledModelIn
   }
 }
 
-/** Each folder is derived alone: a damaged one never affects another. */
 export function deriveInstalledModels(
   folders: readonly EmbedderInstalledFolder[],
 ): InstalledModelInfo[] {
@@ -170,7 +180,8 @@ export function isInstalledModelReady(model: InstalledModelInfo): model is Ready
   )
 }
 
-/** Exact id, or for a corrupt entry (whose id is derived, lowercase) the folder the id names. */
+/** Exact id, or the corrupt entry in the folder `modelId` sanitizes to: its derived id (the
+ *  folder name, `--` → `/`) can differ from `modelId` in case. */
 export function findInstalledModel(
   installed: readonly InstalledModelInfo[],
   modelId: string,

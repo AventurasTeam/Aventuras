@@ -32,8 +32,10 @@ import {
   getCatalogEntry,
   resolveEmbedderConfig,
   resolveEmbedderGate,
+  type EmbedderConfigFailure,
   type EmbedderGateResult,
   type InstalledModelInfo,
+  type ModelFilesMissing,
 } from '@/lib/embedder'
 import { checkParentChain, needsLead, parentOfLocations, withPlacement } from '@/lib/world'
 
@@ -43,47 +45,55 @@ import { invalidLoreRowIds, type LabeledPrompt } from './step-world-logic'
 
 export type EmbedderGateBlockedReason = Extract<EmbedderGateResult, { usable: false }>['reason']
 
+type InstallReason = 'model-not-installed' | 'model-files-missing'
+
+/**
+ * What the gate modal renders for a blocked embedder. Only the local install reasons are about
+ * one model, so only they carry `modelLabel`: its catalog display name, else its id.
+ */
+export type EmbedBlockedFields =
+  | {
+      reason: Exclude<EmbedderGateBlockedReason, InstallReason>
+      backend: 'local' | 'provider'
+    }
+  | { reason: 'model-not-installed'; backend: 'local' | 'provider'; modelLabel: string }
+  | ({ backend: 'local' | 'provider'; modelLabel: string } & ModelFilesMissing)
+
+type EmbedBlockedSource =
+  | Extract<EmbedderGateResult, { usable: false }>
+  | (EmbedderConfigFailure & { backend: 'local' | 'provider' })
+
 export type FinishResult =
   | { status: 'ok'; storyId: string }
   | { status: 'invalid'; reasons: string[] }
-  | {
-      status: 'embed-blocked'
-      reason: EmbedderGateBlockedReason
-      backend: 'local' | 'provider'
-      missingFiles?: string[]
-      corruptMeta?: boolean
-      modelLabel?: string
-    }
+  | ({ status: 'embed-blocked' } & EmbedBlockedFields)
   | { status: 'embed-failed'; kind: 'init' | 'call'; message: string }
   /** Committed, but the reader never opened — the caller must not offer a retry that re-commits. */
   | { status: 'created-not-opened'; storyId: string }
 
-type EmbedBlockedFields = Omit<Extract<FinishResult, { status: 'embed-blocked' }>, 'status'>
+function installLabel(modelId: string): string {
+  return getCatalogEntry(modelId)?.displayName ?? modelId
+}
 
 /** The fields a blocked embedder carries to the gate modal, from a gate or resolve failure. */
-export function embedBlockedFields(
-  blocked: {
-    reason: EmbedderGateBlockedReason
-    backend: 'local' | 'provider'
-    missingFiles?: string[]
-    corruptMeta?: boolean
-  },
-  modelId: string | null,
-): EmbedBlockedFields {
-  const { reason, backend } = blocked
-  // Only the local install reasons are about one model; the rest name a setting.
-  const modelLabel =
-    (reason === 'model-not-installed' || reason === 'model-files-missing') && modelId
-      ? (getCatalogEntry(modelId)?.displayName ?? modelId)
-      : undefined
-  return {
-    reason,
-    backend,
-    ...(reason === 'model-files-missing'
-      ? { missingFiles: blocked.missingFiles, corruptMeta: blocked.corruptMeta }
-      : {}),
-    ...(modelLabel !== undefined ? { modelLabel } : {}),
+export function embedBlockedFields(blocked: EmbedBlockedSource): EmbedBlockedFields {
+  const { backend } = blocked
+  if (blocked.reason === 'model-not-installed') {
+    return { reason: blocked.reason, backend, modelLabel: installLabel(blocked.modelId) }
   }
+  if (blocked.reason === 'model-files-missing') {
+    const modelLabel = installLabel(blocked.modelId)
+    return blocked.corruptMeta
+      ? { reason: blocked.reason, backend, corruptMeta: true, missingFiles: [], modelLabel }
+      : {
+          reason: blocked.reason,
+          backend,
+          corruptMeta: false,
+          missingFiles: blocked.missingFiles,
+          modelLabel,
+        }
+  }
+  return { reason: blocked.reason, backend }
 }
 
 export type FinishAppDefaults = {
@@ -346,7 +356,7 @@ export async function finishWizard(
     appDefaults.installedLocal,
   )
   if (!gate.usable) {
-    return { status: 'embed-blocked', ...embedBlockedFields(gate, appDefaults.embeddingModelId) }
+    return { status: 'embed-blocked', ...embedBlockedFields(gate) }
   }
 
   // Resolved against the settings about to be committed, not the gate's config:
@@ -368,10 +378,7 @@ export async function finishWizard(
   if (!embedResolution.ok) {
     return {
       status: 'embed-blocked',
-      ...embedBlockedFields(
-        { ...embedResolution, backend: settings.embeddingBackend },
-        settings.embedding_model_id,
-      ),
+      ...embedBlockedFields({ ...embedResolution, backend: settings.embeddingBackend }),
     }
   }
   const embedConfig = embedResolution.config

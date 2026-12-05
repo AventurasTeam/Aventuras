@@ -89,10 +89,6 @@ export function getDefaultCatalogEntry(): CatalogModelEntry {
   return defaultEntry
 }
 
-export function localModelDim(id: string): number | undefined {
-  return getCatalogEntry(id)?.dim
-}
-
 export function localModelMaxInputTokens(id: string): number | undefined {
   return getCatalogEntry(id)?.maxInputTokens
 }

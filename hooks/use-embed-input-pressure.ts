@@ -70,7 +70,7 @@ export function useEmbedInputPressure(text: string): EmbedInputPressure {
           embeddingProviderId: appProviderId,
           defaultStorySettings: { embeddingBackend: appBackend },
         },
-        // Until the listing lands a local story resolves not-installed, so no window is read.
+        // No listing yet, or a failed one: a local story reads not-installed, so no window.
         { installedLocal: installed ?? [] },
       ),
     [

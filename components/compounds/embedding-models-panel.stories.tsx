@@ -13,7 +13,11 @@ import {
   type InstalledModelInfo,
   type ReadyInstalledModel,
 } from '@/lib/embedder'
-import type { LocalModelUser, RemoveLocalModelResult } from '@/lib/embedder-swap'
+import {
+  refreshInstalledModels,
+  type LocalModelUser,
+  type RemoveLocalModelResult,
+} from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
@@ -98,12 +102,17 @@ const getName = (entry: CatalogModelEntry) =>
   t('settings:embedding.getA11y', { model: entry.displayName })
 const testName = (label: string) => t('settings:embedding.testA11y', { model: label })
 
-const rowOf = (id: string) => screen.findByTestId(`embedding-model-row-${id}`)
+const rowTestId = (id: string) => `embedding-model-row-${id}`
+const rowOf = (id: string) => screen.findByTestId(rowTestId(id))
 
 async function expand(id: string): Promise<HTMLElement> {
   const row = await rowOf(id)
   await userEvent.click(within(row).getByText(id))
   return row
+}
+
+function triggerOf(row: HTMLElement, id: string): HTMLElement | null {
+  return within(row).getByText(id).closest('button')
 }
 
 const meta: Meta<typeof EmbeddingModelsPanel> = {
@@ -199,7 +208,9 @@ export const UntestedRow: Story = {
   args: { listInstalled: listing(curated(LIGHTWEIGHT)), createDriver: stubDriver },
   play: async () => {
     const row = await rowOf(LIGHTWEIGHT.id)
-    expect(within(row).getByLabelText(t('settings:embedding.statusNever'))).toHaveTextContent('—')
+    expect(
+      within(row).getByRole('img', { name: t('settings:embedding.statusNever') }),
+    ).toHaveTextContent('—')
     // The default row menu: the Remove handle, on a healthy row too.
     expect(
       within(row).getByRole('button', {
@@ -222,12 +233,12 @@ export const TestedRows: Story = {
   play: async () => {
     const passed = await rowOf(LIGHTWEIGHT.id)
     const failed = await rowOf(CUSTOM.id)
-    expect(within(passed).getByLabelText(t('settings:embedding.statusPassed'))).toHaveTextContent(
-      '✓',
-    )
-    expect(within(failed).getByLabelText(t('settings:embedding.statusFailed'))).toHaveTextContent(
-      '⚠',
-    )
+    expect(
+      within(passed).getByRole('img', { name: t('settings:embedding.statusPassed') }),
+    ).toHaveTextContent('✓')
+    expect(
+      within(failed).getByRole('img', { name: t('settings:embedding.statusFailed') }),
+    ).toHaveTextContent('⚠')
 
     await expand(LIGHTWEIGHT.id)
     expect(
@@ -280,6 +291,26 @@ export const RowMenuSlot: Story = {
       const row = await rowOf(id)
       expect(within(row).getByTestId(`row-menu-${id}`)).toBeInTheDocument()
     }
+  },
+}
+
+/** A row that leaves the listing and returns (remove, then reinstall) comes back collapsed. */
+export const ReturningRowStartsCollapsed: Story = {
+  args: { listInstalled: listing(curated(LIGHTWEIGHT), CUSTOM), createDriver: stubDriver },
+  play: async () => {
+    const row = await expand(LIGHTWEIGHT.id)
+    await waitFor(() =>
+      expect(triggerOf(row, LIGHTWEIGHT.id)).toHaveAttribute('aria-expanded', 'true'),
+    )
+    // CUSTOM stays listed throughout, so the accordion itself never unmounts.
+    await refreshInstalledModels(listing(CUSTOM))
+    await waitFor(() => expect(screen.queryByTestId(rowTestId(LIGHTWEIGHT.id))).toBeNull())
+    await refreshInstalledModels(listing(curated(LIGHTWEIGHT), CUSTOM))
+    const back = await rowOf(LIGHTWEIGHT.id)
+    expect(triggerOf(back, LIGHTWEIGHT.id)).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      within(back).queryByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    ).not.toBeInTheDocument()
   },
 }
 
@@ -346,6 +377,74 @@ export const TestFailure: Story = {
     )
     expect(await within(row).findByText('ONNX runtime init failed')).toBeInTheDocument()
     expect(within(row).getByText(t('settings:embedding.testFailed.init'))).toBeInTheDocument()
+  },
+}
+
+const DIALOG_WAIT = { timeout: 5000 }
+
+/** A refresh that fails after a ready listing leaves an open `Get` dialog where it was. */
+export const GetDialogSurvivesFailedRefresh: Story = {
+  args: {
+    listInstalled: listing(curated(MULTILINGUAL)),
+    createDriver: stubDriver,
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, runTest } = args
+    if (listInstalled == null || runTest == null) throw new Error('The story injects both seams')
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    mocked(runTest).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    const row = await expand(MULTILINGUAL.id)
+    // The installed model's Test is still running when Get opens the other model's dialog.
+    await userEvent.click(
+      await within(row).findByRole('button', { name: testName(MULTILINGUAL.displayName) }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: getName(LIGHTWEIGHT) }))
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:title.install', { model: LIGHTWEIGHT.displayName }) },
+      DIALOG_WAIT,
+    )
+
+    mocked(listInstalled).mockRejectedValue(new Error('disk read failed'))
+    finishTest({ ok: true, dim: MULTILINGUAL.dim, ms: 42 })
+
+    // Positive control: the Test's refresh has failed and landed.
+    expect(
+      await screen.findByText(
+        t('settings:embedding.listFailed', { error: 'disk read failed' }),
+        undefined,
+        DIALOG_WAIT,
+      ),
+    ).toBeInTheDocument()
+    expect(dialog).toBeInTheDocument()
+  },
+}
+
+/** The rows a failed refresh keeps may be stale, so their `Get` waits for a listing that lands. */
+export const GetWaitsForAFreshListing: Story = {
+  args: { listInstalled: listing(), createDriver: stubDriver },
+  play: async () => {
+    const getButton = (entry: CatalogModelEntry) =>
+      screen.getByRole('button', { name: getName(entry) })
+    expect(await screen.findByRole('button', { name: getName(LIGHTWEIGHT) })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+
+    await refreshInstalledModels(() => Promise.reject(new Error('disk read failed')))
+
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeInTheDocument()
+    for (const entry of [LIGHTWEIGHT, MULTILINGUAL]) {
+      expect(getButton(entry)).toHaveAttribute('aria-disabled', 'true')
+    }
   },
 }
 

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { InstalledModelInfo } from '@/lib/embedder'
 
-import { installedModelsStore } from './installed-models'
+import { installedModelsStore, type InstalledModelsState } from './installed-models'
 
 const MODEL: InstalledModelInfo = {
   id: 'acme/embedder',
@@ -14,6 +14,11 @@ const MODEL: InstalledModelInfo = {
   dim: 384,
   files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
   missingFiles: [],
+}
+
+function modelsOf(state: InstalledModelsState): readonly InstalledModelInfo[] {
+  if (state.status !== 'ready') throw new Error(`expected a ready listing, got ${state.status}`)
+  return state.models
 }
 
 describe('installedModelsStore', () => {
@@ -69,6 +74,70 @@ describe('installedModelsStore', () => {
       status: 'error',
       message: 'bridge gone',
     })
+  })
+
+  it('keeps the listing reference when a refresh lands an equal listing', () => {
+    installedModelsStore.settleRefresh(installedModelsStore.beginRefresh(), [MODEL])
+    const before = installedModelsStore.getState()
+
+    installedModelsStore.settleRefresh(installedModelsStore.beginRefresh(), [
+      { ...MODEL, files: [...MODEL.files] },
+    ])
+
+    expect(modelsOf(installedModelsStore.getState())).toBe(modelsOf(before))
+    expect(installedModelsStore.getState()).toBe(before)
+  })
+
+  it('lands a new listing reference when the listing changed', () => {
+    installedModelsStore.settleRefresh(installedModelsStore.beginRefresh(), [MODEL])
+    const before = modelsOf(installedModelsStore.getState())
+
+    const grown = { ...MODEL, sizeBytes: 2_000 }
+    installedModelsStore.settleRefresh(installedModelsStore.beginRefresh(), [grown])
+
+    expect(modelsOf(installedModelsStore.getState())).not.toBe(before)
+    expect(installedModelsStore.getState()).toStrictEqual({ status: 'ready', models: [grown] })
+  })
+
+  it('keeps the state when a refresh fails with the same message again', () => {
+    installedModelsStore.failRefresh(installedModelsStore.beginRefresh(), 'bridge gone')
+    const before = installedModelsStore.getState()
+
+    installedModelsStore.failRefresh(installedModelsStore.beginRefresh(), 'bridge gone')
+
+    expect(installedModelsStore.getState()).toBe(before)
+  })
+
+  it('counts each refresh begun as the newest', () => {
+    const before = installedModelsStore.getRefreshes()
+    const token = installedModelsStore.beginRefresh()
+    expect(installedModelsStore.getRefreshes()).toStrictEqual({
+      newest: token,
+      landed: before.landed,
+    })
+    expect(token).toBeGreaterThan(before.newest)
+  })
+
+  it('marks a refresh landed even when its equal listing kept the state', () => {
+    installedModelsStore.settleRefresh(installedModelsStore.beginRefresh(), [MODEL])
+    const token = installedModelsStore.beginRefresh()
+    installedModelsStore.settleRefresh(token, [{ ...MODEL }])
+    expect(installedModelsStore.getRefreshes().landed).toBe(token)
+  })
+
+  it('marks a failed refresh landed', () => {
+    const token = installedModelsStore.beginRefresh()
+    installedModelsStore.failRefresh(token, 'bridge gone')
+    expect(installedModelsStore.getRefreshes().landed).toBe(token)
+  })
+
+  it('never marks a superseded refresh landed', () => {
+    const older = installedModelsStore.beginRefresh()
+    const before = installedModelsStore.getRefreshes().landed
+    installedModelsStore.beginRefresh()
+    installedModelsStore.settleRefresh(older, [MODEL])
+    installedModelsStore.failRefresh(older, 'bridge gone')
+    expect(installedModelsStore.getRefreshes().landed).toBe(before)
   })
 
   it('discards a refresh begun before a reset', () => {

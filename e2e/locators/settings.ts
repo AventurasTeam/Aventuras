@@ -49,7 +49,6 @@ export const appSettings = {
 
   removeDialog: (page: Page): Locator => page.getByRole('alertdialog'),
 
-  // Exact: the dialog's title names the same action.
   removeConfirm: (page: Page): Locator =>
     page
       .getByRole('alertdialog')

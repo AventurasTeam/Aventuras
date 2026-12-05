@@ -1,9 +1,10 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { embeddersRoot, requireModelDir } from './paths'
-import type { EmbedderErrorEnvelope, EmbedderInstalledFolder } from './types'
+import { messageOf } from './thrown'
+import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderWriteResult } from './types'
 
 type EmbeddingTensor = { tolist(): number[][]; dims: number[] }
 
@@ -40,19 +41,19 @@ const pipelines = new Map<string, Promise<FeaturePipeline>>()
 
 let pipelineFactory: (modelDir: string) => Promise<FeaturePipeline> = buildPipeline
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+// After an evict the key may hold a rebuild, which a later evict must still release.
+function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: Promise<T>): void {
+  if (cache.get(key) === entry) cache.delete(key)
 }
 
 function getPipeline(modelDir: string): Promise<FeaturePipeline> {
-  let pipe = pipelines.get(modelDir)
-  if (!pipe) {
-    pipe = pipelineFactory(modelDir)
-    pipelines.set(modelDir, pipe)
-    // A failed init must not poison the cache — drop it so a later call can retry
-    // once the user fixes the model dir.
-    pipe.catch(() => pipelines.delete(modelDir))
-  }
+  const cached = pipelines.get(modelDir)
+  if (cached) return cached
+  const pipe = pipelineFactory(modelDir)
+  pipelines.set(modelDir, pipe)
+  // A failed init must not poison the cache — drop it so a later call can retry
+  // once the user fixes the model dir.
+  pipe.catch(() => forgetIfCached(pipelines, modelDir, pipe))
   return pipe
 }
 
@@ -75,8 +76,9 @@ export async function evictPipeline(modelDir: string): Promise<void> {
   }
   try {
     await pipe.dispose?.()
-  } catch {
-    // A handle the release left open fails the delete that follows, which reports it.
+  } catch (error) {
+    // The remove goes on: POSIX deletes open files; on Windows the delete reports a held one.
+    console.warn(`[embedder] releasing the pipeline for ${modelDir} failed:`, error)
   }
 }
 
@@ -99,12 +101,11 @@ async function buildTokenizer(modelDir: string): Promise<PipelineTokenizer> {
 }
 
 function getTokenizer(modelDir: string): Promise<PipelineTokenizer> {
-  let tokenizer = tokenizers.get(modelDir)
-  if (!tokenizer) {
-    tokenizer = tokenizerFactory(modelDir)
-    tokenizers.set(modelDir, tokenizer)
-    tokenizer.catch(() => tokenizers.delete(modelDir))
-  }
+  const cached = tokenizers.get(modelDir)
+  if (cached) return cached
+  const tokenizer = tokenizerFactory(modelDir)
+  tokenizers.set(modelDir, tokenizer)
+  tokenizer.catch(() => forgetIfCached(tokenizers, modelDir, tokenizer))
   return tokenizer
 }
 
@@ -268,23 +269,27 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
   return { ok: true, dim: result.dim }
 }
 
-/** Evicts then deletes `modelId`'s folder under `root`; refused while one of main's calls runs on it. */
-export async function removeInstalledModel(args: {
-  modelId: string
-  root?: string
-  isFolderBusy: (modelDir: string) => boolean
-}): Promise<{ ok: true } | { ok: false; message: string }> {
+/**
+ * Evicts then deletes the payload's model folder under `root` (default userData's embedders/).
+ * Never rejects: a bad payload, refused id or a busy folder comes back as an envelope.
+ */
+export async function removeInstalledModel(
+  args: unknown,
+  deps: { root?: string; isFolderBusy: (modelDir: string) => boolean },
+): Promise<EmbedderWriteResult> {
+  const { modelId } = (args ?? {}) as { modelId?: unknown }
+  if (typeof modelId !== 'string') return { ok: false, message: 'modelId must be a string' }
   let dir: string
   try {
-    dir = requireModelDir(args.modelId, args.root)
+    dir = requireModelDir(modelId, deps.root)
   } catch (error) {
     return { ok: false, message: messageOf(error) }
   }
   // A renderer reload resets the renderer's hold count while a call here may still run.
-  if (args.isFolderBusy(dir)) {
+  if (deps.isFolderBusy(dir)) {
     return {
       ok: false,
-      message: `${args.modelId} is running an embedder call. Try again in a moment.`,
+      message: `${modelId} is running an embedder call. Try again in a moment.`,
     }
   }
   try {
@@ -296,13 +301,15 @@ export async function removeInstalledModel(args: {
   }
 }
 
+function nullIfMissing(error: NodeJS.ErrnoException): null {
+  if (error.code === 'ENOENT') return null
+  throw error
+}
+
 // meta.json goes last: every scan skips a folder without it, so a delete that fails
 // half way must leave it behind to list the folder as damaged with Remove still offered.
 async function deleteFolderKeepingManifestLast(dir: string): Promise<void> {
-  const stat = await lstat(dir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null
-    throw error
-  })
+  const stat = await lstat(dir).catch(nullIfMissing)
   if (!stat) return
   // Listing a symlinked folder reads through it and would empty its target; drop the link alone.
   if (!stat.isDirectory()) {
@@ -310,10 +317,7 @@ async function deleteFolderKeepingManifestLast(dir: string): Promise<void> {
     return
   }
   // A second remove can win the folder between the stat and the listing.
-  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null
-    throw error
-  })
+  const names = await readdir(dir).catch(nullIfMissing)
   if (!names) return
   const entries = names.filter((name) => name !== 'meta.json')
   const results = await Promise.allSettled(
@@ -334,10 +338,11 @@ function folderSizeBytes(dir: string): number {
   return size
 }
 
-// A file renamed or removed after the folder was listed counts as zero bytes, not a lost folder.
+// lstat: a link counts as itself, so nothing outside the folder is read through it. A file
+// renamed or removed after the folder was listed counts as zero bytes, not a lost folder.
 function fileSizeBytes(path: string): number {
   try {
-    return statSync(path).size
+    return lstatSync(path).size
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
     throw error
@@ -409,8 +414,11 @@ export function listInstalled(root: string = embeddersRoot()): EmbedderInstalled
     try {
       const folder = readInstalledFolder(join(root, entry.name), entry.name)
       if (folder) folders.push(folder)
-    } catch {
-      // Deleted or unreadable mid-scan, a remove beside the scan among them: drop only this folder.
+    } catch (error) {
+      // Drop only this folder; a remove beside the scan (ENOENT) is no fault worth a trace.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        console.warn(`[embedder] listing skipped ${entry.name}:`, error)
+      }
     }
   }
   return folders

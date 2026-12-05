@@ -99,7 +99,7 @@ describe('resolveEmbedderConfigLive', () => {
 
     await expect(
       resolveEmbedderConfigLive(localStory, app, {}, lister([installedModel(MINILM)])),
-    ).resolves.toEqual({ ok: false, reason: 'model-not-installed' })
+    ).resolves.toEqual({ ok: false, reason: 'model-not-installed', modelId: MINILM })
   })
 
   // The mark is read once the listing lands, so one set while the scan runs still counts.
@@ -117,7 +117,11 @@ describe('resolveEmbedderConfigLive', () => {
     expect(tryMarkLocalModelForRemoval(MINILM).ok).toBe(true)
     release()
 
-    await expect(pending).resolves.toEqual({ ok: false, reason: 'model-not-installed' })
+    await expect(pending).resolves.toEqual({
+      ok: false,
+      reason: 'model-not-installed',
+      modelId: MINILM,
+    })
   })
 
   it('leaves other models listed while one is being removed', async () => {

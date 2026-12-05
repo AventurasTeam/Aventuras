@@ -68,6 +68,29 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
+// Fails one synchronous fs call on one path, as a folder deleted or locked mid-scan does.
+const syncFsFault = vi.hoisted(() => ({
+  call: null as string | null,
+  path: null as string | null,
+  code: null as string | null,
+}))
+
+type FsSync = Record<string, (...args: unknown[]) => unknown>
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<FsSync>()
+  const faultable =
+    (name: string) =>
+    (...args: unknown[]) => {
+      const { call, path, code } = syncFsFault
+      if (call === name && path === String(args[0])) {
+        throw Object.assign(new Error(`${code}: ${name} '${path}'`), { code })
+      }
+      return actual[name](...args)
+    }
+  return { ...actual, readdirSync: faultable('readdirSync'), lstatSync: faultable('lstatSync') }
+})
+
 const embeddersDir = join(USERDATA, 'embedders')
 
 // embed() re-encodes through the pipeline's own tokenizer to learn what was cut.
@@ -110,6 +133,119 @@ describe('pipeline cache eviction', () => {
     expect(builds).toBe(2)
 
     __setPipelineFactoryForTest(null)
+  })
+
+  describe('when a build fails', () => {
+    afterEach(() => {
+      __setPipelineFactoryForTest(null)
+      __setTokenizerFactoryForTest(null)
+    })
+
+    it('builds the pipeline afresh on the next call', async () => {
+      let builds = 0
+      __setPipelineFactoryForTest(async () => {
+        builds += 1
+        if (builds === 1) throw new Error('model.onnx missing')
+        return stubPipeline(async (texts: string[]) => ({
+          tolist: () => texts.map(() => [1]),
+          dims: [texts.length, 1],
+        }))
+      })
+
+      await embed({ modelDir: '/models/retry', texts: ['a'] })
+
+      await expect(embed({ modelDir: '/models/retry', texts: ['a'] })).resolves.toMatchObject({
+        ok: true,
+      })
+      expect(builds).toBe(2)
+    })
+
+    it('loads the tokenizer afresh on the next call', async () => {
+      let loads = 0
+      __setTokenizerFactoryForTest(async () => {
+        loads += 1
+        if (loads === 1) throw new Error('tokenizer.json missing')
+        return (text: string) => ({ input_ids: { dims: [1, text.length] } })
+      })
+
+      await countTokens({ modelDir: '/models/retry-tokens', texts: ['a'] })
+
+      await expect(
+        countTokens({ modelDir: '/models/retry-tokens', texts: ['ab'] }),
+      ).resolves.toEqual({ ok: true, counts: [2] })
+      expect(loads).toBe(2)
+    })
+  })
+
+  describe('when a build an evict dropped fails after its rebuild', () => {
+    afterEach(() => {
+      __setPipelineFactoryForTest(null)
+      __setTokenizerFactoryForTest(null)
+    })
+
+    it('keeps the rebuilt pipeline cached, so the next evict releases it', async () => {
+      const dir = '/models/evict-pending'
+      const dispose = vi.fn(async () => {})
+      let failFirstBuild: (error: Error) => void = () => {}
+      let builds = 0
+      __setPipelineFactoryForTest(() => {
+        builds += 1
+        if (builds === 1) {
+          return new Promise<never>((_resolve, reject) => {
+            failFirstBuild = reject
+          })
+        }
+        return Promise.resolve(
+          Object.assign(
+            stubPipeline(async (texts: string[]) => ({
+              tolist: () => texts.map(() => [1]),
+              dims: [texts.length, 1],
+            })),
+            { dispose },
+          ),
+        )
+      })
+
+      const stale = embed({ modelDir: dir, texts: ['a'] })
+      const eviction = evictPipeline(dir)
+      await embed({ modelDir: dir, texts: ['b'] })
+      failFirstBuild(new Error('stale build failed'))
+      await expect(stale).resolves.toMatchObject({ ok: false, error: { kind: 'init' } })
+      await eviction
+
+      await evictPipeline(dir)
+
+      expect(builds).toBe(2)
+      expect(dispose).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the reloaded tokenizer cached', async () => {
+      const dir = '/models/evict-pending-tokens'
+      const encode = (text: string) => ({ input_ids: { dims: [1, text.length] } })
+      let failFirstLoad: (error: Error) => void = () => {}
+      let loads = 0
+      __setTokenizerFactoryForTest(() => {
+        loads += 1
+        if (loads === 1) {
+          return new Promise<never>((_resolve, reject) => {
+            failFirstLoad = reject
+          })
+        }
+        return Promise.resolve(encode)
+      })
+
+      const stale = countTokens({ modelDir: dir, texts: ['a'] })
+      await evictPipeline(dir)
+      await countTokens({ modelDir: dir, texts: ['bb'] })
+      failFirstLoad(new Error('stale load failed'))
+      await expect(stale).resolves.toMatchObject({ ok: false, error: { kind: 'init' } })
+
+      await expect(countTokens({ modelDir: dir, texts: ['ccc'] })).resolves.toEqual({
+        ok: true,
+        counts: [3],
+      })
+      expect(loads).toBe(2)
+    })
   })
 })
 
@@ -342,26 +478,84 @@ describe('listInstalled', () => {
     ])
   })
 
-  it('drops only a folder that fails mid-scan', () => {
-    writeFolder('valid--model', {
-      'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
+  describe('when a read fails mid-scan', () => {
+    afterEach(() => {
+      syncFsFault.call = null
+      syncFsFault.path = null
+      syncFsFault.code = null
+      vi.restoreAllMocks()
     })
-    const broken = writeFolder('broken--model', { 'meta.json': '{}' })
-    // A self-referencing link fails its stat with ELOOP, not with a vanished-file ENOENT.
-    symlinkSync('model.onnx', join(broken, 'model.onnx'))
 
-    expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
+    function failCall(call: 'readdirSync' | 'lstatSync', path: string, code: string): void {
+      syncFsFault.call = call
+      syncFsFault.path = path
+      syncFsFault.code = code
+    }
+
+    it('drops only that folder, and warns naming it', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      writeFolder('valid--model', {
+        'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
+      })
+      failCall('readdirSync', writeFolder('broken--model', { 'meta.json': '{}' }), 'EIO')
+
+      expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('broken--model'),
+        expect.objectContaining({ code: 'EIO' }),
+      )
+    })
+
+    it('drops a folder deleted beside the scan without a warning', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      writeFolder('valid--model', {
+        'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
+      })
+      failCall('readdirSync', writeFolder('gone--model', { 'meta.json': '{}' }), 'ENOENT')
+
+      expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('drops a folder holding a file it cannot measure', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const dir = writeFolder('xenova--all-minilm-l6-v2', {
+        'meta.json': LEGACY_META,
+        'model.onnx': 'weights',
+      })
+      failCall('lstatSync', join(dir, 'model.onnx'), 'EIO')
+
+      expect(listInstalled()).toEqual([])
+    })
+
+    it('keeps a folder listed, counting the file as empty, when a file vanishes before its size is read', () => {
+      const dir = writeFolder('xenova--all-minilm-l6-v2', {
+        'meta.json': LEGACY_META,
+        'last-test.json.tmp': 'xyz',
+      })
+      failCall('lstatSync', join(dir, 'last-test.json.tmp'), 'ENOENT')
+
+      expect(listInstalled()).toEqual([
+        expect.objectContaining({
+          dirName: 'xenova--all-minilm-l6-v2',
+          sizeBytes: Buffer.byteLength(LEGACY_META),
+        }),
+      ])
+    })
   })
 
-  it('keeps a folder listed when a file vanishes between its listing and its stat', () => {
+  it('counts a linked file as the link, never as the file it points at', () => {
+    const outside = join(USERDATA, 'linked-weights.bin')
+    writeFileSync(outside, Buffer.alloc(100_000))
     const dir = writeFolder('xenova--all-minilm-l6-v2', { 'meta.json': LEGACY_META })
-    // A dangling link stats like a file renamed away after the folder was listed.
-    symlinkSync(join(dir, 'gone'), join(dir, 'last-test.json.tmp'))
+    symlinkSync(outside, join(dir, 'model.onnx'))
 
     expect(listInstalled()).toEqual([
       expect.objectContaining({
         dirName: 'xenova--all-minilm-l6-v2',
-        sizeBytes: Buffer.byteLength(LEGACY_META),
+        // A symlink's own size is the length of the path it holds.
+        sizeBytes: Buffer.byteLength(LEGACY_META) + Buffer.byteLength(outside),
       }),
     ])
   })
@@ -546,6 +740,7 @@ describe('removeInstalledModel', () => {
     __setPipelineFactoryForTest(null)
     __setTokenizerFactoryForTest(null)
     rmSync(root, { recursive: true, force: true })
+    vi.restoreAllMocks()
   })
 
   it('disposes the cached pipeline while the folder is still there, then deletes it, so a reinstall builds afresh', async () => {
@@ -565,7 +760,7 @@ describe('removeInstalledModel', () => {
     await embed({ modelDir: dir, texts: ['a'] })
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(disposedWithFolder).toEqual([true])
@@ -584,7 +779,7 @@ describe('removeInstalledModel', () => {
     })
     await countTokens({ modelDir: dir, texts: ['abc'] })
 
-    await removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle })
+    await removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle })
     installFolder(MODEL)
     await countTokens({ modelDir: dir, texts: ['abc'] })
 
@@ -595,10 +790,27 @@ describe('removeInstalledModel', () => {
     const dir = installFolder('acme/custom-embedder', '{ not json')
 
     await expect(
-      removeInstalledModel({ modelId: 'acme/custom-embedder', root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: 'acme/custom-embedder' }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
+  })
+
+  it.each<[string, unknown]>([
+    ['no payload', undefined],
+    ['a null payload', null],
+    ['a bare id in place of the payload', MODEL],
+    ['a payload without an id', {}],
+    ['a non-string id', { modelId: 7 }],
+  ])('refuses %s with an envelope and deletes nothing', async (_label, args) => {
+    const dir = installFolder(MODEL)
+
+    await expect(removeInstalledModel(args, { root, isFolderBusy: idle })).resolves.toEqual({
+      ok: false,
+      message: 'modelId must be a string',
+    })
+
+    expect(existsSync(dir)).toBe(true)
   })
 
   it('refuses an id that escapes the root and deletes nothing', async () => {
@@ -606,7 +818,7 @@ describe('removeInstalledModel', () => {
     mkdirSync(outside, { recursive: true })
 
     await expect(
-      removeInstalledModel({ modelId: '../outside', root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: '../outside' }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({
       ok: false,
       message: expect.stringContaining('Invalid model id "../outside"'),
@@ -622,7 +834,7 @@ describe('removeInstalledModel', () => {
     await embed({ modelDir: dir, texts: ['a'] })
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: (folder) => folder === dir }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: (folder) => folder === dir }),
     ).resolves.toEqual({
       ok: false,
       message: `${MODEL} is running an embedder call. Try again in a moment.`,
@@ -632,7 +844,8 @@ describe('removeInstalledModel', () => {
     expect(dispose).not.toHaveBeenCalled()
   })
 
-  it('still deletes the folder when releasing the pipeline throws', async () => {
+  it('still deletes the folder when releasing the pipeline throws, and warns naming it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const dir = installFolder(MODEL)
     __setPipelineFactoryForTest(async () =>
       Object.assign(stubPipeline(unitVectors), {
@@ -644,15 +857,19 @@ describe('removeInstalledModel', () => {
     await embed({ modelDir: dir, texts: ['a'] })
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(dir),
+      expect.objectContaining({ message: 'session already released' }),
+    )
   })
 
   it('treats a folder that is already gone as removed', async () => {
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
   })
 
@@ -666,7 +883,7 @@ describe('removeInstalledModel', () => {
       readdirHook.failWith = 'ENOENT'
 
       await expect(
-        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
       ).resolves.toEqual({ ok: true })
     })
 
@@ -675,7 +892,7 @@ describe('removeInstalledModel', () => {
       readdirHook.failWith = 'EACCES'
 
       await expect(
-        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
       ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
     })
   })
@@ -690,7 +907,7 @@ describe('removeInstalledModel', () => {
     symlinkSync(outside, dir)
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(() => lstatSync(dir)).toThrow()
@@ -707,7 +924,7 @@ describe('removeInstalledModel', () => {
     symlinkSync(outside, join(dir, 'onnx'))
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
@@ -728,7 +945,7 @@ describe('removeInstalledModel', () => {
       rmHook.lockedPath = join(stuck, 'weights.bin')
 
       await expect(
-        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
       ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
 
       expect(existsSync(join(dir, 'meta.json'))).toBe(true)

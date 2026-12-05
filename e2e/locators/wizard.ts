@@ -95,7 +95,7 @@ export const wizard = {
     page.getByText(t('wizard:embedGate.title'), { exact: false }),
 
   // The gate's settings button when the fix is on Embedding models (model not installed, files
-  // missing); every other reason keeps `openSettings`.
+  // missing); a missing endpoint gets `openProviders`, every other reason `openSettings`.
   embedGateOpenEmbeddingModels: (page: Page): Locator =>
     page.getByRole('button', { name: t('wizard:embedGate.openEmbeddingModels') }),
 

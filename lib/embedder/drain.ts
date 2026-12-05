@@ -242,5 +242,9 @@ export function createDrainController(deps: DrainDeps) {
     runningStoryId(): string | null {
       return runningStory
     },
+    /** Stopped with no pass left running: it never runs a pass again. */
+    isRetired(): boolean {
+      return stopped && !running
+    },
   }
 }

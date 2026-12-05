@@ -32,7 +32,7 @@ export function readyInstalledModel(
   return { ...installedModel(id, overrides), missingFiles: [] }
 }
 
-/** A folder whose meta.json failed to parse, listed under the id derived from its name. */
+/** A folder with unusable metadata (corruptMeta), listed under the id derived from its name. */
 export function corruptInstalledModel(dirName: string): InstalledModelInfo {
   return {
     id: dirName.replaceAll('--', '/'),

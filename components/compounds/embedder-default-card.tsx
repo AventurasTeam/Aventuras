@@ -14,7 +14,6 @@ import {
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
-  findInstalledModel,
   getCatalogEntry,
   isInstalledModelReady,
   testEmbedder,
@@ -107,8 +106,7 @@ export function EmbedderDefaultCard({
 
   const [providerIdDraft, setProviderIdDraft] = useState(embeddingProviderId ?? '')
   const [modelIdDraft, setModelIdDraft] = useState(embeddingModelId ?? '')
-  // Drafts track the store only on backend switch; while editing, the input is the source of
-  // truth until a persisted write round-trips back through the selectors above.
+  // Drafts reset to the store when the backend or a stored id changes; between, the input leads.
   useEffect(() => {
     setProviderIdDraft(embeddingProviderId ?? '')
     setModelIdDraft(embeddingModelId ?? '')
@@ -130,11 +128,7 @@ export function EmbedderDefaultCard({
 
   const storedLocalId =
     embeddingModelId != null && embeddingModelId.trim() !== '' ? embeddingModelId : null
-  const defaultInstall = useMemo(() => {
-    if (storedLocalId === null) return undefined
-    const match = findInstalledModel(readyInstalls, storedLocalId)
-    return match !== undefined && isInstalledModelReady(match) ? match : undefined
-  }, [readyInstalls, storedLocalId])
+  const defaultInstall = readyInstalls.find((model) => model.id === storedLocalId)
   // Only a listing that has landed can say the stored default isn't there.
   const notInstalledId =
     installedState.status === 'ready' && storedLocalId !== null && defaultInstall === undefined

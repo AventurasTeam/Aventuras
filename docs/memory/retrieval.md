@@ -535,14 +535,14 @@ AlertDialog surfaces three options:
     (`resolveEmbedderConfigLive` for local targets; structural provider
     checks — provider exists, supports embedding, endpoint configured —
     for provider targets). While pre-flight is in flight, `Resume` is
-    disabled while `Cancel switch` and `Later` remain immediately
-    available.
+    disabled while `Cancel switch` and the dialog's `Later` (the card
+    has none) remain immediately available.
     - If the target is **definitively unresolvable** (local model
       removed, missing required files, corrupt metadata, or deleted /
       invalid provider), `Resume` stays **disabled** and the surface
       renders an explicit warning callout naming the exact reason (such
       as missing filenames or removed provider) and steering to
-      `Cancel switch` (or `Later` to reinstall/reconfigure in App
+      `Cancel switch` (or the dialog's `Later` to reinstall/reconfigure in App
       Settings first — returning after reinstalling flips pre-flight
       back to resolvable and re-enables `Resume`).
   - **Resume.** If any rows lack a `model_id = NEW` counterpart,
@@ -553,7 +553,7 @@ AlertDialog surfaces three options:
     the next Resume/swap start, Cancel, or completion) and both
     `SwapResumeDialog` and the Story Settings pending-swap card render
     that concrete error inline while keeping `Resume` enabled for retry
-    alongside `Cancel switch` and `Later`. A definitive pre-flight
+    alongside `Cancel switch` and the dialog's `Later`. A definitive pre-flight
     failure takes precedence over any older `lastError`.
   - **Cancel.** Delete staged rows from the recorded target family,
     clear every swap-marker key, and keep the story on its recorded
@@ -652,10 +652,13 @@ served locally and by a provider is not a swap worth asking about.
 **A story open is an explicit open** — from the library, the landing,
 `Edit info`, the wizard's finish or a recovery reopen. Route hydration
 after a reload, a deep link or a branch switch is not one, and an app
-default changed mid-session waits for the next open. The open's one
-reading waits until the installed models are known, so a story opened
-while they load still prompts once they arrive; a provider default
-reads no installed models and never waits. The wait covers only that
+default changed mid-session waits for the next open. Each open scans
+the installed models afresh and its one reading waits for that scan,
+so a story opened while it runs still prompts once it lands, and a
+model removed outside the app since the last open isn't offered; a
+scan that fails reads as no prompt for that open, and the next open
+scans again. A provider default reads no installed models and never
+waits. The wait covers only that
 missing input: any other condition already closing the prompt at the
 open, an unacknowledged recovery report among them, drops it for that
 open at once, so acknowledging the report before the scan lands does

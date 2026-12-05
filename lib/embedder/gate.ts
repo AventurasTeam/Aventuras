@@ -2,31 +2,26 @@ import type { StorySettings } from '@/lib/db'
 
 import type { InstalledModelInfo } from './installed'
 import { providerEmbeddingBlock, type ProviderEmbeddingBlock } from './provider-support'
-import { resolveEmbedderConfig } from './resolve-config'
+import { resolveEmbedderConfig, type ModelFilesMissing } from './resolve-config'
 import type { EmbedderConfig } from './types'
 
 // 'no-model' is backend-dependent (local: none selected; provider: no name entered); `backend`
-// routes to the fixing surface. 'no-provider' = never selected or instance deleted.
-// `corruptMeta` = unreadable manifest, so no file list. 'provider-missing-endpoint' is fixed on
-// the providers tab, not the memory tab.
+// picks the copy. 'no-provider' = never selected or instance deleted.
+// 'provider-missing-endpoint' is fixed on the providers tab, not the memory tab.
 export type EmbedderGateResult =
   | { usable: true; config: EmbedderConfig }
   | {
       usable: false
       backend: 'local' | 'provider'
-      reason:
-        | 'no-model'
-        | 'model-not-installed'
-        | 'missing-local-integration'
-        | ProviderEmbeddingBlock
+      reason: 'no-model' | 'missing-local-integration' | ProviderEmbeddingBlock
     }
   | {
       usable: false
-      backend: 'local'
-      reason: 'model-files-missing'
-      missingFiles: string[]
-      corruptMeta: boolean
+      backend: 'local' | 'provider'
+      reason: 'model-not-installed'
+      modelId: string
     }
+  | ({ usable: false; backend: 'local'; modelId: string } & ModelFilesMissing)
 
 // Never runs the model: real init failures surface lazily at Finish
 // (docs/memory/model-management.md -> Embedder failures).
@@ -51,16 +46,10 @@ export function resolveEmbedderGate(
   )
 
   if (!resolution.ok) {
-    if (resolution.reason === 'model-files-missing') {
-      return {
-        usable: false,
-        backend: 'local',
-        reason: resolution.reason,
-        missingFiles: resolution.missingFiles,
-        corruptMeta: resolution.corruptMeta,
-      }
-    }
-    return { usable: false, backend, reason: resolution.reason }
+    const { ok: _ok, ...failure } = resolution
+    return failure.reason === 'model-files-missing'
+      ? { usable: false, backend: 'local', ...failure }
+      : { usable: false, backend, ...failure }
   }
 
   const config = resolution.config

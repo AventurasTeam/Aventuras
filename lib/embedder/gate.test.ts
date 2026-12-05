@@ -28,14 +28,17 @@ const localApp = (modelId: string): GateApp =>
 
 describe('resolveEmbedderGate — local', () => {
   it('passes a ready catalog install at its installed dim', () => {
+    // 512, not the catalog's 384: only the install can be where the dim came from.
     expect(
-      resolveEmbedderGate(localApp(LOCAL_CATALOG_ID), [installedModel(LOCAL_CATALOG_ID)]),
+      resolveEmbedderGate(localApp(LOCAL_CATALOG_ID), [
+        installedModel(LOCAL_CATALOG_ID, { dim: 512 }),
+      ]),
     ).toEqual({
       usable: true,
       config: {
         backend: 'local',
         modelId: LOCAL_CATALOG_ID,
-        dim: 384,
+        dim: 512,
         documentPrefix: '',
         queryPrefix: '',
       },
@@ -66,13 +69,19 @@ describe('resolveEmbedderGate — local', () => {
       usable: false,
       backend: 'local',
       reason: 'model-not-installed',
+      modelId: LOCAL_CATALOG_ID,
     })
   })
 
   it('blocks an id the catalog has never heard of, not installed, as model-not-installed', () => {
     expect(
       resolveEmbedderGate(localApp('not-a-real-model'), [installedModel(LOCAL_CATALOG_ID)]),
-    ).toEqual({ usable: false, backend: 'local', reason: 'model-not-installed' })
+    ).toEqual({
+      usable: false,
+      backend: 'local',
+      reason: 'model-not-installed',
+      modelId: 'not-a-real-model',
+    })
   })
 
   it('blocks a damaged install with model-files-missing, naming the files', () => {
@@ -82,6 +91,7 @@ describe('resolveEmbedderGate — local', () => {
       usable: false,
       backend: 'local',
       reason: 'model-files-missing',
+      modelId: LOCAL_CATALOG_ID,
       missingFiles: ['tokenizer.json'],
       corruptMeta: false,
     })
@@ -96,6 +106,7 @@ describe('resolveEmbedderGate — local', () => {
       usable: false,
       backend: 'local',
       reason: 'model-files-missing',
+      modelId: LOCAL_CATALOG_ID,
       missingFiles: [],
       corruptMeta: true,
     })

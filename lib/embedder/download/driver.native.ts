@@ -102,7 +102,15 @@ function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
     if (current.exists) current.delete()
     temp.rename('meta.json')
   } catch (error) {
-    if (temp.exists) temp.delete()
+    // The rename's error is the one to report: a stray temp file never reads as a manifest.
+    try {
+      if (temp.exists) temp.delete()
+    } catch (cleanupError) {
+      logger.warn('embedder.manifest_temp_cleanup_failed', {
+        dir: dir.uri,
+        error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+      })
+    }
     throw error
   }
 }

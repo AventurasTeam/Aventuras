@@ -5,6 +5,8 @@ import { t } from '@/lib/i18n'
 
 import { memoryReasonText } from './memory-reason'
 
+const MODEL_ID = 'acme/custom-embed'
+
 describe('memoryReasonText', () => {
   it.each([
     ['no-model', 'storySettings:memory.reason.modelMissing'],
@@ -12,12 +14,18 @@ describe('memoryReasonText', () => {
     ['model-not-installed', 'storySettings:memory.reason.modelNotInstalled'],
     ['missing-local-integration', 'storySettings:memory.reason.missingIntegration'],
   ] as const)('gives %s its own line', (reason, key) => {
-    expect(memoryReasonText({ ok: false, reason })).toBe(t(key))
+    const failure: EmbedderConfigFailure =
+      reason === 'model-not-installed'
+        ? { ok: false, reason, modelId: MODEL_ID }
+        : { ok: false, reason }
+
+    expect(memoryReasonText(failure)).toBe(t(key))
   })
 
   it('names every missing file', () => {
     const line = memoryReasonText({
       ok: false,
+      modelId: MODEL_ID,
       reason: 'model-files-missing',
       missingFiles: ['tokenizer.json', 'config.json'],
       corruptMeta: false,
@@ -34,6 +42,7 @@ describe('memoryReasonText', () => {
     expect(
       memoryReasonText({
         ok: false,
+        modelId: MODEL_ID,
         reason: 'model-files-missing',
         missingFiles: [],
         corruptMeta: true,
@@ -45,15 +54,22 @@ describe('memoryReasonText', () => {
     const failures: EmbedderConfigFailure[] = [
       { ok: false, reason: 'no-model' },
       { ok: false, reason: 'no-provider' },
-      { ok: false, reason: 'model-not-installed' },
+      { ok: false, reason: 'model-not-installed', modelId: MODEL_ID },
       { ok: false, reason: 'missing-local-integration' },
       {
         ok: false,
+        modelId: MODEL_ID,
         reason: 'model-files-missing',
         missingFiles: ['tokenizer.json'],
         corruptMeta: false,
       },
-      { ok: false, reason: 'model-files-missing', missingFiles: [], corruptMeta: true },
+      {
+        ok: false,
+        modelId: MODEL_ID,
+        reason: 'model-files-missing',
+        missingFiles: [],
+        corruptMeta: true,
+      },
     ]
 
     expect(new Set(failures.map(memoryReasonText)).size).toBe(failures.length)
