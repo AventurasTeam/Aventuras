@@ -47,14 +47,14 @@ export function __setCloseEmbedDepsForTest(deps: CloseEmbedDeps | undefined): vo
 const TIMED_OUT = `embed timed out after ${EMBED_TIMEOUT_MS}ms`
 
 /** Per-turn retrieval's resolution, keyed by the run's story. */
-function resolveCloseEmbedDeps(phase: PhaseContext): CloseEmbedDeps | PhaseFailure {
+async function resolveCloseEmbedDeps(phase: PhaseContext): Promise<CloseEmbedDeps | PhaseFailure> {
   const { storyId } = phase
   if (storyId === null)
     return embedderInitFailure('embedder not configured: the close has no story')
   const settings = storiesStore.getStories().rows.find((row) => row.id === storyId)?.settings
   if (settings == null)
     return embedderInitFailure(`embedder not configured: story ${storyId} isn't loaded`)
-  const embedder = resolveStoryEmbedder(storyId, settings)
+  const embedder = await resolveStoryEmbedder(storyId, settings)
   if ('status' in embedder) return embedder
   const { embedRows, revalidateRows } = composeRetrievalEmbedDeps(embedder.config)
   return {
@@ -184,7 +184,7 @@ async function* embedRange(
   const { phase, branchId } = ctx
   const range = await readRangeHappenings(ctx)
   if (range.length < 2) return { status: 'completed' }
-  const deps = testDeps ?? resolveCloseEmbedDeps(phase)
+  const deps = testDeps ?? (await resolveCloseEmbedDeps(phase))
   if ('status' in deps) return deps
 
   const ids = range.map(({ id }) => id)

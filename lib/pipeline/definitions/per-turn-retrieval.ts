@@ -37,7 +37,7 @@ export async function* retrievalPhase(
 
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
-  const embedder = resolveStoryEmbedder(open.storyId, open.settings)
+  const embedder = await resolveStoryEmbedder(open.storyId, open.settings)
   if ('status' in embedder) return embedder
 
   const tail = entries.at(-1)

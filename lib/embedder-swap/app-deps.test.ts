@@ -26,8 +26,10 @@ import {
   createDrainController,
   embedRowsToVecOps,
   embedTexts,
+  listInstalledLocal,
   type EmbedderConfig,
 } from '@/lib/embedder'
+import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
 import {
   currentStoryStore,
   embedderSwapStore,
@@ -52,15 +54,18 @@ import {
   relabelStory,
   resolveDrainConfig,
   resolveStorySwapConfig,
+  resolveStorySwapConfigLive,
   resumeStorySwap,
   runExclusive,
   startStorySwap,
   SwapBusyError,
+  SwapConfigError,
   swapMarkerStored,
 } from './app-deps'
 import {
   cancelSwap,
   reindexStory,
+  relabelModel,
   resumeSwap,
   startSwap,
   SwapNotInProgressError,
@@ -91,10 +96,24 @@ vi.mock('./engine', async (importOriginal) => {
     // Defaults to the real unwind so marker-clearing assertions keep working;
     // tests that only need the resolved call args override it for one call.
     cancelSwap: vi.fn(actual.cancelSwap as typeof cancelSwap),
+    relabelModel: vi.fn(actual.relabelModel as typeof relabelModel),
+  }
+})
+
+// The swap paths resolve their target live; no bridge exists here to list through.
+vi.mock('@/lib/embedder/local/runtime', async (importOriginal) => {
+  const { installedModel } = await import('@/lib/embedder/__tests__/installed-fixtures')
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    listInstalledLocal: vi.fn(async () => [
+      installedModel('Xenova/all-MiniLM-L6-v2'),
+      installedModel('onnx-community/embeddinggemma-300m-ONNX'),
+    ]),
   }
 })
 
 const MINILM = 'Xenova/all-MiniLM-L6-v2'
+const GEMMA = 'onnx-community/embeddinggemma-300m-ONNX'
 
 function startHardGate(): void {
   generationStore.startRun({
@@ -446,6 +465,106 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
   })
 })
 
+describe('resolveStorySwapConfigLive', () => {
+  it('resolves a local target for a provider-backed story against one listing', async () => {
+    await seedStores(storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1'), [
+      cachedProvider('prov1', [{ id: PROVIDER_MODEL }]),
+    ])
+    const listInstalled = vi.fn(async () => [installedModel(MINILM)])
+
+    await expect(
+      resolveStorySwapConfigLive('s1', { modelId: MINILM, backend: 'local' }, listInstalled),
+    ).resolves.toEqual({
+      ok: true,
+      config: { backend: 'local', modelId: MINILM, dim: 384, documentPrefix: '', queryPrefix: '' },
+    })
+    expect(listInstalled).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a local target missing from the listing as not installed', async () => {
+    await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+
+    await expect(
+      resolveStorySwapConfigLive(
+        's1',
+        { modelId: GEMMA, backend: 'local' },
+        vi.fn(async () => [installedModel(MINILM)]),
+      ),
+    ).resolves.toEqual({ ok: false, reason: 'model-not-installed' })
+  })
+
+  it("lists nothing for a provider target, reading its provider's capabilities", async () => {
+    await seedStores(
+      storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 256),
+      [
+        cachedProvider('prov1', [{ id: PROVIDER_MODEL }]),
+        cachedProvider('prov2', [
+          { id: TARGET_MODEL, capabilities: { matryoshkaSupported: true } },
+        ]),
+      ],
+    )
+    const listInstalled = vi.fn(async () => [installedModel(MINILM)])
+
+    await expect(
+      resolveStorySwapConfigLive(
+        's1',
+        { modelId: TARGET_MODEL, backend: 'provider', providerId: 'prov2' },
+        listInstalled,
+      ),
+    ).resolves.toMatchObject({
+      ok: true,
+      config: { providerId: 'prov2', truncation: { effectiveDim: 256, serverSide: true } },
+    })
+    expect(listInstalled).not.toHaveBeenCalled()
+  })
+
+  it('reports no-model for a story that is not in the store, without listing', async () => {
+    await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    const listInstalled = vi.fn(async () => [installedModel(MINILM)])
+
+    await expect(
+      resolveStorySwapConfigLive('missing', { modelId: MINILM, backend: 'local' }, listInstalled),
+    ).resolves.toEqual({ ok: false, reason: 'no-model' })
+    expect(listInstalled).not.toHaveBeenCalled()
+  })
+})
+
+describe('swap entry points resolve their target live', () => {
+  it('starts no swap towards a damaged install', async () => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    vi.mocked(listInstalledLocal).mockResolvedValue([
+      installedModel(MINILM),
+      installedModel(GEMMA, { missingFiles: ['model_quantized.onnx_data'] }),
+    ])
+
+    const started = startStorySwap('s1', { modelId: GEMMA, backend: 'local' }, ctx)
+
+    await expect(started).rejects.toBeInstanceOf(SwapConfigError)
+    await expect(started).rejects.toMatchObject({ reason: 'model-files-missing' })
+    expect(startSwap).not.toHaveBeenCalled()
+  })
+
+  it('guards a relabel onto an installed copy at its installed dim', async () => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    vi.mocked(listInstalledLocal).mockResolvedValue([
+      installedModel(MINILM),
+      installedModel('e2e/minilm-copy', { dim: 512 }),
+    ])
+
+    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+
+    expect(vi.mocked(relabelModel).mock.lastCall?.[1].targetReadDim).toBe(512)
+  })
+
+  it('leaves a relabel onto a model nobody installed unguarded', async () => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+
+    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+
+    expect(vi.mocked(relabelModel).mock.lastCall?.[1].targetReadDim).toBeNull()
+  })
+})
+
 describe('relabelStory', () => {
   it('writes model id, backend and provider id as one triple', async () => {
     // Branch-less on purpose: relabelModel's vec identity rewrite is pinned by the
@@ -484,9 +603,9 @@ describe('relabelStory', () => {
       storySettings({ embeddingBackend: 'local' }, MINILM, null),
     )
 
-    // A renamed local copy resolves no catalog entry. Relabel is the one path that
-    // may name such a model, so an unresolvable target must not become a refusal —
-    // it just leaves the dim guard with nothing to compare.
+    // A renamed local copy nobody installed resolves nothing. Relabel is the one path that may
+    // name such a model, so an unresolvable target must not become a refusal — it just leaves
+    // the dim guard with nothing to compare.
     await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
 
     expect(settingsOf(sqlite)).toMatchObject({ embedding_model_id: 'e2e/minilm-copy' })
@@ -1353,5 +1472,50 @@ describe('embedClassifierDescriptions', () => {
     // Not merely empty output: embedding under the model a swap is replacing
     // would land these vectors in a space the re-embedded rows never share.
     expect(embedTexts).not.toHaveBeenCalled()
+    expect(listInstalledLocal).not.toHaveBeenCalled()
+  })
+
+  it("yields no vectors when the story's model is not installed", async () => {
+    await openLocalStory()
+    vi.mocked(listInstalledLocal).mockResolvedValue([])
+
+    await expect(embedClassifierDescriptions(['a knight'], signal)).resolves.toEqual({
+      vectors: [],
+      dim: 0,
+    })
+    expect(embedTexts).not.toHaveBeenCalled()
+  })
+
+  // The reconciler catches it and logs a failed embed; nothing reads it as "not installed".
+  it('lets a failed read of the installed models reach the caller', async () => {
+    await openLocalStory()
+    vi.mocked(listInstalledLocal).mockRejectedValue(new Error('ipc down'))
+
+    await expect(embedClassifierDescriptions(['a knight'], signal)).rejects.toThrow('ipc down')
+  })
+
+  it('yields no vectors for a swap admitted while the listing was read', async () => {
+    await openLocalStory()
+    let releaseListing: () => void = () => {}
+    const listingGate = new Promise<void>((resolve) => {
+      releaseListing = resolve
+    })
+    vi.mocked(listInstalledLocal).mockImplementation(async () => {
+      await listingGate
+      return [installedModel(MINILM)]
+    })
+    let releaseSwap: () => void = () => {}
+    const swapGate = new Promise<void>((resolve) => {
+      releaseSwap = resolve
+    })
+
+    const pending = embedClassifierDescriptions(['a knight'], signal)
+    const held = runExclusive('s1', () => swapGate)
+    releaseListing()
+
+    await expect(pending).resolves.toEqual({ vectors: [], dim: 0 })
+    expect(embedTexts).not.toHaveBeenCalled()
+    releaseSwap()
+    await held
   })
 })

@@ -48,6 +48,15 @@ vi.mock('@/lib/retrieval', async (importOriginal) => {
   return { ...actual, runRetrieval: vi.fn(async () => OK_RETRIEVAL) }
 })
 
+// The retrieval phase resolves the story's embedder live; no bridge exists here to list through.
+vi.mock('@/lib/embedder/local/runtime', async (importOriginal) => {
+  const { installedModel } = await import('@/lib/embedder/__tests__/installed-fixtures')
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    listInstalledLocal: vi.fn(async () => [installedModel('Xenova/all-MiniLM-L6-v2')]),
+  }
+})
+
 vi.mock('../embedder-swap/engine', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, startSwap: vi.fn(async () => 'completed' as const) }

@@ -17,8 +17,13 @@ import {
   type SqlOp,
 } from '@/lib/db'
 import { makeLogger } from '@/lib/diagnostics'
-import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '@/lib/embedder'
-import { resetAllStores, storiesStore } from '@/lib/stores'
+import {
+  EmbedderCallError,
+  EmbedderCancelledError,
+  EmbedderInitError,
+  listInstalledLocal,
+} from '@/lib/embedder'
+import { rehydrateStories, resetAllStores, storiesStore } from '@/lib/stores'
 
 import { __setCloseEmbedDepsForTest, embedRangeStep, type CloseEmbedDeps } from './close-happenings'
 import { CloseIds } from './ids'
@@ -44,6 +49,15 @@ const { refreshEmbeddingStatusMock } = vi.hoisted(() => ({ refreshEmbeddingStatu
 vi.mock('@/lib/embedder-swap', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, refreshEmbeddingStatus: refreshEmbeddingStatusMock }
+})
+
+// The range embed resolves the story's embedder live; no bridge exists here to list through.
+vi.mock('@/lib/embedder/local/runtime', async (importOriginal) => {
+  const { installedModel } = await import('@/lib/embedder/__tests__/installed-fixtures')
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    listInstalledLocal: vi.fn(async () => [installedModel('Xenova/all-MiniLM-L6-v2')]),
+  }
 })
 
 const DIM = 384 // the dim family the migrations create
@@ -297,6 +311,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers()
   refreshEmbeddingStatusMock.mockReset()
+  vi.mocked(listInstalledLocal).mockReset()
   __setCloseEmbedDepsForTest(undefined)
   __setCloseAgentSlots(undefined)
   vectors.clear()
@@ -698,6 +713,30 @@ describe('the range embed', () => {
         staleCount: null,
       },
     })
+  })
+
+  it("fails the close as an unconfigured embedder when the story's model is not installed", async () => {
+    await seedPair()
+    await rehydrateStories(fx.ctx.db)
+    vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
+
+    expect(await runStep(phaseOf())).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'init',
+        detail: 'embedder not configured: model-not-installed',
+        staleCount: null,
+      },
+    })
+  })
+
+  it('lets a failed read of the installed models escape the close', async () => {
+    await seedPair()
+    await rehydrateStories(fx.ctx.db)
+    vi.mocked(listInstalledLocal).mockRejectedValueOnce(new Error('ipc down'))
+
+    await expect(runStep(phaseOf())).rejects.toThrow('ipc down')
   })
 })
 

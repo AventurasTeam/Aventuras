@@ -36,6 +36,7 @@ export type {
   EmbedderConfigResolution,
   EmbedderResolveOpts,
 } from './resolve-config'
+export { resolveEmbedderConfigLive } from './resolve-live'
 
 export { createDrainController } from './drain'
 export type { DrainDeps } from './drain'

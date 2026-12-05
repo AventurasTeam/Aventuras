@@ -25,6 +25,7 @@ export {
   relabelStory,
   resolveDrainConfig,
   resolveStorySwapConfig,
+  resolveStorySwapConfigLive,
   RelabelBlockedError,
   resumeStorySwap,
   setDrainKickSink,

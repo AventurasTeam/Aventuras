@@ -3,13 +3,14 @@ import type { DbBridge } from '@/types/db-bridge'
 import type { EmbedderBridge } from '@/types/embedder-bridge'
 
 import { embedderCallHandlers } from '../electron/embedder/handlers'
+import { listInstalled } from '../electron/embedder/service'
 
 // A Node close has no Electron preload: these stand in for its embedder and raw-database bridges.
 
-/** What a close reaches: the range embed, its token counts and a smoke test. */
+/** A close's reach: its resolve's listing, the range embed, its token counts and a smoke test. */
 export type ProbeEmbedderBridge = Pick<
   EmbedderBridge,
-  'embed' | 'countTokens' | 'smokeTest' | 'cancelEmbed'
+  'embed' | 'countTokens' | 'smokeTest' | 'cancelEmbed' | 'listInstalled'
 >
 
 /** The probe's database as openTestDb opens it: { db, sqlite, runInTransaction }. */
@@ -17,7 +18,7 @@ export type OpenedProbeDb = Awaited<ReturnType<typeof openTestDb>>
 
 /** Main's embedder IPC handlers (electron/main.ts) over `root`, in place of userData's. */
 export function probeEmbedderBridge(root: string): ProbeEmbedderBridge {
-  return embedderCallHandlers(root)
+  return { ...embedderCallHandlers(root), listInstalled: async () => listInstalled(root) }
 }
 
 function probeDbBridge({ sqlite, runInTransaction }: OpenedProbeDb): DbBridge {
