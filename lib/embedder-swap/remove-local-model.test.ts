@@ -227,6 +227,25 @@ function deferred<T = void>() {
   return { promise, resolve }
 }
 
+/** The ctx with every read held until `gate` opens, so events land while the remove reads. */
+function holdingReads(ctx: DbCtx, gate: Promise<void>): DbCtx {
+  const hold = <T extends object>(target: T): T =>
+    new Proxy(target, {
+      get(obj, prop) {
+        const value: unknown = Reflect.get(obj, prop, obj)
+        if (typeof value !== 'function') return value
+        if (prop === 'then') {
+          return (...args: unknown[]) => gate.then(() => Reflect.apply(value, obj, args))
+        }
+        return (...args: unknown[]) => {
+          const result: unknown = Reflect.apply(value, obj, args)
+          return typeof result === 'object' && result !== null ? hold(result) : result
+        }
+      },
+    })
+  return { ...ctx, db: hold(ctx.db) }
+}
+
 function refusedBy(...stories: [StoryId, LocalModelActivity][]): RemoveLocalModelResult {
   return {
     status: 'refused',
@@ -572,6 +591,70 @@ describe('removeLocalModel', () => {
     } finally {
       turn.resolve()
       await pending
+    }
+  })
+
+  it('counts the open story by the settings it holds, when its database row names another model', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    currentStoryStore.set({
+      storyId: 's3',
+      branchId: 'b3',
+      definition: DEFINITION,
+      settings: settingsOn('local', MINILM),
+    })
+    generationStore.startRun(run('s3', 'b3'))
+
+    await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(refusedBy(['s3', 'generating']))
+    expect(bridge.removeInstalled).not.toHaveBeenCalled()
+  })
+
+  it('counts a story opened on a new branch while the remove reads the database', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    const reading = deferred()
+    const removal = removeLocalModel(MINILM, holdingReads(ctx, reading.promise))
+
+    currentStoryStore.set({
+      storyId: 's1',
+      branchId: 'b1-new',
+      definition: DEFINITION,
+      settings: settingsOn('local', MINILM),
+    })
+    const turn = deferred()
+    const pending = generationStore.bracketPendingTurn('b1-new', () => turn.promise)
+    reading.resolve()
+    try {
+      await expect(removal).resolves.toEqual(refusedBy(['s1', 'generating']))
+      expect(bridge.removeInstalled).not.toHaveBeenCalled()
+    } finally {
+      turn.resolve()
+      await pending
+    }
+  })
+
+  it('refuses for a swap towards it admitted while the remove reads the database', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    const reading = deferred()
+    const reached = deferred()
+    const release = deferred()
+    vi.mocked(startSwap).mockImplementation(async () => {
+      reached.resolve()
+      await release.promise
+      return 'completed'
+    })
+    const removal = removeLocalModel(MINILM, holdingReads(ctx, reading.promise))
+
+    const swap = startStorySwap('s3', { modelId: MINILM, backend: 'local' }, ctx)
+    await reached.promise
+    reading.resolve()
+    try {
+      await expect(removal).resolves.toEqual(refusedBy(['s3', 're-indexing']))
+      expect(bridge.removeInstalled).not.toHaveBeenCalled()
+    } finally {
+      release.resolve()
+      await swap
     }
   })
 
