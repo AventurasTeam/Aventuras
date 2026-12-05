@@ -414,7 +414,7 @@ function storyIdsOf(dbPath: string): string[] {
 export function setPiggybackModeForAllStories(dbPath: string, mode: 'on' | 'off'): void {
   const storyIds = storyIdsOf(dbPath)
   if (storyIds.length === 0) throw new Error('cannot set piggybackMode: the fixture has no story')
-  for (const storyId of storyIds) setStorySetting(dbPath, storyId, 'piggybackMode', mode)
+  for (const storyId of storyIds) setPiggybackMode(dbPath, storyId, mode)
 }
 
 // Arm the story half of the probe's two gates (the app half is enableDiagnostics).
