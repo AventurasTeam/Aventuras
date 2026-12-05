@@ -233,6 +233,24 @@ describe('recordProviderEmbeddingDim', () => {
     ])
   })
 
+  it('throws AppSettingsStaleStoreError when the batch commits and its read-back fails', async () => {
+    await addProvider(oaiProvider, ctx())
+    const run: typeof runInTransaction = async (ops) => {
+      await runInTransaction(ops)
+      vi.spyOn(db, 'select').mockImplementationOnce(() => {
+        throw new Error('read-back failed')
+      })
+    }
+
+    await expect(
+      recordProviderEmbeddingDim(dim({}), { db, runInTransaction: run }),
+    ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+
+    const landed = [{ id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } }]
+    expect((await rowProvider('prov-1'))?.cachedModels).toEqual(landed)
+    expect(appSettingsStore.getAppSettings().providers[0].cachedModels).toEqual(landed)
+  })
+
   it('never sets cachedAt, even appending the first entry to an empty cache', async () => {
     await addProvider(oaiProvider, ctx())
 

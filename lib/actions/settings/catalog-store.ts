@@ -10,7 +10,7 @@ import {
 } from '@/lib/db'
 import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 
-import { AppSettingsStaleReferenceError } from './errors'
+import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
 import { jsonArg, jsonRewriteArrayElementById } from './json-write'
 import { appSettingsUpdateOp, rehydrateOrThrowStale } from './persist'
 import type { DbCtx } from '../types'
@@ -33,15 +33,25 @@ const fetchedModelsSchema = providerInstanceSchema.shape.cachedModels
   })
 const cachedAtSchema = providerInstanceSchema.shape.cachedAt.unwrap()
 
-/** The provider element as the row holds it now, unparsed; not exported from the barrel. */
+/**
+ * The provider element as the row holds it after a committed batch, unparsed; not exported from
+ * the barrel. The batch committed, so a failed read throws `AppSettingsStaleStoreError`.
+ */
 export async function readRowProvider(
   db: DbCtx['db'],
   providerId: string,
 ): Promise<ProviderInstance | undefined> {
-  const rows = await db
-    .select({ providers: appSettings.providers })
-    .from(appSettings)
-    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  let rows
+  try {
+    rows = await db
+      .select({ providers: appSettings.providers })
+      .from(appSettings)
+      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  } catch {
+    // Best effort: whether the statement matched is unknown, so this re-read's status isn't its own.
+    await rehydrateAppSettings(db)
+    throw new AppSettingsStaleStoreError()
+  }
   return rows[0]?.providers.find((provider) => provider.id === providerId)
 }
 
@@ -95,7 +105,8 @@ function landCatalogExpr(
 /**
  * Stores one catalog fetch with `cachedAt`. `endpoint-changed`, with nothing written, when the
  * provider is gone or its endpoint is no longer the one fetched from, in the store or in the row.
- * A landing whose store re-read fails throws `AppSettingsStaleStoreError`.
+ * A landing whose store re-read fails, or a batch whose read-back fails, throws
+ * `AppSettingsStaleStoreError`.
  */
 export async function storeModelCatalog(
   providerId: string,

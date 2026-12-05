@@ -387,6 +387,26 @@ describe('storeModelCatalog: the stale store', () => {
     expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
   })
 
+  it('throws AppSettingsStaleStoreError when the batch commits and its read-back fails', async () => {
+    await storeProviders([P1])
+    const run: typeof testDb.runInTransaction = async (ops) => {
+      await testDb.runInTransaction(ops)
+      vi.spyOn(testDb.db, 'select').mockImplementationOnce(() => {
+        throw new Error('read-back failed')
+      })
+    }
+
+    await expect(
+      storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), {
+        db: testDb.db,
+        runInTransaction: run,
+      }),
+    ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+
+    expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
+    expect(appSettingsStore.getAppSettings().providers[0].cachedAt).toBe(FETCHED_AT)
+  })
+
   it('reports endpoint-changed, not a stale store, when the statement refuses and the re-read fails', async () => {
     await storeProviders([P1])
     writeRowProviders([{ ...P1, endpoint: 'http://y/v1' }])
