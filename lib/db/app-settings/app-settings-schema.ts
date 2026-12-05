@@ -109,7 +109,7 @@ export const providerInstanceSchema = z.object({
       z.object({
         id: z.string(),
         capabilities: providerCapabilitiesSchema.optional(),
-        /** The last landed catalog fetch listed this id; only `storeModelCatalog` sets it (C10). */
+        /** The last landed fetch listed this id; kept custom and probed entries lack it (C10). */
         listed: z.literal(true).optional(),
       }),
     )
