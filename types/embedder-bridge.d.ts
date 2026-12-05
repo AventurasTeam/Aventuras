@@ -17,8 +17,7 @@ export type EmbedderDownloadReason =
 /** One folder under the embedders root that holds a meta.json, as main or the native scan sees it. */
 export type EmbedderInstalledFolder = {
   /** The manifest's string `id` when meta.json parses to an object holding one, else
-   *  `dirName.replaceAll('--', '/')`. Raw readers (E2E) use it; the lib derivation applies
-   *  canon's id rule itself. */
+   *  `dirName.replaceAll('--', '/')`. Unchecked against the manifest schema or the folder name. */
   id: string
   dirName: string
   sizeBytes: number

@@ -170,7 +170,8 @@ export function isInstalledModelReady(model: InstalledModelInfo): model is Ready
   )
 }
 
-/** Exact id, or for a corrupt entry (whose id is derived, lowercase) the folder the id names. */
+/** Exact id, or the corrupt entry in the folder `modelId` sanitizes to: its derived id (the
+ *  folder name, `--` → `/`) can differ from `modelId` in case. */
 export function findInstalledModel(
   installed: readonly InstalledModelInfo[],
   modelId: string,
