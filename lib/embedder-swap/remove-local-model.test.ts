@@ -473,6 +473,30 @@ describe('removeLocalModel', () => {
     }
   })
 
+  it('orders a story found by its admitted target among the rest by recency', async () => {
+    const ctx = await seed()
+    stubBridge()
+    ctx.sqlite.prepare('UPDATE stories SET last_opened_at = 9000 WHERE id = ?').run('s3')
+    const reached = deferred()
+    const release = deferred()
+    vi.mocked(startSwap).mockImplementation(async () => {
+      reached.resolve()
+      await release.promise
+      return 'completed'
+    })
+    const swap = startStorySwap('s3', { modelId: MINILM, backend: 'local' }, ctx)
+    await reached.promise
+    generationStore.startRun(run('s1', 'b1'))
+    try {
+      await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(
+        refusedBy(['s3', 're-indexing'], ['s1', 'generating']),
+      )
+    } finally {
+      release.resolve()
+      await swap
+    }
+  })
+
   it("finds a mixed-case story through a damaged folder's lowercase id", async () => {
     const ctx = await seed()
     const bridge = stubBridge()
