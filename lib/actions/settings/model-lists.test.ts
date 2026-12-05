@@ -265,6 +265,23 @@ describe('model-list writers — refusals and a failed re-read', () => {
     },
   )
 
+  it.each(writers)(
+    '%s refuses a provider the row lost after the store read it, writing nothing',
+    async (_name, write) => {
+      const s = await seed()
+      s.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[0]')`)
+      const before = s.row()
+
+      await expect(write(s.ctx, 'p1', 'b')).rejects.toMatchObject({
+        name: 'AppSettingsStaleReferenceError',
+        missingProviderIds: ['p1'],
+      })
+
+      expect(s.row()).toEqual(before)
+      expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual(['p2'])
+    },
+  )
+
   it.each(writers)('%s refuses an empty model id, before any SQL', async (_name, write) => {
     const s = await seed()
     const before = s.row()
