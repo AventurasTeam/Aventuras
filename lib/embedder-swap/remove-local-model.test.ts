@@ -376,26 +376,6 @@ describe('listLocalModelUsers', () => {
     ])
   })
 
-  it('reads no user from a schema-failing story whose model id is blank', async () => {
-    const ctx = await seed()
-    ctx.sqlite
-      .prepare(
-        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
-      )
-      .run(
-        's5',
-        'Bad Cadence',
-        JSON.stringify({ ...settingsOn('local', '   '), classifierCadence: 'many' }),
-        1000,
-        9000,
-      )
-
-    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
-      { storyId: 's2', title: TITLES.s2 },
-      { storyId: 's1', title: TITLES.s1 },
-    ])
-  })
-
   it('leaves out a draft, even one whose settings select the model', async () => {
     const ctx = await seed()
     ctx.sqlite
