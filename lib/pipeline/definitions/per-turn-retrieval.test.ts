@@ -571,6 +571,27 @@ describe('retrieval phase — embedder config', () => {
     expect(runRetrievalMock).not.toHaveBeenCalled()
   })
 
+  it('reports a cancel as aborted when the listing it landed during then rejects', async () => {
+    seedOpenStory()
+    const controller = new AbortController()
+    let failListing!: (error: Error) => void
+    vi.mocked(listInstalledLocal).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failListing = reject
+        }),
+    )
+
+    const phase = runRetrievalPhase(controller.signal)
+    await vi.waitFor(() => expect(listInstalledLocal).toHaveBeenCalled())
+    controller.abort()
+    failListing(new EmbedderInitError('listing failed'))
+    const { result } = await phase
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
   // Not read as "not installed": a failed read says nothing about what is on disk.
   it('rethrows a failed read of the installed models out of the phase', async () => {
     seedOpenStory()
