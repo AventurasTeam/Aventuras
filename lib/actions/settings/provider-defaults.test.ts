@@ -508,6 +508,21 @@ describe('resetProfiles', () => {
     expect((await storedSeed()).assignments).toEqual({})
   })
 
+  it('refuses a default provider the row lost after the store read it, writing nothing', async () => {
+    await seedRow({ providers: [ANTHROPIC, LOCAL], defaultProviderId: ANTHROPIC.id })
+    t.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[0]')`)
+    expect(storedProvider(ANTHROPIC.id).type).toBe('anthropic')
+    const before = rawSeed()
+
+    await expect(resetProfiles(ctx(), { table: TABLE })).rejects.toMatchObject({
+      name: 'AppSettingsStaleReferenceError',
+      missingProviderIds: [ANTHROPIC.id],
+    })
+
+    expect(rawSeed()).toEqual(before)
+    expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([LOCAL.id])
+  })
+
   it('reads PROVIDER_DEFAULTS when no table is given', async () => {
     await seedRow({
       providers: [

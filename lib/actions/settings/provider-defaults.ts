@@ -10,7 +10,12 @@ import { modelProfileSchema, type ModelProfile, type ProviderInstance, type SqlO
 import { generateId } from '@/lib/ids'
 import { appSettingsStore } from '@/lib/stores'
 
-import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
+import {
+  appSettingsUpdateOp,
+  persistAppSettingsOps,
+  rehydrateOrThrowStale,
+  runReferenceGuarded,
+} from './persist'
 import type { DbCtx } from '../types'
 
 export type ResetProfilesResult =
@@ -90,6 +95,8 @@ export function buildProfileSeedOps(
 /**
  * `Reset Profiles to defaults`: re-seeds both columns from the stored default provider's type.
  * No default provider, or one no longer stored, takes the no-defaults path with no source type.
+ * A defaults seed whose provider the row no longer holds throws `AppSettingsStaleReferenceError`
+ * with nothing written.
  */
 export async function resetProfiles(
   ctx: DbCtx,
@@ -102,9 +109,12 @@ export async function resetProfiles(
     await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, unsetSeed())], ctx)
     return { path: 'no-defaults', sourceType: null }
   }
-  await persistAppSettingsOps(buildProfileSeedOps({ provider, table }, ctx.db), ctx)
-  return {
-    path: table[provider.type] === undefined ? 'no-defaults' : 'defaults',
-    sourceType: provider.type,
+  const ops = buildProfileSeedOps({ provider, table }, ctx.db)
+  if (table[provider.type] === undefined) {
+    await persistAppSettingsOps(ops, ctx)
+    return { path: 'no-defaults', sourceType: provider.type }
   }
+  await runReferenceGuarded({ providerIds: [provider.id], profileIds: [] }, ops, ctx)
+  await rehydrateOrThrowStale(ctx)
+  return { path: 'defaults', sourceType: provider.type }
 }
