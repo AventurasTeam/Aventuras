@@ -54,7 +54,8 @@ async function seedAppSettings(overrides: Record<string, unknown> = {}) {
     defaultProviderId: 'prov-1',
     ...overrides,
   }))
-  // A rejected seed leaves the empty defaults the broken-chain and no-provider plays expect.
+  // A rejected seed would leave the store's defaults, which hold no provider: the no-provider play
+  // would pass on those instead of its own seed.
   if (result.status !== 'ok') throw new Error(`App settings seed rejected: ${result.error}`)
 }
 

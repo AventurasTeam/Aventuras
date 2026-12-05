@@ -19,11 +19,27 @@ export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {}
 
 /**
  * Whether a catalog fetch stored a list to check models against: `cachedAt` set and an entry
- * flagged `listed`; kept custom and probed entries carry no flag (C10).
+ * flagged `listed`; a kept custom entry and one a probe appended carry none (C10).
  */
 export function hasFetchedModelList(
   provider: Pick<ProviderInstance, 'cachedAt' | 'cachedModels'>,
 ): boolean {
   if (provider.cachedAt === undefined) return false
   return (provider.cachedModels ?? []).some((model) => model.listed === true)
+}
+
+/**
+ * The ids a default's model is checked against: a fetched list's flagged entries and the custom
+ * ids; none without a fetched list (C10, R25).
+ */
+export function checkableModelIds(
+  provider: Pick<ProviderInstance, 'cachedAt' | 'cachedModels' | 'customModelIds'>,
+): string[] {
+  if (!hasFetchedModelList(provider)) return []
+  return [
+    ...new Set([
+      ...(provider.cachedModels ?? []).filter((model) => model.listed === true).map((m) => m.id),
+      ...(provider.customModelIds ?? []),
+    ]),
+  ]
 }

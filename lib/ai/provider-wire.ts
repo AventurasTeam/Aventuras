@@ -143,7 +143,7 @@ export function buildProviderRequest(
   provider: {
     type: ProviderType
     apiKey: string
-    customHeaders?: Readonly<Record<string, string>>
+    customHeaders: Readonly<Record<string, string>>
   },
   base: string,
   path: string,

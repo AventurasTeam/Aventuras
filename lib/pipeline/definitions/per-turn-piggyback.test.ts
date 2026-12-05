@@ -4984,7 +4984,6 @@ describe('per-turn-piggyback', () => {
   })
 
   describe('PIGGYBACK_FALLBACK_RESOLVES and preflight', () => {
-    // No cached entry for the narrative model: the story's mode alone decides.
     const provider = {
       id: 'prov-1',
       type: 'anthropic' as const,

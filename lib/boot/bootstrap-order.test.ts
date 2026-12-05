@@ -10,8 +10,8 @@ import { rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { __resetCrashRecoveryGuard, runBootstrap } from './bootstrap'
 
-// Auto-spy (call-through) so ordering assertions see the real invocation sequence; the normalize is
-// spied at its own module, which the actions barrel bootstrap imports from re-exports.
+// Auto-spy (call-through) so ordering assertions see the real invocation sequence. The normalize is
+// spied at its own module: bootstrap reaches it through the actions barrel's re-export of it.
 vi.mock('@/lib/actions/settings/normalize', { spy: true })
 vi.mock('@/lib/pipeline', { spy: true })
 vi.mock('@/lib/stores', { spy: true })

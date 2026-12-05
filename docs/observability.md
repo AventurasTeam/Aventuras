@@ -942,8 +942,11 @@ function redactHeaderValue(value: string): string {
 }
 ```
 
-`beginCall` and `completeCall` apply `redactHeaderValue` to every
-request header value before store-write. Same approach extends to
+`beginCall` stores request headers through `redactHeaders` and
+`completeCall` response headers through `redactResponseHeaders`: a
+header whose name is a registered custom header's is stored as
+`'***'`, and any other value goes through `redactHeaderValue`, a
+response's `set-cookie` aside. Same approach extends to
 URL query strings — parse the URL, exact-match each query
 parameter value, redact in place. Body redaction is out of scope;
 provider SDKs don't place keys in bodies.
@@ -986,7 +989,10 @@ registered as one of them as `'***'`, names compared without regard to
 case; a response's `set-cookie` still passes through. A value also
 joins the value-matching set only at 20 characters or more, long
 enough to be distinctive: a short one there would blank that word
-everywhere it appears.
+everywhere it appears. A value behind a `Bearer `, `Basic ` or
+`Token ` prefix, in any casing, also registers the part after the
+prefix when that part, trimmed, clears the same floor, since a server
+may echo the token alone in an error, a URL or another header.
 
 **Net effect.** API keys exist in unredacted form only at the
 actual `fetch()` boundary; they never reach the Zustand store,

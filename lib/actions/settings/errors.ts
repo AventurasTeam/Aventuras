@@ -1,6 +1,7 @@
 /**
- * The write landed but the store could not be re-read, so every rendered copy of App Settings is
- * stale. Distinct from a failed save: the caller must not tell the user the write was lost.
+ * A batch committed but the store could not be re-read, so every rendered copy of App Settings is
+ * stale; a guarded writer that couldn't read back its row can't tell whether its statement matched.
+ * Not a failed save: the caller must not tell the user the write was lost.
  */
 export class AppSettingsStaleStoreError extends Error {
   constructor() {
@@ -14,13 +15,16 @@ export class AppSettingsStaleReferenceError extends Error {
   readonly missingProviderIds: readonly string[]
   readonly missingProfileIds: readonly string[]
 
-  constructor(missing: { providerIds?: readonly string[]; profileIds?: readonly string[] }) {
-    super(
-      `App settings no longer hold ${describeMissing(missing.providerIds ?? [], missing.profileIds ?? [])}`,
-    )
+  constructor(
+    missing: { providerIds?: readonly string[]; profileIds?: readonly string[] },
+    options?: { cause?: unknown },
+  ) {
+    const providerIds = missing.providerIds ?? []
+    const profileIds = missing.profileIds ?? []
+    super(`App settings no longer hold ${describeMissing(providerIds, profileIds)}`, options)
     this.name = 'AppSettingsStaleReferenceError'
-    this.missingProviderIds = missing.providerIds ?? []
-    this.missingProfileIds = missing.profileIds ?? []
+    this.missingProviderIds = providerIds
+    this.missingProfileIds = profileIds
   }
 }
 

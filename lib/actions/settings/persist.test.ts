@@ -11,7 +11,12 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
-import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
+import {
+  appSettingsUpdateOp,
+  persistAppSettingsOps,
+  rehydrateOrThrowStale,
+  runReferenceGuarded,
+} from './persist'
 import { addProvider, quickWireModel, setAssignments, setDefaultProvider } from './providers'
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>
@@ -177,6 +182,23 @@ describe('persistAppSettingsOps', () => {
       persistAppSettingsOps([appSettingsUpdateOp(t.db, { defaultProviderId: 'prov-1' })], ctx()),
     ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
     expect(row().default_provider_id).toBe('prov-1')
+  })
+})
+
+describe('runReferenceGuarded', () => {
+  it("keeps the batch's own error as the cause of the stale-reference error", async () => {
+    const batchError = new Error('database is locked')
+    const failing = { db: t.db, runInTransaction: () => Promise.reject(batchError) }
+
+    const error = await runReferenceGuarded(
+      { providerIds: ['prov-gone'], profileIds: [] },
+      [appSettingsUpdateOp(t.db, { defaultProviderId: 'prov-gone' })],
+      failing,
+    ).catch((thrown: unknown) => thrown)
+
+    expect(error).toBeInstanceOf(AppSettingsStaleReferenceError)
+    expect(error).toHaveProperty('missingProviderIds', ['prov-gone'])
+    expect(error).toHaveProperty('cause', batchError)
   })
 })
 

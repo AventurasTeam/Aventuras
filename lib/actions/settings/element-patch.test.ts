@@ -14,6 +14,7 @@ import {
   applyProviderPatch,
   profilePatchExpr,
   providerPatchExpr,
+  type EndpointWipe,
   type ProfilePatch,
   type ProviderPatch,
 } from './element-patch'
@@ -109,6 +110,34 @@ describe('applyProviderPatch', () => {
       applyProviderPatch(PROVIDER, { set: { customHeaders: { 'X-A': 'line\nbreak' } } }),
     ).toThrow(/printable ASCII/)
   })
+
+  it.each<[string, ProviderInstance, ProviderPatch, EndpointWipe]>([
+    [
+      'a patch leaving the endpoint alone',
+      PROVIDER,
+      { set: { displayName: 'R' } },
+      { kind: 'none' },
+    ],
+    ['an endpoint moved', PROVIDER, { set: { endpoint: 'http://y/v1' } }, { kind: 'always' }],
+    ['an endpoint removed', PROVIDER, { remove: ['endpoint'] }, { kind: 'always' }],
+    [
+      'an endpoint that normalizes alike',
+      PROVIDER,
+      { set: { endpoint: 'http://x/v1/ ' } },
+      { kind: 'if-stored-differs', held: 'http://x/v1' },
+    ],
+    [
+      'an empty endpoint on a provider with none',
+      SIBLING,
+      { set: { endpoint: '' } },
+      { kind: 'if-stored-differs', held: undefined },
+    ],
+  ])(
+    'decides the cache wipe for %s against the element it was handed',
+    (_l, current, patch, wipe) => {
+      expect(applyProviderPatch(current, patch).wipe).toStrictEqual(wipe)
+    },
+  )
 })
 
 describe('applyProfilePatch', () => {
@@ -176,7 +205,7 @@ describe('the patch expressions, written in SQL', () => {
     await t.runInTransaction([
       appSettingsUpdateOp(t.db, {
         providers: jsonRewriteArrayElementById(appSettings.providers, PROVIDER.id, (elem) =>
-          providerPatchExpr(elem, applied, { kind: 'none' }),
+          providerPatchExpr(elem, applied),
         ),
       }),
     ])

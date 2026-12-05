@@ -937,6 +937,16 @@ change amends the scope above.
   ([The wizard's Memory cost](#the-wizards-memory-cost)): without it
   the stored value reaches a story the clamp sent to native.
 
+- **The probe's refusal reason.** `probeProviderEmbeddingDim` reports
+  any write `recordProviderEmbeddingDim` didn't land as
+  `endpoint-changed` (`lib/actions/settings/embedder.ts:75-81`, copy
+  `settings:embedderDefault.testFailed.endpoint-changed`). A catalog
+  refresh landing between the probe's write and its read-back, which
+  drops an unlisted probed entry as C1's merge does, or the provider
+  leaving the row, shows "endpoint changed" though it didn't; a retry
+  lands. Default: the rebuilt probe tells them apart, or its copy
+  covers both. Found at Slice 7.3's review (2026-12-05).
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._

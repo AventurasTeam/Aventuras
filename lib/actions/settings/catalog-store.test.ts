@@ -310,6 +310,26 @@ describe('storeModelCatalog: the merge', () => {
     ])
   })
 
+  it("keeps a custom id's entry by the row's custom ids, not the store's", async () => {
+    await storeProviders([P1])
+    writeRowProviders([
+      {
+        ...P1,
+        customModelIds: ['c-new'],
+        cachedModels: [{ id: 'c-new', capabilities: { embedding: true, embeddingDim: 64 } }],
+      },
+    ])
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx())).toBe(
+      'landed',
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'm1', listed: true },
+      { id: 'c-new', capabilities: { embedding: true, embeddingDim: 64 } },
+    ])
+  })
+
   it("leaves a sibling provider's element as it was", async () => {
     const P0: ProviderInstance = {
       ...P1,
@@ -387,24 +407,49 @@ describe('storeModelCatalog: the stale store', () => {
     expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
   })
 
-  it('throws AppSettingsStaleStoreError when the batch commits and its read-back fails', async () => {
-    await storeProviders([P1])
-    const run: typeof testDb.runInTransaction = async (ops) => {
+  // The batch commits, then the writer's read-back select fails; the store's re-read runs as usual.
+  const failingReadBack = () => ({
+    db: testDb.db,
+    runInTransaction: async (ops: Parameters<typeof testDb.runInTransaction>[0]) => {
       await testDb.runInTransaction(ops)
       vi.spyOn(testDb.db, 'select').mockImplementationOnce(() => {
-        throw new Error('read-back failed')
+        throw new Error('SQLITE_BUSY: database is locked')
       })
-    }
+    },
+  })
 
-    await expect(
-      storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), {
-        db: testDb.db,
-        runInTransaction: run,
-      }),
-    ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+  it("reports landed when the read-back fails and the store's re-read holds the list", async () => {
+    await storeProviders([P1])
+
+    expect(
+      await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), failingReadBack()),
+    ).toBe('landed')
 
     expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
     expect(appSettingsStore.getAppSettings().providers[0].cachedAt).toBe(FETCHED_AT)
+  })
+
+  it("reports endpoint-changed when the read-back fails and the store's re-read shows the row moved", async () => {
+    await storeProviders([P1])
+    writeRowProviders([{ ...P1, endpoint: 'http://y/v1' }])
+
+    expect(
+      await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), failingReadBack()),
+    ).toBe('endpoint-changed')
+
+    expect(rowProvider('p1')?.cachedModels).toBeUndefined()
+    expect(appSettingsStore.getAppSettings().providers[0].endpoint).toBe('http://y/v1')
+  })
+
+  it("throws AppSettingsStaleStoreError when the read-back and the store's re-read both fail", async () => {
+    await storeProviders([P1])
+    breakTheReRead()
+
+    await expect(
+      storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), failingReadBack()),
+    ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+
+    expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
   })
 
   it('reports endpoint-changed, not a stale store, when the statement refuses and the re-read fails', async () => {

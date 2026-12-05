@@ -132,8 +132,13 @@ function storedProvider(id: string): ProviderInstance {
 const seededModels = () =>
   appSettingsStore.getAppSettings().profiles.map((p) => [p.name, p.modelRef?.modelId])
 
-function seedFor(provider: Pick<ProviderInstance, 'id' | 'type'>, modelIds: readonly string[]) {
-  return buildProfileSeedOps({ provider, modelIds, table: TABLE }, t.db)
+// A provider as a landed fetch leaves it: `cachedAt` set and every listed id flagged.
+function withFetchedList(provider: ProviderInstance, ids: readonly string[]): ProviderInstance {
+  return { ...provider, cachedAt: 1, cachedModels: ids.map((id) => ({ id, listed: true })) }
+}
+
+function seedFor(provider: ProviderInstance) {
+  return buildProfileSeedOps({ provider, table: TABLE }, t.db)
 }
 
 describe('buildProfileSeedOps', () => {
@@ -142,7 +147,7 @@ describe('buildProfileSeedOps', () => {
   })
 
   it('seeds the narrative and agent profiles under fresh ids, and the matrix by name', async () => {
-    await t.runInTransaction(seedFor(ANTHROPIC, ALL_LISTED))
+    await t.runInTransaction(seedFor(withFetchedList(ANTHROPIC, ALL_LISTED)))
 
     const { profiles, assignments } = await storedSeed()
     expect(profiles).toStrictEqual([
@@ -186,17 +191,19 @@ describe('buildProfileSeedOps', () => {
   })
 
   it('gives every build fresh ids', async () => {
-    await t.runInTransaction(seedFor(ANTHROPIC, ALL_LISTED))
+    await t.runInTransaction(seedFor(withFetchedList(ANTHROPIC, ALL_LISTED)))
     const first = (await storedSeed()).profiles.map((p) => p.id)
 
-    await t.runInTransaction(seedFor(ANTHROPIC, ALL_LISTED))
+    await t.runInTransaction(seedFor(withFetchedList(ANTHROPIC, ALL_LISTED)))
 
     const second = (await storedSeed()).profiles.map((p) => p.id)
     expect(second.filter((id) => first.includes(id))).toEqual([])
   })
 
   it('seeds a default whose model a non-empty list lacks without modelRef, keeping its fields and slots', async () => {
-    await t.runInTransaction(seedFor(ANTHROPIC, ['claude-narrative', 'claude-fast', 'other']))
+    await t.runInTransaction(
+      seedFor(withFetchedList(ANTHROPIC, ['claude-narrative', 'claude-fast', 'other'])),
+    )
 
     const { profiles, assignments } = await storedSeed()
     const heavy = named(profiles, 'Heavy reasoning')
@@ -216,26 +223,15 @@ describe('buildProfileSeedOps', () => {
     ])
   })
 
-  it('seeds every default as written from an empty list (R25)', async () => {
-    await t.runInTransaction(seedFor(ANTHROPIC, []))
+  it('seeds every default as written from a provider with no fetched list (R25)', async () => {
+    await t.runInTransaction(seedFor(ANTHROPIC))
 
     const { profiles } = await storedSeed()
     expect(profiles.map((p) => [p.name, p.modelRef?.modelId])).toEqual(AS_WRITTEN)
   })
 
   it('seeds one unset narrative profile and no assignments for a type with no entry', async () => {
-    await t.runInTransaction(seedFor(LOCAL, ['m-1']))
-
-    expect(await storedSeed()).toStrictEqual({
-      profiles: [{ id: expect.stringMatching(PROF_ID), kind: 'narrative', name: 'Narrative' }],
-      assignments: {},
-    })
-  })
-
-  it('reads PROVIDER_DEFAULTS, which has no entry yet, when no table is given', async () => {
-    await t.runInTransaction(
-      buildProfileSeedOps({ provider: ANTHROPIC, modelIds: ALL_LISTED }, t.db),
-    )
+    await t.runInTransaction(seedFor(withFetchedList(LOCAL, ['m-1'])))
 
     expect(await storedSeed()).toStrictEqual({
       profiles: [{ id: expect.stringMatching(PROF_ID), kind: 'narrative', name: 'Narrative' }],
@@ -248,15 +244,13 @@ describe('buildProfileSeedOps', () => {
       anthropic: { ...ANTHROPIC_DEFAULTS, defaultAssignments: { classifier: 'Missing tasks' } },
     }
 
-    expect(() => buildProfileSeedOps({ provider: ANTHROPIC, modelIds: [], table }, t.db)).toThrow(
-      'Missing tasks',
-    )
+    expect(() => buildProfileSeedOps({ provider: ANTHROPIC, table }, t.db)).toThrow('Missing tasks')
   })
 
   it('returns one statement and writes nothing until it runs', async () => {
     const before = rawSeed()
 
-    const ops = seedFor(ANTHROPIC, ALL_LISTED)
+    const ops = seedFor(withFetchedList(ANTHROPIC, ALL_LISTED))
 
     expect(ops).toHaveLength(1)
     expect(rawSeed()).toEqual(before)
@@ -503,15 +497,19 @@ describe('resetProfiles', () => {
     expect((await storedSeed()).assignments).toEqual({})
   })
 
-  it('reads PROVIDER_DEFAULTS when no table is given', async () => {
-    await seedRow({
-      providers: [
-        { ...ANTHROPIC, cachedModels: [{ id: 'claude-narrative', listed: true }], cachedAt: 1 },
-      ],
-      defaultProviderId: ANTHROPIC.id,
+  it('refuses a default provider the row lost after the store read it, writing nothing', async () => {
+    await seedRow({ providers: [ANTHROPIC, LOCAL], defaultProviderId: ANTHROPIC.id })
+    t.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[0]')`)
+    expect(storedProvider(ANTHROPIC.id).type).toBe('anthropic')
+    const before = rawSeed()
+
+    await expect(resetProfiles(ctx(), { table: TABLE })).rejects.toMatchObject({
+      name: 'AppSettingsStaleReferenceError',
+      missingProviderIds: [ANTHROPIC.id],
     })
 
-    expect(await resetProfiles(ctx())).toEqual({ path: 'no-defaults', sourceType: 'anthropic' })
+    expect(rawSeed()).toEqual(before)
+    expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([LOCAL.id])
   })
 
   it('throws the stale-store error when the re-read fails, the seed on disk', async () => {

@@ -106,7 +106,7 @@ function resolveUpstream(ctx: MockContext, lane: Lane) {
   return ctx.state.upstreams.find((u) => u.id === lane.upstreamId) ?? null
 }
 
-// Annotates a classifier run after a narrative that carried <state>; it'd look like the real path.
+// Says why a per-turn classifier ran; unannotated, a failed fold looks like the ordinary fallback.
 function piggybackNote(ctx: MockContext, key: string): string | undefined {
   if (!PER_TURN_CLASSIFIER_LANES.has(key)) return undefined
   if (ctx.log.lastNarrativeHadState === true)

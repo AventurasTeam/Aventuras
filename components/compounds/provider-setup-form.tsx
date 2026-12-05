@@ -24,12 +24,13 @@ const PROVIDER_ID = 'interim-oai-compat'
 
 type CatalogState = 'idle' | 'fetching' | 'failed'
 
-// Superseded isn't a failure (C1): the provider went while the fetch ran.
+// Superseded isn't a failure (C1): the provider went, or its endpoint changed, while the fetch ran.
 function settledCatalogState(result: CatalogRefreshResult): CatalogState {
   return result.ok || result.kind === 'superseded' ? 'idle' : 'failed'
 }
 
-// A stale store means the list landed (C2's Save outcomes); any other throw stored nothing.
+// A stale store follows a committed batch, so the list may be on disk; any other throw
+// stored nothing.
 function thrownCatalogState(error: unknown): CatalogState {
   return error instanceof AppSettingsStaleStoreError ? 'idle' : 'failed'
 }

@@ -40,7 +40,21 @@ function addSecret(value: string): void {
   knownSecrets.add(trimmed)
 }
 
-/** Adds the value's key, custom header names and long header values; nothing is ever removed. */
+function addLongHeaderSecret(value: string): void {
+  if (value.trim().length >= MIN_HEADER_VALUE_SECRET_LENGTH) addSecret(value)
+}
+
+// A server may echo the token alone, so it registers beside the whole value.
+function authTokenOf(value: string): string | undefined {
+  const sent = trimHttpWhitespace(value)
+  const prefix = AUTH_PREFIXES.find((candidate) => sent.toLowerCase().startsWith(candidate))
+  return prefix === undefined ? undefined : sent.slice(prefix.length)
+}
+
+/**
+ * Adds the value's key, custom header names, and long header values with the long token behind
+ * an auth prefix; nothing is ever removed.
+ */
 export function registerProviderSecrets(provider: {
   apiKey: string
   customHeaders?: Readonly<Record<string, string>>
@@ -48,7 +62,9 @@ export function registerProviderSecrets(provider: {
   addSecret(provider.apiKey)
   for (const [name, value] of Object.entries(provider.customHeaders ?? {})) {
     knownHeaderNames.add(name.toLowerCase())
-    if (value.trim().length >= MIN_HEADER_VALUE_SECRET_LENGTH) addSecret(value)
+    addLongHeaderSecret(value)
+    const token = authTokenOf(value)
+    if (token !== undefined) addLongHeaderSecret(token)
   }
 }
 
@@ -71,23 +87,23 @@ export function redactHeaderValue(value: string): string {
   return value
 }
 
+function redactNamedHeader(name: string, value: string): string {
+  return knownHeaderNames.has(name.toLowerCase()) ? REDACTED : redactHeaderValue(value)
+}
+
 export function redactHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => [
-      key,
-      knownHeaderNames.has(key.toLowerCase()) ? REDACTED : redactHeaderValue(value),
-    ]),
+    Object.entries(headers).map(([key, value]) => [key, redactNamedHeader(key, value)]),
   )
 }
 
 // `set-cookie` is the provider's own session state, not a secret of ours, so it passes as sent.
 export function redactResponseHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => {
-      const name = key.toLowerCase()
-      if (name === 'set-cookie') return [key, value]
-      return [key, knownHeaderNames.has(name) ? REDACTED : redactHeaderValue(value)]
-    }),
+    Object.entries(headers).map(([key, value]) => [
+      key,
+      key.toLowerCase() === 'set-cookie' ? value : redactNamedHeader(key, value),
+    ]),
   )
 }
 

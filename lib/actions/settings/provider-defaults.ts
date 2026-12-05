@@ -1,5 +1,5 @@
 import {
-  hasFetchedModelList,
+  checkableModelIds,
   modelSettingsOf,
   overrideSettingsOf,
   PROVIDER_DEFAULTS,
@@ -10,13 +10,17 @@ import { modelProfileSchema, type ModelProfile, type ProviderInstance, type SqlO
 import { generateId } from '@/lib/ids'
 import { appSettingsStore } from '@/lib/stores'
 
-import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
+import {
+  appSettingsUpdateOp,
+  persistAppSettingsOps,
+  rehydrateOrThrowStale,
+  runReferenceGuarded,
+} from './persist'
 import type { DbCtx } from '../types'
 
-export type ResetProfilesResult = {
-  path: 'defaults' | 'no-defaults'
-  sourceType: ProviderInstance['type'] | null
-}
+export type ResetProfilesResult =
+  | { path: 'defaults'; sourceType: ProviderInstance['type'] }
+  | { path: 'no-defaults'; sourceType: ProviderInstance['type'] | null }
 
 type ProfileSeed = { profiles: ModelProfile[]; assignments: Record<string, string> }
 
@@ -76,33 +80,23 @@ function entrySeed(
  */
 export function buildProfileSeedOps(
   input: {
-    provider: Pick<ProviderInstance, 'id' | 'type'>
-    modelIds: readonly string[]
+    provider: Pick<ProviderInstance, 'id' | 'type' | 'cachedAt' | 'cachedModels' | 'customModelIds'>
     table?: ProviderDefaultsTable
   },
   db: DbCtx['db'],
 ): SqlOp[] {
-  const entry = (input.table ?? PROVIDER_DEFAULTS)[input.provider.type]
+  const { provider } = input
+  const entry = (input.table ?? PROVIDER_DEFAULTS)[provider.type]
   const seed =
-    entry === undefined ? unsetSeed() : entrySeed(entry, input.provider.id, input.modelIds)
+    entry === undefined ? unsetSeed() : entrySeed(entry, provider.id, checkableModelIds(provider))
   return [appSettingsUpdateOp(db, seed)]
-}
-
-// The ids a fetched list makes checkable: its flagged entries and the custom ids (an unflagged
-// entry is a probe's or a removed custom id's leftover); none with no fetched list (C10).
-function listedModelIds(provider: ProviderInstance): string[] {
-  if (!hasFetchedModelList(provider)) return []
-  return [
-    ...new Set([
-      ...(provider.cachedModels ?? []).filter((model) => model.listed === true).map((m) => m.id),
-      ...(provider.customModelIds ?? []),
-    ]),
-  ]
 }
 
 /**
  * `Reset Profiles to defaults`: re-seeds both columns from the stored default provider's type.
  * No default provider, or one no longer stored, takes the no-defaults path with no source type.
+ * A defaults seed whose provider the row no longer holds throws `AppSettingsStaleReferenceError`
+ * with nothing written.
  */
 export async function resetProfiles(
   ctx: DbCtx,
@@ -115,10 +109,12 @@ export async function resetProfiles(
     await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, unsetSeed())], ctx)
     return { path: 'no-defaults', sourceType: null }
   }
-  const modelIds = listedModelIds(provider)
-  await persistAppSettingsOps(buildProfileSeedOps({ provider, modelIds, table }, ctx.db), ctx)
-  return {
-    path: table[provider.type] === undefined ? 'no-defaults' : 'defaults',
-    sourceType: provider.type,
+  const ops = buildProfileSeedOps({ provider, table }, ctx.db)
+  if (table[provider.type] === undefined) {
+    await persistAppSettingsOps(ops, ctx)
+    return { path: 'no-defaults', sourceType: provider.type }
   }
+  await runReferenceGuarded({ providerIds: [provider.id], profileIds: [] }, ops, ctx)
+  await rehydrateOrThrowStale(ctx)
+  return { path: 'defaults', sourceType: provider.type }
 }

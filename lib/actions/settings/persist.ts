@@ -74,8 +74,8 @@ async function missingFromRow(refs: References, db: DbCtx['db']): Promise<Refere
 
 /**
  * Runs `ops` as one transaction that rolls back whole when the row no longer holds an id in
- * `refs`; that throws `AppSettingsStaleReferenceError` after re-reading the store. Doesn't
- * rehydrate on success.
+ * `refs`; that throws `AppSettingsStaleReferenceError`, the batch's error as its cause, after
+ * re-reading the store. Doesn't rehydrate on success.
  */
 export async function runReferenceGuarded(
   refs: References,
@@ -90,7 +90,7 @@ export async function runReferenceGuarded(
     if (missing === null) throw error
     // The store then drops what the row lost, so the caller's own invalid reason shows.
     await rehydrateAppSettings(ctx.db)
-    throw new AppSettingsStaleReferenceError(missing)
+    throw new AppSettingsStaleReferenceError(missing, { cause: error })
   }
 }
 

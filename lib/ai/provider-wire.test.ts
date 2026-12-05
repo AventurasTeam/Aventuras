@@ -246,10 +246,12 @@ describe('resolveProviderBase', () => {
 describe('buildProviderRequest', () => {
   it('sends Anthropic its key, its version and the browser-access header at api.anthropic.com', () => {
     expect(
-      buildProviderRequest({ type: 'anthropic', apiKey: 'sk-ant' }, ANTHROPIC, '/models', {
-        query: { limit: '1000' },
-        sendKey: true,
-      }),
+      buildProviderRequest(
+        { type: 'anthropic', apiKey: 'sk-ant', customHeaders: {} },
+        ANTHROPIC,
+        '/models',
+        { query: { limit: '1000' }, sendKey: true },
+      ),
     ).toEqual({
       url: 'https://api.anthropic.com/v1/models?limit=1000',
       headers: {
@@ -263,7 +265,7 @@ describe('buildProviderRequest', () => {
   it('sends the browser-access header to api.anthropic.com named with its default port', () => {
     expect(
       buildProviderRequest(
-        { type: 'anthropic', apiKey: 'sk-ant' },
+        { type: 'anthropic', apiKey: 'sk-ant', customHeaders: {} },
         'https://api.anthropic.com:443/v1',
         '/models',
         { sendKey: true },
@@ -279,9 +281,12 @@ describe('buildProviderRequest', () => {
     'leaves the browser-access header off for the base %s',
     (base) => {
       expect(
-        buildProviderRequest({ type: 'anthropic', apiKey: 'sk-ant' }, base, '/models', {
-          sendKey: true,
-        }),
+        buildProviderRequest(
+          { type: 'anthropic', apiKey: 'sk-ant', customHeaders: {} },
+          base,
+          '/models',
+          { sendKey: true },
+        ),
       ).toEqual({
         url: `${base}/models`,
         headers: { 'x-api-key': 'sk-ant', 'anthropic-version': '2023-06-01' },
@@ -295,23 +300,31 @@ describe('buildProviderRequest', () => {
       'anthropic-dangerous-direct-browser-access': 'true',
     }
     expect(
-      buildProviderRequest({ type: 'anthropic', apiKey: 'sk-ant' }, ANTHROPIC, '/models', {
-        sendKey: false,
-      }).headers,
+      buildProviderRequest(
+        { type: 'anthropic', apiKey: 'sk-ant', customHeaders: {} },
+        ANTHROPIC,
+        '/models',
+        { sendKey: false },
+      ).headers,
     ).toEqual(keyless)
     expect(
-      buildProviderRequest({ type: 'anthropic', apiKey: '' }, ANTHROPIC, '/models', {
-        sendKey: true,
-      }).headers,
+      buildProviderRequest(
+        { type: 'anthropic', apiKey: '', customHeaders: {} },
+        ANTHROPIC,
+        '/models',
+        { sendKey: true },
+      ).headers,
     ).toEqual(keyless)
   })
 
   it("puts Google's key in the query, after the fixed query, and sends no key header", () => {
     expect(
-      buildProviderRequest({ type: 'google', apiKey: 'g-key' }, GOOGLE, '/models', {
-        query: { pageSize: '1000' },
-        sendKey: true,
-      }),
+      buildProviderRequest(
+        { type: 'google', apiKey: 'g-key', customHeaders: {} },
+        GOOGLE,
+        '/models',
+        { query: { pageSize: '1000' }, sendKey: true },
+      ),
     ).toEqual({
       url: `${GOOGLE}/models?pageSize=1000&key=g-key`,
       headers: {},
@@ -320,23 +333,27 @@ describe('buildProviderRequest', () => {
 
   it('encodes the query values it is handed', () => {
     expect(
-      buildProviderRequest({ type: 'google', apiKey: 'g-key' }, GOOGLE, '/models', {
-        query: { pageSize: '1000', pageToken: 'a+b/c=' },
-        sendKey: true,
-      }).url,
+      buildProviderRequest(
+        { type: 'google', apiKey: 'g-key', customHeaders: {} },
+        GOOGLE,
+        '/models',
+        { query: { pageSize: '1000', pageToken: 'a+b/c=' }, sendKey: true },
+      ).url,
     ).toBe(`${GOOGLE}/models?pageSize=1000&pageToken=a%2Bb%2Fc%3D&key=g-key`)
   })
 
   it('sends Google no key parameter when told not to, or when it has none', () => {
     const expected = `${GOOGLE}/models?pageSize=1000`
     expect(
-      buildProviderRequest({ type: 'google', apiKey: 'g-key' }, GOOGLE, '/models', {
-        query: { pageSize: '1000' },
-        sendKey: false,
-      }).url,
+      buildProviderRequest(
+        { type: 'google', apiKey: 'g-key', customHeaders: {} },
+        GOOGLE,
+        '/models',
+        { query: { pageSize: '1000' }, sendKey: false },
+      ).url,
     ).toBe(expected)
     expect(
-      buildProviderRequest({ type: 'google', apiKey: '' }, GOOGLE, '/models', {
+      buildProviderRequest({ type: 'google', apiKey: '', customHeaders: {} }, GOOGLE, '/models', {
         query: { pageSize: '1000' },
         sendKey: true,
       }).url,
@@ -347,9 +364,12 @@ describe('buildProviderRequest', () => {
     'sends %s its key as a Bearer token',
     (type) => {
       expect(
-        buildProviderRequest({ type, apiKey: 'sk-b' }, 'https://api.example.test/v1', '/models', {
-          sendKey: true,
-        }),
+        buildProviderRequest(
+          { type, apiKey: 'sk-b', customHeaders: {} },
+          'https://api.example.test/v1',
+          '/models',
+          { sendKey: true },
+        ),
       ).toEqual({
         url: 'https://api.example.test/v1/models',
         headers: { authorization: 'Bearer sk-b' },
@@ -360,7 +380,7 @@ describe('buildProviderRequest', () => {
   it('sends nothing for a keyless provider, or for a request told not to send the key', () => {
     expect(
       buildProviderRequest(
-        { type: 'openai-compatible', apiKey: '' },
+        { type: 'openai-compatible', apiKey: '', customHeaders: {} },
         'http://localhost:1234/v1',
         '/models',
         { sendKey: true },
@@ -368,7 +388,7 @@ describe('buildProviderRequest', () => {
     ).toEqual({ url: 'http://localhost:1234/v1/models', headers: {} })
     expect(
       buildProviderRequest(
-        { type: 'openrouter', apiKey: 'sk-or' },
+        { type: 'openrouter', apiKey: 'sk-or', customHeaders: {} },
         'https://openrouter.ai/api/v1',
         '/models',
         { query: {}, sendKey: false },
@@ -379,7 +399,7 @@ describe('buildProviderRequest', () => {
   it('appends a fixed query to the path', () => {
     expect(
       buildProviderRequest(
-        { type: 'nanogpt', apiKey: 'sk-n' },
+        { type: 'nanogpt', apiKey: 'sk-n', customHeaders: {} },
         'https://nano-gpt.com/api/v1',
         '/models',
         { query: { detailed: 'true' }, sendKey: true },
@@ -396,10 +416,12 @@ describe('buildProviderRequest: header layers', () => {
 
   it("sets a call's own headers after the type's", () => {
     expect(
-      buildProviderRequest({ type: 'nvidia-nim', apiKey: 'sk-b' }, BASE, '/chat/completions', {
-        sendKey: true,
-        headers: { 'content-type': 'application/json' },
-      }).headers,
+      buildProviderRequest(
+        { type: 'nvidia-nim', apiKey: 'sk-b', customHeaders: {} },
+        BASE,
+        '/chat/completions',
+        { sendKey: true, headers: { 'content-type': 'application/json' } },
+      ).headers,
     ).toStrictEqual({ authorization: 'Bearer sk-b', 'content-type': 'application/json' })
   })
 
