@@ -153,11 +153,20 @@ async function seed(): Promise<
   })
   await rehydrateAppSettings(db)
   const story = sqlite.prepare(
-    'INSERT INTO stories (id, title, settings, created_at, updated_at, last_opened_at) VALUES (?,?,?,?,?,?)',
+    'INSERT INTO stories (id, title, settings, created_at, updated_at, last_opened_at, status) VALUES (?,?,?,?,?,?,?)',
   )
   // s1 selects MiniLM. s2 is on Gemma with a stored marker towards MiniLM; never opened but
-  // touched last, so by COALESCE(last_opened_at, updated_at) it is the most recent.
-  story.run('s1', TITLES.s1, JSON.stringify(settingsOn('local', MINILM)), 1000, 1000, 3000)
+  // touched last, so by COALESCE(last_opened_at, updated_at) it is the most recent. Archived
+  // stories are users too.
+  story.run(
+    's1',
+    TITLES.s1,
+    JSON.stringify(settingsOn('local', MINILM)),
+    1000,
+    1000,
+    3000,
+    'active',
+  )
   story.run(
     's2',
     TITLES.s2,
@@ -165,10 +174,19 @@ async function seed(): Promise<
     1000,
     5000,
     null,
+    'archived',
   )
-  story.run('s3', TITLES.s3, JSON.stringify(settingsOn('local', GEMMA)), 1000, 1000, 2000)
+  story.run('s3', TITLES.s3, JSON.stringify(settingsOn('local', GEMMA)), 1000, 1000, 2000, 'active')
   // A provider-backed story whose model id matches the local one is not a user of the local model.
-  story.run('s4', TITLES.s4, JSON.stringify(settingsOn('provider', MINILM)), 1000, 1000, 1000)
+  story.run(
+    's4',
+    TITLES.s4,
+    JSON.stringify(settingsOn('provider', MINILM)),
+    1000,
+    1000,
+    1000,
+    'active',
+  )
   const branch = sqlite.prepare(
     'INSERT INTO branches (id, story_id, name, created_at) VALUES (?,?,?,?)',
   )
@@ -265,16 +283,25 @@ describe('listLocalModelUsers', () => {
 
   it('reads a story whose settings are malformed as no user, without failing the read', async () => {
     const ctx = await seed()
+    const story = ctx.sqlite.prepare(
+      "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
+    )
+    story.run('s5', 'Broken', '{ not json', 1000, 9000)
+    story.run('s6', 'Unset', null, 1000, 9000)
+
+    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's2', title: TITLES.s2 },
+      { storyId: 's1', title: TITLES.s1 },
+    ])
+  })
+
+  it('leaves out a draft, even one whose settings select the model', async () => {
+    const ctx = await seed()
     ctx.sqlite
       .prepare(
-        'INSERT INTO stories (id, title, settings, created_at, updated_at) VALUES (?,?,?,?,?)',
+        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'draft')",
       )
-      .run('s5', 'Broken', '{ not json', 1000, 9000)
-    ctx.sqlite
-      .prepare(
-        'INSERT INTO stories (id, title, settings, created_at, updated_at) VALUES (?,?,?,?,?)',
-      )
-      .run('s6', 'Draft', null, 1000, 9000)
+      .run('s7', 'Unfinished', JSON.stringify(settingsOn('local', MINILM)), 1000, 9000)
 
     await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
       { storyId: 's2', title: TITLES.s2 },

@@ -40,7 +40,12 @@ export type RemoveLocalModelResult =
   | { status: 'refused'; refusal: RemoveLocalModelRefusal }
   | { status: 'failed'; message: string }
 
-type StoryRead = { storyId: string; title: string; settings: StorySettings | null }
+type StoryRead = {
+  storyId: string
+  title: string
+  isDraft: boolean
+  settings: StorySettings | null
+}
 
 const defaultCtx = (): DbCtx => ({ db, runInTransaction })
 
@@ -65,7 +70,12 @@ function parseSettings(text: string | null): StorySettings | null {
 /** Every story, in the deletion dialogs' recency order. */
 async function readStories(ctx: DbCtx): Promise<StoryRead[]> {
   const rows = await ctx.db
-    .select({ storyId: stories.id, title: stories.title, settings: settingsText })
+    .select({
+      storyId: stories.id,
+      title: stories.title,
+      status: stories.status,
+      settings: settingsText,
+    })
     .from(stories)
     .orderBy(
       desc(sql`coalesce(${stories.lastOpenedAt}, ${stories.updatedAt})`),
@@ -75,6 +85,7 @@ async function readStories(ctx: DbCtx): Promise<StoryRead[]> {
   return rows.map((row) => ({
     storyId: row.storyId,
     title: row.title,
+    isDraft: row.status === 'draft',
     settings: parseSettings(row.settings),
   }))
 }
@@ -105,14 +116,17 @@ function activityOf(storyId: string, branchIds: readonly string[]): LocalModelAc
   return null
 }
 
-/** Stories whose settings select the model, or whose stored marker targets it, on the local backend. */
+/**
+ * Non-draft stories whose settings select the model, or whose stored marker targets it, on the
+ * local backend; drafts are left out as the deletion dialogs leave them out.
+ */
 export async function listLocalModelUsers(
   modelId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<LocalModelUser[]> {
   const folder = sanitizeModelDirName(modelId)
   return (await readStories(ctx))
-    .filter((row) => row.settings != null && usesFolder(row.settings, folder))
+    .filter((row) => !row.isDraft && row.settings != null && usesFolder(row.settings, folder))
     .map(({ storyId, title }) => ({ storyId, title }))
 }
 
