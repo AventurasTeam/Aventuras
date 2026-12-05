@@ -272,23 +272,28 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
   return { ok: true, dim: result.dim }
 }
 
-/** Evicts then deletes `modelId`'s folder under `root`; refused while one of main's calls runs on it. */
-export async function removeInstalledModel(args: {
-  modelId: string
-  root?: string
-  isFolderBusy: (modelDir: string) => boolean
-}): Promise<{ ok: true } | { ok: false; message: string }> {
+/**
+ * Evicts then deletes the payload's model folder under `root`, userData's embedders/ by default.
+ * Never rejects: a malformed payload or refused id is an envelope, and so is a call of main's
+ * own still running on the folder.
+ */
+export async function removeInstalledModel(
+  args: unknown,
+  deps: { root?: string; isFolderBusy: (modelDir: string) => boolean },
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const { modelId } = (args ?? {}) as { modelId?: unknown }
+  if (typeof modelId !== 'string') return { ok: false, message: 'modelId must be a string' }
   let dir: string
   try {
-    dir = requireModelDir(args.modelId, args.root)
+    dir = requireModelDir(modelId, deps.root)
   } catch (error) {
     return { ok: false, message: messageOf(error) }
   }
   // A renderer reload resets the renderer's hold count while a call here may still run.
-  if (args.isFolderBusy(dir)) {
+  if (deps.isFolderBusy(dir)) {
     return {
       ok: false,
-      message: `${args.modelId} is running an embedder call. Try again in a moment.`,
+      message: `${modelId} is running an embedder call. Try again in a moment.`,
     }
   }
   try {

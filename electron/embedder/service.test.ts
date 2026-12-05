@@ -760,7 +760,7 @@ describe('removeInstalledModel', () => {
     await embed({ modelDir: dir, texts: ['a'] })
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(disposedWithFolder).toEqual([true])
@@ -779,7 +779,7 @@ describe('removeInstalledModel', () => {
     })
     await countTokens({ modelDir: dir, texts: ['abc'] })
 
-    await removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle })
+    await removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle })
     installFolder(MODEL)
     await countTokens({ modelDir: dir, texts: ['abc'] })
 
@@ -790,10 +790,27 @@ describe('removeInstalledModel', () => {
     const dir = installFolder('acme/custom-embedder', '{ not json')
 
     await expect(
-      removeInstalledModel({ modelId: 'acme/custom-embedder', root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: 'acme/custom-embedder' }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
+  })
+
+  it.each<[string, unknown]>([
+    ['no payload', undefined],
+    ['a null payload', null],
+    ['a bare id in place of the payload', MODEL],
+    ['a payload without an id', {}],
+    ['a non-string id', { modelId: 7 }],
+  ])('refuses %s with an envelope and deletes nothing', async (_label, args) => {
+    const dir = installFolder(MODEL)
+
+    await expect(removeInstalledModel(args, { root, isFolderBusy: idle })).resolves.toEqual({
+      ok: false,
+      message: 'modelId must be a string',
+    })
+
+    expect(existsSync(dir)).toBe(true)
   })
 
   it('refuses an id that escapes the root and deletes nothing', async () => {
@@ -801,7 +818,7 @@ describe('removeInstalledModel', () => {
     mkdirSync(outside, { recursive: true })
 
     await expect(
-      removeInstalledModel({ modelId: '../outside', root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: '../outside' }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({
       ok: false,
       message: expect.stringContaining('Invalid model id "../outside"'),
@@ -817,7 +834,7 @@ describe('removeInstalledModel', () => {
     await embed({ modelDir: dir, texts: ['a'] })
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: (folder) => folder === dir }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: (folder) => folder === dir }),
     ).resolves.toEqual({
       ok: false,
       message: `${MODEL} is running an embedder call. Try again in a moment.`,
@@ -840,7 +857,7 @@ describe('removeInstalledModel', () => {
     await embed({ modelDir: dir, texts: ['a'] })
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
@@ -852,7 +869,7 @@ describe('removeInstalledModel', () => {
 
   it('treats a folder that is already gone as removed', async () => {
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
   })
 
@@ -866,7 +883,7 @@ describe('removeInstalledModel', () => {
       readdirHook.failWith = 'ENOENT'
 
       await expect(
-        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
       ).resolves.toEqual({ ok: true })
     })
 
@@ -875,7 +892,7 @@ describe('removeInstalledModel', () => {
       readdirHook.failWith = 'EACCES'
 
       await expect(
-        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
       ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
     })
   })
@@ -890,7 +907,7 @@ describe('removeInstalledModel', () => {
     symlinkSync(outside, dir)
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(() => lstatSync(dir)).toThrow()
@@ -907,7 +924,7 @@ describe('removeInstalledModel', () => {
     symlinkSync(outside, join(dir, 'onnx'))
 
     await expect(
-      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
@@ -928,7 +945,7 @@ describe('removeInstalledModel', () => {
       rmHook.lockedPath = join(stuck, 'weights.bin')
 
       await expect(
-        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+        removeInstalledModel({ modelId: MODEL }, { root, isFolderBusy: idle }),
       ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
 
       expect(existsSync(join(dir, 'meta.json'))).toBe(true)
