@@ -301,10 +301,23 @@ describe('listInstalled', () => {
       'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
     })
     const broken = writeFolder('broken--model', { 'meta.json': '{}' })
-    // A dangling link stats like a file deleted between the folder's listing and its stat.
-    symlinkSync(join(broken, 'gone'), join(broken, 'model.onnx'))
+    // A self-referencing link fails its stat with ELOOP, not with a vanished-file ENOENT.
+    symlinkSync('model.onnx', join(broken, 'model.onnx'))
 
     expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
+  })
+
+  it('keeps a folder listed when a file vanishes between its listing and its stat', () => {
+    const dir = writeFolder('xenova--all-minilm-l6-v2', { 'meta.json': LEGACY_META })
+    // A dangling link stats like a file renamed away after the folder was listed.
+    symlinkSync(join(dir, 'gone'), join(dir, 'last-test.json.tmp'))
+
+    expect(listInstalled()).toEqual([
+      expect.objectContaining({
+        dirName: 'xenova--all-minilm-l6-v2',
+        sizeBytes: Buffer.byteLength(LEGACY_META),
+      }),
+    ])
   })
 
   it('lists nothing when the embedders root is absent', () => {

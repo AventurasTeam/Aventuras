@@ -302,6 +302,20 @@ slice-planning gate forces its resolution before that slice is planned.
   models row.** `lib/stores/ui/installed-models.ts` replaces a ready
   listing with `error` when a later refresh fails, so a rescan failing
   after `Test embedder` unmounts the rows and drops that test's result
-  line. By design today: a failed listing never reads as empty. Found at
+  line. Another consequence: an open curated `Get` download dialog in
+  Embedding models unmounts with it, as its `CatalogDownloadRow`
+  unmounts when `installed` goes null (raised by CodeRabbit on #854). By
+  design today: a failed listing never reads as empty. Found at
   Slice 7.5's review (2026-12-05). **Settled by** a decision whether an
   error after a ready listing keeps the rows and shows an error line.
+
+- **A rejected installed-models listing on the live resolve reaches the
+  reader as an `orchestrator` error, so no embedder fix action is
+  offered.** A desktop IPC failure reading the installed models rejects
+  `resolveStoryEmbedder`; the phase rethrows and the orchestrator maps
+  it to `orchestrator` (once 7b.2 lands it is also captured at stage
+  `resolve` with reason `unexpected`, which is the slice doc's contract
+  with 7b.2), so the reader shows a generic error rather than an
+  `embedder` failure with its fix action. Found at Slice 7.5's PR
+  review (2026-12-05). **Settled by** a fix action for that case, or a
+  decision that a failed read keeps the generic error.

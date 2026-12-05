@@ -33,6 +33,7 @@ import {
   embedderReadDim,
   embedRowsToVecOps,
   embedTexts,
+  findInstalledModel,
   isLocalModelRemovalMarked,
   listInstalledLocal,
   type DrainDeps,
@@ -711,9 +712,24 @@ export async function relabelStory(
     if (settings.embedding_swap_target != null) throw new RelabelBlockedError(storyId)
 
     // Relabel never moves rows between dim families, so the engine refuses unless the
-    // target is READ at the vectors' existing dim. Unresolvable is NOT a refusal: relabel
-    // may name a model no install answers for (renamed copy, id served elsewhere) -> no guard.
-    const resolution = await resolveStorySwapConfigLive(storyId, target)
+    // target is READ at the vectors' existing dim: the resolved config's, else an install's
+    // readable manifest dim (damaged, or ready without an integration row). Absent or corrupt
+    // is NOT a refusal: relabel may name a model no install answers for (renamed copy, id
+    // served elsewhere) -> no guard.
+    let listed: InstalledModelInfo[] = []
+    const resolution = await resolveStorySwapConfigLive(storyId, target, async () => {
+      listed = await listInstalledLocal()
+      return listed
+    })
+    const installed =
+      !resolution.ok && resolution.reason !== 'model-not-installed'
+        ? findInstalledModel(listed, target.modelId)
+        : undefined
+    const targetReadDim = resolution.ok
+      ? embedderReadDim(resolution.config)
+      : installed != null && !installed.corruptMeta
+        ? installed.dim
+        : null
     // Bracketed like runStagingSwap: relabel holds the embedder admission for its
     // duration (through runUserEmbedderAction), so isStorySwapPending refuses
     // turns, but without a progress entry the reader's own gate stays blind and
@@ -725,7 +741,7 @@ export async function relabelStory(
         branchIds,
         oldModelId: settings.embedding_model_id,
         target,
-        targetReadDim: resolution.ok ? embedderReadDim(resolution.config) : null,
+        targetReadDim,
       })
       await refreshStores(storyId, ctx)
     } finally {

@@ -731,6 +731,26 @@ describe('the range embed', () => {
     })
   })
 
+  it('returns aborted, not an embedder failure, when a stop lands during the listing', async () => {
+    await seedPair()
+    await rehydrateStories(fx.ctx.db)
+    const stop = new AbortController()
+    let releaseListing!: () => void
+    vi.mocked(listInstalledLocal).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseListing = () => resolve([])
+        }),
+    )
+
+    const step = runStep(phaseOf({ abortSignal: stop.signal }))
+    await vi.waitFor(() => expect(listInstalledLocal).toHaveBeenCalled())
+    stop.abort()
+    releaseListing()
+
+    expect(await step).toEqual({ status: 'aborted' })
+  })
+
   it('lets a failed read of the installed models escape the close', async () => {
     await seedPair()
     await rehydrateStories(fx.ctx.db)

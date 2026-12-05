@@ -38,6 +38,8 @@ export async function* retrievalPhase(
   if (ctx.abortSignal.aborted) return { status: 'aborted' }
 
   const embedder = await resolveStoryEmbedder(open.storyId, open.settings)
+  // A cancel during the listing outranks a resolution failure the cancelled turn would raise.
+  if (ctx.abortSignal.aborted) return { status: 'aborted' }
   if ('status' in embedder) return embedder
 
   const tail = entries.at(-1)

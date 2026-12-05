@@ -300,9 +300,19 @@ function folderSizeBytes(dir: string): number {
   let size = 0
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
-    size += entry.isDirectory() ? folderSizeBytes(path) : statSync(path).size
+    size += entry.isDirectory() ? folderSizeBytes(path) : fileSizeBytes(path)
   }
   return size
+}
+
+// A file renamed or removed after the folder was listed counts as zero bytes, not a lost folder.
+function fileSizeBytes(path: string): number {
+  try {
+    return statSync(path).size
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
+    throw error
+  }
 }
 
 type ManifestRead = EmbedderInstalledFolder['meta']

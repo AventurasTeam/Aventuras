@@ -5,6 +5,7 @@ import {
   embeddingUpgradePromptOpen,
   latchUpgradePrompt,
   UPGRADE_PROMPT_LATCH_INITIAL,
+  upgradePromptGate,
   upgradePromptShown,
   type EmbeddingUpgradePromptInput,
 } from './upgrade-prompt'
@@ -137,5 +138,40 @@ describe('upgrade prompt latch while the inventory loads', () => {
     expect(waiting).toBe(first)
     expect(upgradePromptShown(waiting, 2, null)).toBe(false)
     expect(upgradePromptShown(latchUpgradePrompt(waiting, 2, true), 2, true)).toBe(true)
+  })
+})
+
+describe('upgradePromptGate', () => {
+  it('is the prompt verdict once the inventory is known', () => {
+    expect(upgradePromptGate(OPEN)).toBe(true)
+    expect(upgradePromptGate({ ...OPEN, defaultUsable: false })).toBe(false)
+    expect(upgradePromptGate({ ...OPEN, recoveryActive: true })).toBe(false)
+  })
+
+  it('is null while the inventory is the only missing input', () => {
+    expect(upgradePromptGate({ ...OPEN, defaultUsable: null })).toBeNull()
+  })
+
+  it.each<[string, Partial<EmbeddingUpgradePromptInput>]>([
+    ['no open story', { storyId: null }],
+    ['story model not loaded', { storyModelId: null }],
+    ['app default unset', { appDefault: null }],
+    ['app default blank', { appDefault: '   ' }],
+    ['same model id', { storyModelId: OPEN.appDefault }],
+    ['swap marker set', { swapTarget: 'x' }],
+    ['swap running', { swapRunning: true }],
+    ['declined this very default', { declined: OPEN.appDefault }],
+    ['deferred this session', { deferred: true }],
+    ['recovery report still open', { recoveryActive: true }],
+  ])('is false while the inventory loads when already closed: %s', (_label, override) => {
+    expect(upgradePromptGate({ ...OPEN, defaultUsable: null, ...override })).toBe(false)
+  })
+
+  it('holds a recovery at the open closed for the open once recovery is acknowledged', () => {
+    const loading = { ...OPEN, defaultUsable: null, recoveryActive: true }
+    const atOpen = latchUpgradePrompt(UPGRADE_PROMPT_LATCH_INITIAL, 1, upgradePromptGate(loading))
+    const acknowledged = { ...OPEN, recoveryActive: false }
+    const landed = latchUpgradePrompt(atOpen, 1, upgradePromptGate(acknowledged))
+    expect(upgradePromptShown(landed, 1, upgradePromptGate(acknowledged))).toBe(false)
   })
 })

@@ -47,6 +47,8 @@ const fakeFs = vi.hoisted(() => ({
   folders: {} as Record<string, Record<string, string>>,
   /** Folders whose list() throws, as one deleted mid-scan does. */
   unlistable: new Set<string>(),
+  /** File names that list() still returns but that are gone: expo reads their size as null. */
+  vanished: new Set<string>(),
 }))
 
 vi.mock('expo-file-system', () => {
@@ -74,6 +76,8 @@ vi.mock('expo-file-system', () => {
       return contentOf(this.uri) !== undefined
     }
     get size(): number {
+      // The typings say number; the module returns null for a file that is gone.
+      if (fakeFs.vanished.has(this.name)) return null as unknown as number
       return contentOf(this.uri)?.length ?? 0
     }
     text(): Promise<string> {
@@ -109,7 +113,8 @@ vi.mock('expo-file-system', () => {
         return Object.keys(fakeFs.folders).map((name) => new Directory(this, name))
       }
       if (fakeFs.unlistable.has(this.name)) throw new Error(`cannot list ${this.name}`)
-      return Object.keys(fakeFs.folders[this.name] ?? {}).map((name) => new File(this, name))
+      const names = [...Object.keys(fakeFs.folders[this.name] ?? {}), ...fakeFs.vanished]
+      return names.map((name) => new File(this, name))
     }
   }
 
@@ -218,6 +223,7 @@ beforeEach(() => {
   fakeFs.rootExists = true
   fakeFs.folders = {}
   fakeFs.unlistable = new Set()
+  fakeFs.vanished = new Set()
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
@@ -482,6 +488,19 @@ describe('listInstalledLocal (native)', () => {
       dir: 'broken--model',
       error: 'cannot list broken--model',
     })
+  })
+
+  it('keeps a folder listed, counting a vanished file as empty, when its size reads null', async () => {
+    fakeFs.folders = {
+      [MINILM_DIR]: { 'meta.json': LEGACY_META, 'model.onnx': 'w', ...CONFIG_AND_TOKENIZERS },
+    }
+    fakeFs.vanished.add('last-test.json.tmp')
+
+    const installed = await listInstalledLocal()
+
+    expect(installed).toEqual([
+      expect.objectContaining({ dirName: MINILM_DIR, sizeBytes: LEGACY_META.length + 7 }),
+    ])
   })
 
   it('reads runtime.json and last-test.json onto the entry', async () => {

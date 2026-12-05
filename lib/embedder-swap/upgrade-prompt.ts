@@ -30,6 +30,16 @@ export function embeddingUpgradePromptOpen(input: EmbeddingUpgradePromptInput): 
   return true
 }
 
+/**
+ * What the latch reads: the prompt's verdict, null only while the installed models are the one
+ * missing input. Any other condition already closing the prompt is a definitive false, so recovery
+ * at the open still drops it however long the scan takes.
+ */
+export function upgradePromptGate(input: EmbeddingUpgradePromptInput): boolean | null {
+  if (input.defaultUsable !== null) return embeddingUpgradePromptOpen(input)
+  return embeddingUpgradePromptOpen({ ...input, defaultUsable: true }) ? null : false
+}
+
 export type UpgradePromptLatch = { evaluatedSeq: number; promptSeq: number | null }
 
 export const UPGRADE_PROMPT_LATCH_INITIAL: UpgradePromptLatch = {

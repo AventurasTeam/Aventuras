@@ -655,7 +655,11 @@ after a reload, a deep link or a branch switch is not one, and an app
 default changed mid-session waits for the next open. The open's one
 reading waits until the installed models are known, so a story opened
 while they load still prompts once they arrive; a provider default
-reads no installed models and never waits.
+reads no installed models and never waits. The wait covers only that
+missing input: any other condition already closing the prompt at the
+open, an unacknowledged recovery report among them, drops it for that
+open at once, so acknowledging the report before the scan lands does
+not bring it back.
 
 Three actions, mirroring the resume prompt rather than inventing a
 shape for this one surface:
