@@ -17,9 +17,17 @@ import { storySettings } from '../locators/story-settings'
 
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
-// Synthetic: the gate compares model ids and never checks the default is
-// installed, so only the Upgrade case below has to make this a real embedder.
+// Synthetic, and installed in every case: the prompt fires only for a usable app default,
+// which for a local one is a ready install.
 const NEWER_DEFAULT = 'e2e/newer-embedder'
+
+// `idOverride` relabels a copy of the provisioned default instead of fetching a second model.
+async function seedNewerDefault(): Promise<string> {
+  const seeded = createSeededUserDataDir()
+  await installEmbedderModel(seeded.userDataDir, { idOverride: NEWER_DEFAULT })
+  setAppEmbeddingModelId(seeded.dbPath, NEWER_DEFAULT)
+  return seeded.userDataDir
+}
 
 async function declinedKey(app: LaunchedApp): Promise<string | undefined> {
   const [[settings]] = await queryApp(app.window, `SELECT settings FROM stories WHERE id = ?`, [
@@ -50,9 +58,8 @@ test.describe('embedding upgrade prompt — Keep', () => {
   let userDataDir: string | undefined
 
   test.beforeAll(async () => {
-    const seeded = createSeededUserDataDir()
-    userDataDir = seeded.userDataDir
-    setAppEmbeddingModelId(seeded.dbPath, NEWER_DEFAULT)
+    test.setTimeout(180_000)
+    userDataDir = await seedNewerDefault()
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
 
@@ -85,10 +92,9 @@ test.describe('embedding upgrade prompt — Keep', () => {
 test.describe('embedding upgrade prompt — Later', () => {
   let userDataDir: string
 
-  test.beforeAll(() => {
-    const seeded = createSeededUserDataDir()
-    userDataDir = seeded.userDataDir
-    setAppEmbeddingModelId(seeded.dbPath, NEWER_DEFAULT)
+  test.beforeAll(async () => {
+    test.setTimeout(180_000)
+    userDataDir = await seedNewerDefault()
   })
 
   // Neither launch below owns the dir — the relaunch has to read back what the
@@ -134,15 +140,10 @@ test.describe('embedding upgrade prompt — Upgrade', () => {
   let userDataDir: string | undefined
 
   test.beforeAll(async () => {
-    // The only case that needs the default to be a real embedder: the pre-seat matches the app
-    // default's exact target, `local:<id>`, so it seats nothing unless that model is installed
-    // on this device. `idOverride` relabels a copy of the provisioned default instead of
-    // fetching a second model.
+    // The pre-seat matches the app default's exact target, `local:<id>`, so it seats the
+    // installed copy and nothing else.
     test.setTimeout(180_000)
-    const seeded = createSeededUserDataDir()
-    userDataDir = seeded.userDataDir
-    await installEmbedderModel(userDataDir, { idOverride: NEWER_DEFAULT })
-    setAppEmbeddingModelId(seeded.dbPath, NEWER_DEFAULT)
+    userDataDir = await seedNewerDefault()
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
 
