@@ -650,6 +650,27 @@ describe('clearModelCache', () => {
     expect(sink).toHaveBeenCalledTimes(2)
   })
 
+  it('refuses a provider the row lost after the store read it, writing nothing and re-arming nothing', async () => {
+    const seeded = await seedClearCache()
+    const sink = vi.fn<(notice: TruncationNotice) => void>()
+    configureTruncationNotice(sink)
+    suspectClearCacheTruncation('prov-clear')
+    seeded.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[0]')`)
+    const before = clearCacheRow(seeded)
+
+    await expect(
+      clearModelCache('prov-clear', { db: seeded.db, runInTransaction: seeded.runInTransaction }),
+    ).rejects.toMatchObject({
+      name: 'AppSettingsStaleReferenceError',
+      missingProviderIds: ['prov-clear'],
+    })
+
+    expect(clearCacheRow(seeded)).toEqual(before)
+    expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual(['prov-kept'])
+    suspectClearCacheTruncation('prov-clear')
+    expect(sink).toHaveBeenCalledTimes(1)
+  })
+
   it('refuses a provider the store does not hold, writing nothing', async () => {
     const seeded = await seedClearCache()
     const before = clearCacheRow(seeded)
