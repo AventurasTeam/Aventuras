@@ -1654,3 +1654,66 @@ describe('parseCatalogPage', () => {
     expect(parseCatalogPage(type, body)).toStrictEqual(page)
   })
 })
+
+describe('fetchModelCatalog: custom headers', () => {
+  const PROXY = { 'X-Proxy-Auth': 'proxy-token-0001' }
+
+  it('sends a custom header on every page', async () => {
+    const pages = [
+      { data: [{ id: 'claude-a' }], has_more: true, first_id: 'claude-a', last_id: 'claude-a' },
+      { data: [{ id: 'claude-b' }], has_more: false, first_id: 'claude-b', last_id: 'claude-b' },
+    ]
+    const { fetchImpl, sent } = serve((_sent, index) => jsonResponse(pages[index]))
+
+    await fetchModelCatalog(valueOf('anthropic', { customHeaders: PROXY }), { fetchImpl })
+
+    expect(sent).toHaveLength(2)
+    expect(sent.map((request) => request.headers['x-proxy-auth'])).toStrictEqual([
+      'proxy-token-0001',
+      'proxy-token-0001',
+    ])
+  })
+
+  it("sends it where the table withholds the key (OpenRouter's catalog)", async () => {
+    const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF.openrouter))
+
+    await fetchModelCatalog(valueOf('openrouter', { customHeaders: PROXY }), { fetchImpl })
+
+    expect(sent[0].headers).toStrictEqual({ 'x-proxy-auth': 'proxy-token-0001' })
+  })
+
+  it.each(['Authorization', 'AUTHORIZATION', 'authorization'])(
+    'a custom %s header replaces the Bearer key, not joining it',
+    async (name) => {
+      const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF.openai))
+
+      await fetchModelCatalog(
+        valueOf('openai', { customHeaders: { [name]: 'Bearer proxy-key-0001' } }),
+        { fetchImpl },
+      )
+
+      expect(sent[0].headers).toStrictEqual({ authorization: 'Bearer proxy-key-0001' })
+    },
+  )
+
+  it.each(['X-Api-Key', 'X-API-KEY', 'x-api-key'])(
+    "a custom %s header replaces Anthropic's key, not joining it",
+    async (name) => {
+      const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF.anthropic))
+
+      await fetchModelCatalog(
+        valueOf('anthropic', { customHeaders: { [name]: 'proxy-ant-key' } }),
+        {
+          fetchImpl,
+        },
+      )
+
+      expect(sent[0].headers).toStrictEqual({
+        'x-api-key': 'proxy-ant-key',
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      })
+      expect(JSON.stringify(sent[0].headers)).not.toContain(KEY_OF.anthropic)
+    },
+  )
+})

@@ -124,25 +124,49 @@ function hostOf(url: string): string | null {
   }
 }
 
+// fetch joins two same-named headers into one comma-separated value, so a later layer's header
+// replaces an earlier one in any casing, as Headers.set does, and goes out under the later name.
+function layerHeaders(
+  layers: readonly (Readonly<Record<string, string>> | undefined)[],
+): Record<string, string> {
+  const byFoldedName = new Map<string, readonly [string, string]>()
+  for (const layer of layers) {
+    for (const [name, value] of Object.entries(layer ?? {})) {
+      byFoldedName.set(name.toLowerCase(), [name, value])
+    }
+  }
+  return Object.fromEntries(byFoldedName.values())
+}
+
+/** The type's own headers, then `opts.headers`, then the provider's custom headers, which win. */
 export function buildProviderRequest(
-  provider: { type: ProviderType; apiKey: string },
+  provider: {
+    type: ProviderType
+    apiKey: string
+    customHeaders?: Readonly<Record<string, string>>
+  },
   base: string,
   path: string,
-  opts: { query?: Readonly<Record<string, string>>; sendKey: boolean },
+  opts: {
+    query?: Readonly<Record<string, string>>
+    sendKey: boolean
+    headers?: Readonly<Record<string, string>>
+  },
 ): { url: string; headers: Record<string, string> } {
   const wire = PROVIDER_WIRE[provider.type]
   const key = opts.sendKey ? provider.apiKey : ''
   const params = new URLSearchParams({ ...opts.query })
-  const headers: Record<string, string> = {}
+  const own: Record<string, string> = {}
   if (key.length > 0) {
     if (wire.keyPlacement === 'query-key') params.set('key', key)
-    else if (wire.keyPlacement === 'x-api-key') headers['x-api-key'] = key
-    else headers.authorization = `Bearer ${key}`
+    else if (wire.keyPlacement === 'x-api-key') own['x-api-key'] = key
+    else own.authorization = `Bearer ${key}`
   }
-  if (provider.type === 'anthropic') headers['anthropic-version'] = ANTHROPIC_VERSION
+  if (provider.type === 'anthropic') own['anthropic-version'] = ANTHROPIC_VERSION
   if (wire.browserAccess !== undefined && hostOf(base) === wire.browserAccess.host) {
-    Object.assign(headers, wire.browserAccess.headers)
+    Object.assign(own, wire.browserAccess.headers)
   }
+  const headers = layerHeaders([own, opts.headers, provider.customHeaders])
   const search = params.toString()
   // Joined, not parsed: scheme-less `localhost:1234/v1` rejects, but `192.168.1.5:8080/v1` resolves
   // on the app's own origin: packaged, it answers 200 with index.html and receives the Bearer key.

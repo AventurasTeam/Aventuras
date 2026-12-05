@@ -49,10 +49,14 @@ export function normalizeModelCatalog(entries: readonly CatalogEntry[]): CachedM
 
 type Bound = ReturnType<typeof boundedSignal>
 
-/** A value's requests: each sent through the capture as `provider:<id>`, all under one bound. */
+/**
+ * A value's requests: each sent through the capture as `provider:<id>`, all under one bound, each
+ * carrying the value's custom headers.
+ */
 export type ProviderCall = {
   type: ProviderType
   apiKey: string
+  customHeaders: Readonly<Record<string, string>>
   base: string
   send: typeof fetch
   bounded: Bound
@@ -73,7 +77,14 @@ export function openProviderCall(
     ...(opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
   })
   const bounded = boundedSignal(opts?.signal, CATALOG_FETCH_TIMEOUT_MS)
-  return { type, apiKey: provider.apiKey, base, send, bounded }
+  return {
+    type,
+    apiKey: provider.apiKey,
+    customHeaders: provider.customHeaders ?? {},
+    base,
+    send,
+    bounded,
+  }
 }
 
 /**
