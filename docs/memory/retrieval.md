@@ -652,10 +652,13 @@ served locally and by a provider is not a swap worth asking about.
 **A story open is an explicit open** — from the library, the landing,
 `Edit info`, the wizard's finish or a recovery reopen. Route hydration
 after a reload, a deep link or a branch switch is not one, and an app
-default changed mid-session waits for the next open. The open's one
-reading waits until the installed models are known, so a story opened
-while they load still prompts once they arrive; a provider default
-reads no installed models and never waits. The wait covers only that
+default changed mid-session waits for the next open. Each open scans
+the installed models afresh and its one reading waits for that scan,
+so a story opened while it runs still prompts once it lands, and a
+model removed outside the app since the last open isn't offered; a
+scan that fails reads as no prompt for that open, and the next open
+scans again. A provider default reads no installed models and never
+waits. The wait covers only that
 missing input: any other condition already closing the prompt at the
 open, an unacknowledged recovery report among them, drops it for that
 open at once, so acknowledging the report before the scan lands does

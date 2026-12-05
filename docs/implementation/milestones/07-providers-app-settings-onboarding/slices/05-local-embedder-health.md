@@ -912,7 +912,10 @@ live target resolve.
   ([The upgrade prompt and the card's stale default](#the-upgrade-prompt-and-the-cards-stale-default)). The
   prompt also reads every non-inventory blocker at the open, so a
   recovery report at the open still drops it while the inventory loads
-  (provisional, from #854's review).
+  (provisional, from #854's review). Each open scans the installed
+  models afresh and reads the scan begun at that open, so a failed or
+  stale boot listing doesn't decide later opens (provisional, from the
+  slice review).
 - **Slice size (D19).** Kept whole, shipped as the stack. #854 moved
   Task 16's two comment-only spec edits into #858 to stay at 98
   non-docs files (provisional).
