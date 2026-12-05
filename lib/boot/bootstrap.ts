@@ -184,8 +184,8 @@ export async function runBootstrap(ctx: DbCtx): Promise<BootHydrateResult> {
   ensureChapterClosePipelineRegistered()
   crashRecovery ??= runCrashRecovery(ctx)
   await crashRecovery
-  // Before the first load, so the store never holds a row without its narrative profile. The
-  // normalize's own parse is the gate: a row the schema rejects stays as stored for recovery.
+  // Before the first load, so unless the normalize itself fails the store never holds a row without
+  // its narrative profile. A row the normalize's parse rejects stays as stored, for recovery.
   const normalized = await normalizeBeforeLoad(ctx)
   // ctx.db (not the module-level default) so recovery and hydrate hit the
   // same instance.
