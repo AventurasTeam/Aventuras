@@ -76,6 +76,11 @@ export type EmbedderBridge = {
   smokeTest(args: {
     modelId: string
   }): Promise<{ ok: true; dim: number } | { ok: false; error: EmbedderErrorEnvelope }>
+  /** Records a `Test embedder` outcome in the model's folder; refuses one without `meta.json`. */
+  recordTestOutcome(args: {
+    modelId: string
+    outcome: { at: number; ok: boolean; message?: string }
+  }): Promise<{ ok: true } | { ok: false; message: string }>
   listInstalled(): Promise<EmbedderInstalledFolder[]>
   downloadFile(args: {
     url: string
