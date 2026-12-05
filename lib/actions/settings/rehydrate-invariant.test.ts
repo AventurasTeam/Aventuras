@@ -236,7 +236,7 @@ const CASES = {
     await removeFavoriteModel(PROVIDER.id, 'm-fav', c)
   },
   resetProfiles: async (c) => {
-    // PROVIDER_DEFAULTS has no entries yet, so the openai-compatible default seeds no defaults.
+    // OpenAI-compatible never has an entry (C10), so reset takes the no-defaults path.
     expect(await resetProfiles(c)).toEqual({ path: 'no-defaults', sourceType: 'openai-compatible' })
   },
   setAppearanceThemeId: async (c) => {

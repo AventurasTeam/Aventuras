@@ -67,7 +67,7 @@ describe('providerInstanceSchema', () => {
     )
   })
 
-  // Spelled in parts: the retired tagged-block flag's name appears nowhere in the tree.
+  // Spelled in parts: the retired tagged-block flag's name appears in no source file.
   const RETIRED_FLAG = ['tagged', 'Block', 'Reliable'].join('')
 
   it('parses a cached entry that still holds the retired tagged-block flag, dropping it', () => {
