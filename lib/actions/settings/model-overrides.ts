@@ -7,8 +7,8 @@ import { persistProviderRewrite } from './persist'
 import type { DbCtx } from '../types'
 
 export type CapabilityOverrideChange = {
-  set?: Partial<CapabilityOverride>
-  remove?: readonly (keyof CapabilityOverride)[]
+  readonly set?: Readonly<Partial<CapabilityOverride>>
+  readonly remove?: readonly (keyof CapabilityOverride)[]
 }
 
 const overrideSetSchema = capabilityOverrideSchema.partial().strict()

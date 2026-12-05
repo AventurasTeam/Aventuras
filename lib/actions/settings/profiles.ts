@@ -26,7 +26,7 @@ export type CreateProfileInput = { name: string; description?: string } & Partia
 >
 
 export type DeleteProfileResult =
-  | { status: 'deleted'; unsetAgents: AgentId[] }
+  | { status: 'deleted'; readonly unsetAgents: readonly AgentId[] }
   | { status: 'refused-narrative' }
   | { status: 'missing' }
 
