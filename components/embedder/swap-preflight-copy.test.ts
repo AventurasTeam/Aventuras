@@ -48,7 +48,7 @@ describe('swapPreflightReasonText', () => {
     ],
     [
       'provider-cannot-embed',
-      "The target's provider can't embed. Cancel the switch, or pick an OpenAI-compatible provider in App Settings · Providers.",
+      "The target's provider can't embed. Cancel the switch, then pick an embedder from an OpenAI-compatible provider.",
     ],
     [
       'provider-missing-endpoint',
