@@ -294,3 +294,14 @@ slice-planning gate forces its resolution before that slice is planned.
   fetch and two saves). Nothing reads it today. Pre-existing. Found at
   Slice 7.3's Android check (2026-12-05). **Settled by** setting it in
   `appSettingsUpdateOp`, or dropping the column if nothing will read it.
+
+- **The settings action tests each build their own fixtures.**
+  `catalog-refresh`, `catalog-store`, `commit-ops`, `model-lists`,
+  `model-overrides` and `providers` tests under `lib/actions/settings/`
+  each define their own seed, row-read and broken-re-read helpers
+  (`seed`, `rowProvider`, `breakTheReRead`, `storeProviders`), close
+  copies of one another. Slices 7.4, 7.7 and 7.11 add more tests on the
+  same writers. Found by Slice 7.3's review simplifier (2026-12-05),
+  which left them for want of a shared home. **Settled by** one test
+  helper module under `lib/actions/settings/__tests__/` the files
+  import.
