@@ -21,7 +21,6 @@ import { messageOf } from '@/lib/thrown'
 import {
   drainRunningStoryId,
   isStoryEmbedderInFlight,
-  markerTarget,
   storyAdmissionOwner,
   storyIdsWithAdmittedLocalTarget,
 } from './app-deps'
@@ -40,31 +39,52 @@ export type RemoveLocalModelResult =
   | { status: 'refused'; refusal: RemoveLocalModelRefusal }
   | { status: 'failed'; message: string }
 
+/** The keys that place a story on an embedder, each one kept only when it is well-typed. */
+type EmbeddingFields = Partial<
+  Pick<
+    StorySettings,
+    'embeddingBackend' | 'embedding_model_id' | 'embedding_swap_target' | 'embedding_swap_backend'
+  >
+>
+
 type StoryRead = {
   storyId: string
   title: string
   isDraft: boolean
-  settings: StorySettings | null
+  embedding: EmbeddingFields
 }
 
 const defaultCtx = (): DbCtx => ({ db, runInTransaction })
 
 // Read as text, past the column's JSON mapper: json_valid nulls a malformed blob in SQL,
-// which parseSettings reads as no settings, so one bad blob never fails every remove.
+// which reads as no fields, so one bad blob never fails every remove.
 const settingsText = sql<
   string | null
 >`CASE WHEN json_valid(${stories.settings}) THEN ${stories.settings} END`
 
-function parseSettings(text: string | null): StorySettings | null {
-  if (text == null) return null
-  let raw: unknown
+const settingsShape = storySettingsSchema.shape
+
+// Key by key, not the whole schema: the settings repair keeps a schema-failing blob's backend and
+// model id, so a bad key elsewhere must not hide a story the repair puts back on the model.
+function readEmbeddingFields(text: string | null): EmbeddingFields {
+  if (text == null) return {}
+  let parsed: unknown
   try {
-    raw = JSON.parse(text)
+    parsed = JSON.parse(text)
   } catch {
-    return null
+    return {}
   }
-  const parsed = storySettingsSchema.safeParse(raw)
-  return parsed.success ? parsed.data : null
+  const raw = (parsed ?? {}) as Record<string, unknown>
+  const backend = settingsShape.embeddingBackend.safeParse(raw.embeddingBackend)
+  const modelId = settingsShape.embedding_model_id.safeParse(raw.embedding_model_id)
+  const target = settingsShape.embedding_swap_target.safeParse(raw.embedding_swap_target)
+  const targetBackend = settingsShape.embedding_swap_backend.safeParse(raw.embedding_swap_backend)
+  return {
+    embeddingBackend: backend.success ? backend.data : undefined,
+    embedding_model_id: modelId.success ? modelId.data : undefined,
+    embedding_swap_target: target.success ? target.data : undefined,
+    embedding_swap_backend: targetBackend.success ? targetBackend.data : undefined,
+  }
 }
 
 /** Every story, in the deletion dialogs' recency order. */
@@ -86,7 +106,7 @@ async function readStories(ctx: DbCtx): Promise<StoryRead[]> {
     storyId: row.storyId,
     title: row.title,
     isDraft: row.status === 'draft',
-    settings: parseSettings(row.settings),
+    embedding: readEmbeddingFields(row.settings),
   }))
 }
 
@@ -97,15 +117,17 @@ async function readBranchIdsByStory(ctx: DbCtx): Promise<Map<string, string[]>> 
   return byStory
 }
 
-function usesFolder(settings: StorySettings, folder: string): boolean {
+function usesFolder(fields: EmbeddingFields, folder: string): boolean {
   if (
-    settings.embeddingBackend === 'local' &&
-    sanitizeModelDirName(settings.embedding_model_id) === folder
+    fields.embeddingBackend === 'local' &&
+    fields.embedding_model_id != null &&
+    sanitizeModelDirName(fields.embedding_model_id) === folder
   )
     return true
-  if (settings.embedding_swap_target == null) return false
-  const target = markerTarget(settings)
-  return target.backend === 'local' && sanitizeModelDirName(target.modelId) === folder
+  if (fields.embedding_swap_target == null) return false
+  // An absent marker backend means the target shares the story's backend.
+  const targetBackend = fields.embedding_swap_backend ?? fields.embeddingBackend
+  return targetBackend === 'local' && sanitizeModelDirName(fields.embedding_swap_target) === folder
 }
 
 function activityOf(storyId: string, branchIds: readonly string[]): LocalModelActivity | null {
@@ -126,7 +148,7 @@ export async function listLocalModelUsers(
 ): Promise<LocalModelUser[]> {
   const folder = sanitizeModelDirName(modelId)
   return (await readStories(ctx))
-    .filter((row) => !row.isDraft && row.settings != null && usesFolder(row.settings, folder))
+    .filter((row) => !row.isDraft && usesFolder(row.embedding, folder))
     .map(({ storyId, title }) => ({ storyId, title }))
 }
 
@@ -145,7 +167,7 @@ export async function removeLocalModel(
   // No await from here until the mark is set.
   const involved = new Map<string, readonly string[]>()
   for (const row of rows) {
-    if (row.settings != null && usesFolder(row.settings, folder))
+    if (usesFolder(row.embedding, folder))
       involved.set(row.storyId, branchIdsByStory.get(row.storyId) ?? [])
   }
   const open = currentStoryStore.getCurrentStory()

@@ -280,7 +280,7 @@ describe('listLocalModelUsers', () => {
     ])
   })
 
-  it('reads a story whose settings are malformed as no user, without failing the read', async () => {
+  it('reads a story whose settings are not JSON as no user, without failing the read', async () => {
     const ctx = await seed()
     const story = ctx.sqlite.prepare(
       "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
@@ -289,6 +289,28 @@ describe('listLocalModelUsers', () => {
     story.run('s6', 'Unset', null, 1000, 9000)
 
     await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's2', title: TITLES.s2 },
+      { storyId: 's1', title: TITLES.s1 },
+    ])
+  })
+
+  // The settings repair keeps such a story's backend and model id, putting it back on the model.
+  it('reads a story whose settings fail their schema elsewhere by the model they name', async () => {
+    const ctx = await seed()
+    ctx.sqlite
+      .prepare(
+        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
+      )
+      .run(
+        's5',
+        'Bad Cadence',
+        JSON.stringify({ ...settingsOn('local', MINILM), classifierCadence: 'many' }),
+        1000,
+        9000,
+      )
+
+    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's5', title: 'Bad Cadence' },
       { storyId: 's2', title: TITLES.s2 },
       { storyId: 's1', title: TITLES.s1 },
     ])
