@@ -6,7 +6,7 @@ import {
   type InstalledModelInfo,
   type ReadyInstalledModel,
 } from './installed'
-import { EMBEDDER_INTEGRATIONS } from './integrations'
+import { EMBEDDER_INTEGRATIONS, type EmbedderIntegration } from './integrations'
 import type { EmbedderConfig } from './types'
 
 export type EmbedderConfigFailure =
@@ -63,6 +63,11 @@ export function embedderReadDim(config: EmbedderConfig): number | null {
     : Math.min(config.truncation.effectiveDim, config.dim)
 }
 
+// The id comes off disk, so it can name a key the map only inherits (`constructor`, `__proto__`).
+function integrationRow(id: string): EmbedderIntegration | undefined {
+  return Object.hasOwn(EMBEDDER_INTEGRATIONS, id) ? EMBEDDER_INTEGRATIONS[id] : undefined
+}
+
 /**
  * The config an install embeds under. A curated model's prefixes come from its integration
  * row, never a default: prefix-free vectors look valid but quietly degrade retrieval for
@@ -73,7 +78,7 @@ export function localEmbedderConfig(
 ): { ok: true; config: LocalEmbedderConfig } | { ok: false; reason: 'missing-local-integration' } {
   const prefixes =
     model.source === 'catalog'
-      ? EMBEDDER_INTEGRATIONS[model.id]
+      ? integrationRow(model.id)
       : { documentPrefix: model.documentPrefix ?? '', queryPrefix: model.queryPrefix ?? '' }
   if (prefixes === undefined) return { ok: false, reason: 'missing-local-integration' }
   return {

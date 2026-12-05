@@ -460,6 +460,17 @@ describe('resolveEmbedderConfig against the installed listing', () => {
     expect(result).toEqual({ ok: false, reason: 'missing-local-integration' })
   })
 
+  it.each(['constructor', '__proto__'])(
+    'fails a curated install named %s, a key the integration map only inherits',
+    (id) => {
+      const result = resolveEmbedderConfig(localStory(id), appDefaults(), {
+        installedLocal: [installedModel(id, { source: 'catalog' })],
+      })
+
+      expect(result).toEqual({ ok: false, reason: 'missing-local-integration' })
+    },
+  )
+
   it("resolves a ready curated install at its installed dim, under its integration's prefixes", () => {
     // 512, not the catalog's 768: only the install can be where the dim came from.
     const result = resolveEmbedderConfig(localStory(GEMMA), appDefaults(), {
