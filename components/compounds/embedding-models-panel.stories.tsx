@@ -292,6 +292,12 @@ export const TestSuccess: Story = {
     if (listInstalled == null || runTest == null) throw new Error('The story injects both seams')
     const row = await expand(LIGHTWEIGHT.id)
     const listed = mocked(listInstalled).mock.calls.length
+    // Held back, so the row is checked before the fresh listing lands and again after it.
+    let release: () => void = () => {}
+    const recorded = new Promise<InstalledModelInfo[]>((resolve) => {
+      release = () => resolve([curated(LIGHTWEIGHT, { lastTest: { at: TESTED_AT, ok: true } })])
+    })
+    mocked(listInstalled).mockImplementation(() => recorded)
 
     await userEvent.click(
       await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
@@ -303,8 +309,14 @@ export const TestSuccess: Story = {
       ),
     ).toBeInTheDocument()
     expect(runTest).toHaveBeenCalledWith(expect.objectContaining({ id: LIGHTWEIGHT.id }))
-    // The recorded outcome reaches the row through a fresh listing, which must not unmount it.
     await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBe(listed + 1))
+    release()
+    // The recorded outcome reaches the row through that listing, which must not unmount it.
+    expect(
+      await within(row).findByText(
+        t('settings:embedding.lastTested', { time: relativeTimeLabel(TESTED_AT, Date.now()) }),
+      ),
+    ).toBeInTheDocument()
     expect(
       within(row).getByText(t('settings:embedding.testOk', { dim: LIGHTWEIGHT.dim, ms: 42 })),
     ).toBeInTheDocument()
