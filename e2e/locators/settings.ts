@@ -1,19 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { t } from '../harness/i18n'
-
-const SLOT = '\u0001'
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-// A row's labels interpolate a value the row picks (catalog label or id, a formatted time); inside
-// the row only the template's fixed text has to match.
-function templateName(key: string): RegExp {
-  const filled = t(key, { model: SLOT, label: SLOT, time: SLOT })
-  return new RegExp(`^${filled.split(SLOT).map(escapeRegExp).join('.+')}$`)
-}
+import { copyPattern, t } from '../harness/i18n'
 
 // App Settings (app/settings/index.tsx) and its Embedding models tab
 // (components/compounds/embedding-models-panel.tsx). Controls resolve through the app's own i18n
@@ -34,7 +21,9 @@ export const appSettings = {
   rowHeader: (row: Locator, modelId: string): Locator => row.getByText(modelId).first(),
 
   testEmbedder: (row: Locator): Locator =>
-    row.getByRole('button', { name: templateName('settings:embedding.testA11y') }),
+    row.getByRole('button', {
+      name: copyPattern('settings:embedding.testA11y', { texts: ['model'] }),
+    }),
 
   missingFiles: (row: Locator, files: string): Locator =>
     row.getByText(t('settings:embedding.missingFiles', { files })),
@@ -47,10 +36,12 @@ export const appSettings = {
       .first(),
 
   lastTested: (row: Locator): Locator =>
-    row.getByText(templateName('settings:embedding.lastTested')),
+    row.getByText(copyPattern('settings:embedding.lastTested', { texts: ['time'] })),
 
   rowMenu: (row: Locator): Locator =>
-    row.getByRole('button', { name: templateName('settings:embedding.rowMenuA11y') }),
+    row.getByRole('button', {
+      name: copyPattern('settings:embedding.rowMenuA11y', { texts: ['model'] }),
+    }),
 
   // The menu portals out of the row, so its item is page-scoped.
   removeMenuItem: (page: Page): Locator =>
