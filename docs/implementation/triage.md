@@ -247,3 +247,57 @@ slice-planning gate forces its resolution before that slice is planned.
   reranker and fused-embedding parts to `NIM_EXCLUDED_PARTS` and `-tts`
   to Google's id filter, with Slice 7.2's filter text and
   [architecture.md → Detection](../architecture.md#detection) amended.
+
+- **A `__proto__` key vanishes from the provider's record fields.**
+  zod 4's record parse drops an own `__proto__` key without an error
+  (verified), so `contextWindowOverrides` (pre-existing),
+  `capabilityOverrides` and `customHeaders`, whose name rule accepts it
+  as an HTTP token, lose it
+  (`lib/db/app-settings/app-settings-schema.ts:50-53,122,127`). A
+  writer stores the parsed value, so such a key saves as nothing, with
+  no message. Found at Slice 7.3's review (2026-12-05). **Settled by**
+  refusing the key in each record's key schema, with a test per field.
+
+- **The re-read after a settings write shares the boot hydrate's
+  paths.** `rehydrateAppSettings` runs `hydrateAppSettings`
+  (`lib/stores/app-settings/app-settings.ts:86-122`), so a failed
+  re-read after a write logs as `bootstrap.app_settings_hydrate_failed`
+  (`:92,106`), and a missing singleton row applies the defaults
+  (`:96-99`), so an `UPDATE` that matched no row resolves as success
+  with nothing written. The second is unreachable while boot inserts
+  the row. Both are pre-existing. Found at Slice 7.3's review
+  (2026-12-05). **Settled by** a re-read that throws on a missing row
+  and logs under its own key.
+
+- **`observability.md` says every request header value goes through
+  `redactHeaderValue`.**
+  [Header redaction](../observability.md#header-redaction) (~:945-946)
+  has `beginCall` and `completeCall` apply it to each request header
+  value; since Slice 7.3 a registered custom header's name also hides
+  its value, and response headers go through `redactResponseHeaders`.
+  Found at Slice 7.3's review (2026-12-05). **Settled by** rewording
+  that paragraph to name both passes.
+
+- **Two downstream slice docs state the fetched-list predicate as it
+  was.** [Slice 7.4](milestones/07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md)
+  (~:376-377, "`cachedAt` unset or the cache empty") and
+  [Slice 7.11](milestones/07-providers-app-settings-onboarding/slices/11-profiles-model-settings-form.md)
+  (~:709, "fetched list (`cachedAt` set)") predate Slice 7.3's
+  `listed` flag: a fetched list is now `cachedAt` set with at least
+  one entry flagged `listed`
+  ([C10](milestones/07-providers-app-settings-onboarding/milestone.md#c10--provider-defaults)).
+  A stale comment says the same of the defaults:
+  `components/story-settings/models-panel.stories.tsx:56` calls them
+  empty, though they now hold an unset narrative profile. Found at
+  Slice 7.3's review (2026-12-05). **Settled by** rewording each to
+  C10's predicate and the comment to the narrative profile.
+
+- **The interim provider form's custom add skips the listed-id
+  guard.** `components/compounds/provider-setup-form.tsx` (~:183-191)
+  calls `addCustomModelId` for any id, so a model the fetched list
+  already names is stored as a custom id too, where Story Settings'
+  add selects it without a write. Pre-existing. Found at Slice 7.3's
+  review (2026-12-05). **Settled by** the form's removal: Slice 7.4's
+  provider cards and Slice 7.7's custom-id control replace it, and the
+  standing rule puts no stopgap in the interim form; delete this item
+  when they land.

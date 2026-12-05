@@ -864,6 +864,20 @@ removes `setAssignments` and `quickWireModel` from it.
   Lean: show the control, and under a stored `none` note the level that
   goes out instead, without rewriting the stored value. Settled at
   planning against 7.6 as shipped; the canon edit follows it.
+- **A new profile's model reference, against a session commit's.**
+  7.3's `createProfile` stores a `modelRef` naming a provider the store
+  doesn't hold, and `duplicateProfile` copies the source's as it is,
+  while `commitAppSettingsOps` refuses the same reference in a profile
+  patch with `AppSettingsStaleReferenceError`. `+ New profile` passes
+  no model, so the gap opens only if the dialog or Duplicate hands one
+  over. Decide whether the immediate writers check the reference as a
+  commit does. Found at Slice 7.3's review (2026-12-05).
+- **Duplicate profile names in a defaults entry.** 7.3's
+  `buildProfileSeedOps` resolves `defaultAssignments` by name, and an
+  entry holding two agent profiles of one name resolves to the later
+  one with no error, where an unknown name throws. Filling
+  `PROVIDER_DEFAULTS`, decide whether a repeated name throws too, with
+  a test. Found at Slice 7.3's review (2026-12-05).
 
 ## Implementation notes
 

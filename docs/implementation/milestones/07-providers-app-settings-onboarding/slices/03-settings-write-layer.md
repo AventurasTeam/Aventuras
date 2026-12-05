@@ -563,16 +563,17 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
     the table is code, so it's a programming error.
 - **`resetProfiles(ctx)`** runs the builder against the stored default
   provider, then rehydrates. When the predicate holds for that
-  provider, `modelIds` is its listed ids, `cachedModels`' and
-  `customModelIds`'. Without a fetched list, after `Clear model cache`
-  or an endpoint change, after a fetch that listed nothing, whether or
-  not a custom id it kept has since been removed, and even
-  once a probe has stored a dimension, before any fetch or after one
-  that listed nothing, `modelIds` is empty and the
-  defaults seed as written, custom ids or not (R25). With no
-  default provider it takes the no-defaults path, leaving the unset
-  narrative profile R20 guarantees. It reports which path ran and the
-  source type, for 7.11's dialog.
+  provider, `modelIds` is the ids of its cached entries flagged
+  `listed` and its `customModelIds`, so the unflagged entry a removed
+  custom id leaves behind doesn't count. Without a fetched list, after
+  `Clear model cache` or an endpoint change, after a fetch that listed
+  nothing, whether or not a custom id it kept has since been removed,
+  and even once a probe has stored a dimension, before any fetch or
+  after one that listed nothing, `modelIds` is empty and the defaults
+  seed as written, custom ids or not (R25). With no default provider
+  it takes the no-defaults path, leaving the unset narrative profile
+  R20 guarantees. It reports which path ran and the source type, for
+  7.11's dialog.
 
 ### Piggyback's switch (R19)
 
@@ -720,7 +721,12 @@ slice's PR makes the edits no ruling lists:
 ## Acceptance criteria
 
 Every vitest file below runs with `pnpm vitest run --project unit`
-followed by its path.
+followed by its path. Where a criterion names `providers.test.ts`, the
+case may sit in the test file of the module that implements it
+instead: `commit-ops.test.ts`, `catalog-store.test.ts`,
+`model-lists.test.ts`, `model-overrides.test.ts`,
+`element-patch.test.ts` or `persist.test.ts`, all in
+`lib/actions/settings/` (Implementation notes).
 
 **Schema.**
 
@@ -990,11 +996,12 @@ followed by its path.
   unknown profile throws; building the ops writes nothing until they
   run.
 - Same file: `resetProfiles` re-seeds from the default provider's
-  listed ids and replaces both columns; after `clearModelCache`, with a
-  custom id still stored, it seeds every default as written, and so it
-  does after `clearModelCache` then a `recordProviderEmbeddingDim`, and
-  after a `storeModelCatalog` of a fetch that listed nothing; with no
-  default provider it takes the no-defaults path.
+  flagged and custom ids and replaces both columns; after
+  `clearModelCache`, with a custom id still stored, it seeds every
+  default as written, and so it does after `clearModelCache` then a
+  `recordProviderEmbeddingDim`, and after a `storeModelCatalog` of a
+  fetch that listed nothing; with no default provider it takes the
+  no-defaults path.
 - `lib/ai/provider-defaults.test.ts` (new), the fetched-list predicate
   (C10) on provider values: false with `cachedAt` unset; false with
   `cachedAt` set and no cached models; false with `cachedAt` set and
@@ -1118,33 +1125,183 @@ slice's tests pass after the rebase.
 
 ## Open questions
 
-- **Removing a custom id** touches only `customModelIds`. Whether 7.7's
-  remove control, which sits on custom ids only (R23), also drops the
-  id's favourite and overrides is 7.7's call; it composes the writers
-  above.
-- **The narrative profile's id in the defaults.** A fixed id in
-  `APP_SETTINGS_DEFAULTS` (in `generateId`'s `prof_<uuid>` shape) keeps
-  the constant a constant; generating one means the defaults become a
-  factory and three callers change, the boot normalize's insert among
-  them. Implementer, at planning.
-- **Size.** About 19 plan tasks, 20 if this slice lands second to 7.2.
-  If planning passes 20, the defaults (the type, the seed builder,
-  `resetProfiles` and the unset narrative profile) split out as a slice
-  of their own, which 7.11 and 7.13 wait on and 7.4 doesn't.
-- **The interim form after a thrown write, at the meet.** This doc
-  says only a fetch failure shows the form's failed state (The interim
-  form, above, and its test). Slice 7.2's criterion 20 also shows it
-  for a thrown write other than C2's "committed, store stale", and its
-  criterion 23 shows idle for that one
-  ([Slice 7.2 → Acceptance criteria](./02-provider-catalogs-cors.md#acceptance-criteria)).
-  Settle which a write failing outright shows. 7.2's
-  `components/compounds/provider-setup-form.test.tsx` pins today's
-  "committed, store stale" shape (`persistConfig`'s "Failed to
-  rehydrate app settings", `lib/actions/settings/providers.ts:36`) as
-  failed; the meet flips that case to idle. Found at Slice 7.2's
-  review (2026-12-04).
+None open. The four this doc raised (removing a custom id, the
+narrative profile's id, size, and the interim form after a thrown
+write) are answered under Implementation notes.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved
-developer decisions._
+**Developer decisions.**
+
+- **Custom header values are printable ASCII (D1).**
+  `providerInstanceSchema` refuses a `customHeaders` value holding
+  anything outside 0x20–0x7E and tab; leading and trailing spaces stay
+  allowed, since fetch strips them on send. `Headers.set` throws on CR,
+  LF, NUL and anything above U+00FF (verified on Node 24), and
+  Android's OkHttp is read as ASCII-only (not verified on a device), so
+  a stored bad value would fail every call to that provider. The clause
+  is in the `customHeaders` comment under
+  [`data-model.md → App settings storage`](../../../../data-model.md#app-settings-storage).
+- **The trimmed-key triage item folded in (D2).** fetch strips a header
+  value's whitespace, so a key stored with spaces went out in a form
+  the set didn't hold. `registerProviderSecrets` registers each key,
+  and each header value of 20 characters or more, in four forms: raw
+  (what a URL parameter carries), with HTTP whitespace (space, tab, CR,
+  LF) stripped from the end (what follows a `Bearer ` prefix), stripped
+  from both ends (a whole header value), and JS-trimmed (what a server
+  that trims Unicode whitespace may echo in a body). The floor and the
+  empty-key skip read the JS-trimmed length. Trimming at save was
+  rejected: the store would differ from the row. The item left
+  `triage.md` in this slice's PR.
+- **The interim form after a thrown write (D3, Open question 4).** A
+  write that fails outright shows `failed`, since the list isn't on
+  disk; `superseded` and `AppSettingsStaleStoreError` show idle, as
+  7.2's criteria 20 and 23 have it. The scope and acceptance above say
+  so.
+- **The catalog guard compares the endpoint only (Q4).** A key change
+  while a catalog fetch runs doesn't supersede `storeModelCatalog`'s
+  write. Accepted downside: a catalog that varies by key (NanoGPT's
+  account selection) can store the previous key's list until the next
+  refresh.
+- **One applied value pairs a patch with its element (a deviation from
+  the plan's Interface).** `applyProviderPatch` and `applyProfilePatch`
+  return one opaque value (`AppliedProviderPatch`,
+  `AppliedProfilePatch`) carrying the parsed element with the patch it
+  came from, and `providerPatchExpr` and `profilePatchExpr` take that
+  value, so a caller can't pair a patch with an element it didn't
+  produce. The plan passed the two separately, an invariant kept by
+  convention, which
+  [`code-conventions.md → Type design`](../../../../code-conventions.md#type-design)
+  rules out. No behaviour changed.
+- **The dimension writer and a fetched list (Q6 (b), Q7 (ii)).** Once a
+  fetch has landed (`cachedAt` set), `recordProviderEmbeddingDim`
+  appends a new entry only for a custom id; it still updates an entry
+  the cache holds, and appends any id while `cachedAt` is unset. For
+  any other id it writes nothing and returns `'not-listed'`
+  (`DimensionWriteResult`), decided in its own statement on the row,
+  never by a read before the batch. `probeProviderEmbeddingDim` then
+  returns `{ ok: false, kind: 'not-listed' }`, and the default-embedder
+  card's Test shows `settings:embedderDefault.testFailed.not-listed`.
+  Accepted downside: a model the cache doesn't hold keeps no dimension
+  until it is added as a custom id. The Memory panel's line and the
+  card's story ship in this slice's second PR (PR shape, below). C2,
+  C10 and the scope above carry the rule.
+- **A fetched list is an entry its fetch flagged (Q10 (c)).** A
+  `cachedModels` entry carries `listed: true` (`z.literal(true)`) when
+  a catalog fetch listed its id: `storeModelCatalog` sets it on every
+  entry its fetch lists, a custom id among them, and afresh on each
+  landed refresh. An entry kept only as a custom id, and one a probe
+  appended, carry none. `hasFetchedModelList` is `cachedAt` set and at
+  least one flagged entry; it no longer reads custom ids, so a fetch
+  that listed nothing stays unknown after a custom id it kept is
+  removed. No migration and no boot rewrite: an entry stored before the
+  flag reads as unknown until the next refresh. `data-model.md`'s
+  entry shape and predicate, C10 and the scope above carry it.
+- **`RoleDefaults` is `{ modelId: string } & ModelSettings`.**
+  `data-model.md`'s Reset-to-defaults sketch says so now, in place of a
+  `Pick` that named `reasoning`. It names no field, so 7.6's rename
+  needs no edit here.
+
+**Settled during execution.**
+
+- **`resetProfiles` reads flagged and custom ids.** With a fetched
+  list, its `modelIds` is the cached ids flagged `listed` and
+  `customModelIds`, so a removed custom id's leftover entry doesn't
+  count (a consequence of Q10).
+- **The endpoint wipe is judged per op.** `commitAppSettingsOps`
+  compares each provider op's endpoint with the element as the earlier
+  ops in its list leave it, not with the store's. A commit taking an
+  endpoint from x to y and back to x wipes the cache and re-arms the
+  truncation toasts though the endpoint ends where it began. The slice
+  accepts that as a spurious clear: one refetch, one repeated toast.
+  The scope's "against the store's value" reads true for a one-op
+  commit.
+- **`storeModelCatalog` refuses a list that repeats an id.** Its merge
+  joins stored entries by id, so a repeated id would land twice and
+  double on every store; the parse throws before any SQL. Upstream
+  dedupe makes it unreachable today.
+- **Header names hide request headers only.** A registered custom
+  header's name hides that request header's value in a capture;
+  response headers go through `redactResponseHeaders` unchanged, per
+  canon. A custom header named `Content-Type` hides that request
+  header for the session.
+
+**Implementer choices a later slice relies on.**
+
+- **The narrative profile's id (Open question 2)** is the fixed
+  `DEFAULT_NARRATIVE_PROFILE_ID` in
+  `lib/db/app-settings/app-settings-defaults.ts`, in `generateId`'s
+  `prof_<uuid>` shape. The defaults stay a constant, so its four users
+  (the singleton insert, the recovery reset, the store's default
+  snapshot and the boot normalize) changed nothing, and the uuid keeps
+  it apart from the dev seed's `prof_narrative`. `buildProfileSeedOps`
+  still gives fresh ids.
+- **Removing a custom id (Open question 1)** was settled by canon:
+  [`app-settings.md → Provider list`](../../../../ui/screens/app-settings/app-settings.md#provider-list)
+  keeps its favourite and overrides, so `removeCustomModelId` touches
+  only `customModelIds`, and 7.7's remove control composes the writers
+  for anything more.
+- **Size (Open question 3).** The plan ran 22 tasks, and three were
+  added for developer decisions (Q6 with Q7, Q10, and the second PR's
+  caller lines). The defaults didn't split out: the promotion ruling
+  allows a little over twenty.
+- **Tests sit beside the module that implements a writer**
+  (`commit-ops.test.ts`, `catalog-store.test.ts`, `model-lists.test.ts`,
+  `model-overrides.test.ts`, `element-patch.test.ts`, `persist.test.ts`)
+  where the criteria name `providers.test.ts`: smaller files, and fewer
+  tasks editing one file.
+- **`maxInputTokens` left the cache schema.** Canon's cached
+  capabilities hold detected facts only and nothing wrote it; the
+  user's figure is a `capabilityOverrides` key. `ModelCapabilities` is
+  the merged shape, and every reader goes through
+  `resolveModelCapabilities`.
+- **Typed errors.** An immediate writer naming a provider or profile
+  the store doesn't hold throws `AppSettingsStaleReferenceError` before
+  any SQL, the dimension writer included; `storeModelCatalog` reports
+  `endpoint-changed` instead and `deleteProfile` `missing`. The commit
+  checks references before it parses a patch, so 7.4's session shows
+  its invalid reason rather than a failed save, and it tells the
+  in-batch guard's failure by re-reading the row, since the `NOT NULL`
+  text differs between node:sqlite and expo-sqlite. `updateProvider` is
+  a one-op commit. Appearance, diagnostics and `setEmbedderDefaults`
+  keep their failure behaviour (7.9, 7.10 and 7.12 own them) and join
+  only the rehydrate-invariant table.
+- **The meet with 7.2 took its criteria 22–25.** Besides the list
+  above, `providerBase` calls `normalizeEndpoint`, and custom headers
+  go on after the type's own and the call's own, each replacing a
+  same-named header in any casing.
+- **`resetProfiles` reports `sourceType`** as the default provider's
+  type whenever one is stored, entry or not; only a missing or
+  dangling default reports `null`, which 7.11's dialog copy needs.
+- **What a later edit must keep.** `storeModelCatalog` reads the
+  provider in its own `MATERIALIZED` CTE: reading the element being
+  rebuilt took 6–10 s at 3,000 stored by 3,000 fetched models, this
+  way about 80 ms at 20,000 by 20,000. It keeps the four retained keys
+  through `->`, since `json_extract` turns `true` into `1`, which the
+  schema rejects. That SQL needs SQLite 3.44; Electron's 3.51.2 ran it
+  in the full E2E suite, and expo-sqlite's 3.50.3 has it per SQLite's
+  release history. The test running the catalog store and the
+  dimension writer concurrently catches a merge moved out of SQL only
+  while neither awaits before `runInTransaction`. The boot normalize
+  runs before the first load but logs its outcome after the hydrate,
+  since the diagnostics gate before the load reads the default snapshot
+  and would drop the entry.
+
+**PR shape (provisional).** A thin native stack, a deviation from the
+plan's Execution gate: as one PR the slice measured about 101 files by
+CodeRabbit's count, past its 100-file cap. PR 1 carries everything but
+the Memory panel's `not-listed` line, its story, the card's story and
+the favourite-direction story, which PR 2 carries on
+`slice/M07-03-settings-write-layer-2`. Alternative: the plan's task
+split.
+
+**Carried forward.** To
+[Slice 7.11's Open questions](./11-profiles-model-settings-form.md#open-questions):
+a new profile's `modelRef` naming a gone provider, and duplicate
+profile names in a defaults entry. To
+[Slice 7.12's](./12-provider-embedding-embedder-block.md#open-questions):
+the default-embedder card's Test on a stale store and a padded model
+id, its swapped result type names, and the probe dedupe key. To
+[Slice 7.14's](./14-story-overrides-fix-actions.md#open-questions): the
+Models panel's write-failure toast on a stale store, and its listed-id
+guard counting a probe's entry.

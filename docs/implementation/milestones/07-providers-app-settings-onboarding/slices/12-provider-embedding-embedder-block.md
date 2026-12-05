@@ -893,6 +893,24 @@ change amends the scope above.
   If the plan passes 20, the next seam is the Providers tab's three
   editors (the `🪆` editor, the window chip and the batch limit), which
   need the helpers and the probe but nothing else here.
+- **The default-embedder card's Test, as 7.3 left it.** Three gaps in
+  `components/compounds/embedder-default-card.tsx`, found at Slice
+  7.3's review (2026-12-05), for the rebuilt card to settle or carry
+  forward. Its `onTest` (`:214-227`) maps any throw to an `init`
+  failure, `AppSettingsStaleStoreError` included, though the dimension
+  was stored. It probes with the untrimmed model draft (`:216`) while
+  the save trims it, so a custom id typed with a space fails as
+  `not-listed` once a fetch has landed. And its two result aliases
+  (`:20-22`) are swapped: `ProbeResult` names `testEmbedder`'s result,
+  `TestResult` the probe's.
+- **The dimension probe's dedupe key, once it holds the endpoint.**
+  `ensureProviderEmbeddingDim` keys its in-flight probes by
+  `${providerId}:${modelId}` today, unambiguous only because generated
+  provider ids hold no `:`. Model ids and endpoints both do
+  (`llama3:8b`, `http://…`), so a key joining all three with `:` can
+  give two probes one key. Decide the join (a tuple through
+  `JSON.stringify`, say) with a test pairing two such ids. Found at
+  Slice 7.3's review (2026-12-05).
 - **A bound on the probes the UI starts.** Nothing bounds a probe today;
   a server that accepts the connection and stalls leaves the card, the
   `🪆` editor or the swap picker probing with no end. Default: those three
