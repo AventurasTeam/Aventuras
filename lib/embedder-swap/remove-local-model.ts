@@ -212,8 +212,6 @@ export async function removeLocalModel(
     logger.warn('embedder.remove_failed', { modelId, error: result.message })
   }
   // After the release: the listing drops marked folders, and a failed delete must list again.
-  await refreshInstalledModels().catch((error: unknown) => {
-    logger.warn('embedder.installed_refresh_failed', { error: messageOf(error) })
-  })
+  await refreshInstalledModels()
   return result
 }
