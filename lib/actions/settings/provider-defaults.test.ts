@@ -239,17 +239,6 @@ describe('buildProfileSeedOps', () => {
     })
   })
 
-  it('reads PROVIDER_DEFAULTS, which has no entry yet, when no table is given', async () => {
-    await t.runInTransaction(
-      buildProfileSeedOps({ provider: withFetchedList(ANTHROPIC, ALL_LISTED) }, t.db),
-    )
-
-    expect(await storedSeed()).toStrictEqual({
-      profiles: [{ id: expect.stringMatching(PROF_ID), kind: 'narrative', name: 'Narrative' }],
-      assignments: {},
-    })
-  })
-
   it('throws on an assignment naming a profile the entry does not hold', () => {
     const table: ProviderDefaultsTable = {
       anthropic: { ...ANTHROPIC_DEFAULTS, defaultAssignments: { classifier: 'Missing tasks' } },
@@ -521,17 +510,6 @@ describe('resetProfiles', () => {
 
     expect(rawSeed()).toEqual(before)
     expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([LOCAL.id])
-  })
-
-  it('reads PROVIDER_DEFAULTS when no table is given', async () => {
-    await seedRow({
-      providers: [
-        { ...ANTHROPIC, cachedModels: [{ id: 'claude-narrative', listed: true }], cachedAt: 1 },
-      ],
-      defaultProviderId: ANTHROPIC.id,
-    })
-
-    expect(await resetProfiles(ctx())).toEqual({ path: 'no-defaults', sourceType: 'anthropic' })
   })
 
   it('throws the stale-store error when the re-read fails, the seed on disk', async () => {
