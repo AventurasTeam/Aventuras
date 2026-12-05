@@ -247,17 +247,13 @@ function holdingReads(ctx: DbCtx, gate: Promise<void>): DbCtx {
   return { ...ctx, db: hold(ctx.db) }
 }
 
-function refusedBy(...stories: [StoryId, LocalModelActivity][]): RemoveLocalModelResult {
+type Busy = [StoryId, LocalModelActivity]
+
+function refusedBy(first: Busy, ...rest: Busy[]): RemoveLocalModelResult {
+  const user = ([storyId, activity]: Busy) => ({ storyId, title: TITLES[storyId], activity })
   return {
     status: 'refused',
-    refusal: {
-      kind: 'stories',
-      stories: stories.map(([storyId, activity]) => ({
-        storyId,
-        title: TITLES[storyId],
-        activity,
-      })),
-    },
+    refusal: { kind: 'stories', stories: [user(first), ...rest.map(user)] },
   }
 }
 

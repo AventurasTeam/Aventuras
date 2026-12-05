@@ -8,6 +8,8 @@ import { t } from '@/lib/i18n'
 // model-management.md → Removal: up to three titles, then `+<K> more`.
 const MAX_TITLES = 3
 
+type BusyLocalModelUser = Extract<RemoveLocalModelRefusal, { kind: 'stories' }>['stories'][number]
+
 const ACTIVITY_KEY = {
   generating: 'settings:embedding.remove.activity.generating',
   'updating-memory': 'settings:embedding.remove.activity.updatingMemory',
@@ -26,7 +28,7 @@ function capped(entries: readonly string[]): string {
   ).join(', ')
 }
 
-function storyActivity(story: LocalModelUser & { activity: LocalModelActivity }): string {
+function storyActivity(story: BusyLocalModelUser): string {
   return t('settings:embedding.remove.storyActivity', {
     title: shownTitle(story.title),
     activity: t(ACTIVITY_KEY[story.activity]),
@@ -44,7 +46,7 @@ export function formatUsersList(users: readonly LocalModelUser[]): string {
 
 /** Canon's refusal line: each story with what it runs, or the test line. */
 export function formatRemoveRefusal(modelLabel: string, refusal: RemoveLocalModelRefusal): string {
-  if (refusal.kind === 'held' || refusal.stories.length === 0) {
+  if (refusal.kind === 'held') {
     return t('settings:embedding.remove.inUseTest', { model: modelLabel })
   }
   if (refusal.stories.length === 1) {

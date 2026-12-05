@@ -30,8 +30,10 @@ export type LocalModelUser = { storyId: string; title: string }
 
 export type LocalModelActivity = 'generating' | 'updating-memory' | 're-indexing'
 
+export type BusyLocalModelUser = LocalModelUser & { activity: LocalModelActivity }
+
 export type RemoveLocalModelRefusal =
-  | { kind: 'stories'; stories: (LocalModelUser & { activity: LocalModelActivity })[] }
+  | { kind: 'stories'; stories: readonly [BusyLocalModelUser, ...BusyLocalModelUser[]] }
   | { kind: 'held' }
 
 export type RemoveLocalModelResult =
@@ -182,7 +184,7 @@ export async function removeLocalModel(
 
   const rank = new Map(rows.map((row, index) => [row.storyId, index]))
   const titles = new Map(rows.map((row) => [row.storyId, row.title]))
-  const busy: (LocalModelUser & { activity: LocalModelActivity })[] = []
+  const busy: BusyLocalModelUser[] = []
   for (const [storyId, branchIds] of involved) {
     const activity = activityOf(storyId, branchIds)
     if (activity != null) busy.push({ storyId, title: titles.get(storyId) ?? storyId, activity })
@@ -193,7 +195,8 @@ export async function removeLocalModel(
         (rank.get(a.storyId) ?? Number.MAX_SAFE_INTEGER) -
         (rank.get(b.storyId) ?? Number.MAX_SAFE_INTEGER),
     )
-    return { status: 'refused', refusal: { kind: 'stories', stories: busy } }
+    const [first, ...rest] = busy
+    return { status: 'refused', refusal: { kind: 'stories', stories: [first, ...rest] } }
   }
 
   const mark = tryMarkLocalModelForRemoval(modelId)
