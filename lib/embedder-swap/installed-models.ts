@@ -9,8 +9,8 @@ import { messageOf } from '@/lib/thrown'
 
 type InstalledLister = () => Promise<InstalledModelInfo[]>
 
-// The default lister's newest scan, which a passive mount refresh may join while it can
-// still land. Every other refresh scans afresh so one begun after a delete or a write can never be overtaken.
+// The default lister's newest scan, which a passive mount refresh may join while it can still
+// land. Every other refresh scans afresh, so one begun after a delete or write is never overtaken.
 let defaultScan: { token: number; done: Promise<void> } | null = null
 
 async function scan(listInstalled: InstalledLister, token: number): Promise<void> {
@@ -27,7 +27,7 @@ async function scan(listInstalled: InstalledLister, token: number): Promise<void
   }
 }
 
-/** Re-reads the installed local models into the store; never rejects (a failure lands as `error`). */
+/** Re-reads installed local models into the store; never rejects (a failure lands as `error`). */
 export function refreshInstalledModels(
   listInstalled: InstalledLister = listInstalledLocal,
   opts: { coalesce?: boolean } = {},

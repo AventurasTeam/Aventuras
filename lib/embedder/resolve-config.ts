@@ -51,12 +51,10 @@ export function embedderBackendOf(
 }
 
 /**
- * The dim a config's vectors would be READ at, or null when only an embed could
- * answer. A local config's dim is its install's; a provider config truncating to
- * the story's locked `effectiveDim` is read at that dim, and an untruncated
- * provider config is native — unknowable until it responds. Diverges from the
- * swap engine's `configStorageDim` on the truncating-provider-with-unknown-native
- * cell, where a staging run defers to the dim the server actually serves.
+ * The dim a config's vectors would be READ at, or null when only an embed could answer
+ * (an untruncated provider config is native, unknown until it responds). Diverges from
+ * the swap engine's `configStorageDim` on a truncating provider with unknown native dim,
+ * where a staging run defers to the dim the server serves.
  */
 export function embedderReadDim(config: EmbedderConfig): number | null {
   if (config.backend === 'local' || config.truncation == null) return config.dim
@@ -66,9 +64,9 @@ export function embedderReadDim(config: EmbedderConfig): number | null {
 }
 
 /**
- * The config an install embeds under. A curated model's prefixes are its integration
- * row's, never a default: embedded prefix-free, a prefix-sensitive model's vectors look
- * valid and quietly degrade retrieval for good. Any other model's are its manifest's.
+ * The config an install embeds under. A curated model's prefixes come from its integration
+ * row, never a default: prefix-free vectors look valid but quietly degrade retrieval for
+ * good. Any other model's come from its manifest.
  */
 export function localEmbedderConfig(
   model: ReadyInstalledModel,

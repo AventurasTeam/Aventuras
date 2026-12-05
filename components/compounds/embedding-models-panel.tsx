@@ -49,9 +49,8 @@ export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's createEmbedderDownloadDriver. */
   createDriver?: CreateDriverFn
   /**
-   * The row's whole overflow control, `⋯` handle included, rendered beside the row's trigger.
-   * Called during render, inside the rows' `map`: return an element and call no hooks in the function itself.
-   * Without it a row shows no handle.
+   * The row's whole overflow control (`⋯` handle included), rendered beside the trigger. Called
+   * during render inside the rows' `map`: return an element, call no hooks in the function itself.
    */
   renderRowMenu?: (model: InstalledModelInfo) => ReactNode
 }
@@ -364,8 +363,7 @@ function CatalogDownloadRow({
 }) {
   const [dialogOpen, setDialogOpen] = useState(false)
 
-  // Stable for the entry's lifetime: the dialog warns a re-allocated `init` cancels an
-  // in-flight download, so these recompute only if `entry` itself changes.
+  // Stable per entry: a re-allocated `init` cancels an in-flight download in the dialog.
   const dialogInit = useMemo<DialogInit>(
     () => ({ kind: 'catalog', entry: toDialogCatalogEntry(entry) }),
     [entry],

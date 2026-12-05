@@ -43,7 +43,7 @@ export async function recordTestOutcome(
     }
     const tmp = join(dir, `${LAST_TEST_FILE}.${randomUUID()}.tmp`)
     try {
-      // `wx` never overwrites a stray temp file; a folder removed under us fails the write with ENOENT.
+      // `wx` never overwrites a stray temp file; a folder removed under us fails with ENOENT.
       await writeFile(tmp, JSON.stringify(record), { flag: 'wx' })
       await rename(tmp, join(dir, LAST_TEST_FILE))
     } catch (error) {

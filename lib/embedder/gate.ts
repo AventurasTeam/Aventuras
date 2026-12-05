@@ -5,15 +5,10 @@ import { providerEmbeddingBlock, type ProviderEmbeddingBlock } from './provider-
 import { resolveEmbedderConfig } from './resolve-config'
 import type { EmbedderConfig } from './types'
 
-// Consumer notes for UI copy (wizard entry, settings surfaces):
-// - 'no-model' is backend-dependent: local means no model selected, provider
-//   means no model name entered. The blocked arm carries `backend` so callers
-//   can route to the surface that can actually fix it.
-// - 'no-provider' covers both never-selected and selected-but-instance-deleted.
-// - 'model-files-missing' carries the files; `corruptMeta` means the manifest
-//   itself is unreadable, so there is no file list to name.
-// - 'provider-missing-endpoint' is the one blocked reason whose fix lives on the
-//   providers tab rather than the memory tab.
+// 'no-model' is backend-dependent (local: none selected; provider: no name entered); `backend`
+// routes to the fixing surface. 'no-provider' = never selected or instance deleted.
+// `corruptMeta` = unreadable manifest, so no file list. 'provider-missing-endpoint' is fixed on
+// the providers tab, not the memory tab.
 export type EmbedderGateResult =
   | { usable: true; config: EmbedderConfig }
   | {
@@ -33,9 +28,8 @@ export type EmbedderGateResult =
       corruptMeta: boolean
     }
 
-// Reads what is selected and what the listing says is on disk, never runs the
-// model: real init failures surface lazily at Finish — see
-// docs/memory/model-management.md -> Embedder failures.
+// Never runs the model: real init failures surface lazily at Finish
+// (docs/memory/model-management.md -> Embedder failures).
 export function resolveEmbedderGate(
   app: {
     embeddingModelId: string | null

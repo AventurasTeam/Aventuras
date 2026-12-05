@@ -64,11 +64,9 @@ function appDefaultUsable(
 
 /**
  * The ONE mount of the upgrade prompt, beside SwapResumeHost. Keyed on the story-open
- * event, not merely the open story: every `openStory` call reads the gate once, as soon
- * as the installed models are known, so a default changed mid-session waits for the next
- * open, and route hydration (reload, deep link, branch switch) is not an open. A swap
- * marker or an unacknowledged recovery report at the open drops the prompt for that open;
- * it is not queued.
+ * event: each `openStory` reads the gate once, when installed models are known, so a
+ * mid-session default change waits for the next open and route hydration is not an open.
+ * A swap marker or unacknowledged recovery report at the open drops the prompt, unqueued.
  */
 export function EmbeddingUpgradeHost({
   declineUpgrade = declineStoryUpgrade,

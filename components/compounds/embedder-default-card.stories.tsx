@@ -104,7 +104,7 @@ const meta: Meta<typeof EmbedderDefaultCard> = {
   title: 'Compounds/EmbedderDefaultCard',
   component: EmbedderDefaultCard,
   parameters: { layout: 'padded' },
-  // The installed-models store is shared; a prior story's listing would show until this one's lands.
+  // The installed-models store is shared; a prior story's listing would show until this one lands.
   beforeEach: () => {
     installedModelsStore.__reset()
   },

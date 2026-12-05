@@ -317,10 +317,8 @@ function storySwapResolveInput(
       ? resolveModelCapabilities(providerId, target.modelId, app.providers)
       : undefined
   return {
-    // Target overrides the story's recorded backend / id / provider: a provider model
-    // resolved against the story's still-current local backend would be looked up among
-    // the local installs. effectiveDim stays the story's locked dim (canon: re-index
-    // reuses the stored dim, never re-picks).
+    // Target overrides backend/id/provider, else a provider model is looked up among the
+    // local installs. effectiveDim stays the story's locked dim (re-index never re-picks).
     story: {
       ...settings,
       embeddingBackend: target.backend,
@@ -437,11 +435,9 @@ export function composeRetrievalEmbedDeps(config: EmbedderConfig): {
 }
 
 /**
- * Transient decision-time embed for classifier disambiguation — NOT a persisted
- * embedding write, so it sits outside the embedding-compute boundary
- * (classifier.md). An unopened story, a swap owning it or an unresolvable config
- * yields no vectors rather than throwing: the caller reads that as "no signal". A
- * failed read of the installed models rejects, which the caller logs as a failed embed.
+ * Transient classifier-disambiguation embed, NOT a persisted write, so outside the
+ * embedding-compute boundary (classifier.md). An unopened story, a swap owning it or an
+ * unresolvable config yields no vectors ("no signal"); a failed installed-models read rejects.
  */
 export async function embedClassifierDescriptions(
   texts: string[],
@@ -714,13 +710,9 @@ export async function relabelStory(
     // flight would have staged exactly those, so refuse until it settles.
     if (settings.embedding_swap_target != null) throw new RelabelBlockedError(storyId)
 
-    // Relabel rewrites the recorded model and the vec rows' model_id but never moves
-    // a row between dim families, so it only holds while the target is READ at the
-    // dim the vectors already live at. The engine refuses when it is not.
-    //
-    // Unresolvable is NOT a refusal here: relabel is the one path that may name a
-    // model no install answers for (a renamed local copy, an id served elsewhere),
-    // so an unresolvable target simply yields an unknown dim and no guard.
+    // Relabel never moves rows between dim families, so the engine refuses unless the
+    // target is READ at the vectors' existing dim. Unresolvable is NOT a refusal: relabel
+    // may name a model no install answers for (renamed copy, id served elsewhere) -> no guard.
     const resolution = await resolveStorySwapConfigLive(storyId, target)
     // Bracketed like runStagingSwap: relabel holds the embedder admission for its
     // duration (through runUserEmbedderAction), so isStorySwapPending refuses

@@ -10,9 +10,8 @@ import {
 } from './resolve-config'
 
 /**
- * `resolveEmbedderConfig` against a fresh listing for a local backend, and against none
- * for a provider (no disk or IPC work). A folder being removed reads as not installed. A
- * failed listing rejects rather than reading as "nothing installed".
+ * `resolveEmbedderConfig` against a fresh listing for a local backend, none for a provider.
+ * A folder being removed reads as not installed; a failed listing rejects, never as empty.
  */
 export async function resolveEmbedderConfigLive(
   story: Parameters<typeof resolveEmbedderConfig>[0],

@@ -79,8 +79,7 @@ const CORRUPT: InstalledModelInfo = {
 const listing = (...models: InstalledModelInfo[]) =>
   fn((): Promise<InstalledModelInfo[]> => Promise.resolve(models))
 
-// No story drives the download dialog through; never-settling methods keep the type
-// contract without the real desktop/native bridge.
+// No story drives the dialog through: never-settling methods satisfy the type without a bridge.
 const stubDriver = () => ({
   fetchModelCard: () => new Promise<never>(() => {}),
   resolveHfModel: () => new Promise<never>(() => {}),

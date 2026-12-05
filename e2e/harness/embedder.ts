@@ -4,10 +4,8 @@ import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-// A model is installed when its folder under userData/embedders holds a meta.json; the scan
-// lists a folder missing a core or recorded file as damaged. The default catalog model is
-// provisioned into a cache once and copied into each run, so the real embed path runs.
-// See docs/testing.md → Embedder in E2E.
+// Installed = a folder under userData/embedders with a meta.json; the default catalog model is
+// provisioned into a cache once and copied per run. See docs/testing.md → Embedder in E2E.
 
 const REPO_ROOT = join(__dirname, '..', '..')
 

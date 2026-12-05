@@ -80,9 +80,8 @@ export type InstalledModelInfo =
       missingFiles: []
     })
 
-/** A manifest-valid install with no missing file: what `isInstalledModelReady` proves. The
- *  `missingFiles: []` member keeps a healthy manifest with missing files out of the type, so
- *  the guard's false branch still holds both arms. */
+/** A manifest-valid install with no missing file, as `isInstalledModelReady` proves. The
+ *  `missingFiles: []` member keeps the guard's false branch holding both arms. */
 export type ReadyInstalledModel = Extract<InstalledModelInfo, { corruptMeta: false }> & {
   missingFiles: []
 }

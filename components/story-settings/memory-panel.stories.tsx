@@ -219,9 +219,8 @@ function Harness(props: MemoryPanelProps) {
   )
 }
 
-// MemoryPanel reads module-global Zustand stores directly (swap dialog/progress,
-// stale-count, app-settings defaults, installed models) — each story resets and
-// re-seeds them so a prior story's picks never leak forward.
+// MemoryPanel reads module-global Zustand stores; each story resets and re-seeds them so a
+// prior story's picks never leak forward.
 const meta: Meta<typeof Harness> = {
   title: 'Compounds/StorySettings/MemoryPanel',
   component: Harness,

@@ -15,10 +15,8 @@ export type EmbedderBackend = 'local' | 'provider'
 export type EmbedderTruncation = { effectiveDim: number; serverSide: boolean }
 
 /**
- * A local model's dim is its install's, off the manifest. A provider's is unknown
- * until the first embed call answers it, which is `null` — not 0, which would sit
- * in the same numeric slot as a real dim and silently disable the dim-mismatch
- * guard in the service facade.
+ * A local dim comes off the install manifest; a provider's is `null` until the first embed answers.
+ * Not 0: it would pass as a real dim and silently disable the service facade's dim-mismatch guard.
  */
 export type EmbedderConfig =
   | {

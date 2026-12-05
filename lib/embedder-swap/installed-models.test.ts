@@ -77,7 +77,8 @@ describe('refreshInstalledModels', () => {
     await Promise.all([fresh, mount])
   })
 
-  // A reset supersedes the scan in flight: a mount joining it would wait on a listing the store ignores.
+  // A reset supersedes the scan in flight: a mount joining it would wait on a listing the store
+  // ignores.
   it('scans afresh for a mount after a reset superseded the scan in flight', async () => {
     const stale = deferred<InstalledModelInfo[]>()
     const current = deferred<InstalledModelInfo[]>()

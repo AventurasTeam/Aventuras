@@ -25,17 +25,13 @@ const CLIPBOARD_SENTINEL = 'E2E-EMBEDFAIL-CLIPBOARD-SENTINEL'
 
 const MARKER_ENTRY_SQL = `SELECT count(*) FROM story_entries WHERE branch_id = ? AND content LIKE '%${USER_MARKER}%'`
 
-// The blocking half of the retrieval seam: with an embedder that can't load, the sync
-// stage fails, and model-management.md → Embed failure is blocking says the turn
-// must be refused whole rather than generated against a stale index. The fault is an
-// installed model whose config.json won't parse: the scan lists it ready, so the resolve
-// passes and the embed fails at init with the rows it couldn't embed. An absent model
-// fails at the resolve, before any count. No product change.
+// model-management.md → Embed failure is blocking: a sync-stage failure must refuse the turn
+// whole, not generate against a stale index. The fault is an installed model whose config.json
+// won't parse: the scan lists it ready, so the resolve passes and the embed fails at init.
+// (An absent model fails at the resolve, before any count.)
 //
-// Serial, not a plain describe: the second test retries the first one's failed
-// turn, so a retry has to replay the pair from the start — Playwright's default
-// would re-run beforeAll into a fresh app and then only the second test, which
-// has no system entry to retry.
+// Serial: the second test retries the first's failed turn; a Playwright retry would re-run
+// beforeAll into a fresh app and then only the second test, which has no system entry to retry.
 test.describe.serial('retrieval — a failed embed blocks the turn', () => {
   let app: LaunchedApp
   let mock: MockLlm
@@ -106,9 +102,9 @@ test.describe.serial('retrieval — a failed embed blocks the turn', () => {
     await home.openStory(app.window, HERO_TITLE).click()
     await expect(reader.composer(app.window)).toBeVisible({ timeout: 20_000 })
 
-    // This sum IS the detail's staleCount only because the model never loaded, so no row
-    // holds a vector — staleCount is counted AFTER revalidation, which drops rows whose
-    // vector still matches. Read live through the harness so seed drift or a new table can't be missed.
+    // This sum IS the detail's staleCount only because the model never loaded (no row holds
+    // a vector; staleCount is counted after revalidation drops matching rows). Read live so
+    // seed drift or a new table can't be missed.
     const staleBefore = await branchStaleTotal(app.window, HERO_BRANCH)
     // Without dirty rows runSyncStage short-circuits before the embedder and the
     // magnitude below has nothing to report.
@@ -212,9 +208,8 @@ test.describe.serial('retrieval — a failed embed blocks the turn', () => {
     test.setTimeout(180_000)
     expect(userDataDir, 'the running app’s userData').toBeDefined()
 
-    // Over the SAME folder the app is running against, restoring config.json. Init is lazy
-    // and a failed pipeline build is evicted rather than cached (electron/embedder/service.ts),
-    // so the next call has to pick the files up with no restart.
+    // Same folder the app runs against, restoring config.json: a failed pipeline build is
+    // evicted, not cached (electron/embedder/service.ts), so the next call needs no restart.
     await installEmbedderModel(userDataDir!)
 
     await app.window.goBack()

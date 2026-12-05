@@ -180,7 +180,7 @@ export function MemoryPanel({
   ])
 
   const reasonLine = useMemo(() => {
-    // A listing that hasn't landed (loading or failed) is not an empty one: no false "not installed".
+    // A listing that hasn't landed (loading or failed) isn't empty: no false "not installed".
     if (settings.embeddingBackend === 'local' && installed === null) return null
     // resolveEmbedderConfig reads `settings` (the panel's own prop) directly rather
     // than storiesStore, so this reflects exactly what the panel is showing — no

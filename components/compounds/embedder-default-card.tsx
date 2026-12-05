@@ -107,9 +107,8 @@ export function EmbedderDefaultCard({
 
   const [providerIdDraft, setProviderIdDraft] = useState(embeddingProviderId ?? '')
   const [modelIdDraft, setModelIdDraft] = useState(embeddingModelId ?? '')
-  // Local drafts only track the store on backend switch — once the user is
-  // editing, the input (not the store) is the visible source of truth until
-  // the next persisted write round-trips back through the selectors above.
+  // Drafts track the store only on backend switch; while editing, the input is the source of
+  // truth until a persisted write round-trips back through the selectors above.
   useEffect(() => {
     setProviderIdDraft(embeddingProviderId ?? '')
     setModelIdDraft(embeddingModelId ?? '')

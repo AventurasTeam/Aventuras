@@ -48,10 +48,9 @@ const loadOrt = lazyModule(
   () => import('onnxruntime-react-native') as unknown as Promise<OrtRuntime>,
 )
 
-// Lazy per-model session+tokenizer cache. A model isn't loaded until first embed;
-// a failed load evicts itself so a later call can retry after the user reinstalls.
-// Keyed by folder: ids differing in case only share one folder, and an eviction by a
-// damaged row's lowercase derived id must reach the bundle cached under the catalog id.
+// Lazy per-model session+tokenizer cache; a failed load evicts itself so a retry can follow
+// a reinstall. Keyed by folder: case-only id variants share one, and a damaged row's
+// lowercase derived id must still evict the bundle cached under the catalog id.
 const bundles = new Map<string, Promise<SessionBundle>>()
 
 // A live token count must not build the inference session — the ~300MB half. One

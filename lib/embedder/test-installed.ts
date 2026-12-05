@@ -28,9 +28,8 @@ async function recordOutcome(modelId: string, result: EmbedderTestResult): Promi
 }
 
 /**
- * `Test embedder` on an installed local model. The smoke embed and its recorded outcome run
- * inside one hold, so a remove can't delete the folder between them; a model being removed
- * is refused as an init failure.
+ * `Test embedder` on an installed local model. The embed and its recorded outcome share one hold,
+ * so a remove can't delete the folder between them; a model being removed fails as init.
  */
 export async function testInstalledModel(model: InstalledModelInfo): Promise<EmbedderTestResult> {
   if (!isInstalledModelReady(model)) {

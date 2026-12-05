@@ -15,10 +15,8 @@ import { t } from '@/lib/i18n'
 
 import type { EmbedderGateBlockedReason } from './finish'
 
-// Routed by the act the user must perform, not by reason alone: fixing an install
-// is the embedding-models tab's job, and everything else is a *selection*, which
-// lives on the memory tab next to the backend picker. Reason alone would send a
-// provider-backend user with no model name to the local ONNX catalog.
+// Routed by the act, not the reason: fixing an install is the embedding-models tab's job,
+// selections live on the memory tab. Reason alone sends a provider user to the ONNX catalog.
 const INSTALL_TAB = '/settings?tab=embedding-models' as Href
 const SELECT_TAB = '/settings?tab=memory' as Href
 const PROVIDERS_TAB = '/settings?tab=providers' as Href
@@ -79,9 +77,8 @@ export function embedGateBody({
   return t(BODY_KEY_BY_REASON[reason])
 }
 
-// Modal over the wizard shell (autosave-continue precedent) rather than a
-// fullscreen takeover. The gate stays hard: every exit leaves the wizard —
-// Escape / system back resolve to router.back(), never into the steps.
+// Modal over the wizard shell. The gate stays hard: every exit (Escape, system back)
+// resolves to router.back(), never into the steps.
 export function EmbedderGateBlocked(props: EmbedderGateBlockedProps) {
   const router = useRouter()
   const action = embedGateAction(props.reason)

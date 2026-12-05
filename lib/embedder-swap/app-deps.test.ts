@@ -629,9 +629,8 @@ describe('relabelStory', () => {
       storySettings({ embeddingBackend: 'local' }, MINILM, null),
     )
 
-    // A renamed local copy nobody installed resolves nothing. Relabel is the one path that may
-    // name such a model, so an unresolvable target must not become a refusal — it just leaves
-    // the dim guard with nothing to compare.
+    // Relabel may name an uninstalled renamed local copy: an unresolvable target leaves the
+    // dim guard nothing to compare, never a refusal.
     await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
 
     expect(settingsOf(sqlite)).toMatchObject({ embedding_model_id: 'e2e/minilm-copy' })
@@ -1050,9 +1049,8 @@ describe('crash recovery resolves its target from the marker', () => {
 
     await expect(resumeStorySwap('s1', ctx)).resolves.toBe('completed')
 
-    // The marker is the only record a crash leaves behind. Resolving it against
-    // the story's still-local backend fails as `model-not-installed`, which wedges
-    // resume AND cancel and leaves the marker disabling every other action.
+    // The marker is the only crash record; resolving it against the story's local backend
+    // fails `model-not-installed`, wedging resume AND cancel and disabling every other action.
     expect(seen()?.targetConfig).toMatchObject({
       backend: 'provider',
       providerId: 'prov1',
@@ -1115,9 +1113,8 @@ describe('crash recovery resolves its target from the marker', () => {
     // resolution under test happens before it.
     vi.mocked(cancelSwap).mockImplementationOnce(async () => {})
 
-    // Resolving the marker against the story's local backend would fail as
-    // `model-not-installed` and throw SwapConfigError before reaching the unwind,
-    // so getting 'cancelled' at all is half the assertion.
+    // Resolving against the story's local backend would throw SwapConfigError
+    // (`model-not-installed`) before the unwind, so reaching 'cancelled' is half the assertion.
     await expect(cancelStorySwap('s1', ctx)).resolves.toBe('cancelled')
 
     expect(vi.mocked(cancelSwap).mock.lastCall?.[1]).toMatchObject({
