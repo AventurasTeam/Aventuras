@@ -53,6 +53,13 @@ const ctx = { db, runInTransaction }
 
 type EnsureEmbeddingDimFn = typeof ensureProviderEmbeddingDim
 
+class TargetNotListedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'TargetNotListedError'
+  }
+}
+
 const declineStoryUpgrade: DeclineEmbeddingUpgradeFn = (storyId, modelId) =>
   declineEmbeddingUpgrade(storyId, modelId, ctx)
 
@@ -227,9 +234,23 @@ export function MemoryPanel({
   const ensureTargetDimension = useCallback(
     async (target: EmbeddingTarget) => {
       const result = await probeTargetDimension(target)
-      if (result != null && !result.ok) throw new Error(result.message)
+      if (result == null || result.ok) return
+      throw result.kind === 'not-listed'
+        ? new TargetNotListedError(result.message)
+        : new Error(result.message)
     },
     [probeTargetDimension],
+  )
+
+  const reportActionFailure = useCallback(
+    (op: string, error: unknown) => {
+      if (error instanceof TargetNotListedError) {
+        toast.error(t('storySettings:swap.targetNotListed'))
+        return
+      }
+      reportEngineFailure(op, error)
+    },
+    [reportEngineFailure],
   )
 
   const handleTargetSelected = useCallback(
@@ -274,11 +295,11 @@ export function MemoryPanel({
       await ensureTargetDimension(storyTarget)
       await reindexStoryNow(storyId, ctx)
     } catch (error) {
-      reportEngineFailure('reindex_now', error)
+      reportActionFailure('reindex_now', error)
     } finally {
       void refreshEmbeddingStatus(storyId)
     }
-  }, [storyId, storyTarget, reportEngineFailure, ensureTargetDimension, disabled])
+  }, [storyId, storyTarget, reportActionFailure, ensureTargetDimension, disabled])
 
   const handleCancelProgress = useCallback(() => {
     embedderSwapStore.requestCancel(storyId)
@@ -292,12 +313,12 @@ export function MemoryPanel({
         await ensureTargetDimension(target)
         await startStorySwap(storyId, target, ctx)
       } catch (error) {
-        reportEngineFailure('swap_start', error)
+        reportActionFailure('swap_start', error)
       } finally {
         void refreshEmbeddingStatus(storyId)
       }
     },
-    [storyId, reportEngineFailure, ensureTargetDimension, disabled],
+    [storyId, reportActionFailure, ensureTargetDimension, disabled],
   )
 
   const handleKeep = useCallback(() => {
@@ -345,12 +366,12 @@ export function MemoryPanel({
           toast.info(t('storySettings:memory.relabelBlocked'))
         else if (error instanceof RelabelDimMismatchError)
           toast.error(t('storySettings:memory.relabelDimMismatch'))
-        else reportEngineFailure('relabel', error)
+        else reportActionFailure('relabel', error)
       } finally {
         void refreshEmbeddingStatus(storyId)
       }
     },
-    [storyId, reportEngineFailure, ensureTargetDimension, disabled],
+    [storyId, reportActionFailure, ensureTargetDimension, disabled],
   )
 
   const handleDismissDialog = useCallback(() => {

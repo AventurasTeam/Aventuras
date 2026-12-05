@@ -906,3 +906,84 @@ export const PreseatedNotListedAppDefaultShowsTheLine: Story = {
     )
   },
 }
+
+function toastTexts(): string[] {
+  return screen.queryAllByRole('status').map((el) => el.textContent ?? '')
+}
+
+async function expectNotListedToast() {
+  await waitFor(() =>
+    expect(toastTexts().some((text) => text.includes(NOT_LISTED_LINE))).toBe(true),
+  )
+  expect(toastTexts().some((text) => text.includes(t('storySettings:memory.actionFailed')))).toBe(
+    false,
+  )
+}
+
+async function pickProviderModelAndGoToOptions() {
+  await userEvent.click(
+    await screen.findByTestId(`swap-candidate-provider:prov_local:${APP_DEFAULT}`),
+  )
+  await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.next') }))
+}
+
+export const ReindexNowOfANotListedModelShowsTheLine: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({
+      embeddingBackend: 'provider',
+      embedding_provider_id: 'prov_local',
+      embedding_model_id: APP_DEFAULT,
+    }),
+    listInstalled,
+    ensureDimension: fn(
+      async (): Promise<DimResult> => ({ ok: false, kind: 'not-listed', message: 'nope' }),
+    ),
+  },
+  beforeEach: async () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    await seedEmbeddingDefault(APP_DEFAULT)
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await screen.findByTestId('reindex-now'))
+    await userEvent.click(await screen.findByTestId('reindex-confirm-start'))
+    await expectNotListedToast()
+    expect(args.ensureDimension).toHaveBeenCalledWith(
+      { providerId: 'prov_local', modelId: APP_DEFAULT },
+      expect.anything(),
+    )
+  },
+}
+
+export const SwapStartOfANotListedModelShowsTheLine: Story = {
+  ...dimStory({ ok: false, kind: 'not-listed', message: 'not cached, not custom' }),
+  play: async () => {
+    await pickProviderModelAndGoToOptions()
+    await userEvent.click(await screen.findByTestId('swap-reindex'))
+    await expectNotListedToast()
+  },
+}
+
+export const RelabelOfANotListedModelShowsTheLine: Story = {
+  ...dimStory({ ok: false, kind: 'not-listed', message: 'not cached, not custom' }),
+  play: async () => {
+    await pickProviderModelAndGoToOptions()
+    await userEvent.click(await screen.findByTestId('swap-relabel'))
+    await expectNotListedToast()
+  },
+}
+
+export const ActionsKeepTheGenericFailureForOtherProbeFailures: Story = {
+  ...dimStory({ ok: false, kind: 'call', message: 'connection refused' }),
+  play: async () => {
+    await pickProviderModelAndGoToOptions()
+    await userEvent.click(await screen.findByTestId('swap-reindex'))
+    await waitFor(() =>
+      expect(
+        toastTexts().some((text) => text.includes(t('storySettings:memory.actionFailed'))),
+      ).toBe(true),
+    )
+    expect(toastTexts().some((text) => text.includes(NOT_LISTED_LINE))).toBe(false)
+  },
+}
