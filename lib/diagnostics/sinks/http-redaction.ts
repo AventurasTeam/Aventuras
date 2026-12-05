@@ -71,23 +71,23 @@ export function redactHeaderValue(value: string): string {
   return value
 }
 
+function redactNamedHeader(name: string, value: string): string {
+  return knownHeaderNames.has(name.toLowerCase()) ? REDACTED : redactHeaderValue(value)
+}
+
 export function redactHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => [
-      key,
-      knownHeaderNames.has(key.toLowerCase()) ? REDACTED : redactHeaderValue(value),
-    ]),
+    Object.entries(headers).map(([key, value]) => [key, redactNamedHeader(key, value)]),
   )
 }
 
 // `set-cookie` is the provider's own session state, not a secret of ours, so it passes as sent.
 export function redactResponseHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => {
-      const name = key.toLowerCase()
-      if (name === 'set-cookie') return [key, value]
-      return [key, knownHeaderNames.has(name) ? REDACTED : redactHeaderValue(value)]
-    }),
+    Object.entries(headers).map(([key, value]) => [
+      key,
+      key.toLowerCase() === 'set-cookie' ? value : redactNamedHeader(key, value),
+    ]),
   )
 }
 
