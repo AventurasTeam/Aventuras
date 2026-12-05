@@ -276,29 +276,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-05). **Settled by** a re-read that throws on a missing row
   and logs under its own key.
 
-- **`observability.md` says every request header value goes through
-  `redactHeaderValue`.**
-  [Header redaction](../observability.md#header-redaction) (~:945-946)
-  has `beginCall` and `completeCall` apply it to each request header
-  value; since Slice 7.3 a registered custom header's name also hides
-  its value, and response headers go through `redactResponseHeaders`.
-  Found at Slice 7.3's review (2026-12-05). **Settled by** rewording
-  that paragraph to name both passes.
-
-- **Two downstream slice docs state the fetched-list predicate as it
-  was.** [Slice 7.4](milestones/07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md)
-  (~:376-377, "`cachedAt` unset or the cache empty") and
-  [Slice 7.11](milestones/07-providers-app-settings-onboarding/slices/11-profiles-model-settings-form.md)
-  (~:709, "fetched list (`cachedAt` set)") predate Slice 7.3's
-  `listed` flag: a fetched list is now `cachedAt` set with at least
-  one entry flagged `listed`
-  ([C10](milestones/07-providers-app-settings-onboarding/milestone.md#c10--provider-defaults)).
-  A stale comment says the same of the defaults:
-  `components/story-settings/models-panel.stories.tsx:56` calls them
-  empty, though they now hold an unset narrative profile. Found at
-  Slice 7.3's review (2026-12-05). **Settled by** rewording each to
-  C10's predicate and the comment to the narrative profile.
-
 - **The interim provider form's custom add skips the listed-id
   guard.** `components/compounds/provider-setup-form.tsx` (~:183-191)
   calls `addCustomModelId` for any id, so a model the fetched list

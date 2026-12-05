@@ -373,8 +373,9 @@ on it.
   7.14's, added to this menu.
 - **Refresh (C3).** The card's models head row shows how many models are
   cached and when the list was last fetched (`cachedAt`); with no
-  fetched list by C10's predicate (7.3's export: `cachedAt` unset or
-  the cache empty, so a probe's lone entry doesn't count) it says the
+  fetched list by C10's predicate (7.3's export: `cachedAt` set and at
+  least one cached entry flagged `listed`, so custom ids alone or a
+  probe's entry don't count) it says the
   list hasn't been fetched. Beside it sits a refresh control
   that runs `refreshProviderCatalog` (C1), which fetches with the stored
   provider and stores through C2's guarded catalog-store writer. It is
@@ -769,6 +770,17 @@ which lands its Story Settings change on top of this slice:
 - **A custom header named like the provider's auth header.** The
   wireframe's OpenAI-compatible example sets `Authorization`. 7.4
   refuses no name; which one wins on the wire is 7.6's to settle.
+
+- **A key holding a character a header can't carry.** `apiKey` is a
+  bare string (`lib/db/app-settings/app-settings-schema.ts:100`), so a
+  key pasted with an invisible character (a zero-width space) saves,
+  and every call then fails before it is sent: `new Request` throws on
+  the header, which the catalog fetch reports as `network`
+  (`lib/ai/catalog.ts:157-159`). Slice 7.3's D1 refuses such values in
+  custom headers (printable ASCII and tab, in the schema), not in the
+  key. Default: the key field refuses them with a message; refusing them
+  in the schema too is a schema change for the developer. Found at Slice
+  7.3's review (2026-12-05); older than 7.3.
 
 ## Implementation notes
 
