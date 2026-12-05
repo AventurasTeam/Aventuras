@@ -918,6 +918,15 @@ change amends the scope above.
   `effectiveDim` unconditionally
   ([The wizard's Memory cost](#the-wizards-memory-cost)): without it
   the stored value reaches a story the clamp sent to native.
+- **A default change during a Test shows the old result against the
+  new default.** In `components/compounds/embedder-default-card.tsx`
+  (the Test, about `:233-253`) the reset effect clears `testState` when
+  the default changes mid-test, before the awaited result arrives; the
+  old result then lands against the new default. The provider arm has
+  the same race, and the pickers stay enabled while a test runs. Older
+  than Slice 7.5; found at its review (2026-12-05) and moved here from
+  triage. Default: key the result to the model it was run for, or drop
+  a result whose model is no longer the default.
 
 ## Implementation notes
 

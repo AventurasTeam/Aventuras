@@ -265,20 +265,22 @@ slice-planning gate forces its resolution before that slice is planned.
   [architecture.md → Detection](../architecture.md#detection) amended.
 
 - **Native `modelDir` has no counterpart to desktop's case-collision
-  refusal.** Desktop refuses a folder whose derived id names another
+  refusal, and a damaged folder whose derived id doesn't name it can't
+  be removed.** Desktop refuses a folder whose derived id names another
   folder (`electron/embedder/paths.ts:35-40`); native `modelDir`
   (`lib/embedder/local/paths.native.ts:12-14`) does not. A hand-made
   folder whose name isn't lowercase gives a derived id that names a
-  different folder. Reachable only by tampering with app storage.
-  Found at Slice 7.5's review (2026-12-05). **Settled by** a native
-  refusal of the same shape, or a decision that app storage is trusted
-  on Android.
-
-- **`localModelDim` is dead.** After Slice 7.5 nothing outside its own
-  test calls it (`lib/embedder/catalog.ts`, its barrel export and
-  `catalog.test.ts`); the legacy backfill reads `entry.dim`. Found at
-  Slice 7.5's review (2026-12-05). **Settled by** removing the
-  function, its barrel export and its test.
+  different folder. On Android, `Remove…` on that damaged row deletes
+  the lowercased folder, another model's install if one exists, and
+  otherwise reports success while the row stays; on desktop the same
+  row fails with the collision error, so it can never be removed. A
+  folder name with an empty segment (`foo--`, `a----b`) derives an id
+  both platforms refuse as a path, so that row can't be removed either.
+  Reachable only by tampering with app storage. Found at Slice 7.5's
+  review (2026-12-05). **Settled by** a native refusal of the same
+  shape plus a way to remove a damaged folder whose id doesn't round
+  trip (by its listed folder, which every bridge method keying on the
+  model id rules out today), or a decision that app storage is trusted.
 
 - **The parked "Cross-model swap re-index E2E coverage" entry rests on
   a premise that no longer holds.** [`parked.md`](../parked.md)
@@ -288,15 +290,6 @@ slice-planning gate forces its resolution before that slice is planned.
   E2E. Found at Slice 7.5's review (2026-12-05). **Settled by**
   re-triaging that entry: a same-dim cross-model E2E, or a reworded
   reason it stays parked.
-
-- **A default change during a local Test shows the old result against
-  the new default.** In `components/compounds/embedder-default-card.tsx`
-  (the local Test, about `:233-253`) the reset effect clears `testState`
-  when the default changes mid-test, before the awaited result arrives;
-  the old result then lands against the new default. Pre-existing.
-  Found at Slice 7.5's review (2026-12-05). **Settled by** keying the
-  result to the model it was run for, or dropping a result whose model
-  is no longer the default.
 
 - **A rescan that fails after a ready listing unmounts every Embedding
   models row.** `lib/stores/ui/installed-models.ts` replaces a ready
@@ -320,12 +313,40 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-05). **Settled by** a fix action for that case, or a
   decision that a failed read keeps the generic error.
 
-- **Reselecting Story Settings · Memory doesn't rescan the installed
-  models.** The story settings shell renders every tab's panel at once
-  and only hides the inactive ones, so `useInstalledModels`'s mount-time
-  scan runs once per screen. A change made on disk outside the app
-  (desktop users can edit userData) shows only after another rescan; the
-  Android device check saw a deleted `tokenizer.json` still read
-  "retrying" until App Settings · Embedding models rescanned. Found at
-  Slice 7.5's review (2026-12-05). **Settled by** a refresh on tab
-  focus, or accepting mount-time freshness.
+- **A story can be deleted while its embedding swap stages.**
+  `deleteStory` (`lib/actions/stories/delete-story.ts`) refuses only
+  while one of the story's branches is generating; unlike branch delete
+  (`lib/actions/stories/delete-branch.ts:83-92`) it checks neither a
+  pending swap nor the story's embedder admission. A re-index or swap
+  started in Story Settings · Memory keeps running after the user goes
+  to the library and deletes the story; by a reading of
+  `lib/embedder-swap/engine.ts:212-218` its staging loop keeps writing
+  vector rows for the deleted branches until `assertStoryLive` stops it.
+  Older than Slice 7.5, whose review stopped the failed run from
+  recording a last swap error for the deleted story. Found at Slice
+  7.5's review (2026-12-05). **Settled by** refusing the delete as busy
+  while a swap is pending, as branch delete does, or cancelling the
+  swap first.
+
+- **A Cancel pressed while resume or relabel reads the installed models
+  is lost.** `resumeStorySwap` and `relabelStory`
+  (`lib/embedder-swap/app-deps.ts`) open their progress entry only after
+  the awaited target resolve; a Cancel in that window finds no entry, so
+  the cancel waits on the run, which then opens a fresh,
+  uncancelled entry and completes, and the user gets the "too late"
+  toast. The window is older than Slice 7.5 (the awaited swap context
+  load); the slice's live resolve widens it by one installed-models
+  listing. Found at Slice 7.5's review (2026-12-05). **Settled by** a
+  cancel request the run picks up when it opens its progress entry, or
+  opening the entry before the first await.
+
+- **The creation gate's blocked arm pairs any backend with any reason.**
+  The blocked arm of `resolveEmbedderGate`'s result
+  (`lib/embedder/gate.ts`) types `backend` and `reason` apart, so
+  `{ backend: 'provider', reason: 'missing-local-integration' }`
+  type-checks. Consumers read `backend` only for `no-model`, so nothing
+  misroutes today. Older than Slice 7.5, which added two local reasons
+  to the arm. Tightening it needs the resolver's failures to carry their
+  backend, which meets the `{ reason: 'no-model' }` sentinels in
+  `lib/embedder-swap/app-deps.ts`. Found at Slice 7.5's review
+  (2026-12-05). **Settled by** a blocked arm discriminated by backend.
