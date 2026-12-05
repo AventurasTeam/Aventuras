@@ -23,6 +23,8 @@ export const installedModelsStore = {
     newestToken += 1
     return newestToken
   },
+  /** False once a later refresh or a reset has begun: that token's listing can no longer land. */
+  isNewestRefresh: (token: number): boolean => token === newestToken,
   /** Ignored unless `token` is the newest begun: a late, older listing never wins. */
   settleRefresh: (token: number, models: InstalledModelInfo[]): void => {
     if (token === newestToken) store.setState({ status: 'ready', models }, true)

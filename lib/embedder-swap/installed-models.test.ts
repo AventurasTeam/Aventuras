@@ -77,6 +77,42 @@ describe('refreshInstalledModels', () => {
     await Promise.all([fresh, mount])
   })
 
+  // A reset supersedes the scan in flight: a mount joining it would wait on a listing the store ignores.
+  it('scans afresh for a mount after a reset superseded the scan in flight', async () => {
+    const stale = deferred<InstalledModelInfo[]>()
+    const current = deferred<InstalledModelInfo[]>()
+    embedder.listInstalledLocal
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(current.promise)
+
+    const first = refreshInstalledModels(undefined, { coalesce: true })
+    installedModelsStore.__reset()
+    const mount = refreshInstalledModels(undefined, { coalesce: true })
+    expect(embedder.listInstalledLocal).toHaveBeenCalledTimes(2)
+
+    stale.resolve([ready('acme/stale')])
+    current.resolve([ready('acme/current')])
+    await Promise.all([first, mount])
+    expect(installedModelsStore.getState()).toStrictEqual({
+      status: 'ready',
+      models: [ready('acme/current')],
+    })
+  })
+
+  it('scans afresh for a mount after an injected refresh superseded the scan in flight', async () => {
+    const stale = deferred<InstalledModelInfo[]>()
+    embedder.listInstalledLocal.mockReturnValueOnce(stale.promise).mockResolvedValueOnce([])
+
+    const first = refreshInstalledModels(undefined, { coalesce: true })
+    await refreshInstalledModels(async () => [ready('acme/story')])
+    const mount = refreshInstalledModels(undefined, { coalesce: true })
+    expect(embedder.listInstalledLocal).toHaveBeenCalledTimes(2)
+
+    stale.resolve([ready('acme/stale')])
+    await Promise.all([first, mount])
+    expect(installedModelsStore.getState()).toStrictEqual({ status: 'ready', models: [] })
+  })
+
   it('starts a new scan for a mount once the earlier scan has settled', async () => {
     embedder.listInstalledLocal.mockResolvedValue([])
 
