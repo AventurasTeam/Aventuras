@@ -129,10 +129,13 @@ export {
   setDiagnosticsEnabled,
   setEmbedderDefaults,
   setReaderRailCollapsed,
+  storeModelCatalog,
   updateProvider,
   upsertProfile,
   type CapabilityOverrideChange,
   type CatalogRefreshResult,
+  type FetchedCatalog,
+  type GuardedWriteResult,
 } from './settings'
 export {
   createStoryWithBranch,

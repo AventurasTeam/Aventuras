@@ -4,6 +4,7 @@ export {
   refreshProviderCatalog,
   type CatalogRefreshResult,
 } from './catalog-refresh'
+export { storeModelCatalog, type FetchedCatalog, type GuardedWriteResult } from './catalog-store'
 export { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 export {
   ensureProviderEmbeddingDim,

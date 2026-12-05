@@ -1,0 +1,120 @@
+import { eq, sql, type SQL } from 'drizzle-orm'
+
+import { normalizeEndpoint } from '@/lib/ai'
+import {
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
+  providerInstanceSchema,
+  type CachedModel,
+  type ProviderInstance,
+} from '@/lib/db'
+import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+
+import { jsonArg, jsonRewriteArrayElementById } from './json-write'
+import { appSettingsUpdateOp, rehydrateOrThrowStale } from './persist'
+import type { DbCtx } from '../types'
+
+/** A guarded writer stored its value, or found the provider gone or its endpoint changed. */
+export type GuardedWriteResult = 'landed' | 'endpoint-changed'
+
+export type FetchedCatalog = {
+  /** The provider's `endpoint` field the list was fetched from; absent for a native type with none. */
+  endpoint: string | undefined
+  models: readonly CachedModel[]
+  fetchedAt: number
+}
+
+const cachedModelsSchema = providerInstanceSchema.shape.cachedModels.unwrap()
+const cachedAtSchema = providerInstanceSchema.shape.cachedAt.unwrap()
+
+/** The provider element as the row holds it now, unparsed; not exported from the barrel. */
+export async function readRowProvider(
+  db: DbCtx['db'],
+  providerId: string,
+): Promise<ProviderInstance | undefined> {
+  const rows = await db
+    .select({ providers: appSettings.providers })
+    .from(appSettings)
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  return rows[0]?.providers.find((provider) => provider.id === providerId)
+}
+
+// Merged from the row, not the store, so a dimension probed meanwhile stays. The provider is
+// re-read uncorrelated, so `stored` is materialized and its join by id indexed (correlated, the
+// join runs in O(n·m)). `->` keeps a kept flag a JSON boolean where json_extract gives 1, and
+// json_patch onto '{}' drops the null of each kept key the stored entry lacks.
+function landCatalogExpr(
+  elem: SQL,
+  providerId: string,
+  held: ProviderInstance,
+  models: readonly CachedModel[],
+  fetchedAt: number,
+): SQL {
+  return sql`CASE WHEN json_extract(${elem}, '$.endpoint') IS ${held.endpoint ?? null}
+    THEN json_set(${elem}, '$.cachedModels', json((
+      WITH stored_provider(doc) AS (
+        SELECT el.value FROM ${appSettings} cur, json_each(cur.providers) el
+        WHERE cur.id = ${APP_SETTINGS_SINGLETON_ID}
+          AND json_extract(el.value, '$.id') = ${providerId}),
+      stored(pos, id, entry, caps) AS MATERIALIZED (
+        SELECT s.key, json_extract(s.value, '$.id'), s.value, s.value -> '$.capabilities'
+        FROM stored_provider,
+          json_each(COALESCE(json_extract(stored_provider.doc, '$.cachedModels'), '[]')) s),
+      fetched(pos, id, caps) AS MATERIALIZED (
+        SELECT f.key, json_extract(f.value, '$.id'), COALESCE(f.value -> '$.capabilities', '{}')
+        FROM json_each(${jsonArg(models)}) f),
+      landed(pos, id, caps) AS (
+        SELECT f.pos, f.id, json_patch(
+          json_patch('{}', json_object(
+            'contextWindow', s.caps -> '$.contextWindow',
+            'toolCalling', s.caps -> '$.toolCalling',
+            'embedding', s.caps -> '$.embedding',
+            'embeddingDim', s.caps -> '$.embeddingDim')),
+          f.caps)
+        FROM fetched f LEFT JOIN stored s ON s.id = f.id),
+      merged(part, pos, entry) AS (
+        SELECT 0, pos, CASE WHEN caps = '{}' THEN json_object('id', id)
+                            ELSE json_object('id', id, 'capabilities', json(caps)) END
+        FROM landed
+        UNION ALL
+        SELECT 1, s.pos, s.entry FROM stored s
+        WHERE s.id IN (SELECT c.value FROM stored_provider,
+            json_each(COALESCE(json_extract(stored_provider.doc, '$.customModelIds'), '[]')) c)
+          AND s.id NOT IN (SELECT id FROM fetched))
+      SELECT json_group_array(json(entry) ORDER BY part, pos) FROM merged)),
+    '$.cachedAt', ${jsonArg(fetchedAt)})
+    ELSE ${elem} END`
+}
+
+/**
+ * Stores one catalog fetch with `cachedAt`. `endpoint-changed`, with nothing written, when the
+ * provider is gone or its endpoint is no longer the one fetched from, in the store or in the row.
+ * A landing whose store re-read fails throws `AppSettingsStaleStoreError`.
+ */
+export async function storeModelCatalog(
+  providerId: string,
+  fetched: FetchedCatalog,
+  ctx: DbCtx,
+): Promise<GuardedWriteResult> {
+  const models = cachedModelsSchema.parse(fetched.models)
+  const fetchedAt = cachedAtSchema.parse(fetched.fetchedAt)
+  const held = appSettingsStore.getAppSettings().providers.find((p) => p.id === providerId)
+  if (held === undefined) return 'endpoint-changed'
+  if (normalizeEndpoint(held.endpoint) !== normalizeEndpoint(fetched.endpoint)) {
+    return 'endpoint-changed'
+  }
+
+  const providers = jsonRewriteArrayElementById(appSettings.providers, providerId, (elem) =>
+    landCatalogExpr(elem, providerId, held, models, fetchedAt),
+  )
+  await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, { providers })])
+  // runInTransaction reports nothing, so whether the statement matched is read back.
+  const row = await readRowProvider(ctx.db, providerId)
+  if (row === undefined || row.endpoint !== held.endpoint || row.cachedAt !== fetchedAt) {
+    // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
+    await rehydrateAppSettings(ctx.db)
+    return 'endpoint-changed'
+  }
+  await rehydrateOrThrowStale(ctx)
+  return 'landed'
+}

@@ -1,0 +1,339 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  APP_SETTINGS_DEFAULTS,
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
+  type CachedModel,
+  type ProviderInstance,
+} from '@/lib/db'
+import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
+
+import { storeModelCatalog, type FetchedCatalog } from './catalog-store'
+
+let testDb: Awaited<ReturnType<typeof createTestDb>>
+const ctx = () => ({ db: testDb.db, runInTransaction: testDb.runInTransaction })
+
+beforeEach(async () => {
+  testDb = await createTestDb()
+  await testDb.db
+    .insert(appSettings)
+    .values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS })
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  resetAllStores()
+})
+
+const FETCHED_AT = 1_733_300_000_000
+
+const P1: ProviderInstance = {
+  id: 'p1',
+  type: 'openai-compatible',
+  displayName: 'Local',
+  apiKey: 'sk-catalog-store',
+  endpoint: 'http://x/v1',
+  favoriteModelIds: [],
+}
+
+/** Changes the row behind the store's back. */
+function writeRowProviders(providers: ProviderInstance[]): void {
+  testDb.sqlite
+    .prepare('UPDATE app_settings SET providers = ? WHERE id = ?')
+    .run(JSON.stringify(providers), APP_SETTINGS_SINGLETON_ID)
+}
+
+/** Writes the row and loads it into the store. */
+async function storeProviders(providers: ProviderInstance[]): Promise<void> {
+  writeRowProviders(providers)
+  expect(await rehydrateAppSettings(testDb.db)).toEqual({ status: 'ok' })
+}
+
+function rowProvidersText(): string {
+  const row = testDb.sqlite
+    .prepare('SELECT providers FROM app_settings WHERE id = ?')
+    .get(APP_SETTINGS_SINGLETON_ID) as { providers: string }
+  return row.providers
+}
+
+function rowProvider(id: string): ProviderInstance | undefined {
+  return (JSON.parse(rowProvidersText()) as ProviderInstance[]).find((p) => p.id === id)
+}
+
+// The store's re-read fails while a writer's own columns still land: the schema rejects this density.
+function breakTheReRead(): void {
+  testDb.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+}
+
+function fetchedFrom(
+  endpoint: string | undefined,
+  models: CachedModel[],
+  fetchedAt = FETCHED_AT,
+): FetchedCatalog {
+  return { endpoint, models, fetchedAt }
+}
+
+describe('storeModelCatalog: the endpoint guard', () => {
+  it('lands a list fetched from http://x/v1 while the stored endpoint is http://x/v1/', async () => {
+    await storeProviders([{ ...P1, endpoint: 'http://x/v1/' }])
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx())).toBe(
+      'landed',
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'm1' }])
+    expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
+    expect(appSettingsStore.getAppSettings().providers[0].cachedModels).toStrictEqual([
+      { id: 'm1' },
+    ])
+  })
+
+  it('reports endpoint-changed while the stored endpoint is http://y/v1, writing and re-reading nothing', async () => {
+    await storeProviders([
+      { ...P1, endpoint: 'http://y/v1', cachedModels: [{ id: 'old' }], cachedAt: 1 },
+    ])
+    const before = rowProvidersText()
+    const run = vi.fn(testDb.runInTransaction)
+    const select = vi.spyOn(testDb.db, 'select')
+
+    expect(
+      await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), {
+        db: testDb.db,
+        runInTransaction: run,
+      }),
+    ).toBe('endpoint-changed')
+
+    expect(run).not.toHaveBeenCalled()
+    expect(select).not.toHaveBeenCalled()
+    expect(rowProvidersText()).toBe(before)
+  })
+
+  it('lands for a provider with no endpoint, fetched with none', async () => {
+    const native: ProviderInstance = {
+      id: 'p1',
+      type: 'openrouter',
+      displayName: 'OpenRouter',
+      apiKey: 'sk-or-catalog-store',
+      favoriteModelIds: [],
+    }
+    await storeProviders([native])
+
+    expect(await storeModelCatalog('p1', fetchedFrom(undefined, [{ id: 'a' }]), ctx())).toBe(
+      'landed',
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'a' }])
+    expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
+  })
+
+  it('reports endpoint-changed for a provider no longer stored, writing nothing', async () => {
+    await storeProviders([P1])
+    const run = vi.fn(testDb.runInTransaction)
+
+    expect(
+      await storeModelCatalog('p-gone', fetchedFrom('http://x/v1', [{ id: 'm1' }]), {
+        db: testDb.db,
+        runInTransaction: run,
+      }),
+    ).toBe('endpoint-changed')
+
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, ProviderInstance[]]>([
+    ['moved to http://y/v1', [{ ...P1, endpoint: 'http://y/v1' }]],
+    ['emptied of the provider', []],
+  ])(
+    'reports endpoint-changed when the row was %s after the store was read, catching the store up',
+    async (_label, row) => {
+      await storeProviders([{ ...P1, cachedModels: [{ id: 'old' }], cachedAt: 1 }])
+      writeRowProviders(row)
+      const before = rowProvidersText()
+
+      expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx())).toBe(
+        'endpoint-changed',
+      )
+
+      expect(rowProvidersText()).toBe(before)
+      expect(appSettingsStore.getAppSettings().providers).toStrictEqual(row)
+    },
+  )
+
+  it.each<[string, FetchedCatalog]>([
+    [
+      'a model whose window is not an integer',
+      fetchedFrom('http://x/v1', [{ id: 'm1', capabilities: { contextWindow: 1.5 } }]),
+    ],
+    ['a fetchedAt that is not a number', fetchedFrom('http://x/v1', [], Number.NaN)],
+  ])('throws before any SQL on %s', async (_label, fetched) => {
+    await storeProviders([P1])
+    const before = rowProvidersText()
+    const run = vi.fn(testDb.runInTransaction)
+
+    await expect(
+      storeModelCatalog('p1', fetched, { db: testDb.db, runInTransaction: run }),
+    ).rejects.toThrow()
+
+    expect(run).not.toHaveBeenCalled()
+    expect(rowProvidersText()).toBe(before)
+  })
+})
+
+describe('storeModelCatalog: the merge', () => {
+  const M1: CachedModel = {
+    id: 'm1',
+    capabilities: {
+      contextWindow: 32_768,
+      toolCalling: true,
+      embedding: true,
+      embeddingDim: 768,
+      reasoning: true,
+    },
+  }
+
+  it('keeps the stored window, tool flag, embedding and dimension on a bare fetch, dropping the rest', async () => {
+    await storeProviders([{ ...P1, cachedModels: [M1] }])
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx())).toBe(
+      'landed',
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      {
+        id: 'm1',
+        capabilities: {
+          contextWindow: 32_768,
+          toolCalling: true,
+          embedding: true,
+          embeddingDim: 768,
+        },
+      },
+    ])
+  })
+
+  it('takes a published window and tool flag, false included, keeping embedding and the dimension', async () => {
+    await storeProviders([{ ...P1, cachedModels: [M1] }])
+
+    await storeModelCatalog(
+      'p1',
+      fetchedFrom('http://x/v1', [
+        { id: 'm1', capabilities: { contextWindow: 65_536, toolCalling: false } },
+      ]),
+      ctx(),
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      {
+        id: 'm1',
+        capabilities: {
+          contextWindow: 65_536,
+          toolCalling: false,
+          embedding: true,
+          embeddingDim: 768,
+        },
+      },
+    ])
+  })
+
+  it("keeps a custom id's entry the fetch skips, drops a listed model it skips, and keeps fetch order", async () => {
+    await storeProviders([
+      {
+        ...P1,
+        customModelIds: ['org/model:tag', 'claude-3.5'],
+        cachedModels: [
+          { id: 'dropped' },
+          { id: 'org/model:tag', capabilities: { embedding: true, embeddingDim: 64 } },
+          { id: 'claude-3.5', capabilities: { contextWindow: 8_192 } },
+        ],
+      },
+    ])
+
+    expect(
+      await storeModelCatalog(
+        'p1',
+        fetchedFrom('http://x/v1', [{ id: 'b' }, { id: 'claude-3.5' }, { id: 'a' }]),
+        ctx(),
+      ),
+    ).toBe('landed')
+
+    // claude-3.5 is a custom id the fetch lists: one entry, at its fetch position, its window kept.
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'b' },
+      { id: 'claude-3.5', capabilities: { contextWindow: 8_192 } },
+      { id: 'a' },
+      { id: 'org/model:tag', capabilities: { embedding: true, embeddingDim: 64 } },
+    ])
+  })
+
+  it('stores cachedAt for a fetch that lists nothing, keeping a custom entry', async () => {
+    await storeProviders([
+      { ...P1, customModelIds: ['c1'], cachedModels: [{ id: 'old' }, { id: 'c1' }], cachedAt: 1 },
+    ])
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [], 42), ctx())).toBe('landed')
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'c1' }])
+    expect(rowProvider('p1')?.cachedAt).toBe(42)
+  })
+
+  it("merges against the row's cache, so a dimension the row gained after the store's read stays", async () => {
+    await storeProviders([
+      { ...P1, cachedModels: [{ id: 'e1', capabilities: { embedding: true } }] },
+    ])
+    writeRowProviders([
+      {
+        ...P1,
+        cachedModels: [{ id: 'e1', capabilities: { embedding: true, embeddingDim: 1_024 } }],
+      },
+    ])
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'e1' }]), ctx())).toBe(
+      'landed',
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'e1', capabilities: { embedding: true, embeddingDim: 1_024 } },
+    ])
+  })
+
+  it("leaves a sibling provider's element as it was", async () => {
+    const P0: ProviderInstance = {
+      ...P1,
+      id: 'p0',
+      cachedModels: [{ id: 'k', capabilities: { embeddingDim: 8 } }],
+      cachedAt: 5,
+    }
+    await storeProviders([P0, P1])
+
+    await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx())
+
+    expect(rowProvider('p0')).toStrictEqual(P0)
+  })
+})
+
+describe('storeModelCatalog: the stale store', () => {
+  it('throws AppSettingsStaleStoreError when it lands and the re-read fails, the list on disk', async () => {
+    await storeProviders([P1])
+    breakTheReRead()
+
+    await expect(
+      storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx()),
+    ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'm1' }])
+    expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
+  })
+
+  it('reports endpoint-changed, not a stale store, when the statement refuses and the re-read fails', async () => {
+    await storeProviders([P1])
+    writeRowProviders([{ ...P1, endpoint: 'http://y/v1' }])
+    breakTheReRead()
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx())).toBe(
+      'endpoint-changed',
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toBeUndefined()
+  })
+})
