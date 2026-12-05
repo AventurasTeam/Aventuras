@@ -33,6 +33,9 @@ const harness = vi.hoisted(() => ({
   sessionCreates: 0,
   // Tokenizer constructions, so a second parse of tokenizer.json is assertable.
   tokenizerBuilds: 0,
+  // Builds that still have to fail before the next one succeeds.
+  failSessionCreates: 0,
+  failTokenizerBuilds: 0,
 }))
 
 const fakeFs = vi.hoisted(() => ({
@@ -110,6 +113,10 @@ vi.mock('onnxruntime-react-native', () => ({
   InferenceSession: {
     create: () => {
       harness.sessionCreates++
+      if (harness.failSessionCreates > 0) {
+        harness.failSessionCreates--
+        return Promise.reject(new Error('session build failed'))
+      }
       return Promise.resolve({
         inputNames: ['input_ids', 'attention_mask'],
         outputNames: ['last_hidden_state'],
@@ -147,6 +154,10 @@ vi.mock('@huggingface/transformers', () => ({
   // A transformers.js tokenizer instance is callable, so the constructor returns it.
   PreTrainedTokenizer: function PreTrainedTokenizer() {
     harness.tokenizerBuilds++
+    if (harness.failTokenizerBuilds > 0) {
+      harness.failTokenizerBuilds--
+      throw new Error('tokenizer build failed')
+    }
     // Every token carries the text's code point, so the session mock can still
     // identify the text from data[0] however many tokens the text encodes to.
     const encode = (text: string, options?: { truncation?: boolean }) => {
@@ -190,6 +201,8 @@ beforeEach(() => {
   harness.fedTokens = []
   harness.sessionCreates = 0
   harness.tokenizerBuilds = 0
+  harness.failSessionCreates = 0
+  harness.failTokenizerBuilds = 0
   fakeFs.rootExists = true
   fakeFs.folders = {}
   fakeFs.unlistable = new Set()
@@ -542,6 +555,23 @@ describe('the session cache keyed by folder (native)', () => {
     evictBundle('acme/evict-tokens')
     await countTokensLocal('Acme/Evict-Tokens', ['a'])
 
+    expect(harness.tokenizerBuilds).toBe(2)
+  })
+
+  // A catalog id is mixed case: the failed promise must leave under the folder key it was cached under.
+  it('retries a failed session build under a mixed-case id', async () => {
+    harness.failSessionCreates = 1
+    await rejectionOf(embedLocal('Acme/Retry-Session', ['a']))
+
+    await expect(embedLocal('Acme/Retry-Session', ['a'])).resolves.toMatchObject({ dim: 2 })
+    expect(harness.sessionCreates).toBe(2)
+  })
+
+  it('retries a failed tokenizer load under a mixed-case id', async () => {
+    harness.failTokenizerBuilds = 1
+    await rejectionOf(countTokensLocal('Acme/Retry-Tokens', ['a']))
+
+    await expect(countTokensLocal('Acme/Retry-Tokens', ['a'])).resolves.toEqual([1])
     expect(harness.tokenizerBuilds).toBe(2)
   })
 })
