@@ -615,6 +615,21 @@ describe('clearModelCache', () => {
     ])
   })
 
+  it('re-arms the notice once the batch lands, though the re-read then fails', async () => {
+    const seeded = await seedClearCache()
+    const sink = vi.fn<(notice: TruncationNotice) => void>()
+    configureTruncationNotice(sink)
+    suspectClearCacheTruncation('prov-clear')
+    seeded.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+
+    await expect(
+      clearModelCache('prov-clear', { db: seeded.db, runInTransaction: seeded.runInTransaction }),
+    ).rejects.toMatchObject({ name: 'AppSettingsStaleStoreError' })
+
+    suspectClearCacheTruncation('prov-clear')
+    expect(sink).toHaveBeenCalledTimes(2)
+  })
+
   it('refuses a provider the store does not hold, writing nothing', async () => {
     const seeded = await seedClearCache()
     const before = clearCacheRow(seeded)

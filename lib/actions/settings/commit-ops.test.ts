@@ -466,6 +466,25 @@ describe('the endpoint wipe', () => {
     expectCacheCleared(stored)
   })
 
+  it("clears the cache when the row lost its endpoint since the store's read", async () => {
+    t.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[0].endpoint')`)
+    await commit([setEndpoint('prov-1', 'http://x/v1/')])
+    const stored = rowProvider('prov-1')
+    expect(stored.endpoint).toBe('http://x/v1/')
+    expectCacheCleared(stored)
+  })
+
+  it("clears the cache of a provider stored with no endpoint when the row gained one since the store's read", async () => {
+    t.sqlite.exec(
+      `UPDATE app_settings SET providers = json_set(providers, '$[1].endpoint', 'http://z/v1')`,
+    )
+    await commit([setEndpoint('prov-2', '')])
+    const stored = rowProvider('prov-2')
+    expect(stored.endpoint).toBe('')
+    expect(Object.keys(stored)).not.toContain('cachedModels')
+    expect(Object.keys(stored)).not.toContain('cachedAt')
+  })
+
   it("keeps the cache on a rename while the row's endpoint moved on", async () => {
     moveRowEndpointTo('http://y/v1')
     await commit([rename('prov-1', 'Renamed')])

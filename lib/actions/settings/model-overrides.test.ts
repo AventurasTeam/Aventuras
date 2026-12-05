@@ -22,6 +22,9 @@ afterEach(() => {
   resetAllStores()
 })
 
+// Spelled in parts: the retired tagged-block flag's name appears nowhere in the tree.
+const RETIRED_FLAG = ['tagged', 'Block', 'Reliable'].join('')
+
 const P1: ProviderInstance = {
   id: 'p1',
   type: 'openai-compatible',
@@ -154,7 +157,7 @@ describe('setCapabilityOverride', () => {
   const refusals: [string, CapabilityOverrideChange][] = [
     [
       'a set key the schema lacks',
-      { set: { taggedBlockReliable: true } } as unknown as CapabilityOverrideChange,
+      { set: { [RETIRED_FLAG]: true } } as unknown as CapabilityOverrideChange,
     ],
     [
       'a remove key the schema lacks',

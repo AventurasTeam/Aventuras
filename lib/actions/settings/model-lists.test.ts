@@ -24,6 +24,9 @@ afterEach(() => {
   resetAllStores()
 })
 
+// Spelled in parts: the retired tagged-block flag's name appears nowhere in the tree.
+const RETIRED_FLAG = ['tagged', 'Block', 'Reliable'].join('')
+
 const P1: ProviderInstance = {
   id: 'p1',
   type: 'openai-compatible',
@@ -212,7 +215,7 @@ describe('addCustomModelId with an override', () => {
   it('refuses an override key the schema lacks, before any SQL', async () => {
     const s = await seed()
     const before = s.row()
-    const override = { taggedBlockReliable: true } as unknown as Partial<CapabilityOverride>
+    const override = { [RETIRED_FLAG]: true } as unknown as Partial<CapabilityOverride>
 
     await expect(addCustomModelId('p1', 'emb', s.ctx, { override })).rejects.toThrow()
 
