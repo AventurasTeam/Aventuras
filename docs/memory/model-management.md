@@ -467,6 +467,15 @@ deleted model, then recursively deletes the model's folder (including
 refreshes installed-models state. The user has to drive recovery
 explicitly per story; we don't auto-migrate or auto-reassign.
 
+Removing the model the app default names (`app_settings.embedding_model_id`)
+leaves that pointer as it is, as a story's own pointer is left. New stories
+are then blocked at the creation gate with `model-not-installed`, naming the
+model, until it is reinstalled, which restores the default with no pick, or
+another default is picked on
+[App Settings · Memory](../ui/screens/app-settings/app-settings.md#memory).
+The Remove dialog adds a line saying so when the model is the default for
+new stories.
+
 ### Config resolution and missing-files health pre-flight
 
 `resolveEmbedderConfig(story, app, opts)` stays pure and synchronous

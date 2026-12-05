@@ -58,6 +58,7 @@ vi.mock('@/components/ui/accordion', () => {
     AccordionContent: Pass,
   }
 })
+vi.mock('./remove-local-model-dialog', () => ({ RemoveLocalModelRowMenu: () => null }))
 // Resolves the way the real dialog does once its driver has persisted the install.
 vi.mock('./embedder-download-dialog', () => ({
   EmbedderDownloadDialog: ({

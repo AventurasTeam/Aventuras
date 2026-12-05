@@ -1348,3 +1348,47 @@ describe('selectMemoryRun', () => {
     ).toBeUndefined()
   })
 })
+
+describe('isStoryGenerating', () => {
+  beforeEach(() => {
+    generationStore.__reset()
+  })
+
+  it('reads a run on the story, by its id or by one of its branches', () => {
+    expect(generationStore.isStoryGenerating('s1', ['b1'])).toBe(false)
+    generationStore.startRun(run('run_turn', 'per-turn'))
+    expect(generationStore.isStoryGenerating('s1', ['b9'])).toBe(true)
+    expect(generationStore.isStoryGenerating('s2', ['b2'])).toBe(false)
+    generationStore.finishRun('run_turn')
+    // RunState.storyId is nullable: such a run still counts on its branch.
+    generationStore.startRun({ ...run('run_unowned'), storyId: null, branchId: 'b2' })
+    expect(generationStore.isStoryGenerating('s2', ['b2'])).toBe(true)
+    expect(generationStore.isStoryGenerating('s1', ['b1'])).toBe(false)
+  })
+
+  it('reads a pending turn on one of its branches, and its body past the mark', async () => {
+    let endEarly!: () => void
+    let settle!: () => void
+    const bracket = generationStore.bracketPendingTurn('b2', (end) => {
+      endEarly = end
+      return new Promise<void>((resolve) => {
+        settle = resolve
+      })
+    })
+    expect(generationStore.isStoryGenerating('s1', ['b1', 'b2'])).toBe(true)
+    expect(generationStore.isStoryGenerating('s1', ['b1'])).toBe(false)
+
+    endEarly()
+    expect(generationStore.isStoryGenerating('s1', ['b1', 'b2'])).toBe(true)
+
+    settle()
+    await bracket
+    expect(generationStore.isStoryGenerating('s1', ['b1', 'b2'])).toBe(false)
+  })
+
+  it('ignores a reversal, which isAnyStoryBranchBusy counts', () => {
+    generationStore.setReversalInProgress(true)
+    expect(generationStore.isStoryGenerating('s1', ['b1'])).toBe(false)
+    expect(generationStore.isAnyStoryBranchBusy('s1', ['b1'])).toBe(true)
+  })
+})

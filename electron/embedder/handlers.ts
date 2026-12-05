@@ -6,23 +6,38 @@ import type { EmbedderBridge } from './types'
 export type EmbedderCallHandlers = Pick<
   EmbedderBridge,
   'embed' | 'countTokens' | 'smokeTest' | 'cancelEmbed'
->
+> & {
+  /** Whether one of these calls is running on the folder, as `requireModelDir` resolves it. */
+  isFolderBusy: (modelDir: string) => boolean
+}
 
 /** The calls over the models under `root`, userData's embedders/ by default. */
 export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
   // Keyed by the renderer's requestId; a cancel lands on the service's next chunk boundary.
   const embedAborts = new Map<string, AbortController>()
+  const callsByFolder = new Map<string, number>()
+
+  async function onFolder<T>(modelId: string, call: (modelDir: string) => Promise<T>): Promise<T> {
+    const modelDir = requireModelDir(modelId, root)
+    callsByFolder.set(modelDir, (callsByFolder.get(modelDir) ?? 0) + 1)
+    try {
+      return await call(modelDir)
+    } finally {
+      const left = (callsByFolder.get(modelDir) ?? 1) - 1
+      if (left > 0) callsByFolder.set(modelDir, left)
+      else callsByFolder.delete(modelDir)
+    }
+  }
+
   return {
     async embed({ modelId, texts, requestId }) {
       const controller = new AbortController()
       // Set before any await: a cancel sent after this call on the ordered IPC channel finds it.
       if (requestId != null) embedAborts.set(requestId, controller)
       try {
-        return await embed({
-          modelDir: requireModelDir(modelId, root),
-          texts,
-          signal: controller.signal,
-        })
+        return await onFolder(modelId, (modelDir) =>
+          embed({ modelDir, texts, signal: controller.signal }),
+        )
       } finally {
         // Identity check: a reused requestId's live entry must outlive the earlier call's exit.
         if (requestId != null && embedAborts.get(requestId) === controller) {
@@ -30,14 +45,15 @@ export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
         }
       }
     },
-    async countTokens({ modelId, texts }) {
-      return countTokens({ modelDir: requireModelDir(modelId, root), texts })
+    countTokens({ modelId, texts }) {
+      return onFolder(modelId, (modelDir) => countTokens({ modelDir, texts }))
     },
-    async smokeTest({ modelId }) {
-      return smokeTest({ modelDir: requireModelDir(modelId, root) })
+    smokeTest({ modelId }) {
+      return onFolder(modelId, (modelDir) => smokeTest({ modelDir }))
     },
     async cancelEmbed({ requestId }) {
       embedAborts.get(requestId)?.abort()
     },
+    isFolderBusy: (modelDir) => (callsByFolder.get(modelDir) ?? 0) > 0,
   }
 }

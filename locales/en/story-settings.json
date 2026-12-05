@@ -61,7 +61,22 @@
     "resume": "Resume",
     "cancelSwap": "Cancel switch",
     "resumeLater": "Later",
-    "sourceLocal": "On this device"
+    "sourceLocal": "On this device",
+    "preflight": {
+      "checking": "Checking the target model…",
+      "unresolvableTitle": "This switch can't resume",
+      "reason": {
+        "model-not-installed": "The target model isn't installed. Reinstall it in App Settings · Embedding models, or cancel the switch.",
+        "model-files-missing": "The target model is missing files: {{files}}. Remove it and reinstall it in App Settings · Embedding models, or cancel the switch.",
+        "model-damaged": "The target model's install is damaged. Remove it and reinstall it in App Settings · Embedding models, or cancel the switch.",
+        "missing-local-integration": "This version of the app can't run the target model. Cancel the switch to keep this story on its current model.",
+        "no-model": "The switch has no target model. Cancel it to keep this story on its current model.",
+        "no-provider": "The target's provider was removed. Cancel the switch, then pick another embedder.",
+        "provider-cannot-embed": "The target's provider can't embed. Cancel the switch, then pick an embedder from an OpenAI-compatible provider.",
+        "provider-missing-endpoint": "The target's provider has no endpoint URL. Add one in App Settings · Providers, or cancel the switch."
+      },
+      "lastError": "The last attempt failed: {{message}}"
+    }
   },
   "reindexConfirm": {
     "title": "Re-index this story?",

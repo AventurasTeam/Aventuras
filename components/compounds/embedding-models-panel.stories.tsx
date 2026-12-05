@@ -13,10 +13,13 @@ import {
   type InstalledModelInfo,
   type ReadyInstalledModel,
 } from '@/lib/embedder'
+import type { LocalModelUser, RemoveLocalModelResult } from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
+import { toastStore, type ToastItem } from '@/lib/toast'
 
 import { EmbeddingModelsPanel } from './embedding-models-panel'
+import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
 
 const [LIGHTWEIGHT, MULTILINGUAL] = EMBEDDER_CATALOG.models
 
@@ -197,8 +200,12 @@ export const UntestedRow: Story = {
   play: async () => {
     const row = await rowOf(LIGHTWEIGHT.id)
     expect(within(row).getByLabelText(t('settings:embedding.statusNever'))).toHaveTextContent('—')
-    // No renderRowMenu, no ⋯ handle.
-    expect(within(row).queryByText('⋯')).not.toBeInTheDocument()
+    // The default row menu: the Remove handle, on a healthy row too.
+    expect(
+      within(row).getByRole('button', {
+        name: t('settings:embedding.rowMenuA11y', { model: LIGHTWEIGHT.displayName }),
+      }),
+    ).toBeInTheDocument()
     await expand(LIGHTWEIGHT.id)
     expect(await within(row).findByText(t('settings:embedding.neverTested'))).toBeInTheDocument()
   },
@@ -339,5 +346,185 @@ export const TestFailure: Story = {
     )
     expect(await within(row).findByText('ONNX runtime init failed')).toBeInTheDocument()
     expect(within(row).getByText(t('settings:embedding.testFailed.init'))).toBeInTheDocument()
+  },
+}
+
+const REMOVE_WAIT = { timeout: 5000 }
+
+const REMOVE_ROW = curated(LIGHTWEIGHT)
+const removeRowInstalled = () => Promise.resolve([REMOVE_ROW])
+const REMOVE_USERS: LocalModelUser[] = [
+  { storyId: 's1', title: 'The Long Night' },
+  { storyId: 's2', title: 'Ash and Ember' },
+]
+const neverSettles = () => new Promise<never>(() => {})
+const removeNeverCalled = fn<(modelId: string) => Promise<RemoveLocalModelResult>>()
+
+// Located the way the app names them; the copy assertions below are literal.
+const ROW_MENU = t('settings:embedding.rowMenuA11y', { model: LIGHTWEIGHT.displayName })
+const REMOVE_ITEM = t('settings:embedding.remove.menuItem')
+const REMOVE_TITLE = t('settings:embedding.remove.title')
+const REMOVE_CONFIRM = t('settings:embedding.remove.confirm')
+const REMOVE_CANCEL = t('settings:embedding.remove.cancel')
+
+function rowMenuWith(
+  remove: (modelId: string) => Promise<RemoveLocalModelResult>,
+  users: LocalModelUser[] = REMOVE_USERS,
+) {
+  function renderRowMenu(model: InstalledModelInfo) {
+    return (
+      <RemoveLocalModelRowMenu
+        model={model}
+        remove={remove}
+        listUsers={() => Promise.resolve(users)}
+      />
+    )
+  }
+  return renderRowMenu
+}
+
+async function openRemoveDialog() {
+  await userEvent.click(await screen.findByRole('button', { name: ROW_MENU }, REMOVE_WAIT))
+  await userEvent.click(await screen.findByRole('menuitem', { name: REMOVE_ITEM }, REMOVE_WAIT))
+  return screen.findByRole('alertdialog', { name: REMOVE_TITLE }, REMOVE_WAIT)
+}
+
+async function pressRemove(dialog: HTMLElement) {
+  const confirm = within(dialog).getByRole('button', { name: REMOVE_CONFIRM })
+  await userEvent.click(confirm)
+  return confirm
+}
+
+// subscribe hands the listener the current queue synchronously.
+function currentToasts(): readonly ToastItem[] {
+  let items: readonly ToastItem[] = []
+  toastStore.subscribe((next) => {
+    items = next
+  })()
+  return items
+}
+
+/** `⋯ → Remove…` on a row the stories use: the warn-and-confirm names both. */
+export const RemoveListsTwoStories: Story = {
+  args: {
+    listInstalled: removeRowInstalled,
+    createDriver: stubDriver,
+    renderRowMenu: rowMenuWith(neverSettles),
+  },
+  play: async () => {
+    const dialog = await openRemoveDialog()
+    await waitFor(
+      () =>
+        expect(dialog).toHaveAccessibleDescription(
+          expect.stringContaining(
+            'Stories "The Long Night", "Ash and Ember" use this embedding model.',
+          ),
+        ),
+      REMOVE_WAIT,
+    )
+  },
+}
+
+/** A refused remove shows its line with the dialog still open. */
+export const RemoveRefusedKeepsDialogOpen: Story = {
+  args: {
+    listInstalled: removeRowInstalled,
+    createDriver: stubDriver,
+    renderRowMenu: rowMenuWith(
+      async () => ({
+        status: 'refused',
+        refusal: {
+          kind: 'stories',
+          stories: [{ storyId: 's1', title: 'The Long Night', activity: 'generating' }],
+        },
+      }),
+      [REMOVE_USERS[0]],
+    ),
+  },
+  play: async () => {
+    const dialog = await openRemoveDialog()
+    await pressRemove(dialog)
+    await waitFor(
+      () =>
+        expect(within(dialog).getByRole('status')).toHaveTextContent(
+          'MiniLM-L6 (lightweight) is in use: "The Long Night" is generating. Remove it when that finishes.',
+        ),
+      REMOVE_WAIT,
+    )
+    await expect(dialog).toBeInTheDocument()
+  },
+}
+
+/** While the remove runs, the dialog can't be dismissed. */
+export const RemovePendingCantBeDismissed: Story = {
+  args: {
+    listInstalled: removeRowInstalled,
+    createDriver: stubDriver,
+    renderRowMenu: rowMenuWith(neverSettles, []),
+  },
+  play: async () => {
+    const dialog = await openRemoveDialog()
+    const confirm = await pressRemove(dialog)
+    await waitFor(() => expect(confirm).toHaveAttribute('aria-busy', 'true'), REMOVE_WAIT)
+    expect(within(dialog).getByRole('button', { name: REMOVE_CANCEL })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    await userEvent.keyboard('{Escape}')
+    await expect(dialog).toBeInTheDocument()
+    // The pressed button went disabled under focus: focus stays in the dialog.
+    await waitFor(
+      () => expect(dialog).toContainElement(document.activeElement as HTMLElement),
+      REMOVE_WAIT,
+    )
+  },
+}
+
+/** A remove that lands closes the dialog. */
+export const RemoveSucceededCloses: Story = {
+  args: {
+    listInstalled: removeRowInstalled,
+    createDriver: stubDriver,
+    renderRowMenu: rowMenuWith(async () => ({ status: 'removed' }), []),
+  },
+  play: async () => {
+    const dialog = await openRemoveDialog()
+    await pressRemove(dialog)
+    await waitFor(
+      () => expect(screen.queryByRole('alertdialog', { name: REMOVE_TITLE })).toBeNull(),
+      REMOVE_WAIT,
+    )
+    expect(dialog).not.toBeInTheDocument()
+  },
+}
+
+/** A failed users read opens nothing: the warn-and-confirm can't be skipped. */
+export const RemoveReadFailureOpensNothing: Story = {
+  args: {
+    listInstalled: removeRowInstalled,
+    createDriver: stubDriver,
+    renderRowMenu: (model) => (
+      <RemoveLocalModelRowMenu
+        model={model}
+        remove={removeNeverCalled}
+        listUsers={() => Promise.reject(new Error('db locked'))}
+      />
+    ),
+  },
+  play: async () => {
+    toastStore.__reset()
+    await userEvent.click(await screen.findByRole('button', { name: ROW_MENU }, REMOVE_WAIT))
+    await userEvent.click(await screen.findByRole('menuitem', { name: REMOVE_ITEM }, REMOVE_WAIT))
+    await waitFor(
+      () =>
+        expect(currentToasts().map((item) => item.message)).toEqual([
+          "Couldn't check which stories use this model. Try again.",
+        ]),
+      REMOVE_WAIT,
+    )
+    // An absence can only be shown by letting a wrongly opened dialog mount first.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(removeNeverCalled).not.toHaveBeenCalled()
   },
 }

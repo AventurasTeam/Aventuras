@@ -1,8 +1,9 @@
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, join, sep } from 'node:path'
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { requireModelDir } from './paths'
 import {
   __setPipelineFactoryForTest,
   __setTokenizerFactoryForTest,
@@ -10,6 +11,7 @@ import {
   embed,
   evictPipeline,
   listInstalled,
+  removeInstalledModel,
 } from './service'
 
 const { USERDATA } = vi.hoisted(() => ({
@@ -19,6 +21,52 @@ const { USERDATA } = vi.hoisted(() => ({
 }))
 
 vi.mock('electron', () => ({ app: { getPath: () => USERDATA } }))
+
+// Lets a test make the folder listing fail after the real lstat has seen the folder.
+const readdirHook = vi.hoisted(() => ({ failWith: null as string | null }))
+
+// Stands in for a file the OS refuses to delete: a remove of that path, or of a folder holding it, fails.
+const rmHook = vi.hoisted(() => ({ lockedPath: null as string | null }))
+
+type FsPromises = Record<string, (...args: unknown[]) => Promise<unknown>>
+
+async function removeAllBut(fs: FsPromises, path: string, keep: string): Promise<void> {
+  if (path === keep) return
+  if (!keep.startsWith(`${path}${sep}`)) {
+    await fs.rm(path, { recursive: true, force: true })
+    return
+  }
+  for (const name of (await fs.readdir(path)) as string[]) {
+    await removeAllBut(fs, join(path, name), keep)
+  }
+}
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<FsPromises>()
+  return {
+    ...actual,
+    readdir: async (...args: unknown[]) => {
+      if (readdirHook.failWith !== null) {
+        throw Object.assign(new Error(`${readdirHook.failWith}: listing failed`), {
+          code: readdirHook.failWith,
+        })
+      }
+      return actual.readdir(...args)
+    },
+    rm: async (...args: unknown[]) => {
+      const target = String(args[0])
+      const locked = rmHook.lockedPath
+      if (locked !== null && (locked === target || locked.startsWith(`${target}${sep}`))) {
+        // Like a recursive remove that hits a locked file: everything else goes, then it throws.
+        await removeAllBut(actual, target, locked)
+        throw Object.assign(new Error(`EACCES: permission denied, rm '${locked}'`), {
+          code: 'EACCES',
+        })
+      }
+      return actual.rm(...args)
+    },
+  }
+})
 
 const embeddersDir = join(USERDATA, 'embedders')
 
@@ -57,7 +105,7 @@ describe('pipeline cache eviction', () => {
     await embed({ modelDir: dir, texts: ['b'] })
     expect(builds).toBe(1)
 
-    evictPipeline(dir)
+    await evictPipeline(dir)
     await embed({ modelDir: dir, texts: ['c'] })
     expect(builds).toBe(2)
 
@@ -474,5 +522,217 @@ describe('countTokens', () => {
       counts: [],
     })
     expect(builds).toBe(0)
+  })
+})
+
+describe('removeInstalledModel', () => {
+  const root = join(USERDATA, 'remove-root')
+  const MODEL = 'Xenova/all-MiniLM-L6-v2'
+  const idle = () => false
+  const unitVectors = async (texts: string[]) => ({
+    tolist: () => texts.map(() => [1, 0]),
+    dims: [texts.length, 2],
+  })
+
+  function installFolder(modelId: string, meta = '{}'): string {
+    const dir = requireModelDir(modelId, root)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'meta.json'), meta)
+    writeFileSync(join(dir, 'model.onnx'), 'onnx')
+    return dir
+  }
+
+  afterEach(() => {
+    __setPipelineFactoryForTest(null)
+    __setTokenizerFactoryForTest(null)
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('disposes the cached pipeline while the folder is still there, then deletes it, so a reinstall builds afresh', async () => {
+    const dir = installFolder(MODEL)
+    const disposedWithFolder: boolean[] = []
+    let builds = 0
+    __setPipelineFactoryForTest(async () => {
+      builds += 1
+      return Object.assign(stubPipeline(unitVectors), {
+        dispose: async () => {
+          // Records at completion: a release the remove doesn't await lands after the delete.
+          await new Promise((resolve) => setTimeout(resolve, 20))
+          disposedWithFolder.push(existsSync(dir))
+        },
+      })
+    })
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(disposedWithFolder).toEqual([true])
+    expect(existsSync(dir)).toBe(false)
+    installFolder(MODEL)
+    await embed({ modelDir: dir, texts: ['b'] })
+    expect(builds).toBe(2)
+  })
+
+  it('drops the cached tokenizer with it', async () => {
+    const dir = installFolder(MODEL)
+    let builds = 0
+    __setTokenizerFactoryForTest(async () => {
+      builds += 1
+      return (text: string) => ({ input_ids: { dims: [1, text.length] } })
+    })
+    await countTokens({ modelDir: dir, texts: ['abc'] })
+
+    await removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle })
+    installFolder(MODEL)
+    await countTokens({ modelDir: dir, texts: ['abc'] })
+
+    expect(builds).toBe(2)
+  })
+
+  it('deletes a folder whose manifest is corrupt by the id derived from its name', async () => {
+    const dir = installFolder('acme/custom-embedder', '{ not json')
+
+    await expect(
+      removeInstalledModel({ modelId: 'acme/custom-embedder', root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('refuses an id that escapes the root and deletes nothing', async () => {
+    const outside = join(USERDATA, 'outside')
+    mkdirSync(outside, { recursive: true })
+
+    await expect(
+      removeInstalledModel({ modelId: '../outside', root, isFolderBusy: idle }),
+    ).resolves.toEqual({
+      ok: false,
+      message: expect.stringContaining('Invalid model id "../outside"'),
+    })
+
+    expect(existsSync(outside)).toBe(true)
+  })
+
+  it("refuses while one of main's own calls runs on the folder, evicting and deleting nothing", async () => {
+    const dir = installFolder(MODEL)
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () => Object.assign(stubPipeline(unitVectors), { dispose }))
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: (folder) => folder === dir }),
+    ).resolves.toEqual({
+      ok: false,
+      message: `${MODEL} is running an embedder call. Try again in a moment.`,
+    })
+
+    expect(existsSync(dir)).toBe(true)
+    expect(dispose).not.toHaveBeenCalled()
+  })
+
+  it('still deletes the folder when releasing the pipeline throws', async () => {
+    const dir = installFolder(MODEL)
+    __setPipelineFactoryForTest(async () =>
+      Object.assign(stubPipeline(unitVectors), {
+        dispose: async () => {
+          throw new Error('session already released')
+        },
+      }),
+    )
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('treats a folder that is already gone as removed', async () => {
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+  })
+
+  describe('when the folder vanishes between the stat and the listing', () => {
+    afterEach(() => {
+      readdirHook.failWith = null
+    })
+
+    it('counts a concurrent remove that won the race as removed', async () => {
+      installFolder(MODEL)
+      readdirHook.failWith = 'ENOENT'
+
+      await expect(
+        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      ).resolves.toEqual({ ok: true })
+    })
+
+    it('still fails on any other listing error', async () => {
+      installFolder(MODEL)
+      readdirHook.failWith = 'EACCES'
+
+      await expect(
+        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
+    })
+  })
+
+  it('removes a model folder that is a symlink as the link only, leaving its target alone', async () => {
+    const outside = join(USERDATA, 'linked-target')
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'meta.json'), '{}')
+    writeFileSync(join(outside, 'keep.txt'), 'keep')
+    const dir = requireModelDir(MODEL, root)
+    mkdirSync(root, { recursive: true })
+    symlinkSync(outside, dir)
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(() => lstatSync(dir)).toThrow()
+    expect(existsSync(join(outside, 'keep.txt'))).toBe(true)
+    expect(existsSync(join(outside, 'meta.json'))).toBe(true)
+    rmSync(outside, { recursive: true, force: true })
+  })
+
+  it('removes a symlinked entry inside the folder as the link only', async () => {
+    const outside = join(USERDATA, 'linked-entry-target')
+    mkdirSync(outside, { recursive: true })
+    writeFileSync(join(outside, 'keep.txt'), 'keep')
+    const dir = installFolder(MODEL)
+    symlinkSync(outside, join(dir, 'onnx'))
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(existsSync(dir)).toBe(false)
+    expect(existsSync(join(outside, 'keep.txt'))).toBe(true)
+    rmSync(outside, { recursive: true, force: true })
+  })
+
+  describe('when an entry cannot be deleted', () => {
+    afterEach(() => {
+      rmHook.lockedPath = null
+    })
+
+    it('keeps meta.json, so the folder still lists as damaged', async () => {
+      const dir = installFolder(MODEL)
+      const stuck = join(dir, 'stuck')
+      mkdirSync(stuck)
+      writeFileSync(join(stuck, 'weights.bin'), 'bin')
+      rmHook.lockedPath = join(stuck, 'weights.bin')
+
+      await expect(
+        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
+
+      expect(existsSync(join(dir, 'meta.json'))).toBe(true)
+      expect(listInstalled(root).map((folder) => folder.dirName)).toEqual([basename(dir)])
+    })
   })
 })

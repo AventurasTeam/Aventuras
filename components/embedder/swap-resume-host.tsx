@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useCallback, useEffect } from 'react'
 
+import { useSwapPreflight } from '@/hooks/use-swap-preflight'
 import { useSwapResumeActions } from '@/hooks/use-swap-resume-actions'
 import { swapResumePromptOpen } from '@/lib/embedder-swap'
 import { currentStoryStore, embedderSwapStore, recoveryReportStore } from '@/lib/stores'
@@ -20,10 +21,16 @@ export function SwapResumeHost() {
   const target = currentStoryStore.useCurrentStory(
     (open) => open?.settings.embedding_swap_target ?? null,
   )
+  const settings = currentStoryStore.useCurrentStory((open) => open?.settings ?? null)
   const running = embedderSwapStore.useSwap(
     (s) => embedderSwapStore.progressFor(s, storyId) != null,
   )
   const deferred = embedderSwapStore.useSwap((s) => s.resumeDeferredFor)
+  const lastError = embedderSwapStore.useSwap((s) =>
+    storyId != null && Object.hasOwn(s.lastErrorByStory, storyId)
+      ? s.lastErrorByStory[storyId]
+      : null,
+  )
   const recoveryActive = recoveryReportStore.useRecoveryReport(
     (s) => s.activeRecoveryReport != null || s.pendingRecoveryReport != null,
   )
@@ -39,6 +46,8 @@ export function SwapResumeHost() {
     deferredForThisStory: deferred === storyId,
     recoveryActive,
   })
+
+  const preflight = useSwapPreflight(settings, open)
 
   const router = useRouter()
   const { resume, cancelSwap } = useSwapResumeActions(storyId)
@@ -68,6 +77,8 @@ export function SwapResumeHost() {
     <SwapResumeDialog
       open={open}
       targetModelName={target ?? ''}
+      preflight={preflight}
+      lastError={lastError}
       onResume={onResume}
       onCancelSwap={onCancelSwap}
       onLater={onLater}

@@ -1,7 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { embeddersRoot } from './paths'
+import { embeddersRoot, requireModelDir } from './paths'
 import type { EmbedderErrorEnvelope, EmbedderInstalledFolder } from './types'
 
 type EmbeddingTensor = { tolist(): number[][]; dims: number[] }
@@ -17,7 +18,11 @@ type PipelineTokenizer = ((
 type FeaturePipeline = ((
   texts: string[],
   options: { pooling: 'mean'; normalize: boolean },
-) => Promise<EmbeddingTensor>) & { tokenizer: PipelineTokenizer }
+) => Promise<EmbeddingTensor>) & {
+  tokenizer: PipelineTokenizer
+  /** transformers.js `Pipeline.dispose()`: releases the ONNX sessions holding the model's files. */
+  dispose?: () => Promise<unknown>
+}
 
 type EmbedResult =
   | { ok: true; vectors: number[][]; dim: number; truncated: number[] }
@@ -55,11 +60,24 @@ function getPipeline(modelDir: string): Promise<FeaturePipeline> {
 // an inference session, which is the ~300MB half. Same dir key, same staleness rule.
 const tokenizers = new Map<string, Promise<PipelineTokenizer>>()
 
-// A removed/re-downloaded model reuses its dir path; without eviction the cache
-// would keep serving vectors from the deleted model. main.ts evicts before deletePartial.
-export function evictPipeline(modelDir: string): void {
+// A removed/re-downloaded model reuses its dir path; without eviction the cache would keep
+// serving vectors from the deleted model. Releasing frees the file handles a delete needs.
+export async function evictPipeline(modelDir: string): Promise<void> {
+  const cached = pipelines.get(modelDir)
   pipelines.delete(modelDir)
   tokenizers.delete(modelDir)
+  if (cached == null) return
+  let pipe: FeaturePipeline
+  try {
+    pipe = await cached
+  } catch {
+    return
+  }
+  try {
+    await pipe.dispose?.()
+  } catch {
+    // A handle the release left open fails the delete that follows, which reports it.
+  }
 }
 
 let tokenizerFactory: (modelDir: string) => Promise<PipelineTokenizer> = buildTokenizer
@@ -248,6 +266,63 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
   const result = await embed({ modelDir: args.modelDir, texts: ['smoke test'] })
   if (!result.ok) return result
   return { ok: true, dim: result.dim }
+}
+
+/** Evicts then deletes `modelId`'s folder under `root`; refused while one of main's calls runs on it. */
+export async function removeInstalledModel(args: {
+  modelId: string
+  root?: string
+  isFolderBusy: (modelDir: string) => boolean
+}): Promise<{ ok: true } | { ok: false; message: string }> {
+  let dir: string
+  try {
+    dir = requireModelDir(args.modelId, args.root)
+  } catch (error) {
+    return { ok: false, message: messageOf(error) }
+  }
+  // A renderer reload resets the renderer's hold count while a call here may still run.
+  if (args.isFolderBusy(dir)) {
+    return {
+      ok: false,
+      message: `${args.modelId} is running an embedder call. Try again in a moment.`,
+    }
+  }
+  try {
+    await evictPipeline(dir)
+    await deleteFolderKeepingManifestLast(dir)
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, message: messageOf(error) }
+  }
+}
+
+// meta.json goes last: every scan skips a folder without it, so a delete that fails
+// half way must leave it behind to list the folder as damaged with Remove still offered.
+async function deleteFolderKeepingManifestLast(dir: string): Promise<void> {
+  const stat = await lstat(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (!stat) return
+  // Listing a symlinked folder reads through it and would empty its target; drop the link alone.
+  if (!stat.isDirectory()) {
+    await rm(dir, { force: true })
+    return
+  }
+  // A second remove can win the folder between the stat and the listing.
+  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (!names) return
+  const entries = names.filter((name) => name !== 'meta.json')
+  const results = await Promise.allSettled(
+    entries.map((name) => rm(join(dir, name), { recursive: true, force: true })),
+  )
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) throw failed.reason
+  await rm(join(dir, 'meta.json'), { force: true })
+  await rm(dir, { recursive: true, force: true })
 }
 
 function folderSizeBytes(dir: string): number {

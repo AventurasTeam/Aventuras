@@ -3,10 +3,13 @@ import { View } from 'react-native'
 
 import { ReindexConfirmDialog } from '@/components/embedder/reindex-confirm-dialog'
 import { SwapDialog, type SwapCandidate } from '@/components/embedder/swap-dialog'
+import { swapResumeDisabledReason } from '@/components/embedder/swap-preflight-copy'
+import { SwapPreflightNotice } from '@/components/embedder/swap-preflight-notice'
 import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-installed-models'
+import { useSwapPreflight } from '@/hooks/use-swap-preflight'
 import { useSwapResumeActions } from '@/hooks/use-swap-resume-actions'
 import {
   declineEmbeddingUpgrade,
@@ -31,6 +34,7 @@ import {
   resolveEmbedderConfig,
 } from '@/lib/embedder'
 import {
+  checkSwapTarget,
   countStoryEmbeddableRows,
   refreshEmbeddingStatus,
   reindexStoryNow,
@@ -88,6 +92,19 @@ export function MemoryPanel({
   const [reindexRowCount, setReindexRowCount] = useState<number | null>(null)
   const dialogOpen = embedderSwapStore.useSwap((s) => s.dialog?.storyId === storyId)
   const progress = embedderSwapStore.useSwap((s) => embedderSwapStore.progressFor(s, storyId))
+  const resumeOpen = settings.embedding_swap_target != null && progress == null
+  // The story seam reaches the pre-flight too, so a story controls what the card's check lists.
+  const preflightCheck = useMemo(
+    () =>
+      listInstalled == null
+        ? undefined
+        : (current: StorySettings) => checkSwapTarget(current, listInstalled),
+    [listInstalled],
+  )
+  const preflight = useSwapPreflight(settings, resumeOpen, preflightCheck)
+  const lastError = embedderSwapStore.useSwap((s) =>
+    Object.hasOwn(s.lastErrorByStory, storyId) ? s.lastErrorByStory[storyId] : null,
+  )
 
   const { installed } = useInstalledModels(listInstalled)
   const appEmbeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
@@ -326,8 +343,6 @@ export function MemoryPanel({
     embedderSwapStore.closeDialog()
   }, [])
 
-  const resumeOpen = settings.embedding_swap_target != null && progress == null
-
   return (
     <View testID="memory-panel" className="gap-4">
       <Heading level={3}>{t('storySettings:memory.heading')}</Heading>
@@ -420,12 +435,13 @@ export function MemoryPanel({
               model: settings.embedding_swap_target ?? '',
             })}
           </Text>
+          <SwapPreflightNotice preflight={preflight} lastError={lastError} />
           <View className="flex-row gap-2">
             <Button
               testID="memory-swap-pending-resume"
               variant="primary"
-              disabled={disabled}
-              disabledReason={disabledReason}
+              disabled={disabled || preflight.status !== 'resolvable'}
+              disabledReason={disabled ? disabledReason : swapResumeDisabledReason(preflight)}
               onPress={handleResume}
             >
               <Text>{t('storySettings:swap.resume')}</Text>

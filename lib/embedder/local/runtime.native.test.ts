@@ -11,6 +11,7 @@ import {
   embedLocal,
   evictBundle,
   listInstalledLocal,
+  removeInstalledLocal,
   smokeTestLocal,
 } from './runtime.native'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
@@ -36,6 +37,8 @@ const harness = vi.hoisted(() => ({
   // Builds that still have to fail before the next one succeeds.
   failSessionCreates: 0,
   failTokenizerBuilds: 0,
+  // What a remove did to a folder or a session, in order.
+  removalEvents: [] as string[],
 }))
 
 const fakeFs = vi.hoisted(() => ({
@@ -46,6 +49,10 @@ const fakeFs = vi.hoisted(() => ({
   unlistable: new Set<string>(),
   /** File names that list() still returns but that are gone: expo reads their size as null. */
   vanished: new Set<string>(),
+  /** File names whose delete() throws, as one still held open does. */
+  undeletable: new Set<string>(),
+  /** `folder/file` of each file delete() that succeeded, in order. */
+  deletedFiles: [] as string[],
 }))
 
 vi.mock('expo-file-system', () => {
@@ -77,6 +84,13 @@ vi.mock('expo-file-system', () => {
       if (fakeFs.vanished.has(this.name)) return null as unknown as number
       return contentOf(this.uri)?.length ?? 0
     }
+    delete(): void {
+      const [folder, file] = below(this.uri)
+      if (fakeFs.undeletable.has(this.name)) throw new Error(`cannot delete ${this.name}`)
+      if (folder === undefined || file === undefined) return
+      delete fakeFs.folders[folder]?.[file]
+      fakeFs.deletedFiles.push(`${folder}/${file}`)
+    }
     text(): Promise<string> {
       const [folder] = below(this.uri)
       // Outside the scanned tree these are the embed tests' tokenizer files: any JSON will do.
@@ -100,6 +114,10 @@ vi.mock('expo-file-system', () => {
       if (this.uri === ROOT) return fakeFs.rootExists
       const [folder] = below(this.uri)
       return folder !== undefined && folder in fakeFs.folders
+    }
+    delete(): void {
+      harness.removalEvents.push(`delete:${this.name}`)
+      delete fakeFs.folders[this.name]
     }
     list(): (Directory | File)[] {
       if (this.uri === ROOT) {
@@ -125,6 +143,11 @@ vi.mock('onnxruntime-react-native', () => ({
       return Promise.resolve({
         inputNames: ['input_ids', 'attention_mask'],
         outputNames: ['last_hidden_state'],
+        // Records after a macrotask: a release the remove doesn't await lands after the delete.
+        release: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          harness.removalEvents.push('release')
+        },
         run: (feeds: Record<string, { data: BigInt64Array }>) => {
           harness.runCalls++
           harness.onRun?.()
@@ -208,10 +231,13 @@ beforeEach(() => {
   harness.tokenizerBuilds = 0
   harness.failSessionCreates = 0
   harness.failTokenizerBuilds = 0
+  harness.removalEvents = []
   fakeFs.rootExists = true
   fakeFs.folders = {}
   fakeFs.unlistable = new Set()
   fakeFs.vanished = new Set()
+  fakeFs.undeletable = new Set()
+  fakeFs.deletedFiles = []
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
@@ -563,7 +589,7 @@ describe('the session cache keyed by folder (native)', () => {
   // A damaged row removes by its lowercase derived id.
   it('evicts by the lowercase derived id the bundle cached under the mixed-case id', async () => {
     await embedLocal('Acme/Evict-Case', ['a'])
-    evictBundle('acme/evict-case')
+    await evictBundle('acme/evict-case')
     await embedLocal('Acme/Evict-Case', ['a'])
 
     expect(harness.sessionCreates).toBe(2)
@@ -571,7 +597,7 @@ describe('the session cache keyed by folder (native)', () => {
 
   it('evicts the token-only tokenizer under the same folder key', async () => {
     await countTokensLocal('Acme/Evict-Tokens', ['a'])
-    evictBundle('acme/evict-tokens')
+    await evictBundle('acme/evict-tokens')
     await countTokensLocal('Acme/Evict-Tokens', ['a'])
 
     expect(harness.tokenizerBuilds).toBe(2)
@@ -592,5 +618,92 @@ describe('the session cache keyed by folder (native)', () => {
 
     await expect(countTokensLocal('Acme/Retry-Tokens', ['a'])).resolves.toEqual([1])
     expect(harness.tokenizerBuilds).toBe(2)
+  })
+})
+
+describe('removeInstalledLocal (native)', () => {
+  // The fake filesystem answers a tokenizer read inside a seeded folder from its files only.
+  const TOKENIZER_FILES = { 'tokenizer.json': '{}', 'tokenizer_config.json': '{}' }
+
+  it('releases the cached session before deleting the folder, so the next embed builds a fresh one', async () => {
+    fakeFs.folders['model-remove'] = { ...TOKENIZER_FILES }
+    await embedLocal('model-remove', ['a'])
+
+    await expect(removeInstalledLocal('model-remove')).resolves.toEqual({ ok: true })
+
+    expect(harness.removalEvents).toEqual(['release', 'delete:model-remove'])
+    await embedLocal('model-remove', ['a'])
+    expect(harness.sessionCreates).toBe(2)
+  })
+
+  it('drops the cached tokenizer with it', async () => {
+    harness.tokenLengths = { a: 3 }
+    fakeFs.folders['model-remove-count'] = { ...TOKENIZER_FILES }
+    await countTokensLocal('model-remove-count', ['a'])
+
+    await removeInstalledLocal('model-remove-count')
+    await countTokensLocal('model-remove-count', ['a'])
+
+    expect(harness.tokenizerBuilds).toBe(2)
+  })
+
+  it("releases a session cached under the catalog's mixed-case id when removed by the folder's id", async () => {
+    fakeFs.folders['xenova--case-model'] = { ...TOKENIZER_FILES }
+    await embedLocal('Xenova/Case-Model', ['a'])
+
+    await expect(removeInstalledLocal('xenova/case-model')).resolves.toEqual({ ok: true })
+
+    expect(harness.removalEvents).toEqual(['release', 'delete:xenova--case-model'])
+  })
+
+  it('deletes a folder no session was built from', async () => {
+    fakeFs.folders['model-never-loaded'] = {}
+
+    await expect(removeInstalledLocal('model-never-loaded')).resolves.toEqual({ ok: true })
+
+    expect(harness.removalEvents).toEqual(['delete:model-never-loaded'])
+  })
+
+  it('deletes meta.json after the other files, then the folder', async () => {
+    fakeFs.folders['model-order'] = { 'meta.json': '{}', 'model.onnx': 'onnx', ...TOKENIZER_FILES }
+
+    await expect(removeInstalledLocal('model-order')).resolves.toEqual({ ok: true })
+
+    expect(fakeFs.deletedFiles).toEqual([
+      'model-order/model.onnx',
+      'model-order/tokenizer.json',
+      'model-order/tokenizer_config.json',
+      'model-order/meta.json',
+    ])
+    expect(harness.removalEvents).toEqual(['delete:model-order'])
+  })
+
+  it('keeps meta.json and the folder when a file cannot be deleted, so the folder still lists as damaged', async () => {
+    fakeFs.folders['model-stuck'] = { 'meta.json': '{}', 'model.onnx': 'onnx', ...TOKENIZER_FILES }
+    fakeFs.undeletable.add('model.onnx')
+
+    await expect(removeInstalledLocal('model-stuck')).resolves.toEqual({
+      ok: false,
+      message: 'cannot delete model.onnx',
+    })
+
+    expect(fakeFs.folders['model-stuck']).toHaveProperty('meta.json')
+    expect(harness.removalEvents).toEqual([])
+  })
+
+  it('refuses an id that would walk out of the embedders folder, deleting nothing', async () => {
+    fakeFs.folders['..'] = {}
+    fakeFs.folders['..--documents'] = {}
+
+    await expect(removeInstalledLocal('../documents')).resolves.toEqual({
+      ok: false,
+      message: 'Invalid model id: ../documents',
+    })
+    await expect(removeInstalledLocal('..')).resolves.toEqual({
+      ok: false,
+      message: 'Invalid model id: ..',
+    })
+
+    expect(harness.removalEvents).toEqual([])
   })
 })

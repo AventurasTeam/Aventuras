@@ -75,6 +75,7 @@ export {
   embedLocal,
   listInstalledLocal,
   recordLocalTestOutcome,
+  removeInstalledLocal,
   smokeTestLocal,
 } from './local/runtime'
 export type { LocalEmbedResult } from './local/runtime'
