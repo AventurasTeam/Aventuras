@@ -63,4 +63,9 @@ describe('validPhrases', () => {
   it('drops the severity an older review or file carries', () => {
     expect(validPhrases([{ ...phrase(), severity: 'high' }])).toEqual([phrase()])
   })
+
+  it('keeps a phrase that left out its alternatives, with none', () => {
+    const { alternatives: _omitted, ...bare } = phrase()
+    expect(validPhrases([bare])).toEqual([{ ...bare, alternatives: [] }])
+  })
 })

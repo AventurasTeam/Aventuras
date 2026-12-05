@@ -10,7 +10,14 @@ import type { StyleReview } from '#lib/types/index.ts'
 export const phraseAnalysisSchema = z.object({
   phrase: z.string().describe('The repeated phrase or pattern'),
   frequency: z.number().describe('How many times it appears, as a number (5, not "5 of 7")'),
-  alternatives: z.array(z.string()).describe('Suggested alternatives'),
+  alternatives: z
+    .array(z.string())
+    .describe('A few short suggested alternatives; an empty list when none fits'),
+})
+
+// A phrase without alternatives is still guidance; the model is asked for the key all the same.
+const salvagedPhraseSchema = phraseAnalysisSchema.extend({
+  alternatives: z.array(z.string()).default([]),
 })
 
 export type Severity = 'low' | 'medium' | 'high'
@@ -23,7 +30,11 @@ export function severityOf(frequency: number): Severity {
 
 export const styleReviewResultSchema = z.object({
   phrases: z.array(phraseAnalysisSchema),
-  overallAssessment: z.string().describe('Brief overall style assessment'),
+  overallAssessment: z
+    .string()
+    .describe(
+      'Brief overall style assessment; an empty string when there is nothing beyond the phrases',
+    ),
 })
 
 export type PhraseAnalysis = z.infer<typeof phraseAnalysisSchema>
@@ -38,7 +49,7 @@ export const ANALYSIS_FAILED = 'Analysis failed.'
 export function validPhrases(raw: unknown): PhraseAnalysis[] | null {
   if (!Array.isArray(raw)) return null
   const kept = raw.flatMap((item) => {
-    const parsed = phraseAnalysisSchema.safeParse(item)
+    const parsed = salvagedPhraseSchema.safeParse(item)
     return parsed.success ? [parsed.data] : []
   })
   return kept.length > 0 || raw.length === 0 ? kept : null

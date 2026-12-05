@@ -68,7 +68,7 @@ export class StyleReviewerService extends BaseAIService {
       }
     }
 
-    block += `\nOverall: ${review.overallAssessment}\n`
+    if (review.overallAssessment) block += `\nOverall: ${review.overallAssessment}\n`
     block += '</style_guidance>'
 
     return block

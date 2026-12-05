@@ -43,6 +43,10 @@ regenerate, revert and range deletion remove it.
   but never replaces guidance; a reply that keeps no valid phrase is a failure, not clean prose.
   So is a reply cut off at the output token limit, whatever it holds: its missing tail would be
   read as the whole review.
+- **Reply shape.** The model is asked only for what cannot be derived: `severity` follows from
+  `frequency` and is computed for the narrator block, since models contradicted their own counts.
+  `alternatives` and `overallAssessment` may be empty, and salvage fills in a missing
+  `alternatives`; the block leaves either out when empty.
 - **Transport.** Story files (format 1.12.0) and sync carry the reviews; import binds each to its
   entry's new id and drops one whose entry is not imported.
 - **Sync.** The table is left out of edit counting, as `world_state_changes` is in

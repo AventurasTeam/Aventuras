@@ -61,6 +61,8 @@ describe('schemaToTypeScriptBlock', () => {
     const block = schemaToTypeScriptBlock(asJsonSchema(styleReviewResultSchema))
 
     expect(block).toContain('as a number')
+    expect(block).toContain('an empty list when none fits')
+    expect(block).toContain('an empty string when there is nothing beyond the phrases')
     expect(block).not.toContain('severity')
     expect(block).not.toContain('contexts')
   })

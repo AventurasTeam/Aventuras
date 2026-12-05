@@ -47,6 +47,10 @@ every structured service, the two that ask for an array included.
   service is revised. A service that must not act on part of a reply asks `generateStructured` to
   reject it (`rejectCutOff`); the Style Reviewer does, since a partial review would read as complete
   guidance.
+- A field the model may leave blank stays required, and its description says an empty value is
+  allowed. Strict structured output requires every key, so an optional field would only become
+  nullable, which does not help a model that leaves the key out. A service that salvages may still
+  fill in a missing key, since that leniency never reaches what the model is asked for.
 - Values are not coerced: an enum in another case (`"Medium"`) or a number written as a string
   still fails the schema.
 
