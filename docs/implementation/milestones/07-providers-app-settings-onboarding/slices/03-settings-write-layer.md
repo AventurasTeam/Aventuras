@@ -1279,8 +1279,9 @@ write) are answered under Implementation notes.
   way about 80 ms at 20,000 by 20,000. It keeps the four retained keys
   through `->`, since `json_extract` turns `true` into `1`, which the
   schema rejects. That SQL needs SQLite 3.44; Electron's 3.51.2 ran it
-  in the full E2E suite, and expo-sqlite's 3.50.3 has it per SQLite's
-  release history. The test running the catalog store and the
+  in the full E2E suite, and expo-sqlite's 3.50.3 ran it on the slot
+  AVD (a launch refresh over a mixed cache, `Fetch models`, the form's
+  saves). The test running the catalog store and the
   dimension writer concurrently catches a merge moved out of SQL only
   while neither awaits before `runInTransaction`. The boot normalize
   runs before the first load but logs its outcome after the hydrate,

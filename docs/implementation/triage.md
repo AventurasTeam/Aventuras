@@ -301,3 +301,12 @@ slice-planning gate forces its resolution before that slice is planned.
   provider cards and Slice 7.7's custom-id control replace it, and the
   standing rule puts no stopgap in the interim form; delete this item
   when they land.
+
+- **No settings write touches `app_settings.updated_at`.** The column
+  (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
+  singleton insert or the seed gave it through every write: no writer
+  under `lib/actions/settings/` sets it, on any platform (seen on the
+  slot AVD, where it stayed at the seed's value across a refresh, a
+  fetch and two saves). Nothing reads it today. Pre-existing. Found at
+  Slice 7.3's Android check (2026-12-05). **Settled by** setting it in
+  `appSettingsUpdateOp`, or dropping the column if nothing will read it.
