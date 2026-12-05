@@ -257,7 +257,8 @@ export const DefaultRowHasNoSetDefault: Story = {
     expect(
       await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
     ).toBeInTheDocument()
-    expect(within(row).queryByRole('button', { name: /set as default/i })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: /default/i })).not.toBeInTheDocument()
+    expect(within(row).queryByText(/set as default/i)).not.toBeInTheDocument()
     expect(within(row).queryByText('Default')).not.toBeInTheDocument()
   },
 }
