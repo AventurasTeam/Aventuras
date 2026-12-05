@@ -111,6 +111,13 @@ describe('providerInstanceSchema — context window keys', () => {
     expect(providerInstanceSchema.safeParse(withOverrides({ gemma: tokens })).success).toBe(false)
   })
 
+  it('keeps listed: true on a cached model and rejects listed: false', () => {
+    const listed = { ...VALID_PROVIDER, cachedModels: [{ id: 'gemma', listed: true }] }
+    expect(providerInstanceSchema.parse(listed).cachedModels?.[0].listed).toBe(true)
+    const unlisted = { ...VALID_PROVIDER, cachedModels: [{ id: 'gemma', listed: false }] }
+    expect(providerInstanceSchema.safeParse(unlisted).success).toBe(false)
+  })
+
   it('parses a provider written before either key existed', () => {
     const parsed = providerInstanceSchema.parse(withCapabilities({ reasoning: true }))
     expect(parsed.contextWindowOverrides).toBeUndefined()

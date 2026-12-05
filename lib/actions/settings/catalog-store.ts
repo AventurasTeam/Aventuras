@@ -25,7 +25,12 @@ export type FetchedCatalog = {
   fetchedAt: number
 }
 
-const cachedModelsSchema = providerInstanceSchema.shape.cachedModels.unwrap()
+// The merge joins stored entries by id: a repeated fetched id lands twice, then doubles each store.
+const fetchedModelsSchema = providerInstanceSchema.shape.cachedModels
+  .unwrap()
+  .refine((models) => new Set(models.map((model) => model.id)).size === models.length, {
+    error: 'A fetched model list repeats an id',
+  })
 const cachedAtSchema = providerInstanceSchema.shape.cachedAt.unwrap()
 
 /** The provider element as the row holds it now, unparsed; not exported from the barrel. */
@@ -98,7 +103,7 @@ export async function storeModelCatalog(
   fetched: FetchedCatalog,
   ctx: DbCtx,
 ): Promise<GuardedWriteResult> {
-  const models = cachedModelsSchema.parse(fetched.models)
+  const models = fetchedModelsSchema.parse(fetched.models)
   const fetchedAt = cachedAtSchema.parse(fetched.fetchedAt)
   const held = appSettingsStore.getAppSettings().providers.find((p) => p.id === providerId)
   if (held === undefined) return 'endpoint-changed'

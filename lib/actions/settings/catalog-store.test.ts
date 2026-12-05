@@ -176,6 +176,7 @@ describe('storeModelCatalog: the endpoint guard', () => {
       fetchedFrom('http://x/v1', [{ id: 'm1', capabilities: { contextWindow: 1.5 } }]),
     ],
     ['a fetchedAt that is not a number', fetchedFrom('http://x/v1', [], Number.NaN)],
+    ['two models sharing an id', fetchedFrom('http://x/v1', [{ id: 'm1' }, { id: 'm1' }])],
   ])('throws before any SQL on %s', async (_label, fetched) => {
     await storeProviders([P1])
     const before = rowProvidersText()
