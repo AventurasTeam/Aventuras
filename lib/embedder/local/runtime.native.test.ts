@@ -143,9 +143,10 @@ vi.mock('onnxruntime-react-native', () => ({
       return Promise.resolve({
         inputNames: ['input_ids', 'attention_mask'],
         outputNames: ['last_hidden_state'],
-        release: () => {
+        // Records after a macrotask: a release the remove doesn't await lands after the delete.
+        release: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0))
           harness.removalEvents.push('release')
-          return Promise.resolve()
         },
         run: (feeds: Record<string, { data: BigInt64Array }>) => {
           harness.runCalls++
