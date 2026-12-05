@@ -309,7 +309,7 @@ describe('findInstalledModel', () => {
     expect(findInstalledModel(installed, HF)).toMatchObject({ dirName: HF_DIR, corruptMeta: false })
   })
 
-  // Review Focus 1: a story stores the catalog's mixed-case id; the damaged row's id is lowercase.
+  // A story stores the catalog's mixed-case id; the damaged row's id is lowercase.
   it("finds a damaged install by the folder a story's mixed-case id names", () => {
     expect(findInstalledModel(installed, MINILM)).toMatchObject({
       id: 'xenova/all-minilm-l6-v2',
