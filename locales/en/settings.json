@@ -89,6 +89,7 @@
         "updatingMemory": "updating memory",
         "reindexing": "re-indexing"
       },
+      "checkFailed": "Couldn't check which stories use this model. Try again.",
       "failed": "Couldn't remove the model: {{message}}"
     }
   },

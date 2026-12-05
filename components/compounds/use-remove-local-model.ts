@@ -11,6 +11,7 @@ import {
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
+import { toast } from '@/lib/toast'
 
 import { formatRemoveRefusal } from './remove-local-model-copy'
 import type { RemoveLocalModelDialogProps } from './remove-local-model-dialog'
@@ -23,16 +24,17 @@ export function localModelLabel(model: InstalledModelInfo): string {
 }
 
 /**
- * A row's Remove dialog (model-management.md → Removal): opening reads the stories that use the
- * model; `Remove` runs the funnel and closes on success, or keeps the dialog with the line.
+ * A row's Remove dialog (model-management.md → Removal): the stories that use the model are read
+ * first and the dialog opens once they land, so a failed read opens nothing; `Remove` runs the
+ * funnel and closes on success, or keeps the dialog with the line.
  */
 export function useRemoveLocalModel(
   model: InstalledModelInfo,
   remove: (modelId: string) => Promise<RemoveLocalModelResult> = removeLocalModel,
   listUsers: (modelId: string) => Promise<LocalModelUser[]> = listLocalModelUsers,
-): { dialogProps: RemoveLocalModelDialogProps; openDialog: () => void } {
+): { dialogProps: RemoveLocalModelDialogProps; openDialog: () => Promise<void> } {
   const [open, setOpen] = useState(false)
-  const [users, setUsers] = useState<LocalModelUser[] | null>(null)
+  const [users, setUsers] = useState<LocalModelUser[]>([])
   const [phase, setPhase] = useState<RemovePhase>('idle')
   const [message, setMessage] = useState<string | null>(null)
   // Read synchronously, so a second press returns before it reaches the funnel.
@@ -49,21 +51,24 @@ export function useRemoveLocalModel(
       sanitizeModelDirName(s.embeddingModelId) === folder,
   )
 
-  const openDialog = useCallback(() => {
+  const openDialog = useCallback(async () => {
     if (pendingRef.current) return
     usersRequest.current += 1
     const request = usersRequest.current
-    setUsers(null)
+    const read = await attempt(() => listUsers(modelId))
+    if (request !== usersRequest.current) return
+    if (!read.ok) {
+      logger.error('embedder.remove_users_read_failed', {
+        modelId,
+        error: messageOf(read.error),
+      })
+      toast.error(t('settings:embedding.remove.checkFailed'))
+      return
+    }
+    setUsers(read.value)
     setPhase('idle')
     setMessage(null)
     setOpen(true)
-    void attempt(() => listUsers(modelId)).then((read) => {
-      if (request !== usersRequest.current) return
-      if (!read.ok) {
-        logger.warn('embedder.remove_users_read_failed', { modelId, error: messageOf(read.error) })
-      }
-      setUsers(read.ok ? read.value : [])
-    })
   }, [listUsers, modelId])
 
   const onOpenChange = useCallback((next: boolean) => {

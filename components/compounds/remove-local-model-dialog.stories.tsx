@@ -77,19 +77,7 @@ export const UsedByTwo: Story = {
   },
 }
 
-/** The users are still being read: `Remove` waits, so the warning can't be skipped. */
-export const ReadingUsers: Story = {
-  args: { users: null },
-  play: async ({ args }) => {
-    const dialog = await findDialog()
-    const confirm = within(dialog).getByRole('button', { name: COPY.confirm })
-    expect(confirm).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(confirm, { pointerEventsCheck: 0 })
-    expect(args.onConfirm).not.toHaveBeenCalled()
-  },
-}
-
-/** The model is the default for new stories (D17). */
+/** The model is the default for new stories. */
 export const DefaultLine: Story = {
   args: { isAppDefault: true },
   play: async () => {

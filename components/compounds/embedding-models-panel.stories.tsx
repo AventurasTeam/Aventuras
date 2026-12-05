@@ -16,6 +16,7 @@ import {
 import type { LocalModelUser, RemoveLocalModelResult } from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
+import { toastStore, type ToastItem } from '@/lib/toast'
 
 import { EmbeddingModelsPanel } from './embedding-models-panel'
 import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
@@ -357,6 +358,7 @@ const REMOVE_USERS: LocalModelUser[] = [
   { storyId: 's2', title: 'Ash and Ember' },
 ]
 const neverSettles = () => new Promise<never>(() => {})
+const removeNeverCalled = fn<(modelId: string) => Promise<RemoveLocalModelResult>>()
 
 // Located the way the app names them; the copy assertions below are literal.
 const ROW_MENU = t('settings:embedding.rowMenuA11y', { model: LIGHTWEIGHT.displayName })
@@ -387,12 +389,19 @@ async function openRemoveDialog() {
   return screen.findByRole('alertdialog', { name: REMOVE_TITLE }, REMOVE_WAIT)
 }
 
-// `Remove` waits for the users read; pressing it before then would skip the warning.
 async function pressRemove(dialog: HTMLElement) {
   const confirm = within(dialog).getByRole('button', { name: REMOVE_CONFIRM })
-  await waitFor(() => expect(confirm).not.toHaveAttribute('aria-disabled', 'true'), REMOVE_WAIT)
   await userEvent.click(confirm)
   return confirm
+}
+
+// subscribe hands the listener the current queue synchronously.
+function currentToasts(): readonly ToastItem[] {
+  let items: readonly ToastItem[] = []
+  toastStore.subscribe((next) => {
+    items = next
+  })()
+  return items
 }
 
 /** `⋯ → Remove…` on a row the stories use: the warn-and-confirm names both. */
@@ -486,5 +495,36 @@ export const RemoveSucceededCloses: Story = {
       REMOVE_WAIT,
     )
     expect(dialog).not.toBeInTheDocument()
+  },
+}
+
+/** A failed users read opens nothing: the warn-and-confirm can't be skipped. */
+export const RemoveReadFailureOpensNothing: Story = {
+  args: {
+    listInstalled: removeRowInstalled,
+    createDriver: stubDriver,
+    renderRowMenu: (model) => (
+      <RemoveLocalModelRowMenu
+        model={model}
+        remove={removeNeverCalled}
+        listUsers={() => Promise.reject(new Error('db locked'))}
+      />
+    ),
+  },
+  play: async () => {
+    toastStore.__reset()
+    await userEvent.click(await screen.findByRole('button', { name: ROW_MENU }, REMOVE_WAIT))
+    await userEvent.click(await screen.findByRole('menuitem', { name: REMOVE_ITEM }, REMOVE_WAIT))
+    await waitFor(
+      () =>
+        expect(currentToasts().map((item) => item.message)).toEqual([
+          "Couldn't check which stories use this model. Try again.",
+        ]),
+      REMOVE_WAIT,
+    )
+    // An absence can only be shown by letting a wrongly opened dialog mount first.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(removeNeverCalled).not.toHaveBeenCalled()
   },
 }

@@ -24,8 +24,8 @@ export type RemoveLocalModelDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   modelLabel: string
-  /** null while the users are read. */
-  users: LocalModelUser[] | null
+  /** The stories that use the model; read before the dialog opens. */
+  users: LocalModelUser[]
   isAppDefault: boolean
   phase: 'idle' | 'pending' | 'refused' | 'failed'
   /** The refusal or failure line, already formatted. */
@@ -60,7 +60,7 @@ export function RemoveLocalModelDialog({
             <Text size="sm">
               {t('settings:embedding.remove.confirmBody', { model: modelLabel })}
             </Text>
-            {users != null && users.length > 0 ? (
+            {users.length > 0 ? (
               <Text size="sm">{`\n\n${t('settings:embedding.remove.usedBody', {
                 count: users.length,
                 titles: formatUsersList(users),
@@ -92,12 +92,7 @@ export function RemoveLocalModelDialog({
             </Button>
           </AlertDialogCancel>
           {/* Plain button: AlertDialogAction also requests close, before the remove settles. */}
-          <Button
-            variant="destructive"
-            disabled={users === null}
-            loading={pending}
-            onPress={onConfirm}
-          >
+          <Button variant="destructive" loading={pending} onPress={onConfirm}>
             <Text>{t('settings:embedding.remove.confirm')}</Text>
           </Button>
         </AlertDialogFooter>
@@ -127,7 +122,7 @@ export function RemoveLocalModelRowMenu({
             label: t('settings:embedding.remove.menuItem'),
             destructive: true,
             opensSheet: true,
-            onPress: openDialog,
+            onPress: () => void openDialog(),
           },
         ]}
       />

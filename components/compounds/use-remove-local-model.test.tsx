@@ -3,12 +3,15 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import { EMBEDDER_CATALOG, type InstalledModelInfo } from '@/lib/embedder'
 import type { LocalModelUser, RemoveLocalModelResult } from '@/lib/embedder-swap'
 import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import { toast } from '@/lib/toast'
 
 import { useRemoveLocalModel } from './use-remove-local-model'
 
+vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn() } }))
 vi.mock('@/lib/embedder-swap', () => ({
   listLocalModelUsers: vi.fn(),
   removeLocalModel: vi.fn(),
@@ -65,43 +68,61 @@ async function seed(over: { embeddingModelId: string | null; backend?: 'local' |
 }
 
 beforeEach(async () => {
+  vi.mocked(toast.error).mockClear()
+  vi.spyOn(logger, 'error').mockImplementation(() => {})
   resetAllStores()
   await seed({ embeddingModelId: null })
 })
 afterEach(cleanup)
 
 describe('useRemoveLocalModel', () => {
-  it('reads the users on open, and holds them as null until the read lands', async () => {
+  it('opens once the users read lands, with the users it read', async () => {
     const read = deferred<LocalModelUser[]>()
     const { result } = renderHook(() => useRemoveLocalModel(CURATED, vi.fn(), () => read.promise))
-    expect(result.current.dialogProps.users).toBeNull()
+    expect(result.current.dialogProps.open).toBe(false)
 
-    act(() => result.current.openDialog())
-    expect(result.current.dialogProps.open).toBe(true)
-    expect(result.current.dialogProps.users).toBeNull()
+    act(() => void result.current.openDialog())
+    expect(result.current.dialogProps.open).toBe(false)
 
     await act(async () => read.resolve(USERS))
+    expect(result.current.dialogProps.open).toBe(true)
     expect(result.current.dialogProps.users).toEqual(USERS)
   })
 
-  it('lets Remove through with no users when the read fails; the funnel still refuses', async () => {
-    const { result } = renderHook(() =>
-      useRemoveLocalModel(CURATED, vi.fn(), () => Promise.reject(new Error('db locked'))),
+  it('logs, toasts and opens nothing when the users read throws; the next press reads again', async () => {
+    const listUsers = vi
+      .fn<(modelId: string) => Promise<LocalModelUser[]>>()
+      .mockRejectedValueOnce(new Error('db locked'))
+      .mockResolvedValueOnce(USERS)
+    const remove = vi.fn<(modelId: string) => Promise<RemoveLocalModelResult>>()
+    const { result } = renderHook(() => useRemoveLocalModel(CURATED, remove, listUsers))
+
+    await act(async () => result.current.openDialog())
+    expect(result.current.dialogProps.open).toBe(false)
+    expect(remove).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith(
+      "Couldn't check which stories use this model. Try again.",
     )
-    act(() => result.current.openDialog())
-    await waitFor(() => expect(result.current.dialogProps.users).toEqual([]))
+    expect(logger.error).toHaveBeenCalledWith('embedder.remove_users_read_failed', {
+      modelId: LIGHTWEIGHT.id,
+      error: 'db locked',
+    })
+
+    await act(async () => result.current.openDialog())
+    expect(result.current.dialogProps.open).toBe(true)
+    expect(result.current.dialogProps.users).toEqual(USERS)
+    expect(toast.error).toHaveBeenCalledTimes(1)
   })
 
-  it('ignores a read that lands after the dialog was closed and reopened', async () => {
+  it('takes the latest press: an earlier read that lands after it is ignored', async () => {
     const first = deferred<LocalModelUser[]>()
     const second = deferred<LocalModelUser[]>()
     const reads = [first, second]
     const { result } = renderHook(() =>
       useRemoveLocalModel(CURATED, vi.fn(), () => reads.shift()!.promise),
     )
-    act(() => result.current.openDialog())
-    act(() => result.current.dialogProps.onOpenChange(false))
-    act(() => result.current.openDialog())
+    act(() => void result.current.openDialog())
+    act(() => void result.current.openDialog())
 
     await act(async () => second.resolve([{ storyId: 's2', title: 'Ash and Ember' }]))
     await act(async () => first.resolve(USERS))
@@ -112,8 +133,8 @@ describe('useRemoveLocalModel', () => {
     const settle = deferred<RemoveLocalModelResult>()
     const remove = vi.fn((_modelId: string) => settle.promise)
     const { result } = renderHook(() => useRemoveLocalModel(CURATED, remove, async () => []))
-    act(() => result.current.openDialog())
-    await waitFor(() => expect(result.current.dialogProps.users).toEqual([]))
+    act(() => void result.current.openDialog())
+    await waitFor(() => expect(result.current.dialogProps.open).toBe(true))
 
     act(() => result.current.dialogProps.onConfirm())
     act(() => result.current.dialogProps.onConfirm())
@@ -141,8 +162,8 @@ describe('useRemoveLocalModel', () => {
       })
       .mockResolvedValueOnce({ status: 'removed' })
     const { result } = renderHook(() => useRemoveLocalModel(CURATED, remove, async () => USERS))
-    act(() => result.current.openDialog())
-    await waitFor(() => expect(result.current.dialogProps.users).toEqual(USERS))
+    act(() => void result.current.openDialog())
+    await waitFor(() => expect(result.current.dialogProps.open).toBe(true))
 
     act(() => result.current.dialogProps.onConfirm())
     await waitFor(() => expect(result.current.dialogProps.phase).toBe('refused'))
@@ -162,16 +183,15 @@ describe('useRemoveLocalModel', () => {
       refusal: { kind: 'held' },
     }))
     const { result } = renderHook(() => useRemoveLocalModel(CURATED, remove, async () => []))
-    act(() => result.current.openDialog())
-    await waitFor(() => expect(result.current.dialogProps.users).toEqual([]))
+    act(() => void result.current.openDialog())
+    await waitFor(() => expect(result.current.dialogProps.open).toBe(true))
     act(() => result.current.dialogProps.onConfirm())
     await waitFor(() => expect(result.current.dialogProps.phase).toBe('refused'))
 
     act(() => result.current.dialogProps.onOpenChange(false))
-    act(() => result.current.openDialog())
+    await act(async () => result.current.openDialog())
     expect(result.current.dialogProps.phase).toBe('idle')
     expect(result.current.dialogProps.message).toBeNull()
-    await waitFor(() => expect(result.current.dialogProps.users).toEqual([]))
   })
 
   it('shows a failed result and a thrown remove as the failure line, dialog open', async () => {
@@ -180,8 +200,8 @@ describe('useRemoveLocalModel', () => {
       .mockResolvedValueOnce({ status: 'failed', message: 'EBUSY: resource busy' })
       .mockRejectedValueOnce(new Error('bridge went away'))
     const { result } = renderHook(() => useRemoveLocalModel(CURATED, remove, async () => []))
-    act(() => result.current.openDialog())
-    await waitFor(() => expect(result.current.dialogProps.users).toEqual([]))
+    act(() => void result.current.openDialog())
+    await waitFor(() => expect(result.current.dialogProps.open).toBe(true))
 
     act(() => result.current.dialogProps.onConfirm())
     await waitFor(() => expect(result.current.dialogProps.phase).toBe('failed'))
