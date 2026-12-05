@@ -8,6 +8,7 @@ import { Text } from '@/components/ui/text'
 import {
   addCustomModelId,
   addProvider,
+  AppSettingsStaleStoreError,
   quickWireModel,
   refreshProviderCatalog,
   updateProvider,
@@ -26,6 +27,11 @@ type CatalogState = 'idle' | 'fetching' | 'failed'
 // Superseded isn't a failure (C1): the provider went while the fetch ran.
 function settledCatalogState(result: CatalogRefreshResult): CatalogState {
   return result.ok || result.kind === 'superseded' ? 'idle' : 'failed'
+}
+
+// A stale store means the list landed (C2's Save outcomes); any other throw stored nothing.
+function thrownCatalogState(error: unknown): CatalogState {
+  return error instanceof AppSettingsStaleStoreError ? 'idle' : 'failed'
 }
 
 export function ProviderSetupForm() {
@@ -81,7 +87,9 @@ export function ProviderSetupForm() {
     const refreshed = await attempt(() =>
       refreshProviderCatalog(provider.id, { db, runInTransaction }),
     )
-    setCatalog(refreshed.ok ? settledCatalogState(refreshed.value) : 'failed')
+    setCatalog(
+      refreshed.ok ? settledCatalogState(refreshed.value) : thrownCatalogState(refreshed.error),
+    )
   }
 
   const onQuickWire = async () => {

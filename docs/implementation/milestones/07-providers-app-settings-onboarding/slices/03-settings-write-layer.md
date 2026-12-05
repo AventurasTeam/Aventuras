@@ -593,8 +593,11 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
     value, not its typed fields (C3's refresh rule), and stores through
     `storeModelCatalog` with that value's `endpoint`. `endpoint-changed`
     returns the form to idle, with no failed state and no log: the fetch
-    was superseded, not failed. Only a fetch failure shows the failed
-    state, as 7.2's refresh does with its `superseded` result (C1). It
+    was superseded, not failed. A fetch failure shows the failed state,
+    and so does a write that fails outright, since the list isn't on
+    disk; a write that landed with the store left stale
+    (`AppSettingsStaleStoreError`) returns it to idle, as `superseded`
+    does (C1, C2). It
     keeps today's two-argument `normalizeModelCatalog` until the meet
     below. If 7.2 has landed, the form already calls 7.2's manual
     refresh, which moves as below.
@@ -825,8 +828,9 @@ followed by its path.
   add keeps its listed-id guard.
 - In `provider-setup-form.tsx`, the `Fetch models` handler's
   `endpoint-changed` branch (7.2's `superseded` result, if 7.2 has
-  landed) sets the idle state and calls no logger; only the fetch's own
-  failure sets `failed`.
+  landed) and a thrown `AppSettingsStaleStoreError` set the idle state
+  and call no logger; the fetch's own failure and a write that fails
+  outright set `failed`.
 
 **Storing a fetched list, or a probed dimension.**
 

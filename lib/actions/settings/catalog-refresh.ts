@@ -12,7 +12,7 @@ import { logger, redactSecretsInText } from '@/lib/diagnostics'
 import { appSettingsStore } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 
-import { updateProvider } from './providers'
+import { storeModelCatalog } from './catalog-store'
 import type { DbCtx } from '../types'
 
 export type CatalogRefreshResult =
@@ -25,9 +25,9 @@ function storedProvider(providerId: string): ProviderInstance | undefined {
 }
 
 /**
- * Fetches the stored provider's catalog and stores it with `cachedAt`, an empty list included. A
- * fetch failure writes nothing; a provider gone before the write is `superseded`; a failed write
- * and a configuration error throw.
+ * Fetches the stored provider's catalog and stores it through `storeModelCatalog`, with `cachedAt`
+ * for an empty list too. A fetch failure writes nothing; a provider gone, or its endpoint changed,
+ * before the write is `superseded`; a failed write, a stale store and a configuration error throw.
  */
 export async function refreshProviderCatalog(
   providerId: string,
@@ -49,15 +49,13 @@ export async function refreshProviderCatalog(
     return { ok: false, ...err.failure }
   }
 
-  // Re-read with no await before updateProvider, whose existence check is synchronous: a provider
-  // gone by now is superseded, and a dimension stored before the fetch landed is kept.
-  const current = storedProvider(providerId)
-  if (current === undefined) return { ok: false, kind: 'superseded' }
-  await updateProvider(
+  // The endpoint read before the fetch: a list from an endpoint replaced since must not land.
+  const stored = await storeModelCatalog(
     providerId,
-    { cachedModels: normalizeModelCatalog(entries, current.cachedModels), cachedAt: Date.now() },
+    { endpoint: provider.endpoint, models: normalizeModelCatalog(entries), fetchedAt: Date.now() },
     ctx,
   )
+  if (stored === 'endpoint-changed') return { ok: false, kind: 'superseded' }
   logger.debug('provider.catalog_refreshed', {
     providerId,
     type: provider.type,
