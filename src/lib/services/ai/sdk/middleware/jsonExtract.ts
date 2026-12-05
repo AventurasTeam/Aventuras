@@ -101,7 +101,7 @@ function topLevelValue(text: string, root: JsonRoot): string | null {
     }
     const candidate = text.slice(start, end + 1)
     const parsed = parses(candidate)
-    if (parsed.ok && (isRoot(parsed.value, root) || candidate.slice(1).includes(open))) {
+    if (parsed.ok && (isRoot(parsed.value, root) || holdsRoot(parsed.value, root))) {
       return candidate
     }
     if (!parsed.ok && text[start] === open && openerFrom(candidate, 1) !== -1) {
@@ -114,6 +114,13 @@ function topLevelValue(text: string, root: JsonRoot): string | null {
     start = openerFrom(text, end + 1)
   }
   return null
+}
+
+/** Whether a value of the other kind directly holds values of the requested kind. */
+function holdsRoot(value: unknown, root: JsonRoot): boolean {
+  if (typeof value !== 'object' || value === null) return false
+  const children: unknown[] = Array.isArray(value) ? value : Object.values(value)
+  return children.some((child) => isRoot(child, root))
 }
 
 function openerFrom(text: string, from: number): number {

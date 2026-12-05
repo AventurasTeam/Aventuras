@@ -61,6 +61,11 @@ describe('cleanStructuredText', () => {
     )
   })
 
+  it('skips a value whose only brackets are inside its strings', () => {
+    const reply = `Notes {"note":"use [brackets]"}\n${array}`
+    expect(JSON.parse(cleanStructuredText(reply, 'array'))).toEqual(JSON.parse(array))
+  })
+
   it('repairs the enclosing reply rather than taking a child of it', () => {
     const reply = '{"entryUpdates":{"newCharacters":[]},"scene":{"currentLocationName":null},}'
     expect(JSON.parse(cleanStructuredText(reply, 'object'))).toEqual({
