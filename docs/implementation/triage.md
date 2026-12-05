@@ -312,9 +312,10 @@ slice-planning gate forces its resolution before that slice is planned.
 - **A rejected installed-models listing on the live resolve reaches the
   reader as an `orchestrator` error, so no embedder fix action is
   offered.** A desktop IPC failure reading the installed models rejects
-  `resolveStoryEmbedder`; the pipeline captures it at stage `resolve`
-  with reason `unexpected` and rethrows, which is the slice doc's
-  contract with 7b.2, so the reader shows a generic error rather than
-  an `embedder` failure with its fix action. Found at Slice 7.5's PR
+  `resolveStoryEmbedder`; the phase rethrows and the orchestrator maps
+  it to `orchestrator` (once 7b.2 lands it is also captured at stage
+  `resolve` with reason `unexpected`, which is the slice doc's contract
+  with 7b.2), so the reader shows a generic error rather than an
+  `embedder` failure with its fix action. Found at Slice 7.5's PR
   review (2026-12-05). **Settled by** a fix action for that case, or a
   decision that a failed read keeps the generic error.
