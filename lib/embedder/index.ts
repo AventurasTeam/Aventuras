@@ -11,14 +11,7 @@ export type { CatalogModelEntry, EmbedderCatalog } from './catalog'
 export { EMBEDDER_INTEGRATIONS } from './integrations'
 export type { EmbedderIntegration } from './integrations'
 
-export {
-  CORE_LOCAL_FILES,
-  deriveInstalledModels,
-  findInstalledModel,
-  isInstalledModelReady,
-  localModelMetaSchema,
-  parseLastTest,
-} from './installed'
+export { CORE_LOCAL_FILES, findInstalledModel, isInstalledModelReady } from './installed'
 export type {
   InstalledModelInfo,
   LastTestOutcome,
@@ -28,12 +21,7 @@ export type {
   RuntimeEp,
 } from './installed'
 
-export {
-  embedderReadDim,
-  localEmbedderConfig,
-  modelFilesMissing,
-  resolveEmbedderConfig,
-} from './resolve-config'
+export { embedderReadDim, modelFilesMissing, resolveEmbedderConfig } from './resolve-config'
 export type {
   EmbedderAppDefaults,
   EmbedderConfigFailure,
@@ -79,7 +67,6 @@ export {
   countTokensLocal,
   embedLocal,
   listInstalledLocal,
-  recordLocalTestOutcome,
   removeInstalledLocal,
   smokeTestLocal,
 } from './local/runtime'
