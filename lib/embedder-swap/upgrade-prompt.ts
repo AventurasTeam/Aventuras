@@ -4,6 +4,8 @@ export type EmbeddingUpgradePromptInput = {
   swapTarget: string | null
   declined: string | null
   appDefault: string | null
+  /** The creation gate's verdict on the app default; null while the inventory loads. */
+  defaultUsable: boolean | null
   swapRunning: boolean
   deferred: boolean
   recoveryActive: boolean
@@ -18,6 +20,8 @@ export function embeddingUpgradePromptOpen(input: EmbeddingUpgradePromptInput): 
   // Untrimmed: Keep records the raw default, so a trimmed compare could never silence it.
   const appDefault = input.appDefault
   if (appDefault == null || appDefault.trim() === '') return false
+  // Upgrade lands on the swap picker, which offers only a usable model.
+  if (input.defaultUsable !== true) return false
   if (input.storyModelId === appDefault) return false
   if (input.swapTarget != null || input.swapRunning) return false
   if (input.declined === appDefault) return false
@@ -33,22 +37,26 @@ export const UPGRADE_PROMPT_LATCH_INITIAL: UpgradePromptLatch = {
   promptSeq: null,
 }
 
-/** Gate read once per open (retrieval.md); a default moved mid-session waits for the next open. */
+/**
+ * Gate read once per open (retrieval.md), at the first render its verdict is known; a default
+ * moved mid-session waits for the next open.
+ */
 export function latchUpgradePrompt(
   latch: UpgradePromptLatch,
   openSeq: number,
-  gateOpen: boolean,
+  gateOpen: boolean | null,
 ): UpgradePromptLatch {
-  if (openSeq === latch.evaluatedSeq) return latch
+  if (openSeq === latch.evaluatedSeq || gateOpen === null) return latch
   return { evaluatedSeq: openSeq, promptSeq: gateOpen ? openSeq : null }
 }
 
 export function upgradePromptShown(
   latch: UpgradePromptLatch,
   openSeq: number,
-  gateOpen: boolean,
+  gateOpen: boolean | null,
 ): boolean {
-  return latch.promptSeq === openSeq && gateOpen
+  // Unknown is not closed: an inventory refresh under a shown prompt must not hide it.
+  return latch.promptSeq === openSeq && gateOpen !== false
 }
 
 /** Any answer ends this open's prompt, Upgrade too: cancelling the swap dialog won't re-raise. */

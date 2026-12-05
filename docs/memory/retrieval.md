@@ -630,8 +630,14 @@ Fires on story open when all of the following hold: no
 `embedding_swap_target` marker is set — the resume prompt owns that
 case, and model changes are already disabled while it stands — the
 story's `embedding_model_id` differs from
-`app_settings.embedding_model_id`, and `embedding_upgrade_declined`
-is not that same app default. One app-level mount keyed on the open
+`app_settings.embedding_model_id`, `embedding_upgrade_declined`
+is not that same app default, and the app default is usable by the
+story-creation gate's check
+([`model-management.md → Config resolution`](./model-management.md#config-resolution-and-missing-files-health-pre-flight)):
+a ready install for a local default, the provider checks for a
+provider one. Upgrade lands on the swap picker, which offers only
+usable models, so a missing or damaged default would strand the user
+there. One app-level mount keyed on the open
 story, beside the resume prompt's, because two hosts reading the
 same condition portal duplicate modals onto one body. It is the last
 of the three app-level hosts, and its gate — not the mount order — is
@@ -646,7 +652,10 @@ served locally and by a provider is not a swap worth asking about.
 **A story open is an explicit open** — from the library, the landing,
 `Edit info`, the wizard's finish or a recovery reopen. Route hydration
 after a reload, a deep link or a branch switch is not one, and an app
-default changed mid-session waits for the next open.
+default changed mid-session waits for the next open. The open's one
+reading waits until the installed models are known, so a story opened
+while they load still prompts once they arrive; a provider default
+reads no installed models and never waits.
 
 Three actions, mirroring the resume prompt rather than inventing a
 shape for this one surface:

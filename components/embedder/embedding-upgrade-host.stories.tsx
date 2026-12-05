@@ -5,12 +5,19 @@ import { Text } from '@/components/ui/text'
 import { Toaster } from '@/components/ui/toast'
 import { StorySettingsStaleStoreError, type UpdateStorySettingsResult } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
+import {
+  getCatalogEntry,
+  sanitizeModelDirName,
+  type InstalledModelInfo,
+  type ReadyInstalledModel,
+} from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import {
   appSettingsStore,
   currentStoryStore,
   embedderSwapStore,
   hydrateAppSettings,
+  installedModelsStore,
   recoveryReportStore,
   type OpenStory,
 } from '@/lib/stores'
@@ -37,10 +44,77 @@ const STORY: OpenStory = {
   settings: { ...STORY_SETTINGS_DEFAULTS, embedding_model_id: STORY_MODEL },
 }
 
+function readyCurated(id: string): ReadyInstalledModel {
+  const entry = getCatalogEntry(id)
+  if (entry == null) throw new Error(`${id} is not in the bundled catalog`)
+  return {
+    id,
+    dirName: sanitizeModelDirName(id),
+    sizeBytes: entry.size_bytes,
+    corruptMeta: false,
+    source: 'catalog',
+    installedAt: 1_700_000_000_000,
+    dim: entry.dim,
+    files: Object.keys(entry.files),
+    missingFiles: [],
+  }
+}
+
+const READY_APP_DEFAULT = readyCurated(APP_DEFAULT)
+const READY_STORY_MODEL = readyCurated(STORY_MODEL)
+const DAMAGED_APP_DEFAULT: InstalledModelInfo = {
+  ...READY_APP_DEFAULT,
+  missingFiles: ['tokenizer.json'],
+}
+
+const listing =
+  (...models: InstalledModelInfo[]) =>
+  (): Promise<InstalledModelInfo[]> =>
+    Promise.resolve(models)
+
+// A listing the play releases, so it can assert while the inventory is still loading.
+function heldListing() {
+  let release: ((models: InstalledModelInfo[]) => void) | undefined
+  return {
+    listInstalled: (): Promise<InstalledModelInfo[]> =>
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    release: (models: InstalledModelInfo[]) => {
+      if (release == null) throw new Error('The host never asked for the inventory')
+      release(models)
+    },
+  }
+}
+
+const EMBEDDING_PROVIDER = {
+  id: 'prov-embed',
+  type: 'openai-compatible' as const,
+  displayName: 'Local llama.cpp',
+  apiKey: 'sk-test',
+  endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+}
+const PROVIDER_DEFAULT = 'text-embedding-3-small'
+
 async function seedAppDefault(embeddingModelId: string) {
   const result = await hydrateAppSettings(async () => ({
     ...APP_SETTINGS_DEFAULTS,
     embeddingModelId,
+  }))
+  if (result.status !== 'ok') throw new Error(`App settings seed rejected: ${result.error}`)
+}
+
+async function seedProviderDefault() {
+  const result = await hydrateAppSettings(async () => ({
+    ...APP_SETTINGS_DEFAULTS,
+    providers: [EMBEDDING_PROVIDER],
+    embeddingProviderId: EMBEDDING_PROVIDER.id,
+    embeddingModelId: PROVIDER_DEFAULT,
+    defaultStorySettings: {
+      ...APP_SETTINGS_DEFAULTS.defaultStorySettings,
+      embeddingBackend: 'provider',
+    },
   }))
   if (result.status !== 'ok') throw new Error(`App settings seed rejected: ${result.error}`)
 }
@@ -50,6 +124,7 @@ function resetStores() {
   appSettingsStore.__reset()
   embedderSwapStore.__reset()
   recoveryReportStore.__reset()
+  installedModelsStore.__reset()
   toastStore.__reset()
 }
 
@@ -59,10 +134,12 @@ function resetStores() {
 function StoreProbe() {
   const appDefault = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   const openSeq = currentStoryStore.useOpenSeq()
+  const inventory = installedModelsStore.useInstalledModels((s) => s.status)
   return (
     <>
       <Text testID="probe-app-default">{appDefault ?? ''}</Text>
       <Text testID="probe-open-seq">{String(openSeq)}</Text>
+      <Text testID="probe-inventory">{inventory}</Text>
     </>
   )
 }
@@ -98,12 +175,12 @@ const declineThrowing = (error: Error) =>
     throw error
   })
 
-// The story's model differs from the app default, so the gate is open at the open.
+// The story's model differs from a ready app default, so the gate opens once the inventory loads.
 function openedOnOlderModel(
   declineUpgrade: DeclineUpgradeFn = declineResolving(OK),
 ): Pick<Story, 'args' | 'beforeEach'> {
   return {
-    args: { declineUpgrade, navigate: fn() },
+    args: { declineUpgrade, navigate: fn(), listInstalled: listing(READY_APP_DEFAULT) },
     beforeEach: async () => {
       resetStores()
       await seedAppDefault(APP_DEFAULT)
@@ -136,6 +213,10 @@ async function press(action: 'upgrade' | 'keep' | 'later') {
 
 async function expectPromptClosed() {
   await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+}
+
+async function waitForInventory(status: 'loading' | 'ready' | 'error') {
+  await waitFor(() => expect(screen.getByTestId('probe-inventory')).toHaveTextContent(status))
 }
 
 export const ShowsOnOpen: Story = {
@@ -217,7 +298,11 @@ export const LaterDefersForTheSession: Story = {
 }
 
 export const DefaultChangedMidOpenWaitsForNextOpen: Story = {
-  args: { declineUpgrade: declineResolving(OK), navigate: fn() },
+  args: {
+    declineUpgrade: declineResolving(OK),
+    navigate: fn(),
+    listInstalled: listing(READY_STORY_MODEL, READY_APP_DEFAULT),
+  },
   beforeEach: async () => {
     resetStores()
     await seedAppDefault(STORY_MODEL)
@@ -225,6 +310,8 @@ export const DefaultChangedMidOpenWaitsForNextOpen: Story = {
   },
   play: async () => {
     expect(await screen.findByTestId('probe-app-default')).toHaveTextContent(STORY_MODEL)
+    // The open is read only once the inventory is known; move the default after that.
+    await waitForInventory('ready')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 
     await seedAppDefault(APP_DEFAULT)
@@ -252,5 +339,70 @@ export const UpgradeOpensTheSwapDialog: Story = {
     await expectPromptClosed()
     expect(args.declineUpgrade).not.toHaveBeenCalled()
     expect(isDeferred()).toBe(false)
+  },
+}
+
+const HELD = heldListing()
+
+// The open lands while the inventory loads: the latch waits for it rather than latching
+// "no prompt" for the whole open.
+export const OpenedWhileTheInventoryLoads: Story = {
+  args: { declineUpgrade: declineResolving(OK), navigate: fn(), listInstalled: HELD.listInstalled },
+  beforeEach: async () => {
+    resetStores()
+    await seedAppDefault(APP_DEFAULT)
+    currentStoryStore.open(STORY)
+  },
+  play: async () => {
+    await waitFor(() => expect(screen.getByTestId('probe-open-seq')).toHaveTextContent('1'))
+    await waitForInventory('loading')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+    HELD.release([READY_APP_DEFAULT])
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(APP_DEFAULT)
+  },
+}
+
+export const DamagedDefaultNeverPrompts: Story = {
+  ...openedOnOlderModel(),
+  args: {
+    declineUpgrade: declineResolving(OK),
+    navigate: fn(),
+    listInstalled: listing(DAMAGED_APP_DEFAULT),
+  },
+  play: async () => {
+    await waitForInventory('ready')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  },
+}
+
+export const ListingFailureNeverPrompts: Story = {
+  ...openedOnOlderModel(),
+  args: {
+    declineUpgrade: declineResolving(OK),
+    navigate: fn(),
+    listInstalled: () => Promise.reject(new Error('Embedder bridge unavailable')),
+  },
+  play: async () => {
+    await waitForInventory('error')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  },
+}
+
+// The gate's provider arm never reads the inventory, so a scan that never settles holds nothing.
+export const ProviderDefaultNeverWaitsOnTheInventory: Story = {
+  args: {
+    declineUpgrade: declineResolving(OK),
+    navigate: fn(),
+    listInstalled: () => new Promise<InstalledModelInfo[]>(() => {}),
+  },
+  beforeEach: async () => {
+    resetStores()
+    await seedProviderDefault()
+    currentStoryStore.open(STORY)
+  },
+  play: async () => {
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(PROVIDER_DEFAULT)
+    expect(screen.getByTestId('probe-inventory')).toHaveTextContent('loading')
   },
 }

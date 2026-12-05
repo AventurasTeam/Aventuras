@@ -15,13 +15,14 @@ const OPEN: EmbeddingUpgradePromptInput = {
   swapTarget: null,
   declined: null,
   appDefault: 'onnx-community/embeddinggemma-300m-ONNX',
+  defaultUsable: true,
   swapRunning: false,
   deferred: false,
   recoveryActive: false,
 }
 
 describe('embeddingUpgradePromptOpen', () => {
-  it('opens when the story model differs from a set app default and nothing suppresses it', () => {
+  it('opens when the story model differs from a usable app default and nothing suppresses it', () => {
     expect(embeddingUpgradePromptOpen(OPEN)).toBe(true)
   })
 
@@ -31,6 +32,9 @@ describe('embeddingUpgradePromptOpen', () => {
     // A null declined equals a null default and would close the gate on its own.
     ['app default unset', { appDefault: null, declined: 'some/older-default' }],
     ['app default blank', { appDefault: '   ' }],
+    // Missing, damaged, or on a provider that can't embed: the swap picker couldn't offer it.
+    ['app default not usable', { defaultUsable: false }],
+    ['app default usability not known yet', { defaultUsable: null }],
     ['same model id', { storyModelId: OPEN.appDefault }],
     ['story on a padded default verbatim', { appDefault: 'onnx/x ', storyModelId: 'onnx/x ' }],
     ['swap marker set (resume prompt owns it)', { swapTarget: 'x' }],
@@ -92,5 +96,46 @@ describe('upgrade prompt latch', () => {
     expect(latchUpgradePrompt(latch, 1, false)).toBe(latch)
     const dismissed = dismissUpgradePrompt(latch)
     expect(dismissUpgradePrompt(dismissed)).toBe(dismissed)
+  })
+})
+
+describe('upgrade prompt latch while the inventory loads', () => {
+  it('leaves an open unread while its gate is unknown', () => {
+    const latch = latchUpgradePrompt(UPGRADE_PROMPT_LATCH_INITIAL, 1, null)
+    expect(latch).toBe(UPGRADE_PROMPT_LATCH_INITIAL)
+    expect(upgradePromptShown(latch, 1, null)).toBe(false)
+  })
+
+  it('opens once, when the gate turns out open within that same open', () => {
+    const waited = latchUpgradePrompt(UPGRADE_PROMPT_LATCH_INITIAL, 1, null)
+    const read = latchUpgradePrompt(waited, 1, true)
+    expect(upgradePromptShown(read, 1, true)).toBe(true)
+    // Read once: later readings in the open change nothing, and a dismissal holds.
+    expect(latchUpgradePrompt(read, 1, true)).toBe(read)
+    const dismissed = latchUpgradePrompt(dismissUpgradePrompt(read), 1, true)
+    expect(upgradePromptShown(dismissed, 1, true)).toBe(false)
+  })
+
+  it('never opens when the gate turns out closed, even if it opens later in that open', () => {
+    const waited = latchUpgradePrompt(UPGRADE_PROMPT_LATCH_INITIAL, 1, null)
+    const read = latchUpgradePrompt(waited, 1, false)
+    expect(upgradePromptShown(read, 1, false)).toBe(false)
+    const later = latchUpgradePrompt(read, 1, true)
+    expect(upgradePromptShown(later, 1, true)).toBe(false)
+  })
+
+  it('keeps a shown prompt up while the gate goes unknown again', () => {
+    // An inventory refresh under the open prompt; unknown is not closed.
+    const shown = latchUpgradePrompt(UPGRADE_PROMPT_LATCH_INITIAL, 1, true)
+    expect(latchUpgradePrompt(shown, 1, null)).toBe(shown)
+    expect(upgradePromptShown(shown, 1, null)).toBe(true)
+  })
+
+  it('waits afresh on a later open whose gate is unknown', () => {
+    const first = latchUpgradePrompt(UPGRADE_PROMPT_LATCH_INITIAL, 1, false)
+    const waiting = latchUpgradePrompt(first, 2, null)
+    expect(waiting).toBe(first)
+    expect(upgradePromptShown(waiting, 2, null)).toBe(false)
+    expect(upgradePromptShown(latchUpgradePrompt(waiting, 2, true), 2, true)).toBe(true)
   })
 })
