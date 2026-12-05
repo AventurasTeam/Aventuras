@@ -54,7 +54,12 @@ export type { InputPressure, InputWindow, InputWindowSource } from './input-wind
 export { resolveEmbedderGate } from './gate'
 export type { EmbedderGateResult } from './gate'
 
-export { providerHasEmbeddingEndpoint, providerTypeSupportsEmbedding } from './provider-support'
+export {
+  providerEmbeddingBlock,
+  providerHasEmbeddingEndpoint,
+  providerTypeSupportsEmbedding,
+} from './provider-support'
+export type { ProviderEmbeddingBlock } from './provider-support'
 
 export { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from './types'
 export type {

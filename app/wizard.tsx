@@ -10,8 +10,9 @@ import { DiscardDroppedRowsDialog } from '@/components/wizard/discard-dropped-ro
 import {
   EmbedderGateBlocked,
   EmbedderGateUnresolved,
+  type EmbedderGateBlockedProps,
 } from '@/components/wizard/embedder-gate-blocked'
-import { finishWizard, type EmbedderGateBlockedReason } from '@/components/wizard/finish'
+import { finishWizard } from '@/components/wizard/finish'
 import { StepCalendar } from '@/components/wizard/step-calendar'
 import { StepCast } from '@/components/wizard/step-cast'
 import { StepFrame } from '@/components/wizard/step-frame'
@@ -29,7 +30,12 @@ import { clearLiveSession, saveLiveSession, saveStoryDraft } from '@/lib/actions
 import { resolveCalendar } from '@/lib/calendar'
 import { db, emptyWorkingState, execRaw, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { listInstalledLocal, resolveEmbedderGate } from '@/lib/embedder'
+import {
+  listInstalledLocal,
+  resolveEmbedderGate,
+  type EmbedderGateResult,
+  type InstalledModelInfo,
+} from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, wizardStore } from '@/lib/stores'
 import { toast } from '@/lib/toast'
@@ -61,8 +67,20 @@ const FINISH_REASON_KEY = {
 type GateState =
   | { status: 'pending' }
   | { status: 'ok' }
-  | { status: 'blocked'; reason: EmbedderGateBlockedReason; backend: 'local' | 'provider' }
+  | ({ status: 'blocked' } & EmbedderGateBlockedProps)
   | { status: 'unresolved'; message: string }
+
+function blockedGate(result: Extract<EmbedderGateResult, { usable: false }>): GateState {
+  return result.reason === 'model-files-missing'
+    ? {
+        status: 'blocked',
+        reason: result.reason,
+        backend: result.backend,
+        missingFiles: result.missingFiles,
+        corruptMeta: result.corruptMeta,
+      }
+    : { status: 'blocked', reason: result.reason, backend: result.backend }
+}
 
 async function resolveEntryGate(): Promise<GateState> {
   const { embeddingModelId, embeddingProviderId, defaultStorySettings, providers } =
@@ -72,9 +90,9 @@ async function resolveEntryGate(): Promise<GateState> {
   // latter tells the user to install a model they may already have, and none of
   // the real causes (preload missing, EACCES on the embedders root) are fixed
   // that way. A gate that can't answer must fail closed on its own surface.
-  let installedIds: string[]
+  let installedLocal: InstalledModelInfo[]
   try {
-    installedIds = (await listInstalledLocal()).map((model) => model.id)
+    installedLocal = await listInstalledLocal()
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err)
     logger.error('embedder.list_installed_failed', { error: message })
@@ -83,11 +101,9 @@ async function resolveEntryGate(): Promise<GateState> {
 
   const result = resolveEmbedderGate(
     { embeddingModelId, embeddingProviderId, defaultStorySettings, providers },
-    installedIds,
+    installedLocal,
   )
-  return result.usable
-    ? { status: 'ok' }
-    : { status: 'blocked', reason: result.reason, backend: result.backend }
+  return result.usable ? { status: 'ok' } : blockedGate(result)
 }
 
 export default function WizardRoute() {
@@ -254,8 +270,7 @@ export default function WizardRoute() {
       // runAction's toast is honest, whereas an empty list would block Finish
       // with model-not-installed and send the user to reinstall what they have.
       listInstalledLocal()
-        .then((models) => models.map((model) => model.id))
-        .then((installedLocalIds) =>
+        .then((installedLocal) =>
           finishWizard(
             wizardStore.getWizard().state,
             ctx,
@@ -266,7 +281,7 @@ export default function WizardRoute() {
               embeddingProviderId,
               defaultSuggestionCategories,
               providers,
-              installedLocalIds,
+              installedLocal,
             },
             embedCtx,
             undefined,
@@ -291,7 +306,13 @@ export default function WizardRoute() {
           if (result.status === 'embed-blocked') {
             // The embedder was removed mid-session; drop back to the entry-gate
             // surface (same rendering) so the fix path is the settings route.
-            setGate({ status: 'blocked', reason: result.reason, backend: result.backend })
+            setGate({
+              status: 'blocked',
+              reason: result.reason,
+              backend: result.backend,
+              missingFiles: result.missingFiles,
+              corruptMeta: result.corruptMeta,
+            })
             flushAutosave()
             return
           }
@@ -437,7 +458,12 @@ export default function WizardRoute() {
           screen — the wizard stays mounted underneath. Render only while this
           screen is focused. */}
       {gate.status === 'blocked' && isFocused ? (
-        <EmbedderGateBlocked reason={gate.reason} backend={gate.backend} />
+        <EmbedderGateBlocked
+          reason={gate.reason}
+          backend={gate.backend}
+          missingFiles={gate.missingFiles}
+          corruptMeta={gate.corruptMeta}
+        />
       ) : null}
       {gate.status === 'unresolved' && isFocused ? (
         <EmbedderGateUnresolved message={gate.message} onRetry={runEntryGate} />

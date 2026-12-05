@@ -32,6 +32,7 @@ import {
   resolveEmbedderConfig,
   resolveEmbedderGate,
   type EmbedderGateResult,
+  type InstalledModelInfo,
 } from '@/lib/embedder'
 import { checkParentChain, needsLead, parentOfLocations, withPlacement } from '@/lib/world'
 
@@ -44,7 +45,13 @@ export type EmbedderGateBlockedReason = Extract<EmbedderGateResult, { usable: fa
 export type FinishResult =
   | { status: 'ok'; storyId: string }
   | { status: 'invalid'; reasons: string[] }
-  | { status: 'embed-blocked'; reason: EmbedderGateBlockedReason; backend: 'local' | 'provider' }
+  | {
+      status: 'embed-blocked'
+      reason: EmbedderGateBlockedReason
+      backend: 'local' | 'provider'
+      missingFiles?: string[]
+      corruptMeta?: boolean
+    }
   | { status: 'embed-failed'; kind: 'init' | 'call'; message: string }
   /** Committed, but the reader never opened — the caller must not offer a retry that re-commits. */
   | { status: 'created-not-opened'; storyId: string }
@@ -58,7 +65,7 @@ export type FinishAppDefaults = {
     creative: readonly SuggestionCategory[]
   }
   providers: readonly ProviderInstance[]
-  installedLocalIds: readonly string[]
+  installedLocal: readonly InstalledModelInfo[]
 }
 
 // The exec + provider seams the embed step needs, threaded from the store-aware
@@ -306,9 +313,19 @@ export async function finishWizard(
       defaultStorySettings: appDefaults.defaultStorySettings,
       providers: appDefaults.providers,
     },
-    appDefaults.installedLocalIds,
+    appDefaults.installedLocal,
   )
-  if (!gate.usable) return { status: 'embed-blocked', reason: gate.reason, backend: gate.backend }
+  if (!gate.usable) {
+    return gate.reason === 'model-files-missing'
+      ? {
+          status: 'embed-blocked',
+          reason: gate.reason,
+          backend: gate.backend,
+          missingFiles: gate.missingFiles,
+          corruptMeta: gate.corruptMeta,
+        }
+      : { status: 'embed-blocked', reason: gate.reason, backend: gate.backend }
+  }
 
   // Resolved against the settings about to be committed, not the gate's config:
   // the gate resolves with no story, so it carries no Matryoshka truncation and
@@ -321,19 +338,30 @@ export async function finishWizard(
       defaultStorySettings: appDefaults.defaultStorySettings,
     },
     {
+      installedLocal: appDefaults.installedLocal,
       providerDim: embeddingCapabilities?.embeddingDim,
       matryoshkaSupported: matryoshkaApplicable,
     },
   )
   if (!embedResolution.ok) {
-    const reason =
-      embedResolution.reason === 'unknown-local-model'
-        ? 'unknown-model'
-        : embedResolution.reason === 'model-files-missing' ||
-            embedResolution.reason === 'missing-local-integration'
-          ? 'model-not-installed'
-          : embedResolution.reason
-    return { status: 'embed-blocked', reason, backend: settings.embeddingBackend }
+    if (embedResolution.reason === 'model-files-missing') {
+      return {
+        status: 'embed-blocked',
+        reason: embedResolution.reason,
+        backend: settings.embeddingBackend,
+        missingFiles: embedResolution.missingFiles,
+        corruptMeta: embedResolution.corruptMeta,
+      }
+    }
+    const { reason } = embedResolution
+    return {
+      status: 'embed-blocked',
+      reason:
+        reason === 'no-model' || reason === 'no-provider' || reason === 'missing-local-integration'
+          ? reason
+          : 'model-not-installed',
+      backend: settings.embeddingBackend,
+    }
   }
   const embedConfig = embedResolution.config
 
