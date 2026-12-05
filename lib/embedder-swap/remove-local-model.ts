@@ -20,7 +20,6 @@ import { messageOf } from '@/lib/thrown'
 
 import {
   drainRunningStoryId,
-  isStoryEmbedderInFlight,
   markerTarget,
   storyAdmissionOwner,
   storyIdsWithAdmittedLocalTarget,
@@ -142,7 +141,7 @@ function storedUsesFolder(stored: StoredSettings, folder: string): boolean {
 function activityOf(storyId: string, branchIds: readonly string[]): LocalModelActivity | null {
   const owner = storyAdmissionOwner(storyId)
   if (generationStore.isStoryGenerating(storyId, branchIds) || owner === 'turn') return 'generating'
-  if (owner === 'embedder' || isStoryEmbedderInFlight(storyId)) return 're-indexing'
+  if (owner === 'embedder') return 're-indexing'
   if (drainRunningStoryId() === storyId) return 'updating-memory'
   return null
 }

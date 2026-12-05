@@ -212,10 +212,6 @@ export function storyAdmissionOwner(storyId: string): 'turn' | 'embedder' | null
   return storyAdmissions.get(storyId)?.owner ?? null
 }
 
-export function isStoryEmbedderInFlight(storyId: string): boolean {
-  return inFlight.has(storyId)
-}
-
 /** Stories whose admitted engine operation targets this local model, folder-keyed. */
 export function storyIdsWithAdmittedLocalTarget(modelId: string): string[] {
   const folder = sanitizeModelDirName(modelId)
