@@ -35,7 +35,8 @@ const cachedAtSchema = providerInstanceSchema.shape.cachedAt.unwrap()
 
 /**
  * The provider element as the row holds it after a committed batch, unparsed; not exported from
- * the barrel. The batch committed, so a failed read throws `AppSettingsStaleStoreError`.
+ * the barrel. A failed read returns it from the store's re-read instead, and throws
+ * `AppSettingsStaleStoreError` when that fails too.
  */
 export async function readRowProvider(
   db: DbCtx['db'],
@@ -48,9 +49,11 @@ export async function readRowProvider(
       .from(appSettings)
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
   } catch {
-    // Best effort: whether the statement matched is unknown, so this re-read's status isn't its own.
-    await rehydrateAppSettings(db)
-    throw new AppSettingsStaleStoreError()
+    // The store's fresh re-read stands in for the row; only if it fails too is the store stale.
+    const reread = await rehydrateAppSettings(db)
+    if (reread.status !== 'ok') throw new AppSettingsStaleStoreError()
+    const { providers } = appSettingsStore.getAppSettings()
+    return providers.find((provider) => provider.id === providerId)
   }
   return rows[0]?.providers.find((provider) => provider.id === providerId)
 }
@@ -105,7 +108,7 @@ function landCatalogExpr(
 /**
  * Stores one catalog fetch with `cachedAt`. `endpoint-changed`, with nothing written, when the
  * provider is gone or its endpoint is no longer the one fetched from, in the store or in the row.
- * A landing whose store re-read fails, or a batch whose read-back fails, throws
+ * A failed store re-read, after a landing or after a failed read-back, throws
  * `AppSettingsStaleStoreError`.
  */
 export async function storeModelCatalog(

@@ -74,6 +74,9 @@ function upsertCachedModelCapabilities(
 /**
  * Stores a probed dimension with `embedding` on the model's entry, appending one if absent, while
  * the endpoint is still the one probed, else `endpoint-changed`. Never sets `cachedAt` or `listed`.
+ * A provider the store doesn't hold throws `AppSettingsStaleReferenceError` before any SQL; a
+ * failed store re-read, after a landing or after a failed read-back, throws
+ * `AppSettingsStaleStoreError`.
  */
 export async function recordProviderEmbeddingDim(
   input: {

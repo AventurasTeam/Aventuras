@@ -233,22 +233,49 @@ describe('recordProviderEmbeddingDim', () => {
     ])
   })
 
-  it('throws AppSettingsStaleStoreError when the batch commits and its read-back fails', async () => {
-    await addProvider(oaiProvider, ctx())
-    const run: typeof runInTransaction = async (ops) => {
+  // The batch commits, then the writer's read-back select fails; the store's re-read runs as usual.
+  const failingReadBack = () => ({
+    db,
+    runInTransaction: async (ops: Parameters<typeof runInTransaction>[0]) => {
       await runInTransaction(ops)
       vi.spyOn(db, 'select').mockImplementationOnce(() => {
-        throw new Error('read-back failed')
+        throw new Error('SQLITE_BUSY: database is locked')
       })
-    }
+    },
+  })
 
-    await expect(
-      recordProviderEmbeddingDim(dim({}), { db, runInTransaction: run }),
-    ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+  it("reports landed when the read-back fails and the store's re-read holds the dimension", async () => {
+    await addProvider(oaiProvider, ctx())
+
+    expect(await recordProviderEmbeddingDim(dim({}), failingReadBack())).toBe('landed')
 
     const landed = [{ id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } }]
     expect((await rowProvider('prov-1'))?.cachedModels).toEqual(landed)
     expect(appSettingsStore.getAppSettings().providers[0].cachedModels).toEqual(landed)
+  })
+
+  it("reports endpoint-changed when the read-back fails and the store's re-read shows the row moved", async () => {
+    await addProvider(oaiProvider, ctx())
+    await moveRowEndpoint('http://y/v1')
+
+    expect(await recordProviderEmbeddingDim(dim({}), failingReadBack())).toBe('endpoint-changed')
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toBeUndefined()
+    expect(appSettingsStore.getAppSettings().providers[0].endpoint).toBe('http://y/v1')
+  })
+
+  it("throws AppSettingsStaleStoreError when the read-back and the store's re-read both fail", async () => {
+    await addProvider(oaiProvider, ctx())
+    await breakTheReRead()
+
+    await expect(recordProviderEmbeddingDim(dim({}), failingReadBack())).rejects.toHaveProperty(
+      'name',
+      'AppSettingsStaleStoreError',
+    )
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+      { id: 'm-a', capabilities: { embedding: true, embeddingDim: 1024 } },
+    ])
   })
 
   it('never sets cachedAt, even appending the first entry to an empty cache', async () => {
