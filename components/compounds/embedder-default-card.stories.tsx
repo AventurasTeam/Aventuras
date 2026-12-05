@@ -4,7 +4,7 @@ import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { EMBEDDER_CATALOG, sanitizeModelDirName, type InstalledModelInfo } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
-import { hydrateAppSettings } from '@/lib/stores'
+import { hydrateAppSettings, installedModelsStore } from '@/lib/stores'
 
 import { EmbedderDefaultCard } from './embedder-default-card'
 
@@ -65,6 +65,10 @@ const meta: Meta<typeof EmbedderDefaultCard> = {
   title: 'Compounds/EmbedderDefaultCard',
   component: EmbedderDefaultCard,
   parameters: { layout: 'padded' },
+  // The installed-models store is shared; a prior story's listing would show until this one's lands.
+  beforeEach: () => {
+    installedModelsStore.__reset()
+  },
   tags: ['autodocs'],
   decorators: [
     (Story) => (

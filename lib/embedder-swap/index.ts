@@ -50,3 +50,5 @@ export {
   type UpgradePromptLatch,
 } from './upgrade-prompt'
 export { swapResumePromptOpen, type SwapResumePromptInput } from './resume-prompt'
+
+export { refreshInstalledModels } from './installed-models'

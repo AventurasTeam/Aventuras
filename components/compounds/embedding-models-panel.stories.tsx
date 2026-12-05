@@ -4,6 +4,7 @@ import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { EMBEDDER_CATALOG, sanitizeModelDirName, type InstalledModelInfo } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
+import { installedModelsStore } from '@/lib/stores'
 
 import { EmbeddingModelsPanel } from './embedding-models-panel'
 
@@ -42,6 +43,10 @@ const meta: Meta<typeof EmbeddingModelsPanel> = {
   title: 'Compounds/EmbeddingModelsPanel',
   component: EmbeddingModelsPanel,
   parameters: { layout: 'padded' },
+  // The installed-models store is shared; a prior story's listing would show until this one's lands.
+  beforeEach: () => {
+    installedModelsStore.__reset()
+  },
   tags: ['autodocs'],
   decorators: [
     (Story) => (
