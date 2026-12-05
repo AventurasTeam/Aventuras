@@ -12,11 +12,9 @@ export function jsonArg(value: unknown): SQL {
 /**
  * RFC 7386 merge of `patch` onto a JSON object column, evaluated inside SQLite.
  * Keys absent from `patch` keep their stored value, so two writers touching
- * different keys no longer clobber each other through a stale snapshot.
- *
- * A null-valued key would *delete* it rather than store null — safe for every
- * current caller because no `app_settings` object column declares a nullable
- * field. Re-check that before merging a schema that adds one.
+ * different keys don't clobber each other through a stale snapshot. A key whose
+ * patch value is `null` is deleted: that is how a settings writer removes one. A
+ * value that may itself hold `null` (a profile's `customJson`) is written whole.
  */
 export function jsonMergeObject(column: AnyColumn, patch: object): SQL {
   return sql`json_patch(${column}, ${jsonArg(patch)})`
