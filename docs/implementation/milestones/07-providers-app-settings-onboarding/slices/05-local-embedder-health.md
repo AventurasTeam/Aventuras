@@ -885,45 +885,99 @@ merged first, it is regenerated on top of that one, as it is on top of
 
 ## Open questions
 
-- **Where the last test persists, and whether that needs a migration.**
-  Canon gives the row a last-tested time and outcome and no storage.
-  Recommended: a small file in the model's folder, written after each
-  `Test embedder`, read by the scan onto `InstalledModelInfo` as an
-  optional field. No migration; the folder stays self-contained, so a
-  remove takes it and a reinstall starts at `—`. An `app_settings`
-  column instead needs a migration generated on top of 7.9's (C11) and
-  of 7c.5's or 7b.5's if either merged first (Metadata), and a prune on
-  every remove, or a reinstall inherits the old status. Either
-  way it is a canon edit (Storage layout, Installed local models).
-- **What a remove does to the app default.** Canon is silent when
-  `app_settings.embedding_model_id` names the removed model.
-  Recommended: leave the pointer. The story-creation gate then blocks
-  with `model-not-installed`, naming the model and linking to Embedding
-  models, and reinstalling restores the default without a pick;
-  clearing it would read as `no-model` and lose the name. The dialog
-  adds a line when the model is the default for new stories. A canon
-  edit to Removal either way.
-- **C7's removal design had no audit.** The milestone's Unaudited item
-  names it, and the final audit's own additions to it: the in-flight
-  targets a remove reads and the two exports 7.8 takes. Slice planning
-  reads C7's How Remove knows against the code before the funnel's
-  tasks are written: the `inFlight` registry, `runAdmittedEmbedder` and
-  `withTurnAdmission` (`lib/embedder-swap/app-deps.ts:118-145,199-218`),
-  each engine entry point's target (`:588-625,668-672`), the drain
-  controller's kick (`app-deps.ts:716-726`, `lib/boot/bootstrap.ts:70-87`)
-  and the generation store's runs, pending turns and turn bodies. How
-  often a remove can land between two staging batches is inferred from
-  the engine's batch loop, not timed; the funnel test pins the rule
-  either way.
-- **Releasing the session before the delete.** Eviction drops the cache
-  entry, which may leave the ONNX session itself open until it is
-  collected. On Windows a desktop delete of a `model.onnx` that a live
-  handle maps can fail. Planning checks whether the shipped
-  transformers.js pipeline offers `dispose()` (and ORT React Native's
-  session `release()`, for memory on Android), and if so the funnel
-  awaits it before the delete. Either way a failed delete leaves a
-  damaged, removable row, and a Windows check is manual, not a gate.
+The four planning questions are settled (Implementation notes: the
+last test's home, what a remove does to the app default, the removal
+design's audit, releasing the session before the delete). One is open
+with the developer:
+
+- **Does the creation gate name the model?** The Removal paragraph in
+  model-management.md says a removed app default leaves new stories
+  "blocked at the creation gate with `model-not-installed`, naming the
+  model", and D17's reasoning leans on it, but the gate's copy names no
+  model. Either the gate's copy gains the model's name, or that
+  paragraph drops "naming the model".
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as two stacked PRs: #854 (health: Tasks 1–16) and PR 2
+(removal and the swap trap: Tasks 17–24). The stack merges together:
+PR 1 alone lists damaged rows without `Remove…` and keeps the cancel's
+live target resolve.
+
+### Developer decisions
+
+- **Where the last test persists (D16).** `last-test.json`
+  (`{ at, ok, message? }`) in the model's folder, written only by
+  `Test embedder`, inside the model's hold, through a bridge method on
+  desktop; both scanners read it onto `InstalledModelInfo.lastTest`. A
+  remove takes it, a reinstall reads `—`, no migration.
+- **What a remove does to the app default (D17).** The pointer stays;
+  the Remove dialog adds a line when the model is the default for new
+  stories. Whether the creation gate's copy names the model is open
+  with the developer (see Decisions pending on the PR).
+- **The upgrade prompt and the card's stale default (D18).** Folded in
+  (Scope: in, "The upgrade prompt and the card's stale default"). The
+  prompt also reads every non-inventory blocker at the open, so a
+  recovery report at the open still drops it while the inventory loads
+  (provisional, from #854's review).
+- **Slice size (D19).** Kept whole, shipped as the stack. PR 1 moved
+  Task 16's two comment-only spec edits into PR 2 to stay at 98
+  non-docs files (provisional).
+- **Drafts.** The Remove dialog's story list and count leave out
+  `status = 'draft'` stories, as canon's other deletion dialogs do; the
+  refusal's read is unchanged.
+- **A failed users read** fails closed as `useBranchDeleteConfirm` does:
+  log, toast, no dialog.
+- **The listing rejection on the live resolve** stays a rethrow (this
+  doc's contract with 7b.2), so it reaches the reader as an
+  `orchestrator` error; the missing embedder fix action is in triage.
+
+### For 7.8, 7.12 and 7.16
+
+- **The drain's resolution shape (D2).** `DrainDeps.snapshotInstalled`
+  lists once per pass (`[]` with no scan for a provider story) and a
+  synchronous `resolveConfig(storyId, installed)` serves every later
+  check, so no scan sits between a check and its commit. The controller
+  reports `runningStoryId()`. The drain is no longer one of
+  `resolveEmbedderConfigLive`'s callers (the list under "The resolver
+  and its callers" predates this).
+- **Identity is the folder (D3).** The mark, the hold, the funnel's
+  users and native eviction key on `sanitizeModelDirName(id)`.
+- **Admission targets (D4).** Recorded for `startStorySwap` and
+  `relabelStory` only (local targets), set before `fn()` and cleared
+  with `inFlight`.
+- **Relabel's guard.** An installed target whose manifest is readable
+  passes its manifest `dim`, even when it is not ready; only an absent
+  or corrupt target is unguarded (provisional, from #854's review).
+- `localModelDim` has no caller left (filed to triage); "keeps no caller
+  outside the backfill" above no longer holds.
+
+### Accepted limitations
+
+- **A load that outlives a failed call (D8).** Not fixed. A delete that
+  fails part-way now leaves `meta.json` last, so the folder lists as a
+  damaged, removable row. The Windows delete under a mapped file is a
+  manual check, not run.
+- **Native `last-test.json`** is written in place: expo's `File.rename`
+  refuses an existing destination, so a temporary file would still
+  delete the old record first (provisional).
+
+### Records
+
+- **Mutation check (Removal criteria).** In
+  `remove-local-model.test.ts`, deleting the drain clause, the
+  admitted-target loop, the open-story clause or the mark each turned a
+  refusal test red, as did the recency order and moving the refresh
+  inside the mark.
+- **The swap-trap spec on the pre-slice code** (56d563b4c): the
+  pre-flight reason was not shown, `Resume` was enabled, and the marker
+  poll timed out ("Cancel switch should clear the marker without
+  resolving its target").
+- **Device check (Android, slot emulator, 2026-12-05).** A curated
+  `Get` wrote the full manifest (`source: "catalog"`, `dim: 384`, the
+  four files); deleting `tokenizer.json` through `run-as` showed
+  `⚠ Missing files: tokenizer.json` with `Test embedder` disabled;
+  `Remove…` listed the stories and the default line and deleted the
+  folder; a story on the removed model read "isn't installed". Reselecting
+  the Memory tab doesn't rescan, so a change made outside the app shows
+  only after another rescan (filed to triage).
