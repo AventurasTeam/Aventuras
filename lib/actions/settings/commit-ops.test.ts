@@ -16,6 +16,7 @@ import {
   type ProviderInstance,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { __resetHttpCallKnownSecrets, redactHeaderValue, redactHeaders } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { commitAppSettingsOps, type AppSettingsOp } from './commit-ops'
@@ -604,5 +605,34 @@ describe('the in-batch reference guard', () => {
       ),
     ).rejects.toMatchObject({ name: 'Error', message: 'disk I/O error' })
     expect(rawRow()).toEqual(before)
+  })
+})
+
+describe('the redaction set, through updateProvider', () => {
+  const NEW_KEY = 'sk-rotated-key-0002'
+
+  beforeEach(async () => {
+    __resetHttpCallKnownSecrets()
+    expect(await rehydrateAppSettings(t.db)).toEqual({ status: 'ok' })
+  })
+  afterEach(() => {
+    __resetHttpCallKnownSecrets()
+  })
+
+  it('keeps the replaced key redacted beside the new one, and hides a new custom header by name', async () => {
+    expect(redactHeaderValue('Bearer sk-local-key')).toBe('***')
+    expect(redactHeaderValue(`Bearer ${NEW_KEY}`)).toBe(`Bearer ${NEW_KEY}`)
+    expect(redactHeaders({ 'x-proxy-auth': 'on' })).toEqual({ 'x-proxy-auth': 'on' })
+
+    await updateProvider(
+      'prov-1',
+      { set: { apiKey: NEW_KEY, customHeaders: { 'X-Proxy-Auth': 'on' } } },
+      ctx,
+    )
+
+    expect(storeProvider('prov-1').apiKey).toBe(NEW_KEY)
+    expect(redactHeaderValue('Bearer sk-local-key')).toBe('***')
+    expect(redactHeaderValue(`Bearer ${NEW_KEY}`)).toBe('***')
+    expect(redactHeaders({ 'x-proxy-auth': 'on' })).toEqual({ 'x-proxy-auth': '***' })
   })
 })

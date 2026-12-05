@@ -14,7 +14,7 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  setHttpCallKnownSecretValues,
+  __resetHttpCallKnownSecrets,
 } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
@@ -40,7 +40,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
   resetAllStores()
-  setHttpCallKnownSecretValues([])
+  __resetHttpCallKnownSecrets()
   __resetDiagnosticsGate()
 })
 

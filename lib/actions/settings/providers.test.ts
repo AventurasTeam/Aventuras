@@ -9,7 +9,7 @@ import {
   type ProviderInstance,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { redactHeaderValue, setHttpCallKnownSecretValues } from '@/lib/diagnostics'
+import { redactHeaderValue, __resetHttpCallKnownSecrets } from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import {
@@ -29,7 +29,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   resetAllStores()
-  setHttpCallKnownSecretValues([])
+  __resetHttpCallKnownSecrets()
 })
 
 const oaiProvider = {

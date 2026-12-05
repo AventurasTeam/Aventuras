@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
-import { setHttpCallKnownSecretValues } from '@/lib/diagnostics'
+import { __resetHttpCallKnownSecrets } from '@/lib/diagnostics'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 
 import type { ProviderType } from './provider-wire'
@@ -189,7 +189,7 @@ describe('testProvider', () => {
   afterEach(() => {
     expect(appSettingsStore.getAppSettings()).toStrictEqual(before)
     appSettingsStore.__reset()
-    setHttpCallKnownSecretValues([])
+    __resetHttpCallKnownSecrets()
   })
 
   it("gives each of NIM's key-check tries 5 s", () => {

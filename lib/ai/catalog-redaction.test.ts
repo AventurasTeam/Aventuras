@@ -5,7 +5,7 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  setHttpCallKnownSecretValues,
+  __resetHttpCallKnownSecrets,
   type HttpCall,
 } from '@/lib/diagnostics'
 
@@ -50,13 +50,13 @@ function capturedCalls(): readonly HttpCall[] {
 
 beforeEach(() => {
   clearBuffers()
-  setHttpCallKnownSecretValues([])
+  __resetHttpCallKnownSecrets()
   configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
 })
 
 afterEach(() => {
   __resetDiagnosticsGate()
-  setHttpCallKnownSecretValues([])
+  __resetHttpCallKnownSecrets()
   clearBuffers()
 })
 

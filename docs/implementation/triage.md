@@ -209,22 +209,6 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-04). **Settled by** passing the stored message through
   `redactSecretsInText`.
 
-- **A key with trailing whitespace goes out working, but its captured
-  header isn't redacted.** The known-secret set holds the raw `apiKey`
-  (`lib/diagnostics/sinks/http-redaction.ts:8-28`, fed by
-  `lib/stores/app-settings/app-settings.ts:123`), and nothing trims keys
-  (`lib/db/app-settings/app-settings-schema.ts:62`). `fetch` strips
-  trailing whitespace from header values
-  (`new Headers({a:'Bearer sk-abc \n'}).get('a')` gives
-  `'Bearer sk-abc'`), so the captured header no longer matches the
-  registered secret; `registerProviderSecrets` inherits this. A leading
-  space escapes too where the key is the whole header value
-  (Anthropic's `x-api-key`: `new Headers` trims both ends), while a
-  Bearer value keeps it after the prefix and still matches. Found at
-  Slice 7.2's review (2026-12-04). **Settled by** registering
-  `apiKey.trim()` as well (where Slice 7.3 derives the set), or
-  trimming keys at save.
-
 - **A scheme-less endpoint resolves against the app's own origin, and
   the key goes with it.** An endpoint such as `192.168.1.5:8080/v1`
   isn't an absolute URL, so the renderer's fetch resolves it against

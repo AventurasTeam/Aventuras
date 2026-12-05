@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { httpCallSink } from './http-call-sink'
-import { setHttpCallKnownSecretValues } from './http-redaction'
+import { __resetHttpCallKnownSecrets, registerProviderSecrets } from './http-redaction'
 import { __resetDiagnosticsGate, configureDiagnosticsGate } from '../core/gate'
 import { diagnosticsStore } from '../core/store'
 
@@ -10,13 +10,13 @@ describe('httpCallSink', () => {
     diagnosticsStore.getState().__reset()
     __resetDiagnosticsGate()
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
-    setHttpCallKnownSecretValues([])
+    __resetHttpCallKnownSecrets()
     vi.useFakeTimers()
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    setHttpCallKnownSecretValues([])
+    __resetHttpCallKnownSecrets()
   })
 
   it('does beginCall/completeCall roundtrip with stable id and duration', () => {
@@ -131,7 +131,8 @@ describe('httpCallSink', () => {
   })
 
   it('redacts headers and URL before writing while preserving set-cookie in response', () => {
-    setHttpCallKnownSecretValues(['sk-secret', '123'])
+    registerProviderSecrets({ apiKey: 'sk-secret' })
+    registerProviderSecrets({ apiKey: '123' })
     const id = httpCallSink.beginCall({
       method: 'GET',
       url: 'https://api.example.test/v1/models?api_key=sk-secret&trace=req-123-abc',
@@ -158,6 +159,25 @@ describe('httpCallSink', () => {
     expect(row.responseHeaders).toEqual({
       'x-token': '***',
       'set-cookie': 'sk-secret',
+    })
+  })
+
+  it('records a registered custom header as ***, whatever its value, and the value elsewhere as sent', () => {
+    registerProviderSecrets({ apiKey: 'sk-secret', customHeaders: { 'X-Proxy-Auth': 'on' } })
+    httpCallSink.beginCall({
+      method: 'GET',
+      url: 'https://api.example.test/v1/models',
+      requestHeaders: {
+        authorization: 'Bearer sk-secret',
+        'x-proxy-auth': 'on',
+        'x-feature': 'on',
+      },
+    })
+
+    expect(diagnosticsStore.getState().httpCalls[0].requestHeaders).toEqual({
+      authorization: '***',
+      'x-proxy-auth': '***',
+      'x-feature': 'on',
     })
   })
 

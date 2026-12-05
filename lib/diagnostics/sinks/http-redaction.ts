@@ -3,15 +3,39 @@ import { logger } from '../core/logger'
 const REDACTED = '***'
 const AUTH_PREFIXES = ['bearer ', 'basic ', 'token ']
 
-let knownSecrets = new Set<string>()
+// Both only grow for the app session: a run keeps sending the key it started with after the user
+// replaces it, and that key must stay hidden.
+const knownSecrets = new Set<string>()
+const knownHeaderNames = new Set<string>()
 
-export function setHttpCallKnownSecretValues(values: Iterable<string>): void {
-  knownSecrets = new Set(Array.from(values).filter((value) => value.length > 0))
+// A short custom-header value such as `true` would blank that word in every header, URL and text;
+// one under this length is hidden by its header's name alone.
+const MIN_HEADER_VALUE_SECRET_LENGTH = 20
+
+// fetch strips a header value's surrounding whitespace, so the trimmed form is the one sent.
+function addSecret(value: string): void {
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return
+  knownSecrets.add(value)
+  knownSecrets.add(trimmed)
 }
 
-/** Adds the value's key to the known-secret set, until setHttpCallKnownSecretValues replaces it. */
-export function registerProviderSecrets(provider: { apiKey: string }): void {
-  if (provider.apiKey.length > 0) knownSecrets.add(provider.apiKey)
+/** Adds the value's key, custom header names and long header values; nothing is ever removed. */
+export function registerProviderSecrets(provider: {
+  apiKey: string
+  customHeaders?: Readonly<Record<string, string>>
+}): void {
+  addSecret(provider.apiKey)
+  for (const [name, value] of Object.entries(provider.customHeaders ?? {})) {
+    knownHeaderNames.add(name.toLowerCase())
+    if (value.trim().length >= MIN_HEADER_VALUE_SECRET_LENGTH) addSecret(value)
+  }
+}
+
+/** Empties both sets. Tests only: the app never calls it. */
+export function __resetHttpCallKnownSecrets(): void {
+  knownSecrets.clear()
+  knownHeaderNames.clear()
 }
 
 export function redactHeaderValue(value: string): string {
@@ -29,7 +53,10 @@ export function redactHeaderValue(value: string): string {
 
 export function redactHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => [key, redactHeaderValue(value)]),
+    Object.entries(headers).map(([key, value]) => [
+      key,
+      knownHeaderNames.has(key.toLowerCase()) ? REDACTED : redactHeaderValue(value),
+    ]),
   )
 }
 
