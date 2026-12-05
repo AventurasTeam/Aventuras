@@ -20,6 +20,7 @@ import {
   type EmbeddedFieldRow,
   type EmbeddingTarget,
   type ProviderInstance,
+  type SqlOp,
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
@@ -1687,6 +1688,74 @@ describe('buildDrainController — the pass listing', () => {
 
     vi.spyOn(controller, 'runningStoryId').mockReturnValue('s1')
     expect(drainRunningStoryId()).toBe('s1')
+  })
+
+  const ctx: DbCtx = { db: {} as DbCtx['db'], runInTransaction: vi.fn() }
+
+  // A boot re-run stops the controller and builds another, as wireDrainWorker's teardown does.
+  function buildBlockingController(embedded: Promise<SqlOp[]>) {
+    const real = vi.mocked(createDrainController).getMockImplementation()
+    if (real === undefined) throw new Error('createDrainController lost its implementation')
+    const embedRows = vi.fn(() => embedded)
+    vi.mocked(createDrainController).mockImplementationOnce((deps) =>
+      real({
+        ...deps,
+        hasActiveRun: () => false,
+        snapshotInstalled: async () => [],
+        resolveConfig: () => ({
+          ok: true,
+          config: {
+            backend: 'local',
+            modelId: MINILM,
+            dim: 384,
+            documentPrefix: '',
+            queryPrefix: '',
+          },
+        }),
+        loadStaleRows: async () => [
+          { kind: 'entity', id: 'e1', branchId: 'b1', fields: ['Name', 'Desc'] },
+        ],
+        revalidateRows: async (_config, rows) => ({ staleRows: rows, freshOps: [] }),
+        embedRows,
+      }),
+    )
+    return { controller: buildDrainController(ctx), embedRows }
+  }
+
+  it("reports a stopped controller's pass until it settles, past a newer controller", async () => {
+    const embedded = Promise.withResolvers<SqlOp[]>()
+    const { controller: first, embedRows } = buildBlockingController(embedded.promise)
+    first.kick('s1')
+    await vi.waitFor(() => expect(embedRows).toHaveBeenCalledOnce())
+
+    first.stop()
+    const second = buildDrainController(ctx)
+
+    expect(second.runningStoryId()).toBeNull()
+    expect(drainRunningStoryId()).toBe('s1')
+    embedded.resolve([])
+    await vi.waitFor(() => expect(first.runningStoryId()).toBeNull())
+    expect(drainRunningStoryId()).toBeNull()
+    second.stop()
+  })
+
+  it('stops consulting a stopped controller once its pass has settled', async () => {
+    const embedded = Promise.withResolvers<SqlOp[]>()
+    const { controller: first, embedRows } = buildBlockingController(embedded.promise)
+    first.kick('s1')
+    await vi.waitFor(() => expect(embedRows).toHaveBeenCalledOnce())
+    first.stop()
+    const second = buildDrainController(ctx)
+    embedded.resolve([])
+    await vi.waitFor(() => expect(first.runningStoryId()).toBeNull())
+
+    second.stop()
+    const third = buildDrainController(ctx)
+    const consulted = vi.spyOn(first, 'runningStoryId')
+
+    expect(drainRunningStoryId()).toBeNull()
+    expect(consulted).not.toHaveBeenCalled()
+    third.stop()
   })
 })
 

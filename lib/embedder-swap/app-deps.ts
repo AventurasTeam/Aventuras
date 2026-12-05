@@ -843,6 +843,10 @@ export function drainRunningStoryId(): string | null {
   return drainRunningProbe?.() ?? null
 }
 
+// A boot re-run stops the previous controller while its pass may still be embedding, so the probe
+// keeps asking it until it retires; each build drops the retired ones.
+let drainControllers: readonly ReturnType<typeof createDrainController>[] = []
+
 async function loadStaleRows(branchIds: readonly string[]): Promise<EmbeddedFieldRow[]> {
   const out: EmbeddedFieldRow[] = []
   for (const kind of Object.keys(VEC_FAMILIES) as VecTargetKind[]) {
@@ -925,6 +929,9 @@ export function buildDrainController(
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   })
-  setDrainRunningProbe(() => controller.runningStoryId())
+  drainControllers = [...drainControllers.filter((built) => !built.isRetired()), controller]
+  setDrainRunningProbe(
+    () => drainControllers.map((built) => built.runningStoryId()).find((id) => id != null) ?? null,
+  )
   return controller
 }

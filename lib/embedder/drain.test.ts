@@ -689,6 +689,32 @@ describe('drain controller', () => {
     expect(ctrl.runningStoryId()).toBeNull()
     ctrl.stop()
   })
+
+  it('retires a controller stopped while idle', () => {
+    const { ctrl } = makeController()
+    expect(ctrl.isRetired()).toBe(false)
+
+    ctrl.stop()
+
+    expect(ctrl.isRetired()).toBe(true)
+  })
+
+  // A boot re-run stops the controller while a pass may still be embedding.
+  it('retires a controller stopped mid-pass only once that pass settles', async () => {
+    const embedded = Promise.withResolvers<SqlOp[]>()
+    const embedRows = vi.fn(() => embedded.promise)
+    const { ctrl } = makeController({ loadStaleRows: async () => [row('e1')], embedRows })
+
+    ctrl.noteIdle('s1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(embedRows).toHaveBeenCalledOnce()
+    ctrl.stop()
+    expect(ctrl.isRetired()).toBe(false)
+
+    embedded.resolve([])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ctrl.isRetired()).toBe(true)
+  })
 })
 
 function seedStaleEntities(sqlite: DatabaseSync, rows: EmbeddedFieldRow[]): void {
