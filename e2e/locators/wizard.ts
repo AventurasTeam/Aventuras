@@ -93,4 +93,16 @@ export const wizard = {
   // it's the stable assertion target.
   embedGateTitle: (page: Page): Locator =>
     page.getByText(t('wizard:embedGate.title'), { exact: false }),
+
+  // The gate's settings button when the fix is on Embedding models (model not installed, files
+  // missing); every other reason keeps `openSettings`.
+  embedGateOpenEmbeddingModels: (page: Page): Locator =>
+    page.getByRole('button', { name: t('wizard:embedGate.openEmbeddingModels') }),
+
+  // The gate's own exit, which leaves the wizard for the screen below it.
+  embedGateBack: (page: Page): Locator =>
+    page.getByRole('button', { name: t('wizard:embedGate.back') }),
+
+  embedGateMissingFiles: (page: Page, files: string): Locator =>
+    page.getByText(t('wizard:embedGate.body.model-files-missing', { files })),
 }

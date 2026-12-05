@@ -21,6 +21,10 @@ export const storySettings = {
 
   memoryPanel: (page: Page): Locator => page.getByTestId('memory-panel'),
 
+  // The Memory tab's reason line, under the stale count (memory-panel.tsx).
+  memoryReason: (page: Page, reason: string, params?: Record<string, unknown>): Locator =>
+    page.getByText(t(`storySettings:memory.reason.${reason}`, params)),
+
   // The knob groups HOST the embedder panel (`memoryPanel` above) as a slot between the
   // Classifier and Retrieval-budgets groups — the two are nested, not siblings.
   memoryKnobsPanel: (page: Page): Locator => page.getByTestId('memory-knobs-panel'),
