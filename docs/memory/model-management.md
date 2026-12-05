@@ -214,11 +214,14 @@ type LocalModelMeta = {
     (absent or malformed `runtime.json` leaves `runtimeEp` undefined
     without marking the install corrupt), and surfaces
     `InstalledModelInfo` (`{ id, source, sizeBytes, installedAt, dim,
-documentPrefix?, queryPrefix?, runtimeEp?, missingFiles,
+documentPrefix?, queryPrefix?, runtimeEp?, lastTest?, missingFiles,
 corruptMeta? }`). A non-catalog entry without a positive integer `dim`
     sets `dim: null, corruptMeta: true`.
   - When `meta.json` exists on disk but fails JSON parse or schema
-    validation, scanning continues for other folders and emits an entry
+    validation, is a legacy curated manifest whose id the catalog
+    doesn't hold, or names an id whose folder isn't this one (the
+    runtime loads a model from the folder its id names), scanning
+    continues for other folders and emits an entry
     with `corruptMeta: true`, `dim: null`, `sizeBytes`, and derived id
     (`dirName.replaceAll('--', '/')`) so App Settings · Embedding models
     still exposes the folder for `Remove` rather than stranding disk

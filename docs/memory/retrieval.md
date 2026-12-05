@@ -535,14 +535,14 @@ AlertDialog surfaces three options:
     (`resolveEmbedderConfigLive` for local targets; structural provider
     checks — provider exists, supports embedding, endpoint configured —
     for provider targets). While pre-flight is in flight, `Resume` is
-    disabled while `Cancel switch` and `Later` remain immediately
-    available.
+    disabled while `Cancel switch` and the dialog's `Later` (the card
+    has none) remain immediately available.
     - If the target is **definitively unresolvable** (local model
       removed, missing required files, corrupt metadata, or deleted /
       invalid provider), `Resume` stays **disabled** and the surface
       renders an explicit warning callout naming the exact reason (such
       as missing filenames or removed provider) and steering to
-      `Cancel switch` (or `Later` to reinstall/reconfigure in App
+      `Cancel switch` (or the dialog's `Later` to reinstall/reconfigure in App
       Settings first — returning after reinstalling flips pre-flight
       back to resolvable and re-enables `Resume`).
   - **Resume.** If any rows lack a `model_id = NEW` counterpart,
@@ -553,7 +553,7 @@ AlertDialog surfaces three options:
     the next Resume/swap start, Cancel, or completion) and both
     `SwapResumeDialog` and the Story Settings pending-swap card render
     that concrete error inline while keeping `Resume` enabled for retry
-    alongside `Cancel switch` and `Later`. A definitive pre-flight
+    alongside `Cancel switch` and the dialog's `Later`. A definitive pre-flight
     failure takes precedence over any older `lastError`.
   - **Cancel.** Delete staged rows from the recorded target family,
     clear every swap-marker key, and keep the story on its recorded
