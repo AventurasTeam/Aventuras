@@ -826,18 +826,18 @@ export function kickStoryDrain(storyId: string): void {
   drainKickSink?.(storyId)
 }
 
-let drainRunningProbe: (() => string | null) | null = null
+let drainRunningProbe: (() => readonly string[]) | null = null
 
-export function setDrainRunningProbe(probe: (() => string | null) | null): void {
+export function setDrainRunningProbe(probe: (() => readonly string[]) | null): void {
   drainRunningProbe = probe
 }
 
-export function drainRunningStoryId(): string | null {
-  return drainRunningProbe?.() ?? null
+export function drainRunningStoryIds(): readonly string[] {
+  return drainRunningProbe?.() ?? []
 }
 
 // A boot re-run stops the previous controller while its pass may still be embedding, so the probe
-// keeps asking it until it retires; each build drops the retired ones.
+// reports its story beside the new controller's until it retires; each build drops the retired ones.
 let drainControllers: readonly ReturnType<typeof createDrainController>[] = []
 
 async function loadStaleRows(branchIds: readonly string[]): Promise<EmbeddedFieldRow[]> {
@@ -923,8 +923,6 @@ export function buildDrainController(
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   })
   drainControllers = [...drainControllers.filter((built) => !built.isRetired()), controller]
-  setDrainRunningProbe(
-    () => drainControllers.map((built) => built.runningStoryId()).find((id) => id != null) ?? null,
-  )
+  setDrainRunningProbe(() => drainControllers.flatMap((built) => built.runningStoryId() ?? []))
   return controller
 }

@@ -474,7 +474,18 @@ describe('removeLocalModel', () => {
   it('refuses while a drain pass runs for a story on it', async () => {
     const ctx = await seed()
     const bridge = stubBridge()
-    setDrainRunningProbe(() => 's1')
+    setDrainRunningProbe(() => ['s1'])
+
+    await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(
+      refusedBy(['s1', 'updating-memory']),
+    )
+    expect(bridge.removeInstalled).not.toHaveBeenCalled()
+  })
+
+  it("refuses for a story on it while another story's drain pass is reported ahead of it", async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    setDrainRunningProbe(() => ['s3', 's1'])
 
     await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(
       refusedBy(['s1', 'updating-memory']),

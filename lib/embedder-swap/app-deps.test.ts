@@ -50,7 +50,7 @@ import {
   buildDrainController,
   cancelStorySwap,
   composeRetrievalEmbedDeps,
-  drainRunningStoryId,
+  drainRunningStoryIds,
   embedClassifierDescriptions,
   isStorySwapPending,
   setDrainRunningProbe,
@@ -1746,13 +1746,13 @@ describe('buildDrainController — the pass listing', () => {
   })
 
   it("reports the running pass's story through the probe", () => {
-    expect(drainRunningStoryId()).toBeNull()
+    expect(drainRunningStoryIds()).toEqual([])
 
     const controller = buildDrainController({ db: {} as DbCtx['db'], runInTransaction: vi.fn() })
-    expect(drainRunningStoryId()).toBeNull()
+    expect(drainRunningStoryIds()).toEqual([])
 
     vi.spyOn(controller, 'runningStoryId').mockReturnValue('s1')
-    expect(drainRunningStoryId()).toBe('s1')
+    expect(drainRunningStoryIds()).toEqual(['s1'])
   })
 
   const ctx: DbCtx = { db: {} as DbCtx['db'], runInTransaction: vi.fn() }
@@ -1799,10 +1799,34 @@ describe('buildDrainController — the pass listing', () => {
     onTestFinished(() => second.stop())
 
     expect(second.runningStoryId()).toBeNull()
-    expect(drainRunningStoryId()).toBe('s1')
+    expect(drainRunningStoryIds()).toEqual(['s1'])
     embedded.resolve([])
     await vi.waitFor(() => expect(first.runningStoryId()).toBeNull())
-    expect(drainRunningStoryId()).toBeNull()
+    expect(drainRunningStoryIds()).toEqual([])
+  })
+
+  it("reports a newer controller's pass beside a stopped controller's", async () => {
+    const firstEmbedded = Promise.withResolvers<SqlOp[]>()
+    const { controller: first, embedRows: firstEmbeds } = buildBlockingController(
+      firstEmbedded.promise,
+    )
+    onTestFinished(() => firstEmbedded.resolve([]))
+    first.kick('s1')
+    await vi.waitFor(() => expect(firstEmbeds).toHaveBeenCalledOnce())
+    first.stop()
+
+    const secondEmbedded = Promise.withResolvers<SqlOp[]>()
+    const { controller: second, embedRows: secondEmbeds } = buildBlockingController(
+      secondEmbedded.promise,
+    )
+    onTestFinished(() => {
+      second.stop()
+      secondEmbedded.resolve([])
+    })
+    second.kick('s2')
+    await vi.waitFor(() => expect(secondEmbeds).toHaveBeenCalledOnce())
+
+    expect(drainRunningStoryIds()).toEqual(['s1', 's2'])
   })
 
   it('stops consulting a stopped controller once its pass has settled', async () => {
@@ -1820,7 +1844,7 @@ describe('buildDrainController — the pass listing', () => {
     onTestFinished(() => third.stop())
     const consulted = vi.spyOn(first, 'runningStoryId')
 
-    expect(drainRunningStoryId()).toBeNull()
+    expect(drainRunningStoryIds()).toEqual([])
     expect(consulted).not.toHaveBeenCalled()
   })
 })

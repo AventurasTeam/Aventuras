@@ -19,7 +19,7 @@ import { currentStoryStore, generationStore } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 
 import {
-  drainRunningStoryId,
+  drainRunningStoryIds,
   markerTarget,
   storyAdmissionOwner,
   storyIdsWithAdmittedLocalTarget,
@@ -142,7 +142,7 @@ function activityOf(storyId: string, branchIds: readonly string[]): LocalModelAc
   const owner = storyAdmissionOwner(storyId)
   if (generationStore.isStoryGenerating(storyId, branchIds) || owner === 'turn') return 'generating'
   if (owner === 'embedder') return 're-indexing'
-  if (drainRunningStoryId() === storyId) return 'updating-memory'
+  if (drainRunningStoryIds().includes(storyId)) return 'updating-memory'
   return null
 }
 
