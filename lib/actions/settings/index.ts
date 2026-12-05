@@ -15,6 +15,12 @@ export {
 } from './embedder'
 export { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
 export {
+  addCustomModelId,
+  addFavoriteModel,
+  removeCustomModelId,
+  removeFavoriteModel,
+} from './model-lists'
+export {
   clearDetectedContextWindow,
   setCapabilityOverride,
   setContextWindowOverride,

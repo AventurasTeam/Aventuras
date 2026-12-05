@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import type { ModelProfile, ProviderInstance, StorySettings } from '@/lib/db'
 
 import {
-  appendedCustomModelIds,
   availableAgents,
   describeChain,
   modelsDirtyTargets,
@@ -12,7 +11,6 @@ import {
   providerFavorites,
   providerListsModel,
   providerSources,
-  toggledFavoriteIds,
 } from './models-panel-state'
 
 const PROVIDER: ProviderInstance = {
@@ -306,58 +304,5 @@ describe('pickedOverride', () => {
       modelId: 'm-new',
       timeout: 45,
     })
-  })
-})
-
-// Both lists are provider-level, and the panel writes the whole array back, so a
-// helper that forgets the rest silently drops ids the user added elsewhere.
-describe('toggledFavoriteIds', () => {
-  it('adds a model that is not yet a favorite, keeping the existing ones', () => {
-    const provider = { favoriteModelIds: ['m-fav', 'm-other'] }
-    expect(toggledFavoriteIds(provider, 'm-narr')).toEqual(['m-fav', 'm-other', 'm-narr'])
-  })
-
-  it('removes a model that is already a favorite, keeping the existing ones', () => {
-    const provider = { favoriteModelIds: ['m-fav', 'm-other'] }
-    expect(toggledFavoriteIds(provider, 'm-fav')).toEqual(['m-other'])
-  })
-
-  it('round-trips back to the original set', () => {
-    const provider = { favoriteModelIds: ['a', 'b'] }
-    const once = toggledFavoriteIds(provider, 'c')
-    expect(toggledFavoriteIds({ favoriteModelIds: once }, 'c')).toEqual(['a', 'b'])
-  })
-
-  it('never duplicates an id already present', () => {
-    expect(toggledFavoriteIds({ favoriteModelIds: ['a'] }, 'a')).toEqual([])
-    expect(toggledFavoriteIds({ favoriteModelIds: [] }, 'a')).toEqual(['a'])
-  })
-
-  it('leaves the provider array untouched', () => {
-    const favoriteModelIds = ['a']
-    toggledFavoriteIds({ favoriteModelIds }, 'b')
-    expect(favoriteModelIds).toEqual(['a'])
-  })
-})
-
-describe('appendedCustomModelIds', () => {
-  it("appends after the provider's existing custom ids", () => {
-    const provider = { customModelIds: ['m-custom', 'm-second'] }
-    expect(appendedCustomModelIds(provider, 'm-new')).toEqual(['m-custom', 'm-second', 'm-new'])
-  })
-
-  it('treats an absent list as empty rather than throwing', () => {
-    expect(appendedCustomModelIds({}, 'm-new')).toEqual(['m-new'])
-    expect(appendedCustomModelIds({ customModelIds: undefined }, 'm-new')).toEqual(['m-new'])
-  })
-
-  it('does not duplicate an id the provider already lists', () => {
-    expect(appendedCustomModelIds({ customModelIds: ['m-new'] }, 'm-new')).toEqual(['m-new'])
-  })
-
-  it('leaves the provider array untouched', () => {
-    const customModelIds = ['a']
-    appendedCustomModelIds({ customModelIds }, 'b')
-    expect(customModelIds).toEqual(['a'])
   })
 })

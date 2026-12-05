@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import {
+  addCustomModelId,
   addProvider,
   quickWireModel,
   refreshProviderCatalog,
@@ -174,11 +175,7 @@ export function ProviderSetupForm() {
           onAddCustom={async (ref) => {
             if (provider !== undefined)
               try {
-                await updateProvider(
-                  provider.id,
-                  { customModelIds: [...(provider.customModelIds ?? []), ref.modelId] },
-                  { db, runInTransaction },
-                )
+                await addCustomModelId(provider.id, ref.modelId, { db, runInTransaction })
               } catch (e) {
                 logger.error('provider.setup_add_custom_failed', {
                   error: e instanceof Error ? e.message : String(e),

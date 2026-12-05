@@ -104,6 +104,8 @@ export {
   type RowDeleteResult,
 } from './row-delete/delete-row'
 export {
+  addCustomModelId,
+  addFavoriteModel,
   addProvider,
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
@@ -115,6 +117,8 @@ export {
   recordProviderEmbeddingDim,
   refreshCatalogsAtLaunch,
   refreshProviderCatalog,
+  removeCustomModelId,
+  removeFavoriteModel,
   resetAppSettings,
   setAppearanceThemeId,
   setAssignments,
