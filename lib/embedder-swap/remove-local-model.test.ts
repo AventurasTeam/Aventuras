@@ -41,6 +41,7 @@ import {
   withTurnAdmission,
 } from './app-deps'
 import { relabelModel, resumeSwap, startSwap } from './engine'
+import { refreshInstalledModels } from './installed-models'
 import {
   listLocalModelUsers,
   removeLocalModel,
@@ -746,6 +747,26 @@ describe('removeLocalModel', () => {
       status: 'ready',
       models: [expect.objectContaining({ id: MINILM })],
     })
+  })
+
+  it('lists afresh after the delete instead of joining a mount scan begun before it', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    const beforeDelete = deferred<EmbedderInstalledFolder[]>()
+    bridge.listInstalled.mockImplementationOnce(() => beforeDelete.promise)
+    const mount = refreshInstalledModels(undefined, { coalesce: true })
+
+    const removal = removeLocalModel(MINILM, ctx)
+    // The mark clears in the same step that starts the remove's refresh.
+    await vi.waitFor(() => {
+      expect(bridge.removeInstalled).toHaveBeenCalledOnce()
+      expect(isLocalModelRemovalMarked(MINILM)).toBe(false)
+    })
+    beforeDelete.resolve([MINILM_ON_DISK])
+    await mount
+
+    await expect(removal).resolves.toEqual({ status: 'removed' })
+    expect(installedModelsStore.getState()).toEqual({ status: 'ready', models: [] })
   })
 
   it('returns a delete that throws as a failure, with the mark cleared', async () => {
