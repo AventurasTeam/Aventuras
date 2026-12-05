@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm'
 
+import { normalizeEndpoint } from '@/lib/ai'
 import {
   modelProfileSchema,
   providerInstanceSchema,
@@ -40,7 +41,7 @@ export type ProfilePatch = {
   readonly remove?: readonly OptionalProfileKey[]
 }
 
-/** What a provider patch does to the model cache; the commit decides it from the endpoint. */
+/** What a provider patch does to the model cache; `applyProviderPatch` decides it. */
 export type EndpointWipe =
   | { kind: 'none' }
   | { kind: 'always' }
@@ -71,6 +72,7 @@ export type AppliedProviderPatch = {
   /** The provider as the patch leaves it, parsed: the values the statement writes. */
   readonly element: ProviderInstance
   readonly patch: CheckedPatch
+  readonly wipe: EndpointWipe
   readonly [applied]: true
 }
 
@@ -110,9 +112,24 @@ function withPatch(current: object, { set, remove }: CheckedPatch): Record<strin
   )
 }
 
+// Normalized against the working element; when that matches, the statement still wipes if the
+// row's raw endpoint is no longer the working one's, since a spurious wipe costs only a refetch.
+function endpointWipe(
+  working: ProviderInstance,
+  patch: CheckedPatch,
+  element: ProviderInstance,
+): EndpointWipe {
+  const touchesEndpoint = patch.set.endpoint !== undefined || patch.remove.includes('endpoint')
+  if (!touchesEndpoint) return { kind: 'none' }
+  if (normalizeEndpoint(working.endpoint) !== normalizeEndpoint(element.endpoint)) {
+    return { kind: 'always' }
+  }
+  return { kind: 'if-stored-differs', held: working.endpoint }
+}
+
 /**
- * `patch` applied to the provider and parsed. Throws, before any SQL, on a key the patch may not
- * touch and on a merged element the schema rejects.
+ * `patch` applied to the provider and parsed, with the cache wipe it calls for. Throws, before any
+ * SQL, on a key the patch may not touch and on a merged element the schema rejects.
  */
 export function applyProviderPatch(
   current: ProviderInstance,
@@ -120,7 +137,8 @@ export function applyProviderPatch(
 ): AppliedProviderPatch {
   const checked = checkedPatch('provider', patch, PROVIDER_SETTABLE, PROVIDER_REMOVABLE)
   const element = providerInstanceSchema.parse(withPatch(current, checked))
-  return { element, patch: checked } as AppliedProviderPatch
+  const wipe = endpointWipe(current, checked, element)
+  return { element, patch: checked, wipe } as AppliedProviderPatch
 }
 
 /** `patch` applied to the profile and parsed; throws as `applyProviderPatch` does. */
@@ -161,15 +179,8 @@ function withoutModelCache(expr: SQL): SQL {
   return sql`json_remove(${expr}, '$.cachedModels', '$.cachedAt')`
 }
 
-/**
- * `elem`, a stored provider element, with the applied patch written and the model cache wiped as
- * `wipe` says.
- */
-export function providerPatchExpr(
-  elem: SQL,
-  { element, patch }: AppliedProviderPatch,
-  wipe: EndpointWipe,
-): SQL {
+/** `elem`, a stored provider element, with the applied patch written and its cache wipe done. */
+export function providerPatchExpr(elem: SQL, { element, patch, wipe }: AppliedProviderPatch): SQL {
   const patched = elementPatchExpr(elem, patch, element, PROVIDER_WHOLE_KEYS)
   switch (wipe.kind) {
     case 'none':

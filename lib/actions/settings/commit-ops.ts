@@ -1,4 +1,4 @@
-import { clearTruncationNotices, normalizeEndpoint } from '@/lib/ai'
+import { clearTruncationNotices } from '@/lib/ai'
 import {
   appSettings,
   type AgentId,
@@ -16,7 +16,6 @@ import {
   providerPatchExpr,
   type AppliedProfilePatch,
   type AppliedProviderPatch,
-  type EndpointWipe,
   type ProfilePatch,
   type ProviderPatch,
 } from './element-patch'
@@ -40,26 +39,9 @@ export type AppSettingsOp =
   | { readonly kind: 'set-assignment'; readonly agent: AgentId; readonly profileId: string | null }
 
 type PlannedOp =
-  | {
-      kind: 'patch-provider'
-      providerId: string
-      applied: AppliedProviderPatch
-      wipe: EndpointWipe
-    }
+  | { kind: 'patch-provider'; providerId: string; applied: AppliedProviderPatch }
   | { kind: 'patch-profile'; profileId: string; applied: AppliedProfilePatch }
   | { kind: 'set-assignment'; agent: AgentId; profileId: string | null }
-
-// Normalized against the working element; when that matches, the statement still wipes if the
-// row's raw endpoint is no longer the one held, since a spurious wipe costs only a refetch.
-function endpointWipe(held: ProviderInstance, applied: AppliedProviderPatch): EndpointWipe {
-  const touchesEndpoint =
-    applied.patch.set.endpoint !== undefined || applied.patch.remove.includes('endpoint')
-  if (!touchesEndpoint) return { kind: 'none' }
-  if (normalizeEndpoint(held.endpoint) !== normalizeEndpoint(applied.element.endpoint)) {
-    return { kind: 'always' }
-  }
-  return { kind: 'if-stored-differs', held: held.endpoint }
-}
 
 function referencesOf(ops: readonly AppSettingsOp[]): References {
   const providerIds = new Set<string>()
@@ -97,12 +79,7 @@ function planOps(ops: readonly AppSettingsOp[]): { planned: PlannedOp[]; refs: R
       }
       const applied = applyProviderPatch(current, op.patch)
       providers.set(op.providerId, applied.element)
-      planned.push({
-        kind: op.kind,
-        providerId: op.providerId,
-        applied,
-        wipe: endpointWipe(current, applied),
-      })
+      planned.push({ kind: op.kind, providerId: op.providerId, applied })
     } else if (op.kind === 'patch-profile') {
       const current = profiles.get(op.profileId)
       if (current === undefined) {
@@ -121,10 +98,10 @@ function planOps(ops: readonly AppSettingsOp[]): { planned: PlannedOp[]; refs: R
 function opStatement(db: DbCtx['db'], op: PlannedOp): SqlOp {
   switch (op.kind) {
     case 'patch-provider': {
-      const { providerId, applied, wipe } = op
+      const { providerId, applied } = op
       return appSettingsUpdateOp(db, {
         providers: jsonRewriteArrayElementById(appSettings.providers, providerId, (elem) =>
-          providerPatchExpr(elem, applied, wipe),
+          providerPatchExpr(elem, applied),
         ),
       })
     }
@@ -165,7 +142,7 @@ export async function commitAppSettingsOps(
   )
   const rearmed = new Set(
     planned.flatMap((op) =>
-      op.kind === 'patch-provider' && op.wipe.kind === 'always' ? [op.providerId] : [],
+      op.kind === 'patch-provider' && op.applied.wipe.kind === 'always' ? [op.providerId] : [],
     ),
   )
   // The cache is gone once the batch lands, whether or not the re-read below succeeds.

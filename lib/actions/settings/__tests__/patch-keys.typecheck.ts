@@ -1,10 +1,10 @@
+// Not a runtime test (no .test.ts): `pnpm typecheck` validates it. A patch's keys are closed sets,
+// so a key its writer may not touch fails to compile where the patch is built.
 import type { SQL } from 'drizzle-orm'
 
 import type { ProviderTypeDefaults } from '@/lib/ai'
 import type { ModelProfile, ProviderInstance } from '@/lib/db'
 
-// Not a runtime test (no .test.ts): `pnpm typecheck` validates it. A patch's keys are closed sets,
-// so a key its writer may not touch fails to compile where the patch is built.
 import type { AppSettingsOp } from '../commit-ops'
 import {
   profilePatchExpr,
@@ -39,10 +39,14 @@ declare const _elem: SQL
 declare const _provider: ProviderInstance
 declare const _profile: ModelProfile
 // @ts-expect-error a provider element is not an applied patch
-export const _bareProvider = providerPatchExpr(_elem, _provider, { kind: 'none' })
-const _forgedPair = { element: _provider, patch: { set: {}, remove: [] } }
+export const _bareProvider = providerPatchExpr(_elem, _provider)
+const _forgedPair = {
+  element: _provider,
+  patch: { set: {}, remove: [] },
+  wipe: { kind: 'none' as const },
+}
 // @ts-expect-error only applyProviderPatch mints an applied provider patch
-export const _forgedProvider = providerPatchExpr(_elem, _forgedPair, { kind: 'none' })
+export const _forgedProvider = providerPatchExpr(_elem, _forgedPair)
 // @ts-expect-error only applyProfilePatch mints an applied profile patch
 export const _forgedProfile = profilePatchExpr(_elem, {
   element: _profile,
