@@ -49,6 +49,10 @@ const fakeFs = vi.hoisted(() => ({
   unlistable: new Set<string>(),
   /** File names that list() still returns but that are gone: expo reads their size as null. */
   vanished: new Set<string>(),
+  /** File names whose delete() throws, as one still held open does. */
+  undeletable: new Set<string>(),
+  /** `folder/file` of each file delete() that succeeded, in order. */
+  deletedFiles: [] as string[],
 }))
 
 vi.mock('expo-file-system', () => {
@@ -79,6 +83,13 @@ vi.mock('expo-file-system', () => {
       // The typings say number; the module returns null for a file that is gone.
       if (fakeFs.vanished.has(this.name)) return null as unknown as number
       return contentOf(this.uri)?.length ?? 0
+    }
+    delete(): void {
+      const [folder, file] = below(this.uri)
+      if (fakeFs.undeletable.has(this.name)) throw new Error(`cannot delete ${this.name}`)
+      if (folder === undefined || file === undefined) return
+      delete fakeFs.folders[folder]?.[file]
+      fakeFs.deletedFiles.push(`${folder}/${file}`)
     }
     text(): Promise<string> {
       const [folder] = below(this.uri)
@@ -224,6 +235,8 @@ beforeEach(() => {
   fakeFs.folders = {}
   fakeFs.unlistable = new Set()
   fakeFs.vanished = new Set()
+  fakeFs.undeletable = new Set()
+  fakeFs.deletedFiles = []
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
@@ -648,6 +661,33 @@ describe('removeInstalledLocal (native)', () => {
     await expect(removeInstalledLocal('model-never-loaded')).resolves.toEqual({ ok: true })
 
     expect(harness.removalEvents).toEqual(['delete:model-never-loaded'])
+  })
+
+  it('deletes meta.json after the other files, then the folder', async () => {
+    fakeFs.folders['model-order'] = { 'meta.json': '{}', 'model.onnx': 'onnx', ...TOKENIZER_FILES }
+
+    await expect(removeInstalledLocal('model-order')).resolves.toEqual({ ok: true })
+
+    expect(fakeFs.deletedFiles).toEqual([
+      'model-order/model.onnx',
+      'model-order/tokenizer.json',
+      'model-order/tokenizer_config.json',
+      'model-order/meta.json',
+    ])
+    expect(harness.removalEvents).toEqual(['delete:model-order'])
+  })
+
+  it('keeps meta.json and the folder when a file cannot be deleted, so the folder still lists as damaged', async () => {
+    fakeFs.folders['model-stuck'] = { 'meta.json': '{}', 'model.onnx': 'onnx', ...TOKENIZER_FILES }
+    fakeFs.undeletable.add('model.onnx')
+
+    await expect(removeInstalledLocal('model-stuck')).resolves.toEqual({
+      ok: false,
+      message: 'cannot delete model.onnx',
+    })
+
+    expect(fakeFs.folders['model-stuck']).toHaveProperty('meta.json')
+    expect(harness.removalEvents).toEqual([])
   })
 
   it('refuses an id that would walk out of the embedders folder, deleting nothing', async () => {

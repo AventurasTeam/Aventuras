@@ -369,6 +369,25 @@ export async function recordLocalTestOutcome(
   new File(dir, 'last-test.json').write(JSON.stringify(record))
 }
 
+// meta.json goes last: every scan skips a folder without it, so a delete that fails
+// half way must leave it behind to list the folder as damaged with Remove still offered.
+function deleteFolderKeepingManifestLast(dir: Directory): void {
+  if (!dir.exists) return
+  let failure: unknown
+  for (const entry of dir.list()) {
+    if (entry.name === 'meta.json') continue
+    try {
+      entry.delete()
+    } catch (error) {
+      failure ??= error
+    }
+  }
+  if (failure !== undefined) throw failure
+  const manifest = new File(dir, 'meta.json')
+  if (manifest.exists) manifest.delete()
+  dir.delete()
+}
+
 export async function removeInstalledLocal(
   modelId: string,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
@@ -379,8 +398,7 @@ export async function removeInstalledLocal(
   }
   try {
     await evictBundle(modelId)
-    const dir = modelDir(modelId)
-    if (dir.exists) dir.delete()
+    deleteFolderKeepingManifestLast(modelDir(modelId))
     return { ok: true }
   } catch (error) {
     return { ok: false, message: messageOf(error) }
