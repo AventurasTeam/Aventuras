@@ -12,13 +12,31 @@ const knownHeaderNames = new Set<string>()
 // one under this length is hidden by its header's name alone.
 const MIN_HEADER_VALUE_SECRET_LENGTH = 20
 
+// What fetch strips from a header value's ends; a no-break space, VT or FF stays.
+const HTTP_WHITESPACE: ReadonlySet<string> = new Set(['\t', '\n', '\r', ' '])
+
+function trimHttpWhitespaceEnd(value: string): string {
+  let end = value.length
+  while (end > 0 && HTTP_WHITESPACE.has(value[end - 1])) end--
+  return value.slice(0, end)
+}
+
+function trimHttpWhitespace(value: string): string {
+  const withoutEnd = trimHttpWhitespaceEnd(value)
+  let start = 0
+  while (start < withoutEnd.length && HTTP_WHITESPACE.has(withoutEnd[start])) start++
+  return withoutEnd.slice(start)
+}
+
 // fetch trims both ends of a whole header value; after a `Bearer ` prefix only the end is trimmed
-// (that prefix keeps the start), and in a URL the raw form goes out.
+// (that prefix keeps the start), and in a URL the raw form goes out. The fully trimmed form is what
+// a server that trims Unicode whitespace would echo back in a body.
 function addSecret(value: string): void {
   const trimmed = value.trim()
   if (trimmed.length === 0) return
   knownSecrets.add(value)
-  knownSecrets.add(value.trimEnd())
+  knownSecrets.add(trimHttpWhitespaceEnd(value))
+  knownSecrets.add(trimHttpWhitespace(value))
   knownSecrets.add(trimmed)
 }
 

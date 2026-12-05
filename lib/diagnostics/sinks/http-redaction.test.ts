@@ -355,6 +355,54 @@ describe('registerProviderSecrets', () => {
     expect(redactHeaders({ authorization: sent })).toEqual({ authorization: '***' })
   })
 
+  // fetch strips only tab, CR, LF and space from a header value's ends; these three stay.
+  it.each([
+    ['a no-break space', '\u00a0'],
+    ['a vertical tab', '\v'],
+    ['a form feed', '\f'],
+  ])(
+    'redacts a key ending in %s and two spaces as fetch captures it, whole and behind Bearer',
+    (_name, kept) => {
+      registerProviderSecrets({ apiKey: `sk-abc-kept${kept}  ` })
+      const sent = new Headers({
+        'x-api-key': `sk-abc-kept${kept}  `,
+        authorization: `Bearer sk-abc-kept${kept}  `,
+      })
+
+      expect(sent.get('x-api-key')).toBe(`sk-abc-kept${kept}`)
+      expect(sent.get('authorization')).toBe(`Bearer sk-abc-kept${kept}`)
+      expect(
+        redactHeaders({
+          'x-api-key': sent.get('x-api-key') ?? '',
+          authorization: sent.get('authorization') ?? '',
+        }),
+      ).toEqual({ 'x-api-key': '***', authorization: '***' })
+    },
+  )
+
+  it('redacts a key with two leading spaces, ending in a no-break space and a space, as fetch captures it', () => {
+    registerProviderSecrets({ apiKey: '  sk-abc-lead\u00a0 ' })
+    const sent = new Headers({
+      'x-api-key': '  sk-abc-lead\u00a0 ',
+      authorization: 'Bearer   sk-abc-lead\u00a0 ',
+    })
+
+    expect(sent.get('x-api-key')).toBe('sk-abc-lead\u00a0')
+    expect(sent.get('authorization')).toBe('Bearer   sk-abc-lead\u00a0')
+    expect(
+      redactHeaders({
+        'x-api-key': sent.get('x-api-key') ?? '',
+        authorization: sent.get('authorization') ?? '',
+      }),
+    ).toEqual({ 'x-api-key': '***', authorization: '***' })
+  })
+
+  it('redacts a key ending in a no-break space where a body echoes it with the space trimmed', () => {
+    registerProviderSecrets({ apiKey: 'sk-abc-echo\u00a0' })
+
+    expect(redactSecretsInText('invalid key "sk-abc-echo"')).toBe('invalid key "***"')
+  })
+
   it('hides a registered custom header by name in any casing, whatever its value', () => {
     registerProviderSecrets({
       apiKey: '',
