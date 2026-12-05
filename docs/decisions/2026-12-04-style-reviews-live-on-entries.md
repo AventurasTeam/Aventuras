@@ -67,6 +67,11 @@ regenerate, revert and range deletion remove it.
   can still reach a row, since an older review on a parent is the fallback for every child.
 - Bad, because migration 049 drops `stories.style_review_state` without carrying the stored review
   over: each story goes without guidance until its next scheduled review.
+- Bad, because a review that finishes after its story was synced does not mark the story changed,
+  so it reaches the other device only with the next counted edit. Counting it would make every
+  review a sync edit on both devices. The gap closes by itself: the next narration on the first
+  device is counted, and the other device, lacking the review, runs its own when its next turn is
+  due.
 
 ## More Information
 
