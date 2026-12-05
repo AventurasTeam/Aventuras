@@ -92,7 +92,7 @@ test.describe('embedder — offline status pill', () => {
   let userDataDir: string | undefined
 
   test.beforeAll(async () => {
-    // Deliberately no installEmbedderModel: every drain batch throws and backs off.
+    // Deliberately no installEmbedderModel: every pass resolves the model as not installed.
     ;({ userDataDir } = createSeededUserDataDir())
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
