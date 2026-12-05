@@ -39,8 +39,7 @@ const meta: Meta<typeof RemoveLocalModelDialog> = {
     modelLabel: 'MiniLM-L6 (lightweight)',
     users: [],
     isAppDefault: false,
-    phase: 'idle',
-    message: null,
+    status: { phase: 'idle' },
     onOpenChange: fn(),
     onConfirm: fn(),
   },
@@ -88,7 +87,7 @@ export const DefaultLine: Story = {
 
 /** The remove is running: nothing answers until it settles. */
 export const Pending: Story = {
-  args: { phase: 'pending' },
+  args: { status: { phase: 'pending' } },
   play: async ({ args }) => {
     const dialog = await findDialog()
     const cancel = within(dialog).getByRole('button', { name: COPY.cancel })
@@ -107,7 +106,7 @@ export const Pending: Story = {
 
 /** The remove was refused: the line shows with the dialog open, and `Remove` re-checks. */
 export const Refused: Story = {
-  args: { users: [TWO_USERS[0]], phase: 'refused', message: COPY.refusal },
+  args: { users: [TWO_USERS[0]], status: { phase: 'refused', message: COPY.refusal } },
   play: async ({ args }) => {
     const dialog = await findDialog()
     // One user: the singular warn line.
@@ -125,7 +124,7 @@ export const Refused: Story = {
 
 /** The delete failed: the line shows, and both buttons stay live for a retry or Cancel. */
 export const Failed: Story = {
-  args: { phase: 'failed', message: COPY.failure },
+  args: { status: { phase: 'failed', message: COPY.failure } },
   play: async () => {
     const dialog = await findDialog()
     await expect(within(dialog).getByRole('alert')).toHaveTextContent(COPY.failure)

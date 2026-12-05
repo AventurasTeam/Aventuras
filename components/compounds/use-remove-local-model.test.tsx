@@ -140,14 +140,14 @@ describe('useRemoveLocalModel', () => {
     act(() => result.current.dialogProps.onConfirm())
     expect(remove).toHaveBeenCalledTimes(1)
     expect(remove).toHaveBeenCalledWith(LIGHTWEIGHT.id)
-    expect(result.current.dialogProps.phase).toBe('pending')
+    expect(result.current.dialogProps.status).toEqual({ phase: 'pending' })
 
     act(() => result.current.dialogProps.onOpenChange(false))
     expect(result.current.dialogProps.open).toBe(true)
 
     await act(async () => settle.resolve({ status: 'removed' }))
     expect(result.current.dialogProps.open).toBe(false)
-    expect(result.current.dialogProps.phase).toBe('idle')
+    expect(result.current.dialogProps.status).toEqual({ phase: 'idle' })
   })
 
   it('keeps the dialog open with the refusal line, and Remove again re-runs the remove', async () => {
@@ -166,11 +166,13 @@ describe('useRemoveLocalModel', () => {
     await waitFor(() => expect(result.current.dialogProps.open).toBe(true))
 
     act(() => result.current.dialogProps.onConfirm())
-    await waitFor(() => expect(result.current.dialogProps.phase).toBe('refused'))
-    expect(result.current.dialogProps.open).toBe(true)
-    expect(result.current.dialogProps.message).toBe(
-      `MiniLM-L6 (lightweight) is in use: "The Long Night" is generating. Remove it when that finishes.`,
+    await waitFor(() =>
+      expect(result.current.dialogProps.status).toEqual({
+        phase: 'refused',
+        message: `MiniLM-L6 (lightweight) is in use: "The Long Night" is generating. Remove it when that finishes.`,
+      }),
     )
+    expect(result.current.dialogProps.open).toBe(true)
 
     act(() => result.current.dialogProps.onConfirm())
     await waitFor(() => expect(result.current.dialogProps.open).toBe(false))
@@ -186,12 +188,11 @@ describe('useRemoveLocalModel', () => {
     act(() => void result.current.openDialog())
     await waitFor(() => expect(result.current.dialogProps.open).toBe(true))
     act(() => result.current.dialogProps.onConfirm())
-    await waitFor(() => expect(result.current.dialogProps.phase).toBe('refused'))
+    await waitFor(() => expect(result.current.dialogProps.status.phase).toBe('refused'))
 
     act(() => result.current.dialogProps.onOpenChange(false))
     await act(async () => result.current.openDialog())
-    expect(result.current.dialogProps.phase).toBe('idle')
-    expect(result.current.dialogProps.message).toBeNull()
+    expect(result.current.dialogProps.status).toEqual({ phase: 'idle' })
   })
 
   it('shows a failed result and a thrown remove as the failure line, dialog open', async () => {
@@ -204,18 +205,20 @@ describe('useRemoveLocalModel', () => {
     await waitFor(() => expect(result.current.dialogProps.open).toBe(true))
 
     act(() => result.current.dialogProps.onConfirm())
-    await waitFor(() => expect(result.current.dialogProps.phase).toBe('failed'))
-    expect(result.current.dialogProps.message).toBe(
-      "Couldn't remove the model: EBUSY: resource busy",
+    await waitFor(() =>
+      expect(result.current.dialogProps.status).toEqual({
+        phase: 'failed',
+        message: "Couldn't remove the model: EBUSY: resource busy",
+      }),
     )
 
     act(() => result.current.dialogProps.onConfirm())
     await waitFor(() =>
-      expect(result.current.dialogProps.message).toBe(
-        "Couldn't remove the model: bridge went away",
-      ),
+      expect(result.current.dialogProps.status).toEqual({
+        phase: 'failed',
+        message: "Couldn't remove the model: bridge went away",
+      }),
     )
-    expect(result.current.dialogProps.phase).toBe('failed')
     expect(result.current.dialogProps.open).toBe(true)
   })
 

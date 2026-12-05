@@ -27,9 +27,8 @@ export type RemoveLocalModelDialogProps = {
   /** The stories that use the model; read before the dialog opens. */
   users: LocalModelUser[]
   isAppDefault: boolean
-  phase: 'idle' | 'pending' | 'refused' | 'failed'
-  /** The refusal or failure line, already formatted. */
-  message: string | null
+  /** A refusal or failure carries its line, already formatted. */
+  status: { phase: 'idle' | 'pending' } | { phase: 'refused' | 'failed'; message: string }
   onConfirm: () => void
 }
 
@@ -40,11 +39,10 @@ export function RemoveLocalModelDialog({
   modelLabel,
   users,
   isAppDefault,
-  phase,
-  message,
+  status,
   onConfirm,
 }: RemoveLocalModelDialogProps): ReactElement {
-  const pending = phase === 'pending'
+  const pending = status.phase === 'pending'
   function handleOpenChange(next: boolean) {
     // Escape and Android back land here too; a delete can't stop partway.
     if (!next && pending) return
@@ -71,16 +69,16 @@ export function RemoveLocalModelDialog({
             ) : null}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {phase === 'refused' && message != null ? (
+        {status.phase === 'refused' ? (
           <View role="status">
             <Text size="sm" variant="secondary">
-              {message}
+              {status.message}
             </Text>
           </View>
-        ) : phase === 'failed' && message != null ? (
+        ) : status.phase === 'failed' ? (
           <View role="alert" accessibilityLiveRegion="assertive">
             <Text size="sm" className="text-danger">
-              {message}
+              {status.message}
             </Text>
           </View>
         ) : null}

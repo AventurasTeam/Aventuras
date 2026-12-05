@@ -16,7 +16,7 @@ import { toast } from '@/lib/toast'
 import { formatRemoveRefusal } from './remove-local-model-copy'
 import type { RemoveLocalModelDialogProps } from './remove-local-model-dialog'
 
-type RemovePhase = RemoveLocalModelDialogProps['phase']
+type RemoveStatus = RemoveLocalModelDialogProps['status']
 
 /** A curated install's catalog display name, else its id. */
 export function localModelLabel(model: InstalledModelInfo): string {
@@ -35,8 +35,7 @@ export function useRemoveLocalModel(
 ): { dialogProps: RemoveLocalModelDialogProps; openDialog: () => Promise<void> } {
   const [open, setOpen] = useState(false)
   const [users, setUsers] = useState<LocalModelUser[]>([])
-  const [phase, setPhase] = useState<RemovePhase>('idle')
-  const [message, setMessage] = useState<string | null>(null)
+  const [status, setStatus] = useState<RemoveStatus>({ phase: 'idle' })
   // Read synchronously, so a second press returns before it reaches the funnel.
   const pendingRef = useRef(false)
   const usersRequest = useRef(0)
@@ -66,8 +65,7 @@ export function useRemoveLocalModel(
       return
     }
     setUsers(read.value)
-    setPhase('idle')
-    setMessage(null)
+    setStatus({ phase: 'idle' })
     setOpen(true)
   }, [listUsers, modelId])
 
@@ -80,29 +78,31 @@ export function useRemoveLocalModel(
   const confirm = useCallback(async () => {
     if (pendingRef.current) return
     pendingRef.current = true
-    setPhase('pending')
-    setMessage(null)
+    setStatus({ phase: 'pending' })
     const outcome = await attempt(() => remove(modelId))
     pendingRef.current = false
     if (!outcome.ok) {
       logger.error('embedder.remove_threw', { modelId, error: messageOf(outcome.error) })
-      setPhase('failed')
-      setMessage(t('settings:embedding.remove.failed', { message: messageOf(outcome.error) }))
+      setStatus({
+        phase: 'failed',
+        message: t('settings:embedding.remove.failed', { message: messageOf(outcome.error) }),
+      })
       return
     }
     const result = outcome.value
     if (result.status === 'removed') {
-      setPhase('idle')
+      setStatus({ phase: 'idle' })
       setOpen(false)
       return
     }
     if (result.status === 'refused') {
-      setPhase('refused')
-      setMessage(formatRemoveRefusal(modelLabel, result.refusal))
+      setStatus({ phase: 'refused', message: formatRemoveRefusal(modelLabel, result.refusal) })
       return
     }
-    setPhase('failed')
-    setMessage(t('settings:embedding.remove.failed', { message: result.message }))
+    setStatus({
+      phase: 'failed',
+      message: t('settings:embedding.remove.failed', { message: result.message }),
+    })
   }, [remove, modelId, modelLabel])
 
   return {
@@ -112,8 +112,7 @@ export function useRemoveLocalModel(
       modelLabel,
       users,
       isAppDefault,
-      phase,
-      message,
+      status,
       onConfirm: () => void confirm(),
     },
     openDialog,
