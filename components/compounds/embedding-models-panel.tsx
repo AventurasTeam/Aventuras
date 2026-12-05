@@ -50,7 +50,8 @@ export type EmbeddingModelsPanelProps = {
   createDriver?: CreateDriverFn
   /**
    * The row's whole overflow control, `⋯` handle included, rendered beside the row's trigger.
-   * Called during render: return an element. Without it a row shows no handle.
+   * Called during render, inside the rows' `map`: return an element and call no hooks in the function itself.
+   * Without it a row shows no handle.
    */
   renderRowMenu?: (model: InstalledModelInfo) => ReactNode
 }

@@ -4,12 +4,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { recordTestOutcome } from './last-test'
 
@@ -22,8 +23,20 @@ const MODEL_ID = 'Xenova/all-MiniLM-L6-v2'
 const DIR_NAME = 'xenova--all-minilm-l6-v2'
 const AT = 1_700_000_000_000
 
+const tempRoots: string[] = []
+
+function makeTempRoot(prefix: string): string {
+  const root = mkdtempSync(join(tmpdir(), prefix))
+  tempRoots.push(root)
+  return root
+}
+
+afterEach(() => {
+  for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
 function modelFolder(opts: { withMeta: boolean }): { root: string; dir: string } {
-  const root = mkdtempSync(join(tmpdir(), 'embedders-last-test-'))
+  const root = makeTempRoot('embedders-last-test-')
   const dir = join(root, DIR_NAME)
   mkdirSync(dir)
   if (opts.withMeta) {
@@ -106,7 +119,7 @@ describe('recordTestOutcome', () => {
   })
 
   it('refuses an id that resolves outside the root even where a meta.json waits', async () => {
-    const parent = mkdtempSync(join(tmpdir(), 'embedders-last-test-parent-'))
+    const parent = makeTempRoot('embedders-last-test-parent-')
     const root = join(parent, 'embedders')
     mkdirSync(root)
     // Only the root guard refuses '..': its target holds the meta.json the other checks look for.

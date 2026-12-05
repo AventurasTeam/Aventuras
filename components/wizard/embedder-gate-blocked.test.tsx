@@ -7,7 +7,7 @@ import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
 import { embedGateAction, embedGateBody } from './embedder-gate-blocked'
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn() }) }))
-// The dialog's primitives don't resolve under the unit project, and only the helpers render nothing.
+// The dialog's primitives don't resolve under the unit project; only the helpers are tested, and they render nothing.
 vi.mock('@/components/ui/alert-dialog', () => ({}))
 vi.mock('@/components/ui/button', () => ({}))
 vi.mock('@/components/ui/text', () => ({}))

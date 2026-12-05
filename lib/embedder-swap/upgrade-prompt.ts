@@ -55,7 +55,7 @@ export function upgradePromptShown(
   openSeq: number,
   gateOpen: boolean | null,
 ): boolean {
-  // Unknown is not closed: an inventory refresh under a shown prompt must not hide it.
+  // Only a read verdict of closed hides a shown prompt; an unread gate leaves it up.
   return latch.promptSeq === openSeq && gateOpen !== false
 }
 

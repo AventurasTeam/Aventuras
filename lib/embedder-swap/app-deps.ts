@@ -335,7 +335,7 @@ function storySwapResolveInput(
   }
 }
 
-/** For a caller holding a listing already (the drain's pass); everything else resolves live. */
+/** Takes the caller's listing so one pass scans the model folders once; a lone caller resolves live. */
 export function resolveStorySwapConfig(
   storyId: string,
   target: EmbeddingTarget,

@@ -125,7 +125,7 @@ describe('upgrade prompt latch while the inventory loads', () => {
   })
 
   it('keeps a shown prompt up while the gate goes unknown again', () => {
-    // An inventory refresh under the open prompt; unknown is not closed.
+    // Unknown is not closed.
     const shown = latchUpgradePrompt(UPGRADE_PROMPT_LATCH_INITIAL, 1, true)
     expect(latchUpgradePrompt(shown, 1, null)).toBe(shown)
     expect(upgradePromptShown(shown, 1, null)).toBe(true)
