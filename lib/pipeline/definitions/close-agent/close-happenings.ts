@@ -185,6 +185,8 @@ async function* embedRange(
   const range = await readRangeHappenings(ctx)
   if (range.length < 2) return { status: 'completed' }
   const deps = testDeps ?? (await resolveCloseEmbedDeps(phase))
+  // A stop during the listing outranks a resolution failure the stopped close would raise.
+  if (phase.abortSignal.aborted) return { status: 'aborted' }
   if ('status' in deps) return deps
 
   const ids = range.map(({ id }) => id)
