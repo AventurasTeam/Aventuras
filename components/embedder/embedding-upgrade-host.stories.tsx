@@ -363,6 +363,41 @@ export const OpenedWhileTheInventoryLoads: Story = {
   },
 }
 
+const HELD_UNDER_RECOVERY = heldListing()
+
+// Recovery at the open drops the prompt for that open: acknowledging it while the inventory is
+// still loading must not reopen the gate once the models land.
+export const RecoveryAtTheOpenDropsThePromptWhileTheInventoryLoads: Story = {
+  args: {
+    declineUpgrade: declineResolving(OK),
+    navigate: fn(),
+    listInstalled: HELD_UNDER_RECOVERY.listInstalled,
+  },
+  beforeEach: async () => {
+    resetStores()
+    await seedAppDefault(APP_DEFAULT)
+    recoveryReportStore.publish({
+      reversed: [{ runId: 'r1', kind: 'per-turn', actionId: 'a1', storyId: STORY_ID, deltas: 1 }],
+      failures: [],
+      heldStoryIds: [],
+    })
+    currentStoryStore.open(STORY)
+  },
+  play: async () => {
+    await waitFor(() => expect(screen.getByTestId('probe-open-seq')).toHaveTextContent('1'))
+    await waitForInventory('loading')
+
+    recoveryReportStore.claim()
+    recoveryReportStore.acknowledge()
+    HELD_UNDER_RECOVERY.release([READY_APP_DEFAULT])
+    await waitForInventory('ready')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+    currentStoryStore.open(STORY)
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(APP_DEFAULT)
+  },
+}
+
 export const DamagedDefaultNeverPrompts: Story = {
   ...openedOnOlderModel(),
   args: {

@@ -17,9 +17,9 @@ import { logger } from '@/lib/diagnostics'
 import { resolveEmbedderGate } from '@/lib/embedder'
 import {
   dismissUpgradePrompt,
-  embeddingUpgradePromptOpen,
   latchUpgradePrompt,
   UPGRADE_PROMPT_LATCH_INITIAL,
+  upgradePromptGate,
   upgradePromptShown,
 } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
@@ -103,7 +103,7 @@ export function EmbeddingUpgradeHost({
     { embeddingModelId: appDefault, embeddingProviderId, defaultStorySettings, providers },
     inventory,
   )
-  const promptOpen = embeddingUpgradePromptOpen({
+  const gateOpen = upgradePromptGate({
     storyId,
     storyModelId,
     swapTarget,
@@ -114,7 +114,6 @@ export function EmbeddingUpgradeHost({
     deferred,
     recoveryActive,
   })
-  const gateOpen = defaultUsable === null ? null : promptOpen
 
   const [latch, setLatch] = useState(UPGRADE_PROMPT_LATCH_INITIAL)
   const latched = latchUpgradePrompt(latch, openSeq, gateOpen)

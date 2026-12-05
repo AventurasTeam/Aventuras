@@ -45,6 +45,7 @@ export {
   embeddingUpgradePromptOpen,
   latchUpgradePrompt,
   UPGRADE_PROMPT_LATCH_INITIAL,
+  upgradePromptGate,
   upgradePromptShown,
   type EmbeddingUpgradePromptInput,
   type UpgradePromptLatch,
