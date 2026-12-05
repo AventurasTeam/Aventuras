@@ -71,7 +71,7 @@
         "model-damaged": "The target model's install is damaged. Remove it and reinstall it in App Settings · Embedding models, or cancel the switch.",
         "missing-local-integration": "This version of the app can't run the target model. Cancel the switch to keep this story on its current model.",
         "no-model": "The switch has no target model. Cancel it to keep this story on its current model.",
-        "no-provider": "The target's provider was removed. Add it again in App Settings · Providers, or cancel the switch.",
+        "no-provider": "The target's provider was removed. Cancel the switch, then pick another embedder.",
         "provider-cannot-embed": "The target's provider can't embed. Cancel the switch, or pick an OpenAI-compatible provider in App Settings · Providers.",
         "provider-missing-endpoint": "The target's provider has no endpoint URL. Add one in App Settings · Providers, or cancel the switch."
       },

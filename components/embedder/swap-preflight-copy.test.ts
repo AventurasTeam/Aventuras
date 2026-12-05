@@ -44,7 +44,7 @@ describe('swapPreflightReasonText', () => {
     ],
     [
       'no-provider',
-      "The target's provider was removed. Add it again in App Settings · Providers, or cancel the switch.",
+      "The target's provider was removed. Cancel the switch, then pick another embedder.",
     ],
     [
       'provider-cannot-embed',
@@ -66,7 +66,7 @@ describe('swapResumeDisabledReason', () => {
 
   it('gives the reason for an unresolvable target', () => {
     expect(swapResumeDisabledReason({ status: 'unresolvable', reason: 'no-provider' })).toBe(
-      "The target's provider was removed. Add it again in App Settings · Providers, or cancel the switch.",
+      "The target's provider was removed. Cancel the switch, then pick another embedder.",
     )
   })
 
