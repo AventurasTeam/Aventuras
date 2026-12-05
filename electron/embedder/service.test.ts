@@ -270,7 +270,7 @@ describe('listInstalled', () => {
     ])
   })
 
-  it('reads runtime.json and last-test.json, and a malformed one as null', () => {
+  it('reads runtime.json and a malformed last-test.json as null', () => {
     writeFolder('xenova--all-minilm-l6-v2', {
       'meta.json': LEGACY_META,
       'runtime.json': JSON.stringify({ ep: 'cpu', source: 'user' }),
@@ -279,6 +279,18 @@ describe('listInstalled', () => {
 
     expect(listInstalled()).toEqual([
       expect.objectContaining({ runtime: { ep: 'cpu', source: 'user' }, lastTest: null }),
+    ])
+  })
+
+  it('reads last-test.json and a malformed runtime.json as null', () => {
+    writeFolder('xenova--all-minilm-l6-v2', {
+      'meta.json': LEGACY_META,
+      'runtime.json': '{ truncated',
+      'last-test.json': JSON.stringify({ at: 1, ok: true }),
+    })
+
+    expect(listInstalled()).toEqual([
+      expect.objectContaining({ runtime: null, lastTest: { at: 1, ok: true } }),
     ])
   })
 
