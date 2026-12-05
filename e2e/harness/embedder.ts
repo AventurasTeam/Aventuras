@@ -12,17 +12,28 @@ const REPO_ROOT = join(__dirname, '..', '..')
 type CatalogFile = { repoPath: string; sha256: string }
 type CatalogModel = {
   id: string
+  displayName: string
   huggingfaceRevision: string
   dim: number
   files: Record<string, CatalogFile>
   tags: string[]
 }
 
+function catalogModels(): CatalogModel[] {
+  return (
+    JSON.parse(readFileSync(join(REPO_ROOT, 'lib', 'embedder', 'catalog-data.json'), 'utf8')) as {
+      models: CatalogModel[]
+    }
+  ).models
+}
+
+/** How the app labels a model in its copy: the catalog's display name, else the id. */
+export function modelLabel(modelId: string): string {
+  return catalogModels().find((m) => m.id === modelId)?.displayName ?? modelId
+}
+
 function defaultModel(): CatalogModel {
-  const catalog = JSON.parse(
-    readFileSync(join(REPO_ROOT, 'lib', 'embedder', 'catalog-data.json'), 'utf8'),
-  ) as { models: CatalogModel[] }
-  const model = catalog.models.find((m) => m.tags.includes('default'))
+  const model = catalogModels().find((m) => m.tags.includes('default'))
   if (!model) throw new Error('catalog has no default model')
   return model
 }

@@ -8,6 +8,7 @@ import {
   deleteInstalledModelFile,
   installEmbedderModel,
   installedModelDir,
+  modelLabel,
 } from '../harness/embedder'
 import { launchApp, type LaunchedApp } from '../harness/launch'
 import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
@@ -109,13 +110,15 @@ test.describe.serial('embedder health — a damaged install end to end', () => {
     await expect(home.newStory(page)).toBeVisible({ timeout: 10_000 })
   })
 
-  test('the wizard gate names the missing file, and its button lands on Embedding models', async () => {
+  test('the wizard gate names the model and the missing file, and its button lands on Embedding models', async () => {
     const page = app.window
     await expect(home.newStory(page)).toBeVisible({ timeout: 20_000 })
     await home.newStory(page).click()
 
     await expect(wizard.embedGateTitle(page)).toBeVisible({ timeout: 15_000 })
-    await expect(wizard.embedGateMissingFiles(page, MISSING_FILE)).toBeVisible()
+    await expect(
+      wizard.embedGateMissingFiles(page, modelLabel(modelId), MISSING_FILE),
+    ).toBeVisible()
 
     await wizard.embedGateOpenEmbeddingModels(page).click()
     await expect(page).toHaveURL(/\/settings\?tab=embedding-models/)

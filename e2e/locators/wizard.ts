@@ -103,6 +103,6 @@ export const wizard = {
   embedGateBack: (page: Page): Locator =>
     page.getByRole('button', { name: t('wizard:embedGate.back') }),
 
-  embedGateMissingFiles: (page: Page, files: string): Locator =>
-    page.getByText(t('wizard:embedGate.body.model-files-missing', { files })),
+  embedGateMissingFiles: (page: Page, model: string, files: string): Locator =>
+    page.getByText(t('wizard:embedGate.body.model-files-missing', { model, files })),
 }

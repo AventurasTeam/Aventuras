@@ -41,12 +41,14 @@ export function embedGateAction(reason: EmbedderGateBlockedReason): {
 
 const BODY_KEY_BY_REASON = {
   'no-model': 'wizard:embedGate.body.no-model',
-  'model-not-installed': 'wizard:embedGate.body.model-not-installed',
   'missing-local-integration': 'wizard:embedGate.body.missing-local-integration',
   'no-provider': 'wizard:embedGate.body.no-provider',
   'provider-cannot-embed': 'wizard:embedGate.body.provider-cannot-embed',
   'provider-missing-endpoint': 'wizard:embedGate.body.provider-missing-endpoint',
-} as const satisfies Record<Exclude<EmbedderGateBlockedReason, 'model-files-missing'>, string>
+} as const satisfies Record<
+  Exclude<EmbedderGateBlockedReason, 'model-files-missing' | 'model-not-installed'>,
+  string
+>
 
 type EmbedderGateBlockedProps = {
   reason: EmbedderGateBlockedReason
@@ -55,6 +57,8 @@ type EmbedderGateBlockedProps = {
   missingFiles?: string[]
   /** The install's manifest is unreadable; set with `model-files-missing`. */
   corruptMeta?: boolean
+  /** The local model the gate checked, by display name or id; set with the install reasons. */
+  modelLabel?: string
 }
 
 export function embedGateBody({
@@ -62,12 +66,17 @@ export function embedGateBody({
   backend,
   missingFiles = [],
   corruptMeta = false,
+  modelLabel,
 }: EmbedderGateBlockedProps): string {
+  const model = modelLabel ?? t('wizard:embedGate.modelFallback')
   if (reason === 'model-files-missing') {
     // Nothing missing yet not ready: the manifest itself can't be trusted.
     return corruptMeta || missingFiles.length === 0
-      ? t('wizard:embedGate.body.model-damaged')
-      : t('wizard:embedGate.body.model-files-missing', { files: missingFiles.join(', ') })
+      ? t('wizard:embedGate.body.model-damaged', { model })
+      : t('wizard:embedGate.body.model-files-missing', { model, files: missingFiles.join(', ') })
+  }
+  if (reason === 'model-not-installed') {
+    return t('wizard:embedGate.body.model-not-installed', { model })
   }
   // 'no-model' is the one reason whose copy depends on the backend: local means
   // "pick a model", provider means "type a model name".

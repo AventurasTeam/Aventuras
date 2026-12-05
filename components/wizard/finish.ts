@@ -29,6 +29,7 @@ import { logger } from '@/lib/diagnostics'
 import {
   EmbedderCallError,
   EmbedderInitError,
+  getCatalogEntry,
   resolveEmbedderConfig,
   resolveEmbedderGate,
   type EmbedderGateResult,
@@ -51,10 +52,39 @@ export type FinishResult =
       backend: 'local' | 'provider'
       missingFiles?: string[]
       corruptMeta?: boolean
+      modelLabel?: string
     }
   | { status: 'embed-failed'; kind: 'init' | 'call'; message: string }
   /** Committed, but the reader never opened — the caller must not offer a retry that re-commits. */
   | { status: 'created-not-opened'; storyId: string }
+
+type EmbedBlockedFields = Omit<Extract<FinishResult, { status: 'embed-blocked' }>, 'status'>
+
+/** The fields a blocked embedder carries to the gate modal, from a gate or resolve failure. */
+export function embedBlockedFields(
+  blocked: {
+    reason: EmbedderGateBlockedReason
+    backend: 'local' | 'provider'
+    missingFiles?: string[]
+    corruptMeta?: boolean
+  },
+  modelId: string | null,
+): EmbedBlockedFields {
+  const { reason, backend } = blocked
+  // Only the local install reasons are about one model; the rest name a setting.
+  const modelLabel =
+    (reason === 'model-not-installed' || reason === 'model-files-missing') && modelId
+      ? (getCatalogEntry(modelId)?.displayName ?? modelId)
+      : undefined
+  return {
+    reason,
+    backend,
+    ...(reason === 'model-files-missing'
+      ? { missingFiles: blocked.missingFiles, corruptMeta: blocked.corruptMeta }
+      : {}),
+    ...(modelLabel !== undefined ? { modelLabel } : {}),
+  }
+}
 
 export type FinishAppDefaults = {
   defaultStorySettings: Partial<StorySettings>
@@ -316,15 +346,7 @@ export async function finishWizard(
     appDefaults.installedLocal,
   )
   if (!gate.usable) {
-    return gate.reason === 'model-files-missing'
-      ? {
-          status: 'embed-blocked',
-          reason: gate.reason,
-          backend: gate.backend,
-          missingFiles: gate.missingFiles,
-          corruptMeta: gate.corruptMeta,
-        }
-      : { status: 'embed-blocked', reason: gate.reason, backend: gate.backend }
+    return { status: 'embed-blocked', ...embedBlockedFields(gate, appDefaults.embeddingModelId) }
   }
 
   // Resolved against the settings about to be committed, not the gate's config:
@@ -346,11 +368,10 @@ export async function finishWizard(
   if (!embedResolution.ok) {
     return {
       status: 'embed-blocked',
-      reason: embedResolution.reason,
-      backend: settings.embeddingBackend,
-      ...(embedResolution.reason === 'model-files-missing'
-        ? { missingFiles: embedResolution.missingFiles, corruptMeta: embedResolution.corruptMeta }
-        : {}),
+      ...embedBlockedFields(
+        { ...embedResolution, backend: settings.embeddingBackend },
+        settings.embedding_model_id,
+      ),
     }
   }
   const embedConfig = embedResolution.config
