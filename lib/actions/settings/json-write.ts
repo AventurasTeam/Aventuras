@@ -21,24 +21,6 @@ export function jsonMergeObject(column: AnyColumn, patch: object): SQL {
 }
 
 /**
- * Upserts `element` into a JSON array column by `$.id`: merges when a match
- * exists, appends otherwise. Single statement, so a concurrent upsert of a
- * different id cannot drop this one.
- */
-export function jsonUpsertArrayElementById(column: AnyColumn, id: string, element: object): SQL {
-  return sql`(SELECT json_group_array(json(merged)) FROM (
-    SELECT CASE WHEN json_extract(elem.value, '$.id') = ${id}
-                THEN json_patch(elem.value, ${jsonArg(element)})
-                ELSE elem.value END AS merged
-    FROM json_each(${column}) elem
-    UNION ALL
-    SELECT ${jsonArg(element)}
-    WHERE NOT EXISTS (
-      SELECT 1 FROM json_each(${column}) probe
-      WHERE json_extract(probe.value, '$.id') = ${id})))`
-}
-
-/**
  * Rebuilds a JSON array column with the element whose `$.id` matches `id` replaced by
  * `rewrite(element)`; every sibling passes through as stored. `rewrite` runs while the SQL is
  * built, so anything it throws lands before a statement runs. Its own subqueries must not alias

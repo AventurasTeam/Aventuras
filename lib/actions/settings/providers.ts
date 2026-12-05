@@ -16,7 +16,7 @@ import { readRowProvider, type GuardedWriteResult } from './catalog-store'
 import { commitAppSettingsOps } from './commit-ops'
 import type { ProviderPatch } from './element-patch'
 import { AppSettingsStaleReferenceError } from './errors'
-import { jsonArg, jsonRewriteArrayElementById, jsonUpsertArrayElementById } from './json-write'
+import { jsonArg, jsonRewriteArrayElementById } from './json-write'
 import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
 import type { DbCtx } from '../types'
 
@@ -111,18 +111,6 @@ export async function recordProviderEmbeddingDim(
 
 export async function setDefaultProvider(id: string | null, ctx: DbCtx): Promise<void> {
   await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { defaultProviderId: id })], ctx)
-}
-
-export async function upsertProfile(profile: ModelProfile, ctx: DbCtx): Promise<void> {
-  const parsed = modelProfileSchema.parse(profile)
-  await persistAppSettingsOps(
-    [
-      appSettingsUpdateOp(ctx.db, {
-        profiles: jsonUpsertArrayElementById(appSettings.profiles, parsed.id, parsed),
-      }),
-    ],
-    ctx,
-  )
 }
 
 export async function setAssignments(

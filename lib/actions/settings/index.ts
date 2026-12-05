@@ -41,7 +41,13 @@ export {
   setAssignments,
   setDefaultProvider,
   updateProvider,
-  upsertProfile,
 } from './providers'
+export {
+  createProfile,
+  deleteProfile,
+  duplicateProfile,
+  type CreateProfileInput,
+  type DeleteProfileResult,
+} from './profiles'
 export { normalizeAppSettingsRow, type NormalizeAppSettingsResult } from './normalize'
 export { resetAppSettings } from './reset'

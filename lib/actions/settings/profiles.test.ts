@@ -1,0 +1,309 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  APP_SETTINGS_DEFAULTS,
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
+  type ModelProfile,
+  type SqlOp,
+} from '@/lib/db'
+import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
+
+import { createProfile, type CreateProfileInput, deleteProfile, duplicateProfile } from './profiles'
+
+const NARRATIVE: ModelProfile = {
+  id: 'prof_narrative-fixture',
+  kind: 'narrative',
+  name: 'Narrative',
+  modelRef: { providerId: 'prov-1', modelId: 'm-narrative' },
+  temperature: 0.8,
+}
+const FAST: ModelProfile = {
+  id: 'prof_fast-fixture',
+  kind: 'agent',
+  name: 'Fast tasks',
+  description: 'Cheap routine agents',
+  modelRef: { providerId: 'prov-1', modelId: 'm-fast' },
+  temperature: 0.3,
+  maxOutput: 2048,
+  structuredOutput: 'force-on',
+  customJson: { top_p: 0.9, stop: null },
+}
+const HEAVY: ModelProfile = {
+  id: 'prof_heavy-fixture',
+  kind: 'agent',
+  name: 'Heavy reasoning',
+  modelRef: { providerId: 'prov-1', modelId: 'm-heavy' },
+  thinking: 8000,
+}
+const SPARE: ModelProfile = { id: 'prof_spare-fixture', kind: 'agent', name: 'Spare' }
+const ASSIGNMENTS = { classifier: FAST.id, suggestion: FAST.id, 'lore-mgmt': HEAVY.id }
+
+let t: Awaited<ReturnType<typeof createTestDb>>
+
+beforeEach(async () => {
+  t = await createTestDb()
+  await t.db.insert(appSettings).values({
+    id: APP_SETTINGS_SINGLETON_ID,
+    ...APP_SETTINGS_DEFAULTS,
+    profiles: [NARRATIVE, FAST, HEAVY, SPARE],
+    assignments: ASSIGNMENTS,
+  })
+  expect(await rehydrateAppSettings(t.db)).toEqual({ status: 'ok' })
+})
+afterEach(() => {
+  resetAllStores()
+})
+
+function ctx() {
+  return { db: t.db, runInTransaction: t.runInTransaction }
+}
+
+function counted() {
+  const runInTransaction = vi.fn((ops: SqlOp[]) => t.runInTransaction(ops))
+  return { ctx: { db: t.db, runInTransaction }, runInTransaction }
+}
+
+function row(): { profiles: string; assignments: string } {
+  const stored = t.sqlite
+    .prepare('SELECT profiles, assignments FROM app_settings WHERE id = ?')
+    .get(APP_SETTINGS_SINGLETON_ID)
+  return { profiles: String(stored?.profiles), assignments: String(stored?.assignments) }
+}
+
+function rowProfiles(): ModelProfile[] {
+  return JSON.parse(row().profiles) as ModelProfile[]
+}
+
+function rowAssignments(): Record<string, string> {
+  return JSON.parse(row().assignments) as Record<string, string>
+}
+
+function rowProfile(id: string): ModelProfile | undefined {
+  return rowProfiles().find((profile) => profile.id === id)
+}
+
+function storeProfile(id: string): ModelProfile | undefined {
+  return appSettingsStore.getAppSettings().profiles.find((profile) => profile.id === id)
+}
+
+// The store's re-read fails while the writer's own column still lands: the schema rejects this density.
+function corruptAppearance(): void {
+  t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
+}
+
+describe('createProfile', () => {
+  it('appends an agent profile without modelRef under a fresh id, and returns the id', async () => {
+    const id = await createProfile({ name: 'Drafting', description: 'Long-form help' }, ctx())
+
+    expect(id).toMatch(/^prof_[0-9a-f-]{36}$/)
+    const created = { id, kind: 'agent', name: 'Drafting', description: 'Long-form help' }
+    expect(rowProfile(id)).toStrictEqual(created)
+    expect(storeProfile(id)).toStrictEqual(created)
+    expect(rowProfiles().slice(0, 4)).toStrictEqual([NARRATIVE, FAST, HEAVY, SPARE])
+    expect(rowAssignments()).toStrictEqual(ASSIGNMENTS)
+  })
+
+  it('carries the fields it is given, modelRef and a customJson null included', async () => {
+    const id = await createProfile(
+      {
+        name: 'Tuned',
+        modelRef: { providerId: 'prov-1', modelId: 'm-tuned' },
+        temperature: 0.5,
+        customJson: { seed: null },
+      },
+      ctx(),
+    )
+
+    expect(rowProfile(id)).toStrictEqual({
+      id,
+      kind: 'agent',
+      name: 'Tuned',
+      modelRef: { providerId: 'prov-1', modelId: 'm-tuned' },
+      temperature: 0.5,
+      customJson: { seed: null },
+    })
+  })
+
+  it('creates an agent profile under its own id whatever id or kind the input carries', async () => {
+    const input = {
+      name: 'Sneaky',
+      id: 'prof_forced',
+      kind: 'narrative',
+    } as unknown as CreateProfileInput
+
+    const id = await createProfile(input, ctx())
+
+    expect(id).not.toBe('prof_forced')
+    expect(rowProfile(id)).toStrictEqual({ id, kind: 'agent', name: 'Sneaky' })
+    expect(rowProfiles().filter((profile) => profile.kind === 'narrative')).toStrictEqual([
+      NARRATIVE,
+    ])
+  })
+
+  it('refuses a key outside the profile schema, writing nothing', async () => {
+    const before = row()
+    const { ctx: counting, runInTransaction } = counted()
+    const input = { name: 'Drafting', topK: 40 } as unknown as CreateProfileInput
+
+    await expect(createProfile(input, counting)).rejects.toThrow()
+
+    expect(runInTransaction).not.toHaveBeenCalled()
+    expect(row()).toStrictEqual(before)
+  })
+})
+
+describe('duplicateProfile', () => {
+  it('copies every field but id, kind and name under a fresh id, as an agent profile', async () => {
+    const id = await duplicateProfile(FAST.id, { name: 'Fast tasks (copy)' }, ctx())
+
+    const { id: _sourceId, name: _sourceName, ...copied } = FAST
+    expect(id).not.toBe(FAST.id)
+    expect(id).toMatch(/^prof_[0-9a-f-]{36}$/)
+    expect(rowProfile(id)).toStrictEqual({
+      ...copied,
+      id,
+      kind: 'agent',
+      name: 'Fast tasks (copy)',
+    })
+    expect(storeProfile(id)).toStrictEqual({
+      ...copied,
+      id,
+      kind: 'agent',
+      name: 'Fast tasks (copy)',
+    })
+    expect(rowProfile(FAST.id)).toStrictEqual(FAST)
+  })
+
+  it('copies a narrative source as an agent profile, leaving one narrative profile', async () => {
+    const id = await duplicateProfile(NARRATIVE.id, { name: 'Narrative (copy)' }, ctx())
+
+    expect(rowProfile(id)).toStrictEqual({
+      id,
+      kind: 'agent',
+      name: 'Narrative (copy)',
+      modelRef: { providerId: 'prov-1', modelId: 'm-narrative' },
+      temperature: 0.8,
+    })
+    expect(rowProfiles().filter((profile) => profile.kind === 'narrative')).toStrictEqual([
+      NARRATIVE,
+    ])
+  })
+
+  it('refuses a profile the store does not hold, writing nothing', async () => {
+    const before = row()
+    const { ctx: counting, runInTransaction } = counted()
+
+    await expect(duplicateProfile('prof_gone', { name: 'Copy' }, counting)).rejects.toHaveProperty(
+      'name',
+      'AppSettingsStaleReferenceError',
+    )
+
+    expect(runInTransaction).not.toHaveBeenCalled()
+    expect(row()).toStrictEqual(before)
+  })
+})
+
+describe('deleteProfile', () => {
+  it('removes an agent profile and both of its assignments in one write', async () => {
+    const { ctx: counting, runInTransaction } = counted()
+
+    expect(await deleteProfile(FAST.id, counting)).toStrictEqual({
+      status: 'deleted',
+      unsetAgents: ['classifier', 'suggestion'],
+    })
+
+    expect(runInTransaction).toHaveBeenCalledTimes(1)
+    expect(rowProfiles()).toStrictEqual([NARRATIVE, HEAVY, SPARE])
+    expect(rowAssignments()).toStrictEqual({ 'lore-mgmt': HEAVY.id })
+    const store = appSettingsStore.getAppSettings()
+    expect(store.profiles.map((profile) => profile.id)).toStrictEqual([
+      NARRATIVE.id,
+      HEAVY.id,
+      SPARE.id,
+    ])
+    expect(store.assignments).toStrictEqual({ 'lore-mgmt': HEAVY.id })
+  })
+
+  it('removes an unassigned profile, unsetting nothing', async () => {
+    expect(await deleteProfile(SPARE.id, ctx())).toStrictEqual({
+      status: 'deleted',
+      unsetAgents: [],
+    })
+
+    expect(rowProfiles()).toStrictEqual([NARRATIVE, FAST, HEAVY])
+    expect(rowAssignments()).toStrictEqual(ASSIGNMENTS)
+  })
+
+  it('matches in SQL: slots assigned and a profile added since the store was read', async () => {
+    const LATE: ModelProfile = { id: 'prof_late-fixture', kind: 'agent', name: 'Late' }
+    t.sqlite
+      .prepare(
+        `UPDATE app_settings SET
+           assignments = json_set(assignments, '$."wizard-assist"', ?, '$.retrieval', ?),
+           profiles = json_insert(profiles, '$[#]', json(?))`,
+      )
+      .run(FAST.id, SPARE.id, JSON.stringify(LATE))
+
+    expect(await deleteProfile(FAST.id, ctx())).toStrictEqual({
+      status: 'deleted',
+      unsetAgents: ['classifier', 'suggestion'],
+    })
+
+    expect(rowAssignments()).toStrictEqual({ 'lore-mgmt': HEAVY.id, retrieval: SPARE.id })
+    expect(rowProfiles()).toStrictEqual([NARRATIVE, HEAVY, SPARE, LATE])
+  })
+
+  it('refuses the narrative profile, writing nothing', async () => {
+    const before = row()
+    const { ctx: counting, runInTransaction } = counted()
+
+    expect(await deleteProfile(NARRATIVE.id, counting)).toStrictEqual({
+      status: 'refused-narrative',
+    })
+
+    expect(runInTransaction).not.toHaveBeenCalled()
+    expect(row()).toStrictEqual(before)
+  })
+
+  it('reports an id the store does not hold as missing, writing nothing', async () => {
+    const before = row()
+    const { ctx: counting, runInTransaction } = counted()
+
+    expect(await deleteProfile('prof_gone', counting)).toStrictEqual({ status: 'missing' })
+
+    expect(runInTransaction).not.toHaveBeenCalled()
+    expect(row()).toStrictEqual(before)
+  })
+})
+
+describe('the profile writers under a failed re-read', () => {
+  const writes: [string, () => Promise<unknown>, () => void][] = [
+    [
+      'createProfile',
+      () => createProfile({ name: 'Late' }, ctx()),
+      () => expect(rowProfiles().map((profile) => profile.name)).toContain('Late'),
+    ],
+    [
+      'duplicateProfile',
+      () => duplicateProfile(FAST.id, { name: 'Fast copy' }, ctx()),
+      () => expect(rowProfiles().map((profile) => profile.name)).toContain('Fast copy'),
+    ],
+    [
+      'deleteProfile',
+      () => deleteProfile(FAST.id, ctx()),
+      () => expect(rowProfiles().map((profile) => profile.id)).not.toContain(FAST.id),
+    ],
+  ]
+
+  it.each(writes)(
+    '%s throws the stale-store error, and the row holds its write',
+    async (_name, write, landed) => {
+      corruptAppearance()
+
+      await expect(write()).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+      landed()
+    },
+  )
+})

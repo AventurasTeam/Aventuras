@@ -20,6 +20,7 @@ import { __resetHttpCallKnownSecrets, redactHeaderValue, redactHeaders } from '@
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { commitAppSettingsOps, type AppSettingsOp } from './commit-ops'
+import { deleteProfile } from './profiles'
 import { updateProvider } from './providers'
 
 const PROV_1: ProviderInstance = {
@@ -634,5 +635,19 @@ describe('the redaction set, through updateProvider', () => {
     expect(redactHeaderValue('Bearer sk-local-key')).toBe('***')
     expect(redactHeaderValue(`Bearer ${NEW_KEY}`)).toBe('***')
     expect(redactHeaders({ 'x-proxy-auth': 'on' })).toEqual({ 'x-proxy-auth': '***' })
+  })
+})
+
+describe('deleteProfile, then a commit (Definition of done, Profiles)', () => {
+  it('leaves classifier and suggestion unset after a commit that changes only lore-mgmt', async () => {
+    expect(await deleteProfile('prof-a', ctx)).toStrictEqual({
+      status: 'deleted',
+      unsetAgents: ['classifier', 'suggestion'],
+    })
+
+    await commit([{ kind: 'set-assignment', agent: 'lore-mgmt', profileId: 'prof-b' }])
+
+    expect(rowColumn('assignments')).toStrictEqual({ 'lore-mgmt': 'prof-b' })
+    expect(appSettingsStore.getAppSettings().assignments).toStrictEqual({ 'lore-mgmt': 'prof-b' })
   })
 })
