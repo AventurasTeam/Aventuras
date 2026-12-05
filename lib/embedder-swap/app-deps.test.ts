@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { deleteStory } from '@/lib/actions'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -1004,6 +1005,26 @@ describe('lastErrorByStory', () => {
     await run
 
     expect(outcome).toBe('cancelled')
+    expect(lastError()).toBeUndefined()
+  })
+
+  it('a run that fails because its story was deleted records nothing for it', async () => {
+    const { ctx, sqlite } = await seedStores(onProvider(), PROVIDERS)
+    const listTables = async (): Promise<string[]> =>
+      (
+        sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
+          name: string
+        }[]
+      ).map((row) => row.name)
+    const engine = Promise.withResolvers<'completed'>()
+    vi.mocked(startSwap).mockReturnValue(engine.promise)
+
+    const run = startStorySwap('s1', TARGET, ctx)
+    await vi.waitFor(() => expect(startSwap).toHaveBeenCalledOnce())
+    await expect(deleteStory('s1', ctx, listTables)).resolves.toEqual({ status: 'deleted' })
+    engine.reject(new SwapStoryMissingError('s1'))
+
+    await expect(run).rejects.toBeInstanceOf(SwapStoryMissingError)
     expect(lastError()).toBeUndefined()
   })
 })

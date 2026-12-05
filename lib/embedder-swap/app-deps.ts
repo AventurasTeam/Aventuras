@@ -621,6 +621,7 @@ export async function countStoryEmbeddableRows(
 
 // A busy refusal is the user racing their own click, not a failure of the target. Admission
 // throws it before a stage runs; this only keeps one out of the store if a stage ever does.
+// A missing story has no surface left to show an error on, and its delete pruned the entry.
 async function recordingLastError(
   storyId: string,
   stage: () => Promise<'completed' | 'cancelled'>,
@@ -631,7 +632,8 @@ async function recordingLastError(
     if (outcome === 'completed') embedderSwapStore.clearLastError(storyId)
     return outcome
   } catch (error) {
-    if (!(error instanceof SwapBusyError)) embedderSwapStore.setLastError(storyId, messageOf(error))
+    if (!(error instanceof SwapBusyError || error instanceof SwapStoryMissingError))
+      embedderSwapStore.setLastError(storyId, messageOf(error))
     throw error
   }
 }
