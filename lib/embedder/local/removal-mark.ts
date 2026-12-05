@@ -48,7 +48,6 @@ export function tryMarkLocalModelForRemoval(
   }
 }
 
-/** Test seam: clears every mark and count. */
 export function __resetRemovalMarksForTest(): void {
   marked.clear()
   holds.clear()

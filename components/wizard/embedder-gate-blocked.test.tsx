@@ -48,7 +48,6 @@ describe('embedGateBody', () => {
   it.each([
     'wizard:embedGate.openEmbeddingModels',
     'wizard:embedGate.openProviders',
-    'wizard:embedGate.modelFallback',
     'wizard:embedGate.body.model-files-missing',
     'wizard:embedGate.body.model-damaged',
     'wizard:embedGate.body.missing-local-integration',
@@ -84,20 +83,6 @@ describe('embedGateBody', () => {
     )
   })
 
-  it('reads an unreadable manifest as damaged even when a file list came with it', () => {
-    expect(
-      embedGateBody({
-        reason: 'model-files-missing',
-        backend: 'local',
-        modelLabel: 'MiniLM-L6 (lightweight)',
-        missingFiles: ['tokenizer.json'],
-        corruptMeta: true,
-      }),
-    ).toBe(
-      "MiniLM-L6 (lightweight)'s install is damaged. Remove it in Embedding models and install it again to continue.",
-    )
-  })
-
   it.each([
     { label: 'MiniLM-L6 (lightweight)', note: 'a catalog display name' },
     { label: 'acme/custom-embed', note: 'a raw model id' },
@@ -106,17 +91,21 @@ describe('embedGateBody', () => {
 
     expect(embedGateBody({ ...base, reason: 'model-not-installed' })).toContain(label)
     expect(
-      embedGateBody({ ...base, reason: 'model-files-missing', missingFiles: ['config.json'] }),
+      embedGateBody({
+        ...base,
+        reason: 'model-files-missing',
+        corruptMeta: false,
+        missingFiles: ['config.json'],
+      }),
     ).toContain(label)
-    expect(embedGateBody({ ...base, reason: 'model-files-missing', corruptMeta: true })).toContain(
-      label,
-    )
-  })
-
-  it('falls back to generic wording when no model label came with the reason', () => {
-    expect(embedGateBody({ reason: 'model-not-installed', backend: 'local' })).toBe(
-      "The selected embedding model isn't downloaded yet. Install it to continue.",
-    )
+    expect(
+      embedGateBody({
+        ...base,
+        reason: 'model-files-missing',
+        corruptMeta: true,
+        missingFiles: [],
+      }),
+    ).toContain(label)
   })
 
   it('has its own copy for a missing integration', () => {

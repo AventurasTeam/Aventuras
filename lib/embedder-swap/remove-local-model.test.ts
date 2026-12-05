@@ -41,6 +41,7 @@ import {
   withTurnAdmission,
 } from './app-deps'
 import { relabelModel, resumeSwap, startSwap } from './engine'
+import { refreshInstalledModels } from './installed-models'
 import {
   listLocalModelUsers,
   removeLocalModel,
@@ -227,17 +228,32 @@ function deferred<T = void>() {
   return { promise, resolve }
 }
 
-function refusedBy(...stories: [StoryId, LocalModelActivity][]): RemoveLocalModelResult {
+/** The ctx with every read held until `gate` opens, so events land while the remove reads. */
+function holdingReads(ctx: DbCtx, gate: Promise<void>): DbCtx {
+  const hold = <T extends object>(target: T): T =>
+    new Proxy(target, {
+      get(obj, prop) {
+        const value: unknown = Reflect.get(obj, prop, obj)
+        if (typeof value !== 'function') return value
+        if (prop === 'then') {
+          return (...args: unknown[]) => gate.then(() => Reflect.apply(value, obj, args))
+        }
+        return (...args: unknown[]) => {
+          const result: unknown = Reflect.apply(value, obj, args)
+          return typeof result === 'object' && result !== null ? hold(result) : result
+        }
+      },
+    })
+  return { ...ctx, db: hold(ctx.db) }
+}
+
+type Busy = [StoryId, LocalModelActivity]
+
+function refusedBy(first: Busy, ...rest: Busy[]): RemoveLocalModelResult {
+  const user = ([storyId, activity]: Busy) => ({ storyId, title: TITLES[storyId], activity })
   return {
     status: 'refused',
-    refusal: {
-      kind: 'stories',
-      stories: stories.map(([storyId, activity]) => ({
-        storyId,
-        title: TITLES[storyId],
-        activity,
-      })),
-    },
+    refusal: { kind: 'stories', stories: [user(first), ...rest.map(user)] },
   }
 }
 
@@ -280,13 +296,79 @@ describe('listLocalModelUsers', () => {
     ])
   })
 
-  it('reads a story whose settings are malformed as no user, without failing the read', async () => {
+  it('reads a story whose settings are not JSON as no user, without failing the read', async () => {
     const ctx = await seed()
     const story = ctx.sqlite.prepare(
       "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
     )
     story.run('s5', 'Broken', '{ not json', 1000, 9000)
     story.run('s6', 'Unset', null, 1000, 9000)
+
+    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's2', title: TITLES.s2 },
+      { storyId: 's1', title: TITLES.s1 },
+    ])
+  })
+
+  // The settings repair keeps such a story's backend and model id, putting it back on the model.
+  it('reads a story whose settings fail their schema elsewhere by the model they name', async () => {
+    const ctx = await seed()
+    ctx.sqlite
+      .prepare(
+        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
+      )
+      .run(
+        's5',
+        'Bad Cadence',
+        JSON.stringify({ ...settingsOn('local', MINILM), classifierCadence: 'many' }),
+        1000,
+        9000,
+      )
+
+    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's5', title: 'Bad Cadence' },
+      { storyId: 's2', title: TITLES.s2 },
+      { storyId: 's1', title: TITLES.s1 },
+    ])
+  })
+
+  // The repair drops the swap markers, so it never lands such a story on the marker's target.
+  it("reads no user from a schema-failing story's swap marker towards the model", async () => {
+    const ctx = await seed()
+    ctx.sqlite
+      .prepare(
+        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
+      )
+      .run(
+        's5',
+        'Bad Cadence',
+        JSON.stringify({
+          ...settingsOn('local', GEMMA, { embedding_swap_target: MINILM }),
+          classifierCadence: 'many',
+        }),
+        1000,
+        9000,
+      )
+
+    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's2', title: TITLES.s2 },
+      { storyId: 's1', title: TITLES.s1 },
+    ])
+  })
+
+  it("reads no user from a schema-failing story on a provider naming the model's id", async () => {
+    const ctx = await seed()
+    ctx.sqlite
+      .prepare(
+        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
+      )
+      .run(
+        's5',
+        'Bad Cadence',
+        JSON.stringify({ ...settingsOn('provider', MINILM), classifierCadence: 'many' }),
+        1000,
+        9000,
+      )
 
     await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
       { storyId: 's2', title: TITLES.s2 },
@@ -392,7 +474,18 @@ describe('removeLocalModel', () => {
   it('refuses while a drain pass runs for a story on it', async () => {
     const ctx = await seed()
     const bridge = stubBridge()
-    setDrainRunningProbe(() => 's1')
+    setDrainRunningProbe(() => ['s1'])
+
+    await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(
+      refusedBy(['s1', 'updating-memory']),
+    )
+    expect(bridge.removeInstalled).not.toHaveBeenCalled()
+  })
+
+  it("refuses for a story on it while another story's drain pass is reported ahead of it", async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    setDrainRunningProbe(() => ['s3', 's1'])
 
     await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(
       refusedBy(['s1', 'updating-memory']),
@@ -553,6 +646,70 @@ describe('removeLocalModel', () => {
     }
   })
 
+  it('counts the open story by the settings it holds, when its database row names another model', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    currentStoryStore.set({
+      storyId: 's3',
+      branchId: 'b3',
+      definition: DEFINITION,
+      settings: settingsOn('local', MINILM),
+    })
+    generationStore.startRun(run('s3', 'b3'))
+
+    await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(refusedBy(['s3', 'generating']))
+    expect(bridge.removeInstalled).not.toHaveBeenCalled()
+  })
+
+  it('counts a story opened on a new branch while the remove reads the database', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    const reading = deferred()
+    const removal = removeLocalModel(MINILM, holdingReads(ctx, reading.promise))
+
+    currentStoryStore.set({
+      storyId: 's1',
+      branchId: 'b1-new',
+      definition: DEFINITION,
+      settings: settingsOn('local', MINILM),
+    })
+    const turn = deferred()
+    const pending = generationStore.bracketPendingTurn('b1-new', () => turn.promise)
+    reading.resolve()
+    try {
+      await expect(removal).resolves.toEqual(refusedBy(['s1', 'generating']))
+      expect(bridge.removeInstalled).not.toHaveBeenCalled()
+    } finally {
+      turn.resolve()
+      await pending
+    }
+  })
+
+  it('refuses for a swap towards it admitted while the remove reads the database', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    const reading = deferred()
+    const reached = deferred()
+    const release = deferred()
+    vi.mocked(startSwap).mockImplementation(async () => {
+      reached.resolve()
+      await release.promise
+      return 'completed'
+    })
+    const removal = removeLocalModel(MINILM, holdingReads(ctx, reading.promise))
+
+    const swap = startStorySwap('s3', { modelId: MINILM, backend: 'local' }, ctx)
+    await reached.promise
+    reading.resolve()
+    try {
+      await expect(removal).resolves.toEqual(refusedBy(['s3', 're-indexing']))
+      expect(bridge.removeInstalled).not.toHaveBeenCalled()
+    } finally {
+      release.resolve()
+      await swap
+    }
+  })
+
   it('sets the mark before the delete starts and clears it after', async () => {
     const ctx = await seed()
     const markedDuringDelete: boolean[] = []
@@ -590,6 +747,7 @@ describe('removeLocalModel', () => {
       await expect(resolveEmbedderConfigLive(onModel, NO_APP_DEFAULT, {})).resolves.toEqual({
         ok: false,
         reason: 'model-not-installed',
+        modelId: MINILM,
       })
       await expect(embedLocal(MINILM, ['query'])).rejects.toBeInstanceOf(EmbedderInitError)
       expect(bridge.embed).toHaveBeenCalledOnce()
@@ -599,7 +757,7 @@ describe('removeLocalModel', () => {
     await expect(removal).resolves.toEqual({ status: 'removed' })
   })
 
-  it('refuses a second remove while the first runs, and deletes once', async () => {
+  it("refuses a second remove while the first runs, keeps the first's mark, and deletes once", async () => {
     const ctx = await seed()
     const deleting = deferred()
     const bridge = stubBridge(async () => {
@@ -611,6 +769,9 @@ describe('removeLocalModel', () => {
     await vi.waitFor(() => expect(bridge.removeInstalled).toHaveBeenCalledOnce())
     try {
       await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(REFUSED_HELD)
+      expect(isLocalModelRemovalMarked(MINILM)).toBe(true)
+      await expect(embedLocal(MINILM, ['query'])).rejects.toBeInstanceOf(EmbedderInitError)
+      expect(bridge.embed).not.toHaveBeenCalled()
     } finally {
       deleting.resolve()
     }
@@ -638,6 +799,26 @@ describe('removeLocalModel', () => {
       status: 'ready',
       models: [expect.objectContaining({ id: MINILM })],
     })
+  })
+
+  it('lists afresh after the delete instead of joining a mount scan begun before it', async () => {
+    const ctx = await seed()
+    const bridge = stubBridge()
+    const beforeDelete = deferred<EmbedderInstalledFolder[]>()
+    bridge.listInstalled.mockImplementationOnce(() => beforeDelete.promise)
+    const mount = refreshInstalledModels(undefined, { coalesce: true })
+
+    const removal = removeLocalModel(MINILM, ctx)
+    // The mark clears in the same step that starts the remove's refresh.
+    await vi.waitFor(() => {
+      expect(bridge.removeInstalled).toHaveBeenCalledOnce()
+      expect(isLocalModelRemovalMarked(MINILM)).toBe(false)
+    })
+    beforeDelete.resolve([MINILM_ON_DISK])
+    await mount
+
+    await expect(removal).resolves.toEqual({ status: 'removed' })
+    expect(installedModelsStore.getState()).toEqual({ status: 'ready', models: [] })
   })
 
   it('returns a delete that throws as a failure, with the mark cleared', async () => {

@@ -72,17 +72,25 @@ const listing =
   (): Promise<InstalledModelInfo[]> =>
     Promise.resolve(models)
 
-// A listing the play releases, so it can assert while the inventory is still loading.
-function heldListing() {
-  let release: ((models: InstalledModelInfo[]) => void) | undefined
+// Every scan the host starts waits for the play to settle it, in the order the host asked, so a
+// play can assert while an open's inventory is still loading.
+function heldScans() {
+  let asked: ((outcome: InstalledModelInfo[] | Error) => void)[] = []
+  let settled = 0
   return {
     listInstalled: (): Promise<InstalledModelInfo[]> =>
-      new Promise((resolve) => {
-        release = resolve
+      new Promise((resolve, reject) => {
+        asked.push((outcome) => (outcome instanceof Error ? reject(outcome) : resolve(outcome)))
       }),
-    release: (models: InstalledModelInfo[]) => {
-      if (release == null) throw new Error('The host never asked for the inventory')
-      release(models)
+    settleNext: async (outcome: InstalledModelInfo[] | Error) => {
+      await waitFor(() => expect(asked.length).toBeGreaterThan(settled))
+      const settle = asked[settled]
+      settled += 1
+      settle(outcome)
+    },
+    reset: () => {
+      asked = []
+      settled = 0
     },
   }
 }
@@ -135,11 +143,15 @@ function StoreProbe() {
   const appDefault = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   const openSeq = currentStoryStore.useOpenSeq()
   const inventory = installedModelsStore.useInstalledModels((s) => s.status)
+  const installedCount = installedModelsStore.useInstalledModels((s) =>
+    s.status === 'ready' ? String(s.models.length) : '',
+  )
   return (
     <>
       <Text testID="probe-app-default">{appDefault ?? ''}</Text>
       <Text testID="probe-open-seq">{String(openSeq)}</Text>
       <Text testID="probe-inventory">{inventory}</Text>
+      <Text testID="probe-installed-count">{installedCount}</Text>
     </>
   )
 }
@@ -310,7 +322,6 @@ export const DefaultChangedMidOpenWaitsForNextOpen: Story = {
   },
   play: async () => {
     expect(await screen.findByTestId('probe-app-default')).toHaveTextContent(STORY_MODEL)
-    // The open is read only once the inventory is known; move the default after that.
     await waitForInventory('ready')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 
@@ -342,7 +353,7 @@ export const UpgradeOpensTheSwapDialog: Story = {
   },
 }
 
-const HELD = heldListing()
+const HELD = heldScans()
 
 // The open lands while the inventory loads: the latch waits for it rather than latching
 // "no prompt" for the whole open.
@@ -350,6 +361,7 @@ export const OpenedWhileTheInventoryLoads: Story = {
   args: { declineUpgrade: declineResolving(OK), navigate: fn(), listInstalled: HELD.listInstalled },
   beforeEach: async () => {
     resetStores()
+    HELD.reset()
     await seedAppDefault(APP_DEFAULT)
     currentStoryStore.open(STORY)
   },
@@ -358,12 +370,12 @@ export const OpenedWhileTheInventoryLoads: Story = {
     await waitForInventory('loading')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 
-    HELD.release([READY_APP_DEFAULT])
+    await HELD.settleNext([READY_APP_DEFAULT])
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(APP_DEFAULT)
   },
 }
 
-const HELD_UNDER_RECOVERY = heldListing()
+const HELD_UNDER_RECOVERY = heldScans()
 
 // Recovery at the open drops the prompt for that open: acknowledging it while the inventory is
 // still loading must not reopen the gate once the models land.
@@ -375,6 +387,7 @@ export const RecoveryAtTheOpenDropsThePromptWhileTheInventoryLoads: Story = {
   },
   beforeEach: async () => {
     resetStores()
+    HELD_UNDER_RECOVERY.reset()
     await seedAppDefault(APP_DEFAULT)
     recoveryReportStore.publish({
       reversed: [{ runId: 'r1', kind: 'per-turn', actionId: 'a1', storyId: STORY_ID, deltas: 1 }],
@@ -389,11 +402,12 @@ export const RecoveryAtTheOpenDropsThePromptWhileTheInventoryLoads: Story = {
 
     recoveryReportStore.claim()
     recoveryReportStore.acknowledge()
-    HELD_UNDER_RECOVERY.release([READY_APP_DEFAULT])
+    await HELD_UNDER_RECOVERY.settleNext([READY_APP_DEFAULT])
     await waitForInventory('ready')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 
     currentStoryStore.open(STORY)
+    await HELD_UNDER_RECOVERY.settleNext([READY_APP_DEFAULT])
     expect(await screen.findByRole('alertdialog')).toHaveTextContent(APP_DEFAULT)
   },
 }
@@ -420,6 +434,64 @@ export const ListingFailureNeverPrompts: Story = {
   },
   play: async () => {
     await waitForInventory('error')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  },
+}
+
+const FAILS_THEN_LISTS = heldScans()
+
+// A failed scan drops only its own open's prompt: the next open scans afresh.
+export const ListingFailureRetriesOnTheNextOpen: Story = {
+  args: {
+    declineUpgrade: declineResolving(OK),
+    navigate: fn(),
+    listInstalled: FAILS_THEN_LISTS.listInstalled,
+  },
+  beforeEach: async () => {
+    resetStores()
+    FAILS_THEN_LISTS.reset()
+    await seedAppDefault(APP_DEFAULT)
+    currentStoryStore.open(STORY)
+  },
+  play: async () => {
+    await FAILS_THEN_LISTS.settleNext(new Error('Embedder bridge unavailable'))
+    await waitForInventory('error')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+
+    currentStoryStore.open(STORY)
+    await FAILS_THEN_LISTS.settleNext([READY_APP_DEFAULT])
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(APP_DEFAULT)
+  },
+}
+
+const DEFAULT_REMOVED_LATER = heldScans()
+
+// The default's folder went outside the app between opens: the second open reads its own scan.
+export const DefaultRemovedBetweenOpensNeverPrompts: Story = {
+  args: {
+    declineUpgrade: declineResolving(OK),
+    navigate: fn(),
+    listInstalled: DEFAULT_REMOVED_LATER.listInstalled,
+  },
+  beforeEach: async () => {
+    resetStores()
+    DEFAULT_REMOVED_LATER.reset()
+    await seedAppDefault(APP_DEFAULT)
+    currentStoryStore.open(STORY)
+  },
+  play: async () => {
+    await DEFAULT_REMOVED_LATER.settleNext([READY_APP_DEFAULT])
+    await press('upgrade')
+    await expectPromptClosed()
+
+    currentStoryStore.open(STORY)
+    await waitFor(() => expect(screen.getByTestId('probe-open-seq')).toHaveTextContent('2'))
+    // Its scan still held, the open must not read the first open's listing, default included.
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await DEFAULT_REMOVED_LATER.settleNext([])
+    await waitFor(() =>
+      expect(screen.getByTestId('probe-installed-count')).toHaveTextContent(/^0$/),
+    )
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   },
 }

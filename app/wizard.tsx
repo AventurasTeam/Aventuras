@@ -30,12 +30,7 @@ import { clearLiveSession, saveLiveSession, saveStoryDraft } from '@/lib/actions
 import { resolveCalendar } from '@/lib/calendar'
 import { db, emptyWorkingState, execRaw, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import {
-  listInstalledLocal,
-  resolveEmbedderGate,
-  type EmbedderGateResult,
-  type InstalledModelInfo,
-} from '@/lib/embedder'
+import { listInstalledLocal, resolveEmbedderGate, type InstalledModelInfo } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, wizardStore } from '@/lib/stores'
 import { toast } from '@/lib/toast'
@@ -70,13 +65,6 @@ type GateState =
   | ({ status: 'blocked' } & EmbedderGateBlockedProps)
   | { status: 'unresolved'; message: string }
 
-function blockedGate(
-  result: Extract<EmbedderGateResult, { usable: false }>,
-  embeddingModelId: string | null,
-): GateState {
-  return { status: 'blocked', ...embedBlockedFields(result, embeddingModelId) }
-}
-
 async function resolveEntryGate(): Promise<GateState> {
   const { embeddingModelId, embeddingProviderId, defaultStorySettings, providers } =
     appSettingsStore.getAppSettings()
@@ -98,7 +86,7 @@ async function resolveEntryGate(): Promise<GateState> {
     { embeddingModelId, embeddingProviderId, defaultStorySettings, providers },
     installedLocal,
   )
-  return result.usable ? { status: 'ok' } : blockedGate(result, embeddingModelId)
+  return result.usable ? { status: 'ok' } : { status: 'blocked', ...embedBlockedFields(result) }
 }
 
 export default function WizardRoute() {
@@ -301,8 +289,7 @@ export default function WizardRoute() {
           if (result.status === 'embed-blocked') {
             // The embedder was removed mid-session; drop back to the entry-gate
             // surface (same rendering) so the fix path is the settings route.
-            const { status: _status, ...blocked } = result
-            setGate({ status: 'blocked', ...blocked })
+            setGate({ ...result, status: 'blocked' })
             flushAutosave()
             return
           }
@@ -447,15 +434,7 @@ export default function WizardRoute() {
       {/* Portaled to the app root, so it would float above a pushed Settings
           screen — the wizard stays mounted underneath. Render only while this
           screen is focused. */}
-      {gate.status === 'blocked' && isFocused ? (
-        <EmbedderGateBlocked
-          reason={gate.reason}
-          backend={gate.backend}
-          missingFiles={gate.missingFiles}
-          corruptMeta={gate.corruptMeta}
-          modelLabel={gate.modelLabel}
-        />
-      ) : null}
+      {gate.status === 'blocked' && isFocused ? <EmbedderGateBlocked {...gate} /> : null}
       {gate.status === 'unresolved' && isFocused ? (
         <EmbedderGateUnresolved message={gate.message} onRetry={runEntryGate} />
       ) : null}

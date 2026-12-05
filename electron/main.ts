@@ -414,8 +414,8 @@ async function boot(): Promise<void> {
     await evictPipeline(dir)
     return deletePartial(dir)
   })
-  ipcMain.handle('embedder:remove-installed', (_e, args: { modelId: string }) =>
-    removeInstalledModel({ modelId: args.modelId, isFolderBusy: embedderCalls.isFolderBusy }),
+  ipcMain.handle('embedder:remove-installed', (_e, args: unknown) =>
+    removeInstalledModel(args, { isFolderBusy: embedderCalls.isFolderBusy }),
   )
 
   createWindow()

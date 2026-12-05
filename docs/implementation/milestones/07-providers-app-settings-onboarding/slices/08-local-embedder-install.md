@@ -807,6 +807,55 @@ Canon and hygiene:
    LFS file's SHA-256, which would catch a corrupt download before the
    smoke test and let a retry skip completed files as the curated path
    does. Default: canon's rule; raised at planning.
+6. **An eviction releases the model's session.** Since Slice 7.5,
+   `evictPipeline` (`electron/embedder/service.ts`) awaits the cached
+   pipeline and calls `dispose()`, and native `evictBundle`
+   (`lib/embedder/local/runtime.native.ts`) awaits the bundle and calls
+   `session.release()`. That is safe for a remove, whose mark and hold
+   leave no call running on the model. The EP change above evicts inside
+   `withLocalModelHold`, which counts calls rather than excluding them,
+   so "an embed already running finishes on the session it holds" no
+   longer holds: the eviction can release a session a turn's retrieval
+   or the drain is embedding on. Default: the EP change drops the cached
+   session without releasing it while another hold on the model is open,
+   and releases it when the count reaches zero. The alternative waits
+   for the other holds to end before evicting.
+7. **Cancelling a curated download while its smoke test loads.** Since
+   Slice 7.5 the download dialog's cleanup (`embedder:delete-partial`,
+   native `deletePartial`) awaits the eviction, which waits for a session
+   still building before it deletes the folder. A user who cancels
+   during the smoke test and presses `Get` on the same model before that
+   build settles has the new attempt's files deleted under its verify;
+   the attempt fails and `Retry` recovers. `+ Add model` takes over the
+   curated download, so its cancel and cleanup sequencing settles this.
+   Default: an attempt on a model waits for that model's pending cleanup.
+8. **A second `Get` before the install's refresh lands.** After a
+   curated `Get` installs, the Embedding models panel refreshes the
+   listing, and the store keeps the previous ready listing until that
+   refresh lands, so the just-installed model's row shows an enabled
+   `Get` meanwhile. A second `Get` there, cancelled, runs the cleanup
+   that deletes the model's whole folder, the fresh install with it.
+   Older than Slice 7.5 (`main` gated `Get` on the same listing);
+   `+ Add model` builds its not-installed list from that listing, so it
+   settles this. Default: no install starts while an installed-models
+   refresh is pending, `Get` disabled until the newest refresh lands
+   (CodeRabbit's suggestion on #862).
+9. **A native download after a cancel.** The native driver's `cancelled`
+   flag (`lib/embedder/download/driver.native.ts`) is never reset, and the
+   Embedding models row keeps one driver per catalog entry, so after a
+   `Cancel` every later `Get` or `Retry` on that row fails as a download
+   error once a file transfers. Desktop takes the cancel from main's
+   result and is unaffected. Older than Slice 7.5. Default: each attempt
+   starts uncancelled.
+10. **Main's install writes follow a planted symlink.** `persist-install`
+    writes `LICENSE.txt` and `.attestation` through a symlinked model
+    folder or file, and `download-file` follows a dangling `.part` link
+    (`electron/embedder/downloads.ts`). Slice 7.5 refuses a symlinked
+    folder in its own handlers (remove and the last-test write) with an
+    `lstat`; the import paths and the `runtime-ep` IPC write into the same
+    folders, under the rule that main trusts nothing the renderer hands
+    it. Default: the same refusal on every write path, the curated
+    download's included.
 
 ## Implementation notes
 

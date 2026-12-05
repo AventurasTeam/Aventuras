@@ -8,7 +8,6 @@ const REASON_KEY = {
   'missing-local-integration': 'missingIntegration',
 } as const satisfies Record<Exclude<EmbedderConfigFailure['reason'], 'model-files-missing'>, string>
 
-/** The Memory tab's line for a story whose embedder config doesn't resolve. */
 export function memoryReasonText(failure: EmbedderConfigFailure): string {
   if (failure.reason === 'model-files-missing') {
     return failure.corruptMeta

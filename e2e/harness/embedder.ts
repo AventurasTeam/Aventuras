@@ -27,7 +27,6 @@ function catalogModels(): CatalogModel[] {
   ).models
 }
 
-/** How the app labels a model in its copy: the catalog's display name, else the id. */
 export function modelLabel(modelId: string): string {
   return catalogModels().find((m) => m.id === modelId)?.displayName ?? modelId
 }

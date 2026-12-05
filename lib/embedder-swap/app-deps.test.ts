@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
+import { deleteStory } from '@/lib/actions'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -19,6 +20,7 @@ import {
   type EmbeddedFieldRow,
   type EmbeddingTarget,
   type ProviderInstance,
+  type SqlOp,
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
@@ -48,7 +50,7 @@ import {
   buildDrainController,
   cancelStorySwap,
   composeRetrievalEmbedDeps,
-  drainRunningStoryId,
+  drainRunningStoryIds,
   embedClassifierDescriptions,
   isStorySwapPending,
   setDrainRunningProbe,
@@ -64,9 +66,11 @@ import {
   resumeStorySwap,
   runExclusive,
   startStorySwap,
+  storyIdsWithAdmittedLocalTarget,
   SwapBusyError,
   SwapConfigError,
   swapMarkerStored,
+  withTurnAdmission,
 } from './app-deps'
 import {
   cancelSwap,
@@ -346,6 +350,59 @@ describe('user-origin hard gate', () => {
   })
 })
 
+// A remove lists a story by its admitted target: a refused operation's must neither appear nor
+// replace the target of the one in flight.
+describe('admission target on a refusal', () => {
+  const OTHER = 'Xenova/bge-small-en-v1.5'
+
+  it.each([
+    ['start', (ctx: DbCtx) => startStorySwap('s1', { modelId: OTHER, backend: 'local' }, ctx)],
+    ['relabel', (ctx: DbCtx) => relabelStory('s1', { modelId: OTHER, backend: 'local' }, ctx)],
+  ])(
+    'a %s refused as busy records nothing and keeps the in-flight target',
+    async (_label, invoke) => {
+      const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+      const engine = Promise.withResolvers<'completed'>()
+      vi.mocked(startSwap).mockReturnValue(engine.promise)
+      const inFlight = startStorySwap('s1', { modelId: GEMMA, backend: 'local' }, ctx)
+      onTestFinished(async () => {
+        engine.resolve('completed')
+        await inFlight
+      })
+
+      await expect(invoke(ctx)).rejects.toBeInstanceOf(SwapBusyError)
+
+      expect(storyIdsWithAdmittedLocalTarget(OTHER)).toEqual([])
+      expect(storyIdsWithAdmittedLocalTarget(GEMMA)).toEqual(['s1'])
+    },
+  )
+
+  it.each([
+    ['the hard gate', () => startHardGate()],
+    [
+      'an admitted turn',
+      () => {
+        const turn = Promise.withResolvers<void>()
+        const admitted = withTurnAdmission('s1', () => turn.promise)
+        onTestFinished(async () => {
+          turn.resolve()
+          await admitted
+        })
+      },
+    ],
+  ])('a start refused for %s records nothing', async (_label, block) => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    block()
+
+    await expect(startStorySwap('s1', { modelId: OTHER, backend: 'local' }, ctx)).resolves.toEqual({
+      status: 'rejected',
+      reason: 'generation in flight',
+    })
+
+    expect(storyIdsWithAdmittedLocalTarget(OTHER)).toEqual([])
+  })
+})
+
 function settingsOf(
   sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite'],
 ): Record<string, unknown> {
@@ -517,7 +574,7 @@ describe('resolveStorySwapConfigLive', () => {
         { modelId: GEMMA, backend: 'local' },
         vi.fn(async () => [installedModel(MINILM)]),
       ),
-    ).resolves.toEqual({ ok: false, reason: 'model-not-installed' })
+    ).resolves.toEqual({ ok: false, reason: 'model-not-installed', modelId: GEMMA })
   })
 
   it("lists nothing for a provider target, reading its provider's capabilities", async () => {
@@ -885,7 +942,8 @@ describe('lastErrorByStory', () => {
   // A provider target resolves without reading the installed models.
   const onProvider = (): StorySettings =>
     storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1')
-  const lastError = (): string | undefined => embedderSwapStore.getState().lastErrorByStory.s1
+  const lastError = (): string | undefined =>
+    embedderSwapStore.getState().lastErrorByStory.get('s1')
 
   it.each([
     [
@@ -1004,6 +1062,31 @@ describe('lastErrorByStory', () => {
     await run
 
     expect(outcome).toBe('cancelled')
+    expect(lastError()).toBeUndefined()
+  })
+
+  it('a run that fails because its story was deleted records nothing for it', async () => {
+    const { ctx, sqlite } = await seedStores(onProvider(), PROVIDERS)
+    const listTables = async (): Promise<string[]> =>
+      (
+        sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as {
+          name: string
+        }[]
+      ).map((row) => row.name)
+    const engine = Promise.withResolvers<'completed'>()
+    vi.mocked(startSwap).mockReturnValue(engine.promise)
+    const run = startStorySwap('s1', TARGET, ctx)
+    const settled = run.catch(() => {})
+    onTestFinished(async () => {
+      engine.reject(new SwapStoryMissingError('s1'))
+      await settled
+    })
+
+    await vi.waitFor(() => expect(startSwap).toHaveBeenCalledOnce())
+    await expect(deleteStory('s1', ctx, listTables)).resolves.toEqual({ status: 'deleted' })
+    engine.reject(new SwapStoryMissingError('s1'))
+
+    await expect(run).rejects.toBeInstanceOf(SwapStoryMissingError)
     expect(lastError()).toBeUndefined()
   })
 })
@@ -1651,7 +1734,11 @@ describe('buildDrainController — the pass listing', () => {
     await openStory(storySettings({ embeddingBackend: 'local' }, MINILM, null))
     const deps = drainDepsOf()
 
-    expect(deps.resolveConfig('s1', [])).toEqual({ ok: false, reason: 'model-not-installed' })
+    expect(deps.resolveConfig('s1', [])).toEqual({
+      ok: false,
+      reason: 'model-not-installed',
+      modelId: MINILM,
+    })
     expect(deps.resolveConfig('s1', [installedModel(MINILM)])).toMatchObject({
       ok: true,
       config: { backend: 'local', modelId: MINILM },
@@ -1659,13 +1746,106 @@ describe('buildDrainController — the pass listing', () => {
   })
 
   it("reports the running pass's story through the probe", () => {
-    expect(drainRunningStoryId()).toBeNull()
+    expect(drainRunningStoryIds()).toEqual([])
 
     const controller = buildDrainController({ db: {} as DbCtx['db'], runInTransaction: vi.fn() })
-    expect(drainRunningStoryId()).toBeNull()
+    expect(drainRunningStoryIds()).toEqual([])
 
     vi.spyOn(controller, 'runningStoryId').mockReturnValue('s1')
-    expect(drainRunningStoryId()).toBe('s1')
+    expect(drainRunningStoryIds()).toEqual(['s1'])
+  })
+
+  const ctx: DbCtx = { db: {} as DbCtx['db'], runInTransaction: vi.fn() }
+
+  // A boot re-run stops the controller and builds another, as wireDrainWorker's teardown does.
+  function buildBlockingController(embedded: Promise<SqlOp[]>) {
+    const real = vi.mocked(createDrainController).getMockImplementation()
+    if (real === undefined) throw new Error('createDrainController lost its implementation')
+    const embedRows = vi.fn(() => embedded)
+    vi.mocked(createDrainController).mockImplementationOnce((deps) =>
+      real({
+        ...deps,
+        hasActiveRun: () => false,
+        snapshotInstalled: async () => [],
+        resolveConfig: () => ({
+          ok: true,
+          config: {
+            backend: 'local',
+            modelId: MINILM,
+            dim: 384,
+            documentPrefix: '',
+            queryPrefix: '',
+          },
+        }),
+        loadStaleRows: async () => [
+          { kind: 'entity', id: 'e1', branchId: 'b1', fields: ['Name', 'Desc'] },
+        ],
+        revalidateRows: async (_config, rows) => ({ staleRows: rows, freshOps: [] }),
+        embedRows,
+      }),
+    )
+    return { controller: buildDrainController(ctx), embedRows }
+  }
+
+  it("reports a stopped controller's pass until it settles, past a newer controller", async () => {
+    const embedded = Promise.withResolvers<SqlOp[]>()
+    const { controller: first, embedRows } = buildBlockingController(embedded.promise)
+    onTestFinished(() => embedded.resolve([]))
+    first.kick('s1')
+    await vi.waitFor(() => expect(embedRows).toHaveBeenCalledOnce())
+
+    first.stop()
+    const second = buildDrainController(ctx)
+    onTestFinished(() => second.stop())
+
+    expect(second.runningStoryId()).toBeNull()
+    expect(drainRunningStoryIds()).toEqual(['s1'])
+    embedded.resolve([])
+    await vi.waitFor(() => expect(first.runningStoryId()).toBeNull())
+    expect(drainRunningStoryIds()).toEqual([])
+  })
+
+  it("reports a newer controller's pass beside a stopped controller's", async () => {
+    const firstEmbedded = Promise.withResolvers<SqlOp[]>()
+    const { controller: first, embedRows: firstEmbeds } = buildBlockingController(
+      firstEmbedded.promise,
+    )
+    onTestFinished(() => firstEmbedded.resolve([]))
+    first.kick('s1')
+    await vi.waitFor(() => expect(firstEmbeds).toHaveBeenCalledOnce())
+    first.stop()
+
+    const secondEmbedded = Promise.withResolvers<SqlOp[]>()
+    const { controller: second, embedRows: secondEmbeds } = buildBlockingController(
+      secondEmbedded.promise,
+    )
+    onTestFinished(() => {
+      second.stop()
+      secondEmbedded.resolve([])
+    })
+    second.kick('s2')
+    await vi.waitFor(() => expect(secondEmbeds).toHaveBeenCalledOnce())
+
+    expect(drainRunningStoryIds()).toEqual(['s1', 's2'])
+  })
+
+  it('stops consulting a stopped controller once its pass has settled', async () => {
+    const embedded = Promise.withResolvers<SqlOp[]>()
+    const { controller: first, embedRows } = buildBlockingController(embedded.promise)
+    onTestFinished(() => embedded.resolve([]))
+    first.kick('s1')
+    await vi.waitFor(() => expect(embedRows).toHaveBeenCalledOnce())
+    first.stop()
+    buildDrainController(ctx).stop()
+    embedded.resolve([])
+    await vi.waitFor(() => expect(first.runningStoryId()).toBeNull())
+
+    const third = buildDrainController(ctx)
+    onTestFinished(() => third.stop())
+    const consulted = vi.spyOn(first, 'runningStoryId')
+
+    expect(drainRunningStoryIds()).toEqual([])
+    expect(consulted).not.toHaveBeenCalled()
   })
 })
 

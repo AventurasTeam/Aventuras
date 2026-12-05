@@ -2,7 +2,8 @@ import { Directory, File } from 'expo-file-system'
 import type { InferenceSession, Tensor } from 'onnxruntime-react-native'
 
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderInstalledFolder } from '@/types/embedder-bridge'
+import { messageOf } from '@/lib/thrown'
+import type { EmbedderInstalledFolder, EmbedderWriteResult } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
 import { embeddersRoot, modelDir } from './paths.native'
@@ -78,14 +79,18 @@ export async function evictBundle(modelId: string): Promise<void> {
   }
 }
 
+// After an evict the key may hold a rebuild, which a later evict must still release.
+function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: Promise<T>): void {
+  if (cache.get(key) === entry) cache.delete(key)
+}
+
 function getTokenizerOnly(modelId: string): Promise<TokenizerFn> {
   const key = sanitizeModelDirName(modelId)
-  let tokenizer = tokenizerOnly.get(key)
-  if (!tokenizer) {
-    tokenizer = loadTokenizer(modelDir(modelId))
-    tokenizerOnly.set(key, tokenizer)
-    tokenizer.catch(() => tokenizerOnly.delete(key))
-  }
+  const cached = tokenizerOnly.get(key)
+  if (cached) return cached
+  const tokenizer = loadTokenizer(modelDir(modelId))
+  tokenizerOnly.set(key, tokenizer)
+  tokenizer.catch(() => forgetIfCached(tokenizerOnly, key, tokenizer))
   return tokenizer
 }
 
@@ -121,18 +126,17 @@ async function countWithTokenizer(modelId: string, texts: string[]): Promise<num
 
 function getBundle(modelId: string): Promise<SessionBundle> {
   const key = sanitizeModelDirName(modelId)
-  let bundle = bundles.get(key)
-  if (!bundle) {
-    bundle = buildBundle(modelId)
-    bundles.set(key, bundle)
-    bundle.catch((error: unknown) => {
-      logger.error('embedder.bundle_build_failed', {
-        modelId,
-        error: error instanceof Error ? error.message : String(error),
-      })
-      bundles.delete(key)
+  const cached = bundles.get(key)
+  if (cached) return cached
+  const bundle = buildBundle(modelId)
+  bundles.set(key, bundle)
+  bundle.catch((error: unknown) => {
+    logger.error('embedder.bundle_build_failed', {
+      modelId,
+      error: error instanceof Error ? error.message : String(error),
     })
-  }
+    forgetIfCached(bundles, key, bundle)
+  })
   return bundle
 }
 
@@ -277,10 +281,6 @@ function folderSizeBytes(dir: Directory): number {
 
 type ManifestRead = EmbedderInstalledFolder['meta']
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function parseJson(text: string): ManifestRead {
   try {
     return { ok: true, value: JSON.parse(text) as unknown }
@@ -388,9 +388,7 @@ function deleteFolderKeepingManifestLast(dir: Directory): void {
   dir.delete()
 }
 
-export async function removeInstalledLocal(
-  modelId: string,
-): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function removeInstalledLocal(modelId: string): Promise<EmbedderWriteResult> {
   // Mirrors main's resolveModelDir: no segment may walk out of the embedders folder.
   const segments = modelId.split(/[/\\]/)
   if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {

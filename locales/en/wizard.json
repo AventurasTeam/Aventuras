@@ -99,7 +99,6 @@
     "openEmbeddingModels": "Open Embedding models",
     "openProviders": "Open Providers",
     "back": "← Back",
-    "modelFallback": "The selected embedding model",
     "body": {
       "no-model": "Choose an embedding model before creating a story. Memory retrieval needs one to index your cast and world.",
       "no-model-provider": "Enter the embedding model name your provider should use. Memory retrieval needs one to index your cast and world.",

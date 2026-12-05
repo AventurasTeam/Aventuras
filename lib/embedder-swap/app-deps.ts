@@ -212,11 +212,6 @@ export function storyAdmissionOwner(storyId: string): 'turn' | 'embedder' | null
   return storyAdmissions.get(storyId)?.owner ?? null
 }
 
-export function isStoryEmbedderInFlight(storyId: string): boolean {
-  return inFlight.has(storyId)
-}
-
-/** Stories whose admitted engine operation targets this local model, folder-keyed. */
 export function storyIdsWithAdmittedLocalTarget(modelId: string): string[] {
   const folder = sanitizeModelDirName(modelId)
   return [...admittedLocalTargets]
@@ -365,7 +360,7 @@ function storySwapResolveInput(
   }
 }
 
-/** Takes the caller's listing so one pass scans the model folders once; a lone caller resolves live. */
+/** Takes the caller's listing so a pass scans the folders once; a lone caller resolves live. */
 export function resolveStorySwapConfig(
   storyId: string,
   target: EmbeddingTarget,
@@ -619,8 +614,8 @@ export async function countStoryEmbeddableRows(
   }
 }
 
-// A busy refusal is the user racing their own click, not a failure of the target. Admission
-// throws it before a stage runs; this only keeps one out of the store if a stage ever does.
+// Busy refusals (the user racing their own click) and missing stories (delete pruned the entry,
+// no surface left) are not target failures: keep them out of lastError.
 async function recordingLastError(
   storyId: string,
   stage: () => Promise<'completed' | 'cancelled'>,
@@ -631,7 +626,8 @@ async function recordingLastError(
     if (outcome === 'completed') embedderSwapStore.clearLastError(storyId)
     return outcome
   } catch (error) {
-    if (!(error instanceof SwapBusyError)) embedderSwapStore.setLastError(storyId, messageOf(error))
+    if (!(error instanceof SwapBusyError || error instanceof SwapStoryMissingError))
+      embedderSwapStore.setLastError(storyId, messageOf(error))
     throw error
   }
 }
@@ -830,16 +826,19 @@ export function kickStoryDrain(storyId: string): void {
   drainKickSink?.(storyId)
 }
 
-let drainRunningProbe: (() => string | null) | null = null
+let drainRunningProbe: (() => readonly string[]) | null = null
 
-export function setDrainRunningProbe(probe: (() => string | null) | null): void {
+export function setDrainRunningProbe(probe: (() => readonly string[]) | null): void {
   drainRunningProbe = probe
 }
 
-/** The story the drain's running pass is for, or null. */
-export function drainRunningStoryId(): string | null {
-  return drainRunningProbe?.() ?? null
+export function drainRunningStoryIds(): readonly string[] {
+  return drainRunningProbe?.() ?? []
 }
+
+// A boot re-run stops the previous controller while its pass may still be embedding, so the probe
+// reports its story beside the new controller's until it retires; each build drops the retired ones.
+let drainControllers: readonly ReturnType<typeof createDrainController>[] = []
 
 async function loadStaleRows(branchIds: readonly string[]): Promise<EmbeddedFieldRow[]> {
   const out: EmbeddedFieldRow[] = []
@@ -923,6 +922,7 @@ export function buildDrainController(
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   })
-  setDrainRunningProbe(() => controller.runningStoryId())
+  drainControllers = [...drainControllers.filter((built) => !built.isRetired()), controller]
+  setDrainRunningProbe(() => drainControllers.flatMap((built) => built.runningStoryId() ?? []))
   return controller
 }

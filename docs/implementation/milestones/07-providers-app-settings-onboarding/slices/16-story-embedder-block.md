@@ -582,6 +582,17 @@ change amends the scope above.
 - **The listing-failed state.** Default: a reason line and a disabled
   reason, no retry button, since a remount retries. Canon has no copy
   for it; the canon edit adds it.
+- **Reselecting Story Settings · Memory doesn't rescan the installed
+  models.** The story settings shell renders every tab's panel at once
+  and only hides the inactive ones
+  (`components/shells/story-settings-shell.tsx:103`), so
+  `useInstalledModels`'s mount-time scan runs once per screen, and the
+  listing-failed default above doesn't retry on a reselect. A change
+  made on disk outside the app (desktop users can edit userData) shows
+  only after another rescan; the Android device check saw a deleted
+  `tokenizer.json` still read "retrying" until App Settings · Embedding
+  models rescanned. Found at Slice 7.5's review (2026-12-05) and moved
+  here from triage. Default: a refresh when the Memory tab is shown.
 
 ## Implementation notes
 

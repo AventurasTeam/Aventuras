@@ -5,7 +5,6 @@ import {
   embedderCatalogSchema,
   getCatalogEntry,
   getDefaultCatalogEntry,
-  localModelDim,
   localModelMaxInputTokens,
 } from './catalog'
 import { EMBEDDER_INTEGRATIONS } from './integrations'
@@ -42,18 +41,6 @@ describe('EMBEDDER_CATALOG', () => {
         expect(file.sha256).toMatch(SHA256_RE)
       }
     }
-  })
-
-  it('localModelDim returns the known dim for MiniLM', () => {
-    expect(localModelDim('Xenova/all-MiniLM-L6-v2')).toBe(384)
-  })
-
-  it('localModelDim returns the known dim for EmbeddingGemma', () => {
-    expect(localModelDim('onnx-community/embeddinggemma-300m-ONNX')).toBe(768)
-  })
-
-  it('localModelDim returns undefined for an unknown id', () => {
-    expect(localModelDim('nonexistent/model')).toBeUndefined()
   })
 
   it('EmbeddingGemma entry carries a weights-sidecar files entry', () => {
