@@ -60,10 +60,9 @@ const DEFAULT_NARRATIVE = APP_SETTINGS_DEFAULTS.profiles.filter(
 )
 
 /**
- * Boot-time row normalization, run before the first load: materializes schema-added defaults
- * absent from a stored column, and appends the defaults' unset narrative profile to a row that holds
- * none. Add-only, so a downgrade never prunes a newer build's data. A row the schema rejects is left
- * untouched for the recovery screen; a steady-state boot diffs clean and writes nothing.
+ * Boot-time, pre-load: fills schema-added defaults absent from storage and appends the unset
+ * narrative profile when none exists. Add-only (a downgrade never prunes); a schema-rejected row
+ * is left for the recovery screen; a steady-state boot writes nothing.
  */
 export async function normalizeAppSettingsRow(ctx: DbCtx): Promise<NormalizeAppSettingsResult> {
   const [row] = await ctx.db

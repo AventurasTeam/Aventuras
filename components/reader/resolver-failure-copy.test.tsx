@@ -98,9 +98,8 @@ function resolve(kind: ConfigFailureKind, set: WordingSet): string | undefined {
 }
 
 describe('resolver failure copy', () => {
-  // Distinct copy per key is what lets the per-kind checks below tell a swap apart. Kinds share a
-  // key only in the fix set, where profile-missing, no-model-selected and tool-calling-off open the
-  // same screen.
+  // Distinct copy per key lets the per-kind checks tell a swap apart; only the fix set shares keys
+  // (profile-missing, no-model-selected, tool-calling-off open one screen).
   it.each(SETS)('gives each kind its own real %s copy', (set) => {
     const keys = KINDS.map((kind) => EXPECTED[kind][set])
     expect(keys.filter((key) => !hasCopy(key))).toEqual([])

@@ -106,8 +106,7 @@ function resolveUpstream(ctx: MockContext, lane: Lane) {
   return ctx.state.upstreams.find((u) => u.id === lane.upstreamId) ?? null
 }
 
-// Narrative carried <state> yet a classifier still ran: the fold failed (block unparsed, or the
-// story's piggybackMode is off); otherwise this path looks identical to the real one.
+// Annotates a classifier run after a narrative that carried <state>; it'd look like the real path.
 function piggybackNote(ctx: MockContext, key: string): string | undefined {
   if (!PER_TURN_CLASSIFIER_LANES.has(key)) return undefined
   if (ctx.log.lastNarrativeHadState === true)

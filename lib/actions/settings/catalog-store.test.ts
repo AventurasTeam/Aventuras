@@ -71,7 +71,7 @@ function rowProvider(id: string): ProviderInstance | undefined {
   return (JSON.parse(rowProvidersText()) as ProviderInstance[]).find((p) => p.id === id)
 }
 
-// The store's re-read fails while a writer's own columns still land: the schema rejects this density.
+// The store's re-read fails while a writer's own columns still land: the schema rejects this.
 function breakTheReRead(): void {
   testDb.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
 }
@@ -401,10 +401,9 @@ describe('storeModelCatalog: the stale store', () => {
 })
 
 describe('storeModelCatalog beside the dimension writer', () => {
-  // Order matters: the probe's statement runs first, and both calls read the store before either
-  // re-reads it, so a merge built from the store's copy would write the list back without the
-  // dimension. Neither writer awaits before its runInTransaction call, which the test database
-  // runs synchronously, so keep the pre-batch work synchronous.
+  // Order matters: the probe's statement runs first and both calls read the store before either
+  // re-reads, so a merge from the store's copy would drop the dimension. Keep pre-batch work
+  // synchronous: neither writer awaits before runInTransaction, which the test db runs in-line.
   it('a probe for a custom id the fetch skips and the fetch, run together, both land', async () => {
     await storeProviders([{ ...P1, customModelIds: ['embed-custom'] }])
 

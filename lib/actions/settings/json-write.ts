@@ -10,21 +10,18 @@ export function jsonArg(value: unknown): SQL {
 }
 
 /**
- * RFC 7386 merge of `patch` onto a JSON object column, evaluated inside SQLite.
- * Keys absent from `patch` keep their stored value, so two writers touching
- * different keys don't clobber each other through a stale snapshot. A key whose
- * patch value is `null` is deleted: that is how a settings writer removes one. A
- * value that may itself hold `null` (a profile's `customJson`) is written whole.
+ * RFC 7386 merge of `patch` onto a JSON object column, inside SQLite: absent keys keep their stored
+ * value (no stale-snapshot clobber between writers); a `null` patch value deletes its key. A value
+ * that may itself hold `null` (a profile's `customJson`) is written whole.
  */
 export function jsonMergeObject(column: AnyColumn, patch: object): SQL {
   return sql`json_patch(${column}, ${jsonArg(patch)})`
 }
 
 /**
- * Rebuilds a JSON array column with the element whose `$.id` matches `id` replaced by
- * `rewrite(element)`; every sibling passes through as stored. `rewrite` runs while the SQL is
- * built, so anything it throws lands before a statement runs. Its own subqueries must not alias
- * `elem`, which names the element here.
+ * Rebuilds a JSON array column, replacing the element whose `$.id` is `id` with `rewrite(element)`;
+ * siblings pass through. `rewrite` runs at SQL build time, so a throw lands before any statement.
+ * Its own subqueries must not alias `elem`.
  */
 export function jsonRewriteArrayElementById(
   column: AnyColumn,

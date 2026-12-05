@@ -11,10 +11,8 @@ import { CORS_HEADERS, MOCK_CONTEXT_WINDOW } from './respond/wire'
 
 const UI_PATH = join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
 
-// The dev seed's profiles and favourite name `seed/narrative` (lib/db/devtools/seed-dataset.ts),
-// and a catalog refresh drops a listed id the server stops listing, so it is offered under that
-// exact id. The mock answers every id alike, whatever its name; the second gives the picker
-// another model.
+// `seed/narrative` must be listed: the dev seed names it, and a catalog refresh drops listed ids
+// the server stops listing. The mock answers every id alike; the second just fills the picker.
 const MODEL_IDS = ['seed/narrative', 'mock/no-tagged-block']
 
 export type MockServer = {

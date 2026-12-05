@@ -149,9 +149,8 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
   const cfg = appSettingsStore.getAppSettings()
 
   const modelConfig = modelConfigOf(cfg, open.settings)
-  // The story's switch alone (docs/memory/piggyback.md → When piggyback fires). Read ahead of the
-  // call so an off turn's prompt skips the state-emission apparatus: the per-turn fallback
-  // classifier extracts that turn's state instead.
+  // The story's switch alone (docs/memory/piggyback.md → When piggyback fires). Read before the
+  // call so an off turn's prompt skips state emission; the fallback classifier covers it.
   const piggybackShouldFire = resolvePiggybackFires({
     piggybackMode: open.settings.piggybackMode ?? 'off',
   })

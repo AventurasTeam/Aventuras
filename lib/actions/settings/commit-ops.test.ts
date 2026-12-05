@@ -125,7 +125,7 @@ const rename = (providerId: string, displayName: string): AppSettingsOp => ({
   patch: { set: { displayName } },
 })
 
-// An unparseable value in a column no op touches: the write lands, the re-read reports config-corrupt.
+// An unparseable value in a column no op touches: the write lands, the re-read is config-corrupt.
 function breakTheReRead(): void {
   t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
 }
@@ -388,7 +388,7 @@ describe('the endpoint wipe', () => {
     capabilityOverrides: PROV_1.capabilityOverrides,
   }
 
-  // A reported input far under the estimate: a suspected truncation, noticed once per provider and model.
+  // Reported input far under the estimate: a suspected truncation, noticed once per provider+model.
   const LOW_USAGE: LanguageModelUsage = {
     inputTokens: 10,
     inputTokenDetails: {

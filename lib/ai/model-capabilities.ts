@@ -4,9 +4,8 @@ import type { CapabilityOverride, ProviderCapabilities, ProviderInstance } from 
 export type ModelCapabilities = ProviderCapabilities & CapabilityOverride
 
 /**
- * The cached (detected) capabilities with the model's override spread over them: an own override
- * key wins, `false` included, and a key it lacks inherits detection. A custom id with only an
- * override resolves to it; no cached entry and no override resolves to `undefined`.
+ * Cached (detected) capabilities with the model's override spread over them: an own override key
+ * wins, `false` included; a missing key inherits detection. No entry and no override: `undefined`.
  */
 export function resolveModelCapabilities(
   providerId: string,

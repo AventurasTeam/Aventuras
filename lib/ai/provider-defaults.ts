@@ -18,9 +18,8 @@ export type ProviderDefaultsTable = Readonly<
 export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {}
 
 /**
- * Whether a catalog fetch stored a list to check models against: `cachedAt` set and an entry the
- * fetch flagged `listed`. Kept custom entries and probed ones carry none, so neither makes one
- * (C10).
+ * Whether a catalog fetch stored a list to check models against: `cachedAt` set and an entry
+ * flagged `listed`; kept custom and probed entries carry no flag (C10).
  */
 export function hasFetchedModelList(
   provider: Pick<ProviderInstance, 'cachedAt' | 'cachedModels'>,

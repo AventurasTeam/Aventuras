@@ -44,10 +44,9 @@ export async function updateProvider(id: string, patch: ProviderPatch, ctx: DbCt
   await commitAppSettingsOps([{ kind: 'patch-provider', providerId: id, patch }], ctx)
 }
 
-// The nested upsert runs inside SQLite so two probes for different models on one provider cannot
-// each persist a cachedModels snapshot taken before the other landed. Probe dedup (embedder.ts) is
-// keyed by `providerId:modelId`, so those two calls are concurrent by design. Once a fetch has
-// landed (`cachedAt` set) only a custom id appends (C10).
+// Upserts inside SQLite: probes dedup per `providerId:modelId`, so two probes on one provider run
+// concurrently and must not persist stale cachedModels snapshots. After a fetch (`cachedAt`) only
+// a custom id appends (C10).
 function upsertCachedModelCapabilities(
   elem: SQL,
   heldEndpoint: string | undefined,
@@ -80,10 +79,9 @@ function upsertCachedModelCapabilities(
 export type DimensionWriteResult = GuardedWriteResult | 'not-listed'
 
 /**
- * Stores a probed dimension, with `embedding`, on the model's cached entry while the provider's
- * endpoint is still the one probed; `endpoint-changed` writes nothing. Once a fetch has landed
- * (`cachedAt` set) it appends only a custom id's entry, else `not-listed`. Never sets `cachedAt`
- * (C10).
+ * Stores a probed dimension, with `embedding`, on the model's cached entry while the endpoint is
+ * still the one probed, else `endpoint-changed`. After a fetch (`cachedAt`) only a custom id's
+ * entry is appended, else `not-listed`. Never sets `cachedAt` (C10).
  */
 export async function recordProviderEmbeddingDim(
   input: {

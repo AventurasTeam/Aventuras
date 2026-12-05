@@ -10,8 +10,7 @@ import { rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { __resetCrashRecoveryGuard, runBootstrap } from './bootstrap'
 
-// Auto-spy (call-through), so the ordering assertions observe the real invocation sequence rather
-// than just the source order. invocationCallOrder is a global monotonic counter. The normalize is
+// Auto-spy (call-through) so ordering assertions see the real invocation sequence; the normalize is
 // spied at its own module, which the actions barrel bootstrap imports from re-exports.
 vi.mock('@/lib/actions/settings/normalize', { spy: true })
 vi.mock('@/lib/pipeline', { spy: true })

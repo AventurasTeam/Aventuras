@@ -45,7 +45,7 @@ function ctx() {
   return { db: t.db, runInTransaction: t.runInTransaction }
 }
 
-// The store's re-read fails while a writer's own columns still land: the schema rejects this density.
+// Store re-read fails while the writer's own columns still land: the schema rejects this density.
 function corruptAppearance(): void {
   t.sqlite.exec(`UPDATE app_settings SET appearance = json('{"density":"x"}')`)
 }

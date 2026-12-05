@@ -195,7 +195,8 @@ const CASES = {
     expect(await duplicateProfile(AGENT.id, { name: 'Agent tasks (copy)' }, c)).toMatch(/^prof_/)
   },
   ensureProviderEmbeddingDim: async (c) => {
-    // embed-a is a listed entry with no cached dimension, so this probes and writes rather than answering from the store.
+    // embed-a is listed with no cached dimension, so this probes and writes, not answers from the
+    // store.
     const probe = stubProbe()
     expect(
       await ensureProviderEmbeddingDim({ providerId: PROVIDER.id, modelId: 'embed-a' }, c, probe),

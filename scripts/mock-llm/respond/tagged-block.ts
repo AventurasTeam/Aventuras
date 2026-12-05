@@ -16,11 +16,8 @@ import {
   type SuggestionRef,
 } from '@/lib/piggyback'
 
-// Renders a narrative reply the way a model writing the piggyback blocks would: prose,
-// then the trailing blocks the piggyback path folds in-band. Tag names come
-// from the app's own constants and the output is round-tripped through the
-// app's real parsers in tagged-block.test.ts, so the mock cannot serve markup
-// the app rejects.
+// Tag names come from the app's constants and tagged-block.test.ts round-trips the output
+// through the app's real parsers, so the mock cannot serve markup the app rejects.
 
 /** A move as the mock's UI authors it (validate.ts), with no order: list order stands in. */
 type AuthoredMove<T extends { seq: number }> = Omit<T, 'seq'> & { seq?: number }

@@ -407,9 +407,8 @@ function storyIdsOf(dbPath: string): string[] {
 }
 
 /**
- * `setPiggybackMode` on every seeded story, for a spec that doesn't pick one: 'off' sends each
- * turn's state to the per-turn fallback classifier (memory/piggyback.md → When piggyback fires).
- * Throws when the fixture holds no story, which would leave the spec testing nothing. Runs before
+ * `setPiggybackMode` on every seeded story: 'off' sends each turn's state to the per-turn fallback
+ * classifier (memory/piggyback.md → When piggyback fires). Throws on an empty fixture. Runs before
  * launch.
  */
 export function setPiggybackModeForAllStories(dbPath: string, mode: 'on' | 'off'): void {

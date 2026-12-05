@@ -45,11 +45,10 @@ export async function readRowProvider(
   return rows[0]?.providers.find((provider) => provider.id === providerId)
 }
 
-// Merged from the row, not the store, so a dimension probed meanwhile stays. The provider is
-// re-read uncorrelated, so `stored` is materialized and its join by id indexed (correlated, the
-// join runs in O(n·m)). `->` keeps a kept flag a JSON boolean where json_extract gives 1, and
-// json_patch onto '{}' drops the null of each kept key the stored entry lacks. Only this fetch's
-// entries carry `listed`; a kept custom entry loses one an earlier fetch set.
+// Merged from the row, not the store, so a dimension probed meanwhile stays. Uncorrelated re-read
+// so `stored` materializes and joins by id indexed (correlated is O(n·m)). `->` keeps a flag a
+// JSON boolean (json_extract gives 1); json_patch onto '{}' drops nulls of keys `stored` lacks.
+// Only this fetch's entries carry `listed`; a kept custom entry loses an earlier fetch's.
 function landCatalogExpr(
   elem: SQL,
   providerId: string,

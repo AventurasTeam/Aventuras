@@ -2140,8 +2140,7 @@ const appSettingsRow: NewAppSettings = {
       // leaves a real local provider available as a passthrough upstream.
       endpoint: 'http://localhost:4319/v1',
       favoriteModelIds: ['seed/narrative'],
-      // The classifier profile below backs the periodic classifier, the piggyback fallback and
-      // the suggestion-refresh agent, so every agent target resolves on seeded data.
+      // Classifier profile below backs every agent target (classifier, piggyback, suggestions).
       cachedModels: [{ id: 'seed/narrative' }],
     }),
   ],
