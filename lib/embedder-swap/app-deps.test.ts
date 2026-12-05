@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { deleteStory } from '@/lib/actions'
 import {
@@ -1019,8 +1019,13 @@ describe('lastErrorByStory', () => {
       ).map((row) => row.name)
     const engine = Promise.withResolvers<'completed'>()
     vi.mocked(startSwap).mockReturnValue(engine.promise)
-
     const run = startStorySwap('s1', TARGET, ctx)
+    const settled = run.catch(() => {})
+    onTestFinished(async () => {
+      engine.reject(new SwapStoryMissingError('s1'))
+      await settled
+    })
+
     await vi.waitFor(() => expect(startSwap).toHaveBeenCalledOnce())
     await expect(deleteStory('s1', ctx, listTables)).resolves.toEqual({ status: 'deleted' })
     engine.reject(new SwapStoryMissingError('s1'))
@@ -1725,37 +1730,38 @@ describe('buildDrainController — the pass listing', () => {
   it("reports a stopped controller's pass until it settles, past a newer controller", async () => {
     const embedded = Promise.withResolvers<SqlOp[]>()
     const { controller: first, embedRows } = buildBlockingController(embedded.promise)
+    onTestFinished(() => embedded.resolve([]))
     first.kick('s1')
     await vi.waitFor(() => expect(embedRows).toHaveBeenCalledOnce())
 
     first.stop()
     const second = buildDrainController(ctx)
+    onTestFinished(() => second.stop())
 
     expect(second.runningStoryId()).toBeNull()
     expect(drainRunningStoryId()).toBe('s1')
     embedded.resolve([])
     await vi.waitFor(() => expect(first.runningStoryId()).toBeNull())
     expect(drainRunningStoryId()).toBeNull()
-    second.stop()
   })
 
   it('stops consulting a stopped controller once its pass has settled', async () => {
     const embedded = Promise.withResolvers<SqlOp[]>()
     const { controller: first, embedRows } = buildBlockingController(embedded.promise)
+    onTestFinished(() => embedded.resolve([]))
     first.kick('s1')
     await vi.waitFor(() => expect(embedRows).toHaveBeenCalledOnce())
     first.stop()
-    const second = buildDrainController(ctx)
+    buildDrainController(ctx).stop()
     embedded.resolve([])
     await vi.waitFor(() => expect(first.runningStoryId()).toBeNull())
 
-    second.stop()
     const third = buildDrainController(ctx)
+    onTestFinished(() => third.stop())
     const consulted = vi.spyOn(first, 'runningStoryId')
 
     expect(drainRunningStoryId()).toBeNull()
     expect(consulted).not.toHaveBeenCalled()
-    third.stop()
   })
 })
 
