@@ -109,7 +109,7 @@ export const providerInstanceSchema = z.object({
       z.object({
         id: z.string(),
         capabilities: providerCapabilitiesSchema.optional(),
-        /** The last landed fetch listed this id; a kept custom entry and one a probe appended lack it (C10). */
+        /** The last landed fetch listed it; a kept custom or probe-appended entry lacks it. */
         listed: z.literal(true).optional(),
       }),
     )
