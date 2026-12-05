@@ -389,8 +389,8 @@ profile shapes this slice owns (C11):
   otherwise put the old endpoint's dimension back, and nothing would
   probe again. It still throws on a provider the store doesn't hold
   (C7). It appends an entry for a model the cache doesn't hold and
-  updates one it holds, and never sets `cachedAt` or `listed`, so its
-  entry never makes a list (C10).
+  updates one it holds, and never sets `cachedAt` or `listed`, so an
+  entry it appends never makes a list (C10).
 - **Its caller reports the refusal.** `probeProviderEmbeddingDim`
   (`lib/actions/settings/embedder.ts:41-67`) passes the endpoint of the
   provider value it probed with, and on `endpoint-changed` returns a
@@ -1283,12 +1283,11 @@ write) are answered under Implementation notes.
   since the diagnostics gate before the load reads the default snapshot
   and would drop the entry.
 
-**PR shape (provisional).** A thin native stack, a deviation from the
-plan's Execution gate: as one PR the slice measured about 101 files by
-CodeRabbit's count, past its 100-file cap. PR 1 carries everything but
-the favourite-direction story, which PR 2 carries on
-`slice/M07-03-settings-write-layer-2`. Alternative: the plan's task
-split.
+**PR shape (provisional).** One PR at 99 files by CodeRabbit's count.
+It ran as a thin native stack for a while, when the callers'
+`not-listed` line pushed the slice to about 101; once Q21 dropped
+that line, the stack's second PR held one story, which folded back
+in. Alternative: the plan's task split.
 
 **Carried forward.** To
 [Slice 7.11's Open questions](./11-profiles-model-settings-form.md#open-questions):

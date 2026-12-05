@@ -454,7 +454,8 @@ and the schema rejects `null`, so nothing can be removed.
   endpoint change would otherwise put the old endpoint's dimension
   back, and nothing would probe again. It appends an entry for a model
   the cache doesn't hold and updates one it holds, and never sets
-  `cachedAt` or `listed`, so its entry never makes a list (C10).
+  `cachedAt` or `listed`, so an entry it appends never makes a list
+  (C10).
 - **The narrative profile always exists (R20).** The defaults hold no
   profile today (`lib/db/app-settings/app-settings-defaults.ts:13-16`).
   They gain an unset narrative profile, and a stored row without one
@@ -939,7 +940,7 @@ entries). Consumer: 7.13.
   does once a custom id it kept is removed. An entry stored before the
   flag existed reads as unknown until the next refresh.
   The probe appends an entry for a model the cache doesn't hold and
-  updates one it holds, and its entry never makes a list. So the
+  updates one it holds, and an entry it appends never makes a list. So the
   catalog-store writer sets `cachedAt` and
   the flags, the endpoint wipe and `Clear model cache` remove them, the
   probe sets neither, and onboarding's inserted provider (7.13) carries
