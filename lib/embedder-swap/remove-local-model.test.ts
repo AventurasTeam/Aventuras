@@ -332,6 +332,70 @@ describe('listLocalModelUsers', () => {
     ])
   })
 
+  // The repair drops the swap markers, so it never lands such a story on the marker's target.
+  it("reads no user from a schema-failing story's swap marker towards the model", async () => {
+    const ctx = await seed()
+    ctx.sqlite
+      .prepare(
+        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
+      )
+      .run(
+        's5',
+        'Bad Cadence',
+        JSON.stringify({
+          ...settingsOn('local', GEMMA, { embedding_swap_target: MINILM }),
+          classifierCadence: 'many',
+        }),
+        1000,
+        9000,
+      )
+
+    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's2', title: TITLES.s2 },
+      { storyId: 's1', title: TITLES.s1 },
+    ])
+  })
+
+  it("reads no user from a schema-failing story on a provider naming the model's id", async () => {
+    const ctx = await seed()
+    ctx.sqlite
+      .prepare(
+        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
+      )
+      .run(
+        's5',
+        'Bad Cadence',
+        JSON.stringify({ ...settingsOn('provider', MINILM), classifierCadence: 'many' }),
+        1000,
+        9000,
+      )
+
+    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's2', title: TITLES.s2 },
+      { storyId: 's1', title: TITLES.s1 },
+    ])
+  })
+
+  it('reads no user from a schema-failing story whose model id is blank', async () => {
+    const ctx = await seed()
+    ctx.sqlite
+      .prepare(
+        "INSERT INTO stories (id, title, settings, created_at, updated_at, status) VALUES (?,?,?,?,?,'active')",
+      )
+      .run(
+        's5',
+        'Bad Cadence',
+        JSON.stringify({ ...settingsOn('local', '   '), classifierCadence: 'many' }),
+        1000,
+        9000,
+      )
+
+    await expect(listLocalModelUsers(MINILM, ctx)).resolves.toEqual([
+      { storyId: 's2', title: TITLES.s2 },
+      { storyId: 's1', title: TITLES.s1 },
+    ])
+  })
+
   it('leaves out a draft, even one whose settings select the model', async () => {
     const ctx = await seed()
     ctx.sqlite

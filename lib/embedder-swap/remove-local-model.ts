@@ -21,6 +21,7 @@ import { messageOf } from '@/lib/thrown'
 import {
   drainRunningStoryId,
   isStoryEmbedderInFlight,
+  markerTarget,
   storyAdmissionOwner,
   storyIdsWithAdmittedLocalTarget,
 } from './app-deps'
@@ -41,52 +42,52 @@ export type RemoveLocalModelResult =
   | { status: 'refused'; refusal: RemoveLocalModelRefusal }
   | { status: 'failed'; message: string }
 
-/** The keys that place a story on an embedder, each one kept only when it is well-typed. */
-type EmbeddingFields = Partial<
-  Pick<
-    StorySettings,
-    'embeddingBackend' | 'embedding_model_id' | 'embedding_swap_target' | 'embedding_swap_backend'
-  >
->
+/** A blob that fails its schema keeps only the local model the settings repair carries. */
+type StoredSettings =
+  | { parsed: true; settings: StorySettings }
+  | { parsed: false; carriedLocalModelId: string | null }
 
 type StoryRead = {
   storyId: string
   title: string
   isDraft: boolean
-  embedding: EmbeddingFields
+  stored: StoredSettings
 }
 
 const defaultCtx = (): DbCtx => ({ db, runInTransaction })
 
 // Read as text, past the column's JSON mapper: json_valid nulls a malformed blob in SQL,
-// which reads as no fields, so one bad blob never fails every remove.
+// which reads as no settings, so one bad blob never fails every remove.
 const settingsText = sql<
   string | null
 >`CASE WHEN json_valid(${stories.settings}) THEN ${stories.settings} END`
 
-const settingsShape = storySettingsSchema.shape
+const UNREADABLE: StoredSettings = { parsed: false, carriedLocalModelId: null }
 
-// Key by key, not the whole schema: the settings repair keeps a schema-failing blob's backend and
-// model id, so a bad key elsewhere must not hide a story the repair puts back on the model.
-function readEmbeddingFields(text: string | null): EmbeddingFields {
-  if (text == null) return {}
-  let parsed: unknown
+function readStoredSettings(text: string | null): StoredSettings {
+  if (text == null) return UNREADABLE
+  let raw: unknown
   try {
-    parsed = JSON.parse(text)
+    raw = JSON.parse(text)
   } catch {
-    return {}
+    return UNREADABLE
   }
-  const raw = (parsed ?? {}) as Record<string, unknown>
-  const backend = settingsShape.embeddingBackend.safeParse(raw.embeddingBackend)
-  const modelId = settingsShape.embedding_model_id.safeParse(raw.embedding_model_id)
-  const target = settingsShape.embedding_swap_target.safeParse(raw.embedding_swap_target)
-  const targetBackend = settingsShape.embedding_swap_backend.safeParse(raw.embedding_swap_backend)
-  return {
-    embeddingBackend: backend.success ? backend.data : undefined,
-    embedding_model_id: modelId.success ? modelId.data : undefined,
-    embedding_swap_target: target.success ? target.data : undefined,
-    embedding_swap_backend: targetBackend.success ? targetBackend.data : undefined,
-  }
+  const parsed = storySettingsSchema.safeParse(raw)
+  if (parsed.success) return { parsed: true, settings: parsed.data }
+  return { parsed: false, carriedLocalModelId: repairCarriedLocalModelId(raw) }
+}
+
+/** As `resetStorySettings` carries it: a local backend and a non-blank model id, both or neither. */
+function repairCarriedLocalModelId(raw: unknown): string | null {
+  const fields = (raw ?? {}) as Record<string, unknown>
+  const backend = storySettingsSchema.shape.embeddingBackend.safeParse(fields.embeddingBackend)
+  const modelId = fields.embedding_model_id
+  return backend.success &&
+    backend.data === 'local' &&
+    typeof modelId === 'string' &&
+    modelId.trim() !== ''
+    ? modelId
+    : null
 }
 
 /** Every story, in the deletion dialogs' recency order. */
@@ -108,7 +109,7 @@ async function readStories(ctx: DbCtx): Promise<StoryRead[]> {
     storyId: row.storyId,
     title: row.title,
     isDraft: row.status === 'draft',
-    embedding: readEmbeddingFields(row.settings),
+    stored: readStoredSettings(row.settings),
   }))
 }
 
@@ -119,17 +120,23 @@ async function readBranchIdsByStory(ctx: DbCtx): Promise<Map<string, string[]>> 
   return byStory
 }
 
-function usesFolder(fields: EmbeddingFields, folder: string): boolean {
+function usesFolder(settings: StorySettings, folder: string): boolean {
   if (
-    fields.embeddingBackend === 'local' &&
-    fields.embedding_model_id != null &&
-    sanitizeModelDirName(fields.embedding_model_id) === folder
+    settings.embeddingBackend === 'local' &&
+    sanitizeModelDirName(settings.embedding_model_id) === folder
   )
     return true
-  if (fields.embedding_swap_target == null) return false
-  // An absent marker backend means the target shares the story's backend.
-  const targetBackend = fields.embedding_swap_backend ?? fields.embeddingBackend
-  return targetBackend === 'local' && sanitizeModelDirName(fields.embedding_swap_target) === folder
+  if (settings.embedding_swap_target == null) return false
+  const target = markerTarget(settings)
+  return target.backend === 'local' && sanitizeModelDirName(target.modelId) === folder
+}
+
+function storedUsesFolder(stored: StoredSettings, folder: string): boolean {
+  if (stored.parsed) return usesFolder(stored.settings, folder)
+  return (
+    stored.carriedLocalModelId != null &&
+    sanitizeModelDirName(stored.carriedLocalModelId) === folder
+  )
 }
 
 function activityOf(storyId: string, branchIds: readonly string[]): LocalModelActivity | null {
@@ -150,7 +157,7 @@ export async function listLocalModelUsers(
 ): Promise<LocalModelUser[]> {
   const folder = sanitizeModelDirName(modelId)
   return (await readStories(ctx))
-    .filter((row) => !row.isDraft && usesFolder(row.embedding, folder))
+    .filter((row) => !row.isDraft && storedUsesFolder(row.stored, folder))
     .map(({ storyId, title }) => ({ storyId, title }))
 }
 
@@ -169,7 +176,7 @@ export async function removeLocalModel(
   // No await from here until the mark is set.
   const involved = new Map<string, readonly string[]>()
   for (const row of rows) {
-    if (usesFolder(row.embedding, folder))
+    if (storedUsesFolder(row.stored, folder))
       involved.set(row.storyId, branchIdsByStory.get(row.storyId) ?? [])
   }
   const open = currentStoryStore.getCurrentStory()
