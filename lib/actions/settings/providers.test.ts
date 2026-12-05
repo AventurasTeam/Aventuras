@@ -245,7 +245,7 @@ describe('recordProviderEmbeddingDim', () => {
     expect(stored).not.toHaveProperty('cachedAt')
   })
 
-  it("updates a listed model's entry once a list is fetched", async () => {
+  it("updates a cached model's entry once a fetch has landed", async () => {
     await addProvider(
       {
         ...oaiProvider,
@@ -266,7 +266,7 @@ describe('recordProviderEmbeddingDim', () => {
     expect(stored?.cachedAt).toBe(1000)
   })
 
-  it('appends a custom id the fetched list does not name', async () => {
+  it('appends a custom id the cache does not hold once a fetch has landed', async () => {
     await addProvider(
       { ...oaiProvider, customModelIds: ['c2'], cachedModels: [{ id: 'm1' }], cachedAt: 1000 },
       ctx(),
@@ -282,7 +282,7 @@ describe('recordProviderEmbeddingDim', () => {
     ])
   })
 
-  it('appends an id no list names while no list is fetched', async () => {
+  it('appends an id the cache does not hold while no fetch has landed', async () => {
     await addProvider({ ...oaiProvider, cachedModels: [{ id: 'm1' }] }, ctx())
 
     expect(await recordProviderEmbeddingDim(dim({ modelId: 'e1', embeddingDim: 384 }), ctx())).toBe(
@@ -320,7 +320,7 @@ describe('recordProviderEmbeddingDim', () => {
         cachedAt: 1000,
       },
     ],
-    ['an id while no list is fetched', { ...oaiProvider }],
+    ['an id while no fetch has landed', { ...oaiProvider }],
   ])('appends %s with no listed flag', async (_label, provider) => {
     await addProvider(provider, ctx())
     const modelId = provider.customModelIds?.[0] ?? 'e1'
@@ -336,7 +336,7 @@ describe('recordProviderEmbeddingDim', () => {
     })
   })
 
-  it('reports not-listed for a non-custom id once the row holds a fetched list the store lacks, and catches the store up', async () => {
+  it('reports not-listed for a non-custom id once the row has a landed fetch the store lacks, and catches the store up', async () => {
     await addProvider(
       { ...oaiProvider, customModelIds: ['c1'], cachedModels: [{ id: 'm1' }] },
       ctx(),

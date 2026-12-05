@@ -19,7 +19,8 @@ export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {}
 
 /**
  * Whether a catalog fetch stored a list to check models against: `cachedAt` set and an entry the
- * fetch flagged `listed`. Custom and probed entries carry none, so neither makes one (C10).
+ * fetch flagged `listed`. Kept custom entries and probed ones carry none, so neither makes one
+ * (C10).
  */
 export function hasFetchedModelList(
   provider: Pick<ProviderInstance, 'cachedAt' | 'cachedModels'>,

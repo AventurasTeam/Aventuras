@@ -24,8 +24,8 @@ export const PROVIDER_PATCH_REMOVE_KEYS = [
 
 /** A provider card's own fields. Model lists, overrides and the cache have writers of their own. */
 export type ProviderPatch = {
-  set?: Partial<Pick<ProviderInstance, (typeof PROVIDER_PATCH_SET_KEYS)[number]>>
-  remove?: readonly (typeof PROVIDER_PATCH_REMOVE_KEYS)[number][]
+  readonly set?: Readonly<Partial<Pick<ProviderInstance, (typeof PROVIDER_PATCH_SET_KEYS)[number]>>>
+  readonly remove?: readonly (typeof PROVIDER_PATCH_REMOVE_KEYS)[number][]
 }
 
 type ProfileFields = Omit<ModelProfile, 'id' | 'kind'>
@@ -35,7 +35,10 @@ export type OptionalProfileKey = {
   [K in keyof ProfileFields]-?: object extends Pick<ProfileFields, K> ? K : never
 }[keyof ProfileFields]
 
-export type ProfilePatch = { set?: Partial<ProfileFields>; remove?: readonly OptionalProfileKey[] }
+export type ProfilePatch = {
+  readonly set?: Readonly<Partial<ProfileFields>>
+  readonly remove?: readonly OptionalProfileKey[]
+}
 
 /** What a provider patch does to the model cache; the commit decides it from the endpoint. */
 export type EndpointWipe =

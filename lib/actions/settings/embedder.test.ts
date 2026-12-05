@@ -202,7 +202,7 @@ describe('provider embedding dimension probes', () => {
     },
   )
 
-  it('fails as not-listed and stores nothing for a non-custom id the fetched list does not name', async () => {
+  it('fails as not-listed and stores nothing for a non-custom id the cache lacks once a fetch has landed', async () => {
     await addProvider({ ...provider, cachedAt: 1000 }, { db, runInTransaction })
     const runTest = vi.fn(async () => ({ ok: true as const, dim: 1536, ms: 12 }))
 
@@ -215,7 +215,7 @@ describe('provider embedding dimension probes', () => {
     ).resolves.toEqual({
       ok: false,
       kind: 'not-listed',
-      message: "The model is not in the provider's fetched model list",
+      message: 'A model fetch has landed, and the model is neither cached nor a custom id',
     })
 
     const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)

@@ -32,9 +32,9 @@ import { appSettingsUpdateOp, rehydrateOrThrowStale } from './persist'
  * are immediate writers of their own.
  */
 export type AppSettingsOp =
-  | { kind: 'patch-provider'; providerId: string; patch: ProviderPatch }
-  | { kind: 'patch-profile'; profileId: string; patch: ProfilePatch }
-  | { kind: 'set-assignment'; agent: AgentId; profileId: string | null }
+  | { readonly kind: 'patch-provider'; readonly providerId: string; readonly patch: ProviderPatch }
+  | { readonly kind: 'patch-profile'; readonly profileId: string; readonly patch: ProfilePatch }
+  | { readonly kind: 'set-assignment'; readonly agent: AgentId; readonly profileId: string | null }
 
 type PlannedOp =
   | {
@@ -56,8 +56,8 @@ function missingReferences(refs: References, held: HeldElements): References | n
   return providerIds.length > 0 || profileIds.length > 0 ? { providerIds, profileIds } : null
 }
 
-// Normalized against the element the store holds; when that matches, the statement still wipes if
-// the row's raw endpoint is no longer the one held, since a spurious wipe costs only a refetch.
+// Normalized against the working element; when that matches, the statement still wipes if the
+// row's raw endpoint is no longer the one held, since a spurious wipe costs only a refetch.
 function endpointWipe(held: ProviderInstance, applied: AppliedProviderPatch): EndpointWipe {
   const touchesEndpoint =
     applied.patch.set.endpoint !== undefined || applied.patch.remove.includes('endpoint')

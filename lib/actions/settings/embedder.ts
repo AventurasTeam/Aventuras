@@ -85,7 +85,7 @@ export async function probeProviderEmbeddingDim(
     return {
       ok: false,
       kind: 'not-listed',
-      message: "The model is not in the provider's fetched model list",
+      message: 'A model fetch has landed, and the model is neither cached nor a custom id',
     }
   }
   return result
