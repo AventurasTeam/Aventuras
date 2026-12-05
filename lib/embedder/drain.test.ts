@@ -577,6 +577,10 @@ describe('drain controller', () => {
     const resolveConfig = vi.fn<DrainDeps['resolveConfig']>(() => ({ ok: true, config: cfg }))
     const { ctrl, embedRows } = makeController({
       loadStaleRows: async () => rows,
+      revalidateRows: async (_config, loaded) => ({
+        staleRows: loaded,
+        freshOps: [{ sql: 'CLEAR e0', params: [] }],
+      }),
       snapshotInstalled,
       resolveConfig,
     })
@@ -586,8 +590,9 @@ describe('drain controller', () => {
 
     expect(embedRows).toHaveBeenCalledTimes(3)
     expect(snapshotInstalled).toHaveBeenCalledExactlyOnceWith('s1')
-    // The pass's own resolve, then the check at each batch's top: all against the one listing.
-    expect(resolveConfig).toHaveBeenCalledTimes(4)
+    // The pass's own resolve, the check before the revalidation clears commit, then the check
+    // at each batch's top: all against the one listing.
+    expect(resolveConfig).toHaveBeenCalledTimes(5)
     for (const [storyId, installed] of resolveConfig.mock.calls) {
       expect(storyId).toBe('s1')
       expect(installed).toBe(listing)
