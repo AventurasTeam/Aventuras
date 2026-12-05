@@ -1,10 +1,11 @@
-import { eq } from 'drizzle-orm'
+import { eq, type SQL } from 'drizzle-orm'
 import type { SQLiteUpdateSetSource } from 'drizzle-orm/sqlite-core'
 
 import { APP_SETTINGS_SINGLETON_ID, appSettings, type SqlOp } from '@/lib/db'
-import { rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 
-import { AppSettingsStaleStoreError } from './errors'
+import { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
+import { jsonRewriteArrayElementById } from './json-write'
 import type { DbCtx } from '../types'
 
 /** The singleton row's `UPDATE`, as one op of a batch. */
@@ -33,4 +34,20 @@ export async function persistAppSettingsOps(ops: readonly SqlOp[], ctx: DbCtx): 
   if (ops.length === 0) return
   await ctx.runInTransaction([...ops])
   await rehydrateOrThrowStale(ctx)
+}
+
+/**
+ * Writes `rewrite(element)` over the stored provider `providerId` in one statement and rehydrates.
+ * A provider the store doesn't hold throws `AppSettingsStaleReferenceError` before any SQL.
+ */
+export async function persistProviderRewrite(
+  providerId: string,
+  rewrite: (elem: SQL) => SQL,
+  ctx: DbCtx,
+): Promise<void> {
+  if (!appSettingsStore.getAppSettings().providers.some((p) => p.id === providerId)) {
+    throw new AppSettingsStaleReferenceError({ providerIds: [providerId] })
+  }
+  const providers = jsonRewriteArrayElementById(appSettings.providers, providerId, rewrite)
+  await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { providers })], ctx)
 }

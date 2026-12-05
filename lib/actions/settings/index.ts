@@ -15,6 +15,12 @@ export {
 } from './embedder'
 export { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
 export {
+  clearDetectedContextWindow,
+  setCapabilityOverride,
+  setContextWindowOverride,
+  type CapabilityOverrideChange,
+} from './model-overrides'
+export {
   addProvider,
   quickWireModel,
   recordProviderEmbeddingDim,

@@ -52,3 +52,21 @@ export function jsonUpsertArrayElementById(column: AnyColumn, id: string, elemen
       SELECT 1 FROM json_each(${column}) probe
       WHERE json_extract(probe.value, '$.id') = ${id})))`
 }
+
+/**
+ * Rebuilds a JSON array column with the element whose `$.id` matches `id` replaced by
+ * `rewrite(element)`; every sibling passes through as stored. `rewrite` runs while the SQL is
+ * built, so anything it throws lands before a statement runs. Its own subqueries must not alias
+ * `elem`, which names the element here.
+ */
+export function jsonRewriteArrayElementById(
+  column: AnyColumn,
+  id: string,
+  rewrite: (elem: SQL) => SQL,
+): SQL {
+  return sql`(SELECT json_group_array(
+    CASE WHEN json_extract(elem.value, '$.id') = ${id}
+         THEN json(${rewrite(sql`elem.value`)})
+         ELSE elem.value END)
+    FROM json_each(${column}) elem)`
+}

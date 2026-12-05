@@ -107,6 +107,7 @@ export {
   addProvider,
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
+  clearDetectedContextWindow,
   ensureProviderEmbeddingDim,
   normalizeAppSettingsRow,
   probeProviderEmbeddingDim,
@@ -117,6 +118,8 @@ export {
   resetAppSettings,
   setAppearanceThemeId,
   setAssignments,
+  setCapabilityOverride,
+  setContextWindowOverride,
   setDebugLevelEnabled,
   setDefaultProvider,
   setDiagnosticsEnabled,
@@ -124,6 +127,7 @@ export {
   setReaderRailCollapsed,
   updateProvider,
   upsertProfile,
+  type CapabilityOverrideChange,
   type CatalogRefreshResult,
 } from './settings'
 export {
