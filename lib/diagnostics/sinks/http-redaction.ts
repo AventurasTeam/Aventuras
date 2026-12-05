@@ -80,12 +80,14 @@ export function redactHeaders(headers: Record<string, string>): Record<string, s
   )
 }
 
+// `set-cookie` is the provider's own session state, not a secret of ours, so it passes as sent.
 export function redactResponseHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => [
-      key,
-      key.toLowerCase() === 'set-cookie' ? value : redactHeaderValue(value),
-    ]),
+    Object.entries(headers).map(([key, value]) => {
+      const name = key.toLowerCase()
+      if (name === 'set-cookie') return [key, value]
+      return [key, knownHeaderNames.has(name) ? REDACTED : redactHeaderValue(value)]
+    }),
   )
 }
 

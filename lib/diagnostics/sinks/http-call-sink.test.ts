@@ -181,6 +181,25 @@ describe('httpCallSink', () => {
     })
   })
 
+  it('records a registered custom header a response echoes as ***, whatever its value', () => {
+    registerProviderSecrets({ apiKey: 'sk-secret', customHeaders: { 'X-Proxy-Auth': 'on' } })
+    const id = httpCallSink.beginCall({
+      method: 'GET',
+      url: 'https://api.example.test/v1/models',
+      requestHeaders: {},
+    })
+
+    httpCallSink.completeCall(id, {
+      status: 200,
+      responseHeaders: { 'x-proxy-auth': 'on', 'x-feature': 'on' },
+    })
+
+    expect(diagnosticsStore.getState().httpCalls[0].responseHeaders).toEqual({
+      'x-proxy-auth': '***',
+      'x-feature': 'on',
+    })
+  })
+
   it('caps at 200 and evicts oldest completed rows while preserving in-flight rows', () => {
     const firstInFlightId = httpCallSink.beginCall({
       method: 'GET',

@@ -418,6 +418,27 @@ describe('registerProviderSecrets', () => {
     expect(redactUrl('https://a.test/v1?q=abc')).toBe('https://a.test/v1?q=abc')
   })
 
+  it('hides a registered custom header echoed in a response by name in any casing, keeping set-cookie', () => {
+    registerProviderSecrets({
+      apiKey: '',
+      customHeaders: { 'X-Proxy-Auth': 'abc', 'Set-Cookie': 'abc' },
+    })
+
+    expect(
+      redactResponseHeaders({
+        'x-proxy-auth': 'abc',
+        'X-PROXY-AUTH': 'abc',
+        'x-other': 'abc',
+        'set-cookie': 'abc',
+      }),
+    ).toEqual({
+      'x-proxy-auth': '***',
+      'X-PROXY-AUTH': '***',
+      'x-other': 'abc',
+      'set-cookie': 'abc',
+    })
+  })
+
   it('adds a header value of 20 characters to the value set, and not one of 19', () => {
     expect(VALUE_20).toHaveLength(20)
     expect(VALUE_19).toHaveLength(19)
