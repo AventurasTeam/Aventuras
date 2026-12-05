@@ -288,10 +288,10 @@ slice-planning gate forces its resolution before that slice is planned.
   failing after `Test embedder` unmounts the installed rows and drops
   that test's result line. The not-installed `Get` rows are exempt:
   they keep the panel's last ready listing, so an open download dialog
-  stays mounted. By design today: a failed listing never reads as
-  empty. Found at Slice 7.5's review (2026-12-05). **Settled by** a
-  decision whether an error after a ready listing keeps the installed
-  rows and shows an error line.
+  stays mounted, with `Get` disabled until a listing lands. By design
+  today: a failed listing never reads as empty. Found at Slice 7.5's
+  review (2026-12-05). **Settled by** a decision whether an error after
+  a ready listing keeps the installed rows and shows an error line.
 
 - **A rejected installed-models listing on the live resolve reaches the
   reader as an `orchestrator` error, so no embedder fix action is

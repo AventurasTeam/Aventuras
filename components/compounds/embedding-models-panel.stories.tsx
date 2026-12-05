@@ -426,6 +426,28 @@ export const GetDialogSurvivesFailedRefresh: Story = {
   },
 }
 
+/** The rows a failed refresh keeps may be stale, so their `Get` waits for a listing that lands. */
+export const GetWaitsForAFreshListing: Story = {
+  args: { listInstalled: listing(), createDriver: stubDriver },
+  play: async () => {
+    const getButton = (entry: CatalogModelEntry) =>
+      screen.getByRole('button', { name: getName(entry) })
+    expect(await screen.findByRole('button', { name: getName(LIGHTWEIGHT) })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+
+    await refreshInstalledModels(() => Promise.reject(new Error('disk read failed')))
+
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeInTheDocument()
+    for (const entry of [LIGHTWEIGHT, MULTILINGUAL]) {
+      expect(getButton(entry)).toHaveAttribute('aria-disabled', 'true')
+    }
+  },
+}
+
 const REMOVE_WAIT = { timeout: 5000 }
 
 const REMOVE_ROW = curated(LIGHTWEIGHT)

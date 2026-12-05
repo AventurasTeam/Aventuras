@@ -283,4 +283,40 @@ describe('EmbeddingModelsPanel — a refresh that fails after a ready listing', 
     ).toBeTruthy()
     expect(screen.getByRole('button', { name: 'complete-install' })).toBeTruthy()
   })
+
+  it('starts no Get from the stale listing until a refresh lands', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(async (): Promise<InstalledModelInfo[]> => [])
+    render(<EmbeddingModelsPanel listInstalled={listInstalled} createDriver={() => STUB_DRIVER} />)
+    const getButton = (entry: CatalogModelEntry) =>
+      screen.getByRole<HTMLButtonElement>('button', {
+        name: t('settings:embedding.getA11y', { model: entry.displayName }),
+      })
+
+    // LIGHTWEIGHT installs, but the refresh after it fails: the last ready listing still lacks it.
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: t('settings:embedding.getA11y', { model: LIGHTWEIGHT.displayName }),
+      }),
+    )
+    listInstalled.mockRejectedValue(new Error('disk read failed'))
+    fireEvent.click(screen.getByRole('button', { name: 'complete-install' }))
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeTruthy()
+
+    expect(getButton(LIGHTWEIGHT).disabled).toBe(true)
+    expect(getButton(MULTILINGUAL).disabled).toBe(true)
+
+    listInstalled.mockResolvedValue([testedRow(LIGHTWEIGHT, Date.now())])
+    fireEvent.click(screen.getByRole('button', { name: t('settings:embedding.listRetry') }))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', {
+          name: t('settings:embedding.getA11y', { model: LIGHTWEIGHT.displayName }),
+        }),
+      ).toBeNull(),
+    )
+    expect(getButton(MULTILINGUAL).disabled).toBe(false)
+  })
 })

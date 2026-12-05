@@ -90,7 +90,8 @@ export function EmbeddingModelsPanel({
   }
 
   // A refresh that fails keeps the Get rows on the last ready listing, so an open download
-  // dialog isn't unmounted with its row.
+  // dialog isn't unmounted with its row. That listing may be stale, so no new Get starts from
+  // it: a Get over a model installed since, then cancelled, would delete the install.
   const [lastReady, setLastReady] = useState(installed)
   if (installed !== null && installed !== lastReady) setLastReady(installed)
   const getListing = installed ?? lastReady
@@ -181,6 +182,7 @@ export function EmbeddingModelsPanel({
               entry={entry}
               createDriver={createDriver}
               onInstalled={onInstalled}
+              getDisabled={installed === null}
             />
           ))}
         </View>
@@ -384,10 +386,12 @@ function CatalogDownloadRow({
   entry,
   createDriver,
   onInstalled,
+  getDisabled,
 }: {
   entry: CatalogModelEntry
   createDriver: CreateDriverFn
   onInstalled: (modelId: string) => void
+  getDisabled: boolean
 }) {
   const [dialogOpen, setDialogOpen] = useState(false)
 
@@ -429,6 +433,7 @@ function CatalogDownloadRow({
       </View>
       <Button
         size="sm"
+        disabled={getDisabled}
         accessibilityLabel={t('settings:embedding.getA11y', { model: entry.displayName })}
         onPress={() => setDialogOpen(true)}
       >
