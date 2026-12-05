@@ -331,16 +331,16 @@ describe('embedderReadDim', () => {
     truncation,
   })
 
-  it('reads a local config at the catalog dim', () => {
+  it("reads a local config at the config's own dim, not the catalog's", () => {
     expect(
       embedderReadDim({
         backend: 'local',
         modelId: 'Xenova/all-MiniLM-L6-v2',
-        dim: 384,
+        dim: 512,
         documentPrefix: '',
         queryPrefix: '',
       }),
-    ).toBe(384)
+    ).toBe(512)
   })
 
   it('reads an untruncated provider config at its probed native dim', () => {

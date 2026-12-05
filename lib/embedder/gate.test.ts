@@ -28,14 +28,17 @@ const localApp = (modelId: string): GateApp =>
 
 describe('resolveEmbedderGate — local', () => {
   it('passes a ready catalog install at its installed dim', () => {
+    // 512, not the catalog's 384: only the install can be where the dim came from.
     expect(
-      resolveEmbedderGate(localApp(LOCAL_CATALOG_ID), [installedModel(LOCAL_CATALOG_ID)]),
+      resolveEmbedderGate(localApp(LOCAL_CATALOG_ID), [
+        installedModel(LOCAL_CATALOG_ID, { dim: 512 }),
+      ]),
     ).toEqual({
       usable: true,
       config: {
         backend: 'local',
         modelId: LOCAL_CATALOG_ID,
-        dim: 384,
+        dim: 512,
         documentPrefix: '',
         queryPrefix: '',
       },
