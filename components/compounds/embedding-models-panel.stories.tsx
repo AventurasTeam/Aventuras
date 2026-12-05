@@ -208,7 +208,9 @@ export const UntestedRow: Story = {
   args: { listInstalled: listing(curated(LIGHTWEIGHT)), createDriver: stubDriver },
   play: async () => {
     const row = await rowOf(LIGHTWEIGHT.id)
-    expect(within(row).getByLabelText(t('settings:embedding.statusNever'))).toHaveTextContent('—')
+    expect(
+      within(row).getByRole('img', { name: t('settings:embedding.statusNever') }),
+    ).toHaveTextContent('—')
     // The default row menu: the Remove handle, on a healthy row too.
     expect(
       within(row).getByRole('button', {
@@ -231,12 +233,12 @@ export const TestedRows: Story = {
   play: async () => {
     const passed = await rowOf(LIGHTWEIGHT.id)
     const failed = await rowOf(CUSTOM.id)
-    expect(within(passed).getByLabelText(t('settings:embedding.statusPassed'))).toHaveTextContent(
-      '✓',
-    )
-    expect(within(failed).getByLabelText(t('settings:embedding.statusFailed'))).toHaveTextContent(
-      '⚠',
-    )
+    expect(
+      within(passed).getByRole('img', { name: t('settings:embedding.statusPassed') }),
+    ).toHaveTextContent('✓')
+    expect(
+      within(failed).getByRole('img', { name: t('settings:embedding.statusFailed') }),
+    ).toHaveTextContent('⚠')
 
     await expand(LIGHTWEIGHT.id)
     expect(

@@ -297,7 +297,7 @@ function InstalledModelRow({
 function TestStatusGlyph({ lastTest }: { lastTest: LastTest }) {
   if (lastTest == null) {
     return (
-      <Text size="xs" variant="muted" accessibilityLabel={t('settings:embedding.statusNever')}>
+      <Text size="xs" variant="muted" role="img" aria-label={t('settings:embedding.statusNever')}>
         —
       </Text>
     )
@@ -306,7 +306,8 @@ function TestStatusGlyph({ lastTest }: { lastTest: LastTest }) {
     <Text
       size="xs"
       className="text-success"
-      accessibilityLabel={t('settings:embedding.statusPassed')}
+      role="img"
+      aria-label={t('settings:embedding.statusPassed')}
     >
       ✓
     </Text>
@@ -314,7 +315,8 @@ function TestStatusGlyph({ lastTest }: { lastTest: LastTest }) {
     <Text
       size="xs"
       className="text-danger"
-      accessibilityLabel={t('settings:embedding.statusFailed')}
+      role="img"
+      aria-label={t('settings:embedding.statusFailed')}
     >
       ⚠
     </Text>
