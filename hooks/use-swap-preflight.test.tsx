@@ -9,6 +9,7 @@ import {
   type StorySettings,
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import type { InstalledModelInfo } from '@/lib/embedder'
 import type { SwapPreflight } from '@/lib/embedder-swap'
 import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
 
@@ -65,9 +66,24 @@ function Probe({
   return null
 }
 
-function settleInventory(): void {
+function settleInventory(models: InstalledModelInfo[] = []): void {
   const token = installedModelsStore.beginRefresh()
-  installedModelsStore.settleRefresh(token, [])
+  installedModelsStore.settleRefresh(token, models)
+}
+
+// A fresh object per call, as each scan of an unchanged folder returns.
+function installedTarget(): InstalledModelInfo {
+  return {
+    id: 'm',
+    dirName: 'm',
+    sizeBytes: 1_000,
+    corruptMeta: false,
+    source: 'custom-import',
+    installedAt: 1_700_000_000_000,
+    dim: 384,
+    files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+    missingFiles: [],
+  }
 }
 
 describe('useSwapPreflight', () => {
@@ -115,6 +131,20 @@ describe('useSwapPreflight', () => {
     expect(latest).toEqual(CHECKING)
 
     await waitFor(() => expect(latest).toEqual(RESOLVABLE))
+  })
+
+  it('keeps its result when a rescan lands an unchanged listing', async () => {
+    settleInventory([installedTarget()])
+    const check = vi.fn<Check>(async () => NOT_INSTALLED)
+
+    render(<Probe settings={markedSettings('m')} enabled check={check} />)
+    await waitFor(() => expect(latest).toEqual(NOT_INSTALLED))
+
+    act(() => settleInventory([installedTarget()]))
+
+    expect(latest).toEqual(NOT_INSTALLED)
+    await act(async () => {})
+    expect(check).toHaveBeenCalledTimes(1)
   })
 
   it('checks again when the providers change', async () => {
