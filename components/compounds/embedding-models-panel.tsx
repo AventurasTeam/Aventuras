@@ -76,13 +76,14 @@ export function EmbeddingModelsPanel({
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
   )
   const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
-  // One clock per mount, so every row's "last tested" reads against the same now.
-  const [nowMs] = useState(() => Date.now())
+  // Every row's "last tested" reads one clock, retaken per listing so no result postdates it.
+  const [nowMs, setNowMs] = useState(() => Date.now())
   // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
   const [expanded, setExpanded] = useState<string[]>([])
   const [listedFor, setListedFor] = useState(installed)
   if (listedFor !== installed) {
     setListedFor(installed)
+    setNowMs(Date.now())
     setExpanded((prev) => keepListed(prev, installed))
   }
 

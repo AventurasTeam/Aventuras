@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DbCtx } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
-import { EMBEDDER_CATALOG, type CatalogModelEntry, type InstalledModelInfo } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import {
+  EMBEDDER_CATALOG,
+  sanitizeModelDirName,
+  type CatalogModelEntry,
+  type EmbedderTestResult,
+  type InstalledModelInfo,
+} from '@/lib/embedder'
+import { relativeTimeLabel, t } from '@/lib/i18n'
 import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import type { DialogDriver, DialogResolution } from './embedder-download-dialog-machine'
@@ -160,5 +166,76 @@ describe('EmbeddingModelsPanel — adoption after a curated Get', () => {
     await completeGet(LIGHTWEIGHT)
 
     expect(setDefaults).not.toHaveBeenCalled()
+  })
+})
+
+const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
+
+function testedRow(entry: CatalogModelEntry, at: number): InstalledModelInfo {
+  return {
+    id: entry.id,
+    dirName: sanitizeModelDirName(entry.id),
+    sizeBytes: entry.size_bytes,
+    corruptMeta: false,
+    source: 'catalog',
+    installedAt: at,
+    dim: entry.dim,
+    files: Object.keys(entry.files),
+    missingFiles: [],
+    lastTest: { at, ok: true },
+  }
+}
+
+const lastTestedLabel = (at: number, nowMs: number) =>
+  t('settings:embedding.lastTested', { time: relativeTimeLabel(at, nowMs) })
+
+describe('EmbeddingModelsPanel — last tested labels', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('reads every row against a clock taken when the listing changes', async () => {
+    const mountedAt = Date.UTC(2026, 5, 1, 12, 0)
+    const testedAt = mountedAt - 2 * HOUR_MS
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(mountedAt)
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [
+        testedRow(LIGHTWEIGHT, testedAt),
+        testedRow(MULTILINGUAL, testedAt),
+      ],
+    )
+    const runTest = vi.fn(
+      async (): Promise<EmbedderTestResult> => ({ ok: true, dim: MULTILINGUAL.dim, ms: 1 }),
+    )
+    render(
+      <EmbeddingModelsPanel
+        listInstalled={listInstalled}
+        runTest={runTest}
+        createDriver={() => STUB_DRIVER}
+      />,
+    )
+    const untouched = await screen.findByTestId(`embedding-model-row-${LIGHTWEIGHT.id}`)
+    expect(within(untouched).getByText(lastTestedLabel(testedAt, mountedAt))).toBeTruthy()
+
+    // The other row's Test lands days later; its refresh must re-clock the row left alone too.
+    const refreshedAt = mountedAt + 3 * DAY_MS
+    vi.setSystemTime(refreshedAt)
+    listInstalled.mockImplementation(async () => [
+      testedRow(LIGHTWEIGHT, testedAt),
+      testedRow(MULTILINGUAL, refreshedAt),
+    ])
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: t('settings:embedding.testA11y', { model: MULTILINGUAL.displayName }),
+      }),
+    )
+
+    // Positive control: the tested row's fresh outcome shows the refreshed listing has landed.
+    const tested = screen.getByTestId(`embedding-model-row-${MULTILINGUAL.id}`)
+    expect(await within(tested).findByText(lastTestedLabel(refreshedAt, refreshedAt))).toBeTruthy()
+    expect(within(untouched).getByText(lastTestedLabel(testedAt, refreshedAt))).toBeTruthy()
   })
 })
