@@ -1,6 +1,6 @@
 import { eq, sql, type SQL } from 'drizzle-orm'
 
-import { normalizeEndpoint } from '@/lib/ai'
+import { clearTruncationNotices, normalizeEndpoint } from '@/lib/ai'
 import {
   APP_SETTINGS_SINGLETON_ID,
   appSettings,
@@ -10,6 +10,7 @@ import {
 } from '@/lib/db'
 import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 
+import { AppSettingsStaleReferenceError } from './errors'
 import { jsonArg, jsonRewriteArrayElementById } from './json-write'
 import { appSettingsUpdateOp, rehydrateOrThrowStale } from './persist'
 import type { DbCtx } from '../types'
@@ -117,4 +118,26 @@ export async function storeModelCatalog(
   }
   await rehydrateOrThrowStale(ctx)
   return 'landed'
+}
+
+/**
+ * `Clear model cache`: drops the detected list and `cachedAt`, keeps the user's lists and
+ * overrides, and re-arms the provider's truncation notice.
+ */
+export async function clearModelCache(providerId: string, ctx: DbCtx): Promise<void> {
+  if (!appSettingsStore.getAppSettings().providers.some((p) => p.id === providerId)) {
+    throw new AppSettingsStaleReferenceError({ providerIds: [providerId] })
+  }
+  await ctx.runInTransaction([
+    appSettingsUpdateOp(ctx.db, {
+      providers: jsonRewriteArrayElementById(
+        appSettings.providers,
+        providerId,
+        (elem) => sql`json_remove(${elem}, '$.cachedModels', '$.cachedAt')`,
+      ),
+    }),
+  ])
+  // The cache is gone once the batch lands, whether or not the re-read below succeeds.
+  clearTruncationNotices(providerId)
+  await rehydrateOrThrowStale(ctx)
 }

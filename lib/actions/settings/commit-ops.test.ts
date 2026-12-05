@@ -1,5 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { LanguageModelUsage } from 'ai'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
+import {
+  __resetTruncationCheck,
+  checkInputTokens,
+  configureTruncationNotice,
+  type TruncationNotice,
+} from '@/lib/ai/truncation-check'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -368,5 +375,154 @@ describe('updateProvider', () => {
       missingProviderIds: ['prov-gone'],
     })
     expect(rawRow()).toEqual(before)
+  })
+})
+
+describe('the endpoint wipe', () => {
+  const USER_FIELDS = {
+    favoriteModelIds: PROV_1.favoriteModelIds,
+    customModelIds: PROV_1.customModelIds,
+    contextWindowOverrides: PROV_1.contextWindowOverrides,
+    capabilityOverrides: PROV_1.capabilityOverrides,
+  }
+
+  // A reported input far under the estimate: a suspected truncation, noticed once per provider and model.
+  const LOW_USAGE: LanguageModelUsage = {
+    inputTokens: 10,
+    inputTokenDetails: {
+      noCacheTokens: undefined,
+      cacheReadTokens: undefined,
+      cacheWriteTokens: undefined,
+    },
+    outputTokens: 10,
+    outputTokenDetails: { textTokens: undefined, reasoningTokens: undefined },
+    totalTokens: undefined,
+  }
+
+  let sink: Mock<(notice: TruncationNotice) => void>
+
+  beforeEach(() => {
+    sink = vi.fn<(notice: TruncationNotice) => void>()
+    configureTruncationNotice(sink)
+  })
+
+  afterEach(() => {
+    __resetTruncationCheck()
+  })
+
+  function suspectTruncation(providerId: string): void {
+    checkInputTokens({
+      usage: LOW_USAGE,
+      estimate: 100,
+      providerId,
+      modelId: 'm1',
+      providerType: 'openai-compatible',
+    })
+  }
+
+  const setEndpoint = (providerId: string, endpoint: string): AppSettingsOp => ({
+    kind: 'patch-provider',
+    providerId,
+    patch: { set: { endpoint } },
+  })
+
+  function expectCacheCleared(provider: ProviderInstance): void {
+    expect(provider).toMatchObject(USER_FIELDS)
+    expect(Object.keys(provider)).not.toContain('cachedModels')
+    expect(Object.keys(provider)).not.toContain('cachedAt')
+  }
+
+  // The store still holds http://x/v1.
+  function moveRowEndpointTo(endpoint: string): void {
+    t.sqlite.exec(
+      `UPDATE app_settings SET providers = json_set(providers, '$[0].endpoint', '${endpoint}')`,
+    )
+  }
+
+  it('keeps the cache when the normalized endpoint is unchanged', async () => {
+    await commit([setEndpoint('prov-1', 'http://x/v1/ ')])
+    const stored = rowProvider('prov-1')
+    expect(stored.endpoint).toBe('http://x/v1/ ')
+    expect(stored.cachedModels).toStrictEqual(PROV_1.cachedModels)
+    expect(stored.cachedAt).toBe(1000)
+  })
+
+  it.each<[string, AppSettingsOp]>([
+    ['changed', setEndpoint('prov-1', 'http://y/v1')],
+    ['removed', { kind: 'patch-provider', providerId: 'prov-1', patch: { remove: ['endpoint'] } }],
+  ])('clears the cache and keeps the user fields when the endpoint is %s', async (_label, op) => {
+    await commit([op])
+    expectCacheCleared(rowProvider('prov-1'))
+    expect(rowProvider('prov-2').cachedModels).toStrictEqual(PROV_2.cachedModels)
+  })
+
+  it("clears the cache when the row's endpoint moved on since the store's read", async () => {
+    moveRowEndpointTo('http://y/v1')
+    await commit([setEndpoint('prov-1', 'http://x/v1/')])
+    const stored = rowProvider('prov-1')
+    expect(stored.endpoint).toBe('http://x/v1/')
+    expectCacheCleared(stored)
+  })
+
+  it("keeps the cache on a rename while the row's endpoint moved on", async () => {
+    moveRowEndpointTo('http://y/v1')
+    await commit([rename('prov-1', 'Renamed')])
+    expect(rowProvider('prov-1').cachedModels).toStrictEqual(PROV_1.cachedModels)
+  })
+
+  it('keeps the cache of a provider with no endpoint patched to an empty one', async () => {
+    await commit([setEndpoint('prov-2', '')])
+    const stored = rowProvider('prov-2')
+    expect(stored.endpoint).toBe('')
+    expect(stored.cachedModels).toStrictEqual(PROV_2.cachedModels)
+    expect(stored.cachedAt).toBe(2000)
+  })
+
+  it('re-arms the truncation notice for the provider whose endpoint changed, and no other', async () => {
+    suspectTruncation('prov-1')
+    suspectTruncation('prov-2')
+    await commit([setEndpoint('prov-1', 'http://x/v1/')])
+    suspectTruncation('prov-1')
+    expect(sink).toHaveBeenCalledTimes(2)
+
+    await commit([setEndpoint('prov-1', 'http://y/v1')])
+    suspectTruncation('prov-1')
+    suspectTruncation('prov-2')
+    expect(sink.mock.calls.map(([notice]) => notice.providerId)).toEqual([
+      'prov-1',
+      'prov-2',
+      'prov-1',
+    ])
+  })
+
+  it('re-arms the notice once the batch lands, though the re-read then fails', async () => {
+    suspectTruncation('prov-1')
+    breakTheReRead()
+    await expect(commit([setEndpoint('prov-1', 'http://y/v1')])).rejects.toMatchObject({
+      name: 'AppSettingsStaleStoreError',
+    })
+    suspectTruncation('prov-1')
+    expect(sink).toHaveBeenCalledTimes(2)
+  })
+
+  it('applies two endpoint changes on one provider in order: x to y and back clears the cache', async () => {
+    suspectTruncation('prov-1')
+    await commit([setEndpoint('prov-1', 'http://y/v1'), setEndpoint('prov-1', 'http://x/v1')])
+    const stored = rowProvider('prov-1')
+    expect(stored.endpoint).toBe('http://x/v1')
+    expectCacheCleared(stored)
+    suspectTruncation('prov-1')
+    expect(sink).toHaveBeenCalledTimes(2)
+  })
+
+  it('judges a second endpoint op against the first: x to x/ and back keeps the cache', async () => {
+    suspectTruncation('prov-1')
+    await commit([setEndpoint('prov-1', 'http://x/v1/'), setEndpoint('prov-1', 'http://x/v1')])
+    const stored = rowProvider('prov-1')
+    expect(stored.endpoint).toBe('http://x/v1')
+    expect(stored.cachedModels).toStrictEqual(PROV_1.cachedModels)
+    expect(stored.cachedAt).toBe(1000)
+    suspectTruncation('prov-1')
+    expect(sink).toHaveBeenCalledTimes(1)
   })
 })

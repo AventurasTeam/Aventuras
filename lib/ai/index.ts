@@ -46,7 +46,11 @@ export {
   type CapabilityHint,
   type ProviderReason,
 } from './transport/classify-provider-error'
-export { configureTruncationNotice, type TruncationNotice } from './truncation-check'
+export {
+  clearTruncationNotices,
+  configureTruncationNotice,
+  type TruncationNotice,
+} from './truncation-check'
 export {
   modelConfigOf,
   resolveModel,

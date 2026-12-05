@@ -37,6 +37,12 @@ export type OptionalProfileKey = {
 
 export type ProfilePatch = { set?: Partial<ProfileFields>; remove?: readonly OptionalProfileKey[] }
 
+/** What a provider patch does to the model cache; the commit decides it from the endpoint. */
+export type EndpointWipe =
+  | { kind: 'none' }
+  | { kind: 'always' }
+  | { kind: 'if-stored-differs'; held: string | undefined }
+
 const PROVIDER_SETTABLE: ReadonlySet<string> = new Set<string>(PROVIDER_PATCH_SET_KEYS)
 const PROVIDER_REMOVABLE: ReadonlySet<string> = new Set<string>(PROVIDER_PATCH_REMOVE_KEYS)
 // Read from the schema, so a field added to a profile is patchable with no edit here. A required
@@ -147,9 +153,33 @@ function elementPatchExpr(
   return expr
 }
 
-/** `elem`, a stored provider element, with the applied patch written. */
-export function providerPatchExpr(elem: SQL, { element, patch }: AppliedProviderPatch): SQL {
-  return elementPatchExpr(elem, patch, element, PROVIDER_WHOLE_KEYS)
+// The user's lists and overrides are keyed by model id and survive; only detected facts go.
+function withoutModelCache(expr: SQL): SQL {
+  return sql`json_remove(${expr}, '$.cachedModels', '$.cachedAt')`
+}
+
+/**
+ * `elem`, a stored provider element, with the applied patch written and the model cache wiped as
+ * `wipe` says.
+ */
+export function providerPatchExpr(
+  elem: SQL,
+  { element, patch }: AppliedProviderPatch,
+  wipe: EndpointWipe,
+): SQL {
+  const patched = elementPatchExpr(elem, patch, element, PROVIDER_WHOLE_KEYS)
+  switch (wipe.kind) {
+    case 'none':
+      return patched
+    case 'always':
+      return withoutModelCache(patched)
+    case 'if-stored-differs': {
+      // Raw, never normalized: a row whose endpoint moved on since the store's read may hold a
+      // cache fetched from elsewhere. `IS NOT` so an absent endpoint compares as NULL.
+      const moved = sql`json_extract(${elem}, '$.endpoint') IS NOT ${wipe.held ?? null}`
+      return sql`CASE WHEN ${moved} THEN ${withoutModelCache(patched)} ELSE ${patched} END`
+    }
+  }
 }
 
 /** `elem`, a stored profile element, with the applied patch written. */

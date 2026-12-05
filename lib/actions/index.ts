@@ -110,6 +110,7 @@ export {
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
   clearDetectedContextWindow,
+  clearModelCache,
   commitAppSettingsOps,
   ensureProviderEmbeddingDim,
   normalizeAppSettingsRow,

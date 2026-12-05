@@ -176,7 +176,7 @@ describe('the patch expressions, written in SQL', () => {
     await t.runInTransaction([
       appSettingsUpdateOp(t.db, {
         providers: jsonRewriteArrayElementById(appSettings.providers, PROVIDER.id, (elem) =>
-          providerPatchExpr(elem, applied),
+          providerPatchExpr(elem, applied, { kind: 'none' }),
         ),
       }),
     ])

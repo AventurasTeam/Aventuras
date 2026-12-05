@@ -1,5 +1,12 @@
+import type { LanguageModelUsage } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  __resetTruncationCheck,
+  checkInputTokens,
+  configureTruncationNotice,
+  type TruncationNotice,
+} from '@/lib/ai/truncation-check'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -10,7 +17,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import { storeModelCatalog, type FetchedCatalog } from './catalog-store'
+import { clearModelCache, storeModelCatalog, type FetchedCatalog } from './catalog-store'
 import { recordProviderEmbeddingDim } from './providers'
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>
@@ -388,5 +395,124 @@ describe('storeModelCatalog beside the dimension writer', () => {
       { id: 'chat-a' },
       { id: 'embed-b', capabilities: { embedding: true, embeddingDim: 1_024 } },
     ])
+  })
+})
+
+describe('clearModelCache', () => {
+  const CLEAR_CACHE_PROVIDER: ProviderInstance = {
+    id: 'prov-clear',
+    type: 'openai-compatible',
+    displayName: 'Local',
+    apiKey: 'sk-clear-key',
+    endpoint: 'http://x/v1',
+    favoriteModelIds: ['m1'],
+    customModelIds: ['custom-1'],
+    cachedModels: [{ id: 'm1', capabilities: { contextWindow: 8192 } }, { id: 'custom-1' }],
+    cachedAt: 1000,
+    contextWindowOverrides: { m1: 4096 },
+    capabilityOverrides: { m1: { toolCalling: false } },
+  }
+
+  const CLEAR_CACHE_SIBLING: ProviderInstance = {
+    id: 'prov-kept',
+    type: 'anthropic',
+    displayName: 'Claude',
+    apiKey: 'sk-kept-key',
+    favoriteModelIds: [],
+    cachedModels: [{ id: 'claude-x' }],
+    cachedAt: 2000,
+  }
+
+  const CLEAR_CACHE_USAGE: LanguageModelUsage = {
+    inputTokens: 10,
+    inputTokenDetails: {
+      noCacheTokens: undefined,
+      cacheReadTokens: undefined,
+      cacheWriteTokens: undefined,
+    },
+    outputTokens: 10,
+    outputTokenDetails: { textTokens: undefined, reasoningTokens: undefined },
+    totalTokens: undefined,
+  }
+
+  afterEach(() => {
+    __resetTruncationCheck()
+    resetAllStores()
+  })
+
+  async function seedClearCache() {
+    const seeded = await createTestDb()
+    await seeded.db.insert(appSettings).values({
+      id: APP_SETTINGS_SINGLETON_ID,
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [CLEAR_CACHE_PROVIDER, CLEAR_CACHE_SIBLING],
+    })
+    await rehydrateAppSettings(seeded.db)
+    return seeded
+  }
+
+  function clearCacheRow(seeded: Awaited<ReturnType<typeof seedClearCache>>) {
+    return seeded.sqlite
+      .prepare('SELECT * FROM app_settings WHERE id = ?')
+      .get(APP_SETTINGS_SINGLETON_ID) as Record<string, unknown>
+  }
+
+  function suspectClearCacheTruncation(providerId: string): void {
+    checkInputTokens({
+      usage: CLEAR_CACHE_USAGE,
+      estimate: 100,
+      providerId,
+      modelId: 'm1',
+      providerType: 'openai-compatible',
+    })
+  }
+
+  it('clears the detected list and cachedAt, keeps the user fields, and re-arms only that provider', async () => {
+    const seeded = await seedClearCache()
+    const sink = vi.fn<(notice: TruncationNotice) => void>()
+    configureTruncationNotice(sink)
+    suspectClearCacheTruncation('prov-clear')
+    suspectClearCacheTruncation('prov-kept')
+
+    await clearModelCache('prov-clear', {
+      db: seeded.db,
+      runInTransaction: seeded.runInTransaction,
+    })
+
+    const [cleared, kept] = JSON.parse(
+      clearCacheRow(seeded).providers as string,
+    ) as ProviderInstance[]
+    expect(cleared).toMatchObject({
+      favoriteModelIds: ['m1'],
+      customModelIds: ['custom-1'],
+      contextWindowOverrides: { m1: 4096 },
+      capabilityOverrides: { m1: { toolCalling: false } },
+    })
+    expect(Object.keys(cleared)).not.toContain('cachedModels')
+    expect(Object.keys(cleared)).not.toContain('cachedAt')
+    expect(kept).toStrictEqual(CLEAR_CACHE_SIBLING)
+    expect(
+      appSettingsStore.getAppSettings().providers.find((p) => p.id === 'prov-clear'),
+    ).toStrictEqual(cleared)
+
+    suspectClearCacheTruncation('prov-clear')
+    suspectClearCacheTruncation('prov-kept')
+    expect(sink.mock.calls.map(([notice]) => notice.providerId)).toEqual([
+      'prov-clear',
+      'prov-kept',
+      'prov-clear',
+    ])
+  })
+
+  it('refuses a provider the store does not hold, writing nothing', async () => {
+    const seeded = await seedClearCache()
+    const before = clearCacheRow(seeded)
+    await expect(
+      clearModelCache('prov-gone', { db: seeded.db, runInTransaction: seeded.runInTransaction }),
+    ).rejects.toMatchObject({
+      name: 'AppSettingsStaleReferenceError',
+      missingProviderIds: ['prov-gone'],
+    })
+    expect(clearCacheRow(seeded)).toEqual(before)
   })
 })

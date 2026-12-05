@@ -5,7 +5,12 @@ export {
   type CatalogRefreshResult,
 } from './catalog-refresh'
 export { commitAppSettingsOps, type AppSettingsOp } from './commit-ops'
-export { storeModelCatalog, type FetchedCatalog, type GuardedWriteResult } from './catalog-store'
+export {
+  clearModelCache,
+  storeModelCatalog,
+  type FetchedCatalog,
+  type GuardedWriteResult,
+} from './catalog-store'
 export { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 export {
   ensureProviderEmbeddingDim,
