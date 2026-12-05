@@ -112,23 +112,29 @@ describe('useSwapPreflight', () => {
 
     current = RESOLVABLE
     act(() => settleInventory())
+    expect(latest).toEqual(CHECKING)
 
     await waitFor(() => expect(latest).toEqual(RESOLVABLE))
   })
 
   it('checks again when the providers change', async () => {
-    let current: SwapPreflight = { status: 'unresolvable', reason: 'no-provider' }
-    const check = vi.fn<Check>(async () => current)
+    const noProvider: SwapPreflight = { status: 'unresolvable', reason: 'no-provider' }
+    const recheck = deferred<SwapPreflight>()
+    const check = vi
+      .fn<Check>()
+      .mockResolvedValueOnce(noProvider)
+      .mockReturnValueOnce(recheck.promise)
 
     render(<Probe settings={markedSettings('m')} enabled check={check} />)
-    await waitFor(() => expect(latest).toEqual(current))
+    await waitFor(() => expect(latest).toEqual(noProvider))
 
-    current = RESOLVABLE
     await act(async () => {
       await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, providers: [PROVIDER] }))
     })
+    expect(latest).toEqual(CHECKING)
 
-    await waitFor(() => expect(latest).toEqual(RESOLVABLE))
+    await act(async () => recheck.resolve(RESOLVABLE))
+    expect(latest).toEqual(RESOLVABLE)
   })
 
   it('drops a result whose settings changed while it ran', async () => {
