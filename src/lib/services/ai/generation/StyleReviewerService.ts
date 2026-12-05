@@ -13,6 +13,7 @@ import { createLogger } from '#lib/log.ts'
 import {
   failedStyleReviewResult,
   salvageStyleReview,
+  severityOf,
   styleReviewResultSchema,
   type PhraseAnalysis,
 } from '../sdk/schemas/style'
@@ -61,7 +62,7 @@ export class StyleReviewerService extends BaseAIService {
     block += `Based on analysis of ${review.reviewedEntryCount} recent entries:\n\n`
 
     for (const phrase of review.phrases) {
-      block += `- **"${phrase.phrase}"** (used ${phrase.frequency} times, ${phrase.severity} severity)\n`
+      block += `- **"${phrase.phrase}"** (used ${phrase.frequency} times, ${severityOf(phrase.frequency)} severity)\n`
       if (phrase.alternatives.length > 0) {
         block += `  Alternatives: ${phrase.alternatives.join(', ')}\n`
       }

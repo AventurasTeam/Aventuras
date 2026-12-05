@@ -348,9 +348,7 @@ describe('importFromContent — style reviews', () => {
     id: `review-${entryId}`,
     storyId: 'story-old',
     entryId,
-    phrases: failed
-      ? null
-      : [{ phrase: 'eyes widening', frequency: 5, severity: 'medium', alternatives: [] }],
+    phrases: failed ? null : [{ phrase: 'eyes widening', frequency: 5, alternatives: [] }],
     overallAssessment: 'Repetitive.',
     reviewedEntryCount: 32,
     failure: failed ? 'provider down' : null,

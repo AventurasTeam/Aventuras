@@ -265,11 +265,6 @@ Identify overused phrases, sentence patterns, structural repetition, and stylist
 - Repetitive scene transitions or narrative beats
 - Formulaic pacing patterns across multiple passages
 
-## Severity Levels
-- low: 2-3 occurrences, minor impact
-- medium: 4-5 occurrences, noticeable repetition
-- high: 6+ occurrences, significantly impacts reading experience
-
 ## Response Requirements
 - Be specific about the exact phrase or structural pattern
 - For structural issues, describe the pattern clearly (e.g., "5 of 7 passages begin with ambient sound descriptions")

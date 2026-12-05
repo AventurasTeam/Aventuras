@@ -10,11 +10,16 @@ import type { StyleReview } from '#lib/types/index.ts'
 export const phraseAnalysisSchema = z.object({
   phrase: z.string().describe('The repeated phrase or pattern'),
   frequency: z.number().describe('How many times it appears, as a number (5, not "5 of 7")'),
-  severity: z
-    .enum(['low', 'medium', 'high'])
-    .describe('low: 2-3 occurrences, medium: 4-5, high: 6 or more'),
   alternatives: z.array(z.string()).describe('Suggested alternatives'),
 })
+
+export type Severity = 'low' | 'medium' | 'high'
+
+/** The built-in template's severity levels, which follow from the count alone. */
+export function severityOf(frequency: number): Severity {
+  if (frequency >= 6) return 'high'
+  return frequency >= 4 ? 'medium' : 'low'
+}
 
 export const styleReviewResultSchema = z.object({
   phrases: z.array(phraseAnalysisSchema),

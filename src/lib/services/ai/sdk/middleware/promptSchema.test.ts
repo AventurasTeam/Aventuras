@@ -57,11 +57,11 @@ describe('schemaToTypeScriptBlock', () => {
     expect(block).toContain('b?: string;')
   })
 
-  it('gives the Style Reviewer its severity levels and a numeric frequency', () => {
+  it('asks the Style Reviewer for a numeric frequency and nothing derived from it', () => {
     const block = schemaToTypeScriptBlock(asJsonSchema(styleReviewResultSchema))
 
-    expect(block).toContain('low: 2-3 occurrences, medium: 4-5, high: 6 or more')
     expect(block).toContain('as a number')
+    expect(block).not.toContain('severity')
     expect(block).not.toContain('contexts')
   })
 })

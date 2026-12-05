@@ -1,10 +1,9 @@
 import { describe, it, expect } from 'vitest'
-import { salvageStyleReview, styleReviewResultSchema } from './style'
+import { salvageStyleReview, severityOf, styleReviewResultSchema, validPhrases } from './style'
 
 const phrase = (overrides: Record<string, unknown> = {}) => ({
   phrase: 'eyes widening',
   frequency: 5,
-  severity: 'medium',
   alternatives: ['a glance'],
   ...overrides,
 })
@@ -12,7 +11,7 @@ const phrase = (overrides: Record<string, unknown> = {}) => ({
 describe('salvageStyleReview', () => {
   it('keeps the valid phrases when one is malformed', () => {
     const result = salvageStyleReview({
-      phrases: [phrase(), phrase({ severity: 'Medium' }), phrase({ phrase: 'heart pounding' })],
+      phrases: [phrase(), phrase({ frequency: '5 of 7' }), phrase({ phrase: 'heart pounding' })],
       overallAssessment: 'Repetitive openers.',
     })
 
@@ -44,5 +43,24 @@ describe('styleReviewResultSchema', () => {
     expect(
       styleReviewResultSchema.safeParse({ phrases: [], overallAssessment: 'Clean.' }).success,
     ).toBe(true)
+  })
+})
+
+describe('severityOf', () => {
+  it('follows the count: 2-3 low, 4-5 medium, 6 or more high', () => {
+    expect([1, 3, 4, 5, 6, 25].map(severityOf)).toEqual([
+      'low',
+      'low',
+      'medium',
+      'medium',
+      'high',
+      'high',
+    ])
+  })
+})
+
+describe('validPhrases', () => {
+  it('drops the severity an older review or file carries', () => {
+    expect(validPhrases([{ ...phrase(), severity: 'high' }])).toEqual([phrase()])
   })
 })

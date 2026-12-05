@@ -114,7 +114,6 @@ export interface PersistentCharacterSnapshot {
 export interface PersistentPhraseAnalysis {
   phrase: string
   frequency: number
-  severity: 'low' | 'medium' | 'high'
   alternatives: string[]
 }
 

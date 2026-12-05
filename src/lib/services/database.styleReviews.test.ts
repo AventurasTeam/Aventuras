@@ -18,7 +18,7 @@ const review: StyleReview = {
   id: 'r1',
   storyId: 's1',
   entryId: 'e1',
-  phrases: [{ phrase: 'eyes widening', frequency: 5, severity: 'medium', alternatives: [] }],
+  phrases: [{ phrase: 'eyes widening', frequency: 5, alternatives: [] }],
   overallAssessment: 'Repetitive.',
   reviewedEntryCount: 32,
   failure: null,
