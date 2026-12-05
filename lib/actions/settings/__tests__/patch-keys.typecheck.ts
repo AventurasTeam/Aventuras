@@ -1,3 +1,5 @@
+import type { ProviderTypeDefaults } from '@/lib/ai'
+
 // Not a runtime test (no .test.ts): `pnpm typecheck` validates it. A patch's keys are closed sets,
 // so a key its writer may not touch fails to compile where the patch is built.
 import type { ProfilePatch, ProviderPatch } from '../element-patch'
@@ -21,3 +23,21 @@ export const _profilePatch: ProfilePatch = {
 export const _removeKind: ProfilePatch = { remove: ['kind'] }
 // @ts-expect-error a required key can't be removed
 export const _removeName: ProfilePatch = { remove: ['name'] }
+
+// A role default takes ModelSettings' fields and no others, so a renamed or dropped field fails here.
+export const _roleDefaults: ProviderTypeDefaults = {
+  narrative: { modelId: 'm', temperature: 0.7 },
+  agentProfiles: [
+    { name: 'Fast tasks', description: 'd', defaults: { modelId: 'm', structuredOutput: 'auto' } },
+  ],
+  defaultAssignments: { classifier: 'Fast tasks' },
+}
+export const _roleDefaultUnknownKey: ProviderTypeDefaults = {
+  narrative: {
+    modelId: 'm',
+    // @ts-expect-error ModelSettings has no thinkingBudget
+    thinkingBudget: 1024,
+  },
+  agentProfiles: [],
+  defaultAssignments: {},
+}
