@@ -643,7 +643,7 @@ describe('drain controller', () => {
     ctrl.stop()
   })
 
-  // R21 reads it: a remove must see the pass from its first await, before any listing lands.
+  // The removal funnel reads it: a remove must see the pass from its first await, before any listing lands.
   it('reports the running story from the first await of a pass until it settles', async () => {
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
