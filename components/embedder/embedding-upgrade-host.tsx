@@ -2,6 +2,11 @@ import { useRouter, type Href } from 'expo-router'
 import { useCallback, useState } from 'react'
 
 import {
+  useInstalledModels,
+  type InstalledModelInfo,
+  type InstalledModelsState,
+} from '@/hooks/use-installed-models'
+import {
   declineEmbeddingUpgrade,
   StorySettingsStaleStoreError,
   StorySettingsUnreadableError,
@@ -9,11 +14,12 @@ import {
 } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
+import { resolveEmbedderGate } from '@/lib/embedder'
 import {
   dismissUpgradePrompt,
-  embeddingUpgradePromptOpen,
   latchUpgradePrompt,
   UPGRADE_PROMPT_LATCH_INITIAL,
+  upgradePromptGate,
   upgradePromptShown,
 } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
@@ -38,18 +44,34 @@ type EmbeddingUpgradeHostProps = {
   declineUpgrade?: DeclineEmbeddingUpgradeFn
   /** Injectable seam for stories/tests — defaults to expo-router's `router.navigate`. */
   navigate?: (href: Href) => void
+  /** Injectable seam for stories/tests — defaults to lib/embedder's listInstalledLocal. */
+  listInstalled?: () => Promise<InstalledModelInfo[]>
+}
+
+// A provider default's gate never reads the inventory, so a scan still loading or failed
+// must neither hold nor close its prompt.
+function appDefaultUsable(
+  app: Parameters<typeof resolveEmbedderGate>[0],
+  inventory: InstalledModelsState,
+): boolean | null {
+  if ((app.defaultStorySettings.embeddingBackend ?? 'local') === 'provider') {
+    return resolveEmbedderGate(app, []).usable
+  }
+  if (inventory.status === 'loading') return null
+  if (inventory.status === 'error') return false
+  return resolveEmbedderGate(app, inventory.models).usable
 }
 
 /**
  * The ONE mount of the upgrade prompt, beside SwapResumeHost. Keyed on the story-open
- * event, not merely the open story: every `openStory` call reads the gate once, so a
- * default changed mid-session waits for the next open, and route hydration (reload,
- * deep link, branch switch) is not an open. A swap marker or an unacknowledged
- * recovery report at the open drops the prompt for that open; it is not queued.
+ * event: each `openStory` reads the gate once, when installed models are known, so a
+ * mid-session default change waits for the next open and route hydration is not an open.
+ * A swap marker or unacknowledged recovery report at the open drops the prompt, unqueued.
  */
 export function EmbeddingUpgradeHost({
   declineUpgrade = declineStoryUpgrade,
   navigate,
+  listInstalled,
 }: EmbeddingUpgradeHostProps) {
   const storyId = currentStoryStore.useCurrentStory((open) => open?.storyId ?? null)
   const storyModelId = currentStoryStore.useCurrentStory(
@@ -63,6 +85,10 @@ export function EmbeddingUpgradeHost({
   )
   const openSeq = currentStoryStore.useOpenSeq()
   const appDefault = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
+  const embeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
+  const defaultStorySettings = appSettingsStore.useAppSettings((s) => s.defaultStorySettings)
+  const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const { state: inventory } = useInstalledModels(listInstalled)
   const swapRunning = embedderSwapStore.useSwap(
     (s) => embedderSwapStore.progressFor(s, storyId) != null,
   )
@@ -73,12 +99,17 @@ export function EmbeddingUpgradeHost({
     (s) => s.activeRecoveryReport != null || s.pendingRecoveryReport != null,
   )
 
-  const gateOpen = embeddingUpgradePromptOpen({
+  const defaultUsable = appDefaultUsable(
+    { embeddingModelId: appDefault, embeddingProviderId, defaultStorySettings, providers },
+    inventory,
+  )
+  const gateOpen = upgradePromptGate({
     storyId,
     storyModelId,
     swapTarget,
     declined,
     appDefault,
+    defaultUsable,
     swapRunning,
     deferred,
     recoveryActive,

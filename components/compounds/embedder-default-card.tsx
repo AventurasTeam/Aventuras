@@ -13,7 +13,15 @@ import {
 } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { getCatalogEntry, testEmbedder, type EmbedderConfig } from '@/lib/embedder'
+import {
+  findInstalledModel,
+  getCatalogEntry,
+  isInstalledModelReady,
+  testEmbedder,
+  testInstalledModel,
+  type EmbedderConfig,
+  type EmbedderTestResult,
+} from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
@@ -33,6 +41,8 @@ type EmbedderDefaultCardProps = {
   listInstalled?: () => Promise<InstalledModelInfo[]>
   /** Injectable seam for stories/tests — defaults to lib/embedder's testEmbedder. */
   runTest?: RunTestFn
+  /** Injectable seam for stories/tests — defaults to lib/embedder's testInstalledModel. */
+  testLocal?: (model: InstalledModelInfo) => Promise<EmbedderTestResult>
 }
 
 function TestRow({
@@ -80,6 +90,7 @@ export function EmbedderDefaultCard({
   onManage,
   listInstalled,
   runTest = testEmbedder,
+  testLocal = testInstalledModel,
 }: EmbedderDefaultCardProps) {
   const backend = appSettingsStore.useAppSettings(
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
@@ -88,13 +99,16 @@ export function EmbedderDefaultCard({
   const embeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
 
-  const { installed, state: installedState } = useInstalledModels(listInstalled)
+  const {
+    installed,
+    state: installedState,
+    refresh: refreshInstalled,
+  } = useInstalledModels(listInstalled)
 
   const [providerIdDraft, setProviderIdDraft] = useState(embeddingProviderId ?? '')
   const [modelIdDraft, setModelIdDraft] = useState(embeddingModelId ?? '')
-  // Local drafts only track the store on backend switch — once the user is
-  // editing, the input (not the store) is the visible source of truth until
-  // the next persisted write round-trips back through the selectors above.
+  // Drafts track the store only on backend switch; while editing, the input is the source of
+  // truth until a persisted write round-trips back through the selectors above.
   useEffect(() => {
     setProviderIdDraft(embeddingProviderId ?? '')
     setModelIdDraft(embeddingModelId ?? '')
@@ -103,14 +117,29 @@ export function EmbedderDefaultCard({
   const [testState, setTestState] = useState<'idle' | 'running' | TestResult>('idle')
   useEffect(() => setTestState('idle'), [backend, embeddingModelId, embeddingProviderId])
 
+  const readyInstalls = useMemo(() => (installed ?? []).filter(isInstalledModelReady), [installed])
+
   const localOptions = useMemo<SelectOption[]>(
     () =>
-      (installed ?? []).flatMap((row) => {
-        const entry = getCatalogEntry(row.id)
-        return entry ? [{ value: row.id, label: entry.displayName }] : []
-      }),
-    [installed],
+      readyInstalls.map((model) => ({
+        value: model.id,
+        label: getCatalogEntry(model.id)?.displayName ?? model.id,
+      })),
+    [readyInstalls],
   )
+
+  const storedLocalId =
+    embeddingModelId != null && embeddingModelId.trim() !== '' ? embeddingModelId : null
+  const defaultInstall = useMemo(() => {
+    if (storedLocalId === null) return undefined
+    const match = findInstalledModel(readyInstalls, storedLocalId)
+    return match !== undefined && isInstalledModelReady(match) ? match : undefined
+  }, [readyInstalls, storedLocalId])
+  // Only a listing that has landed can say the stored default isn't there.
+  const notInstalledId =
+    installedState.status === 'ready' && storedLocalId !== null && defaultInstall === undefined
+      ? storedLocalId
+      : null
 
   const providerOptions = useMemo<SelectOption[]>(
     () => providers.map((p) => ({ value: p.id, label: p.displayName })),
@@ -200,17 +229,15 @@ export function EmbedderDefaultCard({
   }
 
   const onTest = useCallback(async () => {
-    setTestState('running')
     if (backend === 'local') {
-      const entry = embeddingModelId ? getCatalogEntry(embeddingModelId) : undefined
-      const result = await runTest({
-        backend: 'local',
-        modelId: embeddingModelId ?? '',
-        dim: entry?.dim ?? 0,
-      })
-      setTestState(result)
+      if (defaultInstall === undefined) return
+      setTestState('running')
+      setTestState(await testLocal(defaultInstall))
+      // The recorded outcome reaches every row that shows it only through a fresh listing.
+      refreshInstalled()
       return
     }
+    setTestState('running')
     try {
       const result = await probeProviderEmbeddingDim(
         { providerId: providerIdDraft, modelId: modelIdDraft },
@@ -225,7 +252,7 @@ export function EmbedderDefaultCard({
         message: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [backend, embeddingModelId, runTest, providerIdDraft, modelIdDraft])
+  }, [backend, defaultInstall, testLocal, refreshInstalled, runTest, providerIdDraft, modelIdDraft])
 
   const backendOptions: SelectOption[] = [
     { value: 'local', label: t('settings:embedderDefault.backendLocal') },
@@ -267,7 +294,7 @@ export function EmbedderDefaultCard({
           {localOptions.length > 0 ? (
             <Select
               options={localOptions}
-              value={embeddingModelId ?? ''}
+              value={defaultInstall?.id ?? ''}
               onValueChange={persistLocal}
               label={t('settings:embedderDefault.localModelLabel')}
             />
@@ -284,8 +311,13 @@ export function EmbedderDefaultCard({
               {t('settings:embedderDefault.localEmptyState')}
             </Text>
           )}
+          {notInstalledId !== null ? (
+            <Text size="sm" className="text-warning">
+              {t('settings:embedderDefault.notInstalled', { id: notInstalledId })}
+            </Text>
+          ) : null}
           <TestRow
-            disabled={testState === 'running' || !embeddingModelId}
+            disabled={testState === 'running' || defaultInstall === undefined}
             onPress={() => void onTest()}
             testState={testState}
           />

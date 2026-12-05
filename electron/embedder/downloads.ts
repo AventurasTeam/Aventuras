@@ -1,9 +1,11 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { EmbedderAttestation, EmbedderDownloadReason } from './types'
+import { CORE_LOCAL_FILES } from './core-files'
+import { assertSafeFileName } from './paths'
+import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
 
 export type DownloadResult =
   | { ok: true }
@@ -209,19 +211,88 @@ async function downloadAttempt(
   return { ok: true }
 }
 
+const MANIFEST_SOURCES: readonly EmbedderManifestInput['source'][] = [
+  'catalog',
+  'hf-id',
+  'custom-import',
+]
+
+function isManifestSource(value: unknown): value is EmbedderManifestInput['source'] {
+  return MANIFEST_SOURCES.some((source) => source === value)
+}
+
+function optionalPrefix(value: unknown, field: string): string | undefined {
+  if (value === undefined || typeof value === 'string') return value
+  throw new Error(`Invalid manifest ${field}: expected a string`)
+}
+
+// The renderer is not trusted: the manifest is rebuilt from checked fields, so no other key
+// (an `id`, an `installedAt`) reaches meta.json.
+function validatedManifest(manifest: unknown): EmbedderManifestInput {
+  if (typeof manifest !== 'object' || manifest === null) {
+    throw new Error('Invalid manifest: expected an object')
+  }
+  const {
+    source,
+    dim,
+    files,
+    documentPrefix: rawDocumentPrefix,
+    queryPrefix: rawQueryPrefix,
+  } = manifest as Record<string, unknown>
+  if (!isManifestSource(source)) throw new Error(`Invalid manifest source: ${String(source)}`)
+  if (typeof dim !== 'number' || !Number.isInteger(dim) || dim <= 0) {
+    throw new Error(`Invalid manifest dim: ${String(dim)}`)
+  }
+  if (!Array.isArray(files)) {
+    throw new Error('Invalid manifest files: expected a list of file names')
+  }
+  const fileNames: string[] = []
+  for (const file of files) {
+    // assertSafeFileName's regex would accept a number coerced to its digits.
+    if (typeof file !== 'string') {
+      throw new Error(`Invalid manifest files: ${String(file)} is not a file name`)
+    }
+    fileNames.push(assertSafeFileName(file))
+  }
+  const missing = CORE_LOCAL_FILES.filter((core) => !fileNames.includes(core))
+  if (missing.length > 0) {
+    throw new Error(`Invalid manifest files: missing ${missing.join(', ')}`)
+  }
+  const documentPrefix = optionalPrefix(rawDocumentPrefix, 'documentPrefix')
+  const queryPrefix = optionalPrefix(rawQueryPrefix, 'queryPrefix')
+  return {
+    source,
+    dim,
+    files: fileNames,
+    ...(documentPrefix === undefined ? {} : { documentPrefix }),
+    ...(queryPrefix === undefined ? {} : { queryPrefix }),
+  }
+}
+
 export async function persistInstall(args: {
   destDir: string
   modelId: string
   licenseText: string
   attestation: EmbedderAttestation
+  manifest: EmbedderManifestInput
 }): Promise<void> {
+  const manifest = validatedManifest(args.manifest)
+  const installedAt = args.attestation.timestamp
+  if (!Number.isFinite(installedAt)) {
+    throw new Error(`Invalid attestation timestamp: ${String(installedAt)}`)
+  }
   await mkdir(args.destDir, { recursive: true })
   await writeFile(join(args.destDir, 'LICENSE.txt'), args.licenseText)
   await writeFile(join(args.destDir, '.attestation'), JSON.stringify(args.attestation, null, 2))
-  await writeFile(
-    join(args.destDir, 'meta.json'),
-    JSON.stringify({ id: args.modelId, installedAt: args.attestation.timestamp }, null, 2),
-  )
+  // meta.json is the install's commit marker: a failure before the rename must leave none.
+  const tempPath = join(args.destDir, `meta.json.${randomUUID()}.tmp`)
+  await writeFile(tempPath, JSON.stringify({ id: args.modelId, installedAt, ...manifest }, null, 2))
+  try {
+    await rename(tempPath, join(args.destDir, 'meta.json'))
+  } catch (error) {
+    await rm(tempPath, { force: true })
+    throw error
+  }
 }
 
 export async function deletePartial(destDir: string): Promise<void> {

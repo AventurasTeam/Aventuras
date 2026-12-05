@@ -21,6 +21,7 @@ import {
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import type { Logger } from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
+import { EmbedderInitError, listInstalledLocal } from '@/lib/embedder'
 import { __resetCaptureMode, armDeepCapture, decompressPayload } from '@/lib/probe'
 import {
   buildStructuralFloor,
@@ -69,6 +70,18 @@ vi.mock('@/lib/retrieval', async (importOriginal) => {
 vi.mock('@/lib/embedder-swap', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, refreshEmbeddingStatus: refreshEmbeddingStatusMock }
+})
+
+// The phase resolves the story's embedder live; no bridge exists here to list through.
+vi.mock('@/lib/embedder/local/runtime', async (importOriginal) => {
+  const { installedModel } = await import('@/lib/embedder/__tests__/installed-fixtures')
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    listInstalledLocal: vi.fn(async () => [
+      installedModel('Xenova/all-MiniLM-L6-v2'),
+      installedModel('onnx-community/embeddinggemma-300m-ONNX'),
+    ]),
+  }
 })
 
 const definition = {
@@ -375,6 +388,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
   runRetrievalMock.mockReset().mockResolvedValue(OK_OUTCOME)
   refreshEmbeddingStatusMock.mockReset().mockResolvedValue(undefined)
+  vi.mocked(listInstalledLocal).mockReset()
   resetAllStores()
   __resetCaptureMode()
 })
@@ -506,6 +520,7 @@ describe('retrieval phase — embedder config', () => {
       },
     })
     expect(runRetrievalMock).not.toHaveBeenCalled()
+    expect(listInstalledLocal).not.toHaveBeenCalled()
   })
 
   it('runs the pass on a resolvable local config', async () => {
@@ -515,6 +530,75 @@ describe('retrieval phase — embedder config', () => {
 
     expect(result).toEqual({ status: 'completed' })
     expect(runRetrievalMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("fails blocking when the story's local model is not installed", async () => {
+    seedOpenStory()
+    vi.mocked(listInstalledLocal).mockResolvedValueOnce([])
+
+    const { result } = await runRetrievalPhase()
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'init',
+        detail: 'embedder not configured: model-not-installed',
+        staleCount: null,
+      },
+    })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  it('reports a cancel that lands during the listing as aborted, not as an embedder failure', async () => {
+    seedOpenStory()
+    const controller = new AbortController()
+    let releaseListing!: () => void
+    vi.mocked(listInstalledLocal).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          releaseListing = () => resolve([])
+        }),
+    )
+
+    const phase = runRetrievalPhase(controller.signal)
+    await vi.waitFor(() => expect(listInstalledLocal).toHaveBeenCalled())
+    controller.abort()
+    releaseListing()
+    const { result } = await phase
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  it('reports a cancel as aborted when the listing it landed during then rejects', async () => {
+    seedOpenStory()
+    const controller = new AbortController()
+    let failListing!: (error: Error) => void
+    vi.mocked(listInstalledLocal).mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          failListing = reject
+        }),
+    )
+
+    const phase = runRetrievalPhase(controller.signal)
+    await vi.waitFor(() => expect(listInstalledLocal).toHaveBeenCalled())
+    controller.abort()
+    failListing(new EmbedderInitError('listing failed'))
+    const { result } = await phase
+
+    expect(result).toEqual({ status: 'aborted' })
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
+  // Not read as "not installed": a failed read says nothing about what is on disk.
+  it('rethrows a failed read of the installed models out of the phase', async () => {
+    seedOpenStory()
+    vi.mocked(listInstalledLocal).mockRejectedValueOnce(new EmbedderInitError('listing failed'))
+
+    await expect(runRetrievalPhase()).rejects.toThrow('listing failed')
+    expect(runRetrievalMock).not.toHaveBeenCalled()
   })
 })
 

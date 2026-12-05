@@ -17,3 +17,18 @@ export function providerHasEmbeddingEndpoint<T extends { endpoint?: string }>(
 ): provider is T & { endpoint: string } {
   return (provider.endpoint?.trim().length ?? 0) > 0
 }
+
+export type ProviderEmbeddingBlock =
+  | 'no-provider'
+  | 'provider-cannot-embed'
+  | 'provider-missing-endpoint'
+
+/** Why a provider can't serve embeddings, checked structurally (no probe); null when it can. */
+export function providerEmbeddingBlock(
+  provider: { type: string; endpoint?: string } | undefined,
+): ProviderEmbeddingBlock | null {
+  if (provider === undefined) return 'no-provider'
+  if (!providerTypeSupportsEmbedding(provider.type)) return 'provider-cannot-embed'
+  if (!providerHasEmbeddingEndpoint(provider)) return 'provider-missing-endpoint'
+  return null
+}

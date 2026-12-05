@@ -202,6 +202,10 @@
     "staleCount_other": "{{count}} rows pending re-embed.",
     "reason": {
       "modelMissing": "The current embedding model is missing or was removed.",
+      "modelNotInstalled": "The current embedding model isn't installed on this device.",
+      "filesMissing": "The current embedding model is missing files: {{files}}.",
+      "damaged": "The current embedding model's install is damaged.",
+      "missingIntegration": "This version of the app has no settings for the current embedding model.",
       "providerUnconfigured": "The embedding provider isn't configured.",
       "retrying": "Embed failures — retrying automatically."
     },

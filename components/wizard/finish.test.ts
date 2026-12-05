@@ -22,6 +22,7 @@ import {
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { EmbedderCallError, EmbedderInitError } from '@/lib/embedder'
+import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
 import { navigationStore, storiesStore } from '@/lib/stores'
 
 import { finishWizard, type FinishAppDefaults, type FinishEmbedCtx } from './finish'
@@ -45,7 +46,7 @@ const APP_DEFAULTS: FinishAppDefaults = {
   embeddingProviderId: null,
   defaultSuggestionCategories: { adventure: [], creative: [] },
   providers: [],
-  installedLocalIds: [LOCAL_MODEL],
+  installedLocal: [installedModel(LOCAL_MODEL)],
 }
 
 const EMBED_CTX: FinishEmbedCtx = {
@@ -78,7 +79,7 @@ const MATRYOSHKA_PROVIDER_DEFAULTS: FinishAppDefaults = {
       ],
     },
   ],
-  installedLocalIds: [],
+  installedLocal: [],
 }
 
 // Same provider/backend but the model no longer declares Matryoshka support —
@@ -1051,7 +1052,7 @@ describe('finishWizard', () => {
       vi.fn(),
       // Deliberately unusable embedder: if the gate ran before the cast check,
       // this would surface as embed-blocked instead of invalid/cast.
-      { ...APP_DEFAULTS, embeddingModelId: null, installedLocalIds: [] },
+      { ...APP_DEFAULTS, embeddingModelId: null, installedLocal: [] },
       { exec: async (sql) => void execd.push(sql), resolveProvider: () => undefined },
       3500,
     )
@@ -1302,7 +1303,7 @@ describe('finishWizard', () => {
       vi.fn(),
       // Deliberately unusable embedder: if the gate ran before the lore check,
       // this would surface as embed-blocked instead of invalid/lore.
-      { ...APP_DEFAULTS, embeddingModelId: null, installedLocalIds: [] },
+      { ...APP_DEFAULTS, embeddingModelId: null, installedLocal: [] },
       { exec: async (sql) => void execd.push(sql), resolveProvider: () => undefined },
       4250,
     )
@@ -1436,7 +1437,7 @@ describe('finishWizard — embedder hard gate', () => {
       makeState({ title: 'Gated', opening: { content: 'Once.' } }),
       ctx,
       navigate,
-      { ...APP_DEFAULTS, embeddingModelId: null, installedLocalIds: [] },
+      { ...APP_DEFAULTS, embeddingModelId: null, installedLocal: [] },
       EMBED_CTX,
       1000,
     )
@@ -1537,7 +1538,7 @@ describe('finishWizard — embedder hard gate', () => {
             endpoint: 'http://localhost:1234/v1',
           },
         ],
-        installedLocalIds: [],
+        installedLocal: [],
       },
       embedCtx,
       2000,
@@ -1547,6 +1548,75 @@ describe('finishWizard — embedder hard gate', () => {
     expect(embedCtx.resolveProvider).toHaveBeenCalledWith('p1')
     expect(mockedEmbed).toHaveBeenCalledTimes(1)
     expect(mockedEmbed.mock.calls[0][3]).toBe(provider)
+  })
+
+  it('blocks with model-files-missing, carrying the files, when the default install is damaged', async () => {
+    const { db, ctx } = await setup()
+
+    const result = await finishWizard(
+      makeState({ title: 'Damaged', opening: { content: 'Once.' } }),
+      ctx,
+      vi.fn(),
+      {
+        ...APP_DEFAULTS,
+        installedLocal: [installedModel(LOCAL_MODEL, { missingFiles: ['tokenizer.json'] })],
+      },
+      EMBED_CTX,
+      1000,
+    )
+
+    expect(result).toEqual({
+      status: 'embed-blocked',
+      reason: 'model-files-missing',
+      backend: 'local',
+      missingFiles: ['tokenizer.json'],
+      corruptMeta: false,
+    })
+    expect(mockedEmbed).not.toHaveBeenCalled()
+    expect(await db.select().from(stories)).toHaveLength(0)
+  })
+
+  // Finish's own resolve reads the listing too: from the catalog alone this id is unknown.
+  it('commits on a ready non-catalog default, embedding under its manifest prefixes', async () => {
+    const { ctx } = await setup()
+    const custom = 'acme/custom-embed'
+
+    const result = await finishWizard(
+      makeState({
+        mode: 'adventure',
+        narration: 'first',
+        title: 'Custom',
+        leadEntityId: LEAD_ID,
+        cast: [leadCast()],
+        opening: { content: 'You wake.' },
+      }),
+      ctx,
+      vi.fn(),
+      {
+        ...APP_DEFAULTS,
+        embeddingModelId: custom,
+        installedLocal: [
+          installedModel(custom, {
+            source: 'custom-import',
+            dim: 1024,
+            documentPrefix: 'passage: ',
+            queryPrefix: 'query: ',
+          }),
+        ],
+      },
+      EMBED_CTX,
+      2000,
+    )
+
+    expect(result.status).toBe('ok')
+    expect(mockedEmbed).toHaveBeenCalledTimes(1)
+    expect(mockedEmbed.mock.calls[0][0]).toEqual({
+      backend: 'local',
+      modelId: custom,
+      dim: 1024,
+      documentPrefix: 'passage: ',
+      queryPrefix: 'query: ',
+    })
   })
 })
 

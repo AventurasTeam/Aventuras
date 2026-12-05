@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -213,28 +213,115 @@ describe('chunked embed', () => {
   })
 })
 
-describe('listInstalled resilience', () => {
+describe('listInstalled', () => {
   beforeEach(() => {
     rmSync(embeddersDir, { recursive: true, force: true })
     mkdirSync(embeddersDir, { recursive: true })
   })
 
-  it('skips a folder with a corrupt meta.json and still lists a valid sibling', () => {
-    const valid = join(embeddersDir, 'valid--model')
-    mkdirSync(valid)
-    writeFileSync(join(valid, 'model.onnx'), 'weights')
-    writeFileSync(join(valid, 'meta.json'), JSON.stringify({ id: 'valid/model', installedAt: 123 }))
+  function writeFolder(dirName: string, files: Record<string, string>): string {
+    const dir = join(embeddersDir, dirName)
+    mkdirSync(dir, { recursive: true })
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content)
+    return dir
+  }
 
-    const corrupt = join(embeddersDir, 'corrupt--model')
-    mkdirSync(corrupt)
-    writeFileSync(join(corrupt, 'model.onnx'), 'weights')
-    writeFileSync(join(corrupt, 'meta.json'), '{ not valid json')
+  const LEGACY_META = JSON.stringify({ id: 'Xenova/all-MiniLM-L6-v2', installedAt: 123 })
+
+  it('skips a folder without meta.json', () => {
+    writeFolder('partial--model', { 'model.onnx': 'weights' })
+
+    expect(listInstalled()).toEqual([])
+  })
+
+  it('lists a folder without model.onnx, with its top-level file names and its size', () => {
+    const dir = writeFolder('xenova--all-minilm-l6-v2', {
+      'meta.json': LEGACY_META,
+      'config.json': '{}',
+      'tokenizer.json': '{}',
+    })
+    mkdirSync(join(dir, 'nested'))
+    writeFileSync(join(dir, 'nested', 'extra.bin'), 'xy')
 
     const installed = listInstalled()
+
     expect(installed).toHaveLength(1)
-    const [entry] = installed
-    expect(entry).toMatchObject({ id: 'valid/model', installedAt: 123 })
-    expect(entry?.sizeBytes).toBeGreaterThan(0)
+    const [folder] = installed
+    expect(folder).toMatchObject({
+      id: 'Xenova/all-MiniLM-L6-v2',
+      dirName: 'xenova--all-minilm-l6-v2',
+      sizeBytes: Buffer.byteLength(LEGACY_META) + 2 + 2 + 2,
+      meta: { ok: true, value: { id: 'Xenova/all-MiniLM-L6-v2', installedAt: 123 } },
+      runtime: null,
+      lastTest: null,
+    })
+    expect([...folder.fileNames].sort()).toEqual(['config.json', 'meta.json', 'tokenizer.json'])
+  })
+
+  it('lists a folder holding invalid JSON as a parse failure, under its derived id', () => {
+    writeFolder('corrupt--model', { 'meta.json': '{ not valid json', 'model.onnx': 'weights' })
+
+    expect(listInstalled()).toEqual([
+      expect.objectContaining({
+        id: 'corrupt/model',
+        dirName: 'corrupt--model',
+        meta: { ok: false, error: expect.any(String) },
+      }),
+    ])
+  })
+
+  it('reads runtime.json and a malformed last-test.json as null', () => {
+    writeFolder('xenova--all-minilm-l6-v2', {
+      'meta.json': LEGACY_META,
+      'runtime.json': JSON.stringify({ ep: 'cpu', source: 'user' }),
+      'last-test.json': '{ truncated',
+    })
+
+    expect(listInstalled()).toEqual([
+      expect.objectContaining({ runtime: { ep: 'cpu', source: 'user' }, lastTest: null }),
+    ])
+  })
+
+  it('reads last-test.json and a malformed runtime.json as null', () => {
+    writeFolder('xenova--all-minilm-l6-v2', {
+      'meta.json': LEGACY_META,
+      'runtime.json': '{ truncated',
+      'last-test.json': JSON.stringify({ at: 1, ok: true }),
+    })
+
+    expect(listInstalled()).toEqual([
+      expect.objectContaining({ runtime: null, lastTest: { at: 1, ok: true } }),
+    ])
+  })
+
+  it('drops only a folder that fails mid-scan', () => {
+    writeFolder('valid--model', {
+      'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
+    })
+    const broken = writeFolder('broken--model', { 'meta.json': '{}' })
+    // A self-referencing link fails its stat with ELOOP, not with a vanished-file ENOENT.
+    symlinkSync('model.onnx', join(broken, 'model.onnx'))
+
+    expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
+  })
+
+  it('keeps a folder listed when a file vanishes between its listing and its stat', () => {
+    const dir = writeFolder('xenova--all-minilm-l6-v2', { 'meta.json': LEGACY_META })
+    // A dangling link stats like a file renamed away after the folder was listed.
+    symlinkSync(join(dir, 'gone'), join(dir, 'last-test.json.tmp'))
+
+    expect(listInstalled()).toEqual([
+      expect.objectContaining({
+        dirName: 'xenova--all-minilm-l6-v2',
+        sizeBytes: Buffer.byteLength(LEGACY_META),
+      }),
+    ])
+  })
+
+  it('lists nothing when the embedders root is absent', () => {
+    rmSync(embeddersDir, { recursive: true, force: true })
+
+    expect(listInstalled()).toEqual([])
   })
 })
 

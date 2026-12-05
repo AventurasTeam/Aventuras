@@ -167,8 +167,9 @@ export type DialogDriver = {
   cancelDownload(): Promise<void>
   // No path/id argument on either: a driver instance is created per dialog open
   // and closes over the catalog entry it was opened for.
-  smokeTestEmbed(args: { ep: ExecutionProvider }): Promise<void>
-  persistInstall(args: { meta: ModelMeta; licenseText: string }): Promise<void>
+  smokeTestEmbed(args: { ep: ExecutionProvider }): Promise<{ dim: number }>
+  /** `dim` is the smoke test's: the manifest records the dimension the model really produces. */
+  persistInstall(args: { meta: ModelMeta; licenseText: string; dim: number }): Promise<void>
   deletePartial(): Promise<void>
 }
 

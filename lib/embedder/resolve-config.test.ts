@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest'
 
 import type { StorySettings } from '@/lib/db'
+import { findInstalledModel } from '@/lib/embedder'
 
-import { embedderReadDim, resolveEmbedderConfig, type EmbedderAppDefaults } from './resolve-config'
+import {
+  corruptInstalledModel,
+  installedModel,
+  readyInstalledModel,
+} from './__tests__/installed-fixtures'
+import {
+  embedderReadDim,
+  localEmbedderConfig,
+  resolveEmbedderConfig,
+  type EmbedderAppDefaults,
+} from './resolve-config'
 import {
   EmbedderCallError,
   EmbedderInitError,
@@ -34,22 +45,38 @@ describe('resolveEmbedderConfig', () => {
       defaultStorySettings: { embeddingBackend: 'provider' },
     })
 
-    const result = resolveEmbedderConfig(story, app)
+    const result = resolveEmbedderConfig(story, app, {
+      installedLocal: [installedModel('Xenova/all-MiniLM-L6-v2')],
+    })
 
     expect(result).toEqual({
       ok: true,
-      config: { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', dim: 384 },
+      config: {
+        backend: 'local',
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        dim: 384,
+        documentPrefix: '',
+        queryPrefix: '',
+      },
     })
   })
 
   it('null story falls back to app defaults, local happy path', () => {
     const app = appDefaults({ embeddingModelId: 'Xenova/all-MiniLM-L6-v2' })
 
-    const result = resolveEmbedderConfig(null, app)
+    const result = resolveEmbedderConfig(null, app, {
+      installedLocal: [installedModel('Xenova/all-MiniLM-L6-v2')],
+    })
 
     expect(result).toEqual({
       ok: true,
-      config: { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', dim: 384 },
+      config: {
+        backend: 'local',
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        dim: 384,
+        documentPrefix: '',
+        queryPrefix: '',
+      },
     })
   })
 
@@ -59,24 +86,14 @@ describe('resolveEmbedderConfig', () => {
       defaultStorySettings: {},
     })
 
-    const result = resolveEmbedderConfig(null, app)
+    const result = resolveEmbedderConfig(null, app, {
+      installedLocal: [installedModel('Xenova/all-MiniLM-L6-v2')],
+    })
 
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.config.backend).toBe('local')
     }
-  })
-
-  it('local backend with unknown model id fails with unknown-local-model', () => {
-    const story: StoryInput = {
-      embeddingBackend: 'local',
-      embedding_model_id: 'not-a-real-model',
-      embedding_provider_id: undefined,
-    }
-
-    const result = resolveEmbedderConfig(story, appDefaults())
-
-    expect(result).toEqual({ ok: false, reason: 'unknown-local-model' })
   })
 
   it('local backend with missing model id fails with no-model', () => {
@@ -86,13 +103,15 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: undefined,
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-model' })
   })
 
   it('null story + no app model id fails with no-model', () => {
-    const result = resolveEmbedderConfig(null, appDefaults({ embeddingModelId: null }))
+    const result = resolveEmbedderConfig(null, appDefaults({ embeddingModelId: null }), {
+      installedLocal: [],
+    })
 
     expect(result).toEqual({ ok: false, reason: 'no-model' })
   })
@@ -104,7 +123,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: undefined,
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-provider' })
   })
@@ -116,7 +135,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: '',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-provider' })
   })
@@ -128,7 +147,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: 'openai',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-model' })
   })
@@ -140,7 +159,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: 'openai',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-model' })
   })
@@ -152,7 +171,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: '  \t ',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({ ok: false, reason: 'no-provider' })
   })
@@ -164,7 +183,10 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: 'openai',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults(), { providerDim: 1536 })
+    const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [],
+      providerDim: 1536,
+    })
 
     expect(result).toEqual({
       ok: true,
@@ -185,7 +207,7 @@ describe('resolveEmbedderConfig', () => {
       embedding_provider_id: 'openai',
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults())
+    const result = resolveEmbedderConfig(story, appDefaults(), { installedLocal: [] })
 
     expect(result).toEqual({
       ok: true,
@@ -208,6 +230,7 @@ describe('resolveEmbedderConfig', () => {
     }
 
     const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [],
       providerDim: 1536,
       matryoshkaSupported: true,
     })
@@ -232,7 +255,10 @@ describe('resolveEmbedderConfig', () => {
       effectiveDim: 1024,
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults(), { providerDim: 1536 })
+    const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [],
+      providerDim: 1536,
+    })
 
     expect(result).toEqual({
       ok: true,
@@ -254,11 +280,20 @@ describe('resolveEmbedderConfig', () => {
       effectiveDim: 1024,
     }
 
-    const result = resolveEmbedderConfig(story, appDefaults(), { matryoshkaSupported: true })
+    const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [installedModel('Xenova/all-MiniLM-L6-v2')],
+      matryoshkaSupported: true,
+    })
 
     expect(result).toEqual({
       ok: true,
-      config: { backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', dim: 384 },
+      config: {
+        backend: 'local',
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        dim: 384,
+        documentPrefix: '',
+        queryPrefix: '',
+      },
     })
     if (result.ok) {
       expect(result.config).not.toHaveProperty('effectiveDim')
@@ -272,7 +307,7 @@ describe('resolveEmbedderConfig', () => {
       defaultStorySettings: { embeddingBackend: 'provider' },
     })
 
-    const result = resolveEmbedderConfig(null, app, { providerDim: 1536 })
+    const result = resolveEmbedderConfig(null, app, { installedLocal: [], providerDim: 1536 })
 
     expect(result).toEqual({
       ok: true,
@@ -298,7 +333,13 @@ describe('embedderReadDim', () => {
 
   it('reads a local config at the catalog dim', () => {
     expect(
-      embedderReadDim({ backend: 'local', modelId: 'Xenova/all-MiniLM-L6-v2', dim: 384 }),
+      embedderReadDim({
+        backend: 'local',
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        dim: 384,
+        documentPrefix: '',
+        queryPrefix: '',
+      }),
     ).toBe(384)
   })
 
@@ -348,5 +389,192 @@ describe('EmbedderCallError', () => {
     expect(error).toBeInstanceOf(EmbedderCallError)
     expect(error.cause).toBe(cause)
     expect(error.message).toBe('call failed')
+  })
+})
+
+describe('resolveEmbedderConfig against the installed listing', () => {
+  const MINILM = 'Xenova/all-MiniLM-L6-v2'
+  const GEMMA = 'onnx-community/embeddinggemma-300m-ONNX'
+  const CUSTOM = 'acme/custom-embed'
+
+  const localStory = (modelId: string): StoryInput => ({
+    embeddingBackend: 'local',
+    embedding_model_id: modelId,
+    embedding_provider_id: undefined,
+  })
+
+  it('reads a model absent from the listing as not installed', () => {
+    const result = resolveEmbedderConfig(localStory(MINILM), appDefaults(), {
+      installedLocal: [installedModel(GEMMA)],
+    })
+
+    expect(result).toEqual({ ok: false, reason: 'model-not-installed' })
+  })
+
+  it('reads an id the catalog has never heard of, not installed, as not installed', () => {
+    const result = resolveEmbedderConfig(localStory('acme/never-installed'), appDefaults(), {
+      installedLocal: [],
+    })
+
+    expect(result).toEqual({ ok: false, reason: 'model-not-installed' })
+  })
+
+  it('reports a damaged install with the files it is missing', () => {
+    const result = resolveEmbedderConfig(localStory(MINILM), appDefaults(), {
+      installedLocal: [installedModel(MINILM, { missingFiles: ['tokenizer.json'] })],
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'model-files-missing',
+      missingFiles: ['tokenizer.json'],
+      corruptMeta: false,
+    })
+  })
+
+  it('finds a corrupt manifest by its folder, though the story id is mixed-case', () => {
+    const corrupt = corruptInstalledModel('xenova--all-minilm-l6-v2')
+    // The derived id is lowercase; the story keeps the catalog's mixed-case id.
+    expect(corrupt.id).toBe('xenova/all-minilm-l6-v2')
+    expect(findInstalledModel([corrupt], MINILM)).toBe(corrupt)
+
+    const result = resolveEmbedderConfig(localStory(MINILM), appDefaults(), {
+      installedLocal: [corrupt],
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'model-files-missing',
+      missingFiles: [],
+      corruptMeta: true,
+    })
+  })
+
+  it('fails a curated install that has no integration row', () => {
+    const id = 'acme/curated-without-row'
+
+    const result = resolveEmbedderConfig(localStory(id), appDefaults(), {
+      installedLocal: [installedModel(id, { source: 'catalog', dim: 512 })],
+    })
+
+    expect(result).toEqual({ ok: false, reason: 'missing-local-integration' })
+  })
+
+  it("resolves a ready curated install at its installed dim, under its integration's prefixes", () => {
+    // 512, not the catalog's 768: only the install can be where the dim came from.
+    const result = resolveEmbedderConfig(localStory(GEMMA), appDefaults(), {
+      installedLocal: [installedModel(GEMMA, { dim: 512 })],
+    })
+
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        backend: 'local',
+        modelId: GEMMA,
+        dim: 512,
+        documentPrefix: 'title: none | text: ',
+        queryPrefix: 'task: search result | query: ',
+      },
+    })
+  })
+
+  it("resolves a ready non-catalog install under its manifest's prefixes", () => {
+    const install = installedModel(CUSTOM, {
+      source: 'hf-id',
+      dim: 1024,
+      documentPrefix: 'passage: ',
+      queryPrefix: 'query: ',
+    })
+
+    const result = resolveEmbedderConfig(localStory(CUSTOM), appDefaults(), {
+      installedLocal: [install],
+    })
+
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        backend: 'local',
+        modelId: CUSTOM,
+        dim: 1024,
+        documentPrefix: 'passage: ',
+        queryPrefix: 'query: ',
+      },
+    })
+  })
+
+  it("gives a non-catalog install whose manifest sets no prefixes ''", () => {
+    const result = resolveEmbedderConfig(localStory(CUSTOM), appDefaults(), {
+      installedLocal: [installedModel(CUSTOM, { source: 'custom-import', dim: 1024 })],
+    })
+
+    expect(result).toEqual({
+      ok: true,
+      config: { backend: 'local', modelId: CUSTOM, dim: 1024, documentPrefix: '', queryPrefix: '' },
+    })
+  })
+
+  it('reports no-model before reading the listing', () => {
+    const result = resolveEmbedderConfig(localStory('  '), appDefaults(), {
+      installedLocal: [installedModel(MINILM)],
+    })
+
+    expect(result).toEqual({ ok: false, reason: 'no-model' })
+  })
+
+  it('leaves the provider arm as it was when a listing is passed', () => {
+    const story: StoryInput = {
+      embeddingBackend: 'provider',
+      embedding_model_id: 'text-embedding-3-small',
+      embedding_provider_id: 'openai',
+    }
+
+    const result = resolveEmbedderConfig(story, appDefaults(), {
+      installedLocal: [],
+      providerDim: 1536,
+    })
+
+    expect(result).toEqual({
+      ok: true,
+      config: {
+        backend: 'provider',
+        providerId: 'openai',
+        modelId: 'text-embedding-3-small',
+        dim: 1536,
+        truncation: null,
+      },
+    })
+  })
+})
+
+describe('localEmbedderConfig', () => {
+  it("builds a curated install's config from its integration row", () => {
+    expect(
+      localEmbedderConfig(readyInstalledModel('onnx-community/embeddinggemma-300m-ONNX')),
+    ).toEqual({
+      ok: true,
+      config: {
+        backend: 'local',
+        modelId: 'onnx-community/embeddinggemma-300m-ONNX',
+        dim: 768,
+        documentPrefix: 'title: none | text: ',
+        queryPrefix: 'task: search result | query: ',
+      },
+    })
+  })
+
+  // A manifest's prefixes never stand in for a curated model's integration row.
+  it('ignores manifest prefixes on a curated install', () => {
+    const install = readyInstalledModel('Xenova/all-MiniLM-L6-v2', { documentPrefix: 'stray: ' })
+
+    expect(localEmbedderConfig(install)).toMatchObject({
+      ok: true,
+      config: { documentPrefix: '', queryPrefix: '' },
+    })
+  })
+
+  it('refuses a curated install with no integration row', () => {
+    expect(
+      localEmbedderConfig(readyInstalledModel('acme/curated-without-row', { source: 'catalog' })),
+    ).toEqual({ ok: false, reason: 'missing-local-integration' })
   })
 })

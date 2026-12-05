@@ -752,7 +752,11 @@ Tapping the row expands to:
 
 - Backend (`local`), native dim (`<dim> dim`, read from `meta.json` or
   catalog backfill), and on-disk folder reference.
-- Last-tested timestamp + last test outcome.
+- Last-tested timestamp + last test outcome, from the model folder's
+  `last-test.json`
+  ([`model-management.md → Storage layout`](../../../memory/model-management.md#storage-layout)).
+  Only `Test embedder` writes it, so a fresh install or a reinstall
+  reads `Never tested` until tested.
 - `[Test embedder]` button — runs init + smoke-test embed using
   `installed.dim` (disabled when files are missing or `meta.json` is
   corrupt).
@@ -861,7 +865,11 @@ overhead)` when the default narrative profile's model has a known
     folders) from [Embedding models](#generation--embedding-models).
     Inline `manage →` link routes there for installation / EP override
     / removal. `Test embedder` reads `installed.dim` from
-    `InstalledModelInfo`.
+    `InstalledModelInfo`. A stored default that isn't a ready install
+    (removed, damaged, or never installed on this device) stays stored
+    and reads `<id> — not installed` under the picker, with
+    `Test embedder` disabled until a ready model is picked or that
+    model is installed again.
   - **`provider`** — lists embedding-capable models grouped by
     provider, sourced from each provider's Embedding models list
     in [Providers](#generation--providers). No separate config
