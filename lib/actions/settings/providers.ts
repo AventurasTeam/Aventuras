@@ -13,13 +13,10 @@ import { generateId } from '@/lib/ids'
 import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 
 import { readRowProvider, type GuardedWriteResult } from './catalog-store'
+import { commitAppSettingsOps } from './commit-ops'
+import type { ProviderPatch } from './element-patch'
 import { AppSettingsStaleReferenceError } from './errors'
-import {
-  jsonArg,
-  jsonMergeArrayElementById,
-  jsonRewriteArrayElementById,
-  jsonUpsertArrayElementById,
-} from './json-write'
+import { jsonArg, jsonRewriteArrayElementById, jsonUpsertArrayElementById } from './json-write'
 import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
 import type { DbCtx } from '../types'
 
@@ -35,26 +32,9 @@ export async function addProvider(provider: ProviderInstance, ctx: DbCtx): Promi
   )
 }
 
-export async function updateProvider(
-  id: string,
-  patch: Partial<ProviderInstance>,
-  ctx: DbCtx,
-): Promise<void> {
-  const current = appSettingsStore.getAppSettings().providers
-  if (!current.some((p) => p.id === id)) {
-    throw new Error(`Provider with id "${id}" not found`)
-  }
-  // Only the patch is validated here; the merged row is re-parsed by
-  // rehydrateAppSettings on read-back.
-  const parsed = providerInstanceSchema.partial().parse(patch)
-  await persistAppSettingsOps(
-    [
-      appSettingsUpdateOp(ctx.db, {
-        providers: jsonMergeArrayElementById(appSettings.providers, id, parsed),
-      }),
-    ],
-    ctx,
-  )
+/** One provider patch, committed as the save session commits it. */
+export async function updateProvider(id: string, patch: ProviderPatch, ctx: DbCtx): Promise<void> {
+  await commitAppSettingsOps([{ kind: 'patch-provider', providerId: id, patch }], ctx)
 }
 
 // The nested upsert runs inside SQLite so two probes for different models on one provider cannot

@@ -5,6 +5,7 @@ import type { ModelProfile, ProviderInstance } from '@/lib/db'
 
 // Not a runtime test (no .test.ts): `pnpm typecheck` validates it. A patch's keys are closed sets,
 // so a key its writer may not touch fails to compile where the patch is built.
+import type { AppSettingsOp } from '../commit-ops'
 import {
   profilePatchExpr,
   providerPatchExpr,
@@ -67,3 +68,14 @@ export const _roleDefaultUnknownKey: ProviderTypeDefaults = {
   agentProfiles: [],
   defaultAssignments: {},
 }
+
+// A kind added to or removed from AppSettingsOp fails `satisfies` here.
+export const _opKinds = {
+  'patch-provider': {
+    kind: 'patch-provider',
+    providerId: 'prov-1',
+    patch: { set: { displayName: 'A' } },
+  },
+  'patch-profile': { kind: 'patch-profile', profileId: 'prof-a', patch: { remove: ['modelRef'] } },
+  'set-assignment': { kind: 'set-assignment', agent: 'classifier', profileId: null },
+} satisfies Record<AppSettingsOp['kind'], AppSettingsOp>

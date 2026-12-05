@@ -97,7 +97,7 @@ describe('provider mutators', () => {
         { providerId: 'prov-1', modelId: 'm-a', embeddingDim: 1024, endpoint: 'http://x/v1' },
         { db, runInTransaction },
       ),
-      updateProvider('prov-1', { displayName: 'Renamed' }, { db, runInTransaction }),
+      updateProvider('prov-1', { set: { displayName: 'Renamed' } }, { db, runInTransaction }),
     ])
 
     const provider = appSettingsStore.getAppSettings().providers[0]

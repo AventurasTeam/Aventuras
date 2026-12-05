@@ -110,6 +110,7 @@ export {
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
   clearDetectedContextWindow,
+  commitAppSettingsOps,
   ensureProviderEmbeddingDim,
   normalizeAppSettingsRow,
   probeProviderEmbeddingDim,
@@ -132,10 +133,13 @@ export {
   storeModelCatalog,
   updateProvider,
   upsertProfile,
+  type AppSettingsOp,
   type CapabilityOverrideChange,
   type CatalogRefreshResult,
   type FetchedCatalog,
   type GuardedWriteResult,
+  type ProfilePatch,
+  type ProviderPatch,
 } from './settings'
 export {
   createStoryWithBranch,

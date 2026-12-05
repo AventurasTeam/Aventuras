@@ -4,6 +4,7 @@ export {
   refreshProviderCatalog,
   type CatalogRefreshResult,
 } from './catalog-refresh'
+export { commitAppSettingsOps, type AppSettingsOp } from './commit-ops'
 export { storeModelCatalog, type FetchedCatalog, type GuardedWriteResult } from './catalog-store'
 export { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 export {
@@ -14,6 +15,7 @@ export {
   type ProviderEmbeddingDimResult,
   type RunEmbedderProbe,
 } from './embedder'
+export type { ProfilePatch, ProviderPatch } from './element-patch'
 export { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
 export {
   addCustomModelId,

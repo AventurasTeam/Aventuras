@@ -21,19 +21,6 @@ export function jsonMergeObject(column: AnyColumn, patch: object): SQL {
 }
 
 /**
- * Rebuilds a JSON array column, merging `patch` onto the one element whose
- * `$.id` matches `id` and leaving every sibling byte-identical. The match runs
- * in SQL so no caller has to know the element's index.
- */
-export function jsonMergeArrayElementById(column: AnyColumn, id: string, patch: object): SQL {
-  return sql`(SELECT json_group_array(
-    CASE WHEN json_extract(elem.value, '$.id') = ${id}
-         THEN json_patch(elem.value, ${jsonArg(patch)})
-         ELSE elem.value END)
-    FROM json_each(${column}) elem)`
-}
-
-/**
  * Upserts `element` into a JSON array column by `$.id`: merges when a match
  * exists, appends otherwise. Single statement, so a concurrent upsert of a
  * different id cannot drop this one.

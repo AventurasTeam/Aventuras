@@ -70,7 +70,7 @@ export function ProviderSetupForm() {
       } else {
         await updateProvider(
           provider.id,
-          { displayName, apiKey, endpoint },
+          { set: { displayName, apiKey, endpoint } },
           { db, runInTransaction },
         )
       }
