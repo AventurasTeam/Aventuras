@@ -40,7 +40,21 @@ function addSecret(value: string): void {
   knownSecrets.add(trimmed)
 }
 
-/** Adds the value's key, custom header names and long header values; nothing is ever removed. */
+function addLongHeaderSecret(value: string): void {
+  if (value.trim().length >= MIN_HEADER_VALUE_SECRET_LENGTH) addSecret(value)
+}
+
+// A server may echo the token alone, so it registers beside the whole value.
+function authTokenOf(value: string): string | undefined {
+  const sent = trimHttpWhitespace(value)
+  const prefix = AUTH_PREFIXES.find((candidate) => sent.toLowerCase().startsWith(candidate))
+  return prefix === undefined ? undefined : sent.slice(prefix.length)
+}
+
+/**
+ * Adds the value's key, custom header names, and long header values with the long token behind
+ * an auth prefix; nothing is ever removed.
+ */
 export function registerProviderSecrets(provider: {
   apiKey: string
   customHeaders?: Readonly<Record<string, string>>
@@ -48,7 +62,9 @@ export function registerProviderSecrets(provider: {
   addSecret(provider.apiKey)
   for (const [name, value] of Object.entries(provider.customHeaders ?? {})) {
     knownHeaderNames.add(name.toLowerCase())
-    if (value.trim().length >= MIN_HEADER_VALUE_SECRET_LENGTH) addSecret(value)
+    addLongHeaderSecret(value)
+    const token = authTokenOf(value)
+    if (token !== undefined) addLongHeaderSecret(token)
   }
 }
 

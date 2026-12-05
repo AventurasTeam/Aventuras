@@ -989,7 +989,10 @@ registered as one of them as `'***'`, names compared without regard to
 case; a response's `set-cookie` still passes through. A value also
 joins the value-matching set only at 20 characters or more, long
 enough to be distinctive: a short one there would blank that word
-everywhere it appears.
+everywhere it appears. A value behind a `Bearer `, `Basic ` or
+`Token ` prefix, in any casing, also registers the part after the
+prefix when that part, trimmed, clears the same floor, since a server
+may echo the token alone in an error, a URL or another header.
 
 **Net effect.** API keys exist in unredacted form only at the
 actual `fetch()` boundary; they never reach the Zustand store,

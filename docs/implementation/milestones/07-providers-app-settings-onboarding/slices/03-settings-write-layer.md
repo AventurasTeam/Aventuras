@@ -457,7 +457,10 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
   text. 20 sits above common header values (`application/json`,
   `text/event-stream`, a version date) and below the token shapes a
   proxy uses. A shorter value is hidden in a captured request or
-  response by its header's name alone.
+  response by its header's name alone. A value behind a `Bearer `,
+  `Basic ` or `Token ` prefix, in any casing, also registers the part
+  after the prefix when that part, trimmed, clears the same floor
+  (R3: a, Implementation notes).
 - **The rehydrate registers every stored provider** through
   `registerProviderSecrets` (`lib/stores/app-settings/app-settings.ts:99,123`),
   so every write registers the keys and header values it stored.
@@ -927,8 +930,12 @@ instead: `commit-ops.test.ts`, `catalog-store.test.ts`,
   headers, and so is one named `x-proxy-auth`, and in captured response
   headers too, `set-cookie` passing as sent, while `abc` elsewhere
   passes; a 20-character header value is redacted in another header and
-  by the substring pass in text, and a 19-character one isn't;
-  `__resetHttpCallKnownSecrets` empties both sets.
+  by the substring pass in text, and a 19-character one isn't; a
+  header value `Bearer <token>`, `basic <token>` or `TOKEN <token>`
+  with a 20-character token leaves the token redacted alone in text, a
+  URL parameter and a response header of another name, and the whole
+  value still redacted, while a 19-character token, trimmed, stays
+  unregistered; `__resetHttpCallKnownSecrets` empties both sets.
 - `lib/stores/app-settings/app-settings.test.ts`: a hydrate holding
   key `K1`, then one holding `K2` in its place, leaves both redacted.
   `providers.test.ts`: the same through `updateProvider`.
@@ -1219,6 +1226,16 @@ write) are answered under Implementation notes.
   `data-model.md`'s Reset-to-defaults sketch says so now, in place of a
   `Pick` that named `reasoning`. It names no field, so 7.6's rename
   needs no edit here.
+- **A prefixed custom header's token registers too (slice review, R3:
+  a).** `registerProviderSecrets` also registers the part after a
+  `Bearer `, `Basic ` or `Token ` prefix, matched in any casing on the
+  value with HTTP whitespace stripped, when that part, trimmed, is 20
+  characters or more, beside the whole value and its D2 forms. Before,
+  a proxy token set as `Authorization: Bearer <token>` stayed in clear
+  when a server echoed it alone in error text, a URL parameter or a
+  response header of another name.
+  [`observability.md → Header redaction`](../../../../observability.md#header-redaction)
+  says so.
 
 **Settled during execution.**
 

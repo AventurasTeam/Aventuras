@@ -489,6 +489,48 @@ describe('registerProviderSecrets', () => {
     expect(redactHeaders({ 'x-forwarded-auth': VALUE_20 })).toEqual({ 'x-forwarded-auth': '***' })
   })
 
+  it.each([
+    `Bearer ${VALUE_20}`,
+    `basic ${VALUE_20}`,
+    `TOKEN ${VALUE_20}`,
+    `\tBearer ${VALUE_20} `,
+  ])(
+    'registers the token in a header value %j, hiding it echoed alone in text, a URL and a response',
+    (value) => {
+      registerProviderSecrets({ apiKey: '', customHeaders: { Authorization: value } })
+
+      expect(redactSecretsInText(`401 invalid token ${VALUE_20}`)).toBe('401 invalid token ***')
+      expect(redactUrl(`https://a.test/v1?token=${VALUE_20}&n=1`)).toBe(
+        'https://a.test/v1?token=***&n=1',
+      )
+      expect(redactResponseHeaders({ 'x-echo': VALUE_20 })).toEqual({ 'x-echo': '***' })
+    },
+  )
+
+  it.each([`Bearer ${VALUE_19}`, `Bearer ${VALUE_19}  `, `Bearer  ${VALUE_19}`])(
+    'leaves the token in a header value %j unregistered, under the floor once trimmed',
+    (value) => {
+      registerProviderSecrets({ apiKey: '', customHeaders: { Authorization: value } })
+
+      expect(redactSecretsInText(`401 invalid token ${VALUE_19}`)).toBe(
+        `401 invalid token ${VALUE_19}`,
+      )
+      expect(redactUrl(`https://a.test/v1?token=${VALUE_19}`)).toBe(
+        `https://a.test/v1?token=${VALUE_19}`,
+      )
+      expect(redactResponseHeaders({ 'x-echo': VALUE_19 })).toEqual({ 'x-echo': VALUE_19 })
+    },
+  )
+
+  it('still registers a prefixed header value whole beside its token', () => {
+    registerProviderSecrets({ apiKey: '', customHeaders: { Authorization: `Bearer ${VALUE_20}` } })
+
+    expect(redactSecretsInText(`sent Bearer ${VALUE_20};`)).toBe('sent ***;')
+    expect(redactUrl(`https://a.test/v1?auth=Bearer%20${VALUE_20}`)).toBe(
+      'https://a.test/v1?auth=***',
+    )
+  })
+
   it('__resetHttpCallKnownSecrets empties the value set and the name set', () => {
     registerProviderSecrets({
       apiKey: 'sk-before-reset-1',
