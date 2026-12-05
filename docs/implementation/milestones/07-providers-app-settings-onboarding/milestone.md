@@ -924,17 +924,23 @@ entries). Consumer: 7.13.
 - **An empty model list is unknown, not wrong (R25).** The absent-model
   rule applies only when a fetched list exists. "A fetched list"
   means a catalog fetch stored it: `cachedAt` is set and at least one
-  cached model is not among the provider's custom ids. Custom ids never
-  count, since they survive a cache clear and a refresh keeps their
-  entries even when the fetch lists nothing, and neither does an entry a dimension probe stored.
+  cached entry carries `listed`. The catalog-store writer sets that
+  flag on every entry its fetch listed, a custom id the fetch also
+  lists included, and each landed refresh sets the flags afresh.
+  An entry kept only because its id is a custom id carries none, and
+  neither does an entry a dimension probe appended, so a fetch that
+  listed nothing reads as unknown though it set `cachedAt`, and still
+  does once a custom id it kept is removed. An entry stored before the
+  flag existed reads as unknown until the next refresh.
   The probe appends an entry only while `cachedAt` is unset or for a
   custom id; once a fetch has stored a list it updates a listed
   model's entry and appends nothing else, so its entry never makes
   every other model read as absent, after a fetch that listed nothing
   too. A model the list doesn't name keeps no dimension until it is
-  added as a custom id. So the catalog-store writer sets `cachedAt`, the
-  endpoint wipe and `Clear model cache` remove it, the probe never
-  sets it, and onboarding's inserted provider carries it. 7.3 exports
+  added as a custom id. So the catalog-store writer sets `cachedAt` and
+  the flags, the endpoint wipe and `Clear model cache` remove them, the
+  probe sets neither, and onboarding's inserted provider (7.13) carries
+  `cachedAt` and the flag on each entry its fetch listed. 7.3 exports
   the one predicate; 7.11's profile health, the model picker's broken
   mark and 7.13's banner all read it, so a card and its picker agree. After
   `Clear model cache` or an endpoint change, a reset seeds the

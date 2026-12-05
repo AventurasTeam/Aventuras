@@ -276,7 +276,8 @@ profile shapes this slice owns (C11):
   writer never sets it, even when it appends the first entry to an
   empty cache (`providers.ts:74,86-89`); once it is set, that writer
   appends only a custom id's entry. The fetched-list predicate
-  under Provider defaults reads it.
+  under Provider defaults reads it, with the `listed` flag the merge
+  below sets.
 
 ### Session operations (C2, R4)
 
@@ -374,7 +375,9 @@ profile shapes this slice owns (C11):
     with the dimension (`providers.ts:73`), and a probed model without
     it drops out of the embedder picker. After the write the list holds
     the fetched ids, and the stored entries whose id is among
-    `customModelIds` as stored, and nothing else. Merging in SQL is
+    `customModelIds` as stored, and nothing else. Each fetched entry is
+    written with `listed: true`, and each kept custom entry without it,
+    even one an earlier fetch listed (C10). Merging in SQL is
     what keeps a dimension a probe stored meanwhile. `cachedAt` takes
     `fetchedAt` on every fetch that lands, one that lists nothing
     included.
@@ -529,13 +532,16 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
   through (C10). The constant ships as `{}`; 7.11 fills it.
 - **The fetched-list predicate (C10, R25).** One exported function, for
   example `hasFetchedModelList(provider)`, in `lib/ai` beside the
-  defaults: true when `cachedAt` is set and at least one cached model
-  is not among the provider's `customModelIds`. Custom ids never count:
-  they survive a cache clear, and a refresh keeps their entries even
-  when the fetch lists nothing, so a fetch that listed nothing reads as
-  unknown though it set `cachedAt`. Neither does an entry a dimension
-  probe appended: the probe never sets `cachedAt`, and once a fetch
-  has set it, appends only a custom id's entry. 7.11's profile
+  defaults: true when `cachedAt` is set and at least one cached entry
+  carries `listed`, which `storeModelCatalog` sets on every entry its
+  fetch listed, a custom id among them. A custom id alone never counts:
+  it survives a cache clear, and a refresh keeps its entry unflagged
+  even when the fetch lists nothing, so a fetch that listed nothing
+  reads as unknown though it set `cachedAt`, and still does once a
+  custom id it kept is removed. Neither does an entry a dimension probe
+  appended: it carries no flag, and once a fetch has set `cachedAt` the
+  probe appends only a custom id's entry. An entry stored before the
+  flag existed reads as unknown until the next refresh. 7.11's profile
   health, 7.14's picker mark and 7.13's banner read it, so a card and
   its picker agree; `resetProfiles` below reads it too.
 - **The seed builder.** `buildProfileSeedOps` takes a provider value,
@@ -559,7 +565,8 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
   provider, then rehydrates. When the predicate holds for that
   provider, `modelIds` is its listed ids, `cachedModels`' and
   `customModelIds`'. Without a fetched list, after `Clear model cache`
-  or an endpoint change, after a fetch that listed nothing, and even
+  or an endpoint change, after a fetch that listed nothing, whether or
+  not a custom id it kept has since been removed, and even
   once a probe has stored a dimension, before any fetch or after one
   that listed nothing, `modelIds` is empty and the
   defaults seed as written, custom ids or not (R25). With no
@@ -856,6 +863,10 @@ followed by its path.
   replaces those two and keeps the other two; a custom id's stored
   entry survives a fetch that doesn't list it; a listed model the fetch
   drops is gone.
+- Same file: a fetch writes `listed: true` on each entry it lists, a
+  custom id among them, and none on a custom-only entry it keeps, even
+  one an earlier fetch flagged; a probe keeps a listed entry's flag and
+  appends its own entry without one.
 - Same file: a `storeModelCatalog` and a `recordProviderEmbeddingDim`
   for another model, a custom id or one the fetch lists, run
   concurrently, both land. Moving the merge out
@@ -986,14 +997,17 @@ followed by its path.
   default provider it takes the no-defaults path.
 - `lib/ai/provider-defaults.test.ts` (new), the fetched-list predicate
   (C10) on provider values: false with `cachedAt` unset; false with
-  `cachedAt` set and no cached models; false with `cachedAt` set and the
-  only cached entry a custom id; false with `cachedAt` set and the only
-  entry a listed id that is also among the custom ids; true with
-  `cachedAt` set and one cached id that isn't a custom id.
+  `cachedAt` set and no cached models; false with `cachedAt` set and
+  only unflagged entries, a custom id's, a probe's or one stored before
+  the flag; true with `cachedAt` set and one entry flagged `listed`,
+  one whose id is also a custom id included; `cachedAt: 0` counts as
+  set.
 - `providers.test.ts`, the predicate through the writers: true after a
-  `storeModelCatalog` that lands a list naming a non-custom id; false
-  after a `storeModelCatalog` of a fetch that lists nothing, which sets
-  `cachedAt` and keeps a custom id's entry; false after
+  `storeModelCatalog` that lands a list naming any id, a custom id
+  included; false after a `storeModelCatalog` of a fetch that lists
+  nothing, which sets `cachedAt` and keeps a custom id's entry, and
+  still false once that custom id is removed, or once a custom id
+  probed after it is removed; false after
   `clearModelCache`, and still false after a
   `recordProviderEmbeddingDim` that follows it, with `cachedAt` unset;
   false again after an endpoint wipe. `lib/ai` exports it, and
