@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { embeddersRoot, requireModelDir } from './paths'
@@ -289,11 +289,29 @@ export async function removeInstalledModel(args: {
   }
   try {
     await evictPipeline(dir)
-    await rm(dir, { recursive: true, force: true })
+    await deleteFolderKeepingManifestLast(dir)
     return { ok: true }
   } catch (error) {
     return { ok: false, message: messageOf(error) }
   }
+}
+
+// meta.json goes last: every scan skips a folder without it, so a delete that fails
+// half way must leave it behind to list the folder as damaged with Remove still offered.
+async function deleteFolderKeepingManifestLast(dir: string): Promise<void> {
+  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (!names) return
+  const entries = names.filter((name) => name !== 'meta.json')
+  const results = await Promise.allSettled(
+    entries.map((name) => rm(join(dir, name), { recursive: true, force: true })),
+  )
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) throw failed.reason
+  await rm(join(dir, 'meta.json'), { force: true })
+  await rm(dir, { recursive: true, force: true })
 }
 
 function folderSizeBytes(dir: string): number {

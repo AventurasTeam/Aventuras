@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -602,5 +602,30 @@ describe('removeInstalledModel', () => {
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
+  })
+
+  it('treats a folder that is already gone as removed', async () => {
+    await expect(
+      removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+    ).resolves.toEqual({ ok: true })
+  })
+
+  it('keeps meta.json when an entry cannot be deleted, so the folder still lists as damaged', async () => {
+    const dir = installFolder(MODEL)
+    const stuck = join(dir, 'stuck')
+    mkdirSync(stuck)
+    writeFileSync(join(stuck, 'weights.bin'), 'bin')
+    // A read-only folder refuses to unlink its file, as a mapped file does on Windows.
+    chmodSync(stuck, 0o500)
+    try {
+      await expect(
+        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
+
+      expect(existsSync(join(dir, 'meta.json'))).toBe(true)
+      expect(listInstalled(root).map((folder) => folder.dirName)).toEqual([basename(dir)])
+    } finally {
+      chmodSync(stuck, 0o700)
+    }
   })
 })
