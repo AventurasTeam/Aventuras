@@ -89,14 +89,20 @@ export function EmbeddingModelsPanel({
     setExpanded((prev) => keepListed(prev, installed))
   }
 
+  // A refresh that fails keeps the Get rows on the last ready listing, so an open download
+  // dialog isn't unmounted with its row.
+  const [lastReady, setLastReady] = useState(installed)
+  if (installed !== null && installed !== lastReady) setLastReady(installed)
+  const getListing = installed ?? lastReady
+
   const notInstalled = useMemo(
     () =>
-      installed == null
+      getListing == null
         ? []
         : EMBEDDER_CATALOG.models.filter(
-            (entry) => findInstalledModel(installed, entry.id) === undefined,
+            (entry) => findInstalledModel(getListing, entry.id) === undefined,
           ),
-    [installed],
+    [getListing],
   )
 
   const setDefault = useCallback((modelId: string) => {

@@ -380,6 +380,52 @@ export const TestFailure: Story = {
   },
 }
 
+const DIALOG_WAIT = { timeout: 5000 }
+
+/** A refresh that fails after a ready listing leaves an open `Get` dialog where it was. */
+export const GetDialogSurvivesFailedRefresh: Story = {
+  args: {
+    listInstalled: listing(curated(MULTILINGUAL)),
+    createDriver: stubDriver,
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, runTest } = args
+    if (listInstalled == null || runTest == null) throw new Error('The story injects both seams')
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    mocked(runTest).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    const row = await expand(MULTILINGUAL.id)
+    // The installed model's Test is still running when Get opens the other model's dialog.
+    await userEvent.click(
+      await within(row).findByRole('button', { name: testName(MULTILINGUAL.displayName) }),
+    )
+    await userEvent.click(screen.getByRole('button', { name: getName(LIGHTWEIGHT) }))
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:title.install', { model: LIGHTWEIGHT.displayName }) },
+      DIALOG_WAIT,
+    )
+
+    mocked(listInstalled).mockRejectedValue(new Error('disk read failed'))
+    finishTest({ ok: true, dim: MULTILINGUAL.dim, ms: 42 })
+
+    // Positive control: the Test's refresh has failed and landed.
+    expect(
+      await screen.findByText(
+        t('settings:embedding.listFailed', { error: 'disk read failed' }),
+        undefined,
+        DIALOG_WAIT,
+      ),
+    ).toBeInTheDocument()
+    expect(dialog).toBeInTheDocument()
+  },
+}
+
 const REMOVE_WAIT = { timeout: 5000 }
 
 const REMOVE_ROW = curated(LIGHTWEIGHT)

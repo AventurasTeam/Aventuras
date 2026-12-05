@@ -239,3 +239,48 @@ describe('EmbeddingModelsPanel — last tested labels', () => {
     expect(within(untouched).getByText(lastTestedLabel(testedAt, refreshedAt))).toBeTruthy()
   })
 })
+
+describe('EmbeddingModelsPanel — a refresh that fails after a ready listing', () => {
+  it("keeps a Get row's open download dialog mounted", async () => {
+    await seed({ embeddingModelId: MULTILINGUAL.id, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [testedRow(MULTILINGUAL, Date.now())],
+    )
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    const runTest = vi.fn(
+      () =>
+        new Promise<EmbedderTestResult>((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    render(
+      <EmbeddingModelsPanel
+        listInstalled={listInstalled}
+        runTest={runTest}
+        createDriver={() => STUB_DRIVER}
+      />,
+    )
+
+    // The installed model's Test is still running when Get opens the other model's dialog.
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: t('settings:embedding.testA11y', { model: MULTILINGUAL.displayName }),
+      }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: t('settings:embedding.getA11y', { model: LIGHTWEIGHT.displayName }),
+      }),
+    )
+    expect(screen.getByRole('button', { name: 'complete-install' })).toBeTruthy()
+
+    listInstalled.mockRejectedValue(new Error('disk read failed'))
+    finishTest({ ok: true, dim: MULTILINGUAL.dim, ms: 1 })
+
+    // Positive control: the Test's refresh has failed and landed.
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'complete-install' })).toBeTruthy()
+  })
+})
