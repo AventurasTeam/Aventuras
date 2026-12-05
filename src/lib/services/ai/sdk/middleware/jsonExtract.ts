@@ -144,16 +144,38 @@ function extractJson(text: string, root: JsonRoot | undefined): string | null {
   return null
 }
 
+/**
+ * A reply cut off at the output token limit, repaired whole as before the cut existed: cleaning
+ * would take its first complete child for it. Services that must not use a cut-off reply reject
+ * it in `generateStructured`.
+ */
+export function repairCutOff(text: string): string {
+  try {
+    return jsonrepair(text)
+  } catch (e) {
+    log('jsonrepair failed on a cut-off reply:', e)
+    return text
+  }
+}
+
 /** The SDK's JSON extractor, with a transform that knows the root type the request asks for. */
 export function jsonExtractMiddleware(): LanguageModelMiddleware {
   return {
     specificationVersion: 'v4',
     wrapGenerate: (options) => {
       const root = jsonRoot(options.params.responseFormat)
+      let cutOff = false
       const { wrapGenerate } = extractJsonMiddleware({
-        transform: (text) => cleanStructuredText(text, root),
+        transform: (text) => (cutOff ? repairCutOff(text) : cleanStructuredText(text, root)),
       })
-      return wrapGenerate!(options)
+      return wrapGenerate!({
+        ...options,
+        doGenerate: async () => {
+          const result = await options.doGenerate()
+          cutOff = result.finishReason.unified === 'length'
+          return result
+        },
+      })
     },
   }
 }

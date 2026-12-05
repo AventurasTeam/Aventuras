@@ -36,17 +36,34 @@ describe('cleanStructuredText', () => {
     ])
   })
 
-  it('reads the root type from the request in the middleware', async () => {
-    const middleware = jsonExtractMiddleware()
-    const result = await middleware.wrapGenerate!({
+  /** Runs the middleware over one text reply that finished for `finish`. */
+  async function throughMiddleware(text: string, root: 'object' | 'array', finish = 'stop') {
+    const result = await jsonExtractMiddleware().wrapGenerate!({
       doGenerate: async () =>
-        ({ content: [{ type: 'text', text: `Here they are: ${array}` }] }) as never,
+        ({
+          content: [{ type: 'text', text }],
+          finishReason: { unified: finish, raw: finish },
+        }) as never,
       doStream: async () => ({}) as never,
-      params: { prompt: [], responseFormat: { type: 'json', schema: { type: 'array' } } },
+      params: { prompt: [], responseFormat: { type: 'json', schema: { type: root } } },
       model: {} as never,
     })
-    const text = result.content[0]
-    expect(text.type === 'text' && JSON.parse(text.text)).toEqual(JSON.parse(array))
+    const part = result.content[0]
+    return part.type === 'text' ? part.text : ''
+  }
+
+  it('reads the root type from the request in the middleware', async () => {
+    expect(JSON.parse(await throughMiddleware(`Here they are: ${array}`, 'array'))).toEqual(
+      JSON.parse(array),
+    )
+  })
+
+  it('repairs a cut-off reply whole, never taking its first child', async () => {
+    const cut =
+      '{"phrases": [{"phrase": "a", "frequency": 5, "severity": "high", "alternatives": ["x"]}, ' +
+      '{"phrase": "b", "frequency": 4, "severity": "medium", "alternatives": ["half a sugg'
+    const repaired = JSON.parse(await throughMiddleware(cut, 'object', 'length'))
+    expect(repaired.phrases.map((p: { phrase: string }) => p.phrase)).toEqual(['a', 'b'])
   })
 
   it('never invents an object from a reply that has none', () => {

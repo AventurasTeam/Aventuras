@@ -41,6 +41,8 @@ regenerate, revert and range deletion remove it.
   never do, and one never starts while another for the same story is running.
 - **Failures.** A failed review restarts the count, so a failing provider is not called every turn,
   but never replaces guidance; a reply that keeps no valid phrase is a failure, not clean prose.
+  So is a reply cut off at the output token limit, whatever it holds: its missing tail would be
+  read as the whole review.
 - **Transport.** Story files (format 1.12.0) and sync carry the reviews; import binds each to its
   entry's new id and drops one whose entry is not imported.
 - **Sync.** The table is left out of edit counting, as `world_state_changes` is in

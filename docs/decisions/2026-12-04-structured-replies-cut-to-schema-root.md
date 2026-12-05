@@ -42,6 +42,11 @@ every structured service, the two that ask for an array included.
 - When nothing can be made of the reply, it is returned unchanged, so the schema error shows the
   model's own text. A service that salvages a rejected reply therefore parses
   `NoObjectGeneratedError.text` as it is: cleaning it again repeats what already failed.
+- A reply the provider reports as cut off at the output token limit is not cut, since its first
+  complete child would be taken for it. It is repaired whole, as before this decision, until each
+  service is revised. A service that must not act on part of a reply asks `generateStructured` to
+  reject it (`rejectCutOff`); the Style Reviewer does, since a partial review would read as complete
+  guidance.
 - Values are not coerced: an enum in another case (`"Medium"`) or a number written as a string
   still fails the schema.
 

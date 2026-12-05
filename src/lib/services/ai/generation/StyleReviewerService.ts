@@ -124,6 +124,8 @@ export class StyleReviewerService extends BaseAIService {
         prompt,
         'style-reviewer',
         activityParentId,
+        undefined,
+        { rejectCutOff: true },
       )
 
       log('analyzeStyle complete', { phrasesFound: result.phrases.length })
