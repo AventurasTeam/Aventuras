@@ -36,9 +36,7 @@ export async function checkSwapTarget(
   const target = markerTarget(settings)
   const app = appSettingsStore.getAppSettings()
   if (target.backend === 'provider') {
-    const provider =
-      target.providerId == null ? undefined : app.providers.find((p) => p.id === target.providerId)
-    const block = providerEmbeddingBlock(provider)
+    const block = providerEmbeddingBlock(app.providers.find((p) => p.id === target.providerId))
     return block == null ? RESOLVABLE : { status: 'unresolvable', reason: block }
   }
   const resolution = await resolveEmbedderConfigLive(
