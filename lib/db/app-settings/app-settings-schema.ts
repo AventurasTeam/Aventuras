@@ -27,11 +27,6 @@ export const providerCapabilitiesSchema = z.object({
   embedding: z.boolean().optional(),
   embeddingDim: z.number().int().positive().optional(),
   /**
-   * Longest input the embedding endpoint accepts, in tokens. User-supplied: no OpenAI-compatible
-   * field publishes it. Absent means unknown, not unlimited (lib/embedder → embedderInputWindow).
-   */
-  maxInputTokens: z.number().int().positive().optional(),
-  /**
    * Generation window in tokens, as the server published it (architecture.md → Detection).
    * Detected only: a fresh value replaces it, a fetch that publishes none keeps it.
    */
