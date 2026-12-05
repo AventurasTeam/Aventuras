@@ -6,6 +6,7 @@ import {
   CORE_LOCAL_FILES,
   EMBEDDER_CATALOG,
   sanitizeModelDirName,
+  type EmbedderTestResult,
   type InstalledModelInfo,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
@@ -185,16 +186,32 @@ export const ProviderProbeDeclaresUnknownDim: Story = {
   },
 }
 
+function deferredTest(): {
+  promise: Promise<EmbedderTestResult>
+  resolve: (result: EmbedderTestResult) => void
+} {
+  let resolve: (result: EmbedderTestResult) => void = () => {}
+  const promise = new Promise<EmbedderTestResult>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
+let localTestPending = deferredTest()
+
 export const LocalTestRecordsThroughTheInstall: Story = {
   args: {
     listInstalled: fn(localInstalled),
     onManage: fn(),
-    testLocal: fn(async () => ({ ok: true as const, dim: LOCAL_ENTRY.dim, ms: 7 })),
+    testLocal: fn(() => localTestPending.promise),
   },
-  beforeEach: seed({
-    embeddingModelId: LOCAL_ENTRY.id,
-    defaultStorySettings: { embeddingBackend: 'local' },
-  }),
+  beforeEach: () => {
+    localTestPending = deferredTest()
+    return seed({
+      embeddingModelId: LOCAL_ENTRY.id,
+      defaultStorySettings: { embeddingBackend: 'local' },
+    })()
+  },
   play: async ({ args }) => {
     const { listInstalled, testLocal } = args
     if (listInstalled == null || testLocal == null) throw new Error('The story injects both seams')
@@ -207,15 +224,21 @@ export const LocalTestRecordsThroughTheInstall: Story = {
 
     await userEvent.click(testButton)
 
+    await waitFor(() => expect(testLocal).toHaveBeenCalledTimes(1))
+    expect(testLocal).toHaveBeenCalledWith(
+      expect.objectContaining({ id: LOCAL_ENTRY.id, corruptMeta: false }),
+    )
+    // A scan before the test settles would read the old outcome.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(mocked(listInstalled).mock.calls.length).toBe(listed)
+
+    localTestPending.resolve({ ok: true, dim: LOCAL_ENTRY.dim, ms: 7 })
+
     expect(
       await screen.findByText(
         t('settings:embedderDefault.testOk', { dim: LOCAL_ENTRY.dim, ms: 7 }),
       ),
     ).toBeInTheDocument()
-    expect(testLocal).toHaveBeenCalledTimes(1)
-    expect(testLocal).toHaveBeenCalledWith(
-      expect.objectContaining({ id: LOCAL_ENTRY.id, corruptMeta: false }),
-    )
     await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBe(listed + 1))
   },
 }

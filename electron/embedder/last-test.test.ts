@@ -105,6 +105,19 @@ describe('recordTestOutcome', () => {
     expect(readdirSync(root)).toEqual([DIR_NAME])
   })
 
+  it('refuses an id that resolves outside the root even where a meta.json waits', async () => {
+    const parent = mkdtempSync(join(tmpdir(), 'embedders-last-test-parent-'))
+    const root = join(parent, 'embedders')
+    mkdirSync(root)
+    // Only the root guard refuses '..': its target holds the meta.json the other checks look for.
+    writeFileSync(join(parent, 'meta.json'), JSON.stringify({ id: '..', installedAt: 0 }))
+
+    const result = await recordTestOutcome({ modelId: '..', outcome: { at: AT, ok: true } }, root)
+
+    expect(result.ok).toBe(false)
+    expect(readdirSync(parent).sort()).toEqual(['embedders', 'meta.json'])
+  })
+
   it('removes its temporary file when the rename fails', async () => {
     const { root, dir } = modelFolder({ withMeta: true })
     // A directory in the target's place makes the rename fail (EISDIR on Linux).
