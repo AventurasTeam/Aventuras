@@ -597,14 +597,27 @@ describe('swap entry points resolve their target live', () => {
 
   it('leaves a relabel onto a corrupt-manifest install unguarded', async () => {
     const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    // A curated id, so a fallback to the catalog's dim (768) would show up as a guard.
     vi.mocked(listInstalledLocal).mockResolvedValue([
       installedModel(MINILM),
-      corruptInstalledModel('e2e--minilm-copy'),
+      corruptInstalledModel('onnx-community--embeddinggemma-300m-onnx'),
     ])
 
-    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+    await relabelStory('s1', { modelId: GEMMA, backend: 'local' }, ctx)
 
     expect(vi.mocked(relabelModel).mock.lastCall?.[1].targetReadDim).toBeNull()
+  })
+
+  it("guards a relabel onto a ready install with no integration row at its manifest's dim", async () => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    vi.mocked(listInstalledLocal).mockResolvedValue([
+      installedModel(MINILM),
+      installedModel('e2e/no-integration', { source: 'catalog', dim: 512 }),
+    ])
+
+    await relabelStory('s1', { modelId: 'e2e/no-integration', backend: 'local' }, ctx)
+
+    expect(vi.mocked(relabelModel).mock.lastCall?.[1].targetReadDim).toBe(512)
   })
 
   it('leaves a relabel onto a model nobody installed unguarded', async () => {
