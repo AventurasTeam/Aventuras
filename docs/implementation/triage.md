@@ -207,23 +207,14 @@ slice-planning gate forces its resolution before that slice is planned.
   `failCall` (`errorName`) and is the likely owner, though its doc
   doesn't mention redacting the message. Found at Slice 7.2's review
   (2026-12-04). **Settled by** passing the stored message through
-  `redactSecretsInText`.
-
-- **A key with trailing whitespace goes out working, but its captured
-  header isn't redacted.** The known-secret set holds the raw `apiKey`
-  (`lib/diagnostics/sinks/http-redaction.ts:8-28`, fed by
-  `lib/stores/app-settings/app-settings.ts:123`), and nothing trims keys
-  (`lib/db/app-settings/app-settings-schema.ts:62`). `fetch` strips
-  trailing whitespace from header values
-  (`new Headers({a:'Bearer sk-abc \n'}).get('a')` gives
-  `'Bearer sk-abc'`), so the captured header no longer matches the
-  registered secret; `registerProviderSecrets` inherits this. A leading
-  space escapes too where the key is the whole header value
-  (Anthropic's `x-api-key`: `new Headers` trims both ends), while a
-  Bearer value keeps it after the prefix and still matches. Found at
-  Slice 7.2's review (2026-12-04). **Settled by** registering
-  `apiKey.trim()` as well (where Slice 7.3 derives the set), or
-  trimming keys at save.
+  `redactSecretsInText`. The response-body half (Slice 7.3's review,
+  2026-12-05): `completeCall` stores a response body through
+  `snapshotBody` as it comes, so a provider that echoes a key or a
+  custom header value in a body keeps it in the row; and a custom
+  header value under 20 characters never joins the value set, so even
+  the substring pass leaves it in body or error text. Settling it
+  decides the body pass and how a short value is matched there without
+  blanking common words.
 
 - **A scheme-less endpoint resolves against the app's own origin, and
   the key goes with it.** An endpoint such as `192.168.1.5:8080/v1`
@@ -319,3 +310,54 @@ slice-planning gate forces its resolution before that slice is planned.
   `embedder` failure with its fix action. Found at Slice 7.5's PR
   review (2026-12-05). **Settled by** a fix action for that case, or a
   decision that a failed read keeps the generic error.
+
+- **A `__proto__` key vanishes from the provider's record fields.**
+  zod 4's record parse drops an own `__proto__` key without an error
+  (verified), so `contextWindowOverrides` (pre-existing),
+  `capabilityOverrides` and `customHeaders`, whose name rule accepts it
+  as an HTTP token, lose it
+  (`lib/db/app-settings/app-settings-schema.ts:50-53,122,127`). A
+  writer stores the parsed value, so such a key saves as nothing, with
+  no message. Found at Slice 7.3's review (2026-12-05). **Settled by**
+  refusing the key in each record's key schema, with a test per field.
+
+- **The re-read after a settings write shares the boot hydrate's
+  paths.** `rehydrateAppSettings` runs `hydrateAppSettings`
+  (`lib/stores/app-settings/app-settings.ts:86-122`), so a failed
+  re-read after a write logs as `bootstrap.app_settings_hydrate_failed`
+  (`:92,106`), and a missing singleton row applies the defaults
+  (`:96-99`), so an `UPDATE` that matched no row resolves as success
+  with nothing written. The second is unreachable while boot inserts
+  the row. Both are pre-existing. Found at Slice 7.3's review
+  (2026-12-05). **Settled by** a re-read that throws on a missing row
+  and logs under its own key.
+
+- **The interim provider form's custom add skips the listed-id
+  guard.** `components/compounds/provider-setup-form.tsx` (~:183-191)
+  calls `addCustomModelId` for any id, so a model the fetched list
+  already names is stored as a custom id too, where Story Settings'
+  add selects it without a write. Pre-existing. Found at Slice 7.3's
+  review (2026-12-05). **Settled by** the form's removal: Slice 7.4's
+  provider cards and Slice 7.7's custom-id control replace it, and the
+  standing rule puts no stopgap in the interim form; delete this item
+  when they land.
+
+- **No settings write touches `app_settings.updated_at`.** The column
+  (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
+  singleton insert or the seed gave it through every write: no writer
+  under `lib/actions/settings/` sets it, on any platform (seen on the
+  slot AVD, where it stayed at the seed's value across a refresh, a
+  fetch and two saves). Nothing reads it today. Pre-existing. Found at
+  Slice 7.3's Android check (2026-12-05). **Settled by** setting it in
+  `appSettingsUpdateOp`, or dropping the column if nothing will read it.
+
+- **The settings action tests each build their own fixtures.**
+  `catalog-refresh`, `catalog-store`, `commit-ops`, `model-lists`,
+  `model-overrides` and `providers` tests under `lib/actions/settings/`
+  each define their own seed, row-read and broken-re-read helpers
+  (`seed`, `rowProvider`, `breakTheReRead`, `storeProviders`), close
+  copies of one another. Slices 7.4, 7.7 and 7.11 add more tests on the
+  same writers. Found by Slice 7.3's review simplifier (2026-12-05),
+  which left them for want of a shared home. **Settled by** one test
+  helper module under `lib/actions/settings/__tests__/` the files
+  import.

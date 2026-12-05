@@ -1,26 +1,19 @@
-import { setHttpCallKnownSecretValues } from '@/lib/diagnostics'
-import { appSettingsStore } from '@/lib/stores'
+import { registerProviderSecrets } from '@/lib/diagnostics'
 
 import type { ProviderInstanceWithStub } from '../types'
 
 let providers: ProviderInstanceWithStub[] = []
 
-function syncProviderSecrets(): void {
-  const configuredKeys = appSettingsStore.getAppSettings().providers.map((p) => p.apiKey)
-  const stubKeys = providers.map((provider) => provider.apiKey)
-  setHttpCallKnownSecretValues([...configuredKeys, ...stubKeys])
-}
-
 export function findTestProvider(providerId: string): ProviderInstanceWithStub | undefined {
   return providers.find((provider) => provider.id === providerId)
 }
 
+// The rehydrate registers the stored providers; a stub never reaches the store.
 export function setTestProviders(nextProviders: ProviderInstanceWithStub[]): void {
   providers = [...nextProviders]
-  syncProviderSecrets()
+  for (const provider of providers) registerProviderSecrets(provider)
 }
 
 export function resetTestProviders(): void {
   providers = []
-  syncProviderSecrets()
 }

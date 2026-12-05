@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { logger } from '@/lib/diagnostics'
+import {
+  __resetHttpCallKnownSecrets,
+  logger,
+  redactHeaderValue,
+  redactHeaders,
+} from '@/lib/diagnostics'
 
 import { appSettingsStore, hydrateAppSettings } from './app-settings'
 
@@ -12,7 +17,10 @@ const VALID_CONFIG = {
 }
 
 beforeEach(() => appSettingsStore.__reset())
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  __resetHttpCallKnownSecrets()
+})
 
 describe('hydrateAppSettings', () => {
   it('hydrates a valid row including diagnostics and returns ok', async () => {
@@ -101,5 +109,59 @@ describe('hydrateAppSettings', () => {
       diagnostics: { enabled: false, debug_level_enabled: false },
     }))
     expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('p1')
+  })
+})
+
+describe('hydrateAppSettings: the redaction set', () => {
+  function providerWith(apiKey: string, customHeaders?: Record<string, string>) {
+    return {
+      id: 'prov-1',
+      type: 'openai-compatible' as const,
+      displayName: 'Local',
+      apiKey,
+      endpoint: 'http://x/v1',
+      favoriteModelIds: [],
+      ...(customHeaders !== undefined ? { customHeaders } : {}),
+    }
+  }
+
+  it('keeps a key a later hydrate no longer holds: K1, then K2 in its place', async () => {
+    await hydrateAppSettings(async () => ({
+      ...VALID_CONFIG,
+      providers: [providerWith('sk-hydrate-key-one')],
+    }))
+    await hydrateAppSettings(async () => ({
+      ...VALID_CONFIG,
+      providers: [providerWith('sk-hydrate-key-two')],
+    }))
+
+    expect(appSettingsStore.getAppSettings().providers[0].apiKey).toBe('sk-hydrate-key-two')
+    expect(redactHeaderValue('Bearer sk-hydrate-key-one')).toBe('***')
+    expect(redactHeaderValue('Bearer sk-hydrate-key-two')).toBe('***')
+  })
+
+  it("registers a stored provider's custom header names and long values", async () => {
+    await hydrateAppSettings(async () => ({
+      ...VALID_CONFIG,
+      providers: [
+        providerWith('sk-hydrate-key-one', {
+          'X-Proxy-Auth': 'on',
+          'X-Proxy-Token': 'proxy-token-0123456789',
+        }),
+      ],
+    }))
+
+    expect(redactHeaders({ 'x-proxy-auth': 'on' })).toEqual({ 'x-proxy-auth': '***' })
+    expect(redactHeaderValue('proxy-token-0123456789')).toBe('***')
+  })
+
+  it('drops no key when a later read finds no row', async () => {
+    await hydrateAppSettings(async () => ({
+      ...VALID_CONFIG,
+      providers: [providerWith('sk-hydrate-key-one')],
+    }))
+    await hydrateAppSettings(async () => undefined)
+
+    expect(redactHeaderValue('Bearer sk-hydrate-key-one')).toBe('***')
   })
 })

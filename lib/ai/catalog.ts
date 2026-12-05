@@ -29,21 +29,14 @@ type ProviderCapabilities = NonNullable<CachedModel['capabilities']>
 export const CATALOG_FETCH_TIMEOUT_MS = 30_000
 
 /**
- * Later wins: the entry's `embedding` (the id pattern), the cached entry, then the published
- * window and flags; an absent one keeps the stored value (architecture.md → Detection). A stored
- * flag, even `false`, beats the id pattern, so turn a flag off by storing `false`: a deleted key
- * is re-detected on the next refresh.
+ * A fetch's detected values alone: the id pattern's `embedding`, then the published window and
+ * flags, `capabilities` omitted when empty. Keeping last seen values is the catalog store's.
  */
-export function normalizeModelCatalog(
-  entries: readonly CatalogEntry[],
-  existing?: readonly CachedModel[],
-): CachedModel[] {
-  const existingById = new Map((existing ?? []).map((model) => [model.id, model]))
+export function normalizeModelCatalog(entries: readonly CatalogEntry[]): CachedModel[] {
   return entries.map(
     ({ id, contextWindow, toolCalling, reasoning, structuredOutput, embedding }) => {
       const capabilities: ProviderCapabilities = {
         ...(embedding ? { embedding: true } : {}),
-        ...existingById.get(id)?.capabilities,
         ...(contextWindow !== undefined ? { contextWindow } : {}),
         ...(toolCalling !== undefined ? { toolCalling } : {}),
         ...(reasoning !== undefined ? { reasoning } : {}),
@@ -56,10 +49,14 @@ export function normalizeModelCatalog(
 
 type Bound = ReturnType<typeof boundedSignal>
 
-/** A value's requests: each sent through the capture as `provider:<id>`, all under one bound. */
+/**
+ * A value's requests: each sent through the capture as `provider:<id>`, all under one bound, each
+ * carrying the value's custom headers.
+ */
 export type ProviderCall = {
   type: ProviderType
   apiKey: string
+  customHeaders: Readonly<Record<string, string>>
   base: string
   send: typeof fetch
   bounded: Bound
@@ -80,7 +77,14 @@ export function openProviderCall(
     ...(opts?.fetchImpl !== undefined ? { fetchImpl: opts.fetchImpl } : {}),
   })
   const bounded = boundedSignal(opts?.signal, CATALOG_FETCH_TIMEOUT_MS)
-  return { type, apiKey: provider.apiKey, base, send, bounded }
+  return {
+    type,
+    apiKey: provider.apiKey,
+    customHeaders: provider.customHeaders ?? {},
+    base,
+    send,
+    bounded,
+  }
 }
 
 /**

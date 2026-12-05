@@ -71,6 +71,14 @@ export function checkInputTokens(input: {
   }
 }
 
+/** Re-arms the once-per-session notice for every model of `providerId`. */
+export function clearTruncationNotices(providerId: string): void {
+  for (const key of notified) {
+    const [noticedProviderId] = JSON.parse(key) as [string, string]
+    if (noticedProviderId === providerId) notified.delete(key)
+  }
+}
+
 export function __resetTruncationCheck(): void {
   notified.clear()
   noticeSink = null

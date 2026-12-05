@@ -933,21 +933,11 @@ describe('normalizeModelCatalog', () => {
     ])
   })
 
-  it('preserves a user-set override over a fresh detection pass', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'text-embedding-3-small', embedding: true }],
-      [{ id: 'text-embedding-3-small', capabilities: { embedding: false } }],
-    )
-    expect(result).toEqual([{ id: 'text-embedding-3-small', capabilities: { embedding: false } }])
-  })
-
-  it('keeps other user-set capabilities while filling in the detected one', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'text-embedding-3-small', embedding: true }],
-      [{ id: 'text-embedding-3-small', capabilities: { reasoning: true } }],
-    )
-    expect(result).toEqual([
-      { id: 'text-embedding-3-small', capabilities: { reasoning: true, embedding: true } },
+  it('takes no stored list: a fetch maps to its detected values alone', () => {
+    const stored = [{ id: 'm', capabilities: { embedding: false, contextWindow: 4_096 } }]
+    // @ts-expect-error one parameter: keeping the last seen values is the catalog store's
+    expect(normalizeModelCatalog([{ id: 'm', toolCalling: true }], stored)).toStrictEqual([
+      { id: 'm', capabilities: { toolCalling: true } },
     ])
   })
 
@@ -957,60 +947,13 @@ describe('normalizeModelCatalog', () => {
     ])
   })
 
-  it('replaces a stored window with a freshly published one, keeping the other keys', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'gemma', contextWindow: 65536 }],
-      [{ id: 'gemma', capabilities: { contextWindow: 32768, reasoning: true } }],
-    )
-    expect(result).toEqual([
-      { id: 'gemma', capabilities: { reasoning: true, contextWindow: 65536 } },
-    ])
-  })
-
-  it('keeps the stored window when the fetch publishes none, as for an unloaded router model', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'gemma' }],
-      [{ id: 'gemma', capabilities: { contextWindow: 65536 } }],
-    )
-    expect(result).toStrictEqual([{ id: 'gemma', capabilities: { contextWindow: 65536 } }])
-  })
-
-  it('keeps a stored embedding: false over detection while taking the fresh window', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'text-embedding-3-small', contextWindow: 8192, embedding: true }],
-      [{ id: 'text-embedding-3-small', capabilities: { embedding: false } }],
-    )
-    expect(result).toEqual([
-      { id: 'text-embedding-3-small', capabilities: { embedding: false, contextWindow: 8192 } },
-    ])
-  })
-
   it.each([true, false])('stores a published toolCalling of %s on a model seen first', (flag) => {
     expect(normalizeModelCatalog([{ id: 'qwen', toolCalling: flag }])).toStrictEqual([
       { id: 'qwen', capabilities: { toolCalling: flag } },
     ])
   })
 
-  // architecture.md → Detection: a catalog's value replaces the stored one, `false` included.
-  it('replaces a stored toolCalling with a freshly published one, keeping the other keys', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'qwen', toolCalling: false }],
-      [{ id: 'qwen', capabilities: { toolCalling: true, reasoning: true } }],
-    )
-    expect(result).toStrictEqual([
-      { id: 'qwen', capabilities: { toolCalling: false, reasoning: true } },
-    ])
-  })
-
-  it('keeps the stored toolCalling when the fetch publishes none', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'qwen' }],
-      [{ id: 'qwen', capabilities: { toolCalling: false } }],
-    )
-    expect(result).toStrictEqual([{ id: 'qwen', capabilities: { toolCalling: false } }])
-  })
-
-  it('leaves toolCalling unset when neither the fetch nor the store has it', () => {
+  it('leaves capabilities off an entry that publishes nothing', () => {
     expect(normalizeModelCatalog([{ id: 'qwen' }])).toStrictEqual([{ id: 'qwen' }])
   })
 
@@ -1020,48 +963,28 @@ describe('normalizeModelCatalog', () => {
     ).toStrictEqual([{ id: 'm', capabilities: { reasoning: true, structuredOutput: false } }])
   })
 
-  it('replaces stored reasoning and structuredOutput with freshly published ones, false included', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'm', reasoning: false, structuredOutput: true }],
-      [
+  it('maps every published value of one entry together', () => {
+    expect(
+      normalizeModelCatalog([
         {
           id: 'm',
-          capabilities: { reasoning: true, structuredOutput: false, taggedBlockReliable: true },
+          contextWindow: 8_192,
+          toolCalling: false,
+          reasoning: true,
+          structuredOutput: false,
+          embedding: true,
         },
-      ],
-    )
-    expect(result).toStrictEqual([
+      ]),
+    ).toStrictEqual([
       {
         id: 'm',
-        capabilities: { reasoning: false, structuredOutput: true, taggedBlockReliable: true },
-      },
-    ])
-  })
-
-  it('keeps the stored reasoning and structuredOutput when the fetch publishes none', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'm' }],
-      [{ id: 'm', capabilities: { reasoning: true, structuredOutput: false } }],
-    )
-    expect(result).toStrictEqual([
-      { id: 'm', capabilities: { reasoning: true, structuredOutput: false } },
-    ])
-  })
-
-  it('keeps a probed dimension and taggedBlockReliable, which no fetch publishes', () => {
-    const result = normalizeModelCatalog(
-      [{ id: 'seed/narrative', contextWindow: 131072 }],
-      [
-        {
-          id: 'seed/narrative',
-          capabilities: { taggedBlockReliable: true, embeddingDim: 768, contextWindow: 65536 },
+        capabilities: {
+          embedding: true,
+          contextWindow: 8_192,
+          toolCalling: false,
+          reasoning: true,
+          structuredOutput: false,
         },
-      ],
-    )
-    expect(result).toStrictEqual([
-      {
-        id: 'seed/narrative',
-        capabilities: { taggedBlockReliable: true, embeddingDim: 768, contextWindow: 131072 },
       },
     ])
   })
@@ -1730,4 +1653,67 @@ describe('parseCatalogPage', () => {
   ])('reads a page emptied by %s alone as an empty page', (_label, type, body, page) => {
     expect(parseCatalogPage(type, body)).toStrictEqual(page)
   })
+})
+
+describe('fetchModelCatalog: custom headers', () => {
+  const PROXY = { 'X-Proxy-Auth': 'proxy-token-0001' }
+
+  it('sends a custom header on every page', async () => {
+    const pages = [
+      { data: [{ id: 'claude-a' }], has_more: true, first_id: 'claude-a', last_id: 'claude-a' },
+      { data: [{ id: 'claude-b' }], has_more: false, first_id: 'claude-b', last_id: 'claude-b' },
+    ]
+    const { fetchImpl, sent } = serve((_sent, index) => jsonResponse(pages[index]))
+
+    await fetchModelCatalog(valueOf('anthropic', { customHeaders: PROXY }), { fetchImpl })
+
+    expect(sent).toHaveLength(2)
+    expect(sent.map((request) => request.headers['x-proxy-auth'])).toStrictEqual([
+      'proxy-token-0001',
+      'proxy-token-0001',
+    ])
+  })
+
+  it("sends it where the table withholds the key (OpenRouter's catalog)", async () => {
+    const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF.openrouter))
+
+    await fetchModelCatalog(valueOf('openrouter', { customHeaders: PROXY }), { fetchImpl })
+
+    expect(sent[0].headers).toStrictEqual({ 'x-proxy-auth': 'proxy-token-0001' })
+  })
+
+  it.each(['Authorization', 'AUTHORIZATION', 'authorization'])(
+    'a custom %s header replaces the Bearer key, not joining it',
+    async (name) => {
+      const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF.openai))
+
+      await fetchModelCatalog(
+        valueOf('openai', { customHeaders: { [name]: 'Bearer proxy-key-0001' } }),
+        { fetchImpl },
+      )
+
+      expect(sent[0].headers).toStrictEqual({ authorization: 'Bearer proxy-key-0001' })
+    },
+  )
+
+  it.each(['X-Api-Key', 'X-API-KEY', 'x-api-key'])(
+    "a custom %s header replaces Anthropic's key, not joining it",
+    async (name) => {
+      const { fetchImpl, sent } = serve(() => jsonResponse(EMPTY_PAGE_OF.anthropic))
+
+      await fetchModelCatalog(
+        valueOf('anthropic', { customHeaders: { [name]: 'proxy-ant-key' } }),
+        {
+          fetchImpl,
+        },
+      )
+
+      expect(sent[0].headers).toStrictEqual({
+        'x-api-key': 'proxy-ant-key',
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      })
+      expect(JSON.stringify(sent[0].headers)).not.toContain(KEY_OF.anthropic)
+    },
+  )
 })

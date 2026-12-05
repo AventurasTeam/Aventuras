@@ -9,8 +9,8 @@ import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
 import {
   createSeededUserDataDir,
-  disablePiggybackCapability,
   removeUserDataDir,
+  setPiggybackModeForAllStories,
   setProviderEndpoint,
 } from '../harness/seed'
 import { home } from '../locators/home'
@@ -95,8 +95,7 @@ test.describe('next-turn suggestions — narrative (piggyback) fold', () => {
     mock = await startMockLlm()
     mock.setNarrative(NARRATIVE_WITH_TAGS)
     setProviderEndpoint(seeded.dbPath, mock.url)
-    // Piggyback is on by default in the fixture (piggybackMode: 'on' +
-    // taggedBlockReliable) — the narrative fold is the path under test here.
+    // The fixture's stories seed piggybackMode 'on': the narrative fold is the path under test.
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
 
@@ -257,7 +256,7 @@ test.describe('next-turn suggestions — classifier fold', () => {
       ],
     })
     setProviderEndpoint(seeded.dbPath, mock.url)
-    disablePiggybackCapability(seeded.dbPath)
+    setPiggybackModeForAllStories(seeded.dbPath, 'off')
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
 

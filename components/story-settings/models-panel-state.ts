@@ -97,28 +97,6 @@ export function overrideProviderMissing(
   return !providers.some((provider) => provider.id === ref.providerId)
 }
 
-// Both of these write a whole provider-level list back, so they carry the rest of
-// it: the ids belong to the provider, not to the override being edited.
-
-/** The provider's favorites with `modelId` toggled — never duplicated, never dropped. */
-export function toggledFavoriteIds(
-  provider: Pick<ProviderInstance, 'favoriteModelIds'>,
-  modelId: string,
-): string[] {
-  return provider.favoriteModelIds.includes(modelId)
-    ? provider.favoriteModelIds.filter((id) => id !== modelId)
-    : [...provider.favoriteModelIds, modelId]
-}
-
-/** The provider's custom ids with `modelId` appended, leaving the existing ones in place. */
-export function appendedCustomModelIds(
-  provider: Pick<ProviderInstance, 'customModelIds'>,
-  modelId: string,
-): string[] {
-  const current = provider.customModelIds ?? []
-  return current.includes(modelId) ? [...current] : [...current, modelId]
-}
-
 /**
  * The override a model pick leaves on `target` (story-settings.md → An override row). An existing
  * one keeps its settings, a broken-provider one too. A new one copies what the chain resolves to,

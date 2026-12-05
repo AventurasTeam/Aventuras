@@ -452,7 +452,10 @@ and the schema rejects `null`, so nothing can be removed.
   a silent refusal would look like success to the probe above it. The dimension writer
   (`providers.ts:64-109`) gets the same guard: a probe that outlives an
   endpoint change would otherwise put the old endpoint's dimension
-  back, and nothing would probe again.
+  back, and nothing would probe again. It appends an entry for a model
+  the cache doesn't hold and updates one it holds, and never sets
+  `cachedAt` or `listed`, so an entry it appends never makes a list
+  (C10).
 - **The narrative profile always exists (R20).** The defaults hold no
   profile today (`lib/db/app-settings/app-settings-defaults.ts:13-16`).
   They gain an unset narrative profile, and a stored row without one
@@ -474,7 +477,8 @@ and the schema rejects `null`, so nothing can be removed.
   `lib/diagnostics`, the one additive entry point (if 7.2 lands before
   7.3 it adds the function, and 7.3 builds the rest behind it): the catalog fetch and `Test` (7.2), the adapters (7.6), the
   embed call and the dimension probe (7.12). A custom header's value is
-  hidden in a captured request by its header's name. It joins the
+  hidden in a captured request, and in a captured response other than
+  its `set-cookie`, by its header's name. It joins the
   value-matching set only when long enough to be distinctive, since a
   value such as `true` there would blank that word everywhere; the
   floor is 20 characters. Header names are registered with the values
@@ -908,29 +912,42 @@ entries). Consumer: 7.13.
 - **A default whose model is absent from the fetched list seeds
   unset**, not pointing at a model that isn't there.
 - **The seed composes.** It is a statement builder that takes a
-  provider value, that provider's id and the fetched model ids, and
-  returns the profile and assignment writes without running them. So
+  provider value, checks each default's model against that value's
+  fetched list (the predicate below; its flagged entries and custom
+  ids), and returns the profile and assignment writes without running
+  them. So
   onboarding's exit action can put the provider insert, the seed, the
   embedder pointers and the stamp in one transaction (R6), and
   `Reset Profiles` runs the same builder against the stored default
   provider.
 - **No default provider** means the no-defaults path too: reset leaves
   the unset narrative profile C2 guarantees.
-- **The type follows `ModelSettings`.** Canon's sketch of a role's
-  defaults still names the old thinking budget; the type is derived
-  from the settings schema, so 7.6's change of that field needs no
-  edit here.
+- **The type follows `ModelSettings`.** A role's defaults are
+  `{ modelId: string } & ModelSettings`, derived from the settings
+  schema and naming no field of their own, so 7.6's change of the
+  thinking budget reaches them with no edit here.
 - **An empty model list is unknown, not wrong (R25).** The absent-model
   rule applies only when a fetched list exists. "A fetched list"
   means a catalog fetch stored it: `cachedAt` is set and at least one
-  cached model is not among the provider's custom ids. Custom ids never
-  count, since they survive a cache clear and a refresh keeps their
-  entries even when the fetch lists nothing, and neither does an entry a dimension probe stored,
-  since the probe appends one to an empty cache
-  (`providers.ts:74,86-89`) and would otherwise make every other model
-  read as absent. So the catalog-store writer sets `cachedAt`, the
-  endpoint wipe and `Clear model cache` remove it, the probe never
-  sets it, and onboarding's inserted provider carries it. 7.3 exports
+  cached entry carries `listed`. Within the app the flag comes only
+  from a catalog fetch's listing: through the catalog-store writer, or
+  onboarding's insert of the list it fetched (7.13 builds the value
+  with `listed: true` on every entry its fetch listed and `cachedAt`
+  at the fetch's time, and inserts it through `addProviderOps` in one
+  transaction). The catalog-store writer sets the flag on every entry
+  its fetch listed, a custom id the fetch also lists included, and
+  each landed refresh sets the flags afresh.
+  An entry kept only because its id is a custom id carries none, and
+  neither does an entry a dimension probe appended, so a fetch that
+  listed nothing reads as unknown though it set `cachedAt`, and still
+  does once a custom id it kept is removed. An entry stored before the
+  flag existed reads as unknown until the next refresh.
+  The probe appends an entry for a model the cache doesn't hold and
+  updates one it holds, and an entry it appends never makes a list. So the
+  catalog-store writer sets `cachedAt` and
+  the flags, the endpoint wipe and `Clear model cache` remove them, the
+  probe sets neither, and onboarding's inserted provider (7.13) carries
+  `cachedAt` and the flag on each entry its fetch listed. 7.3 exports
   the one predicate; 7.11's profile health, the model picker's broken
   mark and 7.13's banner all read it, so a card and its picker agree. After
   `Clear model cache` or an endpoint change, a reset seeds the

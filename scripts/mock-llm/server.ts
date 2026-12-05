@@ -11,11 +11,8 @@ import { CORS_HEADERS, MOCK_CONTEXT_WINDOW } from './respond/wire'
 
 const UI_PATH = join(dirname(fileURLToPath(import.meta.url)), 'ui', 'index.html')
 
-// Only `seed/narrative` carries taggedBlockReliable in the dev seed
-// (lib/db/devtools/seed-dataset.ts) and there is no capability editor in app
-// settings, so it must be offered under that exact id or the piggyback fold
-// silently stops firing. The second id is deliberately named for what it does:
-// selecting it is how you exercise the fallback-classifier path on purpose.
+// `seed/narrative` must be listed: the dev seed names it, and a catalog refresh drops listed ids
+// the server stops listing. The mock answers every id alike; the second just fills the picker.
 const MODEL_IDS = ['seed/narrative', 'mock/no-tagged-block']
 
 export type MockServer = {

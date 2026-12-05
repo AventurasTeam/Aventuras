@@ -391,10 +391,30 @@ export function setClassifierMentionedPlaces(dbPath: string, storyId: string, on
   setStorySetting(dbPath, storyId, 'classifierMentionedPlaces', on)
 }
 
-// The fixture seeds 'on'; 'off' is what story-settings-defaults.ts gives a real story — and
-// unlike disablePiggybackCapability it doesn't lie about the model. Runs before launch.
+// The fixture seeds 'on'; 'off' is what story-settings-defaults.ts gives a real story. Runs
+// before launch.
 export function setPiggybackMode(dbPath: string, storyId: string, mode: 'on' | 'off'): void {
   setStorySetting(dbPath, storyId, 'piggybackMode', mode)
+}
+
+function storyIdsOf(dbPath: string): string[] {
+  const db = new DatabaseSync(dbPath)
+  try {
+    return (db.prepare(`SELECT id FROM stories`).all() as { id: string }[]).map((row) => row.id)
+  } finally {
+    db.close()
+  }
+}
+
+/**
+ * `setPiggybackMode` on every seeded story: 'off' sends each turn's state to the per-turn fallback
+ * classifier (memory/piggyback.md → When piggyback fires). Throws on an empty fixture. Runs before
+ * launch.
+ */
+export function setPiggybackModeForAllStories(dbPath: string, mode: 'on' | 'off'): void {
+  const storyIds = storyIdsOf(dbPath)
+  if (storyIds.length === 0) throw new Error('cannot set piggybackMode: the fixture has no story')
+  for (const storyId of storyIds) setPiggybackMode(dbPath, storyId, mode)
 }
 
 // Arm the story half of the probe's two gates (the app half is enableDiagnostics).
@@ -778,21 +798,6 @@ export function unassignClassifierAgent(dbPath: string): void {
   } finally {
     db.close()
   }
-}
-
-// Clear taggedBlockReliable on every cached model so piggyback can't ride
-// in-band — forcing the per-turn fallback classifier (a separate structured
-// call) to fire. Runs before launch.
-export function disablePiggybackCapability(dbPath: string): void {
-  updateProviders<{
-    cachedModels?: { capabilities?: Record<string, unknown> }[]
-  }>(dbPath, (providers) => {
-    for (const provider of providers) {
-      for (const model of provider.cachedModels ?? []) {
-        if (model.capabilities) delete model.capabilities.taggedBlockReliable
-      }
-    }
-  })
 }
 
 export const CORRUPT_DRAFT_ID = 'e2e_corrupt_draft'

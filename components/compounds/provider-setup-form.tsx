@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import {
+  addCustomModelId,
   addProvider,
+  AppSettingsStaleStoreError,
   quickWireModel,
   refreshProviderCatalog,
   updateProvider,
@@ -22,9 +24,15 @@ const PROVIDER_ID = 'interim-oai-compat'
 
 type CatalogState = 'idle' | 'fetching' | 'failed'
 
-// Superseded isn't a failure (C1): the provider went while the fetch ran.
+// Superseded isn't a failure (C1): the provider went, or its endpoint changed, while the fetch ran.
 function settledCatalogState(result: CatalogRefreshResult): CatalogState {
   return result.ok || result.kind === 'superseded' ? 'idle' : 'failed'
+}
+
+// A stale store follows a committed batch, so the list may be on disk; any other throw
+// stored nothing.
+function thrownCatalogState(error: unknown): CatalogState {
+  return error instanceof AppSettingsStaleStoreError ? 'idle' : 'failed'
 }
 
 export function ProviderSetupForm() {
@@ -63,7 +71,7 @@ export function ProviderSetupForm() {
       } else {
         await updateProvider(
           provider.id,
-          { displayName, apiKey, endpoint },
+          { set: { displayName, apiKey, endpoint } },
           { db, runInTransaction },
         )
       }
@@ -80,7 +88,9 @@ export function ProviderSetupForm() {
     const refreshed = await attempt(() =>
       refreshProviderCatalog(provider.id, { db, runInTransaction }),
     )
-    setCatalog(refreshed.ok ? settledCatalogState(refreshed.value) : 'failed')
+    setCatalog(
+      refreshed.ok ? settledCatalogState(refreshed.value) : thrownCatalogState(refreshed.error),
+    )
   }
 
   const onQuickWire = async () => {
@@ -174,11 +184,7 @@ export function ProviderSetupForm() {
           onAddCustom={async (ref) => {
             if (provider !== undefined)
               try {
-                await updateProvider(
-                  provider.id,
-                  { customModelIds: [...(provider.customModelIds ?? []), ref.modelId] },
-                  { db, runInTransaction },
-                )
+                await addCustomModelId(provider.id, ref.modelId, { db, runInTransaction })
               } catch (e) {
                 logger.error('provider.setup_add_custom_failed', {
                   error: e instanceof Error ? e.message : String(e),

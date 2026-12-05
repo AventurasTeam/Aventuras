@@ -15,6 +15,7 @@ import { logger, type Logger } from '@/lib/diagnostics'
 import {
   __resetTruncationCheck,
   checkInputTokens,
+  clearTruncationNotices,
   configureTruncationNotice,
   type TruncationNotice,
 } from './truncation-check'
@@ -226,6 +227,30 @@ describe('checkInputTokens → cache figures', () => {
     })
     expect(ratioFields()).toEqual([
       { ...CALL, estimate: 100, reported: 120, ratio: 1.2, cacheRead: 70, cacheWrite: 30 },
+    ])
+  })
+})
+
+// architecture.md → Truncation cross-check: an endpoint change or Clear model cache re-arms a provider.
+describe('clearTruncationNotices', () => {
+  it('re-arms every model of one provider and no other provider', () => {
+    configureTruncationNotice(sink)
+    const suspectAll = () => {
+      checkCall({ providerId: 'p1', modelId: 'model-1', usage: usage(10), estimate: 100 })
+      checkCall({ providerId: 'p1', modelId: 'model-2', usage: usage(10), estimate: 100 })
+      checkCall({ providerId: 'p2', modelId: 'model-1', usage: usage(10), estimate: 100 })
+      checkCall({ providerId: 'p10', modelId: 'model-1', usage: usage(10), estimate: 100 })
+    }
+    suspectAll()
+    clearTruncationNotices('p1')
+    suspectAll()
+    expect(sink.mock.calls.map(([notice]) => [notice.providerId, notice.modelId])).toEqual([
+      ['p1', 'model-1'],
+      ['p1', 'model-2'],
+      ['p2', 'model-1'],
+      ['p10', 'model-1'],
+      ['p1', 'model-1'],
+      ['p1', 'model-2'],
     ])
   })
 })

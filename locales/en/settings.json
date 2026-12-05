@@ -93,7 +93,8 @@
     "notInstalled": "{{id}} — not installed",
     "testFailed": {
       "init": "The embedder couldn’t start. Check the model or provider settings above.",
-      "call": "The embedder started but the test embed failed."
+      "call": "The embedder started but the test embed failed.",
+      "endpoint-changed": "The provider's endpoint changed during the test. Test again."
     }
   },
   "diagnostics": {

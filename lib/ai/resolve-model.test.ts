@@ -176,3 +176,75 @@ describe('resolveModel', () => {
     })
   })
 })
+
+// generation-pipeline.md → Config pre-flight validation: a profile with no model fails before any
+// call, after the profile is found and before its provider is looked up.
+describe('resolveModel — a profile with no model selected', () => {
+  const unsetNarrative: ModelProfile = {
+    id: 'prof-narr',
+    kind: 'narrative',
+    name: 'Narrative',
+    temperature: 0.8,
+  }
+  const unsetAgent: ModelProfile = { id: 'prof-agent', kind: 'agent', name: 'Agent' }
+  const unset: ResolveModelConfig = { ...base, profiles: [unsetNarrative, unsetAgent] }
+
+  it('fails no-model-selected for the narrative profile', () => {
+    expect(resolveModel('narrative', unset)).toEqual({
+      ok: false,
+      kind: 'no-model-selected',
+      target: 'narrative',
+    })
+  })
+
+  it('fails no-model-selected for an assigned agent profile, naming its target', () => {
+    expect(resolveModel('classifier', unset)).toEqual({
+      ok: false,
+      kind: 'no-model-selected',
+      target: 'classifier',
+    })
+    expect(resolveModel('wizard-assist', unset)).toEqual({
+      ok: false,
+      kind: 'no-model-selected',
+      target: 'wizard-assist',
+    })
+  })
+
+  it('still fails no-profile-assigned and profile-missing ahead of it', () => {
+    expect(resolveModel('suggestion', unset)).toEqual({
+      ok: false,
+      kind: 'no-profile-assigned',
+      target: 'suggestion',
+    })
+    expect(resolveModel('classifier', { ...unset, assignments: { classifier: 'gone' } })).toEqual({
+      ok: false,
+      kind: 'profile-missing',
+      target: 'classifier',
+    })
+    expect(resolveModel('narrative', { ...unset, profiles: [unsetAgent] })).toEqual({
+      ok: false,
+      kind: 'no-profile-assigned',
+      target: 'narrative',
+    })
+  })
+
+  it('fails no-model-selected ahead of provider-missing', () => {
+    expect(resolveModel('narrative', { ...unset, providers: [] })).toEqual({
+      ok: false,
+      kind: 'no-model-selected',
+      target: 'narrative',
+    })
+  })
+
+  it("takes the story's override over an unset profile", () => {
+    const cfg: ResolveModelConfig = {
+      ...unset,
+      storyModels: { narrative: { providerId: 'prov-1', modelId: 'override-model' } },
+    }
+    expect(resolveModel('narrative', cfg)).toMatchObject({
+      ok: true,
+      modelId: 'override-model',
+      fromOverride: true,
+    })
+  })
+})
