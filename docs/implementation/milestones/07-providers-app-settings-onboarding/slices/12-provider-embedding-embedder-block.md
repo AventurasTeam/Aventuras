@@ -899,8 +899,8 @@ change amends the scope above.
   forward. Its `onTest` (`:214-227`) maps any throw to an `init`
   failure, `AppSettingsStaleStoreError` included, though the dimension
   was stored. It probes with the untrimmed model draft (`:216`) while
-  the save trims it, so a custom id typed with a space fails as
-  `not-listed` once a fetch has landed. And its two result aliases
+  the save trims it, so a padded model id's probe appends its entry
+  under the untrimmed id. And its two result aliases
   (`:20-22`) are swapped: `ProbeResult` names `testEmbedder`'s result,
   `TestResult` the probe's.
 - **The dimension probe's dedupe key, once it holds the endpoint.**

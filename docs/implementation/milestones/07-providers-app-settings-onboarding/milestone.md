@@ -452,8 +452,9 @@ and the schema rejects `null`, so nothing can be removed.
   a silent refusal would look like success to the probe above it. The dimension writer
   (`providers.ts:64-109`) gets the same guard: a probe that outlives an
   endpoint change would otherwise put the old endpoint's dimension
-  back, and nothing would probe again. It also returns `not-listed`,
-  writing nothing, for an id C10's rule bars it from appending.
+  back, and nothing would probe again. It appends an entry for a model
+  the cache doesn't hold and updates one it holds, and never sets
+  `cachedAt` or `listed`, so its entry never makes a list (C10).
 - **The narrative profile always exists (R20).** The defaults hold no
   profile today (`lib/db/app-settings/app-settings-defaults.ts:13-16`).
   They gain an unset narrative profile, and a stored row without one
@@ -937,10 +938,9 @@ entries). Consumer: 7.13.
   listed nothing reads as unknown though it set `cachedAt`, and still
   does once a custom id it kept is removed. An entry stored before the
   flag existed reads as unknown until the next refresh.
-  The probe appends an entry only while `cachedAt` is unset or for a
-  custom id; once a fetch has landed it updates an entry the cache
-  holds and appends nothing else. A model the cache doesn't hold
-  keeps no dimension until it is added as a custom id. So the catalog-store writer sets `cachedAt` and
+  The probe appends an entry for a model the cache doesn't hold and
+  updates one it holds, and its entry never makes a list. So the
+  catalog-store writer sets `cachedAt` and
   the flags, the endpoint wipe and `Clear model cache` remove them, the
   probe sets neither, and onboarding's inserted provider (7.13) carries
   `cachedAt` and the flag on each entry its fetch listed. 7.3 exports

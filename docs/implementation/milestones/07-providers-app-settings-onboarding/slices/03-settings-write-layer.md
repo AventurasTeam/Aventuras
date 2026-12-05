@@ -274,8 +274,7 @@ profile shapes this slice owns (C11):
   it on every stored fetch, one that lists nothing included, the
   endpoint wipe and `clearModelCache` remove it, and the dimension
   writer never sets it, even when it appends the first entry to an
-  empty cache (`providers.ts:74,86-89`); once it is set, that writer
-  appends only a custom id's entry. The fetched-list predicate
+  empty cache (`providers.ts:74,86-89`). The fetched-list predicate
   under Provider defaults reads it, with the `listed` flag the merge
   below sets.
 
@@ -389,15 +388,13 @@ profile shapes this slice owns (C11):
   `endpoint-changed`: a probe that outlives an endpoint change would
   otherwise put the old endpoint's dimension back, and nothing would
   probe again. It still throws on a provider the store doesn't hold
-  (C7). Once a fetch has landed (`cachedAt` set) it appends an entry
-  only for one of `customModelIds`: it still updates an entry the cache
-  holds, and for any other id writes nothing and returns `not-listed`
-  (C10). The same
-  statement decides it on the row, never a read before the batch.
+  (C7). It appends an entry for a model the cache doesn't hold and
+  updates one it holds, and never sets `cachedAt` or `listed`, so its
+  entry never makes a list (C10).
 - **Its caller reports the refusal.** `probeProviderEmbeddingDim`
   (`lib/actions/settings/embedder.ts:41-67`) passes the endpoint of the
-  provider value it probed with, and on `endpoint-changed` or
-  `not-listed` returns a failure of that kind, never `ok`: a silent refusal would look like a stored
+  provider value it probed with, and on `endpoint-changed` returns a
+  failure, never `ok`: a silent refusal would look like a stored
   dimension to the caller above it. The failure's kind is the plan's;
   7.12 rebuilds the function on its value form afterwards (C7, C11).
 
@@ -539,8 +536,7 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
   even when the fetch lists nothing, so a fetch that listed nothing
   reads as unknown though it set `cachedAt`, and still does once a
   custom id it kept is removed. Neither does an entry a dimension probe
-  appended: it carries no flag, and once a fetch has set `cachedAt` the
-  probe appends only a custom id's entry. An entry stored before the
+  appended: a probe appends, never sets the flag. An entry stored before the
   flag existed reads as unknown until the next refresh. 7.11's profile
   health, 7.14's picker mark and 7.13's banner read it, so a card and
   its picker agree; `resetProfiles` below reads it too.
@@ -568,7 +564,7 @@ In `lib/diagnostics/sinks/http-redaction.ts`:
   custom id leaves behind doesn't count. Without a fetched list, after
   `Clear model cache` or an endpoint change, after a fetch that listed
   nothing, whether or not a custom id it kept has since been removed,
-  and even once a probe has stored a dimension, before any fetch or
+  and even once a probe has appended an entry, before any fetch or
   after one that listed nothing, `modelIds` is empty and the defaults
   seed as written, custom ids or not (R25). With no default provider
   it takes the no-defaults path, leaving the unset narrative profile
@@ -880,14 +876,14 @@ instead: `commit-ops.test.ts`, `catalog-store.test.ts`,
 - Same file: `recordProviderEmbeddingDim` handed an endpoint the row no
   longer holds writes nothing and reports `endpoint-changed`.
 - Same file: with `cachedAt` set, `recordProviderEmbeddingDim` updates
-  an entry the cache holds and appends a custom id's, and for any other
-  id writes nothing and reports `not-listed`; with it unset it
-  appends. After a fetch that listed nothing, a probe of a non-custom
-  id leaves the row as it was and the predicate false.
+  an entry the cache holds and appends one for any id it doesn't, with
+  no `listed` flag and `cachedAt` as it was. After a fetch that listed
+  nothing, a probe of a non-custom id appends its entry unflagged and
+  the predicate stays false.
 - `lib/actions/settings/embedder.test.ts`: a probe whose stored
   endpoint changes while it runs returns `ok: false` and stores no
   dimension; once a fetch has landed, a probe of a non-custom id the
-  cache doesn't hold returns `ok: false` of kind `not-listed`.
+  cache doesn't hold returns `ok` and stores its dimension.
 
 **The capability merge.**
 
@@ -1000,7 +996,8 @@ instead: `commit-ops.test.ts`, `catalog-store.test.ts`,
   `clearModelCache`, with a custom id still stored, it seeds every
   default as written, and so it does after `clearModelCache` then a
   `recordProviderEmbeddingDim`, and after a `storeModelCatalog` of a
-  fetch that listed nothing; with no default provider it takes the
+  fetch that listed nothing, a landed probe after it or not; with no
+  default provider it takes the
   no-defaults path.
 - `lib/ai/provider-defaults.test.ts` (new), the fetched-list predicate
   (C10) on provider values: false with `cachedAt` unset; false with
@@ -1173,19 +1170,9 @@ write) are answered under Implementation notes.
   convention, which
   [`code-conventions.md → Type design`](../../../../code-conventions.md#type-design)
   rules out. No behaviour changed.
-- **The dimension writer and a fetched list (Q6 (b), Q7 (ii)).** Once a
-  fetch has landed (`cachedAt` set), `recordProviderEmbeddingDim`
-  appends a new entry only for a custom id; it still updates an entry
-  the cache holds, and appends any id while `cachedAt` is unset. For
-  any other id it writes nothing and returns `'not-listed'`
-  (`DimensionWriteResult`), decided in its own statement on the row,
-  never by a read before the batch. `probeProviderEmbeddingDim` then
-  returns `{ ok: false, kind: 'not-listed' }`, and the default-embedder
-  card's Test shows `settings:embedderDefault.testFailed.not-listed`.
-  Accepted downside: a model the cache doesn't hold keeps no dimension
-  until it is added as a custom id. The Memory panel's line and the
-  card's story ship in this slice's second PR (PR shape, below). C2,
-  C10 and the scope above carry the rule.
+- **Q6 (b) and Q7 (ii) were dropped (Q21).** Once Q10 (c) made them
+  unnecessary, the dimension writer's skip and its `not-listed` result
+  went (developer, 2026-12-05): a probe appends, never sets the flag.
 - **A fetched list is an entry its fetch flagged (Q10 (c)).** A
   `cachedModels` entry carries `listed: true` (`z.literal(true)`) when
   a catalog fetch listed its id: `storeModelCatalog` sets it on every
@@ -1248,9 +1235,10 @@ write) are answered under Implementation notes.
   keeps its favourite and overrides, so `removeCustomModelId` touches
   only `customModelIds`, and 7.7's remove control composes the writers
   for anything more.
-- **Size (Open question 3).** The plan ran 22 tasks, and three were
-  added for developer decisions (Q6 with Q7, Q10, and the second PR's
-  caller lines). The defaults didn't split out: the promotion ruling
+- **Size (Open question 3).** The plan ran 22 tasks, and developer
+  decisions added four: Q6 with Q7, its caller lines in the second PR,
+  Q10, and Q21, which undid the first two. The defaults didn't split
+  out: the promotion ruling
   allows a little over twenty.
 - **Tests sit beside the module that implements a writer**
   (`commit-ops.test.ts`, `catalog-store.test.ts`, `model-lists.test.ts`,
@@ -1298,7 +1286,6 @@ write) are answered under Implementation notes.
 **PR shape (provisional).** A thin native stack, a deviation from the
 plan's Execution gate: as one PR the slice measured about 101 files by
 CodeRabbit's count, past its 100-file cap. PR 1 carries everything but
-the Memory panel's `not-listed` line, its story, the card's story and
 the favourite-direction story, which PR 2 carries on
 `slice/M07-03-settings-write-layer-2`. Alternative: the plan's task
 split.
