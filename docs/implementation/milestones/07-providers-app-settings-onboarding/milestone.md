@@ -917,10 +917,10 @@ entries). Consumer: 7.13.
   provider.
 - **No default provider** means the no-defaults path too: reset leaves
   the unset narrative profile C2 guarantees.
-- **The type follows `ModelSettings`.** Canon's sketch of a role's
-  defaults still names the old thinking budget; the type is derived
-  from the settings schema, so 7.6's change of that field needs no
-  edit here.
+- **The type follows `ModelSettings`.** A role's defaults are
+  `{ modelId: string } & ModelSettings`, derived from the settings
+  schema and naming no field of their own, so 7.6's change of the
+  thinking budget reaches them with no edit here.
 - **An empty model list is unknown, not wrong (R25).** The absent-model
   rule applies only when a fetched list exists. "A fetched list"
   means a catalog fetch stored it: `cachedAt` is set and at least one
@@ -934,7 +934,7 @@ entries). Consumer: 7.13.
   flag existed reads as unknown until the next refresh.
   The probe appends an entry only while `cachedAt` is unset or for a
   custom id; once a fetch has landed it updates an entry the cache
-  holds and appends nothing else. A model the last fetch didn't list
+  holds and appends nothing else. A model the cache doesn't hold
   keeps no dimension until it is added as a custom id. So the catalog-store writer sets `cachedAt` and
   the flags, the endpoint wipe and `Clear model cache` remove them, the
   probe sets neither, and onboarding's inserted provider (7.13) carries

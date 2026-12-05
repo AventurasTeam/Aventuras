@@ -880,8 +880,8 @@ followed by its path.
   id leaves the row as it was and the predicate false.
 - `lib/actions/settings/embedder.test.ts`: a probe whose stored
   endpoint changes while it runs returns `ok: false` and stores no
-  dimension; a probe of a non-custom id the landed fetch didn't list
-  returns `ok: false` of kind `not-listed`.
+  dimension; once a fetch has landed, a probe of a non-custom id the
+  cache doesn't hold returns `ok: false` of kind `not-listed`.
 
 **The capability merge.**
 
