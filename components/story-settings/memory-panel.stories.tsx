@@ -114,6 +114,17 @@ const failingListInstalled = async (): Promise<InstalledModelInfo[]> => {
   throw new Error('listing failed')
 }
 
+// Non-catalog and absent from INSTALLED, so the card's pre-flight reads model-not-installed.
+const REMOVED_TARGET = 'acme/removed-embedder'
+
+// Cancel switch is live in every state, and Later is the resume dialog's alone.
+function expectCardExits(): void {
+  expect(screen.getByTestId('memory-swap-pending-cancel')).not.toBeDisabled()
+  expect(
+    screen.queryByRole('button', { name: t('storySettings:swap.resumeLater') }),
+  ).not.toBeInTheDocument()
+}
+
 const CUSTOM = 'acme/custom-embedder'
 const BROKEN = 'acme/broken-embedder'
 const GARBLED = 'acme/garbled-embedder'
@@ -602,6 +613,68 @@ export const SwapPendingMarker: Story = {
     expect(
       screen.getByText(t('storySettings:memory.swapPendingBody', { model: GEMMA })),
     ).toBeInTheDocument()
+  },
+}
+
+export const SwapPendingChecking: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({ embedding_swap_target: GEMMA }),
+    listInstalled: pendingListInstalled,
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+  },
+  play: async () => {
+    expect(await screen.findByText(t('storySettings:swap.preflight.checking'))).toBeInTheDocument()
+    expect(screen.getByTestId('memory-swap-pending-resume')).toBeDisabled()
+    expectCardExits()
+  },
+}
+
+export const SwapPendingTargetNotInstalled: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({ embedding_swap_target: REMOVED_TARGET }),
+    listInstalled,
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    embedderSwapStore.setLastError(STORY_ID, 'provider down')
+  },
+  play: async () => {
+    expect(
+      await screen.findByText(t('storySettings:swap.preflight.reason.model-not-installed')),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('memory-swap-pending-resume')).toBeDisabled()
+    expect(
+      screen.queryByText(t('storySettings:swap.preflight.lastError', { message: 'provider down' })),
+    ).not.toBeInTheDocument()
+    expectCardExits()
+  },
+}
+
+export const SwapPendingLastError: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({ embedding_swap_target: GEMMA }),
+    listInstalled,
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    embedderSwapStore.setLastError(STORY_ID, 'provider down')
+  },
+  play: async () => {
+    expect(
+      await screen.findByText(
+        t('storySettings:swap.preflight.lastError', { message: 'provider down' }),
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('memory-swap-pending-resume')).not.toBeDisabled()
+    expectCardExits()
   },
 }
 
