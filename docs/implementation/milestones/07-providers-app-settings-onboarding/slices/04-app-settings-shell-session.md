@@ -361,8 +361,10 @@ on it.
   - Custom headers: a collapsed disclosure holding a JSON object of
     header names to string values, as the wireframe draws it
     (`app-settings.html:551-554`). Invalid JSON, a non-string value, a
-    blank name, a name that isn't an HTTP token, or two names equal but
-    for case are invalid (C2's `customHeaders` shape). Saved whole (C2).
+    blank name, a name that isn't an HTTP token, a name a browser
+    request drops (`Cookie`, `User-Agent`, `Proxy-…`; Slice 7.3's R2:
+    a), or two names equal but for case are invalid (C2's
+    `customHeaders` shape). Saved whole (C2).
   - The draft maps to one provider patch, within C2's narrow patch:
     changed keys set, cleared optional keys removed, unchanged keys
     absent. A pure function, unit-tested.
@@ -772,7 +774,7 @@ which lands its Story Settings change on top of this slice:
   refuses no name; which one wins on the wire is 7.6's to settle.
 
 - **A key holding a character a header can't carry.** `apiKey` is a
-  bare string (`lib/db/app-settings/app-settings-schema.ts:100`), so a
+  bare string (`lib/db/app-settings/app-settings-schema.ts:143`), so a
   key pasted with an invisible character (a zero-width space) saves,
   and every call then fails before it is sent: `new Request` throws on
   the header, which the catalog fetch reports as `network`

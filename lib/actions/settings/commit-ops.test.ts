@@ -256,6 +256,14 @@ describe('commitAppSettingsOps', () => {
         patch: { set: { favoriteModelIds: ['m9'] } } as never,
       },
     ],
+    [
+      'a set of a header name desktop drops',
+      {
+        kind: 'patch-provider',
+        providerId: 'prov-1',
+        patch: { set: { customHeaders: { 'X-A': 'a', Cookie: 'session=1' } } },
+      },
+    ],
   ])('refuses %s before any SQL, every column byte-identical', async (_label, bad) => {
     const before = rawRow()
     const { ctx: recorded, events } = recordingCtx()

@@ -47,6 +47,42 @@ const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
 // OkHttp on anything outside this set, so a stored value outside it would fail every call.
 const HEADER_VALUE = /^[\t\x20-\x7E]*$/
 
+// A browser Request drops these without an error, so desktop would send the call without them: the
+// Fetch spec's forbidden request-header names, plus two Chromium also drops (Electron 41.2.2).
+const DROPPED_HEADER_NAMES: ReadonlySet<string> = new Set([
+  'accept-charset',
+  'accept-encoding',
+  'access-control-request-headers',
+  'access-control-request-method',
+  'access-control-request-private-network',
+  'connection',
+  'content-length',
+  'cookie',
+  'cookie2',
+  'date',
+  'dnt',
+  'expect',
+  'host',
+  'keep-alive',
+  'origin',
+  'referer',
+  'set-cookie',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'user-agent',
+  'via',
+])
+const DROPPED_HEADER_PREFIXES = ['proxy-', 'sec-']
+
+function isDroppedHeaderName(folded: string): boolean {
+  return (
+    DROPPED_HEADER_NAMES.has(folded) ||
+    DROPPED_HEADER_PREFIXES.some((prefix) => folded.startsWith(prefix))
+  )
+}
+
 const customHeadersSchema = z
   .record(
     z.string().regex(HEADER_NAME, 'A header name is an HTTP token'),
@@ -57,6 +93,13 @@ const customHeadersSchema = z
     const seen = new Set<string>()
     for (const name of Object.keys(headers)) {
       const folded = name.toLowerCase()
+      if (isDroppedHeaderName(folded)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `Header "${name}" can't be sent: the app's requests drop it`,
+        })
+      }
       if (seen.has(folded)) {
         ctx.addIssue({
           code: 'custom',

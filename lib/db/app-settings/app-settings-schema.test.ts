@@ -205,6 +205,78 @@ describe('providerInstanceSchema — custom headers, batch limit, capability ove
   })
 
   it.each([
+    'Accept-Charset',
+    'accept-charset',
+    'Accept-Encoding',
+    'ACCEPT-ENCODING',
+    'Access-Control-Request-Headers',
+    'access-control-request-headers',
+    'Access-Control-Request-Method',
+    'access-control-request-method',
+    'Access-Control-Request-Private-Network',
+    'access-control-request-private-network',
+    'Connection',
+    'connection',
+    'Content-Length',
+    'content-length',
+    'Cookie',
+    'COOKIE',
+    'Cookie2',
+    'cookie2',
+    'Date',
+    'date',
+    'DNT',
+    'dnt',
+    'Expect',
+    'expect',
+    'Host',
+    'host',
+    'Keep-Alive',
+    'keep-alive',
+    'Origin',
+    'origin',
+    'Referer',
+    'referer',
+    'Set-Cookie',
+    'set-cookie',
+    'TE',
+    'te',
+    'Trailer',
+    'trailer',
+    'Transfer-Encoding',
+    'transfer-encoding',
+    'Upgrade',
+    'upgrade',
+    'User-Agent',
+    'user-agent',
+    'Via',
+    'via',
+    'Proxy-Authorization',
+    'proxy-',
+    'PROXY-Custom',
+    'Sec-Fetch-Mode',
+    'sec-',
+    'SEC-Custom',
+  ])('refuses the header name %j, which desktop drops from a request', (name) => {
+    expect(headersParse({ [name]: 'v' })).toBe(false)
+  })
+
+  it.each(['Authorization', 'X-Proxy-Auth', 'X-Api-Key', 'Proxy', 'Secret-Token', 'X-Sec-Key'])(
+    'takes the header name %j, which desktop sends',
+    (name) => {
+      expect(headersParse({ [name]: 'v' })).toBe(true)
+    },
+  )
+
+  it('refuses a header name desktop drops with an issue at that name saying it cannot be sent', () => {
+    const result = providerInstanceSchema.safeParse(withHeaders({ 'X-Key': 'a', Cookie: 'b' }))
+    expect(result.success).toBe(false)
+    expect(result.error?.issues).toHaveLength(1)
+    expect(result.error?.issues[0].path).toEqual(['customHeaders', 'Cookie'])
+    expect(result.error?.issues[0].message).toMatch(/"Cookie" can't be sent/)
+  })
+
+  it.each([
     ['a line feed', 'tok\nInjected: 1'],
     ['a carriage return', 'tok\r'],
     ['a NUL', 'tok\u0000'],

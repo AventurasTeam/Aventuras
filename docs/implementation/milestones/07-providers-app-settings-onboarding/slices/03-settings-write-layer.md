@@ -173,7 +173,12 @@ profile shapes this slice owns (C11):
     headers together (C2 pins this shape). Each name is also an HTTP
     token (letters, digits and ``!#$%&'*+-.^_`|~``), since fetch throws
     on any other name and a stored one would fail every call to that
-    provider. The schema enforces all three.
+    provider. No name is one a browser request drops without an error,
+    compared ignoring case: the Fetch spec's forbidden request-header
+    names, any starting `Proxy-` or `Sec-`, `User-Agent` and
+    `Access-Control-Request-Private-Network`, since desktop would send
+    every call without it (R2: a, Implementation notes). The schema
+    enforces all four.
   - `embedBatchTokenLimit`: a positive integer, as data-model gives it.
     7.12 reads it.
   - `capabilityOverrides`: a record by model id of `reasoning`,
@@ -740,8 +745,10 @@ instead: `commit-ops.test.ts`, `catalog-store.test.ts`,
 - `lib/db/app-settings/app-settings-schema.test.ts`: a provider holding
   `customHeaders`, `embedBatchTokenLimit` and `capabilityOverrides`
   parses; header names `X-Key` and `x-key` together fail, and so do an
-  empty name, `X Key` and `X-Key:`; a profile without `modelRef`
-  parses.
+  empty name, `X Key` and `X-Key:`; each name a browser request drops
+  fails in two casings, as do names starting `Proxy-` or `Sec-`, while
+  `Authorization`, `X-Proxy-Auth` and `X-Api-Key` parse; a profile
+  without `modelRef` parses.
 - `grep -rn "taggedBlockReliable" lib app components hooks e2e scripts`
   prints nothing.
 
@@ -751,8 +758,9 @@ instead: `commit-ops.test.ts`, `catalog-store.test.ts`,
   `customHeaders` and `embedBatchTokenLimit` leaves each absent from
   the row and from the store after a fresh rehydrate (Definition of
   done, Writes).
-- Same file: a `remove` naming a required key, cast past its type, and
-  a `set` with an unknown key each throw before any SQL, and the row
+- Same file: a `remove` naming a required key, cast past its type, a
+  `set` with an unknown key, and a `set` of `customHeaders` holding a
+  name a browser request drops each throw before any SQL, and the row
   is byte-identical after. Deleting the JS parse turns the first red.
 - Same file: `customHeaders` set to `{ A, B }` and then to `{ A }` reads
   back as exactly `{ A }`.
@@ -1226,6 +1234,26 @@ write) are answered under Implementation notes.
   `data-model.md`'s Reset-to-defaults sketch says so now, in place of a
   `Pick` that named `reasoning`. It names no field, so 7.6's rename
   needs no edit here.
+- **Header names desktop drops are refused (slice review, R2: a).**
+  `providerInstanceSchema` refuses a `customHeaders` name that a browser
+  `Request`, as Electron's renderer builds the catalog fetch and
+  `Test`, drops without an error, so desktop would send every call
+  without it while Android probably sent it. One rule on both
+  platforms; no migration, since the field is new and no seed, fixture
+  or mock carries such a name. The names are the Fetch spec's
+  forbidden request-header names (its list as of 30 November 2026, 21
+  names), any starting `Proxy-` or `Sec-`, and two Chromium also
+  drops: `User-Agent` and `Access-Control-Request-Private-Network`. A
+  probe on Electron 41.2.2 dropped every one of them, and kept
+  `Authorization`, `X-Proxy-Auth`, `X-Api-Key`, `Content-Type`,
+  `Proxy` and `Access-Control-Request-Local-Network`. The last added
+  name is provisional (coordinator, beside the developer's R2). The
+  spec's value-dependent rule (`X-HTTP-Method`,
+  `X-HTTP-Method-Override` and `X-Method-Override` naming `CONNECT`,
+  `TRACE` or `TRACK`, which the probe saw dropped too) isn't a name
+  rule and stays out. An Electron main-process transport
+  (`net.fetch`) would send these names, and the rule would then need
+  relaxing.
 - **A prefixed custom header's token registers too (slice review, R3:
   a).** `registerProviderSecrets` also registers the part after a
   `Bearer `, `Basic ` or `Token ` prefix, matched in any casing on the
