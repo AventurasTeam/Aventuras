@@ -30,6 +30,24 @@ const { USERDATA } = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({ app: { getPath: () => USERDATA } }))
 
+// Lets a test make the folder listing fail after the real lstat has seen the folder.
+const readdirHook = vi.hoisted(() => ({ failWith: null as string | null }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    readdir: async (...args: unknown[]) => {
+      if (readdirHook.failWith !== null) {
+        throw Object.assign(new Error(`${readdirHook.failWith}: listing failed`), {
+          code: readdirHook.failWith,
+        })
+      }
+      return (actual.readdir as (...a: unknown[]) => Promise<unknown>)(...args)
+    },
+  }
+})
+
 const embeddersDir = join(USERDATA, 'embedders')
 
 // embed() re-encodes through the pipeline's own tokenizer to learn what was cut.
@@ -616,6 +634,30 @@ describe('removeInstalledModel', () => {
     await expect(
       removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
     ).resolves.toEqual({ ok: true })
+  })
+
+  describe('when the folder vanishes between the stat and the listing', () => {
+    afterEach(() => {
+      readdirHook.failWith = null
+    })
+
+    it('counts a concurrent remove that won the race as removed', async () => {
+      installFolder(MODEL)
+      readdirHook.failWith = 'ENOENT'
+
+      await expect(
+        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      ).resolves.toEqual({ ok: true })
+    })
+
+    it('still fails on any other listing error', async () => {
+      installFolder(MODEL)
+      readdirHook.failWith = 'EACCES'
+
+      await expect(
+        removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
+      ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
+    })
   })
 
   it('removes a model folder that is a symlink as the link only, leaving its target alone', async () => {

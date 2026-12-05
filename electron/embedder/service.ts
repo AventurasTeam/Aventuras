@@ -309,7 +309,12 @@ async function deleteFolderKeepingManifestLast(dir: string): Promise<void> {
     await rm(dir, { force: true })
     return
   }
-  const names = await readdir(dir)
+  // A second remove can win the folder between the stat and the listing.
+  const names = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (!names) return
   const entries = names.filter((name) => name !== 'meta.json')
   const results = await Promise.allSettled(
     entries.map((name) => rm(join(dir, name), { recursive: true, force: true })),
