@@ -829,22 +829,33 @@ Canon and hygiene:
    the attempt fails and `Retry` recovers. `+ Add model` takes over the
    curated download, so its cancel and cleanup sequencing settles this.
    Default: an attempt on a model waits for that model's pending cleanup.
-8. **A native download after a cancel.** The native driver's `cancelled`
+8. **A second `Get` before the install's refresh lands.** After a
+   curated `Get` installs, the Embedding models panel refreshes the
+   listing, and the store keeps the previous ready listing until that
+   refresh lands, so the just-installed model's row shows an enabled
+   `Get` meanwhile. A second `Get` there, cancelled, runs the cleanup
+   that deletes the model's whole folder, the fresh install with it.
+   Older than Slice 7.5 (`main` gated `Get` on the same listing);
+   `+ Add model` builds its not-installed list from that listing, so it
+   settles this. Default: no install starts while an installed-models
+   refresh is pending, `Get` disabled until the newest refresh lands
+   (CodeRabbit's suggestion on #862).
+9. **A native download after a cancel.** The native driver's `cancelled`
    flag (`lib/embedder/download/driver.native.ts`) is never reset, and the
    Embedding models row keeps one driver per catalog entry, so after a
    `Cancel` every later `Get` or `Retry` on that row fails as a download
    error once a file transfers. Desktop takes the cancel from main's
    result and is unaffected. Older than Slice 7.5. Default: each attempt
    starts uncancelled.
-9. **Main's install writes follow a planted symlink.** `persist-install`
-   writes `LICENSE.txt` and `.attestation` through a symlinked model
-   folder or file, and `download-file` follows a dangling `.part` link
-   (`electron/embedder/downloads.ts`). Slice 7.5 refuses a symlinked
-   folder in its own handlers (remove and the last-test write) with an
-   `lstat`; the import paths and the `runtime-ep` IPC write into the same
-   folders, under the rule that main trusts nothing the renderer hands
-   it. Default: the same refusal on every write path, the curated
-   download's included.
+10. **Main's install writes follow a planted symlink.** `persist-install`
+    writes `LICENSE.txt` and `.attestation` through a symlinked model
+    folder or file, and `download-file` follows a dangling `.part` link
+    (`electron/embedder/downloads.ts`). Slice 7.5 refuses a symlinked
+    folder in its own handlers (remove and the last-test write) with an
+    `lstat`; the import paths and the `runtime-ep` IPC write into the same
+    folders, under the rule that main trusts nothing the renderer hands
+    it. Default: the same refusal on every write path, the curated
+    download's included.
 
 ## Implementation notes
 
