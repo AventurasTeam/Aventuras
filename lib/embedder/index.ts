@@ -70,7 +70,13 @@ export type {
   EmbedderOutcomeKind,
 } from './types'
 
-export { countTokensLocal, embedLocal, listInstalledLocal, smokeTestLocal } from './local/runtime'
+export {
+  countTokensLocal,
+  embedLocal,
+  listInstalledLocal,
+  recordLocalTestOutcome,
+  smokeTestLocal,
+} from './local/runtime'
 export type { LocalEmbedResult } from './local/runtime'
 
 export { sanitizeModelDirName } from './local/sanitize'
@@ -84,6 +90,9 @@ export {
 
 export { embedAndBuildVecOps, embedRowsToVecOps, embedTexts, testEmbedder } from './service'
 export type { EmbedIntent } from './service'
+
+export { testInstalledModel } from './test-installed'
+export type { EmbedderTestResult } from './test-installed'
 
 export { createEmbedderDownloadDriver } from './download/driver'
 

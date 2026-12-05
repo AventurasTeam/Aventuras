@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, mocked, screen, userEvent, waitFor } from 'storybook/test'
 
 import {
   CORE_LOCAL_FILES,
@@ -13,7 +13,7 @@ import { hydrateAppSettings, installedModelsStore } from '@/lib/stores'
 
 import { EmbedderDefaultCard } from './embedder-default-card'
 
-const [LOCAL_ENTRY, GEMMA_ENTRY] = EMBEDDER_CATALOG.models
+const [LOCAL_ENTRY] = EMBEDDER_CATALOG.models
 
 type RawConfig = {
   providers?: unknown[]
@@ -185,42 +185,38 @@ export const ProviderProbeDeclaresUnknownDim: Story = {
   },
 }
 
-const GEMMA_READY_INSTALL: InstalledModelInfo = {
-  id: GEMMA_ENTRY.id,
-  dirName: 'onnx-community--embeddinggemma-300m-onnx',
-  sizeBytes: GEMMA_ENTRY.size_bytes,
-  corruptMeta: false,
-  source: 'catalog',
-  installedAt: 1_700_000_000_000,
-  dim: 768,
-  files: Object.keys(GEMMA_ENTRY.files),
-  missingFiles: [],
-}
-
-export const LocalTestRunsOnTheInstall: Story = {
+export const LocalTestRecordsThroughTheInstall: Story = {
   args: {
-    listInstalled: () => Promise.resolve([GEMMA_READY_INSTALL]),
+    listInstalled: fn(localInstalled),
     onManage: fn(),
-    runTest: fn(async () => ({ ok: true as const, dim: 768, ms: 1 })),
+    testLocal: fn(async () => ({ ok: true as const, dim: LOCAL_ENTRY.dim, ms: 7 })),
   },
   beforeEach: seed({
-    embeddingModelId: GEMMA_ENTRY.id,
+    embeddingModelId: LOCAL_ENTRY.id,
     defaultStorySettings: { embeddingBackend: 'local' },
   }),
   play: async ({ args }) => {
-    // The picker renders once the listing lands; a Test pressed before it finds no install.
-    await screen.findByText(GEMMA_ENTRY.displayName)
-    await userEvent.click(
-      screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
-    )
-    await waitFor(() => expect(args.runTest).toHaveBeenCalledTimes(1))
-    expect(args.runTest).toHaveBeenCalledWith({
-      backend: 'local',
-      modelId: 'onnx-community/embeddinggemma-300m-ONNX',
-      dim: 768,
-      documentPrefix: 'title: none | text: ',
-      queryPrefix: 'task: search result | query: ',
+    const { listInstalled, testLocal } = args
+    if (listInstalled == null || testLocal == null) throw new Error('The story injects both seams')
+    const testButton = await screen.findByRole('button', {
+      name: t('settings:embedderDefault.testButton'),
     })
+    await mocked(listInstalled).mock.results[0]?.value
+    await waitFor(() => expect(testButton).not.toHaveAttribute('aria-disabled', 'true'))
+    const listed = mocked(listInstalled).mock.calls.length
+
+    await userEvent.click(testButton)
+
+    expect(
+      await screen.findByText(
+        t('settings:embedderDefault.testOk', { dim: LOCAL_ENTRY.dim, ms: 7 }),
+      ),
+    ).toBeInTheDocument()
+    expect(testLocal).toHaveBeenCalledTimes(1)
+    expect(testLocal).toHaveBeenCalledWith(
+      expect.objectContaining({ id: LOCAL_ENTRY.id, corruptMeta: false }),
+    )
+    await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBe(listed + 1))
   },
 }
 

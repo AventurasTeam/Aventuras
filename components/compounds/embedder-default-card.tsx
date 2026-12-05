@@ -17,9 +17,10 @@ import {
   findInstalledModel,
   getCatalogEntry,
   isInstalledModelReady,
-  localEmbedderConfig,
   testEmbedder,
+  testInstalledModel,
   type EmbedderConfig,
+  type EmbedderTestResult,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
@@ -40,6 +41,8 @@ type EmbedderDefaultCardProps = {
   listInstalled?: () => Promise<InstalledModelInfo[]>
   /** Injectable seam for stories/tests — defaults to lib/embedder's testEmbedder. */
   runTest?: RunTestFn
+  /** Injectable seam for stories/tests — defaults to lib/embedder's testInstalledModel. */
+  testLocal?: (model: InstalledModelInfo) => Promise<EmbedderTestResult>
 }
 
 function TestRow({
@@ -87,6 +90,7 @@ export function EmbedderDefaultCard({
   onManage,
   listInstalled,
   runTest = testEmbedder,
+  testLocal = testInstalledModel,
 }: EmbedderDefaultCardProps) {
   const backend = appSettingsStore.useAppSettings(
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
@@ -95,7 +99,11 @@ export function EmbedderDefaultCard({
   const embeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
 
-  const { installed, state: installedState } = useInstalledModels(listInstalled)
+  const {
+    installed,
+    state: installedState,
+    refresh: refreshInstalled,
+  } = useInstalledModels(listInstalled)
 
   const [providerIdDraft, setProviderIdDraft] = useState(embeddingProviderId ?? '')
   const [modelIdDraft, setModelIdDraft] = useState(embeddingModelId ?? '')
@@ -225,12 +233,9 @@ export function EmbedderDefaultCard({
     if (backend === 'local') {
       if (defaultInstall === undefined) return
       setTestState('running')
-      const built = localEmbedderConfig(defaultInstall)
-      if (!built.ok) {
-        setTestState({ ok: false, kind: 'init', message: built.reason })
-        return
-      }
-      setTestState(await runTest(built.config))
+      setTestState(await testLocal(defaultInstall))
+      // The recorded outcome reaches every row that shows it only through a fresh listing.
+      refreshInstalled()
       return
     }
     setTestState('running')
@@ -248,7 +253,7 @@ export function EmbedderDefaultCard({
         message: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [backend, defaultInstall, runTest, providerIdDraft, modelIdDraft])
+  }, [backend, defaultInstall, testLocal, refreshInstalled, runTest, providerIdDraft, modelIdDraft])
 
   const backendOptions: SelectOption[] = [
     { value: 'local', label: t('settings:embedderDefault.backendLocal') },

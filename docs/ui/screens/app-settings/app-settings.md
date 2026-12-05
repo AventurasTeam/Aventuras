@@ -752,7 +752,11 @@ Tapping the row expands to:
 
 - Backend (`local`), native dim (`<dim> dim`, read from `meta.json` or
   catalog backfill), and on-disk folder reference.
-- Last-tested timestamp + last test outcome.
+- Last-tested timestamp + last test outcome, from the model folder's
+  `last-test.json`
+  ([`model-management.md → Storage layout`](../../../memory/model-management.md#storage-layout)).
+  Only `Test embedder` writes it, so a fresh install or a reinstall
+  reads `—` until tested.
 - `[Test embedder]` button — runs init + smoke-test embed using
   `installed.dim` (disabled when files are missing or `meta.json` is
   corrupt).

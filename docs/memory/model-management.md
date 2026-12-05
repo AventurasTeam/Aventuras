@@ -131,6 +131,7 @@ canonical `id` with `/` replaced by `--` to be filesystem-safe.
     LICENSE.txt          # frozen at agreement time (curated path only)
     .attestation         # acceptance timestamp + license SHA256 + source URL + revision
     runtime.json         # { ep: 'cpu' | 'nnapi' | ..., source: 'catalog' | 'user' }; absent for curated until user overrides
+    last-test.json       # { at, ok, message? } from the last Test embedder; absent until the first test
   baai--bge-base-en-v1.5/
     ...
 ```
@@ -154,6 +155,15 @@ copying a folder to a new device transports the agreed-to license
 along with the model. Custom imports follow the same shape (without
 a `LICENSE.txt`); their `runtime.json` is always present, written
 at import time when the user picks an EP.
+
+`last-test.json` holds the model's last `Test embedder` outcome: `at`
+(epoch ms), `ok`, and the failure's `message` (capped at 500
+characters) when it failed. Only that button writes it, after its
+smoke test and while it holds the model, and only into a folder that
+already holds `meta.json`. A download's own smoke test records
+nothing, so a fresh install or a reinstall reads as never tested. The
+scan reads it onto `InstalledModelInfo.lastTest`; an absent or
+malformed file reads as never tested and marks nothing damaged.
 
 ### On-disk manifest (`meta.json`) and inventory scan
 
@@ -522,6 +532,9 @@ tab, the provider embedder on its Providers list). Tapping it runs
 init + a smoke-test embed and
 reports success or failure with diagnostics. Lets users verify
 proactively rather than waiting for the first turn-time use.
+For a local model the outcome is kept in its folder's `last-test.json`
+([Storage layout](#storage-layout)), which its Embedding models row
+reads.
 
 ### Failure surfaces
 

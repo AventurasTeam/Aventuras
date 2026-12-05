@@ -9,7 +9,7 @@ import { embeddersRoot, modelDir } from './paths.native'
 import { meanPoolAndNormalize } from './pooling'
 import { withLocalModelHold } from './removal-mark'
 import { sanitizeModelDirName } from './sanitize'
-import { deriveInstalledModels, type InstalledModelInfo } from '../installed'
+import { deriveInstalledModels, type InstalledModelInfo, type LastTestOutcome } from '../installed'
 import { lazyModule } from '../lazy-module'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
@@ -340,4 +340,21 @@ export async function listInstalledLocal(): Promise<InstalledModelInfo[]> {
     }
   }
   return deriveInstalledModels(folders)
+}
+
+const LAST_TEST_MESSAGE_MAX = 500
+
+export async function recordLocalTestOutcome(
+  modelId: string,
+  outcome: LastTestOutcome,
+): Promise<void> {
+  const dir = modelDir(modelId)
+  // A test can outlive its model's folder; recording must not bring the folder back.
+  if (!new File(dir, 'meta.json').exists) {
+    throw new Error(`No installed model in ${dir.name}`)
+  }
+  const record: LastTestOutcome = outcome.ok
+    ? { at: outcome.at, ok: true }
+    : { at: outcome.at, ok: false, message: outcome.message.slice(0, LAST_TEST_MESSAGE_MAX) }
+  new File(dir, 'last-test.json').write(JSON.stringify(record))
 }
