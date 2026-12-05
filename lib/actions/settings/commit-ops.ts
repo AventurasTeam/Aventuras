@@ -1,8 +1,5 @@
-import { eq, sql, type AnyColumn, type SQL } from 'drizzle-orm'
-
 import { clearTruncationNotices, normalizeEndpoint } from '@/lib/ai'
 import {
-  APP_SETTINGS_SINGLETON_ID,
   appSettings,
   type AgentId,
   type DbCtx,
@@ -10,7 +7,7 @@ import {
   type ProviderInstance,
   type SqlOp,
 } from '@/lib/db'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore } from '@/lib/stores'
 
 import {
   applyProfilePatch,
@@ -24,8 +21,14 @@ import {
   type ProviderPatch,
 } from './element-patch'
 import { AppSettingsStaleReferenceError } from './errors'
-import { jsonArg, jsonMergeObject, jsonRewriteArrayElementById } from './json-write'
-import { appSettingsUpdateOp, rehydrateOrThrowStale } from './persist'
+import { jsonMergeObject, jsonRewriteArrayElementById } from './json-write'
+import {
+  appSettingsUpdateOp,
+  missingReferences,
+  rehydrateOrThrowStale,
+  runReferenceGuarded,
+  type References,
+} from './persist'
 
 /**
  * One change a save session commits. None adds or removes an array element: adding and deleting
@@ -45,16 +48,6 @@ type PlannedOp =
     }
   | { kind: 'patch-profile'; profileId: string; applied: AppliedProfilePatch }
   | { kind: 'set-assignment'; agent: AgentId; profileId: string | null }
-
-type References = { providerIds: readonly string[]; profileIds: readonly string[] }
-
-type HeldElements = { providers: readonly { id: string }[]; profiles: readonly { id: string }[] }
-
-function missingReferences(refs: References, held: HeldElements): References | null {
-  const providerIds = refs.providerIds.filter((id) => !held.providers.some((p) => p.id === id))
-  const profileIds = refs.profileIds.filter((id) => !held.profiles.some((p) => p.id === id))
-  return providerIds.length > 0 || profileIds.length > 0 ? { providerIds, profileIds } : null
-}
 
 // Normalized against the working element; when that matches, the statement still wipes if the
 // row's raw endpoint is no longer the one held, since a spurious wipe costs only a refetch.
@@ -153,31 +146,6 @@ function opStatement(db: DbCtx['db'], op: PlannedOp): SqlOp {
   }
 }
 
-function anyMissing(ids: readonly string[], column: AnyColumn): SQL {
-  return sql`EXISTS (SELECT 1 FROM json_each(${jsonArg(ids)}) wanted WHERE NOT EXISTS (
-    SELECT 1 FROM json_each(${column}) present
-    WHERE json_extract(present.value, '$.id') = wanted.value))`
-}
-
-// First in the batch and read against the row, not the store: an id deleted since the store's
-// read sets providers to NULL, which the column's NOT NULL refuses, rolling the whole batch back.
-function referenceGuardOp(db: DbCtx['db'], refs: References): SqlOp {
-  return appSettingsUpdateOp(db, {
-    providers: sql`CASE
-      WHEN ${anyMissing(refs.providerIds, appSettings.providers)}
-        OR ${anyMissing(refs.profileIds, appSettings.profiles)}
-      THEN NULL ELSE ${appSettings.providers} END`,
-  })
-}
-
-async function missingFromRow(refs: References, db: DbCtx['db']): Promise<References | null> {
-  const [row] = await db
-    .select({ providers: appSettings.providers, profiles: appSettings.profiles })
-    .from(appSettings)
-    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-  return row === undefined ? null : missingReferences(refs, row)
-}
-
 /**
  * A save session's commit: every op in one transaction, then one re-read. A reference to a provider
  * or profile no longer stored throws `AppSettingsStaleReferenceError` with nothing written, whether
@@ -190,19 +158,11 @@ export async function commitAppSettingsOps(
 ): Promise<void> {
   if (ops.length === 0) return
   const { planned, refs } = planOps(ops)
-  try {
-    await ctx.runInTransaction([
-      referenceGuardOp(ctx.db, refs),
-      ...planned.map((op) => opStatement(ctx.db, op)),
-    ])
-  } catch (error) {
-    // Told apart by the row, never the error text, which differs between the SQLite drivers.
-    const missing = await missingFromRow(refs, ctx.db).catch(() => null)
-    if (missing === null) throw error
-    // The store then drops what the row lost, so the tab's own invalid reason shows.
-    await rehydrateAppSettings(ctx.db)
-    throw new AppSettingsStaleReferenceError(missing)
-  }
+  await runReferenceGuarded(
+    refs,
+    planned.map((op) => opStatement(ctx.db, op)),
+    ctx,
+  )
   const rearmed = new Set(
     planned.flatMap((op) =>
       op.kind === 'patch-provider' && op.wipe.kind === 'always' ? [op.providerId] : [],

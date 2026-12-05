@@ -203,7 +203,6 @@ describe('commitAppSettingsOps', () => {
         patch: { remove: ['endpoint', 'customHeaders', 'embedBatchTokenLimit'] },
       },
     ])
-    await rehydrateAppSettings(t.db)
     for (const held of [rowProvider('prov-1'), storeProvider('prov-1')]) {
       expect(held.displayName).toBe('Local')
       expect(Object.keys(held)).not.toContain('endpoint')

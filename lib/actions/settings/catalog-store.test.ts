@@ -387,6 +387,26 @@ describe('storeModelCatalog: the stale store', () => {
     expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
   })
 
+  it('throws AppSettingsStaleStoreError when the batch commits and its read-back fails', async () => {
+    await storeProviders([P1])
+    const run: typeof testDb.runInTransaction = async (ops) => {
+      await testDb.runInTransaction(ops)
+      vi.spyOn(testDb.db, 'select').mockImplementationOnce(() => {
+        throw new Error('read-back failed')
+      })
+    }
+
+    await expect(
+      storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), {
+        db: testDb.db,
+        runInTransaction: run,
+      }),
+    ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+
+    expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
+    expect(appSettingsStore.getAppSettings().providers[0].cachedAt).toBe(FETCHED_AT)
+  })
+
   it('reports endpoint-changed, not a stale store, when the statement refuses and the re-read fails', async () => {
     await storeProviders([P1])
     writeRowProviders([{ ...P1, endpoint: 'http://y/v1' }])
@@ -628,6 +648,27 @@ describe('clearModelCache', () => {
 
     suspectClearCacheTruncation('prov-clear')
     expect(sink).toHaveBeenCalledTimes(2)
+  })
+
+  it('refuses a provider the row lost after the store read it, writing nothing and re-arming nothing', async () => {
+    const seeded = await seedClearCache()
+    const sink = vi.fn<(notice: TruncationNotice) => void>()
+    configureTruncationNotice(sink)
+    suspectClearCacheTruncation('prov-clear')
+    seeded.sqlite.exec(`UPDATE app_settings SET providers = json_remove(providers, '$[0]')`)
+    const before = clearCacheRow(seeded)
+
+    await expect(
+      clearModelCache('prov-clear', { db: seeded.db, runInTransaction: seeded.runInTransaction }),
+    ).rejects.toMatchObject({
+      name: 'AppSettingsStaleReferenceError',
+      missingProviderIds: ['prov-clear'],
+    })
+
+    expect(clearCacheRow(seeded)).toEqual(before)
+    expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual(['prov-kept'])
+    suspectClearCacheTruncation('prov-clear')
+    expect(sink).toHaveBeenCalledTimes(1)
   })
 
   it('refuses a provider the store does not hold, writing nothing', async () => {

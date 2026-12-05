@@ -191,6 +191,23 @@ describe('duplicateProfile', () => {
     ])
   })
 
+  it('refuses a profile the row lost after the store read it, writing nothing', async () => {
+    t.sqlite.exec(`UPDATE app_settings SET profiles = json_remove(profiles, '$[3]')`)
+    const before = row()
+
+    await expect(duplicateProfile(SPARE.id, { name: 'Copy' }, ctx())).rejects.toMatchObject({
+      name: 'AppSettingsStaleReferenceError',
+      missingProfileIds: [SPARE.id],
+    })
+
+    expect(row()).toStrictEqual(before)
+    expect(appSettingsStore.getAppSettings().profiles.map((p) => p.id)).toEqual([
+      NARRATIVE.id,
+      FAST.id,
+      HEAVY.id,
+    ])
+  })
+
   it('refuses a profile the store does not hold, writing nothing', async () => {
     const before = row()
     const { ctx: counting, runInTransaction } = counted()

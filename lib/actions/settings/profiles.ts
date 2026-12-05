@@ -12,7 +12,13 @@ import { appSettingsStore } from '@/lib/stores'
 
 import { AppSettingsStaleReferenceError } from './errors'
 import { jsonArg } from './json-write'
-import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
+import {
+  appSettingsUpdateOp,
+  persistAppSettingsOps,
+  rehydrateOrThrowStale,
+  runReferenceGuarded,
+  type References,
+} from './persist'
 import type { DbCtx } from '../types'
 
 export type CreateProfileInput = { name: string; description?: string } & Partial<
@@ -27,10 +33,16 @@ export type DeleteProfileResult =
 // A key outside the schema throws rather than being stripped, as the patch builder's do.
 const newProfileSchema = modelProfileSchema.strict()
 
-// `id` and `kind` go after the fields, so no caller can name either.
-async function appendAgentProfile(fields: Record<string, unknown>, ctx: DbCtx): Promise<string> {
+// `id` and `kind` go after the fields, so no caller can name either. `refs` must still be in the
+// row when the profile lands, else nothing is written.
+async function appendAgentProfile(
+  fields: Record<string, unknown>,
+  refs: References,
+  ctx: DbCtx,
+): Promise<string> {
   const profile = newProfileSchema.parse({ ...fields, id: generateId('prof'), kind: 'agent' })
-  await persistAppSettingsOps(
+  await runReferenceGuarded(
+    refs,
     [
       appSettingsUpdateOp(ctx.db, {
         profiles: sql`json_insert(${appSettings.profiles}, '$[#]', ${jsonArg(profile)})`,
@@ -38,12 +50,13 @@ async function appendAgentProfile(fields: Record<string, unknown>, ctx: DbCtx): 
     ],
     ctx,
   )
+  await rehydrateOrThrowStale(ctx)
   return profile.id
 }
 
 /** Appends an agent profile under a fresh id, with no `modelRef` unless the input gives one. */
 export async function createProfile(input: CreateProfileInput, ctx: DbCtx): Promise<string> {
-  return appendAgentProfile(input, ctx)
+  return appendAgentProfile(input, { providerIds: [], profileIds: [] }, ctx)
 }
 
 /** Appends a copy of every field but `id`, `kind` and `name`; the copy is always an agent profile. */
@@ -55,7 +68,11 @@ export async function duplicateProfile(
   const source = appSettingsStore.getAppSettings().profiles.find((p) => p.id === profileId)
   if (source === undefined) throw new AppSettingsStaleReferenceError({ profileIds: [profileId] })
   const { id: _id, kind: _kind, name: _name, ...fields } = source
-  return appendAgentProfile({ ...fields, name: opts.name }, ctx)
+  return appendAgentProfile(
+    { ...fields, name: opts.name },
+    { providerIds: [], profileIds: [profileId] },
+    ctx,
+  )
 }
 
 /**
