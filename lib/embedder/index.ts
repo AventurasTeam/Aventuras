@@ -64,6 +64,13 @@ export type { LocalEmbedResult } from './local/runtime'
 
 export { sanitizeModelDirName } from './local/sanitize'
 
+export {
+  __resetRemovalMarksForTest,
+  isLocalModelRemovalMarked,
+  tryMarkLocalModelForRemoval,
+  withLocalModelHold,
+} from './local/removal-mark'
+
 export { embedAndBuildVecOps, embedRowsToVecOps, embedTexts, testEmbedder } from './service'
 export type { EmbedIntent } from './service'
 

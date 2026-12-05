@@ -2,6 +2,7 @@ import { logger } from '@/lib/diagnostics'
 import type { EmbedderBridge, EmbedderErrorEnvelope } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
+import { withLocalModelHold } from './removal-mark'
 import { deriveInstalledModels, type InstalledModelInfo } from '../installed'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
@@ -48,7 +49,15 @@ function unwrapEmbed(result: Awaited<ReturnType<EmbedderBridge['embed']>>): Loca
   }
 }
 
-export async function embedLocal(
+export function embedLocal(
+  modelId: string,
+  texts: string[],
+  signal?: AbortSignal,
+): Promise<LocalEmbedResult> {
+  return withLocalModelHold(modelId, () => embedThroughBridge(modelId, texts, signal))
+}
+
+async function embedThroughBridge(
   modelId: string,
   texts: string[],
   signal?: AbortSignal,
@@ -85,17 +94,21 @@ export async function embedLocal(
 }
 
 /** Desktop counterpart: main owns the tokenizer, so an exact count is one IPC hop. */
-export async function countTokensLocal(modelId: string, texts: string[]): Promise<number[]> {
-  if (texts.length === 0) return []
-  const result = await resolveBridge().countTokens({ modelId, texts })
-  if (!result.ok) throw envelopeToError(result.error)
-  return result.counts
+export function countTokensLocal(modelId: string, texts: string[]): Promise<number[]> {
+  return withLocalModelHold(modelId, async () => {
+    if (texts.length === 0) return []
+    const result = await resolveBridge().countTokens({ modelId, texts })
+    if (!result.ok) throw envelopeToError(result.error)
+    return result.counts
+  })
 }
 
-export async function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
-  const result = await resolveBridge().smokeTest({ modelId })
-  if (!result.ok) throw envelopeToError(result.error)
-  return { dim: result.dim }
+export function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
+  return withLocalModelHold(modelId, async () => {
+    const result = await resolveBridge().smokeTest({ modelId })
+    if (!result.ok) throw envelopeToError(result.error)
+    return { dim: result.dim }
+  })
 }
 
 /** Main can't import lib/, so the catalog backfill and the health derivation run here. */

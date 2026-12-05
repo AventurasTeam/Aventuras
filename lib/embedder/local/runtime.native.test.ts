@@ -5,8 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
 
-import { countTokensLocal, embedLocal, listInstalledLocal } from './runtime.native'
-import { EmbedderCallError, EmbedderCancelledError } from '../types'
+import { __resetRemovalMarksForTest, tryMarkLocalModelForRemoval } from './removal-mark'
+import {
+  countTokensLocal,
+  embedLocal,
+  evictBundle,
+  listInstalledLocal,
+  smokeTestLocal,
+} from './runtime.native'
+import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
 const harness = vi.hoisted(() => ({
   runCalls: 0,
@@ -189,7 +196,10 @@ beforeEach(() => {
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  __resetRemovalMarksForTest()
+})
 
 describe('embedLocal (native)', () => {
   it('runs one inference per text and keeps their order', async () => {
@@ -474,5 +484,64 @@ describe('listInstalledLocal (native)', () => {
     fakeFs.folders = { [MINILM_DIR]: { 'meta.json': LEGACY_META } }
 
     await expect(listInstalledLocal()).resolves.toEqual([])
+  })
+})
+
+describe('the removal mark and the hold (native)', () => {
+  type HeldCall = [name: string, call: (modelId: string) => Promise<unknown>]
+  const HELD_CALLS: HeldCall[] = [
+    ['embedLocal', (modelId) => embedLocal(modelId, ['a'])],
+    ['countTokensLocal', (modelId) => countTokensLocal(modelId, ['a'])],
+    ['smokeTestLocal', (modelId) => smokeTestLocal(modelId)],
+  ]
+
+  it.each(HELD_CALLS)(
+    '%s refuses a marked model before loading a tokenizer or a session',
+    async (name, call) => {
+      const modelId = `acme/marked-${name}`
+      tryMarkLocalModelForRemoval(modelId)
+
+      const error = await rejectionOf(call(modelId))
+
+      expect(error).toBeInstanceOf(EmbedderInitError)
+      expect(harness.tokenizerBuilds).toBe(0)
+      expect(harness.sessionCreates).toBe(0)
+    },
+  )
+
+  it.each(HELD_CALLS)('%s holds the model until it settles', async (name, call) => {
+    const modelId = `acme/held-${name}`
+
+    const pending = call(modelId)
+    expect(tryMarkLocalModelForRemoval(modelId)).toEqual({ ok: false, reason: 'held' })
+    await pending
+
+    expect(tryMarkLocalModelForRemoval(modelId).ok).toBe(true)
+  })
+})
+
+describe('the session cache keyed by folder (native)', () => {
+  it('shares one session between ids that differ only in case', async () => {
+    await embedLocal('Acme/Shared-Case', ['a'])
+    await embedLocal('acme/shared-case', ['a'])
+
+    expect(harness.sessionCreates).toBe(1)
+  })
+
+  // A damaged row removes by its lowercase derived id.
+  it('evicts by the lowercase derived id the bundle cached under the mixed-case id', async () => {
+    await embedLocal('Acme/Evict-Case', ['a'])
+    evictBundle('acme/evict-case')
+    await embedLocal('Acme/Evict-Case', ['a'])
+
+    expect(harness.sessionCreates).toBe(2)
+  })
+
+  it('evicts the token-only tokenizer under the same folder key', async () => {
+    await countTokensLocal('Acme/Evict-Tokens', ['a'])
+    evictBundle('acme/evict-tokens')
+    await countTokensLocal('Acme/Evict-Tokens', ['a'])
+
+    expect(harness.tokenizerBuilds).toBe(2)
   })
 })

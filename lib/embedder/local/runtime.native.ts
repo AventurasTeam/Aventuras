@@ -7,6 +7,8 @@ import type { EmbedderInstalledFolder } from '@/types/embedder-bridge'
 import { abortedEmbedError } from './cancel'
 import { embeddersRoot, modelDir } from './paths.native'
 import { meanPoolAndNormalize } from './pooling'
+import { withLocalModelHold } from './removal-mark'
+import { sanitizeModelDirName } from './sanitize'
 import { deriveInstalledModels, type InstalledModelInfo } from '../installed'
 import { lazyModule } from '../lazy-module'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
@@ -48,6 +50,8 @@ const loadOrt = lazyModule(
 
 // Lazy per-model session+tokenizer cache. A model isn't loaded until first embed;
 // a failed load evicts itself so a later call can retry after the user reinstalls.
+// Keyed by folder: ids differing in case only share one folder, and an eviction by a
+// damaged row's lowercase derived id must reach the bundle cached under the catalog id.
 const bundles = new Map<string, Promise<SessionBundle>>()
 
 // A live token count must not build the inference session — the ~300MB half. One
@@ -59,16 +63,18 @@ const tokenizerOnly = new Map<string, Promise<TokenizerFn>>()
 // model and write vectors tagged with the new id. Desktop evicts via
 // evictPipeline; this is the native counterpart.
 export function evictBundle(modelId: string): void {
-  bundles.delete(modelId)
-  tokenizerOnly.delete(modelId)
+  const key = sanitizeModelDirName(modelId)
+  bundles.delete(key)
+  tokenizerOnly.delete(key)
 }
 
 function getTokenizerOnly(modelId: string): Promise<TokenizerFn> {
-  let tokenizer = tokenizerOnly.get(modelId)
+  const key = sanitizeModelDirName(modelId)
+  let tokenizer = tokenizerOnly.get(key)
   if (!tokenizer) {
     tokenizer = loadTokenizer(modelDir(modelId))
-    tokenizerOnly.set(modelId, tokenizer)
-    tokenizer.catch(() => tokenizerOnly.delete(modelId))
+    tokenizerOnly.set(key, tokenizer)
+    tokenizer.catch(() => tokenizerOnly.delete(key))
   }
   return tokenizer
 }
@@ -77,7 +83,11 @@ function getTokenizerOnly(modelId: string): Promise<TokenizerFn> {
  * Exact token counts from the model's own tokenizer. A tiktoken estimate runs up to
  * 3x under on the scripts WordPiece fragments, so user-facing numbers come from here.
  */
-export async function countTokensLocal(modelId: string, texts: string[]): Promise<number[]> {
+export function countTokensLocal(modelId: string, texts: string[]): Promise<number[]> {
+  return withLocalModelHold(modelId, () => countWithTokenizer(modelId, texts))
+}
+
+async function countWithTokenizer(modelId: string, texts: string[]): Promise<number[]> {
   if (texts.length === 0) return []
   let tokenizer: TokenizerFn
   try {
@@ -100,16 +110,17 @@ export async function countTokensLocal(modelId: string, texts: string[]): Promis
 }
 
 function getBundle(modelId: string): Promise<SessionBundle> {
-  let bundle = bundles.get(modelId)
+  const key = sanitizeModelDirName(modelId)
+  let bundle = bundles.get(key)
   if (!bundle) {
     bundle = buildBundle(modelId)
-    bundles.set(modelId, bundle)
+    bundles.set(key, bundle)
     bundle.catch((error: unknown) => {
       logger.error('embedder.bundle_build_failed', {
         modelId,
         error: error instanceof Error ? error.message : String(error),
       })
-      bundles.delete(modelId)
+      bundles.delete(key)
     })
   }
   return bundle
@@ -179,7 +190,15 @@ async function embedOne(
   return { vector: meanPoolAndNormalize(hiddenData, mask, dim), dim, truncated }
 }
 
-export async function embedLocal(
+export function embedLocal(
+  modelId: string,
+  texts: string[],
+  signal?: AbortSignal,
+): Promise<LocalEmbedResult> {
+  return withLocalModelHold(modelId, () => embedWithSession(modelId, texts, signal))
+}
+
+async function embedWithSession(
   modelId: string,
   texts: string[],
   signal?: AbortSignal,
@@ -230,9 +249,12 @@ export async function embedLocal(
   }
 }
 
-export async function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
-  const { dim } = await embedLocal(modelId, ['smoke test'])
-  return { dim }
+export function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
+  // The nested embedLocal holds again; the count makes that harmless.
+  return withLocalModelHold(modelId, async () => {
+    const { dim } = await embedLocal(modelId, ['smoke test'])
+    return { dim }
+  })
 }
 
 function folderSizeBytes(dir: Directory): number {
