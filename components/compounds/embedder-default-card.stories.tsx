@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
-import { EMBEDDER_CATALOG } from '@/lib/embedder'
+import { EMBEDDER_CATALOG, type testEmbedder } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { hydrateAppSettings } from '@/lib/stores'
 
@@ -128,5 +128,35 @@ export const ProviderProbeDeclaresUnknownDim: Story = {
       expect.objectContaining({ backend: 'provider', dim: null }),
       expect.anything(),
     )
+  },
+}
+
+// The real writer needs the Electron DB bridge, which Storybook lacks. The probe hands a failed
+// test back unchanged, so this result stands in for the writer's `not-listed` refusal.
+const NOT_LISTED_MESSAGE =
+  'A model fetch has landed, and the model is neither cached nor a custom id'
+const probeNotListed = async () =>
+  ({ ok: false, kind: 'not-listed', message: NOT_LISTED_MESSAGE }) as unknown as Awaited<
+    ReturnType<typeof testEmbedder>
+  >
+
+export const ProviderTestShowsNotListed: Story = {
+  args: { listInstalled: noneInstalled, onManage: fn(), runTest: fn(probeNotListed) },
+  beforeEach: seed({
+    providers: [PROVIDER_WITH_EMBEDDING_MODELS],
+    embeddingProviderId: PROVIDER_WITH_EMBEDDING_MODELS.id,
+    embeddingModelId: 'text-embedding-3-small',
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    await userEvent.click(
+      screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    expect(
+      await screen.findByText(
+        "This model isn't in the provider's model list. Add it as a custom model id to use it.",
+      ),
+    ).toBeVisible()
+    expect(screen.getByText(NOT_LISTED_MESSAGE)).toBeVisible()
   },
 }
