@@ -39,12 +39,10 @@ declare const _elem: SQL
 declare const _provider: ProviderInstance
 declare const _profile: ModelProfile
 // @ts-expect-error a provider element is not an applied patch
-export const _bareProvider = providerPatchExpr(_elem, _provider)
+export const _bareProvider = providerPatchExpr(_elem, _provider, { kind: 'none' })
+const _forgedPair = { element: _provider, patch: { set: {}, remove: [] } }
 // @ts-expect-error only applyProviderPatch mints an applied provider patch
-export const _forgedProvider = providerPatchExpr(_elem, {
-  element: _provider,
-  patch: { set: {}, remove: [] },
-})
+export const _forgedProvider = providerPatchExpr(_elem, _forgedPair, { kind: 'none' })
 // @ts-expect-error only applyProfilePatch mints an applied profile patch
 export const _forgedProfile = profilePatchExpr(_elem, {
   element: _profile,
