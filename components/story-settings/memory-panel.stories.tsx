@@ -887,3 +887,22 @@ export const ReopeningTheDialogDropsTheLine: Story = {
     expect(screen.queryByText(NOT_LISTED_LINE)).not.toBeInTheDocument()
   },
 }
+
+export const PreseatedNotListedAppDefaultShowsTheLine: Story = {
+  // The upgrade prompt opens the dialog with the app default already seated on the options pane.
+  ...dimStory({ ok: false, kind: 'not-listed', message: 'not cached, not custom' }),
+  beforeEach: async () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    await seedEmbeddingDefault(APP_DEFAULT)
+    openEmbedderSwapDialog(STORY_ID, APP_DEFAULT)
+  },
+  play: async ({ args }) => {
+    await screen.findByTestId('swap-reindex')
+    await waitFor(() => expect(screen.getByText(NOT_LISTED_LINE)).toBeVisible())
+    expect(args.ensureDimension).toHaveBeenCalledWith(
+      { providerId: 'prov_local', modelId: APP_DEFAULT },
+      expect.anything(),
+    )
+  },
+}
