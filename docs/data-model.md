@@ -2125,10 +2125,8 @@ by `(providerType, role)`:
 
 ```ts
 // Derived from ModelSettings, so a settings field change reaches it with no edit.
-type RoleDefaults = { modelId: string } & Pick<
-  ModelSettings,
-  'temperature' | 'maxOutput' | 'reasoning' | 'timeout' | 'structuredOutput' // structuredOutput on agent-profile entries
->
+// The narrative entry seeds only its slot's fields: an agent-only one (structuredOutput) drops.
+type RoleDefaults = { modelId: string } & ModelSettings
 
 type ProviderTypeDefaults = {
   narrative: RoleDefaults // seeds the narrative profile
