@@ -15,8 +15,8 @@ import { t } from '@/lib/i18n'
 
 import type { EmbedderGateBlockedReason } from './finish'
 
-// Routed by the act, not the reason: fixing an install is the embedding-models tab's job,
-// selections live on the memory tab. Reason alone sends a provider user to the ONNX catalog.
+// Routed to the tab that holds the fix: only the install reasons go to Embedding models, and
+// `no-model` stays on Memory, where a local user picks a model and a provider user names one.
 const INSTALL_TAB = '/settings?tab=embedding-models' as Href
 const SELECT_TAB = '/settings?tab=memory' as Href
 const PROVIDERS_TAB = '/settings?tab=providers' as Href
@@ -55,7 +55,7 @@ type EmbedderGateBlockedProps = {
   backend: 'local' | 'provider'
   /** The files a damaged install lacks; set with `model-files-missing`. */
   missingFiles?: string[]
-  /** The install's manifest is unreadable; set with `model-files-missing`. */
+  /** Manifest unreadable, invalid or naming another folder; set with `model-files-missing`. */
   corruptMeta?: boolean
   /** The local model the gate checked, by display name or id; set with the install reasons. */
   modelLabel?: string

@@ -6,9 +6,9 @@ import { resolveEmbedderConfig } from './resolve-config'
 import type { EmbedderConfig } from './types'
 
 // 'no-model' is backend-dependent (local: none selected; provider: no name entered); `backend`
-// routes to the fixing surface. 'no-provider' = never selected or instance deleted.
-// `corruptMeta` = unreadable manifest, so no file list. 'provider-missing-endpoint' is fixed on
-// the providers tab, not the memory tab.
+// picks the copy. 'no-provider' = never selected or instance deleted. `corruptMeta` = no usable
+// manifest (unreadable, invalid or naming another folder), so no file list.
+// 'provider-missing-endpoint' is fixed on the providers tab, not the memory tab.
 export type EmbedderGateResult =
   | { usable: true; config: EmbedderConfig }
   | {
