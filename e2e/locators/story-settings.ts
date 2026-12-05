@@ -77,9 +77,8 @@ export const storySettings = {
   swapOptionsTitle: (page: Page, modelLabel: string): Locator =>
     page.getByText(t('storySettings:swap.optionsTitle', { model: modelLabel })),
 
-  // Only the options-pane action the suite drives. Re-index and Keep are
-  // deliberately absent: nothing reaches them yet, and a locator for an
-  // uncovered control reads as coverage.
+  // Only the options-pane action the suite drives; Re-index and Keep stay absent, since a locator
+  // for an uncovered control reads as coverage.
   swapRelabel: (page: Page): Locator =>
     page.getByRole('button', { name: t('storySettings:swap.relabel') }),
 

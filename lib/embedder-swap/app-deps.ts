@@ -657,8 +657,7 @@ async function runStagingSwap(
           return await invoke(deps, {
             storyId,
             branchIds,
-            // Current recorded model id — stays OLD until phase-2 commits, so both
-            // resume and re-index read the same value the flip will replace.
+            // Stays OLD until phase-2 commits, so resume and re-index read what the flip replaces.
             currentModelId: settings.embedding_model_id,
             currentSwapTarget: settings.embedding_swap_target ?? null,
             sourceDim: settings.embedding_swap_source_dim,
@@ -773,11 +772,9 @@ export async function relabelStory(
       // flight would have staged exactly those, so refuse until it settles.
       if (settings.embedding_swap_target != null) throw new RelabelBlockedError(storyId)
 
-      // Relabel never moves rows between dim families, so the engine refuses unless the
-      // target is READ at the vectors' existing dim: the resolved config's, else an install's
-      // readable manifest dim (damaged, or ready without an integration row). Absent or corrupt
-      // is NOT a refusal: relabel may name a model no install answers for (renamed copy, id
-      // served elsewhere) -> no guard.
+      // Engine refuses unless the target is READ at the vectors' existing dim (config's, else an
+      // install's readable manifest dim). Absent or corrupt is NOT a refusal: relabel may name a
+      // model no install answers for (renamed copy, id served elsewhere).
       let listed: InstalledModelInfo[] = []
       const resolution = await resolveStorySwapConfigLive(storyId, target, async () => {
         listed = await listInstalledLocal()
@@ -792,10 +789,8 @@ export async function relabelStory(
         : installed != null && !installed.corruptMeta
           ? installed.dim
           : null
-      // Bracketed like runStagingSwap: relabel holds the embedder admission for its
-      // duration (through runUserEmbedderAction), so isStorySwapPending refuses
-      // turns, but without a progress entry the reader's own gate stays blind and
-      // lets the user write a turn that submitTurn then rejects.
+      // Bracketed like runStagingSwap: without a progress entry the reader's gate stays blind
+      // and lets the user write a turn that submitTurn then rejects.
       embedderSwapStore.beginProgress(storyId)
       try {
         await relabelModel(composeSwapDeps(storyId, ctx), {

@@ -28,10 +28,7 @@ type EmbedderSwapState = {
   resumeDeferredFor: string | null
   /** Session-scoped per retrieval.md; `deleteStory` prunes a deleted story's entry. */
   upgradeDeferred: ReadonlySet<string>
-  /**
-   * The last staging failure per story, shown inline on the resume surfaces while the target
-   * resolves. `deleteStory` prunes a deleted story's entry.
-   */
+  /** Last staging failure per story, shown on the resume surfaces; `deleteStory` prunes it. */
   lastErrorByStory: Readonly<Record<string, string>>
 }
 

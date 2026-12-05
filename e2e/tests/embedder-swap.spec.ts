@@ -88,8 +88,8 @@ async function readStorySettings(app: LaunchedApp): Promise<Record<string, unkno
 // panel's marker-driven UI only refreshes at swap boundaries, so nothing here
 // asserts on mid-swap chrome.
 //
-// One body: relabel moves away the catalog rows the re-index is asserted against, and a
-// retry (a fresh app at Home, replaying only the failed test) can't rebuild the first half.
+// One body: relabel moves away the catalog rows the re-index asserts against, and a retry
+// (fresh app at Home) can't rebuild the first half.
 test.describe('embedder — story settings swap flow', () => {
   let app: LaunchedApp
   let userDataDir: string | undefined

@@ -155,9 +155,8 @@ async function seed(): Promise<
   const story = sqlite.prepare(
     'INSERT INTO stories (id, title, settings, created_at, updated_at, last_opened_at, status) VALUES (?,?,?,?,?,?,?)',
   )
-  // s1 selects MiniLM. s2 is on Gemma with a stored marker towards MiniLM; never opened but
-  // touched last, so by COALESCE(last_opened_at, updated_at) it is the most recent. Archived
-  // stories are users too.
+  // s2: Gemma with a marker towards MiniLM, never opened but touched last, so most recent by
+  // COALESCE(last_opened_at, updated_at). Archived stories are users too.
   story.run(
     's1',
     TITLES.s1,

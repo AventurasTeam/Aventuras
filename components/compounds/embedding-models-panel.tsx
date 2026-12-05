@@ -54,9 +54,8 @@ export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's createEmbedderDownloadDriver. */
   createDriver?: CreateDriverFn
   /**
-   * The row's whole overflow control (`⋯` handle included), rendered beside the trigger; defaults
-   * to Remove, and stories inject the funnel through it. Called during render inside the rows'
-   * `map`: return an element, call no hooks in the function itself.
+   * The row's whole overflow control (`⋯` handle included), beside the trigger; defaults to Remove.
+   * Called in render inside the rows' `map`: return an element, call no hooks in it.
    */
   renderRowMenu?: (model: InstalledModelInfo) => ReactNode
 }

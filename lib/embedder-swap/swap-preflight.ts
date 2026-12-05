@@ -23,8 +23,8 @@ const RESOLVABLE: SwapPreflight = { status: 'resolvable' }
 
 /**
  * Whether a stored swap marker still names a target Resume could reach (retrieval.md → Model swap
- * UX). Takes the settings explicitly: the stories store isn't loaded at boot. Rejects when the
- * installed-model listing does, which is no verdict on the target.
+ * UX). Takes settings explicitly (stories store isn't loaded at boot); rejects when the installed
+ * listing does, which is no verdict on the target.
  */
 export async function checkSwapTarget(
   settings: StorySettings,
