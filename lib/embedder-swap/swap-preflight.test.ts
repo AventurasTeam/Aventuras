@@ -193,6 +193,8 @@ describe('checkSwapTarget', () => {
       reason: 'no-provider',
     })
 
+    // Guards the stored end state only: the resolver reads a gone provider as ok, so this
+    // passes even if cancel resolved the target; app-deps.test.ts holds that ordering.
     await expect(cancelStorySwap('s1', ctx)).resolves.toBe('cancelled')
     const row = sqlite.prepare('SELECT settings FROM stories WHERE id = ?').get('s1') as {
       settings: string

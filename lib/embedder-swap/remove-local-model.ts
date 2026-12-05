@@ -49,8 +49,8 @@ type StoryRead = {
 
 const defaultCtx = (): DbCtx => ({ db, runInTransaction })
 
-// json_valid first: drizzle's JSON column parse would throw on one malformed blob and fail
-// every remove.
+// Read as text, past the column's JSON mapper: json_valid nulls a malformed blob in SQL,
+// which parseSettings reads as no settings, so one bad blob never fails every remove.
 const settingsText = sql<
   string | null
 >`CASE WHEN json_valid(${stories.settings}) THEN ${stories.settings} END`

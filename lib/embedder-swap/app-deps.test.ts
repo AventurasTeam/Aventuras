@@ -1246,7 +1246,7 @@ describe('crash recovery resolves its target from the marker', () => {
     await expect(resumeStorySwap('s1', ctx)).resolves.toBe('completed')
 
     // The marker is the only crash record; resolving it against the story's local backend
-    // fails `model-not-installed`, wedging resume AND cancel and disabling every other action.
+    // fails `model-not-installed`, wedging resume and disabling every other action.
     expect(seen()?.targetConfig).toMatchObject({
       backend: 'provider',
       providerId: 'prov1',

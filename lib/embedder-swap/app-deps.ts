@@ -619,7 +619,8 @@ export async function countStoryEmbeddableRows(
   }
 }
 
-// A busy refusal is the user racing their own click, not a failure of the target.
+// A busy refusal is the user racing their own click, not a failure of the target. Admission
+// throws it before a stage runs; this only keeps one out of the store if a stage ever does.
 async function recordingLastError(
   storyId: string,
   stage: () => Promise<'completed' | 'cancelled'>,
