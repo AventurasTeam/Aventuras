@@ -942,8 +942,11 @@ function redactHeaderValue(value: string): string {
 }
 ```
 
-`beginCall` and `completeCall` apply `redactHeaderValue` to every
-request header value before store-write. Same approach extends to
+`beginCall` stores request headers through `redactHeaders` and
+`completeCall` response headers through `redactResponseHeaders`: a
+header whose name is a registered custom header's is stored as
+`'***'`, and any other value goes through `redactHeaderValue`, a
+response's `set-cookie` aside. Same approach extends to
 URL query strings — parse the URL, exact-match each query
 parameter value, redact in place. Body redaction is out of scope;
 provider SDKs don't place keys in bodies.

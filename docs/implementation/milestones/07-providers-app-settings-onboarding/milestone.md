@@ -477,7 +477,8 @@ and the schema rejects `null`, so nothing can be removed.
   `lib/diagnostics`, the one additive entry point (if 7.2 lands before
   7.3 it adds the function, and 7.3 builds the rest behind it): the catalog fetch and `Test` (7.2), the adapters (7.6), the
   embed call and the dimension probe (7.12). A custom header's value is
-  hidden in a captured request by its header's name. It joins the
+  hidden in a captured request, and in a captured response other than
+  its `set-cookie`, by its header's name. It joins the
   value-matching set only when long enough to be distinctive, since a
   value such as `true` there would blank that word everywhere; the
   floor is 20 characters. Header names are registered with the values
@@ -911,8 +912,10 @@ entries). Consumer: 7.13.
 - **A default whose model is absent from the fetched list seeds
   unset**, not pointing at a model that isn't there.
 - **The seed composes.** It is a statement builder that takes a
-  provider value, that provider's id and the fetched model ids, and
-  returns the profile and assignment writes without running them. So
+  provider value, checks each default's model against that value's
+  fetched list (the predicate below; its flagged entries and custom
+  ids), and returns the profile and assignment writes without running
+  them. So
   onboarding's exit action can put the provider insert, the seed, the
   embedder pointers and the stamp in one transaction (R6), and
   `Reset Profiles` runs the same builder against the stored default

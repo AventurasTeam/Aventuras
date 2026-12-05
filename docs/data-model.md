@@ -2025,7 +2025,7 @@ app_settings.providers: Array<{
   favoriteModelIds: string[]                 // user's working set; floats to top of selectors
   cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only, never a user's choice (those live in capabilityOverrides). A refresh keeps the fetched ids plus stored entries for customModelIds. Wiped (with cachedAt) when the provider's normalized endpoint changes; survives offline restarts otherwise. See docs/architecture.md → Detection for what each provider type publishes
     id: string
-    listed?: true                            // set by a catalog fetch on each id it listed, a custom id among them; every landed refresh sets it afresh, so a custom id's kept entry and a probe-appended one carry none. A fetched list (Reset to defaults below) is cachedAt set plus one flagged entry; an entry stored before the flag reads as unknown until the next refresh
+    listed?: true                            // set by a catalog fetch on each id it listed, a custom id among them; every landed refresh sets it afresh, so a custom id's kept entry and a probe-appended one carry none. A fetched list (Reset to defaults below) is cachedAt set plus at least one flagged entry; an entry stored before the flag reads as unknown until the next refresh
     capabilities?: {
       reasoning?: boolean                    // detected where the type's catalog publishes it (Anthropic, Google, OpenRouter, NanoGPT)
       structuredOutput?: boolean             // detected where the type's catalog publishes it (Anthropic, OpenRouter, NanoGPT)

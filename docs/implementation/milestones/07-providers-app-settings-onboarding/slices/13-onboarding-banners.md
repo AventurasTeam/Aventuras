@@ -357,8 +357,9 @@ no profile values to parse.
   set explicitly: `addProviderOps` sets it only when none is set (R20),
   and a database that reached the wizard may hold one.
 - **The seed**: C10's builder, 7.3's `buildProfileSeedOps`, given the
-  provider value, its id and the fetched model ids, returns the profile
-  and assignment writes, which join the transaction unchanged. The exit
+  provider value the action inserts (whose `listed` flags and
+  `cachedAt` carry the fetched list), returns the profile and
+  assignment writes, which join the transaction unchanged. The exit
   action passes its table through, so tests run it against a fixture
   table rather than the shipped entries. A type with no entry, and every
   OpenAI-compatible pick, takes the no-defaults path; a default whose
