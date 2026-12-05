@@ -16,6 +16,23 @@ export type EmbedderDownloadReason =
 
 export type EmbedderInstalled = { id: string; sizeBytes: number; installedAt: number }
 
+/** One folder under the embedders root that holds a meta.json, as main or the native scan sees it. */
+export type EmbedderInstalledFolder = {
+  /** The manifest's string `id` when meta.json parses to an object holding one, else
+   *  `dirName.replaceAll('--', '/')`. Raw readers (E2E) use it; the lib derivation applies
+   *  canon's id rule itself. */
+  id: string
+  dirName: string
+  sizeBytes: number
+  /** Top-level regular file names, as on disk. */
+  fileNames: string[]
+  meta: { ok: true; value: unknown } | { ok: false; error: string }
+  /** Parsed runtime.json, or null when absent or not JSON. */
+  runtime: unknown
+  /** Parsed last-test.json, or null when absent or not JSON. */
+  lastTest: unknown
+}
+
 export type EmbedderAttestation = {
   timestamp: number
   licenseSha256: string

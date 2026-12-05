@@ -12,6 +12,23 @@ export type { CatalogModelEntry, EmbedderCatalog } from './catalog'
 export { EMBEDDER_INTEGRATIONS } from './integrations'
 export type { EmbedderIntegration } from './integrations'
 
+export {
+  CORE_LOCAL_FILES,
+  deriveInstalledModels,
+  findInstalledModel,
+  isInstalledModelReady,
+  localModelMetaSchema,
+  parseLastTest,
+} from './installed'
+export type {
+  InstalledModelInfo,
+  LastTestOutcome,
+  LocalModelMeta,
+  LocalModelSource,
+  ReadyInstalledModel,
+  RuntimeEp,
+} from './installed'
+
 export { embedderReadDim, resolveEmbedderConfig } from './resolve-config'
 export type { EmbedderAppDefaults, EmbedderConfigResolution } from './resolve-config'
 
