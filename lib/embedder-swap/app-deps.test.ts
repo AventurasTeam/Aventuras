@@ -874,6 +874,30 @@ describe('cancelStorySwap outcome', () => {
   })
 })
 
+describe('cancelStorySwap from the marker alone', () => {
+  it('cancels a marker whose local target is not installed, without listing or resolving it', async () => {
+    const { ctx } = await seedStores({
+      ...storySettings({ embeddingBackend: 'local' }, MINILM, null),
+      embedding_swap_target: 'acme/custom-embedder',
+      embedding_swap_source_dim: 384,
+      embedding_swap_target_dim: 1024,
+    })
+    vi.mocked(cancelSwap).mockImplementationOnce(async () => {})
+
+    await expect(cancelStorySwap('s1', ctx)).resolves.toBe('cancelled')
+
+    expect(vi.mocked(cancelSwap).mock.lastCall?.[1]).toEqual({
+      storyId: 's1',
+      branchIds: [],
+      targetModelId: 'acme/custom-embedder',
+      currentModelId: MINILM,
+      sourceDim: 384,
+      targetDim: 1024,
+    })
+    expect(listInstalledLocal).not.toHaveBeenCalled()
+  })
+})
+
 describe('resolveDrainConfig swap guards', () => {
   const definition = storyDefinitionSchema.parse({
     mode: 'adventure',
@@ -1147,12 +1171,9 @@ describe('crash recovery resolves its target from the marker', () => {
       [cachedProvider('prov1', [{ id: TARGET_MODEL }])],
     )
 
-    // The real unwind needs a vec0 bridge this layer's tests do not have; the
-    // resolution under test happens before it.
+    // The real unwind needs a vec0 bridge this layer's tests do not have.
     vi.mocked(cancelSwap).mockImplementationOnce(async () => {})
 
-    // Resolving against the story's local backend would throw SwapConfigError
-    // (`model-not-installed`) before the unwind, so reaching 'cancelled' is half the assertion.
     await expect(cancelStorySwap('s1', ctx)).resolves.toBe('cancelled')
 
     expect(vi.mocked(cancelSwap).mock.lastCall?.[1]).toMatchObject({

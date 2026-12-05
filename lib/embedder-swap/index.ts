@@ -61,3 +61,5 @@ export {
   type RemoveLocalModelRefusal,
   type RemoveLocalModelResult,
 } from './remove-local-model'
+
+export { checkSwapTarget, type SwapPreflight } from './swap-preflight'

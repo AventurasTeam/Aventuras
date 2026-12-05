@@ -300,7 +300,7 @@ export function makeCallbackGuards(
   }
 }
 
-function appEmbedderDefaults(app: AppSettingsSnapshot): EmbedderAppDefaults {
+export function appEmbedderDefaults(app: AppSettingsSnapshot): EmbedderAppDefaults {
   return {
     embeddingModelId: app.embeddingModelId,
     embeddingProviderId: app.embeddingProviderId,
@@ -714,16 +714,15 @@ export async function cancelStorySwap(
   return runExclusive(storyId, async (): Promise<SwapCancelOutcome> => {
     try {
       const { settings, branchIds } = await loadSwapContext(storyId, ctx)
-      if (settings.embedding_swap_target == null) {
+      const targetModelId = settings.embedding_swap_target
+      if (targetModelId == null) {
         return active != null ? 'already-completed' : 'nothing-pending'
       }
-      const target = markerTarget(settings)
-      const resolution = await resolveStorySwapConfigLive(storyId, target)
-      if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
+      // Never resolves the target: one whose files or provider are gone must still unwind.
       await cancelSwap(composeSwapDeps(storyId, ctx), {
         storyId,
         branchIds,
-        targetModelId: target.modelId,
+        targetModelId,
         currentModelId: settings.embedding_model_id,
         sourceDim: settings.embedding_swap_source_dim,
         targetDim: settings.embedding_swap_target_dim,
