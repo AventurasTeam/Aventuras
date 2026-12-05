@@ -67,6 +67,29 @@
     "testFailed": {
       "init": "This model couldn’t be loaded on this device.",
       "call": "The model loaded but the test embed failed."
+    },
+    "remove": {
+      "menuItem": "Remove…",
+      "title": "Remove model",
+      "confirmBody": "Remove {{model}}? This deletes the model file.",
+      "usedBody_one": "Story {{titles}} uses this embedding model. After removal, it can't generate new embeddings or run retrieval (the query vector needs an embedder too) until you swap it to a different embedder. Already-computed embeddings are preserved.",
+      "usedBody_other": "Stories {{titles}} use this embedding model. After removal, those stories can't generate new embeddings or run retrieval (the query vector needs an embedder too) until you swap them to a different embedder. Already-computed embeddings are preserved.",
+      "quotedTitle": "\"{{title}}\"",
+      "untitled": "Untitled story",
+      "defaultLine": "It's also the default embedder for new stories. New stories stay blocked until you reinstall it or pick another default on the Memory tab.",
+      "confirm": "Remove",
+      "cancel": "Cancel",
+      "inUseStory": "{{model}} is in use: \"{{title}}\" is {{activity}}. Remove it when that finishes.",
+      "inUseStories": "{{model}} is in use: {{titles}}. Remove it when that finishes.",
+      "storyActivity": "\"{{title}}\" is {{activity}}",
+      "moreTitles": "+{{count}} more",
+      "inUseTest": "{{model}} is in use by a test. Try again in a moment.",
+      "activity": {
+        "generating": "generating",
+        "updatingMemory": "updating memory",
+        "reindexing": "re-indexing"
+      },
+      "failed": "Couldn't remove the model: {{message}}"
     }
   },
   "embedderDefault": {
