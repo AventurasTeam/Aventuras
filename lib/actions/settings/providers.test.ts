@@ -244,6 +244,86 @@ describe('recordProviderEmbeddingDim', () => {
     expect(stored).not.toHaveProperty('cachedAt')
   })
 
+  it("updates a listed model's entry once a list is fetched", async () => {
+    await addProvider(
+      {
+        ...oaiProvider,
+        cachedModels: [{ id: 'm1', capabilities: { contextWindow: 8192 } }],
+        cachedAt: 1000,
+      },
+      ctx(),
+    )
+
+    expect(await recordProviderEmbeddingDim(dim({ modelId: 'm1', embeddingDim: 768 }), ctx())).toBe(
+      'landed',
+    )
+
+    const stored = await rowProvider('prov-1')
+    expect(stored?.cachedModels).toEqual([
+      { id: 'm1', capabilities: { contextWindow: 8192, embedding: true, embeddingDim: 768 } },
+    ])
+    expect(stored?.cachedAt).toBe(1000)
+  })
+
+  it('appends a custom id the fetched list does not name', async () => {
+    await addProvider(
+      { ...oaiProvider, customModelIds: ['c2'], cachedModels: [{ id: 'm1' }], cachedAt: 1000 },
+      ctx(),
+    )
+
+    expect(await recordProviderEmbeddingDim(dim({ modelId: 'c2', embeddingDim: 384 }), ctx())).toBe(
+      'landed',
+    )
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+      { id: 'm1' },
+      { id: 'c2', capabilities: { embedding: true, embeddingDim: 384 } },
+    ])
+  })
+
+  it('appends an id no list names while no list is fetched', async () => {
+    await addProvider({ ...oaiProvider, cachedModels: [{ id: 'm1' }] }, ctx())
+
+    expect(await recordProviderEmbeddingDim(dim({ modelId: 'e1', embeddingDim: 384 }), ctx())).toBe(
+      'landed',
+    )
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([
+      { id: 'm1' },
+      { id: 'e1', capabilities: { embedding: true, embeddingDim: 384 } },
+    ])
+  })
+
+  it('reports not-listed for a non-custom id once the row holds a fetched list the store lacks, and catches the store up', async () => {
+    await addProvider(
+      { ...oaiProvider, customModelIds: ['c1'], cachedModels: [{ id: 'm1' }] },
+      ctx(),
+    )
+    await db
+      .update(appSettings)
+      .set({
+        providers: [
+          { ...oaiProvider, customModelIds: ['c1'], cachedModels: [{ id: 'm1' }], cachedAt: 0 },
+        ],
+      })
+      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+    const before = await rowProvider('prov-1')
+
+    expect(await recordProviderEmbeddingDim(dim({ modelId: 'e1' }), ctx())).toBe('not-listed')
+
+    expect(await rowProvider('prov-1')).toEqual(before)
+    expect(appSettingsStore.getAppSettings().providers[0].cachedAt).toBe(0)
+  })
+
+  it('reports not-listed, not a stale store, when it refuses and the re-read fails', async () => {
+    await addProvider({ ...oaiProvider, cachedModels: [{ id: 'm1' }], cachedAt: 1000 }, ctx())
+    await breakTheReRead()
+
+    expect(await recordProviderEmbeddingDim(dim({ modelId: 'e1' }), ctx())).toBe('not-listed')
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toEqual([{ id: 'm1' }])
+  })
+
   it.each(['claude-3.5', 'org/model:tag'])(
     'stores the dimension of %s under its literal id',
     async (modelId) => {

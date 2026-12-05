@@ -1,6 +1,7 @@
 import type { LanguageModelUsage } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { hasFetchedModelList } from '@/lib/ai'
 import {
   __resetTruncationCheck,
   checkInputTokens,
@@ -395,6 +396,23 @@ describe('storeModelCatalog beside the dimension writer', () => {
       { id: 'chat-a' },
       { id: 'embed-b', capabilities: { embedding: true, embeddingDim: 1_024 } },
     ])
+  })
+
+  it('after a fetch that lists nothing, a probe of a non-custom id stores nothing, so no list reads as fetched', async () => {
+    await storeProviders([{ ...P1, customModelIds: ['c1'], cachedModels: [{ id: 'c1' }] }])
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', []), ctx())).toBe('landed')
+    const afterFetch = rowProvidersText()
+
+    expect(
+      await recordProviderEmbeddingDim(
+        { providerId: 'p1', modelId: 'e1', embeddingDim: 768, endpoint: 'http://x/v1' },
+        ctx(),
+      ),
+    ).toBe('not-listed')
+
+    expect(rowProvidersText()).toBe(afterFetch)
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'c1' }])
+    expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(false)
   })
 })
 

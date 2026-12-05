@@ -201,4 +201,26 @@ describe('provider embedding dimension probes', () => {
       expect(row.providers[0].cachedModels).toEqual([])
     },
   )
+
+  it('fails as not-listed and stores nothing for a non-custom id the fetched list does not name', async () => {
+    await addProvider({ ...provider, cachedAt: 1000 }, { db, runInTransaction })
+    const runTest = vi.fn(async () => ({ ok: true as const, dim: 1536, ms: 12 }))
+
+    await expect(
+      probeProviderEmbeddingDim(
+        { providerId: 'prov-1', modelId: 'embed-unlisted' },
+        { db, runInTransaction },
+        runTest,
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      kind: 'not-listed',
+      message: "The model is not in the provider's fetched model list",
+    })
+
+    const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
+    expect(row.providers[0].cachedModels).toEqual([
+      { id: 'embed-1', capabilities: { embedding: true } },
+    ])
+  })
 })

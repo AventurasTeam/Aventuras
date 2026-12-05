@@ -12,6 +12,7 @@ export type ProviderEmbeddingDimInput = { providerId: string; modelId: string }
 export type ProviderEmbeddingDimResult =
   | Awaited<ReturnType<typeof testEmbedder>>
   | { ok: false; kind: 'endpoint-changed'; message: string }
+  | { ok: false; kind: 'not-listed'; message: string }
 export type RunEmbedderProbe = typeof testEmbedder
 
 const pendingDimensionProbes = new Map<string, Promise<ProviderEmbeddingDimResult>>()
@@ -78,6 +79,13 @@ export async function probeProviderEmbeddingDim(
       ok: false,
       kind: 'endpoint-changed',
       message: 'The provider endpoint changed while probing',
+    }
+  }
+  if (stored === 'not-listed') {
+    return {
+      ok: false,
+      kind: 'not-listed',
+      message: "The model is not in the provider's fetched model list",
     }
   }
   return result

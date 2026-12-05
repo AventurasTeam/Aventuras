@@ -39,7 +39,8 @@ export async function updateProvider(id: string, patch: ProviderPatch, ctx: DbCt
 
 // The nested upsert runs inside SQLite so two probes for different models on one provider cannot
 // each persist a cachedModels snapshot taken before the other landed. Probe dedup (embedder.ts) is
-// keyed by `providerId:modelId`, so those two calls are concurrent by design.
+// keyed by `providerId:modelId`, so those two calls are concurrent by design. Once a list is
+// fetched (`cachedAt` set) only a custom id appends, so a probed entry never reads as listed (C10).
 function upsertCachedModelCapabilities(
   elem: SQL,
   heldEndpoint: string | undefined,
@@ -61,14 +62,20 @@ function upsertCachedModelCapabilities(
         SELECT ${jsonArg({ id: modelId, ...patch })}
         WHERE NOT EXISTS (
           SELECT 1 FROM json_each(${cached}) probe
-          WHERE json_extract(probe.value, '$.id') = ${modelId})))))
+          WHERE json_extract(probe.value, '$.id') = ${modelId})
+        AND (json_type(${elem}, '$.cachedAt') IS NULL OR ${modelId} IN (
+          SELECT custom.value
+          FROM json_each(COALESCE(json_extract(${elem}, '$.customModelIds'), '[]')) custom))))))
     ELSE ${elem} END`
 }
 
+/** `not-listed`: nothing written, as a fetched list doesn't name this non-custom id. */
+export type DimensionWriteResult = GuardedWriteResult | 'not-listed'
+
 /**
  * Stores a probed dimension, with `embedding`, on the model's cached entry while the provider's
- * endpoint is still the one probed; `endpoint-changed` writes nothing. Never sets `cachedAt`: a
- * probed entry is not a fetched list (C10).
+ * endpoint is still the one probed; `endpoint-changed` writes nothing. Once a list is fetched it
+ * appends only a custom id's entry, else `not-listed`. Never sets `cachedAt` (C10).
  */
 export async function recordProviderEmbeddingDim(
   input: {
@@ -78,7 +85,7 @@ export async function recordProviderEmbeddingDim(
     endpoint: string | undefined
   },
   ctx: DbCtx,
-): Promise<GuardedWriteResult> {
+): Promise<DimensionWriteResult> {
   const { providerId, modelId, embeddingDim } = input
   if (!Number.isInteger(embeddingDim) || embeddingDim < 1) {
     throw new Error(`Invalid embedding dimension: ${embeddingDim}`)
@@ -95,15 +102,17 @@ export async function recordProviderEmbeddingDim(
   await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, { providers })])
   // runInTransaction reports nothing, so whether the statement matched is read back.
   const row = await readRowProvider(ctx.db, providerId)
-  const landed =
-    row !== undefined &&
-    row.endpoint === held.endpoint &&
-    row.cachedModels?.find((model) => model.id === modelId)?.capabilities?.embeddingDim ===
-      embeddingDim
-  if (!landed) {
+  const guardHeld = row !== undefined && row.endpoint === held.endpoint
+  const entry = row?.cachedModels?.find((model) => model.id === modelId)
+  if (!guardHeld || entry?.capabilities?.embeddingDim !== embeddingDim) {
     // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
     await rehydrateAppSettings(ctx.db)
-    return 'endpoint-changed'
+    const notListed =
+      guardHeld &&
+      entry === undefined &&
+      row.cachedAt !== undefined &&
+      !(row.customModelIds ?? []).includes(modelId)
+    return notListed ? 'not-listed' : 'endpoint-changed'
   }
   await rehydrateOrThrowStale(ctx)
   return 'landed'
