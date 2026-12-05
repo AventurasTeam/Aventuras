@@ -12,7 +12,7 @@ describe('swapPreflightReasonText', () => {
         corruptMeta: false,
       }),
     ).toBe(
-      'The target model is missing files: tokenizer.json, model.onnx. Reinstall it in App Settings · Embedding models, or cancel the switch.',
+      'The target model is missing files: tokenizer.json, model.onnx. Remove it and reinstall it in App Settings · Embedding models, or cancel the switch.',
     )
   })
 
