@@ -515,8 +515,10 @@ async function toggleFavorite(trigger: string) {
   // A favourite is listed twice, under Favorites and with the rest.
   const [option] = within(dialog).getAllByRole('option', { name: /seed\/fast/ })
   await userEvent.click(within(option).getByRole('button', { name: trigger }))
-  await waitFor(() => expect(recordedSql).toHaveLength(1))
-  return recordedSql.join('\n')
+  // Beside the write sit the batch's guard statements, whose number isn't this story's concern.
+  const writesFavorites = (sql: string) => sql.includes('favoriteModelIds')
+  await waitFor(() => expect(recordedSql.some(writesFavorites)).toBe(true))
+  return recordedSql.filter(writesFavorites).join('\n')
 }
 
 export const FavoriteToggleAddsAnAbsentModel: Story = {
