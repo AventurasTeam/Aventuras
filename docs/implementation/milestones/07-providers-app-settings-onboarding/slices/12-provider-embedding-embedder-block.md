@@ -509,7 +509,11 @@ Per
   injectable probe, as it takes `listInstalled` and the card takes
   `runTest`, so a story can hold or fail it.
 - Today a failure is logged (`memory-panel.tsx:204-225`) and the later
-  commit throws a bare `Error` into a toast.
+  commit throws a bare `Error` into a toast. Slice 7.3 already gave
+  `MemoryPanel` an injectable probe (`ensureDimension`) and
+  `SwapDialog` a `targetNote` prop, for the one result it shows: a
+  pick whose probe returns `not-listed` shows its line, and other
+  failures are still only logged. This gate takes both over.
 
 ### With Slice 7.16
 
