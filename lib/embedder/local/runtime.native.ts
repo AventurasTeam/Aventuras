@@ -259,9 +259,20 @@ export function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
 function folderSizeBytes(dir: Directory): number {
   let size = 0
   for (const entry of dir.list()) {
-    size += entry instanceof Directory ? folderSizeBytes(entry) : entry.size
+    size += entry instanceof Directory ? folderSizeBytes(entry) : fileSizeBytes(entry)
   }
   return size
+}
+
+// iOS throws on a missing file's size where Android reads it as empty; a file renamed away
+// after the folder was listed counts as zero bytes, not a lost folder.
+function fileSizeBytes(file: File): number {
+  try {
+    return file.size
+  } catch (error) {
+    if (file.exists) throw error
+    return 0
+  }
 }
 
 type ManifestRead = EmbedderInstalledFolder['meta']

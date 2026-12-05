@@ -44,6 +44,8 @@ const fakeFs = vi.hoisted(() => ({
   folders: {} as Record<string, Record<string, string>>,
   /** Folders whose list() throws, as one deleted mid-scan does. */
   unlistable: new Set<string>(),
+  /** File names that list() still returns but whose stat has since failed, as a renamed temp file's does. */
+  vanished: new Set<string>(),
 }))
 
 vi.mock('expo-file-system', () => {
@@ -68,9 +70,10 @@ vi.mock('expo-file-system', () => {
       return baseName(this.uri)
     }
     get exists(): boolean {
-      return contentOf(this.uri) !== undefined
+      return !fakeFs.vanished.has(this.name) && contentOf(this.uri) !== undefined
     }
     get size(): number {
+      if (fakeFs.vanished.has(this.name)) throw new Error(`no such file: ${this.uri}`)
       return contentOf(this.uri)?.length ?? 0
     }
     text(): Promise<string> {
@@ -102,7 +105,8 @@ vi.mock('expo-file-system', () => {
         return Object.keys(fakeFs.folders).map((name) => new Directory(this, name))
       }
       if (fakeFs.unlistable.has(this.name)) throw new Error(`cannot list ${this.name}`)
-      return Object.keys(fakeFs.folders[this.name] ?? {}).map((name) => new File(this, name))
+      const names = [...Object.keys(fakeFs.folders[this.name] ?? {}), ...fakeFs.vanished]
+      return names.map((name) => new File(this, name))
     }
   }
 
@@ -206,6 +210,7 @@ beforeEach(() => {
   fakeFs.rootExists = true
   fakeFs.folders = {}
   fakeFs.unlistable = new Set()
+  fakeFs.vanished = new Set()
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
@@ -470,6 +475,19 @@ describe('listInstalledLocal (native)', () => {
       dir: 'broken--model',
       error: 'cannot list broken--model',
     })
+  })
+
+  it('keeps a folder listed when a file vanishes between its listing and its size read', async () => {
+    fakeFs.folders = {
+      [MINILM_DIR]: { 'meta.json': LEGACY_META, 'model.onnx': 'w', ...CONFIG_AND_TOKENIZERS },
+    }
+    fakeFs.vanished.add('last-test.json.tmp')
+
+    const installed = await listInstalledLocal()
+
+    expect(installed).toEqual([
+      expect.objectContaining({ dirName: MINILM_DIR, sizeBytes: LEGACY_META.length + 7 }),
+    ])
   })
 
   it('reads runtime.json and last-test.json onto the entry', async () => {
