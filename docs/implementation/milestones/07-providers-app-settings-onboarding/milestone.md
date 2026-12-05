@@ -924,9 +924,14 @@ entries). Consumer: 7.13.
 - **An empty model list is unknown, not wrong (R25).** The absent-model
   rule applies only when a fetched list exists. "A fetched list"
   means a catalog fetch stored it: `cachedAt` is set and at least one
-  cached entry carries `listed`. The catalog-store writer sets that
-  flag on every entry its fetch listed, a custom id the fetch also
-  lists included, and each landed refresh sets the flags afresh.
+  cached entry carries `listed`. Within the app the flag comes only
+  from a catalog fetch's listing: through the catalog-store writer, or
+  onboarding's insert of the list it fetched (7.13 builds the value
+  with `listed: true` on every entry its fetch listed and `cachedAt`
+  at the fetch's time, and inserts it through `addProviderOps` in one
+  transaction). The catalog-store writer sets the flag on every entry
+  its fetch listed, a custom id the fetch also lists included, and
+  each landed refresh sets the flags afresh.
   An entry kept only because its id is a custom id carries none, and
   neither does an entry a dimension probe appended, so a fetch that
   listed nothing reads as unknown though it set `cachedAt`, and still

@@ -343,9 +343,10 @@ no profile values to parse.
   name (7.4's add step's), the typed key and, for OpenAI-compatible,
   the endpoint. When the fetch returned a list, the value carries it as
   its model cache, detected values only (C1), with `cachedAt` set to
-  the fetch's time (C10), so App Settings needs no refetch and C10's
-  fetched-list predicate reads a non-empty list as fetched; without
-  `cachedAt` every profile on it would read as unchecked. A failed
+  the fetch's time and `listed: true` on each entry the fetch listed
+  (C10), so App Settings needs no refetch and C10's fetched-list
+  predicate reads it as fetched; without both every profile on it
+  would read as unchecked. A failed
   fetch stores neither. A probed dimension goes into that cache
   (C7): the picked model's entry carries `embedding: true` and
   `embeddingDim`, the two keys the dimension writer stores together

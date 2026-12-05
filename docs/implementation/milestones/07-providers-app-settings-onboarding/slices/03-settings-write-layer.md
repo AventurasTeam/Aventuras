@@ -1197,6 +1197,13 @@ write) are answered under Implementation notes.
   removed. No migration and no boot rewrite: an entry stored before the
   flag reads as unknown until the next refresh. `data-model.md`'s
   entry shape and predicate, C10 and the scope above carry it.
+- **Onboarding's insert carries the flag (Q11).** Within the app the
+  flag comes only from a catalog fetch's listing: through
+  `storeModelCatalog`, or onboarding's insert of the list it fetched.
+  7.13 builds the value it inserts with `listed: true` on every entry
+  its fetch listed and `cachedAt` at the fetch's time, and inserts it
+  through `addProviderOps` in its own transaction. C10 and
+  [Slice 7.13](./13-onboarding-banners.md) say so.
 - **`RoleDefaults` is `{ modelId: string } & ModelSettings`.**
   `data-model.md`'s Reset-to-defaults sketch says so now, in place of a
   `Pick` that named `reasoning`. It names no field, so 7.6's rename
