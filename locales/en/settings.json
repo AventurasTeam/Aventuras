@@ -82,7 +82,8 @@
     "testFailed": {
       "init": "The embedder couldn’t start. Check the model or provider settings above.",
       "call": "The embedder started but the test embed failed.",
-      "endpoint-changed": "The provider's endpoint changed during the test. Test again."
+      "endpoint-changed": "The provider's endpoint changed during the test. Test again.",
+      "not-listed": "This model isn't in the provider's model list. Add it as a custom model id to use it."
     }
   },
   "diagnostics": {
