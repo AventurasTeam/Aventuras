@@ -6,7 +6,9 @@ import { compositeText, type EmbeddedFieldRow, type SqlOp } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { logger } from '@/lib/diagnostics'
 
+import { installedModel } from './__tests__/installed-fixtures'
 import { createDrainController, type DrainDeps } from './drain'
+import type { InstalledModelInfo } from './installed'
 import type { EmbedderConfig } from './types'
 
 const mocks = vi.hoisted(() => ({ embedLocal: vi.fn() }))
@@ -37,6 +39,7 @@ function makeController(over: Partial<DrainDeps> = {}) {
     hasActiveRun: () => false,
     branchIdsFor: () => ['b1'],
     loadStaleRows: async () => [],
+    snapshotInstalled: async () => [],
     resolveConfig: () => ({ ok: true, config: cfg }),
     revalidateRows: async (_config: EmbedderConfig, rows: EmbeddedFieldRow[]) => ({
       staleRows: rows,
@@ -564,6 +567,122 @@ describe('drain controller', () => {
 
     // The catch saw stopped === true, so no backoff retry was scheduled.
     expect(setTimer.mock.calls.length).toBe(timerCallsAtStop)
+  })
+
+  // model-management.md → Config resolution: one listing per pass, never one per batch.
+  it('lists the installed models once for a pass over three batches', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) => row(`e${i + 1}`))
+    const listing: readonly InstalledModelInfo[] = [installedModel(MINILM)]
+    const snapshotInstalled = vi.fn(async () => listing)
+    const resolveConfig = vi.fn<DrainDeps['resolveConfig']>(() => ({ ok: true, config: cfg }))
+    const { ctrl, embedRows } = makeController({
+      loadStaleRows: async () => rows,
+      snapshotInstalled,
+      resolveConfig,
+    })
+
+    ctrl.noteIdle('s1')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(embedRows).toHaveBeenCalledTimes(3)
+    expect(snapshotInstalled).toHaveBeenCalledExactlyOnceWith('s1')
+    // The pass's own resolve, then the check at each batch's top: all against the one listing.
+    expect(resolveConfig).toHaveBeenCalledTimes(4)
+    for (const [storyId, installed] of resolveConfig.mock.calls) {
+      expect(storyId).toBe('s1')
+      expect(installed).toBe(listing)
+    }
+  })
+
+  it('stops before the next batch once the story moves to another model', async () => {
+    const rows = Array.from({ length: 40 }, (_, i) => row(`e${i + 1}`))
+    let modelId = MINILM
+    const config = (): EmbedderConfig => ({
+      backend: 'local',
+      modelId,
+      dim: 384,
+      documentPrefix: '',
+      queryPrefix: '',
+    })
+    const embedRows = vi.fn(async (_config: EmbedderConfig, _batch: EmbeddedFieldRow[]) => {
+      // The user switches the story's model while the first batch embeds.
+      modelId = 'Xenova/bge-small-en'
+      return [] as SqlOp[]
+    })
+    const { ctrl, runInTransaction } = makeController({
+      loadStaleRows: async () => rows,
+      resolveConfig: () => ({ ok: true, config: config() }),
+      embedRows,
+    })
+
+    ctrl.noteIdle('s1')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(embedRows).toHaveBeenCalledTimes(1)
+    expect(runInTransaction).toHaveBeenCalledTimes(1)
+  })
+
+  it('backs off a pass whose listing fails, embedding nothing', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const { ctrl, embedRows, setTimer } = makeController({
+      loadStaleRows: async () => [row('e1')],
+      snapshotInstalled: async () => {
+        throw new Error('listing failed')
+      },
+    })
+
+    ctrl.noteIdle('s1')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(embedRows).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(
+      'embedder.drain_failed',
+      expect.objectContaining({ storyId: 's1', error: 'listing failed' }),
+    )
+    expect(setTimer.mock.calls.at(-1)?.[1]).toBe(5_000)
+    ctrl.stop()
+  })
+
+  // R21 reads it: a remove must see the pass from its first await, before any listing lands.
+  it('reports the running story from the first await of a pass until it settles', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const { ctrl } = makeController({
+      snapshotInstalled: async () => {
+        await gate
+        return []
+      },
+      loadStaleRows: async () => [row('e1')],
+    })
+    expect(ctrl.runningStoryId()).toBeNull()
+
+    ctrl.noteIdle('s1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ctrl.runningStoryId()).toBe('s1')
+
+    release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ctrl.runningStoryId()).toBeNull()
+  })
+
+  it('clears the running story after a pass that throws', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    let fail: () => void = () => {}
+    const gate = new Promise<void>((_resolve, reject) => {
+      fail = () => reject(new Error('db gone'))
+    })
+    const { ctrl } = makeController({ loadStaleRows: () => gate.then(() => []) })
+
+    ctrl.noteIdle('s1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ctrl.runningStoryId()).toBe('s1')
+
+    fail()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ctrl.runningStoryId()).toBeNull()
+    ctrl.stop()
   })
 })
 

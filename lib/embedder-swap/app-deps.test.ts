@@ -27,6 +27,9 @@ import {
   embedRowsToVecOps,
   embedTexts,
   listInstalledLocal,
+  tryMarkLocalModelForRemoval,
+  __resetRemovalMarksForTest,
+  type DrainDeps,
   type EmbedderConfig,
 } from '@/lib/embedder'
 import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
@@ -44,8 +47,10 @@ import {
   buildDrainController,
   cancelStorySwap,
   composeRetrievalEmbedDeps,
+  drainRunningStoryId,
   embedClassifierDescriptions,
   isStorySwapPending,
+  setDrainRunningProbe,
   setDrainStatusSink,
   makeCallbackGuards,
   readStorySwapPending,
@@ -162,6 +167,8 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   setDrainStatusSink(null)
+  setDrainRunningProbe(null)
+  __resetRemovalMarksForTest()
   generationStore.__reset()
   storiesStore.__reset()
   currentStoryStore.__reset()
@@ -353,11 +360,15 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
       cachedProvider('prov1', [{ id: TARGET_MODEL }]),
     ])
 
-    const resolution = resolveStorySwapConfig('s1', {
-      modelId: TARGET_MODEL,
-      backend: 'provider',
-      providerId: 'prov1',
-    })
+    const resolution = resolveStorySwapConfig(
+      's1',
+      {
+        modelId: TARGET_MODEL,
+        backend: 'provider',
+        providerId: 'prov1',
+      },
+      [],
+    )
 
     // Resolving the target against the story's still-local backend is the
     // `unknown-local-model` failure cross-backend targets exist to avoid.
@@ -372,7 +383,9 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
       cachedProvider('prov1', [{ id: PROVIDER_MODEL }]),
     ])
 
-    const resolution = resolveStorySwapConfig('s1', { modelId: MINILM, backend: 'local' })
+    const resolution = resolveStorySwapConfig('s1', { modelId: MINILM, backend: 'local' }, [
+      installedModel(MINILM),
+    ])
 
     // Keeping the story's provider backend here would resolve a local model id as
     // a provider model: ok at resolve time, a 4xx on the first embed.
@@ -395,11 +408,15 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
       ],
     )
 
-    const resolution = resolveStorySwapConfig('s1', {
-      modelId: TARGET_MODEL,
-      backend: 'provider',
-      providerId: 'prov2',
-    })
+    const resolution = resolveStorySwapConfig(
+      's1',
+      {
+        modelId: TARGET_MODEL,
+        backend: 'provider',
+        providerId: 'prov2',
+      },
+      [],
+    )
 
     // Capabilities looked up under the story's prov1 would miss TARGET_MODEL
     // entirely and silently drop the server-side dimensions request.
@@ -415,11 +432,15 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
       [cachedProvider('prov1', [{ id: TARGET_MODEL }])],
     )
 
-    const resolution = resolveStorySwapConfig('s1', {
-      modelId: TARGET_MODEL,
-      backend: 'provider',
-      providerId: 'prov1',
-    })
+    const resolution = resolveStorySwapConfig(
+      's1',
+      {
+        modelId: TARGET_MODEL,
+        backend: 'provider',
+        providerId: 'prov1',
+      },
+      [],
+    )
 
     expect(resolution).toMatchObject({
       ok: true,
@@ -440,11 +461,15 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
       ],
     )
 
-    const resolution = resolveStorySwapConfig('s1', {
-      modelId: TARGET_MODEL,
-      backend: 'provider',
-      providerId: 'prov1',
-    })
+    const resolution = resolveStorySwapConfig(
+      's1',
+      {
+        modelId: TARGET_MODEL,
+        backend: 'provider',
+        providerId: 'prov1',
+      },
+      [],
+    )
 
     expect(resolution).toMatchObject({
       ok: true,
@@ -458,10 +483,11 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
   it('reports no-model for a story that is not in the store', async () => {
     await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
 
-    expect(resolveStorySwapConfig('missing', { modelId: MINILM, backend: 'local' })).toEqual({
-      ok: false,
-      reason: 'no-model',
-    })
+    expect(
+      resolveStorySwapConfig('missing', { modelId: MINILM, backend: 'local' }, [
+        installedModel(MINILM),
+      ]),
+    ).toEqual({ ok: false, reason: 'no-model' })
   })
 })
 
@@ -826,7 +852,7 @@ describe('resolveDrainConfig swap guards', () => {
     const settings = storySettings({ embeddingBackend: 'local' }, MINILM, null)
     await seedStores(settings)
     currentStoryStore.set({ storyId: 's1', branchId: 'b1', definition, settings })
-    expect(resolveDrainConfig('s1').ok).toBe(true)
+    expect(resolveDrainConfig('s1', [installedModel(MINILM)]).ok).toBe(true)
 
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => {
@@ -837,11 +863,14 @@ describe('resolveDrainConfig swap guards', () => {
     // The open-story snapshot cannot see the swap: the marker reaches this store
     // only after the engine settles, which is exactly when it stops mattering.
     expect(currentStoryStore.getCurrentStory()?.settings.embedding_swap_target).toBeUndefined()
-    expect(resolveDrainConfig('s1')).toEqual({ ok: false, reason: 'no-model' })
+    expect(resolveDrainConfig('s1', [installedModel(MINILM)])).toEqual({
+      ok: false,
+      reason: 'no-model',
+    })
 
     release()
     await held
-    expect(resolveDrainConfig('s1').ok).toBe(true)
+    expect(resolveDrainConfig('s1', [installedModel(MINILM)]).ok).toBe(true)
   })
 
   it('still refuses for a crash-recovered marker with no run in flight', async () => {
@@ -852,7 +881,10 @@ describe('resolveDrainConfig swap guards', () => {
     await seedStores(settings)
     currentStoryStore.set({ storyId: 's1', branchId: 'b1', definition, settings })
 
-    expect(resolveDrainConfig('s1')).toEqual({ ok: false, reason: 'no-model' })
+    expect(resolveDrainConfig('s1', [installedModel(MINILM)])).toEqual({
+      ok: false,
+      reason: 'no-model',
+    })
   })
 })
 
@@ -1375,6 +1407,75 @@ describe('buildDrainController', () => {
     expect(out.staleRows).toEqual([drifted])
     expect(out.freshOps.map((op) => op.params)).toEqual([['ent_fresh', 'b1', 'Kael', 'A knight.']])
     expect(seen.at(-1)?.params).toEqual(['b1', MINILM, 'ent_fresh', 'ent_drifted'])
+  })
+})
+
+describe('buildDrainController — the pass listing', () => {
+  const definition = storyDefinitionSchema.parse({
+    mode: 'adventure',
+    narration: 'first',
+    genre: { label: 'Fantasy', promptBody: 'high fantasy' },
+    tone: { label: 'Wry', promptBody: 'wry' },
+    setting: 'A keep on a hill.',
+    calendarSystemId: 'gregorian',
+    worldTimeOrigin: { year: 0 },
+  })
+
+  function drainDepsOf(): DrainDeps {
+    buildDrainController({ db: {} as DbCtx['db'], runInTransaction: vi.fn() })
+    const deps = vi.mocked(createDrainController).mock.calls.at(-1)?.[0]
+    if (deps === undefined) throw new Error('buildDrainController built no controller')
+    return deps
+  }
+
+  async function openStory(settings: StorySettings, providers: ProviderInstance[] = []) {
+    await seedStores(settings, providers)
+    currentStoryStore.set({ storyId: 's1', branchId: 'b1', definition, settings })
+  }
+
+  it('snapshots nothing for a provider-backed story, without listing', async () => {
+    await openStory(storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1'), [
+      cachedProvider('prov1', [{ id: PROVIDER_MODEL }]),
+    ])
+
+    await expect(drainDepsOf().snapshotInstalled('s1')).resolves.toEqual([])
+    expect(listInstalledLocal).not.toHaveBeenCalled()
+  })
+
+  it('lists once for a local story, leaving out a folder being removed', async () => {
+    await openStory(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    expect(tryMarkLocalModelForRemoval(MINILM).ok).toBe(true)
+
+    await expect(drainDepsOf().snapshotInstalled('s1')).resolves.toEqual([installedModel(GEMMA)])
+    expect(listInstalledLocal).toHaveBeenCalledTimes(1)
+  })
+
+  it('snapshots nothing for a story that is not the open one', async () => {
+    await openStory(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+
+    await expect(drainDepsOf().snapshotInstalled('s2')).resolves.toEqual([])
+    expect(listInstalledLocal).not.toHaveBeenCalled()
+  })
+
+  it('resolves a pass against the listing it is handed', async () => {
+    await openStory(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    const deps = drainDepsOf()
+
+    expect(deps.resolveConfig('s1', [])).toEqual({ ok: false, reason: 'model-not-installed' })
+    expect(deps.resolveConfig('s1', [installedModel(MINILM)])).toMatchObject({
+      ok: true,
+      config: { backend: 'local', modelId: MINILM },
+    })
+  })
+
+  it("reports the running pass's story through the probe", () => {
+    expect(drainRunningStoryId()).toBeNull()
+
+    const controller = buildDrainController({ db: {} as DbCtx['db'], runInTransaction: vi.fn() })
+    expect(drainRunningStoryId()).toBeNull()
+
+    vi.spyOn(controller, 'runningStoryId').mockReturnValue('s1')
+    expect(drainRunningStoryId()).toBe('s1')
   })
 })
 

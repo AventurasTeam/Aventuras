@@ -33,6 +33,8 @@ import {
   embedderReadDim,
   embedRowsToVecOps,
   embedTexts,
+  isLocalModelRemovalMarked,
+  listInstalledLocal,
   type DrainDeps,
   resolveEmbedderConfig,
   resolveEmbedderConfigLive,
@@ -333,10 +335,11 @@ function storySwapResolveInput(
   }
 }
 
+/** For a caller holding a listing already (the drain's pass); everything else resolves live. */
 export function resolveStorySwapConfig(
   storyId: string,
   target: EmbeddingTarget,
-  installedLocal?: readonly InstalledModelInfo[],
+  installedLocal: readonly InstalledModelInfo[],
 ): EmbedderConfigResolution {
   const input = storySwapResolveInput(storyId, target)
   if (input === null) return { ok: false, reason: 'no-model' }
@@ -760,6 +763,17 @@ export function kickStoryDrain(storyId: string): void {
   drainKickSink?.(storyId)
 }
 
+let drainRunningProbe: (() => string | null) | null = null
+
+export function setDrainRunningProbe(probe: (() => string | null) | null): void {
+  drainRunningProbe = probe
+}
+
+/** The story the drain's running pass is for, or null. */
+export function drainRunningStoryId(): string | null {
+  return drainRunningProbe?.() ?? null
+}
+
 async function loadStaleRows(branchIds: readonly string[]): Promise<EmbeddedFieldRow[]> {
   const out: EmbeddedFieldRow[] = []
   for (const kind of Object.keys(VEC_FAMILIES) as VecTargetKind[]) {
@@ -770,7 +784,10 @@ async function loadStaleRows(branchIds: readonly string[]): Promise<EmbeddedFiel
   return out
 }
 
-export function resolveDrainConfig(storyId: string): EmbedderConfigResolution {
+export function resolveDrainConfig(
+  storyId: string,
+  installed: readonly InstalledModelInfo[],
+): EmbedderConfigResolution {
   const open = currentStoryStore.getCurrentStory()
   if (open?.storyId !== storyId) return { ok: false, reason: 'no-model' }
   // A swap in flight owns the vec tables; let its batched embeds and the blocking
@@ -784,11 +801,23 @@ export function resolveDrainConfig(storyId: string): EmbedderConfigResolution {
   // embedding_stale on rows phase 2 then deletes — vectors gone, flags clean,
   // and nothing re-derives staleness today.
   if (isStorySwapPending(storyId)) return { ok: false, reason: 'no-model' }
-  return resolveStorySwapConfig(storyId, {
-    modelId: open.settings.embedding_model_id,
-    backend: open.settings.embeddingBackend,
-    providerId: open.settings.embedding_provider_id,
-  })
+  return resolveStorySwapConfig(
+    storyId,
+    {
+      modelId: open.settings.embedding_model_id,
+      backend: open.settings.embeddingBackend,
+      providerId: open.settings.embedding_provider_id,
+    },
+    installed,
+  )
+}
+
+/** The listing a drain pass resolves against: none for a provider story, so no scan. */
+async function snapshotDrainInstalled(storyId: string): Promise<readonly InstalledModelInfo[]> {
+  const open = currentStoryStore.getCurrentStory()
+  if (open?.storyId !== storyId || open.settings.embeddingBackend !== 'local') return []
+  // A folder being removed reads as not installed, as the live resolver reads it.
+  return (await listInstalledLocal()).filter((model) => !isLocalModelRemovalMarked(model.id))
 }
 
 export function buildDrainController(
@@ -805,7 +834,7 @@ export function buildDrainController(
     if (currentStoryStore.getCurrentStory()?.storyId !== storyId) return
     void refreshEmbeddingStatus(storyId, ctx)
   })
-  return createDrainController({
+  const controller = createDrainController({
     hasActiveRun: generationStore.hasActiveRun,
     // Scope asymmetry by design: the worker warms only the open branch, while the
     // swap engine re-embeds every branch of a story. Stale rows in other branches
@@ -815,6 +844,7 @@ export function buildDrainController(
       return open?.storyId === storyId ? [open.branchId] : []
     },
     loadStaleRows,
+    snapshotInstalled: snapshotDrainInstalled,
     resolveConfig: resolveDrainConfig,
     revalidateRows: revalidateAgainstStoredVectors,
     embedRows: drainEmbedRows,
@@ -826,4 +856,6 @@ export function buildDrainController(
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   })
+  setDrainRunningProbe(() => controller.runningStoryId())
+  return controller
 }

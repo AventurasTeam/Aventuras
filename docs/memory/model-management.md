@@ -483,10 +483,19 @@ scan):
     embed time.
 - **Live async wrapper (`resolveEmbedderConfigLive`):** Imperative and
   runtime call sites (`resolveStoryEmbedder`, `runStagingSwap`,
-  `relabelStory`, `resolveDrainConfig`, and the swap-resume pre-flight)
-  await a fresh `listInstalledLocal()` scan when the resolved backend is
-  `'local'` — short-circuiting with zero disk/IPC work when the backend
-  is `'provider'`.
+  `relabelStory`, and the swap-resume pre-flight) await a fresh
+  `listInstalledLocal()` scan when the resolved backend is `'local'` —
+  short-circuiting with zero disk/IPC work when the backend is
+  `'provider'`.
+- **The drain lists once per pass.** A drain pass takes one listing as
+  it starts (none for a `'provider'` story), and `resolveDrainConfig`
+  resolves every later check against it — each batch's top and the
+  commit of the revalidation clears — synchronously, with the story's
+  current settings, comparing the config's identity. No scan sits
+  between a check and its commit. A swap mid-pass still changes the
+  identity and stops the pass; a remove can't land mid-pass, since it
+  is refused while a drain runs for a story on the model
+  ([Removal](#removal)).
 - **Wizard gate (`resolveEmbedderGate`):** Accepts `installedLocal:
 readonly InstalledModelInfo[]` and delegates to
   `resolveEmbedderConfig`, so ready custom/HF-id models pass the gate
