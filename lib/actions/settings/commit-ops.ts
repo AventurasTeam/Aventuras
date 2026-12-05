@@ -140,12 +140,11 @@ export async function commitAppSettingsOps(
     planned.map((op) => opStatement(ctx.db, op)),
     ctx,
   )
-  const rearmed = new Set(
-    planned.flatMap((op) =>
-      op.kind === 'patch-provider' && op.applied.wipe.kind === 'always' ? [op.providerId] : [],
-    ),
-  )
   // The cache is gone once the batch lands, whether or not the re-read below succeeds.
-  for (const providerId of rearmed) clearTruncationNotices(providerId)
+  for (const op of planned) {
+    if (op.kind === 'patch-provider' && op.applied.wipe.kind === 'always') {
+      clearTruncationNotices(op.providerId)
+    }
+  }
   await rehydrateOrThrowStale(ctx)
 }
