@@ -350,3 +350,15 @@ slice-planning gate forces its resolution before that slice is planned.
   backend, which meets the `{ reason: 'no-model' }` sentinels in
   `lib/embedder-swap/app-deps.ts`. Found at Slice 7.5's review
   (2026-12-05). **Settled by** a blocked arm discriminated by backend.
+
+- **The abort-aware embedder resolve is written twice.** Per-turn
+  retrieval (`lib/pipeline/definitions/per-turn-retrieval.ts`) and the
+  close's happenings (`lib/pipeline/definitions/close-agent/close-happenings.ts`)
+  each wrap the awaited resolve in the same catch: a cancel ends the
+  phase aborted whatever the listing raised, anything else is rethrown,
+  and a cancel after the resolve outranks its failure. Slice 7.5's
+  review left them apart because Slice 7b.2 adds its probe capture
+  inside the retrieval copy's catch. Found at Slice 7.5's review
+  (2026-12-05). **Settled by** one helper taking the signal and the
+  resolve, once 7b.2's capture has landed, or a decision that the two
+  stay apart.
