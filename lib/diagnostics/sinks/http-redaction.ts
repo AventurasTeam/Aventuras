@@ -12,7 +12,8 @@ const knownHeaderNames = new Set<string>()
 // one under this length is hidden by its header's name alone.
 const MIN_HEADER_VALUE_SECRET_LENGTH = 20
 
-// fetch strips a header value's surrounding whitespace, so the trimmed form is the one sent.
+// fetch trims the ends of a whole header value, so that is the trimmed form; after a `Bearer ` prefix
+// and in a URL the raw form goes out.
 function addSecret(value: string): void {
   const trimmed = value.trim()
   if (trimmed.length === 0) return

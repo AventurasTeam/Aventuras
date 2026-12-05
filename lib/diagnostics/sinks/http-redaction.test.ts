@@ -333,6 +333,20 @@ describe('registerProviderSecrets', () => {
     },
   )
 
+  it('redacts a key stored with a leading space in the raw form that follows a Bearer prefix', () => {
+    registerProviderSecrets({ apiKey: ' sk-abc-456' })
+
+    expect(redactHeaderValue('Bearer  sk-abc-456')).toBe('***')
+  })
+
+  it('redacts a key stored with a leading space in the raw form a URL query carries', () => {
+    registerProviderSecrets({ apiKey: ' sk-abc-456' })
+
+    expect(redactUrl('https://a.test/v1?key=%20sk-abc-456&n=1')).toBe(
+      'https://a.test/v1?key=***&n=1',
+    )
+  })
+
   it('hides a registered custom header by name in any casing, whatever its value', () => {
     registerProviderSecrets({
       apiKey: '',
