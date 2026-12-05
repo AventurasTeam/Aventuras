@@ -1,4 +1,5 @@
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import { isInstalledModelReady, type InstalledModelInfo, type LastTestOutcome } from './installed'
 import { withLocalModelHold } from './local/removal-mark'
@@ -9,10 +10,6 @@ import { testEmbedder } from './service'
 export type EmbedderTestResult =
   | { ok: true; dim: number; ms: number }
   | { ok: false; kind: 'init' | 'call'; message: string }
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 async function recordOutcome(modelId: string, result: EmbedderTestResult): Promise<void> {
   const at = Date.now()

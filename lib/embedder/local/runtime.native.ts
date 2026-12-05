@@ -2,6 +2,7 @@ import { Directory, File } from 'expo-file-system'
 import type { InferenceSession, Tensor } from 'onnxruntime-react-native'
 
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 import type { EmbedderInstalledFolder, EmbedderWriteResult } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
@@ -279,10 +280,6 @@ function folderSizeBytes(dir: Directory): number {
 }
 
 type ManifestRead = EmbedderInstalledFolder['meta']
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 function parseJson(text: string): ManifestRead {
   try {
