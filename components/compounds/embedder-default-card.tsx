@@ -14,7 +14,6 @@ import {
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
-  findInstalledModel,
   getCatalogEntry,
   isInstalledModelReady,
   testEmbedder,
@@ -129,11 +128,7 @@ export function EmbedderDefaultCard({
 
   const storedLocalId =
     embeddingModelId != null && embeddingModelId.trim() !== '' ? embeddingModelId : null
-  const defaultInstall = useMemo(() => {
-    if (storedLocalId === null) return undefined
-    const match = findInstalledModel(readyInstalls, storedLocalId)
-    return match !== undefined && isInstalledModelReady(match) ? match : undefined
-  }, [readyInstalls, storedLocalId])
+  const defaultInstall = readyInstalls.find((model) => model.id === storedLocalId)
   // Only a listing that has landed can say the stored default isn't there.
   const notInstalledId =
     installedState.status === 'ready' && storedLocalId !== null && defaultInstall === undefined
