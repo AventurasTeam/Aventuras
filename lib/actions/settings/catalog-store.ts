@@ -34,11 +34,11 @@ const fetchedModelsSchema = providerInstanceSchema.shape.cachedModels
 const cachedAtSchema = providerInstanceSchema.shape.cachedAt.unwrap()
 
 /**
- * The provider element as the row holds it after a committed batch, unparsed; not exported from
- * the barrel. A failed read returns it from the store's re-read instead, and throws
- * `AppSettingsStaleStoreError` when that fails too.
+ * The provider element as the row holds it after a committed batch, unparsed. A failed read
+ * returns it from the store's re-read instead, and throws `AppSettingsStaleStoreError` when that
+ * fails too.
  */
-export async function readRowProvider(
+async function readRowProvider(
   db: DbCtx['db'],
   providerId: string,
 ): Promise<ProviderInstance | undefined> {
@@ -56,6 +56,31 @@ export async function readRowProvider(
     return providers.find((provider) => provider.id === providerId)
   }
   return rows[0]?.providers.find((provider) => provider.id === providerId)
+}
+
+/**
+ * Writes `rewrite(element)` over the stored provider `providerId`, a statement that guards itself
+ * in SQL, then reads the row back: `landed` when `isLanded` holds for it, else `endpoint-changed`.
+ * A failed store re-read, after a landing or after a failed read-back, throws
+ * `AppSettingsStaleStoreError`; not exported from the barrel.
+ */
+export async function runGuardedProviderWrite(
+  providerId: string,
+  rewrite: (elem: SQL) => SQL,
+  isLanded: (row: ProviderInstance) => boolean,
+  ctx: DbCtx,
+): Promise<GuardedWriteResult> {
+  const providers = jsonRewriteArrayElementById(appSettings.providers, providerId, rewrite)
+  await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, { providers })])
+  // runInTransaction reports nothing, so whether the statement matched is read back.
+  const row = await readRowProvider(ctx.db, providerId)
+  if (row === undefined || !isLanded(row)) {
+    // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
+    await rehydrateAppSettings(ctx.db)
+    return 'endpoint-changed'
+  }
+  await rehydrateOrThrowStale(ctx)
+  return 'landed'
 }
 
 // Merged from the row, not the store, so a dimension probed meanwhile on a fetched or custom id
@@ -125,19 +150,12 @@ export async function storeModelCatalog(
     return 'endpoint-changed'
   }
 
-  const providers = jsonRewriteArrayElementById(appSettings.providers, providerId, (elem) =>
-    landCatalogExpr(elem, providerId, held, models, fetchedAt),
+  return runGuardedProviderWrite(
+    providerId,
+    (elem) => landCatalogExpr(elem, providerId, held, models, fetchedAt),
+    (row) => row.endpoint === held.endpoint && row.cachedAt === fetchedAt,
+    ctx,
   )
-  await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, { providers })])
-  // runInTransaction reports nothing, so whether the statement matched is read back.
-  const row = await readRowProvider(ctx.db, providerId)
-  if (row === undefined || row.endpoint !== held.endpoint || row.cachedAt !== fetchedAt) {
-    // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
-    await rehydrateAppSettings(ctx.db)
-    return 'endpoint-changed'
-  }
-  await rehydrateOrThrowStale(ctx)
-  return 'landed'
 }
 
 /**

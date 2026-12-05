@@ -11,14 +11,14 @@ import {
   providerInstanceSchema,
 } from '@/lib/db'
 import { generateId } from '@/lib/ids'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore } from '@/lib/stores'
 
-import { readRowProvider, type GuardedWriteResult } from './catalog-store'
+import { runGuardedProviderWrite, type GuardedWriteResult } from './catalog-store'
 import { commitAppSettingsOps } from './commit-ops'
 import type { ProviderPatch } from './element-patch'
 import { AppSettingsStaleReferenceError } from './errors'
-import { jsonArg, jsonRewriteArrayElementById } from './json-write'
-import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
+import { jsonArg } from './json-write'
+import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import type { DbCtx } from '../types'
 
 /**
@@ -97,24 +97,15 @@ export async function recordProviderEmbeddingDim(
     return 'endpoint-changed'
   }
 
-  const providers = jsonRewriteArrayElementById(appSettings.providers, providerId, (elem) =>
-    upsertCachedModelCapabilities(elem, held.endpoint, modelId, embeddingDim),
+  return runGuardedProviderWrite(
+    providerId,
+    (elem) => upsertCachedModelCapabilities(elem, held.endpoint, modelId, embeddingDim),
+    (row) =>
+      row.endpoint === held.endpoint &&
+      row.cachedModels?.find((model) => model.id === modelId)?.capabilities?.embeddingDim ===
+        embeddingDim,
+    ctx,
   )
-  await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, { providers })])
-  // runInTransaction reports nothing, so whether the statement matched is read back.
-  const row = await readRowProvider(ctx.db, providerId)
-  const landed =
-    row !== undefined &&
-    row.endpoint === held.endpoint &&
-    row.cachedModels?.find((model) => model.id === modelId)?.capabilities?.embeddingDim ===
-      embeddingDim
-  if (!landed) {
-    // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
-    await rehydrateAppSettings(ctx.db)
-    return 'endpoint-changed'
-  }
-  await rehydrateOrThrowStale(ctx)
-  return 'landed'
 }
 
 export async function setDefaultProvider(id: string | null, ctx: DbCtx): Promise<void> {
