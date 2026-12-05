@@ -18,7 +18,7 @@ import type { RemoveLocalModelDialogProps } from './remove-local-model-dialog'
 
 type RemoveStatus = RemoveLocalModelDialogProps['status']
 
-/** A curated install's catalog display name, else its id. */
+/** The catalog's display name when the id is a catalog id, else the id. */
 export function localModelLabel(model: InstalledModelInfo): string {
   return getCatalogEntry(model.id)?.displayName ?? model.id
 }
@@ -42,7 +42,7 @@ export function useRemoveLocalModel(
   const modelId = model.id
   const modelLabel = localModelLabel(model)
   const folder = sanitizeModelDirName(modelId)
-  // Folder-compared: a damaged row's derived id is the lowercase folder name.
+  // Folder-compared: a damaged row's id is rebuilt from its folder name, which is lowercased.
   const isAppDefault = appSettingsStore.useAppSettings(
     (s) =>
       (s.defaultStorySettings.embeddingBackend ?? 'local') === 'local' &&
