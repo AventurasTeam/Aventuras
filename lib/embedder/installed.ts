@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import type { EmbedderInstalledFolder } from '@/types/embedder-bridge'
+import type { EmbedderInstalledFolder, EmbedderLastTestOutcome } from '@/types/embedder-bridge'
 
 import { getCatalogEntry } from './catalog'
 import { sanitizeModelDirName } from './local/sanitize'
@@ -45,7 +45,7 @@ const runtimeEpSchema = z.object({
   source: z.enum(['catalog', 'user']),
 })
 
-export type LastTestOutcome = { at: number; ok: true } | { at: number; ok: false; message: string }
+export type LastTestOutcome = EmbedderLastTestOutcome
 
 const lastTestSchema = z.union([
   z.object({ at: z.number(), ok: z.literal(true) }),

@@ -3,7 +3,7 @@ import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { embeddersRoot, requireModelDir } from './paths'
-import type { EmbedderErrorEnvelope, EmbedderInstalledFolder } from './types'
+import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderWriteResult } from './types'
 
 type EmbeddingTensor = { tolist(): number[][]; dims: number[] }
 
@@ -280,7 +280,7 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
 export async function removeInstalledModel(
   args: unknown,
   deps: { root?: string; isFolderBusy: (modelDir: string) => boolean },
-): Promise<{ ok: true } | { ok: false; message: string }> {
+): Promise<EmbedderWriteResult> {
   const { modelId } = (args ?? {}) as { modelId?: unknown }
   if (typeof modelId !== 'string') return { ok: false, message: 'modelId must be a string' }
   let dir: string

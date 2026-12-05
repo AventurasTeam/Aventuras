@@ -42,6 +42,14 @@ export type EmbedderManifestInput = {
   queryPrefix?: string
 }
 
+/** A `Test embedder` outcome as recorded in the model's folder. */
+export type EmbedderLastTestOutcome =
+  | { at: number; ok: true }
+  | { at: number; ok: false; message: string }
+
+/** A bridge write's outcome: a refusal or failure carries its message. */
+export type EmbedderWriteResult = { ok: true } | { ok: false; message: string }
+
 export type EmbedderDownloadProgress = {
   modelId: string
   fileName: string
@@ -78,8 +86,8 @@ export type EmbedderBridge = {
   /** Records a `Test embedder` outcome in the model's folder; refuses one without `meta.json`. */
   recordTestOutcome(args: {
     modelId: string
-    outcome: { at: number; ok: boolean; message?: string }
-  }): Promise<{ ok: true } | { ok: false; message: string }>
+    outcome: EmbedderLastTestOutcome
+  }): Promise<EmbedderWriteResult>
   listInstalled(): Promise<EmbedderInstalledFolder[]>
   downloadFile(args: {
     url: string
@@ -100,6 +108,6 @@ export type EmbedderBridge = {
   deletePartial(args: { modelId: string }): Promise<void>
   /** Evicts the model's cached session and tokenizer, then deletes its folder. Refused while
    *  one of main's own calls runs on it; never rejects. */
-  removeInstalled(args: { modelId: string }): Promise<{ ok: true } | { ok: false; message: string }>
+  removeInstalled(args: { modelId: string }): Promise<EmbedderWriteResult>
   onDownloadProgress(cb: (progress: EmbedderDownloadProgress) => void): () => void
 }

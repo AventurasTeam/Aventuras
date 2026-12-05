@@ -4,15 +4,12 @@ import { lstat, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { requireModelDir } from './paths'
+import type { EmbedderLastTestOutcome, EmbedderWriteResult } from './types'
 
 const LAST_TEST_FILE = 'last-test.json'
 const MAX_MESSAGE_LENGTH = 500
 
-type LastTestRecord = { at: number; ok: true } | { at: number; ok: false; message: string }
-
-export type RecordTestOutcomeResult = { ok: true } | { ok: false; message: string }
-
-function parseOutcome(value: unknown): LastTestRecord | null {
+function parseOutcome(value: unknown): EmbedderLastTestOutcome | null {
   if (typeof value !== 'object' || value === null) return null
   const { at, ok, message } = value as { at?: unknown; ok?: unknown; message?: unknown }
   if (typeof at !== 'number' || !Number.isFinite(at)) return null
@@ -41,7 +38,7 @@ async function lstatIfPresent(path: string): Promise<Stats | null> {
 export async function recordTestOutcome(
   args: unknown,
   root?: string,
-): Promise<RecordTestOutcomeResult> {
+): Promise<EmbedderWriteResult> {
   try {
     const { modelId, outcome } = (args ?? {}) as { modelId?: unknown; outcome?: unknown }
     if (typeof modelId !== 'string') return { ok: false, message: 'modelId must be a string' }

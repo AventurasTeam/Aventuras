@@ -2,7 +2,7 @@ import { Directory, File } from 'expo-file-system'
 import type { InferenceSession, Tensor } from 'onnxruntime-react-native'
 
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderInstalledFolder } from '@/types/embedder-bridge'
+import type { EmbedderInstalledFolder, EmbedderWriteResult } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
 import { embeddersRoot, modelDir } from './paths.native'
@@ -391,9 +391,7 @@ function deleteFolderKeepingManifestLast(dir: Directory): void {
   dir.delete()
 }
 
-export async function removeInstalledLocal(
-  modelId: string,
-): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function removeInstalledLocal(modelId: string): Promise<EmbedderWriteResult> {
   // Mirrors main's resolveModelDir: no segment may walk out of the embedders folder.
   const segments = modelId.split(/[/\\]/)
   if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
