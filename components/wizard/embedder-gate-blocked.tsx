@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
 
-import type { EmbedderGateBlockedReason } from './finish'
+import type { EmbedBlockedFields, EmbedderGateBlockedReason } from './finish'
 
 // Routed to the tab that holds the fix: only the install reasons go to Embedding models, and
 // `no-model` stays on Memory, where a local user picks a model and a provider user names one.
@@ -50,40 +50,27 @@ const BODY_KEY_BY_REASON = {
   string
 >
 
-type EmbedderGateBlockedProps = {
-  reason: EmbedderGateBlockedReason
-  backend: 'local' | 'provider'
-  /** The files a damaged install lacks; set with `model-files-missing`. */
-  missingFiles?: string[]
-  /** Manifest unreadable, invalid or naming another folder; set with `model-files-missing`. */
-  corruptMeta?: boolean
-  /** The local model the gate checked, by display name or id; set with the install reasons. */
-  modelLabel?: string
-}
+type EmbedderGateBlockedProps = EmbedBlockedFields
 
-export function embedGateBody({
-  reason,
-  backend,
-  missingFiles = [],
-  corruptMeta = false,
-  modelLabel,
-}: EmbedderGateBlockedProps): string {
-  const model = modelLabel ?? t('wizard:embedGate.modelFallback')
-  if (reason === 'model-files-missing') {
-    // Nothing missing yet not ready: the manifest itself can't be trusted.
-    return corruptMeta || missingFiles.length === 0
+export function embedGateBody(props: EmbedderGateBlockedProps): string {
+  if (props.reason === 'model-files-missing') {
+    const model = props.modelLabel
+    return props.corruptMeta
       ? t('wizard:embedGate.body.model-damaged', { model })
-      : t('wizard:embedGate.body.model-files-missing', { model, files: missingFiles.join(', ') })
+      : t('wizard:embedGate.body.model-files-missing', {
+          model,
+          files: props.missingFiles.join(', '),
+        })
   }
-  if (reason === 'model-not-installed') {
-    return t('wizard:embedGate.body.model-not-installed', { model })
+  if (props.reason === 'model-not-installed') {
+    return t('wizard:embedGate.body.model-not-installed', { model: props.modelLabel })
   }
   // 'no-model' is the one reason whose copy depends on the backend: local means
   // "pick a model", provider means "type a model name".
-  if (backend === 'provider' && reason === 'no-model') {
+  if (props.backend === 'provider' && props.reason === 'no-model') {
     return t('wizard:embedGate.body.no-model-provider')
   }
-  return t(BODY_KEY_BY_REASON[reason])
+  return t(BODY_KEY_BY_REASON[props.reason])
 }
 
 // Modal over the wizard shell. The gate stays hard: every exit (Escape, system back)

@@ -70,11 +70,8 @@ type GateState =
   | ({ status: 'blocked' } & EmbedderGateBlockedProps)
   | { status: 'unresolved'; message: string }
 
-function blockedGate(
-  result: Extract<EmbedderGateResult, { usable: false }>,
-  embeddingModelId: string | null,
-): GateState {
-  return { status: 'blocked', ...embedBlockedFields(result, embeddingModelId) }
+function blockedGate(result: Extract<EmbedderGateResult, { usable: false }>): GateState {
+  return { status: 'blocked', ...embedBlockedFields(result) }
 }
 
 async function resolveEntryGate(): Promise<GateState> {
@@ -98,7 +95,7 @@ async function resolveEntryGate(): Promise<GateState> {
     { embeddingModelId, embeddingProviderId, defaultStorySettings, providers },
     installedLocal,
   )
-  return result.usable ? { status: 'ok' } : blockedGate(result, embeddingModelId)
+  return result.usable ? { status: 'ok' } : blockedGate(result)
 }
 
 export default function WizardRoute() {
@@ -447,15 +444,7 @@ export default function WizardRoute() {
       {/* Portaled to the app root, so it would float above a pushed Settings
           screen — the wizard stays mounted underneath. Render only while this
           screen is focused. */}
-      {gate.status === 'blocked' && isFocused ? (
-        <EmbedderGateBlocked
-          reason={gate.reason}
-          backend={gate.backend}
-          missingFiles={gate.missingFiles}
-          corruptMeta={gate.corruptMeta}
-          modelLabel={gate.modelLabel}
-        />
-      ) : null}
+      {gate.status === 'blocked' && isFocused ? <EmbedderGateBlocked {...gate} /> : null}
       {gate.status === 'unresolved' && isFocused ? (
         <EmbedderGateUnresolved message={gate.message} onRetry={runEntryGate} />
       ) : null}

@@ -9,12 +9,25 @@ import {
 import { EMBEDDER_INTEGRATIONS, type EmbedderIntegration } from './integrations'
 import type { EmbedderConfig } from './types'
 
+/** An install that can't load: a manifest unreadable, invalid or naming another folder
+ *  (`corruptMeta`, so no file list), or a valid one naming files the folder lacks. */
+export type ModelFilesMissing =
+  | { reason: 'model-files-missing'; corruptMeta: true; missingFiles: readonly [] }
+  | {
+      reason: 'model-files-missing'
+      corruptMeta: false
+      missingFiles: readonly [string, ...string[]]
+    }
+
 export type EmbedderConfigFailure =
+  | { ok: false; reason: 'no-model' | 'no-provider' | 'missing-local-integration' }
   | {
       ok: false
-      reason: 'no-model' | 'no-provider' | 'model-not-installed' | 'missing-local-integration'
+      reason: 'model-not-installed'
+      /** The id looked up, as the story or app names it. */
+      modelId: string
     }
-  | { ok: false; reason: 'model-files-missing'; missingFiles: string[]; corruptMeta: boolean }
+  | ({ ok: false; modelId: string } & ModelFilesMissing)
 
 export type EmbedderConfigResolution = { ok: true; config: EmbedderConfig } | EmbedderConfigFailure
 
@@ -93,19 +106,24 @@ export function localEmbedderConfig(
   }
 }
 
+/** For an install `isInstalledModelReady` rejects: one that lacks no file can't be trusted
+ *  either, so it reads as corrupt. */
+export function modelFilesMissing(model: InstalledModelInfo): ModelFilesMissing {
+  if (model.corruptMeta || model.missingFiles.length === 0) {
+    return { reason: 'model-files-missing', corruptMeta: true, missingFiles: [] }
+  }
+  const [first, ...rest] = model.missingFiles
+  return { reason: 'model-files-missing', corruptMeta: false, missingFiles: [first, ...rest] }
+}
+
 function resolveInstalledLocal(
   modelId: string,
   installedLocal: readonly InstalledModelInfo[],
 ): EmbedderConfigResolution {
   const installed = findInstalledModel(installedLocal, modelId)
-  if (installed === undefined) return { ok: false, reason: 'model-not-installed' }
+  if (installed === undefined) return { ok: false, reason: 'model-not-installed', modelId }
   if (isInstalledModelReady(installed)) return localEmbedderConfig(installed)
-  return {
-    ok: false,
-    reason: 'model-files-missing',
-    missingFiles: [...installed.missingFiles],
-    corruptMeta: installed.corruptMeta,
-  }
+  return { ok: false, modelId, ...modelFilesMissing(installed) }
 }
 
 export function resolveEmbedderConfig(

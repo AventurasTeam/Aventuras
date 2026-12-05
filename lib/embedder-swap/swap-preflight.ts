@@ -4,6 +4,7 @@ import {
   resolveEmbedderConfigLive,
   type EmbedderConfigFailure,
   type InstalledModelInfo,
+  type ModelFilesMissing,
   type ProviderEmbeddingBlock,
 } from '@/lib/embedder'
 import { appSettingsStore } from '@/lib/stores'
@@ -14,10 +15,11 @@ export type SwapPreflight =
   | { status: 'resolvable' }
   | {
       status: 'unresolvable'
-      reason: EmbedderConfigFailure['reason'] | ProviderEmbeddingBlock
-      missingFiles?: string[]
-      corruptMeta?: boolean
+      reason:
+        | Exclude<EmbedderConfigFailure['reason'], 'model-files-missing'>
+        | ProviderEmbeddingBlock
     }
+  | ({ status: 'unresolvable' } & ModelFilesMissing)
 
 const RESOLVABLE: SwapPreflight = { status: 'resolvable' }
 
@@ -47,12 +49,8 @@ export async function checkSwapTarget(
   )
   if (resolution.ok) return RESOLVABLE
   if (resolution.reason === 'model-files-missing') {
-    return {
-      status: 'unresolvable',
-      reason: resolution.reason,
-      missingFiles: resolution.missingFiles,
-      corruptMeta: resolution.corruptMeta,
-    }
+    const { ok: _ok, modelId: _modelId, ...install } = resolution
+    return { status: 'unresolvable', ...install }
   }
   return { status: 'unresolvable', reason: resolution.reason }
 }

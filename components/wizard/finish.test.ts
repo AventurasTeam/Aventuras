@@ -1723,7 +1723,7 @@ describe('embedBlockedFields — entry gate', () => {
   function blockedFields(overrides: Partial<typeof app>, installed: InstalledModelInfo[]) {
     const gate = resolveEmbedderGate({ ...app, ...overrides }, installed)
     if (gate.usable) throw new Error('expected a blocked gate')
-    return embedBlockedFields(gate, overrides.embeddingModelId ?? app.embeddingModelId)
+    return embedBlockedFields(gate)
   }
 
   it('labels a model that is not installed by its catalog display name', () => {

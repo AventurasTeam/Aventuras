@@ -20,10 +20,12 @@ import {
   findInstalledModel,
   getCatalogEntry,
   isInstalledModelReady,
+  modelFilesMissing,
   testInstalledModel,
   toDialogCatalogEntry,
   type CatalogModelEntry,
   type EmbedderTestResult,
+  type ModelFilesMissing,
 } from '@/lib/embedder'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
@@ -181,10 +183,10 @@ export function EmbeddingModelsPanel({
   )
 }
 
-function damageLine(model: InstalledModelInfo): string {
-  return model.missingFiles.length > 0
-    ? t('settings:embedding.missingFiles', { files: model.missingFiles.join(', ') })
-    : t('settings:embedding.damagedInstall')
+function damageLine(damage: ModelFilesMissing): string {
+  return damage.corruptMeta
+    ? t('settings:embedding.damagedInstall')
+    : t('settings:embedding.missingFiles', { files: damage.missingFiles.join(', ') })
 }
 
 function InstalledModelRow({
@@ -248,7 +250,7 @@ function InstalledModelRow({
               </View>
               {ready ? null : (
                 <Text size="xs" className="text-danger">
-                  {`⚠ ${damageLine(model)}`}
+                  {`⚠ ${damageLine(modelFilesMissing(model))}`}
                 </Text>
               )}
             </View>

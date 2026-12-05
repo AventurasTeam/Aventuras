@@ -69,13 +69,19 @@ describe('resolveEmbedderGate — local', () => {
       usable: false,
       backend: 'local',
       reason: 'model-not-installed',
+      modelId: LOCAL_CATALOG_ID,
     })
   })
 
   it('blocks an id the catalog has never heard of, not installed, as model-not-installed', () => {
     expect(
       resolveEmbedderGate(localApp('not-a-real-model'), [installedModel(LOCAL_CATALOG_ID)]),
-    ).toEqual({ usable: false, backend: 'local', reason: 'model-not-installed' })
+    ).toEqual({
+      usable: false,
+      backend: 'local',
+      reason: 'model-not-installed',
+      modelId: 'not-a-real-model',
+    })
   })
 
   it('blocks a damaged install with model-files-missing, naming the files', () => {
@@ -85,6 +91,7 @@ describe('resolveEmbedderGate — local', () => {
       usable: false,
       backend: 'local',
       reason: 'model-files-missing',
+      modelId: LOCAL_CATALOG_ID,
       missingFiles: ['tokenizer.json'],
       corruptMeta: false,
     })
@@ -99,6 +106,7 @@ describe('resolveEmbedderGate — local', () => {
       usable: false,
       backend: 'local',
       reason: 'model-files-missing',
+      modelId: LOCAL_CATALOG_ID,
       missingFiles: [],
       corruptMeta: true,
     })

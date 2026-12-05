@@ -574,7 +574,7 @@ describe('resolveStorySwapConfigLive', () => {
         { modelId: GEMMA, backend: 'local' },
         vi.fn(async () => [installedModel(MINILM)]),
       ),
-    ).resolves.toEqual({ ok: false, reason: 'model-not-installed' })
+    ).resolves.toEqual({ ok: false, reason: 'model-not-installed', modelId: GEMMA })
   })
 
   it("lists nothing for a provider target, reading its provider's capabilities", async () => {
@@ -1734,7 +1734,11 @@ describe('buildDrainController — the pass listing', () => {
     await openStory(storySettings({ embeddingBackend: 'local' }, MINILM, null))
     const deps = drainDepsOf()
 
-    expect(deps.resolveConfig('s1', [])).toEqual({ ok: false, reason: 'model-not-installed' })
+    expect(deps.resolveConfig('s1', [])).toEqual({
+      ok: false,
+      reason: 'model-not-installed',
+      modelId: MINILM,
+    })
     expect(deps.resolveConfig('s1', [installedModel(MINILM)])).toMatchObject({
       ok: true,
       config: { backend: 'local', modelId: MINILM },

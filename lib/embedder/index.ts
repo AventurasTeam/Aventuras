@@ -28,12 +28,18 @@ export type {
   RuntimeEp,
 } from './installed'
 
-export { embedderReadDim, localEmbedderConfig, resolveEmbedderConfig } from './resolve-config'
+export {
+  embedderReadDim,
+  localEmbedderConfig,
+  modelFilesMissing,
+  resolveEmbedderConfig,
+} from './resolve-config'
 export type {
   EmbedderAppDefaults,
   EmbedderConfigFailure,
   EmbedderConfigResolution,
   EmbedderResolveOpts,
+  ModelFilesMissing,
 } from './resolve-config'
 export { resolveEmbedderConfigLive } from './resolve-live'
 

@@ -736,6 +736,7 @@ describe('removeLocalModel', () => {
       await expect(resolveEmbedderConfigLive(onModel, NO_APP_DEFAULT, {})).resolves.toEqual({
         ok: false,
         reason: 'model-not-installed',
+        modelId: MINILM,
       })
       await expect(embedLocal(MINILM, ['query'])).rejects.toBeInstanceOf(EmbedderInitError)
       expect(bridge.embed).toHaveBeenCalledOnce()

@@ -408,7 +408,7 @@ describe('resolveEmbedderConfig against the installed listing', () => {
       installedLocal: [installedModel(GEMMA)],
     })
 
-    expect(result).toEqual({ ok: false, reason: 'model-not-installed' })
+    expect(result).toEqual({ ok: false, reason: 'model-not-installed', modelId: MINILM })
   })
 
   it('reads an id the catalog has never heard of, not installed, as not installed', () => {
@@ -416,7 +416,11 @@ describe('resolveEmbedderConfig against the installed listing', () => {
       installedLocal: [],
     })
 
-    expect(result).toEqual({ ok: false, reason: 'model-not-installed' })
+    expect(result).toEqual({
+      ok: false,
+      reason: 'model-not-installed',
+      modelId: 'acme/never-installed',
+    })
   })
 
   it('reports a damaged install with the files it is missing', () => {
@@ -427,6 +431,7 @@ describe('resolveEmbedderConfig against the installed listing', () => {
     expect(result).toEqual({
       ok: false,
       reason: 'model-files-missing',
+      modelId: MINILM,
       missingFiles: ['tokenizer.json'],
       corruptMeta: false,
     })
@@ -445,6 +450,21 @@ describe('resolveEmbedderConfig against the installed listing', () => {
     expect(result).toEqual({
       ok: false,
       reason: 'model-files-missing',
+      modelId: MINILM,
+      missingFiles: [],
+      corruptMeta: true,
+    })
+  })
+
+  it('reads a not-ready install that lacks no file as damaged, never as an empty file list', () => {
+    const result = resolveEmbedderConfig(localStory(MINILM), appDefaults(), {
+      installedLocal: [installedModel(MINILM, { dim: 0 })],
+    })
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'model-files-missing',
+      modelId: MINILM,
       missingFiles: [],
       corruptMeta: true,
     })
