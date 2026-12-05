@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -129,6 +130,36 @@ describe('recordTestOutcome', () => {
 
     expect(result.ok).toBe(false)
     expect(readdirSync(parent).sort()).toEqual(['embedders', 'meta.json'])
+  })
+
+  it('refuses a model folder that is a symlink and writes nothing through it', async () => {
+    const root = makeTempRoot('embedders-last-test-root-')
+    const outside = makeTempRoot('embedders-last-test-outside-')
+    writeFileSync(join(outside, 'meta.json'), JSON.stringify({ id: MODEL_ID, installedAt: 0 }))
+    symlinkSync(outside, join(root, DIR_NAME))
+
+    const result = await recordTestOutcome(
+      { modelId: MODEL_ID, outcome: { at: AT, ok: true } },
+      root,
+    )
+
+    expect(result).toEqual({ ok: false, message: `No installed model "${MODEL_ID}"` })
+    expect(readdirSync(outside)).toEqual(['meta.json'])
+  })
+
+  it('refuses a folder whose meta.json is a symlink and writes nothing', async () => {
+    const { root, dir } = modelFolder({ withMeta: false })
+    const outside = makeTempRoot('embedders-last-test-outside-')
+    writeFileSync(join(outside, 'meta.json'), JSON.stringify({ id: MODEL_ID, installedAt: 0 }))
+    symlinkSync(join(outside, 'meta.json'), join(dir, 'meta.json'))
+
+    const result = await recordTestOutcome(
+      { modelId: MODEL_ID, outcome: { at: AT, ok: true } },
+      root,
+    )
+
+    expect(result).toEqual({ ok: false, message: `No installed model "${MODEL_ID}"` })
+    expect(readdirSync(dir)).toEqual(['meta.json'])
   })
 
   it('removes its temporary file when the rename fails', async () => {
