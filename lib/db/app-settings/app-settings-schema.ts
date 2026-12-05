@@ -105,7 +105,14 @@ export const providerInstanceSchema = z.object({
   embedBatchTokenLimit: z.number().int().positive().optional(),
   favoriteModelIds: z.array(z.string()),
   cachedModels: z
-    .array(z.object({ id: z.string(), capabilities: providerCapabilitiesSchema.optional() }))
+    .array(
+      z.object({
+        id: z.string(),
+        capabilities: providerCapabilitiesSchema.optional(),
+        /** The last landed catalog fetch listed this id; only `storeModelCatalog` sets it (C10). */
+        listed: z.literal(true).optional(),
+      }),
+    )
     .optional(),
   customModelIds: z.array(z.string()).optional(),
   /**

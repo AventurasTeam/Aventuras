@@ -19,6 +19,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { clearModelCache, storeModelCatalog, type FetchedCatalog } from './catalog-store'
+import { removeCustomModelId } from './model-lists'
 import { recordProviderEmbeddingDim } from './providers'
 
 let testDb: Awaited<ReturnType<typeof createTestDb>>
@@ -91,10 +92,10 @@ describe('storeModelCatalog: the endpoint guard', () => {
       'landed',
     )
 
-    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'm1' }])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'm1', listed: true }])
     expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
     expect(appSettingsStore.getAppSettings().providers[0].cachedModels).toStrictEqual([
-      { id: 'm1' },
+      { id: 'm1', listed: true },
     ])
   })
 
@@ -132,7 +133,7 @@ describe('storeModelCatalog: the endpoint guard', () => {
       'landed',
     )
 
-    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'a' }])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'a', listed: true }])
     expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
   })
 
@@ -217,6 +218,7 @@ describe('storeModelCatalog: the merge', () => {
           embedding: true,
           embeddingDim: 768,
         },
+        listed: true,
       },
     ])
   })
@@ -241,6 +243,7 @@ describe('storeModelCatalog: the merge', () => {
           embedding: true,
           embeddingDim: 768,
         },
+        listed: true,
       },
     ])
   })
@@ -268,9 +271,9 @@ describe('storeModelCatalog: the merge', () => {
 
     // claude-3.5 is a custom id the fetch lists: one entry, at its fetch position, its window kept.
     expect(rowProvider('p1')?.cachedModels).toStrictEqual([
-      { id: 'b' },
-      { id: 'claude-3.5', capabilities: { contextWindow: 8_192 } },
-      { id: 'a' },
+      { id: 'b', listed: true },
+      { id: 'claude-3.5', capabilities: { contextWindow: 8_192 }, listed: true },
+      { id: 'a', listed: true },
       { id: 'org/model:tag', capabilities: { embedding: true, embeddingDim: 64 } },
     ])
   })
@@ -302,7 +305,7 @@ describe('storeModelCatalog: the merge', () => {
     )
 
     expect(rowProvider('p1')?.cachedModels).toStrictEqual([
-      { id: 'e1', capabilities: { embedding: true, embeddingDim: 1_024 } },
+      { id: 'e1', capabilities: { embedding: true, embeddingDim: 1_024 }, listed: true },
     ])
   })
 
@@ -321,6 +324,55 @@ describe('storeModelCatalog: the merge', () => {
   })
 })
 
+describe('storeModelCatalog: the listed flag', () => {
+  it('flags each entry the fetch lists, a custom id among them, and no custom-only entry', async () => {
+    await storeProviders([
+      {
+        ...P1,
+        customModelIds: ['c1', 'c2'],
+        cachedModels: [{ id: 'c2', capabilities: { embedding: true, embeddingDim: 64 } }],
+      },
+    ])
+
+    expect(
+      await storeModelCatalog(
+        'p1',
+        fetchedFrom('http://x/v1', [{ id: 'm1' }, { id: 'c1' }]),
+        ctx(),
+      ),
+    ).toBe('landed')
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'm1', listed: true },
+      { id: 'c1', listed: true },
+      { id: 'c2', capabilities: { embedding: true, embeddingDim: 64 } },
+    ])
+  })
+
+  it('drops the flag from a custom-only entry an earlier refresh listed', async () => {
+    await storeProviders([
+      {
+        ...P1,
+        customModelIds: ['c2'],
+        cachedModels: [
+          { id: 'c2', capabilities: { contextWindow: 8_192 }, listed: true },
+          { id: 'm1', listed: true },
+        ],
+        cachedAt: 1,
+      },
+    ])
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx())).toBe(
+      'landed',
+    )
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'm1', listed: true },
+      { id: 'c2', capabilities: { contextWindow: 8_192 } },
+    ])
+  })
+})
+
 describe('storeModelCatalog: the stale store', () => {
   it('throws AppSettingsStaleStoreError when it lands and the re-read fails, the list on disk', async () => {
     await storeProviders([P1])
@@ -330,7 +382,7 @@ describe('storeModelCatalog: the stale store', () => {
       storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'm1' }]), ctx()),
     ).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
 
-    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'm1' }])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'm1', listed: true }])
     expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
   })
 
@@ -365,7 +417,7 @@ describe('storeModelCatalog beside the dimension writer', () => {
 
     expect(results).toEqual(['landed', 'landed'])
     expect(rowProvider('p1')?.cachedModels).toStrictEqual([
-      { id: 'chat-a' },
+      { id: 'chat-a', listed: true },
       { id: 'embed-custom', capabilities: { embedding: true, embeddingDim: 768 } },
     ])
     expect(rowProvider('p1')?.cachedAt).toBe(FETCHED_AT)
@@ -393,8 +445,8 @@ describe('storeModelCatalog beside the dimension writer', () => {
 
     expect(results).toEqual(['landed', 'landed'])
     expect(rowProvider('p1')?.cachedModels).toStrictEqual([
-      { id: 'chat-a' },
-      { id: 'embed-b', capabilities: { embedding: true, embeddingDim: 1_024 } },
+      { id: 'chat-a', listed: true },
+      { id: 'embed-b', capabilities: { embedding: true, embeddingDim: 1_024 }, listed: true },
     ])
   })
 
@@ -412,6 +464,47 @@ describe('storeModelCatalog beside the dimension writer', () => {
 
     expect(rowProvidersText()).toBe(afterFetch)
     expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'c1' }])
+    expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(false)
+  })
+})
+
+describe('the fetched-list predicate through the writers', () => {
+  it('reads true after a fetch that lists only a custom id', async () => {
+    await storeProviders([{ ...P1, customModelIds: ['c1'] }])
+
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', [{ id: 'c1' }]), ctx())).toBe(
+      'landed',
+    )
+
+    expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(true)
+  })
+
+  it('reads false once a custom id an empty fetch kept is removed, its entry left behind', async () => {
+    await storeProviders([{ ...P1, customModelIds: ['c2'], cachedModels: [{ id: 'c2' }] }])
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', []), ctx())).toBe('landed')
+
+    await removeCustomModelId('p1', 'c2', ctx())
+
+    expect(rowProvider('p1')?.customModelIds).toStrictEqual([])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'c2' }])
+    expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(false)
+  })
+
+  it('reads false once a custom id probed after an empty fetch is removed, its entry left behind', async () => {
+    await storeProviders([{ ...P1, customModelIds: ['c3'] }])
+    expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', []), ctx())).toBe('landed')
+    expect(
+      await recordProviderEmbeddingDim(
+        { providerId: 'p1', modelId: 'c3', embeddingDim: 384, endpoint: 'http://x/v1' },
+        ctx(),
+      ),
+    ).toBe('landed')
+
+    await removeCustomModelId('p1', 'c3', ctx())
+
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
+      { id: 'c3', capabilities: { embedding: true, embeddingDim: 384 } },
+    ])
     expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(false)
   })
 })

@@ -604,7 +604,7 @@ describe('the launch catalog refresh', () => {
     expect(pending[0].request.url).toBe('http://llm.test/v1/models')
 
     pending[0].answer(json({ data: [{ id: 'm-1' }] }))
-    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1' }]))
+    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
   })
 
   it('starts none after a config-corrupt hydrate, though the store still holds a provider', async () => {
@@ -628,7 +628,7 @@ describe('the launch catalog refresh', () => {
     const fetchMock = stubFetch(async () => json({ data: [{ id: 'm-1' }] }))
 
     await runBootstrap(ctx)
-    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1' }]))
+    await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
     await runBootstrap(ctx)
     await settle()
 

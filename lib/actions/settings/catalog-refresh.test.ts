@@ -148,8 +148,8 @@ describe('refreshProviderCatalog', () => {
     expect(requests[0].headers.get('authorization')).toBe('Bearer sk-stored-key')
     const provider = stored('prov_local')
     expect(provider?.cachedModels).toEqual([
-      { id: 'm-a', capabilities: { contextWindow: 8192 } },
-      { id: 'nomic-embed-text', capabilities: { embedding: true } },
+      { id: 'm-a', capabilities: { contextWindow: 8192 }, listed: true },
+      { id: 'nomic-embed-text', capabilities: { embedding: true }, listed: true },
     ])
     expect(provider?.cachedAt).toBeGreaterThanOrEqual(before)
     expect(provider?.cachedAt).toBeLessThanOrEqual(Date.now())
@@ -240,7 +240,11 @@ describe('refreshProviderCatalog', () => {
 
     expect(await refreshing).toEqual({ ok: true, count: 1 })
     expect(stored('prov_local')?.cachedModels).toEqual([
-      { id: 'nomic-embed-text', capabilities: { embedding: true, embeddingDim: 768 } },
+      {
+        id: 'nomic-embed-text',
+        capabilities: { embedding: true, embeddingDim: 768 },
+        listed: true,
+      },
     ])
   })
 
@@ -257,7 +261,9 @@ describe('refreshProviderCatalog', () => {
 
     expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 2 })
 
-    expect(stored('prov_local')?.cachedModels).toEqual(cachedModels)
+    expect(stored('prov_local')?.cachedModels).toEqual(
+      cachedModels.map((model) => ({ ...model, listed: true })),
+    )
   })
 
   it('lets a configuration error through, fetching and logging nothing', async () => {
@@ -338,7 +344,7 @@ describe('refreshProviderCatalog', () => {
 
     expect(await refreshProviderCatalog('prov_local', ctx())).toEqual({ ok: true, count: 1 })
 
-    expect(stored('prov_local')?.cachedModels).toEqual([probed])
+    expect(stored('prov_local')?.cachedModels).toEqual([{ ...probed, listed: true }])
   })
 
   it('lets a stale-store error through unwrapped, with the list on disk', async () => {
@@ -353,7 +359,7 @@ describe('refreshProviderCatalog', () => {
     )
 
     const [row] = await db.select({ providers: appSettings.providers }).from(appSettings)
-    expect(row.providers[0].cachedModels).toEqual([{ id: 'm-a' }])
+    expect(row.providers[0].cachedModels).toEqual([{ id: 'm-a', listed: true }])
     expect(row.providers[0].cachedAt).toEqual(expect.any(Number))
     expect(logsOf('provider.catalog_refreshed')).toEqual([])
   })

@@ -7,31 +7,48 @@ type ListState = Pick<ProviderInstance, 'cachedAt' | 'cachedModels' | 'customMod
 
 describe('hasFetchedModelList', () => {
   it.each<[string, ListState, boolean]>([
-    ['false with cachedAt unset', { cachedModels: [{ id: 'm-1' }] }, false],
+    ['false with cachedAt unset', { cachedModels: [{ id: 'm-1', listed: true }] }, false],
     ['false with cachedAt set and no cached models', { cachedAt: 1 }, false],
     ['false with cachedAt set and an empty cache', { cachedAt: 1, cachedModels: [] }, false],
     [
-      'false with cachedAt set and the only cached entry a custom id',
+      "false with cachedAt set and the only entry a custom id's, unflagged",
       { cachedAt: 1, cachedModels: [{ id: 'c-1' }], customModelIds: ['c-1'] },
       false,
     ],
     [
-      'false with the only entry a listed id that is also a custom id',
+      "false with cachedAt set and the only entry a probe's, unflagged",
       {
         cachedAt: 1,
-        cachedModels: [{ id: 'm-1', capabilities: { contextWindow: 8192 } }],
-        customModelIds: ['m-1'],
+        cachedModels: [{ id: 'e-1', capabilities: { embedding: true, embeddingDim: 768 } }],
       },
       false,
     ],
     [
-      'true with cachedAt set and one cached id that is not a custom id',
-      { cachedAt: 1, cachedModels: [{ id: 'c-1' }, { id: 'm-1' }], customModelIds: ['c-1'] },
+      'false with cachedAt set and only unflagged entries no custom id names',
+      { cachedAt: 1, cachedModels: [{ id: 'm-1' }, { id: 'm-2' }] },
+      false,
+    ],
+    [
+      'true with the only entry a listed id that is also a custom id, flagged by the fetch',
+      {
+        cachedAt: 1,
+        cachedModels: [{ id: 'm-1', capabilities: { contextWindow: 8192 }, listed: true }],
+        customModelIds: ['m-1'],
+      },
+      true,
+    ],
+    [
+      'true with cachedAt set and one flagged entry beside an unflagged custom one',
+      {
+        cachedAt: 1,
+        cachedModels: [{ id: 'c-1' }, { id: 'm-1', listed: true }],
+        customModelIds: ['c-1'],
+      },
       true,
     ],
     [
       'true with cachedAt 0, a stored timestamp',
-      { cachedAt: 0, cachedModels: [{ id: 'm-1' }] },
+      { cachedAt: 0, cachedModels: [{ id: 'm-1', listed: true }] },
       true,
     ],
   ])('%s', (_label, provider, expected) => {

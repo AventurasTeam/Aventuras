@@ -295,6 +295,47 @@ describe('recordProviderEmbeddingDim', () => {
     ])
   })
 
+  it('keeps the listed flag on a listed entry it updates', async () => {
+    await addProvider(
+      { ...oaiProvider, cachedModels: [{ id: 'm1', listed: true }], cachedAt: 1000 },
+      ctx(),
+    )
+
+    expect(await recordProviderEmbeddingDim(dim({ modelId: 'm1', embeddingDim: 768 }), ctx())).toBe(
+      'landed',
+    )
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toStrictEqual([
+      { id: 'm1', listed: true, capabilities: { embedding: true, embeddingDim: 768 } },
+    ])
+  })
+
+  it.each<[string, ProviderInstance]>([
+    [
+      'a custom id beside a fetched list',
+      {
+        ...oaiProvider,
+        customModelIds: ['c2'],
+        cachedModels: [{ id: 'm1', listed: true }],
+        cachedAt: 1000,
+      },
+    ],
+    ['an id while no list is fetched', { ...oaiProvider }],
+  ])('appends %s with no listed flag', async (_label, provider) => {
+    await addProvider(provider, ctx())
+    const modelId = provider.customModelIds?.[0] ?? 'e1'
+
+    expect(await recordProviderEmbeddingDim(dim({ modelId, embeddingDim: 384 }), ctx())).toBe(
+      'landed',
+    )
+
+    const appended = (await rowProvider('prov-1'))?.cachedModels?.find((m) => m.id === modelId)
+    expect(appended).toStrictEqual({
+      id: modelId,
+      capabilities: { embedding: true, embeddingDim: 384 },
+    })
+  })
+
   it('reports not-listed for a non-custom id once the row holds a fetched list the store lacks, and catches the store up', async () => {
     await addProvider(
       { ...oaiProvider, customModelIds: ['c1'], cachedModels: [{ id: 'm1' }] },

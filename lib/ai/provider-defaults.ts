@@ -18,14 +18,12 @@ export type ProviderDefaultsTable = Readonly<
 export const PROVIDER_DEFAULTS: ProviderDefaultsTable = {}
 
 /**
- * Whether a catalog fetch stored a list to check models against: `cachedAt` set and a cached
- * model that isn't a custom id. Custom ids survive a cache clear and a probe's entry carries no
- * `cachedAt`, so neither makes a list (C10, R25).
+ * Whether a catalog fetch stored a list to check models against: `cachedAt` set and an entry the
+ * fetch flagged `listed`. Custom and probed entries carry none, so neither makes one (C10).
  */
 export function hasFetchedModelList(
-  provider: Pick<ProviderInstance, 'cachedAt' | 'cachedModels' | 'customModelIds'>,
+  provider: Pick<ProviderInstance, 'cachedAt' | 'cachedModels'>,
 ): boolean {
   if (provider.cachedAt === undefined) return false
-  const custom = new Set(provider.customModelIds ?? [])
-  return (provider.cachedModels ?? []).some((model) => !custom.has(model.id))
+  return (provider.cachedModels ?? []).some((model) => model.listed === true)
 }

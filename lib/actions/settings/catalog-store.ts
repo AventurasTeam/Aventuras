@@ -43,7 +43,8 @@ export async function readRowProvider(
 // Merged from the row, not the store, so a dimension probed meanwhile stays. The provider is
 // re-read uncorrelated, so `stored` is materialized and its join by id indexed (correlated, the
 // join runs in O(n·m)). `->` keeps a kept flag a JSON boolean where json_extract gives 1, and
-// json_patch onto '{}' drops the null of each kept key the stored entry lacks.
+// json_patch onto '{}' drops the null of each kept key the stored entry lacks. Only this fetch's
+// entries carry `listed`; a kept custom entry loses one an earlier fetch set.
 function landCatalogExpr(
   elem: SQL,
   providerId: string,
@@ -74,11 +75,11 @@ function landCatalogExpr(
           f.caps)
         FROM fetched f LEFT JOIN stored s ON s.id = f.id),
       merged(part, pos, entry) AS (
-        SELECT 0, pos, CASE WHEN caps = '{}' THEN json_object('id', id)
-                            ELSE json_object('id', id, 'capabilities', json(caps)) END
+        SELECT 0, pos, CASE WHEN caps = '{}' THEN json_object('id', id, 'listed', json('true'))
+            ELSE json_object('id', id, 'capabilities', json(caps), 'listed', json('true')) END
         FROM landed
         UNION ALL
-        SELECT 1, s.pos, s.entry FROM stored s
+        SELECT 1, s.pos, json_remove(s.entry, '$.listed') FROM stored s
         WHERE s.id IN (SELECT c.value FROM stored_provider,
             json_each(COALESCE(json_extract(stored_provider.doc, '$.customModelIds'), '[]')) c)
           AND s.id NOT IN (SELECT id FROM fetched))
