@@ -399,6 +399,32 @@ describe('recordProviderEmbeddingDim', () => {
     expect(stored?.cachedAt).toBe(1000)
   })
 
+  it("updates a held claude-3.5's entry by its literal id, leaving a claude-3 sibling alone", async () => {
+    await addProvider(
+      {
+        ...oaiProvider,
+        cachedModels: [
+          { id: 'claude-3', capabilities: { contextWindow: 8192 } },
+          { id: 'claude-3.5', capabilities: { contextWindow: 16384 } },
+        ],
+        cachedAt: 1000,
+      },
+      ctx(),
+    )
+
+    expect(
+      await recordProviderEmbeddingDim(dim({ modelId: 'claude-3.5', embeddingDim: 64 }), ctx()),
+    ).toBe('landed')
+
+    expect((await rowProvider('prov-1'))?.cachedModels).toStrictEqual([
+      { id: 'claude-3', capabilities: { contextWindow: 8192 } },
+      {
+        id: 'claude-3.5',
+        capabilities: { contextWindow: 16384, embedding: true, embeddingDim: 64 },
+      },
+    ])
+  })
+
   it.each(['claude-3.5', 'org/model:tag'])(
     'stores the dimension of %s under its literal id',
     async (modelId) => {
