@@ -14,9 +14,13 @@ export class AppSettingsStaleReferenceError extends Error {
   readonly missingProviderIds: readonly string[]
   readonly missingProfileIds: readonly string[]
 
-  constructor(missing: { providerIds?: readonly string[]; profileIds?: readonly string[] }) {
+  constructor(
+    missing: { providerIds?: readonly string[]; profileIds?: readonly string[] },
+    options?: { cause?: unknown },
+  ) {
     super(
       `App settings no longer hold ${describeMissing(missing.providerIds ?? [], missing.profileIds ?? [])}`,
+      options,
     )
     this.name = 'AppSettingsStaleReferenceError'
     this.missingProviderIds = missing.providerIds ?? []
