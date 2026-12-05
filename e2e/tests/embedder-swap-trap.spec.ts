@@ -9,8 +9,7 @@ import { storySettings } from '../locators/story-settings'
 
 const HERO_STORY = 'story_hero'
 const HERO_TITLE = 'The Veilstone Courier'
-// Outside the catalog and never installed: a catalog target used to resolve from the catalog
-// alone, so only a non-catalog one wedged both Resume and Cancel switch.
+// Outside the catalog and never installed: nothing can resolve it, so neither half may lean on the catalog.
 const MISSING_TARGET = 'e2e/removed-embedder'
 
 async function storedSettings(app: LaunchedApp): Promise<Record<string, unknown>> {
