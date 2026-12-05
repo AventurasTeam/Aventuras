@@ -497,6 +497,8 @@ describe('removeInstalledModel', () => {
       builds += 1
       return Object.assign(stubPipeline(unitVectors), {
         dispose: async () => {
+          // Records at completion: a release the remove doesn't await lands after the delete.
+          await new Promise((resolve) => setTimeout(resolve, 20))
           disposedWithFolder.push(existsSync(dir))
         },
       })
