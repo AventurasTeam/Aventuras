@@ -492,16 +492,8 @@ which is what keeps them testable.
 Alongside the pipeline, `BackgroundTaskCoordinator` handles what happens _after_ a turn — the chapter
 threshold check, lore management and the style review — on its own dependency object.
 
-The style review is read from the current path, not from a per-story counter
-(`styleReviewSelection.ts`). A review is stored on the newest narration it read (see
-[persistence.md](persistence.md)), so a branch inherits the reviews on its inherited entries, and a
-regenerate, revert or deletion takes a review along with its entry. A review runs only after a new
-turn, once the narrations since the newest review on the path, failed or not, reach the trigger
-interval; regenerating, retrying and switching branches never start one. The narrator gets the
-newest review on the path that did not fail, unless more than
-`max(triggerInterval, recentEntriesCount / 2)` narrations follow it, so a failed review keeps the
-earlier guidance. A reply the schema rejects keeps its valid phrases; one with none left is a
-failure.
+The style review runs on the newest narration and is chosen from the current path; see
+[style-reviews-live-on-entries](../decisions/2026-12-04-style-reviews-live-on-entries.md).
 
 ### The generation lease
 

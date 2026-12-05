@@ -66,18 +66,8 @@ The database, the native layer that moves bytes around it, and the settings blob
   that was stored. It is per list: a keyword that repeats the entry's name or an
   alias is the cleaner's and the merge's to drop, not the writers'. A stored `injection` that is not
   an object reads as the default, and vault `entries` that are not a list read as `[]`.
-- **Style reviews are rows on entries** (`style_reviews`, migration 049), shaped like
-  `time_anchors`: one per entry (`UNIQUE entry_id`), deleted with the entry or the story by
-  `ON DELETE CASCADE`, and inherited by a branch through the entry. The entry is the newest narration
-  on the path when the review started; a review that failed has `NULL` phrases and a `failure`.
-  Every review is kept until its entry goes. The cascade is safe only while no path deletes an entry
-  and re-inserts it under the same id. An insert whose entry was deleted while the review ran fails
-  on the foreign key, and `insertStyleReview` drops it. The table is excluded from sync's edit
-  counting: the app writes it after a counted narration. Migration 049 also dropped
-  `stories.style_review_state`, the single per-story review it replaces, without converting it. The
-  `.avt` export (v1.12.0) and the sync payload carry `styleReviews`, omitted when empty; import binds
-  each to its entry's new id and drops one whose entry is not imported. How a review is chosen is in
-  [overview.md](overview.md).
+- **`style_reviews`** (migration 049): one row per reviewed narration; see
+  [style-reviews-live-on-entries](../decisions/2026-12-04-style-reviews-live-on-entries.md).
 - **`stories.retry_state` is a JSON blob**, so fields are added inside it rather than by migration —
   `embeddedImageIds`, `characterSnapshots`, `timeTracker` and `branchId` all arrived that way,
   as did a character snapshot's `name`, `description` and `translations`. A restore leaves a

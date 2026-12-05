@@ -35,6 +35,12 @@ describe('style reviews in the database', () => {
     await database.close()
   })
 
+  it('turns foreign keys on when the connection opens, which the review cascade needs', async () => {
+    await database.getStyleReviews('s1')
+
+    expect(mocks.execute.mock.calls[0][0]).toBe('PRAGMA foreign_keys = ON')
+  })
+
   it('drops a review whose entry is gone instead of throwing', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     mocks.execute.mockImplementation(async (sql: unknown) => {

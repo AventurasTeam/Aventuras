@@ -6,6 +6,6 @@
 Decisions that govern this directory and everything under it. Read the record before changing
 what it covers.
 
-- Clean structured replies once, in the JSON extract middleware, to the root type their schema declares. [structured-replies-cut-to-schema-root](../../../../../../docs/decisions/2026-12-04-structured-replies-cut-to-schema-root.md)
+- Cut every structured reply to the JSON object or array its schema asks for, in the JSON extract middleware; repairing the whole reply turns prose around an object into an array. [structured-replies-cut-to-schema-root](../../../../../../docs/decisions/2026-12-04-structured-replies-cut-to-schema-root.md)
 
 <!-- END GENERATED: decisions -->

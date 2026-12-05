@@ -6,6 +6,6 @@
 Decisions that govern this directory and everything under it. Read the record before changing
 what it covers.
 
-- Store each style review on the narration it ran after, and read reviews from the current path, never per story. [style-reviews-live-on-entries](../../../../docs/decisions/2026-12-04-style-reviews-live-on-entries.md)
+- Store each style review on the narration it ran after and read it from the current path, so reviews roll back and branch with entries and a failure never replaces guidance. [style-reviews-live-on-entries](../../../../docs/decisions/2026-12-04-style-reviews-live-on-entries.md)
 
 <!-- END GENERATED: decisions -->

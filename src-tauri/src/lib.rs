@@ -11,7 +11,6 @@ mod image_profiles;
 mod migration_patch;
 #[cfg(test)]
 mod reasoning_effort;
-mod style_reviews;
 mod sync;
 #[cfg(test)]
 mod test_db;

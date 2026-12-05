@@ -158,6 +158,8 @@ function buildStructuredMiddleware(
   // Unconditional on purpose: a provider that claims native structured output and then wraps
   // the object in prose is common enough that `structuredOutputOverride: 'off'` exists for it.
   // On a well-behaved response the repair is a no-op.
+  // ADR(structured-replies-cut-to-schema-root): stays ahead of promptSchemaMiddleware, which
+  // clears responseFormat and with it the schema this reads.
   base.push(jsonExtractMiddleware())
 
   if (useThinkTag) {

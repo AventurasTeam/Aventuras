@@ -1,5 +1,5 @@
 ---
-summary: 'Store each style review on the narration it ran after, and read reviews from the current path, never per story.'
+summary: 'Store each style review on the narration it ran after and read it from the current path, so reviews roll back and branch with entries and a failure never replaces guidance.'
 tags: [persistence]
 scope: [src/lib/services/ai/generation, src/lib/services/generation]
 ---
@@ -43,8 +43,9 @@ regenerate, revert and range deletion remove it.
   but never replaces guidance; a reply that keeps no valid phrase is a failure, not clean prose.
 - **Transport.** Story files (format 1.12.0) and sync carry the reviews; import binds each to its
   entry's new id and drops one whose entry is not imported.
-- **Sync.** The table is excluded from edit counting: the app writes it on its own after a counted
-  narration, as [automatic-writes-dont-count](2026-11-27-automatic-writes-dont-count.md) rules.
+- **Sync.** The table is left out of edit counting, as `world_state_changes` is in
+  [sync.md](../architecture/sync.md): it is always written beside something counted, here the
+  narration the review ran after.
 
 ### Consequences
 
@@ -57,7 +58,8 @@ regenerate, revert and range deletion remove it.
   same id, as for time anchors. Checkpoint restoration, the one such path, is unreachable.
 - Bad, because rows accumulate, about one per interval; pruning would have to know which branches
   can still reach a row, since an older review on a parent is the fallback for every child.
-- Bad, because a database past 049 cannot be opened by an older build.
+- Bad, because migration 049 drops `stories.style_review_state` without carrying the stored review
+  over: each story goes without guidance until its next scheduled review.
 
 ## More Information
 
@@ -72,6 +74,3 @@ Rejected options:
   nothing while off, and its rows are world edits a revert replays.
 - **Plain text**: it loses the formatter's control over what the narrator reads and the schema check
   on the reply, and it fixes the guidance's wording in prompt packs that never update.
-
-Where the code sits: [persistence.md](../architecture/persistence.md) and
-[overview.md](../architecture/overview.md).

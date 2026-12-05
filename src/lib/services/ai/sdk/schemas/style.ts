@@ -57,7 +57,7 @@ export function failedStyleReviewResult(failure: string, reviewedEntryCount: num
     overallAssessment: ANALYSIS_FAILED,
     reviewedEntryCount,
     timestamp: Date.now(),
-    failure,
+    failure: failure || ANALYSIS_FAILED,
   }
 }
 

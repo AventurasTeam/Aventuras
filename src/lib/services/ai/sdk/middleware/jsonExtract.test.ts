@@ -53,4 +53,24 @@ describe('cleanStructuredText', () => {
     const cleaned = cleanStructuredText('<think>never closed', 'object')
     expect(typeof JSON.parse(cleaned)).not.toBe('object')
   })
+
+  it('passes a bare array through whole when the schema asks for an object', () => {
+    const scenes = '[{"sourceText":"a","priority":3},{"sourceText":"b","priority":5}]'
+    expect(JSON.parse(cleanStructuredText(`Scenes:\n${scenes}`, 'object'))).toEqual(
+      JSON.parse(scenes),
+    )
+  })
+
+  it('repairs the enclosing reply rather than taking a child of it', () => {
+    const reply = '{"entryUpdates":{"newCharacters":[]},"scene":{"currentLocationName":null},}'
+    expect(JSON.parse(cleanStructuredText(reply, 'object'))).toEqual({
+      entryUpdates: { newCharacters: [] },
+      scene: { currentLocationName: null },
+    })
+  })
+
+  it('keeps a think tag inside a JSON string', () => {
+    const reply = '{"overallAssessment":"Avoid <think>hidden</think> tags.","phrases":[]}'
+    expect(cleanStructuredText(`<think>plan</think>\n${reply}`, 'object')).toBe(reply)
+  })
 })

@@ -1558,7 +1558,13 @@ class UIStore {
       console.warn('[UI] Could not load style reviews', { storyId, error })
       return []
     })
-    if (this.currentStyleReviewStoryId === storyId) this.styleReviews = reviews
+    if (this.currentStyleReviewStoryId !== storyId) return
+    // A review recorded while the read was in flight is not in what it returned.
+    const loaded = new Set(reviews.map((review) => review.id))
+    this.styleReviews = [
+      ...reviews,
+      ...this.styleReviews.filter((review) => !loaded.has(review.id)),
+    ]
   }
 
   /**
@@ -1591,7 +1597,8 @@ class UIStore {
       reviewedEntryCount: result.reviewedEntryCount,
       createdAt: result.timestamp,
     }
-    const review = toStyleReview(fields, result.failure ? null : result.phrases, result.failure)
+    const failed = result.failure !== undefined
+    const review = toStyleReview(fields, failed ? null : result.phrases, result.failure)
     if (!(await database.insertStyleReview(review))) return
     if (storyId === this.currentStyleReviewStoryId)
       this.styleReviews = [...this.styleReviews, review]
