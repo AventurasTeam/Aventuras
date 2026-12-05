@@ -46,14 +46,12 @@ export type EmbedderResolveOpts = {
 
 type LocalEmbedderConfig = Extract<EmbedderConfig, { backend: 'local' }>
 
-// Trims before testing: the settings card already stores a blank provider model
-// id as null, but this resolver is the gate every embed passes through, so it
-// rejects whitespace itself rather than trusting that one caller.
+// Trims: the settings card stores a blank id as null, but every embed passes this gate,
+// so it rejects whitespace itself rather than trust that one caller.
 function nonEmpty(value: string | null | undefined): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
 
-/** The backend a resolve takes: the story's own, else the app default's, local when unset. */
 export function embedderBackendOf(
   story: Pick<StorySettings, 'embeddingBackend'> | null,
   app: EmbedderAppDefaults,

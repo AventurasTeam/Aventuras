@@ -18,7 +18,6 @@ import type { RemoveLocalModelDialogProps } from './remove-local-model-dialog'
 
 type RemoveStatus = RemoveLocalModelDialogProps['status']
 
-/** The catalog's display name when the id is a catalog id, else the id. */
 export function localModelLabel(model: InstalledModelInfo): string {
   return getCatalogEntry(model.id)?.displayName ?? model.id
 }

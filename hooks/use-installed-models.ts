@@ -33,10 +33,9 @@ export function useInstalledModels(listInstalled?: () => Promise<InstalledModelI
 }
 
 /**
- * The installed models as of story open number `openSeq`: each open starts a fresh scan and reads
- * `loading` until a scan begun after the open lands, so no listing from before the open answers
- * for it. A failed scan reads `error` for that open; the next open scans again. `openSeq` 0 (no
- * open yet) starts no scan.
+ * The installed models as of story open `openSeq`: `loading` until a scan begun after the open
+ * lands, so no earlier listing answers for it; a failed scan reads `error` until the next open.
+ * `openSeq` 0 (no open yet) starts no scan.
  */
 export function useInstalledModelsForOpen(
   openSeq: number,

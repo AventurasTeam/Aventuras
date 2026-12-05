@@ -212,7 +212,6 @@ export function storyAdmissionOwner(storyId: string): 'turn' | 'embedder' | null
   return storyAdmissions.get(storyId)?.owner ?? null
 }
 
-/** Stories whose admitted engine operation targets this local model, folder-keyed. */
 export function storyIdsWithAdmittedLocalTarget(modelId: string): string[] {
   const folder = sanitizeModelDirName(modelId)
   return [...admittedLocalTargets]
@@ -361,7 +360,7 @@ function storySwapResolveInput(
   }
 }
 
-/** Takes the caller's listing so one pass scans the model folders once; a lone caller resolves live. */
+/** Takes the caller's listing so a pass scans the folders once; a lone caller resolves live. */
 export function resolveStorySwapConfig(
   storyId: string,
   target: EmbeddingTarget,
@@ -615,9 +614,8 @@ export async function countStoryEmbeddableRows(
   }
 }
 
-// A busy refusal is the user racing their own click, not a failure of the target. Admission
-// throws it before a stage runs; this only keeps one out of the store if a stage ever does.
-// A missing story has no surface left to show an error on, and its delete pruned the entry.
+// Busy refusals (the user racing their own click) and missing stories (delete pruned the entry,
+// no surface left) are not target failures: keep them out of lastError.
 async function recordingLastError(
   storyId: string,
   stage: () => Promise<'completed' | 'cancelled'>,
@@ -834,7 +832,6 @@ export function setDrainRunningProbe(probe: (() => string | null) | null): void 
   drainRunningProbe = probe
 }
 
-/** The story the drain's running pass is for, or null. */
 export function drainRunningStoryId(): string | null {
   return drainRunningProbe?.() ?? null
 }

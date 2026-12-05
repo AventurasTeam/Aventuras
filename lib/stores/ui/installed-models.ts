@@ -38,10 +38,7 @@ export const installedModelsStore = {
   },
   /** False once a later refresh or a reset has begun: that token's listing can no longer land. */
   isNewestRefresh: isNewest,
-  /**
-   * Ignored unless `token` is the newest begun: a late, older listing never wins. An equal
-   * listing keeps the current state, so subscribers keyed on it don't re-run.
-   */
+  /** Ignored unless `token` is the newest begun. An equal listing keeps the state (no re-runs). */
   settleRefresh: (token: number, models: readonly InstalledModelInfo[]): void => {
     if (!isNewest(token)) return
     const current = store.getState()

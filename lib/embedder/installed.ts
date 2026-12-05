@@ -164,7 +164,6 @@ function deriveInstalledModel(folder: EmbedderInstalledFolder): InstalledModelIn
   }
 }
 
-/** Each folder is derived alone: a damaged one never affects another. */
 export function deriveInstalledModels(
   folders: readonly EmbedderInstalledFolder[],
 ): InstalledModelInfo[] {

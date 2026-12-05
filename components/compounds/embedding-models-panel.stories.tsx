@@ -294,7 +294,7 @@ export const RowMenuSlot: Story = {
   },
 }
 
-/** A row that leaves the listing and returns, as a remove then a reinstall do, comes back collapsed. */
+/** A row that leaves the listing and returns (remove, then reinstall) comes back collapsed. */
 export const ReturningRowStartsCollapsed: Story = {
   args: { listInstalled: listing(curated(LIGHTWEIGHT), CUSTOM), createDriver: stubDriver },
   play: async () => {

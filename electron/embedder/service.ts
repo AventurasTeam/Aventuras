@@ -270,9 +270,8 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
 }
 
 /**
- * Evicts then deletes the payload's model folder under `root`, userData's embedders/ by default.
- * Never rejects: a malformed payload or refused id is an envelope, and so is a call of main's
- * own still running on the folder.
+ * Evicts then deletes the payload's model folder under `root` (default userData's embedders/).
+ * Never rejects: a bad payload, refused id or a busy folder comes back as an envelope.
  */
 export async function removeInstalledModel(
   args: unknown,

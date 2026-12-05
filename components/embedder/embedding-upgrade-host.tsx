@@ -63,10 +63,10 @@ function appDefaultUsable(
 }
 
 /**
- * The ONE mount of the upgrade prompt, beside SwapResumeHost. Each `openStory` scans the
- * installed models afresh and reads the gate once, at the first render its verdict is known:
- * a mid-session default change waits for the next open, and route hydration is not an open.
- * A swap marker or unacknowledged recovery report at the open drops the prompt, unqueued.
+ * The ONE mount of the upgrade prompt, beside SwapResumeHost. Reads the gate once per
+ * `openStory` (fresh inventory scan), at the first render its verdict is known: a mid-session
+ * default change waits for the next open; route hydration is not an open. A swap marker or
+ * unacknowledged recovery report at the open drops the prompt, unqueued.
  */
 export function EmbeddingUpgradeHost({
   declineUpgrade = declineStoryUpgrade,

@@ -31,10 +31,8 @@ async function lstatIfPresent(path: string): Promise<Stats | null> {
 }
 
 /**
- * Writes `last-test.json` into an installed model's folder and never throws across IPC. The
- * renderer is not a trusted principal: the id goes through the root guard, the payload is
- * validated, and a folder without a regular `meta.json`, or one reached through a symlink, is
- * refused, never created.
+ * Writes `last-test.json` into an installed model's folder; never throws across IPC. The renderer
+ * is untrusted: root-guarded id, validated payload, and no folder without a regular `meta.json`.
  */
 export async function recordTestOutcome(
   args: unknown,
