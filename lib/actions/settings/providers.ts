@@ -5,6 +5,7 @@ import {
   AGENT_IDS,
   type ModelProfile,
   type ProviderInstance,
+  type SqlOp,
   appSettings,
   modelProfileSchema,
   providerInstanceSchema,
@@ -20,16 +21,22 @@ import { jsonArg, jsonRewriteArrayElementById } from './json-write'
 import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
 import type { DbCtx } from '../types'
 
-export async function addProvider(provider: ProviderInstance, ctx: DbCtx): Promise<void> {
+/**
+ * The insert of a provider value as given, `cachedModels` included, which also makes it the
+ * default when none is set. Runs nothing, so a caller can put it in a transaction of its own.
+ */
+export function addProviderOps(provider: ProviderInstance, db: DbCtx['db']): SqlOp[] {
   const parsed = providerInstanceSchema.parse(provider)
-  await persistAppSettingsOps(
-    [
-      appSettingsUpdateOp(ctx.db, {
-        providers: sql`json_insert(${appSettings.providers}, '$[#]', ${jsonArg(parsed)})`,
-      }),
-    ],
-    ctx,
-  )
+  return [
+    appSettingsUpdateOp(db, {
+      providers: sql`json_insert(${appSettings.providers}, '$[#]', ${jsonArg(parsed)})`,
+      defaultProviderId: sql`COALESCE(${appSettings.defaultProviderId}, ${parsed.id})`,
+    }),
+  ]
+}
+
+export async function addProvider(provider: ProviderInstance, ctx: DbCtx): Promise<void> {
+  await persistAppSettingsOps(addProviderOps(provider, ctx.db), ctx)
 }
 
 /** One provider patch, committed as the save session commits it. */

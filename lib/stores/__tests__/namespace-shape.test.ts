@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
-import { DEFAULT_SUGGESTION_CATEGORIES, type Entity } from '@/lib/db'
+import { DEFAULT_NARRATIVE_PROFILE_ID, DEFAULT_SUGGESTION_CATEGORIES, type Entity } from '@/lib/db'
 import { BUNDLED_PACK_ID } from '@/lib/prompts'
 import {
   appSettingsStore,
@@ -156,7 +156,9 @@ describe('lib/stores public surface', () => {
     })
     const settings = appSettingsStore.getAppSettings()
     expect(settings.providers).toEqual([])
-    expect(settings.profiles).toEqual([])
+    expect(settings.profiles).toEqual([
+      { id: DEFAULT_NARRATIVE_PROFILE_ID, kind: 'narrative', name: 'Narrative' },
+    ])
     expect(settings.assignments).toEqual({})
     expect(settings.defaultProviderId).toBeNull()
     expect(settings.embeddingModelId).toBeNull()

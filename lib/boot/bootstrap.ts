@@ -150,6 +150,27 @@ export function __resetCatalogRefreshGuard(): void {
   catalogRefresh = null
 }
 
+type NormalizeOutcome =
+  | Awaited<ReturnType<typeof normalizeAppSettingsRow>>
+  | { status: 'failed'; error: string }
+
+// A failure never blocks boot: the hydrate after it reads the row as stored.
+async function normalizeBeforeLoad(ctx: DbCtx): Promise<NormalizeOutcome> {
+  try {
+    return await normalizeAppSettingsRow(ctx)
+  } catch (err) {
+    return { status: 'failed', error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+function logNormalize(outcome: NormalizeOutcome): void {
+  if (outcome.status === 'failed') {
+    logger.error('bootstrap.app_settings_normalize_failed', { error: outcome.error })
+  } else if (outcome.status === 'normalized') {
+    logger.debug('bootstrap.app_settings_normalized', { columns: outcome.columns })
+  }
+}
+
 export async function runBootstrap(ctx: DbCtx): Promise<BootHydrateResult> {
   // Registry must be populated before recovery drives reverse-replay (resolves by target_table).
   registerAllDomains()
@@ -163,22 +184,15 @@ export async function runBootstrap(ctx: DbCtx): Promise<BootHydrateResult> {
   ensureChapterClosePipelineRegistered()
   crashRecovery ??= runCrashRecovery(ctx)
   await crashRecovery
+  // Before the first load, so the store never holds a row without its narrative profile. The
+  // normalize's own parse is the gate: a row the schema rejects stays as stored for recovery.
+  const normalized = await normalizeBeforeLoad(ctx)
   // ctx.db (not the module-level default) so recovery and hydrate hit the
   // same instance.
   const result = await rehydrateAppSettings(ctx.db)
-  // Materialize schema-added defaults into the row (the DB is the settings
-  // editing surface until M7). Gated on a clean hydrate — a corrupt row must
-  // stay inspectable — and a failure here never blocks boot.
+  // After the load: until then the diagnostics gate reads the defaults, not the stored toggles.
+  logNormalize(normalized)
   if (result.status === 'ok') {
-    try {
-      const normalized = await normalizeAppSettingsRow(ctx)
-      if (normalized.status === 'normalized')
-        logger.debug('bootstrap.app_settings_normalized', { columns: normalized.columns })
-    } catch (err) {
-      logger.error('bootstrap.app_settings_normalize_failed', {
-        error: err instanceof Error ? err.message : String(err),
-      })
-    }
     // Unawaited: boot never waits on a provider, and the refresh never rejects.
     catalogRefresh ??= refreshCatalogsAtLaunch(ctx)
   }

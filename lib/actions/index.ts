@@ -107,6 +107,7 @@ export {
   addCustomModelId,
   addFavoriteModel,
   addProvider,
+  addProviderOps,
   AppSettingsStaleReferenceError,
   AppSettingsStaleStoreError,
   clearDetectedContextWindow,

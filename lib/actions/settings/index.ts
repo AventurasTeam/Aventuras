@@ -36,6 +36,7 @@ export {
 } from './model-overrides'
 export {
   addProvider,
+  addProviderOps,
   quickWireModel,
   recordProviderEmbeddingDim,
   setAssignments,

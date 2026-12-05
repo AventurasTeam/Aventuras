@@ -14,6 +14,7 @@ import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/st
 
 import {
   addProvider,
+  addProviderOps,
   quickWireModel,
   recordProviderEmbeddingDim,
   updateProvider,
@@ -361,5 +362,81 @@ describe('recordProviderEmbeddingDim', () => {
     expect((await rowProvider('prov-native'))?.cachedModels).toEqual([
       { id: 'embed-n', capabilities: { embedding: true, embeddingDim: 512 } },
     ])
+  })
+})
+
+describe('addProvider and the default provider', () => {
+  const ctx = () => ({ db, runInTransaction })
+  const second = { ...oaiProvider, id: 'prov-2', displayName: 'Second', apiKey: 'k2' }
+
+  async function storedRow() {
+    const [row] = await db
+      .select({
+        providers: appSettings.providers,
+        defaultProviderId: appSettings.defaultProviderId,
+      })
+      .from(appSettings)
+      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+    return row
+  }
+
+  it('makes the first provider added the default', async () => {
+    await addProvider(oaiProvider, ctx())
+
+    expect((await storedRow()).defaultProviderId).toBe('prov-1')
+    expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('prov-1')
+  })
+
+  it('leaves the default as it is when a second provider is added', async () => {
+    await addProvider(oaiProvider, ctx())
+    await addProvider(second, ctx())
+
+    expect((await storedRow()).defaultProviderId).toBe('prov-1')
+  })
+
+  it('makes the added provider the default when providers are stored but none is the default', async () => {
+    await db
+      .update(appSettings)
+      .set({ providers: [oaiProvider], defaultProviderId: null })
+      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+    await rehydrateAppSettings(db)
+
+    await addProvider(second, ctx())
+
+    const row = await storedRow()
+    expect(row.providers.map((p) => p.id)).toEqual(['prov-1', 'prov-2'])
+    expect(row.defaultProviderId).toBe('prov-2')
+  })
+
+  it('stores a value inserted with a cached dimension as given', async () => {
+    const probed = {
+      ...oaiProvider,
+      cachedModels: [{ id: 'embed-1', capabilities: { embedding: true, embeddingDim: 768 } }],
+    }
+
+    await addProvider(probed, ctx())
+
+    expect((await storedRow()).providers).toStrictEqual([probed])
+    expect(appSettingsStore.getAppSettings().providers[0].cachedModels).toEqual(probed.cachedModels)
+  })
+
+  it('addProviderOps builds one statement and writes nothing until it runs', async () => {
+    const before = await storedRow()
+
+    const ops = addProviderOps(oaiProvider, db)
+
+    expect(ops).toHaveLength(1)
+    expect(await storedRow()).toEqual(before)
+    await runInTransaction(ops)
+    expect(await storedRow()).toEqual({ providers: [oaiProvider], defaultProviderId: 'prov-1' })
+    // An op builder re-reads nothing: the transaction its caller runs owns the re-read.
+    expect(appSettingsStore.getAppSettings().providers).toEqual([])
+  })
+
+  it('addProviderOps throws on a value the schema rejects, building nothing', () => {
+    // Calling a missing export throws too; this keeps the case red until the builder exists.
+    expect(typeof addProviderOps).toBe('function')
+    // @ts-expect-error an unknown provider type, rejected before any op is built
+    expect(() => addProviderOps({ ...oaiProvider, type: 'nope' }, db)).toThrow()
   })
 })
