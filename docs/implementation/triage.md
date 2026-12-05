@@ -263,3 +263,45 @@ slice-planning gate forces its resolution before that slice is planned.
   reranker and fused-embedding parts to `NIM_EXCLUDED_PARTS` and `-tts`
   to Google's id filter, with Slice 7.2's filter text and
   [architecture.md → Detection](../architecture.md#detection) amended.
+
+- **Native `modelDir` has no counterpart to desktop's case-collision
+  refusal.** Desktop refuses a folder whose derived id names another
+  folder (`electron/embedder/paths.ts:35-40`); native `modelDir`
+  (`lib/embedder/local/paths.native.ts:12-14`) does not. A hand-made
+  folder whose name isn't lowercase gives a derived id that names a
+  different folder. Reachable only by tampering with app storage.
+  Found at Slice 7.5's review (2026-12-05). **Settled by** a native
+  refusal of the same shape, or a decision that app storage is trusted
+  on Android.
+
+- **`localModelDim` is dead.** After Slice 7.5 nothing outside its own
+  test calls it (`lib/embedder/catalog.ts`, its barrel export and
+  `catalog.test.ts`); the legacy backfill reads `entry.dim`. Found at
+  Slice 7.5's review (2026-12-05). **Settled by** removing the
+  function, its barrel export and its test.
+
+- **The parked "Cross-model swap re-index E2E coverage" entry rests on
+  a premise that no longer holds.** [`parked.md`](../parked.md)
+  says "a synthetic id fails catalog dim resolution"; the E2E harness's
+  `idOverride` copy is now a ready non-catalog install whose dim comes
+  from its manifest, so a same-dim cross-model re-index is reachable in
+  E2E. Found at Slice 7.5's review (2026-12-05). **Settled by**
+  re-triaging that entry: a same-dim cross-model E2E, or a reworded
+  reason it stays parked.
+
+- **A default change during a local Test shows the old result against
+  the new default.** In `components/compounds/embedder-default-card.tsx`
+  (the local Test, about `:233-253`) the reset effect clears `testState`
+  when the default changes mid-test, before the awaited result arrives;
+  the old result then lands against the new default. Pre-existing.
+  Found at Slice 7.5's review (2026-12-05). **Settled by** keying the
+  result to the model it was run for, or dropping a result whose model
+  is no longer the default.
+
+- **A rescan that fails after a ready listing unmounts every Embedding
+  models row.** `lib/stores/ui/installed-models.ts` replaces a ready
+  listing with `error` when a later refresh fails, so a rescan failing
+  after `Test embedder` unmounts the rows and drops that test's result
+  line. By design today: a failed listing never reads as empty. Found at
+  Slice 7.5's review (2026-12-05). **Settled by** a decision whether an
+  error after a ready listing keeps the rows and shows an error line.

@@ -470,7 +470,7 @@ The embedder is central to the story flow, so E2E exercises the real
 embedding and retrieval machinery — with only the LLM mocked.
 
 "Installed" is purely on-disk state: a model is installed when
-`<userData>/embedders/<id>/` holds a `meta.json`, the install's commit
+`<userData>/embedders/<folder>/` holds a `meta.json`, the install's commit
 marker, and the scan lists a folder missing a core or recorded file as
 a damaged install
 ([`model-management.md → On-disk manifest`](./memory/model-management.md#on-disk-manifest-metajson-and-inventory-scan)).

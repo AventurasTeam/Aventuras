@@ -493,8 +493,8 @@ scan):
     embed time.
 - **Live async wrapper (`resolveEmbedderConfigLive`):** Imperative and
   runtime call sites (`resolveStoryEmbedder`, `runStagingSwap`,
-  `relabelStory`, and the swap-resume pre-flight) await a fresh
-  `listInstalledLocal()` scan when the resolved backend is `'local'` —
+  `relabelStory`, `embedClassifierDescriptions`, and the swap-resume
+  pre-flight) await a fresh `listInstalledLocal()` scan when the resolved backend is `'local'` —
   short-circuiting with zero disk/IPC work when the backend is
   `'provider'`.
 - **The drain lists once per pass.** A drain pass takes one listing as
