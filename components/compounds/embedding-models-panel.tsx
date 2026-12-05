@@ -1,5 +1,4 @@
-import { Check } from 'lucide-react-native'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import {
@@ -9,7 +8,6 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-installed-models'
@@ -19,65 +17,67 @@ import { logger } from '@/lib/diagnostics'
 import {
   EMBEDDER_CATALOG,
   createEmbedderDownloadDriver,
+  findInstalledModel,
+  getCatalogEntry,
   isInstalledModelReady,
-  localEmbedderConfig,
-  sanitizeModelDirName,
-  testEmbedder,
+  testInstalledModel,
   toDialogCatalogEntry,
   type CatalogModelEntry,
-  type EmbedderConfig,
+  type EmbedderTestResult,
 } from '@/lib/embedder'
-import { t } from '@/lib/i18n'
+import { relativeTimeLabel, t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type { DialogDriver, DialogInit, DialogResolution } from './embedder-download-dialog-machine'
 
-type LocalTestResult =
-  | { ok: true; dim: number; ms: number }
-  | { ok: false; kind: 'init' | 'call'; message: string }
-
-type RunTestFn = (config: Extract<EmbedderConfig, { backend: 'local' }>) => Promise<LocalTestResult>
-
-// Technical detail under the translated init-failure line, as an EmbedderInitError's message is.
-function localTestRefusal(modelId: string, notReady: boolean): string {
-  return notReady
-    ? `Model "${modelId}" is not a ready install`
-    : `No embedder integration registered for model "${modelId}"`
-}
-
+type RunTestFn = (model: InstalledModelInfo) => Promise<EmbedderTestResult>
 type CreateDriverFn = (entry: CatalogModelEntry) => DialogDriver
+type TestState = 'idle' | 'running' | EmbedderTestResult
+type LastTest = InstalledModelInfo['lastTest']
 
 function formatModelSize(bytes: number): string {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
   return `${Math.round(bytes / 1_000_000)} MB`
 }
 
-type EmbeddingModelsPanelProps = {
+export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's listInstalledLocal. */
   listInstalled?: () => Promise<InstalledModelInfo[]>
-  /** Injectable seam for stories/tests — defaults to lib/embedder's testEmbedder. */
+  /** Injectable seam for stories/tests — defaults to lib/embedder's testInstalledModel. */
   runTest?: RunTestFn
   /** Injectable seam for stories/tests — defaults to lib/embedder's createEmbedderDownloadDriver. */
   createDriver?: CreateDriverFn
+  /**
+   * The row's whole overflow control, `⋯` handle included, rendered beside the row's trigger.
+   * Called during render: return an element. Without it a row shows no handle.
+   */
+  renderRowMenu?: (model: InstalledModelInfo) => ReactNode
 }
 
 export function EmbeddingModelsPanel({
   listInstalled,
-  runTest = testEmbedder,
+  runTest = testInstalledModel,
   createDriver = createEmbedderDownloadDriver,
+  renderRowMenu,
 }: EmbeddingModelsPanelProps) {
   const { installed, state: installedState, refresh } = useInstalledModels(listInstalled)
   const backend = appSettingsStore.useAppSettings(
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
   )
   const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
+  // One clock per mount, so every row's "last tested" reads against the same now.
+  const [nowMs] = useState(() => Date.now())
 
-  const installedById = useMemo(() => {
-    const map = new Map<string, InstalledModelInfo>()
-    for (const row of installed ?? []) map.set(row.id, row)
-    return map
-  }, [installed])
+  const notInstalled = useMemo(
+    () =>
+      installed == null
+        ? []
+        : EMBEDDER_CATALOG.models.filter(
+            (entry) => findInstalledModel(installed, entry.id) === undefined,
+          ),
+    [installed],
+  )
 
   const setDefault = useCallback((modelId: string) => {
     void setEmbedderDefaults(
@@ -117,53 +117,254 @@ export function EmbeddingModelsPanel({
           </View>
         </View>
       ) : null}
-      <Accordion type="multiple">
-        {EMBEDDER_CATALOG.models.map((entry) => (
-          <AccordionItem
-            key={entry.id}
-            value={entry.id}
-            className="mb-3 rounded-md border border-border bg-bg-raised px-4"
-          >
-            <CatalogEntryRow
+      {installedState.status === 'loading' ? (
+        <Text size="sm" variant="muted">
+          {t('settings:embedding.listLoading')}
+        </Text>
+      ) : null}
+      {installed != null && installed.length === 0 ? (
+        <Text size="sm" variant="muted">
+          {t('settings:embedding.noneInstalled')}
+        </Text>
+      ) : null}
+      {installed != null && installed.length > 0 ? (
+        <Accordion type="multiple">
+          {installed.map((model) => (
+            <AccordionItem
+              key={model.dirName}
+              value={model.dirName}
+              className="mb-3 rounded-md border border-border bg-bg-raised px-4"
+            >
+              <InstalledModelRow
+                model={model}
+                nowMs={nowMs}
+                runTest={runTest}
+                onTested={refresh}
+                menu={renderRowMenu?.(model)}
+              />
+            </AccordionItem>
+          ))}
+        </Accordion>
+      ) : null}
+      {notInstalled.length > 0 ? (
+        <View className="gap-3">
+          <Text className="font-semibold">{t('settings:embedding.notInstalledHeading')}</Text>
+          {notInstalled.map((entry) => (
+            <CatalogDownloadRow
+              key={entry.id}
               entry={entry}
-              installedInfo={installedById.get(entry.id)}
-              runTest={runTest}
               createDriver={createDriver}
               onInstalled={onInstalled}
-              isDefault={backend === 'local' && embeddingModelId === entry.id}
-              onSetDefault={setDefault}
             />
-          </AccordionItem>
-        ))}
-      </Accordion>
+          ))}
+        </View>
+      ) : null}
     </View>
   )
 }
 
-function CatalogEntryRow({
-  entry,
-  installedInfo,
+function damageLine(model: InstalledModelInfo): string {
+  return model.missingFiles.length > 0
+    ? t('settings:embedding.missingFiles', { files: model.missingFiles.join(', ') })
+    : t('settings:embedding.damagedInstall')
+}
+
+function InstalledModelRow({
+  model,
+  nowMs,
   runTest,
+  onTested,
+  menu,
+}: {
+  model: InstalledModelInfo
+  nowMs: number
+  runTest: RunTestFn
+  onTested: () => void
+  menu: ReactNode
+}) {
+  const [testState, setTestState] = useState<TestState>('idle')
+  const ready = isInstalledModelReady(model)
+  const catalogName =
+    model.source === 'catalog' ? getCatalogEntry(model.id)?.displayName : undefined
+  const size = formatModelSize(model.sizeBytes)
+  const sourceTag =
+    model.source === 'custom-import'
+      ? t('settings:embedding.tagCustom')
+      : model.source === 'hf-id'
+        ? t('settings:embedding.tagHf')
+        : null
+
+  const onTest = useCallback(async () => {
+    setTestState('running')
+    const result = await runTest(model)
+    setTestState(result)
+    onTested()
+  }, [runTest, model, onTested])
+
+  return (
+    <View testID={`embedding-model-row-${model.id}`}>
+      {/* The menu is the trigger's sibling, not its child: the trigger renders a native
+          <button> on web, and a control nested inside it is invalid markup. */}
+      <View className="flex-row items-center gap-3">
+        {/* The trigger's flex participant is the primitive's Header, so flex-1 on the
+            trigger never reaches the row; this View owns the row growth. */}
+        <View className="min-w-0 flex-1">
+          <AccordionTrigger>
+            <View className="min-w-0 flex-1 gap-1">
+              <View className="flex-row flex-wrap items-center gap-1.5">
+                <Text className="font-semibold">{model.id}</Text>
+                {catalogName !== undefined ? (
+                  <Text size="sm" variant="muted">
+                    {catalogName}
+                  </Text>
+                ) : null}
+                {sourceTag !== null ? <Tag tone="soft">{sourceTag}</Tag> : null}
+              </View>
+              <View className="flex-row flex-wrap items-center gap-1.5">
+                <Text size="xs" variant="muted">
+                  {model.dim === null
+                    ? size
+                    : t('settings:embedding.sizeDim', { size, dim: model.dim })}
+                </Text>
+                {ready ? <TestStatusGlyph lastTest={model.lastTest} /> : null}
+              </View>
+              {ready ? null : (
+                <Text size="xs" className="text-danger">
+                  {`⚠ ${damageLine(model)}`}
+                </Text>
+              )}
+            </View>
+          </AccordionTrigger>
+        </View>
+        {menu}
+      </View>
+      <AccordionContent className="gap-3">
+        <View className="flex-row flex-wrap items-center gap-x-3">
+          <Text size="sm" variant="muted">
+            {t('settings:embedding.backendLocal')}
+          </Text>
+          {model.dim === null ? null : (
+            <Text size="sm" variant="muted">
+              {t('settings:embedding.nativeDim', { dim: model.dim })}
+            </Text>
+          )}
+        </View>
+        <Text size="sm" variant="muted">
+          {t('settings:embedding.folder', { folder: model.dirName })}
+        </Text>
+        <LastTestLine lastTest={model.lastTest} nowMs={nowMs} />
+        <View className="flex-row flex-wrap items-center gap-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!ready || testState === 'running'}
+            accessibilityLabel={t('settings:embedding.testA11y', {
+              model: catalogName ?? model.id,
+            })}
+            onPress={() => void onTest()}
+          >
+            <Text>
+              {testState === 'running'
+                ? t('settings:embedding.testing')
+                : t('settings:embedding.testButton')}
+            </Text>
+          </Button>
+          <TestResultLine testState={testState} />
+        </View>
+      </AccordionContent>
+    </View>
+  )
+}
+
+function TestStatusGlyph({ lastTest }: { lastTest: LastTest }) {
+  if (lastTest == null) {
+    return (
+      <Text size="xs" variant="muted" accessibilityLabel={t('settings:embedding.statusNever')}>
+        —
+      </Text>
+    )
+  }
+  return lastTest.ok ? (
+    <Text
+      size="xs"
+      className="text-success"
+      accessibilityLabel={t('settings:embedding.statusPassed')}
+    >
+      ✓
+    </Text>
+  ) : (
+    <Text
+      size="xs"
+      className="text-danger"
+      accessibilityLabel={t('settings:embedding.statusFailed')}
+    >
+      ⚠
+    </Text>
+  )
+}
+
+function LastTestLine({ lastTest, nowMs }: { lastTest: LastTest; nowMs: number }) {
+  if (lastTest == null) {
+    return (
+      <Text size="sm" variant="muted">
+        {t('settings:embedding.neverTested')}
+      </Text>
+    )
+  }
+  return (
+    <View className="gap-1">
+      <Text size="sm" variant="muted">
+        {t('settings:embedding.lastTested', { time: relativeTimeLabel(lastTest.at, nowMs) })}
+      </Text>
+      <Text size="sm" className={lastTest.ok ? 'text-success' : 'text-danger'}>
+        {lastTest.ok ? t('settings:embedding.statusPassed') : t('settings:embedding.statusFailed')}
+      </Text>
+      {lastTest.ok ? null : (
+        <Text size="xs" className="font-mono">
+          {lastTest.message}
+        </Text>
+      )}
+    </View>
+  )
+}
+
+function TestResultLine({ testState }: { testState: TestState }) {
+  if (testState === 'idle' || testState === 'running') return null
+  if (testState.ok) {
+    return (
+      <Text size="sm" className="text-success">
+        {t('settings:embedding.testOk', { dim: testState.dim, ms: testState.ms })}
+      </Text>
+    )
+  }
+  return (
+    <View className="gap-1">
+      <Text size="sm" className="text-danger">
+        {t(`settings:embedding.testFailed.${testState.kind}` as const)}
+      </Text>
+      <Text size="xs" variant="muted">
+        {t('embedder:failure.technicalDetail')}
+      </Text>
+      <Text size="xs" className="font-mono">
+        {testState.message}
+      </Text>
+    </View>
+  )
+}
+
+function CatalogDownloadRow({
+  entry,
   createDriver,
   onInstalled,
-  isDefault,
-  onSetDefault,
 }: {
   entry: CatalogModelEntry
-  installedInfo: InstalledModelInfo | undefined
-  runTest: RunTestFn
   createDriver: CreateDriverFn
   onInstalled: (modelId: string) => void
-  isDefault: boolean
-  onSetDefault: (modelId: string) => void
 }) {
-  const isInstalled = installedInfo != null
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [testState, setTestState] = useState<'idle' | 'running' | LocalTestResult>('idle')
 
-  // Stable across re-renders for the lifetime of the (static) catalog entry —
-  // the dialog's open item warns a re-allocated `init` cancels an in-flight
-  // download, so these are only ever recomputed if `entry` itself changes.
+  // Stable for the entry's lifetime: the dialog warns a re-allocated `init` cancels an
+  // in-flight download, so these recompute only if `entry` itself changes.
   const dialogInit = useMemo<DialogInit>(
     () => ({ kind: 'catalog', entry: toDialogCatalogEntry(entry) }),
     [entry],
@@ -178,128 +379,34 @@ function CatalogEntryRow({
     [onInstalled, entry.id],
   )
 
-  const onTest = useCallback(async () => {
-    setTestState('running')
-    const built =
-      installedInfo != null && isInstalledModelReady(installedInfo)
-        ? localEmbedderConfig(installedInfo)
-        : null
-    if (built === null || !built.ok) {
-      setTestState({
-        ok: false,
-        kind: 'init',
-        message: localTestRefusal(entry.id, built === null),
-      })
-      return
-    }
-    setTestState(await runTest(built.config))
-  }, [runTest, installedInfo, entry.id])
-
   return (
-    <>
-      {/* Get/Installed sits as a sibling of AccordionTrigger, not nested
-          inside it — the trigger renders a native <button> on web, and a
-          Button nested inside it produces invalid <button>-in-<button>
-          markup (and a native double-touchable). */}
-      <View className="flex-row items-center gap-3">
-        {/* The trigger's flex participant in this row is the primitive's Header
-            (the Pressable receiving className sits inside it), so flex-1 on the
-            trigger itself never reaches the row — Yoga then collapses the
-            content to zero width. A plain flex-1 View owns the row growth. */}
-        <View className="min-w-0 flex-1">
-          <AccordionTrigger>
-            <View className="min-w-0 flex-1 gap-1">
-              <Text className="font-semibold">{entry.displayName}</Text>
-              <View className="flex-row flex-wrap items-center gap-1.5">
-                <Text size="xs" variant="muted">
-                  {t('settings:embedding.sizeDim', {
-                    size: formatModelSize(entry.size_bytes),
-                    dim: entry.dim,
-                  })}
-                </Text>
-                {entry.tags.map((tag) => (
-                  <Tag key={tag} tone="soft">
-                    {tag}
-                  </Tag>
-                ))}
-              </View>
-            </View>
-          </AccordionTrigger>
+    <View className="flex-row items-center gap-3 rounded-md border border-border bg-bg-raised px-4 py-3">
+      <View className="min-w-0 flex-1 gap-1">
+        <Text className="font-semibold">{entry.displayName}</Text>
+        <View className="flex-row flex-wrap items-center gap-1.5">
+          <Text size="xs" variant="muted">
+            {t('settings:embedding.sizeDim', {
+              size: formatModelSize(entry.size_bytes),
+              dim: entry.dim,
+            })}
+          </Text>
+          {entry.tags.map((tag) => (
+            <Tag key={tag} tone="soft">
+              {tag}
+            </Tag>
+          ))}
         </View>
-        {isInstalled ? (
-          <Tag tone="success" leading={<Icon as={Check} size="sm" />}>
-            {t('settings:embedding.installed')}
-          </Tag>
-        ) : (
-          <Button
-            size="sm"
-            accessibilityLabel={t('settings:embedding.getA11y', { model: entry.displayName })}
-            onPress={() => setDialogOpen(true)}
-          >
-            <Text>{t('settings:embedding.get')}</Text>
-          </Button>
-        )}
-      </View>
-      <AccordionContent className="gap-3">
         <Text size="sm" variant="muted">
           {entry.shortDescription}
         </Text>
-        {isInstalled ? (
-          <View className="gap-2">
-            <Text size="sm" variant="muted">
-              {t('settings:embedding.folder', { folder: sanitizeModelDirName(entry.id) })}
-            </Text>
-            <View className="flex-row flex-wrap items-center gap-3">
-              {isDefault ? (
-                <Tag tone="soft">{t('settings:embedding.isDefault')}</Tag>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  accessibilityLabel={t('settings:embedding.setDefaultA11y', {
-                    model: entry.displayName,
-                  })}
-                  onPress={() => onSetDefault(entry.id)}
-                >
-                  <Text>{t('settings:embedding.setDefault')}</Text>
-                </Button>
-              )}
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={testState === 'running'}
-                accessibilityLabel={t('settings:embedding.testA11y', { model: entry.displayName })}
-                onPress={() => void onTest()}
-              >
-                <Text>
-                  {testState === 'running'
-                    ? t('settings:embedding.testing')
-                    : t('settings:embedding.testButton')}
-                </Text>
-              </Button>
-              {testState !== 'idle' && testState !== 'running' ? (
-                testState.ok ? (
-                  <Text size="sm" className="text-success">
-                    {t('settings:embedding.testOk', { dim: testState.dim, ms: testState.ms })}
-                  </Text>
-                ) : (
-                  <View className="gap-1">
-                    <Text size="sm" className="text-danger">
-                      {t(`settings:embedding.testFailed.${testState.kind}` as const)}
-                    </Text>
-                    <Text size="xs" variant="muted">
-                      {t('embedder:failure.technicalDetail')}
-                    </Text>
-                    <Text size="xs" className="font-mono">
-                      {testState.message}
-                    </Text>
-                  </View>
-                )
-              ) : null}
-            </View>
-          </View>
-        ) : null}
-      </AccordionContent>
+      </View>
+      <Button
+        size="sm"
+        accessibilityLabel={t('settings:embedding.getA11y', { model: entry.displayName })}
+        onPress={() => setDialogOpen(true)}
+      >
+        <Text>{t('settings:embedding.get')}</Text>
+      </Button>
       {dialogOpen ? (
         <EmbedderDownloadDialog
           open={dialogOpen}
@@ -309,8 +416,6 @@ function CatalogEntryRow({
           onResolve={onResolve}
         />
       ) : null}
-    </>
+    </View>
   )
 }
-
-export type { EmbeddingModelsPanelProps }
