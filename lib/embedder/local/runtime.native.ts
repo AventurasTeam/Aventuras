@@ -2,10 +2,12 @@ import { Directory, File } from 'expo-file-system'
 import type { InferenceSession, Tensor } from 'onnxruntime-react-native'
 
 import { logger } from '@/lib/diagnostics'
+import type { EmbedderInstalledFolder } from '@/types/embedder-bridge'
 
 import { abortedEmbedError } from './cancel'
 import { embeddersRoot, modelDir } from './paths.native'
 import { meanPoolAndNormalize } from './pooling'
+import { deriveInstalledModels, type InstalledModelInfo } from '../installed'
 import { lazyModule } from '../lazy-module'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
@@ -241,25 +243,79 @@ function folderSizeBytes(dir: Directory): number {
   return size
 }
 
-export async function listInstalledLocal(): Promise<{ id: string; sizeBytes: number }[]> {
+type ManifestRead = EmbedderInstalledFolder['meta']
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function parseJson(text: string): ManifestRead {
+  try {
+    return { ok: true, value: JSON.parse(text) as unknown }
+  } catch (error) {
+    return { ok: false, error: messageOf(error) }
+  }
+}
+
+// Optional sidecars: unreadable or malformed reads as absent, never as a damaged install.
+async function readOptionalJson(file: File): Promise<unknown> {
+  try {
+    const parsed = parseJson(await file.text())
+    return parsed.ok ? parsed.value : null
+  } catch {
+    return null
+  }
+}
+
+function manifestId(dirName: string, meta: ManifestRead): string {
+  const value = meta.ok ? meta.value : null
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'string'
+  ) {
+    return value.id
+  }
+  return dirName.replaceAll('--', '/')
+}
+
+async function readInstalledFolder(dir: Directory): Promise<EmbedderInstalledFolder | null> {
+  const fileNames = dir
+    .list()
+    .filter((entry) => entry instanceof File)
+    .map((file) => file.name)
+  if (!fileNames.includes('meta.json')) return null
+  const meta = parseJson(await new File(dir, 'meta.json').text())
+  return {
+    id: manifestId(dir.name, meta),
+    dirName: dir.name,
+    sizeBytes: folderSizeBytes(dir),
+    fileNames,
+    meta,
+    runtime: fileNames.includes('runtime.json')
+      ? await readOptionalJson(new File(dir, 'runtime.json'))
+      : null,
+    lastTest: fileNames.includes('last-test.json')
+      ? await readOptionalJson(new File(dir, 'last-test.json'))
+      : null,
+  }
+}
+
+export async function listInstalledLocal(): Promise<InstalledModelInfo[]> {
   const root = embeddersRoot()
   if (!root.exists) return []
 
-  const installed: { id: string; sizeBytes: number }[] = []
+  const folders: EmbedderInstalledFolder[] = []
   for (const entry of root.list()) {
     if (!(entry instanceof Directory)) continue
-    if (!new File(entry, 'model.onnx').exists || !new File(entry, 'meta.json').exists) continue
     try {
-      const meta = JSON.parse(await new File(entry, 'meta.json').text()) as { id: string }
-      installed.push({ id: meta.id, sizeBytes: folderSizeBytes(entry) })
+      const folder = await readInstalledFolder(entry)
+      if (folder) folders.push(folder)
     } catch (error) {
-      // A corrupt meta.json must not sink the whole list, but a model silently
-      // vanishing from Settings needs to leave a trace.
-      logger.warn('embedder.installed_entry_skipped', {
-        dir: entry.name,
-        error: error instanceof Error ? error.message : String(error),
-      })
+      // Deleted or unreadable mid-scan: drop only this folder, but leave a trace of it.
+      logger.warn('embedder.installed_entry_skipped', { dir: entry.name, error: messageOf(error) })
     }
   }
-  return installed
+  return deriveInstalledModels(folders)
 }

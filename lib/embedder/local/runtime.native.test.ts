@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
 
-import { countTokensLocal, embedLocal } from './runtime.native'
+import { countTokensLocal, embedLocal, listInstalledLocal } from './runtime.native'
 import { EmbedderCallError, EmbedderCancelledError } from '../types'
 
 const harness = vi.hoisted(() => ({
@@ -28,17 +28,74 @@ const harness = vi.hoisted(() => ({
   tokenizerBuilds: 0,
 }))
 
+const fakeFs = vi.hoisted(() => ({
+  rootExists: true,
+  /** Folder name under the embedders root → file name → contents. */
+  folders: {} as Record<string, Record<string, string>>,
+  /** Folders whose list() throws, as one deleted mid-scan does. */
+  unlistable: new Set<string>(),
+}))
+
 vi.mock('expo-file-system', () => {
-  class Directory {}
+  const ROOT = 'file:///documents/embedders'
+  const uriOf = (parent: unknown): string =>
+    typeof parent === 'string' ? parent : (parent as { uri: string }).uri
+  const baseName = (uri: string): string => uri.slice(uri.lastIndexOf('/') + 1)
+  // [folder, file] below the root; empty for anything outside the fake tree.
+  const below = (uri: string): string[] =>
+    uri.startsWith(`${ROOT}/`) ? uri.slice(ROOT.length + 1).split('/') : []
+  const contentOf = (uri: string): string | undefined => {
+    const [folder, file] = below(uri)
+    return folder === undefined || file === undefined ? undefined : fakeFs.folders[folder]?.[file]
+  }
+
   class File {
     readonly uri: string
-    constructor(_parent: unknown, name: string) {
-      this.uri = `file:///embedders/fake/${name}`
+    constructor(parent: unknown, name: string) {
+      this.uri = `${uriOf(parent)}/${name}`
+    }
+    get name(): string {
+      return baseName(this.uri)
+    }
+    get exists(): boolean {
+      return contentOf(this.uri) !== undefined
+    }
+    get size(): number {
+      return contentOf(this.uri)?.length ?? 0
     }
     text(): Promise<string> {
-      return Promise.resolve('{}')
+      const [folder] = below(this.uri)
+      // Outside the scanned tree these are the embed tests' tokenizer files: any JSON will do.
+      if (folder === undefined || !(folder in fakeFs.folders)) return Promise.resolve('{}')
+      const content = contentOf(this.uri)
+      return content === undefined
+        ? Promise.reject(new Error(`no such file: ${this.uri}`))
+        : Promise.resolve(content)
     }
   }
+
+  class Directory {
+    readonly uri: string
+    constructor(parent: unknown, name: string) {
+      this.uri = `${uriOf(parent)}/${name}`
+    }
+    get name(): string {
+      return baseName(this.uri)
+    }
+    get exists(): boolean {
+      if (this.uri === ROOT) return fakeFs.rootExists
+      const [folder] = below(this.uri)
+      return folder !== undefined && folder in fakeFs.folders
+    }
+    list(): (Directory | File)[] {
+      if (this.uri === ROOT) {
+        return Object.keys(fakeFs.folders).map((name) => new Directory(this, name))
+      }
+      if (fakeFs.unlistable.has(this.name)) throw new Error(`cannot list ${this.name}`)
+      return Object.keys(fakeFs.folders[this.name] ?? {}).map((name) => new File(this, name))
+    }
+  }
+
   return { Directory, File, Paths: { document: 'file:///documents' } }
 })
 
@@ -126,6 +183,9 @@ beforeEach(() => {
   harness.fedTokens = []
   harness.sessionCreates = 0
   harness.tokenizerBuilds = 0
+  fakeFs.rootExists = true
+  fakeFs.folders = {}
+  fakeFs.unlistable = new Set()
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
@@ -315,5 +375,104 @@ describe('countTokensLocal (native)', () => {
 
     expect(harness.tokenizerBuilds).toBe(1)
     expect(harness.sessionCreates).toBe(1)
+  })
+})
+
+describe('listInstalledLocal (native)', () => {
+  const MINILM = 'Xenova/all-MiniLM-L6-v2'
+  const MINILM_DIR = 'xenova--all-minilm-l6-v2'
+  const LEGACY_META = JSON.stringify({ id: MINILM, installedAt: 123 })
+  const CONFIG_AND_TOKENIZERS = {
+    'config.json': '{}',
+    'tokenizer.json': '{}',
+    'tokenizer_config.json': '{}',
+  }
+
+  it('skips a folder without meta.json, without logging it', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    fakeFs.folders = { 'partial--model': { 'model.onnx': 'weights' } }
+
+    await expect(listInstalledLocal()).resolves.toEqual([])
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('lists a folder without model.onnx, naming the missing file', async () => {
+    fakeFs.folders = { [MINILM_DIR]: { 'meta.json': LEGACY_META, ...CONFIG_AND_TOKENIZERS } }
+
+    const installed = await listInstalledLocal()
+
+    expect(installed).toEqual([
+      expect.objectContaining({
+        id: MINILM,
+        dirName: MINILM_DIR,
+        corruptMeta: false,
+        sizeBytes: LEGACY_META.length + 6,
+        missingFiles: ['model.onnx'],
+      }),
+    ])
+  })
+
+  it('lists a folder holding invalid JSON as a damaged install, under its derived id', async () => {
+    fakeFs.folders = {
+      'corrupt--model': { 'meta.json': '{ not valid json', 'model.onnx': 'weights' },
+    }
+
+    await expect(listInstalledLocal()).resolves.toEqual([
+      {
+        id: 'corrupt/model',
+        dirName: 'corrupt--model',
+        sizeBytes: '{ not valid json'.length + 'weights'.length,
+        corruptMeta: true,
+        source: null,
+        installedAt: null,
+        dim: null,
+        files: [],
+        missingFiles: [],
+      },
+    ])
+  })
+
+  it('drops only a folder it cannot list, and leaves a trace', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    fakeFs.folders = {
+      'broken--model': { 'meta.json': '{}' },
+      [MINILM_DIR]: { 'meta.json': LEGACY_META, 'model.onnx': 'w', ...CONFIG_AND_TOKENIZERS },
+    }
+    fakeFs.unlistable.add('broken--model')
+
+    const installed = await listInstalledLocal()
+
+    expect(installed.map((model) => model.dirName)).toEqual([MINILM_DIR])
+    expect(warn).toHaveBeenCalledWith('embedder.installed_entry_skipped', {
+      dir: 'broken--model',
+      error: 'cannot list broken--model',
+    })
+  })
+
+  it('reads runtime.json and last-test.json onto the entry', async () => {
+    fakeFs.folders = {
+      [MINILM_DIR]: {
+        'meta.json': LEGACY_META,
+        'model.onnx': 'w',
+        ...CONFIG_AND_TOKENIZERS,
+        'runtime.json': JSON.stringify({ ep: 'nnapi', source: 'user' }),
+        'last-test.json': JSON.stringify({ at: 1_700_000_000_000, ok: true }),
+      },
+    }
+
+    await expect(listInstalledLocal()).resolves.toEqual([
+      expect.objectContaining({
+        missingFiles: [],
+        runtimeEp: { ep: 'nnapi', source: 'user' },
+        lastTest: { at: 1_700_000_000_000, ok: true },
+      }),
+    ])
+  })
+
+  it('lists nothing when the embedders root is absent', async () => {
+    fakeFs.rootExists = false
+    fakeFs.folders = { [MINILM_DIR]: { 'meta.json': LEGACY_META } }
+
+    await expect(listInstalledLocal()).resolves.toEqual([])
   })
 })
