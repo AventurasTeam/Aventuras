@@ -13,10 +13,9 @@ import { appSettingsStore } from '@/lib/stores'
 import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import type { DbCtx } from '../types'
 
-export type ResetProfilesResult = {
-  path: 'defaults' | 'no-defaults'
-  sourceType: ProviderInstance['type'] | null
-}
+export type ResetProfilesResult =
+  | { path: 'defaults'; sourceType: ProviderInstance['type'] }
+  | { path: 'no-defaults'; sourceType: ProviderInstance['type'] | null }
 
 type ProfileSeed = { profiles: ModelProfile[]; assignments: Record<string, string> }
 
