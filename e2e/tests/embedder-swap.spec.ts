@@ -88,12 +88,8 @@ async function readStorySettings(app: LaunchedApp): Promise<Record<string, unkno
 // panel's marker-driven UI only refreshes at swap boundaries, so nothing here
 // asserts on mid-swap chrome.
 //
-// Re-index and relabel share one test body because they're strictly ordered: the
-// re-index is asserted against the catalog model's rows, then the relabel moves the
-// story onto the copy, a ready non-catalog install through the manifest the harness
-// writes for it. Splitting them would leave the second assuming the first's
-// navigation and DB state, which a retry (a fresh app at Home, replaying only the
-// failed test) would not reproduce.
+// One body: relabel moves away the catalog rows the re-index is asserted against, and a
+// retry (a fresh app at Home, replaying only the failed test) can't rebuild the first half.
 test.describe('embedder — story settings swap flow', () => {
   let app: LaunchedApp
   let userDataDir: string | undefined
