@@ -42,7 +42,6 @@ export {
 
 export {
   dismissUpgradePrompt,
-  embeddingUpgradePromptOpen,
   latchUpgradePrompt,
   UPGRADE_PROMPT_LATCH_INITIAL,
   upgradePromptGate,
