@@ -41,6 +41,8 @@ type SwapDialogProps = {
   initialTargetKey?: string
   onReindex: (target: EmbeddingTarget) => void
   onTargetSelected?: (target: EmbeddingTarget) => void
+  /** A problem with the selected target, shown on both panes. */
+  targetNote?: string
   onKeep: () => void
   onRelabel: (target: EmbeddingTarget) => void
   onDismiss: () => void
@@ -56,6 +58,7 @@ export function SwapDialog({
   initialTargetKey,
   onReindex,
   onTargetSelected,
+  targetNote,
   onKeep,
   onRelabel,
   onDismiss,
@@ -118,6 +121,7 @@ export function SwapDialog({
             onReindex={() => onReindex(selected.target)}
             onKeep={onKeep}
             onRelabel={() => onRelabel(selected.target)}
+            note={targetNote}
             disabled={disabled}
             disabledReason={disabledReason}
           />
@@ -126,6 +130,7 @@ export function SwapDialog({
             candidates={candidates}
             selectedKey={selectedKey}
             onSelect={selectTarget}
+            note={targetNote}
             disabled={disabled}
             disabledReason={disabledReason}
           />
@@ -161,11 +166,19 @@ type PickPaneProps = {
   candidates: readonly SwapCandidate[]
   selectedKey: string | null
   onSelect: (key: string) => void
+  note?: string
   disabled: boolean
   disabledReason?: string
 }
 
-function PickPane({ candidates, selectedKey, onSelect, disabled, disabledReason }: PickPaneProps) {
+function PickPane({
+  candidates,
+  selectedKey,
+  onSelect,
+  note,
+  disabled,
+  disabledReason,
+}: PickPaneProps) {
   return (
     <>
       <AlertDialogHeader>
@@ -188,7 +201,18 @@ function PickPane({ candidates, selectedKey, onSelect, disabled, disabledReason 
           )
         })}
       </View>
+      {note != null ? <TargetNote note={note} /> : null}
     </>
+  )
+}
+
+function TargetNote({ note }: { note: string }) {
+  return (
+    <View role="alert" accessibilityLiveRegion="assertive">
+      <Text size="sm" className="text-danger">
+        {note}
+      </Text>
+    </View>
   )
 }
 
@@ -265,6 +289,7 @@ type OptionsPaneProps = {
   onReindex: () => void
   onKeep: () => void
   onRelabel: () => void
+  note?: string
   disabled: boolean
   disabledReason?: string
 }
@@ -274,6 +299,7 @@ function OptionsPane({
   onReindex,
   onKeep,
   onRelabel,
+  note,
   disabled,
   disabledReason,
 }: OptionsPaneProps) {
@@ -285,6 +311,8 @@ function OptionsPane({
         </AlertDialogTitle>
         <AlertDialogDescription>{t('storySettings:swap.optionsBody')}</AlertDialogDescription>
       </AlertDialogHeader>
+
+      {note != null ? <TargetNote note={note} /> : null}
 
       <View className="gap-3">
         <View className="gap-1">

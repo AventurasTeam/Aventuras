@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { ReindexConfirmDialog } from '@/components/embedder/reindex-confirm-dialog'
@@ -51,6 +51,8 @@ import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
 
+type EnsureEmbeddingDimFn = typeof ensureProviderEmbeddingDim
+
 const declineStoryUpgrade: DeclineEmbeddingUpgradeFn = (storyId, modelId) =>
   declineEmbeddingUpgrade(storyId, modelId, ctx)
 
@@ -69,6 +71,8 @@ type MemoryPanelProps = {
   listInstalled?: () => Promise<InstalledModelInfo[]>
   /** Injectable seam for stories/tests — defaults to lib/actions' declineEmbeddingUpgrade. */
   declineUpgrade?: DeclineEmbeddingUpgradeFn
+  /** Injectable seam for stories/tests — defaults to lib/actions' ensureProviderEmbeddingDim. */
+  ensureDimension?: EnsureEmbeddingDimFn
   disabled?: boolean
   disabledReason?: string
 }
@@ -84,6 +88,7 @@ export function MemoryPanel({
   settings,
   listInstalled,
   declineUpgrade = declineStoryUpgrade,
+  ensureDimension = ensureProviderEmbeddingDim,
   disabled = false,
   disabledReason,
 }: MemoryPanelProps) {
@@ -201,27 +206,56 @@ export function MemoryPanel({
     cancelSwap: handleCancelSwap,
   } = useSwapResumeActions(storyId)
 
-  const ensureTargetDimension = useCallback(async (target: EmbeddingTarget) => {
-    if (target.backend !== 'provider' || target.providerId == null) return
-    const result = await ensureProviderEmbeddingDim(
-      { providerId: target.providerId, modelId: target.modelId },
-      ctx,
-    )
-    if (!result.ok) throw new Error(result.message)
-  }, [])
+  const pickedTargetKeyRef = useRef<string | null>(null)
+  const [pickedNotListed, setPickedNotListed] = useState(false)
+
+  // On close only: the pre-seat picks from SwapDialog's own open effect, which runs before this one.
+  useEffect(() => {
+    if (dialogOpen) return
+    pickedTargetKeyRef.current = null
+    setPickedNotListed(false)
+  }, [dialogOpen])
+
+  const probeTargetDimension = useCallback(
+    async (target: EmbeddingTarget) => {
+      if (target.backend !== 'provider' || target.providerId == null) return null
+      return ensureDimension({ providerId: target.providerId, modelId: target.modelId }, ctx)
+    },
+    [ensureDimension],
+  )
+
+  const ensureTargetDimension = useCallback(
+    async (target: EmbeddingTarget) => {
+      const result = await probeTargetDimension(target)
+      if (result != null && !result.ok) throw new Error(result.message)
+    },
+    [probeTargetDimension],
+  )
 
   const handleTargetSelected = useCallback(
     (target: EmbeddingTarget) => {
       if (disabled) return
-      void ensureTargetDimension(target).catch((error: unknown) => {
+      const key = embeddingTargetKey(target)
+      pickedTargetKeyRef.current = key
+      setPickedNotListed(false)
+      const logFailure = (error: string) =>
         logger.warn('embedder.swap_target_dim_probe_failed', {
           storyId,
           modelId: target.modelId,
-          error: messageOf(error),
+          error,
         })
-      })
+      void probeTargetDimension(target)
+        .then((result) => {
+          if (result == null || result.ok) return
+          logFailure(result.message)
+          // A slow probe for an earlier pick must not label the current one.
+          if (result.kind === 'not-listed' && pickedTargetKeyRef.current === key) {
+            setPickedNotListed(true)
+          }
+        })
+        .catch((error: unknown) => logFailure(messageOf(error)))
     },
-    [storyId, ensureTargetDimension, disabled],
+    [storyId, probeTargetDimension, disabled],
   )
 
   const openReindexConfirm = useCallback(() => {
@@ -396,6 +430,7 @@ export function MemoryPanel({
         candidates={candidates}
         initialTargetKey={initialTargetKey}
         onTargetSelected={handleTargetSelected}
+        targetNote={pickedNotListed ? t('storySettings:swap.targetNotListed') : undefined}
         onReindex={(target) => void handleReindexTarget(target)}
         onKeep={handleKeep}
         onRelabel={(target) => void handleRelabel(target)}

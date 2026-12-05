@@ -43,6 +43,7 @@
   "swap": {
     "title": "Change embedding model",
     "pickBody": "Pick a model to switch this story to. The current model can't be selected.",
+    "targetNotListed": "This model isn't in the provider's model list. Add it as a custom model id to use it.",
     "current": "Current",
     "next": "Next",
     "back": "Back",

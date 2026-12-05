@@ -6,6 +6,7 @@ import { Toaster } from '@/components/ui/toast'
 import type { InstalledModelInfo } from '@/hooks/use-installed-models'
 import {
   StorySettingsStaleStoreError,
+  type ensureProviderEmbeddingDim,
   type DeclineEmbeddingUpgradeFn,
   type UpdateStorySettingsResult,
 } from '@/lib/actions'
@@ -770,5 +771,119 @@ export const KeepStaleStoreIsNotAFailure: Story = {
     await keepAfterPickingGemma()
     expect(await screen.findByText(t('storySettings:save.stale'))).toBeInTheDocument()
     expect(screen.queryByText(t('storySettings:memory.actionFailed'))).not.toBeInTheDocument()
+  },
+}
+
+const NOT_LISTED_LINE =
+  "This model isn't in the provider's model list. Add it as a custom model id to use it."
+
+type DimResult = Awaited<ReturnType<typeof ensureProviderEmbeddingDim>>
+
+function dimStory(result: DimResult): Pick<Story, 'args' | 'beforeEach'> {
+  return {
+    args: {
+      storyId: STORY_ID,
+      settings: buildSettings(),
+      listInstalled,
+      ensureDimension: fn(async () => result),
+    },
+    beforeEach: async () => {
+      resetStores()
+      embeddingStatusStore.setStatus(STORY_ID, 0)
+      await seedEmbeddingDefault(APP_DEFAULT)
+      openEmbedderSwapDialog(STORY_ID)
+    },
+  }
+}
+
+// The panel reaches the result through its own async hops, so a macrotask lets every one run.
+const afterProbeSettles = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+function dimSpy(ensureDimension: MemoryPanelProps['ensureDimension']) {
+  if (ensureDimension == null) throw new Error('Dimension stories inject ensureDimension')
+  return mocked(ensureDimension)
+}
+
+export const PickingANotListedProviderModelShowsTheLine: Story = {
+  ...dimStory({ ok: false, kind: 'not-listed', message: 'not cached, not custom' }),
+  play: async ({ args }) => {
+    await userEvent.click(
+      await screen.findByTestId(`swap-candidate-provider:prov_local:${APP_DEFAULT}`),
+    )
+    await waitFor(() => expect(screen.getByText(NOT_LISTED_LINE)).toBeVisible())
+    expect(args.ensureDimension).toHaveBeenCalledWith(
+      { providerId: 'prov_local', modelId: APP_DEFAULT },
+      expect.anything(),
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.next') }))
+    await screen.findByTestId('swap-reindex')
+    await waitFor(() => expect(screen.getByText(NOT_LISTED_LINE)).toBeVisible())
+
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.back') }))
+    await userEvent.click(await screen.findByTestId(`swap-candidate-local:${GEMMA}`))
+    expect(screen.queryByText(NOT_LISTED_LINE)).not.toBeInTheDocument()
+  },
+}
+
+export const PickingAProviderModelWhoseProbeFailsShowsNoLine: Story = {
+  ...dimStory({ ok: false, kind: 'call', message: 'connection refused' }),
+  play: async ({ args }) => {
+    await userEvent.click(
+      await screen.findByTestId(`swap-candidate-provider:prov_local:${APP_DEFAULT}`),
+    )
+    await waitFor(() => expect(args.ensureDimension).toHaveBeenCalledTimes(1))
+    await dimSpy(args.ensureDimension).mock.results[0]?.value
+    await afterProbeSettles()
+    expect(screen.queryByText(NOT_LISTED_LINE)).not.toBeInTheDocument()
+  },
+}
+
+// Held open until the play releases it, so the pick it answers is no longer the current one.
+let releaseNotListed: (() => void) | null = null
+
+export const ASlowProbeForAnEarlierPickShowsNoLine: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings(),
+    listInstalled,
+    ensureDimension: fn(
+      () =>
+        new Promise<DimResult>((resolve) => {
+          releaseNotListed = () => resolve({ ok: false, kind: 'not-listed', message: 'late' })
+        }),
+    ),
+  },
+  beforeEach: async () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    await seedEmbeddingDefault(APP_DEFAULT)
+    openEmbedderSwapDialog(STORY_ID)
+  },
+  play: async ({ args }) => {
+    await userEvent.click(
+      await screen.findByTestId(`swap-candidate-provider:prov_local:${APP_DEFAULT}`),
+    )
+    await waitFor(() => expect(args.ensureDimension).toHaveBeenCalledTimes(1))
+    await userEvent.click(screen.getByTestId(`swap-candidate-local:${GEMMA}`))
+    releaseNotListed?.()
+    await dimSpy(args.ensureDimension).mock.results[0]?.value
+    await afterProbeSettles()
+    expect(screen.queryByText(NOT_LISTED_LINE)).not.toBeInTheDocument()
+  },
+}
+
+export const ReopeningTheDialogDropsTheLine: Story = {
+  ...dimStory({ ok: false, kind: 'not-listed', message: 'not cached, not custom' }),
+  play: async () => {
+    await userEvent.click(
+      await screen.findByTestId(`swap-candidate-provider:prov_local:${APP_DEFAULT}`),
+    )
+    await waitFor(() => expect(screen.getByText(NOT_LISTED_LINE)).toBeVisible())
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.cancel') }))
+    await waitFor(() => expect(screen.queryByTestId('swap-reindex')).not.toBeInTheDocument())
+    openEmbedderSwapDialog(STORY_ID)
+    await screen.findByTestId(`swap-candidate-local:${GEMMA}`)
+    expect(screen.queryByText(NOT_LISTED_LINE)).not.toBeInTheDocument()
   },
 }
