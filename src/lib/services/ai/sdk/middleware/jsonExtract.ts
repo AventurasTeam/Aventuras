@@ -12,7 +12,8 @@ const BRACKETS = {
   array: ['[', ']'],
 } as const satisfies Record<JsonRoot, readonly [string, string]>
 
-const THINK_BLOCK = /<think>[\s\S]*?<\/think>/g
+const THINK_OPEN = '<think>'
+const THINK_CLOSE = '</think>'
 
 type ResponseFormat = { type: 'text' } | { type: 'json'; schema?: unknown } | undefined
 
@@ -63,9 +64,21 @@ function topLevelSpans(text: string): [number, number][] {
 /** Removes complete `<think>` blocks, except one inside a JSON value, such as in a string. */
 function stripReasoning(text: string): string {
   const spans = topLevelSpans(text)
-  return text.replace(THINK_BLOCK, (block, offset: number) =>
-    spans.some(([start, end]) => start < offset && offset + block.length - 1 < end) ? block : '',
-  )
+  const insideJson = (at: number) => spans.some(([start, end]) => start < at && at < end)
+  let out = ''
+  let kept = 0
+  for (
+    let open = text.indexOf(THINK_OPEN);
+    open !== -1;
+    open = text.indexOf(THINK_OPEN, open + 1)
+  ) {
+    if (open < kept || insideJson(open)) continue
+    const close = text.indexOf(THINK_CLOSE, open + THINK_OPEN.length)
+    if (close === -1) break
+    out += text.slice(kept, open)
+    kept = close + THINK_CLOSE.length
+  }
+  return out + text.slice(kept)
 }
 
 function parses(text: string): { ok: true; value: unknown } | { ok: false } {

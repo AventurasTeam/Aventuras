@@ -97,6 +97,11 @@ describe('cleanStructuredText', () => {
     ).toEqual({ x: 2 })
   })
 
+  it('keeps a lone think opener inside a JSON string and strips a separate block', () => {
+    const reply = '{"phrases":[],"overallAssessment":"Use <think> literally."}'
+    expect(cleanStructuredText(`${reply}\n<think>done</think>`, 'object')).toBe(reply)
+  })
+
   it('keeps a think tag inside a JSON string', () => {
     const reply = '{"overallAssessment":"Avoid <think>hidden</think> tags.","phrases":[]}'
     expect(cleanStructuredText(`<think>plan</think>\n${reply}`, 'object')).toBe(reply)

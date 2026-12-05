@@ -40,9 +40,10 @@ regenerate, revert and range deletion remove it.
   not, reach the trigger interval. Only a new turn starts one: regenerate, retry and a branch switch
   never do, and one never starts while another for the same story is running.
 - **Failures.** A failed review restarts the count, so a failing provider is not called every turn,
-  but never replaces guidance; a reply that keeps no valid phrase is a failure, not clean prose.
-  So is a reply cut off at the output token limit, whatever it holds: its missing tail would be
-  read as the whole review.
+  but never replaces guidance; a reply whose phrases all fail validation is a failure, not clean
+  prose. So is a reply cut off at the output token limit, whatever it holds: its missing tail would
+  be read as the whole review. A valid reply that lists no phrases is a clean review: the model
+  found nothing to report, so it replaces the earlier guidance with none.
 - **Reply shape.** The model is asked only for what cannot be derived: `severity` follows from
   `frequency` and is computed for the narrator block, since models contradicted their own counts.
   `alternatives` and `overallAssessment` may be empty, and salvage fills in a missing
