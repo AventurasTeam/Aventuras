@@ -4,15 +4,18 @@ import { StyleReviewScheduler, type StyleReviewCheckInput } from './StyleReviewS
 
 const input = (over: Partial<StyleReviewCheckInput> = {}): StyleReviewCheckInput => ({
   storyId: 'story',
-  entries: [],
+  entries: ['n1', 'n2', 'n3'].map((id) => ({
+    id,
+    type: 'narration',
+  })) as StyleReviewCheckInput['entries'],
   mode: 'adventure',
   pov: 'second',
   tense: 'present',
   enabled: true,
   triggerInterval: 3,
   recentEntriesCount: 10,
-  currentCounter: 2,
-  shouldIncrement: true,
+  reviews: [],
+  newTurn: true,
   source: 'test',
   ...over,
 })
@@ -54,7 +57,7 @@ describe('the recorded style review', () => {
     const analyzeStyle = vi.fn(async () => review())
 
     await new StyleReviewScheduler({ analyzeStyle }).checkAndTrigger(
-      input({ currentCounter: 0 }),
+      input({ triggerInterval: 4 }),
       undefined,
       reporting,
     )
@@ -65,17 +68,32 @@ describe('the recorded style review', () => {
 
   it('fails the step with the reason the review absorbed, and still sets the result', async () => {
     const { reporting, steps } = recorded()
-    const setResult = vi.fn()
+    const setResult = vi.fn(async () => {})
     const analyzeStyle = vi.fn(async () => review({ failure: '401 · invalid API key' }))
 
     await new StyleReviewScheduler({ analyzeStyle }).checkAndTrigger(
       input(),
-      { incrementCounter: vi.fn(), setLoading: vi.fn(), setResult },
+      { setLoading: vi.fn(), setResult },
       reporting,
     )
 
     expect(steps()[0]).toMatchObject({ status: 'failed', error: '401 · invalid API key' })
-    expect(setResult).toHaveBeenCalled()
+    expect(setResult).toHaveBeenCalledWith(
+      expect.objectContaining({ failure: '401 · invalid API key' }),
+      'story',
+      'n3',
+    )
+  })
+
+  it('never reviews on a regenerate, even when one is due', async () => {
+    const analyzeStyle = vi.fn(async () => review())
+
+    const result = await new StyleReviewScheduler({ analyzeStyle }).checkAndTrigger(
+      input({ newTurn: false }),
+    )
+
+    expect(result).toEqual({ triggered: false })
+    expect(analyzeStyle).not.toHaveBeenCalled()
   })
 
   it('fails the step on a throw and stays non-fatal', async () => {
@@ -84,13 +102,39 @@ describe('the recorded style review', () => {
       throw new Error('provider down')
     })
 
+    const setResult = vi.fn(async () => {})
     const result = await new StyleReviewScheduler({ analyzeStyle }).checkAndTrigger(
       input(),
-      undefined,
+      { setLoading: vi.fn(), setResult },
       reporting,
     )
 
     expect(result).toEqual({ triggered: false, failed: true })
+    expect(setResult).toHaveBeenCalledWith(
+      expect.objectContaining({ failure: 'provider down' }),
+      'story',
+      'n3',
+    )
     expect(steps()[0]).toMatchObject({ status: 'failed', error: 'provider down' })
+  })
+
+  it('does not start a second review while one is running for the story', async () => {
+    let finish!: () => void
+    const analyzeStyle = vi.fn(
+      () => new Promise<ReturnType<typeof review>>((resolve) => (finish = () => resolve(review()))),
+    )
+    const scheduler = new StyleReviewScheduler({ analyzeStyle })
+
+    const first = scheduler.checkAndTrigger(input())
+    const second = await new StyleReviewScheduler({ analyzeStyle }).checkAndTrigger(input())
+
+    expect(second).toEqual({ triggered: false })
+    expect(analyzeStyle).toHaveBeenCalledTimes(1)
+    finish()
+    await first
+    const later = await new StyleReviewScheduler({
+      analyzeStyle: async () => review(),
+    }).checkAndTrigger(input())
+    expect(later.triggered).toBe(true)
   })
 })

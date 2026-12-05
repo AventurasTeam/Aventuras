@@ -51,7 +51,6 @@ export interface Story {
   settings: StorySettings | null
   memoryConfig: MemoryConfig | null
   retryState: PersistentRetryState | null
-  styleReviewState: PersistentStyleReviewState | null
   timeTracker: TimeTracker | null
   currentBranchId: string | null // Active branch (null = main branch for legacy stories)
   currentBgImage: string | null
@@ -112,26 +111,25 @@ export interface PersistentCharacterSnapshot {
   >
 }
 
-// Persistent style review state - saved per-story for style analysis tracking
 export interface PersistentPhraseAnalysis {
   phrase: string
   frequency: number
   severity: 'low' | 'medium' | 'high'
   alternatives: string[]
-  contexts: string[]
 }
 
-export interface PersistentStyleReviewResult {
-  phrases: PersistentPhraseAnalysis[]
+/** One Style Reviewer run, stored on the newest narration it read and deleted with it. */
+export type StyleReview = {
+  id: string
+  storyId: string
+  entryId: string
   overallAssessment: string
   reviewedEntryCount: number
-  timestamp: number
-}
+  createdAt: number
+} & ({ phrases: PersistentPhraseAnalysis[]; failure: null } | { phrases: null; failure: string })
 
-export interface PersistentStyleReviewState {
-  messagesSinceLastReview: number
-  lastReview: PersistentStyleReviewResult | null
-}
+/** A review the narrator can be given: one that did not fail. */
+export type StyleGuidance = Extract<StyleReview, { failure: null }>
 
 /** Level of detail requested for chapter summaries. */
 export type SummaryDetail = 'concise' | 'auto' | 'precise'

@@ -18,9 +18,11 @@ import type {
   WorldStateDelta,
   WorldStateMark,
   WorldStateRecord,
+  StyleReview,
 } from '#lib/types/index.ts'
 import type { AventuraExport, ExportedStoryEntry, IdMaps, PackRuntimeVariableExport } from './types'
 import { remapRuntimeVars } from '#lib/services/packs/index.ts'
+import { toStyleReview, validPhrases } from '#lib/services/ai/sdk/schemas/index.ts'
 import type { RuntimeVariable, RuntimeEntityType } from '#lib/services/packs/index.ts'
 import type { PackBindingResolution } from './packBinding'
 import { createMappers } from './idMaps'
@@ -86,7 +88,6 @@ export async function importStructure(
     settings: data.story.settings,
     memoryConfig: data.story.memoryConfig || null,
     retryState: null, // Clear retry state on import
-    styleReviewState: data.styleReviewState ?? null, // Restore style review state from export (v1.2.0+)
     timeTracker: data.story.timeTracker ?? null, // Restore time tracker from export
     currentBranchId: null, // Set after branch import (if available)
     currentBgImage: data.story.currentBgImage || null,
@@ -259,6 +260,11 @@ export async function importStructure(
       note: anchor.note ?? null,
       createdAt: anchor.createdAt ?? Date.now(),
     })
+  }
+
+  for (const review of data.styleReviews ?? []) {
+    const entryId = oldToNewId.get(review.entryId)
+    if (entryId) await database.insertStyleReview(importedStyleReview(review, newStoryId, entryId))
   }
 
   for (const char of data.characters ?? []) {
@@ -591,4 +597,17 @@ export async function importStructure(
       { mark: false },
     )
   }
+}
+
+/** A review as a file carries it, rebound to the imported story and entry. */
+function importedStyleReview(review: StyleReview, storyId: string, entryId: string): StyleReview {
+  const fields = {
+    id: crypto.randomUUID(),
+    storyId,
+    entryId,
+    overallAssessment: typeof review.overallAssessment === 'string' ? review.overallAssessment : '',
+    reviewedEntryCount: Number.isFinite(review.reviewedEntryCount) ? review.reviewedEntryCount : 0,
+    createdAt: Number.isFinite(review.createdAt) ? review.createdAt : Date.now(),
+  }
+  return toStyleReview(fields, validPhrases(review.phrases), review.failure)
 }

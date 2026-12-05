@@ -17,3 +17,8 @@ start from [adr-template.md](adr-template.md).
 ## persistence: SQLite schema, migrations, storage, and the settings blob
 
 - Hold sync_suspend for migrations and the app’s own writes, or sync sees every item they touch as changed on both devices. [automatic-writes-dont-count](decisions/2026-11-27-automatic-writes-dont-count.md)
+- Store each style review on the narration it ran after and read it from the current path, so reviews roll back and branch with entries and a failure never replaces guidance. [style-reviews-live-on-entries](decisions/2026-12-04-style-reviews-live-on-entries.md)
+
+## ai-providers: AI services, providers, models, and prompt assembly
+
+- Cut every structured reply to the JSON object or array its schema asks for, in the JSON extract middleware; repairing the whole reply turns prose around an object into an array. [structured-replies-cut-to-schema-root](decisions/2026-12-04-structured-replies-cut-to-schema-root.md)

@@ -23,7 +23,7 @@ import type {
   EntryType,
   EntryPreview,
   PersistentRetryState,
-  PersistentStyleReviewState,
+  StyleReview,
   TimeTracker,
   TimeAnchor,
   EmbeddedImage,
@@ -59,6 +59,7 @@ import {
 import type { PackExport } from '#lib/services/packs/validation.ts'
 import type { SyncEntityType, SyncPeer, SyncSection, SyncVector } from '#lib/types/sync.ts'
 import { readStorySettings } from '#lib/utils/storySettings.ts'
+import { toStyleReview, validPhrases } from '#lib/services/ai/sdk/schemas/index.ts'
 import { uniqueTerms } from '#lib/utils/text.ts'
 import { stringToDescriptors } from '#lib/utils/visualDescriptors.ts'
 import {
@@ -219,6 +220,38 @@ function migrateVisualDescriptors(data: unknown): VisualDescriptors {
 
   // Empty or unknown format
   return {}
+}
+
+interface StyleReviewRow {
+  id: string
+  story_id: string
+  entry_id: string
+  phrases: string | null
+  overall_assessment: string
+  reviewed_entry_count: number
+  failure: string | null
+  created_at: number
+}
+
+/** A row whose phrases cannot be read is treated as a failed review, not as an error. */
+function rowToStyleReview(row: StyleReviewRow): StyleReview {
+  const fields = {
+    id: row.id,
+    storyId: row.story_id,
+    entryId: row.entry_id,
+    overallAssessment: row.overall_assessment,
+    reviewedEntryCount: row.reviewed_entry_count,
+    createdAt: row.created_at,
+  }
+  return toStyleReview(fields, row.phrases === null ? null : readPhrases(row.phrases), row.failure)
+}
+
+function readPhrases(json: string) {
+  try {
+    return validPhrases(JSON.parse(json))
+  } catch {
+    return null
+  }
 }
 
 function parseInjection(raw: string | null): Entry['injection'] {
@@ -611,12 +644,11 @@ class DatabaseService {
         settings,
         memory_config,
         retry_state,
-        style_review_state,
         time_tracker,
         pack_id,
         custom_variable_values
       )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         story.id,
         story.title,
@@ -629,7 +661,6 @@ class DatabaseService {
         story.settings ? JSON.stringify(story.settings) : null,
         story.memoryConfig ? JSON.stringify(story.memoryConfig) : null,
         story.retryState ? JSON.stringify(story.retryState) : null,
-        story.styleReviewState ? JSON.stringify(story.styleReviewState) : null,
         story.timeTracker ? JSON.stringify(story.timeTracker) : null,
         story.packId ?? null,
         story.customVariableValues ? JSON.stringify(story.customVariableValues) : null,
@@ -672,10 +703,6 @@ class DatabaseService {
       setClauses.push('retry_state = ?')
       values.push(updates.retryState ? JSON.stringify(updates.retryState) : null)
     }
-    if (updates.styleReviewState !== undefined) {
-      setClauses.push('style_review_state = ?')
-      values.push(updates.styleReviewState ? JSON.stringify(updates.styleReviewState) : null)
-    }
     if (updates.timeTracker !== undefined) {
       setClauses.push('time_tracker = ?')
       values.push(updates.timeTracker ? JSON.stringify(updates.timeTracker) : null)
@@ -716,28 +743,6 @@ class DatabaseService {
   async clearRetryState(storyId: string): Promise<void> {
     const db = await this.getDb()
     await db.execute('UPDATE stories SET retry_state = NULL WHERE id = ?', [storyId])
-  }
-
-  /**
-   * Save style review state for a story.
-   */
-  async saveStyleReviewState(
-    storyId: string,
-    styleReviewState: PersistentStyleReviewState,
-  ): Promise<void> {
-    const db = await this.getDb()
-    await db.execute('UPDATE stories SET style_review_state = ? WHERE id = ?', [
-      JSON.stringify(styleReviewState),
-      storyId,
-    ])
-  }
-
-  /**
-   * Clear style review state for a story.
-   */
-  async clearStyleReviewState(storyId: string): Promise<void> {
-    const db = await this.getDb()
-    await db.execute('UPDATE stories SET style_review_state = NULL WHERE id = ?', [storyId])
   }
 
   /**
@@ -3214,7 +3219,6 @@ class DatabaseService {
       settings: row.settings ? readStorySettings(JSON.parse(row.settings)) : null,
       memoryConfig: row.memory_config ? JSON.parse(row.memory_config) : null,
       retryState,
-      styleReviewState: row.style_review_state ? JSON.parse(row.style_review_state) : null,
       timeTracker: row.time_tracker ? JSON.parse(row.time_tracker) : null,
       currentBranchId: row.current_branch_id || null,
       currentBgImage: null, // Loaded separately now
@@ -4534,6 +4538,44 @@ class DatabaseService {
       storyId,
       this.keptSeparateBranch(branchId),
     ])
+  }
+
+  // ===== Style Review Operations =====
+
+  async getStyleReviews(storyId: string): Promise<StyleReview[]> {
+    const db = await this.getDb()
+    const rows = await db.select<StyleReviewRow[]>(
+      'SELECT * FROM style_reviews WHERE story_id = ?',
+      [storyId],
+    )
+    return rows.map(rowToStyleReview)
+  }
+
+  /** False when the review could not be stored, e.g. its entry was deleted while it ran. */
+  async insertStyleReview(review: StyleReview): Promise<boolean> {
+    try {
+      const db = await this.getDb()
+      await db.execute(
+        `INSERT INTO style_reviews
+           (id, story_id, entry_id, phrases, overall_assessment, reviewed_entry_count, failure,
+            created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          review.id,
+          review.storyId,
+          review.entryId,
+          review.phrases ? JSON.stringify(review.phrases) : null,
+          review.overallAssessment,
+          review.reviewedEntryCount,
+          review.failure,
+          review.createdAt,
+        ],
+      )
+      return true
+    } catch (error) {
+      console.warn('[Database] Style review not stored', { entryId: review.entryId, error })
+      return false
+    }
   }
 
   // ===== Time Anchor Operations =====

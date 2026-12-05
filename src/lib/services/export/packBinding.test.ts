@@ -23,6 +23,7 @@ vi.mock('#lib/services/exportTarget.ts', () => ({
 const SECRET_TEMPLATE = 'You are a grim narrator. Never break character.'
 
 const db = {
+  styleReviews: [] as unknown[],
   storyPackId: 'pack-local' as string | null,
   pack: {
     id: 'pack-local',
@@ -53,6 +54,7 @@ vi.mock('#lib/services/database.ts', () => ({
     getTimeAnchors: vi.fn(async () => []),
     getWorldStateRecordsForStory: vi.fn(async () => []),
     getWorldStateMarksForStory: vi.fn(async () => []),
+    getStyleReviews: vi.fn(async () => db.styleReviews),
     setTimeAnchor: vi.fn(async () => {}),
     getStoryPackId: vi.fn(async () => db.storyPackId),
     getPack: vi.fn(async () => db.pack),
@@ -169,7 +171,7 @@ describe('exportToAventura — packBinding', () => {
   /** The JSON the native writer was handed. */
   async function exportedFile(packBinding: unknown) {
     await exportService.exportToAventura(
-      { id: 's1', title: 'T', styleReviewState: null } as never,
+      { id: 's1', title: 'T' } as never,
       [],
       [],
       [],
@@ -201,5 +203,45 @@ describe('exportToAventura — packBinding', () => {
     // cheapest way to guarantee that is to emit only the legacy shape.
     const json = await exportedFile(null)
     expect(Object.keys(JSON.parse(json))).not.toContain('packBinding')
+  })
+})
+
+describe('exportToAventura — styleReviews', () => {
+  async function exportedFile(styleReviews: unknown[]) {
+    const data = await gatherStoryData('s1')
+    await exportService.exportToAventura(
+      { id: 's1', title: 'T' } as never,
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+      null,
+      null,
+      [],
+      [],
+      [],
+      styleReviews.length > 0 ? data.styleReviews : [],
+    )
+    return JSON.parse(invoke.mock.calls[0][1].storyJson)
+  }
+
+  it("writes the story's reviews and no single review state", async () => {
+    db.styleReviews = [{ id: 'r1', entryId: 'e1', phrases: [], failure: null }]
+
+    const file = await exportedFile(db.styleReviews)
+
+    expect(file.version).toBe('1.12.0')
+    expect(file.styleReviews).toEqual(db.styleReviews)
+    expect(file).not.toHaveProperty('styleReviewState')
+  })
+
+  it('omits the field for a story with no reviews', async () => {
+    expect(await exportedFile([])).not.toHaveProperty('styleReviews')
   })
 })

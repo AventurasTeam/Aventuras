@@ -59,7 +59,8 @@ Root tables use `AFTER UPDATE OF <columns>`, which is where "what counts as an e
 Favourites, branch switches, retry and generation state, and a story's pack do not count: they
 describe how the item is used on that device. Tables holding a story's content count on every
 insert, update and delete, except `world_state_changes` (always written beside something counted),
-`world_state_snapshots` (not exported), `background_images` and `kept_separate`. A pack's
+`world_state_snapshots` (not exported), `background_images`, `kept_separate` and `style_reviews`
+(written by the app after a counted narration). A pack's
 `pack_runtime_variables` do not count either: its export does not carry them, so a transfer could
 not deliver the edit the status would promise.
 
