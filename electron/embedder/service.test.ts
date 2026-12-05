@@ -88,7 +88,7 @@ vi.mock('node:fs', async (importOriginal) => {
       }
       return actual[name](...args)
     }
-  return { ...actual, readdirSync: faultable('readdirSync') }
+  return { ...actual, readdirSync: faultable('readdirSync'), lstatSync: faultable('lstatSync') }
 })
 
 const embeddersDir = join(USERDATA, 'embedders')
@@ -365,7 +365,7 @@ describe('listInstalled', () => {
     ])
   })
 
-  describe('when a folder fails mid-scan', () => {
+  describe('when a read fails mid-scan', () => {
     afterEach(() => {
       syncFsFault.call = null
       syncFsFault.path = null
@@ -373,9 +373,9 @@ describe('listInstalled', () => {
       vi.restoreAllMocks()
     })
 
-    function failListingOf(dir: string, code: string): void {
-      syncFsFault.call = 'readdirSync'
-      syncFsFault.path = dir
+    function failCall(call: 'readdirSync' | 'lstatSync', path: string, code: string): void {
+      syncFsFault.call = call
+      syncFsFault.path = path
       syncFsFault.code = code
     }
 
@@ -384,7 +384,7 @@ describe('listInstalled', () => {
       writeFolder('valid--model', {
         'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
       })
-      failListingOf(writeFolder('broken--model', { 'meta.json': '{}' }), 'EIO')
+      failCall('readdirSync', writeFolder('broken--model', { 'meta.json': '{}' }), 'EIO')
 
       expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
       expect(warn).toHaveBeenCalledTimes(1)
@@ -399,22 +399,50 @@ describe('listInstalled', () => {
       writeFolder('valid--model', {
         'meta.json': JSON.stringify({ id: 'valid/model', installedAt: 1 }),
       })
-      failListingOf(writeFolder('gone--model', { 'meta.json': '{}' }), 'ENOENT')
+      failCall('readdirSync', writeFolder('gone--model', { 'meta.json': '{}' }), 'ENOENT')
 
       expect(listInstalled().map((folder) => folder.dirName)).toEqual(['valid--model'])
       expect(warn).not.toHaveBeenCalled()
     })
+
+    it('drops a folder holding a file it cannot measure', () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const dir = writeFolder('xenova--all-minilm-l6-v2', {
+        'meta.json': LEGACY_META,
+        'model.onnx': 'weights',
+      })
+      failCall('lstatSync', join(dir, 'model.onnx'), 'EIO')
+
+      expect(listInstalled()).toEqual([])
+    })
+
+    it('keeps a folder listed, counting the file as empty, when a file vanishes before its size is read', () => {
+      const dir = writeFolder('xenova--all-minilm-l6-v2', {
+        'meta.json': LEGACY_META,
+        'last-test.json.tmp': 'xyz',
+      })
+      failCall('lstatSync', join(dir, 'last-test.json.tmp'), 'ENOENT')
+
+      expect(listInstalled()).toEqual([
+        expect.objectContaining({
+          dirName: 'xenova--all-minilm-l6-v2',
+          sizeBytes: Buffer.byteLength(LEGACY_META),
+        }),
+      ])
+    })
   })
 
-  it('keeps a folder listed when a file vanishes between its listing and its stat', () => {
+  it('counts a linked file as the link, never as the file it points at', () => {
+    const outside = join(USERDATA, 'linked-weights.bin')
+    writeFileSync(outside, Buffer.alloc(100_000))
     const dir = writeFolder('xenova--all-minilm-l6-v2', { 'meta.json': LEGACY_META })
-    // A dangling link stats like a file renamed away after the folder was listed.
-    symlinkSync(join(dir, 'gone'), join(dir, 'last-test.json.tmp'))
+    symlinkSync(outside, join(dir, 'model.onnx'))
 
     expect(listInstalled()).toEqual([
       expect.objectContaining({
         dirName: 'xenova--all-minilm-l6-v2',
-        sizeBytes: Buffer.byteLength(LEGACY_META),
+        // A symlink's own size is the length of the path it holds.
+        sizeBytes: Buffer.byteLength(LEGACY_META) + Buffer.byteLength(outside),
       }),
     ])
   })

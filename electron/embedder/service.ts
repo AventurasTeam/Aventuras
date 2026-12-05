@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -334,10 +334,11 @@ function folderSizeBytes(dir: string): number {
   return size
 }
 
-// A file renamed or removed after the folder was listed counts as zero bytes, not a lost folder.
+// lstat: a link counts as itself, so nothing outside the folder is read through it. A file
+// renamed or removed after the folder was listed counts as zero bytes, not a lost folder.
 function fileSizeBytes(path: string): number {
   try {
-    return statSync(path).size
+    return lstatSync(path).size
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0
     throw error
