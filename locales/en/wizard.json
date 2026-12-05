@@ -97,6 +97,7 @@
     "title": "Set up an embedder to create stories",
     "openSettings": "Open Memory settings",
     "openEmbeddingModels": "Open Embedding models",
+    "openProviders": "Open Providers",
     "back": "← Back",
     "body": {
       "no-model": "Choose an embedding model before creating a story. Memory retrieval needs one to index your cast and world.",

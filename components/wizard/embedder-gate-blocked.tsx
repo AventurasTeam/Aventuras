@@ -25,7 +25,10 @@ const PROVIDERS_TAB = '/settings?tab=providers' as Href
 
 export function embedGateAction(reason: EmbedderGateBlockedReason): {
   href: Href
-  labelKey: 'wizard:embedGate.openEmbeddingModels' | 'wizard:embedGate.openSettings'
+  labelKey:
+    | 'wizard:embedGate.openEmbeddingModels'
+    | 'wizard:embedGate.openProviders'
+    | 'wizard:embedGate.openSettings'
 } {
   if (reason === 'model-not-installed' || reason === 'model-files-missing') {
     return { href: INSTALL_TAB, labelKey: 'wizard:embedGate.openEmbeddingModels' }
@@ -33,7 +36,7 @@ export function embedGateAction(reason: EmbedderGateBlockedReason): {
   // The provider is already selected — the missing endpoint is only editable on
   // the provider form, so the memory tab would be a dead end.
   if (reason === 'provider-missing-endpoint') {
-    return { href: PROVIDERS_TAB, labelKey: 'wizard:embedGate.openSettings' }
+    return { href: PROVIDERS_TAB, labelKey: 'wizard:embedGate.openProviders' }
   }
   return { href: SELECT_TAB, labelKey: 'wizard:embedGate.openSettings' }
 }

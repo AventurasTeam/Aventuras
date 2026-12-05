@@ -26,7 +26,7 @@ describe('embedGateAction', () => {
   it('sends a missing endpoint to Providers', () => {
     expect(embedGateAction('provider-missing-endpoint')).toEqual({
       href: '/settings?tab=providers',
-      labelKey: 'wizard:embedGate.openSettings',
+      labelKey: 'wizard:embedGate.openProviders',
     })
   })
 
@@ -46,6 +46,7 @@ describe('embedGateAction', () => {
 describe('embedGateBody', () => {
   it.each([
     'wizard:embedGate.openEmbeddingModels',
+    'wizard:embedGate.openProviders',
     'wizard:embedGate.body.model-files-missing',
     'wizard:embedGate.body.model-damaged',
     'wizard:embedGate.body.missing-local-integration',
