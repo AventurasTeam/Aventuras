@@ -1,13 +1,5 @@
-import {
-  chmodSync,
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from 'node:fs'
-import { basename, join } from 'node:path'
+import { existsSync, lstatSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, join, sep } from 'node:path'
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -33,8 +25,24 @@ vi.mock('electron', () => ({ app: { getPath: () => USERDATA } }))
 // Lets a test make the folder listing fail after the real lstat has seen the folder.
 const readdirHook = vi.hoisted(() => ({ failWith: null as string | null }))
 
+// Stands in for a file the OS refuses to delete: a remove of that path, or of a folder holding it, fails.
+const rmHook = vi.hoisted(() => ({ lockedPath: null as string | null }))
+
+type FsPromises = Record<string, (...args: unknown[]) => Promise<unknown>>
+
+async function removeAllBut(fs: FsPromises, path: string, keep: string): Promise<void> {
+  if (path === keep) return
+  if (!keep.startsWith(`${path}${sep}`)) {
+    await fs.rm(path, { recursive: true, force: true })
+    return
+  }
+  for (const name of (await fs.readdir(path)) as string[]) {
+    await removeAllBut(fs, join(path, name), keep)
+  }
+}
+
 vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<Record<string, unknown>>()
+  const actual = await importOriginal<FsPromises>()
   return {
     ...actual,
     readdir: async (...args: unknown[]) => {
@@ -43,7 +51,19 @@ vi.mock('node:fs/promises', async (importOriginal) => {
           code: readdirHook.failWith,
         })
       }
-      return (actual.readdir as (...a: unknown[]) => Promise<unknown>)(...args)
+      return actual.readdir(...args)
+    },
+    rm: async (...args: unknown[]) => {
+      const target = String(args[0])
+      const locked = rmHook.lockedPath
+      if (locked !== null && (locked === target || locked.startsWith(`${target}${sep}`))) {
+        // Like a recursive remove that hits a locked file: everything else goes, then it throws.
+        await removeAllBut(actual, target, locked)
+        throw Object.assign(new Error(`EACCES: permission denied, rm '${locked}'`), {
+          code: 'EACCES',
+        })
+      }
+      return actual.rm(...args)
     },
   }
 })
@@ -695,22 +715,24 @@ describe('removeInstalledModel', () => {
     rmSync(outside, { recursive: true, force: true })
   })
 
-  it('keeps meta.json when an entry cannot be deleted, so the folder still lists as damaged', async () => {
-    const dir = installFolder(MODEL)
-    const stuck = join(dir, 'stuck')
-    mkdirSync(stuck)
-    writeFileSync(join(stuck, 'weights.bin'), 'bin')
-    // A read-only folder refuses to unlink its file, as a mapped file does on Windows.
-    chmodSync(stuck, 0o500)
-    try {
+  describe('when an entry cannot be deleted', () => {
+    afterEach(() => {
+      rmHook.lockedPath = null
+    })
+
+    it('keeps meta.json, so the folder still lists as damaged', async () => {
+      const dir = installFolder(MODEL)
+      const stuck = join(dir, 'stuck')
+      mkdirSync(stuck)
+      writeFileSync(join(stuck, 'weights.bin'), 'bin')
+      rmHook.lockedPath = join(stuck, 'weights.bin')
+
       await expect(
         removeInstalledModel({ modelId: MODEL, root, isFolderBusy: idle }),
       ).resolves.toEqual({ ok: false, message: expect.stringContaining('EACCES') })
 
       expect(existsSync(join(dir, 'meta.json'))).toBe(true)
       expect(listInstalled(root).map((folder) => folder.dirName)).toEqual([basename(dir)])
-    } finally {
-      chmodSync(stuck, 0o700)
-    }
+    })
   })
 })
