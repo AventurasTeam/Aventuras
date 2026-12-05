@@ -75,8 +75,9 @@ export async function evictPipeline(modelDir: string): Promise<void> {
   }
   try {
     await pipe.dispose?.()
-  } catch {
-    // A handle the release left open fails the delete that follows, which reports it.
+  } catch (error) {
+    // The remove goes on: POSIX deletes open files; on Windows the delete reports a held one.
+    console.warn(`[embedder] releasing the pipeline for ${modelDir} failed:`, error)
   }
 }
 

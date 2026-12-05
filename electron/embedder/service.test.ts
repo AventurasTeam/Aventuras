@@ -627,6 +627,7 @@ describe('removeInstalledModel', () => {
     __setPipelineFactoryForTest(null)
     __setTokenizerFactoryForTest(null)
     rmSync(root, { recursive: true, force: true })
+    vi.restoreAllMocks()
   })
 
   it('disposes the cached pipeline while the folder is still there, then deletes it, so a reinstall builds afresh', async () => {
@@ -713,7 +714,8 @@ describe('removeInstalledModel', () => {
     expect(dispose).not.toHaveBeenCalled()
   })
 
-  it('still deletes the folder when releasing the pipeline throws', async () => {
+  it('still deletes the folder when releasing the pipeline throws, and warns naming it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const dir = installFolder(MODEL)
     __setPipelineFactoryForTest(async () =>
       Object.assign(stubPipeline(unitVectors), {
@@ -729,6 +731,10 @@ describe('removeInstalledModel', () => {
     ).resolves.toEqual({ ok: true })
 
     expect(existsSync(dir)).toBe(false)
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(dir),
+      expect.objectContaining({ message: 'session already released' }),
+    )
   })
 
   it('treats a folder that is already gone as removed', async () => {
