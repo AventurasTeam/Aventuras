@@ -16,6 +16,7 @@ import {
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 import { toastStore } from '@/lib/toast'
+import type { DbBridge } from '@/types/db-bridge'
 
 import { externalCell } from './external-cell'
 import { ModelsPanel } from './models-panel'
@@ -135,6 +136,7 @@ const COPY = {
   // Popover nests an unnamed Radix wrapper around the picker's own named dialog.
   pickerDialog: t('modelPicker.placeholder'),
   favoriteAdd: t('modelPicker.favoriteAdd'),
+  favoriteRemove: t('modelPicker.favoriteRemove'),
   writeFailed: t('storySettings:models.providerWriteFailed'),
   discard: t('saveBar.discard'),
 }
@@ -480,6 +482,67 @@ export const FavoriteToggleLeavesTheStoryAlone: Story = {
     expect(within(row).getByRole('button', { name: COPY.pickModel })).toBeVisible()
     expect(row).toHaveTextContent(SENTINEL)
     expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument()
+  },
+}
+
+// The writers aren't injectable and a module export can't be spied in the browser, so the bridge
+// is the seam: the SQL of the one transaction names the writer that ran. Every write still fails.
+function recordTransactions(sink: string[]) {
+  const unavailable = async () => {
+    throw new Error('Recording bridge: only transactions are recorded')
+  }
+  const previous = window.aventurasDb
+  const bridge: DbBridge = {
+    query: unavailable,
+    exec: unavailable,
+    batch: unavailable,
+    transaction: async (ops) => {
+      sink.push(...ops.map((op) => op.sql))
+      throw new Error('Recording bridge: nothing is written')
+    },
+  }
+  window.aventurasDb = bridge
+  return () => {
+    window.aventurasDb = previous
+  }
+}
+
+const recordedSql: string[] = []
+
+async function toggleFavorite(trigger: string) {
+  const row = await screen.findByTestId('model-row-narrative')
+  const dialog = await openPicker(row)
+  // A favourite is listed twice, under Favorites and with the rest.
+  const [option] = within(dialog).getAllByRole('option', { name: /seed\/fast/ })
+  await userEvent.click(within(option).getByRole('button', { name: trigger }))
+  // Beside the write sit the batch's guard statements, whose number isn't this story's concern.
+  const writesFavorites = (sql: string) => sql.includes('favoriteModelIds')
+  await waitFor(() => expect(recordedSql.some(writesFavorites)).toBe(true))
+  return recordedSql.filter(writesFavorites).join('\n')
+}
+
+export const FavoriteToggleAddsAnAbsentModel: Story = {
+  beforeEach: () => {
+    recordedSql.length = 0
+    return recordTransactions(recordedSql)
+  },
+  play: async () => {
+    const sql = await toggleFavorite(COPY.favoriteAdd)
+    expect(sql).toContain('json_insert')
+    expect(sql).not.toContain('<>')
+  },
+}
+
+export const FavoriteToggleRemovesAPresentModel: Story = {
+  beforeEach: async () => {
+    recordedSql.length = 0
+    await seedAppSettings({ providers: [{ ...PROVIDER, favoriteModelIds: ['seed/fast'] }] })
+    return recordTransactions(recordedSql)
+  },
+  play: async () => {
+    const sql = await toggleFavorite(COPY.favoriteRemove)
+    expect(sql).toContain('<>')
+    expect(sql).not.toContain('json_insert')
   },
 }
 

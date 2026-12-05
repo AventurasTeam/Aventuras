@@ -981,8 +981,9 @@ get a reset the app never calls.
 **Custom headers are hidden by name.** A provider's `customHeaders`
 ([`data-model.md → App settings storage`](./data-model.md#app-settings-storage))
 carry values the user chose, which may be secrets or may be `true`.
-A captured request shows any header whose name is registered as one of
-them as `'***'`, names compared without regard to case. A value also
+A captured request or response shows any header whose name is
+registered as one of them as `'***'`, names compared without regard to
+case; a response's `set-cookie` still passes through. A value also
 joins the value-matching set only at 20 characters or more, long
 enough to be distinctive: a short one there would blank that word
 everywhere it appears.

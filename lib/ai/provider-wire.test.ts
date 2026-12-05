@@ -390,3 +390,92 @@ describe('buildProviderRequest', () => {
     })
   })
 })
+
+describe('buildProviderRequest: header layers', () => {
+  const BASE = 'https://api.example.test/v1'
+
+  it("sets a call's own headers after the type's", () => {
+    expect(
+      buildProviderRequest({ type: 'nvidia-nim', apiKey: 'sk-b' }, BASE, '/chat/completions', {
+        sendKey: true,
+        headers: { 'content-type': 'application/json' },
+      }).headers,
+    ).toStrictEqual({ authorization: 'Bearer sk-b', 'content-type': 'application/json' })
+  })
+
+  it("adds a custom header beside the type's and the call's, under the user's name", () => {
+    expect(
+      buildProviderRequest(
+        { type: 'nvidia-nim', apiKey: 'sk-b', customHeaders: { 'X-Proxy-Auth': 'tok' } },
+        BASE,
+        '/chat/completions',
+        { sendKey: true, headers: { 'content-type': 'application/json' } },
+      ).headers,
+    ).toStrictEqual({
+      authorization: 'Bearer sk-b',
+      'content-type': 'application/json',
+      'X-Proxy-Auth': 'tok',
+    })
+  })
+
+  it.each(['Authorization', 'AUTHORIZATION', 'authorization'])(
+    'a custom %s replaces the Bearer key',
+    (name) => {
+      expect(
+        buildProviderRequest(
+          { type: 'openai', apiKey: 'sk-b', customHeaders: { [name]: 'Bearer proxy-key' } },
+          BASE,
+          '/models',
+          { sendKey: true },
+        ).headers,
+      ).toStrictEqual({ [name]: 'Bearer proxy-key' })
+    },
+  )
+
+  it.each(['X-Api-Key', 'X-API-KEY'])(
+    "a custom %s replaces Anthropic's key, its version and browser header kept",
+    (name) => {
+      expect(
+        buildProviderRequest(
+          { type: 'anthropic', apiKey: 'sk-ant', customHeaders: { [name]: 'proxy-ant' } },
+          ANTHROPIC,
+          '/models',
+          { sendKey: true },
+        ).headers,
+      ).toStrictEqual({
+        [name]: 'proxy-ant',
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true',
+      })
+    },
+  )
+
+  it("sets a custom header after the call's own, so a custom Content-Type wins", () => {
+    expect(
+      buildProviderRequest(
+        {
+          type: 'nvidia-nim',
+          apiKey: 'sk-b',
+          customHeaders: { 'Content-Type': 'application/vnd.proxy+json' },
+        },
+        BASE,
+        '/chat/completions',
+        { sendKey: true, headers: { 'content-type': 'application/json' } },
+      ).headers,
+    ).toStrictEqual({ authorization: 'Bearer sk-b', 'Content-Type': 'application/vnd.proxy+json' })
+  })
+
+  it('sends custom headers on a request that withholds the key', () => {
+    expect(
+      buildProviderRequest(
+        { type: 'openrouter', apiKey: 'sk-or', customHeaders: { 'X-Proxy-Auth': 'tok' } },
+        'https://openrouter.ai/api/v1',
+        '/models',
+        { sendKey: false },
+      ),
+    ).toStrictEqual({
+      url: 'https://openrouter.ai/api/v1/models',
+      headers: { 'X-Proxy-Auth': 'tok' },
+    })
+  })
+})

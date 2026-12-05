@@ -1935,3 +1935,47 @@ describe('window and capability-hint entries', () => {
     })
   })
 })
+
+// reader-composer.md → Error surface: a profile with no model selected offers Fix profile.
+describe('a profile with no model selected', () => {
+  const unset = (
+    target: 'narrative' | 'classifier' | 'lore-mgmt',
+    phaseName: string,
+  ): PipelineError => ({
+    kind: 'config-resolver',
+    failure: 'no-model-selected',
+    target,
+    phaseName,
+  })
+
+  const fixOf = (meta: SystemFailureMeta) =>
+    renderHook(() => useSystemEntryActions(meta, () => {}, 'story_1', leaveAtOnce, {})).result
+      .current.fixAction
+
+  it("words a turn's entry and offers Fix profile, which opens App Settings", () => {
+    const error = unset('narrative', 'narrative')
+    expect(describeTurnFailure(error).content).toBe(
+      "The narrative agent's profile has no model selected.",
+    )
+    const fix = fixOf(toSystemFailureMeta(error, undefined))
+    expect(fix?.label).toBe('Fix profile')
+    act(() => fix?.onPress())
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+  })
+
+  it("words a pass's entry in the classifier's terms and offers Fix profile", () => {
+    const refusal = { held: false, error: unset('classifier', 'classify') } as const
+    expect(describePassFailure(refusal).content).toBe(
+      "Memory update failed: the classifier agent's profile has no model selected.",
+    )
+    expect(fixOf(toPassFailureMeta(refusal, undefined))?.label).toBe('Fix profile')
+  })
+
+  it("words a close's entry in the lore management agent's terms and offers Fix profile", () => {
+    const error = unset('lore-mgmt', 'metadata')
+    expect(describeCloseFailure(error).content).toBe(
+      "Chapter close failed: the lore management agent's profile has no model selected.",
+    )
+    expect(fixOf(toCloseFailureMeta(error, undefined))?.label).toBe('Fix profile')
+  })
+})

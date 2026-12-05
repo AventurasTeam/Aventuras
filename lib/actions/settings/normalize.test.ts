@@ -1,7 +1,12 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
+  DEFAULT_NARRATIVE_PROFILE_ID,
+} from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 
 import { normalizeAppSettingsRow } from './normalize'
@@ -114,5 +119,93 @@ describe('normalizeAppSettingsRow', () => {
     expect((await readRow())?.defaultStorySettings).toEqual(
       APP_SETTINGS_DEFAULTS.defaultStorySettings,
     )
+  })
+
+  // The three provider fields carry no default, so a stored provider gains nothing at boot.
+  it('adds nothing to a provider stored without customHeaders, embedBatchTokenLimit or capabilityOverrides', async () => {
+    const provider = {
+      id: 'p1',
+      type: 'openai-compatible' as const,
+      displayName: 'Local',
+      apiKey: 'sk-x',
+      endpoint: 'http://localhost:1234/v1',
+      favoriteModelIds: [],
+    }
+    await db.insert(appSettings).values({
+      id: APP_SETTINGS_SINGLETON_ID,
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [provider],
+    })
+    const res = await normalizeAppSettingsRow({ db, runInTransaction })
+    expect(res.status === 'normalized' ? res.columns : []).not.toContain('providers')
+    expect((await readRow())?.providers).toStrictEqual([provider])
+  })
+
+  describe('the narrative profile', () => {
+    const UNSET_NARRATIVE = {
+      id: DEFAULT_NARRATIVE_PROFILE_ID,
+      kind: 'narrative',
+      name: 'Narrative',
+    }
+
+    it('appends the unset narrative profile to a row that holds none', async () => {
+      await db.insert(appSettings).values({
+        id: APP_SETTINGS_SINGLETON_ID,
+        ...APP_SETTINGS_DEFAULTS,
+        profiles: [],
+      })
+      expect(await normalizeAppSettingsRow({ db, runInTransaction })).toEqual({
+        status: 'normalized',
+        columns: ['profiles'],
+      })
+      expect((await readRow())?.profiles).toStrictEqual([UNSET_NARRATIVE])
+    })
+
+    it('appends it after the agent profiles a row holds, keeping them as stored', async () => {
+      const agent = { id: 'prof-agent', kind: 'agent', name: 'Fast tasks', unknownKey: 1 }
+      await db.insert(appSettings).values({
+        id: APP_SETTINGS_SINGLETON_ID,
+        ...APP_SETTINGS_DEFAULTS,
+        profiles: [agent] as never,
+      })
+      expect(await normalizeAppSettingsRow({ db, runInTransaction })).toEqual({
+        status: 'normalized',
+        columns: ['profiles'],
+      })
+      expect((await readRow())?.profiles).toStrictEqual([agent, UNSET_NARRATIVE])
+    })
+
+    it('keeps the profiles of a row that holds a narrative profile', async () => {
+      const profiles = [
+        {
+          id: 'prof-mine',
+          kind: 'narrative' as const,
+          name: 'Mine',
+          modelRef: { providerId: 'p1', modelId: 'm1' },
+        },
+        { id: 'prof-agent', kind: 'agent' as const, name: 'Fast tasks' },
+      ]
+      await db.insert(appSettings).values({
+        id: APP_SETTINGS_SINGLETON_ID,
+        ...APP_SETTINGS_DEFAULTS,
+        profiles,
+      })
+      expect(await normalizeAppSettingsRow({ db, runInTransaction })).toEqual({ status: 'noop' })
+      expect((await readRow())?.profiles).toStrictEqual(profiles)
+    })
+
+    it('writes nothing into a row the schema rejects, though it holds no narrative profile', async () => {
+      await db.insert(appSettings).values({
+        id: APP_SETTINGS_SINGLETON_ID,
+        ...APP_SETTINGS_DEFAULTS,
+        profiles: [],
+        providers: 'not-an-array' as never,
+      })
+      const before = await readRow()
+      expect(await normalizeAppSettingsRow({ db, runInTransaction })).toEqual({
+        status: 'skipped-corrupt',
+      })
+      expect(await readRow()).toEqual(before)
+    })
   })
 })

@@ -14,11 +14,11 @@ const sink = vi.hoisted(() => ({
   failCall: vi.fn(),
 }))
 
-const setHttpCallKnownSecretValues = vi.hoisted(() => vi.fn())
+const registerProviderSecrets = vi.hoisted(() => vi.fn())
 
 vi.mock('@/lib/diagnostics', () => ({
   httpCallSink: sink,
-  setHttpCallKnownSecretValues,
+  registerProviderSecrets,
 }))
 
 const appSettings = vi.hoisted(() => ({ providers: [] as unknown[] }))
@@ -33,36 +33,62 @@ describe('getModel', () => {
     sink.beginCall.mockClear()
     sink.completeCall.mockClear()
     sink.failCall.mockClear()
-    setHttpCallKnownSecretValues.mockClear()
+    registerProviderSecrets.mockClear()
     vi.restoreAllMocks()
   })
 
-  it('publishes provider secrets to diagnostics redaction', () => {
-    setTestProviders([
+  it('registers each stub provider for diagnostics redaction, and no stored one', () => {
+    appSettings.providers = [
+      {
+        id: 'stored',
+        type: 'openai',
+        displayName: 'Stored',
+        apiKey: 'sk-stored-secret',
+        favoriteModelIds: [],
+      },
+    ]
+    const stubs = [
       {
         id: 'anthropic-test',
-        type: 'anthropic',
+        type: 'anthropic' as const,
         displayName: 'Anthropic Test',
         apiKey: 'sk-ant-secret',
         favoriteModelIds: ['claude-3-haiku-20240307'],
       },
       {
         id: 'openai-test',
-        type: 'openai',
+        type: 'openai' as const,
         displayName: 'OpenAI Test',
         apiKey: 'sk-openai-secret',
         favoriteModelIds: ['gpt-4o-mini'],
       },
-    ])
+    ]
 
-    expect(setHttpCallKnownSecretValues).toHaveBeenLastCalledWith([
-      'sk-ant-secret',
-      'sk-openai-secret',
-    ])
+    setTestProviders(stubs)
+
+    expect(registerProviderSecrets.mock.calls).toEqual([[stubs[0]], [stubs[1]]])
     expect(findTestProvider('anthropic-test')).toMatchObject({
       id: 'anthropic-test',
       type: 'anthropic',
     })
+  })
+
+  it('clears only its own list on reset, registering nothing', () => {
+    setTestProviders([
+      {
+        id: 'anthropic-test',
+        type: 'anthropic',
+        displayName: 'Anthropic Test',
+        apiKey: 'sk-ant-secret',
+        favoriteModelIds: [],
+      },
+    ])
+    registerProviderSecrets.mockClear()
+
+    resetTestProviders()
+
+    expect(registerProviderSecrets).not.toHaveBeenCalled()
+    expect(findTestProvider('anthropic-test')).toBeUndefined()
   })
 
   it('returns an Anthropic language model with provider and modelId fields', () => {

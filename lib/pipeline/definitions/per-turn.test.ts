@@ -44,7 +44,11 @@ import { __resetClassifierEmbedder, configureClassifierEmbedder } from './descri
 import { RETRIEVAL_INTERMEDIATE_KEY } from './intermediates'
 import { perTurnChainsTo } from './memory-chain'
 import { ensurePerTurnPipelineRegistered, PER_TURN_KIND } from './per-turn'
-import { fallbackClassifierSchema } from './per-turn-piggyback'
+import {
+  fallbackClassifierSchema,
+  shouldFallbackFire,
+  type PiggybackOutcome,
+} from './per-turn-piggyback'
 import { getPipeline } from '../authoring/registry'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../types'
 
@@ -489,7 +493,6 @@ describe('per-turn pipeline declaration', () => {
           cachedModels: [
             {
               id: 'model-1',
-              capabilities: { taggedBlockReliable: true },
             },
           ],
         },
@@ -609,7 +612,7 @@ describe('per-turn pipeline declaration', () => {
       providers: [
         {
           ...provider,
-          cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+          cachedModels: [{ id: 'model-1' }],
         },
       ],
       profiles: [
@@ -690,7 +693,7 @@ describe('per-turn pipeline declaration', () => {
       providers: [
         {
           ...provider,
-          cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+          cachedModels: [{ id: 'model-1' }],
         },
       ],
       profiles: [
@@ -760,7 +763,7 @@ describe('per-turn pipeline declaration', () => {
       providers: [
         {
           ...provider,
-          cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+          cachedModels: [{ id: 'model-1' }],
         },
       ],
       profiles: [
@@ -843,7 +846,7 @@ describe('per-turn pipeline declaration', () => {
       providers: [
         {
           ...provider,
-          cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+          cachedModels: [{ id: 'model-1' }],
         },
       ],
       profiles: [
@@ -917,7 +920,6 @@ describe('per-turn pipeline declaration', () => {
           cachedModels: [
             {
               id: 'model-1',
-              capabilities: { taggedBlockReliable: true },
             },
           ],
         },
@@ -976,7 +978,7 @@ describe('per-turn pipeline declaration', () => {
     )
   })
 
-  it('sets piggybackOutcome = { attempted: true, succeeded: false } on a malformed block with a capability-flagged model and triggers fallback classifier phase', async () => {
+  it('sets piggybackOutcome = { attempted: true, succeeded: false } on a malformed block and triggers fallback classifier phase', async () => {
     currentStoryStore.set({
       storyId: 's1',
       branchId: 'b1',
@@ -993,7 +995,6 @@ describe('per-turn pipeline declaration', () => {
           cachedModels: [
             {
               id: 'model-1',
-              capabilities: { taggedBlockReliable: true },
             },
           ],
         },
@@ -1082,7 +1083,7 @@ describe('per-turn pipeline declaration', () => {
       providers: [
         {
           ...provider,
-          cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+          cachedModels: [{ id: 'model-1' }],
         },
       ],
       profiles: [
@@ -1147,7 +1148,7 @@ describe('per-turn pipeline declaration', () => {
   // Omitting the block entirely is the one failure parseStateBlock cannot name on its
   // own — blockFound: false is also what a piggyback-off turn looks like. Unrecorded,
   // the fallback's recovery is indistinguishable from a story that never asked.
-  it('records a block-level failure when a capable model emits no <state> at all', async () => {
+  it('records a block-level failure when the model emits no <state> at all', async () => {
     currentStoryStore.set({
       storyId: 's1',
       branchId: 'b1',
@@ -1161,7 +1162,7 @@ describe('per-turn pipeline declaration', () => {
       providers: [
         {
           ...provider,
-          cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+          cachedModels: [{ id: 'model-1' }],
         },
       ],
       profiles: [
@@ -1344,7 +1345,7 @@ async function runNarrativeWith(opts: {
     providers: [
       {
         ...provider,
-        cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+        cachedModels: [{ id: 'model-1' }],
       },
     ],
     profiles: [
@@ -1414,6 +1415,31 @@ describe('narrative call prompt', () => {
     await runNarrativeWith({ narrative: 'prose' })
 
     expect(streamTextMock.mock.calls.at(-1)?.[1]?.cacheSystemPrefix).toBe(true)
+  })
+})
+
+// memory/piggyback.md → When piggyback fires: the story's mode is the only switch.
+describe("narrative fold — the story's piggyback switch", () => {
+  it('fires on piggybackMode on with a narrative model that has no cached capabilities, so the fallback stays idle', async () => {
+    const { intermediates, context } = await runNarrativeWith({
+      narrative: 'p\n<state><world_time_delta>30</world_time_delta></state>',
+    })
+    expect(appSettingsStore.getAppSettings().providers[0]?.cachedModels).toEqual([
+      { id: 'model-1' },
+    ])
+    expect(context.piggybackFires).toBe(true)
+    expect(intermediates.piggybackOutcome).toEqual({ attempted: true, succeeded: true })
+    expect(shouldFallbackFire(intermediates.piggybackOutcome as PiggybackOutcome)).toBe(false)
+  })
+
+  it('stays off on piggybackMode off, so the fallback runs', async () => {
+    const { intermediates, context } = await runNarrativeWith({
+      settings: { piggybackMode: 'off' },
+      narrative: 'p',
+    })
+    expect(context.piggybackFires).toBe(false)
+    expect(intermediates.piggybackOutcome).toEqual({ attempted: false, succeeded: false })
+    expect(shouldFallbackFire(intermediates.piggybackOutcome as PiggybackOutcome)).toBe(true)
   })
 })
 
@@ -1780,7 +1806,7 @@ describe('narrative fold — creates', () => {
       providers: [
         {
           ...provider,
-          cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+          cachedModels: [{ id: 'model-1' }],
         },
       ],
       profiles: [
@@ -3128,7 +3154,7 @@ describe('narrative — how the reply ended', () => {
       providers: [
         {
           ...provider,
-          cachedModels: [{ id: 'model-1', capabilities: { taggedBlockReliable: true } }],
+          cachedModels: [{ id: 'model-1' }],
         },
       ],
       profiles: [

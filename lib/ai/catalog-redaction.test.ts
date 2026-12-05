@@ -5,7 +5,7 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  setHttpCallKnownSecretValues,
+  __resetHttpCallKnownSecrets,
   type HttpCall,
 } from '@/lib/diagnostics'
 
@@ -50,13 +50,13 @@ function capturedCalls(): readonly HttpCall[] {
 
 beforeEach(() => {
   clearBuffers()
-  setHttpCallKnownSecretValues([])
+  __resetHttpCallKnownSecrets()
   configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
 })
 
 afterEach(() => {
   __resetDiagnosticsGate()
-  setHttpCallKnownSecretValues([])
+  __resetHttpCallKnownSecrets()
   clearBuffers()
 })
 
@@ -166,5 +166,40 @@ describe('testProvider capture, for a key no stored provider holds', () => {
     expect(postCall?.source).toBe('provider:unsaved-nvidia-nim')
     expect(postCall?.requestHeaders.authorization).toBe('***')
     expect(JSON.stringify(capturedCalls())).not.toContain(NIM_KEY)
+  })
+})
+
+describe('custom header capture, for a value no stored provider holds', () => {
+  // Under the 20-character floor: hidden by the header's name alone.
+  const PROXY_VALUE = 'tok-77'
+
+  it('hides a short custom header value in the catalog fetch', async () => {
+    await fetchModelCatalog(
+      { ...unsavedValue('openai', OPENAI_KEY), customHeaders: { 'X-Proxy-Auth': PROXY_VALUE } },
+      { fetchImpl: answering(OPENAI_PAGE) },
+    )
+
+    const [call] = capturedCalls()
+    expect(call.requestHeaders['x-proxy-auth']).toBe('***')
+    expect(JSON.stringify(capturedCalls())).not.toContain(PROXY_VALUE)
+  })
+
+  it("hides it on every request of Test, OpenRouter's /key included", async () => {
+    expect(
+      await testProvider(
+        {
+          ...unsavedValue('openrouter', OPENROUTER_KEY),
+          customHeaders: { 'X-Proxy-Auth': PROXY_VALUE },
+        },
+        { fetchImpl: answering(OPENROUTER_PAGE) },
+      ),
+    ).toStrictEqual({ ok: true })
+
+    expect(capturedCalls()).toHaveLength(2)
+    expect(capturedCalls().map((call) => call.requestHeaders['x-proxy-auth'])).toStrictEqual([
+      '***',
+      '***',
+    ])
+    expect(JSON.stringify(capturedCalls())).not.toContain(PROXY_VALUE)
   })
 })

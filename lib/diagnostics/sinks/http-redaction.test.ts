@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
 import {
+  __resetHttpCallKnownSecrets,
   redactHeaderValue,
   redactHeaders,
   redactKnownSecretSubstrings,
@@ -9,18 +10,25 @@ import {
   redactUrl,
   redactUrlsInText,
   registerProviderSecrets,
-  setHttpCallKnownSecretValues,
 } from './http-redaction'
 
 // A hosted-provider-length key, well above the substring scan's floor;
 // used wherever a test wants a secret whose length isn't the point.
 const REALISTIC_SECRET = 'sk-realistic-secret-1234567890'
 
-describe('http redaction', () => {
-  afterEach(() => setHttpCallKnownSecretValues([]))
+// At, and one under, the length a custom header's value needs to join the value set.
+const VALUE_20 = 'proxy-token-20-chars'
+const VALUE_19 = 'proxy-token-19-char'
 
+function registerKeys(...keys: string[]): void {
+  for (const apiKey of keys) registerProviderSecrets({ apiKey })
+}
+
+afterEach(() => __resetHttpCallKnownSecrets())
+
+describe('http redaction', () => {
   it('redacts exact secret values and common auth prefixes', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
 
     expect(redactHeaderValue('sk-test-abc')).toBe('***')
     expect(redactHeaderValue('Bearer sk-test-abc')).toBe('***')
@@ -32,7 +40,7 @@ describe('http redaction', () => {
   })
 
   it('does not substring-match short local-server keys', () => {
-    setHttpCallKnownSecretValues(['123'])
+    registerKeys('123')
 
     expect(redactHeaderValue('Bearer 123')).toBe('***')
     expect(redactHeaderValue('12345')).toBe('12345')
@@ -40,7 +48,7 @@ describe('http redaction', () => {
   })
 
   it('redacts arbitrary request header names by value', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
 
     expect(
       redactHeaders({
@@ -56,7 +64,7 @@ describe('http redaction', () => {
   })
 
   it('redacts response headers but preserves provider set-cookie values', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
 
     expect(
       redactResponseHeaders({
@@ -69,25 +77,16 @@ describe('http redaction', () => {
     })
   })
 
-  it('refreshes the comparator on key rotation: new key matches, old key no longer does', () => {
-    setHttpCallKnownSecretValues(['sk-old-key'])
-    expect(redactHeaderValue('Bearer sk-old-key')).toBe('***')
-
-    setHttpCallKnownSecretValues(['sk-new-key'])
-    expect(redactHeaderValue('Bearer sk-new-key')).toBe('***')
-    expect(redactHeaderValue('Bearer sk-old-key')).toBe('Bearer sk-old-key')
-    expect(redactUrl('/r?token=sk-old-key')).toBe('/r?token=sk-old-key')
-  })
-
   it('redacts query string values by exact match', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc', '123'])
+    registerKeys('sk-test-abc', '123')
 
     expect(redactUrl('https://example.test/path?api_key=sk-test-abc&n=12345')).toBe(
       'https://example.test/path?api_key=***&n=12345',
     )
     expect(redactUrl('/relative?token=123')).toBe('/relative?token=***')
 
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    __resetHttpCallKnownSecrets()
+    registerKeys('sk-test-abc')
     expect(redactUrl('https://example.test/?token=Bearer sk-test-abc')).toBe(
       'https://example.test/?token=Bearer sk-test-abc',
     )
@@ -97,13 +96,13 @@ describe('http redaction', () => {
   })
 
   it('redacts a secret placed in URL userinfo, independent of the query string', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
     expect(redactUrl('https://sk-test-abc@host.test/v1')).toBe('https://***@host.test/v1')
     expect(redactUrl('https://user:sk-test-abc@host.test/v1')).toBe('https://user:***@host.test/v1')
   })
 
   it('redacts both userinfo and a query param carrying the same secret', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
     expect(redactUrl('https://user:sk-test-abc@host.test/v1?api_key=sk-test-abc')).toBe(
       'https://user:***@host.test/v1?api_key=***',
     )
@@ -130,7 +129,7 @@ describe('http redaction', () => {
   })
 
   it('redacts an OAI-compat key across header placements by value', () => {
-    setHttpCallKnownSecretValues(['sk-oai-compat-xyz'])
+    registerKeys('sk-oai-compat-xyz')
 
     expect(redactHeaderValue('Bearer sk-oai-compat-xyz')).toBe('***')
     expect(
@@ -143,14 +142,14 @@ describe('http redaction', () => {
   })
 
   it('redacts an OAI-compat key placed in the query string', () => {
-    setHttpCallKnownSecretValues(['sk-oai-compat-xyz'])
+    registerKeys('sk-oai-compat-xyz')
     expect(redactUrl('http://localhost:1234/v1/models?api_key=sk-oai-compat-xyz')).toBe(
       'http://localhost:1234/v1/models?api_key=***',
     )
   })
 
   it('redacts a keyed URL embedded in free text, leaving the rest untouched', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
     const text =
       'TypeError: fetch failed\n    at https://api.example.test/v1?api_key=sk-test-abc (native)'
     expect(redactUrlsInText(text)).toBe(
@@ -159,7 +158,7 @@ describe('http redaction', () => {
   })
 
   it('only touches an embedded URL query-param value, never its path', () => {
-    setHttpCallKnownSecretValues(['123'])
+    registerKeys('123')
     const text = 'GET https://api.example.test/v1/items/123?page=1 failed'
     expect(redactUrlsInText(text)).toBe(text)
   })
@@ -170,7 +169,7 @@ describe('http redaction', () => {
   })
 
   it('redacts a keyed URL followed by ordinary trailing punctuation', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
     expect(redactUrlsInText('for https://a.test/v1?api_key=sk-test-abc: Unauthorized')).toBe(
       'for https://a.test/v1?api_key=***: Unauthorized',
     )
@@ -183,7 +182,7 @@ describe('http redaction', () => {
   })
 
   it('redacts the same secret consistently whether or not it is followed by punctuation', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
     const text =
       'tried https://a.test/v1?api_key=sk-test-abc, https://b.test/v1?api_key=sk-test-abc'
     expect(redactUrlsInText(text)).toBe(
@@ -192,47 +191,50 @@ describe('http redaction', () => {
   })
 
   it('matches an uppercase URL scheme (redactUrl normalizes it to lowercase on rewrite)', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
     expect(redactUrlsInText('at HTTPS://a.test/v1?api_key=sk-test-abc')).toBe(
       'at https://a.test/v1?api_key=***',
     )
   })
 
   it('strips a V8 stack-frame line:col suffix before matching the query value', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerKeys('sk-test-abc')
     expect(redactUrlsInText('at https://a.test/v1?api_key=sk-test-abc:12:9')).toBe(
       'at https://a.test/v1?api_key=***:12:9',
     )
   })
 
   it('substring scan floor: a 5-char secret is not redacted, a 6-char secret is', () => {
-    setHttpCallKnownSecretValues(['abcde'])
+    registerKeys('abcde')
     expect(redactKnownSecretSubstrings('Bearer abcde')).toBe('Bearer abcde')
 
-    setHttpCallKnownSecretValues(['abcdef'])
+    __resetHttpCallKnownSecrets()
+    registerKeys('abcdef')
     expect(redactKnownSecretSubstrings('Bearer abcdef')).toBe('Bearer ***')
   })
 
   it('substring scan still ignores the 3-char local-server key from the header-redaction case', () => {
-    setHttpCallKnownSecretValues(['123'])
+    registerKeys('123')
     const text = 'Error: 401 Unauthorized: Bearer 123'
     expect(redactKnownSecretSubstrings(text)).toBe(text)
   })
 
   it('redacts real local-provider key shapes as bare text (a header dump, a provider-config echo)', () => {
-    setHttpCallKnownSecretValues(['ollama'])
+    registerKeys('ollama')
     expect(redactKnownSecretSubstrings('401 Unauthorized {"authorization":"Bearer ollama"}')).toBe(
       '401 Unauthorized {"authorization":"Bearer ***"}',
     )
 
-    setHttpCallKnownSecretValues(['lm-studio'])
+    __resetHttpCallKnownSecrets()
+    registerKeys('lm-studio')
     expect(
       redactKnownSecretSubstrings(
         '{"id":"prov_local","type":"openai-compatible","apiKey":"lm-studio"}',
       ),
     ).toBe('{"id":"prov_local","type":"openai-compatible","apiKey":"***"}')
 
-    setHttpCallKnownSecretValues(['token-abc123'])
+    __resetHttpCallKnownSecrets()
+    registerKeys('token-abc123')
     expect(redactKnownSecretSubstrings('Authorization: Bearer token-abc123')).toBe(
       'Authorization: Bearer ***',
     )
@@ -241,7 +243,7 @@ describe('http redaction', () => {
   it('redacts the longest matching secret first, so a shorter prefix cannot leave a partial leak', () => {
     const shortSecret = 'sk-short12'
     const longSecret = `${shortSecret}KLMNOPQRST`
-    setHttpCallKnownSecretValues([shortSecret, longSecret])
+    registerKeys(shortSecret, longSecret)
     expect(redactKnownSecretSubstrings(`Bearer ${longSecret}`)).toBe('Bearer ***')
   })
 
@@ -253,7 +255,7 @@ describe('http redaction', () => {
   })
 
   it('substring scan redacts a realistic-length secret wherever it appears as bare text', () => {
-    setHttpCallKnownSecretValues([REALISTIC_SECRET])
+    registerKeys(REALISTIC_SECRET)
     expect(redactKnownSecretSubstrings(`Error: 401 Unauthorized: Bearer ${REALISTIC_SECRET}`)).toBe(
       'Error: 401 Unauthorized: Bearer ***',
     )
@@ -263,7 +265,7 @@ describe('http redaction', () => {
   })
 
   it('redactSecretsInText composes the URL pass and the substring pass', () => {
-    setHttpCallKnownSecretValues([REALISTIC_SECRET])
+    registerKeys(REALISTIC_SECRET)
     // ';' doesn't terminate a query string, so the URL pass swallows the whole tail
     // into the param value and fails exact-match — only the substring pass catches it.
     const text = `Error: url=https://a.test/v1?api_key=${REALISTIC_SECRET};status=401`
@@ -272,10 +274,8 @@ describe('http redaction', () => {
 })
 
 describe('registerProviderSecrets', () => {
-  afterEach(() => setHttpCallKnownSecretValues([]))
-
   it('adds a handed key beside the keys already known', () => {
-    setHttpCallKnownSecretValues(['sk-known-aaaa'])
+    registerKeys('sk-known-aaaa')
     registerProviderSecrets({ apiKey: 'sk-handed-bbbb' })
 
     expect(redactHeaderValue('sk-known-aaaa')).toBe('***')
@@ -286,9 +286,30 @@ describe('registerProviderSecrets', () => {
     )
   })
 
+  it('keeps a key a later registration lacks: the set only grows', () => {
+    registerProviderSecrets({
+      apiKey: 'sk-replaced-key-1111',
+      customHeaders: { 'X-Old-Auth': 'old' },
+    })
+    registerProviderSecrets({ apiKey: 'sk-current-key-2222' })
+
+    expect(redactHeaderValue('Bearer sk-replaced-key-1111')).toBe('***')
+    expect(redactHeaderValue('Bearer sk-current-key-2222')).toBe('***')
+    expect(redactUrl('/r?token=sk-replaced-key-1111')).toBe('/r?token=***')
+    expect(redactSecretsInText('key sk-replaced-key-1111 leaked')).toBe('key *** leaked')
+    expect(redactHeaders({ 'x-old-auth': 'old' })).toEqual({ 'x-old-auth': '***' })
+  })
+
   it('skips an empty key', () => {
     registerProviderSecrets({ apiKey: '' })
 
+    expect(redactHeaderValue('')).toBe('')
+  })
+
+  it('registers nothing for a key of spaces', () => {
+    registerProviderSecrets({ apiKey: '   ' })
+
+    expect(redactHeaderValue('   ')).toBe('   ')
     expect(redactHeaderValue('')).toBe('')
   })
 
@@ -296,5 +317,165 @@ describe('registerProviderSecrets', () => {
     registerProviderSecrets({ apiKey: '123' })
 
     expect(redactHeaderValue('Bearer 123')).toBe('***')
+  })
+
+  it.each([
+    ['trailing', 'sk-abc-123 ', 'sk-abc-123'],
+    ['leading', ' sk-abc-456', 'sk-abc-456'],
+  ])(
+    'redacts a key stored with a %s space in the trimmed form fetch sends',
+    (_where, stored, sent) => {
+      registerProviderSecrets({ apiKey: stored })
+
+      expect(redactHeaders({ 'x-api-key': sent })).toEqual({ 'x-api-key': '***' })
+      expect(redactHeaderValue(`Bearer ${sent}`)).toBe('***')
+      expect(redactSecretsInText(`key=${sent};`)).toBe('key=***;')
+    },
+  )
+
+  it('redacts a key stored with a leading space in the raw form that follows a Bearer prefix', () => {
+    registerProviderSecrets({ apiKey: ' sk-abc-456' })
+
+    expect(redactHeaderValue('Bearer  sk-abc-456')).toBe('***')
+  })
+
+  it('redacts a key stored with a leading space in the raw form a URL query carries', () => {
+    registerProviderSecrets({ apiKey: ' sk-abc-456' })
+
+    expect(redactUrl('https://a.test/v1?key=%20sk-abc-456&n=1')).toBe(
+      'https://a.test/v1?key=***&n=1',
+    )
+  })
+
+  it('redacts a key stored with a space at both ends as fetch captures it behind a Bearer prefix', () => {
+    registerProviderSecrets({ apiKey: ' sk-abc-789 ' })
+    const sent = new Headers({ authorization: 'Bearer  sk-abc-789 ' }).get('authorization') ?? ''
+
+    expect(sent).toBe('Bearer  sk-abc-789')
+    expect(redactHeaders({ authorization: sent })).toEqual({ authorization: '***' })
+  })
+
+  // fetch strips only tab, CR, LF and space from a header value's ends; these three stay.
+  it.each([
+    ['a no-break space', '\u00a0'],
+    ['a vertical tab', '\v'],
+    ['a form feed', '\f'],
+  ])(
+    'redacts a key ending in %s and two spaces as fetch captures it, whole and behind Bearer',
+    (_name, kept) => {
+      registerProviderSecrets({ apiKey: `sk-abc-kept${kept}  ` })
+      const sent = new Headers({
+        'x-api-key': `sk-abc-kept${kept}  `,
+        authorization: `Bearer sk-abc-kept${kept}  `,
+      })
+
+      expect(sent.get('x-api-key')).toBe(`sk-abc-kept${kept}`)
+      expect(sent.get('authorization')).toBe(`Bearer sk-abc-kept${kept}`)
+      expect(
+        redactHeaders({
+          'x-api-key': sent.get('x-api-key') ?? '',
+          authorization: sent.get('authorization') ?? '',
+        }),
+      ).toEqual({ 'x-api-key': '***', authorization: '***' })
+    },
+  )
+
+  it('redacts a key with two leading spaces, ending in a no-break space and a space, as fetch captures it', () => {
+    registerProviderSecrets({ apiKey: '  sk-abc-lead\u00a0 ' })
+    const sent = new Headers({
+      'x-api-key': '  sk-abc-lead\u00a0 ',
+      authorization: 'Bearer   sk-abc-lead\u00a0 ',
+    })
+
+    expect(sent.get('x-api-key')).toBe('sk-abc-lead\u00a0')
+    expect(sent.get('authorization')).toBe('Bearer   sk-abc-lead\u00a0')
+    expect(
+      redactHeaders({
+        'x-api-key': sent.get('x-api-key') ?? '',
+        authorization: sent.get('authorization') ?? '',
+      }),
+    ).toEqual({ 'x-api-key': '***', authorization: '***' })
+  })
+
+  it('redacts a key ending in a no-break space where a body echoes it with the space trimmed', () => {
+    registerProviderSecrets({ apiKey: 'sk-abc-echo\u00a0' })
+
+    expect(redactSecretsInText('invalid key "sk-abc-echo"')).toBe('invalid key "***"')
+  })
+
+  it('hides a registered custom header by name in any casing, whatever its value', () => {
+    registerProviderSecrets({
+      apiKey: '',
+      customHeaders: { 'X-Proxy-Auth': 'abc', 'x-lower': 'v' },
+    })
+
+    expect(redactHeaders({ 'X-Proxy-Auth': 'abc' })).toEqual({ 'X-Proxy-Auth': '***' })
+    expect(redactHeaders({ 'x-proxy-auth': 'abc' })).toEqual({ 'x-proxy-auth': '***' })
+    expect(redactHeaders({ 'X-LOWER': 'v' })).toEqual({ 'X-LOWER': '***' })
+    expect(redactHeaders({ 'x-other': 'abc' })).toEqual({ 'x-other': 'abc' })
+    expect(redactHeaderValue('abc')).toBe('abc')
+    expect(redactSecretsInText('the value abc stays')).toBe('the value abc stays')
+    expect(redactUrl('https://a.test/v1?q=abc')).toBe('https://a.test/v1?q=abc')
+  })
+
+  it('hides a registered custom header echoed in a response by name in any casing, keeping set-cookie', () => {
+    registerProviderSecrets({
+      apiKey: '',
+      customHeaders: { 'X-Proxy-Auth': 'abc', 'Set-Cookie': 'abc' },
+    })
+
+    expect(
+      redactResponseHeaders({
+        'x-proxy-auth': 'abc',
+        'X-PROXY-AUTH': 'abc',
+        'x-other': 'abc',
+        'set-cookie': 'abc',
+      }),
+    ).toEqual({
+      'x-proxy-auth': '***',
+      'X-PROXY-AUTH': '***',
+      'x-other': 'abc',
+      'set-cookie': 'abc',
+    })
+  })
+
+  it('adds a header value of 20 characters to the value set, and not one of 19', () => {
+    expect(VALUE_20).toHaveLength(20)
+    expect(VALUE_19).toHaveLength(19)
+    registerProviderSecrets({
+      apiKey: '',
+      customHeaders: { 'X-Long': VALUE_20, 'X-Short': VALUE_19 },
+    })
+
+    expect(redactHeaders({ 'x-forwarded-auth': VALUE_20 })).toEqual({ 'x-forwarded-auth': '***' })
+    expect(redactSecretsInText(`proxy said: ${VALUE_20};`)).toBe('proxy said: ***;')
+    expect(redactHeaders({ 'x-forwarded-auth': VALUE_19 })).toEqual({
+      'x-forwarded-auth': VALUE_19,
+    })
+    expect(redactSecretsInText(`proxy said: ${VALUE_19};`)).toBe(`proxy said: ${VALUE_19};`)
+  })
+
+  it('applies the 20-character floor to the trimmed value, and registers the trimmed form', () => {
+    registerProviderSecrets({
+      apiKey: '',
+      customHeaders: { 'X-Short': `${VALUE_19} `, 'X-Long': `${VALUE_20} ` },
+    })
+
+    expect(redactHeaderValue(`${VALUE_19} `)).toBe(`${VALUE_19} `)
+    expect(redactHeaderValue(VALUE_19)).toBe(VALUE_19)
+    expect(redactSecretsInText(`echo=${VALUE_20};`)).toBe('echo=***;')
+    expect(redactHeaders({ 'x-forwarded-auth': VALUE_20 })).toEqual({ 'x-forwarded-auth': '***' })
+  })
+
+  it('__resetHttpCallKnownSecrets empties the value set and the name set', () => {
+    registerProviderSecrets({
+      apiKey: 'sk-before-reset-1',
+      customHeaders: { 'X-Proxy-Auth': 'abc' },
+    })
+
+    __resetHttpCallKnownSecrets()
+
+    expect(redactHeaderValue('sk-before-reset-1')).toBe('sk-before-reset-1')
+    expect(redactHeaders({ 'x-proxy-auth': 'abc' })).toEqual({ 'x-proxy-auth': 'abc' })
   })
 })

@@ -1,10 +1,11 @@
-import { eq, sql, type SQL } from 'drizzle-orm'
+import { sql, type SQL } from 'drizzle-orm'
 
+import { normalizeEndpoint } from '@/lib/ai'
 import {
   AGENT_IDS,
-  APP_SETTINGS_SINGLETON_ID,
   type ModelProfile,
   type ProviderInstance,
+  type SqlOp,
   appSettings,
   modelProfileSchema,
   providerInstanceSchema,
@@ -12,118 +13,116 @@ import {
 import { generateId } from '@/lib/ids'
 import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
 
-import { jsonArg, jsonMergeArrayElementById, jsonUpsertArrayElementById } from './json-write'
+import { readRowProvider, type GuardedWriteResult } from './catalog-store'
+import { commitAppSettingsOps } from './commit-ops'
+import type { ProviderPatch } from './element-patch'
+import { AppSettingsStaleReferenceError } from './errors'
+import { jsonArg, jsonRewriteArrayElementById } from './json-write'
+import { appSettingsUpdateOp, persistAppSettingsOps, rehydrateOrThrowStale } from './persist'
 import type { DbCtx } from '../types'
 
-async function persistConfig(
-  ctx: DbCtx,
-  patch: Partial<{
-    providers: ProviderInstance[] | SQL
-    profiles: ModelProfile[] | SQL
-    assignments: Record<string, string>
-    defaultProviderId: string | null
-  }>,
-): Promise<void> {
-  await ctx.runInTransaction([
-    ctx.db
-      .update(appSettings)
-      .set(patch)
-      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-      .toSQL(),
-  ])
-  const result = await rehydrateAppSettings(ctx.db)
-  if (result.status !== 'ok') {
-    throw new Error(`Failed to rehydrate app settings: ${result.error}`)
-  }
+/**
+ * The insert of a provider value as given, `cachedModels` included, which also makes it the
+ * default when none is set. Runs nothing, so a caller can put it in a transaction of its own.
+ */
+export function addProviderOps(provider: ProviderInstance, db: DbCtx['db']): SqlOp[] {
+  const parsed = providerInstanceSchema.parse(provider)
+  return [
+    appSettingsUpdateOp(db, {
+      providers: sql`json_insert(${appSettings.providers}, '$[#]', ${jsonArg(parsed)})`,
+      defaultProviderId: sql`COALESCE(${appSettings.defaultProviderId}, ${parsed.id})`,
+    }),
+  ]
 }
 
 export async function addProvider(provider: ProviderInstance, ctx: DbCtx): Promise<void> {
-  const parsed = providerInstanceSchema.parse(provider)
-  await persistConfig(ctx, {
-    providers: sql`json_insert(${appSettings.providers}, '$[#]', ${jsonArg(parsed)})`,
-  })
+  await persistAppSettingsOps(addProviderOps(provider, ctx.db), ctx)
 }
 
-export async function updateProvider(
-  id: string,
-  patch: Partial<ProviderInstance>,
-  ctx: DbCtx,
-): Promise<void> {
-  const current = appSettingsStore.getAppSettings().providers
-  if (!current.some((p) => p.id === id)) {
-    throw new Error(`Provider with id "${id}" not found`)
-  }
-  // Only the patch is validated here; the merged row is re-parsed by
-  // rehydrateAppSettings on read-back.
-  const parsed = providerInstanceSchema.partial().parse(patch)
-  await persistConfig(ctx, {
-    providers: jsonMergeArrayElementById(appSettings.providers, id, parsed),
-  })
+/** One provider patch, committed as the save session commits it. */
+export async function updateProvider(id: string, patch: ProviderPatch, ctx: DbCtx): Promise<void> {
+  await commitAppSettingsOps([{ kind: 'patch-provider', providerId: id, patch }], ctx)
 }
 
-// The nested upsert runs inside SQLite so two probes for different models on one
-// provider cannot each persist a cachedModels snapshot taken before the other
-// landed. Probe dedup (embedder.ts) is keyed by `providerId:modelId`, so those
-// two calls are concurrent by design.
+// Upserts inside SQLite: probes dedup per `providerId:modelId`, so two probes on one provider run
+// concurrently and must not persist stale cachedModels snapshots.
 function upsertCachedModelCapabilities(
-  providerId: string,
+  elem: SQL,
+  heldEndpoint: string | undefined,
   modelId: string,
   embeddingDim: number,
 ): SQL {
   const patch = { capabilities: { embedding: true, embeddingDim } }
-  const cached = sql`COALESCE(json_extract(prov.value, '$.cachedModels'), '[]')`
-  // json() around the subquery: SQLite 3.54 drops the JSON subtype across a scalar
-  // subquery, and json_set would then store the array as a quoted string.
-  return sql`(SELECT json_group_array(
-    CASE WHEN json_extract(prov.value, '$.id') = ${providerId}
-      THEN json_set(prov.value, '$.cachedModels', json((
-        SELECT json_group_array(json(merged)) FROM (
-          SELECT CASE WHEN json_extract(model.value, '$.id') = ${modelId}
-                      THEN json_patch(model.value, ${jsonArg(patch)})
-                      ELSE model.value END AS merged
-          FROM json_each(${cached}) model
-          UNION ALL
-          SELECT ${jsonArg({ id: modelId, ...patch })}
-          WHERE NOT EXISTS (
-            SELECT 1 FROM json_each(${cached}) probe
-            WHERE json_extract(probe.value, '$.id') = ${modelId})))))
-      ELSE prov.value END)
-    FROM json_each(${appSettings.providers}) prov)`
+  const cached = sql`COALESCE(json_extract(${elem}, '$.cachedModels'), '[]')`
+  // json() around the subquery: SQLite 3.54 drops the JSON subtype across a scalar subquery, and
+  // json_set would then store the array as a quoted string.
+  return sql`CASE WHEN json_extract(${elem}, '$.endpoint') IS ${heldEndpoint ?? null}
+    THEN json_set(${elem}, '$.cachedModels', json((
+      SELECT json_group_array(json(merged)) FROM (
+        SELECT CASE WHEN json_extract(model.value, '$.id') = ${modelId}
+                    THEN json_patch(model.value, ${jsonArg(patch)})
+                    ELSE model.value END AS merged
+        FROM json_each(${cached}) model
+        UNION ALL
+        SELECT ${jsonArg({ id: modelId, ...patch })}
+        WHERE NOT EXISTS (
+          SELECT 1 FROM json_each(${cached}) probe
+          WHERE json_extract(probe.value, '$.id') = ${modelId})))))
+    ELSE ${elem} END`
 }
 
+/**
+ * Stores a probed dimension with `embedding` on the model's entry, appending one if absent, while
+ * the endpoint is still the one probed, else `endpoint-changed`. Never sets `cachedAt` or `listed`.
+ */
 export async function recordProviderEmbeddingDim(
-  providerId: string,
-  modelId: string,
-  embeddingDim: number,
+  input: {
+    providerId: string
+    modelId: string
+    embeddingDim: number
+    endpoint: string | undefined
+  },
   ctx: DbCtx,
-): Promise<void> {
+): Promise<GuardedWriteResult> {
+  const { providerId, modelId, embeddingDim } = input
   if (!Number.isInteger(embeddingDim) || embeddingDim < 1) {
     throw new Error(`Invalid embedding dimension: ${embeddingDim}`)
   }
-  if (!appSettingsStore.getAppSettings().providers.some((p) => p.id === providerId)) {
-    throw new Error(`Provider with id "${providerId}" not found`)
+  const held = appSettingsStore.getAppSettings().providers.find((p) => p.id === providerId)
+  if (held === undefined) throw new AppSettingsStaleReferenceError({ providerIds: [providerId] })
+  if (normalizeEndpoint(input.endpoint) !== normalizeEndpoint(held.endpoint)) {
+    return 'endpoint-changed'
   }
-  await persistConfig(ctx, {
-    providers: upsertCachedModelCapabilities(providerId, modelId, embeddingDim),
-  })
+
+  const providers = jsonRewriteArrayElementById(appSettings.providers, providerId, (elem) =>
+    upsertCachedModelCapabilities(elem, held.endpoint, modelId, embeddingDim),
+  )
+  await ctx.runInTransaction([appSettingsUpdateOp(ctx.db, { providers })])
+  // runInTransaction reports nothing, so whether the statement matched is read back.
+  const row = await readRowProvider(ctx.db, providerId)
+  const landed =
+    row !== undefined &&
+    row.endpoint === held.endpoint &&
+    row.cachedModels?.find((model) => model.id === modelId)?.capabilities?.embeddingDim ===
+      embeddingDim
+  if (!landed) {
+    // Nothing landed: this re-read only catches the store up, so its status isn't this write's.
+    await rehydrateAppSettings(ctx.db)
+    return 'endpoint-changed'
+  }
+  await rehydrateOrThrowStale(ctx)
+  return 'landed'
 }
 
 export async function setDefaultProvider(id: string | null, ctx: DbCtx): Promise<void> {
-  await persistConfig(ctx, { defaultProviderId: id })
-}
-
-export async function upsertProfile(profile: ModelProfile, ctx: DbCtx): Promise<void> {
-  const parsed = modelProfileSchema.parse(profile)
-  await persistConfig(ctx, {
-    profiles: jsonUpsertArrayElementById(appSettings.profiles, parsed.id, parsed),
-  })
+  await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { defaultProviderId: id })], ctx)
 }
 
 export async function setAssignments(
   assignments: Record<string, string>,
   ctx: DbCtx,
 ): Promise<void> {
-  await persistConfig(ctx, { assignments })
+  await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { assignments })], ctx)
 }
 
 // One-control "use this model for narrative and agent tasks": creates a fresh
@@ -150,9 +149,14 @@ export async function quickWireModel(
   const assignments: Record<string, string> = {}
   for (const id of AGENT_IDS) assignments[id] = agent.id
 
-  await persistConfig(ctx, {
-    profiles: [narrative, agent],
-    assignments,
-    defaultProviderId: modelRef.providerId,
-  })
+  await persistAppSettingsOps(
+    [
+      appSettingsUpdateOp(ctx.db, {
+        profiles: [narrative, agent],
+        assignments,
+        defaultProviderId: modelRef.providerId,
+      }),
+    ],
+    ctx,
+  )
 }

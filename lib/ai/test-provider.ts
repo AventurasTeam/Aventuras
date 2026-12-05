@@ -99,6 +99,7 @@ async function checkNimChat(
   if (entries.length === 0) return failed({ kind: 'empty' })
   const { url, headers } = buildProviderRequest(call, call.base, '/chat/completions', {
     sendKey: true,
+    headers: { 'content-type': 'application/json' },
   })
   for (const { id } of entries) {
     const attempt = boundedSignal(call.bounded.signal, NIM_KEY_CHECK_TRY_MS)
@@ -106,7 +107,7 @@ async function checkNimChat(
     try {
       response = await call.send(url, {
         method: 'POST',
-        headers: { ...headers, 'content-type': 'application/json' },
+        headers,
         body: JSON.stringify({ model: id }),
         signal: attempt.signal,
       })

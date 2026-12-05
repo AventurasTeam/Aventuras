@@ -6,8 +6,8 @@ import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
 import {
   createSeededUserDataDir,
-  disablePiggybackCapability,
   removeUserDataDir,
+  setPiggybackModeForAllStories,
   setProfileStructuredOutput,
   setProviderEndpoint,
 } from '../harness/seed'
@@ -36,7 +36,7 @@ test.describe('force-on structured output', () => {
     mock = await startMockLlm()
     mock.setNarrative('E2E-FORCEON-REPLY the courier waits.')
     setProviderEndpoint(seeded.dbPath, mock.url)
-    disablePiggybackCapability(seeded.dbPath) // force the structured classifier call
+    setPiggybackModeForAllStories(seeded.dbPath, 'off') // force the structured classifier call
     setProfileStructuredOutput(seeded.dbPath, 'prof_classifier', 'force-on')
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })

@@ -7,7 +7,7 @@ import { Heading } from '@/components/ui/heading'
 import { IconAction } from '@/components/ui/icon-action'
 import { Select } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
-import { updateProvider } from '@/lib/actions'
+import { addCustomModelId, addFavoriteModel, removeFavoriteModel } from '@/lib/actions'
 import { modelConfigOf, STORY_OVERRIDE_TARGETS, type StoryOverrideTarget } from '@/lib/ai'
 import { db, runInTransaction, type StoryAgentId, type StorySettings } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
@@ -16,7 +16,6 @@ import { appSettingsStore } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import {
-  appendedCustomModelIds,
   availableAgents,
   describeChain,
   modelsDirtyTargets,
@@ -25,7 +24,6 @@ import {
   providerFavorites,
   providerListsModel,
   providerSources,
-  toggledFavoriteIds,
   type ChainDescription,
 } from './models-panel-state'
 import { useStorySettingsSection } from './save-session'
@@ -108,8 +106,10 @@ export function ModelsPanel({ settings, disabled = false, disabledReason }: Mode
   const toggleFavorite = (ref: ModelRef) => {
     const provider = providers.find((p) => p.id === ref.providerId)
     if (provider == null) return
-    const favoriteModelIds = toggledFavoriteIds(provider, ref.modelId)
-    void updateProvider(provider.id, { favoriteModelIds }, ctx).catch((error: unknown) =>
+    const write = provider.favoriteModelIds.includes(ref.modelId)
+      ? removeFavoriteModel
+      : addFavoriteModel
+    void write(provider.id, ref.modelId, ctx).catch((error: unknown) =>
       reportProviderWriteFailure('action_layer.provider_favorite_failed', provider.id, error),
     )
   }
@@ -119,11 +119,7 @@ export function ModelsPanel({ settings, disabled = false, disabledReason }: Mode
     setOverride(target, ref)
     const provider = providers.find((p) => p.id === ref.providerId)
     if (provider == null || providerListsModel(provider, ref.modelId)) return
-    void updateProvider(
-      provider.id,
-      { customModelIds: appendedCustomModelIds(provider, ref.modelId) },
-      ctx,
-    ).catch((error: unknown) =>
+    void addCustomModelId(provider.id, ref.modelId, ctx).catch((error: unknown) =>
       reportProviderWriteFailure('action_layer.provider_add_custom_failed', provider.id, error),
     )
   }

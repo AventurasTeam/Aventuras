@@ -8,7 +8,6 @@
   "components/compounds/entry-card.tsx",
   "components/compounds/import-dialog.tsx",
   "components/compounds/model-card-document.tsx",
-  "components/compounds/provider-setup-form.tsx",
   "components/compounds/suggestion-categories-editor.tsx",
   "components/reader/composer.tsx",
   "components/reader/reader-document.tsx",

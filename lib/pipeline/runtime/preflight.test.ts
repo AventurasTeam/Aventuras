@@ -351,3 +351,34 @@ describe('runPreflight — a required capability', () => {
     expect(runPreflight(pipeline, closeSnapshot({ toolCalling: false }))).toBeNull()
   })
 })
+
+// app-settings.md → Models — split by capability: the user's override reaches the close's gate.
+describe('runPreflight — a capability override', () => {
+  it("refuses a model detected with tool calling when the user's override turns it off", () => {
+    const snap = closeSnapshot({ toolCalling: true })
+    snap.appSettings.providers = snap.appSettings.providers.map((p) => ({
+      ...p,
+      capabilityOverrides: { m: { toolCalling: false } },
+    }))
+    expect(runPreflight(closeShaped, snap)).toEqual({
+      kind: 'config-resolver',
+      failure: 'tool-calling-off',
+      target: 'lore-mgmt',
+      phaseName: 'agent',
+      modelId: 'm',
+    })
+  })
+
+  it('passes the same model without the override', () => {
+    expect(runPreflight(closeShaped, closeSnapshot({ toolCalling: true }))).toBeNull()
+  })
+
+  it("passes a model detected off when the user's override turns it on", () => {
+    const snap = closeSnapshot({ toolCalling: false })
+    snap.appSettings.providers = snap.appSettings.providers.map((p) => ({
+      ...p,
+      capabilityOverrides: { m: { toolCalling: true } },
+    }))
+    expect(runPreflight(closeShaped, snap)).toBeNull()
+  })
+})

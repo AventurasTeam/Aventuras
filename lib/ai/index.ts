@@ -46,7 +46,11 @@ export {
   type CapabilityHint,
   type ProviderReason,
 } from './transport/classify-provider-error'
-export { configureTruncationNotice, type TruncationNotice } from './truncation-check'
+export {
+  clearTruncationNotices,
+  configureTruncationNotice,
+  type TruncationNotice,
+} from './truncation-check'
 export {
   modelConfigOf,
   resolveModel,
@@ -85,6 +89,14 @@ export {
   type ProviderType,
   type ProviderWire,
 } from './provider-wire'
+export { normalizeEndpoint } from './endpoint'
 export { CATALOG_FETCH_TIMEOUT_MS } from './catalog'
 export { CatalogFetchError, type CatalogFailure, type CatalogFailureKind } from './catalog-error'
 export { NIM_KEY_CHECK_TRY_MS, testProvider, type TestProviderResult } from './test-provider'
+export {
+  hasFetchedModelList,
+  PROVIDER_DEFAULTS,
+  type ProviderDefaultsTable,
+  type ProviderTypeDefaults,
+  type RoleDefaults,
+} from './provider-defaults'

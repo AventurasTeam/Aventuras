@@ -2020,17 +2020,18 @@ app_settings.providers: Array<{
   displayName: string                        // user-chosen; e.g. 'Anthropic (work)'
   apiKey: string                             // see encryption note below
   endpoint?: string                          // override default; required for openai-compatible
-  customHeaders?: Record<string, string>     // header name → value, sent on every call to this provider (catalog fetch, Test, generation, embedding) over the app's fixed headers, so a name the user sets wins. Names are valid HTTP header names, non-empty and unique ignoring case. Saved whole, never merged key by key, so a deleted header stays deleted. Values are redacted in diagnostics by header name; see docs/observability.md → Header redaction
+  customHeaders?: Record<string, string>     // header name → value, sent on every call to this provider (catalog fetch, Test, generation, embedding) over the app's fixed headers, so a name the user sets wins. Names are valid HTTP header names, non-empty and unique ignoring case. Values are printable ASCII, tab allowed. Saved whole, never merged key by key, so a deleted header stays deleted. Values are redacted in diagnostics by header name; see docs/observability.md → Header redaction
   embedBatchTokenLimit?: number              // positive integer; max estimated o200k_base tokens packed into one provider embedding HTTP request (unset = 64,000; requests also cap at 96 rows). User-authored: survives catalog refreshes and endpoint edits; orthogonal to per-model maxInputTokens. See docs/memory/model-management.md → Embed failure is blocking
   favoriteModelIds: string[]                 // user's working set; floats to top of selectors
   cachedModels?: Array<{                     // result of /models fetch + native embeddingDim probe; detected/probed facts only, never a user's choice (those live in capabilityOverrides). A refresh keeps the fetched ids plus stored entries for customModelIds. Wiped (with cachedAt) when the provider's normalized endpoint changes; survives offline restarts otherwise. See docs/architecture.md → Detection for what each provider type publishes
     id: string
+    listed?: true                            // set by a catalog fetch on each id it listed, a custom id among them; every landed refresh sets it afresh, so a custom id's kept entry and a probe-appended one carry none. A fetched list (Reset to defaults below) is cachedAt set plus one flagged entry; an entry stored before the flag reads as unknown until the next refresh
     capabilities?: {
       reasoning?: boolean                    // detected where the type's catalog publishes it (Anthropic, Google, OpenRouter, NanoGPT)
       structuredOutput?: boolean             // detected where the type's catalog publishes it (Anthropic, OpenRouter, NanoGPT)
       toolCalling?: boolean                  // model takes native tool calls; chapter close's agent refuses a model flagged off and runs on an unknown one. Detected where a catalog publishes it (OpenRouter's supported_parameters, NanoGPT's capabilities, Mistral's capabilities.function_calling): a fresh value replaces it, false included, a fetch without one keeps it on the same endpoint. See docs/architecture.md → Detection and docs/memory/chapter-close.md → Tool calling
       embedding?: boolean                    // model serves the provider's embedding endpoint; drives the Providers-tab Embedding models split and the Memory-tab embedder picker. Detected from the /embed/i id pattern alone (no catalog publishes it); a fetch without it keeps it on the same endpoint; user-overridable via capabilityOverrides
-      embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected or probed; probed server fact only, never user-overridden. Same-endpoint /models refreshes preserve probed embeddingDim for customModelIds; endpoint edits and `Clear model cache` wipe it
+      embeddingDim?: number                  // positive native output dimension, persisted from a successful native-dimension probe when this model is selected or probed; a probe appends an entry the cache lacks and never sets the listed flag; probed server fact only, never user-overridden. Same-endpoint /models refreshes preserve probed embeddingDim for customModelIds; endpoint edits and `Clear model cache` wipe it
       matryoshkaSupported?: boolean          // detected model support for Matryoshka representation truncation (rarely published; user assertions live in capabilityOverrides). See docs/memory/retrieval.md → Matryoshka effective dim
       matryoshkaDims?: number[]              // detected positive-integer dim ladder (e.g., [256, 512, 1024, 1536, 2048]); no fabricated fallback ladder. Consumers filter strictly < embeddingDim; Custom… accepts 1 ≤ N < embeddingDim.
       contextWindow?: number                 // generation window as the server published it (max_model_len or meta.n_ctx on OpenAI-compatible types, Anthropic's max_input_tokens, Google's inputTokenLimit, OpenRouter's and NanoGPT's context_length). Detected only: a fresh value replaces it, a fetch without one keeps it on the same endpoint, and `Clear detected` removes it. See docs/architecture.md → Model context window
@@ -2124,10 +2125,8 @@ by `(providerType, role)`:
 
 ```ts
 // Derived from ModelSettings, so a settings field change reaches it with no edit.
-type RoleDefaults = { modelId: string } & Pick<
-  ModelSettings,
-  'temperature' | 'maxOutput' | 'reasoning' | 'timeout' | 'structuredOutput' // structuredOutput on agent-profile entries
->
+// The narrative entry seeds only its slot's fields: an agent-only one (structuredOutput) drops.
+type RoleDefaults = { modelId: string } & ModelSettings
 
 type ProviderTypeDefaults = {
   narrative: RoleDefaults // seeds the narrative profile
@@ -2164,8 +2163,8 @@ defaults` — it has no presence in the hot render path.
   absent from the provider's fetched list seeds that profile without
   a model rather than pointing at a model that isn't there. An empty
   list is unknown, not wrong: only a list a catalog fetch stored
-  (`cachedAt` set, and at least one cached model that isn't a custom
-  id) can show a model absent, so after `Clear model cache` or an
+  (`cachedAt` set, and at least one cached model the fetch flagged
+  `listed`) can show a model absent, so after `Clear model cache` or an
   endpoint change the defaults seed as written.
 - **Undefined** (e.g. `openai-compatible`, where the right model
   varies per deployment), **or no default provider set**. `profiles[]`
