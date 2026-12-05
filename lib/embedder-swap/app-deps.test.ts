@@ -66,9 +66,11 @@ import {
   resumeStorySwap,
   runExclusive,
   startStorySwap,
+  storyIdsWithAdmittedLocalTarget,
   SwapBusyError,
   SwapConfigError,
   swapMarkerStored,
+  withTurnAdmission,
 } from './app-deps'
 import {
   cancelSwap,
@@ -345,6 +347,59 @@ describe('user-origin hard gate', () => {
     expect(startSwap).not.toHaveBeenCalled()
     expect(resumeSwap).not.toHaveBeenCalled()
     expect(reindexStory).not.toHaveBeenCalled()
+  })
+})
+
+// A remove lists a story by its admitted target: a refused operation's must neither appear nor
+// replace the target of the one in flight.
+describe('admission target on a refusal', () => {
+  const OTHER = 'Xenova/bge-small-en-v1.5'
+
+  it.each([
+    ['start', (ctx: DbCtx) => startStorySwap('s1', { modelId: OTHER, backend: 'local' }, ctx)],
+    ['relabel', (ctx: DbCtx) => relabelStory('s1', { modelId: OTHER, backend: 'local' }, ctx)],
+  ])(
+    'a %s refused as busy records nothing and keeps the in-flight target',
+    async (_label, invoke) => {
+      const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+      const engine = Promise.withResolvers<'completed'>()
+      vi.mocked(startSwap).mockReturnValue(engine.promise)
+      const inFlight = startStorySwap('s1', { modelId: GEMMA, backend: 'local' }, ctx)
+      onTestFinished(async () => {
+        engine.resolve('completed')
+        await inFlight
+      })
+
+      await expect(invoke(ctx)).rejects.toBeInstanceOf(SwapBusyError)
+
+      expect(storyIdsWithAdmittedLocalTarget(OTHER)).toEqual([])
+      expect(storyIdsWithAdmittedLocalTarget(GEMMA)).toEqual(['s1'])
+    },
+  )
+
+  it.each([
+    ['the hard gate', () => startHardGate()],
+    [
+      'an admitted turn',
+      () => {
+        const turn = Promise.withResolvers<void>()
+        const admitted = withTurnAdmission('s1', () => turn.promise)
+        onTestFinished(async () => {
+          turn.resolve()
+          await admitted
+        })
+      },
+    ],
+  ])('a start refused for %s records nothing', async (_label, block) => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    block()
+
+    await expect(startStorySwap('s1', { modelId: OTHER, backend: 'local' }, ctx)).resolves.toEqual({
+      status: 'rejected',
+      reason: 'generation in flight',
+    })
+
+    expect(storyIdsWithAdmittedLocalTarget(OTHER)).toEqual([])
   })
 })
 
