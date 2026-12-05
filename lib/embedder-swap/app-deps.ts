@@ -39,6 +39,7 @@ import {
   type DrainDeps,
   resolveEmbedderConfig,
   resolveEmbedderConfigLive,
+  sanitizeModelDirName,
   type EmbedderAppDefaults,
   type EmbedderConfig,
   type EmbedderConfigResolution,
@@ -123,6 +124,10 @@ const storyAdmissions = new Map<string, StoryAdmission>()
 // the live swap promise, while turn admission only needs to know who owns the gate.
 const inFlight = new Map<string, Promise<unknown>>()
 
+// A start or relabel reaches the stores and the marker only after admission, so a remove reads
+// its target here. Folder-keyed: a damaged row's id is derived from the lowercase folder name.
+const admittedLocalTargets = new Map<string, string>()
+
 /** Why a turn, a regenerate or a close is refused while a swap owns the story's vec tables. */
 export const EMBEDDER_SWAP_REFUSAL = 'embedder-swap'
 
@@ -202,15 +207,39 @@ export async function readStorySwapPending(db: DbCtx['db'], storyId: string): Pr
   return inFlight.has(storyId) || row?.target != null
 }
 
+/** Who holds the story's admission: a turn, an embedder operation, or nobody. */
+export function storyAdmissionOwner(storyId: string): 'turn' | 'embedder' | null {
+  return storyAdmissions.get(storyId)?.owner ?? null
+}
+
+export function isStoryEmbedderInFlight(storyId: string): boolean {
+  return inFlight.has(storyId)
+}
+
+/** Stories whose admitted engine operation targets this local model, folder-keyed. */
+export function storyIdsWithAdmittedLocalTarget(modelId: string): string[] {
+  const folder = sanitizeModelDirName(modelId)
+  return [...admittedLocalTargets]
+    .filter(([, target]) => target === folder)
+    .map(([storyId]) => storyId)
+}
+
+function localTargetOf(target: EmbeddingTarget): string | undefined {
+  return target.backend === 'local' ? target.modelId : undefined
+}
+
 async function runAdmittedEmbedder<T>(
   storyId: string,
   fn: () => Promise<T>,
   releaseAdmission: () => void,
+  localTarget?: string,
 ): Promise<T> {
+  if (localTarget != null) admittedLocalTargets.set(storyId, sanitizeModelDirName(localTarget))
   let run: Promise<T>
   try {
     run = fn()
   } catch (error) {
+    admittedLocalTargets.delete(storyId)
     releaseAdmission()
     throw error
   }
@@ -219,6 +248,7 @@ async function runAdmittedEmbedder<T>(
     return await run
   } finally {
     inFlight.delete(storyId)
+    admittedLocalTargets.delete(storyId)
     releaseAdmission()
   }
 }
@@ -232,6 +262,7 @@ export async function runExclusive<T>(storyId: string, fn: () => Promise<T>): Pr
 async function runUserEmbedderAction<T>(
   storyId: string,
   fn: () => Promise<T>,
+  localTarget?: string,
 ): Promise<T | StoryEmbedderActionRejection> {
   if (storyAdmissions.get(storyId)?.owner === 'turn') {
     return GENERATION_IN_FLIGHT_REJECTION
@@ -242,7 +273,7 @@ async function runUserEmbedderAction<T>(
     releaseAdmission()
     return GENERATION_IN_FLIGHT_REJECTION
   }
-  return runAdmittedEmbedder(storyId, fn, releaseAdmission)
+  return runAdmittedEmbedder(storyId, fn, releaseAdmission, localTarget)
 }
 
 // The store/UI callbacks are wrapped so a throwing subscriber can never propagate
@@ -269,7 +300,7 @@ export function makeCallbackGuards(
   }
 }
 
-function appEmbedderDefaults(app: AppSettingsSnapshot): EmbedderAppDefaults {
+export function appEmbedderDefaults(app: AppSettingsSnapshot): EmbedderAppDefaults {
   return {
     embeddingModelId: app.embeddingModelId,
     embeddingProviderId: app.embeddingProviderId,
@@ -283,7 +314,7 @@ function appEmbedderDefaults(app: AppSettingsSnapshot): EmbedderAppDefaults {
  * which is both the same-backend case and what a marker written before
  * cross-backend swaps existed meant, so no migration is needed.
  */
-function markerTarget(settings: StorySettings): EmbeddingTarget {
+export function markerTarget(settings: StorySettings): EmbeddingTarget {
   const backend = settings.embedding_swap_backend ?? settings.embeddingBackend
   return {
     modelId: settings.embedding_swap_target ?? settings.embedding_model_id,
@@ -588,36 +619,58 @@ export async function countStoryEmbeddableRows(
   }
 }
 
+// A busy refusal is the user racing their own click, not a failure of the target. Admission
+// throws it before a stage runs; this only keeps one out of the store if a stage ever does.
+async function recordingLastError(
+  storyId: string,
+  stage: () => Promise<'completed' | 'cancelled'>,
+): Promise<'completed' | 'cancelled'> {
+  embedderSwapStore.clearLastError(storyId)
+  try {
+    const outcome = await stage()
+    if (outcome === 'completed') embedderSwapStore.clearLastError(storyId)
+    return outcome
+  } catch (error) {
+    if (!(error instanceof SwapBusyError)) embedderSwapStore.setLastError(storyId, messageOf(error))
+    throw error
+  }
+}
+
 async function runStagingSwap(
   storyId: string,
   ctx: DbCtx,
   invoke: (deps: SwapDeps, params: SwapParams) => Promise<'completed' | 'cancelled'>,
   resolveTarget: (settings: StorySettings) => EmbeddingTarget,
+  localTarget?: string,
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runUserEmbedderAction(storyId, async () => {
-    const { settings, branchIds } = await loadSwapContext(storyId, ctx)
-    const target = resolveTarget(settings)
-    const resolution = await resolveStorySwapConfigLive(storyId, target)
-    if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
-    const deps = composeSwapDeps(storyId, ctx)
-    embedderSwapStore.beginProgress(storyId)
-    try {
-      return await invoke(deps, {
-        storyId,
-        branchIds,
-        // Current recorded model id — stays OLD until phase-2 commits, so both
-        // resume and re-index read the same value the flip will replace.
-        currentModelId: settings.embedding_model_id,
-        currentSwapTarget: settings.embedding_swap_target ?? null,
-        sourceDim: settings.embedding_swap_source_dim,
-        targetDim: settings.embedding_swap_target_dim,
-        targetConfig: resolution.config,
-      })
-    } finally {
-      await syncStoresAfterEngine(storyId, ctx)
-      embedderSwapStore.clearProgress(storyId)
-    }
-  })
+  return runUserEmbedderAction(
+    storyId,
+    () =>
+      recordingLastError(storyId, async () => {
+        const { settings, branchIds } = await loadSwapContext(storyId, ctx)
+        const target = resolveTarget(settings)
+        const resolution = await resolveStorySwapConfigLive(storyId, target)
+        if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
+        const deps = composeSwapDeps(storyId, ctx)
+        embedderSwapStore.beginProgress(storyId)
+        try {
+          return await invoke(deps, {
+            storyId,
+            branchIds,
+            // Stays OLD until phase-2 commits, so resume and re-index read what the flip replaces.
+            currentModelId: settings.embedding_model_id,
+            currentSwapTarget: settings.embedding_swap_target ?? null,
+            sourceDim: settings.embedding_swap_source_dim,
+            targetDim: settings.embedding_swap_target_dim,
+            targetConfig: resolution.config,
+          })
+        } finally {
+          await syncStoresAfterEngine(storyId, ctx)
+          embedderSwapStore.clearProgress(storyId)
+        }
+      }),
+    localTarget,
+  )
 }
 
 export function startStorySwap(
@@ -625,7 +678,7 @@ export function startStorySwap(
   target: EmbeddingTarget,
   ctx: DbCtx = defaultCtx(),
 ): Promise<'completed' | 'cancelled' | StoryEmbedderActionRejection> {
-  return runStagingSwap(storyId, ctx, startSwap, () => target)
+  return runStagingSwap(storyId, ctx, startSwap, () => target, localTargetOf(target))
 }
 
 export function resumeStorySwap(
@@ -657,10 +710,7 @@ export function reindexStoryNow(
  */
 export type SwapCancelOutcome = 'cancelled' | 'already-completed' | 'nothing-pending'
 
-export async function cancelStorySwap(
-  storyId: string,
-  ctx: DbCtx = defaultCtx(),
-): Promise<SwapCancelOutcome> {
+async function cancelPendingSwap(storyId: string, ctx: DbCtx): Promise<SwapCancelOutcome> {
   // Signal a running staging loop to unwind itself via its isCancelRequested check.
   embedderSwapStore.requestCancel(storyId)
   const active = inFlight.get(storyId)
@@ -678,16 +728,15 @@ export async function cancelStorySwap(
   return runExclusive(storyId, async (): Promise<SwapCancelOutcome> => {
     try {
       const { settings, branchIds } = await loadSwapContext(storyId, ctx)
-      if (settings.embedding_swap_target == null) {
+      const targetModelId = settings.embedding_swap_target
+      if (targetModelId == null) {
         return active != null ? 'already-completed' : 'nothing-pending'
       }
-      const target = markerTarget(settings)
-      const resolution = await resolveStorySwapConfigLive(storyId, target)
-      if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
+      // Never resolves the target: one whose files or provider are gone must still unwind.
       await cancelSwap(composeSwapDeps(storyId, ctx), {
         storyId,
         branchIds,
-        targetModelId: target.modelId,
+        targetModelId,
         currentModelId: settings.embedding_model_id,
         sourceDim: settings.embedding_swap_source_dim,
         targetDim: settings.embedding_swap_target_dim,
@@ -700,54 +749,64 @@ export async function cancelStorySwap(
   })
 }
 
+export async function cancelStorySwap(
+  storyId: string,
+  ctx: DbCtx = defaultCtx(),
+): Promise<SwapCancelOutcome> {
+  // After the unwind: a staging run that fails while the cancel waits on it records first.
+  const outcome = await cancelPendingSwap(storyId, ctx)
+  embedderSwapStore.clearLastError(storyId)
+  return outcome
+}
+
 export async function relabelStory(
   storyId: string,
   target: EmbeddingTarget,
   ctx: DbCtx = defaultCtx(),
 ): Promise<void | StoryEmbedderActionRejection> {
-  return runUserEmbedderAction(storyId, async () => {
-    const { settings, branchIds } = await loadSwapContext(storyId, ctx)
-    // Relabel's pre-delete is destructive toward target-model rows; a swap in
-    // flight would have staged exactly those, so refuse until it settles.
-    if (settings.embedding_swap_target != null) throw new RelabelBlockedError(storyId)
+  return runUserEmbedderAction(
+    storyId,
+    async () => {
+      const { settings, branchIds } = await loadSwapContext(storyId, ctx)
+      // Relabel's pre-delete is destructive toward target-model rows; a swap in
+      // flight would have staged exactly those, so refuse until it settles.
+      if (settings.embedding_swap_target != null) throw new RelabelBlockedError(storyId)
 
-    // Relabel never moves rows between dim families, so the engine refuses unless the
-    // target is READ at the vectors' existing dim: the resolved config's, else an install's
-    // readable manifest dim (damaged, or ready without an integration row). Absent or corrupt
-    // is NOT a refusal: relabel may name a model no install answers for (renamed copy, id
-    // served elsewhere) -> no guard.
-    let listed: InstalledModelInfo[] = []
-    const resolution = await resolveStorySwapConfigLive(storyId, target, async () => {
-      listed = await listInstalledLocal()
-      return listed
-    })
-    const installed =
-      !resolution.ok && resolution.reason !== 'model-not-installed'
-        ? findInstalledModel(listed, target.modelId)
-        : undefined
-    const targetReadDim = resolution.ok
-      ? embedderReadDim(resolution.config)
-      : installed != null && !installed.corruptMeta
-        ? installed.dim
-        : null
-    // Bracketed like runStagingSwap: relabel holds the embedder admission for its
-    // duration (through runUserEmbedderAction), so isStorySwapPending refuses
-    // turns, but without a progress entry the reader's own gate stays blind and
-    // lets the user write a turn that submitTurn then rejects.
-    embedderSwapStore.beginProgress(storyId)
-    try {
-      await relabelModel(composeSwapDeps(storyId, ctx), {
-        storyId,
-        branchIds,
-        oldModelId: settings.embedding_model_id,
-        target,
-        targetReadDim,
+      // Engine refuses unless the target is READ at the vectors' existing dim (config's, else an
+      // install's readable manifest dim). Absent or corrupt is NOT a refusal: relabel may name a
+      // model no install answers for (renamed copy, id served elsewhere).
+      let listed: InstalledModelInfo[] = []
+      const resolution = await resolveStorySwapConfigLive(storyId, target, async () => {
+        listed = await listInstalledLocal()
+        return listed
       })
-      await refreshStores(storyId, ctx)
-    } finally {
-      embedderSwapStore.clearProgress(storyId)
-    }
-  })
+      const installed =
+        !resolution.ok && resolution.reason !== 'model-not-installed'
+          ? findInstalledModel(listed, target.modelId)
+          : undefined
+      const targetReadDim = resolution.ok
+        ? embedderReadDim(resolution.config)
+        : installed != null && !installed.corruptMeta
+          ? installed.dim
+          : null
+      // Bracketed like runStagingSwap: without a progress entry the reader's gate stays blind
+      // and lets the user write a turn that submitTurn then rejects.
+      embedderSwapStore.beginProgress(storyId)
+      try {
+        await relabelModel(composeSwapDeps(storyId, ctx), {
+          storyId,
+          branchIds,
+          oldModelId: settings.embedding_model_id,
+          target,
+          targetReadDim,
+        })
+        await refreshStores(storyId, ctx)
+      } finally {
+        embedderSwapStore.clearProgress(storyId)
+      }
+    },
+    localTargetOf(target),
+  )
 }
 
 // --- drain worker composition (boot wires the controller via buildDrainController,

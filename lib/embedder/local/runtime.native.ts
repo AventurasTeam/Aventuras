@@ -57,14 +57,25 @@ const bundles = new Map<string, Promise<SessionBundle>>()
 // tokenizer per model, shared with the bundle and evicted under the same key.
 const tokenizerOnly = new Map<string, Promise<TokenizerFn>>()
 
-// A successfully-built session outlives the files it was built from, so a
-// remove/reinstall in the same session would keep embedding through the deleted
-// model and write vectors tagged with the new id. Desktop evicts via
-// evictPipeline; this is the native counterpart.
-export function evictBundle(modelId: string): void {
+// A built session outlives the files it was built from, so a remove/reinstall would keep
+// embedding through the deleted model; releasing also frees the session's memory and file handle.
+export async function evictBundle(modelId: string): Promise<void> {
   const key = sanitizeModelDirName(modelId)
+  const cached = bundles.get(key)
   bundles.delete(key)
   tokenizerOnly.delete(key)
+  if (cached == null) return
+  let bundle: SessionBundle
+  try {
+    bundle = await cached
+  } catch {
+    return
+  }
+  try {
+    await bundle.session.release()
+  } catch (error) {
+    logger.warn('embedder.session_release_failed', { modelId, error: messageOf(error) })
+  }
 }
 
 function getTokenizerOnly(modelId: string): Promise<TokenizerFn> {
@@ -356,4 +367,40 @@ export async function recordLocalTestOutcome(
     ? { at: outcome.at, ok: true }
     : { at: outcome.at, ok: false, message: outcome.message.slice(0, LAST_TEST_MESSAGE_MAX) }
   new File(dir, 'last-test.json').write(JSON.stringify(record))
+}
+
+// meta.json goes last: every scan skips a folder without it, so a delete that fails
+// half way must leave it behind to list the folder as damaged with Remove still offered.
+function deleteFolderKeepingManifestLast(dir: Directory): void {
+  if (!dir.exists) return
+  let failure: unknown
+  for (const entry of dir.list()) {
+    if (entry.name === 'meta.json') continue
+    try {
+      entry.delete()
+    } catch (error) {
+      failure ??= error
+    }
+  }
+  if (failure !== undefined) throw failure
+  const manifest = new File(dir, 'meta.json')
+  if (manifest.exists) manifest.delete()
+  dir.delete()
+}
+
+export async function removeInstalledLocal(
+  modelId: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  // Mirrors main's resolveModelDir: no segment may walk out of the embedders folder.
+  const segments = modelId.split(/[/\\]/)
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return { ok: false, message: `Invalid model id: ${modelId}` }
+  }
+  try {
+    await evictBundle(modelId)
+    deleteFolderKeepingManifestLast(modelDir(modelId))
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, message: messageOf(error) }
+  }
 }

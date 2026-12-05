@@ -144,4 +144,36 @@ describe('embedderSwapStore', () => {
     embedderSwapStore.clearDeferredUpgradeFor('story-2')
     expect(embedderSwapStore.getState()).toBe(before)
   })
+
+  it('records the last error per story and clears only the story named', () => {
+    embedderSwapStore.setLastError('story-1', 'provider down')
+    embedderSwapStore.setLastError('story-2', 'ORT init failed')
+    expect(embedderSwapStore.getState().lastErrorByStory).toEqual({
+      'story-1': 'provider down',
+      'story-2': 'ORT init failed',
+    })
+
+    embedderSwapStore.clearLastError('story-1')
+
+    expect(embedderSwapStore.getState().lastErrorByStory).toEqual({ 'story-2': 'ORT init failed' })
+  })
+
+  it('a newer error replaces the older one for its story', () => {
+    embedderSwapStore.setLastError('story-1', 'provider down')
+    embedderSwapStore.setLastError('story-1', 'auth failed')
+    expect(embedderSwapStore.getState().lastErrorByStory).toEqual({ 'story-1': 'auth failed' })
+  })
+
+  it('clearing a story with no error leaves the state untouched', () => {
+    embedderSwapStore.setLastError('story-1', 'provider down')
+    const before = embedderSwapStore.getState()
+    embedderSwapStore.clearLastError('story-2')
+    expect(embedderSwapStore.getState()).toBe(before)
+  })
+
+  it('__reset drops every last error', () => {
+    embedderSwapStore.setLastError('story-1', 'provider down')
+    embedderSwapStore.__reset()
+    expect(embedderSwapStore.getState().lastErrorByStory).toEqual({})
+  })
 })

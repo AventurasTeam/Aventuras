@@ -101,8 +101,10 @@ export async function deleteStory(
   if (generationStore.isAnyStoryBranchBusy(storyId, branchIds))
     return { status: 'rejected', code: 'story-busy' }
   await ctx.runInTransaction(ops)
-  // A future importer that keeps source ids would otherwise inherit this story's stale Later.
+  // A future importer that keeps source ids would otherwise inherit this story's stale Later
+  // and its last swap error.
   embedderSwapStore.clearDeferredUpgradeFor(storyId)
+  embedderSwapStore.clearLastError(storyId)
   // In memory and keyed by branch: a deleted branch's records would otherwise outlive it.
   for (const branchId of branchIds) {
     generationStore.dropBranchRecords(branchId)

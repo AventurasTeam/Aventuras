@@ -21,6 +21,10 @@ export const storySettings = {
 
   memoryPanel: (page: Page): Locator => page.getByTestId('memory-panel'),
 
+  // The Memory tab's reason line, under the stale count (memory-panel.tsx).
+  memoryReason: (page: Page, reason: string, params?: Record<string, unknown>): Locator =>
+    page.getByText(t(`storySettings:memory.reason.${reason}`, params)),
+
   // The knob groups HOST the embedder panel (`memoryPanel` above) as a slot between the
   // Classifier and Retrieval-budgets groups — the two are nested, not siblings.
   memoryKnobsPanel: (page: Page): Locator => page.getByTestId('memory-knobs-panel'),
@@ -73,9 +77,8 @@ export const storySettings = {
   swapOptionsTitle: (page: Page, modelLabel: string): Locator =>
     page.getByText(t('storySettings:swap.optionsTitle', { model: modelLabel })),
 
-  // Only the options-pane action the suite drives. Re-index, Keep and the resume
-  // dialog's controls are deliberately absent: nothing reaches them yet, and a
-  // locator for an uncovered control reads as coverage.
+  // Only the options-pane action the suite drives; Re-index and Keep stay absent, since a locator
+  // for an uncovered control reads as coverage.
   swapRelabel: (page: Page): Locator =>
     page.getByRole('button', { name: t('storySettings:swap.relabel') }),
 
@@ -85,6 +88,17 @@ export const storySettings = {
 
   resumeLater: (page: Page): Locator =>
     page.getByRole('button', { name: t('storySettings:swap.resumeLater') }),
+
+  // Exact: a substring name would also take any other control whose label holds these words.
+  resume: (page: Page): Locator =>
+    page.getByRole('button', { name: t('storySettings:swap.resume'), exact: true }),
+
+  resumeCancelSwap: (page: Page): Locator =>
+    page.getByRole('button', { name: t('storySettings:swap.cancelSwap'), exact: true }),
+
+  // The prompt's pre-flight callout, by the reason it names.
+  resumePreflightReason: (page: Page, reason: string, params?: Record<string, unknown>): Locator =>
+    page.getByText(t(`storySettings:swap.preflight.reason.${reason}`, params)),
 
   // The story-open upgrade prompt (components/embedder/embedding-upgrade-host.tsx),
   // mounted app-wide beside the resume prompt above.

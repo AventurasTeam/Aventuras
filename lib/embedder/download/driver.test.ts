@@ -27,6 +27,7 @@ function makeBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge {
     cancelDownload: vi.fn(async () => undefined),
     cancelEmbed: vi.fn(async () => undefined),
     deletePartial: vi.fn(async () => undefined),
+    removeInstalled: vi.fn(async () => ({ ok: true }) as const),
     onDownloadProgress: vi.fn(() => () => {}),
     ...overrides,
   }

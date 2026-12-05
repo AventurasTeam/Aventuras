@@ -30,6 +30,7 @@ import { appSettingsStore } from '@/lib/stores'
 
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type { DialogDriver, DialogInit, DialogResolution } from './embedder-download-dialog-machine'
+import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
 
 type RunTestFn = (model: InstalledModelInfo) => Promise<EmbedderTestResult>
 type CreateDriverFn = (entry: CatalogModelEntry) => DialogDriver
@@ -41,6 +42,10 @@ function formatModelSize(bytes: number): string {
   return `${Math.round(bytes / 1_000_000)} MB`
 }
 
+function removeRowMenu(model: InstalledModelInfo): ReactNode {
+  return <RemoveLocalModelRowMenu model={model} />
+}
+
 export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's listInstalledLocal. */
   listInstalled?: () => Promise<InstalledModelInfo[]>
@@ -49,8 +54,8 @@ export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's createEmbedderDownloadDriver. */
   createDriver?: CreateDriverFn
   /**
-   * The row's whole overflow control (`⋯` handle included), rendered beside the trigger. Called
-   * during render inside the rows' `map`: return an element, call no hooks in the function itself.
+   * The row's whole overflow control (`⋯` handle included), beside the trigger; defaults to Remove.
+   * Called in render inside the rows' `map`: return an element, call no hooks in it.
    */
   renderRowMenu?: (model: InstalledModelInfo) => ReactNode
 }
@@ -59,7 +64,7 @@ export function EmbeddingModelsPanel({
   listInstalled,
   runTest = testInstalledModel,
   createDriver = createEmbedderDownloadDriver,
-  renderRowMenu,
+  renderRowMenu = removeRowMenu,
 }: EmbeddingModelsPanelProps) {
   const { installed, state: installedState, refresh } = useInstalledModels(listInstalled)
   const backend = appSettingsStore.useAppSettings(
@@ -140,7 +145,7 @@ export function EmbeddingModelsPanel({
                 nowMs={nowMs}
                 runTest={runTest}
                 onTested={refresh}
-                menu={renderRowMenu?.(model)}
+                menu={renderRowMenu(model)}
               />
             </AccordionItem>
           ))}

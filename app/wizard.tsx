@@ -12,7 +12,7 @@ import {
   EmbedderGateUnresolved,
   type EmbedderGateBlockedProps,
 } from '@/components/wizard/embedder-gate-blocked'
-import { finishWizard } from '@/components/wizard/finish'
+import { embedBlockedFields, finishWizard } from '@/components/wizard/finish'
 import { StepCalendar } from '@/components/wizard/step-calendar'
 import { StepCast } from '@/components/wizard/step-cast'
 import { StepFrame } from '@/components/wizard/step-frame'
@@ -70,16 +70,11 @@ type GateState =
   | ({ status: 'blocked' } & EmbedderGateBlockedProps)
   | { status: 'unresolved'; message: string }
 
-function blockedGate(result: Extract<EmbedderGateResult, { usable: false }>): GateState {
-  return result.reason === 'model-files-missing'
-    ? {
-        status: 'blocked',
-        reason: result.reason,
-        backend: result.backend,
-        missingFiles: result.missingFiles,
-        corruptMeta: result.corruptMeta,
-      }
-    : { status: 'blocked', reason: result.reason, backend: result.backend }
+function blockedGate(
+  result: Extract<EmbedderGateResult, { usable: false }>,
+  embeddingModelId: string | null,
+): GateState {
+  return { status: 'blocked', ...embedBlockedFields(result, embeddingModelId) }
 }
 
 async function resolveEntryGate(): Promise<GateState> {
@@ -103,7 +98,7 @@ async function resolveEntryGate(): Promise<GateState> {
     { embeddingModelId, embeddingProviderId, defaultStorySettings, providers },
     installedLocal,
   )
-  return result.usable ? { status: 'ok' } : blockedGate(result)
+  return result.usable ? { status: 'ok' } : blockedGate(result, embeddingModelId)
 }
 
 export default function WizardRoute() {
@@ -306,13 +301,8 @@ export default function WizardRoute() {
           if (result.status === 'embed-blocked') {
             // The embedder was removed mid-session; drop back to the entry-gate
             // surface (same rendering) so the fix path is the settings route.
-            setGate({
-              status: 'blocked',
-              reason: result.reason,
-              backend: result.backend,
-              missingFiles: result.missingFiles,
-              corruptMeta: result.corruptMeta,
-            })
+            const { status: _status, ...blocked } = result
+            setGate({ status: 'blocked', ...blocked })
             flushAutosave()
             return
           }
@@ -463,6 +453,7 @@ export default function WizardRoute() {
           backend={gate.backend}
           missingFiles={gate.missingFiles}
           corruptMeta={gate.corruptMeta}
+          modelLabel={gate.modelLabel}
         />
       ) : null}
       {gate.status === 'unresolved' && isFocused ? (

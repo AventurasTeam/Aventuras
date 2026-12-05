@@ -121,17 +121,21 @@ export function isStoryBusy(
   return [...txState.runs.values()].some((r) => r.storyId === storyId)
 }
 
-function isAnyStoryBranchBusy(
-  txState: TxState,
-  storyId: string,
-  branchIds: readonly string[],
-): boolean {
-  if (txState.reversalInProgress) return true
+// A reversal embeds nothing, so a check of what a story is running skips it.
+function hasStoryWork(txState: TxState, storyId: string, branchIds: readonly string[]): boolean {
   for (const turn of txState.pendingTurns) if (branchIds.includes(turn.branchId)) return true
   // RunState.storyId is nullable, so a run also counts by its branch.
   return [...txState.runs.values()].some(
     (r) => r.storyId === storyId || branchIds.includes(r.branchId),
   )
+}
+
+function isAnyStoryBranchBusy(
+  txState: TxState,
+  storyId: string,
+  branchIds: readonly string[],
+): boolean {
+  return txState.reversalInProgress || hasStoryWork(txState, storyId, branchIds)
 }
 
 // An emptied record is deleted, not left as {}: readers test `deferred.has(branchId)`.
@@ -430,6 +434,9 @@ export const generationStore = {
   isAnyStoryBranchBusy: (storyId: string, branchIds: readonly string[]) =>
     isAnyStoryBranchBusy(getTxState(), storyId, branchIds) ||
     branchIds.some((id) => turnBodyActive(id)),
+  /** A run, pending turn or turn body on the story; unlike isAnyStoryBranchBusy, no reversal. */
+  isStoryGenerating: (storyId: string, branchIds: readonly string[]) =>
+    hasStoryWork(getTxState(), storyId, branchIds) || branchIds.some((id) => turnBodyActive(id)),
   hasActiveRun: () => getTxState().runs.size > 0,
   /** From a turn's pending mark until its body settles, past an early end of the mark. */
   isTurnBodyActive: turnBodyActive,

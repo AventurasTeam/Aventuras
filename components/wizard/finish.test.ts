@@ -21,11 +21,21 @@ import {
   type WizardWorkingState,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { EmbedderCallError, EmbedderInitError } from '@/lib/embedder'
+import {
+  EmbedderCallError,
+  EmbedderInitError,
+  resolveEmbedderGate,
+  type InstalledModelInfo,
+} from '@/lib/embedder'
 import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
 import { navigationStore, storiesStore } from '@/lib/stores'
 
-import { finishWizard, type FinishAppDefaults, type FinishEmbedCtx } from './finish'
+import {
+  embedBlockedFields,
+  finishWizard,
+  type FinishAppDefaults,
+  type FinishEmbedCtx,
+} from './finish'
 
 // Stub only the embed helper (reached through createStoryWithBranch); the gate
 // resolver stays real so the precheck branches exercise genuine logic.
@@ -1571,9 +1581,33 @@ describe('finishWizard — embedder hard gate', () => {
       backend: 'local',
       missingFiles: ['tokenizer.json'],
       corruptMeta: false,
+      modelLabel: 'MiniLM-L6 (lightweight)',
     })
     expect(mockedEmbed).not.toHaveBeenCalled()
     expect(await db.select().from(stories)).toHaveLength(0)
+  })
+
+  it.each([
+    { id: LOCAL_MODEL, label: 'MiniLM-L6 (lightweight)', note: 'a catalog model by display name' },
+    { id: 'acme/custom-embed', label: 'acme/custom-embed', note: 'any other model by id' },
+  ])('names $note when the default is not installed', async ({ id, label }) => {
+    const { ctx } = await setup()
+
+    const result = await finishWizard(
+      makeState({ title: 'Missing', opening: { content: 'Once.' } }),
+      ctx,
+      vi.fn(),
+      { ...APP_DEFAULTS, embeddingModelId: id, installedLocal: [] },
+      EMBED_CTX,
+      1000,
+    )
+
+    expect(result).toEqual({
+      status: 'embed-blocked',
+      reason: 'model-not-installed',
+      backend: 'local',
+      modelLabel: label,
+    })
   })
 
   // Finish's own resolve reads the listing too: from the catalog alone this id is unknown.
@@ -1673,5 +1707,62 @@ describe('finishWizard → the lead', () => {
     expect((await db.select().from(entities)).map((row) => row.isLead)).toEqual([0])
     const [opening] = await db.select().from(storyEntries)
     expect(opening.metadata).not.toHaveProperty('leadId')
+  })
+})
+
+// The entry gate (app/wizard.tsx) resolves the same gate with the app's selection and hands
+// its failure to this helper, so the fields it returns are what the modal renders.
+describe('embedBlockedFields — entry gate', () => {
+  const app: Parameters<typeof resolveEmbedderGate>[0] = {
+    embeddingModelId: LOCAL_MODEL,
+    embeddingProviderId: null,
+    defaultStorySettings: {},
+    providers: [],
+  }
+
+  function blockedFields(overrides: Partial<typeof app>, installed: InstalledModelInfo[]) {
+    const gate = resolveEmbedderGate({ ...app, ...overrides }, installed)
+    if (gate.usable) throw new Error('expected a blocked gate')
+    return embedBlockedFields(gate, overrides.embeddingModelId ?? app.embeddingModelId)
+  }
+
+  it('labels a model that is not installed by its catalog display name', () => {
+    expect(blockedFields({}, [])).toEqual({
+      reason: 'model-not-installed',
+      backend: 'local',
+      modelLabel: 'MiniLM-L6 (lightweight)',
+    })
+  })
+
+  it('labels a model outside the catalog by its id', () => {
+    expect(blockedFields({ embeddingModelId: 'acme/custom-embed' }, [])).toEqual({
+      reason: 'model-not-installed',
+      backend: 'local',
+      modelLabel: 'acme/custom-embed',
+    })
+  })
+
+  it('labels a damaged install and keeps its missing files', () => {
+    expect(
+      blockedFields({}, [installedModel(LOCAL_MODEL, { missingFiles: ['config.json'] })]),
+    ).toEqual({
+      reason: 'model-files-missing',
+      backend: 'local',
+      missingFiles: ['config.json'],
+      corruptMeta: false,
+      modelLabel: 'MiniLM-L6 (lightweight)',
+    })
+  })
+
+  it('names no model for a reason that is not about an install', () => {
+    expect(
+      blockedFields(
+        {
+          embeddingModelId: 'text-embedding-3-large',
+          defaultStorySettings: { embeddingBackend: 'provider' },
+        },
+        [],
+      ),
+    ).toEqual({ reason: 'no-provider', backend: 'provider' })
   })
 })

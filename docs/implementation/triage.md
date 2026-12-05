@@ -311,6 +311,16 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-05). **Settled by** a fix action for that case, or a
   decision that a failed read keeps the generic error.
 
+- **Reselecting Story Settings · Memory doesn't rescan the installed
+  models.** The story settings shell renders every tab's panel at once
+  and only hides the inactive ones, so `useInstalledModels`'s mount-time
+  scan runs once per screen. A change made on disk outside the app
+  (desktop users can edit userData) shows only after another rescan; the
+  Android device check saw a deleted `tokenizer.json` still read
+  "retrying" until App Settings · Embedding models rescanned. Found at
+  Slice 7.5's review (2026-12-05). **Settled by** a refresh on tab
+  focus, or accepting mount-time freshness.
+
 - **A `__proto__` key vanishes from the provider's record fields.**
   zod 4's record parse drops an own `__proto__` key without an error
   (verified), so `contextWindowOverrides` (pre-existing),
