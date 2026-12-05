@@ -207,7 +207,14 @@ slice-planning gate forces its resolution before that slice is planned.
   `failCall` (`errorName`) and is the likely owner, though its doc
   doesn't mention redacting the message. Found at Slice 7.2's review
   (2026-12-04). **Settled by** passing the stored message through
-  `redactSecretsInText`.
+  `redactSecretsInText`. The response-body half (Slice 7.3's review,
+  2026-12-05): `completeCall` stores a response body through
+  `snapshotBody` as it comes, so a provider that echoes a key or a
+  custom header value in a body keeps it in the row; and a custom
+  header value under 20 characters never joins the value set, so even
+  the substring pass leaves it in body or error text. Settling it
+  decides the body pass and how a short value is matched there without
+  blanking common words.
 
 - **A scheme-less endpoint resolves against the app's own origin, and
   the key goes with it.** An endpoint such as `192.168.1.5:8080/v1`
