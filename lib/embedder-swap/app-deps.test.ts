@@ -32,7 +32,7 @@ import {
   type DrainDeps,
   type EmbedderConfig,
 } from '@/lib/embedder'
-import { installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
+import { corruptInstalledModel, installedModel } from '@/lib/embedder/__tests__/installed-fixtures'
 import {
   currentStoryStore,
   embedderSwapStore,
@@ -580,6 +580,31 @@ describe('swap entry points resolve their target live', () => {
     await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
 
     expect(vi.mocked(relabelModel).mock.lastCall?.[1].targetReadDim).toBe(512)
+  })
+
+  it("guards a relabel onto a damaged install at its manifest's dim", async () => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    vi.mocked(listInstalledLocal).mockResolvedValue([
+      installedModel(MINILM),
+      installedModel('e2e/minilm-copy', { dim: 512, missingFiles: ['model.onnx'] }),
+    ])
+
+    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+
+    expect(vi.mocked(relabelModel).mock.lastCall?.[1].targetReadDim).toBe(512)
+    expect(listInstalledLocal).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a relabel onto a corrupt-manifest install unguarded', async () => {
+    const { ctx } = await seedStores(storySettings({ embeddingBackend: 'local' }, MINILM, null))
+    vi.mocked(listInstalledLocal).mockResolvedValue([
+      installedModel(MINILM),
+      corruptInstalledModel('e2e--minilm-copy'),
+    ])
+
+    await relabelStory('s1', { modelId: 'e2e/minilm-copy', backend: 'local' }, ctx)
+
+    expect(vi.mocked(relabelModel).mock.lastCall?.[1].targetReadDim).toBeNull()
   })
 
   it('leaves a relabel onto a model nobody installed unguarded', async () => {
