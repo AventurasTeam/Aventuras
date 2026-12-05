@@ -944,7 +944,7 @@ live target resolve.
 - **Relabel's guard.** An installed target whose manifest is readable
   passes its manifest `dim`, even when it is not ready; only an absent
   or corrupt target is unguarded (provisional, from #854's review).
-- `localModelDim` has no caller left (filed to triage); "keeps no caller
+- `localModelDim` had no caller left and is deleted; "keeps no caller
   outside the backfill" above no longer holds.
 
 ### Accepted limitations
