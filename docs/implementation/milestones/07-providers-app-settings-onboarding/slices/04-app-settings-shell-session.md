@@ -361,8 +361,10 @@ on it.
   - Custom headers: a collapsed disclosure holding a JSON object of
     header names to string values, as the wireframe draws it
     (`app-settings.html:551-554`). Invalid JSON, a non-string value, a
-    blank name, a name that isn't an HTTP token, or two names equal but
-    for case are invalid (C2's `customHeaders` shape). Saved whole (C2).
+    blank name, a name that isn't an HTTP token, a name a browser
+    request drops (`Cookie`, `User-Agent`, `Proxy-…`; Slice 7.3's R2:
+    a), or two names equal but for case are invalid (C2's
+    `customHeaders` shape). Saved whole (C2).
   - The draft maps to one provider patch, within C2's narrow patch:
     changed keys set, cleared optional keys removed, unchanged keys
     absent. A pure function, unit-tested.
@@ -373,8 +375,9 @@ on it.
   7.14's, added to this menu.
 - **Refresh (C3).** The card's models head row shows how many models are
   cached and when the list was last fetched (`cachedAt`); with no
-  fetched list by C10's predicate (7.3's export: `cachedAt` unset or
-  the cache empty, so a probe's lone entry doesn't count) it says the
+  fetched list by C10's predicate (7.3's export: `cachedAt` set and at
+  least one cached entry flagged `listed`, so custom ids alone or a
+  probe's entry don't count) it says the
   list hasn't been fetched. Beside it sits a refresh control
   that runs `refreshProviderCatalog` (C1), which fetches with the stored
   provider and stores through C2's guarded catalog-store writer. It is
@@ -769,6 +772,17 @@ which lands its Story Settings change on top of this slice:
 - **A custom header named like the provider's auth header.** The
   wireframe's OpenAI-compatible example sets `Authorization`. 7.4
   refuses no name; which one wins on the wire is 7.6's to settle.
+
+- **A key holding a character a header can't carry.** `apiKey` is a
+  bare string (`lib/db/app-settings/app-settings-schema.ts:143`), so a
+  key pasted with an invisible character (a zero-width space) saves,
+  and every call then fails before it is sent: `new Request` throws on
+  the header, which the catalog fetch reports as `network`
+  (`lib/ai/catalog.ts:157-159`). Slice 7.3's D1 refuses such values in
+  custom headers (printable ASCII and tab, in the schema), not in the
+  key. Default: the key field refuses them with a message; refusing them
+  in the schema too is a schema change for the developer. Found at Slice
+  7.3's review (2026-12-05); older than 7.3.
 
 ## Implementation notes
 

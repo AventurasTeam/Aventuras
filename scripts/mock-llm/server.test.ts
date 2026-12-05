@@ -442,7 +442,7 @@ describe('client abort', () => {
 })
 
 describe('catalog and control surface', () => {
-  it('advertises the model id the seed pins taggedBlockReliable to', async () => {
+  it("advertises the model id the dev seed's profiles name", async () => {
     const body = (await (await fetch(`${mock.url}/models`)).json()) as { data: { id: string }[] }
     expect(body.data.map((m) => m.id)).toContain('seed/narrative')
   })

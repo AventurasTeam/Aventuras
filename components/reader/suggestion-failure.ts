@@ -8,6 +8,7 @@ import { cutOffKeyOf } from './cut-off-copy'
 const SUGGESTION_RESOLVER_COPY = {
   'no-profile-assigned': 'reader:suggestions.failure.noProfileAssigned',
   'profile-missing': 'reader:suggestions.failure.profileMissing',
+  'no-model-selected': 'reader:suggestions.failure.noModelSelected',
   'provider-missing': 'reader:suggestions.failure.providerMissing',
   'override-provider-missing': 'reader:suggestions.failure.overrideProviderMissing',
 } as const satisfies Record<ResolveFailureKind, string>

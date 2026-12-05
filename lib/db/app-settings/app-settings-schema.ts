@@ -22,16 +22,10 @@ export const appearanceSchema = z.object({
 export const providerCapabilitiesSchema = z.object({
   reasoning: z.boolean().optional(),
   structuredOutput: z.boolean().optional(),
-  taggedBlockReliable: z.boolean().optional(),
   matryoshkaSupported: z.boolean().optional(),
   matryoshkaDims: z.array(z.number()).optional(),
   embedding: z.boolean().optional(),
   embeddingDim: z.number().int().positive().optional(),
-  /**
-   * Longest input the embedding endpoint accepts, in tokens. User-supplied: no OpenAI-compatible
-   * field publishes it. Absent means unknown, not unlimited (lib/embedder → embedderInputWindow).
-   */
-  maxInputTokens: z.number().int().positive().optional(),
   /**
    * Generation window in tokens, as the server published it (architecture.md → Detection).
    * Detected only: a fresh value replaces it, a fetch that publishes none keeps it.
@@ -47,6 +41,93 @@ export const providerCapabilitiesSchema = z.object({
 
 export type ProviderCapabilities = z.infer<typeof providerCapabilitiesSchema>
 
+// An HTTP token (RFC 9110): fetch throws on any other header name.
+const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/
+// Printable ASCII and tab: fetch throws on CR, LF, NUL and anything above U+00FF, and Android's
+// OkHttp on anything outside this set, so a stored value outside it would fail every call.
+const HEADER_VALUE = /^[\t\x20-\x7E]*$/
+
+// A browser Request drops these without an error, so desktop would send the call without them: the
+// Fetch spec's forbidden request-header names, plus two Chromium also drops (Electron 41.2.2).
+const DROPPED_HEADER_NAMES: ReadonlySet<string> = new Set([
+  'accept-charset',
+  'accept-encoding',
+  'access-control-request-headers',
+  'access-control-request-method',
+  'access-control-request-private-network',
+  'connection',
+  'content-length',
+  'cookie',
+  'cookie2',
+  'date',
+  'dnt',
+  'expect',
+  'host',
+  'keep-alive',
+  'origin',
+  'referer',
+  'set-cookie',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'user-agent',
+  'via',
+])
+const DROPPED_HEADER_PREFIXES = ['proxy-', 'sec-']
+
+function isDroppedHeaderName(folded: string): boolean {
+  return (
+    DROPPED_HEADER_NAMES.has(folded) ||
+    DROPPED_HEADER_PREFIXES.some((prefix) => folded.startsWith(prefix))
+  )
+}
+
+const customHeadersSchema = z
+  .record(
+    z.string().regex(HEADER_NAME, 'A header name is an HTTP token'),
+    z.string().regex(HEADER_VALUE, 'A header value is printable ASCII or a tab'),
+  )
+  // fetch folds same-named headers together, whatever their casing.
+  .superRefine((headers, ctx) => {
+    const seen = new Set<string>()
+    for (const name of Object.keys(headers)) {
+      const folded = name.toLowerCase()
+      if (isDroppedHeaderName(folded)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `Header "${name}" can't be sent: the app's requests drop it`,
+        })
+      }
+      if (seen.has(folded)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [name],
+          message: `Header "${name}" repeats another name, ignoring case`,
+        })
+      }
+      seen.add(folded)
+    }
+  })
+
+/** The user's capability flags for one model id; an absent key inherits detection. */
+export const capabilityOverrideSchema = z.object({
+  reasoning: z.boolean().optional(),
+  structuredOutput: z.boolean().optional(),
+  toolCalling: z.boolean().optional(),
+  embedding: z.boolean().optional(),
+  matryoshkaSupported: z.boolean().optional(),
+  matryoshkaDims: z.array(z.number().int().positive()).optional(),
+  /**
+   * The embedder's input window in tokens; no catalog publishes it. Absent means unknown, not
+   * unlimited (lib/embedder → embedderInputWindow).
+   */
+  maxInputTokens: z.number().int().positive().optional(),
+})
+
+export type CapabilityOverride = z.infer<typeof capabilityOverrideSchema>
+
 export const providerInstanceSchema = z.object({
   id: z.string(),
   type: z.enum([
@@ -61,9 +142,20 @@ export const providerInstanceSchema = z.object({
   displayName: z.string(),
   apiKey: z.string(),
   endpoint: z.string().optional(),
+  /** Sent on every call to this provider; saved whole (data-model.md → App settings storage). */
+  customHeaders: customHeadersSchema.optional(),
+  /** Most estimated tokens packed into one embedding request; unset takes the app's default. */
+  embedBatchTokenLimit: z.number().int().positive().optional(),
   favoriteModelIds: z.array(z.string()),
   cachedModels: z
-    .array(z.object({ id: z.string(), capabilities: providerCapabilitiesSchema.optional() }))
+    .array(
+      z.object({
+        id: z.string(),
+        capabilities: providerCapabilitiesSchema.optional(),
+        /** The last landed fetch listed it; a kept custom or probe-appended entry lacks it. */
+        listed: z.literal(true).optional(),
+      }),
+    )
     .optional(),
   customModelIds: z.array(z.string()).optional(),
   /**
@@ -71,6 +163,11 @@ export const providerInstanceSchema = z.object({
    * `contextWindow` and survives a catalog refresh (architecture.md → The window figure).
    */
   contextWindowOverrides: z.record(z.string(), z.number().int().positive()).optional(),
+  /**
+   * The user's capability flags per model id, listed or custom, over the detected ones
+   * (resolveModelCapabilities). An explicit `false` turns a detected flag off.
+   */
+  capabilityOverrides: z.record(z.string(), capabilityOverrideSchema).optional(),
   cachedAt: z.number().optional(),
 })
 
@@ -79,7 +176,8 @@ export const modelProfileSchema = z.object({
   kind: z.enum(['narrative', 'agent']),
   name: z.string(),
   description: z.string().optional(),
-  modelRef: z.object({ providerId: z.string(), modelId: z.string() }),
+  /** Absent until the user picks a model; the chain then fails `no-model-selected`. */
+  modelRef: z.object({ providerId: z.string(), modelId: z.string() }).optional(),
   ...modelSettingsSchema.shape,
 })
 
@@ -120,6 +218,7 @@ export const appSettingsConfigSchema = z.object({
 
 export type Appearance = z.infer<typeof appearanceSchema>
 export type ProviderInstance = z.infer<typeof providerInstanceSchema>
+export type CachedModel = NonNullable<ProviderInstance['cachedModels']>[number]
 export type ModelProfile = z.infer<typeof modelProfileSchema>
 export type AppSettingsDiagnostics = z.infer<typeof appSettingsDiagnosticsSchema>
 export type AppSettingsConfig = z.infer<typeof appSettingsConfigSchema>

@@ -29,6 +29,12 @@ describe('describeSuggestionFailure', () => {
     )
   })
 
+  it('names the suggestion profile when it has no model selected', () => {
+    expect(describeSuggestionFailure(resolverError('no-model-selected'))).toBe(
+      "The suggestion agent's profile has no model selected.",
+    )
+  })
+
   // Falling through to providerMissing here blames the app default for a fault
   // that lives on the story's own override.
   it('names the story override when the override provider is gone', () => {

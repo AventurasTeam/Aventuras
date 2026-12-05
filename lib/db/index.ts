@@ -3,6 +3,7 @@ export type { CollisionReason, InjectionMode, ThreadStatus } from './enums'
 export {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
+  DEFAULT_NARRATIVE_PROFILE_ID,
   ensureAppSettingsSingleton,
 } from './app-settings/app-settings-defaults'
 export type {
@@ -119,6 +120,7 @@ export {
   appearanceSchema,
   appSettingsConfigSchema,
   appSettingsDiagnosticsSchema,
+  capabilityOverrideSchema,
   modelProfileSchema,
   providerCapabilitiesSchema,
   providerInstanceSchema,
@@ -127,6 +129,8 @@ export type {
   Appearance,
   AppSettingsConfig,
   AppSettingsDiagnostics,
+  CachedModel,
+  CapabilityOverride,
   ModelProfile,
   ProviderCapabilities,
   ProviderInstance,

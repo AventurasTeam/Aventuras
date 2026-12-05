@@ -5,7 +5,8 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  setHttpCallKnownSecretValues,
+  __resetHttpCallKnownSecrets,
+  registerProviderSecrets,
 } from '@/lib/diagnostics'
 
 import { __resetRejectionHandlerForTest, registerRejectionHandler } from './rejection-handler'
@@ -26,7 +27,7 @@ beforeEach(() => {
 
 afterEach(() => {
   __resetDiagnosticsGate()
-  setHttpCallKnownSecretValues([])
+  __resetHttpCallKnownSecrets()
   vi.unstubAllGlobals()
 })
 
@@ -83,7 +84,7 @@ describe('registerRejectionHandler', () => {
   })
 
   it('redacts a known secret embedded in an uncaught error stack', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerProviderSecrets({ apiKey: 'sk-test-abc' })
     const addEventListener = vi.fn()
     registerRejectionHandler({ addEventListener })
     const err = new Error('fetch failed')
@@ -227,7 +228,7 @@ describe('registerRejectionHandler', () => {
   })
 
   it('redacts a known secret embedded in a URL within the rejection stack', () => {
-    setHttpCallKnownSecretValues(['sk-test-abc'])
+    registerProviderSecrets({ apiKey: 'sk-test-abc' })
     const addEventListener = vi.fn()
     registerRejectionHandler({ addEventListener })
     const err = new Error('fetch failed')

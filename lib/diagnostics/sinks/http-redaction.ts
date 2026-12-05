@@ -3,15 +3,75 @@ import { logger } from '../core/logger'
 const REDACTED = '***'
 const AUTH_PREFIXES = ['bearer ', 'basic ', 'token ']
 
-let knownSecrets = new Set<string>()
+// Both only grow for the app session: a run keeps sending the key it started with after the user
+// replaces it, and that key must stay hidden.
+const knownSecrets = new Set<string>()
+const knownHeaderNames = new Set<string>()
 
-export function setHttpCallKnownSecretValues(values: Iterable<string>): void {
-  knownSecrets = new Set(Array.from(values).filter((value) => value.length > 0))
+// A short custom-header value such as `true` would blank that word in every header, URL and text;
+// one under this length is hidden by its header's name alone.
+const MIN_HEADER_VALUE_SECRET_LENGTH = 20
+
+// What fetch strips from a header value's ends; a no-break space, VT or FF stays.
+const HTTP_WHITESPACE: ReadonlySet<string> = new Set(['\t', '\n', '\r', ' '])
+
+function trimHttpWhitespaceEnd(value: string): string {
+  let end = value.length
+  while (end > 0 && HTTP_WHITESPACE.has(value[end - 1])) end--
+  return value.slice(0, end)
 }
 
-/** Adds the value's key to the known-secret set, until setHttpCallKnownSecretValues replaces it. */
-export function registerProviderSecrets(provider: { apiKey: string }): void {
-  if (provider.apiKey.length > 0) knownSecrets.add(provider.apiKey)
+function trimHttpWhitespace(value: string): string {
+  const withoutEnd = trimHttpWhitespaceEnd(value)
+  let start = 0
+  while (start < withoutEnd.length && HTTP_WHITESPACE.has(withoutEnd[start])) start++
+  return withoutEnd.slice(start)
+}
+
+// fetch trims both ends of a whole header value; after a `Bearer ` prefix only the end is trimmed
+// (that prefix keeps the start), and in a URL the raw form goes out. The fully trimmed form is what
+// a server that trims Unicode whitespace would echo back in a body.
+function addSecret(value: string): void {
+  const trimmed = value.trim()
+  if (trimmed.length === 0) return
+  knownSecrets.add(value)
+  knownSecrets.add(trimHttpWhitespaceEnd(value))
+  knownSecrets.add(trimHttpWhitespace(value))
+  knownSecrets.add(trimmed)
+}
+
+function addLongHeaderSecret(value: string): void {
+  if (value.trim().length >= MIN_HEADER_VALUE_SECRET_LENGTH) addSecret(value)
+}
+
+// A server may echo the token alone, so it registers beside the whole value.
+function authTokenOf(value: string): string | undefined {
+  const sent = trimHttpWhitespace(value)
+  const prefix = AUTH_PREFIXES.find((candidate) => sent.toLowerCase().startsWith(candidate))
+  return prefix === undefined ? undefined : sent.slice(prefix.length)
+}
+
+/**
+ * Adds the value's key, custom header names, and long header values with the long token behind
+ * an auth prefix; nothing is ever removed.
+ */
+export function registerProviderSecrets(provider: {
+  apiKey: string
+  customHeaders?: Readonly<Record<string, string>>
+}): void {
+  addSecret(provider.apiKey)
+  for (const [name, value] of Object.entries(provider.customHeaders ?? {})) {
+    knownHeaderNames.add(name.toLowerCase())
+    addLongHeaderSecret(value)
+    const token = authTokenOf(value)
+    if (token !== undefined) addLongHeaderSecret(token)
+  }
+}
+
+/** Empties both sets. Tests only: the app never calls it. */
+export function __resetHttpCallKnownSecrets(): void {
+  knownSecrets.clear()
+  knownHeaderNames.clear()
 }
 
 export function redactHeaderValue(value: string): string {
@@ -27,17 +87,22 @@ export function redactHeaderValue(value: string): string {
   return value
 }
 
+function redactNamedHeader(name: string, value: string): string {
+  return knownHeaderNames.has(name.toLowerCase()) ? REDACTED : redactHeaderValue(value)
+}
+
 export function redactHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => [key, redactHeaderValue(value)]),
+    Object.entries(headers).map(([key, value]) => [key, redactNamedHeader(key, value)]),
   )
 }
 
+// `set-cookie` is the provider's own session state, not a secret of ours, so it passes as sent.
 export function redactResponseHeaders(headers: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(headers).map(([key, value]) => [
       key,
-      key.toLowerCase() === 'set-cookie' ? value : redactHeaderValue(value),
+      key.toLowerCase() === 'set-cookie' ? value : redactNamedHeader(key, value),
     ]),
   )
 }

@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CatalogRefreshResult, DbCtx } from '@/lib/actions'
+import { AppSettingsStaleStoreError, type CatalogRefreshResult, type DbCtx } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
@@ -139,8 +139,17 @@ describe('ProviderSetupForm — Fetch models', () => {
     expect(screen.getByText(t('settings:providers.fetchFailed'))).toBeTruthy()
   })
 
-  it('shows the failed line when the refresh throws', async () => {
-    refresh.mockRejectedValue(new Error('Failed to rehydrate app settings: disk I/O error'))
+  it('stays idle when the refresh throws a stale store: the list is on disk', async () => {
+    refresh.mockRejectedValue(new AppSettingsStaleStoreError())
+    render(<ProviderSetupForm />)
+
+    await pressFetchModels()
+
+    expect(screen.queryByText(t('settings:providers.fetchFailed'))).toBeNull()
+  })
+
+  it('shows the failed line when the refresh throws any other error', async () => {
+    refresh.mockRejectedValue(new Error('disk I/O error'))
     render(<ProviderSetupForm />)
 
     await pressFetchModels()

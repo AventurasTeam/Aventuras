@@ -100,38 +100,9 @@ describe('per-turn-piggyback', () => {
   })
 
   describe('resolvePiggybackFires', () => {
-    it('returns false when piggybackMode is off', () => {
-      expect(
-        resolvePiggybackFires({
-          piggybackMode: 'off',
-          narrativeModelCapabilities: { taggedBlockReliable: true },
-        }),
-      ).toBe(false)
-    })
-
-    it('returns false when piggybackMode is on but capabilities are missing or unreliable', () => {
-      expect(
-        resolvePiggybackFires({
-          piggybackMode: 'on',
-          narrativeModelCapabilities: undefined,
-        }),
-      ).toBe(false)
-
-      expect(
-        resolvePiggybackFires({
-          piggybackMode: 'on',
-          narrativeModelCapabilities: { taggedBlockReliable: false },
-        }),
-      ).toBe(false)
-    })
-
-    it('returns true when piggybackMode is on and taggedBlockReliable is true', () => {
-      expect(
-        resolvePiggybackFires({
-          piggybackMode: 'on',
-          narrativeModelCapabilities: { taggedBlockReliable: true },
-        }),
-      ).toBe(true)
+    it('fires exactly when the story turns piggyback on', () => {
+      expect(resolvePiggybackFires({ piggybackMode: 'on' })).toBe(true)
+      expect(resolvePiggybackFires({ piggybackMode: 'off' })).toBe(false)
     })
   })
 
@@ -5019,13 +4990,25 @@ describe('per-turn-piggyback', () => {
       displayName: 'Anthropic',
       apiKey: 'key',
       favoriteModelIds: [],
-      cachedModels: [
-        {
-          id: 'model-reliable',
-          capabilities: { taggedBlockReliable: true },
-        },
-      ],
     }
+
+    const snapshotFor = (piggybackMode: 'on' | 'off'): PreflightSnapshot => ({
+      appSettings: {
+        ...APP_SETTINGS_DEFAULTS,
+        providers: [provider],
+        profiles: [
+          {
+            id: 'prof-narrative',
+            kind: 'narrative',
+            name: 'Narrative',
+            modelRef: { providerId: 'prov-1', modelId: 'model-1' },
+          },
+        ],
+        assignments: {}, // classifier unassigned
+        defaultProviderId: provider.id,
+      },
+      storySettings: { piggybackMode } as never,
+    })
 
     const testPipeline: Pipeline = {
       kind: 'per-turn-test',
@@ -5041,52 +5024,15 @@ describe('per-turn-piggyback', () => {
       concurrencyPolicy: {},
     }
 
-    it('declares resolver targeting classifier when piggyback is off', () => {
+    it('declares a classifier resolver that applies only when piggyback is off', () => {
       const resolver = PIGGYBACK_FALLBACK_RESOLVES[0]
       expect(resolver.target).toBe('classifier')
-
-      expect(
-        resolver.when?.({
-          appSettings: {
-            ...APP_SETTINGS_DEFAULTS,
-            providers: [provider],
-            profiles: [
-              {
-                id: 'prof-narrative',
-                kind: 'narrative',
-                name: 'Narrative',
-                modelRef: { providerId: 'prov-1', modelId: 'model-reliable' },
-              },
-            ],
-            assignments: {},
-            defaultProviderId: provider.id,
-          },
-          storySettings: { piggybackMode: 'off' } as never,
-        }),
-      ).toBe(true)
+      expect(resolver.when?.(snapshotFor('off'))).toBe(true)
+      expect(resolver.when?.(snapshotFor('on'))).toBe(false)
     })
 
-    it('declares classifier resolver input when piggybackMode is off and fails preflight if classifier is unassigned', () => {
-      const snapshot: PreflightSnapshot = {
-        appSettings: {
-          ...APP_SETTINGS_DEFAULTS,
-          providers: [provider],
-          profiles: [
-            {
-              id: 'prof-narrative',
-              kind: 'narrative',
-              name: 'Narrative',
-              modelRef: { providerId: 'prov-1', modelId: 'model-reliable' },
-            },
-          ],
-          assignments: {}, // classifier missing
-          defaultProviderId: provider.id,
-        },
-        storySettings: { piggybackMode: 'off' } as never,
-      }
-
-      const result = runPreflight(testPipeline, snapshot)
-      expect(result).toEqual({
+    it('fails preflight when piggybackMode is off and the classifier is unassigned', () => {
+      expect(runPreflight(testPipeline, snapshotFor('off'))).toEqual({
         kind: 'config-resolver',
         failure: 'no-profile-assigned',
         target: 'classifier',
@@ -5094,27 +5040,8 @@ describe('per-turn-piggyback', () => {
       })
     })
 
-    it('passes preflight when piggybackMode is on with capability-flagged model even if classifier assignment is missing', () => {
-      const snapshot: PreflightSnapshot = {
-        appSettings: {
-          ...APP_SETTINGS_DEFAULTS,
-          providers: [provider],
-          profiles: [
-            {
-              id: 'prof-narrative',
-              kind: 'narrative',
-              name: 'Narrative',
-              modelRef: { providerId: 'prov-1', modelId: 'model-reliable' },
-            },
-          ],
-          assignments: {}, // classifier missing, but piggyback is on with reliable model
-          defaultProviderId: provider.id,
-        },
-        storySettings: { piggybackMode: 'on' } as never,
-      }
-
-      const result = runPreflight(testPipeline, snapshot)
-      expect(result).toBeNull()
+    it('passes preflight when piggybackMode is on, whatever the narrative model, with the classifier unassigned', () => {
+      expect(runPreflight(testPipeline, snapshotFor('on'))).toBeNull()
     })
   })
 })
