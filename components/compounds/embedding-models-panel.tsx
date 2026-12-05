@@ -48,7 +48,7 @@ function removeRowMenu(model: InstalledModelInfo): ReactNode {
   return <RemoveLocalModelRowMenu model={model} />
 }
 
-function keepListed(dirNames: string[], installed: InstalledModelInfo[] | null): string[] {
+function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[] | null): string[] {
   const kept = dirNames.filter((dirName) => installed?.some((m) => m.dirName === dirName))
   return kept.length === dirNames.length ? dirNames : kept
 }

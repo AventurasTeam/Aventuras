@@ -16,7 +16,7 @@ const MODEL: InstalledModelInfo = {
   missingFiles: [],
 }
 
-function modelsOf(state: InstalledModelsState): InstalledModelInfo[] {
+function modelsOf(state: InstalledModelsState): readonly InstalledModelInfo[] {
   if (state.status !== 'ready') throw new Error(`expected a ready listing, got ${state.status}`)
   return state.models
 }

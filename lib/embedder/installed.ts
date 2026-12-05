@@ -77,24 +77,24 @@ export type InstalledModelInfo =
       source: LocalModelSource
       installedAt: number
       dim: number
-      files: string[]
+      files: readonly string[]
       documentPrefix?: string
       queryPrefix?: string
-      missingFiles: string[]
+      missingFiles: readonly string[]
     })
   | (InstalledModelBase & {
       corruptMeta: true
       source: null
       installedAt: null
       dim: null
-      files: []
-      missingFiles: []
+      files: readonly []
+      missingFiles: readonly []
     })
 
 /** A manifest-valid install with no missing file, as `isInstalledModelReady` proves. The
  *  `missingFiles: []` member keeps the guard's false branch holding both arms. */
 export type ReadyInstalledModel = Extract<InstalledModelInfo, { corruptMeta: false }> & {
-  missingFiles: []
+  missingFiles: readonly []
 }
 
 export function parseLastTest(value: unknown): LastTestOutcome | undefined {

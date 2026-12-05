@@ -6,7 +6,7 @@ import type { InstalledModelInfo } from '@/lib/embedder'
 
 export type InstalledModelsState =
   | { status: 'loading' }
-  | { status: 'ready'; models: InstalledModelInfo[] }
+  | { status: 'ready'; models: readonly InstalledModelInfo[] }
   | { status: 'error'; message: string }
 
 /** Refresh tokens: the newest begun, and the newest landed (settled or failed while newest). */
@@ -42,7 +42,7 @@ export const installedModelsStore = {
    * Ignored unless `token` is the newest begun: a late, older listing never wins. An equal
    * listing keeps the current state, so subscribers keyed on it don't re-run.
    */
-  settleRefresh: (token: number, models: InstalledModelInfo[]): void => {
+  settleRefresh: (token: number, models: readonly InstalledModelInfo[]): void => {
     if (!isNewest(token)) return
     const current = store.getState()
     if (!(current.status === 'ready' && deepEqual(current.models, models))) {

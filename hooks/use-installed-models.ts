@@ -15,7 +15,7 @@ const LOADING: InstalledModelsState = { status: 'loading' }
  * never as empty. `listInstalled` is a story/test seam that refreshes the same store.
  */
 export function useInstalledModels(listInstalled?: () => Promise<InstalledModelInfo[]>): {
-  installed: InstalledModelInfo[] | null
+  installed: readonly InstalledModelInfo[] | null
   state: InstalledModelsState
   refresh: () => void
 } {

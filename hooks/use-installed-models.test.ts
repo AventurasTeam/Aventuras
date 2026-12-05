@@ -39,10 +39,10 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   return { promise, resolve }
 }
 
-const ids = (models: InstalledModelInfo[] | null): string[] | null =>
+const ids = (models: readonly InstalledModelInfo[] | null): string[] | null =>
   models?.map((model) => model.id) ?? null
 
-const installed = (state: InstalledModelsState): InstalledModelInfo[] | null =>
+const installed = (state: InstalledModelsState): readonly InstalledModelInfo[] | null =>
   state.status === 'ready' ? state.models : null
 
 beforeEach(() => {
