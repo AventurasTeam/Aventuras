@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm'
 
-import { capabilityOverrideSchema, type CapabilityOverride } from '@/lib/db'
+import { capabilityOverrideSchema, providerInstanceSchema, type CapabilityOverride } from '@/lib/db'
 
 import { jsonArg } from './json-write'
 import { persistProviderRewrite } from './persist'
@@ -12,6 +12,7 @@ export type CapabilityOverrideChange = {
 }
 
 const overrideSetSchema = capabilityOverrideSchema.partial().strict()
+const contextWindowSchema = providerInstanceSchema.shape.contextWindowOverrides.unwrap().valueType
 
 // The model's value in a json_patch (RFC 7386): set keys as parsed, removed keys as null.
 function overridePatch(change: CapabilityOverrideChange): Record<string, unknown> {
@@ -78,7 +79,7 @@ export async function setContextWindowOverride(
   tokens: number | null,
   ctx: DbCtx,
 ): Promise<void> {
-  if (tokens !== null && !(Number.isInteger(tokens) && tokens > 0)) {
+  if (tokens !== null && !contextWindowSchema.safeParse(tokens).success) {
     throw new Error(`Invalid context window: ${tokens}`)
   }
   // A null value deletes the key (RFC 7386); the object is built in JS, so the id stays literal.

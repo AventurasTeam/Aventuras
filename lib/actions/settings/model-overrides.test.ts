@@ -208,7 +208,7 @@ describe('setContextWindowOverride', () => {
     expect(s.provider('p1').contextWindowOverrides).toEqual({ m2: 2048 })
   })
 
-  it.each([0, -1, 1.5, Number.NaN])('refuses %s before any SQL', async (tokens) => {
+  it.each([0, -1, 1.5, Number.NaN, 2 ** 53])('refuses %s before any SQL', async (tokens) => {
     const s = await seed()
     const before = s.row()
 
