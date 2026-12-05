@@ -4,6 +4,7 @@ import { lstat, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { requireModelDir } from './paths'
+import { messageOf } from './thrown'
 import type { EmbedderLastTestOutcome, EmbedderWriteResult } from './types'
 
 const LAST_TEST_FILE = 'last-test.json'
@@ -62,6 +63,6 @@ export async function recordTestOutcome(
     }
     return { ok: true }
   } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    return { ok: false, message: messageOf(error) }
   }
 }

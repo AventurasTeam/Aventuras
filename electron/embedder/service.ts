@@ -3,6 +3,7 @@ import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { embeddersRoot, requireModelDir } from './paths'
+import { messageOf } from './thrown'
 import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderWriteResult } from './types'
 
 type EmbeddingTensor = { tolist(): number[][]; dims: number[] }
@@ -39,10 +40,6 @@ type CountResult = { ok: true; counts: number[] } | { ok: false; error: Embedder
 const pipelines = new Map<string, Promise<FeaturePipeline>>()
 
 let pipelineFactory: (modelDir: string) => Promise<FeaturePipeline> = buildPipeline
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 // After an evict the key may hold a rebuild, which a later evict must still release.
 function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: Promise<T>): void {

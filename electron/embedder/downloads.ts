@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
 import { assertSafeFileName } from './paths'
+import { messageOf } from './thrown'
 import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
 
 export type DownloadResult =
@@ -24,10 +25,6 @@ const DISK_ERROR_CODES = new Set(['ENOSPC', 'EDQUOT', 'EACCES', 'EROFS', 'EMFILE
 
 // Emit progress at most every 256KB (plus a terminal emit) to bound IPC chatter.
 const PROGRESS_INTERVAL_BYTES = 256 * 1024
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
 
 function isDiskError(error: unknown): boolean {
   return (
