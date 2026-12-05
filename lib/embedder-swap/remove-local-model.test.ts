@@ -704,7 +704,7 @@ describe('removeLocalModel', () => {
     await expect(removal).resolves.toEqual({ status: 'removed' })
   })
 
-  it('refuses a second remove while the first runs, and deletes once', async () => {
+  it("refuses a second remove while the first runs, keeps the first's mark, and deletes once", async () => {
     const ctx = await seed()
     const deleting = deferred()
     const bridge = stubBridge(async () => {
@@ -716,6 +716,9 @@ describe('removeLocalModel', () => {
     await vi.waitFor(() => expect(bridge.removeInstalled).toHaveBeenCalledOnce())
     try {
       await expect(removeLocalModel(MINILM, ctx)).resolves.toEqual(REFUSED_HELD)
+      expect(isLocalModelRemovalMarked(MINILM)).toBe(true)
+      await expect(embedLocal(MINILM, ['query'])).rejects.toBeInstanceOf(EmbedderInitError)
+      expect(bridge.embed).not.toHaveBeenCalled()
     } finally {
       deleting.resolve()
     }
