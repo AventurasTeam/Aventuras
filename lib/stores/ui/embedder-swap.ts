@@ -122,6 +122,8 @@ export const embedderSwapStore = {
       next.delete(storyId)
       return { upgradeDeferred: next }
     }),
+  lastErrorFor: (s: EmbedderSwapState, storyId: string | null): string | null =>
+    storyId == null ? null : (s.lastErrorByStory.get(storyId) ?? null),
   setLastError: (storyId: string, message: string): void =>
     store.setState((s) => ({
       lastErrorByStory: new Map(s.lastErrorByStory).set(storyId, message),
