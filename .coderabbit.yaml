@@ -1,4 +1,6 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# V2 on purpose: V3 moves path instructions and pre-merge checks out of this file into
+# .coderabbit/ Markdown, and turns off the built-in title, description and issue checks.
 early_access: true
 reviews:
   suggested_labels: false
