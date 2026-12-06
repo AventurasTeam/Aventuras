@@ -134,6 +134,26 @@ export const NativePickAddsAtOnce: Story = {
   },
 }
 
+/** Each opening takes one pick, whether the user or a link opened it. */
+export const EachOpeningTakesAPick: Story = {
+  args: spies(),
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const anthropic = typeName('anthropic')
+    await openPicker()
+    await userEvent.click(screen.getByRole('menuitem', { name: anthropic }))
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull(), WAIT)
+    await openPicker()
+    await userEvent.click(screen.getByRole('menuitem', { name: anthropic }))
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull(), WAIT)
+    await userEvent.click(screen.getByRole('button', { name: OPEN_FROM_LINK }))
+    const row = await screen.findByRole('menuitem', { name: anthropic }, WAIT)
+    await waitFor(() => expect(row).toBeVisible(), WAIT)
+    await userEvent.click(row)
+    await waitFor(() => expect(args.onAddNative).toHaveBeenCalledTimes(3), WAIT)
+  },
+}
+
 /** OpenAI-compatible asks for its endpoint, refuses anything but an http(s) URL, and trims it. */
 export const CompatibleAsksForItsEndpoint: Story = {
   args: spies(),
@@ -237,6 +257,33 @@ export const PhoneSheet: Story = {
     await userEvent.click(screen.getByRole('menuitem', { name: typeName('anthropic') }))
     await waitFor(() => expect(args.onAddNative).toHaveBeenCalledWith('anthropic'), WAIT)
     await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), WAIT)
+  },
+}
+
+/** Phone: the Sheet's rows stay touchable through its exit, yet a double tap adds once. */
+export const PhoneDoubleTapAddsOnce: Story = {
+  globals: PHONE,
+  args: spies(),
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    const trigger = screen.getByRole('button', { name: COPY.add })
+    const anthropic = async () => {
+      const row = await waitFor(
+        () => screen.getByRole('menuitem', { name: typeName('anthropic') }),
+        WAIT,
+      )
+      await waitFor(() => expect(row).toBeVisible(), WAIT)
+      return row
+    }
+    await userEvent.click(trigger)
+    await userEvent.dblClick(await anthropic())
+    // The Sheet unmounts its rows as its exit ends: no later tap can land.
+    await waitFor(() => expect(screen.queryByRole('menuitem')).toBeNull(), WAIT)
+    expect(args.onAddNative).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(trigger)
+    await userEvent.click(await anthropic())
+    await waitFor(() => expect(args.onAddNative).toHaveBeenCalledTimes(2), WAIT)
   },
 }
 
