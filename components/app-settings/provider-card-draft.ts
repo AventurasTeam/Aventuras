@@ -52,11 +52,16 @@ const MASK = '•'.repeat(8)
 const MASK_TAIL_FROM_LENGTH = 12
 const MASK_TAIL_LENGTH = 3
 // A pattern, not `new URL`: React Native's URL can't be relied on to parse. No userinfo: fetch
-// refuses a URL carrying credentials.
-const HTTP_URL =
-  /^https?:\/\/(\[[0-9a-f.]*:[0-9a-f:.]*\]|[^\s/?#:@[\]]+)(?::(\d{1,5}))?(?:[/?#]\S*)?$/i
-const ALL_DIGITS_AND_DOTS = /^[\d.]+$/
-const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/
+// refuses a URL carrying credentials. No query or fragment: a request appends its path to the text.
+const HTTP_URL = /^https?:\/\/(\[[^\]]*\]|[^/?#:@[\]\\]+)(?::(\d{1,5}))?(?:\/[^\s?#]*)?$/i
+// The WHATWG URL parser's forbidden domain code points.
+const FORBIDDEN_IN_NAME = /[\s\p{Cc}#%/:<>?@[\\\]^|]/u
+const IDEOGRAPHIC_FULL_STOP = /。/g
+const NUMERIC_LABEL = /^(?:\d+|0x[0-9a-f]*)$/i
+// Decimal only: fetch reads a zero-led octet as octal.
+const IPV4 = /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/
+const IPV6_PIECE = /^[0-9a-f]{1,4}$/i
+const IPV6_PIECES = 8
 const MAX_PORT = 65535
 const MAX_OCTET = 255
 
@@ -127,19 +132,49 @@ function headerFault(
   return null
 }
 
-/** An http(s) URL whose host is a name, an IPv4 address or a bracketed IPv6 one; ports 1–65535. */
+/**
+ * An http(s) URL with no query or fragment, whose host is a name, an IPv4 address or a bracketed
+ * IPv6 one that fetch's URL parser accepts; ports 1–65535.
+ */
 export function isHttpUrl(value: string): boolean {
   const match = HTTP_URL.exec(value.trim())
   if (match === null) return false
   const [, host = '', port] = match
   if (port !== undefined && (Number(port) < 1 || Number(port) > MAX_PORT)) return false
-  // A host of digits and dots is an IPv4 address to fetch, never a name.
-  if (ALL_DIGITS_AND_DOTS.test(host)) return isIpv4(host)
-  return true
+  return host.startsWith('[') ? isIpv6(host.slice(1, -1)) : isHostName(host)
+}
+
+function isHostName(host: string): boolean {
+  // The parser maps full-width forms (an IME's `：` or `．`) to ASCII before it checks a name.
+  const name = host.normalize('NFKC').replace(IDEOGRAPHIC_FULL_STOP, '.')
+  if (FORBIDDEN_IN_NAME.test(name)) return false
+  // A name whose last label is a number is an IPv4 address to the parser, never a name.
+  return endsInNumber(name) ? isIpv4(name) : true
+}
+
+function endsInNumber(name: string): boolean {
+  const labels = name.split('.')
+  if (labels.length > 1 && labels[labels.length - 1] === '') labels.pop()
+  return NUMERIC_LABEL.test(labels[labels.length - 1] ?? '')
 }
 
 function isIpv4(host: string): boolean {
   return IPV4.test(host) && host.split('.').every((octet) => Number(octet) <= MAX_OCTET)
+}
+
+function isIpv6(address: string): boolean {
+  // An embedded IPv4 address ends the text and stands for two pieces.
+  const ipv4From = address.lastIndexOf(':') + 1
+  const ipv4 = address.slice(ipv4From)
+  const embedsIpv4 = ipv4.includes('.')
+  if (embedsIpv4 && !isIpv4(ipv4)) return false
+  const hex = embedsIpv4 ? `${address.slice(0, ipv4From)}0:0` : address
+  const halves = hex.split('::')
+  if (halves.length > 2) return false
+  const pieces = halves.flatMap((half) => (half === '' ? [] : half.split(':')))
+  if (!pieces.every((piece) => IPV6_PIECE.test(piece))) return false
+  // `::` stands for one zero piece or more.
+  return halves.length === 2 ? pieces.length < IPV6_PIECES : pieces.length === IPV6_PIECES
 }
 
 /** The endpoint to add, trimmed, or null while the text isn't an http(s) URL. */

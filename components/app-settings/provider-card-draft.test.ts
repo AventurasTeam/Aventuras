@@ -494,14 +494,22 @@ describe('isHttpUrl', () => {
     'https://api.example.com',
     ' https://proxy.example/v1 ',
     'HTTPS://API.EXAMPLE.COM/V1',
-    'http://192.168.1.5:8080/v1?x=1',
     'http://192.168.1.10:8080',
+    'http://192.168.1.5:8080/v1',
+    'http://0.0.0.0:8080/v1',
     'http://[::1]:11434/v1',
     'http://[fe80::1]/',
+    'http://[::]:8080/v1',
+    'http://[::ffff:192.168.1.5]/v1',
+    'http://[1:2:3:4:5:6:7:8]/v1',
+    'http://[::1:2:3:4:5:6:7]/v1',
     'http://localhost:11434/v1/',
     'http://localhost:1',
     'http://localhost:65535/v1',
-    'https://api.example.com#models',
+    'http://gpu_box-2.lan:8080/v1',
+    'http://gpu-box.2a:8080/v1',
+    'http://example.com./v1',
+    'http://bücher.example/v1',
   ])('accepts %j', (value) => {
     expect(isHttpUrl(value)).toBe(true)
   })
@@ -531,6 +539,51 @@ describe('isHttpUrl', () => {
   ])('refuses %j', (value) => {
     expect(isHttpUrl(value)).toBe(false)
   })
+
+  // A request appends its path to the endpoint's text: `…/v1?x=1` would become `…/v1?x=1/models`.
+  it.each([
+    'http://192.168.1.5:8080/v1?x=1',
+    'https://example.openai.azure.com/openai/deployments/d?api-version=2024-10-21',
+    'http://localhost:11434/v1?',
+    'http://localhost:11434?x=1',
+    'https://api.example.com#models',
+    'https://api.example.com/v1#',
+  ])('refuses %j, which carries a query or fragment', (value) => {
+    expect(isHttpUrl(value)).toBe(false)
+  })
+
+  // Each is a host fetch's URL parser refuses, so the request would fail as `network`.
+  it.each([
+    ['a last label of digits', 'http://gpu-box.2:8080/v1'],
+    ['a last label of digits', 'http://server.1/v1'],
+    ['a last label of digits before a trailing dot', 'http://server.1./v1'],
+    ['a hex last label', 'http://server.0x1f/v1'],
+    ['five dotted numbers', 'http://1.2.3.4.5/v1'],
+    ['a caret', 'http://gpu^box/v1'],
+    ['a pipe', 'http://gpu|box/v1'],
+    ['an angle bracket', 'http://gpu<box>/v1'],
+    ['a percent sign', 'http://gpu%zzbox/v1'],
+    ['a backslash', 'http://gpu\\box/v1'],
+    ['a control character', 'http://gpu\u0001box/v1'],
+    ['a delete character', 'http://gpu\u007fbox/v1'],
+    ['a full-width colon', 'http://localhost：8080/v1'],
+    ['an ideographic full stop before a digit label', 'http://server。1/v1'],
+    ['a bracketed colon alone', 'http://[:]/v1'],
+    ['a bracketed IPv4 with a trailing colon', 'http://[1.2.3.4:]/v1'],
+    ['a bracketed IPv4 alone', 'http://[1.2.3.4]/v1'],
+    ['two compressions', 'http://[1::2::3]/v1'],
+    ['a compression among eight pieces', 'http://[1:2:3:4::5:6:7:8]/v1'],
+    ['a five-digit piece', 'http://[12345::]/v1'],
+    ['an embedded IPv4 with a leading zero', 'http://[::01.2.3.4]/v1'],
+    ['a zone id', 'http://[fe80::1%25eth0]/v1'],
+  ])('refuses a host with %s: %j', (_shape, value) => {
+    expect(isHttpUrl(value)).toBe(false)
+  })
+
+  // fetch reads a zero-led octet as octal: `010` would reach `.8`, not `.10`.
+  it('refuses an IPv4 octet with a leading zero', () => {
+    expect(isHttpUrl('http://192.168.001.010/v1')).toBe(false)
+  })
 })
 
 describe('endpointToAdd', () => {
@@ -550,6 +603,8 @@ describe('endpointToAdd', () => {
     'http://',
     ' http://:11434/v1 ',
     'http://localhost:99999/v1',
+    ' http://localhost:11434/v1?x=1 ',
+    'http://server.1/v1',
   ])('refuses %j', (value) => {
     expect(endpointToAdd(value)).toBeNull()
   })
