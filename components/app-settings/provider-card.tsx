@@ -655,11 +655,21 @@ export function ProviderCard({
               onPress={runRefresh}
             />
           </View>
-          {refresh.status === 'failed' ? (
-            <Text accessibilityRole="alert" size="xs" className="text-danger">
-              {refreshFailureLine(refresh.failure)}
-            </Text>
-          ) : null}
+          {/* Mounted before a failure, so its line is announced; Android maps no live region from
+              role alert. Empty, it cancels the row's gap. */}
+          <View
+            role="alert"
+            aria-live="assertive"
+            // Android may flatten a layout-only view away, and its live region with it.
+            collapsable={false}
+            className={cn(refresh.status !== 'failed' && '-mt-1')}
+          >
+            {refresh.status === 'failed' ? (
+              <Text size="xs" className="text-danger">
+                {refreshFailureLine(refresh.failure)}
+              </Text>
+            ) : null}
+          </View>
         </View>
       </AccordionContent>
     </AccordionItem>

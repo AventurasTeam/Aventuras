@@ -234,6 +234,10 @@ async function visibleKeyInput(provider: ProviderInstance = ANTHROPIC): Promise<
   return inCard(provider).getByLabelText(KEY.input)
 }
 
+// Always mounted: an empty region is how the card shows no refresh line.
+const refreshRegion = (provider: ProviderInstance = ANTHROPIC) =>
+  inCard(provider).getByRole('alert')
+
 function testCall(
   onTest: ProviderCardProps['onTest'],
   index = 0,
@@ -805,7 +809,32 @@ export const RefreshIgnoresANameEdit: Story = {
       () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
       WAIT,
     )
-    await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
+    await expect(refreshRegion()).toBeEmptyDOMElement()
+  },
+}
+
+let announcedRefresh = deferred<ProviderCardRefreshOutcome>()
+
+/** The failure line lands in an assertive region mounted before it, so it is announced. */
+export const RefreshFailureAnnouncesThroughALiveRegion: Story = {
+  beforeEach: () => {
+    announcedRefresh = deferred<ProviderCardRefreshOutcome>()
+  },
+  args: { onRefresh: fn(() => announcedRefresh.promise) },
+  play: async () => {
+    const region = refreshRegion()
+    await expect(region).toHaveAttribute('aria-live', 'assertive')
+    await expect(region).toBeEmptyDOMElement()
+    await press(REFRESH.label)
+    await expect(
+      await inCard().findByRole('button', { name: REFRESH.running }, WAIT),
+    ).toBeDisabled()
+    announcedRefresh.resolve({ ok: false, kind: 'network' })
+    await waitFor(
+      () => expect(region).toHaveTextContent(t('settings:providers.card.refresh.failed.network')),
+      WAIT,
+    )
+    await expect(refreshRegion()).toBe(region)
   },
 }
 
@@ -814,7 +843,7 @@ function refreshFailureStory(outcome: ProviderCardRefreshOutcome, line: string):
     args: { onRefresh: fn(async () => outcome) },
     play: async () => {
       await press(REFRESH.label)
-      await expect(await inCard().findByRole('alert', {}, WAIT)).toHaveTextContent(line)
+      await waitFor(() => expect(refreshRegion()).toHaveTextContent(line), WAIT)
       await waitFor(
         () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
         WAIT,
@@ -847,11 +876,15 @@ function refreshLineClearsOn(
     },
     play: async () => {
       await press(REFRESH.label, provider)
-      await expect(await inCard(provider).findByRole('alert', {}, WAIT)).toHaveTextContent(
-        t('settings:providers.card.refresh.failed.auth'),
+      await waitFor(
+        () =>
+          expect(refreshRegion(provider)).toHaveTextContent(
+            t('settings:providers.card.refresh.failed.auth'),
+          ),
+        WAIT,
       )
       await userEvent.click(screen.getByRole('button', { name: APPLY_STORED_CHANGE }))
-      await waitFor(() => expect(inCard(provider).queryByRole('alert')).toBeNull(), WAIT)
+      await waitFor(() => expect(refreshRegion(provider)).toBeEmptyDOMElement(), WAIT)
     },
   }
 }
@@ -880,7 +913,11 @@ export const RefreshLineSurvivesARename: Story = {
   },
   play: async () => {
     await press(REFRESH.label)
-    await expect(await inCard().findByRole('alert', {}, WAIT)).toBeVisible()
+    await waitFor(
+      () =>
+        expect(refreshRegion()).toHaveTextContent(t('settings:providers.card.refresh.failed.auth')),
+      WAIT,
+    )
     await userEvent.click(screen.getByRole('button', { name: APPLY_STORED_CHANGE }))
     await waitFor(
       () =>
@@ -891,7 +928,7 @@ export const RefreshLineSurvivesARename: Story = {
         ).toBeVisible(),
       WAIT,
     )
-    await expect(inCard().getByRole('alert')).toHaveTextContent(
+    await expect(refreshRegion()).toHaveTextContent(
       t('settings:providers.card.refresh.failed.auth'),
     )
   },
@@ -915,7 +952,7 @@ function refreshShowsNoLine(outcome: ProviderCardRefreshOutcome): Story {
         () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
         WAIT,
       )
-      await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
+      await expect(refreshRegion()).toBeEmptyDOMElement()
     },
   }
 }
@@ -943,7 +980,7 @@ export const RefreshThrowIsLoggedRedacted: Story = {
       () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
       WAIT,
     )
-    await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
+    await expect(refreshRegion()).toBeEmptyDOMElement()
   },
 }
 
@@ -969,7 +1006,7 @@ export const ALateRefreshFailureAfterASavedKeyShowsNoLine: Story = {
       WAIT,
     )
     await settle()
-    await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
+    await expect(refreshRegion()).toBeEmptyDOMElement()
   },
 }
 
