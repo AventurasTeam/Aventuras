@@ -4,18 +4,19 @@ import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
 // hand, and a registry id change fails typecheck at the emitter.
 
 /** The parameters App Settings consumes from its route. */
-export type SettingsLinkParamKey = 'tab' | 'add'
-export const SETTINGS_LINK_PARAM_KEYS: readonly SettingsLinkParamKey[] = ['tab', 'add']
+export const SETTINGS_LINK_PARAM_KEYS = ['tab', 'add'] as const
+export type SettingsLinkParamKey = (typeof SETTINGS_LINK_PARAM_KEYS)[number]
 
 /** As expo-router hands them over: a repeated parameter arrives as an array. */
 export type SettingsLinkParams = Partial<Record<SettingsLinkParamKey, string | string[]>>
 
-export type SettingsLink = {
-  /** A rail tab, or null for anything else: unknown, `composer`, `translation`, missing. */
-  tab: AppSettingsRailTabId | null
-  /** `add=1` on `tab=providers`: open the add-provider picker. */
-  addProvider: boolean
-}
+/**
+ * `tab` is a rail tab, or null for anything else: unknown, `composer`, `translation`, missing.
+ * `addProvider` is `add=1` on `tab=providers`: open the add-provider picker.
+ */
+export type SettingsLink =
+  | { tab: AppSettingsRailTabId | null; addProvider: false }
+  | { tab: 'providers'; addProvider: true }
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
@@ -25,7 +26,8 @@ function firstValue(value: string | string[] | undefined): string | undefined {
 export function readSettingsLink(params: SettingsLinkParams): SettingsLink {
   const raw = firstValue(params.tab)
   const tab = isAppSettingsRailTabId(raw) ? raw : null
-  return { tab, addProvider: tab === 'providers' && firstValue(params.add) === '1' }
+  if (tab === 'providers' && firstValue(params.add) === '1') return { tab, addProvider: true }
+  return { tab, addProvider: false }
 }
 
 export function settingsTabHref<T extends AppSettingsRailTabId>(tab: T): `/settings?tab=${T}` {

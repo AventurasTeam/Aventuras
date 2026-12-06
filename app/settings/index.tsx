@@ -23,7 +23,11 @@ import {
   renderAppSettingsPanel,
   type AppSettingsPanelData,
 } from '@/components/app-settings/tab-panels'
-import { APP_SETTINGS_GROUPS, APP_SETTINGS_TABS } from '@/components/app-settings/tabs'
+import {
+  APP_SETTINGS_GROUPS,
+  APP_SETTINGS_TABS,
+  type AppSettingsRailTabId,
+} from '@/components/app-settings/tabs'
 import { useAppSettingsTabs } from '@/components/app-settings/use-app-settings-tabs'
 import { useAppSettingsSecondaryLines } from '@/components/app-settings/use-tab-secondary-lines'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
@@ -85,7 +89,8 @@ function AppSettingsSurface() {
   // sees the dirty guard.
   useMasterDetailBack(true, handleBack)
 
-  const secondaryLines = useAppSettingsSecondaryLines()
+  const secondaryLines: Partial<Record<AppSettingsRailTabId, string>> =
+    useAppSettingsSecondaryLines()
   const groups = APP_SETTINGS_GROUPS.map((group) => ({
     id: group.id,
     header: t(group.labelKey),

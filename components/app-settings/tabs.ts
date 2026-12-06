@@ -85,6 +85,11 @@ export type AppSettingsRailTabId = (typeof TABS)[number]['id']
 export type AppSettingsTabId = AppSettingsRailTabId | 'composer'
 export type AppSettingsFormTabId = Extract<(typeof TABS)[number], { kind: 'form' }>['id']
 export type AppSettingsTabLabelKey = (typeof TABS)[number]['labelKey']
+/** The tabs `useAppSettingsSecondaryLines` must give a line, so a flag it misses fails typecheck. */
+export type AppSettingsSecondaryLineTabId = Extract<
+  (typeof TABS)[number],
+  { secondaryLine: true }
+>['id']
 
 export type AppSettingsTabEntry = {
   id: AppSettingsRailTabId

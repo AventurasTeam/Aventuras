@@ -14,6 +14,7 @@ import {
   type AppSettingsFormTabId,
   type AppSettingsGroupId,
   type AppSettingsRailTabId,
+  type AppSettingsSecondaryLineTabId,
   type AppSettingsTabId,
   type AppSettingsTabLabelKey,
 } from './tabs'
@@ -126,7 +127,7 @@ describe('App Settings tab registry', () => {
   })
 
   // Checked by `pnpm typecheck`: the unions derive from the entries, so a new entry widens them;
-  // these pin what the other tasks build against.
+  // these pin the unions the panels and links build against.
   it('types the ids, groups and label keys as the rail declares them', () => {
     expectTypeOf<AppSettingsRailTabId>().toEqualTypeOf<
       | 'providers'
@@ -141,6 +142,7 @@ describe('App Settings tab registry', () => {
     >()
     expectTypeOf<AppSettingsTabId>().toEqualTypeOf<AppSettingsRailTabId | 'composer'>()
     expectTypeOf<AppSettingsFormTabId>().toEqualTypeOf<'providers' | 'profiles'>()
+    expectTypeOf<AppSettingsSecondaryLineTabId>().toEqualTypeOf<'appearance'>()
     expectTypeOf<AppSettingsGroupId>().toEqualTypeOf<'generation' | 'storyDefaults' | 'app'>()
     expectTypeOf<AppSettingsTabLabelKey>().toEqualTypeOf<
       | 'settings:tabs.providers'
