@@ -1191,6 +1191,31 @@ describe('useAppSettingsTabs — links', () => {
     },
   )
 
+  it('ignores a warm tab=composer link while Providers is dirty, raising no guard', () => {
+    const key = draftHandle()
+    const h = mountTabs({ children: keySection(PROV_A, key) })
+    act(() => key.set(NEW_KEY))
+
+    h.arrive({ tab: 'composer' })
+
+    expect(h.session().pendingLeave).toBe(false)
+    expect(h.tabs().activeTab).toBe('providers')
+    expect(key.shown()).toBe(NEW_KEY)
+    expect(h.session().snapshot.dirtyFields).toEqual(['Local: API key'])
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab'])
+    expect(h.params()).toEqual({})
+  })
+
+  it('keeps the shown tab on phone when a warm unknown tab link arrives', () => {
+    const h = mountTabs({ params: { tab: 'profiles' }, isPhone: true })
+
+    h.arrive({ tab: 'nope' })
+
+    expect(h.tabs().activeTab).toBe('profiles')
+    expect(h.clearParams.mock.calls).toEqual([[['tab']], [['tab']]])
+    expect(h.params()).toEqual({})
+  })
+
   it('opens nothing for add=1 on another tab', () => {
     const h = mountTabs({ params: { tab: 'profiles', add: '1' } })
 
