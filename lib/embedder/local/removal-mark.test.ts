@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { logger } from '@/lib/diagnostics'
+
 import {
   __resetRemovalMarksForTest,
   isLocalModelRemovalMarked,
+  onLocalModelIdle,
   tryMarkLocalModelForRemoval,
   withLocalModelHold,
 } from './removal-mark'
@@ -25,7 +28,10 @@ function markOrFail(modelId: string): () => void {
   return mark.release
 }
 
-afterEach(() => __resetRemovalMarksForTest())
+afterEach(() => {
+  __resetRemovalMarksForTest()
+  vi.restoreAllMocks()
+})
 
 describe('withLocalModelHold under the mark', () => {
   it('rejects with EmbedderInitError naming the model, without calling fn', async () => {
@@ -151,5 +157,82 @@ describe('the mark', () => {
     releaseFirst()
 
     expect(isLocalModelRemovalMarked(MODEL)).toBe(true)
+  })
+})
+
+describe('onLocalModelIdle', () => {
+  it('runs at once when no hold on the model is open', () => {
+    const fn = vi.fn()
+
+    onLocalModelIdle(MODEL, fn)
+
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the last open hold, whatever the id case, then runs once', async () => {
+    const outer = Promise.withResolvers<void>()
+    const inner = Promise.withResolvers<void>()
+    const outerHold = withLocalModelHold(MODEL, () => outer.promise)
+    const innerHold = withLocalModelHold(MODEL, () => inner.promise)
+    const fn = vi.fn()
+
+    onLocalModelIdle('xenova/all-minilm-l6-v2', fn)
+    inner.resolve()
+    await innerHold
+    expect(fn).not.toHaveBeenCalled()
+
+    outer.resolve()
+    await outerHold
+    expect(fn).toHaveBeenCalledTimes(1)
+
+    await withLocalModelHold(MODEL, async () => 'again')
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs after a hold whose call rejects', async () => {
+    const pending = Promise.withResolvers<void>()
+    const held = withLocalModelHold(MODEL, () => pending.promise)
+    const fn = vi.fn()
+    onLocalModelIdle(MODEL, fn)
+
+    pending.reject(new Error('session run failed'))
+    await expect(held).rejects.toThrow('session run failed')
+
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it("never waits on another model's holds", async () => {
+    const pending = Promise.withResolvers<void>()
+    const held = withLocalModelHold(MODEL, () => pending.promise)
+    const fn = vi.fn()
+
+    onLocalModelIdle('acme/other-model', fn)
+
+    expect(fn).toHaveBeenCalledTimes(1)
+    pending.resolve()
+    await held
+  })
+
+  it("keeps the settling call's own outcome when a waiter throws, and still runs the rest", async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const pending = Promise.withResolvers<void>()
+    const held = withLocalModelHold(MODEL, async () => {
+      await pending.promise
+      return 'embedded'
+    })
+    const after = vi.fn()
+    onLocalModelIdle(MODEL, () => {
+      throw new Error('release hook failed')
+    })
+    onLocalModelIdle(MODEL, after)
+
+    pending.resolve()
+
+    await expect(held).resolves.toBe('embedded')
+    expect(after).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(
+      'embedder.idle_callback_failed',
+      expect.objectContaining({ error: 'release hook failed' }),
+    )
   })
 })

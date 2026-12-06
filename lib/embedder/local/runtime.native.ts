@@ -8,10 +8,23 @@ import type { EmbedderInstalledFolder, EmbedderWriteResult } from '@/types/embed
 import { abortedEmbedError } from './cancel'
 import { embeddersRoot, modelDir } from './paths.native'
 import { meanPoolAndNormalize } from './pooling'
-import { withLocalModelHold } from './removal-mark'
+import { onLocalModelIdle, withLocalModelHold } from './removal-mark'
 import { sanitizeModelDirName } from './sanitize'
-import { deriveInstalledModels, type InstalledModelInfo, type LastTestOutcome } from '../installed'
+import { getCatalogEntry } from '../catalog'
+import {
+  effectiveExecutionProvider,
+  isExecutionProviderFor,
+  type ExecutionProviderName,
+} from '../execution-providers'
+import {
+  deriveInstalledModels,
+  parseRuntimeEp,
+  type InstalledModelInfo,
+  type LastTestOutcome,
+  type RuntimeEp,
+} from '../installed'
 import { lazyModule } from '../lazy-module'
+import { embedderPlatformKey } from '../platform-key'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
 export type LocalEmbedResult = {
@@ -36,7 +49,9 @@ type TokenizerFn = ((
 // (rather than `typeof import(...)`, which the type-import lint forbids, or a banned
 // namespace import) keeps the module off the top-level import graph entirely.
 type OrtRuntime = {
-  InferenceSession: { create(path: string): Promise<InferenceSession> }
+  InferenceSession: {
+    create(path: string, options?: { executionProviders: string[] }): Promise<InferenceSession>
+  }
   Tensor: new (type: 'int64', data: BigInt64Array, dims: readonly number[]) => Tensor
 }
 type SessionBundle = { session: InferenceSession; tokenizer: TokenizerFn; ort: OrtRuntime }
@@ -58,17 +73,29 @@ const bundles = new Map<string, Promise<SessionBundle>>()
 // tokenizer per model, shared with the bundle and evicted under the same key.
 const tokenizerOnly = new Map<string, Promise<TokenizerFn>>()
 
-// A built session outlives the files it was built from, so a remove/reinstall would keep
-// embedding through the deleted model; releasing also frees the session's memory and file handle.
-export async function evictBundle(modelId: string): Promise<void> {
-  const key = sanitizeModelDirName(modelId)
-  const cached = bundles.get(key)
-  bundles.delete(key)
-  tokenizerOnly.delete(key)
-  if (cached == null) return
+// An EP change takes a bundle out of the cache at once and releases it once no hold on the model
+// is open, since a turn or the drain may still be embedding on it.
+const retiredBundles = new Map<string, Set<Promise<SessionBundle>>>()
+// Releases under way, so an evict can wait for them before a remove deletes the files.
+const releasesInFlight = new Map<string, Set<Promise<void>>>()
+
+function addTo<T>(map: Map<string, Set<T>>, key: string, value: T): void {
+  const set = map.get(key) ?? new Set<T>()
+  set.add(value)
+  map.set(key, set)
+}
+
+function removeFrom<T>(map: Map<string, Set<T>>, key: string, value: T): boolean {
+  const set = map.get(key)
+  if (set === undefined || !set.delete(value)) return false
+  if (set.size === 0) map.delete(key)
+  return true
+}
+
+async function releaseBundle(modelId: string, entry: Promise<SessionBundle>): Promise<void> {
   let bundle: SessionBundle
   try {
-    bundle = await cached
+    bundle = await entry
   } catch {
     return
   }
@@ -77,6 +104,38 @@ export async function evictBundle(modelId: string): Promise<void> {
   } catch (error) {
     logger.warn('embedder.session_release_failed', { modelId, error: messageOf(error) })
   }
+}
+
+function startRelease(modelId: string, key: string, entry: Promise<SessionBundle>): void {
+  const release = releaseBundle(modelId, entry)
+  addTo(releasesInFlight, key, release)
+  void release.then(() => removeFrom(releasesInFlight, key, release))
+}
+
+// A built session outlives the files it was built from, so a remove/reinstall would keep
+// embedding through the deleted model; releasing also frees the session's memory and file handle.
+// Waits for every release under way, so a delete never runs under one.
+export async function evictBundle(modelId: string): Promise<void> {
+  const key = sanitizeModelDirName(modelId)
+  const cached = bundles.get(key)
+  bundles.delete(key)
+  tokenizerOnly.delete(key)
+  if (cached !== undefined) startRelease(modelId, key, cached)
+  for (const retired of retiredBundles.get(key) ?? []) startRelease(modelId, key, retired)
+  retiredBundles.delete(key)
+  await Promise.all([...(releasesInFlight.get(key) ?? [])])
+}
+
+function retireBundle(modelId: string): void {
+  const key = sanitizeModelDirName(modelId)
+  const cached = bundles.get(key)
+  bundles.delete(key)
+  if (cached === undefined) return
+  addTo(retiredBundles, key, cached)
+  onLocalModelIdle(modelId, () => {
+    // An evict may have released it already.
+    if (removeFrom(retiredBundles, key, cached)) startRelease(modelId, key, cached)
+  })
 }
 
 // After an evict the key may hold a rebuild, which a later evict must still release.
@@ -155,18 +214,40 @@ async function loadTokenizer(dir: Directory): Promise<TokenizerFn> {
   return new PreTrainedTokenizer(tokenizerJSON, tokenizerConfig) as unknown as TokenizerFn
 }
 
-async function buildBundle(modelId: string): Promise<SessionBundle> {
-  const dir = modelDir(modelId)
+async function readRuntimeEp(dir: Directory): Promise<RuntimeEp | undefined> {
+  try {
+    const file = new File(dir, 'runtime.json')
+    if (!file.exists) return undefined
+    return parseRuntimeEp(JSON.parse(await file.text()))
+  } catch {
+    // Unreadable or not JSON reads as absent: the default EP runs.
+    return undefined
+  }
+}
+
+async function createBundle(modelId: string, ep: ExecutionProviderName): Promise<SessionBundle> {
   // ORT-RN takes a filesystem path, not a file:// URI. External-data sidecars
   // (e.g. Gemma's model_quantized.onnx_data) load automatically from alongside.
-  const modelPath = new File(dir, 'model.onnx').uri.replace(/^file:\/\//, '')
+  const modelPath = new File(modelDir(modelId), 'model.onnx').uri.replace(/^file:\/\//, '')
 
   const ort = await loadOrt()
   const [session, tokenizer] = await Promise.all([
-    ort.InferenceSession.create(modelPath),
+    // An explicit ['cpu'] turns ORT-RN's CPU memory arena off; passing no options keeps it on.
+    ep === 'cpu'
+      ? ort.InferenceSession.create(modelPath)
+      : ort.InferenceSession.create(modelPath, { executionProviders: [ep] }),
     getTokenizerOnly(modelId),
   ])
   return { session, tokenizer, ort }
+}
+
+async function buildBundle(modelId: string): Promise<SessionBundle> {
+  const ep = effectiveExecutionProvider(
+    await readRuntimeEp(modelDir(modelId)),
+    getCatalogEntry(modelId),
+    embedderPlatformKey(),
+  )
+  return createBundle(modelId, ep)
 }
 
 async function embedOne(
@@ -269,6 +350,76 @@ export function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
     const { dim } = await embedLocal(modelId, ['smoke test'])
     return { dim }
   })
+}
+
+/**
+ * Smoke-tests `ep` in a session of its own when asked, writes runtime.json, then retires the
+ * cached session; refuses an EP this platform's table lacks or a model with no folder, creating
+ * none. A failed test changes nothing.
+ */
+export function setLocalModelEp(
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+  opts: { test: boolean },
+): Promise<void> {
+  return withLocalModelHold(modelId, async () => {
+    if (!isExecutionProviderFor(embedderPlatformKey(), ep)) {
+      throw new EmbedderInitError(`Execution provider "${ep}" is not available on this device.`)
+    }
+    const dir = modelDir(modelId)
+    if (!dir.exists) throw new EmbedderInitError(`No model folder for ${modelId}.`)
+    if (opts.test) await testSessionUnder(modelId, ep)
+    try {
+      writeRuntimeJson(dir, { ep, source })
+    } catch (error) {
+      throw runtimeEpFailure(modelId, ep, error)
+    }
+    retireBundle(modelId)
+  })
+}
+
+function runtimeEpFailure(modelId: string, ep: string, error: unknown): EmbedderInitError {
+  logger.warn('embedder.runtime_ep_change_failed', { modelId, ep, error: messageOf(error) })
+  return new EmbedderInitError(messageOf(error), error)
+}
+
+async function testSessionUnder(modelId: string, ep: ExecutionProviderName): Promise<void> {
+  let bundle: SessionBundle
+  try {
+    bundle = await createBundle(modelId, ep)
+  } catch (error) {
+    throw runtimeEpFailure(modelId, ep, error)
+  }
+  try {
+    await embedOne(bundle, 'smoke test')
+  } catch (error) {
+    throw runtimeEpFailure(modelId, ep, error)
+  } finally {
+    await releaseBundle(modelId, Promise.resolve(bundle))
+  }
+}
+
+// expo's File.rename refuses an existing destination, so the old file goes just before the rename;
+// a crash between the two leaves no runtime.json, which reads as the default EP.
+function writeRuntimeJson(dir: Directory, runtime: RuntimeEp): void {
+  const temp = new File(dir, `runtime.json.${crypto.randomUUID()}.tmp`)
+  temp.write(JSON.stringify(runtime))
+  try {
+    const current = new File(dir, 'runtime.json')
+    if (current.exists) current.delete()
+    temp.rename('runtime.json')
+  } catch (error) {
+    try {
+      if (temp.exists) temp.delete()
+    } catch (cleanupError) {
+      logger.warn('embedder.runtime_temp_cleanup_failed', {
+        dir: dir.uri,
+        error: messageOf(cleanupError),
+      })
+    }
+    throw error
+  }
 }
 
 function folderSizeBytes(dir: Directory): number {
