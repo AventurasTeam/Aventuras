@@ -3,23 +3,36 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { AppSettingsStaleStoreError, type CatalogRefreshResult, type DbCtx } from '@/lib/actions'
+import type {
+  ModelRef,
+  ProviderModelPickerProps,
+} from '@/components/compounds/provider-model-picker'
+import type { DbCtx } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { ProviderSetupForm } from './provider-setup-form'
 
-const refresh = vi.hoisted(() =>
-  vi.fn<(providerId: string, ctx: DbCtx) => Promise<CatalogRefreshResult>>(),
-)
+const writes = vi.hoisted(() => ({
+  quickWire: vi.fn<(ref: ModelRef, ctx: DbCtx) => Promise<void>>(),
+  addCustom: vi.fn<(providerId: string, modelId: string, ctx: DbCtx) => Promise<void>>(),
+}))
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  refreshProviderCatalog: refresh,
+  quickWireModel: writes.quickWire,
+  addCustomModelId: writes.addCustom,
 }))
 
-// The unit project can't load the real chrome (Spinner's react-native-svg, Text's slot, the
-// picker's overlay list); the form's handler and its failed line are what this file pins.
+// The last props the form handed the picker: the picker's overlay list is chrome the unit project
+// can't load, and what the form gives it is what this file pins.
+const picker = vi.hoisted(() => ({ props: undefined as ProviderModelPickerProps | undefined }))
+vi.mock('@/components/compounds/provider-model-picker', () => ({
+  ProviderModelPicker: (props: ProviderModelPickerProps) => {
+    picker.props = props
+    return null
+  },
+}))
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))
@@ -38,53 +51,42 @@ vi.mock('@/components/ui/button', () => ({
     </button>
   ),
 }))
-vi.mock('@/components/ui/input', () => ({
-  Input: ({
-    value,
-    onChangeText,
-    placeholder,
-  }: {
-    value?: string
-    onChangeText?: (text: string) => void
-    placeholder?: string
-  }) => (
-    <input
-      value={value}
-      placeholder={placeholder}
-      onChange={(event) => onChangeText?.(event.target.value)}
-    />
-  ),
-}))
-vi.mock('@/components/compounds/provider-model-picker', () => ({
-  ProviderModelPicker: () => null,
-}))
 
-const SAVED = {
-  id: 'prov_saved',
+const LOCAL = {
+  id: 'prov_local',
   type: 'openai-compatible' as const,
-  displayName: 'Saved',
-  apiKey: 'sk-saved',
-  endpoint: 'http://saved.test/v1',
+  displayName: 'Local',
+  apiKey: '',
+  endpoint: 'http://localhost:1234/v1',
   favoriteModelIds: [],
+  cachedModels: [{ id: 'shared-model' }, { id: 'local-only' }],
+  customModelIds: ['local-custom', 'shared-model'],
 }
 
-const IDLE_RESULTS: [string, CatalogRefreshResult][] = [
-  ['a stored list', { ok: true, count: 3 }],
-  ['an empty stored list', { ok: true, count: 0 }],
-  ['superseded', { ok: false, kind: 'superseded' }],
-]
+const CLOUD = {
+  id: 'prov_cloud',
+  type: 'anthropic' as const,
+  displayName: 'Cloud',
+  apiKey: 'sk-cloud',
+  favoriteModelIds: [],
+  cachedModels: [{ id: 'cloud-model', listed: true as const }],
+  cachedAt: 1_760_000_000_000,
+}
 
-const FAILED_RESULTS: [string, CatalogRefreshResult][] = [
-  ['an auth failure', { ok: false, kind: 'auth', status: 401 }],
-  ['a timeout', { ok: false, kind: 'timeout' }],
-  ['a network failure', { ok: false, kind: 'network' }],
-  ['an http failure', { ok: false, kind: 'http', status: 500 }],
-]
+function pickerProps(): ProviderModelPickerProps {
+  if (picker.props === undefined) throw new Error('the form rendered no picker')
+  return picker.props
+}
 
 beforeEach(async () => {
-  refresh.mockReset()
+  writes.quickWire.mockReset()
+  writes.addCustom.mockReset()
+  picker.props = undefined
   expect(
-    await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, providers: [SAVED] })),
+    await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      providers: [LOCAL, CLOUD],
+    })),
   ).toEqual({ status: 'ok' })
 })
 afterEach(() => {
@@ -92,68 +94,73 @@ afterEach(() => {
   resetAllStores()
 })
 
-async function pressFetchModels(): Promise<void> {
-  await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: t('settings:providers.fetchModels') }))
-  })
-  // The label comes back once the result is applied, whichever it is.
-  await screen.findByRole('button', { name: t('settings:providers.fetchModels') })
-}
-
-describe('ProviderSetupForm — Fetch models', () => {
-  it('refreshes the stored provider by its id, whatever the fields hold', async () => {
-    refresh.mockResolvedValue({ ok: true, count: 2 })
+describe('ProviderSetupForm — the interim picker', () => {
+  it('lists every stored provider in stored order, cached ids then custom ids, each id once', () => {
     render(<ProviderSetupForm />)
-    fireEvent.change(screen.getByPlaceholderText(t('settings:providers.endpointPlaceholder')), {
-      target: { value: 'http://typed.test/v1' },
-    })
-    fireEvent.change(screen.getByPlaceholderText(t('settings:providers.apiKeyPlaceholder')), {
-      target: { value: 'sk-typed' },
+
+    expect(pickerProps().providers).toEqual([
+      {
+        id: 'prov_local',
+        name: 'Local',
+        models: [{ id: 'shared-model' }, { id: 'local-only' }, { id: 'local-custom' }],
+      },
+      { id: 'prov_cloud', name: 'Cloud', models: [{ id: 'cloud-model' }] },
+    ])
+  })
+
+  it('stores a custom id under the provider the picker names', async () => {
+    writes.addCustom.mockResolvedValue(undefined)
+    render(<ProviderSetupForm />)
+
+    await act(async () => {
+      pickerProps().onAddCustom({ providerId: 'prov_cloud', modelId: 'cloud-custom' })
     })
 
-    await pressFetchModels()
-
-    expect(refresh).toHaveBeenCalledOnce()
-    expect(refresh.mock.calls[0]).toHaveLength(2)
-    const [providerId, ctx] = refresh.mock.calls[0]
-    expect(providerId).toBe('prov_saved')
+    expect(writes.addCustom).toHaveBeenCalledOnce()
+    const [providerId, modelId, ctx] = writes.addCustom.mock.calls[0]
+    expect([providerId, modelId]).toEqual(['prov_cloud', 'cloud-custom'])
     expect(ctx.db).toBe(db)
     expect(ctx.runInTransaction).toBe(runInTransaction)
   })
 
-  it.each(IDLE_RESULTS)('shows no failure after %s', async (_label, result) => {
-    refresh.mockResolvedValue(result)
+  it('wires the picked model through quickWireModel and says so', async () => {
+    writes.quickWire.mockResolvedValue(undefined)
     render(<ProviderSetupForm />)
+    const ref = { providerId: 'prov_cloud', modelId: 'cloud-model' }
 
-    await pressFetchModels()
+    act(() => {
+      pickerProps().onChange(ref)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: t('settings:providers.quickWire') }))
+    })
 
-    expect(screen.queryByText(t('settings:providers.fetchFailed'))).toBeNull()
+    expect(writes.quickWire).toHaveBeenCalledOnce()
+    const [wired, ctx] = writes.quickWire.mock.calls[0]
+    expect(wired).toEqual(ref)
+    expect(ctx.db).toBe(db)
+    expect(await screen.findByText(t('settings:providers.quickWired'))).toBeTruthy()
   })
 
-  it.each(FAILED_RESULTS)('shows the failed line after %s', async (_label, result) => {
-    refresh.mockResolvedValue(result)
-    render(<ProviderSetupForm />)
+  it('calls the injected writes and leaves the stored ones alone', async () => {
+    const onQuickWire = vi.fn<(ref: ModelRef) => Promise<void>>().mockResolvedValue(undefined)
+    const onAddCustom = vi.fn<(ref: ModelRef) => Promise<void>>().mockResolvedValue(undefined)
+    render(<ProviderSetupForm onQuickWire={onQuickWire} onAddCustom={onAddCustom} />)
+    const ref = { providerId: 'prov_local', modelId: 'local-only' }
 
-    await pressFetchModels()
+    await act(async () => {
+      pickerProps().onAddCustom(ref)
+    })
+    act(() => {
+      pickerProps().onChange(ref)
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: t('settings:providers.quickWire') }))
+    })
 
-    expect(screen.getByText(t('settings:providers.fetchFailed'))).toBeTruthy()
-  })
-
-  it('stays idle when the refresh throws a stale store: the list is on disk', async () => {
-    refresh.mockRejectedValue(new AppSettingsStaleStoreError())
-    render(<ProviderSetupForm />)
-
-    await pressFetchModels()
-
-    expect(screen.queryByText(t('settings:providers.fetchFailed'))).toBeNull()
-  })
-
-  it('shows the failed line when the refresh throws any other error', async () => {
-    refresh.mockRejectedValue(new Error('disk I/O error'))
-    render(<ProviderSetupForm />)
-
-    await pressFetchModels()
-
-    expect(screen.getByText(t('settings:providers.fetchFailed'))).toBeTruthy()
+    expect(onAddCustom).toHaveBeenCalledWith(ref)
+    expect(onQuickWire).toHaveBeenCalledWith(ref)
+    expect(writes.addCustom).not.toHaveBeenCalled()
+    expect(writes.quickWire).not.toHaveBeenCalled()
   })
 })
