@@ -49,6 +49,31 @@
       "nanogpt": "NanoGPT",
       "nvidia-nim": "NVIDIA NIM",
       "openai-compatible": "OpenAI-compatible"
+    },
+    "draft": {
+      "fields": {
+        "displayName": "Display name",
+        "apiKey": "API key",
+        "endpoint": "Endpoint",
+        "customHeaders": "Custom headers"
+      },
+      "dirtyField": "{{provider}}: {{field}}",
+      "faults": {
+        "blankName": "A provider needs a display name.",
+        "unsendableKey": "The API key holds a character a request can't carry, such as an invisible or non-ASCII one.",
+        "endpointRequired": "An OpenAI-compatible provider needs an endpoint.",
+        "endpointNotUrl": "The endpoint must be an http:// or https:// URL.",
+        "headers": {
+          "invalidJson": "Custom headers aren't valid JSON.",
+          "notObject": "Custom headers must be a JSON object of header names to values.",
+          "nonStringValue": "Header \"{{name}}\" needs a text value.",
+          "blankName": "A header name can't be blank.",
+          "notToken": "\"{{name}}\" isn't a valid header name: use letters, digits and hyphens.",
+          "droppedName": "Header \"{{name}}\" can't be sent: the app's requests drop it.",
+          "duplicateName": "Header \"{{name}}\" repeats another name, ignoring case.",
+          "unsendableValue": "Header \"{{name}}\" has a value a request can't carry: use printable ASCII only."
+        }
+      }
     }
   },
   "embedding": {
