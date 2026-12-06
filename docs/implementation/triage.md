@@ -545,15 +545,3 @@ slice-planning gate forces its resolution before that slice is planned.
   queueing a leave while `committing`, and counting a committed but not
   persisted section as still dirty in the post-write release, with tests
   on both surfaces.
-
-- **A stale reference whose reload fails is reported with no reason.**
-  `runReferenceGuarded` (`lib/actions/settings/persist.ts:92-93`)
-  discards its reload's status and always throws
-  `AppSettingsStaleReferenceError`, so the save session can't tell a
-  reloaded store from a stale one. A section whose provider was deleted
-  in SQL then publishes no reason, and the session's `invalid` outcome
-  carries none: the bar stays enabled and a second Save fails the same
-  way, silently. Not reachable in Slice 7.4, which has no deleter;
-  reachable once Slice 7.14 adds provider deletion. Found during Slice
-  7.4's CodeRabbit review (2026-12-06). Owner: Slice 7.14. **Settled
-  by** 7.3's writer reporting the reload's outcome (a C2 change).

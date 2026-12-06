@@ -956,6 +956,18 @@ Canon and hygiene:
   (C10) now tells the two apart. Found at Slice 7.3's review
   (2026-12-05).
 
+- **A stale reference whose reload fails carries no reason.** This
+  slice's deletion makes a stale reference reachable: a provider deleted
+  in SQL after the store was read. Slice 7.3's `runReferenceGuarded`
+  (`lib/actions/settings/persist.ts:92-93`) discards its reload's status
+  and always throws `AppSettingsStaleReferenceError`, so when that
+  reload fails the store still holds the provider, its section publishes
+  no reason, and the save session's `invalid` outcome carries none: the
+  bar stays enabled and a second Save fails the same way, silently.
+  Should the writer report the reload's outcome (a C2 change), so the
+  session can show a fallback reason? Found at Slice 7.4's CodeRabbit
+  review (2026-12-06).
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._
