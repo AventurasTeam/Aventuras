@@ -74,6 +74,67 @@
           "unsendableValue": "Header \"{{name}}\" has a value a request can't carry: use printable ASCII only."
         }
       }
+    },
+    "card": {
+      "headerLabel": "{{name}} · {{type}}",
+      "defaultBadge": "★ default",
+      "compatibleNote": "OpenAI-compatible: the endpoint is required, since there's no default. The API key is optional: local servers such as Ollama or LM Studio usually don't use one.",
+      "menu": {
+        "label": "More actions for {{name}}",
+        "rename": "Rename",
+        "setDefault": "Set as default",
+        "clearModelCache": "Clear model cache"
+      },
+      "key": {
+        "optionalHint": "Optional: local servers usually don't need one.",
+        "emptyOptional": "(empty — not required)",
+        "notSet": "(not set)",
+        "edit": "Edit",
+        "add": "Add key",
+        "remove": "Remove",
+        "undo": "Undo",
+        "inputLabel": "New API key",
+        "inputPlaceholder": "Paste the new key"
+      },
+      "endpoint": {
+        "placeholder": "http://localhost:11434/v1",
+        "override": "Endpoint override",
+        "overrideNote": "Default endpoint applies. Override only if routing through a proxy or regional endpoint.",
+        "overridePlaceholder": "(default)"
+      },
+      "headers": {
+        "note": "Optional key/value pairs for proxy auth or custom routing.",
+        "placeholderNative": "{ \"X-Org\": \"team-foo\" }",
+        "placeholderCompatible": "{ \"Authorization\": \"Basic ...\" }"
+      },
+      "test": {
+        "button": "Test",
+        "running": "Testing…",
+        "ok": "Connection works.",
+        "auth": "The provider refused the key (HTTP {{status}}).",
+        "network": "Couldn't reach the provider.",
+        "timeout": "The provider didn't answer in time.",
+        "empty": "The provider answered but listed no models.",
+        "http": "The provider answered with an error (HTTP {{status}}).",
+        "failed": "The test couldn't run. Check the endpoint and try again."
+      },
+      "models": {
+        "heading": "Models",
+        "cached_one": "{{count}} cached · {{when}}",
+        "cached_other": "{{count}} cached · {{when}}",
+        "notFetched": "Model list not fetched yet"
+      },
+      "refresh": {
+        "label": "Refresh models",
+        "running": "Refreshing models…",
+        "saveFirst": "Save or discard the key, endpoint or header changes first: refresh uses the saved values.",
+        "failed": {
+          "auth": "Refresh failed: the provider refused the key. The cached list is kept.",
+          "http": "Refresh failed: the provider answered with an error (HTTP {{status}}). The cached list is kept.",
+          "network": "Refresh failed: couldn't reach the provider. The cached list is kept.",
+          "timeout": "Refresh failed: the provider didn't answer in time. The cached list is kept."
+        }
+      }
     }
   },
   "immediate": {

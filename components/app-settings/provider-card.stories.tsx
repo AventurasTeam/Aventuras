@@ -1,0 +1,823 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useState } from 'react'
+import { Pressable, View } from 'react-native'
+import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
+
+import { Text } from '@/components/ui/text'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import type { TestProviderResult } from '@/lib/ai'
+import type { ProviderInstance } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
+import { relativeTimeLabel, t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+
+import {
+  ProviderCard,
+  type ProviderCardProps,
+  type ProviderCardRefreshOutcome,
+} from './provider-card'
+import { draftFromProvider, type ProviderCardDraft } from './provider-card-draft'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+const TABLET = { viewport: { value: 'tablet' } }
+const PHONE = { viewport: { value: 'phone390' } }
+
+const NOW = Date.UTC(2026, 11, 6, 12)
+const HOUR = 60 * 60 * 1000
+const DOTS = '•'.repeat(8)
+
+const ANTHROPIC: ProviderInstance = {
+  id: 'prov_anthropic',
+  type: 'anthropic',
+  displayName: 'Anthropic',
+  apiKey: 'sk-ant-api03-0000000000a3f',
+  favoriteModelIds: [],
+  cachedModels: [
+    { id: 'claude-sonnet-4-7', listed: true },
+    { id: 'claude-haiku-4-5', listed: true },
+  ],
+  cachedAt: NOW - 2 * HOUR,
+}
+
+const KEYLESS_ANTHROPIC: ProviderInstance = { ...ANTHROPIC, id: 'prov_keyless', apiKey: '' }
+
+const OLLAMA: ProviderInstance = {
+  id: 'prov_ollama',
+  type: 'openai-compatible',
+  displayName: 'Ollama (local)',
+  apiKey: '',
+  endpoint: 'http://localhost:11434/v1',
+  favoriteModelIds: [],
+}
+
+const NIM: ProviderInstance = {
+  id: 'prov_nim',
+  type: 'nvidia-nim',
+  displayName: 'NVIDIA NIM',
+  apiKey: 'nvapi-00000000000000xyz',
+  favoriteModelIds: [],
+}
+
+// A dimension probe's entry: no `listed`, no `cachedAt`, so no fetched list (C10).
+const PROBED: ProviderInstance = {
+  ...OLLAMA,
+  id: 'prov_probed',
+  displayName: 'Embeddings box',
+  cachedModels: [{ id: 'nomic-embed-text', capabilities: { embedding: true, embeddingDim: 768 } }],
+}
+
+const FIELD = {
+  name: t('settings:providers.draft.fields.displayName'),
+  endpoint: t('settings:providers.draft.fields.endpoint'),
+  headers: t('settings:providers.draft.fields.customHeaders'),
+}
+const KEY = {
+  edit: t('settings:providers.card.key.edit'),
+  add: t('settings:providers.card.key.add'),
+  remove: t('settings:providers.card.key.remove'),
+  undo: t('settings:providers.card.key.undo'),
+  input: t('settings:providers.card.key.inputLabel'),
+  emptyOptional: t('settings:providers.card.key.emptyOptional'),
+  notSet: t('settings:providers.card.key.notSet'),
+}
+const TEST = {
+  button: t('settings:providers.card.test.button'),
+  running: t('settings:providers.card.test.running'),
+  ok: t('settings:providers.card.test.ok'),
+  failed: t('settings:providers.card.test.failed'),
+}
+const REFRESH = {
+  label: t('settings:providers.card.refresh.label'),
+  running: t('settings:providers.card.refresh.running'),
+  saveFirst: t('settings:providers.card.refresh.saveFirst'),
+}
+const MENU = {
+  rename: t('settings:providers.card.menu.rename'),
+  setDefault: t('settings:providers.card.menu.setDefault'),
+  clearModelCache: t('settings:providers.card.menu.clearModelCache'),
+}
+const ENDPOINT_OVERRIDE = t('settings:providers.card.endpoint.override')
+const FAULT = {
+  blankName: t('settings:providers.draft.faults.blankName'),
+  unsendableKey: t('settings:providers.draft.faults.unsendableKey'),
+  endpointRequired: t('settings:providers.draft.faults.endpointRequired'),
+  endpointNotUrl: t('settings:providers.draft.faults.endpointNotUrl'),
+  headersJson: t('settings:providers.draft.faults.headers.invalidJson'),
+  droppedCookie: t('settings:providers.draft.faults.headers.droppedName', { name: 'Cookie' }),
+}
+
+function headerLabel(provider: ProviderInstance): string {
+  return t('settings:providers.card.headerLabel', {
+    name: provider.displayName,
+    type: t(`settings:providers.types.${provider.type}`),
+  })
+}
+
+function menuLabel(provider: ProviderInstance): string {
+  return t('settings:providers.card.menu.label', { name: provider.displayName })
+}
+
+type HarnessProps = Pick<
+  ProviderCardProps,
+  'provider' | 'isDefault' | 'onSetDefault' | 'onClearModelCache' | 'onRefresh' | 'onTest'
+> & {
+  initialDraft?: Partial<ProviderCardDraft>
+  initialExpanded?: boolean
+  /** `narrow` keeps FormRow's first-frame guess and its measurement agreeing below desktop. */
+  frame?: 'wide' | 'narrow'
+  withUnmount?: boolean
+}
+
+/** Holds the draft, the expansion and the rename request, as the Providers panel does. */
+function CardHarness({
+  provider,
+  initialDraft,
+  initialExpanded = true,
+  frame = 'wide',
+  withUnmount = false,
+  ...props
+}: HarnessProps) {
+  const [draft, setDraft] = useState<ProviderCardDraft>(() => ({
+    ...draftFromProvider(provider),
+    ...initialDraft,
+  }))
+  const [expanded, setExpanded] = useState(initialExpanded)
+  const [focusNameRequest, setFocusNameRequest] = useState(0)
+  const [mounted, setMounted] = useState(true)
+  return (
+    <View className={cn('gap-3', frame === 'wide' ? 'w-[720px]' : 'w-full max-w-[600px]')}>
+      <TierMark />
+      {withUnmount ? (
+        <Pressable
+          accessibilityRole="button"
+          aria-label="Unmount card"
+          onPress={() => setMounted(false)}
+        >
+          <Text>Unmount card</Text>
+        </Pressable>
+      ) : null}
+      {mounted ? (
+        <ProviderCard
+          {...props}
+          provider={provider}
+          draft={draft}
+          onDraftChange={setDraft}
+          expanded={expanded}
+          onExpandedChange={setExpanded}
+          focusNameRequest={focusNameRequest}
+          onRename={() => {
+            setExpanded(true)
+            setFocusNameRequest((request) => request + 1)
+          }}
+          now={() => NOW}
+        />
+      ) : null}
+    </View>
+  )
+}
+
+const meta: Meta<typeof CardHarness> = {
+  title: 'Compounds/AppSettings/ProviderCard',
+  component: CardHarness,
+  parameters: { layout: 'padded' },
+  args: {
+    provider: ANTHROPIC,
+    isDefault: true,
+    onSetDefault: fn(),
+    onClearModelCache: fn(),
+    onRefresh: fn(async (): Promise<ProviderCardRefreshOutcome> => ({ ok: true, count: 2 })),
+    onTest: fn(async (): Promise<TestProviderResult> => ({ ok: true })),
+  },
+}
+export default meta
+type Story = StoryObj<typeof CardHarness>
+
+const card = (provider: ProviderInstance = ANTHROPIC) =>
+  screen.getByTestId(`provider-card-${provider.id}`)
+const inCard = (provider: ProviderInstance = ANTHROPIC) => within(card(provider))
+
+async function press(name: string, provider: ProviderInstance = ANTHROPIC): Promise<void> {
+  await userEvent.click(inCard(provider).getByRole('button', { name }))
+}
+
+async function openMenu(provider: ProviderInstance = ANTHROPIC): Promise<void> {
+  await userEvent.click(inCard(provider).getByRole('button', { name: menuLabel(provider) }))
+}
+
+// Edit re-keys the hidden input: wait for the fresh one to show before typing into it.
+async function visibleKeyInput(provider: ProviderInstance = ANTHROPIC): Promise<HTMLElement> {
+  await waitFor(() => expect(inCard(provider).getByLabelText(KEY.input)).toBeVisible(), WAIT)
+  return inCard(provider).getByLabelText(KEY.input)
+}
+
+function testCall(
+  onTest: ProviderCardProps['onTest'],
+  index = 0,
+): Parameters<ProviderCardProps['onTest']> {
+  return mocked(onTest).mock.calls[index]!
+}
+
+const held = (): Promise<TestProviderResult> => new Promise(() => {})
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
+// ── Layout: collapsed, expanded, per type ──────────────────────────────────
+
+export const NativeCollapsed: Story = {
+  args: { initialExpanded: false },
+  play: async () => {
+    const header = inCard().getByRole('button', { name: headerLabel(ANTHROPIC) })
+    await expect(header).toBeVisible()
+    await expect(inCard().getByText(t('settings:providers.card.defaultBadge'))).toBeVisible()
+    await expect(inCard().queryByRole('textbox', { name: FIELD.name })).not.toBeInTheDocument()
+    await userEvent.click(header)
+    await expect(await inCard().findByRole('textbox', { name: FIELD.name }, WAIT)).toHaveValue(
+      'Anthropic',
+    )
+  },
+}
+
+export const NativeExpanded: Story = {
+  play: async () => {
+    const c = inCard()
+    await expect(c.getByRole('textbox', { name: FIELD.name })).toHaveValue('Anthropic')
+    await expect(c.getByText(`${DOTS}a3f`)).toBeVisible()
+    await expect(card()).not.toHaveTextContent(ANTHROPIC.apiKey)
+    for (const name of [KEY.edit, KEY.remove, TEST.button]) {
+      await expect(c.getByRole('button', { name })).toBeVisible()
+    }
+    await expect(c.getByRole('button', { name: ENDPOINT_OVERRIDE })).toBeVisible()
+    await expect(c.queryByRole('textbox', { name: FIELD.endpoint })).not.toBeInTheDocument()
+    await expect(
+      c.getByText(
+        t('settings:providers.card.models.cached', {
+          count: 2,
+          when: relativeTimeLabel(NOW - 2 * HOUR, NOW),
+        }),
+      ),
+    ).toBeVisible()
+  },
+}
+
+export const CompatibleCollapsed: Story = {
+  args: { provider: OLLAMA, isDefault: false, initialExpanded: false },
+  play: async () => {
+    await expect(inCard(OLLAMA).getByRole('button', { name: headerLabel(OLLAMA) })).toBeVisible()
+    await expect(
+      inCard(OLLAMA).queryByText(t('settings:providers.card.defaultBadge')),
+    ).not.toBeInTheDocument()
+  },
+}
+
+export const CompatibleExpanded: Story = {
+  args: { provider: OLLAMA, isDefault: false },
+  play: async () => {
+    const c = inCard(OLLAMA)
+    await expect(c.getByText(t('settings:providers.card.compatibleNote'))).toBeVisible()
+    await expect(c.getByRole('textbox', { name: FIELD.endpoint })).toHaveValue(
+      'http://localhost:11434/v1',
+    )
+    await expect(c.getByText(KEY.emptyOptional)).toBeVisible()
+    await expect(c.getByRole('button', { name: KEY.add })).toBeVisible()
+    await expect(c.queryByRole('button', { name: KEY.remove })).not.toBeInTheDocument()
+    await expect(c.queryByRole('button', { name: ENDPOINT_OVERRIDE })).not.toBeInTheDocument()
+    await expect(c.getByText(t('settings:providers.card.models.notFetched'))).toBeVisible()
+  },
+}
+
+export const NimHasACollapsedEndpointOverride: Story = {
+  args: { provider: NIM, isDefault: false },
+  play: async () => {
+    const c = inCard(NIM)
+    await expect(c.queryByRole('textbox', { name: FIELD.endpoint })).not.toBeInTheDocument()
+    await userEvent.click(c.getByRole('button', { name: ENDPOINT_OVERRIDE }))
+    const field = await c.findByRole('textbox', { name: FIELD.endpoint }, WAIT)
+    await expect(field).toHaveAttribute(
+      'placeholder',
+      t('settings:providers.card.endpoint.overridePlaceholder'),
+    )
+    await expect(c.getByText(t('settings:providers.card.endpoint.overrideNote'))).toBeVisible()
+  },
+}
+
+export const NativeEmptyKeyReadsNotSet: Story = {
+  args: { provider: KEYLESS_ANTHROPIC },
+  play: async () => {
+    const c = inCard(KEYLESS_ANTHROPIC)
+    await expect(c.getByText(KEY.notSet)).toBeVisible()
+    await expect(c.getByRole('button', { name: KEY.add })).toBeVisible()
+    await expect(c.queryByRole('button', { name: KEY.remove })).not.toBeInTheDocument()
+  },
+}
+
+// ── The key field ──────────────────────────────────────────────────────────
+
+export const AddKeyOpensAnEmptyFocusedInput: Story = {
+  args: { provider: OLLAMA, isDefault: false },
+  play: async () => {
+    await press(KEY.add, OLLAMA)
+    const input = await visibleKeyInput(OLLAMA)
+    await waitFor(() => expect(inCard(OLLAMA).getByLabelText(KEY.input)).toHaveFocus(), WAIT)
+    await expect(input).toHaveValue('')
+    await userEvent.type(input, 'sk-local-key')
+    await expect(inCard(OLLAMA).getByLabelText(KEY.input)).toHaveValue('sk-local-key')
+    await press(KEY.undo, OLLAMA)
+    await waitFor(() => expect(inCard(OLLAMA).getByLabelText(KEY.input)).not.toBeVisible(), WAIT)
+    await expect(inCard(OLLAMA).getByText(KEY.emptyOptional)).toBeVisible()
+  },
+}
+
+export const EditReplacesAndRemoveEmpties: Story = {
+  play: async () => {
+    await press(KEY.edit)
+    await expect(await visibleKeyInput()).toHaveValue('')
+    await expect(inCard().queryByText(`${DOTS}a3f`)).not.toBeInTheDocument()
+    await press(KEY.undo)
+    await expect(await inCard().findByText(`${DOTS}a3f`, {}, WAIT)).toBeVisible()
+    await press(KEY.remove)
+    await expect(await inCard().findByText(KEY.notSet, {}, WAIT)).toBeVisible()
+    await expect(inCard().getByRole('button', { name: KEY.add })).toBeVisible()
+    await press(KEY.undo)
+    await expect(await inCard().findByText(`${DOTS}a3f`, {}, WAIT)).toBeVisible()
+  },
+}
+
+export const DirtyCard: Story = {
+  args: {
+    initialDraft: {
+      displayName: 'Anthropic (work)',
+      key: { mode: 'replaced', value: 'sk-ant-new-0000000001' },
+    },
+  },
+  play: async () => {
+    const c = inCard()
+    await expect(c.getByRole('textbox', { name: FIELD.name })).toHaveValue('Anthropic (work)')
+    await expect(c.getByLabelText(KEY.input)).toBeVisible()
+    await expect(c.getByLabelText(KEY.input)).toHaveValue('sk-ant-new-0000000001')
+    await expect(c.getByRole('button', { name: KEY.undo })).toBeVisible()
+    await expect(c.queryByText(`${DOTS}a3f`)).not.toBeInTheDocument()
+  },
+}
+
+export const DraftSurvivesCollapse: Story = {
+  play: async () => {
+    const header = inCard().getByRole('button', { name: headerLabel(ANTHROPIC) })
+    await userEvent.type(inCard().getByRole('textbox', { name: FIELD.name }), ' (work)')
+    await userEvent.click(header)
+    await waitFor(
+      () => expect(inCard().queryByRole('textbox', { name: FIELD.name })).not.toBeInTheDocument(),
+      WAIT,
+    )
+    await userEvent.click(header)
+    await expect(await inCard().findByRole('textbox', { name: FIELD.name }, WAIT)).toHaveValue(
+      'Anthropic (work)',
+    )
+  },
+}
+
+// ── Test ───────────────────────────────────────────────────────────────────
+
+function testResultStory(result: TestProviderResult, line: string): Story {
+  return {
+    args: { onTest: fn(async () => result) },
+    play: async ({ args }) => {
+      await press(TEST.button)
+      await expect(await inCard().findByText(line, {}, WAIT)).toBeVisible()
+      const [value, signal] = testCall(args.onTest)
+      await expect(value).toEqual(ANTHROPIC)
+      await expect(signal).toBeInstanceOf(AbortSignal)
+    },
+  }
+}
+
+export const TestOk = testResultStory({ ok: true }, TEST.ok)
+export const TestAuth = testResultStory(
+  { ok: false, kind: 'auth', status: 401 },
+  t('settings:providers.card.test.auth', { status: 401 }),
+)
+export const TestNetwork = testResultStory(
+  { ok: false, kind: 'network' },
+  t('settings:providers.card.test.network'),
+)
+export const TestTimeout = testResultStory(
+  { ok: false, kind: 'timeout' },
+  t('settings:providers.card.test.timeout'),
+)
+export const TestEmpty = testResultStory(
+  { ok: false, kind: 'empty' },
+  t('settings:providers.card.test.empty'),
+)
+export const TestHttp = testResultStory(
+  { ok: false, kind: 'http', status: 502 },
+  t('settings:providers.card.test.http', { status: 502 }),
+)
+
+export const TestThrowShowsAGenericLine: Story = {
+  args: {
+    onTest: fn(async (): Promise<TestProviderResult> => {
+      throw new Error('Provider type "stub" has no model catalog')
+    }),
+  },
+  play: async () => {
+    const logged = spyOn(logger, 'error').mockImplementation(() => {})
+    await press(TEST.button)
+    await expect(await inCard().findByText(TEST.failed, {}, WAIT)).toBeVisible()
+    await expect(logged).toHaveBeenCalledWith(
+      'action_layer.app_settings_test_failed',
+      expect.objectContaining({ providerId: ANTHROPIC.id }),
+    )
+  },
+}
+
+export const TestSendsTheTypedValues: Story = {
+  args: {
+    initialDraft: {
+      key: { mode: 'replaced', value: 'sk-typed-0000000000' },
+      endpoint: ' https://proxy.example/v1 ',
+      customHeadersText: '{ "X-Org": "team-foo" }',
+    },
+  },
+  play: async ({ args }) => {
+    await press(TEST.button)
+    await waitFor(() => expect(args.onTest).toHaveBeenCalledTimes(1), WAIT)
+    await expect(testCall(args.onTest)[0]).toEqual({
+      ...ANTHROPIC,
+      apiKey: 'sk-typed-0000000000',
+      endpoint: 'https://proxy.example/v1',
+      customHeaders: { 'X-Org': 'team-foo' },
+    })
+  },
+}
+
+let testCalls = 0
+
+export const NewTestAbortsTheRunningOne: Story = {
+  beforeEach: () => {
+    testCalls = 0
+  },
+  args: {
+    onTest: fn(async (): Promise<TestProviderResult> => {
+      testCalls += 1
+      return testCalls === 1 ? held() : { ok: true }
+    }),
+  },
+  play: async ({ args }) => {
+    await press(TEST.button)
+    await expect(await inCard().findByText(TEST.running, {}, WAIT)).toBeVisible()
+    await press(TEST.button)
+    await expect(await inCard().findByText(TEST.ok, {}, WAIT)).toBeVisible()
+    await expect(testCall(args.onTest, 0)[1].aborted).toBe(true)
+    await expect(testCall(args.onTest, 1)[1].aborted).toBe(false)
+  },
+}
+
+function wireEditAbortsTheTest(provider: ProviderInstance, edit: () => Promise<void>): Story {
+  return {
+    args: { provider, isDefault: false, onTest: fn(held) },
+    play: async ({ args }) => {
+      await press(TEST.button, provider)
+      await expect(await inCard(provider).findByText(TEST.running, {}, WAIT)).toBeVisible()
+      const [, signal] = testCall(args.onTest)
+      await expect(signal.aborted).toBe(false)
+      await edit()
+      await waitFor(
+        () => expect(inCard(provider).queryByText(TEST.running)).not.toBeInTheDocument(),
+        WAIT,
+      )
+      await expect(signal.aborted).toBe(true)
+    },
+  }
+}
+
+export const KeyEditAbortsARunningTest = wireEditAbortsTheTest(ANTHROPIC, async () => {
+  await press(KEY.edit)
+  await userEvent.type(await visibleKeyInput(), 'x')
+})
+
+export const EndpointEditAbortsARunningTest = wireEditAbortsTheTest(OLLAMA, async () => {
+  await userEvent.type(inCard(OLLAMA).getByRole('textbox', { name: FIELD.endpoint }), '/')
+})
+
+export const HeadersEditAbortsARunningTest = wireEditAbortsTheTest(OLLAMA, async () => {
+  await press(FIELD.headers, OLLAMA)
+  await userEvent.type(
+    await inCard(OLLAMA).findByRole('textbox', { name: FIELD.headers }, WAIT),
+    'x',
+  )
+})
+
+export const UnmountAbortsARunningTest: Story = {
+  args: { withUnmount: true, onTest: fn(held) },
+  play: async ({ args }) => {
+    await press(TEST.button)
+    await expect(await inCard().findByText(TEST.running, {}, WAIT)).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: 'Unmount card' }))
+    await waitFor(
+      () => expect(screen.queryByTestId(`provider-card-${ANTHROPIC.id}`)).not.toBeInTheDocument(),
+      WAIT,
+    )
+    await expect(testCall(args.onTest)[1].aborted).toBe(true)
+  },
+}
+
+export const AResultLineClearsOnAKeyEdit: Story = {
+  play: async () => {
+    await press(TEST.button)
+    await expect(await inCard().findByText(TEST.ok, {}, WAIT)).toBeVisible()
+    await press(KEY.edit)
+    await userEvent.type(await visibleKeyInput(), 'x')
+    await waitFor(() => expect(inCard().queryByText(TEST.ok)).not.toBeInTheDocument(), WAIT)
+  },
+}
+
+// ── Refresh ────────────────────────────────────────────────────────────────
+
+function refreshWaitsForASave(
+  provider: ProviderInstance,
+  initialDraft: Partial<ProviderCardDraft>,
+): Story {
+  return {
+    args: { provider, isDefault: false, initialDraft },
+    play: async ({ args }) => {
+      const refresh = inCard(provider).getByRole('button', { name: REFRESH.saveFirst })
+      await expect(refresh).toBeDisabled()
+      await expect(refresh.closest('[title]')).toHaveAttribute('title', REFRESH.saveFirst)
+      await expect(args.onRefresh).not.toHaveBeenCalled()
+    },
+  }
+}
+
+export const RefreshWaitsForTheKey = refreshWaitsForASave(ANTHROPIC, {
+  key: { mode: 'replaced', value: 'sk-ant-new-0000000001' },
+})
+export const RefreshWaitsForTheEndpoint = refreshWaitsForASave(ANTHROPIC, {
+  endpoint: 'https://proxy.example/v1',
+})
+export const RefreshWaitsForTheHeaders = refreshWaitsForASave(OLLAMA, {
+  customHeadersText: '{ "X-Org": "team-foo" }',
+})
+
+export const RefreshIgnoresANameEdit: Story = {
+  args: { initialDraft: { displayName: 'Anthropic (work)' } },
+  play: async ({ args }) => {
+    const refresh = inCard().getByRole('button', { name: REFRESH.label })
+    await expect(refresh).toBeEnabled()
+    await userEvent.click(refresh)
+    await waitFor(() => expect(args.onRefresh).toHaveBeenCalledTimes(1), WAIT)
+    await waitFor(
+      () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
+      WAIT,
+    )
+    await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
+  },
+}
+
+function refreshFailureStory(outcome: ProviderCardRefreshOutcome, line: string): Story {
+  return {
+    args: { onRefresh: fn(async () => outcome) },
+    play: async () => {
+      await press(REFRESH.label)
+      await expect(await inCard().findByRole('alert', {}, WAIT)).toHaveTextContent(line)
+      await waitFor(
+        () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
+        WAIT,
+      )
+    },
+  }
+}
+
+export const RefreshFailureNamesItsKind = refreshFailureStory(
+  { ok: false, kind: 'network' },
+  t('settings:providers.card.refresh.failed.network'),
+)
+export const RefreshHttpFailureNamesItsStatus = refreshFailureStory(
+  { ok: false, kind: 'http', status: 503 },
+  t('settings:providers.card.refresh.failed.http', { status: 503 }),
+)
+
+let refreshGate = deferred<ProviderCardRefreshOutcome>()
+
+function refreshShowsNoLine(outcome: ProviderCardRefreshOutcome): Story {
+  return {
+    beforeEach: () => {
+      refreshGate = deferred<ProviderCardRefreshOutcome>()
+    },
+    args: { onRefresh: fn(() => refreshGate.promise) },
+    play: async () => {
+      await press(REFRESH.label)
+      await expect(
+        await inCard().findByRole('button', { name: REFRESH.running }, WAIT),
+      ).toBeDisabled()
+      refreshGate.resolve(outcome)
+      await waitFor(
+        () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
+        WAIT,
+      )
+      await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
+    },
+  }
+}
+
+export const RefreshSupersededShowsNoLine = refreshShowsNoLine({ ok: false, kind: 'superseded' })
+export const RefreshAlreadyToastedShowsNoLine = refreshShowsNoLine({ ok: false, kind: 'toasted' })
+
+export const ProbedEntryReadsNotFetched: Story = {
+  args: { provider: PROBED, isDefault: false },
+  play: async () => {
+    await expect(
+      inCard(PROBED).getByText(t('settings:providers.card.models.notFetched')),
+    ).toBeVisible()
+  },
+}
+
+// ── The ⋯ menu ─────────────────────────────────────────────────────────────
+
+function renameStory(initialExpanded: boolean): Story {
+  return {
+    args: { initialExpanded },
+    play: async () => {
+      await openMenu()
+      await userEvent.click(await screen.findByRole('menuitem', { name: MENU.rename }, WAIT))
+      await inCard().findByRole('textbox', { name: FIELD.name }, WAIT)
+      await waitFor(
+        () => expect(inCard().getByRole('textbox', { name: FIELD.name })).toHaveFocus(),
+        WAIT,
+      )
+      // The closed menu hands focus back to its trigger a tick later; the field must keep it.
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      await expect(inCard().getByRole('textbox', { name: FIELD.name })).toHaveFocus()
+    },
+  }
+}
+
+export const RenameExpandsAndFocusesTheName = renameStory(false)
+export const RenameFocusesTheNameOnAnOpenCard = renameStory(true)
+
+export const SetAsDefaultAbsentOnTheDefault: Story = {
+  play: async () => {
+    await openMenu()
+    // The popover fades in from opacity 0 on web.
+    await waitFor(
+      () => expect(screen.getByRole('menuitem', { name: MENU.rename })).toBeVisible(),
+      WAIT,
+    )
+    await expect(screen.getByRole('menuitem', { name: MENU.clearModelCache })).toBeVisible()
+    await expect(screen.queryByRole('menuitem', { name: MENU.setDefault })).not.toBeInTheDocument()
+  },
+}
+
+export const MenuWritesRunAtOnce: Story = {
+  args: { isDefault: false },
+  play: async ({ args }) => {
+    await openMenu()
+    await userEvent.click(await screen.findByRole('menuitem', { name: MENU.setDefault }, WAIT))
+    await expect(args.onSetDefault).toHaveBeenCalledTimes(1)
+    await waitFor(
+      () => expect(screen.queryByRole('menuitem', { name: MENU.rename })).not.toBeInTheDocument(),
+      WAIT,
+    )
+    await openMenu()
+    await userEvent.click(await screen.findByRole('menuitem', { name: MENU.clearModelCache }, WAIT))
+    await expect(args.onClearModelCache).toHaveBeenCalledTimes(1)
+    await expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  },
+}
+
+// ── Invalid drafts ─────────────────────────────────────────────────────────
+
+function invalidDraftStory(
+  provider: ProviderInstance,
+  initialDraft: Partial<ProviderCardDraft>,
+  reason: string,
+  options: { open?: string; blocksTest: boolean },
+): Story {
+  return {
+    args: { provider, isDefault: false, initialDraft },
+    play: async () => {
+      const c = inCard(provider)
+      if (options.open !== undefined) await press(options.open, provider)
+      await expect(await c.findByText(reason, {}, WAIT)).toBeVisible()
+      const test = c.getByRole('button', { name: TEST.button })
+      if (options.blocksTest) {
+        await expect(test).toBeDisabled()
+        await expect(test.closest('[title]')).toHaveAttribute('title', reason)
+      } else {
+        await expect(test).toBeEnabled()
+      }
+    },
+  }
+}
+
+export const BlankNameShowsItsReason = invalidDraftStory(
+  ANTHROPIC,
+  { displayName: '   ' },
+  FAULT.blankName,
+  { blocksTest: false },
+)
+export const UnsendableKeyShowsItsReason = invalidDraftStory(
+  ANTHROPIC,
+  { key: { mode: 'replaced', value: 'sk-ant​-0001' } },
+  FAULT.unsendableKey,
+  { blocksTest: true },
+)
+export const MissingEndpointShowsItsReason = invalidDraftStory(
+  OLLAMA,
+  { endpoint: '' },
+  FAULT.endpointRequired,
+  { blocksTest: true },
+)
+export const SchemelessEndpointShowsItsReason = invalidDraftStory(
+  OLLAMA,
+  { endpoint: 'localhost:11434/v1' },
+  FAULT.endpointNotUrl,
+  { blocksTest: true },
+)
+export const OverrideNotAUrlShowsItsReason = invalidDraftStory(
+  NIM,
+  { endpoint: 'ftp://proxy.example' },
+  FAULT.endpointNotUrl,
+  { open: ENDPOINT_OVERRIDE, blocksTest: true },
+)
+export const HeadersNotJsonShowsItsReason = invalidDraftStory(
+  OLLAMA,
+  { customHeadersText: '{ "X-Org": ' },
+  FAULT.headersJson,
+  { open: FIELD.headers, blocksTest: true },
+)
+export const DroppedHeaderShowsItsReason = invalidDraftStory(
+  OLLAMA,
+  { customHeadersText: '{ "Cookie": "a=b" }' },
+  FAULT.droppedCookie,
+  { open: FIELD.headers, blocksTest: true },
+)
+
+export const BlankNameKeepsAWireFaultShowing: Story = {
+  args: {
+    provider: OLLAMA,
+    isDefault: false,
+    initialDraft: { displayName: '', endpoint: 'localhost:11434/v1' },
+  },
+  play: async () => {
+    const c = inCard(OLLAMA)
+    await expect(c.getByText(FAULT.blankName)).toBeVisible()
+    await expect(c.getByText(FAULT.endpointNotUrl)).toBeVisible()
+    const test = c.getByRole('button', { name: TEST.button })
+    await expect(test).toBeDisabled()
+    await expect(test.closest('[title]')).toHaveAttribute('title', FAULT.endpointNotUrl)
+  },
+}
+
+// ── Tablet and phone ───────────────────────────────────────────────────────
+
+function tierStory(
+  provider: ProviderInstance,
+  globals: typeof TABLET,
+  tier: 'tablet' | 'phone',
+  buttons: readonly string[],
+): Story {
+  return {
+    args: { provider, isDefault: provider === ANTHROPIC, frame: 'narrow' },
+    globals,
+    play: async () => {
+      await waitForTier(tier, WAIT)
+      const c = inCard(provider)
+      const header = c.getByRole('button', { name: headerLabel(provider) })
+      if (tier === 'phone') {
+        await expect(header.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+      }
+      await expect(c.getByRole('textbox', { name: FIELD.name })).toBeVisible()
+      for (const name of buttons) await expect(c.getByRole('button', { name })).toBeVisible()
+    },
+  }
+}
+
+export const NativeExpandedTablet = tierStory(ANTHROPIC, TABLET, 'tablet', [
+  KEY.edit,
+  KEY.remove,
+  TEST.button,
+])
+export const CompatibleExpandedTablet = tierStory(OLLAMA, TABLET, 'tablet', [KEY.add, TEST.button])
+export const NativeExpandedPhone = tierStory(ANTHROPIC, PHONE, 'phone', [
+  KEY.edit,
+  KEY.remove,
+  TEST.button,
+])
+export const CompatibleExpandedPhone = tierStory(OLLAMA, PHONE, 'phone', [KEY.add, TEST.button])
+
+export const NativeCollapsedPhone: Story = {
+  args: { initialExpanded: false, frame: 'narrow' },
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const header = inCard().getByRole('button', { name: headerLabel(ANTHROPIC) })
+    await expect(header.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    await expect(inCard().queryByRole('textbox', { name: FIELD.name })).not.toBeInTheDocument()
+  },
+}
