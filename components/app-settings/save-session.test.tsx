@@ -43,6 +43,7 @@ vi.mock('@/lib/actions', async (importOriginal) => {
 
 const commitSpy = vi.mocked(commitAppSettingsOps)
 const NEW_KEY = 'sk-new-0003'
+const LATER_KEY = 'sk-later-0004'
 
 const PROV_A: ProviderInstance = {
   id: 'prov_a',
@@ -318,6 +319,13 @@ describe('AppSettingsSaveSession — a provider key through the real commit', ()
     expect(key.shown()).toBe(NEW_KEY)
     expect(providerText('prov_b')).toBe(otherBefore)
     expect(toastLines()).toEqual([['success', t('settings:save.saved')]])
+
+    // The draft matches the store right after the save, so only a later write shows it was dropped.
+    await act(async () => {
+      await commitAppSettingsOps([patchProvider('prov_a', { set: { apiKey: LATER_KEY } })], ctx)
+    })
+    expect(key.shown()).toBe(LATER_KEY)
+    expect(session.api().snapshot.dirtyFields).toEqual([])
   })
 
   // The ops diff the live store, which the commit's rehydrate has already moved, so only the draft
