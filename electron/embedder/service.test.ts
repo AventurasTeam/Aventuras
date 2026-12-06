@@ -3,6 +3,7 @@ import { basename, join, sep } from 'node:path'
 
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { __setMainPlatformForTest } from './execution-providers'
 import { requireModelDir } from './paths'
 import {
   __setPipelineFactoryForTest,
@@ -11,6 +12,7 @@ import {
   embed,
   evictPipeline,
   listInstalled,
+  readRuntimeEp,
   removeInstalledModel,
 } from './service'
 
@@ -951,5 +953,78 @@ describe('removeInstalledModel', () => {
       expect(existsSync(join(dir, 'meta.json'))).toBe(true)
       expect(listInstalled(root).map((folder) => folder.dirName)).toEqual([basename(dir)])
     })
+  })
+})
+
+describe('the execution provider a pipeline builds under', () => {
+  const root = join(USERDATA, 'ep-root')
+  const MODEL = 'Acme/Ep-Model'
+  const unitVectors = async (texts: string[]) => ({
+    tolist: () => texts.map(() => [1, 0]),
+    dims: [texts.length, 2],
+  })
+
+  // Linux's table is cpu alone, so only another platform's tells a read EP from the fallback.
+  beforeEach(() => {
+    __setMainPlatformForTest('darwin')
+  })
+
+  afterEach(() => {
+    __setMainPlatformForTest(null)
+    __setPipelineFactoryForTest(null)
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  function modelFolder(runtime?: string): string {
+    const dir = requireModelDir(MODEL, root)
+    mkdirSync(dir, { recursive: true })
+    if (runtime !== undefined) writeFileSync(join(dir, 'runtime.json'), runtime)
+    return dir
+  }
+
+  async function epsBuiltFor(dir: string): Promise<string[]> {
+    const eps: string[] = []
+    __setPipelineFactoryForTest(async (_modelDir, ep) => {
+      eps.push(ep)
+      return stubPipeline(unitVectors)
+    })
+    await embed({ modelDir: dir, texts: ['a'] })
+    return eps
+  }
+
+  it("builds under runtime.json's EP when this machine's table holds it", async () => {
+    const dir = modelFolder(JSON.stringify({ ep: 'coreml', source: 'user' }))
+
+    await expect(epsBuiltFor(dir)).resolves.toEqual(['coreml'])
+  })
+
+  it.each<[string, string | undefined]>([
+    ['no runtime.json', undefined],
+    ['a runtime.json that is not JSON', '{ not json'],
+    ['a runtime.json naming no EP', JSON.stringify({ source: 'user' })],
+    [
+      'an EP the table lacks (a folder from another device)',
+      JSON.stringify({ ep: 'dml', source: 'user' }),
+    ],
+  ])('builds under CPU with %s', async (_label, runtime) => {
+    const dir = modelFolder(runtime)
+
+    await expect(epsBuiltFor(dir)).resolves.toEqual(['cpu'])
+  })
+
+  it('ignores a runtime.json that is a link, building under CPU', async () => {
+    const dir = modelFolder()
+    const outside = join(USERDATA, 'ep-outside.json')
+    writeFileSync(outside, JSON.stringify({ ep: 'coreml', source: 'user' }))
+    symlinkSync(outside, join(dir, 'runtime.json'))
+
+    await expect(epsBuiltFor(dir)).resolves.toEqual(['cpu'])
+  })
+
+  it('reads the table of the machine it runs on', () => {
+    __setMainPlatformForTest('linux')
+    const dir = modelFolder(JSON.stringify({ ep: 'coreml', source: 'user' }))
+
+    expect(readRuntimeEp(dir)).toBe('cpu')
   })
 })

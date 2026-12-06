@@ -123,8 +123,6 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
     },
 
     async smokeTestEmbed() {
-      // `ep` isn't threaded to the bridge: transformers.js picks its own
-      // WASM/CPU backend, so there's no EP choice to forward at this layer.
       const { dim } = await smokeTestLocal(entry.id)
       return requireCatalogDim(entry, dim)
     },

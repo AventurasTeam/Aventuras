@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { mainExecutionProviders } from './execution-providers'
 import { embeddersRoot, requireModelDir } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderWriteResult } from './types'
@@ -39,17 +40,31 @@ type CountResult = { ok: true; counts: number[] } | { ok: false; error: Embedder
 // makes an acceptance criterion ("no embedder code runs before first call").
 const pipelines = new Map<string, Promise<FeaturePipeline>>()
 
-let pipelineFactory: (modelDir: string) => Promise<FeaturePipeline> = buildPipeline
+let pipelineFactory: (modelDir: string, ep: string) => Promise<FeaturePipeline> = buildPipeline
 
 // After an evict the key may hold a rebuild, which a later evict must still release.
 function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: Promise<T>): void {
   if (cache.get(key) === entry) cache.delete(key)
 }
 
+/** The EP a session for `modelDir` builds under: runtime.json's when this machine's table holds it, else 'cpu'. */
+export function readRuntimeEp(modelDir: string): string {
+  const path = join(modelDir, 'runtime.json')
+  try {
+    // lstat: a linked runtime.json would be read from outside the model folder.
+    if (!lstatSync(path).isFile()) return 'cpu'
+    const { ep } = JSON.parse(readFileSync(path, 'utf8')) as { ep?: unknown }
+    return typeof ep === 'string' && mainExecutionProviders().includes(ep) ? ep : 'cpu'
+  } catch {
+    // Missing, unreadable or not JSON: the default runs, as for a curated model with no file.
+    return 'cpu'
+  }
+}
+
 function getPipeline(modelDir: string): Promise<FeaturePipeline> {
   const cached = pipelines.get(modelDir)
   if (cached) return cached
-  const pipe = pipelineFactory(modelDir)
+  const pipe = pipelineFactory(modelDir, readRuntimeEp(modelDir))
   pipelines.set(modelDir, pipe)
   // A failed init must not poison the cache — drop it so a later call can retry
   // once the user fixes the model dir.
@@ -137,13 +152,13 @@ export async function countTokens(args: {
 }
 
 export function __setPipelineFactoryForTest(
-  factory: ((modelDir: string) => Promise<FeaturePipeline>) | null,
+  factory: ((modelDir: string, ep: string) => Promise<FeaturePipeline>) | null,
 ): void {
   pipelineFactory = factory ?? buildPipeline
   pipelines.clear()
 }
 
-async function buildPipeline(modelDir: string): Promise<FeaturePipeline> {
+async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipeline> {
   const transformers = await import('@huggingface/transformers')
   transformers.env.allowRemoteModels = false
   // pipeline()'s declared return is a union over every task's pipeline class,
@@ -156,7 +171,8 @@ async function buildPipeline(modelDir: string): Promise<FeaturePipeline> {
       subfolder: string
       model_file_name: string
       use_external_data_format: boolean
-      session_options: { enableCpuMemArena: boolean }
+      dtype: 'fp32'
+      session_options: { enableCpuMemArena: boolean; executionProviders: string[] }
     },
   ) => Promise<FeaturePipeline>
   // The on-disk layout is flat (model.onnx at the folder root, not HF's onnx/
@@ -173,12 +189,15 @@ async function buildPipeline(modelDir: string): Promise<FeaturePipeline> {
   // huge chunks; one of those trips Chromium's allocator CHECK in the Electron
   // main process (silent SIGTRAP at electron+0x496dfcf, first inference on
   // ~300MB models; fine under ELECTRON_RUN_AS_NODE). Arena off = plain mallocs.
+  // dtype:'fp32' with device unset: a repo's transformers.js_config can't add a dtype suffix to
+  // model.onnx, and an explicit executionProviders reaches EPs transformers.js's device table lacks.
   return pipeline('feature-extraction', modelDir, {
     local_files_only: true,
     subfolder: '',
     model_file_name: 'model',
     use_external_data_format: false,
-    session_options: { enableCpuMemArena: false },
+    dtype: 'fp32',
+    session_options: { enableCpuMemArena: false, executionProviders: [ep] },
   })
 }
 
