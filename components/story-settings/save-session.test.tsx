@@ -28,7 +28,7 @@ type UpsertSection = (
   next: SectionDirtyState,
 ) => readonly SectionDirtyState[]
 
-vi.mock('./save-session-state', async (importOriginal) => {
+vi.mock('@/components/settings/save-session-snapshot', async (importOriginal) => {
   const actual = (await importOriginal()) as { upsertSection: UpsertSection }
   return {
     ...actual,
