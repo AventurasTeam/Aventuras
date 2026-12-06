@@ -179,6 +179,11 @@ export const CancelWritesNothing: Story = {
     )
     await userEvent.click(within(dialog).getByRole('button', { name: COPY.cancel }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: COPY.title })).toBeNull(), WAIT)
+    // overlays.md → Close focus: the menu row it opened from is gone, so the picker's trigger.
+    await waitFor(
+      () => expect(document.activeElement).toBe(screen.getByRole('button', { name: COPY.add })),
+      WAIT,
+    )
     expect(args.onAddCompatible).not.toHaveBeenCalled()
     expect(args.onAddNative).not.toHaveBeenCalled()
   },

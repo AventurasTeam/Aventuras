@@ -7,7 +7,13 @@ import {
   type ComponentRef,
   type ReactElement,
 } from 'react'
-import { Platform, Pressable, View, type TextInputKeyPressEvent } from 'react-native'
+import {
+  Platform,
+  Pressable,
+  View,
+  type TextInput,
+  type TextInputKeyPressEvent,
+} from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { Button } from '@/components/ui/button'
@@ -230,6 +236,13 @@ function AddEndpointDialog({
 }) {
   // One input with a submit: component state, not a form (code-conventions.md → Forms).
   const [endpoint, setEndpoint] = useState('')
+  const fieldRef = useRef<TextInput>(null)
+  // An autoFocus field takes focus before the dialog reads its openers and hides the menu row it
+  // opened from, so close focus would find nothing (overlays.md → Close focus). Native: autoFocus.
+  const focusField = (event: Event) => {
+    event.preventDefault()
+    fieldRef.current?.focus()
+  }
   const toAdd = endpointToAdd(endpoint)
   const valid = toAdd !== null
   const reason = t('settings:providers.add.endpoint.invalid')
@@ -249,7 +262,7 @@ function AddEndpointDialog({
         if (!next) onCancel()
       }}
     >
-      <DialogContent className={DIALOG_PANEL_CLASS}>
+      <DialogContent className={DIALOG_PANEL_CLASS} onOpenAutoFocus={focusField}>
         <DialogHeader>
           <DialogTitle>{t('settings:providers.add.endpoint.title')}</DialogTitle>
           <DialogDescription>{t('settings:providers.add.endpoint.description')}</DialogDescription>
@@ -261,6 +274,8 @@ function AddEndpointDialog({
           error={endpoint.trim() !== '' && !valid ? reason : undefined}
         >
           <Input
+            // On native, Input's own ref syncs the text; a passed one would replace it.
+            {...(Platform.OS === 'web' ? { ref: fieldRef } : null)}
             aria-label={t('settings:providers.add.endpoint.label')}
             value={endpoint}
             onChangeText={setEndpoint}
@@ -272,7 +287,7 @@ function AddEndpointDialog({
             onKeyPress={submitOnWeb}
             submitBehavior="submit"
             returnKeyType="done"
-            autoFocus
+            autoFocus={Platform.OS !== 'web'}
           />
         </FormRow>
         <DialogFooter>
