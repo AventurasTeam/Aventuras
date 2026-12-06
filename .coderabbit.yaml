@@ -26,6 +26,38 @@ reviews:
           doesn't, the change needs a new ADR that supersedes this one.
         - Accuracy: files, functions, settings and behaviour the ADR names match the code in
           this pull request.
+  pre_merge_checks:
+    custom_checks:
+      - name: "ADR summaries give instructions"
+        mode: "warning"
+        instructions: |
+          Check the `summary:` frontmatter line of every file under docs/decisions/ that this
+          pull request adds, and of every existing one whose summary it changes. If there are
+          none, pass.
+
+          A summary is the decision's one-line ruling. It's copied into docs/README.md and into
+          AGENTS.md files that agents load, so it has to tell the reader what to do.
+
+          Pass when every checked summary gives an instruction in one or two sentences.
+          Exceptions that are part of the rule ("Use foo when bar, except when baz") are fine.
+          A short reason clause is fine too. Don't pass or fail a summary for having a reason
+          or for lacking one.
+
+          Fail when a checked summary does any of these, and name the summary and the problem:
+          - It describes the design or what the code does instead of saying what to do.
+          - It points to a file or section ("see structured-output.md", "details below").
+          - It tells history ("we used to repair the whole reply").
+          - It states a rule about the record itself rather than the decision ("this summary
+            never changes").
+
+          Examples:
+          - Pass: "Cut each structured reply to the JSON object or array its schema asks for,
+            in the JSON extract middleware."
+          - Pass: "Hold sync_suspend for migrations and the app's own writes, or sync sees every
+            item they touch as changed on both devices."
+          - Fail (describes): "Style reviews are stored with the story entry they ran after."
+          - Fail (points to a file): "Cut structured replies down to their JSON in the extract
+            middleware; see structured-output.md."
   finishing_touches:
     unit_tests:
       enabled: false
