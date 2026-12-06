@@ -362,7 +362,7 @@ export function ProviderCard({
       autoCorrect={false}
       keyboardType="url"
       aria-invalid={endpointError !== undefined}
-      className="font-mono"
+      className="web:font-mono"
     />
   )
 
@@ -502,7 +502,7 @@ export function ProviderCard({
                 autoCorrect={false}
                 autoComplete="off"
                 aria-invalid={errorFor('apiKey') !== undefined}
-                className="font-mono"
+                className="web:font-mono"
               />
             </View>
             {line !== null ? (
@@ -556,7 +556,7 @@ export function ProviderCard({
             spellCheck={false}
             rows={4}
             aria-invalid={headersError !== undefined}
-            className="font-mono text-xs"
+            className="text-xs web:font-mono"
           />
           {headersError !== undefined ? (
             <Text size="xs" className="text-danger">
