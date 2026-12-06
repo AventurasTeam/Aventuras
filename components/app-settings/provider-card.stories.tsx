@@ -474,6 +474,26 @@ function testResultStory(result: TestProviderResult, line: string): Story {
   }
 }
 
+let announcedResult = deferred<TestProviderResult>()
+
+/** Focus stays on Test, so its progress and result reach a screen reader through a live region. */
+export const TestAnnouncesItsResult: Story = {
+  beforeEach: () => {
+    announcedResult = deferred<TestProviderResult>()
+  },
+  args: { onTest: fn(() => announcedResult.promise) },
+  play: async () => {
+    const region = inCard().getByRole('status')
+    await expect(region).toHaveAttribute('aria-live', 'polite')
+    await expect(region).toHaveTextContent('')
+    await press(TEST.button)
+    await waitFor(() => expect(region).toHaveTextContent(TEST.running), WAIT)
+    announcedResult.resolve({ ok: true })
+    await waitFor(() => expect(region).toHaveTextContent(TEST.ok), WAIT)
+    await expect(inCard().getByRole('status')).toBe(region)
+  },
+}
+
 export const TestOk = testResultStory({ ok: true }, TEST.ok)
 export const TestAuth = testResultStory(
   { ok: false, kind: 'auth', status: 401 },

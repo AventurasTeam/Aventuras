@@ -546,11 +546,15 @@ export function ProviderCard({
                 className="web:font-mono"
               />
             </View>
-            {line !== null ? (
-              <Text size="sm" className={LINE_TONE[line.tone]}>
-                {line.text}
-              </Text>
-            ) : null}
+            {/* Focus stays on Test: a region mounted before the run announces its line. Empty, it
+                cancels the row's gap. */}
+            <View role="status" aria-live="polite" className={cn(line === null && '-mt-2')}>
+              {line !== null ? (
+                <Text size="sm" className={LINE_TONE[line.tone]}>
+                  {line.text}
+                </Text>
+              ) : null}
+            </View>
           </View>
         </FormRow>
 
