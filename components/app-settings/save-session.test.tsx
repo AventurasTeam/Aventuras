@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { act, cleanup, render } from '@testing-library/react'
-import { useState, type ReactNode } from 'react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi, type Mock } from 'vitest'
 
 import { type SaveOutcome, type SessionPart } from '@/components/settings/save-session-core'
@@ -26,6 +26,7 @@ import { toastStore, type ToastItem } from '@/lib/toast'
 
 import {
   AppSettingsSaveSession,
+  AppSettingsSaveSessionProvider,
   classifyAppSettingsCommitError,
   mergeAppSettingsOps,
   useAppSettingsSaveSession,
@@ -33,7 +34,13 @@ import {
   type AppSettingsSaveSessionApi,
   type AppSettingsSectionRegistration,
 } from './save-session'
-import { type AppSettingsFormTabId } from './tabs'
+import {
+  SETTINGS_LINK_PARAM_KEYS,
+  type SettingsLinkParamKey,
+  type SettingsLinkParams,
+} from './settings-links'
+import { type AppSettingsFormTabId, type AppSettingsRailTabId } from './tabs'
+import { useAppSettingsTabs, type AppSettingsTabs } from './use-app-settings-tabs'
 
 // Wrapped, not replaced: the commit runs for real over the test db, and a test can hold or fail one.
 vi.mock('@/lib/actions', async (importOriginal) => {
@@ -881,5 +888,448 @@ describe('AppSettingsSaveSession — discard by provider', () => {
     expect(session.api().snapshot.dirtyFields).toEqual(['Local: API key', 'Claude: API key'])
     expect(cardA.shown()).toBe('sk-local-new-0005')
     expect(cardB.shown()).toBe('sk-ant-new-0006')
+  })
+})
+
+type TabsHeld = {
+  tabs: AppSettingsTabs | null
+  session: AppSettingsSaveSessionApi | null
+  params: SettingsLinkParams
+  rendered: (AppSettingsRailTabId | null)[]
+  setParams: (params: SettingsLinkParams) => void
+  setPhone: (isPhone: boolean) => void
+}
+
+function withoutKeys(
+  params: SettingsLinkParams,
+  keys: readonly SettingsLinkParamKey[],
+): SettingsLinkParams {
+  const next: SettingsLinkParams = {}
+  for (const key of SETTINGS_LINK_PARAM_KEYS) {
+    const value = params[key]
+    if (value !== undefined && !keys.includes(key)) next[key] = value
+  }
+  return next
+}
+
+function TabsProbe({
+  initialParams,
+  initialPhone,
+  clearSpy,
+  held,
+}: {
+  initialParams: SettingsLinkParams
+  initialPhone: boolean
+  clearSpy: Mock<(keys: readonly SettingsLinkParamKey[]) => void>
+  held: TabsHeld
+}) {
+  const [params, setParams] = useState(initialParams)
+  const [isPhone, setPhone] = useState(initialPhone)
+  const session = useAppSettingsSaveSession()
+  // As the route's navigation.setParams does: the consumed keys leave the params on the next render.
+  const clearParams = useCallback(
+    (keys: readonly SettingsLinkParamKey[]) => {
+      clearSpy(keys)
+      setParams((prev) => withoutKeys(prev, keys))
+    },
+    [clearSpy],
+  )
+  const tabs = useAppSettingsTabs({
+    params,
+    clearParams,
+    isPhone,
+    isDirty: session.snapshot.dirtyFields.length > 0,
+    requestLeave: session.requestLeave,
+  })
+  held.tabs = tabs
+  held.session = session
+  held.params = params
+  held.rendered.push(tabs.activeTab)
+  held.setParams = setParams
+  held.setPhone = setPhone
+  return null
+}
+
+type TabsHarness = {
+  tabs: () => AppSettingsTabs
+  session: () => AppSettingsSaveSessionApi
+  params: () => SettingsLinkParams
+  /** `activeTab` at every render, oldest first. */
+  rendered: readonly (AppSettingsRailTabId | null)[]
+  clearParams: Mock<(keys: readonly SettingsLinkParamKey[]) => void>
+  onCommit: Mock<(ops: AppSettingsOp[]) => Promise<unknown>>
+  /** A link landing on the mounted screen: its parameters replace the route's. */
+  arrive: (params: SettingsLinkParams) => void
+  setPhone: (isPhone: boolean) => void
+  rerender: () => void
+}
+
+function mountTabs({
+  params = {},
+  isPhone = false,
+  children = null,
+}: { params?: SettingsLinkParams; isPhone?: boolean; children?: ReactNode } = {}): TabsHarness {
+  const clearParams = vi.fn<(keys: readonly SettingsLinkParamKey[]) => void>()
+  const onCommit = vi.fn<(ops: AppSettingsOp[]) => Promise<unknown>>(() => Promise.resolve())
+  const held: TabsHeld = {
+    tabs: null,
+    session: null,
+    params,
+    rendered: [],
+    setParams: () => {},
+    setPhone: () => {},
+  }
+  const tree = () => (
+    <AppSettingsSaveSessionProvider onCommit={onCommit}>
+      {children}
+      <TabsProbe initialParams={params} initialPhone={isPhone} clearSpy={clearParams} held={held} />
+    </AppSettingsSaveSessionProvider>
+  )
+  const view = render(tree())
+  return {
+    tabs: () => {
+      if (held.tabs === null) throw new Error('The tab hook is not mounted')
+      return held.tabs
+    },
+    session: () => {
+      if (held.session === null) throw new Error('The session is not mounted')
+      return held.session
+    },
+    params: () => held.params,
+    rendered: held.rendered,
+    clearParams,
+    onCommit,
+    arrive: (next) => {
+      act(() => held.setParams(next))
+    },
+    setPhone: (next) => {
+      act(() => held.setPhone(next))
+    },
+    rerender: () => {
+      act(() => view.rerender(tree()))
+    },
+  }
+}
+
+type GuardedIntent = {
+  isPhone: boolean
+  params: SettingsLinkParams
+  start: (h: TabsHarness, proceed: () => void) => void
+  ran: (h: TabsHarness, proceed: Mock<() => void>) => boolean
+}
+
+// The route's ← and Android back off the surface, and the Actions menu's beforeNavigate, all hand
+// their navigation to the session's requestLeave.
+const LEAVE_THROUGH_SESSION: Pick<GuardedIntent, 'start' | 'ran'> = {
+  start: (h, proceed) => h.session().requestLeave(proceed),
+  ran: (_h, proceed) => proceed.mock.calls.length === 1,
+}
+
+const GUARDED_INTENTS: [string, GuardedIntent][] = [
+  [
+    'a rail switch',
+    {
+      isPhone: false,
+      params: {},
+      start: (h) => h.tabs().requestTab('profiles'),
+      ran: (h) => h.tabs().activeTab === 'profiles',
+    },
+  ],
+  ['← or Android back off the surface', { isPhone: false, params: {}, ...LEAVE_THROUGH_SESSION }],
+  ['an Actions-menu jump', { isPhone: false, params: {}, ...LEAVE_THROUGH_SESSION }],
+  [
+    'a phone collapse back to the tab list',
+    {
+      isPhone: true,
+      params: { tab: 'providers' },
+      start: (h) => h.tabs().requestTab(null),
+      ran: (h) => h.tabs().activeTab === null,
+    },
+  ],
+]
+
+describe.each(GUARDED_INTENTS)('%s while Providers is dirty', (_name, intent) => {
+  function queued() {
+    const key = draftHandle()
+    const h = mountTabs({
+      isPhone: intent.isPhone,
+      params: intent.params,
+      children: keySection(PROV_A, key),
+    })
+    act(() => key.set(NEW_KEY))
+    const proceed = vi.fn<() => void>()
+    act(() => intent.start(h, proceed))
+    return { h, key, proceed }
+  }
+
+  it('queues behind the guard', () => {
+    const { h, proceed } = queued()
+
+    expect(h.session().pendingLeave).toBe(true)
+    expect(intent.ran(h, proceed)).toBe(false)
+  })
+
+  it('proceeds on Save once the commit lands clean', async () => {
+    const { h, proceed } = queued()
+
+    await act(async () => {
+      h.session().resolveLeave('save')
+    })
+
+    expect(h.onCommit).toHaveBeenCalledExactlyOnceWith([
+      patchProvider('prov_a', { set: { apiKey: NEW_KEY } }),
+    ])
+    expect(h.session().snapshot.dirtyFields).toEqual([])
+    expect(intent.ran(h, proceed)).toBe(true)
+    expect(h.session().pendingLeave).toBe(false)
+  })
+
+  it('proceeds on Discard after the reset', () => {
+    const { h, key, proceed } = queued()
+
+    act(() => h.session().resolveLeave('discard'))
+
+    expect(h.onCommit).not.toHaveBeenCalled()
+    expect(key.shown()).toBe(PROV_A.apiKey)
+    expect(intent.ran(h, proceed)).toBe(true)
+    expect(h.session().pendingLeave).toBe(false)
+  })
+
+  it('drops the intent on Cancel and keeps the draft', () => {
+    const { h, key, proceed } = queued()
+
+    act(() => h.session().resolveLeave('cancel'))
+
+    expect(h.session().pendingLeave).toBe(false)
+    expect(intent.ran(h, proceed)).toBe(false)
+    expect(key.shown()).toBe(NEW_KEY)
+    expect(h.session().snapshot.dirtyFields).toEqual(['Local: API key'])
+  })
+})
+
+describe('useAppSettingsTabs — requestTab and selectTab', () => {
+  it('switches at once while nothing is dirty', () => {
+    const h = mountTabs({ children: keySection(PROV_A, draftHandle()) })
+
+    act(() => h.tabs().requestTab('profiles'))
+
+    expect(h.tabs().activeTab).toBe('profiles')
+    expect(h.session().pendingLeave).toBe(false)
+  })
+
+  it('counts Providers as shown on desktop with nothing selected, selecting nothing', () => {
+    const h = mountTabs({ children: keySection(PROV_A, draftHandle()) })
+    const then = vi.fn<() => void>()
+
+    act(() => h.tabs().requestTab('providers', then))
+
+    expect(then).toHaveBeenCalledTimes(1)
+    expect(h.tabs().selectedTab).toBeNull()
+  })
+
+  it('runs only the follow-up for the tab already shown, raising no guard while dirty', () => {
+    const key = draftHandle()
+    const h = mountTabs({ children: keySection(PROV_A, key) })
+    act(() => key.set(NEW_KEY))
+    const then = vi.fn<() => void>()
+
+    act(() => h.tabs().requestTab('providers', then))
+
+    expect(then).toHaveBeenCalledTimes(1)
+    expect(h.session().pendingLeave).toBe(false)
+  })
+
+  it('selectTab moves the selection with no guard and writes no parameter', () => {
+    const key = draftHandle()
+    const h = mountTabs({ children: keySection(PROV_A, key) })
+    act(() => key.set(NEW_KEY))
+
+    act(() => h.tabs().selectTab('profiles'))
+
+    expect(h.tabs().activeTab).toBe('profiles')
+    expect(h.session().pendingLeave).toBe(false)
+    expect(h.clearParams).not.toHaveBeenCalled()
+  })
+})
+
+describe('useAppSettingsTabs — links', () => {
+  it('shows Providers on desktop and the tab list on phone for a bare /settings', () => {
+    const desktop = mountTabs()
+    const phone = mountTabs({ isPhone: true })
+
+    expect(desktop.tabs().activeTab).toBe('providers')
+    expect(phone.tabs().activeTab).toBeNull()
+    expect(desktop.clearParams).not.toHaveBeenCalled()
+  })
+
+  it("renders a cold link's tab from the first render and consumes it", () => {
+    const h = mountTabs({ params: { tab: 'embedding-models' }, isPhone: true })
+
+    expect(h.rendered[0]).toBe('embedding-models')
+    expect(h.tabs().activeTab).toBe('embedding-models')
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab'])
+    expect(h.params()).toEqual({})
+  })
+
+  it('opens the add picker for a cold add=1 link', () => {
+    const h = mountTabs({ params: { tab: 'providers', add: '1' } })
+
+    expect(h.tabs().activeTab).toBe('providers')
+    expect(h.tabs().addProviderRequest).toBe(1)
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
+  })
+
+  it.each(['nope', 'composer', 'translation'])(
+    'ignores tab=%s without a switch, consuming it',
+    (tab) => {
+      const h = mountTabs({ params: { tab } })
+
+      expect(h.tabs().activeTab).toBe('providers')
+      expect(h.tabs().selectedTab).toBeNull()
+      expect(h.session().pendingLeave).toBe(false)
+      expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab'])
+    },
+  )
+
+  it('opens nothing for add=1 on another tab', () => {
+    const h = mountTabs({ params: { tab: 'profiles', add: '1' } })
+
+    expect(h.tabs().activeTab).toBe('profiles')
+    expect(h.tabs().addProviderRequest).toBe(0)
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
+  })
+
+  it('raises the guard for a link to another tab, and Cancel consumes it for good', () => {
+    const key = draftHandle()
+    const h = mountTabs({ children: keySection(PROV_A, key) })
+    act(() => key.set(NEW_KEY))
+
+    h.arrive({ tab: 'profiles' })
+
+    expect(h.session().pendingLeave).toBe(true)
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab'])
+    expect(h.params()).toEqual({})
+    expect(h.tabs().activeTab).toBe('providers')
+
+    act(() => h.session().resolveLeave('cancel'))
+
+    expect(h.session().pendingLeave).toBe(false)
+    expect(h.tabs().activeTab).toBe('providers')
+    expect(key.shown()).toBe(NEW_KEY)
+    expect(h.session().snapshot.dirtyFields).toEqual(['Local: API key'])
+
+    h.rerender()
+
+    expect(h.session().pendingLeave).toBe(false)
+    expect(h.clearParams).toHaveBeenCalledTimes(1)
+  })
+
+  it('raises the guard again when the same link arrives again, and Discard lands on it', () => {
+    const key = draftHandle()
+    const h = mountTabs({ children: keySection(PROV_A, key) })
+    act(() => key.set(NEW_KEY))
+    h.arrive({ tab: 'profiles' })
+    act(() => h.session().resolveLeave('cancel'))
+
+    h.arrive({ tab: 'profiles' })
+
+    expect(h.session().pendingLeave).toBe(true)
+    expect(h.clearParams).toHaveBeenCalledTimes(2)
+
+    act(() => h.session().resolveLeave('discard'))
+
+    expect(h.tabs().activeTab).toBe('profiles')
+    expect(h.session().snapshot.dirtyFields).toEqual([])
+    expect(key.shown()).toBe(PROV_A.apiKey)
+  })
+
+  it('switches at once for a link while nothing is dirty', () => {
+    const h = mountTabs({ children: keySection(PROV_A, draftHandle()) })
+
+    h.arrive({ tab: 'profiles' })
+
+    expect(h.session().pendingLeave).toBe(false)
+    expect(h.tabs().activeTab).toBe('profiles')
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab'])
+  })
+
+  it('applies a link once while the route has yet to drop its cleared parameters', () => {
+    const clearParams = vi.fn<(keys: readonly SettingsLinkParamKey[]) => void>()
+    const requestLeave = vi.fn((proceed: () => void) => proceed())
+    const coldLink: SettingsLinkParams = { tab: 'profiles' }
+    const view = renderHook(
+      (params: SettingsLinkParams) =>
+        useAppSettingsTabs({ params, clearParams, isPhone: false, isDirty: false, requestLeave }),
+      { initialProps: coldLink },
+    )
+
+    // The switch re-renders the hook while the route still carries the link.
+    act(() => view.rerender({ tab: 'providers', add: '1' }))
+
+    expect(view.result.current.activeTab).toBe('providers')
+    expect(view.result.current.addProviderRequest).toBe(1)
+    expect(clearParams.mock.calls).toEqual([[['tab']], [['tab', 'add']]])
+  })
+
+  it('opens the add picker for add=1 while Providers is shown and dirty, raising no guard', () => {
+    const key = draftHandle()
+    const h = mountTabs({ children: keySection(PROV_A, key) })
+    act(() => key.set(NEW_KEY))
+
+    h.arrive({ tab: 'providers', add: '1' })
+
+    expect(h.session().pendingLeave).toBe(false)
+    expect(h.tabs().addProviderRequest).toBe(1)
+    expect(key.shown()).toBe(NEW_KEY)
+    expect(h.session().snapshot.dirtyFields).toEqual(['Local: API key'])
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
+  })
+
+  it('holds an add=1 link from another dirty tab behind the guard, opening the picker only after the switch', () => {
+    const profile = staticSection('profile:prof_n', 'profiles', ['Narrative: temperature'])
+    const h = mountTabs({ params: { tab: 'profiles' }, children: staticSections(profile) })
+    expect(h.tabs().activeTab).toBe('profiles')
+
+    h.arrive({ tab: 'providers', add: '1' })
+
+    expect(h.session().pendingLeave).toBe(true)
+    expect(h.tabs().addProviderRequest).toBe(0)
+
+    act(() => h.session().resolveLeave('cancel'))
+
+    expect(h.tabs().activeTab).toBe('profiles')
+    expect(h.tabs().addProviderRequest).toBe(0)
+
+    h.arrive({ tab: 'providers', add: '1' })
+    act(() => h.session().resolveLeave('discard'))
+
+    expect(h.tabs().activeTab).toBe('providers')
+    expect(h.tabs().addProviderRequest).toBe(1)
+    expect(profile.reset).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useAppSettingsTabs — the dirty-tab pin', () => {
+  it('selects Providers once its draft turns dirty, so a reflow to phone shows it', () => {
+    const key = draftHandle()
+    const h = mountTabs({ children: keySection(PROV_A, key) })
+    expect(h.tabs().selectedTab).toBeNull()
+    expect(h.tabs().activeTab).toBe('providers')
+
+    act(() => key.set(NEW_KEY))
+
+    expect(h.tabs().selectedTab).toBe('providers')
+
+    h.setPhone(true)
+
+    expect(h.tabs().activeTab).toBe('providers')
+  })
+
+  it('keeps the tab list on a reflow to phone while nothing is dirty', () => {
+    const h = mountTabs({ children: keySection(PROV_A, draftHandle()) })
+
+    h.setPhone(true)
+
+    expect(h.tabs().activeTab).toBeNull()
   })
 })
