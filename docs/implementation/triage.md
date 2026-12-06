@@ -576,3 +576,14 @@ slice-planning gate forces its resolution before that slice is planned.
   (every phone Actions-style menu), unverified. Found at Slice 7.4's
   review (2026-12-06). **Settled by** rows going inert while the Sheet
   closes, in `components/ui/sheet.tsx`, then dropping the local guard.
+
+- **`Popover` has no controlled `open`, so its controlled consumers each
+  sync it by hand.** `@rn-primitives/popover`'s Root takes only
+  `onOpenChange`, so `ImporterMenu`
+  (`components/compounds/importer-menu.tsx:78-83`) and Slice 7.4's add
+  picker (`components/app-settings/add-provider.tsx`) each drive the
+  popover from their `open` prop through the trigger ref's `open()` and
+  `close()`, with their own echo handling. A third controlled menu
+  would copy it again. Found by Slice 7.4's review simplifier
+  (2026-12-06). **Settled by** a controlled `open` on
+  `components/ui/popover.tsx`'s `Popover`, then dropping both copies.
