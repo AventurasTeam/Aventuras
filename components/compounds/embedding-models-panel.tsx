@@ -262,6 +262,50 @@ function damageLine(damage: ModelFilesMissing): string {
     : t('settings:embedding.missingFiles', { files: damage.missingFiles.join(', ') })
 }
 
+function useModelEpChange(
+  model: InstalledModelInfo,
+  platformKey: EmbedderPlatformKey | null,
+  setModelEp: SetModelEpFn,
+  onChanged: () => void,
+) {
+  const entry = getCatalogEntry(model.id)
+  const stored = effectiveExecutionProvider(model.runtimeEp, entry, platformKey)
+  // A saved pick shows until the listing that carries it lands; a refused one falls back at once.
+  const [pick, setPick] = useState<{ ep: ExecutionProviderName; saved: boolean } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pickedFor, setPickedFor] = useState(model)
+  if (pickedFor !== model) {
+    setPickedFor(model)
+    if (pick?.saved === true) setPick(null)
+  }
+
+  const change = async (ep: ExecutionProviderName) => {
+    setPick({ ep, saved: false })
+    setError(null)
+    const outcome = await changeModelEp(
+      setModelEp,
+      model.id,
+      ep,
+      epSource(model, entry, platformKey, ep),
+    )
+    if (outcome.ok) {
+      setPick({ ep, saved: true })
+      onChanged()
+      return
+    }
+    logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
+    setPick(null)
+    setError(outcome.message)
+  }
+
+  return {
+    value: pick?.ep ?? stored,
+    testing: pick !== null && !pick.saved,
+    error,
+    change: (ep: ExecutionProviderName) => void change(ep),
+  }
+}
+
 function InstalledModelRow({
   model,
   nowMs,
@@ -284,6 +328,8 @@ function InstalledModelRow({
   onEpChanged: () => void
 }) {
   const [testState, setTestState] = useState<TestState>('idle')
+  // Held here, not in the collapsible content: a collapsed row keeps its change under test.
+  const epChange = useModelEpChange(model, platformKey, setModelEp, onEpChanged)
   const ready = isInstalledModelReady(model)
   const catalogName =
     model.source === 'catalog' ? getCatalogEntry(model.id)?.displayName : undefined
@@ -373,74 +419,17 @@ function InstalledModelRow({
           <TestResultLine testState={testState} />
         </View>
         {executionProviders.length > 1 ? (
-          <ModelEpPicker
-            model={model}
-            ready={ready}
-            platformKey={platformKey}
-            executionProviders={executionProviders}
-            setModelEp={setModelEp}
-            onChanged={onEpChanged}
+          <ExecutionProviderSelect
+            testID={`embedding-model-ep-${model.id}`}
+            value={epChange.value}
+            options={executionProviders}
+            disabled={!ready || epChange.testing}
+            error={epChange.error}
+            onChange={epChange.change}
           />
         ) : null}
       </AccordionContent>
     </View>
-  )
-}
-
-function ModelEpPicker({
-  model,
-  ready,
-  platformKey,
-  executionProviders,
-  setModelEp,
-  onChanged,
-}: {
-  model: InstalledModelInfo
-  ready: boolean
-  platformKey: EmbedderPlatformKey | null
-  executionProviders: readonly ExecutionProviderName[]
-  setModelEp: SetModelEpFn
-  onChanged: () => void
-}) {
-  const entry = getCatalogEntry(model.id)
-  const stored = effectiveExecutionProvider(model.runtimeEp, entry, platformKey)
-  // A saved pick shows until the listing that carries it lands; a refused one falls back at once.
-  const [pick, setPick] = useState<{ ep: ExecutionProviderName; saved: boolean } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [pickedFor, setPickedFor] = useState(model)
-  if (pickedFor !== model) {
-    setPickedFor(model)
-    if (pick?.saved === true) setPick(null)
-  }
-
-  const onChange = async (ep: ExecutionProviderName) => {
-    setPick({ ep, saved: false })
-    setError(null)
-    const outcome = await changeModelEp(
-      setModelEp,
-      model.id,
-      ep,
-      epSource(model, entry, platformKey, ep),
-    )
-    if (outcome.ok) {
-      setPick({ ep, saved: true })
-      onChanged()
-      return
-    }
-    logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
-    setPick(null)
-    setError(outcome.message)
-  }
-
-  return (
-    <ExecutionProviderSelect
-      testID={`embedding-model-ep-${model.id}`}
-      value={pick?.ep ?? stored}
-      options={executionProviders}
-      disabled={!ready || (pick !== null && !pick.saved)}
-      error={error}
-      onChange={(ep) => void onChange(ep)}
-    />
   )
 }
 

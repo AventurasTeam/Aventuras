@@ -814,13 +814,21 @@ export const EpChangeRefused: Story = {
   },
 }
 
-/** Back to the catalog default: tested, written as `source: 'catalog'`, then the listing refreshes. */
+/**
+ * Back to the catalog default: tested, written as `source: 'catalog'`, then the listing refreshes.
+ * The saved pick holds until a later listing lands, and that listing's `runtime.json` then wins.
+ */
 export const EpChangeToTheCatalogDefault: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT, { runtimeEp: { ep: 'nnapi', source: 'user' } })),
     createDriver: stubDriver,
     platformKey: 'android',
     setModelEp: fn<SetModelEp>(),
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(async () => ({
+      ok: true,
+      dim: LIGHTWEIGHT.dim,
+      ms: 1,
+    })),
   },
   play: async ({ args }) => {
     const { listInstalled, setModelEp } = args
@@ -835,9 +843,13 @@ export const EpChangeToTheCatalogDefault: Story = {
     const picker = await epPicker(LIGHTWEIGHT.id)
     expect(epTrigger(picker)).toHaveTextContent(epName('nnapi'))
     const listed = mocked(listInstalled).mock.calls.length
-    mocked(listInstalled).mockImplementation(async () => [
-      curated(LIGHTWEIGHT, { runtimeEp: { ep: 'cpu', source: 'catalog' } }),
-    ])
+    let land: (models: InstalledModelInfo[]) => void = () => {}
+    mocked(listInstalled).mockImplementation(
+      () =>
+        new Promise<InstalledModelInfo[]>((resolve) => {
+          land = resolve
+        }),
+    )
 
     await userEvent.click(epTrigger(picker))
     await userEvent.click(await screen.findByRole('option', { name: epName('cpu') }))
@@ -847,9 +859,62 @@ export const EpChangeToTheCatalogDefault: Story = {
     expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
     expect(setModelEp).toHaveBeenCalledWith(LIGHTWEIGHT.id, 'cpu', 'catalog')
 
+    // Saved: the listing that carries it is still pending, and the row keeps showing the pick.
     finish()
     await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBe(listed + 1))
     await waitFor(() => expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true'))
     expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
+
+    land([curated(LIGHTWEIGHT, { runtimeEp: { ep: 'cpu', source: 'catalog' } })])
+    await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('cpu')))
+
+    // The landed listing cleared the pick: a later listing naming another provider is followed.
+    mocked(listInstalled).mockImplementation(async () => [
+      curated(LIGHTWEIGHT, { runtimeEp: { ep: 'xnnpack', source: 'user' } }),
+    ])
+    await userEvent.click(
+      await within(await rowOf(LIGHTWEIGHT.id)).findByRole('button', {
+        name: testName(LIGHTWEIGHT.displayName),
+      }),
+    )
+    await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('xnnpack')))
+  },
+}
+
+/** Collapsing the row mid-test keeps the guard: the picker returns disabled and showing the pick. */
+export const EpChangeStaysGuardedWhileTheRowIsCollapsed: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: fn<SetModelEp>(),
+  },
+  play: async ({ args }) => {
+    const { setModelEp } = args
+    if (setModelEp == null) throw new Error('The story injects the seam')
+    let finish: () => void = () => {}
+    mocked(setModelEp).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    await userEvent.click(epTrigger(picker))
+    await userEvent.click(await screen.findByRole('option', { name: epName('nnapi') }))
+    await waitFor(() => expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true'))
+
+    // Collapse (the picker unmounts); `epPicker` expands the row again.
+    await userEvent.click(within(await rowOf(LIGHTWEIGHT.id)).getByText(LIGHTWEIGHT.id))
+    await waitFor(() =>
+      expect(screen.queryByTestId(epTestId(LIGHTWEIGHT.id))).not.toBeInTheDocument(),
+    )
+    const back = await epPicker(LIGHTWEIGHT.id)
+    expect(epTrigger(back)).toHaveAttribute('aria-disabled', 'true')
+    expect(epTrigger(back)).toHaveTextContent(epName('nnapi'))
+    expect(setModelEp).toHaveBeenCalledTimes(1)
+
+    finish()
+    await waitFor(() => expect(epTrigger(back)).not.toHaveAttribute('aria-disabled', 'true'))
   },
 }
