@@ -548,7 +548,13 @@ export function ProviderCard({
             </View>
             {/* Focus stays on Test: a region mounted before the run announces its line. Empty, it
                 cancels the row's gap. */}
-            <View role="status" aria-live="polite" className={cn(line === null && '-mt-2')}>
+            <View
+              role="status"
+              aria-live="polite"
+              // Android may flatten a layout-only view away, and its live region with it.
+              collapsable={false}
+              className={cn(line === null && '-mt-2')}
+            >
               {line !== null ? (
                 <Text size="sm" className={LINE_TONE[line.tone]}>
                   {line.text}
