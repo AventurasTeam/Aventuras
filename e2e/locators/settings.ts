@@ -1,17 +1,120 @@
 import type { Locator, Page } from '@playwright/test'
 
-import { copyPattern, t } from '../harness/i18n'
+import type { ProviderType } from '@/lib/ai'
 
-// App Settings (app/settings/index.tsx) and its Embedding models tab
+import { copyPattern, escapeRegExp, t } from '../harness/i18n'
+
+// A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
+// product bug; the provider card's and the add step's keys fail here instead.
+function knownCopy(key: string): string {
+  const text = t(key)
+  if (text === key || text === key.slice(key.indexOf(':') + 1)) {
+    throw new Error(`${key} is not in locales/en: no control carries that name`)
+  }
+  return text
+}
+
+// App Settings (app/settings/index.tsx): its rail, the Providers tab's cards and add step
+// (components/app-settings/), and the Embedding models tab
 // (components/compounds/embedding-models-panel.tsx). Controls resolve through the app's own i18n
-// keys (docs/testing.md → Selector strategy, Tier 2); the row anchor is Tier 3.
+// keys (docs/testing.md → Selector strategy, Tier 2); the card and row anchors are Tier 3.
 export const appSettings = {
   // The gear in Home's top bar (ScreenShell's app-root variant).
   openFromHome: (page: Page): Locator =>
     page.getByRole('button', { name: t('chrome.appSettings') }),
 
+  providersTab: (page: Page): Locator =>
+    page.getByRole('tab', { name: t('settings:tabs.providers'), exact: true }),
+
+  profilesTab: (page: Page): Locator =>
+    page.getByRole('tab', { name: t('settings:tabs.profiles'), exact: true }),
+
   embeddingModelsTab: (page: Page): Locator =>
     page.getByRole('tab', { name: t('settings:tabs.embeddingModels') }),
+
+  // Tier 3, repeated-card scope anchor: every card repeats the same control names.
+  providerCard: (page: Page, providerId: string): Locator =>
+    page.getByTestId(`provider-card-${providerId}`),
+
+  // The card's accordion trigger ("<name> · <type>"); pressing it toggles the card open, and
+  // `aria-expanded` says which. The body's name field holds the name as an input value.
+  providerCardHeader: (card: Locator, displayName: string, type: ProviderType): Locator => {
+    knownCopy('settings:providers.card.headerLabel')
+    return card.getByRole('button', {
+      name: t('settings:providers.card.headerLabel', {
+        name: displayName,
+        type: t(`settings:providers.types.${type}`),
+      }),
+      exact: true,
+    })
+  },
+
+  keyEdit: (card: Locator): Locator =>
+    card.getByRole('button', { name: knownCopy('settings:providers.card.key.edit'), exact: true }),
+
+  // A secure input has no role, so its label finds it.
+  keyInput: (card: Locator): Locator =>
+    card.getByLabel(knownCopy('settings:providers.card.key.inputLabel'), { exact: true }),
+
+  // A masked key shows its last three characters; the spec's keys differ in those.
+  maskedKeyEndingIn: (card: Locator, key: string): Locator =>
+    card.getByText(new RegExp(`${escapeRegExp(key.slice(-3))}$`)),
+
+  // The whole key as text, which the card never shows.
+  keyInClear: (card: Locator, key: string): Locator => card.getByText(key),
+
+  // The trigger's name carries the provider's display name ("More actions for <name>").
+  cardMenu: (card: Locator, displayName: string): Locator => {
+    knownCopy('settings:providers.card.menu.label')
+    return card.getByRole('button', {
+      name: t('settings:providers.card.menu.label', { name: displayName }),
+      exact: true,
+    })
+  },
+
+  // The menu portals out of the card, so its entries are page-scoped.
+  setDefaultMenuItem: (page: Page): Locator =>
+    page.getByRole('menuitem', {
+      name: knownCopy('settings:providers.card.menu.setDefault'),
+      exact: true,
+    }),
+
+  clearModelCacheMenuItem: (page: Page): Locator =>
+    page.getByRole('menuitem', {
+      name: knownCopy('settings:providers.card.menu.clearModelCache'),
+      exact: true,
+    }),
+
+  defaultBadge: (card: Locator): Locator =>
+    card.getByText(knownCopy('settings:providers.card.defaultBadge')),
+
+  modelsNotFetched: (card: Locator): Locator =>
+    card.getByText(knownCopy('settings:providers.card.models.notFetched')),
+
+  addProvider: (page: Page): Locator =>
+    page.getByRole('button', { name: knownCopy('settings:providers.add.button') }),
+
+  // A Popover on desktop, whose content takes `dialog` or `menu` as its role.
+  addPicker: (page: Page): Locator => {
+    const name = knownCopy('settings:providers.add.pickerLabel')
+    return page.getByRole('dialog', { name }).or(page.getByRole('menu', { name }))
+  },
+
+  // A type's name also labels a card's badge, so the entry is found inside the picker.
+  addPickerType: (picker: Locator, type: ProviderType): Locator =>
+    picker.getByText(knownCopy(`settings:providers.types.${type}`), { exact: true }),
+
+  addEndpointDialog: (page: Page): Locator =>
+    page.getByRole('dialog', { name: knownCopy('settings:providers.add.endpoint.title') }),
+
+  addEndpointInput: (dialog: Locator): Locator =>
+    dialog.getByPlaceholder(knownCopy('settings:providers.add.endpoint.placeholder')),
+
+  addEndpointConfirm: (dialog: Locator): Locator =>
+    dialog.getByRole('button', {
+      name: knownCopy('settings:providers.add.endpoint.confirm'),
+      exact: true,
+    }),
 
   // Tier 3, repeated-row scope anchor: every installed row repeats the same control names.
   modelRow: (page: Page, modelId: string): Locator =>
