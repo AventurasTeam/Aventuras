@@ -585,7 +585,7 @@ change amends the scope above.
 - **Reselecting Story Settings · Memory doesn't rescan the installed
   models.** The story settings shell renders every tab's panel at once
   and only hides the inactive ones
-  (`components/shells/settings-shell.tsx:106`), so
+  (`components/shells/settings-shell.tsx:99`), so
   `useInstalledModels`'s mount-time scan runs once per screen, and the
   listing-failed default above doesn't retry on a reselect. A change
   made on disk outside the app (desktop users can edit userData) shows

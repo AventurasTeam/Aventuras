@@ -324,7 +324,7 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
 - **A tab's pushed detail lives in the hub store.** Whether a tab
   shows a pushed detail is derived from its slot of the hub store, as
   App Settings derives its own from its selection
-  (`app/settings/index.tsx:68`), never held in the tab body's state. A
+  (`app/settings/index.tsx:84`), never held in the tab body's state. A
   registry entry may carry `back`: a selector from its slot to whether
   a detail is pushed, a store action that steps it back, and a subtitle
   component. The route reads the active tab's `back` with one store

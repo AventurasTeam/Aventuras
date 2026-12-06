@@ -503,7 +503,7 @@ slice-planning gate forces its resolution before that slice is planned.
   asks for uppercase section headers on the phone settings list, while
   [`story-settings.md → Mobile expression`](../ui/screens/story-settings/story-settings.md#mobile-expression)
   and Slice 7.4 ask for sentence-case captions, which the shared
-  `SettingsShell` renders (`components/shells/settings-shell.tsx:85`).
+  `SettingsShell` renders (`components/shells/settings-shell.tsx:75-78`).
   Found during Slice 7.4's execution (2026-12-06). **Settled by** a canon
   call between the two docs.
 

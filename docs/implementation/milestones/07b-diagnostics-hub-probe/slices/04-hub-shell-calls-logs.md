@@ -580,7 +580,7 @@ Tabs, and any detail a tab pushes on phone, are state.
   `diagnosticsHubStore.bumpFocusTick()` each time the hub gains focus,
   its first included; nothing else advances `focusTick`.
 - **The hub's own Actions menu**, mounted as App Settings mounts it
-  (`app/settings/index.tsx:185`).
+  (`app/settings/index.tsx:111-115`).
 - **The body.** Only the active entry's `Body` mounts. For a
   story-anchored entry, by the selection:
   - `resolving`: a neutral loading line and no body, an arrival held

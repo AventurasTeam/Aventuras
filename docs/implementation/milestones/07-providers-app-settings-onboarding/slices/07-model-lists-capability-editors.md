@@ -154,7 +154,7 @@ entry (C11).
 
 Before any other task, prove on an Android dev client (the slot AVD) that
 a `View all` list of 340 models renders windowed inside the Providers
-pane. The pane is a `ScrollView` today (`app/settings/index.tsx:141-145`),
+pane. The pane is a `ScrollView` today (`components/shells/settings-shell.tsx:100-106`),
 and `SearchableOverlayList`'s inline native list renders every row in a
 plain `ScrollView` because a same-direction parent breaks
 `VirtualizedList` windowing (`components/ui/searchable-overlay-list.tsx:384-386`).
