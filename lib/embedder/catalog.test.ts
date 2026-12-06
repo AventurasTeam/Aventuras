@@ -59,6 +59,19 @@ describe('EMBEDDER_CATALOG', () => {
   it('getCatalogEntry returns undefined for an unknown id', () => {
     expect(getCatalogEntry('nonexistent/model')).toBeUndefined()
   })
+
+  // Main can't read the catalog, so on desktop a curated model with no runtime.json runs CPU.
+  it('defaults every entry to CPU on the three desktop platforms', () => {
+    for (const model of EMBEDDER_CATALOG.models) {
+      const { linux, macos, windows } = model.default_ep
+      expect({ id: model.id, linux, macos, windows }).toEqual({
+        id: model.id,
+        linux: 'cpu',
+        macos: 'cpu',
+        windows: 'cpu',
+      })
+    }
+  })
 })
 
 describe('embedderCatalogSchema', () => {

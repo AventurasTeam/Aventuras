@@ -8,6 +8,16 @@ export {
 } from './catalog'
 export type { CatalogModelEntry, EmbedderCatalog } from './catalog'
 
+export {
+  PLATFORM_EXECUTION_PROVIDERS,
+  effectiveExecutionProvider,
+  executionProvidersFor,
+  isExecutionProviderFor,
+} from './execution-providers'
+export type { EmbedderPlatformKey, ExecutionProviderName } from './execution-providers'
+
+export { embedderPlatformKey } from './platform-key'
+
 export { EMBEDDER_INTEGRATIONS } from './integrations'
 export type { EmbedderIntegration } from './integrations'
 

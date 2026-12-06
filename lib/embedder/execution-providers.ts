@@ -1,0 +1,51 @@
+import type { CatalogModelEntry } from './catalog'
+import type { RuntimeEp } from './installed'
+
+/** The catalog's `default_ep` keys. */
+export type EmbedderPlatformKey = 'android' | 'ios' | 'linux' | 'macos' | 'windows'
+
+export type ExecutionProviderName = 'cpu' | 'xnnpack' | 'nnapi' | 'coreml' | 'dml'
+
+// electron/embedder/execution-providers.ts keeps a copy for main, which can't import lib/; a test pins the two.
+export const PLATFORM_EXECUTION_PROVIDERS: Readonly<
+  Record<EmbedderPlatformKey, readonly ExecutionProviderName[]>
+> = {
+  android: ['cpu', 'xnnpack', 'nnapi'],
+  ios: ['cpu'],
+  linux: ['cpu'],
+  macos: ['cpu', 'coreml'],
+  windows: ['cpu', 'dml'],
+}
+
+/** The EPs this platform's runtime can build a session under; none for an unknown platform. */
+export function executionProvidersFor(
+  key: EmbedderPlatformKey | null,
+): readonly ExecutionProviderName[] {
+  return key === null ? [] : PLATFORM_EXECUTION_PROVIDERS[key]
+}
+
+export function isExecutionProviderFor(
+  key: EmbedderPlatformKey | null,
+  ep: string,
+): ep is ExecutionProviderName {
+  return executionProvidersFor(key).some((candidate) => candidate === ep)
+}
+
+/**
+ * The EP a session runs under: `runtime.json`'s when the platform's table holds it, else a
+ * curated model's `default_ep` for the platform when the table holds that, else CPU. A folder
+ * copied from another device can name an EP this runtime would ignore.
+ */
+export function effectiveExecutionProvider(
+  runtimeEp: RuntimeEp | undefined,
+  catalogEntry: CatalogModelEntry | undefined,
+  key: EmbedderPlatformKey | null,
+): ExecutionProviderName {
+  if (key === null) return 'cpu'
+  if (runtimeEp !== undefined && isExecutionProviderFor(key, runtimeEp.ep)) return runtimeEp.ep
+  const catalogDefault = catalogEntry?.default_ep[key]
+  if (catalogDefault !== undefined && isExecutionProviderFor(key, catalogDefault)) {
+    return catalogDefault
+  }
+  return 'cpu'
+}
