@@ -24,8 +24,6 @@ export type AppSettingsTabs = {
   selectedTab: AppSettingsRailTabId | null
   /** The guarded entry: rail, phone back (null), arriving links, panel jumps. */
   requestTab: (id: AppSettingsRailTabId | null, then?: () => void) => void
-  /** The plain select; only what the guard released calls it. */
-  selectTab: (id: AppSettingsRailTabId | null) => void
   /** Increments each time an `add=1` link applies, after its switch ran. */
   addProviderRequest: number
 }
@@ -54,8 +52,6 @@ export function useAppSettingsTabs({
   const [addProviderRequest, setAddProviderRequest] = useState(0)
   const activeTab = selectedTab ?? (isPhone ? null : APP_SETTINGS_DEFAULT_TAB)
 
-  const selectTab = useCallback((id: AppSettingsRailTabId | null) => setSelectedTab(id), [])
-
   const requestTab = useCallback(
     (id: AppSettingsRailTabId | null, then?: () => void) => {
       if (id === activeTab) {
@@ -70,7 +66,7 @@ export function useAppSettingsTabs({
     [activeTab, requestLeave],
   )
 
-  usePinDirtyTab({ isDirty, selectedTab, activeTab, selectTab })
+  usePinDirtyTab({ isDirty, selectedTab, activeTab, selectTab: setSelectedTab })
 
   const arrival = arrivalOf(params)
   const appliedArrival = useRef<string | null>(null)
@@ -88,5 +84,5 @@ export function useAppSettingsTabs({
     clearParams(presentKeys(params))
   }, [arrival, params, requestTab, clearParams])
 
-  return { activeTab, selectedTab, requestTab, selectTab, addProviderRequest }
+  return { activeTab, selectedTab, requestTab, addProviderRequest }
 }

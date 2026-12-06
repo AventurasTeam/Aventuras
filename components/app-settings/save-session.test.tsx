@@ -1150,7 +1150,7 @@ describe.each(GUARDED_INTENTS)('%s while Providers is dirty', (_name, intent) =>
   })
 })
 
-describe('useAppSettingsTabs — requestTab and selectTab', () => {
+describe('useAppSettingsTabs — requestTab', () => {
   it('switches at once while nothing is dirty', () => {
     const h = mountTabs({ children: keySection(PROV_A, draftHandle()) })
 
@@ -1182,16 +1182,8 @@ describe('useAppSettingsTabs — requestTab and selectTab', () => {
     expect(h.session().pendingLeave).toBe(false)
   })
 
-  it('selectTab moves the selection with no guard and writes no parameter', () => {
-    const key = draftHandle()
-    const h = mountTabs({ children: keySection(PROV_A, key) })
-    act(() => key.set(NEW_KEY))
-
-    act(() => h.tabs().selectTab('profiles'))
-
-    expect(h.tabs().activeTab).toBe('profiles')
-    expect(h.session().pendingLeave).toBe(false)
-    expect(h.clearParams).not.toHaveBeenCalled()
+  it('is the only way to change tabs: no unguarded select is offered', () => {
+    expectTypeOf<AppSettingsTabs>().not.toHaveProperty('selectTab')
   })
 })
 
