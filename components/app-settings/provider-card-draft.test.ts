@@ -123,6 +123,34 @@ describe('effectiveApiKey', () => {
   })
 })
 
+describe('Add key after Remove', () => {
+  const ADDED_AFTER_REMOVE = edit(ANTHROPIC, {
+    key: { mode: 'replaced', value: '', emptyMeans: 'removed' },
+  })
+
+  it('keeps the key removed while nothing is typed', () => {
+    expect(effectiveApiKey(ANTHROPIC, ADDED_AFTER_REMOVE)).toBe('')
+    expect(providerDraftDirtyFields(ANTHROPIC, ADDED_AFTER_REMOVE)).toEqual(['apiKey'])
+    expect(providerDraftToPatch(ANTHROPIC, ADDED_AFTER_REMOVE)).toEqual({ set: { apiKey: '' } })
+    expect(testValueFor(ANTHROPIC, ADDED_AFTER_REMOVE).apiKey).toBe('')
+    expect(providerDraftTouchesWire(ANTHROPIC, ADDED_AFTER_REMOVE)).toBe(true)
+  })
+
+  it('takes a typed key', () => {
+    const typed = edit(ANTHROPIC, {
+      key: { mode: 'replaced', value: 'sk-typed', emptyMeans: 'removed' },
+    })
+    expect(effectiveApiKey(ANTHROPIC, typed)).toBe('sk-typed')
+    expect(providerDraftToPatch(ANTHROPIC, typed)).toEqual({ set: { apiKey: 'sk-typed' } })
+  })
+
+  it('reads clean on a provider whose stored key was already empty', () => {
+    const keyless = edit(KEYLESS, { key: { mode: 'replaced', value: '', emptyMeans: 'removed' } })
+    expect(providerDraftDirtyFields(KEYLESS, keyless)).toEqual([])
+    expect(providerDraftToPatch(KEYLESS, keyless)).toBeNull()
+  })
+})
+
 describe('providerDraftToPatch', () => {
   it('sets a changed display name, trimmed', () => {
     expect(providerDraftToPatch(ANTHROPIC, edit(ANTHROPIC, { displayName: '  Work  ' }))).toEqual({
@@ -140,6 +168,7 @@ describe('providerDraftToPatch', () => {
     const draft = edit(ANTHROPIC, { key: { mode: 'replaced', value: '' } })
     expect(providerDraftDirtyFields(ANTHROPIC, draft)).toEqual([])
     expect(providerDraftToPatch(ANTHROPIC, draft)).toBeNull()
+    expect(testValueFor(ANTHROPIC, draft).apiKey).toBe(ANTHROPIC.apiKey)
   })
 
   it('sets an empty key for a removed one', () => {

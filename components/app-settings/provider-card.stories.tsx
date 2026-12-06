@@ -400,6 +400,32 @@ export const EditReplacesAndRemoveEmpties: Story = {
   },
 }
 
+/** Add after Remove starts from no key: an empty field keeps the key removed, even once typed in. */
+export const AddAfterRemoveKeepsTheKeyRemoved: Story = {
+  play: async ({ args }) => {
+    await press(KEY.remove)
+    await press(KEY.add)
+    const input = await visibleKeyInput()
+    await expect(input).toHaveValue('')
+    await press(TEST.button)
+    await waitFor(() => expect(args.onTest).toHaveBeenCalledTimes(1), WAIT)
+    await expect(testCall(args.onTest, 0)[0].apiKey).toBe('')
+
+    await userEvent.type(input, 'x')
+    await userEvent.clear(input)
+    await press(TEST.button)
+    await waitFor(() => expect(args.onTest).toHaveBeenCalledTimes(2), WAIT)
+    await expect(testCall(args.onTest, 1)[0].apiKey).toBe('')
+
+    await press(KEY.undo)
+    await press(KEY.edit)
+    await visibleKeyInput()
+    await press(TEST.button)
+    await waitFor(() => expect(args.onTest).toHaveBeenCalledTimes(3), WAIT)
+    await expect(testCall(args.onTest, 2)[0].apiKey).toBe(ANTHROPIC.apiKey)
+  },
+}
+
 export const DirtyCard: Story = {
   args: {
     initialDraft: {

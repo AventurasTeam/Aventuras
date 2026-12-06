@@ -6,10 +6,13 @@ import {
   type ProviderInstance,
 } from '@/lib/db'
 
-/** The key field replaces, never edits: `replaced` with an empty value keeps the stored key. */
+/**
+ * The key field replaces, never edits: `replaced` with an empty value keeps the stored key, or
+ * keeps it removed when `emptyMeans` is `removed` (Add key after Remove).
+ */
 export type ProviderKeyDraft =
   | { mode: 'stored' }
-  | { mode: 'replaced'; value: string }
+  | { mode: 'replaced'; value: string; emptyMeans?: 'removed' }
   | { mode: 'removed' }
 
 export type ProviderCardDraft = {
@@ -73,7 +76,8 @@ export function effectiveApiKey(provider: ProviderInstance, draft: ProviderCardD
     case 'removed':
       return ''
     case 'replaced':
-      return draft.key.value === '' ? provider.apiKey : draft.key.value
+      if (draft.key.value !== '') return draft.key.value
+      return draft.key.emptyMeans === 'removed' ? '' : provider.apiKey
   }
 }
 
