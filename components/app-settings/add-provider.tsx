@@ -1,0 +1,287 @@
+import { ChevronDown, Plus } from 'lucide-react-native'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactElement,
+} from 'react'
+import { Platform, Pressable, View, type TextInputKeyPressEvent } from 'react-native'
+
+import { FormRow } from '@/components/compounds/form-row'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Icon } from '@/components/ui/icon'
+import { isComposing } from '@/components/ui/ime'
+import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
+import { Text } from '@/components/ui/text'
+import { useHeldUntilDismissed, type HeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
+import { useTier } from '@/hooks/use-tier'
+import type { ProviderType } from '@/lib/ai'
+import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+
+import { isHttpUrl } from './provider-card-draft'
+
+export type AddProviderControlProps = {
+  /** Listed in this order; the Providers panel passes `BUILT_PROVIDER_TYPES`. */
+  types: readonly ProviderType[]
+  /** Controlled, so the panel can open the picker for an `add=1` link. */
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onAddNative: (type: Exclude<ProviderType, 'openai-compatible'>) => void
+  /** The endpoint trimmed, and only an `http://` or `https://` URL. */
+  onAddCompatible: (endpoint: string) => void
+}
+
+type PickerArmProps = {
+  label: string
+  /** The `+ Add provider ▾` button, slotted into the arm's trigger. */
+  button: ReactElement
+  types: readonly ProviderType[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onPick: (type: ProviderType) => void
+}
+
+// The web panel fills the viewport less its inset below `sm` (dialog.tsx), so web caps it bare.
+const DIALOG_PANEL_CLASS = cn('sm:max-w-[400px]', Platform.select({ web: 'max-w-[400px]' }))
+
+/**
+ * `+ Add provider ▾`: a type picker, a Popover on desktop and tablet and a short bottom Sheet on
+ * phone. OpenAI-compatible first asks for its endpoint in a modal.
+ */
+export function AddProviderControl({
+  types,
+  open,
+  onOpenChange,
+  onAddNative,
+  onAddCompatible,
+}: AddProviderControlProps): ReactElement {
+  const isPhone = useTier() === 'phone'
+  // Above the arm swap: a tier flip unmounts the Sheet, and a run it holds still has to go.
+  const afterDismiss = useHeldUntilDismissed(isPhone)
+  const [askingEndpoint, setAskingEndpoint] = useState(false)
+
+  const pick = (type: ProviderType) => {
+    if (type === 'openai-compatible') setAskingEndpoint(true)
+    else onAddNative(type)
+  }
+
+  const arm: PickerArmProps = {
+    label: t('settings:providers.add.pickerLabel'),
+    button: (
+      <Button variant="secondary" size="sm">
+        <Icon as={Plus} size="sm" />
+        <Text>{t('settings:providers.add.button')}</Text>
+        <Icon as={ChevronDown} size="sm" />
+      </Button>
+    ),
+    types,
+    open,
+    onOpenChange,
+    onPick: pick,
+  }
+
+  return (
+    <>
+      {isPhone ? <SheetPicker {...arm} afterDismiss={afterDismiss} /> : <PopoverPicker {...arm} />}
+      {askingEndpoint ? (
+        <AddEndpointDialog
+          onAdd={(endpoint) => {
+            setAskingEndpoint(false)
+            onAddCompatible(endpoint)
+          }}
+          onCancel={() => setAskingEndpoint(false)}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function PopoverPicker({ label, button, types, open, onOpenChange, onPick }: PickerArmProps) {
+  const triggerRef = useRef<ComponentRef<typeof PopoverTrigger>>(null)
+  const openRef = useRef(open)
+  useLayoutEffect(() => {
+    openRef.current = open
+  }, [open])
+
+  // The Root has no controlled `open`: the prop drives it through the trigger's handle.
+  useEffect(() => {
+    if (open) triggerRef.current?.open()
+    else triggerRef.current?.close()
+  }, [open])
+
+  // The handle's open/close echo back through here; only a change the prop doesn't hold is news.
+  const report = (next: boolean) => {
+    if (next !== openRef.current) onOpenChange(next)
+  }
+
+  return (
+    <Popover ariaLabel={label} onOpenChange={report}>
+      <PopoverTrigger ref={triggerRef} asChild>
+        {button}
+      </PopoverTrigger>
+      <PopoverContent align="start" accessibilityRole="menu" className="w-64 p-1">
+        <View className="flex-col">
+          {types.map((type) => (
+            <TypeRow
+              key={type}
+              type={type}
+              isPhone={false}
+              onSelect={() => {
+                triggerRef.current?.close()
+                onPick(type)
+              }}
+            />
+          ))}
+        </View>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function SheetPicker({
+  label,
+  button,
+  types,
+  open,
+  onOpenChange,
+  onPick,
+  afterDismiss,
+}: PickerArmProps & { afterDismiss: HeldUntilDismissed }) {
+  const change = (next: boolean) => {
+    if (next) afterDismiss.clear()
+    onOpenChange(next)
+  }
+  return (
+    <Sheet open={open} onOpenChange={change} ariaLabel={label}>
+      <SheetTrigger asChild>{button}</SheetTrigger>
+      <SheetContent size="auto" onDismissed={afterDismiss.runHeld}>
+        <View className="flex-col py-1">
+          {types.map((type) => (
+            <TypeRow
+              key={type}
+              type={type}
+              isPhone
+              onSelect={() => {
+                change(false)
+                // layout.md → Stacking: the Sheet dismisses before the modal it leads to opens.
+                if (type === 'openai-compatible') afterDismiss.hold(() => onPick(type))
+                else onPick(type)
+              }}
+            />
+          ))}
+        </View>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function TypeRow({
+  type,
+  isPhone,
+  onSelect,
+}: {
+  type: ProviderType
+  isPhone: boolean
+  onSelect: () => void
+}) {
+  return (
+    <Pressable
+      accessibilityRole="menuitem"
+      onPress={onSelect}
+      className={cn(
+        'justify-center rounded-sm px-row-x-md py-row-y-md active:bg-tint-press',
+        isPhone ? 'min-h-control-lg' : 'min-h-control-md',
+        Platform.select({ web: 'cursor-pointer hover:bg-tint-hover' }),
+      )}
+    >
+      <Text size="sm" className="font-medium">
+        {t(`settings:providers.types.${type}`)}
+      </Text>
+    </Pressable>
+  )
+}
+
+function AddEndpointDialog({
+  onAdd,
+  onCancel,
+}: {
+  onAdd: (endpoint: string) => void
+  onCancel: () => void
+}) {
+  // One input with a submit: component state, not a form (code-conventions.md → Forms).
+  const [endpoint, setEndpoint] = useState('')
+  const trimmed = endpoint.trim()
+  const valid = isHttpUrl(trimmed)
+  const reason = t('settings:providers.add.endpoint.invalid')
+  const add = () => {
+    if (valid) onAdd(trimmed)
+  }
+  // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the dialog.
+  const submitOnWeb = (event: TextInputKeyPressEvent) => {
+    if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
+    event.preventDefault?.()
+    add()
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onCancel()
+      }}
+    >
+      <DialogContent className={DIALOG_PANEL_CLASS}>
+        <DialogHeader>
+          <DialogTitle>{t('settings:providers.add.endpoint.title')}</DialogTitle>
+          <DialogDescription>{t('settings:providers.add.endpoint.description')}</DialogDescription>
+        </DialogHeader>
+        <FormRow
+          label={t('settings:providers.add.endpoint.label')}
+          required
+          stacked
+          error={trimmed !== '' && !valid ? reason : undefined}
+        >
+          <Input
+            aria-label={t('settings:providers.add.endpoint.label')}
+            value={endpoint}
+            onChangeText={setEndpoint}
+            placeholder={t('settings:providers.add.endpoint.placeholder')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            onSubmitEditing={add}
+            onKeyPress={submitOnWeb}
+            submitBehavior="submit"
+            returnKeyType="done"
+            autoFocus
+          />
+        </FormRow>
+        <DialogFooter>
+          <Button variant="secondary" onPress={onCancel}>
+            <Text>{t('settings:providers.add.endpoint.cancel')}</Text>
+          </Button>
+          <Button
+            variant="primary"
+            disabled={!valid}
+            disabledReason={valid ? undefined : reason}
+            onPress={add}
+          >
+            <Text>{t('settings:providers.add.endpoint.confirm')}</Text>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

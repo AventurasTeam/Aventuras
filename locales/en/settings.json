@@ -135,6 +135,19 @@
           "timeout": "Refresh failed: the provider didn't answer in time. The cached list is kept."
         }
       }
+    },
+    "add": {
+      "button": "Add provider",
+      "pickerLabel": "Provider type",
+      "endpoint": {
+        "title": "Add an OpenAI-compatible provider",
+        "description": "The address of a server that speaks OpenAI's API, such as Ollama or LM Studio.",
+        "label": "Endpoint",
+        "placeholder": "http://localhost:11434/v1",
+        "invalid": "Enter an http:// or https:// URL.",
+        "confirm": "Add",
+        "cancel": "Cancel"
+      }
     }
   },
   "immediate": {
