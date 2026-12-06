@@ -62,6 +62,13 @@ describe('usePinDirtyTab', () => {
     expect(pin.selectTab).not.toHaveBeenCalled()
   })
 
+  it('pins the tab last shown when the layout turns phone in the render that turns it dirty', () => {
+    const pin = mountPin(CLEAN_DESKTOP)
+    pin.rerender({ isDirty: true, selectedTab: null, activeTab: null })
+
+    expect(pin.selectTab).toHaveBeenCalledExactlyOnceWith('providers')
+  })
+
   it('pins a session already dirty at its first render', () => {
     const pin = mountPin(DIRTY_DESKTOP)
 
