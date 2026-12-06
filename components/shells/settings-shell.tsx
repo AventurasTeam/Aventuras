@@ -7,7 +7,7 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { cn } from '@/lib/utils'
 
-const STORY_SETTINGS_RAIL_WIDTH = 240
+const SETTINGS_RAIL_WIDTH = 240
 
 type RailTab<TId extends string> = { id: TId; label: string }
 type RailGroup<TId extends string> = {
@@ -16,7 +16,7 @@ type RailGroup<TId extends string> = {
   tabs: readonly RailTab<TId>[]
 }
 
-type StorySettingsShellProps<TId extends string, TPanelData> = {
+type SettingsShellProps<TId extends string, TPanelData> = {
   groups: readonly RailGroup<TId>[]
   activeTab: TId | null
   onSelectTab: (id: TId) => void
@@ -43,14 +43,14 @@ type StorySettingsShellProps<TId extends string, TPanelData> = {
   saveBar?: ReactNode
 }
 
-export function StorySettingsShell<TId extends string, TPanelData>({
+export function SettingsShell<TId extends string, TPanelData>({
   groups,
   activeTab,
   onSelectTab,
   panelData,
   renderPanel,
   saveBar,
-}: StorySettingsShellProps<TId, TPanelData>) {
+}: SettingsShellProps<TId, TPanelData>) {
   const tabIds = groups.flatMap((group) => group.tabs.map((tab) => tab.id))
   // Phone shows one pane at a time: a bar inside the detail pane would vanish
   // once a dirty session collapses to the tab list, so there it sits below both.
@@ -98,7 +98,7 @@ export function StorySettingsShell<TId extends string, TPanelData>({
   )
 
   const detailPane = (
-    <View testID="story-settings-detail-pane" className="min-h-0 flex-1">
+    <View testID="settings-detail-pane" className="min-h-0 flex-1">
       {tabIds.map((id) => (
         <View key={id} className={cn('min-h-0 flex-1', id !== activeTab && 'hidden')}>
           <ScrollView
@@ -121,7 +121,7 @@ export function StorySettingsShell<TId extends string, TPanelData>({
     <KeyboardInsetColumn className="min-h-0">
       <MasterDetailLayout
         isRowSelected={activeTab != null}
-        listPaneWidth={STORY_SETTINGS_RAIL_WIDTH}
+        listPaneWidth={SETTINGS_RAIL_WIDTH}
         listPane={rail}
         detailPane={detailPane}
       />
@@ -130,5 +130,5 @@ export function StorySettingsShell<TId extends string, TPanelData>({
   )
 }
 
-export { STORY_SETTINGS_RAIL_WIDTH }
-export type { RailGroup, RailTab, StorySettingsShellProps }
+export { SETTINGS_RAIL_WIDTH }
+export type { RailGroup, RailTab, SettingsShellProps }

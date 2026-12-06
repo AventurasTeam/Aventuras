@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 
-import { StorySettingsShell, type RailGroup } from './story-settings-shell'
+import { SettingsShell, type RailGroup } from './settings-shell'
 
 type TabId =
   | 'about'
@@ -98,9 +98,9 @@ function GenerationPanel() {
   )
 }
 
-const meta: Meta<typeof StorySettingsShell<TabId, null>> = {
-  title: 'Shells/StorySettingsShell',
-  component: StorySettingsShell,
+const meta: Meta<typeof SettingsShell<TabId, null>> = {
+  title: 'Shells/SettingsShell',
+  component: SettingsShell,
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
@@ -192,7 +192,7 @@ export const DraftSurvivesTabSwitch: Story = {
   render: function DraftHarness() {
     const [activeTab, setActiveTab] = useState<TabId>('about')
     return (
-      <StorySettingsShell<TabId, null>
+      <SettingsShell<TabId, null>
         groups={GROUPS}
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -221,7 +221,7 @@ export const DraftSurvivesTabSwitch: Story = {
   },
 }
 
-const DETAIL_PANE_ID = 'story-settings-detail-pane'
+const DETAIL_PANE_ID = 'settings-detail-pane'
 
 /**
  * Phone, dirty session collapsed to the tab list: the bar is lifted out of the
@@ -230,7 +230,7 @@ const DETAIL_PANE_ID = 'story-settings-detail-pane'
 export const PhoneListStateShowsSaveBar: Story = {
   globals: { viewport: { value: 'mobile2' } },
   render: () => (
-    <StorySettingsShell<TabId, null>
+    <SettingsShell<TabId, null>
       groups={GROUPS}
       activeTab={null}
       onSelectTab={noop}
@@ -264,7 +264,7 @@ export const PhoneListStateShowsSaveBar: Story = {
 export const PhoneTabOpenShowsSaveBar: Story = {
   globals: { viewport: { value: 'mobile2' } },
   render: () => (
-    <StorySettingsShell<TabId, null>
+    <SettingsShell<TabId, null>
       groups={GROUPS}
       activeTab="about"
       onSelectTab={noop}
@@ -289,7 +289,7 @@ export const PhoneTabOpenShowsSaveBar: Story = {
 /** Desktop keeps the bar inside the detail pane, spanning the editable pane only. */
 export const DesktopKeepsSaveBarInDetailPane: Story = {
   render: () => (
-    <StorySettingsShell<TabId, null>
+    <SettingsShell<TabId, null>
       groups={GROUPS}
       activeTab="about"
       onSelectTab={noop}
