@@ -773,6 +773,29 @@ which of two same-named headers wins on the wire is
   included; their tests pass with one import edit, the `vi.mock`
   specifier retargeted to the snapshot module.
   `components/app-settings/save-session.tsx` is App Settings' instance.
+- **The per-tab rule is the core's `singleDirtyTab`**, a dev check that
+  every dirty section sits on one tab, off by default; App Settings
+  turns it on with `resetOnStaleStore`, which resets the drafts on a
+  stale-store save so a tab switch the save released leaves nothing
+  dirty behind. 7c.1 turns `singleDirtyTab` on for Story Settings. The
+  two options can disagree (the check on, the drafts kept: the next
+  tab to turn dirty throws in dev), which 7c.1's Open questions carry.
+- **The merge order changed for Story Settings.** The core hands
+  `merge` its parts by tab order, then a section's `rank` (absent reads
+  as 0), then id, where Story Settings' session used mount order. The
+  two differ only when two sections set one key, which dev refuses and
+  production logs; Story Settings' collision message still says "mount
+  order".
+- **For Slice 7c.2 (its criterion 52).** The rank is in the core
+  (`railOrdered` in `components/settings/save-session-snapshot.ts`,
+  `rank?` on a section's registration and dirty state); 7c.2 types it
+  on Story Settings' wrapper registration. The definition channel goes
+  in Story Settings' contribution and its `merge`
+  (`components/story-settings/save-session.tsx`), since the core never
+  reads a contribution; the confirm note goes beside `flaggedFields` in
+  the core's section state and snapshot, where the confirm already
+  lives. The core's stale-reference path returns the published reason,
+  never the error's, which 7c.2's Open questions carry.
 - **The switch is `barBelowPanes`**, on `SettingsShell`
   (`components/shells/settings-shell.tsx`, `StorySettingsShell` renamed
   with `git mv`). Story Settings' route alone passes it, and on phone
@@ -847,7 +870,7 @@ which of two same-named headers wins on the wire is
   link included, so only the shown tab can be dirty. The session
   commits every dirty section, and a dev check refuses dirty sections
   on two tabs. A later slice that switches tabs from a panel calls
-  `requestTab`, never the plain select.
+  `requestTab`; the tab hook returns no unguarded select.
 - **A late stale reference is `invalid`.**
   `AppSettingsStaleReferenceError` from the commit maps to
   `{ status: 'invalid' }`, with the section's reason once it has
@@ -923,3 +946,35 @@ which of two same-named headers wins on the wire is
 - **Criterion 23** was observed on the desktop dev app: with the
   wizard-assist target unassigned, the wizard's `Set up in Settings`
   opened App Settings on Profiles.
+
+**Settled at the slice review.**
+
+- **An App Settings section must pass `getDraftSnapshot`**, and the
+  session API offers `discardProvider(id)` alone: the core's
+  `discardOwner` keys owners as `provider:<id>` and is off both
+  wrappers' APIs, so Slice 7.14's deletion calls `discardProvider`.
+- **Cards rank in the bar.** Each provider section passes its card's
+  position as its `rank`, so with two cards dirty the bar lists their
+  fields, and shows the one reason it picks, in card order, a gone
+  provider's draft after the cards.
+- **The endpoint check** (`isHttpUrl` in
+  `components/app-settings/provider-card-draft.ts`, behind the card and
+  the add dialog) also refuses a query or a fragment, which the request
+  builder would join its path into, and a host fetch's URL parser
+  refuses (a forbidden code point, a numeric last label that isn't a
+  dotted quad, a zero-led octet the parser would read as octal).
+  Slice 7.13's Step 3 endpoint field takes the same check (its Open
+  questions).
+- **A card's field order follows its type**: an OpenAI-compatible card
+  shows the endpoint above the key, so its bar labels and its first
+  fault put the endpoint first.
+- **Lines that announce sit in standing live regions**: the card's
+  Test line (polite) and refresh failure line (assertive), and the
+  recovery screen's reset-failed line (assertive), each mounted before
+  its text with `collapsable={false}`; TalkBack on the slot AVD spoke
+  the Test and refresh lines, and stayed silent with the Test region's
+  `collapsable={false}` removed
+  ([Android flattens a live region off a layout-only `View`](../../../lessons-learned/android-flattens-live-regions.md)).
+- **The add picker takes one pick per opening**, since a closing Sheet's
+  rows still take presses on phone, and the endpoint dialog stays busy
+  until the add lands, keeping the endpoint when it fails.

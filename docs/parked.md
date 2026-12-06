@@ -3880,8 +3880,9 @@ action layer. Surfaced by M3.11 Task 1 (2026-07-22), scoped to 3.1b
 #### Same-tab section rank in Story Settings
 
 **Story Settings section `id` has no uniqueness guard, and same-tab
-siblings tie on `order`.** `save-session-state.ts` sorts sections by
-`order`, tie-breaking on `id.localeCompare`. `order` now derives
+siblings tie on `order`.** The shared settings session
+(`components/settings/save-session-snapshot.ts`, `railOrdered`) sorts
+sections by tab order, tie-breaking on `id.localeCompare`. `order` now derives
 from the route's tab map (`storySettingsTabOrder`), so a tab
 insertion can no longer desync it — but two sections sharing a tab
 still tie, and the tie-break is alphabetical by internal slug,
@@ -3898,8 +3899,10 @@ closed by M3.11 review:** `attach`'s cleanup is now identity-checked,
 so a twin unmounting no longer detaches the survivor's callbacks, and
 `SectionDirtyState` carries `tab` rather than a raw `order`. The
 `__DEV__` collision guard also landed: `attach` throws on a duplicate
-`id` (2026-07-23, 281c9a2a). What remains is only the intra-tab rank
-for same-tab siblings. Surfaced by M3.11 Task 4 review (2026-07-22),
+`id` (2026-07-23, 281c9a2a). Since Slice 7.4's review the core sorts
+by a section's optional `rank` before its id, and App Settings' provider
+cards pass their position; what remains is Story Settings' sections,
+which pass none (Slice 7c.2 ranks its definition section). Surfaced by M3.11 Task 4 review (2026-07-22),
 narrowed 2026-07-22 and 2026-08-18.
 
 #### Why one role locator matched both Discard buttons behind an AlertDialog

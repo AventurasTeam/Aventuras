@@ -305,9 +305,13 @@ In `components/story-settings/save-session.tsx` and
   (`:138-140`) carries it, the commit (`:305-331`) merges it with a
   third `reportKeyCollision` owner map (`:113-134`), and `merged` gains
   `definition` when a key is set.
-- **Order within a tab.** `SectionRegistration` and `SectionDirtyState`
-  gain `rank?: number`; `computeSnapshot` (`:60-64`) sorts by tab order,
-  then rank (absent reads as 0), then id. The definition section ranks
+- **Order within a tab.** Since Slice 7.4 the shared core has the rank:
+  `SectionRegistration` and `SectionDirtyState` carry `rank?: number`
+  (`components/settings/save-session-core.tsx`,
+  `save-session-snapshot.ts`), and `railOrdered` sorts by tab order,
+  then rank (absent reads as 0), then id, for the bar and the merge
+  alike. Story Settings' wrapper `SectionRegistration` gains
+  `rank?: number` and passes it through. The definition section ranks
   `-1`, so its dirty fields and flagged fields come before Authoring
   aids', whose id sorts first today.
 - **The confirm's extra line.** `SectionRegistration` and
@@ -1025,6 +1029,14 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
 - **A pending lead read.** The section publishes no lead reason while
   the read is pending or failed; the action refuses behind it and the
   route's toast says why. Recommended as written.
+- **The invalid error's reason through the core.** The shared core's
+  `stale-reference` path (`components/settings/save-session-core.tsx`,
+  the commit's catch) returns the reason the sections publish, or none,
+  and never reads the error, so `StorySettingsInvalidSaveError`'s
+  `reason` wouldn't reach the outcome through that hook as it stands.
+  Default: the classifier hands the error's reason over (a
+  `{ kind, reason }` result), or the definition section publishes its
+  reason before it throws. Found at Slice 7.4's review (2026-12-06).
 - **The milestone's unaudited C2 items** (the settle-counter key with
   the focus refetch, has-a-character from the query on every screen,
   the stored definition read inside the lock) are re-read against the
