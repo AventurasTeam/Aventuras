@@ -186,6 +186,14 @@ describe('providerDraftToPatch', () => {
     ).toEqual({ set: { customHeaders: { 'X-Org': 'team-bar' } } })
   })
 
+  it('reads a header deleted from the text, every other value unchanged, as a change', () => {
+    const draft = edit(WITH_HEADERS, { customHeadersText: '{"X-Org":"team-foo"}' })
+    expect(providerDraftDirtyFields(WITH_HEADERS, draft)).toEqual(['customHeaders'])
+    expect(providerDraftToPatch(WITH_HEADERS, draft)).toEqual({
+      set: { customHeaders: { 'X-Org': 'team-foo' } },
+    })
+  })
+
   it('adds headers where none were stored', () => {
     expect(
       providerDraftToPatch(ANTHROPIC, edit(ANTHROPIC, { customHeadersText: '{"X-Org":"a"}' })),
