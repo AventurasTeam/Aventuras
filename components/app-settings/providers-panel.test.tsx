@@ -12,7 +12,7 @@ import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stor
 
 import type { AddProviderControlProps } from './add-provider'
 import type { ProviderCardProps, ProviderCardRefreshOutcome } from './provider-card'
-import { providerFieldLabel } from './provider-card-reasons'
+import { providerFaultReason, providerFieldLabel } from './provider-card-reasons'
 import { ProvidersPanel } from './providers-panel'
 import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
 
@@ -56,6 +56,12 @@ vi.mock('./provider-card', () => ({
         onClick={() => props.onDraftChange({ ...props.draft, displayName: 'Edited' })}
       >
         {`edit ${props.provider.id}`}
+      </button>
+      <button
+        type="button"
+        onClick={() => props.onDraftChange({ ...props.draft, displayName: '' })}
+      >
+        {`blank ${props.provider.id}`}
       </button>
       <button
         type="button"
@@ -404,6 +410,52 @@ describe('ProvidersPanel', () => {
     )
     expect(attr('session', 'data-reason')).toBe(
       t('settings:providers.panel.gone', { name: LOCAL.displayName }),
+    )
+  })
+
+  // Ids sort opposite to the stored order, so an id-ordered bar reads backwards.
+  const BRAVO: ProviderInstance = { ...ANTHROPIC, id: 'prov_b', displayName: 'Bravo' }
+  const ALPHA: ProviderInstance = { ...ANTHROPIC, id: 'prov_a', displayName: 'Alpha' }
+
+  it('lists two dirty cards’ fields in card order, not id order', async () => {
+    await seed([BRAVO, ALPHA])
+    mount()
+    await press('edit prov_a')
+    await press('edit prov_b')
+    expect(attr('session', 'data-fields')).toBe(
+      [providerFieldLabel('displayName', 'Bravo'), providerFieldLabel('displayName', 'Alpha')].join(
+        '|',
+      ),
+    )
+  })
+
+  it('shows the first card’s reason when two cards are invalid, not the first id’s', async () => {
+    await seed([BRAVO, ALPHA])
+    mount()
+    await press('blank prov_a')
+    await press('blank prov_b')
+    expect(attr('session', 'data-reason')).toBe(
+      t('settings:providers.panel.fault', {
+        name: 'Bravo',
+        reason: providerFaultReason({ field: 'displayName', kind: 'blank' }),
+      }),
+    )
+  })
+
+  it('lists a gone provider’s held draft after the stored cards', async () => {
+    await seed([ALPHA, BRAVO])
+    mount()
+    await press('edit prov_a')
+    await press('edit prov_b')
+
+    await act(async () => {
+      await seed([BRAVO])
+    })
+
+    expect(attr('session', 'data-fields')).toBe(
+      [providerFieldLabel('displayName', 'Bravo'), providerFieldLabel('displayName', 'Alpha')].join(
+        '|',
+      ),
     )
   })
 

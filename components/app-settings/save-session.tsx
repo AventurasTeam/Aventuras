@@ -135,6 +135,8 @@ export function useAppSettingsSaveSession(): AppSettingsSaveSessionApi {
 export type AppSettingsSectionRegistration = {
   id: string
   tab: AppSettingsFormTabId
+  /** Order among the tab's sections, lowest first; absent reads as 0, ties fall to `id`. */
+  rank?: number
   /** Keys the section to its provider so `discardProvider` resets it with the others. */
   providerId?: string
   dirtyFields: readonly string[]
@@ -149,6 +151,7 @@ export type AppSettingsSectionRegistration = {
 export function useAppSettingsSection({
   id,
   tab,
+  rank,
   providerId,
   dirtyFields,
   getOps,
@@ -159,6 +162,7 @@ export function useAppSettingsSection({
   useCoreSection({
     id,
     tab,
+    rank,
     owner: providerId === undefined ? undefined : providerOwner(providerId),
     dirtyFields,
     getContribution: getOps,

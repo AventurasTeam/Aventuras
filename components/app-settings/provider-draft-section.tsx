@@ -17,16 +17,26 @@ import type { HeldProviderDraft } from './use-provider-drafts'
 type ProviderDraftSectionProps = (
   | { stored: ProviderInstance; held?: HeldProviderDraft }
   | { stored?: undefined; held: HeldProviderDraft }
-) & { onReset: (providerId: string) => void }
+) & {
+  /** The card's position in the panel, so the save bar lists cards in the order they show. */
+  rank: number
+  onReset: (providerId: string) => void
+}
 
 /** One provider card's save section, kept while its provider is stored or its draft is held. */
-export function ProviderDraftSection({ stored, held, onReset }: ProviderDraftSectionProps): null {
+export function ProviderDraftSection({
+  stored,
+  held,
+  rank,
+  onReset,
+}: ProviderDraftSectionProps): null {
   const base = stored ?? held.lastSeen
   const providerId = base.id
   const fields = held === undefined ? [] : providerDraftDirtyFields(base, held.draft)
   useAppSettingsSection({
     id: `provider:${providerId}:card`,
     tab: 'providers',
+    rank,
     providerId,
     dirtyFields: fields.map((field) => providerFieldLabel(field, base.displayName)),
     // Read when the session asks, from the store: the props can lag a reload behind.
