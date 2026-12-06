@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
+import { Accordion } from '@/components/ui/accordion'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { TestProviderResult } from '@/lib/ai'
@@ -129,7 +130,7 @@ type HarnessProps = Pick<
   withUnmount?: boolean
 }
 
-/** Holds the draft, the expansion and the rename request, as the Providers panel does. */
+/** Holds the draft, the open cards and the rename request, as the Providers panel does. */
 function CardHarness({
   provider,
   initialDraft,
@@ -142,7 +143,7 @@ function CardHarness({
     ...draftFromProvider(provider),
     ...initialDraft,
   }))
-  const [expanded, setExpanded] = useState(initialExpanded)
+  const [open, setOpen] = useState<string[]>(initialExpanded ? [provider.id] : [])
   const [focusNameRequest, setFocusNameRequest] = useState(0)
   const [mounted, setMounted] = useState(true)
   return (
@@ -158,20 +159,20 @@ function CardHarness({
         </Pressable>
       ) : null}
       {mounted ? (
-        <ProviderCard
-          {...props}
-          provider={provider}
-          draft={draft}
-          onDraftChange={setDraft}
-          expanded={expanded}
-          onExpandedChange={setExpanded}
-          focusNameRequest={focusNameRequest}
-          onRename={() => {
-            setExpanded(true)
-            setFocusNameRequest((request) => request + 1)
-          }}
-          now={() => NOW}
-        />
+        <Accordion type="multiple" value={open} onValueChange={setOpen}>
+          <ProviderCard
+            {...props}
+            provider={provider}
+            draft={draft}
+            onDraftChange={setDraft}
+            focusNameRequest={focusNameRequest}
+            onRename={() => {
+              setOpen((ids) => (ids.includes(provider.id) ? ids : [...ids, provider.id]))
+              setFocusNameRequest((request) => request + 1)
+            }}
+            now={() => NOW}
+          />
+        </Accordion>
       ) : null}
     </View>
   )

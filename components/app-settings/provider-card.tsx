@@ -12,6 +12,7 @@ import { Platform, Pressable, View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
 import { OverflowMenu, type OverflowMenuEntry } from '@/components/compounds/overflow-menu'
+import { AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { IconAction } from '@/components/ui/icon-action'
@@ -47,8 +48,6 @@ export type ProviderCardProps = {
   draft: ProviderCardDraft
   onDraftChange: (next: ProviderCardDraft) => void
   isDefault: boolean
-  expanded: boolean
-  onExpandedChange: (expanded: boolean) => void
   /** Bumped by the panel to focus the display name; 0 means none yet. */
   focusNameRequest: number
   onRename: () => void
@@ -183,13 +182,12 @@ function Disclosure({
   )
 }
 
+/** One provider's `AccordionItem`: render it inside an `Accordion`, whose `value` says which are open. */
 export function ProviderCard({
   provider,
   draft,
   onDraftChange,
   isDefault,
-  expanded,
-  onExpandedChange,
   focusNameRequest,
   onRename,
   onSetDefault,
@@ -369,232 +367,228 @@ export function ProviderCard({
   )
 
   return (
-    <View
+    <AccordionItem
       testID={`provider-card-${provider.id}`}
-      className="rounded-md border border-border bg-bg-base"
+      value={provider.id}
+      className="mb-3.5 rounded-md border border-border bg-bg-raised"
     >
-      <View className="flex-row items-center gap-2 pr-2">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('settings:providers.card.headerLabel', {
-            name: provider.displayName,
-            type: typeName,
-          })}
-          aria-expanded={expanded}
-          onPress={() => onExpandedChange(!expanded)}
-          className={cn(
-            'flex-1 flex-row flex-wrap items-center gap-2 px-3 py-2',
-            isPhone ? 'min-h-touch' : 'min-h-control-md',
-          )}
-        >
-          <Icon as={expanded ? ChevronDown : ChevronRight} size="sm" className="text-fg-muted" />
-          <Text size="sm" className="font-medium">
-            {provider.displayName}
-          </Text>
-          <Tag>{typeName}</Tag>
-          {isDefault ? (
-            <Text size="xs" className="text-accent">
-              {t('settings:providers.card.defaultBadge')}
-            </Text>
-          ) : null}
-        </Pressable>
+      {/* The menu is the trigger's sibling: the trigger is a button on web, and a control
+          nested inside it is invalid markup. */}
+      <View className="flex-row items-center gap-2 px-3">
+        {/* The trigger's flex participant is the primitive's Header, so this View owns the growth. */}
+        <View className="min-w-0 flex-1">
+          <AccordionTrigger
+            aria-label={t('settings:providers.card.headerLabel', {
+              name: provider.displayName,
+              type: typeName,
+            })}
+            className={cn('items-center py-2', isPhone ? 'min-h-touch' : 'min-h-control-md')}
+          >
+            <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-2">
+              <Text size="sm" className="font-medium">
+                {provider.displayName}
+              </Text>
+              <Tag>{typeName}</Tag>
+              {isDefault ? (
+                <Text size="xs" className="text-accent">
+                  {t('settings:providers.card.defaultBadge')}
+                </Text>
+              ) : null}
+            </View>
+          </AccordionTrigger>
+        </View>
         <OverflowMenu
           label={t('settings:providers.card.menu.label', { name: provider.displayName })}
           entries={menuEntries}
         />
       </View>
 
-      {expanded ? (
-        <View className="gap-4 border-t border-border px-3 py-3">
-          {isCompatible ? (
-            <View className="rounded-md border border-border bg-bg-raised px-3 py-2">
-              <Text size="sm" variant="secondary">
-                {t('settings:providers.card.compatibleNote')}
-              </Text>
-            </View>
-          ) : null}
-
-          <FormRow
-            label={t('settings:providers.draft.fields.displayName')}
-            error={errorFor('displayName')}
-          >
-            <Input
-              key={`name-${nameFocus.mountKey}`}
-              nativeID={nameFieldId}
-              value={draft.displayName}
-              onChangeText={(displayName) => change({ displayName })}
-              autoFocus={nameFocus.pending}
-              onFocus={settleNameFocus}
-              accessibilityLabel={t('settings:providers.draft.fields.displayName')}
-              aria-invalid={errorFor('displayName') !== undefined}
-            />
-          </FormRow>
-
-          {isCompatible ? (
-            <FormRow
-              label={t('settings:providers.draft.fields.endpoint')}
-              required
-              error={endpointError}
-            >
-              {endpointInput}
-            </FormRow>
-          ) : null}
-
-          <FormRow
-            label={t('settings:providers.draft.fields.apiKey')}
-            hint={isCompatible ? t('settings:providers.card.key.optionalHint') : undefined}
-            error={errorFor('apiKey')}
-          >
-            <View className="gap-2">
-              <View className="flex-row flex-wrap items-center gap-2">
-                {keyMode === 'replaced' ? null : (
-                  <Text
-                    size="sm"
-                    className={keyValue === '' ? 'italic text-fg-muted' : 'font-mono'}
-                  >
-                    {keyStatus}
-                  </Text>
-                )}
-                {keyMode !== 'replaced' ? (
-                  <Button variant="ghost" size="sm" onPress={editKey}>
-                    <Text>
-                      {keyValue === ''
-                        ? t('settings:providers.card.key.add')
-                        : t('settings:providers.card.key.edit')}
-                    </Text>
-                  </Button>
-                ) : null}
-                {keyMode === 'stored' && keyValue !== '' ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => change({ key: { mode: 'removed' } })}
-                  >
-                    <Text>{t('settings:providers.card.key.remove')}</Text>
-                  </Button>
-                ) : null}
-                {keyMode !== 'stored' ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => change({ key: { mode: 'stored' } })}
-                  >
-                    <Text>{t('settings:providers.card.key.undo')}</Text>
-                  </Button>
-                ) : null}
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={wireFault !== null}
-                  disabledReason={wireFault === null ? undefined : providerFaultReason(wireFault)}
-                  onPress={runTest}
-                >
-                  <Text>{t('settings:providers.card.test.button')}</Text>
-                </Button>
-              </View>
-              {/* Always mounted, so clearing it never unmounts the field being typed in. */}
-              <View className={cn(keyMode !== 'replaced' && 'hidden')}>
-                <Input
-                  key={`key-${keyFocus.mountKey}`}
-                  secureTextEntry
-                  value={draft.key.mode === 'replaced' ? draft.key.value : ''}
-                  onChangeText={(value) => change({ key: { mode: 'replaced', value } })}
-                  autoFocus={keyFocus.pending}
-                  onFocus={settleKeyFocus}
-                  placeholder={t('settings:providers.card.key.inputPlaceholder')}
-                  accessibilityLabel={t('settings:providers.card.key.inputLabel')}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="off"
-                  aria-invalid={errorFor('apiKey') !== undefined}
-                  className="font-mono"
-                />
-              </View>
-              {line !== null ? (
-                <Text size="sm" className={LINE_TONE[line.tone]}>
-                  {line.text}
-                </Text>
-              ) : null}
-            </View>
-          </FormRow>
-
-          {isCompatible ? null : (
-            <Disclosure
-              label={t('settings:providers.card.endpoint.override')}
-              summary={draft.endpoint.trim() === '' ? undefined : draft.endpoint.trim()}
-              open={endpointOpen}
-              onToggle={() => setEndpointOpen(!endpointOpen)}
-              isPhone={isPhone}
-            >
-              <Text size="xs" variant="muted">
-                {t('settings:providers.card.endpoint.overrideNote')}
-              </Text>
-              {endpointInput}
-              {endpointError !== undefined ? (
-                <Text size="xs" className="text-danger">
-                  {endpointError}
-                </Text>
-              ) : null}
-            </Disclosure>
-          )}
-
-          <Disclosure
-            label={t('settings:providers.draft.fields.customHeaders')}
-            open={headersOpen}
-            onToggle={() => setHeadersOpen(!headersOpen)}
-            isPhone={isPhone}
-          >
-            <Text size="xs" variant="muted">
-              {t('settings:providers.card.headers.note')}
+      <AccordionContent className="gap-4 border-t border-border px-3 pt-3">
+        {isCompatible ? (
+          <View className="rounded-md border border-border bg-bg-base px-3 py-2">
+            <Text size="sm" variant="secondary">
+              {t('settings:providers.card.compatibleNote')}
             </Text>
-            <Textarea
-              value={draft.customHeadersText}
-              onChangeText={(customHeadersText) => change({ customHeadersText })}
-              placeholder={t(
-                isCompatible
-                  ? 'settings:providers.card.headers.placeholderCompatible'
-                  : 'settings:providers.card.headers.placeholderNative',
-              )}
-              accessibilityLabel={t('settings:providers.draft.fields.customHeaders')}
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              rows={4}
-              aria-invalid={headersError !== undefined}
-              className="font-mono text-xs"
-            />
-            {headersError !== undefined ? (
-              <Text size="xs" className="text-danger">
-                {headersError}
-              </Text>
-            ) : null}
-          </Disclosure>
+          </View>
+        ) : null}
 
-          <View className="gap-1 border-t border-border pt-3">
-            <View className="flex-row items-center gap-2">
-              <Text size="sm" className="font-medium">
-                {t('settings:providers.card.models.heading')}
-              </Text>
-              <Text size="xs" variant="muted" className="flex-1">
-                {modelsMeta}
-              </Text>
-              <IconAction
-                icon={RefreshCw}
+        <FormRow
+          label={t('settings:providers.draft.fields.displayName')}
+          error={errorFor('displayName')}
+        >
+          <Input
+            key={`name-${nameFocus.mountKey}`}
+            nativeID={nameFieldId}
+            value={draft.displayName}
+            onChangeText={(displayName) => change({ displayName })}
+            autoFocus={nameFocus.pending}
+            onFocus={settleNameFocus}
+            accessibilityLabel={t('settings:providers.draft.fields.displayName')}
+            aria-invalid={errorFor('displayName') !== undefined}
+          />
+        </FormRow>
+
+        {isCompatible ? (
+          <FormRow
+            label={t('settings:providers.draft.fields.endpoint')}
+            required
+            error={endpointError}
+          >
+            {endpointInput}
+          </FormRow>
+        ) : null}
+
+        <FormRow
+          label={t('settings:providers.draft.fields.apiKey')}
+          hint={isCompatible ? t('settings:providers.card.key.optionalHint') : undefined}
+          error={errorFor('apiKey')}
+        >
+          <View className="gap-2">
+            <View className="flex-row flex-wrap items-center gap-2">
+              {keyMode === 'replaced' ? null : (
+                <Text size="sm" className={keyValue === '' ? 'italic text-fg-muted' : 'font-mono'}>
+                  {keyStatus}
+                </Text>
+              )}
+              {keyMode !== 'replaced' ? (
+                <Button variant="ghost" size="sm" onPress={editKey}>
+                  <Text>
+                    {keyValue === ''
+                      ? t('settings:providers.card.key.add')
+                      : t('settings:providers.card.key.edit')}
+                  </Text>
+                </Button>
+              ) : null}
+              {keyMode === 'stored' && keyValue !== '' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => change({ key: { mode: 'removed' } })}
+                >
+                  <Text>{t('settings:providers.card.key.remove')}</Text>
+                </Button>
+              ) : null}
+              {keyMode !== 'stored' ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onPress={() => change({ key: { mode: 'stored' } })}
+                >
+                  <Text>{t('settings:providers.card.key.undo')}</Text>
+                </Button>
+              ) : null}
+              <Button
+                variant="secondary"
                 size="sm"
-                label={t('settings:providers.card.refresh.label')}
-                disabled={refreshReason !== undefined}
-                disabledReason={refreshReason}
-                onPress={runRefresh}
+                disabled={wireFault !== null}
+                disabledReason={wireFault === null ? undefined : providerFaultReason(wireFault)}
+                onPress={runTest}
+              >
+                <Text>{t('settings:providers.card.test.button')}</Text>
+              </Button>
+            </View>
+            {/* Always mounted, so clearing it never unmounts the field being typed in. */}
+            <View className={cn(keyMode !== 'replaced' && 'hidden')}>
+              <Input
+                key={`key-${keyFocus.mountKey}`}
+                secureTextEntry
+                value={draft.key.mode === 'replaced' ? draft.key.value : ''}
+                onChangeText={(value) => change({ key: { mode: 'replaced', value } })}
+                autoFocus={keyFocus.pending}
+                onFocus={settleKeyFocus}
+                placeholder={t('settings:providers.card.key.inputPlaceholder')}
+                accessibilityLabel={t('settings:providers.card.key.inputLabel')}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                aria-invalid={errorFor('apiKey') !== undefined}
+                className="font-mono"
               />
             </View>
-            {refresh.status === 'failed' ? (
-              <Text accessibilityRole="alert" size="xs" className="text-danger">
-                {refreshFailureLine(refresh.failure)}
+            {line !== null ? (
+              <Text size="sm" className={LINE_TONE[line.tone]}>
+                {line.text}
               </Text>
             ) : null}
           </View>
+        </FormRow>
+
+        {isCompatible ? null : (
+          <Disclosure
+            label={t('settings:providers.card.endpoint.override')}
+            summary={draft.endpoint.trim() === '' ? undefined : draft.endpoint.trim()}
+            open={endpointOpen}
+            onToggle={() => setEndpointOpen(!endpointOpen)}
+            isPhone={isPhone}
+          >
+            <Text size="xs" variant="muted">
+              {t('settings:providers.card.endpoint.overrideNote')}
+            </Text>
+            {endpointInput}
+            {endpointError !== undefined ? (
+              <Text size="xs" className="text-danger">
+                {endpointError}
+              </Text>
+            ) : null}
+          </Disclosure>
+        )}
+
+        <Disclosure
+          label={t('settings:providers.draft.fields.customHeaders')}
+          open={headersOpen}
+          onToggle={() => setHeadersOpen(!headersOpen)}
+          isPhone={isPhone}
+        >
+          <Text size="xs" variant="muted">
+            {t('settings:providers.card.headers.note')}
+          </Text>
+          <Textarea
+            value={draft.customHeadersText}
+            onChangeText={(customHeadersText) => change({ customHeadersText })}
+            placeholder={t(
+              isCompatible
+                ? 'settings:providers.card.headers.placeholderCompatible'
+                : 'settings:providers.card.headers.placeholderNative',
+            )}
+            accessibilityLabel={t('settings:providers.draft.fields.customHeaders')}
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            rows={4}
+            aria-invalid={headersError !== undefined}
+            className="font-mono text-xs"
+          />
+          {headersError !== undefined ? (
+            <Text size="xs" className="text-danger">
+              {headersError}
+            </Text>
+          ) : null}
+        </Disclosure>
+
+        <View className="gap-1 border-t border-border pt-3">
+          <View className="flex-row items-center gap-2">
+            <Text size="sm" className="font-medium">
+              {t('settings:providers.card.models.heading')}
+            </Text>
+            <Text size="xs" variant="muted" className="flex-1">
+              {modelsMeta}
+            </Text>
+            <IconAction
+              icon={RefreshCw}
+              size="sm"
+              label={t('settings:providers.card.refresh.label')}
+              disabled={refreshReason !== undefined}
+              disabledReason={refreshReason}
+              onPress={runRefresh}
+            />
+          </View>
+          {refresh.status === 'failed' ? (
+            <Text accessibilityRole="alert" size="xs" className="text-danger">
+              {refreshFailureLine(refresh.failure)}
+            </Text>
+          ) : null}
         </View>
-      ) : null}
-    </View>
+      </AccordionContent>
+    </AccordionItem>
   )
 }
