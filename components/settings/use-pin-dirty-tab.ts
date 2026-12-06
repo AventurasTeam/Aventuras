@@ -17,13 +17,14 @@ export function usePinDirtyTab<TId extends string>({
 }): void {
   // Starts clean, as every session does: dirty at the first effect means it just turned dirty.
   const wasDirty = useRef(false)
-  // A turn to phone in the render that turns it dirty has already cleared the shown tab.
-  const lastShown = useRef<TId | null>(null)
+  // The previous render's tab: a turn to phone in the very render that turns it dirty has
+  // already cleared `activeTab`, and pins this; a phone list shown a render earlier pins nothing.
+  const previousTab = useRef<TId | null>(null)
   useEffect(() => {
     const turnedDirty = isDirty && !wasDirty.current
     wasDirty.current = isDirty
-    const pinned = activeTab ?? lastShown.current
+    const pinned = activeTab ?? previousTab.current
+    previousTab.current = activeTab
     if (turnedDirty && selectedTab === null && pinned !== null) selectTab(pinned)
-    if (activeTab !== null) lastShown.current = activeTab
   }, [isDirty, selectedTab, activeTab, selectTab])
 }

@@ -69,6 +69,23 @@ describe('usePinDirtyTab', () => {
     expect(pin.selectTab).toHaveBeenCalledExactlyOnceWith('providers')
   })
 
+  it('does nothing on phone after a visited tab is left for the list', () => {
+    const pin = mountPin({ isDirty: false, selectedTab: null, activeTab: null })
+    pin.rerender({ isDirty: false, selectedTab: 'profiles', activeTab: 'profiles' })
+    pin.rerender({ isDirty: false, selectedTab: null, activeTab: null })
+    pin.rerender({ isDirty: true, selectedTab: null, activeTab: null })
+
+    expect(pin.selectTab).not.toHaveBeenCalled()
+  })
+
+  it('does nothing when the layout turned phone a render before the session turns dirty', () => {
+    const pin = mountPin(CLEAN_DESKTOP)
+    pin.rerender({ isDirty: false, selectedTab: null, activeTab: null })
+    pin.rerender({ isDirty: true, selectedTab: null, activeTab: null })
+
+    expect(pin.selectTab).not.toHaveBeenCalled()
+  })
+
   it('pins a session already dirty at its first render', () => {
     const pin = mountPin(DIRTY_DESKTOP)
 
