@@ -5,6 +5,7 @@ import type { ProviderInstance } from '@/lib/db'
 import {
   draftFromProvider,
   effectiveApiKey,
+  endpointToAdd,
   formatCustomHeaders,
   isHttpUrl,
   maskApiKey,
@@ -479,6 +480,20 @@ describe('isHttpUrl', () => {
     'example.com/v1',
   ])('refuses %j', (value) => {
     expect(isHttpUrl(value)).toBe(false)
+  })
+})
+
+describe('endpointToAdd', () => {
+  it.each([
+    ['http://localhost:11434/v1', 'http://localhost:11434/v1'],
+    ['  http://localhost:11434/v1 ', 'http://localhost:11434/v1'],
+    ['\thttps://api.example.com\n', 'https://api.example.com'],
+  ])('returns %j trimmed as %j', (value, endpoint) => {
+    expect(endpointToAdd(value)).toBe(endpoint)
+  })
+
+  it.each(['', '   ', 'localhost:11434', ' ftp://x ', 'http://'])('refuses %j', (value) => {
+    expect(endpointToAdd(value)).toBeNull()
   })
 })
 

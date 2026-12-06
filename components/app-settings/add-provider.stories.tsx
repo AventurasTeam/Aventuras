@@ -37,6 +37,15 @@ const COPY = {
   cancel: t('settings:providers.add.endpoint.cancel'),
 }
 
+// Checked on every frame, not once after a sleep: a late steal must fail, not slip past the check.
+async function expectFocusHeld(element: HTMLElement, ms = 300) {
+  const until = performance.now() + ms
+  while (performance.now() < until) {
+    expect(document.activeElement).toBe(element)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+}
+
 const isDisabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true'
 const spies = () => ({ onOpenChange: fn(), onAddNative: fn(), onAddCompatible: fn() })
 
@@ -245,5 +254,18 @@ export const PhoneCompatibleWaitsForTheSheet: Story = {
     const dialog = await findEndpointDialog()
     expect(within(dialog).getByRole('textbox', { name: COPY.field })).toBeVisible()
     expect(args.onAddNative).not.toHaveBeenCalled()
+  },
+}
+
+/** The field takes focus when the dialog opens, and the closing picker doesn't take it back. */
+export const EndpointFieldKeepsFocus: Story = {
+  args: spies(),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await openPicker()
+    await userEvent.click(screen.getByRole('menuitem', { name: typeName('openai-compatible') }))
+    const dialog = await findEndpointDialog()
+    const field = within(dialog).getByRole('textbox', { name: COPY.field })
+    await expectFocusHeld(field)
   },
 }

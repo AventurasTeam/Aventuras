@@ -31,7 +31,7 @@ import type { ProviderType } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-import { isHttpUrl } from './provider-card-draft'
+import { endpointToAdd } from './provider-card-draft'
 
 export type AddProviderControlProps = {
   /** Listed in this order; the Providers panel passes `BUILT_PROVIDER_TYPES`. */
@@ -109,6 +109,13 @@ export function AddProviderControl({
   )
 }
 
+// The endpoint dialog opens as this Popover closes; Radix would hand focus back to the trigger
+// behind it a tick after the dialog's field took it.
+function keepFocusAnotherSurfaceTook(event: Event) {
+  const active = document.activeElement
+  if (active && active !== document.body) event.preventDefault()
+}
+
 function PopoverPicker({ label, button, types, open, onOpenChange, onPick }: PickerArmProps) {
   const triggerRef = useRef<ComponentRef<typeof PopoverTrigger>>(null)
   const openRef = useRef(open)
@@ -128,7 +135,7 @@ function PopoverPicker({ label, button, types, open, onOpenChange, onPick }: Pic
   }
 
   return (
-    <Popover ariaLabel={label} onOpenChange={report}>
+    <Popover ariaLabel={label} onOpenChange={report} onCloseAutoFocus={keepFocusAnotherSurfaceTook}>
       <PopoverTrigger ref={triggerRef} asChild>
         {button}
       </PopoverTrigger>
@@ -223,11 +230,11 @@ function AddEndpointDialog({
 }) {
   // One input with a submit: component state, not a form (code-conventions.md → Forms).
   const [endpoint, setEndpoint] = useState('')
-  const trimmed = endpoint.trim()
-  const valid = isHttpUrl(trimmed)
+  const toAdd = endpointToAdd(endpoint)
+  const valid = toAdd !== null
   const reason = t('settings:providers.add.endpoint.invalid')
   const add = () => {
-    if (valid) onAdd(trimmed)
+    if (toAdd !== null) onAdd(toAdd)
   }
   // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the dialog.
   const submitOnWeb = (event: TextInputKeyPressEvent) => {
@@ -251,7 +258,7 @@ function AddEndpointDialog({
           label={t('settings:providers.add.endpoint.label')}
           required
           stacked
-          error={trimmed !== '' && !valid ? reason : undefined}
+          error={endpoint.trim() !== '' && !valid ? reason : undefined}
         >
           <Input
             aria-label={t('settings:providers.add.endpoint.label')}

@@ -121,6 +121,12 @@ export function isHttpUrl(value: string): boolean {
   return HTTP_URL.test(value.trim())
 }
 
+/** The endpoint to add, trimmed, or null while the text isn't an http(s) URL. */
+export function endpointToAdd(value: string): string | null {
+  const trimmed = value.trim()
+  return isHttpUrl(trimmed) ? trimmed : null
+}
+
 /** 8 dots, plus the last 3 characters of a key of 12 or more; empty for an empty key. */
 export function maskApiKey(key: string): string {
   if (key === '') return ''
