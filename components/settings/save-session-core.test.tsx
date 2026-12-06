@@ -414,6 +414,16 @@ describe('createSaveSession — single dirty tab', () => {
     expect(session.api().snapshot.dirtyFields).toEqual(['alpha-card edit'])
   })
 
+  it('ignores a clean section on another tab that registered before the dirty one', () => {
+    const surface = makeSurface({ singleDirtyTab: true })
+    const session = mountSession(
+      [section('beta-card', 'beta', { dirtyFields: [] }), section('alpha-card', 'alpha')],
+      { surface },
+    )
+
+    expect(session.api().snapshot.dirtyFields).toEqual(['alpha-card edit'])
+  })
+
   it('logs in production instead of throwing, and keeps both sections', () => {
     vi.stubGlobal('__DEV__', false)
     const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
