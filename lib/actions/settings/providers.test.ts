@@ -50,12 +50,11 @@ describe('provider mutators', () => {
     expect(cfg.providers[0].id).toBe('prov-1')
   })
 
-  it('quickWireModel wires narrative + one agent profile + all six assignments + default', async () => {
+  it('quickWireModel wires narrative + one agent profile + all six assignments', async () => {
     await addProvider(oaiProvider, { db, runInTransaction })
     await quickWireModel({ providerId: 'prov-1', modelId: 'm-1' }, { db, runInTransaction })
 
     const cfg = appSettingsStore.getAppSettings()
-    expect(cfg.defaultProviderId).toBe('prov-1')
     expect(cfg.profiles.filter((p) => p.kind === 'narrative')).toHaveLength(1)
     expect(cfg.profiles.filter((p) => p.kind === 'agent')).toHaveLength(1)
     expect(Object.keys(cfg.assignments).sort()).toEqual(
@@ -492,6 +491,22 @@ describe('addProvider and the default provider', () => {
     await addProvider(second, ctx())
 
     expect((await storedRow()).defaultProviderId).toBe('prov-1')
+  })
+
+  it('leaves the default on the first provider when quickWireModel picks a model on the second', async () => {
+    await addProvider(oaiProvider, ctx())
+    await addProvider(second, ctx())
+    expect((await storedRow()).defaultProviderId).toBe('prov-1')
+
+    await quickWireModel({ providerId: 'prov-2', modelId: 'm-2' }, ctx())
+
+    expect((await storedRow()).defaultProviderId).toBe('prov-1')
+    const cfg = appSettingsStore.getAppSettings()
+    expect(cfg.defaultProviderId).toBe('prov-1')
+    expect(cfg.profiles.map((p) => p.modelRef)).toEqual([
+      { providerId: 'prov-2', modelId: 'm-2' },
+      { providerId: 'prov-2', modelId: 'm-2' },
+    ])
   })
 
   it('makes the added provider the default when providers are stored but none is the default', async () => {

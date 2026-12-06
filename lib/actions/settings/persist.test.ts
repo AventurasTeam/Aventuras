@@ -228,7 +228,11 @@ describe('the providers.ts writers under a failed re-read', () => {
     [
       'quickWireModel',
       () => quickWireModel({ providerId: 'prov-1', modelId: 'm-1' }, ctx()),
-      (r) => expect(r.default_provider_id).toBe('prov-1'),
+      (r) =>
+        expect(JSON.parse(r.profiles as string)).toMatchObject([
+          { kind: 'narrative', modelRef: { providerId: 'prov-1', modelId: 'm-1' } },
+          { kind: 'agent', modelRef: { providerId: 'prov-1', modelId: 'm-1' } },
+        ]),
     ],
   ]
 
