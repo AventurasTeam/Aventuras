@@ -677,6 +677,11 @@ describe('testValueFor', () => {
     })
   })
 
+  it('sends a typed key with its edge spaces', () => {
+    const draft = edit(ANTHROPIC, { key: { mode: 'replaced', value: '  sk-typed  ' } })
+    expect(testValueFor(ANTHROPIC, draft).apiKey).toBe('  sk-typed  ')
+  })
+
   it('drops a cleared override and emptied headers, and sends no key for a removed one', () => {
     const stored: ProviderInstance = { ...PROXIED, customHeaders: { 'X-Org': 'a' } }
     const value = testValueFor(
