@@ -1,8 +1,9 @@
 import { useIsFocused } from '@react-navigation/native'
-import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router'
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BackHandler, Platform, View } from 'react-native'
 
+import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { readerHref } from '@/components/reader/reader-href'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
@@ -392,12 +393,12 @@ export default function WizardRoute() {
       ) : step === 2 ? (
         <StepCalendar />
       ) : step === 3 ? (
-        <StepWorld onSetupAssist={() => router.push('/settings' as Href)} />
+        <StepWorld onSetupAssist={() => router.push(settingsTabHref('profiles'))} />
       ) : step === 4 ? (
-        <StepCast onSetupAssist={() => router.push('/settings' as Href)} />
+        <StepCast onSetupAssist={() => router.push(settingsTabHref('profiles'))} />
       ) : (
         <>
-          <StepOpening onSetupAssist={() => router.push('/settings' as Href)} />
+          <StepOpening onSetupAssist={() => router.push(settingsTabHref('profiles'))} />
           {embedFailure && (
             <View className="mt-4 gap-3 rounded-md border border-danger bg-bg-base p-4">
               <Text className="text-sm font-medium text-danger">
@@ -419,7 +420,7 @@ export default function WizardRoute() {
                 <Button
                   size="sm"
                   variant="secondary"
-                  onPress={() => router.push('/settings?tab=memory' as Href)}
+                  onPress={() => router.push(settingsTabHref('memory'))}
                 >
                   <Text>{t('wizard:finish.embedFailed.openSettings')}</Text>
                 </Button>

@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useMemo } from 'react'
 
+import { settingsTabHref } from '@/components/app-settings/settings-links'
 import { MANUAL_CLOSE_REFUSAL, type OwedCloseRun } from '@/lib/actions'
 import {
   STORY_OVERRIDE_TARGETS,
@@ -133,7 +134,7 @@ const FIX_LABEL = {
   'tool-calling-off': FIX_PROFILE,
 } as const satisfies Record<ConfigFailureKind, string>
 
-const PROVIDER_SETTINGS_ROUTE = '/settings?tab=providers'
+const PROFILE_SETTINGS_ROUTE = settingsTabHref('profiles')
 
 // The story's Models tab, where an override and its settings live. It's inside the story, so it
 // takes no story-leave guard.
@@ -534,7 +535,7 @@ export function useConfigFixAction(
     return toOverride(storyId)
   return {
     label: t(isConfigFailureKind(failure) ? FIX_LABEL[failure] : 'reader:systemEntry.fixDefault'),
-    onPress: () => leaveStory(() => router.push(PROVIDER_SETTINGS_ROUTE)),
+    onPress: () => leaveStory(() => router.push(PROFILE_SETTINGS_ROUTE)),
   }
 }
 
@@ -593,7 +594,7 @@ export function useProfileFixAction(
       }
     return {
       label: t('reader:systemEntry.fixProfile'),
-      onPress: () => leaveStory(() => router.push(PROVIDER_SETTINGS_ROUTE)),
+      onPress: () => leaveStory(() => router.push(PROFILE_SETTINGS_ROUTE)),
     }
   }, [enabled, overridden, storyId, leaveStory, router])
 }
