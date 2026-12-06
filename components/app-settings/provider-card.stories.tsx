@@ -132,12 +132,15 @@ type HarnessProps = Pick<
   withUnmount?: boolean
   /** A write landing in the store (a Save, a menu write), applied by an `Apply stored change` press. */
   storedChange?: Partial<ProviderInstance>
+  /** The press also resets the draft from the new stored values, as a Save does. */
+  storedChangeResetsDraft?: boolean
 }
 
 /** Holds the draft, the open cards and the rename request, as the Providers panel does. */
 function CardHarness({
   provider: initialProvider,
   storedChange,
+  storedChangeResetsDraft = false,
   initialDraft,
   initialExpanded = true,
   frame = 'wide',
@@ -168,7 +171,11 @@ function CardHarness({
         <Pressable
           accessibilityRole="button"
           aria-label={APPLY_STORED_CHANGE}
-          onPress={() => setProvider((current) => ({ ...current, ...storedChange }))}
+          onPress={() => {
+            const next = { ...provider, ...storedChange }
+            setProvider(next)
+            if (storedChangeResetsDraft) setDraft(draftFromProvider(next))
+          }}
         >
           <Text>{APPLY_STORED_CHANGE}</Text>
         </Pressable>
@@ -709,6 +716,54 @@ export const AResultLineClearsOnAKeyEdit: Story = {
     await press(KEY.edit)
     await userEvent.type(await visibleKeyInput(), 'x')
     await waitFor(() => expect(inCard().queryByText(TEST.ok)).not.toBeInTheDocument(), WAIT)
+  },
+}
+
+const COMPACT_HEADERS = '{"X-Org":"team-foo","X-Team":"writers"}'
+
+/** The reset after a Save indents the headers it saved: the request is the same, so the line stays. */
+export const ASaveThatReformatsHeadersKeepsTheTestLine: Story = {
+  args: {
+    provider: OLLAMA,
+    isDefault: false,
+    initialDraft: { customHeadersText: COMPACT_HEADERS },
+    storedChange: { customHeaders: { 'X-Org': 'team-foo', 'X-Team': 'writers' } },
+    storedChangeResetsDraft: true,
+  },
+  play: async () => {
+    await press(TEST.button, OLLAMA)
+    await expect(await inCard(OLLAMA).findByText(TEST.ok, {}, WAIT)).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: APPLY_STORED_CHANGE }))
+    await press(FIELD.headers, OLLAMA)
+    await expect(
+      await inCard(OLLAMA).findByRole('textbox', { name: FIELD.headers }, WAIT),
+    ).toHaveValue('{\n  "X-Org": "team-foo",\n  "X-Team": "writers"\n}')
+    await settle()
+    await expect(inCard(OLLAMA).getByText(TEST.ok)).toBeVisible()
+  },
+}
+
+/** A new layout or order of the same headers sends the same request: the run goes on. */
+export const ReformattingHeadersKeepsARunningTest: Story = {
+  args: {
+    provider: OLLAMA,
+    isDefault: false,
+    initialDraft: { customHeadersText: COMPACT_HEADERS },
+    onTest: fn(held),
+  },
+  play: async ({ args }) => {
+    await press(TEST.button, OLLAMA)
+    await expect(await inCard(OLLAMA).findByText(TEST.running, {}, WAIT)).toBeVisible()
+    await press(FIELD.headers, OLLAMA)
+    const headers = await inCard(OLLAMA).findByRole('textbox', { name: FIELD.headers }, WAIT)
+    await userEvent.type(headers, '{Enter}')
+    await expect(headers).toHaveValue(`${COMPACT_HEADERS}\n`)
+    await userEvent.keyboard('{Control>}a{/Control}')
+    await userEvent.paste('{"X-Team":"writers","X-Org":"team-foo"}')
+    await expect(headers).toHaveValue('{"X-Team":"writers","X-Org":"team-foo"}')
+    await settle()
+    await expect(testCall(args.onTest)[1].aborted).toBe(false)
+    await expect(inCard(OLLAMA).getByText(TEST.running)).toBeVisible()
   },
 }
 

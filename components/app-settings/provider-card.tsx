@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils'
 import {
   effectiveApiKey,
   maskApiKey,
+  parseCustomHeadersText,
   providerDraftFault,
   providerDraftTouchesWire,
   providerWireFault,
@@ -82,11 +83,14 @@ const LINE_TONE: Record<LineTone, string> = {
   danger: 'text-danger',
 }
 
-// What Test sends, less what can't change the request: a padded endpoint, an empty replacement.
+// What Test sends, less what can't change the request: a padded endpoint, an empty replacement,
+// headers text that parses to the same headers in another layout or order.
 function wireSignature(provider: ProviderInstance, draft: ProviderCardDraft): string {
-  return [effectiveApiKey(provider, draft), draft.endpoint.trim(), draft.customHeadersText].join(
-    '\u0000',
-  )
+  const parsed = parseCustomHeadersText(draft.customHeadersText)
+  const headers = parsed.ok
+    ? { parsed: Object.entries(parsed.headers ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)) }
+    : { text: draft.customHeadersText }
+  return JSON.stringify([effectiveApiKey(provider, draft), draft.endpoint.trim(), headers])
 }
 
 function storedRefreshSignature(provider: ProviderInstance): string {
