@@ -8,6 +8,7 @@ import type { SettingsResetOutcome } from '@/lib/boot'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { getDatabaseFileRevealAction } from '@/lib/recovery'
+import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
 type SettingsRecoveryScreenProps = {
@@ -35,9 +36,7 @@ export function SettingsRecoveryScreen({ onReset }: SettingsRecoveryScreenProps)
         if (outcome === 'still-unreadable') setStatus('failed')
       },
       (error: unknown) => {
-        logger.error('bootstrap.settings_reset_failed', {
-          error: error instanceof Error ? error.message : String(error),
-        })
+        logger.error('bootstrap.settings_reset_failed', { error: messageOf(error) })
         setStatus('failed')
       },
     )
