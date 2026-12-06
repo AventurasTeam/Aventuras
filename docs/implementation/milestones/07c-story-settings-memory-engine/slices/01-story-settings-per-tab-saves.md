@@ -731,6 +731,37 @@ What 7c.2 builds on:
   later Save rewrites the same values and a Discard loses nothing.
   Recommended: accept, and say so in Implementation notes; guarding it
   would need the session to report the stale outcome to the switch.
+  Since Slice 7.4 the session is the shared core
+  (`components/settings/save-session-core.tsx`), which already has that
+  guard as an option: `resetOnStaleStore` resets the drafts on a
+  stale-store save, so a released switch leaves nothing dirty (App
+  Settings turns it on). It is separate from `singleDirtyTab`, the
+  one-dirty-tab dev check this slice turns on, and the two can
+  disagree: with the check on and the drafts kept, the second tab
+  turning dirty throws in dev (probed at 7.4's review). Accepting needs
+  the check relaxed for that case; otherwise turn both on, and fold
+  them into one option, which `code-conventions.md → Type design` asks
+  for. Found at Slice 7.4's review (2026-12-06).
+- **Story Settings' churning-section test can't fail.** In
+  `components/story-settings/save-session.test.tsx` (`ChurningSection`,
+  about `:144-157`) the section never reads the session, so no publish
+  re-renders it and the republish loop the test guards against can't
+  start: with the publish effect keyed on the array rather than its
+  serialized key, the core's own test fails (`publish loop: 28
+renders`) and this one stays green, on main as well. The core's test
+  (`components/settings/save-session-core.test.tsx`, the churning
+  case) is the real pin. Default: rework or drop the Story copy with
+  this slice's test changes. Found at Slice 7.4's review (2026-12-06).
+- **The snapshot's invalid fields are three optionals that go
+  together.** `SaveSessionSnapshot`
+  (`components/settings/save-session-snapshot.ts:19-29`) carries
+  `invalidReason`, `invalidSectionId` and `invalidTab`, always set or
+  absent as one, and Story Settings' chrome still branches on a reason
+  without a tab (`components/story-settings/save-session-chrome.tsx:17-19`),
+  a state that can't occur. Default: one `invalid?: { reason, sectionId,
+tab }`, changing Story Settings' exported snapshot type with this
+  slice's session work. Older than Slice 7.4; found at its review
+  (2026-12-06).
 - **What the branch line counts.** Recommended: every entry on the
   branch but `system` rows, the opening included, since a system notice
   is transient

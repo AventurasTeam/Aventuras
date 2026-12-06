@@ -851,6 +851,21 @@ exclusion.
 - **Probe timing.** The probe runs on `Finish`, as the download does.
   Probing on pick would warn earlier at the cost of a call per pick;
   the plan may switch if the stories show the wait reads badly.
+- **A key that can't go on the wire** (from Slice 7.4's Implementation
+  notes, its D3). `providerInstanceSchema.apiKey` refuses a key outside
+  printable ASCII and tab, and Step 3's insert parses through
+  `addProviderOps`, so such a key fails at `Finish` as a parse error.
+  Default: Step 3's key field refuses it first with App Settings'
+  message (`settings:providers.draft.faults.unsendableKey`, through the
+  same predicate, `isSendableHeaderValue` from `lib/db`). Its endpoint
+  field likewise refuses what App Settings' does
+  (`isHttpUrl` in `components/app-settings/provider-card-draft.ts`):
+  anything but an absolute `http:` or `https:` URL with no query or
+  fragment and a host fetch's URL parser accepts, since the schema
+  doesn't check a stored endpoint and a scheme-less one resolves
+  against the app's own origin, the key with it. Routed here at Slice
+  7.4's review (2026-12-06), which settled the triage item for App
+  Settings' card and add dialog.
 
 ## Implementation notes
 

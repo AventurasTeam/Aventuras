@@ -1,5 +1,6 @@
 import { useRouter, type Href } from 'expo-router'
 
+import { settingsTabHref } from '@/components/app-settings/settings-links'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -17,9 +18,9 @@ import type { EmbedBlockedFields, EmbedderGateBlockedReason } from './finish'
 
 // Routed to the tab that holds the fix: only the install reasons go to Embedding models, and
 // `no-model` stays on Memory, where a local user picks a model and a provider user names one.
-const INSTALL_TAB = '/settings?tab=embedding-models' as Href
-const SELECT_TAB = '/settings?tab=memory' as Href
-const PROVIDERS_TAB = '/settings?tab=providers' as Href
+const INSTALL_TAB = settingsTabHref('embedding-models')
+const SELECT_TAB = settingsTabHref('memory')
+const PROVIDERS_TAB = settingsTabHref('providers')
 
 export function embedGateAction(reason: EmbedderGateBlockedReason): {
   href: Href

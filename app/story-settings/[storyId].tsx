@@ -12,7 +12,7 @@ import { Breadcrumb, type BreadcrumbSegment } from '@/components/compounds/bread
 import { StoryStatusPill } from '@/components/compounds/story-status-pill'
 import { readerHref } from '@/components/reader/reader-href'
 import { ScreenShell } from '@/components/shells/screen-shell'
-import { StorySettingsShell } from '@/components/shells/story-settings-shell'
+import { SettingsShell } from '@/components/shells/settings-shell'
 import { AboutPanel } from '@/components/story-settings/about-panel'
 import { AuthoringAidsPanel } from '@/components/story-settings/authoring-aids-panel'
 import { storyPillPhase, useStoryGenerationGate } from '@/components/story-settings/generation-run'
@@ -376,12 +376,13 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
         />
       }
     >
-      <StorySettingsShell
+      <SettingsShell
         groups={groups}
         activeTab={activeTab}
         onSelectTab={selectTab}
         panelData={panelData}
         renderPanel={renderPanel}
+        barBelowPanes
         saveBar={
           <StorySettingsSaveBar
             enabled={isFocused}

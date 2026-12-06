@@ -944,7 +944,25 @@ change amends the scope above.
   the same race, and the pickers stay enabled while a test runs. Older
   than Slice 7.5; found at its review (2026-12-05) and moved here from
   triage. Default: key the result to the model it was run for, or drop
-  a result whose model is no longer the default.
+  a result whose model is no longer the default. Since Slice 7.4, App
+  Settings keeps its panels mounted, so leaving Memory mid-test (its
+  `Manage` to Embedding models, say) and returning is a second path to
+  the race. Found during Slice 7.4's CodeRabbit review (2026-12-06).
+  Default for both paths: the rebuilt card commits a result only for the
+  request and configuration that started it.
+
+- **Where the batch limit's draft lives** (from Slice 7.4's
+  Implementation notes, its D1). 7.4 holds every provider card's draft
+  in the Providers panel, keyed by provider id, so a section outlives
+  its card (`components/app-settings/use-provider-drafts.ts`,
+  `provider-draft-section.tsx`). Default: the batch limit's draft is
+  held there the same way, keyed to its provider, whichever shape the
+  plan picks above; a card-local draft would unmount with its provider.
+  Its patch omits an unchanged key rather than setting it to
+  `undefined`: the session's dev collision check counts every `set`
+  key, while C2's apply skips an `undefined` one, so such a key can
+  refuse a save in dev as a false collision. Routed here at Slice 7.4's
+  review (2026-12-06).
 
 - **The probe's refusal reason.** `probeProviderEmbeddingDim` reports
   any write `recordProviderEmbeddingDim` didn't land as

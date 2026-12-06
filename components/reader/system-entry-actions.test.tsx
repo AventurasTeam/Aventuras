@@ -1236,7 +1236,7 @@ describe('useConfigFixAction', () => {
 
     act(() => result.current?.onPress())
 
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
     expect(router.navigate).not.toHaveBeenCalled()
   })
 
@@ -1271,7 +1271,7 @@ describe('useConfigFixAction', () => {
     expect(router.push).not.toHaveBeenCalled()
 
     act(() => held.forEach((proceed) => proceed()))
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
   it('keeps the in-story override fix off the story-leave guard', () => {
@@ -1336,7 +1336,7 @@ describe('useProfileFixAction', () => {
     expect(router.push).not.toHaveBeenCalled()
 
     act(() => held.forEach((proceed) => proceed()))
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
   // Every reader row takes this action: a fresh identity per render re-renders them all per chunk.
@@ -1531,7 +1531,7 @@ describe('useSystemEntryActions', () => {
 
     act(() => actions.fixAction?.onPress())
 
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
   it("reads Fix story override on the can't-call-tools entry when the story overrides lore-mgmt", () => {
@@ -1624,7 +1624,7 @@ describe('useSystemEntryActions', () => {
     )
     act(() => result.current.fixAction?.onPress())
     expect(leaveStory).toHaveBeenCalledTimes(1)
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
   // generation-pipeline.md → Cut-off replies → Whose setting it was: every Fix profile follows the
@@ -1874,7 +1874,7 @@ describe('window and capability-hint entries', () => {
       )
       act(() => result.current.fixAction?.onPress())
       expect(leaveStory).toHaveBeenCalledTimes(1)
-      expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+      expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
     })
 
     // `Set window` is the window's remedy, hidden until App Settings has its editor.
@@ -1960,7 +1960,7 @@ describe('a profile with no model selected', () => {
     const fix = fixOf(toSystemFailureMeta(error, undefined))
     expect(fix?.label).toBe('Fix profile')
     act(() => fix?.onPress())
-    expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
   it("words a pass's entry in the classifier's terms and offers Fix profile", () => {

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   appSettingsConfigSchema,
+  isDroppedHeaderName,
+  isHeaderToken,
+  isSendableHeaderValue,
   modelProfileSchema,
   providerInstanceSchema,
 } from './app-settings-schema'
@@ -317,6 +320,100 @@ describe('providerInstanceSchema — custom headers, batch limit, capability ove
       }).success,
     ).toBe(false)
   })
+})
+
+describe('providerInstanceSchema — API key', () => {
+  const keyParses = (apiKey: string) =>
+    providerInstanceSchema.safeParse({ ...VALID_PROVIDER, apiKey }).success
+
+  it.each([
+    ['a zero-width space', 'sk-abc​'],
+    ['an accented letter', 'sk-é'],
+    ['a no-break space', 'sk- '],
+    ['a line feed', 'sk\n'],
+  ])('refuses a key holding %s, which no request can carry', (_label, apiKey) => {
+    expect(keyParses(apiKey)).toBe(false)
+  })
+
+  it('refuses it at the apiKey path with the key rule', () => {
+    const result = providerInstanceSchema.safeParse({ ...VALID_PROVIDER, apiKey: 'sk-abc​' })
+    expect(result.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([
+      [['apiKey'], 'An API key is printable ASCII or a tab'],
+    ])
+  })
+
+  it.each([
+    ['nothing', ''],
+    ['leading and trailing spaces', '  sk-abc  '],
+    ['a tab', 'sk\tabc'],
+  ])('takes a key holding %s, unchanged', (_label, apiKey) => {
+    expect(providerInstanceSchema.parse({ ...VALID_PROVIDER, apiKey }).apiKey).toBe(apiKey)
+  })
+})
+
+describe('header predicates', () => {
+  const headersParse = (customHeaders: Record<string, string>) =>
+    providerInstanceSchema.safeParse({ ...VALID_PROVIDER, customHeaders }).success
+
+  it.each(['X-Api-Key', "!#$%&'*+-.^_`|~", 'x-api-key2'])('isHeaderToken takes %j', (name) => {
+    expect(isHeaderToken(name)).toBe(true)
+  })
+
+  it.each(['', 'X Key', 'X-Key:', 'X-Kéy'])('isHeaderToken refuses %j', (name) => {
+    expect(isHeaderToken(name)).toBe(false)
+  })
+
+  it.each(['Bearer tok', 'a\tb', ' tok ', ''])('isSendableHeaderValue takes %j', (value) => {
+    expect(isSendableHeaderValue(value)).toBe(true)
+  })
+
+  it.each(['tok\n', 'tok\r', 'tok\u0000', 'tok€', 'toké', 'tok ', 'tok​'])(
+    'isSendableHeaderValue refuses %j',
+    (value) => {
+      expect(isSendableHeaderValue(value)).toBe(false)
+    },
+  )
+
+  it.each([
+    'Cookie',
+    'cookie',
+    'PROXY-Authorization',
+    'sec-fetch-mode',
+    'User-Agent',
+    'Access-Control-Request-Private-Network',
+  ])('isDroppedHeaderName folds case and drops %j', (name) => {
+    expect(isDroppedHeaderName(name)).toBe(true)
+  })
+
+  it.each(['X-Org', 'Authorization', 'Proxy', 'X-Sec-Key'])(
+    'isDroppedHeaderName keeps %j',
+    (name) => {
+      expect(isDroppedHeaderName(name)).toBe(false)
+    },
+  )
+
+  // One definition for the schema and the card: a name or value the predicate passes, the
+  // schema takes, and the reverse.
+  it.each(['Cookie', 'HOST', 'Proxy-Custom', 'Sec-Key', 'X-Org', 'Authorization'])(
+    'isDroppedHeaderName agrees with the schema on %j',
+    (name) => {
+      expect(headersParse({ [name]: 'v' })).toBe(!isDroppedHeaderName(name))
+    },
+  )
+
+  it.each(['X Key', 'X-Kéy', 'X-Key'])('isHeaderToken agrees with the schema on %j', (name) => {
+    expect(headersParse({ [name]: 'v' })).toBe(isHeaderToken(name))
+  })
+
+  it.each(['  tok  ', 'a\tb', 'tok ', 'tok​', 'tok\n'])(
+    'isSendableHeaderValue agrees with the header and key rules on %j',
+    (value) => {
+      expect(headersParse({ 'X-Key': value })).toBe(isSendableHeaderValue(value))
+      expect(providerInstanceSchema.safeParse({ ...VALID_PROVIDER, apiKey: value }).success).toBe(
+        isSendableHeaderValue(value),
+      )
+    },
+  )
 })
 
 describe('modelProfileSchema', () => {

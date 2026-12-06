@@ -27,7 +27,7 @@ if (typeof __DEV__ === 'undefined' || __DEV__) {
   }
 }
 
-/** Rail position of a tab. `computeSnapshot` resolves it to order the save bar. */
+/** Rail position of a tab: the save session orders the save bar and the merged parts by it. */
 function storySettingsTabOrder(id: StorySettingsTabId): number {
   return STORY_SETTINGS_TAB_IDS.indexOf(id)
 }

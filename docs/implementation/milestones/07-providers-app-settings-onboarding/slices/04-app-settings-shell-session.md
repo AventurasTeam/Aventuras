@@ -748,42 +748,233 @@ which lands its Story Settings change on top of this slice:
 
 ## Open questions
 
-- **Generalize the session, or build a second.** Default: generalize.
-  Story Settings' session is story-typed only at its edges (the section's
-  contribution, the merge, the two error classes, the flagged-field
-  confirm, `storySettingsTabOrder`); its intents queue, commit, reset
-  after save and leave resolution are surface-agnostic and tested. A
-  core parameterized by the contribution, the merge and the commit, with
-  the confirm optional, serves both, and Milestone 7c's Slice 7c.1 moves
-  Story Settings to per-tab saves on top of it (its R1). A second
-  session copies
-  about 600 tested lines. The first task decides; criterion 7 holds a
-  generalization to Story Settings' existing tests.
-- **Custom header values show in clear.** The key is masked; a proxy's
-  auth header in the custom-headers JSON is not, as the wireframe draws
-  it. Developer, at planning: keep, or mask the values when the field
-  isn't focused.
-- **A panel that owns the pane's scroll.** The shared shell wraps every
-  panel in its own `ScrollView` (`story-settings-shell.tsx:104-110`).
-  If 7.7's first task finds a 340-model list windows on Android only
-  when the Providers panel owns the pane's scroll, the registry entry
-  takes a flag that renders that panel bare. 7.4 doesn't build it ahead
-  of that answer; 7.7 takes it to the developer.
-- **A custom header named like the provider's auth header.** The
-  wireframe's OpenAI-compatible example sets `Authorization`. 7.4
-  refuses no name; which one wins on the wire is 7.6's to settle.
-
-- **A key holding a character a header can't carry.** `apiKey` is a
-  bare string (`lib/db/app-settings/app-settings-schema.ts:143`), so a
-  key pasted with an invisible character (a zero-width space) saves,
-  and every call then fails before it is sent: `new Request` throws on
-  the header, which the catalog fetch reports as `network`
-  (`lib/ai/catalog.ts:157-159`). Slice 7.3's D1 refuses such values in
-  custom headers (printable ASCII and tab, in the schema), not in the
-  key. Default: the key field refuses them with a message; refusing them
-  in the schema too is a schema change for the developer. Found at Slice
-  7.3's review (2026-12-05); older than 7.3.
+None open. Generalizing the session (path A), custom header values in
+clear (D2) and refusing an unsendable key (D3) are answered under
+[Implementation notes](#implementation-notes). A panel that owns the
+pane's scroll is
+[Slice 7.7](./07-model-lists-capability-editors.md)'s first task, and
+which of two same-named headers wins on the wire is
+[Slice 7.6](./06-provider-adapters.md)'s custom-headers scope.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+**For Milestone 7c's Slice 7c.1 (criterion 27).**
+
+- **The session was generalized (path A).** `createSaveSession` in
+  `components/settings/save-session-core.tsx` is the surface-agnostic
+  core: sections, the intent queue, the commit, reset after save and
+  leave resolution, parameterized by a section's contribution, a merge,
+  an error classifier, the tab order and a log prefix, with the confirm
+  optional. Its snapshot helpers are in
+  `components/settings/save-session-snapshot.ts`. Story Settings'
+  `components/story-settings/save-session.tsx` and
+  `save-session-state.ts` wrap it and keep every export, signature, log
+  kind and wiring message, `getColumnPatch` and the `confirm` outcome
+  included; their tests pass with one import edit, the `vi.mock`
+  specifier retargeted to the snapshot module.
+  `components/app-settings/save-session.tsx` is App Settings' instance.
+- **The per-tab rule is the core's `singleDirtyTab`**, a dev check that
+  every dirty section sits on one tab, off by default; App Settings
+  turns it on with `resetOnStaleStore`, which resets the drafts on a
+  stale-store save so a tab switch the save released leaves nothing
+  dirty behind. 7c.1 turns `singleDirtyTab` on for Story Settings. The
+  two options can disagree (the check on, the drafts kept: the next
+  tab to turn dirty throws in dev), which 7c.1's Open questions carry.
+- **The merge order changed for Story Settings.** The core hands
+  `merge` its parts by tab order, then a section's `rank` (absent reads
+  as 0), then id, where Story Settings' session used mount order. The
+  two differ only when two sections set one key, which dev refuses and
+  production logs; Story Settings' collision message still says "mount
+  order".
+- **For Slice 7c.2 (its criterion 52).** The rank is in the core
+  (`railOrdered` in `components/settings/save-session-snapshot.ts`,
+  `rank?` on a section's registration and dirty state); 7c.2 types it
+  on Story Settings' wrapper registration. The definition channel goes
+  in Story Settings' contribution and its `merge`
+  (`components/story-settings/save-session.tsx`), since the core never
+  reads a contribution; the confirm note goes beside `flaggedFields` in
+  the core's section state and snapshot, where the confirm already
+  lives. The core's stale-reference path returns the published reason,
+  never the error's, which 7c.2's Open questions carry.
+- **The switch is `barBelowPanes`**, on `SettingsShell`
+  (`components/shells/settings-shell.tsx`, `StorySettingsShell` renamed
+  with `git mv`). Story Settings' route alone passes it, and on phone
+  the bar then sits below both panes; without it every tier shows the
+  bar in the detail pane, below the panel's scroller. 7c.1 stops
+  passing it and removes the branch.
+- **No shared tab-switch guard.** App Settings guards its switches in
+  its own hook, `components/app-settings/use-app-settings-tabs.ts`
+  (`requestTab`, beside the link handling that shares its queue), so
+  7c.1's `requestTab` calls the session's leave request directly
+  (`useStorySettingsSaveSession().requestLeave`).
+- **Criterion 25's rule is `usePinDirtyTab`**, in
+  `components/settings/use-pin-dirty-tab.ts`: when the session turns
+  dirty with no tab selected, it selects the tab shown by default.
+  7c.1's tab hook can call it as App Settings' does.
+- **The carried phone save-bar lift wasn't needed (C3).** With one
+  shell and a save covering one tab, the bar never has to survive the
+  list state; the roadmap no longer carries the item.
+
+**Developer decisions.**
+
+- **Provider drafts live above the cards (D1, a deviation).**
+  [Provider cards](#provider-cards) said a card's draft lives at the
+  card. The Providers panel holds each card's draft keyed by provider
+  id (`components/app-settings/use-provider-drafts.ts`) and registers
+  one section per provider, so a section outlives its card: a provider
+  that leaves the store while its draft is dirty keeps the tab dirty
+  and invalid, its reason naming the provider by the last display name
+  the draft saw, and Discard clears it; a clean draft for a gone
+  provider is dropped. Cards are controlled, which is also what keeps a
+  draft across a collapse. A card-local draft would unmount with its
+  provider and drop silently, since 7.3 reloads the store before it
+  throws the stale-reference error.
+  [Slice 7.12](./12-provider-embedding-embedder-block.md)'s batch-limit
+  section is held the same way, keyed to its provider.
+- **Custom header values show in clear (D2, Open question 2).** The
+  disclosure is the wireframe's plain JSON textarea. It is collapsed by
+  default, so opening it is the reveal, and captured calls already
+  redact header values by name.
+- **A key that can't go on the wire is refused (D3, Open question 5).**
+  `providerInstanceSchema.apiKey` takes the rule 7.3's D1 set for
+  header values, printable ASCII and tab with edge spaces allowed,
+  through the same regex, as
+  [`data-model.md → App settings storage`](../../../../data-model.md#app-settings-storage)
+  says; the card's key field refuses first, with its own message. The
+  rule also refuses U+0080 to U+00FF, which fetch would send and a
+  server would refuse as `auth`. No migration: only a dev database
+  could hold such a key, and its boot parse would fail. **For
+  [Slice 7.13](./13-onboarding-banners.md):** its Step 3 key field
+  refuses such a key with the same message, rather than meeting the
+  parse error at Finish, since its insert parses through
+  `addProviderOps`.
+
+**Settled during planning and execution.**
+
+- **The provider card is an Accordion item, canon over the plan.** The
+  plan hand-rolled the card's collapse;
+  [accordion.md → Card vs strip](../../../../ui/patterns/accordion.md#card-vs-strip--composition)
+  lists App Settings' provider list among the Accordion's card-style
+  users, so the card is an `AccordionItem`
+  (`components/app-settings/provider-card.tsx`) inside the Providers
+  panel's `Accordion type="multiple"`, whose `value` the panel holds.
+  `Rename` adds the card's id to `value` and bumps a focus request
+  for the name field; the `⋯` menu is the trigger's sibling, since the
+  trigger is a button on web. A collapsed body unmounts. Later slices
+  that touch the card build on this: 7.7 moves refresh onto section
+  heads, 7.12 adds a batch-limit field, and 7.14 adds `Remove` to the
+  menu.
+- **Per-tab saving is the guard's, not a commit filter.** Panels stay
+  mounted, and every tab change while dirty goes through `requestTab`
+  and the session's leave request, Memory's `Manage` and an arriving
+  link included, so only the shown tab can be dirty. The session
+  commits every dirty section, and a dev check refuses dirty sections
+  on two tabs. A later slice that switches tabs from a panel calls
+  `requestTab`; the tab hook returns no unguarded select.
+- **A late stale reference is `invalid`.**
+  `AppSettingsStaleReferenceError` from the commit maps to
+  `{ status: 'invalid' }`, with the section's reason once it has
+  republished it from the reloaded store, and is logged as a blocked
+  save: no failed toast, the tab still dirty, a queued leave still
+  waiting. `SaveOutcome`'s `invalid.reason` became optional for it.
+- **Links consume their parameters.** App Settings reads `tab` and
+  `add` on every change, applies them once and clears them with
+  `navigation.setParams`, so a consumed `?tab=` leaves the URL on web,
+  and `embedder-health.spec.ts` asserts the selected tab instead. A
+  `tab=composer` link is ignored until Milestone 7c mounts its panel:
+  the accept list is the nine rail tabs.
+- **Provider type names are locale keys**
+  (`settings:providers.types.<type>`, all seven), so 7.6's widening
+  needs no locale edit; `defaultProviderDisplayName` in `lib/ai` takes
+  the translated name and the names in use.
+- **`Test`** is disabled, with its reason, while the draft's key,
+  endpoint or custom headers are invalid; a new `Test`, a change to one
+  of those fields and unmount abort the running one and clear its line.
+- **Immediate writes** (add, `Set as default`, `Clear model cache`,
+  refresh) go through `runImmediateWrite`
+  (`components/app-settings/immediate-write.ts`), which toasts a stale
+  or failed write and logs every outcome; a success shows on the card,
+  with no toast.
+- **The key field** shows eight dots and the key's last three
+  characters for a key of 12 characters or more, dots alone below that;
+  `Edit` replaces the key and `Remove` empties it. An empty key reads
+  `(empty — not required)` on OpenAI-compatible and `(not set)` on a
+  native type.
+- **Custom headers:** empty text and `{}` remove `customHeaders`, and
+  the card's validation mirrors the schema through the predicates
+  `lib/db` now exports (`isHeaderToken`, `isSendableHeaderValue`,
+  `isDroppedHeaderName`).
+- **Open questions 3 and 4 stay with their slices.** No bare-panel flag
+  was built (7.7's to take to the developer), and no custom header name
+  is refused beyond the schema's rules; which wins on the wire is 7.6's.
+- **A section whose ops diff the live store passes its draft for the
+  after-commit check** (`getDraftSnapshot`). The commit rehydrates the
+  store before that check, so a live diff comes back empty. A section
+  that compares its draft with the store then reads clean (under the
+  tests, before the check runs), so a queued Save-and-leave proceeds;
+  the failure is that the held draft is
+  never reset and resurfaces stale, dirty with its old value, after a
+  later store change. Story Settings' sections leave it out and behave
+  as before.
+- **A stale-store save resets App Settings' drafts** (the core's
+  `resetOnStaleStore`, on for App Settings only). The write is on disk;
+  kept drafts behind a tab switch the save released would leave a
+  second dirty tab. Story Settings keeps its drafts on that outcome, as
+  before. Its bar's reason for a card's fault names the card
+  (`<name>: <reason>`), since two cards can be dirty at once.
+- **A section's patch carries no `undefined` value.** The session's
+  collision check counts every key of a patch's `set` as written, while
+  C2's apply skips a key whose value is `undefined`, so such a key could
+  refuse a save in dev as a false collision. No 7.4 section builds one;
+  [Slice 7.11](./11-profiles-model-settings-form.md)'s profile sections
+  and [Slice 7.12](./12-provider-embedding-embedder-block.md)'s
+  batch-limit section omit an unchanged key rather than set it to
+  `undefined`.
+- **The reader's fix constant is `PROFILE_SETTINGS_ROUTE`**, renamed
+  with its target; Slice 7.15 edits the same two push lines' guard.
+- **Mutation checks**, each on a copy restored by `cp`, with the red
+  runs in the PR: the core's own churning-section test goes red with
+  the publish effect's serialized-key guard removed, and a reach probe
+  shows Story Settings' retargeted `vi.mock` wraps the `upsertSection`
+  the core calls (Story Settings' own churning test can't fail: its
+  section never re-renders on a session change, as at this slice's
+  start); mapping the stale-reference outcome to `rejected`, in the
+  classifier and in the core, turns criterion 4's late-reference test
+  in `components/app-settings/save-session.test.tsx` red; putting
+  `quickWireModel`'s `defaultProviderId` write back turns criterion
+  21's test in `lib/actions/settings/providers.test.ts` red.
+- **Criterion 23** was observed on the desktop dev app: with the
+  wizard-assist target unassigned, the wizard's `Set up in Settings`
+  opened App Settings on Profiles.
+
+**Settled at the slice review.**
+
+- **An App Settings section must pass `getDraftSnapshot`**, and the
+  session API offers `discardProvider(id)` alone: the core's
+  `discardOwner` keys owners as `provider:<id>` and is off both
+  wrappers' APIs, so Slice 7.14's deletion calls `discardProvider`.
+- **Cards rank in the bar.** Each provider section passes its card's
+  position as its `rank`, so with two cards dirty the bar lists their
+  fields, and shows the one reason it picks, in card order, a gone
+  provider's draft after the cards.
+- **The endpoint check** (`isHttpUrl` in
+  `components/app-settings/provider-card-draft.ts`, behind the card and
+  the add dialog) also refuses a query or a fragment, which the request
+  builder would join its path into, and a host fetch's URL parser
+  refuses (a forbidden code point, a numeric last label that isn't a
+  dotted quad, a zero-led octet the parser would read as octal).
+  Slice 7.13's Step 3 endpoint field takes the same check (its Open
+  questions).
+- **A card's field order follows its type**: an OpenAI-compatible card
+  shows the endpoint above the key, so its bar labels and its first
+  fault put the endpoint first.
+- **Lines that announce sit in standing live regions**: the card's
+  Test line (polite) and refresh failure line (assertive), and the
+  recovery screen's reset-failed line (assertive), each mounted before
+  its text with `collapsable={false}`; TalkBack on the slot AVD spoke
+  the Test and refresh lines, and stayed silent with the Test region's
+  `collapsable={false}` removed
+  ([Android flattens a live region off a layout-only `View`](../../../lessons-learned/android-flattens-live-regions.md)).
+- **The add picker takes one pick per opening**, since a closing Sheet's
+  rows still take presses on phone, and the endpoint dialog stays busy
+  until the add lands, keeping the endpoint when it fails.

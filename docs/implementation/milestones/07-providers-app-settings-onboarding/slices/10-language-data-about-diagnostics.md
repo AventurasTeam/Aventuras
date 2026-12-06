@@ -92,7 +92,7 @@ main has no strings of its own (`electron/boot-failure.ts:6`) and builds
 the packaged menu before the database opens (`electron/main.ts:279-280`).
 The diagnostics gate inside `lib/diagnostics` already folds in
 `__DEV__` (`lib/boot/bootstrap.ts:38-45`), but App Settings and the
-Actions menu read the stored flag (`app/settings/index.tsx:59-60`,
+Actions menu read the stored flag (`components/app-settings/panels/diagnostics-tab-panel.tsx:16-17`,
 `components/compounds/app-actions-menu.tsx:63`), so a dev build shows
 capture off while the sinks run.
 
@@ -441,7 +441,7 @@ staying pure.
 
 **The tab.** An instant tab mounting the panel with the hook's values
 and the existing setters, and the `__DEV__` `Dev routes` button it
-carries today (`app/settings/index.tsx:155-159`).
+carries today (`components/app-settings/panels/diagnostics-tab-panel.tsx:26-30`).
 
 **The Actions menu.** `AppActionsMenu` passes `effectiveEnabled`, not
 the stored flag, as `diagnosticsEnabled`

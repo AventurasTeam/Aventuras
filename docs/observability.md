@@ -291,7 +291,7 @@ convention, and the expectation that subsystems route through
   with its detail and, for a rejection, the status and redacted URL),
   `http_call_buffer_full`, `wizard_assist_failed` and
   `wizard_assist_threw` (a wizard call that failed, or threw before it
-  went out), `wizard_opening_unresolved_refs`, `setup_save_failed`,
+  went out), `wizard_opening_unresolved_refs`,
   `setup_quick_wire_failed`, `setup_add_custom_failed`,
   `catalog_refresh_failed` (warn,
   `lib/actions/settings/catalog-refresh.ts`: a model-list refresh's

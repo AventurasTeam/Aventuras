@@ -178,8 +178,8 @@ and raise the truncation toast.
 `/v1/models` publishes `meta.n_ctx: 131072` on every model, the field the
 catalog fetch reads as the model's window
 ([`architecture.md → Detection`](../../docs/architecture.md#detection)), so
-**Fetch models** in the dev provider form stores a window no dev turn comes
-near.
+**Refresh models** on a provider's card in App Settings stores a window no
+dev turn comes near.
 
 ## Passthrough and recording
 

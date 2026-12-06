@@ -117,6 +117,27 @@ export function setContextWindowOverride(dbPath: string, modelId: string, tokens
   })
 }
 
+// The seeded provider has no `cachedAt`; a `Clear model cache` spec writes one first (the closed
+// endpoint's launch refresh fails and keeps it). Runs before launch.
+export function setProviderModelCache(
+  dbPath: string,
+  cache: { cachedAt: number; models: { id: string; listed?: true }[] },
+): void {
+  updateProviders<{
+    id: string
+    cachedAt?: number
+    cachedModels?: { id: string; listed?: true }[]
+  }>(dbPath, (providers) => {
+    const target = providers.find((provider) => provider.id === 'prov_local')
+    // Unwritten, the clear would have nothing to remove and its assertion would pass on the seed.
+    if (target === undefined) {
+      throw new Error('cannot seed a model cache: the fixture has no prov_local')
+    }
+    target.cachedAt = cache.cachedAt
+    target.cachedModels = cache.models
+  })
+}
+
 // Move the app-level embedding default off the seeded stories' model, which is
 // the only difference the story-open upgrade prompt asks about. Runs before launch.
 export function setAppEmbeddingModelId(dbPath: string, modelId: string): void {

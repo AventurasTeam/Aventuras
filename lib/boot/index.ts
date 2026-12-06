@@ -1,2 +1,2 @@
-export { useBootstrap, type BootPhase } from './use-bootstrap'
+export { useBootstrap, type BootPhase, type SettingsResetOutcome } from './use-bootstrap'
 export { registerRejectionHandler } from './rejection-handler'

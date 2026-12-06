@@ -89,6 +89,7 @@ export {
   type ProviderType,
   type ProviderWire,
 } from './provider-wire'
+export { defaultProviderDisplayName } from './provider-display-name'
 export { normalizeEndpoint } from './endpoint'
 export { CATALOG_FETCH_TIMEOUT_MS } from './catalog'
 export { CatalogFetchError, type CatalogFailure, type CatalogFailureKind } from './catalog-error'

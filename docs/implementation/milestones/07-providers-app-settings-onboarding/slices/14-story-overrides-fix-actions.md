@@ -301,7 +301,8 @@ Every link below is C6's; `<slot>` is the agent the failure names.
   The suggestion strip's config failure names `suggestion`
   (`app/reader-composer/[branchId].tsx:507-512`); the cut-off notice names
   `narrative` (`:1895-1900`). `useConfigFixAction` and
-  `useProfileFixAction` take the slot, and `PROVIDER_SETTINGS_ROUTE` goes.
+  `useProfileFixAction` take the slot, and `PROFILE_SETTINGS_ROUTE` (7.4's
+  rename of `PROVIDER_SETTINGS_ROUTE`, `system-entry-actions.tsx:137`) goes.
 - **The builders (C6).** Every link comes from C6's one module,
   `components/app-settings/settings-links.ts`, which 7.4 creates. This
   slice imports 7.11's `slot` builder, 7.4's `add=1` builder and 7.7's
@@ -732,8 +733,8 @@ The reader's fix actions:
     lands on App Settings · Profiles at the narrative profile's card with
     no story-leave dialog, and Back returns to the reader with the entry in
     place (`e2e/tests/reader-failure-retry.spec.ts`).
-19. `grep -rn "PROVIDER_SETTINGS_ROUTE" components app` and
-    `grep -n "'/settings' as Href" app/wizard.tsx` find nothing; the
+19. `grep -rn "PROFILE_SETTINGS_ROUTE" components app` and
+    `grep -n "settingsTabHref('profiles')" app/wizard.tsx` find nothing; the
     wizard's three callbacks push what the wizard's chooser returns,
     whose test in `components/app-settings/settings-links.test.ts` pins
     `/settings?tab=profiles&slot=wizard-assist` with a provider stored
@@ -955,6 +956,18 @@ Canon and hygiene:
   without storing a custom id; a `listed` flag on fetched entries
   (C10) now tells the two apart. Found at Slice 7.3's review
   (2026-12-05).
+
+- **A stale reference whose reload fails carries no reason.** This
+  slice's deletion makes a stale reference reachable: a provider deleted
+  in SQL after the store was read. Slice 7.3's `runReferenceGuarded`
+  (`lib/actions/settings/persist.ts:92-93`) discards its reload's status
+  and always throws `AppSettingsStaleReferenceError`, so when that
+  reload fails the store still holds the provider, its section publishes
+  no reason, and the save session's `invalid` outcome carries none: the
+  bar stays enabled and a second Save fails the same way, silently.
+  Should the writer report the reload's outcome (a C2 change), so the
+  session can show a fallback reason? Found at Slice 7.4's CodeRabbit
+  review (2026-12-06).
 
 ## Implementation notes
 

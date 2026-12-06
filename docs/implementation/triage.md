@@ -216,30 +216,6 @@ slice-planning gate forces its resolution before that slice is planned.
   decides the body pass and how a short value is matched there without
   blanking common words.
 
-- **A scheme-less endpoint resolves against the app's own origin, and
-  the key goes with it.** An endpoint such as `192.168.1.5:8080/v1`
-  isn't an absolute URL, so the renderer's fetch resolves it against
-  the page: in the packaged app `app://bundle/192.168.1.5:8080/v1/models`,
-  which the bundle protocol's SPA fallback (`electron/bundle-path.ts`)
-  answers `200` with `index.html`. The Bearer key reaches the app's own
-  protocol handler, and the catalog fetch fails as `http`, not as a bad
-  endpoint. `localhost:1234/v1` parses as a `localhost:` scheme and
-  rejects instead. The stored `endpoint` has no URL validation
-  (`lib/db/app-settings/app-settings-schema.ts:63`). On Android the
-  native fetch refuses such a URL (`MalformedURLException`) and the call
-  fails as `network` with nothing sent (device run at Slice 7.2's
-  review). Other endpoint shapes break too: one with a scheme that
-  doesn't parse (a bad port, a space in the host) fails as `network`
-  with no call-log row, since the capture builds its `Request` before
-  logging; one carrying a query string (`?api-version=…`) or a fragment
-  joins the path into it (`…?api-version=X/models`). Found at
-  Slice 7.2's review (2026-12-04). **Settled by** refusing at entry
-  anything but an absolute `http:` or `https:` URL with no query or
-  fragment. Slice 7.4's invalid-draft check already refuses a "non-URL
-  endpoint" and is the likely home; Slice 7.3's `normalizeEndpoint`
-  only trims and strips trailing slashes for comparison, and runs at
-  no save.
-
 - **Two catalog filters let non-chat models through.** NIM's
   whole-part filter (`lib/ai/catalog-rows.ts:51-95`) keeps
   `nvidia/nv-embedcode-7b-v1`, `nvidia/nv-rerankqa-mistral-4b-v3` and
@@ -376,7 +352,7 @@ slice-planning gate forces its resolution before that slice is planned.
   and logs under its own key.
 
 - **The interim provider form's custom add skips the listed-id
-  guard.** `components/compounds/provider-setup-form.tsx` (~:183-191)
+  guard.** `components/compounds/provider-setup-form.tsx` (:30-32, :71-79)
   calls `addCustomModelId` for any id, so a model the fetched list
   already names is stored as a custom id too, where Story Settings'
   add selects it without a write. Pre-existing. Found at Slice 7.3's
@@ -404,3 +380,210 @@ slice-planning gate forces its resolution before that slice is planned.
   which left them for want of a shared home. **Settled by** one test
   helper module under `lib/actions/settings/__tests__/` the files
   import.
+
+- **App Settings shows no tab context on phone.** With a tab open on
+  phone, App Settings' top bar reads only `App Settings`, while
+  [`collapse.md → Two-pane navigation surfaces`](../ui/foundations/mobile/collapse.md#two-pane-navigation-surfaces-world-plot-settings)
+  has the content route's sub-header or breadcrumb show the selected
+  row (`Story Settings / Generation`), and
+  [`app-settings.md → Mobile expression`](../ui/screens/app-settings/app-settings.md#mobile-expression)
+  draws the phone top bar as `[←] [App Settings] [⚲]`. Story Settings
+  has the breadcrumb. A matching App Settings segment would need the
+  tab-switch guard, since
+  [`save-sessions.md → Session semantics`](../ui/patterns/save-sessions.md#session-semantics)
+  counts a breadcrumb segment among the guarded tab changes. Older than
+  Slice 7.4, which left it. Found at Slice 7.4's planning (2026-12-06).
+  **Settled by** a canon call between the two docs, then either an App
+  Settings breadcrumb segment behind the tab-switch guard or a Mobile
+  expression line saying App Settings shows none.
+
+- **Boot-recovery failures leave no record.** `logger` drops every kind
+  outside its four `app.*` always-recorded ones while diagnostics are
+  off (`lib/diagnostics/core/logger.ts`), and they are effectively off
+  on the pre-Router recovery screen, so its
+  `bootstrap.settings_reset_failed` and the other `bootstrap.*` logs on
+  that path are never kept. Making them reliable adds the kinds to the
+  always-recorded set, a policy change under
+  [`observability.md → Console mirroring`](../observability.md#console-mirroring).
+  Found at Slice 7.4's planning (2026-12-06). **Settled by** that policy
+  call.
+
+- **`messageOf` can throw on a null-prototype value.** `lib/thrown.ts:3`
+  falls back to `String(error)`, which throws "Cannot convert object to
+  primitive value" for `Object.create(null)`, so a helper that promises
+  never to reject and calls `messageOf` in its catch can reject. Theoretical
+  for today's writers, which throw `Error`s. Found during Slice 7.4's
+  execution (2026-12-06). **Settled by** a guarded stringify in
+  `messageOf` (a `try` around `String`, or `Object.prototype.toString`).
+
+- **`MultiSelect` announces no expanded state on desktop.**
+  `components/ui/multi-select.tsx:135,158` sets
+  `accessibilityState={{ expanded: open }}`, which RN Web drops (it maps
+  `aria-expanded`, not `accessibilityState`), so the trigger carries no
+  `aria-expanded` on web; `components/reader/chapter-chip.tsx:30` shows
+  the `aria-expanded` form. Found during Slice 7.4's execution
+  (2026-12-06). **Settled by** adding `aria-expanded={open}` to both
+  triggers, with a test on web.
+
+- **The shared `Popover` can lose a Dialog's focus to its trigger.**
+  `components/ui/popover.tsx:126-130` passes `onCloseAutoFocus` through
+  with no guard for focus another surface already took, where
+  `components/ui/searchable-overlay-list.tsx:1382-1386` has one, so a
+  Popover entry that opens a Dialog in the same pass probably loses the
+  dialog's focus to the trigger. Slice 7.4's add picker guards it locally
+  (`components/app-settings/add-provider.tsx`); other consumers are
+  unverified. Found during Slice 7.4's execution (2026-12-06).
+  **Settled by** moving the guard into `PopoverContent`'s default, then
+  dropping the local one.
+
+- **`font-mono` on an `Input` or `Textarea` crashes Android.** The
+  primitives (`components/ui/input.tsx:123-135`,
+  `components/ui/textarea.tsx:86-109`) hand a consumer's font-family
+  class straight to the native `TextInput`; `font-mono` resolves to the
+  comma-separated `--font-mono` stack (`global.css:48`), which reaches
+  Android as an array and fails with "Error while updating property
+  'fontFamily' … ReadableNativeArray cannot be cast to java.lang.String".
+  Slice 7.4's provider card works around it with `web:font-mono`
+  (`components/app-settings/provider-card.tsx`). Found during Slice 7.4's
+  execution (2026-12-06); confirmed on an Android AVD at its review for
+  the `Textarea` too, and recorded in
+  [a font-family stack crashes an Android `TextInput`](lessons-learned/font-stack-crashes-android-textinput.md).
+  **Settled by** a primitive guard (or a single native mono family).
+
+- **An auto-focused field in a dialog strands its close focus.**
+  `components/ui/focus-return.ts:73-77`: a field with `autoFocus` takes
+  focus before the dialog's `onOpenAutoFocus` reads its openers, so
+  `focusOpeners` keeps the dialog's own opener (a menu row about to
+  unmount) instead of the overlay's origin, and close focus lands on
+  `<body>`. Any dialog with an auto-focused field opened from a menu row
+  is exposed; Slice 7.4's endpoint dialog focuses its field from
+  `onOpenAutoFocus` instead (`components/app-settings/add-provider.tsx`).
+  Candidates, unverified: `components/reader/branch-create-modal.tsx:94`
+  and `components/story/duplicate-story-dialog.tsx:137`. Found during
+  Slice 7.4's execution (2026-12-06). **Settled by** a substrate fix in
+  `focusOpeners` (or a dialog `initialFocus` prop), then dropping the
+  local one.
+
+- **A ref passed to `Input` or `Textarea` replaces the native text
+  sync's.** `components/ui/input.tsx:124,137` and
+  `components/ui/textarea.tsx:88,111` set `ref={hostRef}` and then
+  spread the rest props, so on native a consumer's `ref` wins and
+  `useControlledTextSync` never gets its host, and a programmatic
+  `value` change stops reaching the field. No consumer passes one today;
+  Slice 7.4's endpoint dialog passes its ref on web only. Found during
+  Slice 7.4's execution (2026-12-06). **Settled by** merging the two
+  refs in the primitives.
+
+- **Phone settings section headers: uppercase or sentence case.**
+  [`collapse.md → Two-pane navigation surfaces`](../ui/foundations/mobile/collapse.md#two-pane-navigation-surfaces-world-plot-settings)
+  asks for uppercase section headers on the phone settings list, while
+  [`story-settings.md → Mobile expression`](../ui/screens/story-settings/story-settings.md#mobile-expression)
+  and Slice 7.4 ask for sentence-case captions, which the shared
+  `SettingsShell` renders (`components/shells/settings-shell.tsx:75-78`).
+  Found during Slice 7.4's execution (2026-12-06). **Settled by** a canon
+  call between the two docs.
+
+- **A skipped guarded catalog write can be toasted as saved.**
+  `storeModelCatalog` checks the endpoint against the store
+  (`lib/actions/settings/catalog-store.ts:147-151`), then writes through
+  a SQL `CASE` that skips when the row's endpoint differs (`:98`). A
+  session commit landing between the two skips the write. If the row's
+  read-back then fails and so does the store's re-read,
+  `readRowProvider` throws `AppSettingsStaleStoreError` (`:54`) without
+  knowing whether the write landed, as `lib/actions/settings/errors.ts:1-5`
+  documents, and App Settings' immediate-write helper
+  (`components/app-settings/immediate-write.ts:42-45`) shows
+  [C2](milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)'s
+  "saved, but the app's copy is stale" for a write that never landed. The window is a few milliseconds and
+  needs two failed reads. Found during Slice 7.4's CodeRabbit review
+  (2026-12-06). **Settled by** a C2 carve-out for guarded writers, or a
+  split of 7.3's error (`landed: 'yes' | 'unknown'`).
+
+- **A leave taken during a save can skip the guard after a revert.**
+  `requestLeave`'s clean fast path
+  (`components/settings/save-session-core.tsx:502-511`, Story Settings'
+  code moved verbatim from `components/story-settings/save-session.tsx:410-419`)
+  proceeds while a commit is in flight if the draft was reverted to the
+  stored value during the write. On a route leave the reverted value is
+  lost and the written one lands; on an App Settings tab switch nothing
+  is lost, but the old tab republishes dirty. The window is a revert
+  within the write (tens of milliseconds). Found during Slice 7.4's
+  CodeRabbit review (2026-12-06). Owner: Milestone 7c's Slice 7c.1, which
+  reworks Story Settings' session for per-tab saves. **Settled by**
+  queueing a leave while `committing`, and counting a committed but not
+  persisted section as still dirty in the post-write release, with tests
+  on both surfaces.
+
+- **Two polite live regions are flattened away on Android.**
+  `components/compounds/memory-run-banner.tsx:51` and
+  `components/compounds/save-bar.tsx:114-118` put `role="status"` and
+  `aria-live` on a layout-only `View` with no `collapsable={false}`. RN
+  0.83's view flattening keeps a native view for neither the role nor a
+  live region (`ViewShadowNode.cpp`'s `formsStackingContext` and
+  `formsView`, and Android's `HostPlatformViewTraitsInitializer.h`), so
+  on Android the region leaves the native tree and never announces.
+  Confirmed at Slice 7.4's review on an Android AVD with TalkBack: the
+  save bar's line changed from 1 to 2 unsaved changes with nothing
+  spoken (`nodeLiveRegion=0`), and the card's Test region went silent
+  with only its `collapsable={false}` removed
+  ([Android flattens a live region off a layout-only `View`](lessons-learned/android-flattens-live-regions.md));
+  the banner wasn't run. The banner's comment says `aria-live` is what maps to
+  Android's live region, which holds only while the view survives.
+  Slice 7.4's provider card keeps its Test region with
+  `collapsable={false}`, as `components/reader/branch-chip.tsx:65-66`
+  keeps its anchor. The bare `role="alert"` regions
+  (`components/reader/branch-create-modal.tsx:98`,
+  `components/compounds/scene-edit-form.tsx:219` and others) look
+  exposed too; unverified. Found during Slice 7.4's CodeRabbit review
+  (2026-12-06). **Settled by** `collapsable={false}` on each region, and
+  a TalkBack check.
+
+- **Every dev launch on Android raises a LogBox warnings toast.**
+  `components/ui/controlled-text-sync.native.ts:3-5` deep-imports three
+  `react-native/Libraries/Components/TextInput/*NativeComponent`
+  modules for their `Commands`, and React Native warns "Deep imports
+  from the 'react-native' package are deprecated" for each as the
+  bundle loads, so the dev client shows "Open debugger to view
+  warnings" on the home screen at every launch (a boot catalog refresh
+  against an unreachable endpoint adds its `provider.catalog_refresh_failed`
+  warning when diagnostics are on). The toast hides real warnings and
+  swallows taps at the bottom of the screen; a React Native release
+  that drops deep imports breaks the module outright. Found on an
+  Android AVD at Slice 7.4's review (2026-12-06), where it had been
+  taken for an App Settings warning. **Settled by** reaching the
+  commands through a public API, or a patch that exports them.
+
+- **Any throw from boot sends the app to the settings-reset screen.**
+  `lib/boot/use-bootstrap.ts:25-27` maps every `runBootstrap` rejection
+  to `config-corrupt`, so a bug in boot code outside settings
+  (`registerAllDomains`, the pipeline registrations, `wireDrainWorker`
+  in `lib/boot/bootstrap.ts`) shows the recovery screen, whose Reset
+  erases providers and keys and then reports `ready` for a boot that
+  never finished. The settings hydrate and crash recovery catch their
+  own errors, so no user action is known to trigger it. Older than
+  Slice 7.4, which only made Reset report its outcome. Found at Slice
+  7.4's review (2026-12-06). **Settled by** a separate boot-failure
+  phase (a retry, not a reset) for throws that aren't the settings
+  read.
+
+- **A closing Sheet's rows still take presses.** gorhom keeps a Sheet's
+  content mounted and touchable through its exit animation (about a
+  second), so a second tap, or a double-tap, on a row whose handler
+  closes the Sheet runs the handler twice. Slice 7.4's add-provider
+  picker added two providers from one double-tap on phone and now
+  accepts one pick per opening (`components/app-settings/add-provider.tsx`);
+  `components/compounds/overflow-menu.tsx:107-116` has the same shape
+  (every phone Actions-style menu), unverified. Found at Slice 7.4's
+  review (2026-12-06). **Settled by** rows going inert while the Sheet
+  closes, in `components/ui/sheet.tsx`, then dropping the local guard.
+
+- **`Popover` has no controlled `open`, so its controlled consumers each
+  sync it by hand.** `@rn-primitives/popover`'s Root takes only
+  `onOpenChange`, so `ImporterMenu`
+  (`components/compounds/importer-menu.tsx:78-83`) and Slice 7.4's add
+  picker (`components/app-settings/add-provider.tsx`) each drive the
+  popover from their `open` prop through the trigger ref's `open()` and
+  `close()`, with their own echo handling. A third controlled menu
+  would copy it again. Found by Slice 7.4's review simplifier
+  (2026-12-06). **Settled by** a controlled `open` on
+  `components/ui/popover.tsx`'s `Popover`, then dropping both copies.

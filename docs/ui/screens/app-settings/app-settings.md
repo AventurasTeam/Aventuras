@@ -28,8 +28,10 @@ Cross-cutting principles that govern this surface are in
   (per-row edit / delete on the Providers, Profiles, Embedding
   models, and Agent-assignments lists)
 - [Actions menu (contextual zone)](../../patterns/actions-menu.md#contextual-zone)
-  (App Settings contributes Diagnostics-Hub launch + tab-jump
-  commands to the universal `⚲` directory)
+  (App Settings contributes nothing to the contextual zone for v1;
+  `Open Diagnostics Hub` sits in the menu's
+  [`APP` group](../../patterns/actions-menu.md#curated-core), beside
+  `Open App Settings`)
 - [Persistent app-level banners](../../patterns/banners.md)
   (the story list's unconfigured and profile-error banners route to
   this surface; App Settings hosts none)
@@ -145,8 +147,9 @@ configured provider renders as a collapsible row:
 Each provider carries:
 
 - **Display name** — user-chosen, shown in dropdowns and assignments.
-  Defaults to the type name with a `(N)` suffix when multiple of the
-  same type exist (`Anthropic`, `Anthropic (2)`, etc.).
+  Defaults to the type name, with a `(N)` suffix when that name is
+  already taken (`Anthropic`, `Anthropic (2)`, etc.); a renamed first
+  Anthropic leaves the next one plain `Anthropic`.
 - **Type badge** — small chip in the card header next to the display
   name. Shows the underlying provider type so the user always knows
   what each instance is regardless of its display name.
@@ -1337,10 +1340,6 @@ expression itself.
 
 ## Screen-specific open questions
 
-- **Custom OpenAI-compatible endpoint UX** — separate "Configure
-  endpoint" surface (URL + auth scheme + model list strategy)?
-  Or inline in the Keys row? Defer until we have a concrete custom
-  endpoint to validate against.
 - **Diagnostics tab depth** — currently lightweight. Likely grows
   over time (cache stats, schema inspector, additional power-user
   config knobs). Observability surfaces themselves live in the
