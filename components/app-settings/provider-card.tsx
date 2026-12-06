@@ -161,7 +161,7 @@ function Disclosure({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         onPress={onToggle}
         className={cn(
           'flex-row items-center gap-2 px-3 py-2',
@@ -380,7 +380,7 @@ export function ProviderCard({
             name: provider.displayName,
             type: typeName,
           })}
-          accessibilityState={{ expanded }}
+          aria-expanded={expanded}
           onPress={() => onExpandedChange(!expanded)}
           className={cn(
             'flex-1 flex-row flex-wrap items-center gap-2 px-3 py-2',

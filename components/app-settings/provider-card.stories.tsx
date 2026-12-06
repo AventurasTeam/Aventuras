@@ -218,7 +218,37 @@ function testCall(
   return mocked(onTest).mock.calls[index]!
 }
 
-const held = (): Promise<TestProviderResult> => new Promise(() => {})
+// Settles only on abort, rejecting with the signal's reason as `testProvider` does.
+const held = (_value: ProviderInstance, signal: AbortSignal): Promise<TestProviderResult> =>
+  new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  })
+
+// A spy from an earlier story may still be in place: count from here.
+function spyOnErrors() {
+  const errors = spyOn(logger, 'error')
+  errors.mockClear()
+  return errors
+}
+
+// The card attached its handlers first, so they have run once this sees the run reject.
+async function expectQuietAbort(
+  onTest: ProviderCardProps['onTest'],
+  index: number,
+  errors: ReturnType<typeof spyOnErrors>,
+): Promise<void> {
+  await expect(mocked(onTest).mock.results[index]!.value).rejects.toHaveProperty(
+    'name',
+    'AbortError',
+  )
+  await expect(errors).not.toHaveBeenCalledWith(
+    'action_layer.app_settings_test_failed',
+    expect.anything(),
+  )
+}
+
+// Long enough for a state set by a settled run to paint, were the card to set one.
+const settle = () => new Promise((resolve) => setTimeout(resolve, 100))
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve: (value: T) => void = () => {}
@@ -235,12 +265,14 @@ export const NativeCollapsed: Story = {
   play: async () => {
     const header = inCard().getByRole('button', { name: headerLabel(ANTHROPIC) })
     await expect(header).toBeVisible()
+    await expect(header).toHaveAttribute('aria-expanded', 'false')
     await expect(inCard().getByText(t('settings:providers.card.defaultBadge'))).toBeVisible()
     await expect(inCard().queryByRole('textbox', { name: FIELD.name })).not.toBeInTheDocument()
     await userEvent.click(header)
     await expect(await inCard().findByRole('textbox', { name: FIELD.name }, WAIT)).toHaveValue(
       'Anthropic',
     )
+    await expect(header).toHaveAttribute('aria-expanded', 'true')
   },
 }
 
@@ -297,8 +329,11 @@ export const NimHasACollapsedEndpointOverride: Story = {
   play: async () => {
     const c = inCard(NIM)
     await expect(c.queryByRole('textbox', { name: FIELD.endpoint })).not.toBeInTheDocument()
-    await userEvent.click(c.getByRole('button', { name: ENDPOINT_OVERRIDE }))
+    const override = c.getByRole('button', { name: ENDPOINT_OVERRIDE })
+    await expect(override).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(override)
     const field = await c.findByRole('textbox', { name: FIELD.endpoint }, WAIT)
+    await expect(override).toHaveAttribute('aria-expanded', 'true')
     await expect(field).toHaveAttribute(
       'placeholder',
       t('settings:providers.card.endpoint.overridePlaceholder'),
@@ -463,18 +498,25 @@ export const NewTestAbortsTheRunningOne: Story = {
     testCalls = 0
   },
   args: {
-    onTest: fn(async (): Promise<TestProviderResult> => {
-      testCalls += 1
-      return testCalls === 1 ? held() : { ok: true }
-    }),
+    onTest: fn(
+      async (value: ProviderInstance, signal: AbortSignal): Promise<TestProviderResult> => {
+        testCalls += 1
+        return testCalls === 1 ? held(value, signal) : { ok: true }
+      },
+    ),
   },
   play: async ({ args }) => {
+    const errors = spyOnErrors()
     await press(TEST.button)
     await expect(await inCard().findByText(TEST.running, {}, WAIT)).toBeVisible()
     await press(TEST.button)
     await expect(await inCard().findByText(TEST.ok, {}, WAIT)).toBeVisible()
     await expect(testCall(args.onTest, 0)[1].aborted).toBe(true)
     await expect(testCall(args.onTest, 1)[1].aborted).toBe(false)
+    await expectQuietAbort(args.onTest, 0, errors)
+    await settle()
+    await expect(inCard().getByText(TEST.ok)).toBeVisible()
+    await expect(inCard().queryByText(TEST.failed)).not.toBeInTheDocument()
   },
 }
 
@@ -482,6 +524,7 @@ function wireEditAbortsTheTest(provider: ProviderInstance, edit: () => Promise<v
   return {
     args: { provider, isDefault: false, onTest: fn(held) },
     play: async ({ args }) => {
+      const errors = spyOnErrors()
       await press(TEST.button, provider)
       await expect(await inCard(provider).findByText(TEST.running, {}, WAIT)).toBeVisible()
       const [, signal] = testCall(args.onTest)
@@ -492,6 +535,9 @@ function wireEditAbortsTheTest(provider: ProviderInstance, edit: () => Promise<v
         WAIT,
       )
       await expect(signal.aborted).toBe(true)
+      await expectQuietAbort(args.onTest, 0, errors)
+      await settle()
+      await expect(inCard(provider).queryByText(TEST.failed)).not.toBeInTheDocument()
     },
   }
 }
@@ -516,6 +562,7 @@ export const HeadersEditAbortsARunningTest = wireEditAbortsTheTest(OLLAMA, async
 export const UnmountAbortsARunningTest: Story = {
   args: { withUnmount: true, onTest: fn(held) },
   play: async ({ args }) => {
+    const errors = spyOnErrors()
     await press(TEST.button)
     await expect(await inCard().findByText(TEST.running, {}, WAIT)).toBeVisible()
     await userEvent.click(screen.getByRole('button', { name: 'Unmount card' }))
@@ -524,6 +571,29 @@ export const UnmountAbortsARunningTest: Story = {
       WAIT,
     )
     await expect(testCall(args.onTest)[1].aborted).toBe(true)
+    await expectQuietAbort(args.onTest, 0, errors)
+  },
+}
+
+let lateResult = deferred<TestProviderResult>()
+
+// A provider that ignores the abort and answers anyway: the answer describes the replaced key.
+export const ALateResultAfterAKeyEditShowsNoLine: Story = {
+  beforeEach: () => {
+    lateResult = deferred<TestProviderResult>()
+  },
+  args: { onTest: fn(() => lateResult.promise) },
+  play: async ({ args }) => {
+    await press(TEST.button)
+    await expect(await inCard().findByText(TEST.running, {}, WAIT)).toBeVisible()
+    await press(KEY.edit)
+    await userEvent.type(await visibleKeyInput(), 'x')
+    await waitFor(() => expect(inCard().queryByText(TEST.running)).not.toBeInTheDocument(), WAIT)
+    await expect(testCall(args.onTest)[1].aborted).toBe(true)
+    lateResult.resolve({ ok: true })
+    await lateResult.promise
+    await settle()
+    await expect(inCard().queryByText(TEST.ok)).not.toBeInTheDocument()
   },
 }
 
