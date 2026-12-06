@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
+import { expectFocusHeld } from '@/components/ui/focus-held-probe'
 import { Text } from '@/components/ui/text'
 import { themes } from '@/lib/themes'
 
@@ -328,15 +329,6 @@ function ActionsMenuOpensImporterHarness() {
   )
 }
 
-// Checked on every frame, not once after a sleep: a late steal must fail, not slip past the check.
-async function expectFocusHeld(element: HTMLElement, ms = 200) {
-  const until = performance.now() + ms
-  while (performance.now() < until) {
-    expect(document.activeElement).toBe(element)
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-  }
-}
-
 /**
  * Activating a contextual entry that opens this icon `ImporterMenu` must not let the closing
  * Actions popover steal focus back a tick later — covers mouse and keyboard-Enter activation.
@@ -350,7 +342,7 @@ export const ActionsMenuEntryOpensImporter: Story = {
 
     const blank = await screen.findByRole('menuitem', { name: 'Blank' })
     // Past onCloseAutoFocus's tick-after-unmount fire, not just at the activation instant.
-    await expectFocusHeld(blank)
+    await expectFocusHeld(blank, 200)
     expect(screen.getByRole('menuitem', { name: 'Blank' })).toBeInTheDocument()
 
     await userEvent.keyboard('{Escape}')
@@ -363,7 +355,7 @@ export const ActionsMenuEntryOpensImporter: Story = {
     await userEvent.keyboard('{ArrowDown}{Enter}')
 
     const blankAgain = await screen.findByRole('menuitem', { name: 'Blank' })
-    await expectFocusHeld(blankAgain)
+    await expectFocusHeld(blankAgain, 200)
     expect(screen.getByRole('menuitem', { name: 'Blank' })).toBeInTheDocument()
   },
 }

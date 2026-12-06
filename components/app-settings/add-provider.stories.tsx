@@ -4,6 +4,7 @@ import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
+import { expectFocusHeld } from '@/components/ui/focus-held-probe'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { BUILT_PROVIDER_TYPES, type ProviderType } from '@/lib/ai'
@@ -36,15 +37,6 @@ const COPY = {
   invalid: t('settings:providers.add.endpoint.invalid'),
   confirm: t('settings:providers.add.endpoint.confirm'),
   cancel: t('settings:providers.add.endpoint.cancel'),
-}
-
-// Checked on every frame, not once after a sleep: a late steal must fail, not slip past the check.
-async function expectFocusHeld(element: HTMLElement, ms = 300) {
-  const until = performance.now() + ms
-  while (performance.now() < until) {
-    expect(document.activeElement).toBe(element)
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-  }
 }
 
 const isDisabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true'
@@ -217,7 +209,7 @@ export const EndpointDialogWaitsForTheAdd: Story = {
     await waitFor(() => expect(add).toHaveAttribute('aria-busy', 'true'), WAIT)
     // Add blurs as it disables; the dialog takes focus so Tab stays inside.
     await waitFor(() => expect(document.activeElement).toBe(dialog), WAIT)
-    await expectFocusHeld(dialog)
+    await expectFocusHeld(dialog, 300)
     expect(isDisabled(cancel)).toBe(true)
     expect(isDisabled(within(dialog).getByRole('button', { name: t('close') }))).toBe(true)
     // Enter in the field, which no disabled state gates, is the second press.
@@ -388,6 +380,6 @@ export const EndpointFieldKeepsFocus: Story = {
     await userEvent.click(screen.getByRole('menuitem', { name: typeName('openai-compatible') }))
     const dialog = await findEndpointDialog()
     const field = within(dialog).getByRole('textbox', { name: COPY.field })
-    await expectFocusHeld(field)
+    await expectFocusHeld(field, 300)
   },
 }
