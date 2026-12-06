@@ -209,6 +209,12 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await expect(addedCard).toBeVisible()
     await expect(saveSession.saveBar(page)).toHaveCount(0)
 
+    // The badge starts on the seeded default, so its later absence there is a move, not a never-shown.
+    await expect(
+      appSettings.defaultBadge(appSettings.providerCard(page, SEEDED_PROVIDER)),
+    ).toBeVisible()
+    await expect(appSettings.defaultBadge(addedCard)).toHaveCount(0)
+
     await appSettings.cardMenu(addedCard, added.displayName).click()
     await appSettings.setDefaultMenuItem(page).click()
     await expect.poll(() => readDefaultProviderId(app)).toBe(added.id)
