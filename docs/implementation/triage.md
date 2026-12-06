@@ -468,3 +468,49 @@ slice-planning gate forces its resolution before that slice is planned.
   `SettingsShell` can now show a tab's `secondary` line. Owner unclear
   (Milestone 7c?). Found during Slice 7.4's execution (2026-12-06).
   **Settled by** an owner for the line and the calendar's summary text.
+
+- **`font-mono` on an `Input` or `Textarea` crashes Android.** The
+  primitives (`components/ui/input.tsx:123-135`,
+  `components/ui/textarea.tsx:86-109`) hand a consumer's font-family
+  class straight to the native `TextInput`; `font-mono` resolves to the
+  comma-separated `--font-mono` stack (`global.css:48`), which reaches
+  Android as an array and fails with "Error while updating property
+  'fontFamily' … ReadableNativeArray cannot be cast to java.lang.String".
+  Slice 7.4's provider card works around it with `web:font-mono`
+  (`components/app-settings/provider-card.tsx`). Found during Slice 7.4's
+  execution (2026-12-06). **Settled by** a primitive guard (or a single
+  native mono family), with a lessons-learned entry once the cause is
+  confirmed on a device.
+
+- **An auto-focused field in a dialog strands its close focus.**
+  `components/ui/focus-return.ts:73-77`: a field with `autoFocus` takes
+  focus before the dialog's `onOpenAutoFocus` reads its openers, so
+  `focusOpeners` keeps the dialog's own opener (a menu row about to
+  unmount) instead of the overlay's origin, and close focus lands on
+  `<body>`. Any dialog with an auto-focused field opened from a menu row
+  is exposed; Slice 7.4's endpoint dialog focuses its field from
+  `onOpenAutoFocus` instead (`components/app-settings/add-provider.tsx`).
+  Candidates, unverified: `components/reader/branch-create-modal.tsx:94`
+  and `components/story/duplicate-story-dialog.tsx:137`. Found during
+  Slice 7.4's execution (2026-12-06). **Settled by** a substrate fix in
+  `focusOpeners` (or a dialog `initialFocus` prop), then dropping the
+  local one.
+
+- **A ref passed to `Input` or `Textarea` replaces the native text
+  sync's.** `components/ui/input.tsx:124,137` and
+  `components/ui/textarea.tsx:88,111` set `ref={hostRef}` and then
+  spread the rest props, so on native a consumer's `ref` wins and
+  `useControlledTextSync` never gets its host, and a programmatic
+  `value` change stops reaching the field. No consumer passes one today;
+  Slice 7.4's endpoint dialog passes its ref on web only. Found during
+  Slice 7.4's execution (2026-12-06). **Settled by** merging the two
+  refs in the primitives.
+
+- **Phone settings section headers: uppercase or sentence case.**
+  [`collapse.md → Two-pane navigation surfaces`](../ui/foundations/mobile/collapse.md#two-pane-navigation-surfaces-world-plot-settings)
+  asks for uppercase section headers on the phone settings list, while
+  [`story-settings.md → Mobile expression`](../ui/screens/story-settings/story-settings.md#mobile-expression)
+  and Slice 7.4 ask for sentence-case captions, which the shared
+  `SettingsShell` renders (`components/shells/settings-shell.tsx:85`).
+  Found during Slice 7.4's execution (2026-12-06). **Settled by** a canon
+  call between the two docs.

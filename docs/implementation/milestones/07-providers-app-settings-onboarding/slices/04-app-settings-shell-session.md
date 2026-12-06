@@ -857,8 +857,9 @@ which lands its Story Settings change on top of this slice:
 **Settled during planning and execution.**
 
 - **The provider card is an Accordion item, canon over the plan.** The
-  plan hand-rolled the card's collapse; `docs/ui/patterns/accordion.md`
-  lists App Settings' provider list among the Accordion's card-variant
+  plan hand-rolled the card's collapse;
+  [accordion.md → Card vs strip](../../../../ui/patterns/accordion.md#card-vs-strip--composition)
+  lists App Settings' provider list among the Accordion's card-style
   users, so the card is an `AccordionItem`
   (`components/app-settings/provider-card.tsx`) inside the Providers
   panel's `Accordion type="multiple"`, whose `value` the panel holds.
@@ -914,8 +915,9 @@ which lands its Story Settings change on top of this slice:
 - **A section whose ops diff the live store passes its draft for the
   after-commit check** (`getDraftSnapshot`). The commit rehydrates the
   store before that check, so a live diff comes back empty. A section
-  that compares its draft with the store then reads clean, so a queued
-  Save-and-leave doesn't hang; the failure is that the held draft is
+  that compares its draft with the store then reads clean (under the
+  tests, before the check runs), so a queued Save-and-leave proceeds;
+  the failure is that the held draft is
   never reset and resurfaces stale, dirty with its old value, after a
   later store change. Story Settings' sections leave it out and behave
   as before.

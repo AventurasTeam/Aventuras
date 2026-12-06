@@ -147,8 +147,9 @@ configured provider renders as a collapsible row:
 Each provider carries:
 
 - **Display name** — user-chosen, shown in dropdowns and assignments.
-  Defaults to the type name with a `(N)` suffix when multiple of the
-  same type exist (`Anthropic`, `Anthropic (2)`, etc.).
+  Defaults to the type name, with a `(N)` suffix when that name is
+  already taken (`Anthropic`, `Anthropic (2)`, etc.); a renamed first
+  Anthropic leaves the next one plain `Anthropic`.
 - **Type badge** — small chip in the card header next to the display
   name. Shows the underlying provider type so the user always knows
   what each instance is regardless of its display name.

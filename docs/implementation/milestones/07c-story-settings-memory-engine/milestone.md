@@ -214,7 +214,7 @@ whose docs this milestone's commit amends.
 
 Today one session covers the whole screen. Every panel stays mounted so
 a draft survives a tab switch
-(`components/shells/story-settings-shell.tsx:102-104`), the route
+(`components/shells/settings-shell.tsx:105-107`), the route
 selects a tab with no guard (`app/story-settings/[storyId].tsx:169-175`),
 and a save merges every dirty section into one write
 (`components/story-settings/save-session.tsx:305-331`).
@@ -262,7 +262,7 @@ and a save merges every dirty section into one write
   switch carries one, so a slot can't outlive the switch it came with.
 - **On phone the bar sits on the tab's own pane,** and the collapse to
   the tab list is guarded. The shell renders the bar below both panes
-  on phone today (`story-settings-shell.tsx:114,128`); whichever form
+  on phone today (`settings-shell.tsx:69`, `barBelowPanes`); whichever form
   Slice 7.4 gives that in the shared shell, Story Settings keeps the
   old placement until 7c.1 turns it off.
 - **A tab shown by default is selected once it is dirty.** Desktop
