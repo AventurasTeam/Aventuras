@@ -121,8 +121,8 @@ test.describe.serial('embedder health — a damaged install end to end', () => {
     ).toBeVisible()
 
     await wizard.embedGateOpenEmbeddingModels(page).click()
-    // App Settings consumes `tab` on arrival, so the URL keeps no link parameters.
-    await expect(page).toHaveURL(/\/settings(?:$|\?)/)
+    // App Settings consumes `tab` on arrival, so the settled URL ends at `/settings`.
+    await expect(page).toHaveURL(/\/settings$/)
     await expect(appSettings.embeddingModelsTab(page)).toHaveAttribute('aria-selected', 'true')
     await expect(appSettings.modelRow(page, modelId)).toBeVisible({ timeout: 20_000 })
 
