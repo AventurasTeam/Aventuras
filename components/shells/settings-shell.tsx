@@ -36,7 +36,9 @@ type SettingsShellProps<TId extends string, TPanelData> = {
    * and compile.
    */
   renderPanel: (id: TId, data: TPanelData) => ReactElement
-  /** Below the panel scroller in the detail pane, on every tier unless `barBelowPanes`. */
+  /**
+   * Below the panel scroller in the detail pane, on every tier except phone with `barBelowPanes`.
+   */
   saveBar?: ReactNode
   /**
    * Phone: bar below both panes, for a session dirty on the tab list (its collapse is unguarded):

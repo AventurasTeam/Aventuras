@@ -332,7 +332,7 @@ export const DesktopKeepsSaveBarInDetailPane: Story = {
   },
 }
 
-/** Phone list: rows on the 44 px floor with a chevron, sentence-case captions, no current value. */
+/** Phone list: rows on the 44 px floor with a chevron, sentence-case captions. */
 async function expectPhoneRows(rowCount: number, header: string) {
   await waitForTier('phone', WAIT)
   const rows = await screen.findAllByRole('tab', {}, WAIT)

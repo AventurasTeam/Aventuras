@@ -119,8 +119,8 @@ export async function setAssignments(
   await persistAppSettingsOps([appSettingsUpdateOp(ctx.db, { assignments })], ctx)
 }
 
-// "Use this model for narrative and agent tasks": fresh narrative + agent profiles, all six agents
-// on the agent profile, replacing existing ones. Leaves the default provider to `Set as default`.
+// "Use this model for narrative and agent tasks": fresh narrative + agent profiles, every agent on
+// the agent profile, replacing existing ones. Leaves the default provider to `Set as default`.
 export async function quickWireModel(
   modelRef: { providerId: string; modelId: string },
   ctx: DbCtx,
