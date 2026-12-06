@@ -707,3 +707,179 @@ describe('App Settings session hooks', () => {
     ).toThrow(/useAppSettingsSection must be used inside AppSettingsSaveSessionProvider/)
   })
 })
+
+// Drops one provider from the row in SQL and leaves the store as it was, as a delete that lands
+// between the store's read and a commit does.
+function removeProviderFromRow(providerId: string): void {
+  testDb.sqlite
+    .prepare(
+      `UPDATE app_settings SET providers = (
+         SELECT json_group_array(json(value)) FROM json_each(app_settings.providers)
+         WHERE json_extract(value, '$.id') <> ?
+       ) WHERE id = ?`,
+    )
+    .run(providerId, APP_SETTINGS_SINGLETON_ID)
+}
+
+function batchSection(provider: ProviderInstance, handle: DraftHandle): ReactNode {
+  return (
+    <ProviderFieldSection
+      key={`${provider.id}:batch`}
+      sectionId={`provider:${provider.id}:batch`}
+      providerId={provider.id}
+      field="embedBatchTokenLimit"
+      label={`${provider.displayName}: batch limit`}
+      handle={handle}
+    />
+  )
+}
+
+describe('AppSettingsSaveSession — a draft that names a provider gone from the store', () => {
+  it('stays dirty and invalid, naming the provider; Save refuses and Discard clears it', async () => {
+    const key = draftHandle()
+    const session = mountSession(keySection(PROV_B, key))
+    act(() => key.set('sk-ant-new-0004'))
+
+    removeProviderFromRow('prov_b')
+    await act(async () => {
+      await rehydrateAppSettings(testDb.db)
+    })
+
+    expect(storeProvider('prov_b')).toBeUndefined()
+    expect(session.api().snapshot.dirtyFields).toEqual(['Claude: API key'])
+    expect(session.api().snapshot.invalidReason).toBe('Provider Claude was removed')
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome).toEqual({ status: 'invalid', reason: 'Provider Claude was removed' })
+    expect(commitSpy).not.toHaveBeenCalled()
+    expect(toastLines()).toEqual([])
+
+    act(() => session.api().discard())
+
+    expect(session.api().snapshot.dirtyFields).toEqual([])
+    expect(session.api().snapshot.invalidReason).toBeUndefined()
+    expect(key.shown()).toBeUndefined()
+  })
+
+  it('reports a stale reference found at commit as invalid, keeps the leave queued, and refuses the next Save before any SQL', async () => {
+    const key = draftHandle()
+    const warn = vi.spyOn(logger, 'warn')
+    const errorLog = vi.spyOn(logger, 'error')
+    const session = mountSession(keySection(PROV_B, key))
+    act(() => key.set('sk-ant-new-0004'))
+    const proceed = vi.fn<() => void>()
+    act(() => session.api().requestLeave(proceed))
+
+    removeProviderFromRow('prov_b')
+    const rowBefore = providersColumn()
+    expect(storeProvider('prov_b')).toBeDefined()
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    // The reason may still be unset here: the section republishes it after the store reload.
+    expect(outcome?.status).toBe('invalid')
+    expect(commitSpy).toHaveBeenCalledTimes(1)
+    expect(providersColumn()).toBe(rowBefore)
+    expect(toastLines()).toEqual([])
+    expect(errorLog).not.toHaveBeenCalledWith(
+      'action_layer.app_settings_save_failed',
+      expect.anything(),
+    )
+    expect(warn).toHaveBeenCalledWith(
+      'action_layer.app_settings_save_blocked',
+      expect.objectContaining({ cause: 'stale-reference' }),
+    )
+    expect(storeProvider('prov_b')).toBeUndefined()
+    expect(session.api().snapshot.dirtyFields).toEqual(['Claude: API key'])
+    expect(session.api().snapshot.invalidReason).toBe('Provider Claude was removed')
+    expect(session.api().pendingLeave).toBe(true)
+    expect(proceed).not.toHaveBeenCalled()
+
+    let second: SaveOutcome | undefined
+    await act(async () => {
+      second = await session.api().save()
+    })
+
+    expect(second).toEqual({ status: 'invalid', reason: 'Provider Claude was removed' })
+    expect(commitSpy).toHaveBeenCalledTimes(1)
+
+    act(() => session.api().resolveLeave('discard'))
+
+    expect(proceed).toHaveBeenCalledTimes(1)
+    expect(session.api().pendingLeave).toBe(false)
+    expect(session.api().snapshot.dirtyFields).toEqual([])
+  })
+})
+
+describe('AppSettingsSaveSession — discard by provider', () => {
+  it("resets both of one provider's sections, leaves the other card dirty, and Save then commits it", async () => {
+    const cardA = draftHandle()
+    const batchA = draftHandle()
+    const cardB = draftHandle()
+    const session = mountSession([
+      keySection(PROV_A, cardA),
+      batchSection(PROV_A, batchA),
+      keySection(PROV_B, cardB),
+    ])
+    act(() => {
+      cardA.set('sk-local-new-0005')
+      batchA.set(4096)
+      cardB.set('sk-ant-new-0006')
+    })
+
+    removeProviderFromRow('prov_a')
+    await act(async () => {
+      await rehydrateAppSettings(testDb.db)
+    })
+
+    expect(session.api().snapshot.dirtyFields).toEqual([
+      'Local: batch limit',
+      'Local: API key',
+      'Claude: API key',
+    ])
+    expect(session.api().snapshot.invalidReason).toBe('Provider Local was removed')
+
+    act(() => session.api().discardProvider('prov_a'))
+
+    expect(session.api().snapshot.dirtyFields).toEqual(['Claude: API key'])
+    expect(session.api().snapshot.invalidReason).toBeUndefined()
+    expect(cardA.shown()).toBeUndefined()
+    expect(batchA.shown()).toBeUndefined()
+    expect(cardB.shown()).toBe('sk-ant-new-0006')
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome).toEqual({ status: 'committed', stillDirty: false, storeStale: false })
+    expect(commitSpy).toHaveBeenCalledExactlyOnceWith(
+      [patchProvider('prov_b', { set: { apiKey: 'sk-ant-new-0006' } })],
+      ctx,
+    )
+    expect(rowProvider('prov_b').apiKey).toBe('sk-ant-new-0006')
+  })
+
+  it('changes nothing for a provider id with no sections', () => {
+    const cardA = draftHandle()
+    const cardB = draftHandle()
+    const session = mountSession([keySection(PROV_A, cardA), keySection(PROV_B, cardB)])
+    act(() => {
+      cardA.set('sk-local-new-0005')
+      cardB.set('sk-ant-new-0006')
+    })
+
+    act(() => session.api().discardProvider('prov_none'))
+
+    expect(session.api().snapshot.dirtyFields).toEqual(['Local: API key', 'Claude: API key'])
+    expect(cardA.shown()).toBe('sk-local-new-0005')
+    expect(cardB.shown()).toBe('sk-ant-new-0006')
+  })
+})
