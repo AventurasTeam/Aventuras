@@ -277,14 +277,6 @@ async function expectQuietAbort(
 // Long enough for a state set by a settled run to paint, were the card to set one.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 100))
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {}
-  const promise = new Promise<T>((settle) => {
-    resolve = settle
-  })
-  return { promise, resolve }
-}
-
 // ── Layout: collapsed, expanded, per type ──────────────────────────────────
 
 export const NativeCollapsed: Story = {
@@ -520,12 +512,12 @@ function testResultStory(result: TestProviderResult, line: string): Story {
   }
 }
 
-let announcedResult = deferred<TestProviderResult>()
+let announcedResult = Promise.withResolvers<TestProviderResult>()
 
 /** Focus stays on Test, so its progress and result reach a screen reader through a live region. */
 export const TestAnnouncesItsResult: Story = {
   beforeEach: () => {
-    announcedResult = deferred<TestProviderResult>()
+    announcedResult = Promise.withResolvers<TestProviderResult>()
   },
   args: { onTest: fn(() => announcedResult.promise) },
   play: async () => {
@@ -691,12 +683,12 @@ export const UnmountAbortsARunningTest: Story = {
   },
 }
 
-let lateResult = deferred<TestProviderResult>()
+let lateResult = Promise.withResolvers<TestProviderResult>()
 
 // A provider that ignores the abort and answers anyway: the answer describes the replaced key.
 export const ALateResultAfterAKeyEditShowsNoLine: Story = {
   beforeEach: () => {
-    lateResult = deferred<TestProviderResult>()
+    lateResult = Promise.withResolvers<TestProviderResult>()
   },
   args: { onTest: fn(() => lateResult.promise) },
   play: async ({ args }) => {
@@ -813,12 +805,12 @@ export const RefreshIgnoresANameEdit: Story = {
   },
 }
 
-let announcedRefresh = deferred<ProviderCardRefreshOutcome>()
+let announcedRefresh = Promise.withResolvers<ProviderCardRefreshOutcome>()
 
 /** The failure line lands in an assertive region mounted before it, so it is announced. */
 export const RefreshFailureAnnouncesThroughALiveRegion: Story = {
   beforeEach: () => {
-    announcedRefresh = deferred<ProviderCardRefreshOutcome>()
+    announcedRefresh = Promise.withResolvers<ProviderCardRefreshOutcome>()
   },
   args: { onRefresh: fn(() => announcedRefresh.promise) },
   play: async () => {
@@ -934,12 +926,12 @@ export const RefreshLineSurvivesARename: Story = {
   },
 }
 
-let refreshGate = deferred<ProviderCardRefreshOutcome>()
+let refreshGate = Promise.withResolvers<ProviderCardRefreshOutcome>()
 
 function refreshShowsNoLine(outcome: ProviderCardRefreshOutcome): Story {
   return {
     beforeEach: () => {
-      refreshGate = deferred<ProviderCardRefreshOutcome>()
+      refreshGate = Promise.withResolvers<ProviderCardRefreshOutcome>()
     },
     args: { onRefresh: fn(() => refreshGate.promise) },
     play: async () => {
@@ -987,7 +979,7 @@ export const RefreshThrowIsLoggedRedacted: Story = {
 /** A failure for stored values a save replaced mid-refresh names the old key: no line. */
 export const ALateRefreshFailureAfterASavedKeyShowsNoLine: Story = {
   beforeEach: () => {
-    refreshGate = deferred<ProviderCardRefreshOutcome>()
+    refreshGate = Promise.withResolvers<ProviderCardRefreshOutcome>()
   },
   args: {
     storedChange: { apiKey: 'sk-ant-api03-1111111111b4e' },

@@ -140,15 +140,12 @@ function patchProvider(providerId: string, patch: ProviderPatch): AppSettingsOp 
 function holdNextCommit(): () => void {
   const real = commitSpy.getMockImplementation()
   if (real === undefined) throw new Error('commitAppSettingsOps is not wrapped')
-  let release = (): void => {}
-  const gate = new Promise<void>((resolve) => {
-    release = resolve
-  })
+  const gate = Promise.withResolvers<void>()
   commitSpy.mockImplementationOnce(async (ops, commitCtx) => {
-    await gate
+    await gate.promise
     return real(ops, commitCtx)
   })
-  return () => release()
+  return () => gate.resolve()
 }
 
 type DraftField = 'apiKey' | 'embedBatchTokenLimit'
