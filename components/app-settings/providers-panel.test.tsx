@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppSettingsStaleStoreError, type CatalogRefreshResult, type DbCtx } from '@/lib/actions'
 import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
@@ -207,6 +208,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetAllStores()
+  vi.restoreAllMocks()
 })
 
 describe('ProvidersPanel', () => {
@@ -311,18 +313,24 @@ describe('ProvidersPanel', () => {
   })
 
   it.each([
-    ['a stored list', { ok: true, count: 3 }],
-    ['a failure', { ok: false, kind: 'auth', status: 401 }],
-    ['superseded', { ok: false, kind: 'superseded' }],
-  ] as [string, CatalogRefreshResult][])(
-    'hands the card the refresh result for %s',
-    async (_label, result) => {
+    ['a stored list', { ok: true, count: 3 }, 'ok'],
+    ['a failure', { ok: false, kind: 'auth', status: 401 }, 'auth'],
+    ['superseded', { ok: false, kind: 'superseded' }, 'superseded'],
+  ] as [string, CatalogRefreshResult, string][])(
+    'hands the card the refresh result for %s, and logs its outcome',
+    async (_label, result, outcome) => {
+      const debug = vi.spyOn(logger, 'debug').mockImplementation(() => {})
       await seed([LOCAL])
       writes.refreshProviderCatalog.mockResolvedValue(result)
       mount()
       await press('refresh prov_local')
       await waitFor(() => expect(refreshOutcomes).toEqual([result]))
       expect(writes.refreshProviderCatalog).toHaveBeenCalledWith('prov_local', CTX)
+      expect(debug).toHaveBeenCalledWith('action_layer.app_settings_write', {
+        kind: 'refresh-catalog',
+        providerId: 'prov_local',
+        outcome,
+      })
     },
   )
 

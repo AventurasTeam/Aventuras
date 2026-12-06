@@ -93,7 +93,10 @@ export function ProvidersPanel({
     const result = await runImmediateWrite(
       'refresh-catalog',
       () => refreshProviderCatalog(id, ctx),
-      { providerId: id },
+      {
+        providerId: id,
+        outcomeOf: (value) => (value.ok ? 'ok' : value.kind),
+      },
     )
     return result.status === 'ok' ? result.value : { ok: false, kind: 'toasted' }
   }

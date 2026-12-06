@@ -10,6 +10,12 @@ export type ImmediateWriteKind =
   | 'clear-model-cache'
   | 'refresh-catalog'
 
+export type ImmediateWriteDetail<T> = {
+  providerId: string
+  /** Names a resolved write's outcome in its log, for a write that can resolve writing nothing. */
+  outcomeOf?: (value: T) => string
+}
+
 export type ImmediateWriteResult<T> =
   | { status: 'ok'; value: T }
   | { status: 'stale' }
@@ -30,12 +36,15 @@ const FAILED_COPY = {
 export async function runImmediateWrite<T>(
   kind: ImmediateWriteKind,
   write: () => Promise<T>,
-  detail?: { providerId?: string },
+  { providerId, outcomeOf }: ImmediateWriteDetail<T>,
 ): Promise<ImmediateWriteResult<T>> {
-  const fields = { kind, ...detail }
+  const fields = { kind, providerId }
   const outcome = await attempt(write)
   if (outcome.ok) {
-    logger.debug('action_layer.app_settings_write', fields)
+    logger.debug(
+      'action_layer.app_settings_write',
+      outcomeOf === undefined ? fields : { ...fields, outcome: outcomeOf(outcome.value) },
+    )
     return { status: 'ok', value: outcome.value }
   }
   const { error } = outcome
