@@ -1062,12 +1062,6 @@ type GuardedIntent = {
   ran: (h: TabsHarness, proceed: Mock<() => void>) => boolean
 }
 
-// The route's ←, Android back and the Actions menu's beforeNavigate all go through requestLeave.
-const LEAVE_THROUGH_SESSION: Pick<GuardedIntent, 'start' | 'ran'> = {
-  start: (h, proceed) => h.session().requestLeave(proceed),
-  ran: (_h, proceed) => proceed.mock.calls.length === 1,
-}
-
 const GUARDED_INTENTS: [string, GuardedIntent][] = [
   [
     'a rail switch',
@@ -1078,8 +1072,16 @@ const GUARDED_INTENTS: [string, GuardedIntent][] = [
       ran: (h) => h.tabs().activeTab === 'profiles',
     },
   ],
-  ['← or Android back off the surface', { isPhone: false, params: {}, ...LEAVE_THROUGH_SESSION }],
-  ['an Actions-menu jump', { isPhone: false, params: {}, ...LEAVE_THROUGH_SESSION }],
+  // The route's ←, Android back and the Actions menu's beforeNavigate all go through requestLeave.
+  [
+    'a leave request (←, Android back, an Actions-menu jump)',
+    {
+      isPhone: false,
+      params: {},
+      start: (h, proceed) => h.session().requestLeave(proceed),
+      ran: (_h, proceed) => proceed.mock.calls.length === 1,
+    },
+  ],
   [
     'a phone collapse back to the tab list',
     {
