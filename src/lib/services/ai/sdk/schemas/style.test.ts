@@ -94,13 +94,15 @@ describe('the reply the SDK accepts', () => {
     })
   })
 
-  it('reads a frequency written as a number in quotes, but not a description', () => {
+  it('reads a count in quotes, but not a description, decimal or negative', () => {
     const phrase = { phrase: 'a', alternatives: [] }
     const quoted = accepts({ phrases: [{ ...phrase, frequency: '7' }], overallAssessment: '' })
     expect(quoted.success && quoted.data.phrases[0].frequency).toBe(7)
-    expect(
-      accepts({ phrases: [{ ...phrase, frequency: '5 of 7' }], overallAssessment: '' }).success,
-    ).toBe(false)
+    for (const frequency of ['5 of 7', '7.5', '-2']) {
+      expect(accepts({ phrases: [{ ...phrase, frequency }], overallAssessment: '' }).success).toBe(
+        false,
+      )
+    }
   })
 
   it('still rejects a missing phrase or phrase list', () => {
@@ -126,8 +128,8 @@ describe('replyFailure', () => {
     expect(replyFailure(undefined)).toBe('Reply was empty')
   })
 
-  it('names a reply that is not JSON', () => {
-    expect(replyFailure('I could not review this.')).toBe('Reply is not JSON')
+  it('names a reply that cannot be read as JSON', () => {
+    expect(replyFailure('I could not review this.')).toBe('Reply could not be read as JSON')
   })
 
   it('names the first field a JSON reply gets wrong', () => {

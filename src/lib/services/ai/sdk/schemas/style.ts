@@ -12,13 +12,13 @@ import type { StyleReview } from '#lib/types/index.ts'
 // correct answer get one.
 const emptyList = (value: unknown) => value ?? []
 const emptyText = (value: unknown) => value ?? ''
-const wholeNumber = (value: unknown) =>
-  typeof value === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : value
+const quotedCount = (value: unknown) =>
+  typeof value === 'string' && /^\s*\d+\s*$/.test(value) ? Number(value) : value
 
 export const phraseAnalysisSchema = z.object({
   phrase: z.string().describe('The repeated phrase or pattern'),
   frequency: z.preprocess(
-    wholeNumber,
+    quotedCount,
     z.number().describe('How many times it appears, as a number (5, not "5 of 7")'),
   ),
   alternatives: z.preprocess(
@@ -96,7 +96,7 @@ export function replyFailure(text: string | undefined): string {
   try {
     parsed = JSON.parse(text)
   } catch {
-    return 'Reply is not JSON'
+    return 'Reply could not be read as JSON'
   }
   const result = styleReviewResultSchema.safeParse(parsed)
   if (result.success) return 'Reply holds no valid phrase'
