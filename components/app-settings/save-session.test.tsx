@@ -484,6 +484,39 @@ describe('AppSettingsSaveSession — save outcomes', () => {
     expect(session.api().snapshot.dirtyFields).toEqual(['Local: API key'])
     expect(rowProvider('prov_a').apiKey).toBe(PROV_A.apiKey)
   })
+
+  it('logs what a section threw building its ops, beside the message naming the section', async () => {
+    const errorLog = vi.spyOn(logger, 'error')
+    function Broken() {
+      useAppSettingsSection({
+        id: 'provider:prov_a:card',
+        tab: 'providers',
+        providerId: 'prov_a',
+        dirtyFields: ['Local: endpoint'],
+        getOps: () => {
+          throw new Error('draft is malformed')
+        },
+        getDraftSnapshot: () => null,
+        reset: () => {},
+      })
+      return null
+    }
+    const session = mountSession(<Broken />)
+
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+
+    expect(outcome?.status).toBe('rejected')
+    expect(commitSpy).not.toHaveBeenCalled()
+    expect(toastLines()).toEqual([['error', t('settings:save.failed')]])
+    expect(errorLog).toHaveBeenCalledWith('action_layer.app_settings_save_failed', {
+      stale: false,
+      error: 'App Settings section "provider:prov_a:card" failed to build its patch',
+      cause: 'draft is malformed',
+    })
+  })
 })
 
 describe('AppSettingsSaveSession — sections sharing a provider', () => {

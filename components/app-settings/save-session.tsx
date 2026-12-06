@@ -175,7 +175,14 @@ function announceSaved(): void {
 // A stale store means the write landed: telling the user it failed sends them to enter it again.
 function reportSaveFailed(error: unknown): void {
   const stale = error instanceof AppSettingsStaleStoreError
-  logger.error('action_layer.app_settings_save_failed', { stale, error: messageOf(error) })
+  // The core wraps a section's build failure in a message naming only the section.
+  const cause =
+    error instanceof Error && error.cause !== undefined ? { cause: messageOf(error.cause) } : {}
+  logger.error('action_layer.app_settings_save_failed', {
+    stale,
+    error: messageOf(error),
+    ...cause,
+  })
   if (stale) toast.warning(t('settings:save.stale'))
   else toast.error(t('settings:save.failed'))
 }
