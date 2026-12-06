@@ -86,6 +86,15 @@ function wireSignature(provider: ProviderInstance, draft: ProviderCardDraft): st
   )
 }
 
+function storedRefreshSignature(provider: ProviderInstance): string {
+  return JSON.stringify([
+    provider.apiKey,
+    provider.endpoint ?? null,
+    provider.customHeaders ?? null,
+    provider.cachedAt ?? null,
+  ])
+}
+
 function testResultLine(result: TestProviderResult): Line {
   if (result.ok) return { text: t('settings:providers.card.test.ok'), tone: 'success' }
   switch (result.kind) {
@@ -231,6 +240,14 @@ export function ProviderCard({
   }
   // Layout, not passive: the abort lands in the commit, before a settling Test can paint a line.
   useLayoutEffect(() => () => testRun.current?.abort(), [wire])
+
+  // A refresh failure describes the stored values it fetched with, and the list it left.
+  const stored = storedRefreshSignature(provider)
+  const [seenStored, setSeenStored] = useState(stored)
+  if (stored !== seenStored) {
+    setSeenStored(stored)
+    if (refresh.status === 'failed') setRefresh({ status: 'idle' })
+  }
 
   // On web the menu the same press closed hands focus back to its trigger a tick later.
   useEffect(() => {

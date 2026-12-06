@@ -119,6 +119,8 @@ function menuLabel(provider: ProviderInstance): string {
   return t('settings:providers.card.menu.label', { name: provider.displayName })
 }
 
+const APPLY_STORED_CHANGE = 'Apply stored change'
+
 type HarnessProps = Pick<
   ProviderCardProps,
   'provider' | 'isDefault' | 'onSetDefault' | 'onClearModelCache' | 'onRefresh' | 'onTest'
@@ -128,17 +130,21 @@ type HarnessProps = Pick<
   /** `narrow` keeps FormRow's first-frame guess and its measurement agreeing below desktop. */
   frame?: 'wide' | 'narrow'
   withUnmount?: boolean
+  /** A write landing in the store (a Save, a menu write), applied by an `Apply stored change` press. */
+  storedChange?: Partial<ProviderInstance>
 }
 
 /** Holds the draft, the open cards and the rename request, as the Providers panel does. */
 function CardHarness({
-  provider,
+  provider: initialProvider,
+  storedChange,
   initialDraft,
   initialExpanded = true,
   frame = 'wide',
   withUnmount = false,
   ...props
 }: HarnessProps) {
+  const [provider, setProvider] = useState(initialProvider)
   const [draft, setDraft] = useState<ProviderCardDraft>(() => ({
     ...draftFromProvider(provider),
     ...initialDraft,
@@ -156,6 +162,15 @@ function CardHarness({
           onPress={() => setMounted(false)}
         >
           <Text>Unmount card</Text>
+        </Pressable>
+      ) : null}
+      {storedChange !== undefined ? (
+        <Pressable
+          accessibilityRole="button"
+          aria-label={APPLY_STORED_CHANGE}
+          onPress={() => setProvider((current) => ({ ...current, ...storedChange }))}
+        >
+          <Text>{APPLY_STORED_CHANGE}</Text>
         </Pressable>
       ) : null}
       {mounted ? (
@@ -680,6 +695,67 @@ export const RefreshHttpFailureNamesItsStatus = refreshFailureStory(
   { ok: false, kind: 'http', status: 503 },
   t('settings:providers.card.refresh.failed.http', { status: 503 }),
 )
+
+// The line describes the stored values the refresh used: a write that replaces them clears it.
+function refreshLineClearsOn(
+  provider: ProviderInstance,
+  storedChange: Partial<ProviderInstance>,
+): Story {
+  return {
+    args: {
+      provider,
+      storedChange,
+      onRefresh: fn(async (): Promise<ProviderCardRefreshOutcome> => ({ ok: false, kind: 'auth' })),
+    },
+    play: async () => {
+      await press(REFRESH.label, provider)
+      await expect(await inCard(provider).findByRole('alert', {}, WAIT)).toHaveTextContent(
+        t('settings:providers.card.refresh.failed.auth'),
+      )
+      await userEvent.click(screen.getByRole('button', { name: APPLY_STORED_CHANGE }))
+      await waitFor(() => expect(inCard(provider).queryByRole('alert')).toBeNull(), WAIT)
+    },
+  }
+}
+
+export const RefreshLineClearsOnASavedKey = refreshLineClearsOn(ANTHROPIC, {
+  apiKey: 'sk-ant-api03-1111111111b4e',
+})
+export const RefreshLineClearsOnASavedEndpoint = refreshLineClearsOn(OLLAMA, {
+  endpoint: 'http://localhost:11435/v1',
+})
+export const RefreshLineClearsOnSavedHeaders = refreshLineClearsOn(OLLAMA, {
+  customHeaders: { 'X-Team': 'writers' },
+})
+export const RefreshLineClearsOnAClearedCache = refreshLineClearsOn(ANTHROPIC, {
+  cachedModels: undefined,
+  cachedAt: undefined,
+})
+
+/** A rename doesn't change what the refresh sent, so its line stays. */
+export const RefreshLineSurvivesARename: Story = {
+  args: {
+    storedChange: { displayName: 'Anthropic (work)' },
+    onRefresh: fn(async (): Promise<ProviderCardRefreshOutcome> => ({ ok: false, kind: 'auth' })),
+  },
+  play: async () => {
+    await press(REFRESH.label)
+    await expect(await inCard().findByRole('alert', {}, WAIT)).toBeVisible()
+    await userEvent.click(screen.getByRole('button', { name: APPLY_STORED_CHANGE }))
+    await waitFor(
+      () =>
+        expect(
+          inCard().getByRole('button', {
+            name: headerLabel({ ...ANTHROPIC, displayName: 'Anthropic (work)' }),
+          }),
+        ).toBeVisible(),
+      WAIT,
+    )
+    await expect(inCard().getByRole('alert')).toHaveTextContent(
+      t('settings:providers.card.refresh.failed.auth'),
+    )
+  },
+}
 
 let refreshGate = deferred<ProviderCardRefreshOutcome>()
 
