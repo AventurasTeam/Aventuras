@@ -34,6 +34,12 @@ const HEADER_LABEL = t('settings:providers.card.headerLabel', {
   name: LOCAL.displayName,
   type: t('settings:providers.types.openai-compatible'),
 })
+const BLANK_NAME_REASON = t('settings:providers.panel.fault', {
+  name: LOCAL.displayName,
+  reason: t('settings:providers.draft.faults.blankName'),
+})
+// The label carries the platform's shortcut hint after the word.
+const SAVE = new RegExp(`^${t('saveBar.save')}`)
 const SIMULATE_ADD_LINK = 'Simulate an add link'
 
 const seed = (providers: ProviderInstance[]) => async () => {
@@ -132,6 +138,27 @@ export const DirtyCardListsItsField: Story = {
     expect(screen.queryByTestId('save-bar')).toBeNull()
     await editName(card)
     await expectBarLists(NAME_LABEL)
+  },
+}
+
+/** An invalid card draft: the bar names the card in its notice and holds Save disabled. */
+export const InvalidCardDisablesSave: Story = {
+  beforeEach: seed([LOCAL]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const card = await screen.findByTestId(CARD_ID, {}, WAIT)
+    await toggleCard(card)
+    const field = await within(card).findByDisplayValue(LOCAL.displayName, {}, WAIT)
+    await userEvent.clear(field)
+    await waitFor(() => expect(field).toHaveValue(''), WAIT)
+
+    const bar = await screen.findByTestId('save-bar', {}, WAIT)
+    const notice = await within(bar).findByRole('button', { name: BLANK_NAME_REASON }, WAIT)
+    await userEvent.click(notice)
+    const note = await screen.findByRole('dialog', { name: t('saveBar.note') }, WAIT)
+    expect(note).toHaveTextContent(BLANK_NAME_REASON)
+    expect(within(bar).getByRole('button', { name: SAVE })).toBeDisabled()
+    expect(within(bar).getByRole('button', { name: t('saveBar.discard') })).not.toBeDisabled()
   },
 }
 

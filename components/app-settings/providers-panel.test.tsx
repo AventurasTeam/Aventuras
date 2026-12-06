@@ -11,8 +11,9 @@ import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stor
 
 import type { AddProviderControlProps } from './add-provider'
 import type { ProviderCardProps, ProviderCardRefreshOutcome } from './provider-card'
+import { providerFieldLabel } from './provider-card-reasons'
 import { ProvidersPanel } from './providers-panel'
-import { AppSettingsSaveSessionProvider } from './save-session'
+import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
 
 const writes = vi.hoisted(() => ({
   addProvider: vi.fn(),
@@ -48,6 +49,12 @@ vi.mock('./provider-card', () => ({
         {`clear ${props.provider.id}`}
       </button>
       <button type="button" onClick={props.onRename}>{`rename ${props.provider.id}`}</button>
+      <button
+        type="button"
+        onClick={() => props.onDraftChange({ ...props.draft, displayName: 'Edited' })}
+      >
+        {`edit ${props.provider.id}`}
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -129,10 +136,23 @@ async function storeAdd(provider: ProviderInstance) {
   await seed([...current.providers, provider], current.defaultProviderId ?? provider.id)
 }
 
+/** The session's dirty fields and reason, as the save bar would read them. */
+function SessionProbe() {
+  const { dirtyFields, invalidReason } = useAppSettingsSaveSession().snapshot
+  return (
+    <div
+      data-testid="session"
+      data-fields={dirtyFields.join('|')}
+      data-reason={invalidReason ?? ''}
+    />
+  )
+}
+
 function Host({ request }: { request: number }) {
   return (
     <AppSettingsSaveSessionProvider onCommit={async () => {}}>
       <ProvidersPanel addProviderRequest={request} ctx={CTX} />
+      <SessionProbe />
     </AppSettingsSaveSessionProvider>
   )
 }
@@ -329,6 +349,28 @@ describe('ProvidersPanel', () => {
     })
     expect(expanded('prov_local')).toBe('false')
     expect(attr('card-prov_local', 'data-focus')).toBe('0')
+  })
+
+  it('keeps a dirty card’s save section after its provider leaves the store, empty state shown', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('edit prov_local')
+    expect(attr('session', 'data-fields')).toBe(
+      providerFieldLabel('displayName', LOCAL.displayName),
+    )
+    expect(attr('session', 'data-reason')).toBe('')
+
+    await act(async () => {
+      await seed([])
+    })
+
+    expect(screen.getByText(t('settings:providers.panel.empty'))).toBeTruthy()
+    expect(attr('session', 'data-fields')).toBe(
+      providerFieldLabel('displayName', LOCAL.displayName),
+    )
+    expect(attr('session', 'data-reason')).toBe(
+      t('settings:providers.panel.gone', { name: LOCAL.displayName }),
+    )
   })
 
   it('runs Test on the value the card hands it, with the card’s abort signal', async () => {
