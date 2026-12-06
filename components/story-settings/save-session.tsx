@@ -89,7 +89,8 @@ const {
   classifyError: classifyCommitError,
 })
 
-type SaveSessionApi = CoreSaveSessionApi<StorySettingsTabId>
+// No section here registers an owner, so `discardOwner` could only no-op.
+type SaveSessionApi = Omit<CoreSaveSessionApi<StorySettingsTabId>, 'discardOwner'>
 
 type ProviderProps = {
   /**

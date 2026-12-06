@@ -702,6 +702,11 @@ describe('App Settings session hooks', () => {
     expectTypeOf<AppSettingsSectionRegistration['tab']>().toEqualTypeOf<'providers' | 'profiles'>()
   })
 
+  it('discard one provider by its id, offering no raw owner key to miss', () => {
+    expectTypeOf<AppSettingsSaveSessionApi>().toHaveProperty('discardProvider')
+    expectTypeOf<AppSettingsSaveSessionApi>().not.toHaveProperty('discardOwner')
+  })
+
   it('throw outside the provider, naming it', () => {
     const held: Held = { current: null }
 

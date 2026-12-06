@@ -113,7 +113,11 @@ function providerOwner(providerId: string): string {
   return `provider:${providerId}`
 }
 
-export type AppSettingsSaveSessionApi = SaveSessionApi<AppSettingsFormTabId> & {
+/** `discardOwner` is held back: owners are keyed internally, so only `discardProvider` names one. */
+export type AppSettingsSaveSessionApi = Omit<
+  SaveSessionApi<AppSettingsFormTabId>,
+  'discardOwner'
+> & {
   /** Resets every section registered with this provider's id. */
   discardProvider: (providerId: string) => void
 }
