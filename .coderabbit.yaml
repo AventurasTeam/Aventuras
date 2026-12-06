@@ -3,6 +3,7 @@
 # .coderabbit/ Markdown, and turns off the built-in title, description and issue checks.
 early_access: true
 reviews:
+  review_details: true
   suggested_labels: false
   poem: true
   path_filters:
