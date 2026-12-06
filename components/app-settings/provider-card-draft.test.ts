@@ -15,6 +15,7 @@ import {
   providerDraftToPatch,
   providerDraftTouchesWire,
   providerWireFault,
+  replaceKey,
   testValueFor,
   type ProviderCardDraft,
   type ProviderDraftFault,
@@ -148,6 +149,30 @@ describe('Add key after Remove', () => {
     const keyless = edit(KEYLESS, { key: { mode: 'replaced', value: '', emptyMeans: 'removed' } })
     expect(providerDraftDirtyFields(KEYLESS, keyless)).toEqual([])
     expect(providerDraftToPatch(KEYLESS, keyless)).toBeNull()
+  })
+})
+
+describe('replaceKey', () => {
+  it('replaces a stored key, an empty value meaning the stored key', () => {
+    expect(replaceKey({ mode: 'stored' }, '')).toStrictEqual({ mode: 'replaced', value: '' })
+  })
+
+  it('carries a removal over, so an empty value keeps the key removed', () => {
+    expect(replaceKey({ mode: 'removed' }, '')).toStrictEqual({
+      mode: 'replaced',
+      value: '',
+      emptyMeans: 'removed',
+    })
+  })
+
+  it("keeps a replacement's meaning of empty as its value changes", () => {
+    expect(
+      replaceKey({ mode: 'replaced', value: 'sk', emptyMeans: 'removed' }, 'sk-typed'),
+    ).toStrictEqual({ mode: 'replaced', value: 'sk-typed', emptyMeans: 'removed' })
+    expect(replaceKey({ mode: 'replaced', value: 'sk' }, '')).toStrictEqual({
+      mode: 'replaced',
+      value: '',
+    })
   })
 })
 

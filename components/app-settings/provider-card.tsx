@@ -35,6 +35,7 @@ import {
   providerDraftFault,
   providerDraftTouchesWire,
   providerWireFault,
+  replaceKey,
   testValueFor,
   type ProviderCardDraft,
   type ProviderDraftField,
@@ -275,13 +276,7 @@ export function ProviderCard({
 
   const editKey = () => {
     setKeyFocus({ mountKey: keyFocus.mountKey + 1, pending: true })
-    change({
-      key: {
-        mode: 'replaced',
-        value: '',
-        ...(draft.key.mode === 'removed' ? { emptyMeans: 'removed' as const } : {}),
-      },
-    })
+    change({ key: replaceKey(draft.key, '') })
   }
 
   const runTest = () => {
@@ -527,14 +522,7 @@ export function ProviderCard({
                 key={`key-${keyFocus.mountKey}`}
                 secureTextEntry
                 value={draft.key.mode === 'replaced' ? draft.key.value : ''}
-                onChangeText={(value) =>
-                  change({
-                    key:
-                      draft.key.mode === 'replaced'
-                        ? { ...draft.key, value }
-                        : { mode: 'replaced', value },
-                  })
-                }
+                onChangeText={(value) => change({ key: replaceKey(draft.key, value) })}
                 autoFocus={keyFocus.pending}
                 onFocus={settleKeyFocus}
                 placeholder={t('settings:providers.card.key.inputPlaceholder')}

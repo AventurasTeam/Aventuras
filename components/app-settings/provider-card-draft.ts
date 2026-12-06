@@ -8,7 +8,8 @@ import {
 
 /**
  * The key field replaces, never edits: `replaced` with an empty value keeps the stored key, or
- * keeps it removed when `emptyMeans` is `removed` (Add key after Remove).
+ * keeps it removed when `emptyMeans` is `removed` (Add key after Remove). Build `replaced` with
+ * `replaceKey`, which carries `emptyMeans`.
  */
 export type ProviderKeyDraft =
   | { mode: 'stored' }
@@ -102,6 +103,14 @@ export function effectiveApiKey(provider: ProviderInstance, draft: ProviderCardD
       if (draft.key.value !== '') return draft.key.value
       return draft.key.emptyMeans === 'removed' ? '' : provider.apiKey
   }
+}
+
+/** The key draft holding `value`: a removed key stays removed while the value is empty. */
+export function replaceKey(previous: ProviderKeyDraft, value: string): ProviderKeyDraft {
+  const removed =
+    previous.mode === 'removed' ||
+    (previous.mode === 'replaced' && previous.emptyMeans === 'removed')
+  return removed ? { mode: 'replaced', value, emptyMeans: 'removed' } : { mode: 'replaced', value }
 }
 
 /** Indented JSON; no headers and an empty object are both empty text. */
