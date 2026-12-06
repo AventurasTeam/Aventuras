@@ -248,6 +248,10 @@ export function ProviderCard({
     setSeenStored(stored)
     if (refresh.status === 'failed') setRefresh({ status: 'idle' })
   }
+  const storedNow = useRef(stored)
+  useLayoutEffect(() => {
+    storedNow.current = stored
+  }, [stored])
 
   // On web the menu the same press closed hands focus back to its trigger a tick later.
   useEffect(() => {
@@ -302,11 +306,16 @@ export function ProviderCard({
   }
 
   const runRefresh = () => {
+    const startedWith = stored
     setRefresh({ status: 'running' })
     void onRefresh().then(
       (outcome) => {
         const failure = refreshFailureOf(outcome)
-        setRefresh(failure === null ? { status: 'idle' } : { status: 'failed', failure })
+        // Stored values saved mid-refresh weren't what failed: the line would name the old ones.
+        const describesStored = storedNow.current === startedWith
+        setRefresh(
+          failure === null || !describesStored ? { status: 'idle' } : { status: 'failed', failure },
+        )
       },
       (error: unknown) => {
         logger.error('action_layer.app_settings_refresh_failed', {

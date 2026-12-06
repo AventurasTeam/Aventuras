@@ -837,6 +837,32 @@ export const RefreshThrowIsLoggedRedacted: Story = {
   },
 }
 
+/** A failure for stored values a save replaced mid-refresh names the old key: no line. */
+export const ALateRefreshFailureAfterASavedKeyShowsNoLine: Story = {
+  beforeEach: () => {
+    refreshGate = deferred<ProviderCardRefreshOutcome>()
+  },
+  args: {
+    storedChange: { apiKey: 'sk-ant-api03-1111111111b4e' },
+    onRefresh: fn(() => refreshGate.promise),
+  },
+  play: async () => {
+    await press(REFRESH.label)
+    await expect(
+      await inCard().findByRole('button', { name: REFRESH.running }, WAIT),
+    ).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: APPLY_STORED_CHANGE }))
+    await expect(await inCard().findByText(`${DOTS}b4e`, {}, WAIT)).toBeVisible()
+    refreshGate.resolve({ ok: false, kind: 'auth', status: 401 })
+    await waitFor(
+      () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
+      WAIT,
+    )
+    await settle()
+    await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
+  },
+}
+
 export const RefreshSupersededShowsNoLine = refreshShowsNoLine({ ok: false, kind: 'superseded' })
 export const RefreshAlreadyToastedShowsNoLine = refreshShowsNoLine({ ok: false, kind: 'toasted' })
 
