@@ -17,14 +17,20 @@ import { logger } from '@/lib/diagnostics'
 import {
   EMBEDDER_CATALOG,
   createEmbedderDownloadDriver,
+  effectiveExecutionProvider,
+  embedderPlatformKey,
+  executionProvidersFor,
   findInstalledModel,
   getCatalogEntry,
   isInstalledModelReady,
   modelFilesMissing,
+  setLocalModelEp,
   testInstalledModel,
   toDialogCatalogEntry,
   type CatalogModelEntry,
+  type EmbedderPlatformKey,
   type EmbedderTestResult,
+  type ExecutionProviderName,
   type ModelFilesMissing,
 } from '@/lib/embedder'
 import { relativeTimeLabel, t } from '@/lib/i18n'
@@ -32,12 +38,56 @@ import { appSettingsStore } from '@/lib/stores'
 
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type { DialogDriver, DialogInit, DialogResolution } from './embedder-download-dialog-machine'
+import { ExecutionProviderSelect } from './execution-provider-select'
 import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
 
 type RunTestFn = (model: InstalledModelInfo) => Promise<EmbedderTestResult>
 type CreateDriverFn = (entry: CatalogModelEntry) => DialogDriver
+type SetModelEpFn = (
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+) => Promise<void>
 type TestState = 'idle' | 'running' | EmbedderTestResult
 type LastTest = InstalledModelInfo['lastTest']
+type EpChangeOutcome = { ok: true } | { ok: false; message: string }
+
+function setStoredModelEp(
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+): Promise<void> {
+  return setLocalModelEp(modelId, ep, source, { test: true })
+}
+
+// The catalog's own default is recorded as `catalog`, so the row reads as never overridden.
+function epSource(
+  model: InstalledModelInfo,
+  entry: CatalogModelEntry | undefined,
+  key: EmbedderPlatformKey | null,
+  ep: ExecutionProviderName,
+): 'catalog' | 'user' {
+  return model.source === 'catalog' &&
+    entry !== undefined &&
+    key !== null &&
+    entry.default_ep[key] === ep
+    ? 'catalog'
+    : 'user'
+}
+
+async function changeModelEp(
+  setModelEp: SetModelEpFn,
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+): Promise<EpChangeOutcome> {
+  try {
+    await setModelEp(modelId, ep, source)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) }
+  }
+}
 
 function formatModelSize(bytes: number): string {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
@@ -65,6 +115,14 @@ export type EmbeddingModelsPanelProps = {
    * Called in render inside the rows' `map`: return an element, call no hooks in it.
    */
   renderRowMenu?: (model: InstalledModelInfo) => ReactNode
+  /** Default `embedderPlatformKey()`; stories pass one. */
+  platformKey?: EmbedderPlatformKey | null
+  /** Injectable seam for stories/tests — defaults to `setLocalModelEp(…, { test: true })`. */
+  setModelEp?: (
+    modelId: string,
+    ep: ExecutionProviderName,
+    source: 'catalog' | 'user',
+  ) => Promise<void>
 }
 
 export function EmbeddingModelsPanel({
@@ -72,8 +130,11 @@ export function EmbeddingModelsPanel({
   runTest = testInstalledModel,
   createDriver = createEmbedderDownloadDriver,
   renderRowMenu = removeRowMenu,
+  platformKey = embedderPlatformKey(),
+  setModelEp = setStoredModelEp,
 }: EmbeddingModelsPanelProps) {
   const { installed, state: installedState, refresh } = useInstalledModels(listInstalled)
+  const executionProviders = executionProvidersFor(platformKey)
   const backend = appSettingsStore.useAppSettings(
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
   )
@@ -168,6 +229,10 @@ export function EmbeddingModelsPanel({
                 runTest={runTest}
                 onTested={refresh}
                 menu={renderRowMenu(model)}
+                platformKey={platformKey}
+                executionProviders={executionProviders}
+                setModelEp={setModelEp}
+                onEpChanged={refresh}
               />
             </AccordionItem>
           ))}
@@ -203,12 +268,20 @@ function InstalledModelRow({
   runTest,
   onTested,
   menu,
+  platformKey,
+  executionProviders,
+  setModelEp,
+  onEpChanged,
 }: {
   model: InstalledModelInfo
   nowMs: number
   runTest: RunTestFn
   onTested: () => void
   menu: ReactNode
+  platformKey: EmbedderPlatformKey | null
+  executionProviders: readonly ExecutionProviderName[]
+  setModelEp: SetModelEpFn
+  onEpChanged: () => void
 }) {
   const [testState, setTestState] = useState<TestState>('idle')
   const ready = isInstalledModelReady(model)
@@ -299,8 +372,75 @@ function InstalledModelRow({
           </Button>
           <TestResultLine testState={testState} />
         </View>
+        {executionProviders.length > 1 ? (
+          <ModelEpPicker
+            model={model}
+            ready={ready}
+            platformKey={platformKey}
+            executionProviders={executionProviders}
+            setModelEp={setModelEp}
+            onChanged={onEpChanged}
+          />
+        ) : null}
       </AccordionContent>
     </View>
+  )
+}
+
+function ModelEpPicker({
+  model,
+  ready,
+  platformKey,
+  executionProviders,
+  setModelEp,
+  onChanged,
+}: {
+  model: InstalledModelInfo
+  ready: boolean
+  platformKey: EmbedderPlatformKey | null
+  executionProviders: readonly ExecutionProviderName[]
+  setModelEp: SetModelEpFn
+  onChanged: () => void
+}) {
+  const entry = getCatalogEntry(model.id)
+  const stored = effectiveExecutionProvider(model.runtimeEp, entry, platformKey)
+  // A saved pick shows until the listing that carries it lands; a refused one falls back at once.
+  const [pick, setPick] = useState<{ ep: ExecutionProviderName; saved: boolean } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [pickedFor, setPickedFor] = useState(model)
+  if (pickedFor !== model) {
+    setPickedFor(model)
+    if (pick?.saved === true) setPick(null)
+  }
+
+  const onChange = async (ep: ExecutionProviderName) => {
+    setPick({ ep, saved: false })
+    setError(null)
+    const outcome = await changeModelEp(
+      setModelEp,
+      model.id,
+      ep,
+      epSource(model, entry, platformKey, ep),
+    )
+    if (outcome.ok) {
+      setPick({ ep, saved: true })
+      onChanged()
+      return
+    }
+    logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
+    setPick(null)
+    setError(outcome.message)
+  }
+
+  return (
+    <ExecutionProviderSelect
+      testID={`embedding-model-ep-${model.id}`}
+      value={pick?.ep ?? stored}
+      options={executionProviders}
+      disabled={!ready || (pick !== null && !pick.saved)}
+      error={error}
+      onChange={(ep) => void onChange(ep)}
+    />
   )
 }
 

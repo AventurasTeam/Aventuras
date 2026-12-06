@@ -7,9 +7,11 @@ import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
 import {
   CORE_LOCAL_FILES,
   EMBEDDER_CATALOG,
+  EmbedderInitError,
   sanitizeModelDirName,
   type CatalogModelEntry,
   type EmbedderTestResult,
+  type ExecutionProviderName,
   type InstalledModelInfo,
   type ReadyInstalledModel,
 } from '@/lib/embedder'
@@ -625,5 +627,229 @@ export const RemoveReadFailureOpensNothing: Story = {
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(removeNeverCalled).not.toHaveBeenCalled()
+  },
+}
+
+type SetModelEp = (
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+) => Promise<void>
+
+const EP_LABEL = t('embedder:executionProvider.label')
+const epName = (ep: ExecutionProviderName) => t(`embedder:executionProvider.option.${ep}` as const)
+const epTestId = (id: string) => `embedding-model-ep-${id}`
+const noopSetModelEp = () => fn<SetModelEp>(async () => {})
+
+async function epPicker(id: string): Promise<HTMLElement> {
+  const row = await expand(id)
+  return within(row).findByTestId(epTestId(id))
+}
+
+function epTrigger(picker: HTMLElement): HTMLElement {
+  return within(picker).getByRole('button', { name: EP_LABEL })
+}
+
+/** Android's runtime offers three providers: the row shows the picker with each. */
+export const EpPickerShown: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: noopSetModelEp(),
+  },
+  play: async () => {
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
+    expect(within(picker).getByText(t('embedder:executionProvider.warning'))).toBeInTheDocument()
+    await userEvent.click(epTrigger(picker))
+    for (const ep of ['cpu', 'xnnpack', 'nnapi'] as const) {
+      expect(await screen.findByRole('option', { name: epName(ep) })).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('option', { name: epName('coreml') })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+  },
+}
+
+/** Linux's runtime offers one provider, so there is nothing to pick. */
+export const EpPickerHiddenWithOneProvider: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'linux',
+    setModelEp: noopSetModelEp(),
+  },
+  play: async () => {
+    const row = await expand(LIGHTWEIGHT.id)
+    // Positive control: the expanded content is on screen.
+    expect(
+      await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    ).toBeInTheDocument()
+    expect(within(row).queryByTestId(epTestId(LIGHTWEIGHT.id))).not.toBeInTheDocument()
+    expect(within(row).queryByText(EP_LABEL)).not.toBeInTheDocument()
+  },
+}
+
+/** A platform the catalog has no key for shows no picker. */
+export const EpPickerHiddenOnAnUnknownPlatform: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: null,
+    setModelEp: noopSetModelEp(),
+  },
+  play: async () => {
+    const row = await expand(LIGHTWEIGHT.id)
+    expect(
+      await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    ).toBeInTheDocument()
+    expect(within(row).queryByTestId(epTestId(LIGHTWEIGHT.id))).not.toBeInTheDocument()
+  },
+}
+
+/** A damaged install, missing files or a corrupt manifest, can't take a new provider. */
+export const EpPickerDisabledOnADamagedInstall: Story = {
+  args: {
+    listInstalled: listing(curated(MULTILINGUAL, { missingFiles: ['tokenizer.json'] }), CORRUPT),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: noopSetModelEp(),
+  },
+  play: async () => {
+    for (const id of [MULTILINGUAL.id, CORRUPT.id]) {
+      const picker = await epPicker(id)
+      expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true')
+    }
+  },
+}
+
+/** The stored `runtime.json` wins. */
+export const EpPickerStartsFromRuntimeEp: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT, { runtimeEp: { ep: 'nnapi', source: 'user' } })),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: noopSetModelEp(),
+  },
+  play: async () => {
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    expect(epTrigger(picker)).toHaveTextContent(epName('nnapi'))
+    expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/**
+ * A curated model with no `runtime.json` starts from the catalog's `default_ep.android`. Both
+ * catalog entries default to CPU there, so this reads like the CPU tier;
+ * `lib/embedder/execution-providers.test.ts` pins the catalog tier itself.
+ */
+export const EpPickerStartsFromTheCatalogDefault: Story = {
+  args: {
+    listInstalled: listing(curated(MULTILINGUAL)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: noopSetModelEp(),
+  },
+  play: async () => {
+    const picker = await epPicker(MULTILINGUAL.id)
+    expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
+  },
+}
+
+/** A non-catalog model with no `runtime.json` starts from CPU. */
+export const EpPickerStartsFromCpu: Story = {
+  args: {
+    listInstalled: listing(CUSTOM),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: noopSetModelEp(),
+  },
+  play: async () => {
+    const picker = await epPicker(CUSTOM.id)
+    expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
+  },
+}
+
+/** A `runtime.json` copied from another device names a provider Android lacks: the row shows the fallback. */
+export const EpPickerFallsBackFromAForeignProvider: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT, { runtimeEp: { ep: 'coreml', source: 'user' } })),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: noopSetModelEp(),
+  },
+  play: async () => {
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
+    expect(epTrigger(picker)).not.toHaveTextContent(epName('coreml'))
+    expect(epTrigger(picker)).not.toHaveTextContent('coreml')
+  },
+}
+
+/** A change refused under the removal mark shows the error and the select returns to the stored value. */
+export const EpChangeRefused: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: fn<SetModelEp>(async () => {
+      throw new EmbedderInitError(
+        `Can't use ${LIGHTWEIGHT.id}: a remove of this model is under way.`,
+      )
+    }),
+  },
+  play: async ({ args }) => {
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    await userEvent.click(epTrigger(picker))
+    await userEvent.click(await screen.findByRole('option', { name: epName('nnapi') }))
+    expect(
+      await within(picker).findByText(t('embedder:executionProvider.changeFailed')),
+    ).toBeInTheDocument()
+    expect(
+      within(picker).getByText(`Can't use ${LIGHTWEIGHT.id}: a remove of this model is under way.`),
+    ).toBeInTheDocument()
+    expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
+    expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(args.setModelEp).toHaveBeenCalledWith(LIGHTWEIGHT.id, 'nnapi', 'user')
+  },
+}
+
+/** Back to the catalog default: tested, written as `source: 'catalog'`, then the listing refreshes. */
+export const EpChangeToTheCatalogDefault: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT, { runtimeEp: { ep: 'nnapi', source: 'user' } })),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: fn<SetModelEp>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, setModelEp } = args
+    if (listInstalled == null || setModelEp == null) throw new Error('The story injects both seams')
+    let finish: () => void = () => {}
+    mocked(setModelEp).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    expect(epTrigger(picker)).toHaveTextContent(epName('nnapi'))
+    const listed = mocked(listInstalled).mock.calls.length
+    mocked(listInstalled).mockImplementation(async () => [
+      curated(LIGHTWEIGHT, { runtimeEp: { ep: 'cpu', source: 'catalog' } }),
+    ])
+
+    await userEvent.click(epTrigger(picker))
+    await userEvent.click(await screen.findByRole('option', { name: epName('cpu') }))
+
+    // The pick shows while it is tested, and nothing else can be picked meanwhile.
+    await waitFor(() => expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true'))
+    expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
+    expect(setModelEp).toHaveBeenCalledWith(LIGHTWEIGHT.id, 'cpu', 'catalog')
+
+    finish()
+    await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBe(listed + 1))
+    await waitFor(() => expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true'))
+    expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
   },
 }

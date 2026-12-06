@@ -65,6 +65,8 @@ vi.mock('@/components/ui/accordion', () => {
   }
 })
 vi.mock('./remove-local-model-dialog', () => ({ RemoveLocalModelRowMenu: () => null }))
+// `@rn-primitives` can't load in the unit project; the picker's states are pinned by the panel's stories.
+vi.mock('./execution-provider-select', () => ({ ExecutionProviderSelect: () => null }))
 // Resolves the way the real dialog does once its driver has persisted the install.
 vi.mock('./embedder-download-dialog', () => ({
   EmbedderDownloadDialog: ({
