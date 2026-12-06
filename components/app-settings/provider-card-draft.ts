@@ -48,8 +48,14 @@ const MASK = '•'.repeat(8)
 // A short key shows no tail: three of its characters give away too much of it.
 const MASK_TAIL_FROM_LENGTH = 12
 const MASK_TAIL_LENGTH = 3
-// A pattern, not `new URL`: React Native's URL can't be relied on to parse.
-const HTTP_URL = /^https?:\/\/[^\s/?#]+(?:[/?#]\S*)?$/i
+// A pattern, not `new URL`: React Native's URL can't be relied on to parse. No userinfo: fetch
+// refuses a URL carrying credentials.
+const HTTP_URL =
+  /^https?:\/\/(\[[0-9a-f.]*:[0-9a-f:.]*\]|[^\s/?#:@[\]]+)(?::(\d{1,5}))?(?:[/?#]\S*)?$/i
+const ALL_DIGITS_AND_DOTS = /^[\d.]+$/
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/
+const MAX_PORT = 65535
+const MAX_OCTET = 255
 
 export function draftFromProvider(provider: ProviderInstance): ProviderCardDraft {
   return {
@@ -117,8 +123,19 @@ function headerFault(
   return null
 }
 
+/** An http(s) URL whose host is a name, an IPv4 address or a bracketed IPv6 one; ports 1–65535. */
 export function isHttpUrl(value: string): boolean {
-  return HTTP_URL.test(value.trim())
+  const match = HTTP_URL.exec(value.trim())
+  if (match === null) return false
+  const [, host = '', port] = match
+  if (port !== undefined && (Number(port) < 1 || Number(port) > MAX_PORT)) return false
+  // A host of digits and dots is an IPv4 address to fetch, never a name.
+  if (ALL_DIGITS_AND_DOTS.test(host)) return isIpv4(host)
+  return true
+}
+
+function isIpv4(host: string): boolean {
+  return IPV4.test(host) && host.split('.').every((octet) => Number(octet) <= MAX_OCTET)
 }
 
 /** The endpoint to add, trimmed, or null while the text isn't an http(s) URL. */

@@ -466,6 +466,13 @@ describe('isHttpUrl', () => {
     ' https://proxy.example/v1 ',
     'HTTPS://API.EXAMPLE.COM/V1',
     'http://192.168.1.5:8080/v1?x=1',
+    'http://192.168.1.10:8080',
+    'http://[::1]:11434/v1',
+    'http://[fe80::1]/',
+    'http://localhost:11434/v1/',
+    'http://localhost:1',
+    'http://localhost:65535/v1',
+    'https://api.example.com#models',
   ])('accepts %j', (value) => {
     expect(isHttpUrl(value)).toBe(true)
   })
@@ -478,6 +485,20 @@ describe('isHttpUrl', () => {
     'http:///v1',
     'https://exa mple.com',
     'example.com/v1',
+    'http://:11434/v1',
+    'http://localhost:99999/v1',
+    'http://localhost:65536',
+    // Port 0 is no listening port: a request to it can only fail.
+    'http://localhost:0',
+    'http://localhost:/v1',
+    'http://localhost:80a/v1',
+    'http://[::1/v1',
+    'http://[]:11434',
+    'http://[example.com]/v1',
+    'http://256.1.1.1/v1',
+    'http://1.2.3/v1',
+    // fetch refuses a URL carrying credentials.
+    'http://user:pass@example.com/v1',
   ])('refuses %j', (value) => {
     expect(isHttpUrl(value)).toBe(false)
   })
@@ -492,7 +513,15 @@ describe('endpointToAdd', () => {
     expect(endpointToAdd(value)).toBe(endpoint)
   })
 
-  it.each(['', '   ', 'localhost:11434', ' ftp://x ', 'http://'])('refuses %j', (value) => {
+  it.each([
+    '',
+    '   ',
+    'localhost:11434',
+    ' ftp://x ',
+    'http://',
+    ' http://:11434/v1 ',
+    'http://localhost:99999/v1',
+  ])('refuses %j', (value) => {
     expect(endpointToAdd(value)).toBeNull()
   })
 })
