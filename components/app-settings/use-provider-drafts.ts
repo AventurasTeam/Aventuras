@@ -20,7 +20,7 @@ export type ProviderDrafts = {
 
 /**
  * The cards' drafts, held above the cards so a draft outlives its card: a provider that leaves
- * the store while edited keeps its draft, and its save section, until Save or Discard.
+ * the store while edited keeps its draft, and its save section, until Discard (Save refuses it).
  */
 export function useProviderDrafts(stored: readonly ProviderInstance[]): ProviderDrafts {
   const [held, setHeld] = useState<ReadonlyMap<string, HeldProviderDraft>>(() => new Map())

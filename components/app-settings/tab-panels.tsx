@@ -24,7 +24,7 @@ function EmbeddingModelsTabPanel(): ReactElement {
   return <EmbeddingModelsPanel />
 }
 
-/** Every rail tab's body. A later slice replaces its tab's entry here, never the route. */
+/** Every rail tab's body. A tab's body changes here, never in the route. */
 export const APP_SETTINGS_PANELS: {
   readonly [K in AppSettingsRailTabId]: ComponentType<AppSettingsPanelData>
 } = {
