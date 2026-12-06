@@ -48,7 +48,11 @@ async function expectFocusHeld(element: HTMLElement, ms = 300) {
 }
 
 const isDisabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true'
-const spies = () => ({ onOpenChange: fn(), onAddNative: fn(), onAddCompatible: fn() })
+const spies = () => ({
+  onOpenChange: fn(),
+  onAddNative: fn(),
+  onAddCompatible: fn(async () => true),
+})
 
 /** The panel's side of the control: it holds `open`, as it does for an `add=1` link. */
 function Host(props: AddProviderControlProps) {
@@ -184,6 +188,61 @@ export const CompatibleAsksForItsEndpoint: Story = {
     await waitFor(() => expect(args.onAddCompatible).toHaveBeenCalledTimes(1), WAIT)
     expect(args.onAddCompatible).toHaveBeenCalledWith('http://localhost:11434/v1')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: COPY.title })).toBeNull(), WAIT)
+  },
+}
+
+/**
+ * The dialog stays up while the add runs, Add pending and the dialog unclosable: a failed add keeps
+ * the endpoint typed, and a landed one closes it with focus back on the picker's button.
+ */
+export const EndpointDialogWaitsForTheAdd: Story = {
+  args: spies(),
+  play: async ({ args }) => {
+    const endpoint = 'http://localhost:11434/v1'
+    const settles: ((landed: boolean) => void)[] = []
+    ;(args.onAddCompatible as ReturnType<typeof fn>).mockImplementation(
+      () => new Promise<boolean>((resolve) => settles.push(resolve)),
+    )
+    await waitForTier('desktop', WAIT)
+    await openPicker()
+    await userEvent.click(screen.getByRole('menuitem', { name: typeName('openai-compatible') }))
+    const dialog = await findEndpointDialog()
+    const field = within(dialog).getByRole('textbox', { name: COPY.field })
+    const add = within(dialog).getByRole('button', { name: COPY.confirm })
+    const cancel = within(dialog).getByRole('button', { name: COPY.cancel })
+    await userEvent.type(field, endpoint)
+    await waitFor(() => expect(isDisabled(add)).toBe(false), WAIT)
+
+    await userEvent.click(add)
+    await waitFor(() => expect(add).toHaveAttribute('aria-busy', 'true'), WAIT)
+    // Add blurs as it disables; the dialog takes focus so Tab stays inside.
+    await waitFor(() => expect(document.activeElement).toBe(dialog), WAIT)
+    await expectFocusHeld(dialog)
+    expect(isDisabled(cancel)).toBe(true)
+    expect(isDisabled(within(dialog).getByRole('button', { name: t('close') }))).toBe(true)
+    // Enter in the field, which no disabled state gates, is the second press.
+    await userEvent.click(field)
+    await userEvent.keyboard('{Enter}')
+    await userEvent.keyboard('{Escape}')
+    expect(args.onAddCompatible).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+
+    settles[0](false)
+    await waitFor(() => expect(add).not.toHaveAttribute('aria-busy'), WAIT)
+    expect(screen.getByRole('dialog', { name: COPY.title })).toBe(dialog)
+    expect(field).toHaveValue(endpoint)
+    expect(isDisabled(add)).toBe(false)
+    expect(isDisabled(cancel)).toBe(false)
+
+    await userEvent.click(add)
+    await waitFor(() => expect(args.onAddCompatible).toHaveBeenCalledTimes(2), WAIT)
+    expect(args.onAddCompatible).toHaveBeenLastCalledWith(endpoint)
+    settles[1](true)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: COPY.title })).toBeNull(), WAIT)
+    await waitFor(
+      () => expect(document.activeElement).toBe(screen.getByRole('button', { name: COPY.add })),
+      WAIT,
+    )
   },
 }
 

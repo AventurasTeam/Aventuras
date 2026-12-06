@@ -79,12 +79,14 @@ export function ProvidersPanel({
     favoriteModelIds: [],
   })
 
-  const add = async (provider: ProviderInstance) => {
+  /** Resolves whether the add landed; a stale add landed too, and its card opens once shown. */
+  const add = async (provider: ProviderInstance): Promise<boolean> => {
     const result = await runImmediateWrite('add-provider', () => addProvider(provider, ctx), {
       providerId: provider.id,
     })
-    // A stale add landed too; its card opens once the store shows it.
-    if (result.status !== 'failed') openCard(provider.id)
+    const landed = result.status !== 'failed'
+    if (landed) openCard(provider.id)
+    return landed
   }
 
   const refresh = async (id: string): Promise<ProviderCardRefreshOutcome> => {
@@ -106,9 +108,7 @@ export function ProvidersPanel({
           open={pickerOpen}
           onOpenChange={setPickerOpen}
           onAddNative={(type) => void add(newProvider(type))}
-          onAddCompatible={(endpoint) =>
-            void add({ ...newProvider('openai-compatible'), endpoint })
-          }
+          onAddCompatible={(endpoint) => add({ ...newProvider('openai-compatible'), endpoint })}
         />
       </View>
       {stored.length === 0 ? (

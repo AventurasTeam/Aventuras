@@ -33,6 +33,7 @@ vi.mock('@/lib/ai', async (importOriginal) => ({
 }))
 
 const refreshOutcomes = vi.hoisted(() => [] as ProviderCardRefreshOutcome[])
+const compatibleAdds = vi.hoisted(() => [] as boolean[])
 const testAbort = vi.hoisted(() => new AbortController())
 
 // The unit project can't load the cards' and the picker's chrome; each stub exposes the props the
@@ -82,7 +83,14 @@ vi.mock('./add-provider', () => ({
       <button type="button" onClick={() => props.onAddNative('anthropic')}>
         add anthropic
       </button>
-      <button type="button" onClick={() => props.onAddCompatible('http://localhost:11434/v1')}>
+      <button
+        type="button"
+        onClick={() => {
+          void props.onAddCompatible('http://localhost:11434/v1').then((landed) => {
+            compatibleAdds.push(landed)
+          })
+        }}
+      >
         add compatible
       </button>
       <button type="button" onClick={() => props.onOpenChange(false)}>
@@ -185,6 +193,7 @@ function addedProvider(): ProviderInstance {
 
 beforeEach(() => {
   refreshOutcomes.length = 0
+  compatibleAdds.length = 0
   for (const write of Object.values(writes)) write.mockReset()
   ai.testProvider.mockReset()
   ai.testProvider.mockResolvedValue({ ok: true })
@@ -249,6 +258,23 @@ describe('ProvidersPanel', () => {
       favoriteModelIds: [],
     })
   })
+
+  // The endpoint dialog closes on a landed add and keeps the typed endpoint on a failed one.
+  it.each([
+    ['a landed add', () => undefined, true],
+    ['a stale add, which landed too,', () => new AppSettingsStaleStoreError(), true],
+    ['a failed add', () => new Error('disk I/O error'), false],
+  ] as [string, () => Error | undefined, boolean][])(
+    'resolves %s from the endpoint dialog as landed: %s',
+    async (_label, error, landed) => {
+      await seed([])
+      const thrown = error()
+      if (thrown !== undefined) writes.addProvider.mockRejectedValue(thrown)
+      mount()
+      await press('add compatible')
+      await waitFor(() => expect(compatibleAdds).toEqual([landed]))
+    },
+  )
 
   it('opens the card of a stale add, which landed, once the store shows it', async () => {
     await seed([])

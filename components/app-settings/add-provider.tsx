@@ -46,8 +46,11 @@ export type AddProviderControlProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onAddNative: (type: Exclude<ProviderType, 'openai-compatible'>) => void
-  /** The endpoint trimmed, and only an `http://` or `https://` URL. */
-  onAddCompatible: (endpoint: string) => void
+  /**
+   * The endpoint trimmed, and only an `http://` or `https://` URL. Resolves whether the add landed,
+   * and never rejects: the endpoint dialog closes on true and keeps the text on false.
+   */
+  onAddCompatible: (endpoint: string) => Promise<boolean>
 }
 
 type PickerArmProps = {
@@ -117,13 +120,7 @@ export function AddProviderControl({
     <>
       {isPhone ? <SheetPicker {...arm} afterDismiss={afterDismiss} /> : <PopoverPicker {...arm} />}
       {askingEndpoint ? (
-        <AddEndpointDialog
-          onAdd={(endpoint) => {
-            setAskingEndpoint(false)
-            onAddCompatible(endpoint)
-          }}
-          onCancel={() => setAskingEndpoint(false)}
-        />
+        <AddEndpointDialog onAdd={onAddCompatible} onClose={() => setAskingEndpoint(false)} />
       ) : null}
     </>
   )
@@ -254,13 +251,14 @@ function TypeRow({
 
 function AddEndpointDialog({
   onAdd,
-  onCancel,
+  onClose,
 }: {
-  onAdd: (endpoint: string) => void
-  onCancel: () => void
+  onAdd: (endpoint: string) => Promise<boolean>
+  onClose: () => void
 }) {
   // One input with a submit: component state, not a form (code-conventions.md → Forms).
   const [endpoint, setEndpoint] = useState('')
+  const [adding, setAdding] = useState(false)
   const fieldRef = useRef<TextInput>(null)
   // An autoFocus field takes focus before the dialog reads its openers and hides the menu row it
   // opened from, so close focus would find nothing (overlays.md → Close focus). Native: autoFocus.
@@ -271,23 +269,32 @@ function AddEndpointDialog({
   const toAdd = endpointToAdd(endpoint)
   const valid = toAdd !== null
   const reason = t('settings:providers.add.endpoint.invalid')
-  const add = () => {
-    if (toAdd !== null) onAdd(toAdd)
+  const add = async () => {
+    if (toAdd === null || adding) return
+    setAdding(true)
+    if (await onAdd(toAdd)) onClose()
+    else setAdding(false)
   }
   // RN-Web blurs after Enter whatever `submitBehavior` says, dropping focus out of the dialog.
   const submitOnWeb = (event: TextInputKeyPressEvent) => {
     if (Platform.OS !== 'web' || event.nativeEvent.key !== 'Enter' || isComposing(event)) return
     event.preventDefault?.()
-    add()
+    void add()
   }
   return (
     <Dialog
       open
+      // A running add can't be abandoned, so closing waits for it (overlays.md → Dialog — Busy).
       onOpenChange={(next) => {
-        if (!next) onCancel()
+        if (!next && !adding) onClose()
       }}
     >
-      <DialogContent className={DIALOG_PANEL_CLASS} onOpenAutoFocus={focusField}>
+      <DialogContent
+        className={DIALOG_PANEL_CLASS}
+        onOpenAutoFocus={focusField}
+        busy={adding}
+        closeDisabled={adding}
+      >
         <DialogHeader>
           <DialogTitle>{t('settings:providers.add.endpoint.title')}</DialogTitle>
           <DialogDescription>{t('settings:providers.add.endpoint.description')}</DialogDescription>
@@ -308,7 +315,7 @@ function AddEndpointDialog({
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="url"
-            onSubmitEditing={add}
+            onSubmitEditing={() => void add()}
             onKeyPress={submitOnWeb}
             submitBehavior="submit"
             returnKeyType="done"
@@ -316,14 +323,15 @@ function AddEndpointDialog({
           />
         </FormRow>
         <DialogFooter>
-          <Button variant="secondary" onPress={onCancel}>
+          <Button variant="secondary" disabled={adding} onPress={onClose}>
             <Text>{t('settings:providers.add.endpoint.cancel')}</Text>
           </Button>
           <Button
             variant="primary"
             disabled={!valid}
             disabledReason={valid ? undefined : reason}
-            onPress={add}
+            loading={adding}
+            onPress={() => void add()}
           >
             <Text>{t('settings:providers.add.endpoint.confirm')}</Text>
           </Button>
