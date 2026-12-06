@@ -8,7 +8,6 @@ import {
   APP_SETTINGS_RAIL_TAB_IDS,
   APP_SETTINGS_TAB_IDS,
   APP_SETTINGS_TABS,
-  appSettingsTabKind,
   appSettingsTabOrder,
   isAppSettingsRailTabId,
   type AppSettingsFormTabId,
@@ -76,11 +75,15 @@ describe('App Settings tab registry', () => {
       'providers',
       'profiles',
     ])
-    expect(appSettingsTabKind('providers')).toBe('form')
-    expect(appSettingsTabKind('profiles')).toBe('form')
-    expect(appSettingsTabKind('embedding-models')).toBe('instant')
-    expect(appSettingsTabKind('memory')).toBe('instant')
-    expect(appSettingsTabKind('diagnostics')).toBe('instant')
+    expect(APP_SETTINGS_TABS.filter((tab) => tab.kind === 'instant').map((tab) => tab.id)).toEqual([
+      'embedding-models',
+      'memory',
+      'appearance',
+      'language',
+      'data',
+      'about',
+      'diagnostics',
+    ])
   })
 
   it('gives Appearance alone a secondary line', () => {

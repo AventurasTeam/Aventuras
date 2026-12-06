@@ -131,12 +131,6 @@ export function isAppSettingsRailTabId(value: string | undefined): value is AppS
   return value != null && (APP_SETTINGS_RAIL_TAB_IDS as readonly string[]).includes(value)
 }
 
-export function appSettingsTabKind(id: AppSettingsRailTabId): AppSettingsTabKind {
-  const entry = APP_SETTINGS_TABS.find((tab) => tab.id === id)
-  if (entry == null) throw new Error(`"${id}" is not an App Settings rail tab.`)
-  return entry.kind
-}
-
 /** Rail position, which orders the save bar; `composer` ranks after the rail. */
 export function appSettingsTabOrder(id: AppSettingsTabId): number {
   return APP_SETTINGS_TAB_IDS.indexOf(id)
