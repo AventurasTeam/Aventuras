@@ -264,6 +264,7 @@ function StaticSection({ fixture }: { fixture: StaticFixture }) {
     providerId: fixture.providerId,
     dirtyFields: fixture.dirtyFields,
     getOps: () => fixture.ops,
+    getDraftSnapshot: () => fixture.ops,
     invalidReason: fixture.invalidReason,
     reset: fixture.reset,
   })
@@ -700,6 +701,12 @@ describe('classifyAppSettingsCommitError', () => {
 describe('App Settings session hooks', () => {
   it('take form tabs only, so an instant tab can never register a section', () => {
     expectTypeOf<AppSettingsSectionRegistration['tab']>().toEqualTypeOf<'providers' | 'profiles'>()
+  })
+
+  it('make every section pass its draft, since every section’s ops diff the live store', () => {
+    expectTypeOf<AppSettingsSectionRegistration['getDraftSnapshot']>().toEqualTypeOf<
+      () => unknown
+    >()
   })
 
   it('discard one provider by its id, offering no raw owner key to miss', () => {
