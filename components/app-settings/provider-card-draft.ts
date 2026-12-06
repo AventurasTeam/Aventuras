@@ -271,7 +271,7 @@ function fieldFault(
   }
 }
 
-// An empty object is stored as no headers, so it reads clean against a draft of empty text.
+// A stored empty object counts as no headers, so it reads clean against a draft of empty text.
 function storedHeaders(provider: ProviderInstance): HeaderRecord | undefined {
   const headers = provider.customHeaders
   return headers === undefined || Object.keys(headers).length === 0 ? undefined : headers

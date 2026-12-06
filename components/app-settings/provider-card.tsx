@@ -550,7 +550,6 @@ export function ProviderCard({
                 <Text>{t('settings:providers.card.test.button')}</Text>
               </Button>
             </View>
-            {/* Always mounted, so clearing it never unmounts the field being typed in. */}
             <View className={cn(keyMode !== 'replaced' && 'hidden')}>
               <Input
                 key={`key-${keyFocus.mountKey}`}
