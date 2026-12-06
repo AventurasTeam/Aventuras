@@ -13,30 +13,22 @@ import { providerFaultReason, providerFieldLabel } from './provider-card-reasons
 import { useAppSettingsSection } from './save-session'
 import type { HeldProviderDraft } from './use-provider-drafts'
 
-type ProviderDraftSectionProps = {
-  providerId: string
-  /** Absent once the provider leaves the store; the held draft then names it by `lastSeen`. */
-  stored: ProviderInstance | undefined
-  held: HeldProviderDraft | undefined
-  onReset: (providerId: string) => void
-}
+/** A stored provider, edited or not, or a held draft whose provider left the store. */
+type ProviderDraftSectionProps = (
+  | { stored: ProviderInstance; held?: HeldProviderDraft }
+  | { stored?: undefined; held: HeldProviderDraft }
+) & { onReset: (providerId: string) => void }
 
 /** One provider card's save section, kept while its provider is stored or its draft is held. */
-export function ProviderDraftSection({
-  providerId,
-  stored,
-  held,
-  onReset,
-}: ProviderDraftSectionProps): null {
-  const base = stored ?? held?.lastSeen
-  const fields =
-    base !== undefined && held !== undefined ? providerDraftDirtyFields(base, held.draft) : []
+export function ProviderDraftSection({ stored, held, onReset }: ProviderDraftSectionProps): null {
+  const base = stored ?? held.lastSeen
+  const providerId = base.id
+  const fields = held === undefined ? [] : providerDraftDirtyFields(base, held.draft)
   useAppSettingsSection({
     id: `provider:${providerId}:card`,
     tab: 'providers',
     providerId,
-    dirtyFields:
-      base === undefined ? [] : fields.map((field) => providerFieldLabel(field, base.displayName)),
+    dirtyFields: fields.map((field) => providerFieldLabel(field, base.displayName)),
     // Read when the session asks, from the store: the props can lag a reload behind.
     getOps: () =>
       held === undefined

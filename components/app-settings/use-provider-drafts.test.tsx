@@ -53,15 +53,23 @@ function Sections() {
   const ids = [...new Set([...stored.map((provider) => provider.id), ...drafts.held.keys()])]
   return (
     <>
-      {ids.map((id) => (
-        <ProviderDraftSection
-          key={id}
-          providerId={id}
-          stored={stored.find((provider) => provider.id === id)}
-          held={drafts.held.get(id)}
-          onReset={drafts.resetDraft}
-        />
-      ))}
+      {ids.map((id) => {
+        const provider = stored.find((candidate) => candidate.id === id)
+        const held = drafts.held.get(id)
+        if (provider !== undefined) {
+          return (
+            <ProviderDraftSection
+              key={id}
+              stored={provider}
+              held={held}
+              onReset={drafts.resetDraft}
+            />
+          )
+        }
+        return held === undefined ? null : (
+          <ProviderDraftSection key={id} held={held} onReset={drafts.resetDraft} />
+        )
+      })}
     </>
   )
 }

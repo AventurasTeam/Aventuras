@@ -150,15 +150,23 @@ export function ProvidersPanel({
           ))}
         </Accordion>
       )}
-      {sectionIds.map((id) => (
-        <ProviderDraftSection
-          key={id}
-          providerId={id}
-          stored={stored.find((provider) => provider.id === id)}
-          held={drafts.held.get(id)}
-          onReset={drafts.resetDraft}
-        />
-      ))}
+      {sectionIds.map((id) => {
+        const provider = stored.find((candidate) => candidate.id === id)
+        const held = drafts.held.get(id)
+        if (provider !== undefined) {
+          return (
+            <ProviderDraftSection
+              key={id}
+              stored={provider}
+              held={held}
+              onReset={drafts.resetDraft}
+            />
+          )
+        }
+        return held === undefined ? null : (
+          <ProviderDraftSection key={id} held={held} onReset={drafts.resetDraft} />
+        )
+      })}
     </View>
   )
 }
