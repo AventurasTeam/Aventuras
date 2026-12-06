@@ -8,6 +8,7 @@ import type { SettingsResetOutcome } from '@/lib/boot'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { getDatabaseFileRevealAction } from '@/lib/recovery'
+import { cn } from '@/lib/utils'
 
 type SettingsRecoveryScreenProps = {
   /** Resolves `ready` once the defaults read back, `still-unreadable` when they don't. */
@@ -68,11 +69,21 @@ export function SettingsRecoveryScreen({ onReset }: SettingsRecoveryScreenProps)
           <Button variant="destructive" loading={pending} onPress={reset}>
             <Text>{pending ? t('recovery.resetting') : t('recovery.resetSettings')}</Text>
           </Button>
-          {status === 'failed' ? (
-            <Text accessibilityRole="alert" size="sm" className="text-center text-danger">
-              {t('recovery.resetFailed')}
-            </Text>
-          ) : null}
+          {/* Mounted before a failure: Android announces a live region's change, not a new node,
+              and maps role="alert" to no live region. Empty, it cancels the stack's gap. */}
+          <View
+            role="alert"
+            aria-live="assertive"
+            // Android may flatten a layout-only view away, and its live region with it.
+            collapsable={false}
+            className={cn(status !== 'failed' && '-mt-3')}
+          >
+            {status === 'failed' ? (
+              <Text size="sm" className="text-center text-danger">
+                {t('recovery.resetFailed')}
+              </Text>
+            ) : null}
+          </View>
           <Text variant="muted" size="xs" className="text-center">
             {t('recovery.resetWarning')}
           </Text>

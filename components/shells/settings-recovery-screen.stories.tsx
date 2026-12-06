@@ -96,6 +96,33 @@ export const ResetFailsByRejectionPhone: Story = {
   globals: PHONE,
 }
 
+const gapBetween = (above: Element, below: Element) =>
+  below.getBoundingClientRect().top - above.getBoundingClientRect().bottom
+
+/**
+ * Android announces a live region whose content changes, not a node that appears, so the region
+ * stands before the failure; empty, it leaves the stack's spacing as it is.
+ */
+export const ResetFailureLandsInStandingRegion: Story = {
+  args: { onReset: unreadableReset() },
+  play: async () => {
+    const region = screen.getByRole('alert')
+    await expect(region).toHaveAttribute('aria-live', 'assertive')
+    await expect(region).toHaveTextContent('')
+    const reset = screen.getByRole('button', { name: t('recovery.resetSettings') })
+    const warning = screen.getByText(t('recovery.resetWarning'))
+    const idleGap = gapBetween(reset, warning)
+
+    await pressReset()
+    await waitFor(() => expect(region).toHaveTextContent(t('recovery.resetFailed')))
+    await expect(screen.getByRole('alert')).toBe(region)
+    await expect(gapBetween(screen.getByText(t('recovery.resetFailed')), warning)).toBeCloseTo(
+      idleGap,
+      0,
+    )
+  },
+}
+
 // Nothing threw, so the screen logs nothing: the store's re-read already logged the parse failure.
 export const ResetLeavesSettingsUnreadable: Story = {
   args: { onReset: unreadableReset() },
