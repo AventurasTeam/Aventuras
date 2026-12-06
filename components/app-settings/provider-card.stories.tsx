@@ -705,7 +705,9 @@ function refreshLineClearsOn(
     args: {
       provider,
       storedChange,
-      onRefresh: fn(async (): Promise<ProviderCardRefreshOutcome> => ({ ok: false, kind: 'auth' })),
+      onRefresh: fn(
+        async (): Promise<ProviderCardRefreshOutcome> => ({ ok: false, kind: 'auth', status: 401 }),
+      ),
     },
     play: async () => {
       await press(REFRESH.label, provider)
@@ -736,7 +738,9 @@ export const RefreshLineClearsOnAClearedCache = refreshLineClearsOn(ANTHROPIC, {
 export const RefreshLineSurvivesARename: Story = {
   args: {
     storedChange: { displayName: 'Anthropic (work)' },
-    onRefresh: fn(async (): Promise<ProviderCardRefreshOutcome> => ({ ok: false, kind: 'auth' })),
+    onRefresh: fn(
+      async (): Promise<ProviderCardRefreshOutcome> => ({ ok: false, kind: 'auth', status: 401 }),
+    ),
   },
   play: async () => {
     await press(REFRESH.label)
