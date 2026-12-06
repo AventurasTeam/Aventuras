@@ -216,30 +216,6 @@ slice-planning gate forces its resolution before that slice is planned.
   decides the body pass and how a short value is matched there without
   blanking common words.
 
-- **A scheme-less endpoint resolves against the app's own origin, and
-  the key goes with it.** An endpoint such as `192.168.1.5:8080/v1`
-  isn't an absolute URL, so the renderer's fetch resolves it against
-  the page: in the packaged app `app://bundle/192.168.1.5:8080/v1/models`,
-  which the bundle protocol's SPA fallback (`electron/bundle-path.ts`)
-  answers `200` with `index.html`. The Bearer key reaches the app's own
-  protocol handler, and the catalog fetch fails as `http`, not as a bad
-  endpoint. `localhost:1234/v1` parses as a `localhost:` scheme and
-  rejects instead. The stored `endpoint` has no URL validation
-  (`lib/db/app-settings/app-settings-schema.ts:63`). On Android the
-  native fetch refuses such a URL (`MalformedURLException`) and the call
-  fails as `network` with nothing sent (device run at Slice 7.2's
-  review). Other endpoint shapes break too: one with a scheme that
-  doesn't parse (a bad port, a space in the host) fails as `network`
-  with no call-log row, since the capture builds its `Request` before
-  logging; one carrying a query string (`?api-version=…`) or a fragment
-  joins the path into it (`…?api-version=X/models`). Found at
-  Slice 7.2's review (2026-12-04). **Settled by** refusing at entry
-  anything but an absolute `http:` or `https:` URL with no query or
-  fragment. Slice 7.4's invalid-draft check already refuses a "non-URL
-  endpoint" and is the likely home; Slice 7.3's `normalizeEndpoint`
-  only trims and strips trailing slashes for comparison, and runs at
-  no save.
-
 - **Two catalog filters let non-chat models through.** NIM's
   whole-part filter (`lib/ai/catalog-rows.ts:51-95`) keeps
   `nvidia/nv-embedcode-7b-v1`, `nvidia/nv-rerankqa-mistral-4b-v3` and

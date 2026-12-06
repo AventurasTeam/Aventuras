@@ -857,8 +857,15 @@ exclusion.
   `addProviderOps`, so such a key fails at `Finish` as a parse error.
   Default: Step 3's key field refuses it first with App Settings'
   message (`settings:providers.draft.faults.unsendableKey`, through the
-  same predicate, `isSendableHeaderValue` from `lib/db`). Routed here
-  at Slice 7.4's review (2026-12-06).
+  same predicate, `isSendableHeaderValue` from `lib/db`). Its endpoint
+  field likewise refuses what App Settings' does
+  (`isHttpUrl` in `components/app-settings/provider-card-draft.ts`):
+  anything but an absolute `http:` or `https:` URL with no query or
+  fragment and a host fetch's URL parser accepts, since the schema
+  doesn't check a stored endpoint and a scheme-less one resolves
+  against the app's own origin, the key with it. Routed here at Slice
+  7.4's review (2026-12-06), which settled the triage item for App
+  Settings' card and add dialog.
 
 ## Implementation notes
 
