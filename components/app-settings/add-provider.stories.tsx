@@ -239,6 +239,21 @@ export const PhoneSheet: Story = {
   },
 }
 
+/**
+ * Records, on every DOM change from here on, the first moment the Sheet's row is gone (the Sheet
+ * unmounts its content as its exit ends) and the first moment the endpoint dialog shows.
+ */
+function recordSheetThenDialog(row: HTMLElement) {
+  const events: ('sheet gone' | 'dialog shown')[] = []
+  const observer = new MutationObserver(() => {
+    if (!row.isConnected && !events.includes('sheet gone')) events.push('sheet gone')
+    const shown = screen.queryByRole('dialog', { name: COPY.title }) !== null
+    if (shown && !events.includes('dialog shown')) events.push('dialog shown')
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  return { events, stop: () => observer.disconnect() }
+}
+
 /** Phone: the endpoint modal follows the Sheet's exit instead of covering it. */
 export const PhoneCompatibleWaitsForTheSheet: Story = {
   globals: PHONE,
@@ -252,12 +267,15 @@ export const PhoneCompatibleWaitsForTheSheet: Story = {
       WAIT,
     )
     await waitFor(() => expect(compatible).toBeVisible(), WAIT)
-    await userEvent.click(compatible)
-    await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'), WAIT)
-    // The exit animation outlasts this read: the modal follows the dismissal, not the press.
-    expect(screen.queryByRole('dialog', { name: COPY.title })).toBeNull()
-    const dialog = await findEndpointDialog()
-    expect(within(dialog).getByRole('textbox', { name: COPY.field })).toBeVisible()
+    const order = recordSheetThenDialog(compatible)
+    try {
+      await userEvent.click(compatible)
+      const dialog = await findEndpointDialog()
+      expect(within(dialog).getByRole('textbox', { name: COPY.field })).toBeVisible()
+    } finally {
+      order.stop()
+    }
+    expect(order.events).toEqual(['sheet gone', 'dialog shown'])
     expect(args.onAddNative).not.toHaveBeenCalled()
   },
 }
