@@ -143,6 +143,18 @@ function refreshFailureOf(outcome: ProviderCardRefreshOutcome): CatalogFailure |
   return outcome
 }
 
+function refreshDisabledReason(
+  refresh: RefreshState,
+  provider: ProviderInstance,
+  draft: ProviderCardDraft,
+): string | undefined {
+  if (refresh.status === 'running') return t('settings:providers.card.refresh.running')
+  if (providerDraftTouchesWire(provider, draft)) {
+    return t('settings:providers.card.refresh.saveFirst')
+  }
+  return undefined
+}
+
 function refreshFailureLine(failure: CatalogFailure): string {
   switch (failure.kind) {
     case 'auth':
@@ -353,8 +365,9 @@ export function ProviderCard({
   const fault = providerDraftFault(provider, draft)
   const wireFault = providerWireFault(provider, draft)
   const errorFor = (field: ProviderDraftField): string | undefined => {
-    const match = fault?.field === field ? fault : wireFault?.field === field ? wireFault : null
-    return match === null ? undefined : providerFaultReason(match)
+    if (fault?.field === field) return providerFaultReason(fault)
+    if (wireFault?.field === field) return providerFaultReason(wireFault)
+    return undefined
   }
   const endpointError = errorFor('endpoint')
   const headersError = errorFor('customHeaders')
@@ -370,12 +383,7 @@ export function ProviderCard({
       : maskApiKey(keyValue)
   const line = testLine(testState)
 
-  const refreshReason =
-    refresh.status === 'running'
-      ? t('settings:providers.card.refresh.running')
-      : providerDraftTouchesWire(provider, draft)
-        ? t('settings:providers.card.refresh.saveFirst')
-        : undefined
+  const refreshReason = refreshDisabledReason(refresh, provider, draft)
   const modelsMeta =
     hasFetchedModelList(provider) && provider.cachedAt !== undefined
       ? t('settings:providers.card.models.cached', {
@@ -502,24 +510,27 @@ export function ProviderCard({
           <View className="gap-2">
             <View className="flex-row flex-wrap items-center gap-2">
               {keyMode === 'replaced' ? null : (
-                <Text size="sm" className={keyValue === '' ? 'italic text-fg-muted' : 'font-mono'}>
-                  {keyStatus}
-                </Text>
-              )}
-              {keyMode !== 'replaced' ? (
-                <Button
-                  nativeID={`${keyActionsId}-edit`}
-                  variant="ghost"
-                  size="sm"
-                  onPress={editKey}
-                >
-                  <Text>
-                    {keyValue === ''
-                      ? t('settings:providers.card.key.add')
-                      : t('settings:providers.card.key.edit')}
+                <>
+                  <Text
+                    size="sm"
+                    className={keyValue === '' ? 'italic text-fg-muted' : 'font-mono'}
+                  >
+                    {keyStatus}
                   </Text>
-                </Button>
-              ) : null}
+                  <Button
+                    nativeID={`${keyActionsId}-edit`}
+                    variant="ghost"
+                    size="sm"
+                    onPress={editKey}
+                  >
+                    <Text>
+                      {keyValue === ''
+                        ? t('settings:providers.card.key.add')
+                        : t('settings:providers.card.key.edit')}
+                    </Text>
+                  </Button>
+                </>
+              )}
               {keyMode === 'stored' && keyValue !== '' ? (
                 <Button
                   nativeID={`${keyActionsId}-remove`}
