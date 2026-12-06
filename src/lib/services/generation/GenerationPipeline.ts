@@ -14,8 +14,7 @@ import type {
   Character,
   StoryBeat,
 } from '#lib/types/index.ts'
-import type { StoryMode, POV, Tense } from '#lib/types/index.ts'
-import type { StyleReviewResult } from '#lib/services/ai/generation/StyleReviewerService.ts'
+import type { StoryMode, POV, Tense, StyleGuidance } from '#lib/types/index.ts'
 import type { ActivationTracker } from '#lib/services/ai/retrieval/EntryRetrievalService.ts'
 import {
   PreGenerationPhase,
@@ -68,7 +67,7 @@ export interface PipelineConfig {
   storyMode: StoryMode
   pov: POV
   tense: Tense
-  styleReview: StyleReviewResult | null
+  styleReview: StyleGuidance | null
   activationTracker?: ActivationTracker
   translationSettings: TranslationSettings
   imageSettings: ImageSettings & BackgroundImageSettings

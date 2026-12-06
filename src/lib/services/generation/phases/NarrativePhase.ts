@@ -18,8 +18,7 @@ import type {
   WorldState,
   RetrievalResult,
 } from '../types'
-import type { Story, StoryEntry } from '#lib/types/index.ts'
-import type { StyleReviewResult } from '#lib/services/ai/generation/StyleReviewerService.ts'
+import type { Story, StoryEntry, StyleGuidance } from '#lib/types/index.ts'
 import { STREAM_FAILURE, type StreamChunk } from '#lib/services/ai/core/types.ts'
 import { NoOutputGeneratedError } from 'ai'
 import {
@@ -49,7 +48,7 @@ export interface NarrativeDependencies {
     entries: StoryEntry[],
     worldState: WorldState,
     story: Story | null | undefined,
-    styleReview: StyleReviewResult | null | undefined,
+    styleReview: StyleGuidance | null | undefined,
     retrievedContext: string | null | undefined,
     signal: AbortSignal | undefined,
     timelineFillResult: RetrievalResult['timelineFillResult'],
@@ -64,7 +63,7 @@ export interface NarrativeInput {
   worldState: WorldState
   story: Story | null | undefined
   retrievalResult: RetrievalResult
-  styleReview: StyleReviewResult | null | undefined
+  styleReview: StyleGuidance | null | undefined
   abortSignal?: AbortSignal
   /** Step this phase nests under. */
   activityParentId?: string | null

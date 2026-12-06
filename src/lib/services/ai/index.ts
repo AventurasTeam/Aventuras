@@ -56,6 +56,7 @@ import type {
   SummaryDetail,
   Tense,
   TimeTracker,
+  StyleGuidance,
 } from '#lib/types/index.ts'
 import { findLiveCharacter, type BranchScope } from '#lib/utils/branchScope.ts'
 import { expectedPixels, type ImageSpec } from '#lib/utils/image.ts'
@@ -277,7 +278,7 @@ class AIService {
     entries: StoryEntry[],
     worldState: WorldState,
     currentStory?: Story | null,
-    styleReview?: StyleReviewResult | null,
+    styleReview?: StyleGuidance | null,
     retrievedChapterContext?: string | null,
     signal?: AbortSignal,
     timelineFillResult?: TimelineFillResult | null,

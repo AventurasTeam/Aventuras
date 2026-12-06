@@ -5,12 +5,20 @@
  * Uses the Vercel AI SDK for structured output with Zod schema validation.
  */
 
-import type { StoryEntry, StoryMode, POV, Tense } from '#lib/types/index.ts'
+import type { StoryEntry, StoryMode, POV, Tense, StyleGuidance } from '#lib/types/index.ts'
 import type { ServiceId } from '#lib/stores/settings.svelte.ts'
 import { BaseAIService } from '../BaseAIService'
 import { ContextBuilder } from '#lib/services/context/index.ts'
 import { createLogger } from '#lib/log.ts'
-import { styleReviewResultSchema, type PhraseAnalysis } from '../sdk/schemas/style'
+import {
+  failedStyleReviewResult,
+  replyFailure,
+  salvageStyleReview,
+  severityOf,
+  styleReviewResultSchema,
+  type PhraseAnalysis,
+} from '../sdk/schemas/style'
+import { NoObjectGeneratedError } from 'ai'
 import { CLEAN_FOR_REVIEW, CLEAN_NONE } from '#lib/utils/narrationClean.ts'
 import { buildReviewPassages } from './styleReviewPassages'
 import { describeActivityError } from '#lib/services/activity/index.ts'
@@ -45,7 +53,7 @@ export class StyleReviewerService extends BaseAIService {
   /**
    * Format style review results for injection into the system prompt.
    */
-  static formatForPromptInjection(review: StyleReviewResult): string {
+  static formatForPromptInjection(review: StyleGuidance): string {
     if (!review.phrases || review.phrases.length === 0) {
       return ''
     }
@@ -55,13 +63,13 @@ export class StyleReviewerService extends BaseAIService {
     block += `Based on analysis of ${review.reviewedEntryCount} recent entries:\n\n`
 
     for (const phrase of review.phrases) {
-      block += `- **"${phrase.phrase}"** (used ${phrase.frequency} times, ${phrase.severity} severity)\n`
+      block += `- **"${phrase.phrase}"** (used ${phrase.frequency} times, ${severityOf(phrase.frequency)} severity)\n`
       if (phrase.alternatives.length > 0) {
         block += `  Alternatives: ${phrase.alternatives.join(', ')}\n`
       }
     }
 
-    block += `\nOverall: ${review.overallAssessment}\n`
+    if (review.overallAssessment) block += `\nOverall: ${review.overallAssessment}\n`
     block += '</style_guidance>'
 
     return block
@@ -118,6 +126,8 @@ export class StyleReviewerService extends BaseAIService {
         prompt,
         'style-reviewer',
         activityParentId,
+        undefined,
+        { rejectCutOff: true },
       )
 
       log('analyzeStyle complete', { phrasesFound: result.phrases.length })
@@ -128,14 +138,26 @@ export class StyleReviewerService extends BaseAIService {
         timestamp: Date.now(),
       }
     } catch (error) {
-      log('analyzeStyle failed', error)
-      return {
-        phrases: [],
-        overallAssessment: 'Analysis failed.',
-        reviewedEntryCount: count,
-        timestamp: Date.now(),
-        failure: describeActivityError(error),
+      const salvaged = salvage(error)
+      if (salvaged) {
+        log('analyzeStyle salvaged a partial reply', { phrasesKept: salvaged.phrases.length })
+        return { ...salvaged, reviewedEntryCount: count, timestamp: Date.now() }
       }
+      log('analyzeStyle failed', error)
+      const failure = NoObjectGeneratedError.isInstance(error)
+        ? replyFailure(error.text)
+        : describeActivityError(error)
+      return failedStyleReviewResult(failure, count)
     }
+  }
+}
+
+// The text has already been through the JSON extract middleware; only parsing remains.
+function salvage(error: unknown) {
+  if (!NoObjectGeneratedError.isInstance(error) || !error.text) return null
+  try {
+    return salvageStyleReview(JSON.parse(error.text))
+  } catch {
+    return null
   }
 }

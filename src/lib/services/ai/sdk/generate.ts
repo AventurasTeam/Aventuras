@@ -21,6 +21,7 @@ import {
   extractJsonMiddleware,
   extractReasoningMiddleware,
   generateText,
+  NoObjectGeneratedError,
   Output,
   streamText,
   wrapLanguageModel,
@@ -38,6 +39,7 @@ import {
   thinkingNudgeApplies,
 } from './presetResolution'
 import { createModelFromProfile } from './providers'
+import { CutOffReplyError, isCutOff } from './cutOffReply'
 import { usesThinkTag } from './providers/config'
 
 const log = createLogger('Generate')
@@ -60,6 +62,8 @@ interface BaseGenerateOptions {
 
 interface GenerateObjectOptions<T extends z.ZodType> extends BaseGenerateOptions {
   schema: T
+  /** Fail with `CutOffReplyError` when the reply stopped at the output token limit. */
+  rejectCutOff?: boolean
 }
 
 // ============================================================================
@@ -238,7 +242,7 @@ export async function generateStructured<T extends z.ZodType>(
     supportsStructuredOutput,
   })
 
-  const result = await generateText({
+  const run = generateText({
     model: wrapLanguageModel({
       model: model as LanguageModelV4,
       middleware: buildStructuredMiddleware(config, activityParentId),
@@ -252,7 +256,15 @@ export async function generateStructured<T extends z.ZodType>(
     providerOptions,
     abortSignal: signal,
   })
+  if (!options.rejectCutOff) return (await run).output as z.infer<T>
 
+  const result = await run.catch((error: unknown) => {
+    if (NoObjectGeneratedError.isInstance(error) && isCutOff(error.finishReason)) {
+      throw new CutOffReplyError(error.usage?.outputTokens)
+    }
+    throw error
+  })
+  if (isCutOff(result.finishReason)) throw new CutOffReplyError(result.usage.outputTokens)
   return result.output as z.infer<T>
 }
 

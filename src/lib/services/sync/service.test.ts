@@ -29,6 +29,7 @@ const db = {
   getBranches: vi.fn(),
   getChapters: vi.fn(),
   getTimeAnchors: vi.fn(),
+  getStyleReviews: vi.fn(),
   getWorldStateRecordsForStory: vi.fn(),
   getWorldStateMarksForStory: vi.fn(),
   getStoryPackId: vi.fn(),
@@ -49,7 +50,6 @@ function baseline() {
     id: 's1',
     title: 'Yuka',
     settings: {},
-    styleReviewState: null,
     currentBgImage: null,
   })
   db.getStoryEntries.mockResolvedValue([{ id: 'e1', type: 'narration', content: 'once' }])
@@ -63,6 +63,7 @@ function baseline() {
   db.getBranches.mockResolvedValue([])
   db.getChapters.mockResolvedValue([])
   db.getTimeAnchors.mockResolvedValue([])
+  db.getStyleReviews.mockResolvedValue([])
   db.getWorldStateRecordsForStory.mockResolvedValue([])
   db.getWorldStateMarksForStory.mockResolvedValue([])
   db.getStoryPackId.mockResolvedValue(null)
@@ -240,6 +241,22 @@ describe('exportStoryToJson — time anchors', () => {
 
   it('omits the section for a story with none, as the .avt export does', async () => {
     expect((await payload()).timeAnchors).toBeUndefined()
+  })
+})
+
+describe('exportStoryToJson — style reviews', () => {
+  it('carries the story’s reviews, which the receiving import binds to its entries', async () => {
+    const review = { id: 'r1', storyId: 's1', entryId: 'e1', phrases: [], failure: null }
+    db.getStyleReviews.mockResolvedValue([review])
+
+    const p = await payload()
+
+    expect(p.styleReviews).toEqual([review])
+    expect(p).not.toHaveProperty('styleReviewState')
+  })
+
+  it('omits the section for a story with none', async () => {
+    expect((await payload()).styleReviews).toBeUndefined()
   })
 })
 

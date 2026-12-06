@@ -906,8 +906,8 @@ class StoryStore {
       ui.loadRetryBackupFromPersistent(storyId, story.retryState)
     }
 
-    // Load style review state from DB
-    ui.loadStyleReviewState(storyId, story.styleReviewState)
+    await ui.loadStyleReviews(storyId)
+    if (this.supersededAfterPublish(seq)) return
 
     // Validate and repair chapter integrity (handles orphaned references)
     await this.validateChapterIntegrity()
@@ -6217,7 +6217,6 @@ class StoryStore {
       settings: data.settings,
       memoryConfig: DEFAULT_MEMORY_CONFIG,
       retryState: null,
-      styleReviewState: null,
       timeTracker: data.startingTime ?? null,
       currentBranchId: null,
       currentBgImage: null,
