@@ -376,7 +376,7 @@ slice-planning gate forces its resolution before that slice is planned.
   and logs under its own key.
 
 - **The interim provider form's custom add skips the listed-id
-  guard.** `components/compounds/provider-setup-form.tsx` (~:183-191)
+  guard.** `components/compounds/provider-setup-form.tsx` (:28-31, :72-80)
   calls `addCustomModelId` for any id, so a model the fetched list
   already names is stored as a custom id too, where Story Settings'
   add selects it without a write. Pre-existing. Found at Slice 7.3's
@@ -404,3 +404,67 @@ slice-planning gate forces its resolution before that slice is planned.
   which left them for want of a shared home. **Settled by** one test
   helper module under `lib/actions/settings/__tests__/` the files
   import.
+
+- **App Settings shows no tab context on phone.** With a tab open on
+  phone, App Settings' top bar reads only `App Settings`, while
+  [`collapse.md → Two-pane navigation surfaces`](../ui/foundations/mobile/collapse.md#two-pane-navigation-surfaces-world-plot-settings)
+  has the content route's sub-header or breadcrumb show the selected
+  row (`Story Settings / Generation`), and
+  [`app-settings.md → Mobile expression`](../ui/screens/app-settings/app-settings.md#mobile-expression)
+  draws the phone top bar as `[←] [App Settings] [⚲]`. Story Settings
+  has the breadcrumb. A matching App Settings segment would need the
+  tab-switch guard, since
+  [`save-sessions.md → Session semantics`](../ui/patterns/save-sessions.md#session-semantics)
+  counts a breadcrumb segment among the guarded tab changes. Older than
+  Slice 7.4, which left it. Found at Slice 7.4's planning (2026-12-06).
+  **Settled by** a canon call between the two docs, then either an App
+  Settings breadcrumb segment behind the tab-switch guard or a Mobile
+  expression line saying App Settings shows none.
+
+- **Boot-recovery failures leave no record.** `logger` drops every kind
+  outside its four `app.*` always-recorded ones while diagnostics are
+  off (`lib/diagnostics/core/logger.ts`), and they are effectively off
+  on the pre-Router recovery screen, so its
+  `bootstrap.settings_reset_failed` and the other `bootstrap.*` logs on
+  that path are never kept. Making them reliable adds the kinds to the
+  always-recorded set, a policy change under
+  [`observability.md → Console mirroring`](../observability.md#console-mirroring).
+  Found at Slice 7.4's planning (2026-12-06). **Settled by** that policy
+  call.
+
+- **`messageOf` can throw on a null-prototype value.** `lib/thrown.ts:3`
+  falls back to `String(error)`, which throws "Cannot convert object to
+  primitive value" for `Object.create(null)`, so a helper that promises
+  never to reject and calls `messageOf` in its catch can reject. Theoretical
+  for today's writers, which throw `Error`s. Found during Slice 7.4's
+  execution (2026-12-06). **Settled by** a guarded stringify in
+  `messageOf` (a `try` around `String`, or `Object.prototype.toString`).
+
+- **`MultiSelect` announces no expanded state on desktop.**
+  `components/ui/multi-select.tsx:135,158` sets
+  `accessibilityState={{ expanded: open }}`, which RN Web drops (it maps
+  `aria-expanded`, not `accessibilityState`), so the trigger carries no
+  `aria-expanded` on web; `components/reader/chapter-chip.tsx:30` shows
+  the `aria-expanded` form. Found during Slice 7.4's execution
+  (2026-12-06). **Settled by** adding `aria-expanded={open}` to both
+  triggers, with a test on web.
+
+- **The shared `Popover` can lose a Dialog's focus to its trigger.**
+  `components/ui/popover.tsx:126-130` passes `onCloseAutoFocus` through
+  with no guard for focus another surface already took, where
+  `components/ui/searchable-overlay-list.tsx:1382-1386` has one, so a
+  Popover entry that opens a Dialog in the same pass probably loses the
+  dialog's focus to the trigger. Slice 7.4's add picker guards it locally
+  (`components/app-settings/add-provider.tsx`); other consumers are
+  unverified. Found during Slice 7.4's execution (2026-12-06).
+  **Settled by** moving the guard into `PopoverContent`'s default, then
+  dropping the local one.
+
+- **Story Settings' phone rail has no `secondary` line.**
+  `app/story-settings/[storyId].tsx` builds its rail groups (`:231-234`)
+  without one, while
+  [`story-settings.md → Mobile expression`](../ui/screens/story-settings/story-settings.md#mobile-expression)
+  asks for `Calendar → Earth (Gregorian)` on phone; the shared
+  `SettingsShell` can now show a tab's `secondary` line. Owner unclear
+  (Milestone 7c?). Found during Slice 7.4's execution (2026-12-06).
+  **Settled by** an owner for the line and the calendar's summary text.
