@@ -22,11 +22,9 @@ import { home } from '../locators/home'
 import { saveSession } from '../locators/save-session'
 import { appSettings } from '../locators/settings'
 
-// App Settings · Providers on the seeded database: a card's key rides the tab's save session,
-// guarded on a tab switch and on a reload from main, while add, Set as default and Clear model
-// cache write at once. The session, the draft mapping and the card's states are covered in unit
-// and Storybook; only a running app shows main's reload held by the renderer's guard and the
-// writes landing in SQLite (docs/testing.md → Coverage).
+// Providers tab on the seeded DB: a key's save session guarded on tab switch and reload from main;
+// add, Set as default and Clear model cache write at once. Only a running app shows main's reload
+// held and the SQLite writes (docs/testing.md → Coverage).
 
 const SEEDED_PROVIDER = 'prov_local'
 const SEEDED_MODEL = 'seed/narrative'

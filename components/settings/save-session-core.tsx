@@ -112,10 +112,7 @@ export type SectionRegistration<TTab extends string, TContribution> = {
   tab: TTab
   /** Groups sections for `discardOwner`, e.g. every section on one provider's card. */
   owner?: string
-  /**
-   * User-recognizable labels. Empty means clean, which also gates whether the
-   * save merges this section.
-   */
+  /** User-recognizable labels. Empty means clean, which also gates whether the save merges it. */
   dirtyFields: readonly string[]
   /**
    * This section's part of the write, read once per save to build it. Side-effect free:
@@ -123,16 +120,14 @@ export type SectionRegistration<TTab extends string, TContribution> = {
    */
   getContribution: () => TContribution
   /**
-   * What the after-commit check compares, read before and after the commit: a section whose
-   * draft moved in flight stays dirty, any other resets. Defaults to `getContribution`. A section
-   * whose contribution diffs against the live store must supply its draft here, since the commit's
-   * rehydrate empties that diff and would read as an edit made in flight.
+   * What the after-commit check compares, read before and after: a draft that moved in flight
+   * stays dirty. Defaults to `getContribution`; a contribution diffing against the live store
+   * must supply its draft, since the commit's rehydrate empties that diff.
    */
   getDraftSnapshot?: () => unknown
   /**
-   * Non-null while this section is dirty but cannot be written: a user-facing
-   * reason. The provider refuses the save; the surface shows it beside the
-   * dirty-field list. Ignored while the section is clean.
+   * Non-null while dirty but unwritable: a user-facing reason the provider refuses the save with
+   * and the surface shows beside the dirty-field list. Ignored while clean.
    */
   invalidReason?: string
   /** The flagged fields among this section's dirty ones, for the save-time confirmation. */
@@ -153,29 +148,22 @@ type SectionCallbacks<TContribution> = {
 }
 
 /**
- * The session's whole mutable state. One object so the synchronous mirror
- * below can't drift from what's rendered: `saving` and `pendingLeave` are
- * projections of this, never separate cells that need keeping in step.
+ * The session's whole mutable state, one object so the synchronous mirror can't drift from
+ * what's rendered: `saving` and `pendingLeave` project from it.
  */
 type SessionState<TTab extends string> = {
   sections: readonly SectionDirtyState<TTab>[]
   committing: boolean
-  /**
-   * The definitional-change confirmation is up: a save parked behind it, then
-   * the commit it confirmed, until that commit settles.
-   */
+  /** The definitional-change confirmation is up: a save parked behind it, then its commit. */
   confirming: boolean
   /**
-   * Leave intents waiting on the session, oldest first. A list, not one slot:
-   * a window close and a back-navigation can both be outstanding, and dropping
-   * the earlier one strands whoever queued it — the main process keeps holding
-   * a close nobody will ever confirm.
+   * Waiting leave intents, oldest first. A list: a window close and a back-navigation can both
+   * be outstanding, and dropping one strands it — main keeps holding a close nobody confirms.
    */
   intents: readonly (() => void)[]
 }
 
-/** Section-only wiring. Split off the API so a consumer of the
- *  session can't publish dirty state without registering callbacks for it. */
+/** Section-only wiring, split off the API so a session consumer can't publish dirty state. */
 type SectionRegistry<TTab extends string, TContribution> = {
   publish: (state: SectionDirtyState<TTab>) => void
   unpublish: (id: string) => void
@@ -241,9 +229,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
   }: SaveSessionProviderProps<TPayload>): ReactElement {
     const [state, setState] = useState<SessionState<TTab>>(emptyState)
 
-    // Rendered state lands a tick late, so every synchronous guard reads this
-    // instead — Cmd-S can race the leave guard's own save. Writing both through
-    // `update` is what keeps the two from disagreeing.
+    // Rendered state lands a tick late, so synchronous guards read this (Cmd-S can race the
+    // leave guard's save); writing both through `update` keeps them in step.
     const stateRef = useRef(state)
     const confirmFlaggedRef = useRef(confirmFlagged)
     confirmFlaggedRef.current = confirmFlagged
@@ -288,11 +275,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
     const attach = useCallback(
       (id: string, callbacks: { current: SectionCallbacks<TContribution> }) => {
         const map = callbacksRef.current
-        // Every registry here is id-keyed, so two live sections sharing an id are
-        // indistinguishable: the second overwrites the first's callbacks and its
-        // published dirty fields, and `unpublish` then strips the pair on either
-        // unmount. Nothing can reconstruct the loser, so this is a wiring error to
-        // fail on, not a state to recover from.
+        // Registries are id-keyed: a duplicate id overwrites the first's callbacks and dirty
+        // fields, and either unmount's `unpublish` strips both. Unrecoverable, so fail.
         if (devChecks() && map.has(id)) {
           throw new Error(
             `Two ${surface} sections registered the id "${id}". Section ids must be unique across the surface.`,
@@ -350,20 +334,17 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         // A parked session moves only through resolveConfirmation or discard.
         if (!confirmed && stateRef.current.confirming) return { status: 'confirm' }
 
-        // Clean sections are skipped rather than trusted to contribute nothing: every
-        // panel stays mounted, so an unconditional read would write a never-visited
-        // tab's mount-time values over whatever changed them since.
+        // Clean sections are skipped: every panel stays mounted, so reading all would write a
+        // never-visited tab's mount-time values over whatever changed them since.
         const dirty = dirtyIds(stateRef.current.sections)
-        // Nothing to write. A leave waiting on this is already satisfied — the
-        // session is clean — so proceed rather than stranding it.
+        // Nothing to write: the session is clean, so a waiting leave is already satisfied.
         if (dirty.size === 0) {
           settleIntents()
           return { status: 'noop' }
         }
 
-        // Refused, not failed: nothing was attempted, so a waiting leave stays queued
-        // rather than settled or dropped — Discard and Cancel remain, and Save re-arms
-        // once valid.
+        // Refused, not failed: a waiting leave stays queued (Discard and Cancel remain; Save
+        // re-arms once valid).
         const current = computeSessionSnapshot(stateRef.current.sections, tabOrder)
         if (current.invalidReason != null) {
           // The section id, not the reason: the reason is translated UI copy, so it
@@ -412,9 +393,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
         } catch (error) {
           const errorKind = classifyError(error)
           if (errorKind === 'stale-reference') {
-            // The check above, found late: the write rolled back whole, so nothing is on
-            // disk, nothing failed, and a waiting leave stays queued. The section publishes
-            // its reason from the reloaded store, which may land after this runs.
+            // The check above, found late: rolled back whole, so nothing failed and a waiting
+            // leave stays queued. The reason may publish from the reloaded store after this.
             const blocked = computeSessionSnapshot(stateRef.current.sections, tabOrder)
             logger.warn(kind('save_blocked'), {
               sectionId: blocked.invalidSectionId,
@@ -433,9 +413,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
               saveError: messageOf(error),
             })
           }
-          // The write landed and only the store re-read failed, so this is not a save failure.
-          // Sections keep their drafts — a reset would re-derive them from a store still holding
-          // pre-save values — but the data is on disk, so a waiting leave must not be refused.
+          // Written, only the re-read failed: drafts stay (a reset would re-derive them from
+          // pre-save store values), but a waiting leave must not be refused.
           if (errorKind === 'stale-store' && !resetOnStaleStore) {
             settleIntents()
             return { status: 'committed', stillDirty: true, storeStale: true }
@@ -452,9 +431,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
           update((prev) => ({ ...prev, committing: false }))
         }
 
-        // Past the commit — the write is on disk, so nothing below may report a save failure,
-        // and each step is isolated so one failure can't strand the rest. A section whose draft
-        // didn't move re-derives from the now-updated store, landing clean.
+        // Written: nothing below may report a save failure, and each step is isolated so one
+        // can't strand the rest. A section whose draft didn't move re-derives from the store.
         const persisted = new Set<string>()
         for (const [id, entry] of callbacksRef.current.entries()) {
           if (!committed.has(id)) continue
@@ -478,9 +456,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
             logger.error(kind('post_commit_failed'), { error: messageOf(error) })
           }
         }
-        // Any save satisfies a waiting leave, not just the one the guard started — the back
-        // arrow stays live during a commit. Only once the session is actually clean, though:
-        // an edit that landed mid-write is still unsaved, and proceeding would drop it.
+        // Any save satisfies a waiting leave (the back arrow stays live mid-commit), but only
+        // once clean: an edit that landed mid-write is unsaved, and proceeding would drop it.
         const stillDirty = [...dirtyIds(stateRef.current.sections)].some((id) => !persisted.has(id))
         if (!stillDirty) settleIntents()
         return { status: 'committed', stillDirty, storeStale }
@@ -491,9 +468,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
     const save = useCallback(() => commit(false), [commit])
 
     const discard = useCallback(() => {
-      // A commit in flight owns the outcome, same as `resolveLeave`: the write
-      // lands regardless, so reverting the drafts here would leave the session
-      // clean and showing the values the user just asked to throw away.
+      // A commit in flight owns the outcome, as in `resolveLeave`: the write lands regardless,
+      // so reverting drafts would leave the session clean showing the values being discarded.
       if (stateRef.current.committing) {
         logger.warn(kind('discard_ignored'), {})
         return
@@ -553,10 +529,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
           settleIntents()
           return
         }
-        // The intents outlive the commit — save() drains them once the session is
-        // actually clean — so the dialog can disable itself while the write runs.
-        // A failure, or an edit that landed mid-write, leaves the user on the same
-        // three choices rather than dropping the navigation they asked for.
+        // Intents outlive the commit (save() drains them once clean), so a failure or a
+        // mid-write edit leaves the same three choices instead of dropping the navigation.
         void save()
       },
       [discard, save, settleIntents, update],
@@ -634,10 +608,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
     return api
   }
 
-  /**
-   * Joins a section to the surface's save session. Call from inside the section
-   * component; it may be called with fresh arrays and closures every render.
-   */
+  /** Joins a section to the save session; fresh arrays and closures every render are fine. */
   function useSection({
     id,
     tab,
@@ -667,9 +638,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
 
     useEffect(() => attach(id, callbacksRef), [attach, id])
 
-    // A fresh array literal every render would re-fire this effect forever, so the
-    // effect keys on a serialized form while publishing the real array. No
-    // round-trip: upsertSection already does the per-field comparison.
+    // A fresh array literal each render would re-fire the effect forever, so it keys on a
+    // serialized form and publishes the real array.
     const fieldsRef = useRef(dirtyFields)
     fieldsRef.current = dirtyFields
     const flaggedRef = useRef(flaggedFields)
@@ -677,9 +647,8 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
     const dirtyKey = JSON.stringify(dirtyFields)
     const flaggedKey = JSON.stringify(flaggedFields ?? [])
     useEffect(() => {
-      // Empty string still satisfies `!= null`, so publishing it verbatim would
-      // refuse every save with a blank reason and leave Discard the only exit.
-      // The throw is compiled out of the builds users run, hence also the coerce.
+      // '' satisfies `!= null`: published verbatim it would refuse every save with a blank
+      // reason. The throw is compiled out of user builds, hence also the coerce.
       if (devChecks() && invalidReason === '') {
         throw new Error(`${surface} section "${id}" published an empty invalidReason.`)
       }

@@ -156,14 +156,11 @@ type SectionRegistration = {
    */
   flaggedFields?: readonly FlaggedField[]
   /**
-   * Drop this section's local draft so it re-derives from the `settings` the surface
-   * passes down. Fires on Discard, and after a save for each section whose draft still
-   * matches what that save wrote — one the user kept editing mid-commit stays dirty.
+   * Drop this section's local draft so it re-derives from the `settings` prop. Fires on Discard,
+   * and after a save for each section whose draft still matches what was written.
    *
-   * Reading the `settings` prop here is correct: `saveStorySettingsSession` refreshes
-   * `storiesStore` inside the awaited commit and React flushes that re-render first, so
-   * the closure held here is already the post-save one. That is why the session writes
-   * its callback ref during render — an effect would leave this reading pre-save values.
+   * Reading `settings` here is post-save: the store refreshes inside the awaited commit, and the
+   * session writes its callback ref during render — an effect would read pre-save values.
    */
   reset: () => void
 }

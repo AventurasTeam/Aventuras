@@ -176,9 +176,8 @@ function patchOf(field: DraftField, value: string | number): ProviderPatch {
 }
 
 /**
- * A provider section shaped as the Providers panel holds one: the draft keeps the provider as last
- * seen, so a provider gone from the store leaves it dirty and invalid; the ops diff the live store,
- * and `getDraftSnapshot` hands the session the draft itself.
+ * Shaped as the Providers panel: the draft keeps the provider as last seen (a deleted one leaves
+ * it dirty and invalid); ops diff the live store; `getDraftSnapshot` returns the draft itself.
  */
 function ProviderFieldSection({
   sectionId,
@@ -1018,8 +1017,7 @@ type GuardedIntent = {
   ran: (h: TabsHarness, proceed: Mock<() => void>) => boolean
 }
 
-// The route's ← and Android back off the surface, and the Actions menu's beforeNavigate, all hand
-// their navigation to the session's requestLeave.
+// The route's ←, Android back and the Actions menu's beforeNavigate all go through requestLeave.
 const LEAVE_THROUGH_SESSION: Pick<GuardedIntent, 'start' | 'ran'> = {
   start: (h, proceed) => h.session().requestLeave(proceed),
   ran: (_h, proceed) => proceed.mock.calls.length === 1,

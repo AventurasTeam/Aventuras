@@ -123,9 +123,7 @@ function GenerationPanel() {
   )
 }
 
-// Panel-local draft state — the whole point of the harness. If the
-// shell swapped panels instead of hiding them, this `useState` would
-// reset on every tab switch and the typed draft would be gone.
+// Panel-local draft: lost on tab switch if the shell swapped panels instead of hiding them.
 function DraftPanel({ placeholder = 'Story title' }: { placeholder?: string }) {
   const [draft, setDraft] = useState('')
   return <Input placeholder={placeholder} value={draft} onChangeText={setDraft} />
@@ -156,9 +154,8 @@ const withStoryTheme: Story['decorators'] = [
 ]
 
 /**
- * Every canonical tab renders its placeholder. The play function
- * pins the shell's core invariant: all panels are mounted, not just
- * the active one — a section's draft has to survive a tab switch.
+ * Every tab renders its placeholder; the play pins that all panels stay mounted, not just the
+ * active one.
  */
 export const PlaceholderTab: Story = {
   args: {
@@ -195,10 +192,7 @@ export const FilledTab: Story = {
   },
 }
 
-/**
- * Dirty session — the route mounts the SaveBar as a flex footer under
- * the panel scroller, so it stays put while the panel scrolls.
- */
+/** Dirty session: the SaveBar is a flex footer under the panel scroller, so it stays on scroll. */
 export const DirtySession: Story = {
   args: {
     groups: STORY_GROUPS,
@@ -215,11 +209,7 @@ export const DirtySession: Story = {
   },
 }
 
-/**
- * Draft survival across a tab switch, end to end: type into About,
- * move to Memory, come back. Same DOM node, same value — the About
- * panel was hidden, never unmounted.
- */
+/** Type into About, visit Memory, come back: same DOM node and value (hidden, never unmounted). */
 export const DraftSurvivesTabSwitch: Story = {
   render: function DraftHarness() {
     const [activeTab, setActiveTab] = useState<StorySettingsTabId>('about')
@@ -259,10 +249,7 @@ export const DraftSurvivesTabSwitch: Story = {
   },
 }
 
-/**
- * Phone, dirty session collapsed to the tab list: through `barBelowPanes` the bar is lifted out of
- * the hidden detail pane and sits below the list, so the session stays saveable.
- */
+/** Phone, dirty, list showing: `barBelowPanes` lifts the bar below it so Save stays reachable. */
 export const PhoneListStateShowsSaveBar: Story = {
   globals: { viewport: { value: 'mobile2' } },
   render: () => (
@@ -294,10 +281,7 @@ export const PhoneListStateShowsSaveBar: Story = {
   },
 }
 
-/**
- * Phone, tab open: exactly one bar, at the foot of the screen. Where it mounts
- * is not pinned — lifted and in-pane look the same here.
- */
+/** Phone, tab open: exactly one bar at the foot; lifted vs in-pane mounting is not pinned. */
 export const PhoneTabOpenShowsSaveBar: Story = {
   globals: { viewport: { value: 'mobile2' } },
   render: () => (

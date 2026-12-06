@@ -27,29 +27,20 @@ type SettingsShellProps<TId extends string, TPanelData> = {
   groups: readonly RailGroup<TId>[]
   activeTab: TId | null
   onSelectTab: (id: TId) => void
-  /**
-   * Everything the panels read, resolved once by the owner. Threaded
-   * through so a panel takes its data from the surface that owns the
-   * screen rather than reaching into a store whose readiness it can't
-   * see.
-   */
+  /** Everything the panels read, resolved by the owning surface, which can see store readiness. */
   panelData: TPanelData
   /**
-   * Renders one tab's panel. Called for EVERY tab in `groups`, not
-   * just the active one — every panel stays mounted and inactive
-   * ones are hidden, so a section's draft survives a tab switch.
-   * Unmounting would unpublish the section's dirty fields and
-   * silently discard its edits, which the save session forbids.
-   *
-   * Returns an element, not a `ReactNode`: a `switch` over the tab union that
-   * misses a case would otherwise return `undefined` and compile.
+   * Called for EVERY tab, not just the active one: inactive panels stay mounted (hidden) so drafts
+   * survive a tab switch; unmounting would unpublish dirty fields and discard edits.
+   * Returns an element, not `ReactNode`: a missed `switch` case would return `undefined`
+   * and compile.
    */
   renderPanel: (id: TId, data: TPanelData) => ReactElement
   /** Below the panel scroller in the detail pane, on every tier unless `barBelowPanes`. */
   saveBar?: ReactNode
   /**
-   * Phone shows the bar below both panes, for a session that can be dirty on the tab list because
-   * its collapse to the list isn't guarded: Story Settings alone, until its per-tab saves (M7c).
+   * Phone: bar below both panes, for a session dirty on the tab list (its collapse is unguarded):
+   * Story Settings alone, until its per-tab saves (M7c).
    */
   barBelowPanes?: boolean
 }

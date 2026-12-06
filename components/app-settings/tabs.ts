@@ -7,11 +7,7 @@ const GROUPS = [
 export type AppSettingsGroupId = (typeof GROUPS)[number]['id']
 export type AppSettingsTabKind = 'form' | 'instant'
 
-/**
- * Adding an entry here registers the tab: the id union, the link reader's accept list, the
- * save-bar order and the label lookup all derive from it. Entries sit in rail order, each
- * group's tabs together.
- */
+/** Adding an entry registers the tab: id union, link accept list, save-bar order, label lookup. */
 const TABS = [
   {
     id: 'providers',
@@ -99,7 +95,7 @@ export type AppSettingsTabEntry = {
   secondaryLine: boolean
 }
 
-/** Rail order. Adding an entry registers the tab for the rail, the link reader and the label lookup. */
+/** Rail order, each group's tabs together. */
 export const APP_SETTINGS_TABS: readonly AppSettingsTabEntry[] = TABS
 
 export const APP_SETTINGS_GROUPS: readonly {
@@ -118,8 +114,7 @@ export const APP_SETTINGS_TAB_IDS: readonly AppSettingsTabId[] = [
 
 export const APP_SETTINGS_DEFAULT_TAB: AppSettingsRailTabId = 'providers'
 
-// A duplicate id keeps the union intact but silently mounts two panels and
-// makes `indexOf` resolve both to the first one's rail slot. Node (vitest)
+// A duplicate id silently mounts two panels, both resolving to the first's rail slot. Node (vitest)
 // leaves __DEV__ undefined, so the check runs there too.
 if (typeof __DEV__ === 'undefined' || __DEV__) {
   if (new Set(APP_SETTINGS_TAB_IDS).size !== APP_SETTINGS_TAB_IDS.length) {

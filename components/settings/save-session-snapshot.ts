@@ -52,9 +52,8 @@ function sameFlagged(
 }
 
 /** Returns a fresh snapshot per dirty call — derive it (useMemo), never store it in state. */
-// Rail order drives the label order in the save bar, so the user reads dirty
-// fields in the same sequence the tabs present them. Sections sharing a tab tie
-// on order and fall back to id, so the sequence stays stable across mounts.
+// Rail order is the save bar's label order; sections sharing a tab tie-break on id so the
+// sequence is stable across mounts.
 export function computeSessionSnapshot<TTab extends string>(
   sections: readonly SectionDirtyState<TTab>[],
   tabOrder: (tab: TTab) => number,
@@ -109,15 +108,13 @@ export function removeSection<TTab extends string>(
   return sections.filter((s) => s.id !== id)
 }
 
-// Deeper than any section's draft. Some drafts hold open records, so the floor has
-// to be a depth cap rather than a schema — anything past it reads as "changed",
-// which only costs a stale save bar.
+// Deeper than any section's draft; open-record drafts force a depth cap, not a schema. Past it
+// reads as "changed", costing only a stale save bar.
 const DRAFT_DEPTH_LIMIT = 12
 
 /**
- * Point-in-time copy of a section's draft, for comparing against a later read.
- * Copied rather than held by reference: a section may hand back its own draft
- * object, and a later edit to it would rewrite the thing we're comparing against.
+ * Point-in-time copy of a section's draft. Not held by reference: a section may hand back its
+ * own draft object, and a later edit would rewrite what we compare against.
  */
 export function cloneDraft(value: unknown, depth = 0): unknown {
   if (depth >= DRAFT_DEPTH_LIMIT || typeof value !== 'object' || value === null) return value

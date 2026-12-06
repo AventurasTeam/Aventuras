@@ -14,10 +14,8 @@ function knownCopy(key: string): string {
   return text
 }
 
-// App Settings (app/settings/index.tsx): its rail, the Providers tab's cards and add step
-// (components/app-settings/), and the Embedding models tab
-// (components/compounds/embedding-models-panel.tsx). Controls resolve through the app's own i18n
-// keys (docs/testing.md → Selector strategy, Tier 2); the card and row anchors are Tier 3.
+// App Settings: rail, Providers cards + add step, Embedding models tab. Controls resolve through
+// the app's i18n keys (docs/testing.md → Selector strategy, Tier 2); card/row anchors are Tier 3.
 export const appSettings = {
   // The gear in Home's top bar (ScreenShell's app-root variant).
   openFromHome: (page: Page): Locator =>

@@ -45,9 +45,8 @@ export function useProviderDrafts(stored: readonly ProviderInstance[]): Provider
 }
 
 /**
- * Keeps each held draft's `lastSeen` on its stored provider while it is stored, and drops a clean
- * draft whose provider is gone; a dirty one stays, for its section to refuse the save. Returns
- * `held` itself when nothing changed.
+ * Syncs each held draft's `lastSeen` to its stored provider; drops a clean draft whose provider is
+ * gone (a dirty one stays, so its section refuses the save). Returns `held` when unchanged.
  */
 function followStore(
   held: ReadonlyMap<string, HeldProviderDraft>,

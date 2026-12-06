@@ -61,7 +61,7 @@ function reportCollision(
   logger.error('action_layer.app_settings_key_collision', { owner, sectionId, element, key })
 }
 
-/** The dirty sections' ops as one list, in the order given; `devChecks` is the injectable dev seam. */
+/** The dirty sections' ops as one list, in the order given; `devChecks` is the dev-check seam. */
 export function mergeAppSettingsOps(
   parts: readonly SessionPart<readonly AppSettingsOp[]>[],
   devChecks: boolean = DEV_CHECKS,
@@ -131,15 +131,12 @@ export function useAppSettingsSaveSession(): AppSettingsSaveSessionApi {
 export type AppSettingsSectionRegistration = {
   id: string
   tab: AppSettingsFormTabId
-  /** Keys the section to its provider, so `discardProvider` resets it with that provider's others. */
+  /** Keys the section to its provider so `discardProvider` resets it with the others. */
   providerId?: string
   dirtyFields: readonly string[]
   /** This section's ops for the save; side-effect free. */
   getOps: () => readonly AppSettingsOp[]
-  /**
-   * The draft the after-commit check compares. Needed when the ops diff the live store: the
-   * commit's rehydrate empties that diff, which would read as an edit made in flight.
-   */
+  /** The after-commit check's draft; needed when ops diff the live store (rehydrate empties it). */
   getDraftSnapshot?: () => unknown
   invalidReason?: string
   reset: () => void

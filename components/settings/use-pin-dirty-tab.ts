@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 
 /**
- * Selects the tab shown by default when the session turns dirty. Phone shows no default, so
- * without a selection a reflow to phone would show the tab list over a dirty tab with no bar.
+ * Selects the default tab when the session turns dirty: phone shows no default, so a reflow
+ * there would otherwise show the tab list over a dirty tab with no bar.
  */
 export function usePinDirtyTab<TId extends string>({
   isDirty,
