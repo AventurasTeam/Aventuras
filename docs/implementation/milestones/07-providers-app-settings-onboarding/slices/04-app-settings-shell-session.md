@@ -748,41 +748,13 @@ which lands its Story Settings change on top of this slice:
 
 ## Open questions
 
-- **Generalize the session, or build a second.** Default: generalize.
-  Story Settings' session is story-typed only at its edges (the section's
-  contribution, the merge, the two error classes, the flagged-field
-  confirm, `storySettingsTabOrder`); its intents queue, commit, reset
-  after save and leave resolution are surface-agnostic and tested. A
-  core parameterized by the contribution, the merge and the commit, with
-  the confirm optional, serves both, and Milestone 7c's Slice 7c.1 moves
-  Story Settings to per-tab saves on top of it (its R1). A second
-  session copies
-  about 600 tested lines. The first task decides; criterion 7 holds a
-  generalization to Story Settings' existing tests.
-- **Custom header values show in clear.** The key is masked; a proxy's
-  auth header in the custom-headers JSON is not, as the wireframe draws
-  it. Developer, at planning: keep, or mask the values when the field
-  isn't focused.
-- **A panel that owns the pane's scroll.** The shared shell wraps every
-  panel in its own `ScrollView` (`story-settings-shell.tsx:104-110`).
-  If 7.7's first task finds a 340-model list windows on Android only
-  when the Providers panel owns the pane's scroll, the registry entry
-  takes a flag that renders that panel bare. 7.4 doesn't build it ahead
-  of that answer; 7.7 takes it to the developer.
-- **A custom header named like the provider's auth header.** The
-  wireframe's OpenAI-compatible example sets `Authorization`. 7.4
-  refuses no name; which one wins on the wire is 7.6's to settle.
-
-- **A key holding a character a header can't carry.** `apiKey` is a
-  bare string (`lib/db/app-settings/app-settings-schema.ts:143`), so a
-  key pasted with an invisible character (a zero-width space) saves,
-  and every call then fails before it is sent: `new Request` throws on
-  the header, which the catalog fetch reports as `network`
-  (`lib/ai/catalog.ts:157-159`). Slice 7.3's D1 refuses such values in
-  custom headers (printable ASCII and tab, in the schema), not in the
-  key. Default: the key field refuses them with a message; refusing them
-  in the schema too is a schema change for the developer. Found at Slice
-  7.3's review (2026-12-05); older than 7.3.
+None open. Generalizing the session (path A), custom header values in
+clear (D2) and refusing an unsendable key (D3) are answered under
+[Implementation notes](#implementation-notes). A panel that owns the
+pane's scroll is
+[Slice 7.7](./07-model-lists-capability-editors.md)'s first task, and
+which of two same-named headers wins on the wire is
+[Slice 7.6](./06-provider-adapters.md)'s custom-headers scope.
 
 ## Implementation notes
 
@@ -927,6 +899,14 @@ which lands its Story Settings change on top of this slice:
   second dirty tab. Story Settings keeps its drafts on that outcome, as
   before. Its bar's reason for a card's fault names the card
   (`<name>: <reason>`), since two cards can be dirty at once.
+- **A section's patch carries no `undefined` value.** The session's
+  collision check counts every key of a patch's `set` as written, while
+  C2's apply skips a key whose value is `undefined`, so such a key could
+  refuse a save in dev as a false collision. No 7.4 section builds one;
+  [Slice 7.11](./11-profiles-model-settings-form.md)'s profile sections
+  and [Slice 7.12](./12-provider-embedding-embedder-block.md)'s
+  batch-limit section omit an unchanged key rather than set it to
+  `undefined`.
 - **The reader's fix constant is `PROFILE_SETTINGS_ROUTE`**, renamed
   with its target; Slice 7.15 edits the same two push lines' guard.
 - **Mutation checks**, each on a copy restored by `cp`, with the red
