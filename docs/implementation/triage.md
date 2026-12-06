@@ -514,3 +514,46 @@ slice-planning gate forces its resolution before that slice is planned.
   `SettingsShell` renders (`components/shells/settings-shell.tsx:85`).
   Found during Slice 7.4's execution (2026-12-06). **Settled by** a canon
   call between the two docs.
+
+- **A skipped guarded catalog write can be toasted as saved.**
+  `storeModelCatalog` checks the endpoint against the store
+  (`lib/actions/settings/catalog-store.ts:147-151`), then writes through
+  a SQL `CASE` that skips when the row's endpoint differs (`:98`). A
+  session commit landing between the two skips the write. If the row's
+  read-back then fails and so does the store's re-read,
+  `readRowProvider` throws `AppSettingsStaleStoreError` (`:54`) without
+  knowing whether the write landed, as `lib/actions/settings/errors.ts:1-5`
+  documents, and App Settings' immediate-write helper
+  (`components/app-settings/immediate-write.ts:42-45`) shows
+  [C2](milestones/07-providers-app-settings-onboarding/milestone.md#c2--settings-writes)'s
+  "saved, but the app's copy is stale" for a write that never landed. The window is a few milliseconds and
+  needs two failed reads. Found during Slice 7.4's CodeRabbit review
+  (2026-12-06). **Settled by** a C2 carve-out for guarded writers, or a
+  split of 7.3's error (`landed: 'yes' | 'unknown'`).
+
+- **A leave taken during a save can skip the guard after a revert.**
+  `requestLeave`'s clean fast path
+  (`components/settings/save-session-core.tsx:502-511`, Story Settings'
+  code moved verbatim from `components/story-settings/save-session.tsx:410-419`)
+  proceeds while a commit is in flight if the draft was reverted to the
+  stored value during the write. On a route leave the reverted value is
+  lost and the written one lands; on an App Settings tab switch nothing
+  is lost, but the old tab republishes dirty. The window is a revert
+  within the write (tens of milliseconds). Found during Slice 7.4's
+  CodeRabbit review (2026-12-06). Owner: Milestone 7c's Slice 7c.1, which
+  reworks Story Settings' session for per-tab saves. **Settled by**
+  queueing a leave while `committing`, and counting a committed but not
+  persisted section as still dirty in the post-write release, with tests
+  on both surfaces.
+
+- **A stale reference whose reload fails is reported with no reason.**
+  `runReferenceGuarded` (`lib/actions/settings/persist.ts:92-93`)
+  discards its reload's status and always throws
+  `AppSettingsStaleReferenceError`, so the save session can't tell a
+  reloaded store from a stale one. A section whose provider was deleted
+  in SQL then publishes no reason, and the session's `invalid` outcome
+  carries none: the bar stays enabled and a second Save fails the same
+  way, silently. Not reachable in Slice 7.4, which has no deleter;
+  reachable once Slice 7.14 adds provider deletion. Found during Slice
+  7.4's CodeRabbit review (2026-12-06). Owner: Slice 7.14. **Settled
+  by** 7.3's writer reporting the reload's outcome (a C2 change).

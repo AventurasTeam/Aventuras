@@ -944,7 +944,12 @@ change amends the scope above.
   the same race, and the pickers stay enabled while a test runs. Older
   than Slice 7.5; found at its review (2026-12-05) and moved here from
   triage. Default: key the result to the model it was run for, or drop
-  a result whose model is no longer the default.
+  a result whose model is no longer the default. Since Slice 7.4, App
+  Settings keeps its panels mounted, so leaving Memory mid-test (its
+  `Manage` to Embedding models, say) and returning is a second path to
+  the race: the rebuilt card commits a result only for the request and
+  configuration that started it. Found during Slice 7.4's CodeRabbit
+  review (2026-12-06).
 
 - **The probe's refusal reason.** `probeProviderEmbeddingDim` reports
   any write `recordProviderEmbeddingDim` didn't land as
