@@ -148,6 +148,12 @@
         "confirm": "Add",
         "cancel": "Cancel"
       }
+    },
+    "panel": {
+      "empty": "No providers yet",
+      "emptyBody": "Connect one with Add provider above.",
+      "gone": "{{name}} was removed, so its unsaved edits can't be saved. Discard them.",
+      "fault": "{{name}}: {{reason}}"
     }
   },
   "immediate": {
