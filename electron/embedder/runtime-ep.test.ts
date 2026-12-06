@@ -359,6 +359,49 @@ describe('the retired pipeline', () => {
     await vi.waitFor(() => expect(dispose).toHaveBeenCalledTimes(1))
   })
 
+  it('is disposed only once the last of two calls running on the folder settles', async () => {
+    const { root } = modelFolder({ withMeta: true })
+    const firstGate = deferred()
+    const secondGate = deferred()
+    const firstStarted = deferred()
+    const secondStarted = deferred()
+    let runs = 0
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () =>
+      fakePipeline(async (texts) => {
+        runs += 1
+        if (runs === 1) {
+          firstStarted.resolve()
+          await firstGate.promise
+        } else {
+          secondStarted.resolve()
+          await secondGate.promise
+        }
+        return unitVectors(texts)
+      }, dispose),
+    )
+    const calls = embedderCallHandlers(root)
+    const first = calls.embed({ modelId: MODEL_ID, texts: ['a'] })
+    const second = calls.embed({ modelId: MODEL_ID, texts: ['b'] })
+    await Promise.all([firstStarted.promise, secondStarted.promise])
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
+        { root, isFolderBusy: calls.isFolderBusy },
+      ),
+    ).resolves.toEqual({ ok: true })
+
+    firstGate.resolve()
+    await expect(first).resolves.toMatchObject({ ok: true })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(dispose).not.toHaveBeenCalled()
+
+    secondGate.resolve()
+    await expect(second).resolves.toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledTimes(1))
+  })
+
   it('is disposed by an evict while it waits for the folder to go idle', async () => {
     const { root, dir } = modelFolder({ withMeta: true })
     const dispose = vi.fn(async () => {})

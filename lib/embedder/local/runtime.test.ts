@@ -17,6 +17,7 @@ import {
   setLocalModelEp,
   smokeTestLocal,
 } from './runtime'
+import type { ExecutionProviderName } from '../execution-providers'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
 type EmbedArgs = Parameters<EmbedderBridge['embed']>[0]
@@ -347,17 +348,15 @@ describe('setLocalModelEp (desktop)', () => {
     return setRuntimeEp
   }
 
-  it('sends the model, the EP, the source and the test flag to main as given', async () => {
+  it.each<[ExecutionProviderName, 'catalog' | 'user', boolean]>([
+    ['coreml', 'catalog', true],
+    ['cpu', 'user', false],
+  ])('sends %s, source %s and test %s to main as given', async (ep, source, test) => {
     const setRuntimeEp = stubSetRuntimeEp(async () => ({ ok: true }))
 
-    await setLocalModelEp(MODEL, 'coreml', 'catalog', { test: true })
+    await setLocalModelEp(MODEL, ep, source, { test })
 
-    expect(setRuntimeEp).toHaveBeenCalledWith({
-      modelId: MODEL,
-      ep: 'coreml',
-      source: 'catalog',
-      test: true,
-    })
+    expect(setRuntimeEp).toHaveBeenCalledWith({ modelId: MODEL, ep, source, test })
   })
 
   it("rejects with EmbedderInitError carrying main's refusal", async () => {
