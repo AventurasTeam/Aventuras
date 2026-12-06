@@ -74,6 +74,8 @@
     "body": "Your saved settings are corrupted and can't be read. Open the file to repair it by hand, or reset settings to defaults.",
     "openFile": "Open file",
     "resetSettings": "Reset settings",
+    "resetting": "Resetting settings…",
+    "resetFailed": "Couldn't reset settings, so they still can't be read. Try again.",
     "resetWarning": "Resetting erases your saved providers and API keys. Your stories are not affected."
   },
   "clipboard": {
