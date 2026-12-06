@@ -70,7 +70,7 @@ export type SaveSessionConfig<TTab extends string, TContribution, TPayload> = {
   /** Dirty sections' contributions in rail order (then id); may throw on a collision. */
   merge: (parts: readonly SessionPart<TContribution>[]) => TPayload
   classifyError: (error: unknown) => CommitErrorKind
-  /** Only the shown tab may be dirty: a second dirty tab throws in dev and logs in production. */
+  /** Dirty sections must share one tab: a second dirty tab throws in dev and logs in production. */
   singleDirtyTab?: boolean
   /**
    * A stale-store commit resets the drafts that didn't move, as a clean commit does, instead of
@@ -84,7 +84,7 @@ export type SaveSessionProviderProps<TPayload> = {
   /** Commits the merged write. Called at most once per save, never when nothing is dirty. */
   onCommit: (payload: TPayload) => Promise<unknown>
   onSaved?: () => void
-  /** Called for every failed commit except a stale reference, which reports `invalid`. */
+  /** Called for every commit that throws, written or not, except a stale reference (`invalid`). */
   onSaveFailed?: (error: unknown) => void
   /** Whether a dirty flagged field needs confirming before the commit. Defaults to false. */
   confirmFlagged?: boolean

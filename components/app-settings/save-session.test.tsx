@@ -456,8 +456,8 @@ describe('AppSettingsSaveSession — save outcomes', () => {
       'action_layer.app_settings_save_failed',
       expect.objectContaining({ stale: true }),
     )
-    // On disk, so the waiting leave goes, and the draft resets (I13): a kept draft behind a released
-    // tab switch would leave a second dirty tab. It re-derives from the stale store's value.
+    // On disk, so the waiting leave goes, and the draft resets: a kept draft behind a released tab
+    // switch would leave a second dirty tab. It re-derives from the stale store's value.
     expect(proceed).toHaveBeenCalledTimes(1)
     expect(session.api().snapshot.dirtyFields).toEqual([])
   })

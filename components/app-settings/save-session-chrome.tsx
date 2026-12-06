@@ -27,7 +27,7 @@ export function AppSettingsSaveBar({ enabled }: { enabled: boolean }): ReactElem
 
 /**
  * No focus gate: `requestLeave` fires only while focused, so a leave pending while unfocused is a
- * window close, and gating it would hold that close open with nothing to answer it.
+ * window close or reload, and gating it would hold it open with nothing to answer it.
  */
 export function AppSettingsLeaveDialog(): ReactElement {
   const session = useAppSettingsSaveSession()
