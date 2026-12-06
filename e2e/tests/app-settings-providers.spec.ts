@@ -13,18 +13,21 @@ import {
 } from '../harness/reload'
 import {
   createSeededUserDataDir,
+  enableDiagnostics,
   removeUserDataDir,
   setProviderApiKey,
   setProviderModelCache,
 } from '../harness/seed'
+import { setWindowWidth } from '../harness/window'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { saveSession } from '../locators/save-session'
 import { appSettings } from '../locators/settings'
 
-// Providers tab on the seeded DB: a key's save session guarded on tab switch and reload from main;
-// add, Set as default and Clear model cache write at once. Only a running app shows main's reload
-// held and the SQLite writes (docs/testing.md → Coverage).
+// Providers tab on the seeded DB: a key's save session guarded on tab switch, reload from main,
+// the Actions menu's jump and the phone `←`; add, Set as default and Clear model cache write at
+// once. Only a running app shows main's reload held, the route's guard wiring and the SQLite
+// writes (docs/testing.md → Coverage).
 
 const SEEDED_PROVIDER = 'prov_local'
 const SEEDED_MODEL = 'seed/narrative'
@@ -35,6 +38,8 @@ const SAVED_KEY = 'sk-e2e-saved-key-qzz'
 const SEEDED_CACHED_AT = Date.UTC(2026, 10, 1, 12)
 // Port 9 serves nothing (seed.ts → E2E_CLOSED_ENDPOINT); adding a provider fetches nothing.
 const ADDED_ENDPOINT = 'http://127.0.0.1:9/e2e-added/v1'
+// The phone tier (< 640 px), where App Settings shows its tab list or one tab, never both.
+const PHONE_WIDTH = 400
 
 type MarkedWindow = Window & { e2eReloadMarker?: true }
 
@@ -75,6 +80,8 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
       cachedAt: SEEDED_CACHED_AT,
       models: [{ id: SEEDED_MODEL, listed: true }],
     })
+    // The Diagnostics Hub is App Settings' only Actions-menu jump, and absent with the gate off.
+    enableDiagnostics(seeded.dbPath)
     app = await launchApp({ userDataDir, cleanupUserData: true })
     suppressNativeUnloadDialogRace(app)
   })
@@ -222,5 +229,70 @@ test.describe.serial('App Settings · providers on the seeded database', () => {
     await expect(
       appSettings.defaultBadge(appSettings.providerCard(page, SEEDED_PROVIDER)),
     ).toHaveCount(0)
+  })
+
+  test("the Actions menu's jump and the phone ← ask first, and a phone Discard shows the tab list", async () => {
+    const page = app.window
+    const providers = await readProviders(app)
+    const defaultProviderId = await readDefaultProviderId(app)
+    const stored = await readProvider(app, SEEDED_PROVIDER)
+    const card = appSettings.providerCard(page, SEEDED_PROVIDER)
+    // On Providers since the first test, with this card open.
+    await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
+    await appSettings.keyEdit(card).click()
+    await appSettings.keyInput(card).fill(DISCARDED_KEY)
+    await expect(saveSession.saveBarSave(page)).toBeVisible()
+
+    await chrome.actionsTrigger(page).click()
+    await chrome.diagnosticsHubRow(page).click()
+    await expect(saveSession.unsavedDialog(page)).toBeVisible()
+    await saveSession.unsavedCancel(page).click()
+    await expect(saveSession.unsavedDialog(page)).toBeHidden()
+    expect(await readProviders(app)).toEqual(providers)
+    await expect(page).toHaveURL(/\/settings/)
+    await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
+    await expect(appSettings.keyInput(card)).toHaveValue(DISCARDED_KEY)
+
+    // Clean, then Home: reopened on phone, App Settings mounts with no tab chosen.
+    await saveSession.saveBarDiscard(page).click()
+    await expect(saveSession.saveBar(page)).toHaveCount(0)
+    await chrome.back(page).click()
+    await expect(home.newStory(page)).toBeVisible()
+
+    const fullWidth = await setWindowWidth(app, PHONE_WIDTH)
+    try {
+      await expect.poll(() => page.evaluate(() => window.innerWidth)).toBeLessThan(640)
+      await appSettings.openFromHome(page).click()
+      await expect(appSettings.providersTab(page)).toBeVisible()
+      await expect(card).toBeHidden()
+      await appSettings.providersTab(page).click()
+      await expect(appSettings.providersTab(page)).toBeHidden()
+      const header = appSettings.providerCardHeader(card, stored.displayName, stored.type)
+      await header.click()
+      await expect(header).toHaveAttribute('aria-expanded', 'true')
+      await appSettings.keyEdit(card).click()
+      await appSettings.keyInput(card).fill(DISCARDED_KEY)
+      await expect(saveSession.saveBarSave(page)).toBeVisible()
+
+      await chrome.back(page).click()
+      await expect(saveSession.unsavedDialog(page)).toBeVisible()
+      await saveSession.unsavedCancel(page).click()
+      await expect(saveSession.unsavedDialog(page)).toBeHidden()
+      await expect(appSettings.keyInput(card)).toHaveValue(DISCARDED_KEY)
+      await expect(appSettings.providersTab(page)).toBeHidden()
+
+      await chrome.back(page).click()
+      await expect(saveSession.unsavedDialog(page)).toBeVisible()
+      await saveSession.unsavedDiscard(page).click()
+      await expect(saveSession.unsavedDialog(page)).toBeHidden()
+      expect(await readProviders(app)).toEqual(providers)
+      expect(await readDefaultProviderId(app)).toBe(defaultProviderId)
+      // A collapse, not a leave: still App Settings, now on its tab list.
+      await expect(appSettings.providersTab(page)).toBeVisible()
+      await expect(card).toBeHidden()
+      await expect(page).toHaveURL(/\/settings/)
+    } finally {
+      await setWindowWidth(app, fullWidth)
+    }
   })
 })
