@@ -587,3 +587,21 @@ slice-planning gate forces its resolution before that slice is planned.
   would copy it again. Found by Slice 7.4's review simplifier
   (2026-12-06). **Settled by** a controlled `open` on
   `components/ui/popover.tsx`'s `Popover`, then dropping both copies.
+
+- **The catalog's `default_ep` accepts any string.**
+  `lib/embedder/catalog.ts:5` parses each platform's EP as
+  `z.string()`, though Slice 7.8 names the set
+  (`ExecutionProviderName` in `lib/embedder/execution-providers.ts`). A
+  typo in `catalog-data.json` loads, and `effectiveExecutionProvider`
+  quietly runs CPU in its place. Found at Slice 7.8's task review
+  (2026-12-07). **Settled by** parsing `default_ep` against the EP
+  names, so a bad entry fails the catalog parse.
+
+- **A native session leaks when only its tokenizer fails to build.**
+  `lib/embedder/local/runtime.native.ts`'s cached build runs
+  `InferenceSession.create` and the tokenizer load in one
+  `Promise.all`; when the tokenizer rejects, the built session is never
+  released. Older than Slice 7.8, whose uncached EP test build shares
+  the shape. Found at Slice 7.8's task review (2026-12-07). **Settled
+  by** settling both and releasing the session when the tokenizer
+  fails.
