@@ -33,6 +33,10 @@ reviews:
     simplify:
       enabled: true
   tools:
+    # Its sandbox can't resolve "$app/tsconfig", which only exists after svelte-kit sync. CI
+    # runs ESLint after the sync.
+    eslint:
+      enabled: false
     fbinfer:
       enabled: false
     presidio:
