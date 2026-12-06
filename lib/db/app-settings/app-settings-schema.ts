@@ -76,7 +76,19 @@ const DROPPED_HEADER_NAMES: ReadonlySet<string> = new Set([
 ])
 const DROPPED_HEADER_PREFIXES = ['proxy-', 'sec-']
 
-function isDroppedHeaderName(folded: string): boolean {
+/** An HTTP token (RFC 9110), which fetch requires of a header name. */
+export function isHeaderToken(name: string): boolean {
+  return HEADER_NAME.test(name)
+}
+
+/** Printable ASCII or tab: what a header value, an API key included, can carry on both platforms. */
+export function isSendableHeaderValue(value: string): boolean {
+  return HEADER_VALUE.test(value)
+}
+
+/** Case-insensitive: a name a browser Request drops without an error. */
+export function isDroppedHeaderName(name: string): boolean {
+  const folded = name.toLowerCase()
   return (
     DROPPED_HEADER_NAMES.has(folded) ||
     DROPPED_HEADER_PREFIXES.some((prefix) => folded.startsWith(prefix))
@@ -93,7 +105,7 @@ const customHeadersSchema = z
     const seen = new Set<string>()
     for (const name of Object.keys(headers)) {
       const folded = name.toLowerCase()
-      if (isDroppedHeaderName(folded)) {
+      if (isDroppedHeaderName(name)) {
         ctx.addIssue({
           code: 'custom',
           path: [name],
@@ -140,7 +152,9 @@ export const providerInstanceSchema = z.object({
     'openai-compatible',
   ]),
   displayName: z.string(),
-  apiKey: z.string(),
+  // Sent as a header value, so it takes the header-value rule; edge spaces pass, since fetch
+  // trims them.
+  apiKey: z.string().regex(HEADER_VALUE, 'An API key is printable ASCII or a tab'),
   endpoint: z.string().optional(),
   /** Sent on every call to this provider; saved whole (data-model.md → App settings storage). */
   customHeaders: customHeadersSchema.optional(),
