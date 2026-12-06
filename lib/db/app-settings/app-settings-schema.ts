@@ -152,8 +152,8 @@ export const providerInstanceSchema = z.object({
     'openai-compatible',
   ]),
   displayName: z.string(),
-  // Sent as a header value, so it takes the header-value rule; edge spaces pass, since fetch
-  // trims them.
+  // Most types send the key in a header, so it takes the header-value rule; edge spaces are kept
+  // as typed.
   apiKey: z.string().regex(HEADER_VALUE, 'An API key is printable ASCII or a tab'),
   endpoint: z.string().optional(),
   /** Sent on every call to this provider; saved whole (data-model.md → App settings storage). */

@@ -379,6 +379,8 @@ export function ProviderCard({
       autoCorrect={false}
       keyboardType="url"
       aria-invalid={endpointError !== undefined}
+      // font-mono's stack reaches an Android TextInput as an array and crashes it, so this card's
+      // inputs take it on web only.
       className="web:font-mono"
     />
   )
