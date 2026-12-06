@@ -426,6 +426,41 @@ export const AddAfterRemoveKeepsTheKeyRemoved: Story = {
   },
 }
 
+// The pressed control unmounts: focus goes to the one now in its place, not to the page.
+function keyActionHandsFocusOn(
+  initialKey: ProviderCardDraft['key'],
+  pressed: string,
+  focused: string,
+): Story {
+  return {
+    args: { initialDraft: { key: initialKey } },
+    play: async () => {
+      inCard().getByRole('button', { name: pressed }).focus()
+      await userEvent.keyboard('{Enter}')
+      await waitFor(
+        () => expect(inCard().getByRole('button', { name: focused })).toHaveFocus(),
+        WAIT,
+      )
+    },
+  }
+}
+
+export const RemoveHandsFocusToUndo = keyActionHandsFocusOn(
+  { mode: 'stored' },
+  KEY.remove,
+  KEY.undo,
+)
+export const UndoARemovalHandsFocusToRemove = keyActionHandsFocusOn(
+  { mode: 'removed' },
+  KEY.undo,
+  KEY.remove,
+)
+export const UndoAnEditHandsFocusToEdit = keyActionHandsFocusOn(
+  { mode: 'replaced', value: 'sk-ant-new-0000000001' },
+  KEY.undo,
+  KEY.edit,
+)
+
 export const DirtyCard: Story = {
   args: {
     initialDraft: {

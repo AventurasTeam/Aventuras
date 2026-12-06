@@ -71,6 +71,8 @@ type RefreshState =
   | { status: 'running' }
   | { status: 'failed'; failure: CatalogFailure }
 
+type KeyAction = 'edit' | 'remove' | 'undo'
+
 type LineTone = 'muted' | 'success' | 'danger'
 type Line = { text: string; tone: LineTone }
 
@@ -264,6 +266,18 @@ export function ProviderCard({
     return () => clearTimeout(timer)
   }, [nameFocus.pending, nameFieldId])
 
+  const keyMode = draft.key.mode
+  const keyActionsId = useId()
+  // A pressed Remove or Undo unmounts, and on web focus would fall to the page: it goes to the
+  // control now in its place, once the key mode the press set has rendered.
+  const keyActionFocus = useRef<KeyAction | null>(null)
+  useLayoutEffect(() => {
+    const target = keyActionFocus.current
+    keyActionFocus.current = null
+    if (target === null || Platform.OS !== 'web') return
+    document.getElementById(`${keyActionsId}-${target}`)?.focus()
+  }, [keyMode, keyActionsId])
+
   const change = (patch: Partial<ProviderCardDraft>) => onDraftChange({ ...draft, ...patch })
 
   const settleNameFocus = () => {
@@ -277,6 +291,16 @@ export function ProviderCard({
   const editKey = () => {
     setKeyFocus({ mountKey: keyFocus.mountKey + 1, pending: true })
     change({ key: replaceKey(draft.key, '') })
+  }
+
+  const removeKey = () => {
+    keyActionFocus.current = 'undo'
+    change({ key: { mode: 'removed' } })
+  }
+
+  const undoKey = () => {
+    keyActionFocus.current = keyMode === 'removed' ? 'remove' : 'edit'
+    change({ key: { mode: 'stored' } })
   }
 
   const runTest = () => {
@@ -331,7 +355,6 @@ export function ProviderCard({
   const endpointError = errorFor('endpoint')
   const headersError = errorFor('customHeaders')
 
-  const keyMode = draft.key.mode
   const keyValue = effectiveApiKey(provider, draft)
   const keyStatus =
     keyValue === ''
@@ -480,7 +503,12 @@ export function ProviderCard({
                 </Text>
               )}
               {keyMode !== 'replaced' ? (
-                <Button variant="ghost" size="sm" onPress={editKey}>
+                <Button
+                  nativeID={`${keyActionsId}-edit`}
+                  variant="ghost"
+                  size="sm"
+                  onPress={editKey}
+                >
                   <Text>
                     {keyValue === ''
                       ? t('settings:providers.card.key.add')
@@ -490,18 +518,20 @@ export function ProviderCard({
               ) : null}
               {keyMode === 'stored' && keyValue !== '' ? (
                 <Button
+                  nativeID={`${keyActionsId}-remove`}
                   variant="ghost"
                   size="sm"
-                  onPress={() => change({ key: { mode: 'removed' } })}
+                  onPress={removeKey}
                 >
                   <Text>{t('settings:providers.card.key.remove')}</Text>
                 </Button>
               ) : null}
               {keyMode !== 'stored' ? (
                 <Button
+                  nativeID={`${keyActionsId}-undo`}
                   variant="ghost"
                   size="sm"
-                  onPress={() => change({ key: { mode: 'stored' } })}
+                  onPress={undoKey}
                 >
                   <Text>{t('settings:providers.card.key.undo')}</Text>
                 </Button>
