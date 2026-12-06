@@ -4,6 +4,8 @@ export type FlaggedField = { key: string; label: string; consequence: string }
 export type SectionDirtyState<TTab extends string> = {
   id: string
   tab: TTab
+  /** Order among the tab's sections, lowest first; absent reads as 0, and ties fall to `id`. */
+  rank?: number
   dirtyFields: readonly string[]
   /** Non-null when the section is dirty but its draft cannot be written. */
   invalidReason?: string
@@ -51,17 +53,28 @@ function sameFlagged(
   )
 }
 
+/**
+ * Rail order: by tab, then rank, then id. It orders the save bar's labels and the parts a save
+ * merges; the id tie-break keeps the sequence stable across mounts.
+ */
+export function railOrdered<TTab extends string>(
+  sections: readonly SectionDirtyState<TTab>[],
+  tabOrder: (tab: TTab) => number,
+): SectionDirtyState<TTab>[] {
+  return [...sections].sort(
+    (a, b) =>
+      tabOrder(a.tab) - tabOrder(b.tab) ||
+      (a.rank ?? 0) - (b.rank ?? 0) ||
+      a.id.localeCompare(b.id),
+  )
+}
+
 /** Returns a fresh snapshot per dirty call — derive it (useMemo), never store it in state. */
-// Rail order is the save bar's label order; sections sharing a tab tie-break on id so the
-// sequence is stable across mounts.
 export function computeSessionSnapshot<TTab extends string>(
   sections: readonly SectionDirtyState<TTab>[],
   tabOrder: (tab: TTab) => number,
 ): SaveSessionSnapshot<TTab> {
-  const ordered = [...sections].sort(
-    (a, b) => tabOrder(a.tab) - tabOrder(b.tab) || a.id.localeCompare(b.id),
-  )
-  const dirty = ordered.filter((section) => section.dirtyFields.length > 0)
+  const dirty = railOrdered(sections, tabOrder).filter((section) => section.dirtyFields.length > 0)
   const dirtyFields = dirty.flatMap((section) => section.dirtyFields)
   if (dirtyFields.length === 0) return CLEAN_SNAPSHOT
   const flaggedFields = dirty.flatMap((section) => section.flaggedFields ?? [])
@@ -89,6 +102,7 @@ export function upsertSection<TTab extends string>(
   const current = sections[index]
   if (
     current.tab === next.tab &&
+    current.rank === next.rank &&
     current.invalidReason === next.invalidReason &&
     sameFields(current.dirtyFields, next.dirtyFields) &&
     sameFlagged(current.flaggedFields, next.flaggedFields)

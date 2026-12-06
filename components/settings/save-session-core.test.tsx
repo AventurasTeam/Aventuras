@@ -582,6 +582,60 @@ describe('createSaveSession — merge', () => {
     expect(session.onCommit).toHaveBeenCalledExactlyOnceWith('a|b|m')
   })
 
+  it('orders a tab’s sections by rank, absent reading as 0, ties by id, and the tab first', async () => {
+    const merge = vi.fn((parts: readonly SessionPart<string>[]) =>
+      parts.map((part) => part.contribution).join('|'),
+    )
+    const session = mountSession(
+      [
+        section('m', 'beta', { rank: -5 }),
+        section('a', 'alpha', { rank: 1 }),
+        section('d', 'alpha', { rank: 0 }),
+        section('b', 'alpha'),
+        section('c', 'alpha', { rank: -1 }),
+      ],
+      { surface: makeSurface({ merge }) },
+    )
+
+    expect(session.api().snapshot.dirtyFields).toEqual([
+      'c edit',
+      'b edit',
+      'd edit',
+      'a edit',
+      'm edit',
+    ])
+    await act(async () => {
+      await session.api().save()
+    })
+    expect(merge.mock.calls[0]?.[0].map((part) => part.id)).toEqual(['c', 'b', 'd', 'a', 'm'])
+  })
+
+  it('shows and refuses with the lowest-ranked invalid section’s reason, not the first id’s', async () => {
+    const session = mountSession([
+      section('a', 'alpha', { rank: 1, invalidReason: 'a is broken' }),
+      section('b', 'alpha', { rank: 0, invalidReason: 'b is broken' }),
+    ])
+
+    expect(session.api().snapshot.invalidReason).toBe('b is broken')
+    let outcome: SaveOutcome | undefined
+    await act(async () => {
+      outcome = await session.api().save()
+    })
+    expect(outcome).toEqual({ status: 'invalid', reason: 'b is broken' })
+  })
+
+  it('republishes a section whose rank alone changed', () => {
+    const session = mountSession([
+      section('a', 'alpha', { rank: 0 }),
+      section('b', 'alpha', { rank: 1 }),
+    ])
+    expect(session.api().snapshot.dirtyFields).toEqual(['a edit', 'b edit'])
+
+    session.rerender([section('a', 'alpha', { rank: 2 }), section('b', 'alpha', { rank: 1 })])
+
+    expect(session.api().snapshot.dirtyFields).toEqual(['b edit', 'a edit'])
+  })
+
   it('refuses the save as a failed commit when merge throws', async () => {
     const collision = new Error('both write x')
     const surface = makeSurface({

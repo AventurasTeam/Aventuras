@@ -16,6 +16,7 @@ import { messageOf } from '@/lib/thrown'
 import {
   cloneDraft,
   computeSessionSnapshot,
+  railOrdered,
   removeSection,
   sameDraft,
   upsertSection,
@@ -67,7 +68,7 @@ export type SaveSessionConfig<TTab extends string, TContribution, TPayload> = {
   logPrefix: `action_layer.${string}`
   /** Rail position: orders the save bar's fields and the parts `merge` receives. */
   tabOrder: (tab: TTab) => number
-  /** Dirty sections' contributions in rail order (then id); may throw on a collision. */
+  /** Dirty sections' contributions in rail order (tab, rank, id); may throw on a collision. */
   merge: (parts: readonly SessionPart<TContribution>[]) => TPayload
   classifyError: (error: unknown) => CommitErrorKind
   /** Dirty sections must share one tab: a second dirty tab throws in dev and logs in production. */
@@ -110,6 +111,11 @@ export type SectionRegistration<TTab extends string, TContribution> = {
   id: string
   /** Owning tab. Its rail position orders this section's save-bar labels and its part. */
   tab: TTab
+  /**
+   * Order among the tab's sections, lowest first, e.g. a card's position in its list. Absent
+   * reads as 0; ties fall to `id`.
+   */
+  rank?: number
   /** Groups sections for `discardOwner`, e.g. every section on one provider's card. */
   owner?: string
   /** User-recognizable labels. Empty means clean, which also gates whether the save merges it. */
@@ -194,12 +200,6 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
 
   const SaveSessionContext = createContext<SaveSessionApi<TTab> | null>(null)
   const SectionRegistryContext = createContext<SectionRegistry<TTab, TContribution> | null>(null)
-
-  function railOrdered(sections: readonly SectionDirtyState<TTab>[]): SectionDirtyState<TTab>[] {
-    return [...sections].sort(
-      (a, b) => tabOrder(a.tab) - tabOrder(b.tab) || a.id.localeCompare(b.id),
-    )
-  }
 
   // Every tab change while dirty goes through requestLeave, so a second dirty tab means some
   // path switched tabs around the guard.
@@ -370,7 +370,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
           // One merged write, not a commit per section: a failure part-way through
           // N writes would strand the earlier ones with no undo.
           const parts: SessionPart<TContribution>[] = []
-          for (const section of railOrdered(stateRef.current.sections)) {
+          for (const section of railOrdered(stateRef.current.sections, tabOrder)) {
             if (!dirty.has(section.id)) continue
             const entry = callbacksRef.current.get(section.id)
             if (entry == null) continue
@@ -612,6 +612,7 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
   function useSection({
     id,
     tab,
+    rank,
     owner,
     dirtyFields,
     getContribution,
@@ -655,11 +656,12 @@ export function createSaveSession<TTab extends string, TContribution, TPayload>(
       publish({
         id,
         tab,
+        rank,
         dirtyFields: fieldsRef.current,
         invalidReason: invalidReason || undefined,
         flaggedFields: flaggedRef.current,
       })
-    }, [publish, id, tab, dirtyKey, flaggedKey, invalidReason])
+    }, [publish, id, tab, rank, dirtyKey, flaggedKey, invalidReason])
 
     useEffect(() => () => unpublish(id), [unpublish, id])
   }
