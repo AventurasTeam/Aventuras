@@ -113,7 +113,7 @@ function providerOwner(providerId: string): string {
   return `provider:${providerId}`
 }
 
-/** `discardOwner` is held back: owners are keyed internally, so only `discardProvider` names one. */
+/** Omits `discardOwner`: owners are keyed internally, so only `discardProvider` names one. */
 export type AppSettingsSaveSessionApi = Omit<
   SaveSessionApi<AppSettingsFormTabId>,
   'discardOwner'
@@ -142,7 +142,7 @@ export type AppSettingsSectionRegistration = {
   dirtyFields: readonly string[]
   /** This section's ops for the save; side-effect free. */
   getOps: () => readonly AppSettingsOp[]
-  /** The after-commit check's draft. Required: ops diff the live store, which the commit reloads. */
+  /** After-commit check's draft. Required: ops diff the live store, which the commit reloads. */
   getDraftSnapshot: () => unknown
   invalidReason?: string
   reset: () => void

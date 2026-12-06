@@ -65,8 +65,8 @@ const IPV6_PIECES = 8
 const MAX_PORT = 65535
 const MAX_OCTET = 255
 
-// The card's field order, which the save bar's labels and the first fault follow: an
-// OpenAI-compatible card shows its required endpoint above the key, a native one its override below.
+// Card field order, which the save bar's labels and the first fault follow: OpenAI-compatible
+// shows its required endpoint above the key, a native card its override below.
 const NATIVE_CARD_ORDER: readonly ProviderDraftField[] = [
   'displayName',
   'apiKey',

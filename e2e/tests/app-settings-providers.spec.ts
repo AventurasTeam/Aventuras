@@ -24,10 +24,8 @@ import { home } from '../locators/home'
 import { saveSession } from '../locators/save-session'
 import { appSettings } from '../locators/settings'
 
-// Providers tab on the seeded DB: a key's save session guarded on tab switch, reload from main,
-// the Actions menu's jump and the phone `←`; add, Set as default and Clear model cache write at
-// once. Only a running app shows main's reload held, the route's guard wiring and the SQLite
-// writes (docs/testing.md → Coverage).
+// Providers tab on the seeded DB. Only a running app shows main's reload held, the route's guard
+// wiring and the SQLite writes (docs/testing.md → Coverage).
 
 const SEEDED_PROVIDER = 'prov_local'
 const SEEDED_MODEL = 'seed/narrative'

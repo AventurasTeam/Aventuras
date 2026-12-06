@@ -717,7 +717,7 @@ export const AResultLineClearsOnAKeyEdit: Story = {
 
 const COMPACT_HEADERS = '{"X-Org":"team-foo","X-Team":"writers"}'
 
-/** The reset after a Save indents the headers it saved: the request is the same, so the line stays. */
+/** A Save's reset indents the headers it saved: the request is the same, so the line stays. */
 export const ASaveThatReformatsHeadersKeepsTheTestLine: Story = {
   args: {
     provider: OLLAMA,
