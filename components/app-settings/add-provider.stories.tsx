@@ -10,6 +10,7 @@ import { BUILT_PROVIDER_TYPES, type ProviderType } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 
 import { AddProviderControl, type AddProviderControlProps } from './add-provider'
+import { recordMutationOrder } from './mutation-order'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -239,20 +240,8 @@ export const PhoneSheet: Story = {
   },
 }
 
-/**
- * Records, on every DOM change from here on, the first moment the Sheet's row is gone (the Sheet
- * unmounts its content as its exit ends) and the first moment the endpoint dialog shows.
- */
-function recordSheetThenDialog(row: HTMLElement) {
-  const events: ('sheet gone' | 'dialog shown')[] = []
-  const observer = new MutationObserver(() => {
-    if (!row.isConnected && !events.includes('sheet gone')) events.push('sheet gone')
-    const shown = screen.queryByRole('dialog', { name: COPY.title }) !== null
-    if (shown && !events.includes('dialog shown')) events.push('dialog shown')
-  })
-  observer.observe(document.body, { childList: true, subtree: true })
-  return { events, stop: () => observer.disconnect() }
-}
+const isEndpointDialog = (element: Element) =>
+  element.getAttribute('role') === 'dialog' && (element.textContent ?? '').includes(COPY.title)
 
 /** Phone: the endpoint modal follows the Sheet's exit instead of covering it. */
 export const PhoneCompatibleWaitsForTheSheet: Story = {
@@ -267,7 +256,11 @@ export const PhoneCompatibleWaitsForTheSheet: Story = {
       WAIT,
     )
     await waitFor(() => expect(compatible).toBeVisible(), WAIT)
-    const order = recordSheetThenDialog(compatible)
+    // The Sheet unmounts its content as its exit ends, so its row leaving marks the dismissal.
+    const order = recordMutationOrder(document.body, {
+      removed: compatible,
+      isAdded: isEndpointDialog,
+    })
     try {
       await userEvent.click(compatible)
       const dialog = await findEndpointDialog()
@@ -275,7 +268,7 @@ export const PhoneCompatibleWaitsForTheSheet: Story = {
     } finally {
       order.stop()
     }
-    expect(order.events).toEqual(['sheet gone', 'dialog shown'])
+    expect(order.events).toEqual(['removed', 'added'])
     expect(args.onAddNative).not.toHaveBeenCalled()
   },
 }
