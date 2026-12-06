@@ -1,0 +1,341 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { AppSettingsStaleStoreError, type CatalogRefreshResult, type DbCtx } from '@/lib/actions'
+import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
+import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } from '@/lib/db'
+import { t } from '@/lib/i18n'
+import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+
+import type { AddProviderControlProps } from './add-provider'
+import type { ProviderCardProps, ProviderCardRefreshOutcome } from './provider-card'
+import { ProvidersPanel } from './providers-panel'
+import { AppSettingsSaveSessionProvider } from './save-session'
+
+const writes = vi.hoisted(() => ({
+  addProvider: vi.fn(),
+  setDefaultProvider: vi.fn(),
+  clearModelCache: vi.fn(),
+  refreshProviderCatalog: vi.fn(),
+}))
+vi.mock('@/lib/actions', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  ...writes,
+}))
+
+const ai = vi.hoisted(() => ({ testProvider: vi.fn() }))
+vi.mock('@/lib/ai', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  ...ai,
+}))
+
+const refreshOutcomes = vi.hoisted(() => [] as ProviderCardRefreshOutcome[])
+const testAbort = vi.hoisted(() => new AbortController())
+
+// The unit project can't load the cards' and the picker's chrome; each stub exposes the props the
+// panel passes and fires the callbacks it wires.
+vi.mock('./provider-card', () => ({
+  ProviderCard: (props: ProviderCardProps) => (
+    <div
+      data-testid={`card-${props.provider.id}`}
+      data-default={String(props.isDefault)}
+      data-focus={String(props.focusNameRequest)}
+    >
+      <button type="button" onClick={props.onSetDefault}>{`default ${props.provider.id}`}</button>
+      <button type="button" onClick={props.onClearModelCache}>
+        {`clear ${props.provider.id}`}
+      </button>
+      <button type="button" onClick={props.onRename}>{`rename ${props.provider.id}`}</button>
+      <button
+        type="button"
+        onClick={() => {
+          void props.onRefresh().then((outcome) => {
+            refreshOutcomes.push(outcome)
+          })
+        }}
+      >
+        {`refresh ${props.provider.id}`}
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          void props.onTest(props.provider, testAbort.signal)
+        }}
+      >
+        {`test ${props.provider.id}`}
+      </button>
+    </div>
+  ),
+}))
+vi.mock('./add-provider', () => ({
+  AddProviderControl: (props: AddProviderControlProps) => (
+    <div data-testid="add" data-open={String(props.open)} data-types={props.types.join(',')}>
+      <button type="button" onClick={() => props.onAddNative('anthropic')}>
+        add anthropic
+      </button>
+      <button type="button" onClick={() => props.onAddCompatible('http://localhost:11434/v1')}>
+        add compatible
+      </button>
+      <button type="button" onClick={() => props.onOpenChange(false)}>
+        close picker
+      </button>
+    </div>
+  ),
+}))
+// Stands in for the Accordion root: it exposes which cards are open.
+vi.mock('@/components/ui/accordion', () => ({
+  Accordion: ({ value, children }: { value: string[]; children: ReactNode }) => (
+    <div data-testid="open-cards" data-value={value.join(' ')}>
+      {children}
+    </div>
+  ),
+}))
+vi.mock('@/components/ui/empty-state', () => ({
+  EmptyState: ({ title }: { title: string }) => <p>{title}</p>,
+}))
+
+const ANTHROPIC: ProviderInstance = {
+  id: 'prov_anthropic',
+  type: 'anthropic',
+  displayName: 'Anthropic',
+  apiKey: 'sk-ant-0001',
+  favoriteModelIds: [],
+}
+const LOCAL: ProviderInstance = {
+  id: 'prov_local',
+  type: 'openai-compatible',
+  displayName: 'Local llama.cpp',
+  apiKey: '',
+  endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+}
+const CTX: DbCtx = { db, runInTransaction }
+
+async function seed(providers: ProviderInstance[], defaultProviderId: string | null = null) {
+  expect(
+    await hydrateAppSettings(async () => ({
+      ...APP_SETTINGS_DEFAULTS,
+      providers,
+      defaultProviderId,
+    })),
+  ).toEqual({ status: 'ok' })
+}
+
+/** What a landed add's re-read shows: the provider appended. */
+async function storeAdd(provider: ProviderInstance) {
+  const current = appSettingsStore.getAppSettings()
+  await seed([...current.providers, provider], current.defaultProviderId ?? provider.id)
+}
+
+function Host({ request }: { request: number }) {
+  return (
+    <AppSettingsSaveSessionProvider onCommit={async () => {}}>
+      <ProvidersPanel addProviderRequest={request} ctx={CTX} />
+    </AppSettingsSaveSessionProvider>
+  )
+}
+
+function mount(request = 0) {
+  const view = render(<Host request={request} />)
+  return { rerender: (next: number) => view.rerender(<Host request={next} />) }
+}
+
+async function press(name: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name }))
+  })
+}
+
+const attr = (testId: string, name: string) => screen.getByTestId(testId).getAttribute(name)
+
+/** `'true'` when the card's id is in the open set of the Accordion root that holds it. */
+function expanded(providerId: string): string {
+  const root = screen.getByTestId('open-cards')
+  expect(root.contains(screen.getByTestId(`card-${providerId}`))).toBe(true)
+  return String(root.getAttribute('data-value')?.split(' ').includes(providerId))
+}
+
+function addedProvider(): ProviderInstance {
+  const call = writes.addProvider.mock.calls[0]
+  if (call === undefined) throw new Error('addProvider was not called')
+  return call[0] as ProviderInstance
+}
+
+beforeEach(() => {
+  refreshOutcomes.length = 0
+  for (const write of Object.values(writes)) write.mockReset()
+  ai.testProvider.mockReset()
+  ai.testProvider.mockResolvedValue({ ok: true })
+  writes.addProvider.mockImplementation(async (provider: ProviderInstance) => {
+    await storeAdd(provider)
+  })
+  writes.setDefaultProvider.mockResolvedValue(undefined)
+  writes.clearModelCache.mockResolvedValue(undefined)
+  writes.refreshProviderCatalog.mockResolvedValue({ ok: true, count: 3 })
+})
+afterEach(() => {
+  cleanup()
+  resetAllStores()
+})
+
+describe('ProvidersPanel', () => {
+  it('shows the empty state and offers the built types when no provider is stored', async () => {
+    await seed([])
+    mount()
+    expect(screen.getByText(t('settings:providers.panel.empty'))).toBeTruthy()
+    expect(attr('add', 'data-types')).toBe(BUILT_PROVIDER_TYPES.join(','))
+  })
+
+  it('renders a collapsed card per stored provider, the default marked', async () => {
+    await seed([ANTHROPIC, LOCAL], LOCAL.id)
+    mount()
+    expect(screen.queryByText(t('settings:providers.panel.empty'))).toBeNull()
+    expect(attr('card-prov_anthropic', 'data-default')).toBe('false')
+    expect(attr('card-prov_local', 'data-default')).toBe('true')
+    expect(expanded('prov_local')).toBe('false')
+  })
+
+  it('adds a native type at once, named past the names in use, and opens its card', async () => {
+    await seed([ANTHROPIC])
+    mount()
+    await press('add anthropic')
+    await waitFor(() => expect(writes.addProvider).toHaveBeenCalledTimes(1))
+    const provider = addedProvider()
+    expect(provider).toEqual({
+      id: expect.stringMatching(/^prov_/),
+      type: 'anthropic',
+      displayName: 'Anthropic (2)',
+      apiKey: '',
+      favoriteModelIds: [],
+    })
+    expect(writes.addProvider.mock.calls[0][1]).toBe(CTX)
+    await waitFor(() => expect(expanded(provider.id)).toBe('true'))
+    expect(expanded('prov_anthropic')).toBe('false')
+  })
+
+  it('adds an OpenAI-compatible provider with the endpoint the dialog took', async () => {
+    await seed([])
+    mount()
+    await press('add compatible')
+    await waitFor(() => expect(writes.addProvider).toHaveBeenCalledTimes(1))
+    expect(addedProvider()).toEqual({
+      id: expect.stringMatching(/^prov_/),
+      type: 'openai-compatible',
+      displayName: 'OpenAI-compatible',
+      endpoint: 'http://localhost:11434/v1',
+      apiKey: '',
+      favoriteModelIds: [],
+    })
+  })
+
+  it('opens the card of a stale add, which landed, once the store shows it', async () => {
+    await seed([])
+    writes.addProvider.mockRejectedValue(new AppSettingsStaleStoreError())
+    mount()
+    await press('add anthropic')
+    await waitFor(() => expect(writes.addProvider).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      await storeAdd(addedProvider())
+    })
+    await waitFor(() => expect(expanded(addedProvider().id)).toBe('true'))
+  })
+
+  it('opens nothing for a failed add', async () => {
+    await seed([])
+    writes.addProvider.mockRejectedValue(new Error('disk I/O error'))
+    mount()
+    await press('add anthropic')
+    await waitFor(() => expect(writes.addProvider).toHaveBeenCalledTimes(1))
+    // Shown anyway, to read the panel's expansion for that id.
+    await act(async () => {
+      await storeAdd(addedProvider())
+    })
+    expect(expanded(addedProvider().id)).toBe('false')
+  })
+
+  it('writes Set as default and Clear model cache at once, through their writers', async () => {
+    await seed([ANTHROPIC, LOCAL], ANTHROPIC.id)
+    mount()
+    await press('default prov_local')
+    await waitFor(() => expect(writes.setDefaultProvider).toHaveBeenCalledWith('prov_local', CTX))
+    await press('clear prov_local')
+    await waitFor(() => expect(writes.clearModelCache).toHaveBeenCalledWith('prov_local', CTX))
+  })
+
+  it.each([
+    ['a stored list', { ok: true, count: 3 }],
+    ['a failure', { ok: false, kind: 'auth', status: 401 }],
+    ['superseded', { ok: false, kind: 'superseded' }],
+  ] as [string, CatalogRefreshResult][])(
+    'hands the card the refresh result for %s',
+    async (_label, result) => {
+      await seed([LOCAL])
+      writes.refreshProviderCatalog.mockResolvedValue(result)
+      mount()
+      await press('refresh prov_local')
+      await waitFor(() => expect(refreshOutcomes).toEqual([result]))
+      expect(writes.refreshProviderCatalog).toHaveBeenCalledWith('prov_local', CTX)
+    },
+  )
+
+  it.each([
+    ['a stale store', () => new AppSettingsStaleStoreError()],
+    ['any other throw', () => new Error('disk I/O error')],
+  ] as [string, () => Error][])('reads %s on refresh as already toasted', async (_label, error) => {
+    await seed([LOCAL])
+    writes.refreshProviderCatalog.mockRejectedValue(error())
+    mount()
+    await press('refresh prov_local')
+    await waitFor(() => expect(refreshOutcomes).toEqual([{ ok: false, kind: 'toasted' }]))
+  })
+
+  it('opens the picker when the add request moves to a new count, not for the one it mounted with', async () => {
+    await seed([LOCAL])
+    const view = mount(1)
+    expect(attr('add', 'data-open')).toBe('false')
+    view.rerender(2)
+    await waitFor(() => expect(attr('add', 'data-open')).toBe('true'))
+    await press('close picker')
+    expect(attr('add', 'data-open')).toBe('false')
+    view.rerender(2)
+    expect(attr('add', 'data-open')).toBe('false')
+    view.rerender(3)
+    await waitFor(() => expect(attr('add', 'data-open')).toBe('true'))
+  })
+
+  it('Rename expands the card and asks it to focus the name, each time', async () => {
+    await seed([LOCAL])
+    mount()
+    expect(attr('card-prov_local', 'data-focus')).toBe('0')
+    await press('rename prov_local')
+    expect(expanded('prov_local')).toBe('true')
+    expect(attr('card-prov_local', 'data-focus')).toBe('1')
+    await press('rename prov_local')
+    expect(attr('card-prov_local', 'data-focus')).toBe('2')
+  })
+
+  it('forgets a card’s expansion and focus count once its provider leaves the store', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('rename prov_local')
+    expect(expanded('prov_local')).toBe('true')
+    await act(async () => {
+      await seed([])
+    })
+    await act(async () => {
+      await seed([LOCAL])
+    })
+    expect(expanded('prov_local')).toBe('false')
+    expect(attr('card-prov_local', 'data-focus')).toBe('0')
+  })
+
+  it('runs Test on the value the card hands it, with the card’s abort signal', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('test prov_local')
+    await waitFor(() => expect(ai.testProvider).toHaveBeenCalledTimes(1))
+    expect(ai.testProvider).toHaveBeenCalledWith(LOCAL, { signal: testAbort.signal })
+  })
+})

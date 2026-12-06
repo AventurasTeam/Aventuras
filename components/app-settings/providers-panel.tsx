@@ -1,0 +1,175 @@
+import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { View } from 'react-native'
+
+import { Accordion } from '@/components/ui/accordion'
+import { EmptyState } from '@/components/ui/empty-state'
+import {
+  addProvider,
+  clearModelCache,
+  refreshProviderCatalog,
+  setDefaultProvider,
+} from '@/lib/actions'
+import {
+  BUILT_PROVIDER_TYPES,
+  defaultProviderDisplayName,
+  testProvider,
+  type ProviderType,
+} from '@/lib/ai'
+import { db, runInTransaction, type DbCtx, type ProviderInstance } from '@/lib/db'
+import { t } from '@/lib/i18n'
+import { generateId } from '@/lib/ids'
+import { appSettingsStore } from '@/lib/stores'
+
+import { AddProviderControl } from './add-provider'
+import { runImmediateWrite } from './immediate-write'
+import { ProviderCard, type ProviderCardRefreshOutcome } from './provider-card'
+import { ProviderDraftSection } from './provider-draft-section'
+import { useProviderDrafts } from './use-provider-drafts'
+
+export type ProvidersPanelProps = {
+  /** Bumped by an `add=1` link; each new non-zero value opens the type picker. */
+  addProviderRequest: number
+  ctx?: DbCtx
+}
+
+const DEFAULT_CTX: DbCtx = { db, runInTransaction }
+
+/** The Providers tab: the add step, one card per stored provider, and their save sections. */
+export function ProvidersPanel({
+  addProviderRequest,
+  ctx = DEFAULT_CTX,
+}: ProvidersPanelProps): ReactElement {
+  const stored = appSettingsStore.useAppSettings((s) => s.providers)
+  const defaultProviderId = appSettingsStore.useAppSettings((s) => s.defaultProviderId)
+  const drafts = useProviderDrafts(stored)
+  const [openCards, setOpenCards] = useState<string[]>([])
+  const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
+  const [pickerOpen, setPickerOpen] = useState(false)
+
+  const seenRequest = useRef(addProviderRequest)
+  useEffect(() => {
+    if (addProviderRequest === seenRequest.current) return
+    seenRequest.current = addProviderRequest
+    if (addProviderRequest !== 0) setPickerOpen(true)
+  }, [addProviderRequest])
+
+  // Keyed by provider id: a provider that leaves the store takes its keys with it.
+  useEffect(() => {
+    const ids = new Set(stored.map((provider) => provider.id))
+    setOpenCards((current) => keepKnownIds(current, ids))
+    setFocusRequests((current) => keepKnownKeys(current, ids))
+  }, [stored])
+
+  const openCard = (id: string) =>
+    setOpenCards((current) => (current.includes(id) ? current : [...current, id]))
+
+  const rename = (id: string) => {
+    openCard(id)
+    setFocusRequests((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }))
+  }
+
+  const newProvider = (type: ProviderType): ProviderInstance => ({
+    id: generateId('prov'),
+    type,
+    displayName: defaultProviderDisplayName(
+      t(`settings:providers.types.${type}`),
+      stored.map((provider) => provider.displayName),
+    ),
+    apiKey: '',
+    favoriteModelIds: [],
+  })
+
+  const add = async (provider: ProviderInstance) => {
+    const result = await runImmediateWrite('add-provider', () => addProvider(provider, ctx), {
+      providerId: provider.id,
+    })
+    // A stale add landed too; its card opens once the store shows it.
+    if (result.status !== 'failed') openCard(provider.id)
+  }
+
+  const refresh = async (id: string): Promise<ProviderCardRefreshOutcome> => {
+    const result = await runImmediateWrite(
+      'refresh-catalog',
+      () => refreshProviderCatalog(id, ctx),
+      { providerId: id },
+    )
+    return result.status === 'ok' ? result.value : { ok: false, kind: 'toasted' }
+  }
+
+  const sectionIds = [...new Set([...stored.map((provider) => provider.id), ...drafts.held.keys()])]
+
+  return (
+    <View className="gap-3">
+      <View className="flex-row">
+        <AddProviderControl
+          types={BUILT_PROVIDER_TYPES}
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          onAddNative={(type) => void add(newProvider(type))}
+          onAddCompatible={(endpoint) =>
+            void add({ ...newProvider('openai-compatible'), endpoint })
+          }
+        />
+      </View>
+      {stored.length === 0 ? (
+        <EmptyState
+          title={t('settings:providers.panel.empty')}
+          subtext={t('settings:providers.panel.emptyBody')}
+        />
+      ) : (
+        <Accordion type="multiple" value={openCards} onValueChange={setOpenCards}>
+          {stored.map((provider) => (
+            <ProviderCard
+              key={provider.id}
+              provider={provider}
+              draft={drafts.draftFor(provider)}
+              onDraftChange={(next) => drafts.setDraft(provider, next)}
+              isDefault={provider.id === defaultProviderId}
+              focusNameRequest={focusRequests[provider.id] ?? 0}
+              onRename={() => rename(provider.id)}
+              onSetDefault={() =>
+                void runImmediateWrite(
+                  'set-default-provider',
+                  () => setDefaultProvider(provider.id, ctx),
+                  { providerId: provider.id },
+                )
+              }
+              onClearModelCache={() =>
+                void runImmediateWrite(
+                  'clear-model-cache',
+                  () => clearModelCache(provider.id, ctx),
+                  { providerId: provider.id },
+                )
+              }
+              onRefresh={() => refresh(provider.id)}
+              onTest={(value, signal) => testProvider(value, { signal })}
+            />
+          ))}
+        </Accordion>
+      )}
+      {sectionIds.map((id) => (
+        <ProviderDraftSection
+          key={id}
+          providerId={id}
+          stored={stored.find((provider) => provider.id === id)}
+          held={drafts.held.get(id)}
+          onReset={drafts.resetDraft}
+        />
+      ))}
+    </View>
+  )
+}
+
+function keepKnownIds(current: string[], ids: ReadonlySet<string>): string[] {
+  const kept = current.filter((id) => ids.has(id))
+  return kept.length === current.length ? current : kept
+}
+
+function keepKnownKeys(
+  current: Readonly<Record<string, number>>,
+  ids: ReadonlySet<string>,
+): Readonly<Record<string, number>> {
+  const entries = Object.entries(current)
+  const kept = entries.filter(([id]) => ids.has(id))
+  return kept.length === entries.length ? current : Object.fromEntries(kept)
+}
