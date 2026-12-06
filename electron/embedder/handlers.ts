@@ -1,5 +1,5 @@
 import { requireModelDir } from './paths'
-import { countTokens, embed, smokeTest } from './service'
+import { countTokens, embed, releaseRetiredPipelines, smokeTest } from './service'
 import type { EmbedderBridge } from './types'
 
 /** The embedder calls a run makes, as main's IPC handlers answer them. */
@@ -24,8 +24,13 @@ export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
       return await call(modelDir)
     } finally {
       const left = (callsByFolder.get(modelDir) ?? 1) - 1
-      if (left > 0) callsByFolder.set(modelDir, left)
-      else callsByFolder.delete(modelDir)
+      if (left > 0) {
+        callsByFolder.set(modelDir, left)
+      } else {
+        callsByFolder.delete(modelDir)
+        // An EP change may have retired the session a call here was running on.
+        void releaseRetiredPipelines(modelDir)
+      }
     }
   }
 

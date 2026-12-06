@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderBridge, EmbedderInstalledFolder } from '@/types/embedder-bridge'
+import type {
+  EmbedderBridge,
+  EmbedderInstalledFolder,
+  EmbedderWriteResult,
+} from '@/types/embedder-bridge'
 
 import { __resetRemovalMarksForTest, tryMarkLocalModelForRemoval } from './removal-mark'
 import {
@@ -10,6 +14,7 @@ import {
   embedLocal,
   envelopeToError,
   listInstalledLocal,
+  setLocalModelEp,
   smokeTestLocal,
 } from './runtime'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
@@ -287,19 +292,25 @@ describe('the removal mark and the hold (desktop)', () => {
       embed: vi.fn(async (_args: EmbedArgs) => ONE_VECTOR),
       countTokens: vi.fn(async () => ({ ok: true as const, counts: [3] })),
       smokeTest: vi.fn(async () => ({ ok: true as const, dim: 2 })),
+      setRuntimeEp: vi.fn(async () => ({ ok: true as const })),
       cancelEmbed: vi.fn(async () => undefined),
     }
   }
 
   type HeldCall = [
     name: string,
-    method: 'embed' | 'countTokens' | 'smokeTest',
+    method: 'embed' | 'countTokens' | 'smokeTest' | 'setRuntimeEp',
     call: () => Promise<unknown>,
   ]
   const HELD_CALLS: HeldCall[] = [
     ['embedLocal', 'embed', () => embedLocal(MODEL, ['a text'])],
     ['countTokensLocal', 'countTokens', () => countTokensLocal(MODEL, ['a text'])],
     ['smokeTestLocal', 'smokeTest', () => smokeTestLocal(MODEL)],
+    [
+      'setLocalModelEp',
+      'setRuntimeEp',
+      () => setLocalModelEp(MODEL, 'cpu', 'user', { test: true }),
+    ],
   ]
 
   it.each(HELD_CALLS)(
@@ -323,6 +334,52 @@ describe('the removal mark and the hold (desktop)', () => {
     expect(tryMarkLocalModelForRemoval(MODEL)).toEqual({ ok: false, reason: 'held' })
     await pending
 
+    expect(tryMarkLocalModelForRemoval(MODEL).ok).toBe(true)
+  })
+})
+
+describe('setLocalModelEp (desktop)', () => {
+  const MODEL = 'Acme/Ep-Model'
+
+  function stubSetRuntimeEp(impl: EmbedderBridge['setRuntimeEp']) {
+    const setRuntimeEp = vi.fn<EmbedderBridge['setRuntimeEp']>(impl)
+    vi.stubGlobal('window', { aventurasEmbedder: { setRuntimeEp } })
+    return setRuntimeEp
+  }
+
+  it('sends the model, the EP, the source and the test flag to main as given', async () => {
+    const setRuntimeEp = stubSetRuntimeEp(async () => ({ ok: true }))
+
+    await setLocalModelEp(MODEL, 'coreml', 'catalog', { test: true })
+
+    expect(setRuntimeEp).toHaveBeenCalledWith({
+      modelId: MODEL,
+      ep: 'coreml',
+      source: 'catalog',
+      test: true,
+    })
+  })
+
+  it("rejects with EmbedderInitError carrying main's refusal", async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    stubSetRuntimeEp(async () => ({ ok: false, message: 'CoreML could not compile the graph' }))
+
+    const error = await rejectionOf(setLocalModelEp(MODEL, 'coreml', 'user', { test: true }))
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect((error as Error).message).toBe('CoreML could not compile the graph')
+  })
+
+  it('holds the model until main answers, so a remove is refused meanwhile', async () => {
+    const answer = Promise.withResolvers<EmbedderWriteResult>()
+    const setRuntimeEp = stubSetRuntimeEp(() => answer.promise)
+
+    const change = setLocalModelEp(MODEL, 'cpu', 'user', { test: false })
+    await vi.waitFor(() => expect(setRuntimeEp).toHaveBeenCalled())
+    expect(tryMarkLocalModelForRemoval(MODEL)).toEqual({ ok: false, reason: 'held' })
+
+    answer.resolve({ ok: true })
+    await change
     expect(tryMarkLocalModelForRemoval(MODEL).ok).toBe(true)
   })
 })

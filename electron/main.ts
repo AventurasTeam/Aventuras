@@ -26,6 +26,7 @@ import {
   modelDir,
   requireModelDir,
 } from './embedder/paths'
+import { setRuntimeEp } from './embedder/runtime-ep'
 import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
 import type { EmbedderAttestation, EmbedderManifestInput } from './embedder/types'
 import { NATIVE_CHANNELS } from './native/channels'
@@ -341,6 +342,10 @@ async function boot(): Promise<void> {
   )
   // The payload is validated in recordTestOutcome; a compromised renderer can't name a path.
   ipcMain.handle('embedder:record-test', (_e, args: unknown) => recordTestOutcome(args))
+  // Validated in setRuntimeEp; the busy check keeps a running call's session until it settles.
+  ipcMain.handle('embedder:set-runtime-ep', (_e, args: unknown) =>
+    setRuntimeEp(args, { isFolderBusy: embedderCalls.isFolderBusy }),
+  )
   ipcMain.handle('embedder:list-installed', () => listInstalled())
   ipcMain.handle(
     'embedder:download-file',

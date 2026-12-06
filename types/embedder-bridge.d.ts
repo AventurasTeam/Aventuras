@@ -93,6 +93,16 @@ export type EmbedderBridge = {
     modelId: string
     outcome: EmbedderLastTestOutcome
   }): Promise<EmbedderWriteResult>
+  /** Writes runtime.json { ep, source } into the model's folder, an install's staged one included,
+   *  then retires its cached session; refuses an EP outside this platform's table or a missing
+   *  folder, creating none. Never rejects. */
+  setRuntimeEp(args: {
+    modelId: string
+    ep: string
+    source: 'catalog' | 'user'
+    /** Smoke-test under `ep` in an uncached session first; write nothing on failure. */
+    test: boolean
+  }): Promise<EmbedderWriteResult>
   listInstalled(): Promise<EmbedderInstalledFolder[]>
   downloadFile(args: {
     url: string

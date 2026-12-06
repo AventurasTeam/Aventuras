@@ -76,16 +76,14 @@ function getPipeline(modelDir: string): Promise<FeaturePipeline> {
 // an inference session, which is the ~300MB half. Same dir key, same staleness rule.
 const tokenizers = new Map<string, Promise<PipelineTokenizer>>()
 
-// A removed/re-downloaded model reuses its dir path; without eviction the cache would keep
-// serving vectors from the deleted model. Releasing frees the file handles a delete needs.
-export async function evictPipeline(modelDir: string): Promise<void> {
-  const cached = pipelines.get(modelDir)
-  pipelines.delete(modelDir)
-  tokenizers.delete(modelDir)
-  if (cached == null) return
+// Pipelines an EP change took out of the cache while a call still ran on their folder; each goes
+// once main's count for the folder returns to zero, or with an evict.
+const retiredPipelines = new Map<string, Promise<FeaturePipeline>[]>()
+
+async function disposePipeline(modelDir: string, entry: Promise<FeaturePipeline>): Promise<void> {
   let pipe: FeaturePipeline
   try {
-    pipe = await cached
+    pipe = await entry
   } catch {
     return
   }
@@ -95,6 +93,41 @@ export async function evictPipeline(modelDir: string): Promise<void> {
     // The remove goes on: POSIX deletes open files; on Windows the delete reports a held one.
     console.warn(`[embedder] releasing the pipeline for ${modelDir} failed:`, error)
   }
+}
+
+// A removed/re-downloaded model reuses its dir path; without eviction the cache would keep
+// serving vectors from the deleted model. Releasing frees the file handles a delete needs.
+export async function evictPipeline(modelDir: string): Promise<void> {
+  const cached = pipelines.get(modelDir)
+  pipelines.delete(modelDir)
+  tokenizers.delete(modelDir)
+  await Promise.all([
+    cached === undefined ? undefined : disposePipeline(modelDir, cached),
+    releaseRetiredPipelines(modelDir),
+  ])
+}
+
+/**
+ * Takes the folder's cached pipeline out of the cache so the next call builds afresh, and disposes
+ * it now, or once the folder's running calls settle when `busy`. The tokenizer cache stays: it
+ * doesn't depend on the EP.
+ */
+export async function retirePipeline(modelDir: string, busy: boolean): Promise<void> {
+  const cached = pipelines.get(modelDir)
+  pipelines.delete(modelDir)
+  if (cached === undefined) return
+  if (busy) {
+    retiredPipelines.set(modelDir, [...(retiredPipelines.get(modelDir) ?? []), cached])
+    return
+  }
+  await disposePipeline(modelDir, cached)
+}
+
+export async function releaseRetiredPipelines(modelDir: string): Promise<void> {
+  const waiting = retiredPipelines.get(modelDir)
+  retiredPipelines.delete(modelDir)
+  if (waiting === undefined) return
+  await Promise.all(waiting.map((entry) => disposePipeline(modelDir, entry)))
 }
 
 let tokenizerFactory: (modelDir: string) => Promise<PipelineTokenizer> = buildTokenizer
@@ -156,6 +189,7 @@ export function __setPipelineFactoryForTest(
 ): void {
   pipelineFactory = factory ?? buildPipeline
   pipelines.clear()
+  retiredPipelines.clear()
 }
 
 async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipeline> {
@@ -288,6 +322,24 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
   const result = await embed({ modelDir: args.modelDir, texts: ['smoke test'] })
   if (!result.ok) return result
   return { ok: true, dim: result.dim }
+}
+
+/** A smoke test in a pipeline built under `ep` outside the cache, disposed before it returns. */
+export async function testPipelineUnder(modelDir: string, ep: string): Promise<SmokeResult> {
+  let pipe: FeaturePipeline
+  try {
+    pipe = await pipelineFactory(modelDir, ep)
+  } catch (error) {
+    return { ok: false, error: { kind: 'init', message: messageOf(error) } }
+  }
+  try {
+    const output = await pipe(['smoke test'], { pooling: 'mean', normalize: true })
+    return { ok: true, dim: output.dims[output.dims.length - 1] ?? 0 }
+  } catch (error) {
+    return { ok: false, error: { kind: 'call', message: messageOf(error) } }
+  } finally {
+    await disposePipeline(modelDir, Promise.resolve(pipe))
+  }
 }
 
 /**

@@ -7,6 +7,7 @@ import type {
 
 import { abortedEmbedError } from './cancel'
 import { withLocalModelHold } from './removal-mark'
+import type { ExecutionProviderName } from '../execution-providers'
 import { deriveInstalledModels, type InstalledModelInfo, type LastTestOutcome } from '../installed'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
@@ -112,6 +113,22 @@ export function smokeTestLocal(modelId: string): Promise<{ dim: number }> {
     const result = await resolveBridge().smokeTest({ modelId })
     if (!result.ok) throw envelopeToError(result.error)
     return { dim: result.dim }
+  })
+}
+
+/** Main smoke-tests `ep` first when asked, writes runtime.json and retires the model's cached
+ *  session; a refusal or a failed test rejects with EmbedderInitError and changes nothing. */
+export function setLocalModelEp(
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+  opts: { test: boolean },
+): Promise<void> {
+  return withLocalModelHold(modelId, async () => {
+    const result = await resolveBridge().setRuntimeEp({ modelId, ep, source, test: opts.test })
+    if (result.ok) return
+    logger.warn('embedder.runtime_ep_change_failed', { modelId, ep, error: result.message })
+    throw new EmbedderInitError(result.message)
   })
 }
 

@@ -1,0 +1,377 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { __setMainPlatformForTest } from './execution-providers'
+import { embedderCallHandlers } from './handlers'
+import { setRuntimeEp } from './runtime-ep'
+import { __setPipelineFactoryForTest, embed, evictPipeline } from './service'
+
+// paths.ts imports electron's app for the default root; every call here passes its own root.
+vi.mock('electron', () => ({ app: { getPath: () => '/unused-userdata' } }))
+
+const MODEL_ID = 'Acme/Ep-Model'
+const DIR_NAME = 'acme--ep-model'
+const idle = (): boolean => false
+
+type FakeTensor = { tolist: () => number[][]; dims: number[] }
+
+const unitVectors = async (texts: string[]): Promise<FakeTensor> => ({
+  tolist: () => texts.map(() => [1, 0]),
+  dims: [texts.length, 2],
+})
+
+function fakePipeline(
+  run: (texts: string[]) => Promise<FakeTensor>,
+  dispose: () => Promise<void> = async () => {},
+) {
+  // A fresh function per pipeline: assigning onto a shared `run` would give every fake one dispose.
+  return Object.assign((texts: string[]) => run(texts), {
+    tokenizer: (text: string) => ({ input_ids: { dims: [1, text.length] } }),
+    dispose,
+  })
+}
+
+function deferred() {
+  let resolve!: () => void
+  const promise = new Promise<void>((r) => {
+    resolve = r
+  })
+  return { promise, resolve }
+}
+
+const tempRoots: string[] = []
+
+function tempRoot(prefix: string): string {
+  const root = mkdtempSync(join(tmpdir(), prefix))
+  tempRoots.push(root)
+  return root
+}
+
+function modelFolder(opts: { withMeta: boolean }): { root: string; dir: string } {
+  const root = tempRoot('embedders-runtime-ep-')
+  const dir = join(root, DIR_NAME)
+  mkdirSync(dir)
+  if (opts.withMeta) writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id: MODEL_ID }))
+  return { root, dir }
+}
+
+const readRuntime = (dir: string): unknown =>
+  JSON.parse(readFileSync(join(dir, 'runtime.json'), 'utf8'))
+
+const leftovers = (dir: string): string[] =>
+  readdirSync(dir).filter((name) => name.endsWith('.tmp'))
+
+// Linux's table is cpu alone, so only another platform's tells a written EP from the fallback.
+beforeEach(() => {
+  __setMainPlatformForTest('darwin')
+})
+
+afterEach(() => {
+  __setMainPlatformForTest(null)
+  __setPipelineFactoryForTest(null)
+  for (const root of tempRoots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+describe('setRuntimeEp', () => {
+  it('writes { ep, source } for an EP the table holds, and the next embed builds once under it', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const builds: string[] = []
+    __setPipelineFactoryForTest(async (_modelDir, ep) => {
+      builds.push(ep)
+      return fakePipeline(unitVectors)
+    })
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({ ok: true })
+
+    expect(readRuntime(dir)).toEqual({ ep: 'coreml', source: 'user' })
+    expect(leftovers(dir)).toEqual([])
+    await embed({ modelDir: dir, texts: ['b'] })
+    await embed({ modelDir: dir, texts: ['c'] })
+    expect(builds).toEqual(['cpu', 'coreml'])
+  })
+
+  it('writes the catalog source as given, replacing an earlier file', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    writeFileSync(join(dir, 'runtime.json'), JSON.stringify({ ep: 'coreml', source: 'user' }))
+
+    await setRuntimeEp(
+      { modelId: MODEL_ID, ep: 'cpu', source: 'catalog', test: false },
+      { root, isFolderBusy: idle },
+    )
+
+    expect(readRuntime(dir)).toEqual({ ep: 'cpu', source: 'catalog' })
+  })
+
+  it("accepts an install's staged folder, which holds no meta.json yet", async () => {
+    const { root, dir } = modelFolder({ withMeta: false })
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({ ok: true })
+
+    expect(readRuntime(dir)).toEqual({ ep: 'coreml', source: 'user' })
+  })
+
+  it("refuses an EP outside this machine's table, writing and evicting nothing", async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const dispose = vi.fn(async () => {})
+    let builds = 0
+    __setPipelineFactoryForTest(async () => {
+      builds += 1
+      return fakePipeline(unitVectors, dispose)
+    })
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'dml', source: 'user', test: true },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      message: 'Execution provider "dml" is not available on this platform',
+    })
+
+    expect(existsSync(join(dir, 'runtime.json'))).toBe(false)
+    await embed({ modelDir: dir, texts: ['b'] })
+    expect(builds).toBe(1)
+    expect(dispose).not.toHaveBeenCalled()
+  })
+
+  it('refuses an id with no folder, creating none', async () => {
+    const { root } = modelFolder({ withMeta: true })
+
+    await expect(
+      setRuntimeEp(
+        { modelId: 'acme/never-installed', ep: 'cpu', source: 'user', test: false },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({ ok: false, message: 'No model folder for "acme/never-installed"' })
+
+    expect(existsSync(join(root, 'acme--never-installed'))).toBe(false)
+  })
+
+  it('refuses a model folder that is a link, writing nothing through it', async () => {
+    const root = tempRoot('embedders-runtime-ep-')
+    const target = tempRoot('embedders-runtime-ep-target-')
+    symlinkSync(target, join(root, DIR_NAME))
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'cpu', source: 'user', test: false },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({ ok: false, message: `No model folder for "${MODEL_ID}"` })
+
+    expect(readdirSync(target)).toEqual([])
+  })
+
+  it('refuses an id that escapes the root', async () => {
+    const { root } = modelFolder({ withMeta: true })
+
+    await expect(
+      setRuntimeEp(
+        { modelId: '../outside', ep: 'cpu', source: 'user', test: false },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({
+      ok: false,
+      message: expect.stringContaining('Invalid model id "../outside"'),
+    })
+  })
+
+  it.each<[string, unknown, string]>([
+    ['no payload', undefined, 'Malformed execution-provider request'],
+    [
+      'a non-string id',
+      { modelId: 7, ep: 'cpu', source: 'user', test: false },
+      'modelId must be a string',
+    ],
+    [
+      'a non-string EP',
+      { modelId: MODEL_ID, ep: null, source: 'user', test: false },
+      'ep must be a string',
+    ],
+    [
+      'an unknown source',
+      { modelId: MODEL_ID, ep: 'cpu', source: 'device', test: false },
+      'source must be "catalog" or "user"',
+    ],
+    [
+      'a missing test flag',
+      { modelId: MODEL_ID, ep: 'cpu', source: 'user' },
+      'test must be a boolean',
+    ],
+  ])('refuses %s, writing nothing', async (_label, args, message) => {
+    const { root, dir } = modelFolder({ withMeta: true })
+
+    await expect(setRuntimeEp(args, { root, isFolderBusy: idle })).resolves.toEqual({
+      ok: false,
+      message,
+    })
+
+    expect(existsSync(join(dir, 'runtime.json'))).toBe(false)
+  })
+})
+
+describe('setRuntimeEp with test: true', () => {
+  it('smoke-tests a pipeline built under the new EP outside the cache, disposes it, then writes and retires', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const builds: string[] = []
+    const disposed: string[] = []
+    __setPipelineFactoryForTest(async (_modelDir, ep) => {
+      builds.push(ep)
+      return fakePipeline(unitVectors, async () => {
+        disposed.push(ep)
+      })
+    })
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: true },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({ ok: true })
+
+    expect(builds).toEqual(['cpu', 'coreml'])
+    expect(disposed).toEqual(['coreml', 'cpu'])
+    expect(readRuntime(dir)).toEqual({ ep: 'coreml', source: 'user' })
+    await embed({ modelDir: dir, texts: ['b'] })
+    expect(builds).toEqual(['cpu', 'coreml', 'coreml'])
+  })
+
+  it('writes nothing and keeps the cached pipeline when the test build fails', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const builds: string[] = []
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async (_modelDir, ep) => {
+      builds.push(ep)
+      if (ep === 'coreml') throw new Error('CoreML could not compile the graph')
+      return fakePipeline(unitVectors, dispose)
+    })
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: true },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({ ok: false, message: 'CoreML could not compile the graph' })
+
+    expect(existsSync(join(dir, 'runtime.json'))).toBe(false)
+    await embed({ modelDir: dir, texts: ['b'] })
+    expect(builds).toEqual(['cpu', 'coreml'])
+    expect(dispose).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing and disposes the test pipeline when its embed fails', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const disposed: string[] = []
+    __setPipelineFactoryForTest(async (_modelDir, ep) =>
+      fakePipeline(
+        async (texts) => {
+          if (ep === 'coreml') throw new Error('CoreML run failed')
+          return unitVectors(texts)
+        },
+        async () => {
+          disposed.push(ep)
+        },
+      ),
+    )
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: true },
+        { root, isFolderBusy: idle },
+      ),
+    ).resolves.toEqual({ ok: false, message: 'CoreML run failed' })
+
+    expect(disposed).toEqual(['coreml'])
+    expect(existsSync(join(dir, 'runtime.json'))).toBe(false)
+  })
+})
+
+describe('the retired pipeline', () => {
+  it('is disposed before the change answers when no call runs on the folder', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () => fakePipeline(unitVectors, dispose))
+    await embed({ modelDir: dir, texts: ['a'] })
+
+    await setRuntimeEp(
+      { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
+      { root, isFolderBusy: idle },
+    )
+
+    expect(dispose).toHaveBeenCalledTimes(1)
+  })
+
+  it('is disposed only once the call running on the folder settles', async () => {
+    const { root } = modelFolder({ withMeta: true })
+    const gate = deferred()
+    const runStarted = deferred()
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () =>
+      fakePipeline(async (texts) => {
+        runStarted.resolve()
+        await gate.promise
+        return unitVectors(texts)
+      }, dispose),
+    )
+    const calls = embedderCallHandlers(root)
+    const running = calls.embed({ modelId: MODEL_ID, texts: ['a'] })
+    await runStarted.promise
+
+    await expect(
+      setRuntimeEp(
+        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
+        { root, isFolderBusy: calls.isFolderBusy },
+      ),
+    ).resolves.toEqual({ ok: true })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(dispose).not.toHaveBeenCalled()
+
+    gate.resolve()
+    await expect(running).resolves.toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledTimes(1))
+  })
+
+  it('is disposed by an evict while it waits for the folder to go idle', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () => fakePipeline(unitVectors, dispose))
+    await embed({ modelDir: dir, texts: ['a'] })
+    await setRuntimeEp(
+      { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
+      { root, isFolderBusy: () => true },
+    )
+    expect(dispose).not.toHaveBeenCalled()
+
+    await evictPipeline(dir)
+
+    expect(dispose).toHaveBeenCalledTimes(1)
+  })
+})
