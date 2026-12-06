@@ -545,3 +545,22 @@ slice-planning gate forces its resolution before that slice is planned.
   queueing a leave while `committing`, and counting a committed but not
   persisted section as still dirty in the post-write release, with tests
   on both surfaces.
+
+- **Two polite live regions are likely flattened away on Android.**
+  `components/compounds/memory-run-banner.tsx:51` and
+  `components/compounds/save-bar.tsx:114-118` put `role="status"` and
+  `aria-live` on a layout-only `View` with no `collapsable={false}`. RN
+  0.83's view flattening keeps a native view for neither the role nor a
+  live region (`ViewShadowNode.cpp`'s `formsStackingContext` and
+  `formsView`, and Android's `HostPlatformViewTraitsInitializer.h`), so
+  on Android the region likely leaves the native tree and never
+  announces. The banner's comment says `aria-live` is what maps to
+  Android's live region, which holds only while the view survives.
+  Slice 7.4's provider card keeps its Test region with
+  `collapsable={false}`, as `components/reader/branch-chip.tsx:64-65`
+  keeps its anchor. The bare `role="alert"` regions
+  (`components/reader/branch-create-modal.tsx:98`,
+  `components/compounds/scene-edit-form.tsx:219` and others) look
+  exposed too; unverified. Found during Slice 7.4's CodeRabbit review
+  (2026-12-06). **Settled by** `collapsable={false}` on each region, and
+  a TalkBack check.
