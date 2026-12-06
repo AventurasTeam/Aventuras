@@ -54,12 +54,13 @@ describe('the options every pipeline is built with', () => {
       model_file_name: 'model',
       use_external_data_format: false,
       dtype: 'fp32',
+      device: 'cpu',
       session_options: { enableCpuMemArena: false, executionProviders: ['cpu'] },
     })
     expect(transformers.env.allowRemoteModels).toBe(false)
   })
 
-  it('keeps the arena off and leaves device unset under a non-CPU EP from runtime.json', async () => {
+  it('keeps the arena off and the device at cpu under a non-CPU EP from runtime.json', async () => {
     __setMainPlatformForTest('darwin')
     const dir = modelFolder('acme--coreml-model', JSON.stringify({ ep: 'coreml', source: 'user' }))
     transformers.pipeline.mockResolvedValue(fakePipeline())
@@ -71,9 +72,9 @@ describe('the options every pipeline is built with', () => {
       dir,
       expect.objectContaining({
         dtype: 'fp32',
+        device: 'cpu',
         session_options: { enableCpuMemArena: false, executionProviders: ['coreml'] },
       }),
     )
-    expect(transformers.pipeline.mock.calls[0]?.[2]).not.toHaveProperty('device')
   })
 })

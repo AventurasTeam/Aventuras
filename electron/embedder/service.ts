@@ -172,6 +172,7 @@ async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipel
       model_file_name: string
       use_external_data_format: boolean
       dtype: 'fp32'
+      device: 'cpu'
       session_options: { enableCpuMemArena: boolean; executionProviders: string[] }
     },
   ) => Promise<FeaturePipeline>
@@ -189,14 +190,15 @@ async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipel
   // huge chunks; one of those trips Chromium's allocator CHECK in the Electron
   // main process (silent SIGTRAP at electron+0x496dfcf, first inference on
   // ~300MB models; fine under ELECTRON_RUN_AS_NODE). Arena off = plain mallocs.
-  // dtype:'fp32' with device unset: a repo's transformers.js_config can't add a dtype suffix to
-  // model.onnx, and an explicit executionProviders reaches EPs transformers.js's device table lacks.
+  // dtype:'fp32' keeps a repo's transformers.js_config from suffixing model.onnx; device:'cpu' keeps its
+  // config device from throwing before our executionProviders (which reach EPs the device table lacks) apply.
   return pipeline('feature-extraction', modelDir, {
     local_files_only: true,
     subfolder: '',
     model_file_name: 'model',
     use_external_data_format: false,
     dtype: 'fp32',
+    device: 'cpu',
     session_options: { enableCpuMemArena: false, executionProviders: [ep] },
   })
 }
