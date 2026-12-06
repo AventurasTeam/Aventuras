@@ -948,10 +948,11 @@ describe('setLocalModelEp (native)', () => {
 
   it('refuses a model with no folder, creating none', async () => {
     const error = await rejectionOf(
-      setLocalModelEp('acme/ep-absent', 'xnnpack', 'user', { test: false }),
+      setLocalModelEp('acme/ep-absent', 'xnnpack', 'user', { test: true }),
     )
 
     expect(error).toBeInstanceOf(EmbedderInitError)
+    expect(harness.sessionCreates).toBe(0)
     expect(fakeFs.folders).not.toHaveProperty('acme--ep-absent')
   })
 
