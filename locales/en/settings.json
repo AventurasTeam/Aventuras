@@ -40,7 +40,16 @@
     "modelLabel": "Model",
     "modelPlaceholder": "Pick a model",
     "quickWire": "Use this model for narrative and agent tasks",
-    "quickWired": "Wired. You can create a story now."
+    "quickWired": "Wired. You can create a story now.",
+    "types": {
+      "anthropic": "Anthropic",
+      "openai": "OpenAI",
+      "google": "Google",
+      "openrouter": "OpenRouter",
+      "nanogpt": "NanoGPT",
+      "nvidia-nim": "NVIDIA NIM",
+      "openai-compatible": "OpenAI-compatible"
+    }
   },
   "embedding": {
     "intro": "Local embedding models on this device. Download a curated one to enable retrieval without a provider.",
