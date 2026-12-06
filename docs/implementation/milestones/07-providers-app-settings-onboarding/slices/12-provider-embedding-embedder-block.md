@@ -947,9 +947,9 @@ change amends the scope above.
   a result whose model is no longer the default. Since Slice 7.4, App
   Settings keeps its panels mounted, so leaving Memory mid-test (its
   `Manage` to Embedding models, say) and returning is a second path to
-  the race: the rebuilt card commits a result only for the request and
-  configuration that started it. Found during Slice 7.4's CodeRabbit
-  review (2026-12-06).
+  the race. Found during Slice 7.4's CodeRabbit review (2026-12-06).
+  Default for both paths: the rebuilt card commits a result only for the
+  request and configuration that started it.
 
 - **The probe's refusal reason.** `probeProviderEmbeddingDim` reports
   any write `recordProviderEmbeddingDim` didn't land as
