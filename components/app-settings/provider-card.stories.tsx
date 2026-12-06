@@ -8,7 +8,7 @@ import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { TestProviderResult } from '@/lib/ai'
 import type { ProviderInstance } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -455,20 +455,28 @@ export const TestHttp = testResultStory(
   t('settings:providers.card.test.http', { status: 502 }),
 )
 
+// Boot registers every stored provider's key; a thrown message can carry it (a key in a URL).
+const withAnthropicKeyKnown = () => {
+  registerProviderSecrets({ apiKey: ANTHROPIC.apiKey })
+  return () => __resetHttpCallKnownSecrets()
+}
+
 export const TestThrowShowsAGenericLine: Story = {
+  beforeEach: withAnthropicKeyKnown,
   args: {
     onTest: fn(async (): Promise<TestProviderResult> => {
-      throw new Error('Provider type "stub" has no model catalog')
+      throw new Error(`no catalog at https://api.example.test/v1/models?key=${ANTHROPIC.apiKey}`)
     }),
   },
   play: async () => {
     const logged = spyOn(logger, 'error').mockImplementation(() => {})
     await press(TEST.button)
     await expect(await inCard().findByText(TEST.failed, {}, WAIT)).toBeVisible()
-    await expect(logged).toHaveBeenCalledWith(
-      'action_layer.app_settings_test_failed',
-      expect.objectContaining({ providerId: ANTHROPIC.id }),
-    )
+    await expect(logged).toHaveBeenCalledWith('action_layer.app_settings_test_failed', {
+      providerId: ANTHROPIC.id,
+      type: 'anthropic',
+      error: 'no catalog at https://api.example.test/v1/models?key=***',
+    })
   },
 }
 
@@ -694,6 +702,33 @@ function refreshShowsNoLine(outcome: ProviderCardRefreshOutcome): Story {
       await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
     },
   }
+}
+
+/** A refresh that throws past the write helper is logged, key redacted, and leaves no line. */
+export const RefreshThrowIsLoggedRedacted: Story = {
+  beforeEach: withAnthropicKeyKnown,
+  args: {
+    onRefresh: fn(async (): Promise<ProviderCardRefreshOutcome> => {
+      throw new Error(`refused ${ANTHROPIC.apiKey}`)
+    }),
+  },
+  play: async () => {
+    const errors = spyOnErrors()
+    await press(REFRESH.label)
+    await waitFor(
+      () =>
+        expect(errors).toHaveBeenCalledWith('action_layer.app_settings_refresh_failed', {
+          providerId: ANTHROPIC.id,
+          error: 'refused ***',
+        }),
+      WAIT,
+    )
+    await waitFor(
+      () => expect(inCard().getByRole('button', { name: REFRESH.label })).toBeEnabled(),
+      WAIT,
+    )
+    await expect(inCard().queryByRole('alert')).not.toBeInTheDocument()
+  },
 }
 
 export const RefreshSupersededShowsNoLine = refreshShowsNoLine({ ok: false, kind: 'superseded' })

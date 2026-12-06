@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppSettingsStaleStoreError } from '@/lib/actions'
-import { logger } from '@/lib/diagnostics'
+import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
 import { runImmediateWrite, type ImmediateWriteKind } from './immediate-write'
@@ -25,6 +25,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  __resetHttpCallKnownSecrets()
 })
 
 describe('runImmediateWrite', () => {
@@ -80,6 +81,19 @@ describe('runImmediateWrite', () => {
       error: 'disk full',
     })
     expect(logger.warn).not.toHaveBeenCalled()
+  })
+
+  it("redacts a provider's key out of the logged failure", async () => {
+    registerProviderSecrets({ apiKey: 'AIzaSecretKey123' })
+    await runImmediateWrite('refresh-catalog', async () => {
+      throw new Error(
+        'request to https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSecretKey123 failed',
+      )
+    })
+    expect(logger.error).toHaveBeenCalledWith('action_layer.app_settings_write_failed', {
+      kind: 'refresh-catalog',
+      error: 'request to https://generativelanguage.googleapis.com/v1beta/models?key=*** failed',
+    })
   })
 
   const FAILURE_COPY: [ImmediateWriteKind, string][] = [
