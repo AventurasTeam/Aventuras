@@ -76,6 +76,14 @@
       }
     }
   },
+  "immediate": {
+    "failed": {
+      "addProvider": "Couldn't add the provider.",
+      "setDefaultProvider": "Couldn't set the default provider.",
+      "clearModelCache": "Couldn't clear the model cache.",
+      "refreshCatalog": "Couldn't refresh the model list."
+    }
+  },
   "embedding": {
     "intro": "Local embedding models on this device. Download a curated one to enable retrieval without a provider.",
     "listLoading": "Checking installed models…",
