@@ -2,7 +2,6 @@
  * AI SDK Middleware
  */
 
-export { jsonExtractMiddleware } from './jsonExtract'
 export { loggingMiddleware } from './logging'
 export { patchResponseMiddleware } from './patchResponse'
 export { promptSchemaMiddleware } from './promptSchema'

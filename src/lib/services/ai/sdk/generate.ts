@@ -18,6 +18,7 @@ import type {
 import type { LanguageModelV4, SharedV4ProviderOptions } from '@ai-sdk/provider'
 import type { LanguageModelMiddleware } from 'ai'
 import {
+  extractJsonMiddleware,
   extractReasoningMiddleware,
   generateText,
   NoObjectGeneratedError,
@@ -25,13 +26,9 @@ import {
   streamText,
   wrapLanguageModel,
 } from 'ai'
+import { jsonrepair } from 'jsonrepair'
 import * as z from 'zod'
-import {
-  jsonExtractMiddleware,
-  loggingMiddleware,
-  patchResponseMiddleware,
-  promptSchemaMiddleware,
-} from './middleware'
+import { loggingMiddleware, patchResponseMiddleware, promptSchemaMiddleware } from './middleware'
 import { retryOn429Middleware } from './middleware/retryMiddleware'
 import { activityMiddleware, AttemptTracker } from './middleware/activityMiddleware'
 import { activity } from '#lib/stores/activity.svelte.ts'
@@ -137,6 +134,23 @@ function resolveNarrativeConfig(debugId?: string): NarrativeConfig {
 // Middleware
 // ============================================================================
 
+function createJsonExtractMiddleware(): LanguageModelMiddleware {
+  return extractJsonMiddleware({
+    transform: (text) => {
+      try {
+        const repaired = jsonrepair(text)
+        if (repaired !== text) {
+          log('JSON repaired by jsonrepair')
+        }
+        return repaired
+      } catch (e) {
+        log('jsonrepair failed:', e)
+        return text
+      }
+    },
+  })
+}
+
 /**
  * The head every chain shares. retryOn429Middleware is intentionally outermost: it re-invokes the
  * whole inner chain (including patchResponseMiddleware) on each retry. Do not reorder without
@@ -168,9 +182,7 @@ function buildStructuredMiddleware(
   // Unconditional on purpose: a provider that claims native structured output and then wraps
   // the object in prose is common enough that `structuredOutputOverride: 'off'` exists for it.
   // On a well-behaved response the repair is a no-op.
-  // ADR(structured-replies-cut-to-schema-root): stays ahead of promptSchemaMiddleware, which
-  // clears responseFormat and with it the schema this reads.
-  base.push(jsonExtractMiddleware())
+  base.push(createJsonExtractMiddleware())
 
   if (useThinkTag) {
     base.push(thinkTagMiddleware)

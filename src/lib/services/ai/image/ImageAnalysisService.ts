@@ -16,8 +16,8 @@ import { BaseAIService } from '../BaseAIService'
 import { ContextBuilder } from '#lib/services/context/index.ts'
 import { createLogger } from '#lib/log.ts'
 import {
-  recoverScenes,
   sceneAnalysisResultSchema,
+  imageableSceneSchema,
   type ImageableScene,
 } from '../sdk/schemas/imageanalysis'
 
@@ -174,8 +174,37 @@ ${context.translatedNarrative}`
    * whichever individual scenes validate instead of discarding the entire batch.
    */
   private recoverScenesFromMalformedOutput(error: unknown): ImageableScene[] | null {
-    if (!NoObjectGeneratedError.isInstance(error) || !error.text) return null
-    return recoverScenes(error.text)
+    if (!NoObjectGeneratedError.isInstance(error) || !error.text) {
+      return null
+    }
+
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(error.text)
+    } catch {
+      return null
+    }
+
+    const rawScenes = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray((parsed as { scenes?: unknown })?.scenes)
+        ? (parsed as { scenes: unknown[] }).scenes
+        : null
+    if (!rawScenes) {
+      return null
+    }
+
+    const scenes: ImageableScene[] = []
+    for (const raw of rawScenes) {
+      const validated = imageableSceneSchema.safeParse(raw)
+      if (validated.success) {
+        scenes.push(validated.data)
+      } else {
+        log('Dropping malformed scene during recovery', validated.error.flatten())
+      }
+    }
+
+    return scenes.length > 0 ? scenes : null
   }
 
   /**

@@ -12,6 +12,7 @@ import { ContextBuilder } from '#lib/services/context/index.ts'
 import { createLogger } from '#lib/log.ts'
 import {
   failedStyleReviewResult,
+  replyFailure,
   salvageStyleReview,
   severityOf,
   styleReviewResultSchema,
@@ -143,7 +144,10 @@ export class StyleReviewerService extends BaseAIService {
         return { ...salvaged, reviewedEntryCount: count, timestamp: Date.now() }
       }
       log('analyzeStyle failed', error)
-      return failedStyleReviewResult(describeActivityError(error), count)
+      const failure = NoObjectGeneratedError.isInstance(error)
+        ? replyFailure(error.text)
+        : describeActivityError(error)
+      return failedStyleReviewResult(failure, count)
     }
   }
 }

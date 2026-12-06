@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { salvageStyleReview, severityOf, styleReviewResultSchema, validPhrases } from './style'
+import { zodSchema } from '@ai-sdk/provider-utils'
+import {
+  replyFailure,
+  salvageStyleReview,
+  severityOf,
+  styleReviewResultSchema,
+  validPhrases,
+} from './style'
 
 const phrase = (overrides: Record<string, unknown> = {}) => ({
   phrase: 'eyes widening',
@@ -64,8 +71,76 @@ describe('validPhrases', () => {
     expect(validPhrases([{ ...phrase(), severity: 'high' }])).toEqual([phrase()])
   })
 
+  it('keeps a phrase whose alternatives are null, with none', () => {
+    expect(validPhrases([{ ...phrase(), alternatives: null }])).toEqual([
+      { ...phrase(), alternatives: [] },
+    ])
+  })
+
   it('keeps a phrase that left out its alternatives, with none', () => {
     const { alternatives: _omitted, ...bare } = phrase()
     expect(validPhrases([bare])).toEqual([{ ...bare, alternatives: [] }])
+  })
+})
+
+describe('the reply the SDK accepts', () => {
+  const accepts = (value: unknown) => styleReviewResultSchema.safeParse(value)
+
+  it('reads null or missing alternatives and assessment as empty', () => {
+    const result = accepts({ phrases: [{ phrase: 'a', frequency: 5, alternatives: null }] })
+    expect(result.success && result.data).toEqual({
+      phrases: [{ phrase: 'a', frequency: 5, alternatives: [] }],
+      overallAssessment: '',
+    })
+  })
+
+  it('reads a frequency written as a number in quotes, but not a description', () => {
+    const phrase = { phrase: 'a', alternatives: [] }
+    const quoted = accepts({ phrases: [{ ...phrase, frequency: '7' }], overallAssessment: '' })
+    expect(quoted.success && quoted.data.phrases[0].frequency).toBe(7)
+    expect(
+      accepts({ phrases: [{ ...phrase, frequency: '5 of 7' }], overallAssessment: '' }).success,
+    ).toBe(false)
+  })
+
+  it('still rejects a missing phrase or phrase list', () => {
+    expect(
+      accepts({ phrases: [{ frequency: 5, alternatives: [] }], overallAssessment: '' }).success,
+    ).toBe(false)
+    expect(accepts({ overallAssessment: '' }).success).toBe(false)
+  })
+
+  it('asks the provider for every key, strictly', async () => {
+    const sent = (await zodSchema(styleReviewResultSchema).jsonSchema) as {
+      required: string[]
+      properties: { phrases: { items: { required: string[] } } }
+    }
+    expect(sent.required).toEqual(['phrases', 'overallAssessment'])
+    expect(sent.properties.phrases.items.required).toEqual(['phrase', 'frequency', 'alternatives'])
+  })
+})
+
+describe('replyFailure', () => {
+  it('names an empty reply', () => {
+    expect(replyFailure('')).toBe('Reply was empty')
+    expect(replyFailure(undefined)).toBe('Reply was empty')
+  })
+
+  it('names a reply that is not JSON', () => {
+    expect(replyFailure('I could not review this.')).toBe('Reply is not JSON')
+  })
+
+  it('names the first field a JSON reply gets wrong', () => {
+    const text = JSON.stringify({
+      phrases: [{ phrase: 'a', frequency: '5 of 7', alternatives: [] }],
+      overallAssessment: '',
+    })
+    expect(replyFailure(text)).toContain(
+      'Reply does not match the review format (phrases.0.frequency: ',
+    )
+  })
+
+  it('names a reply of the wrong shape at the top level', () => {
+    expect(replyFailure('["Here is my analysis:", {}]')).toContain('(the top level: ')
   })
 })

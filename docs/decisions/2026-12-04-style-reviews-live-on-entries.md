@@ -46,8 +46,14 @@ regenerate, revert and range deletion remove it.
   found nothing to report, so it replaces the earlier guidance with none.
 - **Reply shape.** The model is asked only for what cannot be derived: `severity` follows from
   `frequency` and is computed for the narrator block, since models contradicted their own counts.
-  `alternatives` and `overallAssessment` may be empty, and salvage fills in a missing
-  `alternatives`; the block leaves either out when empty.
+  `alternatives` and `overallAssessment` may be empty; the block leaves either out when empty.
+- **Strict out, lenient in.** Strict structured output requires every key, so the schema sent keeps
+  them all required, and the descriptions say where an empty value is a valid answer. On the way
+  back, a preprocess on those fields reads `null` or a missing key as empty and a number in quotes
+  as the number. It changes nothing in the JSON Schema sent, so it never weakens the request.
+  `phrase` gets none: empty, it means nothing.
+- **Failures are named for what went wrong**: the reply was empty, was not JSON, did not match the
+  review format (with the first field at fault), or was cut off at the output token limit.
 - **Transport.** Story files (format 1.12.0) and sync carry the reviews; import binds each to its
   entry's new id and drops one whose entry is not imported.
 - **Sync.** The table is left out of edit counting, as `world_state_changes` is in

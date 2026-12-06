@@ -7,22 +7,31 @@
 import * as z from 'zod'
 import type { StyleReview } from '#lib/types/index.ts'
 
+// Lenient on the way back only: a preprocess leaves the JSON Schema sent to the provider unchanged,
+// so every key stays required there. Only fields where an empty or numeric-string value is still a
+// correct answer get one.
+const emptyList = (value: unknown) => value ?? []
+const emptyText = (value: unknown) => value ?? ''
+const wholeNumber = (value: unknown) =>
+  typeof value === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : value
+
 export const phraseAnalysisSchema = z.object({
   phrase: z.string().describe('The repeated phrase or pattern'),
-  frequency: z.number().describe('How many times it appears, as a number (5, not "5 of 7")'),
-  alternatives: z
-    .array(z.string())
-    .describe('A few short suggested alternatives; an empty list when none fits'),
-})
-
-// A phrase without alternatives is still guidance; the model is asked for the key all the same.
-const salvagedPhraseSchema = phraseAnalysisSchema.extend({
-  alternatives: z.array(z.string()).default([]),
+  frequency: z.preprocess(
+    wholeNumber,
+    z.number().describe('How many times it appears, as a number (5, not "5 of 7")'),
+  ),
+  alternatives: z.preprocess(
+    emptyList,
+    z
+      .array(z.string())
+      .describe('A few short suggested alternatives; an empty list when none fits'),
+  ),
 })
 
 export type Severity = 'low' | 'medium' | 'high'
 
-/** The built-in template's severity levels, which follow from the count alone. */
+/** Low for 2-3, medium for 4-5, high for 6 or more. Derived because models contradicted their own counts. */
 export function severityOf(frequency: number): Severity {
   if (frequency >= 6) return 'high'
   return frequency >= 4 ? 'medium' : 'low'
@@ -30,11 +39,14 @@ export function severityOf(frequency: number): Severity {
 
 export const styleReviewResultSchema = z.object({
   phrases: z.array(phraseAnalysisSchema),
-  overallAssessment: z
-    .string()
-    .describe(
-      'Brief overall style assessment; an empty string when there is nothing beyond the phrases',
-    ),
+  overallAssessment: z.preprocess(
+    emptyText,
+    z
+      .string()
+      .describe(
+        'Brief overall style assessment; an empty string when there is nothing beyond the phrases',
+      ),
+  ),
 })
 
 export type PhraseAnalysis = z.infer<typeof phraseAnalysisSchema>
@@ -49,7 +61,7 @@ export const ANALYSIS_FAILED = 'Analysis failed.'
 export function validPhrases(raw: unknown): PhraseAnalysis[] | null {
   if (!Array.isArray(raw)) return null
   const kept = raw.flatMap((item) => {
-    const parsed = salvagedPhraseSchema.safeParse(item)
+    const parsed = phraseAnalysisSchema.safeParse(item)
     return parsed.success ? [parsed.data] : []
   })
   return kept.length > 0 || raw.length === 0 ? kept : null
@@ -75,6 +87,22 @@ export function failedStyleReviewResult(failure: string, reviewedEntryCount: num
     timestamp: Date.now(),
     failure: failure || ANALYSIS_FAILED,
   }
+}
+
+/** What was wrong with a reply that yielded no review, stated as a status. */
+export function replyFailure(text: string | undefined): string {
+  if (!text?.trim()) return 'Reply was empty'
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return 'Reply is not JSON'
+  }
+  const result = styleReviewResultSchema.safeParse(parsed)
+  if (result.success) return 'Reply holds no valid phrase'
+  const [issue] = result.error.issues
+  const at = issue.path.length > 0 ? issue.path.join('.') : 'the top level'
+  return `Reply does not match the review format (${at}: ${issue.message})`
 }
 
 /** Keeps the valid phrases of a reply the schema rejected. Null when the reply has none. */

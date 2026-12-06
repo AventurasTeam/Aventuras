@@ -38,6 +38,7 @@ import {
 } from '../sdk/schemas/runtime-variables'
 import type { RuntimeVariable, RuntimeEntityType } from '#lib/services/packs/types.ts'
 import { NoObjectGeneratedError } from 'ai'
+import { jsonrepair } from 'jsonrepair'
 import { describeActivityError, isAbortError } from '#lib/services/activity/index.ts'
 import { formatExistingCharacters, shownInPrompt } from './classifierCharacters'
 
@@ -240,10 +241,13 @@ export class ClassifierService extends BaseAIService {
     // abort or a 401 has nothing to salvage from.
     if (!NoObjectGeneratedError.isInstance(error) || !error.text) return empty
 
-    // The text has already been through the JSON extract middleware; only parsing remains.
+    // Repaired again here rather than trusting the text to be clean: `createJsonExtractMiddleware`
+    // already extracts and repairs on the way through, but it swallows its own failure and hands
+    // the original text on, so the one case that reaches this line is the one it could not fix.
+    // A repair that succeeds where it failed costs a parse; the alternative is losing the turn.
     let parsed: unknown
     try {
-      parsed = JSON.parse(error.text)
+      parsed = JSON.parse(jsonrepair(error.text))
     } catch (parseError) {
       log('classify salvage: response is not recoverable JSON', parseError)
       return empty
