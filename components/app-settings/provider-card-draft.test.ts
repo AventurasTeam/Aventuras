@@ -259,7 +259,7 @@ describe('providerDraftToPatch', () => {
 })
 
 describe('providerDraftDirtyFields', () => {
-  it('lists changed fields in card order', () => {
+  it("lists a native card's changed fields in its order: the key, then the endpoint override", () => {
     const draft = edit(PROXIED, {
       customHeadersText: '{"X-Org":"a"}',
       endpoint: 'https://eu.example/v1',
@@ -270,6 +270,21 @@ describe('providerDraftDirtyFields', () => {
       'displayName',
       'apiKey',
       'endpoint',
+      'customHeaders',
+    ])
+  })
+
+  it("lists an OpenAI-compatible card's changed fields in its order: the endpoint, then the key", () => {
+    const draft = edit(OLLAMA, {
+      customHeadersText: '{"X-Org":"a"}',
+      key: { mode: 'removed' },
+      endpoint: 'http://localhost:1234/v1',
+      displayName: 'Work',
+    })
+    expect(providerDraftDirtyFields(OLLAMA, draft)).toEqual([
+      'displayName',
+      'endpoint',
+      'apiKey',
       'customHeaders',
     ])
   })
@@ -430,6 +445,25 @@ describe('providerDraftFault', () => {
     const draft = edit(OLLAMA, { displayName: '', endpoint: 'nope', customHeadersText: '[' })
     expect(providerDraftFault(OLLAMA, draft)).toEqual({ field: 'displayName', kind: 'blank' })
   })
+
+  it("reports a native card's key fault before its endpoint fault, as the card shows them", () => {
+    const draft = edit(ANTHROPIC, { key: { mode: 'replaced', value: 'sk-é' }, endpoint: 'nope' })
+    const keyFault: ProviderDraftFault = { field: 'apiKey', kind: 'unsendable' }
+    expect(providerWireFault(ANTHROPIC, draft)).toEqual(keyFault)
+    expect(providerDraftFault(ANTHROPIC, draft)).toEqual(keyFault)
+  })
+
+  it.each([
+    ['not a URL', 'nope', { field: 'endpoint', kind: 'not-http-url' }],
+    ['missing', '', { field: 'endpoint', kind: 'required' }],
+  ] as const)(
+    "reports an OpenAI-compatible card's endpoint fault (%s) before its key fault",
+    (_case, endpoint, endpointFault) => {
+      const draft = edit(OLLAMA, { key: { mode: 'replaced', value: 'sk-é' }, endpoint })
+      expect(providerWireFault(OLLAMA, draft)).toEqual(endpointFault)
+      expect(providerDraftFault(OLLAMA, draft)).toEqual(endpointFault)
+    },
+  )
 
   it('reports the first wire fault past a blank name, and none when only the name is wrong', () => {
     const draft = edit(OLLAMA, { displayName: '', endpoint: 'nope', customHeadersText: '[' })

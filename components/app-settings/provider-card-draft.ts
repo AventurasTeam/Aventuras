@@ -22,7 +22,6 @@ export type ProviderCardDraft = {
   customHeadersText: string
 }
 
-/** In card order, which is the save bar's label order. */
 export type ProviderDraftField = 'displayName' | 'apiKey' | 'endpoint' | 'customHeaders'
 
 export type CustomHeadersFault =
@@ -64,6 +63,25 @@ const IPV6_PIECE = /^[0-9a-f]{1,4}$/i
 const IPV6_PIECES = 8
 const MAX_PORT = 65535
 const MAX_OCTET = 255
+
+// The card's field order, which the save bar's labels and the first fault follow: an
+// OpenAI-compatible card shows its required endpoint above the key, a native one its override below.
+const NATIVE_CARD_ORDER: readonly ProviderDraftField[] = [
+  'displayName',
+  'apiKey',
+  'endpoint',
+  'customHeaders',
+]
+const COMPATIBLE_CARD_ORDER: readonly ProviderDraftField[] = [
+  'displayName',
+  'endpoint',
+  'apiKey',
+  'customHeaders',
+]
+
+function cardOrder(provider: ProviderInstance): readonly ProviderDraftField[] {
+  return provider.type === 'openai-compatible' ? COMPATIBLE_CARD_ORDER : NATIVE_CARD_ORDER
+}
 
 export function draftFromProvider(provider: ProviderInstance): ProviderCardDraft {
   return {
@@ -194,8 +212,7 @@ export function providerDraftFault(
   provider: ProviderInstance,
   draft: ProviderCardDraft,
 ): ProviderDraftFault | null {
-  if (draft.displayName.trim() === '') return { field: 'displayName', kind: 'blank' }
-  return providerWireFault(provider, draft)
+  return firstFault(provider, draft, cardOrder(provider))
 }
 
 /** The first fault among the fields a request carries, in card order: `Test` waits on these alone. */
@@ -203,17 +220,46 @@ export function providerWireFault(
   provider: ProviderInstance,
   draft: ProviderCardDraft,
 ): ProviderDraftFault | null {
-  if (draft.key.mode === 'replaced' && !isSendableHeaderValue(draft.key.value)) {
-    return { field: 'apiKey', kind: 'unsendable' }
+  const wireFields = cardOrder(provider).filter((field) => field !== 'displayName')
+  return firstFault(provider, draft, wireFields)
+}
+
+function firstFault(
+  provider: ProviderInstance,
+  draft: ProviderCardDraft,
+  fields: readonly ProviderDraftField[],
+): ProviderDraftFault | null {
+  for (const field of fields) {
+    const fault = fieldFault(provider, draft, field)
+    if (fault !== null) return fault
   }
-  const endpoint = draft.endpoint.trim()
-  if (endpoint === '' && provider.type === 'openai-compatible') {
-    return { field: 'endpoint', kind: 'required' }
-  }
-  if (endpoint !== '' && !isHttpUrl(endpoint)) return { field: 'endpoint', kind: 'not-http-url' }
-  const headers = parseCustomHeadersText(draft.customHeadersText)
-  if (!headers.ok) return { field: 'customHeaders', ...headers.fault }
   return null
+}
+
+function fieldFault(
+  provider: ProviderInstance,
+  draft: ProviderCardDraft,
+  field: ProviderDraftField,
+): ProviderDraftFault | null {
+  switch (field) {
+    case 'displayName':
+      return draft.displayName.trim() === '' ? { field, kind: 'blank' } : null
+    case 'apiKey':
+      return draft.key.mode === 'replaced' && !isSendableHeaderValue(draft.key.value)
+        ? { field, kind: 'unsendable' }
+        : null
+    case 'endpoint': {
+      const endpoint = draft.endpoint.trim()
+      if (endpoint === '') {
+        return provider.type === 'openai-compatible' ? { field, kind: 'required' } : null
+      }
+      return isHttpUrl(endpoint) ? null : { field, kind: 'not-http-url' }
+    }
+    case 'customHeaders': {
+      const headers = parseCustomHeadersText(draft.customHeadersText)
+      return headers.ok ? null : { field, ...headers.fault }
+    }
+  }
 }
 
 // An empty object is stored as no headers, so it reads clean against a draft of empty text.
@@ -235,16 +281,29 @@ function headersChanged(provider: ProviderInstance, text: string): boolean {
     : text !== formatCustomHeaders(provider.customHeaders)
 }
 
+function fieldChanged(
+  provider: ProviderInstance,
+  draft: ProviderCardDraft,
+  field: ProviderDraftField,
+): boolean {
+  switch (field) {
+    case 'displayName':
+      return draft.displayName.trim() !== provider.displayName.trim()
+    case 'apiKey':
+      return effectiveApiKey(provider, draft) !== provider.apiKey
+    case 'endpoint':
+      return draft.endpoint.trim() !== (provider.endpoint ?? '').trim()
+    case 'customHeaders':
+      return headersChanged(provider, draft.customHeadersText)
+  }
+}
+
+/** The changed fields, in card order. */
 export function providerDraftDirtyFields(
   provider: ProviderInstance,
   draft: ProviderCardDraft,
 ): readonly ProviderDraftField[] {
-  const fields: ProviderDraftField[] = []
-  if (draft.displayName.trim() !== provider.displayName.trim()) fields.push('displayName')
-  if (effectiveApiKey(provider, draft) !== provider.apiKey) fields.push('apiKey')
-  if (draft.endpoint.trim() !== (provider.endpoint ?? '').trim()) fields.push('endpoint')
-  if (headersChanged(provider, draft.customHeadersText)) fields.push('customHeaders')
-  return fields
+  return cardOrder(provider).filter((field) => fieldChanged(provider, draft, field))
 }
 
 /** C2's narrow provider patch for a draft with no fault; null when nothing changed. */
