@@ -80,6 +80,14 @@ slice plans when relevant.
 - [A `group` or pseudo-class on a native `View` turns it into a `Pressable`](./nativewind-group-view-becomes-pressable.md)
   — css-interop upgrades the host silently and its no-op `onPress`
   eats the parent row's tap; gate the class on the interactive branch.
+- [A font-family stack class crashes an Android `TextInput`](./font-stack-crashes-android-textinput.md)
+  — `font-mono`'s stack reaches the native text field as an array and
+  fails its `fontFamily` cast on mount; web suites can't see it, so put
+  the class behind `web:` on any `TextInput`.
+- [Android flattens a live region off a layout-only `View`](./android-flattens-live-regions.md)
+  — Fabric merges the region into its parent and TalkBack stays silent;
+  give it `collapsable={false}`, keep it mounted before the change, and
+  check `nodeLiveRegion` in TalkBack's logcat.
 - [A bubble-phase global hotkey never sees a key pressed inside a field](./rnweb-textinput-stops-keydown.md)
   — RN-Web's `TextInput` stops keydown propagation, so a shortcut that
   must fire from a field passes `capture: true` to `useGlobalHotkey`.

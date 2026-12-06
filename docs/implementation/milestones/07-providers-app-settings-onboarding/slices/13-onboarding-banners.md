@@ -851,6 +851,14 @@ exclusion.
 - **Probe timing.** The probe runs on `Finish`, as the download does.
   Probing on pick would warn earlier at the cost of a call per pick;
   the plan may switch if the stories show the wait reads badly.
+- **A key that can't go on the wire** (from Slice 7.4's Implementation
+  notes, its D3). `providerInstanceSchema.apiKey` refuses a key outside
+  printable ASCII and tab, and Step 3's insert parses through
+  `addProviderOps`, so such a key fails at `Finish` as a parse error.
+  Default: Step 3's key field refuses it first with App Settings'
+  message (`settings:providers.draft.faults.unsendableKey`, through the
+  same predicate, `isSendableHeaderValue` from `lib/db`). Routed here
+  at Slice 7.4's review (2026-12-06).
 
 ## Implementation notes
 

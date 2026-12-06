@@ -881,6 +881,16 @@ removes `setAssignments` and `quickWireModel` from it.
   `PROVIDER_DEFAULTS`, decide whether a repeated name throws too, with
   a test. Found at Slice 7.3's review (2026-12-05).
 
+- **A profile section's patch carries no `undefined` value** (from
+  Slice 7.4's Implementation notes). App Settings' session counts every
+  key of a patch's `set` as written in its dev collision check
+  (`components/app-settings/save-session.tsx`, `patchKeys`), while C2's
+  apply skips a key whose value is `undefined`, so a profile section
+  that sets an unchanged key to `undefined` can refuse a save in dev as
+  a false collision. Default: the sections omit an unchanged key, as
+  7.4's provider sections do (`providerDraftToPatch`). Routed here at
+  Slice 7.4's review (2026-12-06).
+
 - **Which ids the reset dialog and the health rule count.** The reset
   dialog's body and `model-not-in-catalog` above count a model as
   listed when it is among the provider's cached models or custom ids,

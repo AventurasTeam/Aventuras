@@ -301,7 +301,8 @@ Every link below is C6's; `<slot>` is the agent the failure names.
   The suggestion strip's config failure names `suggestion`
   (`app/reader-composer/[branchId].tsx:507-512`); the cut-off notice names
   `narrative` (`:1895-1900`). `useConfigFixAction` and
-  `useProfileFixAction` take the slot, and `PROVIDER_SETTINGS_ROUTE` goes.
+  `useProfileFixAction` take the slot, and `PROFILE_SETTINGS_ROUTE` (7.4's
+  rename of `PROVIDER_SETTINGS_ROUTE`, `system-entry-actions.tsx:137`) goes.
 - **The builders (C6).** Every link comes from C6's one module,
   `components/app-settings/settings-links.ts`, which 7.4 creates. This
   slice imports 7.11's `slot` builder, 7.4's `add=1` builder and 7.7's
@@ -732,8 +733,8 @@ The reader's fix actions:
     lands on App Settings · Profiles at the narrative profile's card with
     no story-leave dialog, and Back returns to the reader with the entry in
     place (`e2e/tests/reader-failure-retry.spec.ts`).
-19. `grep -rn "PROVIDER_SETTINGS_ROUTE" components app` and
-    `grep -n "'/settings' as Href" app/wizard.tsx` find nothing; the
+19. `grep -rn "PROFILE_SETTINGS_ROUTE" components app` and
+    `grep -n "settingsTabHref('profiles')" app/wizard.tsx` find nothing; the
     wizard's three callbacks push what the wizard's chooser returns,
     whose test in `components/app-settings/settings-links.test.ts` pins
     `/settings?tab=profiles&slot=wizard-assist` with a provider stored

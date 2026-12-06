@@ -376,7 +376,7 @@ slice-planning gate forces its resolution before that slice is planned.
   and logs under its own key.
 
 - **The interim provider form's custom add skips the listed-id
-  guard.** `components/compounds/provider-setup-form.tsx` (:28-31, :72-80)
+  guard.** `components/compounds/provider-setup-form.tsx` (:30-32, :71-79)
   calls `addCustomModelId` for any id, so a model the fetched list
   already names is stored as a custom id too, where Story Settings'
   add selects it without a write. Pre-existing. Found at Slice 7.3's
@@ -460,15 +460,6 @@ slice-planning gate forces its resolution before that slice is planned.
   **Settled by** moving the guard into `PopoverContent`'s default, then
   dropping the local one.
 
-- **Story Settings' phone rail has no `secondary` line.**
-  `app/story-settings/[storyId].tsx` builds its rail groups (`:231-234`)
-  without one, while
-  [`story-settings.md → Mobile expression`](../ui/screens/story-settings/story-settings.md#mobile-expression)
-  asks for `Calendar → Earth (Gregorian)` on phone; the shared
-  `SettingsShell` can now show a tab's `secondary` line. Owner unclear
-  (Milestone 7c?). Found during Slice 7.4's execution (2026-12-06).
-  **Settled by** an owner for the line and the calendar's summary text.
-
 - **`font-mono` on an `Input` or `Textarea` crashes Android.** The
   primitives (`components/ui/input.tsx:123-135`,
   `components/ui/textarea.tsx:86-109`) hand a consumer's font-family
@@ -478,9 +469,10 @@ slice-planning gate forces its resolution before that slice is planned.
   'fontFamily' … ReadableNativeArray cannot be cast to java.lang.String".
   Slice 7.4's provider card works around it with `web:font-mono`
   (`components/app-settings/provider-card.tsx`). Found during Slice 7.4's
-  execution (2026-12-06). **Settled by** a primitive guard (or a single
-  native mono family), with a lessons-learned entry once the cause is
-  confirmed on a device.
+  execution (2026-12-06); confirmed on an Android AVD at its review for
+  the `Textarea` too, and recorded in
+  [a font-family stack crashes an Android `TextInput`](lessons-learned/font-stack-crashes-android-textinput.md).
+  **Settled by** a primitive guard (or a single native mono family).
 
 - **An auto-focused field in a dialog strands its close focus.**
   `components/ui/focus-return.ts:73-77`: a field with `autoFocus` takes
@@ -546,21 +538,65 @@ slice-planning gate forces its resolution before that slice is planned.
   persisted section as still dirty in the post-write release, with tests
   on both surfaces.
 
-- **Two polite live regions are likely flattened away on Android.**
+- **Two polite live regions are flattened away on Android.**
   `components/compounds/memory-run-banner.tsx:51` and
   `components/compounds/save-bar.tsx:114-118` put `role="status"` and
   `aria-live` on a layout-only `View` with no `collapsable={false}`. RN
   0.83's view flattening keeps a native view for neither the role nor a
   live region (`ViewShadowNode.cpp`'s `formsStackingContext` and
   `formsView`, and Android's `HostPlatformViewTraitsInitializer.h`), so
-  on Android the region likely leaves the native tree and never
-  announces. The banner's comment says `aria-live` is what maps to
+  on Android the region leaves the native tree and never announces.
+  Confirmed at Slice 7.4's review on an Android AVD with TalkBack: the
+  save bar's line changed from 1 to 2 unsaved changes with nothing
+  spoken (`nodeLiveRegion=0`), and the card's Test region went silent
+  with only its `collapsable={false}` removed
+  ([Android flattens a live region off a layout-only `View`](lessons-learned/android-flattens-live-regions.md));
+  the banner wasn't run. The banner's comment says `aria-live` is what maps to
   Android's live region, which holds only while the view survives.
   Slice 7.4's provider card keeps its Test region with
-  `collapsable={false}`, as `components/reader/branch-chip.tsx:64-65`
+  `collapsable={false}`, as `components/reader/branch-chip.tsx:65-66`
   keeps its anchor. The bare `role="alert"` regions
   (`components/reader/branch-create-modal.tsx:98`,
   `components/compounds/scene-edit-form.tsx:219` and others) look
   exposed too; unverified. Found during Slice 7.4's CodeRabbit review
   (2026-12-06). **Settled by** `collapsable={false}` on each region, and
   a TalkBack check.
+
+- **Every dev launch on Android raises a LogBox warnings toast.**
+  `components/ui/controlled-text-sync.native.ts:3-5` deep-imports three
+  `react-native/Libraries/Components/TextInput/*NativeComponent`
+  modules for their `Commands`, and React Native warns "Deep imports
+  from the 'react-native' package are deprecated" for each as the
+  bundle loads, so the dev client shows "Open debugger to view
+  warnings" on the home screen at every launch (a boot catalog refresh
+  against an unreachable endpoint adds its `provider.catalog_refresh_failed`
+  warning when diagnostics are on). The toast hides real warnings and
+  swallows taps at the bottom of the screen; a React Native release
+  that drops deep imports breaks the module outright. Found on an
+  Android AVD at Slice 7.4's review (2026-12-06), where it had been
+  taken for an App Settings warning. **Settled by** reaching the
+  commands through a public API, or a patch that exports them.
+
+- **Any throw from boot sends the app to the settings-reset screen.**
+  `lib/boot/use-bootstrap.ts:25-27` maps every `runBootstrap` rejection
+  to `config-corrupt`, so a bug in boot code outside settings
+  (`registerAllDomains`, the pipeline registrations, `wireDrainWorker`
+  in `lib/boot/bootstrap.ts`) shows the recovery screen, whose Reset
+  erases providers and keys and then reports `ready` for a boot that
+  never finished. The settings hydrate and crash recovery catch their
+  own errors, so no user action is known to trigger it. Older than
+  Slice 7.4, which only made Reset report its outcome. Found at Slice
+  7.4's review (2026-12-06). **Settled by** a separate boot-failure
+  phase (a retry, not a reset) for throws that aren't the settings
+  read.
+
+- **A closing Sheet's rows still take presses.** gorhom keeps a Sheet's
+  content mounted and touchable through its exit animation (about a
+  second), so a second tap, or a double-tap, on a row whose handler
+  closes the Sheet runs the handler twice. Slice 7.4's add-provider
+  picker added two providers from one double-tap on phone and now
+  accepts one pick per opening (`components/app-settings/add-provider.tsx`);
+  `components/compounds/overflow-menu.tsx:107-116` has the same shape
+  (every phone Actions-style menu), unverified. Found at Slice 7.4's
+  review (2026-12-06). **Settled by** rows going inert while the Sheet
+  closes, in `components/ui/sheet.tsx`, then dropping the local guard.
