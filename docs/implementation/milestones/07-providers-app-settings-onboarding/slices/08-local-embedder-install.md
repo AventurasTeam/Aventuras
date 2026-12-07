@@ -936,8 +936,11 @@ Two implementer choices keep their plan ids (IC2, IC20).
   and the stage copy, and `holdsManifest` (a real folder holding a
   regular `meta.json`) on the last-test write. Main also claims a model
   folder for each write (a stage, a commit, a partial delete) and
-  refuses, never queues, a write that finds it claimed; a pick or a
-  stage is released or cancelled only by the window that owns it.
+  refuses, never queues, a write that finds it claimed; a stage and a
+  partial delete are also refused while main's call count for the
+  folder is above zero. A pick, a stage or a download is released or
+  cancelled only by the window that owns it, and all three end with its
+  document.
 - **`download-file` returns the streamed hash** and the renderer
   compares it, so a desktop mismatch reaches `hash-mismatch` rather
   than a retryable `verify-error`. Cancel from a retryable download or
@@ -953,8 +956,9 @@ Two implementer choices keep their plan ids (IC2, IC20).
   copies each pick from its content URI with legacy `copyAsync`
   (`File.copy` in `expo-file-system` 55 refuses a content URI), so a
   Cancel lands between files.
-- **A failed smoke test says the files were removed**, and with more
-  than one EP on the platform names the EP and suggests another.
+- **A failed smoke test says the files were removed**, or that they
+  couldn't be and how a later install clears them, and with more than
+  one EP on the platform names the EP and suggests another.
 - **The dialog has one mount at panel level**, keyed per open, so a
   rescan that drops a row can't unmount an open dialog; hosts memoize
   `init`. An `installed` resolution carries the canonical model id, and
