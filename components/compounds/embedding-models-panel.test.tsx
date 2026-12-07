@@ -998,6 +998,28 @@ describe('EmbeddingModelsPanel — + Add model', () => {
     for (const key of ADD_KEYS) expect(addOption(key).disabled).toBe(false)
   })
 
+  it('offers an entry again once its removal mark clears, though the listing is unchanged', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const at = Date.UTC(2026, 5, 1)
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, at), testedRow(MULTILINGUAL, at)]),
+    })
+    fireEvent.click(await whenAddReady('addCurated'))
+    expect(screen.queryByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeNull()
+    const mark = tryMarkLocalModelForRemoval(LIGHTWEIGHT.id)
+    if (!mark.ok) throw new Error(`The mark should be free, got ${mark.reason}`)
+
+    // A refresh lands while the remove holds the mark; the remove's own refresh lands the same.
+    await act(() => refreshInstalledModels(async () => [testedRow(MULTILINGUAL, at)]))
+    expect(screen.queryByTestId(`embedding-model-row-${LIGHTWEIGHT.id}`)).toBeNull()
+    expect(screen.queryByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeNull()
+    mark.release()
+    await act(() => refreshInstalledModels(async () => [testedRow(MULTILINGUAL, at)]))
+
+    expect(screen.getByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: `get ${MULTILINGUAL.id}` })).toBeNull()
+  })
+
   it('keeps an open download dialog mounted when a refresh fails', async () => {
     await seed({ embeddingModelId: MULTILINGUAL.id, embeddingBackend: 'local' })
     const listInstalled = vi.fn(

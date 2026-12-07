@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import {
@@ -147,6 +139,12 @@ function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[]
 
 const NO_INSTALLS: readonly InstalledModelInfo[] = []
 
+function curatedNotInstalled(listing: readonly InstalledModelInfo[]): CatalogModelEntry[] {
+  return EMBEDDER_CATALOG.models.filter(
+    (entry) => findInstallCollision(entry.id, listing)?.kind !== 'installed',
+  )
+}
+
 /** One open of the panel's download dialog. */
 type DialogSession = {
   /** Remounts the dialog on every open. */
@@ -231,13 +229,13 @@ export function EmbeddingModelsPanel({
   if (installed !== null && installed !== lastReady) setLastReady(installed)
   const listing = installed ?? lastReady ?? NO_INSTALLS
 
-  const notInstalled = useMemo(
-    () =>
-      EMBEDDER_CATALOG.models.filter(
-        (entry) => findInstallCollision(entry.id, listing)?.kind !== 'installed',
-      ),
-    [listing],
-  )
+  // Retaken on every landing, not only a changed listing: the removal mark clears with the listing
+  // unchanged (a remove's refresh lands after it), and a render-time read would be memoized on the
+  // listing alone.
+  const [notInstalled, setNotInstalled] = useState(() => curatedNotInstalled(listing))
+  useLayoutEffect(() => {
+    setNotInstalled(curatedNotInstalled(listing))
+  }, [listing, landed])
   const findCollision = useCallback((id: string) => findInstallCollision(id, listing), [listing])
 
   const setDefault = useCallback((modelId: string) => {
