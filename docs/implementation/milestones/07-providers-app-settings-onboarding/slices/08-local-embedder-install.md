@@ -863,6 +863,20 @@ or `user` source reads as absent on both sides.
   `AlertDialogContent`). AI assist was checked only in part: its result
   list stayed out of reach, since wizard assist calls fail on Android
   against the mock (triaged).
+- **A dialog closes a keyboard beneath it (Q34).** On native a Dialog
+  or AlertDialog opening over a soft keyboard closes it, as a Sheet
+  does, unless an `Input` or `Textarea` of its own focuses itself on
+  open: that field claims the keyboard through
+  `OverlayFieldClaimContext` before the dialog's open check. On the AVD
+  the close-chapter modal and the rollback confirm, opened over the
+  composer's keyboard, closed it (the modal's list at full height),
+  while Duplicate story's and New branch's autofocused Name fields kept
+  theirs. New canon in `overlays.md` and `alert-dialog.md`.
+- **AI assist's result list stays unchecked on Android (Q35).** One run
+  against the dev endpoint failed as the mock did: the first listed
+  model failed to load (HTTP 500), and the next returned the same
+  empty-body `Invalid JSON response`. The keyboard check of the result
+  list stays open with the triaged failure.
 
 ### Deviations from the brief
 
