@@ -15,11 +15,22 @@ const keyboard = vi.hoisted(() => ({
 
 vi.mock('@/lib/keyboard', () => keyboard)
 
-// Stubbed: both ship native code the unit bundler can't load. The frame's lift reads a keyboard
-// height the stub holds at zero; only its open check is under test here.
-vi.mock('react-native-keyboard-controller', () => ({
-  useReanimatedKeyboardAnimation: () => ({ height: { get: () => 0 }, progress: { get: () => 0 } }),
-}))
+// The library's `height` runs negative while the keyboard is up.
+const controller = vi.hoisted(() => ({ height: 0, claimResizeMode: vi.fn() }))
+
+// Stubbed: both ship native code the unit bundler can't load. The claiming hooks record a claim of
+// the window's resize mode, which the root owns.
+vi.mock('react-native-keyboard-controller', () => {
+  const reanimated = { height: { get: () => controller.height }, progress: { get: () => 0 } }
+  return {
+    useKeyboardContext: () => ({ reanimated }),
+    useResizeMode: controller.claimResizeMode,
+    useReanimatedKeyboardAnimation: () => {
+      controller.claimResizeMode()
+      return reanimated
+    },
+  }
+})
 vi.mock('react-native-reanimated', async () => {
   const { View } = await import('react-native')
   return { default: { View }, useAnimatedStyle: (style: () => object) => style() }
@@ -35,6 +46,7 @@ function open(children?: ReactNode) {
 }
 
 beforeEach(() => {
+  controller.height = 0
   keyboard.dismissKeyboard.mockResolvedValue(undefined)
   keyboard.isKeyboardVisible.mockReturnValue(true)
 })
@@ -55,5 +67,13 @@ describe('the native dialog keyboard frame, opening over a soft keyboard', () =>
     open(<Input aria-label="Name" autoFocus />)
 
     expect(keyboard.dismissKeyboard).not.toHaveBeenCalled()
+  })
+})
+
+describe("the native dialog keyboard frame's room for the keyboard", () => {
+  it("leaves the window's resize mode to the root's claim", () => {
+    open()
+
+    expect(controller.claimResizeMode).not.toHaveBeenCalled()
   })
 })

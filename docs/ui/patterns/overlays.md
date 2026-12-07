@@ -364,12 +364,16 @@ scrolls to bring them back.
 `DialogContent` caps itself at 90% of the available height and
 scrolls its own children. On web that is the window height, measured
 from `useWindowDimensions()` rather than a `vh` unit. On native the
-panel sits in a frame that reserves the soft keyboard's height
-(driven off `useReanimatedKeyboardAnimation`, not a
-`KeyboardAvoidingView`) and caps at 90% of that frame, which
-AlertDialog shares. With a keyboard up the panel centres in the space
-above it and its actions stay on screen. The corner close button sits
-outside the scroll region and stays pinned.
+panel sits in a frame that reserves the soft keyboard's height and
+caps at 90% of that frame, which AlertDialog shares. The frame reads
+that height from the root `KeyboardProvider`'s shared values
+(`useKeyboardContext().reanimated`), not through a
+`KeyboardAvoidingView` or an animation hook: the hooks also claim the
+window's resize mode, a claim that belongs to the root
+([lessons-learned](../../implementation/lessons-learned/keyboard-resize-mode-must-be-claimed.md#how-to-apply)).
+With a keyboard up the panel centres in the space above it and its
+actions stay on screen. The corner close button sits outside the
+scroll region and stays pinned.
 
 **A keyboard already up.** On native a Dialog or AlertDialog that
 opens over a soft keyboard a field beneath it holds closes that

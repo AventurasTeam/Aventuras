@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller'
+import { useKeyboardContext } from 'react-native-keyboard-controller'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 
 import { OverlayFieldClaimContext } from './overlay-field-claim'
@@ -11,7 +11,9 @@ import { useDismissKeyboardOnOpen } from './overlay-keyboard-dismiss'
  * animation-race.md. A keyboard already up on open closes unless a field of the dialog focuses.
  */
 export function DialogKeyboardFrame({ children }: { children: ReactNode }) {
-  const keyboard = useReanimatedKeyboardAnimation()
+  // useReanimatedKeyboardAnimation would also claim the window's resize mode, which the root owns
+  // (lessons-learned/keyboard-resize-mode-must-be-claimed.md).
+  const keyboard = useKeyboardContext().reanimated
   const claimFieldFocus = useDismissKeyboardOnOpen()
   const style = useAnimatedStyle(() => ({
     flex: 1,
