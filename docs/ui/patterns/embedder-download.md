@@ -722,12 +722,12 @@ above that footer.
 
 ## Accessibility
 
-Standard modal contract: focus trap inside the dialog while open,
-Escape closes as the state's own dismissing button does: `declined`
-from the license, `error(reason)` from a failed state (a collision
-included), otherwise `cancelled`, except that once the install commit
-has started it waits for the commit and resolves with its real
-outcome; title bound to `aria-labelledby`, license text region has its own
+Standard modal contract: focus trap inside the dialog while open;
+Escape closes as the state's own dismissing button does (`declined`
+from the license, `error(reason)` from a failed state, a collision
+included, `cancelled` from any other; once the install commit has
+started it waits for the commit and resolves with its real outcome);
+title bound to `aria-labelledby`; license text region has its own
 `aria-label` so screen readers can navigate into it. License text
 is not paraphrased — it's read verbatim as fetched.
 
