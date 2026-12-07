@@ -946,3 +946,128 @@ export const EpChangeStaysGuardedWhileTheRowIsCollapsed: Story = {
     await waitFor(() => expect(epTrigger(back)).not.toHaveAttribute('aria-disabled', 'true'))
   },
 }
+
+const REFUSAL = `Can't use ${LIGHTWEIGHT.id}: a remove of this model is under way.`
+
+/**
+ * A failed listing unmounts the rows mid-change: once it recovers, the picker is still guarded
+ * and shows the pick, and the change's refusal still lands under it.
+ */
+export const EpChangeSurvivesAFailedListing: Story = {
+  beforeEach: () => {
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {})
+    return () => warn.mockRestore()
+  },
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: fn<SetModelEp>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, setModelEp } = args
+    if (listInstalled == null || setModelEp == null) throw new Error('The story injects both seams')
+    let refuse: (error: Error) => void = () => {}
+    mocked(setModelEp).mockImplementation(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = reject
+        }),
+    )
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    await userEvent.click(epTrigger(picker))
+    await userEvent.click(await screen.findByRole('option', { name: epName('nnapi') }))
+    await waitFor(() => expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true'))
+
+    await refreshInstalledModels(() => Promise.reject(new Error('disk read failed')))
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId(rowTestId(LIGHTWEIGHT.id))).not.toBeInTheDocument()
+
+    await refreshInstalledModels(listInstalled)
+    const back = await epPicker(LIGHTWEIGHT.id)
+    expect(epTrigger(back)).toHaveAttribute('aria-disabled', 'true')
+    expect(epTrigger(back)).toHaveTextContent(epName('nnapi'))
+
+    refuse(new EmbedderInitError(REFUSAL))
+    expect(await within(back).findByText(REFUSAL)).toBeInTheDocument()
+    expect(within(back).getByText(t('embedder:executionProvider.changeFailed'))).toBeInTheDocument()
+    expect(epTrigger(back)).toHaveTextContent(epName('cpu'))
+    expect(epTrigger(back)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(setModelEp).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A refused change's error goes with its model: a reinstall in the same folder shows none. */
+export const EpChangeErrorLeavesWithItsModel: Story = {
+  beforeEach: () => {
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {})
+    return () => warn.mockRestore()
+  },
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: fn<SetModelEp>(async () => {
+      throw new EmbedderInitError(REFUSAL)
+    }),
+  },
+  play: async ({ args }) => {
+    const { listInstalled } = args
+    if (listInstalled == null) throw new Error('The story injects the lister')
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    await userEvent.click(epTrigger(picker))
+    await userEvent.click(await screen.findByRole('option', { name: epName('nnapi') }))
+    expect(await within(picker).findByText(REFUSAL)).toBeInTheDocument()
+
+    await refreshInstalledModels(() => Promise.resolve([]))
+    expect(await screen.findByText(t('settings:embedding.noneInstalled'))).toBeInTheDocument()
+    await refreshInstalledModels(listInstalled)
+
+    const back = await epPicker(LIGHTWEIGHT.id)
+    // Positive control: the remounted picker is on screen and settled.
+    expect(epTrigger(back)).toHaveTextContent(epName('cpu'))
+    expect(within(back).queryByText(REFUSAL)).not.toBeInTheDocument()
+  },
+}
+
+/** A change that settles after its model left the listing leaves nothing for a reinstall. */
+export const EpChangeSettlingAfterItsModelLeftKeepsNothing: Story = {
+  beforeEach: () => {
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {})
+    return () => warn.mockRestore()
+  },
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: fn<SetModelEp>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, setModelEp } = args
+    if (listInstalled == null || setModelEp == null) throw new Error('The story injects both seams')
+    let refuse: (error: Error) => void = () => {}
+    mocked(setModelEp).mockImplementation(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = reject
+        }),
+    )
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    await userEvent.click(epTrigger(picker))
+    await userEvent.click(await screen.findByRole('option', { name: epName('nnapi') }))
+    await waitFor(() => expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true'))
+
+    await refreshInstalledModels(() => Promise.resolve([]))
+    expect(await screen.findByText(t('settings:embedding.noneInstalled'))).toBeInTheDocument()
+    refuse(new EmbedderInitError(REFUSAL))
+    await waitFor(() => expect(logger.warn).toHaveBeenCalled())
+    await refreshInstalledModels(listInstalled)
+
+    const back = await epPicker(LIGHTWEIGHT.id)
+    expect(epTrigger(back)).toHaveTextContent(epName('cpu'))
+    expect(epTrigger(back)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(within(back).queryByText(REFUSAL)).not.toBeInTheDocument()
+  },
+}

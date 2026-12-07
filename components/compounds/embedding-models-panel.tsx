@@ -51,6 +51,11 @@ type SetModelEpFn = (
 type TestState = 'idle' | 'running' | EmbedderTestResult
 type LastTest = InstalledModelInfo['lastTest']
 type EpChangeOutcome = { ok: true } | { ok: false; message: string }
+// A saved pick shows until the listing that carries it lands; a refused one shows its error.
+type EpChange =
+  | { status: 'testing' | 'saved'; ep: ExecutionProviderName }
+  | { status: 'refused'; message: string }
+type EpChanges = Readonly<Record<string, EpChange>>
 
 function setStoredModelEp(
   modelId: string,
@@ -103,6 +108,15 @@ function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[]
   return kept.length === dirNames.length ? dirNames : kept
 }
 
+// A landed listing confirms every saved pick, and drops the changes of folders it no longer lists.
+function keepUnsettledListed(changes: EpChanges, installed: readonly InstalledModelInfo[]) {
+  const kept = Object.entries(changes).filter(
+    ([dirName, change]) =>
+      change.status !== 'saved' && installed.some((m) => m.dirName === dirName),
+  )
+  return kept.length === Object.keys(changes).length ? changes : Object.fromEntries(kept)
+}
+
 export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's listInstalledLocal. */
   listInstalled?: () => Promise<InstalledModelInfo[]>
@@ -143,11 +157,14 @@ export function EmbeddingModelsPanel({
   const [nowMs, setNowMs] = useState(() => Date.now())
   // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
   const [expanded, setExpanded] = useState<string[]>([])
+  // By folder, here rather than in the rows: a failed listing unmounts them mid-change.
+  const [epChanges, setEpChanges] = useState<EpChanges>({})
   const [listedFor, setListedFor] = useState(installed)
   if (listedFor !== installed) {
     setListedFor(installed)
     setNowMs(Date.now())
     setExpanded((prev) => keepListed(prev, installed))
+    if (installed !== null) setEpChanges((prev) => keepUnsettledListed(prev, installed))
   }
 
   // A refresh that fails keeps the Get rows on the last ready listing, so an open download
@@ -177,6 +194,24 @@ export function EmbeddingModelsPanel({
       })
     })
   }, [])
+
+  const changeEp = async (model: InstalledModelInfo, ep: ExecutionProviderName) => {
+    const testing: EpChange = { status: 'testing', ep }
+    setEpChanges((prev) => ({ ...prev, [model.dirName]: testing }))
+    const source = epSource(model, getCatalogEntry(model.id), platformKey, ep)
+    const outcome = await changeModelEp(setModelEp, model.id, ep, source)
+    if (!outcome.ok) {
+      logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
+    }
+    const settled: EpChange = outcome.ok
+      ? { status: 'saved', ep }
+      : { status: 'refused', message: outcome.message }
+    // Only onto its own entry: a listing may have dropped it, or a later change replaced it.
+    setEpChanges((prev) =>
+      prev[model.dirName] === testing ? { ...prev, [model.dirName]: settled } : prev,
+    )
+    if (outcome.ok) refresh()
+  }
 
   const onInstalled = useCallback(
     (modelId: string) => {
@@ -231,8 +266,8 @@ export function EmbeddingModelsPanel({
                 menu={renderRowMenu(model)}
                 platformKey={platformKey}
                 executionProviders={executionProviders}
-                setModelEp={setModelEp}
-                onEpChanged={refresh}
+                epChange={epChanges[model.dirName]}
+                onEpChange={(ep) => void changeEp(model, ep)}
               />
             </AccordionItem>
           ))}
@@ -262,50 +297,6 @@ function damageLine(damage: ModelFilesMissing): string {
     : t('settings:embedding.missingFiles', { files: damage.missingFiles.join(', ') })
 }
 
-function useModelEpChange(
-  model: InstalledModelInfo,
-  platformKey: EmbedderPlatformKey | null,
-  setModelEp: SetModelEpFn,
-  onChanged: () => void,
-) {
-  const entry = getCatalogEntry(model.id)
-  const stored = effectiveExecutionProvider(model.runtimeEp, entry, platformKey)
-  // A saved pick shows until the listing that carries it lands; a refused one falls back at once.
-  const [pick, setPick] = useState<{ ep: ExecutionProviderName; saved: boolean } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [pickedFor, setPickedFor] = useState(model)
-  if (pickedFor !== model) {
-    setPickedFor(model)
-    if (pick?.saved === true) setPick(null)
-  }
-
-  const change = async (ep: ExecutionProviderName) => {
-    setPick({ ep, saved: false })
-    setError(null)
-    const outcome = await changeModelEp(
-      setModelEp,
-      model.id,
-      ep,
-      epSource(model, entry, platformKey, ep),
-    )
-    if (outcome.ok) {
-      setPick({ ep, saved: true })
-      onChanged()
-      return
-    }
-    logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
-    setPick(null)
-    setError(outcome.message)
-  }
-
-  return {
-    value: pick?.ep ?? stored,
-    testing: pick !== null && !pick.saved,
-    error,
-    change: (ep: ExecutionProviderName) => void change(ep),
-  }
-}
-
 function InstalledModelRow({
   model,
   nowMs,
@@ -314,8 +305,8 @@ function InstalledModelRow({
   menu,
   platformKey,
   executionProviders,
-  setModelEp,
-  onEpChanged,
+  epChange,
+  onEpChange,
 }: {
   model: InstalledModelInfo
   nowMs: number
@@ -324,12 +315,15 @@ function InstalledModelRow({
   menu: ReactNode
   platformKey: EmbedderPlatformKey | null
   executionProviders: readonly ExecutionProviderName[]
-  setModelEp: SetModelEpFn
-  onEpChanged: () => void
+  epChange: EpChange | undefined
+  onEpChange: (ep: ExecutionProviderName) => void
 }) {
   const [testState, setTestState] = useState<TestState>('idle')
-  // Held here, not in the collapsible content: a collapsed row keeps its change under test.
-  const epChange = useModelEpChange(model, platformKey, setModelEp, onEpChanged)
+  const storedEp = effectiveExecutionProvider(
+    model.runtimeEp,
+    getCatalogEntry(model.id),
+    platformKey,
+  )
   const ready = isInstalledModelReady(model)
   const catalogName =
     model.source === 'catalog' ? getCatalogEntry(model.id)?.displayName : undefined
@@ -421,11 +415,11 @@ function InstalledModelRow({
         {executionProviders.length > 1 ? (
           <ExecutionProviderSelect
             testID={`embedding-model-ep-${model.id}`}
-            value={epChange.value}
+            value={epChange === undefined || epChange.status === 'refused' ? storedEp : epChange.ep}
             options={executionProviders}
-            disabled={!ready || epChange.testing}
-            error={epChange.error}
-            onChange={epChange.change}
+            disabled={!ready || epChange?.status === 'testing'}
+            error={epChange?.status === 'refused' ? epChange.message : null}
+            onChange={onEpChange}
           />
         ) : null}
       </AccordionContent>
