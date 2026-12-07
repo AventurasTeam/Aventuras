@@ -664,6 +664,17 @@ describe('persistInstall', () => {
     expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt'])
   })
 
+  it('releases the folder when a commit fails, so a retry into it commits', async () => {
+    const dir = freshDir()
+    fsHook.failMetaRename = true
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow('EIO: rename failed')
+    fsHook.failMetaRename = false
+
+    await expect(persistInstall(persistArgs(dir))).resolves.toBeUndefined()
+
+    expect(existsSync(join(dir, 'meta.json'))).toBe(true)
+  })
+
   it.each([
     ['dim 0', { ...MANIFEST, dim: 0 }, /dim/],
     ['a fractional dim', { ...MANIFEST, dim: 384.5 }, /dim/],
