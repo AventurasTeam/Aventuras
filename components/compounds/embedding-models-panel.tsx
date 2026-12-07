@@ -34,10 +34,11 @@ import {
   type ModelFilesMissing,
 } from '@/lib/embedder'
 import { relativeTimeLabel, t } from '@/lib/i18n'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, installedModelsStore } from '@/lib/stores'
 
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type { DialogDriver, DialogInit, DialogResolution } from './embedder-download-dialog-machine'
+import { keepUnsettledListed, type EpChange, type EpChanges } from './embedding-models-panel-logic'
 import { ExecutionProviderSelect } from './execution-provider-select'
 import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
 
@@ -51,11 +52,6 @@ type SetModelEpFn = (
 type TestState = 'idle' | 'running' | EmbedderTestResult
 type LastTest = InstalledModelInfo['lastTest']
 type EpChangeOutcome = { ok: true } | { ok: false; message: string }
-// A saved pick shows until the listing that carries it lands; a refused one shows its error.
-type EpChange =
-  | { status: 'testing' | 'saved'; ep: ExecutionProviderName }
-  | { status: 'refused'; message: string }
-type EpChanges = Readonly<Record<string, EpChange>>
 
 function setStoredModelEp(
   modelId: string,
@@ -108,15 +104,6 @@ function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[]
   return kept.length === dirNames.length ? dirNames : kept
 }
 
-// A landed listing confirms every saved pick, and drops the changes of folders it no longer lists.
-function keepUnsettledListed(changes: EpChanges, installed: readonly InstalledModelInfo[]) {
-  const kept = Object.entries(changes).filter(
-    ([dirName, change]) =>
-      change.status !== 'saved' && installed.some((m) => m.dirName === dirName),
-  )
-  return kept.length === Object.keys(changes).length ? changes : Object.fromEntries(kept)
-}
-
 export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's listInstalledLocal. */
   listInstalled?: () => Promise<InstalledModelInfo[]>
@@ -164,7 +151,13 @@ export function EmbeddingModelsPanel({
     setListedFor(installed)
     setNowMs(Date.now())
     setExpanded((prev) => keepListed(prev, installed))
-    if (installed !== null) setEpChanges((prev) => keepUnsettledListed(prev, installed))
+  }
+  // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing.
+  const { landed } = installedModelsStore.useRefreshes()
+  const [landedFor, setLandedFor] = useState(landed)
+  if (landedFor !== landed) {
+    setLandedFor(landed)
+    if (installed !== null) setEpChanges((prev) => keepUnsettledListed(prev, installed, landed))
   }
 
   // A refresh that fails keeps the Get rows on the last ready listing, so an open download
@@ -200,17 +193,19 @@ export function EmbeddingModelsPanel({
     setEpChanges((prev) => ({ ...prev, [model.dirName]: testing }))
     const source = epSource(model, getCatalogEntry(model.id), platformKey, ep)
     const outcome = await changeModelEp(setModelEp, model.id, ep, source)
-    if (!outcome.ok) {
+    let settled: EpChange
+    if (outcome.ok) {
+      refresh()
+      // refresh() begins its scan at once: the first scan whose listing can carry the write.
+      settled = { status: 'saved', ep, refresh: installedModelsStore.getRefreshes().newest }
+    } else {
       logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
+      settled = { status: 'refused', message: outcome.message }
     }
-    const settled: EpChange = outcome.ok
-      ? { status: 'saved', ep }
-      : { status: 'refused', message: outcome.message }
     // Only onto its own entry: a listing may have dropped it, or a later change replaced it.
     setEpChanges((prev) =>
       prev[model.dirName] === testing ? { ...prev, [model.dirName]: settled } : prev,
     )
-    if (outcome.ok) refresh()
   }
 
   const onInstalled = useCallback(

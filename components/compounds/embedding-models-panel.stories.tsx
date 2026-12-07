@@ -1071,3 +1071,64 @@ export const EpChangeSettlingAfterItsModelLeftKeepsNothing: Story = {
     expect(within(back).queryByText(REFUSAL)).not.toBeInTheDocument()
   },
 }
+
+/**
+ * A scan begun before the write lands in the render that saves the pick: its listing still reads
+ * the old provider, so the pick holds until the scan begun after the write lands.
+ */
+export const EpSavedPickOutlivesAPreWriteListing: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: fn<SetModelEp>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, setModelEp } = args
+    if (listInstalled == null || setModelEp == null) throw new Error('The story injects both seams')
+    let finish: () => void = () => {}
+    mocked(setModelEp).mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    await userEvent.click(epTrigger(picker))
+    await userEvent.click(await screen.findByRole('option', { name: epName('nnapi') }))
+    await waitFor(() => expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true'))
+    let landPreWrite: (models: InstalledModelInfo[]) => void = () => {}
+    const preWriteScan = refreshInstalledModels(
+      () =>
+        new Promise<InstalledModelInfo[]>((resolve) => {
+          landPreWrite = resolve
+        }),
+    )
+    const listed = mocked(listInstalled).mock.calls.length
+    let landPostWrite: (models: InstalledModelInfo[]) => void = () => {}
+    mocked(listInstalled).mockImplementation(
+      () =>
+        new Promise<InstalledModelInfo[]>((resolve) => {
+          landPostWrite = resolve
+        }),
+    )
+
+    // One step: the save and the old listing (marked by its last test) reach one render.
+    finish()
+    landPreWrite([curated(LIGHTWEIGHT, { lastTest: { at: TESTED_AT, ok: true } })])
+    await preWriteScan
+    await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBe(listed + 1))
+    const row = await rowOf(LIGHTWEIGHT.id)
+    expect(
+      await within(row).findByText(
+        t('settings:embedding.lastTested', { time: relativeTimeLabel(TESTED_AT, Date.now()) }),
+      ),
+    ).toBeInTheDocument()
+    expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(epTrigger(picker)).toHaveTextContent(epName('nnapi'))
+
+    // The scan begun after the write lands: the pick gives way to the listing.
+    landPostWrite([curated(LIGHTWEIGHT, { runtimeEp: { ep: 'xnnpack', source: 'user' } })])
+    await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('xnnpack')))
+  },
+}
