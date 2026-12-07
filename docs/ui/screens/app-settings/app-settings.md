@@ -775,9 +775,11 @@ Tapping the row expands to:
   `runtime.json` and drops the cached session. A failed or refused
   change (a remove of the model under way) shows its error under the
   picker, which returns to the stored value, and is logged once. The
-  pending change and a running `Test embedder` live on the panel by
-  folder, so a failed listing that unmounts the rows doesn't lose them;
-  the two exclude each other on a row, and a saved pick shows until a
+  pending change and a running `Test embedder` live in an app-wide UI
+  store by folder, so neither a failed listing that unmounts the rows
+  nor closing and reopening App Settings loses them, and a refusal or a
+  result that lands while App Settings is closed shows on reopen; the
+  two exclude each other on a row, and a saved pick shows until a
   listing begun after the write lands. Disabled on a damaged install.
 
 Rows carry no `Set as default`: [Memory](#memory)'s card picks the

@@ -895,8 +895,7 @@ or `user` source reads as absent on both sides.
 
 ### Deviations from the brief
 
-Implementer choices keep their plan ids (IC2, IC20) where code
-comments cite them.
+Two implementer choices keep their plan ids (IC2, IC20).
 
 - **The install hold is per step.** The download step and the commit
   step each run inside `withLocalModelHold`, not one hold from the
@@ -932,9 +931,10 @@ comments cite them.
   nothing" is read as the drain kick, which a failure never makes.
 - **Each native download attempt starts uncancelled (Open question
   9).**
-- **One `lstat` guard on every main write path (Open question 10)**,
-  `inspectForWrite`: the install commit, the downloads, `runtime-ep`,
-  the last-test write and the stage copy. Main also claims a model
+- **An `lstat` guard on every main write path (Open question 10)**:
+  `inspectForWrite` on the install commit, the downloads, `runtime-ep`
+  and the stage copy, and `holdsManifest` (a real folder holding a
+  regular `meta.json`) on the last-test write. Main also claims a model
   folder for each write (a stage, a commit, a partial delete) and
   refuses, never queues, a write that finds it claimed; a pick or a
   stage is released or cancelled only by the window that owns it.
@@ -945,8 +945,10 @@ comments cite them.
 - **`runtime-ep` accepts a staged folder** (no `meta.json`) for the
   install paths, refusing only a missing or linked folder.
 - **The import stage.** Desktop's copy checks its `AbortSignal` with
-  `throwIfAborted` between chunks, so a Cancel never surfaces as an
-  uncaught exception in main, and macOS picks pass `noResolveAliases`
+  `throwIfAborted` on entry, before it opens the read stream and after
+  the copy loop, and hands the signal to the read stream, which stops
+  the copy between chunks, so a Cancel never surfaces as an uncaught
+  exception in main, and macOS picks pass `noResolveAliases`
   so a file picked through a link keeps the link's name. Android
   copies each pick from its content URI with legacy `copyAsync`
   (`File.copy` in `expo-file-system` 55 refuses a content URI), so a
@@ -960,9 +962,11 @@ comments cite them.
   state and its card action carry a `variant` union (`catalog`, or
   `hf-id` with its seed), so an HF-id license without a seed can't be
   built.
-- **A row's EP change and its `Test embedder` state live at panel
-  level**, keyed by folder, so a failed listing that unmounts the rows
-  keeps both; the two exclude each other on a row.
+- **A row's EP change and its `Test embedder` state live in an
+  app-wide UI store** (`lib/stores/ui/installed-model-runs.ts`), keyed
+  by folder, so neither a failed listing that unmounts the rows nor
+  closing and reopening App Settings drops them; the two exclude each
+  other on a row.
 - **"The open story" for the drain kick is `currentStoryStore`'s
   story**, which is never cleared: after a story has been open, a kick
   from the landing warms that story's open branch, harmlessly.

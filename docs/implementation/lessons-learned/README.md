@@ -186,8 +186,9 @@ slice plans when relevant.
   the root, or every keyboard-avoiding surface measures a window that under
   edge-to-edge never shrinks. A Sheet whose size crosses `tall` while open
   pins `keyboardBehavior`: a flip while open kills its content scroll. A
-  sheet opened over an open keyboard closes it first (a phone Select from an
-  effect, its index unchanged).
+  Sheet opened over an open keyboard closes it before presenting; a phone
+  Select closes it as it opens, from an effect with its index unchanged,
+  without waiting.
 - [KAV `automaticOffset` × layout-entering animation race](./kav-automatic-offset-animation-race.md)
   — `react-native-keyboard-controller` KAV measures once;
   Reanimated-entry containers drive `paddingBottom` off
