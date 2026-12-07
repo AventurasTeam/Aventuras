@@ -663,6 +663,31 @@ describe('EmbeddingModelsPanel — + Add model', () => {
     expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
   })
 
+  it('use-curated opens nothing while an installed-models refresh is pending', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+    const hf = await openDialogVia('hf-id')
+    let land: (models: InstalledModelInfo[]) => void = () => {}
+    let refreshed: Promise<void> = Promise.resolve()
+    act(() => {
+      refreshed = refreshInstalledModels(
+        () =>
+          new Promise<InstalledModelInfo[]>((resolve) => {
+            land = resolve
+          }),
+      )
+    })
+
+    fireEvent.click(within(hf).getByRole('button', { name: 'use-curated' }))
+
+    await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
+    expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
+    await act(async () => {
+      land([])
+      await refreshed
+    })
+  })
+
   it.each(['complete-install', 'cancel-install'])(
     'releases the import pick once when its dialog ends with %s',
     async (button) => {
@@ -1023,6 +1048,25 @@ describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
     await act(async () => failures[0](new Error('late failure')))
 
     expect(screen.queryByText(t('settings:embedding.status.readFailed'))).toBeNull()
+  })
+
+  it("doesn't let a superseded read's rows replace the newer rows", async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    const settles: ((rows: StoryEmbeddingStatusRow[]) => void)[] = []
+    const listStatus = vi
+      .fn<() => Promise<StoryEmbeddingStatusRow[]>>()
+      .mockImplementationOnce(() => new Promise((resolve) => settles.push(resolve)))
+      .mockResolvedValue([ASH_ROW])
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)]),
+      listStoryStatus: listStatus,
+    })
+
+    expect(await screen.findByText('Ash and Ember')).toBeTruthy()
+    await act(async () => settles[0]([{ ...ASH_ROW, storyId: 's-old', title: 'Old Read' }]))
+
+    expect(screen.getByText('Ash and Ember')).toBeTruthy()
+    expect(screen.queryByText('Old Read')).toBeNull()
   })
 
   it('gives a local story a reason, not "not installed", once the listing has failed', async () => {
