@@ -1044,6 +1044,36 @@ describe('refreshEmbeddingStatus per story', () => {
 
     expect(shown('s1')).toBe(4)
   })
+
+  // A batch for s1 commits after the user opened s2: s1's About pill must not keep its old count.
+  it('recounts a drained story that is no longer the open one', async () => {
+    const ctx = await seedTwoStories()
+    staleEntities.set('b1', 3)
+    await refreshEmbeddingStatus('s1', ctx)
+    expect(shown('s1')).toBe(3)
+    staleEntities.set('b1', 0)
+    currentStoryStore.set({
+      storyId: 's2',
+      branchId: 'b2',
+      definition: storyDefinitionSchema.parse({
+        mode: 'adventure',
+        narration: 'first',
+        genre: { label: 'Fantasy', promptBody: 'high fantasy' },
+        tone: { label: 'Wry', promptBody: 'wry' },
+        setting: 'A keep on a hill.',
+        calendarSystemId: 'gregorian',
+        worldTimeOrigin: { year: 0 },
+      }),
+      settings,
+    })
+    buildDrainController(ctx)
+    const deps = vi.mocked(createDrainController).mock.calls.at(-1)?.[0]
+    if (deps === undefined) throw new Error('buildDrainController built no controller')
+
+    deps.onDrained('s1')
+
+    await vi.waitFor(() => expect(embeddingStatusStore.getState().staleByStory).toEqual({}))
+  })
 })
 
 describe('cancelStorySwap outcome', () => {

@@ -899,9 +899,9 @@ export function buildDrainController(
 ): ReturnType<typeof createDrainController> {
   // Recount rather than publish: the drain walks the OPEN BRANCH only, refreshEmbeddingStatus
   // counts every branch, and a story's count holds one meaning. Cheap: five indexed counts.
-  // Story mismatch = user navigated away mid-drain; drop it.
+  // Every drained story, open or not: counts are kept per story, and a batch can commit after the
+  // user opened another one.
   setDrainStatusSink((storyId) => {
-    if (currentStoryStore.getCurrentStory()?.storyId !== storyId) return
     void refreshEmbeddingStatus(storyId, ctx)
   })
   const controller = createDrainController({
