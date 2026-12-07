@@ -19,8 +19,10 @@ describe('embedderPlatformKey', () => {
     expect(embedderPlatformKey(os, undefined)).toBe(os)
   })
 
-  it('reads web without a bridge as unknown', () => {
-    expect(embedderPlatformKey('web', undefined)).toBeNull()
+  it('reads a web window without the desktop bridge as unknown', () => {
+    vi.stubGlobal('window', {})
+
+    expect(embedderPlatformKey('web')).toBeNull()
   })
 
   it.each(['freebsd', 'android', 'aix'])(
