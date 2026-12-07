@@ -135,8 +135,14 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
   const rootOf = (): string => deps.root ?? embeddersRoot()
   const picks = new Map<string, { senderId: number; files: readonly PickedFile[] }>()
   const staging = new Map<string, { senderId: number; controller: AbortController }>()
+  // Picks still in the OS dialog, per sender: a document that goes meanwhile marks its picks stale.
+  const pending = new Map<number, Set<{ stale: boolean }>>()
 
   async function pick(senderId: number): Promise<PickResult> {
+    const attempt = { stale: false }
+    const senderPicks = pending.get(senderId) ?? new Set()
+    pending.set(senderId, senderPicks)
+    senderPicks.add(attempt)
     try {
       // macOS would hand back a link's target: the Hugging Face cache's snapshot files are links.
       const chosen = await deps.showOpenDialog({
@@ -158,6 +164,8 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
         if (!info.isFile()) return { ok: false, message: `${name} is not a regular file` }
         files.push({ name, path, sizeBytes: info.size })
       }
+      // Its paths would outlive the document that asked for them.
+      if (attempt.stale) return { ok: true, pick: null }
       const handle = randomUUID()
       picks.set(handle, { senderId, files })
       return {
@@ -166,6 +174,9 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
       }
     } catch (error) {
       return { ok: false, message: messageOf(error) }
+    } finally {
+      senderPicks.delete(attempt)
+      if (senderPicks.size === 0 && pending.get(senderId) === senderPicks) pending.delete(senderId)
     }
   }
 
@@ -249,6 +260,8 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
   }
 
   function releaseFor(senderId: number): void {
+    for (const attempt of pending.get(senderId) ?? []) attempt.stale = true
+    pending.delete(senderId)
     for (const [handle, picked] of picks) {
       if (picked.senderId === senderId) picks.delete(handle)
     }

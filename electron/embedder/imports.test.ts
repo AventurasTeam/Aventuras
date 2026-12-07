@@ -513,6 +513,53 @@ describe('import pick lifetime', () => {
   })
 })
 
+describe('a pick pending across a navigation', () => {
+  /** Picks whose OS dialogs stay open until the test answers them, in call order. */
+  function heldDialogPicks(filePaths: string[]) {
+    const answers: (() => void)[] = []
+    const picks = createImportPicks({
+      root: tempDir('import-root-'),
+      showOpenDialog: () =>
+        new Promise((resolve) => {
+          answers.push(() => resolve({ canceled: false, filePaths }))
+        }),
+    })
+    return { picks, answers }
+  }
+
+  it("hands out no pick whose window's document went while its dialog was open", async () => {
+    const { paths } = sourceSet()
+    const { picks, answers } = heldDialogPicks(paths)
+
+    const stale = picks.pick(1)
+    const other = picks.pick(2)
+    await until(() => answers.length === 2)
+    picks.releaseFor(1)
+    answers[0]()
+    answers[1]()
+
+    await expect(stale).resolves.toEqual({ ok: true, pick: null })
+    const kept = await other
+    expect(kept).toMatchObject({ ok: true, pick: { handle: expect.any(String) } })
+  })
+
+  it('hands out a pick the reloaded document opens afterwards', async () => {
+    const { paths } = sourceSet()
+    const { picks, answers } = heldDialogPicks(paths)
+
+    picks.releaseFor(1)
+    const fresh = picks.pick(1)
+    await until(() => answers.length === 1)
+    answers[0]()
+
+    const result = await fresh
+    if (!result.ok || result.pick === null) throw new Error('expected a pick')
+    await expect(
+      picks.stage(1, { handle: result.pick.handle, modelId: MODEL_ID }),
+    ).resolves.toMatchObject({ ok: true })
+  })
+})
+
 describe('import stage lifetime', () => {
   it("aborts a window's running stage when it goes, keeping the folder claimed until its cleanup ends, and leaves another window's stage running", async () => {
     const { paths } = largeSourceSet()

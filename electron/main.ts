@@ -434,13 +434,8 @@ async function boot(): Promise<void> {
   ipcMain.handle('embedder:remove-installed', (_e, args: unknown) =>
     removeInstalledModel(args, { isFolderBusy: embedderCalls.isFolderBusy }),
   )
-  ipcMain.handle('embedder:pick-import', async (event) => {
-    const senderId = event.sender.id
-    const result = await importPicks.pick(senderId)
-    // The window can close while the OS dialog is open, after its own release already ran.
-    if (event.sender.isDestroyed()) importPicks.releaseFor(senderId)
-    return result
-  })
+  // A navigation, crash or close while the OS dialog is open releases the sender, staling the pick.
+  ipcMain.handle('embedder:pick-import', (event) => importPicks.pick(event.sender.id))
   // The payload is validated in stage: the renderer names a handle, never a path.
   ipcMain.handle('embedder:stage-import', (event, args: unknown) =>
     importPicks.stage(event.sender.id, args),
