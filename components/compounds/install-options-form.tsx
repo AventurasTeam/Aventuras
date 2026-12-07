@@ -71,12 +71,14 @@ export function InstallOptionsForm({
   }))
   // The fields scroll and shrink while the actions stay outside them, so a short panel (a
   // phone's keyboard up with Advanced open) keeps Cancel on screen (overlays.md → Pinned actions).
+  // On web the scroller clips its edges: the inset, cancelled by the margin, clears the
+  // Inputs' 3px focus ring without moving the fields.
   return (
     <View className="shrink gap-4">
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        className="shrink"
-        contentContainerClassName="gap-3"
+        className="shrink web:-m-1"
+        contentContainerClassName="gap-3 web:p-1"
       >
         {modelIdField?.(control)}
         {graphs.length > 1 ? (

@@ -172,3 +172,74 @@ export const ModelIdSlot: Story = {
     await waitFor(() => expect(importButton).not.toHaveAttribute('aria-disabled', 'true'))
   },
 }
+
+// Shorter than the form with `Advanced` open, capped and clipped as `DialogContent` is.
+const SHORT_PANEL_PX = 300
+// The Input's focus ring is `ring-[3px]`, drawn outside its border.
+const FOCUS_RING_PX = 3
+
+// The disclosure animates its height open: wait until its region stops growing before measuring.
+async function settled(field: HTMLElement): Promise<void> {
+  const region = field.closest<HTMLElement>('[role="region"]')
+  if (region === null) throw new Error('No disclosure region above the field')
+  let last = Number.NaN
+  await waitFor(() => {
+    const height = region.getBoundingClientRect().height
+    const grew = height !== last
+    last = height
+    expect(grew).toBe(false)
+  })
+}
+
+function scrollerOf(element: HTMLElement): HTMLElement {
+  for (let node = element.parentElement; node !== null; node = node.parentElement) {
+    if (getComputedStyle(node).overflowY === 'auto') return node
+  }
+  throw new Error('No scroll container above the field')
+}
+
+/**
+ * A short panel (a phone's keyboard up): a prefix field scrolled into reach shows above the
+ * actions, the actions stay on screen, and the field's focus ring clears the scroller's clipped edges.
+ */
+export const ShortPanelKeepsTheActions: Story = {
+  args: {
+    defaultValues: DEFAULTS,
+    graphs: GRAPHS,
+    executionProviders: THREE_EPS,
+    submitLabel: t('embedder:options.continue'),
+    onSubmit: fn(),
+    onCancel: fn(),
+  },
+  render: (args) => (
+    <View
+      testID="short-panel"
+      style={{ maxHeight: SHORT_PANEL_PX, overflow: 'hidden', flexDirection: 'column' }}
+    >
+      <InstallOptionsForm {...args} />
+    </View>
+  ),
+  play: async () => {
+    await userEvent.click(screen.getByText(ADVANCED))
+    const query = await screen.findByRole('textbox', { name: QUERY_PREFIX })
+    await settled(query)
+    // The user scrolls the field into reach, then focuses it.
+    query.scrollIntoView({ block: 'nearest' })
+    await userEvent.click(query)
+
+    const panel = screen.getByTestId('short-panel').getBoundingClientRect()
+    const field = query.getBoundingClientRect()
+    const cancel = screen.getByRole('button', { name: t('embedder:action.cancel') })
+    for (const action of [submit(), cancel]) {
+      const rect = action.getBoundingClientRect()
+      expect(rect.top).toBeGreaterThanOrEqual(panel.top)
+      expect(rect.bottom).toBeLessThanOrEqual(panel.bottom + 0.5)
+      expect(field.bottom).toBeLessThanOrEqual(rect.top)
+    }
+    expect(field.top).toBeGreaterThanOrEqual(panel.top)
+
+    const scroller = scrollerOf(query).getBoundingClientRect()
+    expect(field.left - scroller.left).toBeGreaterThanOrEqual(FOCUS_RING_PX)
+    expect(scroller.right - field.right).toBeGreaterThanOrEqual(FOCUS_RING_PX)
+  },
+}
