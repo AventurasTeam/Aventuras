@@ -261,6 +261,20 @@ describe('createEmbedderDownloadDriver (native) — downloadFile', () => {
     expect(fileAt('meta.json')).toBe('{}')
   })
 
+  it('refuses an id that names no model folder before any transfer', async () => {
+    serveDownloads('GRAPH')
+
+    await expect(
+      createEmbedderDownloadDriver().downloadFile({
+        modelId: '..',
+        row: lfsRow,
+        onProgress: vi.fn(),
+      }),
+    ).rejects.toThrow(/not a valid model id/)
+    expect(createDownloadResumable).not.toHaveBeenCalled()
+    expect(disk.dirs.size).toBe(0)
+  })
+
   it('skips a completed file whose hash matches the expected LFS hash', async () => {
     disk.dirs.add(dirOf())
     disk.files.set(`${dirOf()}/model.onnx`, 'GRAPH')
@@ -517,6 +531,14 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     )
   })
 
+  it('refuses an id that names no model folder before writing anything', async () => {
+    await expect(
+      createEmbedderDownloadDriver().persistInstall({ ...gemmaArgs('Gemma terms'), modelId: '..' }),
+    ).rejects.toThrow(/not a valid model id/)
+
+    expect(disk.log).toEqual([])
+  })
+
   it('refuses a manifest that fails the schema before writing anything', async () => {
     await expect(
       createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms', 0)),
@@ -558,6 +580,22 @@ describe('createEmbedderDownloadDriver (native) — deletePartial', () => {
     expect(disk.dirs.has(dirOf())).toBe(false)
     expect(fileAt('model.onnx.part')).toBeUndefined()
   })
+
+  // `..` resolves to the app's files folder, '' and '.' to the embedders root itself.
+  it.each(['..', '.', ''])(
+    "refuses the id '%s', which names no model's folder, and deletes nothing",
+    async (modelId) => {
+      disk.dirs.add(modelDir(modelId).uri)
+
+      await expect(createEmbedderDownloadDriver().deletePartial(modelId)).rejects.toThrow(
+        /not a valid model id/,
+      )
+
+      expect(disk.dirs.has(modelDir(modelId).uri)).toBe(true)
+      expect(evictBundle).not.toHaveBeenCalled()
+      expect(disk.log).toEqual([])
+    },
+  )
 
   it('reports a folder that was never created, releasing any session cached under the id', async () => {
     await expect(createEmbedderDownloadDriver().deletePartial(MODEL_ID)).resolves.toBe('absent')

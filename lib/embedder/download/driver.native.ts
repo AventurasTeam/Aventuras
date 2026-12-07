@@ -108,6 +108,13 @@ function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
   }
 }
 
+// An id the rule refuses names no model's folder: `..` resolves to the app's files folder, '' and
+// '.' to the embedders root itself.
+function folderOf(modelId: string): Directory {
+  if (!isValidModelId(modelId)) throw new Error(`${modelId} is not a valid model id`)
+  return modelDir(modelId)
+}
+
 // A committed install is never a partial: no download, stage or delete touches a folder holding one.
 function holdsManifest(dir: Directory): boolean {
   return new File(dir, 'meta.json').exists
@@ -197,7 +204,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     async downloadFile({ modelId, row, onProgress }) {
       // Each attempt starts uncancelled: a Cancel stops the attempt it lands on, never the next.
       cancelled = false
-      const dir = modelDir(modelId)
+      const dir = folderOf(modelId)
       if (holdsManifest(dir)) {
         throw new EmbedderDownloadError(
           'invalid-request',
@@ -282,7 +289,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     // Native has no stream-time hash (desktop hashes inline in main), so read the file back.
     async computeSha256({ modelId, fileName }) {
-      return (await hashFile(new File(modelDir(modelId), fileName))).toLowerCase()
+      return (await hashFile(new File(folderOf(modelId), fileName))).toLowerCase()
     },
 
     async cancelDownload() {
@@ -318,6 +325,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     async persistInstall(args) {
       const { modelId, licenseText, attestation, manifest } = checkInstallArgs(args)
+      const dir = folderOf(modelId)
       const meta = localModelMetaSchema.parse({
         id: modelId,
         installedAt: attestation.timestamp,
@@ -328,7 +336,6 @@ export function createEmbedderDownloadDriver(): DialogDriver {
         licenseText === null
           ? attestation
           : { ...attestation, licenseSha256: await sha256Hex(licenseText) }
-      const dir = modelDir(modelId)
       if (!dir.exists) dir.create({ intermediates: true })
       if (licenseText !== null) new File(dir, 'LICENSE.txt').write(licenseText)
       new File(dir, '.attestation').write(JSON.stringify(recorded, null, 2))
@@ -336,7 +343,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     },
 
     async deletePartial(modelId) {
-      const dir = modelDir(modelId)
+      const dir = folderOf(modelId)
       if (holdsManifest(dir)) return 'kept-installed'
       await evictBundle(modelId)
       if (!dir.exists) return 'absent'
