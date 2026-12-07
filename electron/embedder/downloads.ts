@@ -441,6 +441,9 @@ async function prepareInstallFolder(destDir: string): Promise<void> {
   const folder = await inspectForWrite(destDir)
   if (folder === 'file') throw new Error(`Refusing to install into a file: ${destDir}`)
   if (folder === 'absent') await mkdir(destDir, { recursive: true })
+  if (await holdsManifest(destDir)) {
+    throw new Error(`Refusing to install over an installed model: ${destDir}`)
+  }
 }
 
 // meta.json is the install's commit marker: a failure before the rename must leave none.

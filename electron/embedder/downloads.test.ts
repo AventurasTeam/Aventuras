@@ -930,6 +930,19 @@ describe('persistInstall', () => {
     expect(readdirSync(dir)).toEqual([])
   })
 
+  it('refuses a folder already holding a committed install and writes nothing into it', async () => {
+    const dir = freshDir()
+    const committed = JSON.stringify({ id: 'Xenova/all-MiniLM-L6-v2', dim: 384 })
+    writeFileSync(join(dir, 'meta.json'), committed)
+    writeFileSync(join(dir, 'model.onnx'), 'installed weights')
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/installed model/)
+
+    expect(fsHook.log).toEqual([])
+    expect(readdirSync(dir).sort()).toEqual(['meta.json', 'model.onnx'])
+    expect(readFileSync(join(dir, 'meta.json'), 'utf8')).toBe(committed)
+  })
+
   it('refuses a model folder that is a link and writes nothing through it', async () => {
     const parent = freshDir()
     const outside = freshDir()
