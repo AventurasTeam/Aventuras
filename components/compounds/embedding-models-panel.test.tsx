@@ -766,6 +766,22 @@ describe('EmbeddingModelsPanel — + Add model', () => {
       const curated = await screen.findByTestId('download-dialog-catalog')
       expect(curated.getAttribute('data-model')).toBe(LIGHTWEIGHT.id)
     })
+
+    it('waits while App Settings is covered, then opens on its return', async () => {
+      const refresh = await requestCuratedDuringRefresh()
+      act(() => routeFocus.set(false))
+
+      await refresh.land([])
+
+      // Positive control: the listing has landed.
+      await whenAddReady()
+      expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
+
+      act(() => routeFocus.set(true))
+
+      const curated = await screen.findByTestId('download-dialog-catalog')
+      expect(curated.getAttribute('data-model')).toBe(LIGHTWEIGHT.id)
+    })
   })
 
   it.each(['complete-install', 'cancel-install'])(

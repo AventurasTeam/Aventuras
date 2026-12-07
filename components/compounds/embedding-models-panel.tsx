@@ -363,7 +363,8 @@ export function EmbeddingModelsPanel({
     [openSession],
   )
 
-  // A `use-curated` waits out a pending refresh (IC4), then re-checks against the landed listing.
+  // A `use-curated` waits out a pending refresh (IC4), then re-checks against the landed listing;
+  // it also waits for focus, since a dialog portals over a Story Settings pushed above the panel.
   const [curatedHandoff, setCuratedHandoff] = useState<string | null>(null)
   const [curatedNotStarted, setCuratedNotStarted] = useState(false)
   if (curatedNotStarted && installReady) setCuratedNotStarted(false)
@@ -375,13 +376,13 @@ export function EmbeddingModelsPanel({
       setCuratedNotStarted(true)
       return
     }
-    if (!installReady) return
+    if (!installReady || !focused) return
     setCuratedHandoff(null)
     const entry = getCatalogEntry(curatedHandoff)
     if (entry !== undefined && findInstallCollision(entry.id, listing)?.kind !== 'installed') {
       startCuratedInstall(entry)
     }
-  }, [curatedHandoff, listingFailed, installReady, listing, startCuratedInstall])
+  }, [curatedHandoff, listingFailed, installReady, focused, listing, startCuratedInstall])
 
   const onImport = async () => {
     setPickError(null)
