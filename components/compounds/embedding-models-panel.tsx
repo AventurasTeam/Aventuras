@@ -236,7 +236,16 @@ export function EmbeddingModelsPanel({
   useLayoutEffect(() => {
     setNotInstalled(curatedNotInstalled(listing))
   }, [listing, landed])
-  const findCollision = useCallback((id: string) => findInstallCollision(id, listing), [listing])
+  // One function for the dialog's life, so a new listing doesn't restart its Hugging Face resolve;
+  // it reads the newest listing when called.
+  const listingRef = useRef(listing)
+  useLayoutEffect(() => {
+    listingRef.current = listing
+  }, [listing])
+  const findCollision = useCallback(
+    (id: string) => findInstallCollision(id, listingRef.current),
+    [],
+  )
 
   const setDefault = useCallback((modelId: string) => {
     void setEmbedderDefaults(

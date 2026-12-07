@@ -1020,6 +1020,22 @@ describe('EmbeddingModelsPanel — + Add model', () => {
     expect(screen.queryByRole('button', { name: `get ${MULTILINGUAL.id}` })).toBeNull()
   })
 
+  it("keeps the dialog's collision check one function, answering from the newest listing", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+    await openDialogVia('hf-id')
+    const findCollision = dialogProps.current?.findCollision
+    if (findCollision === undefined) throw new Error('The panel hands the dialog a collision check')
+    expect(findCollision('acme/tiny-embed')).toBeNull()
+
+    await act(() => refreshInstalledModels(async () => [hfRow('acme/tiny-embed')]))
+
+    // Positive control: the new listing has landed.
+    expect(await screen.findByTestId('embedding-model-row-acme/tiny-embed')).toBeTruthy()
+    expect(dialogProps.current?.findCollision).toBe(findCollision)
+    expect(findCollision('acme/tiny-embed')).toEqual({ kind: 'installed' })
+  })
+
   it('keeps an open download dialog mounted when a refresh fails', async () => {
     await seed({ embeddingModelId: MULTILINGUAL.id, embeddingBackend: 'local' })
     const listInstalled = vi.fn(
