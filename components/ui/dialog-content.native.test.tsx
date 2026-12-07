@@ -93,8 +93,9 @@ const CONTENTS = [
   ],
   [
     'AlertDialog',
+    // A held-open root answers through onOpenChange (alert-dialog-cancel-enforcement.test.ts).
     () => (
-      <AlertDialog open>
+      <AlertDialog open onOpenChange={() => {}}>
         <AlertDialogContent />
       </AlertDialog>
     ),
