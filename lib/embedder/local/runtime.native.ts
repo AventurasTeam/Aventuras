@@ -100,8 +100,12 @@ async function releaseBundle(modelId: string, entry: Promise<SessionBundle>): Pr
   } catch {
     return
   }
+  await releaseSession(modelId, bundle.session)
+}
+
+async function releaseSession(modelId: string, session: InferenceSession): Promise<void> {
   try {
-    await bundle.session.release()
+    await session.release()
   } catch (error) {
     logger.warn('embedder.session_release_failed', { modelId, error: messageOf(error) })
   }
@@ -231,14 +235,20 @@ async function createBundle(modelId: string, ep: ExecutionProviderName): Promise
   const modelPath = new File(modelDir(modelId), 'model.onnx').uri.replace(/^file:\/\//, '')
 
   const ort = await loadOrt()
-  const [session, tokenizer] = await Promise.all([
+  const [session, tokenizer] = await Promise.allSettled([
     // An explicit ['cpu'] turns ORT-RN's CPU memory arena off; passing no options keeps it on.
     ep === 'cpu'
       ? ort.InferenceSession.create(modelPath)
       : ort.InferenceSession.create(modelPath, { executionProviders: [ep] }),
     getTokenizerOnly(modelId),
   ])
-  return { session, tokenizer, ort }
+  if (session.status === 'rejected') throw session.reason
+  if (tokenizer.status === 'rejected') {
+    // No bundle will hold the built session, so nothing else would release it.
+    await releaseSession(modelId, session.value)
+    throw tokenizer.reason
+  }
+  return { session: session.value, tokenizer: tokenizer.value, ort }
 }
 
 async function buildBundle(modelId: string): Promise<SessionBundle> {
