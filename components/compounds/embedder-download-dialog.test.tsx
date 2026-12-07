@@ -564,6 +564,29 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledTimes(2))
   })
 
+  it('logs a failed runtime.json write as such, not as a failed save', async () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const { driver } = fakeDriver({
+      writeRuntimeEp: async () => {
+        throw new Error('EACCES: permission denied')
+      },
+    })
+    renderDialog({ init: HF_INIT, driver })
+
+    await acceptLicense()
+    await confirmOptions()
+
+    expect(await screen.findByText(t('embedder:failedTitle.persistFailed'))).toBeTruthy()
+    expect(error).toHaveBeenCalledWith('embedder.runtime_write_failed', {
+      modelId: MODEL_ID,
+      ep: 'cpu',
+      error: 'EACCES: permission denied',
+    })
+    expect(error).not.toHaveBeenCalledWith('embedder.persist_failed', expect.anything())
+    expect(driver.smokeTestEmbed).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+
   it('says the files went, naming no EP, when the platform offers one', async () => {
     const { driver } = fakeDriver({
       smokeTestEmbed: async () => {

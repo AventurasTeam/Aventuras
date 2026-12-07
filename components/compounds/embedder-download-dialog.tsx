@@ -1425,6 +1425,12 @@ function persistArgs(args: {
 
 type CommitPhase = 'runtime' | 'smoke' | 'persist'
 
+const COMMIT_FAILURE_EVENT = {
+  runtime: 'embedder.runtime_write_failed',
+  smoke: 'embedder.smoke_test_failed',
+  persist: 'embedder.persist_failed',
+} as const satisfies Record<CommitPhase, `embedder.${string}`>
+
 async function commitInstall(
   ctx: StepContext & {
     modelId: string
@@ -1460,11 +1466,7 @@ async function commitInstall(
       dispatch({ type: 'embedder-error', message })
       return
     }
-    logger.error(at.phase === 'smoke' ? 'embedder.smoke_test_failed' : 'embedder.persist_failed', {
-      modelId,
-      ep,
-      error: message,
-    })
+    logger.error(COMMIT_FAILURE_EVENT[at.phase], { modelId, ep, error: message })
     // The cleanup's eviction also drops a session that built and then failed at run time.
     await cleanUp(driver, modelId)
     if (isCancelled()) return
