@@ -96,11 +96,20 @@ export function parseHfModelInput(input: string): { ok: true; id: string } | { o
   return isValidModelId(candidate) ? { ok: true, id: candidate } : { ok: false }
 }
 
-// AbortSignal.timeout is a static Hermes has historically lacked (model-card.ts builds the same).
-function fetchWithTimeout(fetchImpl: typeof fetch, url: string): Promise<Response> {
+// The timer runs through `read`: a 200 whose body never ends must time out too. AbortSignal.timeout
+// is a static Hermes has historically lacked (model-card.ts builds the same).
+async function fetchWithTimeout<T>(
+  fetchImpl: typeof fetch,
+  url: string,
+  read: (res: Response) => Promise<T>,
+): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
-  return fetchImpl(url, { signal: controller.signal }).finally(() => clearTimeout(timer))
+  try {
+    return await read(await fetchImpl(url, { signal: controller.signal }))
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function notFound(): HfResolveResult {
@@ -122,23 +131,23 @@ export async function resolveHfModel(
   const parsed = parseHfModelInput(input)
   if (!parsed.ok) return notFound()
 
-  let res: Response
+  let listing: { ok: true; body: unknown } | { ok: false; res: Response }
   try {
-    res = await fetchWithTimeout(fetchImpl, `${HF_ORIGIN}/api/models/${parsed.id}?blobs=true`)
+    listing = await fetchWithTimeout(
+      fetchImpl,
+      `${HF_ORIGIN}/api/models/${parsed.id}?blobs=true`,
+      async (res) => (res.ok ? { ok: true, body: await res.json() } : { ok: false, res }),
+    )
   } catch (error) {
     return unreachable(messageOf(error))
   }
-  // An absent repo answers 401, not 404; a private one looks the same to a client with no token.
-  if (res.status === 401 || res.status === 404) return notFound()
-  if (!res.ok) return unreachable(`HTTP ${res.status} ${res.statusText}`.trim())
-
-  let body: unknown
-  try {
-    body = await res.json()
-  } catch (error) {
-    return unreachable(messageOf(error))
+  if (!listing.ok) {
+    const { res } = listing
+    // An absent repo answers 401, not 404; a private one looks the same to a client with no token.
+    if (res.status === 401 || res.status === 404) return notFound()
+    return unreachable(`HTTP ${res.status} ${res.statusText}`.trim())
   }
-  const info = hfModelInfoSchema.safeParse(body)
+  const info = hfModelInfoSchema.safeParse(listing.body)
   if (!info.success || !isValidModelId(info.data.id)) {
     return unreachable('Hugging Face returned a model listing this app cannot read')
   }

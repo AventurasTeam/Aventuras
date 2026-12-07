@@ -333,6 +333,32 @@ describe('resolveHfModel — refusals', () => {
     })
   })
 
+  it('times out a 200 whose body never ends as unreachable', async () => {
+    vi.useFakeTimers()
+    try {
+      // Like a real fetch, an abort on the request's signal errors its body stream.
+      const fetchImpl = vi.fn<typeof fetch>(async (_url, init) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(stream) {
+            stream.enqueue(new TextEncoder().encode('{"id":'))
+            init?.signal?.addEventListener('abort', () => stream.error(new Error('aborted')))
+          },
+        })
+        return new Response(body, { status: 200 })
+      })
+      let outcome: unknown = null
+      void resolveHfModel('acme/x', fetchImpl).then((result) => {
+        outcome = result
+      })
+
+      await vi.advanceTimersByTimeAsync(15_000)
+
+      expect(outcome).toEqual({ ok: false, failure: { kind: 'unreachable', message: 'aborted' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('reads a listing it cannot parse as unreachable', async () => {
     const result = await resolveHfModel(
       'acme/x',
