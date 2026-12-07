@@ -361,14 +361,15 @@ past both edges at once — header above the top, actions below the
 bottom — and neither is reachable, because nothing in the chain
 scrolls to bring them back.
 
-`DialogContent` caps itself at 90% of the window height and scrolls
-its own children. On web the cap is measured from
-`useWindowDimensions()` rather than a `vh` unit. On native the panel
-sits in a frame that reserves the soft keyboard's height (driven off
-`useReanimatedKeyboardAnimation`, not a `KeyboardAvoidingView`) and
-caps at 90% of that frame (AlertDialog shares it), so with a keyboard up the panel centres in
-the space above it and its actions stay on screen. The corner close
-button sits outside the scroll region and stays pinned.
+`DialogContent` caps itself at 90% of the available height and
+scrolls its own children. On web that is the window height, measured
+from `useWindowDimensions()` rather than a `vh` unit. On native the
+panel sits in a frame that reserves the soft keyboard's height
+(driven off `useReanimatedKeyboardAnimation`, not a
+`KeyboardAvoidingView`) and caps at 90% of that frame, which
+AlertDialog shares. With a keyboard up the panel centres in the space
+above it and its actions stay on screen. The corner close button sits
+outside the scroll region and stays pinned.
 
 `scrollable={false}` opts a host out of the primitive-owned scroll
 region. It does not opt out of the cap, which always applies. Use
@@ -405,9 +406,10 @@ primitive can see among its own children, not in what the two
 surfaces want.
 
 **Verified on native.** Both paths were measured on an Android
-emulator at 1080x2400 (`app/dev/dialog.tsx`, 2026-09-04). The panel
-settled at exactly 2160px under either, when native still measured
-the cap from the window. On the default host the
+emulator at 1080x2400 (`app/dev/dialog.tsx`, 2026-09-04; panel height
+re-measured 2026-12-07). The panel settles at 2126px under either:
+90% of the 2364px keyboard frame inside the overlay's padding. On the
+default host the
 scroller clamps at the panel edge and the actions row scrolls into
 reach at the end, as the pinning note above describes; under
 `scrollable={false}` the host's own scroller clamps above the actions,
