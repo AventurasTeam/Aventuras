@@ -107,7 +107,10 @@ const SHEET_HEIGHT_PCT: Record<ContentSheetSize, `${number}%`> = {
   medium: '60%',
 }
 
-const ABOVE_DIALOG: ViewStyle = { zIndex: 100 }
+// A Select's native layer is a sibling of Dialog's overlay (z-50) and the Toaster (z-100) in the
+// root portal host, where zIndex orders siblings: between them, a Select opened from a dialog
+// opens over it and a toast still shows over the Select (toast.md → Z-index).
+const ABOVE_DIALOG: ViewStyle = { zIndex: 60 }
 
 function PhoneSheetContent({
   className,
@@ -158,7 +161,6 @@ function PhoneSheetContent({
     // Root context lookup happy. BottomSheetModal would portal again and lose it.
     <SelectBase.Portal hostName={portalHost}>
       <FullWindowOverlay>
-        {/* Above Dialog's z-50 overlay, a sibling in the same host, as Popover's overlay is. */}
         <View
           style={[
             StyleSheet.absoluteFill,
@@ -270,7 +272,11 @@ function PopoverContent({
   return (
     <SelectBase.Portal hostName={portalHost}>
       <FullWindowOverlay>
-        <SelectBase.Overlay style={Platform.select({ native: StyleSheet.absoluteFill })}>
+        <SelectBase.Overlay
+          style={Platform.select({
+            native: StyleSheet.flatten([StyleSheet.absoluteFill, ABOVE_DIALOG]),
+          })}
+        >
           <TextClassContext.Provider value="text-fg-primary">
             {/* Full-size, as in PopoverContent: without a full-size layer between the
                 pressable overlay and the positioned options, Android leaves them out of

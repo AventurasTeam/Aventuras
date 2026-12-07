@@ -416,9 +416,12 @@ Implementation shape:
   describes; no consumer change needed. Opened over a keyboard already
   up (a dialog's focused field), it closes the keyboard first, as a
   Sheet does.
-- **Above a dialog.** The phone sheet's layer sits above Dialog's
-  overlay (both portal into the same host), as Popover's does, so a
-  Select inside a Dialog opens over it.
+- **Above a dialog, below a toast.** On native, Select's layer (the
+  phone sheet and the tablet / desktop popover alike) is a sibling of
+  Dialog's overlay and the Toaster in the root portal host, where
+  `zIndex` orders siblings: Dialog at 50, Select at 60, the Toaster at
+  100 ([`toast.md → Z-index`](./toast.md#z-index)). A Select inside a
+  Dialog opens over it, and a toast still shows over an open Select.
 
 ---
 
