@@ -295,16 +295,42 @@ function openStory(storyId: string): void {
   })
 }
 
-function renderPanel(props: Partial<EmbeddingModelsPanelProps> = {}) {
-  return render(
+function panel(props: Partial<EmbeddingModelsPanelProps> = {}) {
+  return (
     <EmbeddingModelsPanel
       listInstalled={noneInstalled}
       createDriver={() => STUB_DRIVER}
       pickImportFiles={pickFiles}
       listStoryStatus={noStoryStatus}
       {...props}
-    />,
+    />
   )
+}
+
+function renderPanel(props: Partial<EmbeddingModelsPanelProps> = {}) {
+  return render(panel(props))
+}
+
+/** A lister whose scan lands, or fails, when the test says. */
+function heldLister() {
+  let settle: { land: (models: InstalledModelInfo[]) => void; fail: (error: Error) => void } = {
+    land: () => {},
+    fail: () => {},
+  }
+  const listInstalled = vi.fn(
+    () =>
+      new Promise<InstalledModelInfo[]>((resolve, reject) => {
+        settle = { land: resolve, fail: reject }
+      }),
+  )
+  return {
+    listInstalled,
+    land: (models: InstalledModelInfo[]) =>
+      act(async () => {
+        settle.land(models)
+        await Promise.resolve()
+      }),
+  }
 }
 
 function testedRow(entry: CatalogModelEntry, at: number): InstalledModelInfo {
@@ -666,7 +692,7 @@ describe('EmbeddingModelsPanel — + Add model', () => {
   describe('use-curated while an installed-models refresh is pending', () => {
     async function requestCuratedDuringRefresh() {
       await seed({ embeddingModelId: null, embeddingBackend: 'local' })
-      renderPanel()
+      const { rerender } = renderPanel()
       const hf = await openDialogVia('hf-id')
       let land: (models: InstalledModelInfo[]) => void = () => {}
       let fail: (error: Error) => void = () => {}
@@ -686,6 +712,7 @@ describe('EmbeddingModelsPanel — + Add model', () => {
       await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
       expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
       return {
+        rerender,
         land: (models: InstalledModelInfo[]) =>
           act(async () => {
             land(models)
@@ -778,6 +805,54 @@ describe('EmbeddingModelsPanel — + Add model', () => {
       expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
 
       act(() => routeFocus.set(true))
+
+      const curated = await screen.findByTestId('download-dialog-catalog')
+      expect(curated.getAttribute('data-model')).toBe(LIGHTWEIGHT.id)
+    })
+
+    // The panel's own mount effect begins that refresh after the render that read the listing ready.
+    it('waits for a refresh begun in the commit that returns focus', async () => {
+      const refresh = await requestCuratedDuringRefresh()
+      act(() => routeFocus.set(false))
+      await refresh.land([])
+      await whenAddReady()
+      const rescan = heldLister()
+
+      act(() => {
+        routeFocus.set(true)
+        refresh.rerender(panel({ listInstalled: rescan.listInstalled }))
+      })
+
+      // Positive control: the refresh began in that commit.
+      expect(rescan.listInstalled).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
+
+      await rescan.land([])
+
+      const curated = await screen.findByTestId('download-dialog-catalog')
+      expect(curated.getAttribute('data-model')).toBe(LIGHTWEIGHT.id)
+    })
+
+    it('waits for a refresh begun in the commit of the request, past a failed listing', async () => {
+      await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+      const { rerender } = renderPanel()
+      const hf = await openDialogVia('hf-id')
+      await act(() => refreshInstalledModels(() => Promise.reject(new Error('disk read failed'))))
+      expect(
+        await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+      ).toBeTruthy()
+      const rescan = heldLister()
+
+      act(() => {
+        fireEvent.click(within(hf).getByRole('button', { name: 'use-curated' }))
+        rerender(panel({ listInstalled: rescan.listInstalled }))
+      })
+
+      // Positive control: the refresh began in that commit.
+      expect(rescan.listInstalled).toHaveBeenCalledTimes(1)
+      expect(screen.queryByText(t('settings:embedding.curatedNotStarted'))).toBeNull()
+
+      await rescan.land([])
 
       const curated = await screen.findByTestId('download-dialog-catalog')
       expect(curated.getAttribute('data-model')).toBe(LIGHTWEIGHT.id)

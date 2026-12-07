@@ -371,6 +371,9 @@ export function EmbeddingModelsPanel({
   const listingFailed = installedState.status === 'error' && newest === landed
   useEffect(() => {
     if (curatedHandoff === null) return
+    // Live, not from render: an earlier effect in this commit (useInstalledModels') may begin one.
+    const live = installedModelsStore.getRefreshes()
+    if (live.newest !== live.landed) return
     if (listingFailed) {
       setCuratedHandoff(null)
       setCuratedNotStarted(true)
