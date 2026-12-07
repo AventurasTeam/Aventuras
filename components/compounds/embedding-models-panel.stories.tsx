@@ -1203,3 +1203,98 @@ export const EpChangeAndTestExcludeEachOther: Story = {
     expect(testButton()).not.toHaveAttribute('aria-disabled', 'true')
   },
 }
+
+/**
+ * A failed listing unmounts a row mid-Test: once it recovers, Test and the picker stay held off
+ * until the original Test settles, and its result lands on the remounted row.
+ */
+export const TestSurvivesAFailedListing: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: noopSetModelEp(),
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, runTest } = args
+    if (listInstalled == null || runTest == null) throw new Error('The story injects both seams')
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    mocked(runTest).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    const testButtonIn = (row: HTMLElement) =>
+      within(row).getByRole('button', { name: testName(LIGHTWEIGHT.displayName) })
+    await epPicker(LIGHTWEIGHT.id)
+    await userEvent.click(testButtonIn(await rowOf(LIGHTWEIGHT.id)))
+    await waitFor(async () =>
+      expect(testButtonIn(await rowOf(LIGHTWEIGHT.id))).toHaveAttribute('aria-disabled', 'true'),
+    )
+
+    await refreshInstalledModels(() => Promise.reject(new Error('disk read failed')))
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId(rowTestId(LIGHTWEIGHT.id))).not.toBeInTheDocument()
+
+    await refreshInstalledModels(listInstalled)
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    const row = await rowOf(LIGHTWEIGHT.id)
+    expect(testButtonIn(row)).toHaveAttribute('aria-disabled', 'true')
+    expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true')
+
+    finishTest({ ok: true, dim: LIGHTWEIGHT.dim, ms: 42 })
+    expect(
+      await within(row).findByText(
+        t('settings:embedding.testOk', { dim: LIGHTWEIGHT.dim, ms: 42 }),
+      ),
+    ).toBeInTheDocument()
+    expect(testButtonIn(row)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(runTest).toHaveBeenCalledTimes(1)
+  },
+}
+
+/** A Test that settles after its model left the listing leaves nothing for a reinstall. */
+export const TestSettlingAfterItsModelLeftKeepsNothing: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: noopSetModelEp(),
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, runTest } = args
+    if (listInstalled == null || runTest == null) throw new Error('The story injects both seams')
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    mocked(runTest).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    const testButtonIn = (row: HTMLElement) =>
+      within(row).getByRole('button', { name: testName(LIGHTWEIGHT.displayName) })
+    await epPicker(LIGHTWEIGHT.id)
+    await userEvent.click(testButtonIn(await rowOf(LIGHTWEIGHT.id)))
+
+    await refreshInstalledModels(() => Promise.resolve([]))
+    expect(await screen.findByText(t('settings:embedding.noneInstalled'))).toBeInTheDocument()
+    finishTest({ ok: true, dim: LIGHTWEIGHT.dim, ms: 42 })
+    await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBeGreaterThan(1))
+    await refreshInstalledModels(listInstalled)
+
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    const row = await rowOf(LIGHTWEIGHT.id)
+    // Positive control: the remounted row is on screen and settled.
+    expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(testButtonIn(row)).not.toHaveAttribute('aria-disabled', 'true')
+    expect(
+      within(row).queryByText(t('settings:embedding.testOk', { dim: LIGHTWEIGHT.dim, ms: 42 })),
+    ).not.toBeInTheDocument()
+  },
+}
