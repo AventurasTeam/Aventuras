@@ -646,3 +646,18 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-07). **Settled by** a main-side mark the call count refuses
   while a remove runs, as the renderer's removal mark does, and one
   refusal copy.
+
+- **The desktop stage's cancel reads as a cancelled download.**
+  `lib/embedder/download/driver.ts` rejects a cancelled `stageImport`
+  with `DownloadCancelledError` ("Download cancelled"), where main and
+  the native driver say "Import cancelled". Found at Slice 7.8's task
+  review (2026-12-07). **Settled by** one cancelled-import error both
+  drivers throw.
+
+- **The native file hash blocks the JS thread.**
+  `lib/embedder/download/driver.native.ts`'s `hashFile` reads and
+  hashes in a loop that never yields, so hashing a 300 MB graph freezes
+  the UI (Cancel included) for its whole duration, after a download and
+  after an import's copy alike. Older than Slice 7.8. Found at Slice
+  7.8's task review (2026-12-07). **Settled by** yielding between
+  chunks, or hashing off the JS thread.
