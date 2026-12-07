@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { View } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { DensityProvider } from '@/lib/density'
@@ -36,13 +37,17 @@ vi.mock('react-native-reanimated', async () => {
   return { default: { View }, useAnimatedStyle: (style: () => object) => style() }
 })
 
-// Mounting the frame is opening the dialog: its Portal renders nothing while closed.
-function open(children?: ReactNode) {
-  render(
+function frame(children?: ReactNode) {
+  return (
     <DensityProvider>
       <DialogKeyboardFrame>{children}</DialogKeyboardFrame>
-    </DensityProvider>,
+    </DensityProvider>
   )
+}
+
+// Mounting the frame is opening the dialog: its Portal renders nothing while closed.
+function open(children?: ReactNode) {
+  return render(frame(children))
 }
 
 beforeEach(() => {
@@ -63,6 +68,15 @@ describe('the native dialog keyboard frame, opening over a soft keyboard', () =>
     expect(keyboard.dismissKeyboard).toHaveBeenCalledTimes(1)
   })
 
+  it('closes it once per open, however often the dialog renders', () => {
+    const { rerender } = open(<Input aria-label="Name" />)
+
+    rerender(frame(<Input aria-label="Name" />))
+    rerender(frame(<Input aria-label="Name" />))
+
+    expect(keyboard.dismissKeyboard).toHaveBeenCalledTimes(1)
+  })
+
   it('leaves the keyboard to an autofocused field inside it', () => {
     open(<Input aria-label="Name" autoFocus />)
 
@@ -71,8 +85,16 @@ describe('the native dialog keyboard frame, opening over a soft keyboard', () =>
 })
 
 describe("the native dialog keyboard frame's room for the keyboard", () => {
+  it("reserves the keyboard's height below the panel", () => {
+    controller.height = -300
+
+    open(<View testID="panel" />)
+
+    expect(screen.getByTestId('panel').parentElement?.style.paddingBottom).toBe('300px')
+  })
+
   it("leaves the window's resize mode to the root's claim", () => {
-    open()
+    open(<View testID="panel" />)
 
     expect(controller.claimResizeMode).not.toHaveBeenCalled()
   })
