@@ -30,3 +30,14 @@ export function keepUnsettledListed(
   )
   return kept.length === Object.keys(changes).length ? changes : Object.fromEntries(kept)
 }
+
+/** The entries of the folders `installed` still lists; unchanged input comes back as is. */
+export function keepListedFolders<T>(
+  entries: Readonly<Record<string, T>>,
+  installed: readonly { dirName: string }[],
+): Readonly<Record<string, T>> {
+  const kept = Object.entries(entries).filter(([dirName]) =>
+    installed.some((m) => m.dirName === dirName),
+  )
+  return kept.length === Object.keys(entries).length ? entries : Object.fromEntries(kept)
+}

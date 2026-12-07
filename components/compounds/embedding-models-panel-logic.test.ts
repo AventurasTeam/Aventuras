@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { keepUnsettledListed, type EpChanges } from './embedding-models-panel-logic'
+import {
+  keepListedFolders,
+  keepUnsettledListed,
+  type EpChanges,
+} from './embedding-models-panel-logic'
 
 const LISTED = [{ dirName: 'acme--a' }, { dirName: 'acme--b' }]
 
@@ -37,5 +41,19 @@ describe('keepUnsettledListed', () => {
     expect(keepUnsettledListed(changes, LISTED, 1)).toEqual({
       'acme--a': { status: 'testing', ep: 'xnnpack' },
     })
+  })
+})
+
+describe('keepListedFolders', () => {
+  it('drops the entries of folders the listing no longer holds', () => {
+    expect(keepListedFolders({ 'acme--a': 'running', 'acme--gone': 'running' }, LISTED)).toEqual({
+      'acme--a': 'running',
+    })
+  })
+
+  it('returns its input when every folder is still listed', () => {
+    const entries = { 'acme--a': 'running', 'acme--b': 'done' }
+
+    expect(keepListedFolders(entries, LISTED)).toBe(entries)
   })
 })
