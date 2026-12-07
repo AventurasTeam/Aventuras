@@ -25,6 +25,7 @@ import { relativeTimeLabel, t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
+import type { ImportBundle } from './embedder-download-dialog-machine'
 import { EmbeddingModelsPanel } from './embedding-models-panel'
 import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
 
@@ -142,28 +143,6 @@ const meta: Meta<typeof EmbeddingModelsPanel> = {
 export default meta
 type Story = StoryObj<typeof EmbeddingModelsPanel>
 
-export const AllUninstalled: Story = {
-  args: { listInstalled: listing(), createDriver: stubDriver },
-  play: async () => {
-    expect(await screen.findByText(t('settings:embedding.noneInstalled'))).toBeInTheDocument()
-    expect(screen.getByText(t('settings:embedding.notInstalledHeading'))).toBeInTheDocument()
-    for (const entry of [LIGHTWEIGHT, MULTILINGUAL]) {
-      expect(screen.getByText(entry.displayName)).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: getName(entry) })).toBeInTheDocument()
-    }
-  },
-}
-
-export const InstalledAndAvailable: Story = {
-  args: { listInstalled: listing(curated(LIGHTWEIGHT)), createDriver: stubDriver },
-  play: async () => {
-    const row = await rowOf(LIGHTWEIGHT.id)
-    expect(within(row).getByText(LIGHTWEIGHT.displayName)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: getName(MULTILINGUAL) })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: getName(LIGHTWEIGHT) })).not.toBeInTheDocument()
-  },
-}
-
 export const MissingFilesRow: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT, { missingFiles: ['tokenizer.json'] })),
@@ -188,13 +167,17 @@ export const DamagedInstallRow: Story = {
   play: async () => {
     const row = await rowOf(CORRUPT.id)
     expect(within(row).getByText(`⚠ ${t('settings:embedding.damagedInstall')}`)).toBeInTheDocument()
-    // The damaged folder is LIGHTWEIGHT's, matched by folder name: no Get into an occupied folder.
-    expect(screen.queryByRole('button', { name: getName(LIGHTWEIGHT) })).not.toBeInTheDocument()
     await expand(CORRUPT.id)
     expect(await within(row).findByRole('button', { name: testName(CORRUPT.id) })).toHaveAttribute(
       'aria-disabled',
       'true',
     )
+    // The damaged folder is LIGHTWEIGHT's, matched by folder name: no Get into an occupied folder.
+    const picker = await openCuratedPicker()
+    expect(within(picker).getByRole('button', { name: getName(MULTILINGUAL) })).toBeInTheDocument()
+    expect(
+      within(picker).queryByRole('button', { name: getName(LIGHTWEIGHT) }),
+    ).not.toBeInTheDocument()
   },
 }
 
@@ -387,72 +370,6 @@ export const TestFailure: Story = {
 }
 
 const DIALOG_WAIT = { timeout: 5000 }
-
-/** A refresh that fails after a ready listing leaves an open `Get` dialog where it was. */
-export const GetDialogSurvivesFailedRefresh: Story = {
-  args: {
-    listInstalled: listing(curated(MULTILINGUAL)),
-    createDriver: stubDriver,
-    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(),
-  },
-  play: async ({ args }) => {
-    const { listInstalled, runTest } = args
-    if (listInstalled == null || runTest == null) throw new Error('The story injects both seams')
-    let finishTest: (result: EmbedderTestResult) => void = () => {}
-    mocked(runTest).mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          finishTest = resolve
-        }),
-    )
-    const row = await expand(MULTILINGUAL.id)
-    // The installed model's Test is still running when Get opens the other model's dialog.
-    await userEvent.click(
-      await within(row).findByRole('button', { name: testName(MULTILINGUAL.displayName) }),
-    )
-    await userEvent.click(screen.getByRole('button', { name: getName(LIGHTWEIGHT) }))
-    const dialog = await screen.findByRole(
-      'dialog',
-      { name: t('embedder:title.install', { model: LIGHTWEIGHT.displayName }) },
-      DIALOG_WAIT,
-    )
-
-    mocked(listInstalled).mockRejectedValue(new Error('disk read failed'))
-    finishTest({ ok: true, dim: MULTILINGUAL.dim, ms: 42 })
-
-    // Positive control: the Test's refresh has failed and landed.
-    expect(
-      await screen.findByText(
-        t('settings:embedding.listFailed', { error: 'disk read failed' }),
-        undefined,
-        DIALOG_WAIT,
-      ),
-    ).toBeInTheDocument()
-    expect(dialog).toBeInTheDocument()
-  },
-}
-
-/** The rows a failed refresh keeps may be stale, so their `Get` waits for a listing that lands. */
-export const GetWaitsForAFreshListing: Story = {
-  args: { listInstalled: listing(), createDriver: stubDriver },
-  play: async () => {
-    const getButton = (entry: CatalogModelEntry) =>
-      screen.getByRole('button', { name: getName(entry) })
-    expect(await screen.findByRole('button', { name: getName(LIGHTWEIGHT) })).not.toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
-
-    await refreshInstalledModels(() => Promise.reject(new Error('disk read failed')))
-
-    expect(
-      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
-    ).toBeInTheDocument()
-    for (const entry of [LIGHTWEIGHT, MULTILINGUAL]) {
-      expect(getButton(entry)).toHaveAttribute('aria-disabled', 'true')
-    }
-  },
-}
 
 const REMOVE_WAIT = { timeout: 5000 }
 
@@ -1296,5 +1213,235 @@ export const TestSettlingAfterItsModelLeftKeepsNothing: Story = {
     expect(
       within(row).queryByText(t('settings:embedding.testOk', { dim: LIGHTWEIGHT.dim, ms: 42 })),
     ).not.toBeInTheDocument()
+  },
+}
+
+const ADD_WAIT = { timeout: 5000 }
+
+type AddKey = 'addCurated' | 'addHfId' | 'addImport'
+
+const addTrigger = () => screen.findByTestId('embedding-add-model', undefined, ADD_WAIT)
+
+const addItem = (key: AddKey) =>
+  screen.findByRole('menuitem', { name: t(`settings:embedding.${key}` as const) }, ADD_WAIT)
+
+async function openAddMenu(): Promise<void> {
+  const trigger = await addTrigger()
+  await waitFor(() => expect(trigger).not.toHaveAttribute('aria-disabled', 'true'), ADD_WAIT)
+  await userEvent.click(trigger)
+}
+
+async function openCuratedPicker(): Promise<HTMLElement> {
+  await openAddMenu()
+  await userEvent.click(await addItem('addCurated'))
+  return screen.findByRole('dialog', { name: t('settings:embedding.curatedTitle') }, ADD_WAIT)
+}
+
+const pendingListing = () => new Promise<InstalledModelInfo[]>(() => {})
+
+const PICKED: ImportBundle = {
+  handle: 'pick-1',
+  files: [
+    { name: 'model_quantized.onnx', sizeBytes: 23_000_000 },
+    { name: 'config.json', sizeBytes: 650 },
+    { name: 'tokenizer.json', sizeBytes: 711_000 },
+    { name: 'tokenizer_config.json', sizeBytes: 366 },
+  ],
+}
+
+/** `+ Add model` offers the three install paths. */
+export const AddModelOffersThreePaths: Story = {
+  args: { listInstalled: listing(), createDriver: stubDriver },
+  play: async () => {
+    expect(await screen.findByText(t('settings:embedding.noneInstalled'))).toBeInTheDocument()
+    await openAddMenu()
+    for (const key of ['addCurated', 'addHfId', 'addImport'] as const) {
+      expect(await addItem(key)).toBeInTheDocument()
+    }
+  },
+}
+
+/** The curated path lists only uninstalled entries, and its `Get` opens the curated dialog. */
+export const CuratedPickerOpensCuratedDialog: Story = {
+  args: { listInstalled: listing(curated(LIGHTWEIGHT)), createDriver: stubDriver },
+  play: async () => {
+    const picker = await openCuratedPicker()
+    expect(within(picker).getByText(MULTILINGUAL.displayName)).toBeInTheDocument()
+    expect(within(picker).queryByText(LIGHTWEIGHT.displayName)).not.toBeInTheDocument()
+
+    await userEvent.click(within(picker).getByRole('button', { name: getName(MULTILINGUAL) }))
+
+    expect(
+      await screen.findByRole(
+        'dialog',
+        { name: t('embedder:title.install', { model: MULTILINGUAL.displayName }) },
+        DIALOG_WAIT,
+      ),
+    ).toBeInTheDocument()
+    await waitFor(
+      () =>
+        expect(
+          screen.queryByRole('dialog', { name: t('settings:embedding.curatedTitle') }),
+        ).toBeNull(),
+      DIALOG_WAIT,
+    )
+  },
+}
+
+/** Nothing starts while a refresh may change the listing: the menu and `Get` wait for it. */
+export const AddModelWaitsForPendingRefresh: Story = {
+  args: { listInstalled: listing(), createDriver: stubDriver },
+  play: async () => {
+    const picker = await openCuratedPicker()
+    const get = within(picker).getByRole('button', { name: getName(LIGHTWEIGHT) })
+    expect(get).not.toHaveAttribute('aria-disabled', 'true')
+
+    let land: () => void = () => {}
+    const refreshed = refreshInstalledModels(
+      () =>
+        new Promise<InstalledModelInfo[]>((resolve) => {
+          land = () => resolve([])
+        }),
+    )
+    await waitFor(() => expect(get).toHaveAttribute('aria-disabled', 'true'), ADD_WAIT)
+    expect(await addTrigger()).toHaveAttribute('aria-disabled', 'true')
+
+    land()
+    await refreshed
+    await waitFor(() => expect(get).not.toHaveAttribute('aria-disabled', 'true'), ADD_WAIT)
+  },
+}
+
+/** No install starts from a listing that hasn't loaded. */
+export const AddModelDisabledWhileLoading: Story = {
+  args: { listInstalled: pendingListing, createDriver: stubDriver },
+  play: async () => {
+    expect(await screen.findByText(t('settings:embedding.listLoading'))).toBeInTheDocument()
+    expect(await addTrigger()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** A failed refresh leaves no listing to check collisions against, so the menu waits. */
+export const AddModelDisabledAfterFailedRefresh: Story = {
+  args: { listInstalled: listing(), createDriver: stubDriver },
+  play: async () => {
+    const trigger = await addTrigger()
+    await waitFor(() => expect(trigger).not.toHaveAttribute('aria-disabled', 'true'), ADD_WAIT)
+
+    await refreshInstalledModels(() => Promise.reject(new Error('disk read failed')))
+
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeInTheDocument()
+    expect(trigger).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+export const HfIdOpensInput: Story = {
+  args: { listInstalled: listing(), createDriver: stubDriver },
+  play: async () => {
+    await openAddMenu()
+    await userEvent.click(await addItem('addHfId'))
+    expect(
+      await screen.findByTestId('embedder-hf-input', undefined, DIALOG_WAIT),
+    ).toBeInTheDocument()
+  },
+}
+
+export const ImportOpensThePick: Story = {
+  args: {
+    listInstalled: listing(),
+    createDriver: stubDriver,
+    pickImportFiles: fn<() => Promise<ImportBundle | null>>(async () => PICKED),
+  },
+  play: async ({ args }) => {
+    await openAddMenu()
+    await userEvent.click(await addItem('addImport'))
+    expect(
+      await screen.findByTestId('embedder-import-model-id', undefined, DIALOG_WAIT),
+    ).toBeInTheDocument()
+    expect(args.pickImportFiles).toHaveBeenCalledTimes(1)
+  },
+}
+
+export const ImportPickCancelledOpensNothing: Story = {
+  args: {
+    listInstalled: listing(),
+    createDriver: stubDriver,
+    pickImportFiles: fn<() => Promise<ImportBundle | null>>(async () => null),
+  },
+  play: async ({ args }) => {
+    await openAddMenu()
+    await userEvent.click(await addItem('addImport'))
+    await waitFor(() => expect(args.pickImportFiles).toHaveBeenCalledTimes(1), ADD_WAIT)
+    // An absence can only be shown by letting a wrongly opened dialog mount first.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(screen.queryByTestId('embedder-import-model-id')).toBeNull()
+  },
+}
+
+export const ImportPickFailedShowsError: Story = {
+  args: {
+    listInstalled: listing(),
+    createDriver: stubDriver,
+    pickImportFiles: fn<() => Promise<ImportBundle | null>>(async () => {
+      throw new Error('dialog unavailable')
+    }),
+  },
+  play: async () => {
+    await openAddMenu()
+    await userEvent.click(await addItem('addImport'))
+    expect(
+      await screen.findByText(
+        t('settings:embedding.pickFailed', { error: 'dialog unavailable' }),
+        undefined,
+        ADD_WAIT,
+      ),
+    ).toBeInTheDocument()
+  },
+}
+
+/** A refresh that fails after a ready listing leaves an open download dialog where it was. */
+export const DownloadDialogSurvivesFailedRefresh: Story = {
+  args: {
+    listInstalled: listing(curated(MULTILINGUAL)),
+    createDriver: stubDriver,
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(),
+  },
+  play: async ({ args }) => {
+    const { listInstalled, runTest } = args
+    if (listInstalled == null || runTest == null) throw new Error('The story injects both seams')
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    mocked(runTest).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    const row = await expand(MULTILINGUAL.id)
+    // The installed model's Test is still running when the other model's dialog opens.
+    await userEvent.click(
+      await within(row).findByRole('button', { name: testName(MULTILINGUAL.displayName) }),
+    )
+    const picker = await openCuratedPicker()
+    await userEvent.click(within(picker).getByRole('button', { name: getName(LIGHTWEIGHT) }))
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:title.install', { model: LIGHTWEIGHT.displayName }) },
+      DIALOG_WAIT,
+    )
+
+    mocked(listInstalled).mockRejectedValue(new Error('disk read failed'))
+    finishTest({ ok: true, dim: MULTILINGUAL.dim, ms: 42 })
+
+    // Positive control: the Test's refresh has failed and landed.
+    expect(
+      await screen.findByText(
+        t('settings:embedding.listFailed', { error: 'disk read failed' }),
+        undefined,
+        DIALOG_WAIT,
+      ),
+    ).toBeInTheDocument()
+    expect(dialog).toBeInTheDocument()
   },
 }

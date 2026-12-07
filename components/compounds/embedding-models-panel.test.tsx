@@ -1,22 +1,30 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DbCtx } from '@/lib/actions'
-import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
+import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
 import {
+  __resetRemovalMarksForTest,
   EMBEDDER_CATALOG,
   sanitizeModelDirName,
+  tryMarkLocalModelForRemoval,
   type CatalogModelEntry,
   type EmbedderTestResult,
   type InstalledModelInfo,
 } from '@/lib/embedder'
+import { refreshInstalledModels, setDrainKickSink } from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
-import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import { currentStoryStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import type { DialogDriver, DialogInit, DialogResolution } from './embedder-download-dialog-machine'
-import { EmbeddingModelsPanel } from './embedding-models-panel'
+import type {
+  DialogDriver,
+  DialogInit,
+  DialogResolution,
+  ImportBundle,
+} from './embedder-download-dialog-machine'
+import { EmbeddingModelsPanel, type EmbeddingModelsPanelProps } from './embedding-models-panel'
 
 type EmbedderDefaultsInput = {
   backend: 'local' | 'provider'
@@ -30,6 +38,12 @@ const setDefaults = vi.hoisted(() =>
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   setEmbedderDefaults: setDefaults,
+}))
+
+const releasePick = vi.hoisted(() => vi.fn<(handle: string) => Promise<void>>(async () => {}))
+vi.mock('@/lib/embedder', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  releaseImportPick: releasePick,
 }))
 
 vi.mock('@/components/ui/text', () => ({
@@ -65,53 +79,162 @@ vi.mock('@/components/ui/accordion', () => {
   }
 })
 vi.mock('./remove-local-model-dialog', () => ({ RemoveLocalModelRowMenu: () => null }))
-// `@rn-primitives` can't load in the unit project; the picker's states are pinned by the panel's
-// stories.
 vi.mock('./execution-provider-select', () => ({ ExecutionProviderSelect: () => null }))
-// Resolves the way the real dialog does once its driver has persisted the install.
-vi.mock('./embedder-download-dialog', () => ({
-  EmbedderDownloadDialog: ({
-    open,
-    init,
-    onResolve,
-  }: {
-    open: boolean
-    init: DialogInit
-    onResolve: (result: DialogResolution) => void
-  }) =>
+
+type MenuOption = { key: string; label: string; onPress?: () => void }
+// The menu's options as plain buttons, each disabled with the menu.
+vi.mock('./importer-menu', () => ({
+  ImporterMenu: ({ options, disabled }: { options: readonly MenuOption[]; disabled?: boolean }) => (
+    <div>
+      {options.map((option) => (
+        <button key={option.key} type="button" disabled={disabled} onClick={option.onPress}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  ),
+}))
+
+type PickerProps = {
+  open: boolean
+  entries: readonly CatalogModelEntry[]
+  getDisabled: boolean
+  onGet: (entry: CatalogModelEntry) => void
+}
+vi.mock('./curated-model-picker', () => ({
+  CuratedModelPicker: ({ open, entries, getDisabled, onGet }: PickerProps) =>
     open ? (
-      <button
-        type="button"
-        onClick={() =>
-          onResolve({
-            kind: 'installed',
-            modelId: init.kind === 'catalog' ? init.entry.id : 'acme/unknown-model',
-            meta: { displayName: 'x', source: 'x', revision: 'r', sizeBytes: 1, fileCount: 4 },
-          })
-        }
-      >
-        complete-install
-      </button>
+      <div>
+        {entries.map((entry) => (
+          <button
+            key={entry.id}
+            type="button"
+            aria-label={`get ${entry.id}`}
+            disabled={getDisabled}
+            onClick={() => onGet(entry)}
+          >
+            get
+          </button>
+        ))}
+      </div>
     ) : null,
 }))
 
+type FakeDialogProps = {
+  open: boolean
+  init: DialogInit
+  onResolve: (result: DialogResolution) => void
+  onOpenChange: (open: boolean) => void
+  findCollision?: (id: string) => { kind: string } | null
+}
+// Resolves the ways the real dialog does. It shows the init it mounted with: an instance reused
+// for a later open would keep showing the earlier one.
+vi.mock('./embedder-download-dialog', async () => {
+  const { useState } = await import('react')
+  const META = { displayName: 'x', source: 'x', revision: 'r', sizeBytes: 1, fileCount: 4 }
+  function FakeDownloadDialog({
+    open,
+    init,
+    onResolve,
+    onOpenChange,
+    findCollision,
+  }: FakeDialogProps) {
+    const [mountedWith] = useState(init)
+    if (!open) return null
+    const modelId =
+      mountedWith.kind === 'catalog'
+        ? mountedWith.entry.id
+        : mountedWith.kind === 'hf-id'
+          ? 'acme/hf-embed'
+          : 'acme/imported'
+    const end = (result: DialogResolution) => {
+      onResolve(result)
+      onOpenChange(false)
+    }
+    return (
+      <div data-testid={`download-dialog-${mountedWith.kind}`} data-model={modelId}>
+        <span data-testid="collision-probe">
+          {findCollision?.('xenova/all-minilm-l6-v2')?.kind ?? 'none'}
+        </span>
+        <button type="button" onClick={() => onResolve({ kind: 'installed', modelId, meta: META })}>
+          complete-install
+        </button>
+        <button type="button" onClick={() => end({ kind: 'cancelled' })}>
+          cancel-install
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            end({ kind: 'error', reason: { kind: 'persist-failed', message: 'disk full' } })
+          }
+        >
+          fail-install
+        </button>
+        <button
+          type="button"
+          onClick={() => end({ kind: 'use-curated', catalogId: 'Xenova/all-MiniLM-L6-v2' })}
+        >
+          use-curated
+        </button>
+      </div>
+    )
+  }
+  return { EmbedderDownloadDialog: FakeDownloadDialog }
+})
+
 const [LIGHTWEIGHT, MULTILINGUAL] = EMBEDDER_CATALOG.models
 
+const never = () => new Promise<never>(() => {})
 const STUB_DRIVER: DialogDriver = {
-  fetchModelCard: () => new Promise<never>(() => {}),
-  resolveHfModel: () => new Promise<never>(() => {}),
-  downloadFile: () => new Promise<never>(() => {}),
-  computeSha256: () => new Promise<never>(() => {}),
+  fetchModelCard: never,
+  resolveHfModel: never,
+  downloadFile: never,
+  computeSha256: never,
   cancelDownload: () => Promise.resolve(),
-  stageImport: () => new Promise<never>(() => {}),
+  stageImport: never,
   cancelStage: () => Promise.resolve(),
-  writeRuntimeEp: () => new Promise<never>(() => {}),
-  smokeTestEmbed: () => new Promise<never>(() => {}),
-  persistInstall: () => new Promise<never>(() => {}),
-  deletePartial: () => new Promise<never>(() => {}),
+  writeRuntimeEp: never,
+  smokeTestEmbed: never,
+  persistInstall: never,
+  deletePartial: never,
+}
+
+const PICKED: ImportBundle = {
+  handle: 'pick-1',
+  files: [
+    { name: 'model_quantized.onnx', sizeBytes: 23_000_000 },
+    { name: 'config.json', sizeBytes: 650 },
+    { name: 'tokenizer.json', sizeBytes: 711_000 },
+    { name: 'tokenizer_config.json', sizeBytes: 366 },
+  ],
+}
+
+const DEFINITION = storyDefinitionSchema.parse({
+  mode: 'adventure',
+  narration: 'first',
+  genre: { label: 'Fantasy', promptBody: 'high fantasy' },
+  tone: { label: 'Wry', promptBody: 'wry' },
+  setting: 'A keep on a hill.',
+  calendarSystemId: 'gregorian',
+  worldTimeOrigin: { year: 0 },
+})
+
+// LIGHTWEIGHT's folder with a manifest that won't parse, listed by its derived, lowercased id.
+const CORRUPT_LIGHTWEIGHT: InstalledModelInfo = {
+  id: 'xenova/all-minilm-l6-v2',
+  dirName: 'xenova--all-minilm-l6-v2',
+  sizeBytes: 23_000_000,
+  corruptMeta: true,
+  source: null,
+  installedAt: null,
+  dim: null,
+  files: [],
+  missingFiles: [],
 }
 
 const noneInstalled = vi.fn(async (): Promise<InstalledModelInfo[]> => [])
+const pickFiles = vi.fn(async (): Promise<ImportBundle | null> => PICKED)
+const kicks: string[] = []
 
 async function seed(over: {
   embeddingModelId: string | null
@@ -128,58 +251,25 @@ async function seed(over: {
   if (result.status !== 'ok') throw new Error(`App settings seed rejected: ${result.error}`)
 }
 
-async function completeGet(entry: CatalogModelEntry): Promise<number> {
-  render(<EmbeddingModelsPanel listInstalled={noneInstalled} createDriver={() => STUB_DRIVER} />)
-  const get = await screen.findByRole('button', {
-    name: t('settings:embedding.getA11y', { model: entry.displayName }),
+function openStory(storyId: string): void {
+  currentStoryStore.set({
+    storyId,
+    branchId: `${storyId}-main`,
+    definition: DEFINITION,
+    settings: STORY_SETTINGS_DEFAULTS,
   })
-  const listedBefore = noneInstalled.mock.calls.length
-  fireEvent.click(get)
-  fireEvent.click(await screen.findByRole('button', { name: 'complete-install' }))
-  return listedBefore
 }
 
-beforeEach(() => {
-  resetAllStores()
-  setDefaults.mockClear()
-  noneInstalled.mockClear()
-})
-
-afterEach(cleanup)
-
-describe('EmbeddingModelsPanel — adoption after a curated Get', () => {
-  it('adopts the install into an empty local default and refreshes the inventory', async () => {
-    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
-
-    const listedBefore = await completeGet(LIGHTWEIGHT)
-
-    expect(setDefaults).toHaveBeenCalledTimes(1)
-    expect(setDefaults).toHaveBeenCalledWith(
-      { backend: 'local', modelId: LIGHTWEIGHT.id, providerId: null },
-      expect.anything(),
-    )
-    await waitFor(() => expect(noneInstalled.mock.calls.length).toBe(listedBefore + 1))
-  })
-
-  it('writes nothing under a provider backend', async () => {
-    await seed({ embeddingModelId: null, embeddingBackend: 'provider' })
-
-    await completeGet(LIGHTWEIGHT)
-
-    expect(setDefaults).not.toHaveBeenCalled()
-  })
-
-  it('writes nothing over a local default already set', async () => {
-    await seed({ embeddingModelId: MULTILINGUAL.id, embeddingBackend: 'local' })
-
-    await completeGet(LIGHTWEIGHT)
-
-    expect(setDefaults).not.toHaveBeenCalled()
-  })
-})
-
-const HOUR_MS = 3_600_000
-const DAY_MS = 24 * HOUR_MS
+function renderPanel(props: Partial<EmbeddingModelsPanelProps> = {}) {
+  return render(
+    <EmbeddingModelsPanel
+      listInstalled={noneInstalled}
+      createDriver={() => STUB_DRIVER}
+      pickImportFiles={pickFiles}
+      {...props}
+    />,
+  )
+}
 
 function testedRow(entry: CatalogModelEntry, at: number): InstalledModelInfo {
   return {
@@ -195,6 +285,459 @@ function testedRow(entry: CatalogModelEntry, at: number): InstalledModelInfo {
     lastTest: { at, ok: true },
   }
 }
+
+type AddKey = 'addCurated' | 'addHfId' | 'addImport'
+const ADD_KEYS = ['addCurated', 'addHfId', 'addImport'] as const
+
+const addOption = (key: AddKey) =>
+  screen.getByRole<HTMLButtonElement>('button', { name: t(`settings:embedding.${key}` as const) })
+
+async function whenAddReady(key: AddKey = 'addHfId'): Promise<HTMLButtonElement> {
+  await waitFor(() => expect(addOption(key).disabled).toBe(false))
+  return addOption(key)
+}
+
+type InstallPath = 'catalog' | 'hf-id' | 'import'
+
+/** Opens a path's dialog from `+ Add model`; the curated path takes LIGHTWEIGHT's `Get`. */
+async function openDialogVia(path: InstallPath): Promise<HTMLElement> {
+  if (path === 'catalog') {
+    fireEvent.click(await whenAddReady('addCurated'))
+    fireEvent.click(screen.getByRole('button', { name: `get ${LIGHTWEIGHT.id}` }))
+  } else {
+    fireEvent.click(await whenAddReady(path === 'hf-id' ? 'addHfId' : 'addImport'))
+  }
+  return screen.findByTestId(`download-dialog-${path}`)
+}
+
+async function installVia(path: InstallPath): Promise<void> {
+  const dialog = await openDialogVia(path)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'complete-install' }))
+}
+
+const testButton = (entry: CatalogModelEntry) =>
+  screen.findByRole('button', {
+    name: t('settings:embedding.testA11y', { model: entry.displayName }),
+  })
+
+beforeEach(() => {
+  resetAllStores()
+  __resetRemovalMarksForTest()
+  setDefaults.mockClear()
+  releasePick.mockClear()
+  noneInstalled.mockClear()
+  pickFiles.mockClear()
+  kicks.length = 0
+  setDrainKickSink((storyId) => {
+    kicks.push(storyId)
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  setDrainKickSink(null)
+})
+
+describe('EmbeddingModelsPanel — adoption after an install', () => {
+  it('adopts a curated install into an empty local default and refreshes the inventory', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+    await whenAddReady()
+    const listedBefore = noneInstalled.mock.calls.length
+
+    await installVia('catalog')
+
+    expect(setDefaults).toHaveBeenCalledTimes(1)
+    expect(setDefaults).toHaveBeenCalledWith(
+      { backend: 'local', modelId: LIGHTWEIGHT.id, providerId: null },
+      expect.anything(),
+    )
+    await waitFor(() => expect(noneInstalled.mock.calls.length).toBe(listedBefore + 1))
+  })
+
+  it('adopts an HF-id install under the id its dialog resolved', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+
+    await installVia('hf-id')
+
+    expect(setDefaults).toHaveBeenCalledWith(
+      { backend: 'local', modelId: 'acme/hf-embed', providerId: null },
+      expect.anything(),
+    )
+  })
+
+  it('writes nothing under a provider backend', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'provider' })
+    renderPanel()
+
+    await installVia('catalog')
+
+    expect(setDefaults).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing over a local default already set', async () => {
+    await seed({ embeddingModelId: MULTILINGUAL.id, embeddingBackend: 'local' })
+    renderPanel()
+
+    await installVia('catalog')
+
+    expect(setDefaults).not.toHaveBeenCalled()
+  })
+})
+
+describe('EmbeddingModelsPanel — the drain kick', () => {
+  it.each(['catalog', 'hf-id', 'import'] as const)(
+    'an install on the %s path kicks the open story once and refreshes',
+    async (path) => {
+      await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+      openStory('story-open')
+      renderPanel()
+      const dialog = await openDialogVia(path)
+      const listedBefore = noneInstalled.mock.calls.length
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'complete-install' }))
+
+      await waitFor(() => expect(noneInstalled.mock.calls.length).toBe(listedBefore + 1))
+      expect(kicks).toEqual(['story-open'])
+      expect(screen.queryByTestId(`download-dialog-${path}`)).toBeNull()
+    },
+  )
+
+  it('a successful Test embedder kicks the open story once and refreshes', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    openStory('story-open')
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [testedRow(LIGHTWEIGHT, Date.now())],
+    )
+    const runTest = vi.fn(
+      async (): Promise<EmbedderTestResult> => ({ ok: true, dim: LIGHTWEIGHT.dim, ms: 1 }),
+    )
+    renderPanel({ listInstalled, runTest })
+    const test = await testButton(LIGHTWEIGHT)
+    const listedBefore = listInstalled.mock.calls.length
+
+    fireEvent.click(test)
+
+    await waitFor(() => expect(listInstalled.mock.calls.length).toBe(listedBefore + 1))
+    expect(kicks).toEqual(['story-open'])
+  })
+
+  it('a failed Test embedder kicks nothing', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    openStory('story-open')
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [testedRow(LIGHTWEIGHT, Date.now())],
+    )
+    const runTest = vi.fn(
+      async (): Promise<EmbedderTestResult> => ({
+        ok: false,
+        kind: 'call',
+        message: 'embed failed',
+      }),
+    )
+    renderPanel({ listInstalled, runTest })
+    const test = await testButton(LIGHTWEIGHT)
+    const listedBefore = listInstalled.mock.calls.length
+
+    fireEvent.click(test)
+
+    // Positive control: the failed test settled and refreshed the listing.
+    await waitFor(() => expect(listInstalled.mock.calls.length).toBe(listedBefore + 1))
+    expect(kicks).toEqual([])
+  })
+
+  it('a Test embedder refused under the removal mark kicks nothing', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    openStory('story-open')
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [testedRow(LIGHTWEIGHT, Date.now())],
+    )
+    // The default runTest: testInstalledModel takes the model's hold, which the mark refuses.
+    renderPanel({ listInstalled })
+    const test = await testButton(LIGHTWEIGHT)
+    const mark = tryMarkLocalModelForRemoval(LIGHTWEIGHT.id)
+    if (!mark.ok) throw new Error(`The mark should be free, got ${mark.reason}`)
+    const listedBefore = listInstalled.mock.calls.length
+
+    fireEvent.click(test)
+
+    // Positive control: the refused test settled and refreshed the listing.
+    await waitFor(() => expect(listInstalled.mock.calls.length).toBe(listedBefore + 1))
+    expect(kicks).toEqual([])
+  })
+
+  it.each(['cancel-install', 'fail-install'])(
+    'a dialog ending with %s kicks nothing and adopts nothing, but refreshes',
+    async (button) => {
+      await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+      openStory('story-open')
+      renderPanel()
+      const dialog = await openDialogVia('hf-id')
+      const listedBefore = noneInstalled.mock.calls.length
+
+      fireEvent.click(within(dialog).getByRole('button', { name: button }))
+
+      await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
+      // A cancel that lands after the commit leaves the install on disk: the listing must show it.
+      await waitFor(() => expect(noneInstalled.mock.calls.length).toBe(listedBefore + 1))
+      expect(kicks).toEqual([])
+      expect(setDefaults).not.toHaveBeenCalled()
+    },
+  )
+
+  it('kicks nothing with no story open', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [testedRow(LIGHTWEIGHT, Date.now())],
+    )
+    const runTest = vi.fn(
+      async (): Promise<EmbedderTestResult> => ({ ok: true, dim: LIGHTWEIGHT.dim, ms: 1 }),
+    )
+    renderPanel({ listInstalled, runTest })
+    const test = await testButton(LIGHTWEIGHT)
+    const listedBefore = listInstalled.mock.calls.length
+
+    fireEvent.click(test)
+    await waitFor(() => expect(listInstalled.mock.calls.length).toBe(listedBefore + 1))
+    await installVia('hf-id')
+    await waitFor(() => expect(listInstalled.mock.calls.length).toBe(listedBefore + 2))
+
+    expect(kicks).toEqual([])
+  })
+})
+
+describe('EmbeddingModelsPanel — + Add model', () => {
+  it('offers only the catalog entries not installed', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [testedRow(LIGHTWEIGHT, Date.now())],
+    )
+    renderPanel({ listInstalled })
+
+    fireEvent.click(await whenAddReady('addCurated'))
+
+    expect(screen.getByRole('button', { name: `get ${MULTILINGUAL.id}` })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeNull()
+  })
+
+  it("doesn't offer an entry whose folder holds a damaged install", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel({ listInstalled: vi.fn(async () => [CORRUPT_LIGHTWEIGHT]) })
+
+    fireEvent.click(await whenAddReady('addCurated'))
+
+    expect(screen.getByRole('button', { name: `get ${MULTILINGUAL.id}` })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeNull()
+  })
+
+  it('hands the dialog a collision check over the installed listing', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, Date.now())]),
+    })
+
+    const dialog = await openDialogVia('hf-id')
+
+    expect(within(dialog).getByTestId('collision-probe').textContent).toBe('installed')
+  })
+
+  it('with nothing installed, the collision check still finds the catalog entry', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+
+    const dialog = await openDialogVia('hf-id')
+
+    expect(within(dialog).getByTestId('collision-probe').textContent).toBe('catalog')
+  })
+
+  it('keeps the collision check on the last ready listing after a refresh fails', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [testedRow(LIGHTWEIGHT, Date.now())],
+    )
+    renderPanel({ listInstalled })
+    const dialog = await openDialogVia('hf-id')
+
+    await act(() => refreshInstalledModels(() => Promise.reject(new Error('disk read failed'))))
+
+    // Positive control: the failed refresh has landed.
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeTruthy()
+    expect(within(dialog).getByTestId('collision-probe').textContent).toBe('installed')
+  })
+
+  it('hands every open its own driver', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const drivers: DialogDriver[] = []
+    const createDriver = vi.fn(() => {
+      const driver = { ...STUB_DRIVER }
+      drivers.push(driver)
+      return driver
+    })
+    renderPanel({ createDriver })
+    const first = await openDialogVia('hf-id')
+    fireEvent.click(within(first).getByRole('button', { name: 'cancel-install' }))
+    await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
+
+    await openDialogVia('hf-id')
+
+    expect(createDriver).toHaveBeenCalledTimes(2)
+    expect(drivers[0]).not.toBe(drivers[1])
+  })
+
+  it('use-curated opens a fresh dialog on the curated entry', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+    const hf = await openDialogVia('hf-id')
+
+    fireEvent.click(within(hf).getByRole('button', { name: 'use-curated' }))
+
+    const curated = await screen.findByTestId('download-dialog-catalog')
+    expect(curated.getAttribute('data-model')).toBe(LIGHTWEIGHT.id)
+    expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull()
+  })
+
+  it('use-curated opens nothing for an entry already installed', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, Date.now())]),
+    })
+    const hf = await openDialogVia('hf-id')
+
+    fireEvent.click(within(hf).getByRole('button', { name: 'use-curated' }))
+
+    await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
+    expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
+  })
+
+  it.each(['complete-install', 'cancel-install'])(
+    'releases the import pick once when its dialog ends with %s',
+    async (button) => {
+      await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+      renderPanel()
+      const dialog = await openDialogVia('import')
+      expect(pickFiles).toHaveBeenCalledTimes(1)
+      expect(releasePick).not.toHaveBeenCalled()
+
+      fireEvent.click(within(dialog).getByRole('button', { name: button }))
+
+      await waitFor(() => expect(releasePick).toHaveBeenCalledWith('pick-1'))
+      expect(releasePick).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('opens nothing for a cancelled pick', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    pickFiles.mockResolvedValueOnce(null)
+    renderPanel()
+
+    fireEvent.click(await whenAddReady('addImport'))
+
+    // Positive control: the pick settled (the menu re-enables once it has).
+    await waitFor(() => expect(pickFiles).toHaveBeenCalledTimes(1))
+    await whenAddReady('addImport')
+    expect(screen.queryByTestId('download-dialog-import')).toBeNull()
+  })
+
+  it('shows a failed pick under the menu', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    pickFiles.mockRejectedValueOnce(new Error('dialog unavailable'))
+    renderPanel()
+
+    fireEvent.click(await whenAddReady('addImport'))
+
+    expect(
+      await screen.findByText(t('settings:embedding.pickFailed', { error: 'dialog unavailable' })),
+    ).toBeTruthy()
+    expect(screen.queryByTestId('download-dialog-import')).toBeNull()
+  })
+
+  it('starts nothing while an installed-models refresh is pending', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+    fireEvent.click(await whenAddReady('addCurated'))
+    const get = screen.getByRole<HTMLButtonElement>('button', { name: `get ${LIGHTWEIGHT.id}` })
+    expect(get.disabled).toBe(false)
+
+    let land: (models: InstalledModelInfo[]) => void = () => {}
+    let refreshed: Promise<void> = Promise.resolve()
+    act(() => {
+      refreshed = refreshInstalledModels(
+        () =>
+          new Promise<InstalledModelInfo[]>((resolve) => {
+            land = resolve
+          }),
+      )
+    })
+
+    expect(get.disabled).toBe(true)
+    for (const key of ADD_KEYS) expect(addOption(key).disabled).toBe(true)
+
+    await act(async () => {
+      land([])
+      await refreshed
+    })
+
+    expect(get.disabled).toBe(false)
+    for (const key of ADD_KEYS) expect(addOption(key).disabled).toBe(false)
+  })
+
+  it('keeps an open download dialog mounted when a refresh fails', async () => {
+    await seed({ embeddingModelId: MULTILINGUAL.id, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(
+      async (): Promise<InstalledModelInfo[]> => [testedRow(MULTILINGUAL, Date.now())],
+    )
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    const runTest = vi.fn(
+      () =>
+        new Promise<EmbedderTestResult>((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    renderPanel({ listInstalled, runTest })
+
+    // The installed model's Test is still running when Get opens the other model's dialog.
+    fireEvent.click(await testButton(MULTILINGUAL))
+    await openDialogVia('catalog')
+
+    listInstalled.mockRejectedValue(new Error('disk read failed'))
+    finishTest({ ok: true, dim: MULTILINGUAL.dim, ms: 1 })
+
+    // Positive control: the Test's refresh has failed and landed.
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeTruthy()
+    expect(screen.getByTestId('download-dialog-catalog')).toBeTruthy()
+  })
+
+  it('starts nothing from a failed listing until a refresh lands', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(async (): Promise<InstalledModelInfo[]> => [])
+    renderPanel({ listInstalled })
+
+    // LIGHTWEIGHT installs, but the refresh after it fails: the last ready listing still lacks it.
+    const dialog = await openDialogVia('catalog')
+    listInstalled.mockRejectedValue(new Error('disk read failed'))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'complete-install' }))
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeTruthy()
+
+    for (const key of ADD_KEYS) expect(addOption(key).disabled).toBe(true)
+
+    listInstalled.mockResolvedValue([testedRow(LIGHTWEIGHT, Date.now())])
+    fireEvent.click(screen.getByRole('button', { name: t('settings:embedding.listRetry') }))
+    fireEvent.click(await whenAddReady('addCurated'))
+
+    expect(screen.queryByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeNull()
+    expect(screen.getByRole('button', { name: `get ${MULTILINGUAL.id}` })).toBeTruthy()
+  })
+})
+
+const HOUR_MS = 3_600_000
+const DAY_MS = 24 * HOUR_MS
 
 const lastTestedLabel = (at: number, nowMs: number) =>
   t('settings:embedding.lastTested', { time: relativeTimeLabel(at, nowMs) })
@@ -219,13 +762,7 @@ describe('EmbeddingModelsPanel — last tested labels', () => {
     const runTest = vi.fn(
       async (): Promise<EmbedderTestResult> => ({ ok: true, dim: MULTILINGUAL.dim, ms: 1 }),
     )
-    render(
-      <EmbeddingModelsPanel
-        listInstalled={listInstalled}
-        runTest={runTest}
-        createDriver={() => STUB_DRIVER}
-      />,
-    )
+    renderPanel({ listInstalled, runTest })
     const untouched = await screen.findByTestId(`embedding-model-row-${LIGHTWEIGHT.id}`)
     expect(within(untouched).getByText(lastTestedLabel(testedAt, mountedAt))).toBeTruthy()
 
@@ -246,86 +783,5 @@ describe('EmbeddingModelsPanel — last tested labels', () => {
     const tested = screen.getByTestId(`embedding-model-row-${MULTILINGUAL.id}`)
     expect(await within(tested).findByText(lastTestedLabel(refreshedAt, refreshedAt))).toBeTruthy()
     expect(within(untouched).getByText(lastTestedLabel(testedAt, refreshedAt))).toBeTruthy()
-  })
-})
-
-describe('EmbeddingModelsPanel — a refresh that fails after a ready listing', () => {
-  it("keeps a Get row's open download dialog mounted", async () => {
-    await seed({ embeddingModelId: MULTILINGUAL.id, embeddingBackend: 'local' })
-    const listInstalled = vi.fn(
-      async (): Promise<InstalledModelInfo[]> => [testedRow(MULTILINGUAL, Date.now())],
-    )
-    let finishTest: (result: EmbedderTestResult) => void = () => {}
-    const runTest = vi.fn(
-      () =>
-        new Promise<EmbedderTestResult>((resolve) => {
-          finishTest = resolve
-        }),
-    )
-    render(
-      <EmbeddingModelsPanel
-        listInstalled={listInstalled}
-        runTest={runTest}
-        createDriver={() => STUB_DRIVER}
-      />,
-    )
-
-    // The installed model's Test is still running when Get opens the other model's dialog.
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: t('settings:embedding.testA11y', { model: MULTILINGUAL.displayName }),
-      }),
-    )
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: t('settings:embedding.getA11y', { model: LIGHTWEIGHT.displayName }),
-      }),
-    )
-    expect(screen.getByRole('button', { name: 'complete-install' })).toBeTruthy()
-
-    listInstalled.mockRejectedValue(new Error('disk read failed'))
-    finishTest({ ok: true, dim: MULTILINGUAL.dim, ms: 1 })
-
-    // Positive control: the Test's refresh has failed and landed.
-    expect(
-      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
-    ).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'complete-install' })).toBeTruthy()
-  })
-
-  it('starts no Get from the stale listing until a refresh lands', async () => {
-    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
-    const listInstalled = vi.fn(async (): Promise<InstalledModelInfo[]> => [])
-    render(<EmbeddingModelsPanel listInstalled={listInstalled} createDriver={() => STUB_DRIVER} />)
-    const getButton = (entry: CatalogModelEntry) =>
-      screen.getByRole<HTMLButtonElement>('button', {
-        name: t('settings:embedding.getA11y', { model: entry.displayName }),
-      })
-
-    // LIGHTWEIGHT installs, but the refresh after it fails: the last ready listing still lacks it.
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: t('settings:embedding.getA11y', { model: LIGHTWEIGHT.displayName }),
-      }),
-    )
-    listInstalled.mockRejectedValue(new Error('disk read failed'))
-    fireEvent.click(screen.getByRole('button', { name: 'complete-install' }))
-    expect(
-      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
-    ).toBeTruthy()
-
-    expect(getButton(LIGHTWEIGHT).disabled).toBe(true)
-    expect(getButton(MULTILINGUAL).disabled).toBe(true)
-
-    listInstalled.mockResolvedValue([testedRow(LIGHTWEIGHT, Date.now())])
-    fireEvent.click(screen.getByRole('button', { name: t('settings:embedding.listRetry') }))
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('button', {
-          name: t('settings:embedding.getA11y', { model: LIGHTWEIGHT.displayName }),
-        }),
-      ).toBeNull(),
-    )
-    expect(getButton(MULTILINGUAL).disabled).toBe(false)
   })
 })
