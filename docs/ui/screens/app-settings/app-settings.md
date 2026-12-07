@@ -826,6 +826,17 @@ path checks collisions against that listing:
   uses the
   [embedder download dialog's custom-import variant](../../patterns/embedder-download.md#custom-import-variant).
 
+A Hugging Face id naming a catalog entry hands off to that entry's
+curated dialog (the download dialog's
+[`use-curated`](../../patterns/embedder-download.md#naming-collision-with-curated)).
+The handoff waits out a pending rescan, then checks the collision
+against the landed listing: an installed entry opens nothing, any
+other opens its curated dialog. When the listing fails, nothing
+installs, and a line under `+ Add model` reads, until the listing is
+ready again:
+
+> The curated download didn't start: your installed models couldn't be read. Retry, then pick it from + Add model.
+
 An install that completes on any path refreshes the list, becomes the
 default for new stories when the default backend is local and no local
 model is set, and warms the open story's pending rows (the drain, a

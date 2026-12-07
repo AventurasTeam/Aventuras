@@ -905,7 +905,9 @@ comments cite them.
   abandoned run registers its cleanup at once, and a cleanup deletes
   only after the cleanups registered before it.
 - **No install starts while an installed-models rescan is pending
-  (Open question 8).**
+  (Open question 8).** A `use-curated` resolved meanwhile waits for
+  the listing to land and rechecks its collision there; a failed
+  listing drops it and says so under `+ Add model`.
 - **A committed install is never a partial (IC20).** `deletePartial`
   on both platforms keeps a folder holding a regular `meta.json`, and
   a download or stage into one is refused. So a Cancel landing during
