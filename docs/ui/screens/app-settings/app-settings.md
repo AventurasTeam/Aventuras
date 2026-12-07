@@ -868,6 +868,10 @@ row per listed story:
   can be judged. If the installed listing failed, that story reads
   `Couldn't check whether this embedding model is installed.` instead:
   never `not installed`, since the scan never said so.
+- **A failed read.** If the read of the stories' status fails, one muted
+  line, `Couldn't read stories' embedding status.`, shows under the
+  heading in place of the empty state; any rows already shown stay, no
+  longer taken as current. The next successful read clears it.
 - **Freshness.** The list re-reads when the tab mounts, when the
   installed listing changes (an install, a removal, an EP change), and
   when App Settings regains focus (back from a Story Settings the list

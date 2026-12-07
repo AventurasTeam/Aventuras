@@ -295,6 +295,7 @@ export function EmbeddingModelsPanel({
   const surfaceNavigate = useSurfaceNavigate()
   const focused = useIsRouteFocused()
   const [statusRows, setStatusRows] = useState<readonly StoryEmbeddingStatusRow[] | null>(null)
+  const [statusReadFailed, setStatusReadFailed] = useState(false)
 
   // A new listing means an install, a removal or an EP change landed; a return to App Settings
   // may follow a re-index in the Story Settings pushed over it. Either can change what's listed.
@@ -303,9 +304,12 @@ export function EmbeddingModelsPanel({
     let current = true
     void listStoryStatus().then(
       (rows) => {
-        if (current) setStatusRows(rows)
+        if (!current) return
+        setStatusRows(rows)
+        setStatusReadFailed(false)
       },
       (error: unknown) => {
+        if (current) setStatusReadFailed(true)
         logger.warn('embedder.story_status_read_failed', { error: messageOf(error) })
       },
     )
@@ -481,6 +485,7 @@ export function EmbeddingModelsPanel({
         rows={statusRows}
         installed={installed}
         installedFailed={installedState.status === 'error'}
+        readFailed={statusReadFailed}
         providers={providers}
         onOpenStory={openStorySettings}
       />

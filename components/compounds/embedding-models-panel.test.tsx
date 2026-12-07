@@ -952,6 +952,47 @@ describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
     await act(async () => {})
 
     expect(screen.getByText('Ash and Ember')).toBeTruthy()
+    expect(screen.getByText(t('settings:embedding.status.readFailed'))).toBeTruthy()
+  })
+
+  it('says the read failed when the first read does, and clears it once a read lands', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    const listStatus = vi
+      .fn<() => Promise<StoryEmbeddingStatusRow[]>>()
+      .mockRejectedValue(new Error('db offline'))
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)]),
+      listStoryStatus: listStatus,
+    })
+
+    expect(await screen.findByText(t('settings:embedding.status.readFailed'))).toBeTruthy()
+    expect(screen.queryByText(t('settings:embedding.status.empty'))).toBeNull()
+
+    await whenAddReady()
+    listStatus.mockResolvedValue([ASH_ROW])
+    act(() => routeFocus.set(false))
+    act(() => routeFocus.set(true))
+
+    expect(await screen.findByText('Ash and Ember')).toBeTruthy()
+    expect(screen.queryByText(t('settings:embedding.status.readFailed'))).toBeNull()
+  })
+
+  it("doesn't let a superseded read's failure mark the newer rows failed", async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    const failures: ((error: Error) => void)[] = []
+    const listStatus = vi
+      .fn<() => Promise<StoryEmbeddingStatusRow[]>>()
+      .mockImplementationOnce(() => new Promise<never>((_resolve, reject) => failures.push(reject)))
+      .mockResolvedValue([ASH_ROW])
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)]),
+      listStoryStatus: listStatus,
+    })
+
+    expect(await screen.findByText('Ash and Ember')).toBeTruthy()
+    await act(async () => failures[0](new Error('late failure')))
+
+    expect(screen.queryByText(t('settings:embedding.status.readFailed'))).toBeNull()
   })
 
   it('gives a local story a reason, not "not installed", once the listing has failed', async () => {

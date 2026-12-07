@@ -19,6 +19,8 @@ export type EmbeddingStatusListProps = {
   installed: readonly InstalledModelInfo[] | null
   /** The listing failed: a local story that can't be judged says so instead of waiting forever. */
   installedFailed?: boolean
+  /** The latest read failed: any rows shown may be out of date, and an empty list proves nothing. */
+  readFailed?: boolean
   providers: readonly Pick<ProviderInstance, 'id' | 'type' | 'endpoint'>[]
   onOpenStory: (storyId: string) => void
 }
@@ -45,6 +47,7 @@ export function EmbeddingStatusList({
   rows,
   installed,
   installedFailed = false,
+  readFailed = false,
   providers,
   onOpenStory,
 }: EmbeddingStatusListProps) {
@@ -52,21 +55,25 @@ export function EmbeddingStatusList({
   return (
     <View className="gap-3">
       <Text className="font-semibold">{t('settings:embedding.status.heading')}</Text>
-      {listed === null ? null : listed.length === 0 ? (
+      {readFailed ? (
+        <Text size="sm" variant="muted">
+          {t('settings:embedding.status.readFailed')}
+        </Text>
+      ) : null}
+      {listed?.length === 0 && !readFailed ? (
         <Text size="sm" variant="muted">
           {t('settings:embedding.status.empty')}
         </Text>
-      ) : (
-        listed.map(({ row, health }) => (
-          <StatusRow
-            key={row.storyId}
-            row={row}
-            health={health}
-            installedFailed={installedFailed}
-            onOpenStory={onOpenStory}
-          />
-        ))
-      )}
+      ) : null}
+      {listed?.map(({ row, health }) => (
+        <StatusRow
+          key={row.storyId}
+          row={row}
+          health={health}
+          installedFailed={installedFailed}
+          onOpenStory={onOpenStory}
+        />
+      ))}
     </View>
   )
 }

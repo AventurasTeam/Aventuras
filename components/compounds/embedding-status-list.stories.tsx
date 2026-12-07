@@ -181,6 +181,26 @@ export const InventoryFailed: Story = {
   },
 }
 
+/** A failed read says so: no empty state, and the rows shown (if any) aren't taken as current. */
+export const ReadFailed: Story = {
+  args: { rows: null, readFailed: true },
+  play: async () => {
+    expect(await screen.findByText("Couldn't read stories' embedding status.")).toBeInTheDocument()
+    expect(screen.queryByText('No stories have pending re-embeds.')).toBeNull()
+  },
+}
+
+export const ReadFailedAfterRows: Story = {
+  args: {
+    readFailed: true,
+    rows: [row('s-ash', 'Ash and Ember', 12, local(LIGHTWEIGHT.id))],
+  },
+  play: async () => {
+    expect(await screen.findByText("Couldn't read stories' embedding status.")).toBeInTheDocument()
+    expect(within(await rowOf('s-ash')).getByText('Ash and Ember')).toBeInTheDocument()
+  },
+}
+
 /** Unreadable settings still list stale rows, with no model label and no reason. */
 export const UnreadableSettings: Story = {
   args: {

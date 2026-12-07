@@ -1374,7 +1374,9 @@
             <b>Provider embedders</b> aren't installed; they live on the configured providers' embedding-models lists in <a href="#" data-tab-link="providers" style="color: var(--ink-muted);">Providers</a>. The default selection (which provider + model to use for new stories' embedder) lives in <a href="#" data-tab-link="memory" style="color: var(--ink-muted);">Memory</a>'s Embedder default card. This tab is for installed-local management.
           </div>
 
-          <div class="tab-section"><div class="tab-section-title">Embedding status &middot; across stories <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; <a href="#" id="cross-staleness-toggle" style="color: var(--ink-faint);" title="wireframe-only — flips the demo between empty and populated">show preview (3 stories) — wireframe-only</a></span></div></div>
+          <div class="tab-section"><div class="tab-section-title">Embedding status &middot; across stories <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; <a href="#" id="cross-staleness-toggle" style="color: var(--ink-faint);" title="wireframe-only — flips the demo between empty and populated">show preview (3 stories) — wireframe-only</a> &middot; <a href="#" id="cross-staleness-failed-toggle" style="color: var(--ink-faint);" title="wireframe-only — shows the state when reading the stories' status fails">show read failed — wireframe-only</a></span></div></div>
+
+          <div id="cross-staleness-failed" style="display: none; font-size: 12px; color: var(--ink-muted); padding: 10px 0;">Couldn't read stories' embedding status.</div>
 
           <div id="cross-staleness-empty" style="font-size: 12px; color: var(--ink-muted); font-style: italic; padding: 10px 0;">No stories have pending re-embeds.</div>
 
@@ -1901,6 +1903,20 @@
             crossStalenessList.style.display = open ? 'none' : 'block';
             if (crossStalenessEmpty) crossStalenessEmpty.style.display = open ? 'block' : 'none';
             crossStalenessToggle.textContent = open ? 'show preview (3 stories)' : 'hide preview';
+          });
+        }
+
+        const crossStalenessFailedToggle = document.getElementById('cross-staleness-failed-toggle');
+        const crossStalenessFailed = document.getElementById('cross-staleness-failed');
+        if (crossStalenessFailedToggle && crossStalenessFailed) {
+          crossStalenessFailedToggle.addEventListener('click', function (e) {
+            e.preventDefault();
+            const shown = crossStalenessFailed.style.display !== 'none';
+            crossStalenessFailed.style.display = shown ? 'none' : 'block';
+            if (crossStalenessEmpty && crossStalenessList && crossStalenessList.style.display === 'none') {
+              crossStalenessEmpty.style.display = shown ? 'block' : 'none';
+            }
+            crossStalenessFailedToggle.textContent = shown ? 'show read failed' : 'hide read failed';
           });
         }
 

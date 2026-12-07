@@ -1520,3 +1520,18 @@ export const StatusAggregateListingFailed: Story = {
     ).toBeNull()
   },
 }
+
+/** The read of the stories' status failed: the section says so rather than sitting blank. */
+export const StatusAggregateReadFailed: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    listStoryStatus: () => Promise.reject(new Error('db offline')),
+  },
+  play: async () => {
+    expect(
+      await screen.findByText("Couldn't read stories' embedding status.", undefined, DIALOG_WAIT),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('No stories have pending re-embeds.')).toBeNull()
+  },
+}
