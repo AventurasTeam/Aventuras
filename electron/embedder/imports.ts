@@ -1,0 +1,241 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, open, realpath, rm, stat } from 'node:fs/promises'
+import { basename, join, resolve, sep } from 'node:path'
+
+import {
+  IMPORT_JSON_FILES,
+  importSetProblem,
+  isValidModelId,
+  type ImportSetProblem,
+} from './import-rules'
+import { embeddersRoot, holdsManifest, inspectForWrite, requireModelDir } from './paths'
+import { evictPipeline } from './service'
+import { messageOf } from './thrown'
+import type { EmbedderBridge } from './types'
+
+type PickResult = Awaited<ReturnType<EmbedderBridge['pickImportFiles']>>
+type StageResult = Awaited<ReturnType<EmbedderBridge['stageImport']>>
+
+/** The name the user picked, and the resolved path main copies from. */
+type PickedFile = { name: string; path: string; sizeBytes: number }
+
+type ShowOpenDialog = (opts: {
+  properties: ('openFile' | 'multiSelections')[]
+}) => Promise<{ canceled: boolean; filePaths: string[] }>
+
+const GRAPH_FILE = 'model.onnx'
+
+function refused(message: string): StageResult {
+  return { ok: false, reason: 'invalid-request', message }
+}
+
+// macOS and Windows volumes are case-insensitive by default: a differently cased path is the same file.
+function isInside(root: string, path: string): boolean {
+  const fold = (value: string): string =>
+    process.platform === 'linux' ? value : value.toLowerCase()
+  return fold(path) === fold(root) || fold(path).startsWith(fold(root) + sep)
+}
+
+// The root may not exist before the first install; nothing can resolve into it then.
+async function realRootOf(root: string): Promise<string> {
+  const resolved = resolve(root)
+  try {
+    return await realpath(resolved)
+  } catch {
+    return resolved
+  }
+}
+
+function describeProblem(problem: ImportSetProblem): string {
+  switch (problem.kind) {
+    case 'graph-count':
+      return `Pick exactly one .onnx graph; the pick holds ${problem.count}`
+    case 'missing':
+      return `The pick lacks ${problem.files.join(', ')}`
+    case 'unexpected':
+      return `The pick holds files an install can't use: ${problem.files.join(', ')}`
+  }
+}
+
+function compareNames(a: string, b: string): number {
+  if (a < b) return -1
+  return a > b ? 1 : 0
+}
+
+/** The manifest's order: the graph as model.onnx, the sidecars by name, then the three JSON files. */
+function stagingPlan(files: readonly PickedFile[]): { source: PickedFile; fileName: string }[] {
+  const rank = (name: string): number => {
+    if (name.endsWith('.onnx')) return 0
+    const json = IMPORT_JSON_FILES.indexOf(name)
+    return json === -1 ? 1 : 2 + json
+  }
+  return [...files]
+    .sort((a, b) => rank(a.name) - rank(b.name) || compareNames(a.name, b.name))
+    .map((source) => ({
+      source,
+      fileName: source.name.endsWith('.onnx') ? GRAPH_FILE : source.name,
+    }))
+}
+
+async function copyHashing(
+  source: PickedFile,
+  target: string,
+  root: string,
+  signal: AbortSignal,
+): Promise<string> {
+  signal.throwIfAborted()
+  // Re-resolved: the picked path could have been swapped for a link since the pick.
+  const real = await realpath(source.path)
+  if (isInside(root, real)) throw new Error(`${source.name} is inside the embedders folder`)
+  if (!(await stat(real)).isFile()) throw new Error(`${source.name} is not a regular file`)
+  const hash = createHash('sha256')
+  const input = await open(real, 'r')
+  try {
+    // `wx` never writes through a link placed in the folder after it was cleared.
+    const output = await open(target, 'wx')
+    try {
+      // A stream built on an aborted signal emits an error no `for await` catches (Node 24).
+      signal.throwIfAborted()
+      for await (const chunk of input.createReadStream({ signal, autoClose: false })) {
+        hash.update(chunk as Buffer)
+        await output.write(chunk as Buffer)
+      }
+    } finally {
+      await output.close()
+    }
+  } finally {
+    await input.close()
+  }
+  signal.throwIfAborted()
+  return hash.digest('hex')
+}
+
+/**
+ * Custom-import picks, owned by main: the renderer holds only an opaque handle, so it can never
+ * name a path to read from. `root` defaults to userData's embedders/.
+ */
+export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpenDialog }): {
+  pick(senderId: number): ReturnType<EmbedderBridge['pickImportFiles']>
+  stage(args: unknown): ReturnType<EmbedderBridge['stageImport']>
+  cancelStage(modelId: string): void
+  release(handle: string): void
+  releaseFor(senderId: number): void
+} {
+  // Resolved per call: main builds this before `app.setName` has fixed the userData path.
+  const rootOf = (): string => deps.root ?? embeddersRoot()
+  const picks = new Map<string, { senderId: number; files: readonly PickedFile[] }>()
+  const staging = new Map<string, AbortController>()
+
+  async function pick(senderId: number): Promise<PickResult> {
+    try {
+      const chosen = await deps.showOpenDialog({ properties: ['openFile', 'multiSelections'] })
+      if (chosen.canceled || chosen.filePaths.length === 0) return { ok: true, pick: null }
+      const root = await realRootOf(rootOf())
+      const files: PickedFile[] = []
+      for (const picked of chosen.filePaths) {
+        const name = basename(picked)
+        const path = await realpath(picked)
+        if (isInside(root, path)) {
+          return {
+            ok: false,
+            message: `${name} is inside the embedders folder; pick files from elsewhere`,
+          }
+        }
+        const info = await stat(path)
+        if (!info.isFile()) return { ok: false, message: `${name} is not a regular file` }
+        files.push({ name, path, sizeBytes: info.size })
+      }
+      const handle = randomUUID()
+      picks.set(handle, { senderId, files })
+      return {
+        ok: true,
+        pick: { handle, files: files.map(({ name, sizeBytes }) => ({ name, sizeBytes })) },
+      }
+    } catch (error) {
+      return { ok: false, message: messageOf(error) }
+    }
+  }
+
+  async function stageInto(
+    dir: string,
+    modelId: string,
+    files: readonly PickedFile[],
+    signal: AbortSignal,
+  ): Promise<StageResult> {
+    try {
+      if ((await inspectForWrite(dir)) === 'file') {
+        return refused(`The folder for "${modelId}" is a file`)
+      }
+      if (await holdsManifest(dir)) return refused(`"${modelId}" is already installed`)
+    } catch (error) {
+      return refused(messageOf(error))
+    }
+    const root = await realRootOf(rootOf())
+    try {
+      // A leftover partial: no scan lists it, and a session cached on it would outlive its files.
+      await evictPipeline(dir)
+      await rm(dir, { recursive: true, force: true })
+      await mkdir(dir, { recursive: true })
+      const staged: { fileName: string; sha256: string }[] = []
+      for (const { source, fileName } of stagingPlan(files)) {
+        staged.push({
+          fileName,
+          sha256: await copyHashing(source, join(dir, fileName), root, signal),
+        })
+      }
+      return { ok: true, files: staged }
+    } catch (error) {
+      await rm(dir, { recursive: true, force: true }).catch(() => {})
+      if (signal.aborted) return { ok: false, reason: 'cancelled', message: 'Import cancelled' }
+      return { ok: false, reason: 'disk', message: messageOf(error) }
+    }
+  }
+
+  async function stage(args: unknown): Promise<StageResult> {
+    const { handle, modelId } = (args ?? {}) as { handle?: unknown; modelId?: unknown }
+    if (typeof handle !== 'string' || typeof modelId !== 'string') {
+      return refused('handle and modelId must be strings')
+    }
+    const picked = picks.get(handle)
+    if (picked === undefined) return refused('Unknown or released import pick')
+    if (!isValidModelId(modelId)) return refused(`Invalid model id "${modelId}"`)
+    let dir: string
+    try {
+      dir = requireModelDir(modelId, rootOf())
+    } catch (error) {
+      return refused(messageOf(error))
+    }
+    const problem = importSetProblem(picked.files)
+    if (problem !== null) return refused(describeProblem(problem))
+    if (staging.has(dir)) return refused(`"${modelId}" is already being imported`)
+    const controller = new AbortController()
+    staging.set(dir, controller)
+    try {
+      return await stageInto(dir, modelId, picked.files, controller.signal)
+    } finally {
+      staging.delete(dir)
+    }
+  }
+
+  function cancelStage(modelId: string): void {
+    let dir: string
+    try {
+      dir = requireModelDir(modelId, rootOf())
+    } catch {
+      return
+    }
+    staging.get(dir)?.abort()
+  }
+
+  function release(handle: string): void {
+    picks.delete(handle)
+  }
+
+  function releaseFor(senderId: number): void {
+    for (const [handle, picked] of picks) {
+      if (picked.senderId === senderId) picks.delete(handle)
+    }
+  }
+
+  return { pick, stage, cancelStage, release, releaseFor }
+}

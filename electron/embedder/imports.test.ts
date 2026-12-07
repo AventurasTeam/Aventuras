@@ -1,0 +1,386 @@
+import { createHash } from 'node:crypto'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { open } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
+
+import { createImportPicks } from './imports'
+import type { EmbedderBridge } from './types'
+
+// paths.ts and service.ts import electron's app for the default root; every test passes its own.
+vi.mock('electron', () => ({ app: {} }))
+
+const MODEL_ID = 'acme/minilm-import'
+const DIR_NAME = 'acme--minilm-import'
+
+const SOURCE_FILES: Record<string, string | Buffer> = {
+  'model_quantized.onnx': 'graph bytes',
+  'model_quantized.onnx_data': 'external weights',
+  'config.json': '{"model_type":"bert"}',
+  'tokenizer.json': '{"version":"1.0"}',
+  'tokenizer_config.json': '{"model_max_length":512}',
+}
+
+const tempDirs: string[] = []
+
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+const sha = (bytes: string | Buffer): string => createHash('sha256').update(bytes).digest('hex')
+
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key))
+}
+
+/** Picked files in a folder outside the root, in the record's order. */
+function sourceSet(files: Record<string, string | Buffer> = SOURCE_FILES): {
+  dir: string
+  paths: string[]
+} {
+  const dir = tempDir('import-source-')
+  const paths = Object.entries(files).map(([name, content]) => {
+    writeFileSync(join(dir, name), content)
+    return join(dir, name)
+  })
+  return { dir, paths }
+}
+
+function createPicks(filePaths: string[], opts: { root?: string; canceled?: boolean } = {}) {
+  const root = opts.root ?? tempDir('import-root-')
+  const showOpenDialog = vi.fn(
+    async (_opts: { properties: ('openFile' | 'multiSelections')[] }) => ({
+      canceled: opts.canceled ?? false,
+      filePaths,
+    }),
+  )
+  return { root, showOpenDialog, picks: createImportPicks({ root, showOpenDialog }) }
+}
+
+async function pickHandle(
+  picks: ReturnType<typeof createImportPicks>,
+  senderId = 1,
+): Promise<string> {
+  const result = await picks.pick(senderId)
+  if (!result.ok || result.pick === null) {
+    throw new Error(`expected a pick, got ${JSON.stringify(result)}`)
+  }
+  return result.pick.handle
+}
+
+/** The set with a 16 MiB graph and sidecar, so a copy is still running when a test cancels it. */
+function largeSourceSet(): { dir: string; paths: string[] } {
+  const large = Buffer.alloc(16 * 1024 * 1024, 7)
+  return sourceSet({
+    ...SOURCE_FILES,
+    'model_quantized.onnx': large,
+    'model_quantized.onnx_data': large,
+  })
+}
+
+// Yields to I/O between checks, so a copy in flight advances while this polls.
+async function until(ready: () => boolean): Promise<void> {
+  for (let i = 0; i < 100_000 && !ready(); i += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  if (!ready()) throw new Error('the condition never held')
+}
+
+describe('import pick', () => {
+  it('returns names, sizes and a handle, and never a path', async () => {
+    const { dir, paths } = sourceSet()
+    const { picks, showOpenDialog } = createPicks(paths)
+
+    const result = await picks.pick(1)
+
+    expect(showOpenDialog).toHaveBeenCalledWith({ properties: ['openFile', 'multiSelections'] })
+    expect(result).toEqual({
+      ok: true,
+      pick: {
+        handle: expect.any(String),
+        files: Object.entries(SOURCE_FILES).map(([name, content]) => ({
+          name,
+          sizeBytes: Buffer.byteLength(content),
+        })),
+      },
+    })
+    expect(JSON.stringify(result)).not.toContain(dir)
+  })
+
+  it('returns no pick when the user cancels the dialog', async () => {
+    const { picks } = createPicks([], { canceled: true })
+
+    await expect(picks.pick(1)).resolves.toEqual({ ok: true, pick: null })
+  })
+
+  it('refuses a file inside the embedders root, picked directly or through a link', async () => {
+    const root = tempDir('import-root-')
+    mkdirSync(join(root, 'xenova--all-minilm-l6-v2'))
+    const inside = join(root, 'xenova--all-minilm-l6-v2', 'config.json')
+    writeFileSync(inside, '{}')
+    const link = join(tempDir('import-source-'), 'config.json')
+    symlinkSync(inside, link)
+
+    for (const picked of [inside, link]) {
+      const { picks } = createPicks([picked], { root })
+      await expect(picks.pick(1)).resolves.toMatchObject({ ok: false })
+    }
+  })
+})
+
+describe('import stage', () => {
+  it('copies by handle with the graph renamed model.onnx and the sidecar kept, returning each SHA-256', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+
+    const result = await picks.stage({ handle, modelId: MODEL_ID })
+
+    expect(result).toEqual({
+      ok: true,
+      files: [
+        { fileName: 'model.onnx', sha256: sha(SOURCE_FILES['model_quantized.onnx']) },
+        {
+          fileName: 'model_quantized.onnx_data',
+          sha256: sha(SOURCE_FILES['model_quantized.onnx_data']),
+        },
+        { fileName: 'config.json', sha256: sha(SOURCE_FILES['config.json']) },
+        { fileName: 'tokenizer.json', sha256: sha(SOURCE_FILES['tokenizer.json']) },
+        { fileName: 'tokenizer_config.json', sha256: sha(SOURCE_FILES['tokenizer_config.json']) },
+      ],
+    })
+    const dir = join(root, DIR_NAME)
+    expect(readdirSync(dir).sort()).toEqual([
+      'config.json',
+      'model.onnx',
+      'model_quantized.onnx_data',
+      'tokenizer.json',
+      'tokenizer_config.json',
+    ])
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('graph bytes')
+  })
+
+  // The Hugging Face cache's snapshot files are links to hash-named blobs.
+  it("keeps a linked file's own name and copies its target's bytes", async () => {
+    const { paths } = sourceSet(without(SOURCE_FILES, 'model_quantized.onnx'))
+    const blobs = tempDir('import-blobs-')
+    writeFileSync(join(blobs, '3f9c0a'), 'blob graph')
+    const linked = join(tempDir('import-snapshot-'), 'model_quantized.onnx')
+    symlinkSync(join(blobs, '3f9c0a'), linked)
+    const { picks } = createPicks([linked, ...paths])
+
+    const picked = await picks.pick(1)
+    if (!picked.ok || picked.pick === null) throw new Error('expected a pick')
+    expect(picked.pick.files[0]).toEqual({ name: 'model_quantized.onnx', sizeBytes: 10 })
+
+    const result = await picks.stage({ handle: picked.pick.handle, modelId: MODEL_ID })
+    if (!result.ok) throw new Error(`expected a stage, got ${result.message}`)
+    expect(result.files[0]).toEqual({ fileName: 'model.onnx', sha256: sha('blob graph') })
+  })
+
+  it('refuses an unknown or released handle and creates no folder', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    picks.release(handle)
+
+    for (const candidate of ['no-such-handle', handle]) {
+      await expect(picks.stage({ handle: candidate, modelId: MODEL_ID })).resolves.toMatchObject({
+        ok: false,
+        reason: 'invalid-request',
+      })
+    }
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  it.each([
+    '../escape',
+    'acme/../escape',
+    'acme/model.',
+    '.acme/model',
+    'acme/a/b',
+    'acme/my model',
+    'acme',
+  ])('refuses the id %s and creates no folder', async (modelId) => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+
+    await expect(picks.stage({ handle, modelId })).resolves.toMatchObject({
+      ok: false,
+      reason: 'invalid-request',
+    })
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  it.each<[string, Record<string, string | Buffer>]>([
+    ['two graphs', { ...SOURCE_FILES, 'model.onnx': 'fp32 graph' }],
+    ['no tokenizer.json', without(SOURCE_FILES, 'tokenizer.json')],
+    ['a file an install cannot use', { ...SOURCE_FILES, 'README.md': '# card' }],
+  ])('refuses a pick with %s and creates no folder', async (_label, files) => {
+    const { paths } = sourceSet(files)
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'invalid-request',
+    })
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  it('clears a leftover partial under the id before staging', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    mkdirSync(join(root, DIR_NAME))
+    writeFileSync(join(root, DIR_NAME, 'model.onnx.part'), 'abandoned download')
+    const handle = await pickHandle(picks)
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+
+    expect(readdirSync(join(root, DIR_NAME))).not.toContain('model.onnx.part')
+  })
+
+  it('refuses a folder holding meta.json and leaves the install untouched', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const dir = join(root, DIR_NAME)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id: MODEL_ID }))
+    writeFileSync(join(dir, 'model.onnx'), 'installed weights')
+    const handle = await pickHandle(picks)
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'invalid-request',
+    })
+    expect(readdirSync(dir).sort()).toEqual(['meta.json', 'model.onnx'])
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('installed weights')
+  })
+
+  it('refuses a staging folder that is a link and writes nothing through it', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const outside = tempDir('import-outside-')
+    symlinkSync(outside, join(root, DIR_NAME))
+    const handle = await pickHandle(picks)
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'invalid-request',
+    })
+    expect(readdirSync(outside)).toEqual([])
+  })
+
+  it('deletes the folder when a copy fails part way', async () => {
+    const { dir: sourceDir, paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    // The JSON files copy last, so the graph and the sidecar already sit in the folder.
+    rmSync(join(sourceDir, 'tokenizer_config.json'))
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'disk',
+    })
+    expect(existsSync(join(root, DIR_NAME))).toBe(false)
+  })
+
+  // The cancel lands as the graph's target opens, before its read stream exists.
+  it('stops a copy cancelled as a file opens and deletes the folder, refusing a second stage meanwhile', async () => {
+    const { paths } = largeSourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+
+    const staging = picks.stage({ handle, modelId: MODEL_ID })
+    await until(() => existsSync(join(dir, 'model.onnx')))
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'invalid-request',
+    })
+    picks.cancelStage(MODEL_ID)
+
+    await expect(staging).resolves.toEqual({
+      ok: false,
+      reason: 'cancelled',
+      message: 'Import cancelled',
+    })
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('aborts a copy cancelled mid-file and deletes the folder', async () => {
+    const { paths } = largeSourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+    // Every copy writes through a FileHandle, so a write after the cancel means the copy ran on.
+    const probe = await open(paths[0], 'r')
+    const writes = vi.spyOn(Object.getPrototypeOf(probe), 'write')
+    await probe.close()
+
+    const staging = picks.stage({ handle, modelId: MODEL_ID })
+    await until(() => writes.mock.calls.length > 0)
+    picks.cancelStage(MODEL_ID)
+    const writesAtCancel = writes.mock.calls.length
+
+    await expect(staging).resolves.toEqual({
+      ok: false,
+      reason: 'cancelled',
+      message: 'Import cancelled',
+    })
+    // At most the chunk in flight lands; the rest of the 16 MiB graph is never copied.
+    expect(writes.mock.calls.length - writesAtCancel).toBeLessThanOrEqual(1)
+    expect(existsSync(dir)).toBe(false)
+  })
+})
+
+describe('import pick lifetime', () => {
+  it("drops one window's picks when it goes and keeps another's", async () => {
+    const { paths } = sourceSet()
+    const { picks } = createPicks(paths)
+    const first = await pickHandle(picks, 1)
+    const second = await pickHandle(picks, 2)
+
+    picks.releaseFor(1)
+
+    await expect(picks.stage({ handle: first, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'invalid-request',
+    })
+    await expect(picks.stage({ handle: second, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: true,
+    })
+  })
+})
+
+describe('the import bridge methods', () => {
+  it('take a handle or a model id, never a path', () => {
+    expectTypeOf<Parameters<EmbedderBridge['pickImportFiles']>>().toEqualTypeOf<[]>()
+    expectTypeOf<Parameters<EmbedderBridge['stageImport']>>().toEqualTypeOf<
+      [{ handle: string; modelId: string }]
+    >()
+    expectTypeOf<Parameters<EmbedderBridge['cancelStage']>>().toEqualTypeOf<[{ modelId: string }]>()
+    expectTypeOf<Parameters<EmbedderBridge['releaseImportPick']>>().toEqualTypeOf<
+      [{ handle: string }]
+    >()
+  })
+})

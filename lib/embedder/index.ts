@@ -105,6 +105,9 @@ export { testInstalledModel } from './test-installed'
 export type { EmbedderTestResult } from './test-installed'
 
 export { createEmbedderDownloadDriver } from './download/driver'
+export { pickImportFiles, releaseImportPick } from './download/import-pick'
+export { importSetProblem } from './download/import-set'
+export type { ImportSetProblem } from './download/import-set'
 
 export { EmbedderDownloadError, downloadFailureCode } from './download/failure'
 

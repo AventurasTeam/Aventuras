@@ -111,9 +111,21 @@ export function createEmbedderDownloadDriver(): DialogDriver {
       await resolveBridge().cancelDownload({ modelId })
     },
 
-    stageImport: () => Promise.reject(new Error('File import is not available yet')),
+    async stageImport({ modelId, bundle }) {
+      const result = await resolveBridge().stageImport({ handle: bundle.handle, modelId })
+      if (result.ok) return result.files
+      if (result.reason === 'cancelled') throw new DownloadCancelledError()
+      logger.error('embedder.stage_import_failed', {
+        modelId,
+        reason: result.reason,
+        message: result.message,
+      })
+      throw new Error(result.message)
+    },
 
-    cancelStage: () => Promise.resolve(),
+    async cancelStage(modelId) {
+      await resolveBridge().cancelStage({ modelId })
+    },
 
     async writeRuntimeEp({ modelId, ep }) {
       await setLocalModelEp(modelId, ep, 'user', { test: false })

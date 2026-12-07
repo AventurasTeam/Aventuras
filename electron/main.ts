@@ -18,6 +18,7 @@ import {
 import type { DbProxyMethod, DbProxyQuery } from './db/types'
 import { deletePartial, downloadFile, persistInstall } from './embedder/downloads'
 import { embedderCallHandlers } from './embedder/handlers'
+import { createImportPicks } from './embedder/imports'
 import { recordTestOutcome } from './embedder/last-test'
 import {
   assertAllowedDownloadUrl,
@@ -36,6 +37,12 @@ import { appResponseHeaders } from './response-headers'
 const downloadAborts = new Map<string, AbortController>()
 
 const embedderCalls = embedderCallHandlers()
+
+// Main keeps every pick's paths: the renderer only ever holds a handle.
+const importPicks = createImportPicks({
+  // Looked up at call time, so an E2E run can stub the dialog on Electron's module object.
+  showOpenDialog: (opts) => dialog.showOpenDialog(opts),
+})
 
 const isDev = !app.isPackaged
 
@@ -189,6 +196,8 @@ function createWindow(): void {
     pendingQuit: false,
   }
   windowGuards.set(win.id, guard)
+  // Captured now: `webContents` is already destroyed when `closed` fires.
+  const senderId = win.webContents.id
 
   win.once('ready-to-show', () => win.show())
 
@@ -220,6 +229,7 @@ function createWindow(): void {
   win.webContents.on('render-process-gone', () => {
     guard.guarded = false
     guard.confirmedReload = false
+    importPicks.releaseFor(senderId)
   })
 
   // will-prevent-unload fires instead of a prompt on a blocked unload. Doing nothing keeps the
@@ -247,6 +257,8 @@ function createWindow(): void {
   win.webContents.on('did-navigate', () => {
     guard.guarded = false
     guard.confirmedReload = false
+    // The document holding a pick's handle went with the navigation.
+    importPicks.releaseFor(senderId)
   })
 
   // Fail-open: only a live renderer that armed the guard gets asked.
@@ -262,6 +274,7 @@ function createWindow(): void {
   })
   win.on('closed', () => {
     windowGuards.delete(win.id)
+    importPicks.releaseFor(senderId)
   })
 
   if (isDev) {
@@ -421,6 +434,23 @@ async function boot(): Promise<void> {
   ipcMain.handle('embedder:remove-installed', (_e, args: unknown) =>
     removeInstalledModel(args, { isFolderBusy: embedderCalls.isFolderBusy }),
   )
+  ipcMain.handle('embedder:pick-import', async (event) => {
+    const senderId = event.sender.id
+    const result = await importPicks.pick(senderId)
+    // The window can close while the OS dialog is open, after its own release already ran.
+    if (event.sender.isDestroyed()) importPicks.releaseFor(senderId)
+    return result
+  })
+  // The payload is validated in stage: the renderer names a handle, never a path.
+  ipcMain.handle('embedder:stage-import', (_e, args: unknown) => importPicks.stage(args))
+  ipcMain.handle('embedder:cancel-stage', (_e, args: unknown) => {
+    const { modelId } = (args ?? {}) as { modelId?: unknown }
+    if (typeof modelId === 'string') importPicks.cancelStage(modelId)
+  })
+  ipcMain.handle('embedder:release-import', (_e, args: unknown) => {
+    const { handle } = (args ?? {}) as { handle?: unknown }
+    if (typeof handle === 'string') importPicks.release(handle)
+  })
 
   createWindow()
 

@@ -143,6 +143,23 @@ export type EmbedderBridge = {
    *  `requestId` is a no-op. */
   cancelEmbed(args: { requestId: string }): Promise<void>
   deletePartial(args: { modelId: string }): Promise<void>
+  /** Opens the OS file picker. Main keeps the paths; the renderer gets names, sizes and a handle. */
+  pickImportFiles(): Promise<
+    | { ok: true; pick: { handle: string; files: { name: string; sizeBytes: number }[] } | null }
+    | { ok: false; message: string }
+  >
+  /** Copies a pick into the model's folder (graph renamed model.onnx), hashing each file. */
+  stageImport(args: {
+    handle: string
+    modelId: string
+  }): Promise<
+    | { ok: true; files: { fileName: string; sha256: string }[] }
+    | { ok: false; reason: 'invalid-request' | 'disk' | 'cancelled'; message: string }
+  >
+  /** Aborts the model's stage, which then deletes its folder and reports `cancelled`. */
+  cancelStage(args: { modelId: string }): Promise<void>
+  /** Drops main's paths for a pick; the dialog's host calls it once the dialog resolves. */
+  releaseImportPick(args: { handle: string }): Promise<void>
   /** Evicts the model's cached session and tokenizer, then deletes its folder. Refused while
    *  one of main's own calls runs on it; never rejects. */
   removeInstalled(args: { modelId: string }): Promise<EmbedderWriteResult>

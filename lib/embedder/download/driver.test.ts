@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { PersistInstallArgs } from '@/components/compounds/embedder-download-dialog-machine'
+import type {
+  ImportBundle,
+  PersistInstallArgs,
+} from '@/components/compounds/embedder-download-dialog-machine'
 import type { EmbedderBridge, EmbedderDownloadProgress } from '@/types/embedder-bridge'
 
 import { getCatalogEntry } from '../catalog'
@@ -53,6 +56,12 @@ function makeBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge {
     removeInstalled: vi.fn(async () => ({ ok: true }) as const),
     onDownloadProgress: vi.fn(() => () => {}),
     setRuntimeEp: vi.fn(async () => ({ ok: true }) as const),
+    pickImportFiles: vi.fn(async () => ({ ok: true, pick: null }) as const),
+    stageImport: vi.fn(
+      async () => ({ ok: true, files: [] as { fileName: string; sha256: string }[] }) as const,
+    ),
+    cancelStage: vi.fn(async () => undefined),
+    releaseImportPick: vi.fn(async () => undefined),
     ...overrides,
   }
 }
@@ -477,17 +486,6 @@ describe('createEmbedderDownloadDriver — model-keyed calls', () => {
 
     expect(createEmbedderDownloadDriver().resolveHfModel).toBe(resolveHfModel)
   })
-
-  it('has no file import yet', async () => {
-    installBridge()
-
-    await expect(
-      createEmbedderDownloadDriver().stageImport({
-        modelId: HF_ID,
-        bundle: { handle: 'pick-1', files: [] },
-      }),
-    ).rejects.toThrow('File import is not available yet')
-  })
 })
 
 describe('createEmbedderDownloadDriver — bridge unavailable', () => {
@@ -495,5 +493,65 @@ describe('createEmbedderDownloadDriver — bridge unavailable', () => {
     vi.stubGlobal('window', {})
 
     await expect(createEmbedderDownloadDriver().deletePartial(HF_ID)).rejects.toThrow(/bridge/i)
+  })
+})
+
+describe('createEmbedderDownloadDriver — stageImport', () => {
+  const bundle: ImportBundle = {
+    handle: 'pick-1',
+    files: [{ name: 'model_quantized.onnx', sizeBytes: 23 }],
+  }
+
+  it("stages the pick by its handle for the model and returns main's hashes", async () => {
+    const files = [{ fileName: 'model.onnx', sha256: 'a'.repeat(64) }]
+    const bridge = makeBridge({ stageImport: vi.fn(async () => ({ ok: true, files }) as const) })
+    vi.stubGlobal('window', { aventurasEmbedder: bridge })
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: 'acme/finetune', bundle }),
+    ).resolves.toEqual(files)
+    expect(bridge.stageImport).toHaveBeenCalledWith({ handle: 'pick-1', modelId: 'acme/finetune' })
+  })
+
+  it('throws a cancelled error when main reports the stage cancelled', async () => {
+    const bridge = makeBridge({
+      stageImport: vi.fn(
+        async () => ({ ok: false, reason: 'cancelled', message: 'Import cancelled' }) as const,
+      ),
+    })
+    vi.stubGlobal('window', { aventurasEmbedder: bridge })
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: 'acme/finetune', bundle }),
+    ).rejects.toMatchObject({ cancelled: true })
+  })
+
+  it("throws main's message when it refuses the stage", async () => {
+    const bridge = makeBridge({
+      stageImport: vi.fn(
+        async () =>
+          ({
+            ok: false,
+            reason: 'invalid-request',
+            message: '"acme/finetune" is already installed',
+          }) as const,
+      ),
+    })
+    vi.stubGlobal('window', { aventurasEmbedder: bridge })
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: 'acme/finetune', bundle }),
+    ).rejects.toThrow('already installed')
+  })
+})
+
+describe('createEmbedderDownloadDriver — cancelStage', () => {
+  it("asks main to stop the model's stage", async () => {
+    const bridge = makeBridge()
+    vi.stubGlobal('window', { aventurasEmbedder: bridge })
+
+    await createEmbedderDownloadDriver().cancelStage('acme/finetune')
+
+    expect(bridge.cancelStage).toHaveBeenCalledWith({ modelId: 'acme/finetune' })
   })
 })
