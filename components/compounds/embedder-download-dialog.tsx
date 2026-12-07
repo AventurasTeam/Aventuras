@@ -1499,7 +1499,6 @@ async function commitInstall(
       return true
     })
   } catch (err) {
-    session.persisting = false
     if (isCancelled()) return
     const message = errorMessage(err)
     if (!at.entered) {
@@ -1515,6 +1514,8 @@ async function commitInstall(
         ? { type: 'smoke-test-failed', ep, epPicked: options !== null }
         : { type: 'persist-failed', message },
     )
+    // Cleared only now: a Cancel during the cleanup above must still wait for this failure.
+    session.persisting = false
     return
   }
   if (committed && !isCancelled()) dispatch({ type: 'all-verified', modelId })
@@ -1628,7 +1629,6 @@ async function runImportStep(
       return true
     })
   } catch (err) {
-    session.persisting = false
     if (isCancelled()) return
     const message = errorMessage(err)
     if (!at.entered) {
@@ -1645,6 +1645,8 @@ async function runImportStep(
     if (at.staged) await cleanUp(driver, modelId)
     if (isCancelled()) return
     dispatch({ type: 'import-failed', failure: importFailureOf(at.phase, options.ep, message) })
+    // Cleared only now: a Cancel during the cleanup above must still wait for this failure.
+    session.persisting = false
     return
   } finally {
     session.transfer = null
