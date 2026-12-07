@@ -801,7 +801,7 @@ describe('EmbedderDownloadDialog — a curated install checks every file and can
 
 describe('EmbedderDownloadDialog — the HF-id install options', () => {
   it('downloads the picked graph and commits the picked EP and the prefixes verbatim', async () => {
-    const { driver, log } = fakeDriver()
+    const { driver, log } = fakeDriver({ smokeTestEmbed: async () => ({ dim: 768 }) })
     const { onResolve } = renderDialog({
       init: HF_INIT,
       driver,
@@ -819,23 +819,28 @@ describe('EmbedderDownloadDialog — the HF-id install options', () => {
       target: { value: 'search_document: ' },
     })
     fireEvent.change(screen.getByLabelText(t('embedder:options.queryPrefix')), {
-      target: { value: 'search_query: ' },
+      target: { value: ' query:  ' },
     })
     await confirmOptions()
 
     await waitFor(() =>
       expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
     )
-    expect(driver.downloadFile.mock.calls[0]?.[0].row).toEqual(QUANTIZED)
+    expect(driver.downloadFile.mock.calls.map(([args]) => args.row.repoPath)).toEqual([
+      'onnx/model_quantized.onnx',
+      'config.json',
+      'tokenizer.json',
+      'tokenizer_config.json',
+    ])
     expect(driver.writeRuntimeEp).toHaveBeenCalledWith({ modelId: MODEL_ID, ep: 'xnnpack' })
     expect(log.indexOf('writeRuntimeEp:xnnpack')).toBeLessThan(log.indexOf('smokeTestEmbed'))
     const persisted = driver.persistInstall.mock.calls[0]?.[0]
     expect(persisted?.manifest).toStrictEqual({
       source: 'hf-id',
-      dim: 384,
+      dim: 768,
       files: HF_FILES,
       documentPrefix: 'search_document: ',
-      queryPrefix: 'search_query: ',
+      queryPrefix: ' query:  ',
     })
     expect(persisted?.attestation).toMatchObject({ files: { 'model.onnx': QUANTIZED_SHA } })
   })
