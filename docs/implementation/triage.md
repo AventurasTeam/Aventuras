@@ -758,3 +758,14 @@ slice-planning gate forces its resolution before that slice is planned.
   traced. Found at Slice 7.8's device run (2026-12-07). **Settled by**
   checking canon's upgrade-prompt rule for a non-catalog model, then a
   test either way.
+
+- **Wizard assist calls fail on Android against the mock LLM.** On the
+  slot AVD's debug build, every wizard assist call (Suggest setting,
+  Refine, lore) failed with an `APICallError` reading "Invalid JSON
+  response", from a JSON parse error at the end of the input
+  (`provider.wizard_assist_failed`), while the mock logged non-streamed
+  200 replies carrying the structured value. The error state renders
+  correctly. Not traced, and not tried against a real provider. Found at
+  Slice 7.8's device run (2026-12-07). **Settled by** tracing whether
+  the reply body reaches the AI SDK on Android, against the mock and a
+  real endpoint.
