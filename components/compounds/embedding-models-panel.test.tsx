@@ -930,6 +930,18 @@ describe('EmbeddingModelsPanel — + Add model', () => {
     },
   )
 
+  it("releases an open import dialog's pick when the panel unmounts", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const { unmount } = renderPanel()
+    await openDialogVia('import')
+    expect(releasePick).not.toHaveBeenCalled()
+
+    unmount()
+
+    await waitFor(() => expect(releasePick).toHaveBeenCalledWith('pick-1'))
+    expect(releasePick).toHaveBeenCalledTimes(1)
+  })
+
   it('opens nothing for a cancelled pick', async () => {
     await seed({ embeddingModelId: null, embeddingBackend: 'local' })
     pickFiles.mockResolvedValueOnce(null)

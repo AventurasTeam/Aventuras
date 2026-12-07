@@ -153,8 +153,10 @@ type DialogSession = {
   key: number
   init: DialogInit
   driver: DialogDriver
-  /** The pick an import init stages from; released when the session resolves. */
-  pickHandle: string | null
+}
+
+function pickHandleOf(init: DialogInit): string | null {
+  return init.kind === 'import' ? init.bundle.handle : null
 }
 
 const readStoryStatus = (): Promise<StoryEmbeddingStatusRow[]> =>
@@ -330,12 +332,24 @@ export function EmbeddingModelsPanel({
   const [pickError, setPickError] = useState<string | null>(null)
 
   const openSession = useCallback(
-    (init: DialogInit, pickHandle: string | null) => {
+    (init: DialogInit) => {
       sessionCount.current += 1
-      setSession({ key: sessionCount.current, init, driver: createDriver(), pickHandle })
+      setSession({ key: sessionCount.current, init, driver: createDriver() })
     },
     [createDriver],
   )
+
+  // An import's pick is held until its session ends: closed, replaced, or unmounted with the panel
+  // (Android's pick map keeps it until a restart otherwise).
+  const openPick = session === null ? null : pickHandleOf(session.init)
+  useEffect(() => {
+    if (openPick === null) return
+    return () => {
+      void releaseImportPick(openPick).catch((error: unknown) => {
+        logger.warn('embedder.import_pick_release_failed', { error: messageOf(error) })
+      })
+    }
+  }, [openPick])
 
   // By key: a dialog that closes after its resolution opened the next one leaves that one open.
   const closeSession = useCallback((key: number) => {
@@ -345,7 +359,7 @@ export function EmbeddingModelsPanel({
   const startCuratedInstall = useCallback(
     (entry: CatalogModelEntry) => {
       setPickerOpen(false)
-      openSession({ kind: 'catalog', entry: toDialogCatalogEntry(entry) }, null)
+      openSession({ kind: 'catalog', entry: toDialogCatalogEntry(entry) })
     },
     [openSession],
   )
@@ -380,18 +394,11 @@ export function EmbeddingModelsPanel({
     const outcome = await pickBundle(pickImportFiles)
     setPicking(false)
     if (!outcome.ok) setPickError(outcome.message)
-    else if (outcome.bundle !== null) {
-      openSession({ kind: 'import', bundle: outcome.bundle }, outcome.bundle.handle)
-    }
+    else if (outcome.bundle !== null) openSession({ kind: 'import', bundle: outcome.bundle })
   }
 
   const onResolve = (ended: DialogSession, result: DialogResolution) => {
     closeSession(ended.key)
-    if (ended.pickHandle !== null) {
-      void releaseImportPick(ended.pickHandle).catch((error: unknown) => {
-        logger.warn('embedder.import_pick_release_failed', { error: messageOf(error) })
-      })
-    }
     if (result.kind === 'installed') {
       onInstalled(result.modelId)
     } else if (result.kind === 'error') {
@@ -411,7 +418,7 @@ export function EmbeddingModelsPanel({
     {
       key: 'hf-id',
       label: t('settings:embedding.addHfId'),
-      onPress: () => openSession({ kind: 'hf-id', input: '' }, null),
+      onPress: () => openSession({ kind: 'hf-id', input: '' }),
     },
     {
       key: 'import',
