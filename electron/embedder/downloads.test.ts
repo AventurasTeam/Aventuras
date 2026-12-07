@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deletePartial, downloadFile, persistInstall } from './downloads'
-import type { EmbedderManifestInput } from './types'
+import type { EmbedderAttestation, EmbedderManifestInput } from './types'
 
 // downloads.ts imports ./paths, which imports electron's app; the writer never reads it.
 vi.mock('electron', () => ({ app: {} }))
@@ -513,21 +513,77 @@ const MANIFEST: EmbedderManifestInput = {
   files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
 }
 
-const ATTESTATION = {
+const ATTESTATION: EmbedderAttestation = {
+  source: 'catalog',
   timestamp: 1_700_000_000_000,
   licenseSha256: 'abc123',
   sourceUrl: 'https://huggingface.co/x',
   revision: 'rev123',
 }
 
+const HF_FILES = [
+  'model.onnx',
+  'model.onnx_data',
+  'config.json',
+  'tokenizer.json',
+  'tokenizer_config.json',
+]
+const HF_HASHES: Record<string, string> = Object.fromEntries(
+  HF_FILES.map((name, i) => [name, String(i).repeat(64)]),
+)
+const HF_MANIFEST: EmbedderManifestInput = {
+  source: 'hf-id',
+  dim: 768,
+  files: HF_FILES,
+  documentPrefix: 'search_document: ',
+  queryPrefix: 'search_query: ',
+}
+const HF_ATTESTATION: EmbedderAttestation = {
+  source: 'hf-id',
+  timestamp: 1_700_000_000_000,
+  licenseName: 'apache-2.0',
+  licenseKind: 'license',
+  licenseSha256: 'f'.repeat(64),
+  sourceUrl: 'https://huggingface.co/acme/nomic-embed',
+  revision: 'a'.repeat(40),
+  files: HF_HASHES,
+}
+
+const IMPORT_FILES = ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json']
+const IMPORT_HASHES: Record<string, string> = Object.fromEntries(
+  IMPORT_FILES.map((name, i) => [name, String(i + 5).repeat(64)]),
+)
+const IMPORT_MANIFEST: EmbedderManifestInput = {
+  source: 'custom-import',
+  dim: 384,
+  files: IMPORT_FILES,
+}
+const IMPORT_ATTESTATION: EmbedderAttestation = {
+  source: 'custom-import',
+  timestamp: 1_700_000_000_000,
+  userAttested: true,
+  files: IMPORT_HASHES,
+}
+
+function without(record: Record<string, string>, key: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key))
+}
+
+type PersistInput = {
+  modelId?: string
+  manifest?: unknown
+  attestation?: unknown
+  licenseText?: string | null
+}
+
 // `unknown`: the refusal cases hand main what a compromised renderer could.
-function persistArgs(dir: string, manifest: unknown = MANIFEST, attestation = ATTESTATION) {
+function persistArgs(dir: string, input: PersistInput = {}) {
   return {
     destDir: dir,
-    modelId: 'Xenova/all-MiniLM-L6-v2',
-    licenseText: 'MIT License text',
-    attestation,
-    manifest: manifest as EmbedderManifestInput,
+    modelId: input.modelId ?? 'Xenova/all-MiniLM-L6-v2',
+    licenseText: 'licenseText' in input ? (input.licenseText ?? null) : 'MIT License text',
+    attestation: (input.attestation ?? ATTESTATION) as EmbedderAttestation,
+    manifest: (input.manifest ?? MANIFEST) as EmbedderManifestInput,
   }
 }
 
@@ -560,29 +616,29 @@ describe('persistInstall', () => {
     expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
-  it('keeps the prefixes a caller supplies and no key it does not know', async () => {
+  it('keeps a non-empty prefix verbatim, leaves an empty one out, and drops unknown keys', async () => {
     const dir = freshDir()
 
     await persistInstall(
       persistArgs(dir, {
-        ...MANIFEST,
-        source: 'custom-import',
-        documentPrefix: 'passage: ',
-        queryPrefix: '',
-        id: 'evil/override',
-        installedAt: 0,
-        extra: true,
+        manifest: {
+          ...MANIFEST,
+          documentPrefix: 'passage: ',
+          queryPrefix: '',
+          id: 'evil/override',
+          installedAt: 0,
+          extra: true,
+        },
       }),
     )
 
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'Xenova/all-MiniLM-L6-v2',
-      source: 'custom-import',
+      source: 'catalog',
       installedAt: ATTESTATION.timestamp,
       dim: 384,
       files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
       documentPrefix: 'passage: ',
-      queryPrefix: '',
     })
   })
 
@@ -616,7 +672,7 @@ describe('persistInstall', () => {
   ])('refuses a manifest with %s and writes nothing', async (_label, manifest, message) => {
     const dir = freshDir()
 
-    await expect(persistInstall(persistArgs(dir, manifest))).rejects.toThrow(message)
+    await expect(persistInstall(persistArgs(dir, { manifest }))).rejects.toThrow(message)
 
     expect(readdirSync(dir)).toEqual([])
   })
@@ -625,7 +681,7 @@ describe('persistInstall', () => {
     const dir = freshDir()
 
     await expect(
-      persistInstall(persistArgs(dir, MANIFEST, { ...ATTESTATION, timestamp: Number.NaN })),
+      persistInstall(persistArgs(dir, { attestation: { ...ATTESTATION, timestamp: Number.NaN } })),
     ).rejects.toThrow(/timestamp/)
 
     expect(readdirSync(dir)).toEqual([])
@@ -652,6 +708,181 @@ describe('persistInstall', () => {
 
     expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
     expect(readdirSync(dir)).toEqual(['LICENSE.txt'])
+  })
+})
+
+describe('persistInstall — the three sources', () => {
+  beforeEach(() => {
+    fsHook.log = []
+    fsHook.failMetaRename = false
+  })
+
+  it('commits an hf-id install: LICENSE.txt, the attestation with every file hash, meta.json last', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, {
+        modelId: 'acme/nomic-embed',
+        manifest: HF_MANIFEST,
+        attestation: HF_ATTESTATION,
+        licenseText: 'Apache License 2.0',
+      }),
+    )
+
+    expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe('Apache License 2.0')
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(HF_ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
+      id: 'acme/nomic-embed',
+      source: 'hf-id',
+      installedAt: HF_ATTESTATION.timestamp,
+      dim: 768,
+      files: HF_FILES,
+      documentPrefix: 'search_document: ',
+      queryPrefix: 'search_query: ',
+    })
+    expect(fsHook.log.at(-1)).toMatch(/^rename meta\.json\.[^\\/]+\.tmp -> meta\.json$/)
+  })
+
+  it('keeps a prefix ending in whitespace unchanged in meta.json (criterion 18)', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, {
+        modelId: 'acme/nomic-embed',
+        manifest: { ...HF_MANIFEST, documentPrefix: 'search_document: ', queryPrefix: ' ' },
+        attestation: HF_ATTESTATION,
+        licenseText: 'Apache License 2.0',
+      }),
+    )
+
+    const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')) as Record<string, unknown>
+    expect(meta.documentPrefix).toBe('search_document: ')
+    expect(meta.queryPrefix).toBe(' ')
+  })
+
+  it('records a card with no license as an empty name, with the card text as LICENSE.txt', async () => {
+    const dir = freshDir()
+    const noLicense = { ...HF_ATTESTATION, licenseName: '', licenseKind: 'model-card' as const }
+
+    await persistInstall(
+      persistArgs(dir, {
+        modelId: 'acme/nomic-embed',
+        manifest: HF_MANIFEST,
+        attestation: noLicense,
+        licenseText: '# Nomic Embed\n\nNo license section.',
+      }),
+    )
+
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(noLicense)
+    expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe(
+      '# Nomic Embed\n\nNo license section.',
+    )
+  })
+
+  it('commits a custom import with the user attestation and no LICENSE.txt', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, {
+        modelId: 'acme/finetune',
+        manifest: IMPORT_MANIFEST,
+        attestation: IMPORT_ATTESTATION,
+        licenseText: null,
+      }),
+    )
+
+    expect(existsSync(join(dir, 'LICENSE.txt'))).toBe(false)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(IMPORT_ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
+      id: 'acme/finetune',
+      source: 'custom-import',
+      installedAt: IMPORT_ATTESTATION.timestamp,
+      dim: 384,
+      files: IMPORT_FILES,
+    })
+    expect(fsHook.log).toEqual([
+      'write .attestation',
+      expect.stringMatching(/^write meta\.json\.[^\\/]+\.tmp$/),
+      expect.stringMatching(/^rename meta\.json\.[^\\/]+\.tmp -> meta\.json$/),
+    ])
+  })
+
+  it('drops attestation keys it does not know', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, { attestation: { ...ATTESTATION, injected: '<script>', files: {} } }),
+    )
+
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(ATTESTATION)
+  })
+
+  it.each<[string, PersistInput, RegExp]>([
+    [
+      'an attestation whose source differs from the manifest',
+      { manifest: HF_MANIFEST, attestation: ATTESTATION },
+      /does not match/,
+    ],
+    ['a catalog install with no license text', { licenseText: null }, /license text/],
+    [
+      'an hf-id install with no license text',
+      { manifest: HF_MANIFEST, attestation: HF_ATTESTATION, licenseText: null },
+      /license text/,
+    ],
+    [
+      'a custom import carrying license text',
+      { manifest: IMPORT_MANIFEST, attestation: IMPORT_ATTESTATION, licenseText: 'MIT' },
+      /no license text/,
+    ],
+    [
+      'an hf-id attestation missing a file hash',
+      {
+        manifest: HF_MANIFEST,
+        attestation: { ...HF_ATTESTATION, files: without(HF_HASHES, 'model.onnx_data') },
+      },
+      /model\.onnx_data/,
+    ],
+    [
+      'a file hash that is not 64 hex digits',
+      {
+        manifest: HF_MANIFEST,
+        attestation: { ...HF_ATTESTATION, files: { ...HF_HASHES, 'config.json': 'abc' } },
+      },
+      /SHA-256/,
+    ],
+    [
+      'a file hash for a file the manifest lacks',
+      {
+        manifest: IMPORT_MANIFEST,
+        attestation: {
+          ...IMPORT_ATTESTATION,
+          files: { ...IMPORT_HASHES, 'extra.onnx_data': '9'.repeat(64) },
+        },
+        licenseText: null,
+      },
+      /extra\.onnx_data/,
+    ],
+    [
+      'a custom import the user did not attest',
+      {
+        manifest: IMPORT_MANIFEST,
+        attestation: { ...IMPORT_ATTESTATION, userAttested: false },
+        licenseText: null,
+      },
+      /attest/,
+    ],
+    [
+      'an hf-id license kind it does not know',
+      { manifest: HF_MANIFEST, attestation: { ...HF_ATTESTATION, licenseKind: 'spdx' } },
+      /licenseKind/,
+    ],
+    ['an attestation that is not an object', { attestation: 'signed' }, /attestation/],
+  ])('refuses %s and writes nothing', async (_label, input, message) => {
+    const dir = freshDir()
+
+    await expect(persistInstall(persistArgs(dir, input))).rejects.toThrow(message)
+
+    expect(readdirSync(dir)).toEqual([])
   })
 })
 

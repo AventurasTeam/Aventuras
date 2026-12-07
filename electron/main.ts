@@ -404,7 +404,7 @@ async function boot(): Promise<void> {
       _e,
       args: {
         modelId: string
-        licenseText: string
+        licenseText: string | null
         attestation: EmbedderAttestation
         manifest: EmbedderManifestInput
       },

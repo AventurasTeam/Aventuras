@@ -235,6 +235,7 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
         files: Object.keys(entry.files),
       })
       const attestation: EmbedderAttestation = {
+        source: 'catalog',
         timestamp,
         licenseSha256: await sha256Hex(licenseText),
         sourceUrl: meta.source,

@@ -152,6 +152,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     const attestation = JSON.parse(fileAt('.attestation') ?? 'null') as { timestamp: number }
     expect(attestation.timestamp).toBeGreaterThanOrEqual(before)
     expect(attestation).toEqual({
+      source: 'catalog',
       timestamp: attestation.timestamp,
       licenseSha256: '8b2288f4ec72a2b2022e6fb3e894eec5102df0d456a0a3adcd87cc58204621c3',
       sourceUrl: META.source,

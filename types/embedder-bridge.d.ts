@@ -30,12 +30,33 @@ export type EmbedderInstalledFolder = {
   lastTest: unknown
 }
 
-export type EmbedderAttestation = {
-  timestamp: number
-  licenseSha256: string
-  sourceUrl: string
-  revision: string
-}
+export type EmbedderAttestation =
+  | {
+      source: 'catalog'
+      timestamp: number
+      licenseSha256: string
+      sourceUrl: string
+      revision: string
+    }
+  | {
+      source: 'hf-id'
+      timestamp: number
+      /** '' when the card names no license (the no-license copy was shown). */
+      licenseName: string
+      licenseKind: 'license' | 'model-card'
+      licenseSha256: string
+      sourceUrl: string
+      revision: string
+      /** On-disk file name → SHA-256 of the bytes installed. */
+      files: Record<string, string>
+    }
+  | {
+      source: 'custom-import'
+      timestamp: number
+      userAttested: true
+      /** On-disk file name → SHA-256 of the bytes installed. */
+      files: Record<string, string>
+    }
 
 /** The manifest fields a caller supplies; main adds `id` and `installedAt` and refuses a
  *  manifest whose fields don't validate. */
@@ -117,7 +138,8 @@ export type EmbedderBridge = {
   >
   persistInstall(args: {
     modelId: string
-    licenseText: string
+    /** Null only for a custom import, which writes no LICENSE.txt. */
+    licenseText: string | null
     attestation: EmbedderAttestation
     manifest: EmbedderManifestInput
   }): Promise<void>

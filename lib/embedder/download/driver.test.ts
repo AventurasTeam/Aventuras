@@ -270,9 +270,13 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
       dim: 512,
       files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
     })
-    expect(call.attestation.licenseSha256).toBe(expectedHash)
-    expect(call.attestation.sourceUrl).toBe(meta.source)
-    expect(call.attestation.revision).toBe(meta.revision)
+    expect(call.attestation).toEqual({
+      source: 'catalog',
+      timestamp: expect.any(Number),
+      licenseSha256: expectedHash,
+      sourceUrl: meta.source,
+      revision: meta.revision,
+    })
     expect(call.attestation.timestamp).toBeGreaterThanOrEqual(before)
     expect(call.attestation.timestamp).toBeLessThanOrEqual(after)
   })

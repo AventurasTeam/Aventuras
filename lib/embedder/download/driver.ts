@@ -130,6 +130,7 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
     async persistInstall({ meta, licenseText, dim }) {
       const licenseSha256 = await sha256Hex(licenseText)
       const attestation: EmbedderAttestation = {
+        source: 'catalog',
         timestamp: Date.now(),
         licenseSha256,
         sourceUrl: meta.source,

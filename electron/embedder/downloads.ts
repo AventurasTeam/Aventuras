@@ -4,7 +4,7 @@ import { lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
-import { assertSafeFileName, holdsManifest, inspectForWrite } from './paths'
+import { assertSafeFileName, assertSha256, holdsManifest, inspectForWrite } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
 
@@ -252,8 +252,10 @@ function isManifestSource(value: unknown): value is EmbedderManifestInput['sourc
   return typeof value === 'string' && Object.hasOwn(MANIFEST_SOURCES, value)
 }
 
+// An empty prefix is left out of meta.json: it would store a field that changes nothing.
 function optionalPrefix(value: unknown, field: string): string | undefined {
-  if (value === undefined || typeof value === 'string') return value
+  if (value === undefined || value === '') return undefined
+  if (typeof value === 'string') return value
   throw new Error(`Invalid manifest ${field}: expected a string`)
 }
 
@@ -300,6 +302,102 @@ function validatedManifest(manifest: unknown): EmbedderManifestInput {
   }
 }
 
+function requireString(value: unknown, field: string): string {
+  if (typeof value !== 'string') throw new Error(`Invalid attestation ${field}: expected a string`)
+  return value
+}
+
+// Exactly the manifest's files, each with its hash: the record describes the install and nothing else.
+function validatedFileHashes(
+  value: unknown,
+  manifestFiles: readonly string[],
+): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('Invalid attestation files: expected a record of file hashes')
+  }
+  const hashes: Record<string, string> = {}
+  for (const [name, hash] of Object.entries(value)) {
+    if (!manifestFiles.includes(assertSafeFileName(name))) {
+      throw new Error(`Invalid attestation files: ${name} is not in the manifest`)
+    }
+    hashes[name] = assertSha256(hash, name)
+  }
+  const missing = manifestFiles.filter((name) => !Object.hasOwn(hashes, name))
+  if (missing.length > 0) {
+    throw new Error(`Invalid attestation files: no hash for ${missing.join(', ')}`)
+  }
+  return hashes
+}
+
+// Rebuilt from checked fields, as the manifest is, so no unknown key reaches .attestation.
+function validatedAttestation(
+  value: unknown,
+  manifest: EmbedderManifestInput,
+): EmbedderAttestation {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('Invalid attestation: expected an object')
+  }
+  const raw = value as Record<string, unknown>
+  if (raw.source !== manifest.source) {
+    throw new Error(
+      `Attestation source ${String(raw.source)} does not match manifest source ${manifest.source}`,
+    )
+  }
+  const { timestamp } = raw
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+    throw new Error(`Invalid attestation timestamp: ${String(timestamp)}`)
+  }
+  switch (manifest.source) {
+    case 'catalog':
+      return {
+        source: 'catalog',
+        timestamp,
+        licenseSha256: requireString(raw.licenseSha256, 'licenseSha256'),
+        sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
+        revision: requireString(raw.revision, 'revision'),
+      }
+    case 'hf-id': {
+      const { licenseKind } = raw
+      if (licenseKind !== 'license' && licenseKind !== 'model-card') {
+        throw new Error(`Invalid attestation licenseKind: ${String(licenseKind)}`)
+      }
+      return {
+        source: 'hf-id',
+        timestamp,
+        licenseName: requireString(raw.licenseName, 'licenseName'),
+        licenseKind,
+        licenseSha256: requireString(raw.licenseSha256, 'licenseSha256'),
+        sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
+        revision: requireString(raw.revision, 'revision'),
+        files: validatedFileHashes(raw.files, manifest.files),
+      }
+    }
+    case 'custom-import':
+      if (raw.userAttested !== true) {
+        throw new Error('Invalid attestation: a custom import must be user-attested')
+      }
+      return {
+        source: 'custom-import',
+        timestamp,
+        userAttested: true,
+        files: validatedFileHashes(raw.files, manifest.files),
+      }
+  }
+}
+
+// A custom import fetched no license, so it writes none; every other source agreed to one.
+function validatedLicenseText(
+  value: unknown,
+  source: EmbedderManifestInput['source'],
+): string | null {
+  if (source === 'custom-import') {
+    if (value !== null) throw new Error('A custom import carries no license text')
+    return null
+  }
+  if (typeof value !== 'string') throw new Error(`A ${source} install needs its license text`)
+  return value
+}
+
 async function prepareInstallFolder(destDir: string): Promise<void> {
   const folder = await inspectForWrite(destDir)
   if (folder === 'file') throw new Error(`Refusing to install into a file: ${destDir}`)
@@ -321,27 +419,27 @@ async function commitManifest(destDir: string, meta: Record<string, unknown>): P
 export async function persistInstall(args: {
   destDir: string
   modelId: string
-  licenseText: string
+  licenseText: string | null
   attestation: EmbedderAttestation
   manifest: EmbedderManifestInput
 }): Promise<void> {
   const manifest = validatedManifest(args.manifest)
-  const installedAt = args.attestation.timestamp
-  if (!Number.isFinite(installedAt)) {
-    throw new Error(`Invalid attestation timestamp: ${String(installedAt)}`)
-  }
+  const attestation = validatedAttestation(args.attestation, manifest)
+  const licenseText = validatedLicenseText(args.licenseText, manifest.source)
   await prepareInstallFolder(args.destDir)
   const licensePath = join(args.destDir, 'LICENSE.txt')
   const attestationPath = join(args.destDir, '.attestation')
+  const targets = [attestationPath, join(args.destDir, 'meta.json')]
+  if (licenseText !== null) targets.push(licensePath)
   // Every target is checked before the first write, so a refused link leaves the folder as it was.
-  await Promise.all(
-    [licensePath, attestationPath, join(args.destDir, 'meta.json')].map((target) =>
-      inspectForWrite(target),
-    ),
-  )
-  await writeFile(licensePath, args.licenseText)
-  await writeFile(attestationPath, JSON.stringify(args.attestation, null, 2))
-  await commitManifest(args.destDir, { id: args.modelId, installedAt, ...manifest })
+  await Promise.all(targets.map((target) => inspectForWrite(target)))
+  if (licenseText !== null) await writeFile(licensePath, licenseText)
+  await writeFile(attestationPath, JSON.stringify(attestation, null, 2))
+  await commitManifest(args.destDir, {
+    id: args.modelId,
+    installedAt: attestation.timestamp,
+    ...manifest,
+  })
 }
 
 /**
