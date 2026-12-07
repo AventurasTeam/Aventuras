@@ -1002,6 +1002,9 @@ describe('the execution provider a pipeline builds under', () => {
     ['no runtime.json', undefined],
     ['a runtime.json that is not JSON', '{ not json'],
     ['a runtime.json naming no EP', JSON.stringify({ source: 'user' })],
+    // The listing and the native reader read these as absent, so the picker shows the fallback.
+    ['a runtime.json naming no source', JSON.stringify({ ep: 'coreml' })],
+    ['a runtime.json naming an unknown source', JSON.stringify({ ep: 'coreml', source: 'device' })],
     [
       'an EP the table lacks (a folder from another device)',
       JSON.stringify({ ep: 'dml', source: 'user' }),
