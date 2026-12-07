@@ -47,13 +47,20 @@ function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: P
   if (cache.get(key) === entry) cache.delete(key)
 }
 
-/** The EP `modelDir`'s session builds under: runtime.json's if this machine holds it, else cpu. */
+/**
+ * The EP `modelDir`'s session builds under: runtime.json's if this machine holds it, else cpu. A
+ * file without a `catalog` or `user` source reads as absent, as the listing and native read it.
+ */
 export function readRuntimeEp(modelDir: string): string {
   const path = join(modelDir, 'runtime.json')
   try {
     // lstat: a linked runtime.json would be read from outside the model folder.
     if (!lstatSync(path).isFile()) return 'cpu'
-    const { ep } = JSON.parse(readFileSync(path, 'utf8')) as { ep?: unknown }
+    const { ep, source } = JSON.parse(readFileSync(path, 'utf8')) as {
+      ep?: unknown
+      source?: unknown
+    }
+    if (source !== 'catalog' && source !== 'user') return 'cpu'
     return typeof ep === 'string' && mainExecutionProviders().includes(ep) ? ep : 'cpu'
   } catch {
     // Missing, unreadable or not JSON: the default runs, as for a curated model with no file.
