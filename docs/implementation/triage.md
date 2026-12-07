@@ -752,11 +752,6 @@ slice-planning gate forces its resolution before that slice is planned.
   at Slice 7.8's review (2026-12-07). **Settled by** a test with a
   malformed blob, then a raw-text read if it throws.
 
-- **The default embedder card's heading has no heading role.**
-  `components/compounds/embedder-default-card.tsx` renders its section
-  heading as `Text`, not `Heading`. Found at Slice 7.8's review
-  (2026-12-07). **Settled by** `Heading` at the panel's section level.
-
 - **Story Settings shows a stale re-embed count until the next
   recount.** `components/compounds/story-status-pill.tsx` reads the
   story's stale count from the store, and the Story Settings route never
