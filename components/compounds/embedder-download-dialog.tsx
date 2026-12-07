@@ -1432,6 +1432,7 @@ function persistArgs(args: {
   const timestamp = Date.now()
   if (init.kind === 'catalog') {
     return {
+      source: 'catalog',
       modelId,
       licenseText: license.text,
       attestation: {
@@ -1446,6 +1447,7 @@ function persistArgs(args: {
   const { hf, options } = session
   if (hf === null || options === null) throw new Error('The resolved model is missing.')
   return {
+    source: 'hf-id',
     modelId,
     licenseText: license.text,
     attestation: {
@@ -1609,6 +1611,7 @@ async function runImportStep(
       dispatch({ type: 'import-phase', phase: 'saving' })
       session.persisting = true
       await driver.persistInstall({
+        source: 'custom-import',
         modelId,
         licenseText: null,
         attestation: {

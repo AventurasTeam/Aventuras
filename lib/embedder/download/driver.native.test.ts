@@ -183,7 +183,8 @@ const dirOf = (id: string = MODEL_ID): string => modelDir(id).uri
 const fileAt = (name: string, id: string = MODEL_ID): string | undefined =>
   disk.files.get(`${dirOf(id)}/${name}`)
 
-const gemmaArgs = (licenseText: string | null, dim = 768): PersistInstallArgs => ({
+const gemmaArgs = (licenseText: string, dim = 768): PersistInstallArgs => ({
+  source: 'catalog',
   modelId: entry.id,
   licenseText,
   attestation: {
@@ -343,6 +344,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
 
   it('records an HF-id prefix verbatim, trailing whitespace kept', async () => {
     await createEmbedderDownloadDriver().persistInstall({
+      source: 'hf-id',
       modelId: MODEL_ID,
       licenseText: '',
       attestation: {
@@ -381,6 +383,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     }
 
     await createEmbedderDownloadDriver().persistInstall({
+      source: 'custom-import',
       modelId: MODEL_ID,
       licenseText: null,
       attestation,
@@ -399,6 +402,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
 
   it('leaves an empty prefix out of meta.json', async () => {
     await createEmbedderDownloadDriver().persistInstall({
+      source: 'custom-import',
       modelId: MODEL_ID,
       licenseText: null,
       attestation: {
@@ -432,6 +436,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   ])('refuses an attestation with %s before writing anything', async (_label, files) => {
     await expect(
       createEmbedderDownloadDriver().persistInstall({
+        source: 'custom-import',
         modelId: MODEL_ID,
         licenseText: null,
         attestation: {
@@ -450,6 +455,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   it("refuses an HF-id attestation whose files aren't the manifest's before writing anything", async () => {
     await expect(
       createEmbedderDownloadDriver().persistInstall({
+        source: 'hf-id',
         modelId: MODEL_ID,
         licenseText: '',
         attestation: {
@@ -464,30 +470,6 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
         manifest: { source: 'hf-id', dim: 384, files: CORE_FILES },
       }),
     ).rejects.toThrow()
-
-    expect(disk.log).toEqual([])
-  })
-
-  it('refuses a custom import carrying license text before writing anything', async () => {
-    await expect(
-      createEmbedderDownloadDriver().persistInstall({
-        modelId: MODEL_ID,
-        licenseText: 'MIT',
-        attestation: {
-          source: 'custom-import',
-          timestamp: 1_700_000_000_000,
-          userAttested: true,
-          files: CORE_HASHES,
-        },
-        manifest: { source: 'custom-import', dim: 384, files: CORE_FILES },
-      }),
-    ).rejects.toThrow()
-
-    expect(disk.log).toEqual([])
-  })
-
-  it('refuses a catalog install with no license text before writing anything', async () => {
-    await expect(createEmbedderDownloadDriver().persistInstall(gemmaArgs(null))).rejects.toThrow()
 
     expect(disk.log).toEqual([])
   })

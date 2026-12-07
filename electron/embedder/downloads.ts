@@ -13,12 +13,7 @@ import {
   UnsafeWriteTargetError,
 } from './paths'
 import { messageOf } from './thrown'
-import type {
-  EmbedderAttestation,
-  EmbedderAttestationRequest,
-  EmbedderDownloadReason,
-  EmbedderManifestInput,
-} from './types'
+import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
 
 export type DownloadResult =
   | { ok: true; sha256: string }
@@ -471,14 +466,22 @@ async function commitManifest(destDir: string, meta: Record<string, unknown>): P
   }
 }
 
+/** Commits an install into `destDir`. The other fields are the renderer's `EmbedderPersistInstallArgs`,
+ *  unchecked: each is validated before anything is written. */
 export async function persistInstall(args: {
   destDir: string
   modelId: string
-  licenseText: string | null
-  attestation: EmbedderAttestationRequest
-  manifest: EmbedderManifestInput
+  source: unknown
+  licenseText: unknown
+  attestation: unknown
+  manifest: unknown
 }): Promise<void> {
   const manifest = validatedManifest(args.manifest)
+  if (args.source !== manifest.source) {
+    throw new Error(
+      `Install source ${String(args.source)} does not match manifest source ${manifest.source}`,
+    )
+  }
   const licenseText = validatedLicenseText(args.licenseText, manifest.source)
   const attestation = validatedAttestation(args.attestation, manifest, licenseText)
   const release = claimFolder(args.destDir)

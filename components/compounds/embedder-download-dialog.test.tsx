@@ -655,6 +655,7 @@ describe('EmbedderDownloadDialog — a curated install', () => {
     expect(driver.writeRuntimeEp).not.toHaveBeenCalled()
     expect(driver.deletePartial).not.toHaveBeenCalled()
     expect(driver.persistInstall).toHaveBeenCalledWith({
+      source: 'catalog',
       modelId: CURATED.id,
       licenseText: CARD.licenseText,
       attestation: {
@@ -1144,6 +1145,7 @@ describe('EmbedderDownloadDialog — a file import', () => {
     ])
     expect(driver.stageImport).toHaveBeenLastCalledWith({ modelId: IMPORT_ID, bundle: BUNDLE })
     expect(driver.persistInstall).toHaveBeenCalledWith({
+      source: 'custom-import',
       modelId: IMPORT_ID,
       licenseText: null,
       attestation: {

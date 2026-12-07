@@ -72,7 +72,10 @@ function installBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge 
   return bridge
 }
 
-const catalogArgs = (licenseText: string | null): PersistInstallArgs => ({
+type ArgsFrom<S extends PersistInstallArgs['source']> = Extract<PersistInstallArgs, { source: S }>
+
+const catalogArgs = (licenseText: string): ArgsFrom<'catalog'> => ({
+  source: 'catalog',
   modelId: entry.id,
   licenseText,
   attestation: {
@@ -84,7 +87,8 @@ const catalogArgs = (licenseText: string | null): PersistInstallArgs => ({
   manifest: { source: 'catalog', dim: 384, files: Object.keys(entry.files) },
 })
 
-const hfArgs: PersistInstallArgs = {
+const hfArgs: ArgsFrom<'hf-id'> = {
+  source: 'hf-id',
   modelId: HF_ID,
   licenseText: '',
   attestation: {
@@ -109,7 +113,8 @@ const hfArgs: PersistInstallArgs = {
   },
 }
 
-const importArgs: PersistInstallArgs = {
+const importArgs: ArgsFrom<'custom-import'> = {
+  source: 'custom-import',
   modelId: 'my-org/my-finetune',
   licenseText: null,
   attestation: {
@@ -386,6 +391,7 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     await createEmbedderDownloadDriver().persistInstall(args)
 
     expect(bridge.persistInstall).toHaveBeenCalledWith({
+      source: 'catalog',
       modelId: entry.id,
       licenseText: args.licenseText,
       attestation: args.attestation,
@@ -402,6 +408,7 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     await createEmbedderDownloadDriver().persistInstall(hfArgs)
 
     expect(bridge.persistInstall).toHaveBeenCalledWith({
+      source: 'hf-id',
       modelId: HF_ID,
       licenseText: '',
       attestation: hfArgs.attestation,
@@ -433,9 +440,7 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     expect(bridge.persistInstall).toHaveBeenCalledWith(importArgs)
   })
 
-  it.each([
-    ['a catalog install with no license text', catalogArgs(null)],
-    ['a custom import with license text', { ...importArgs, licenseText: 'MIT' }],
+  it.each<[string, PersistInstallArgs]>([
     [
       "an HF-id attestation missing a hash for one of the manifest's files",
       {
@@ -444,17 +449,13 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
       },
     ],
     [
-      'an attestation whose source differs from the manifest',
-      { ...importArgs, manifest: hfArgs.manifest },
-    ],
-    [
       "an attestation missing a hash for one of the manifest's files",
       {
         ...importArgs,
         attestation: { ...importArgs.attestation, files: { 'model.onnx': STREAMED } },
       },
     ],
-  ] as const)('refuses %s before reaching main', async (_label, args) => {
+  ])('refuses %s before reaching main', async (_label, args) => {
     const bridge = installBridge()
 
     await expect(createEmbedderDownloadDriver().persistInstall(args)).rejects.toThrow()

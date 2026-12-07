@@ -125,7 +125,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     // Main hashes the license text it writes: the renderer's hash would be one it takes on trust.
     async persistInstall(args) {
-      await resolveBridge().persistInstall({ modelId: args.modelId, ...checkInstallArgs(args) })
+      await resolveBridge().persistInstall(checkInstallArgs(args))
     },
 
     async deletePartial(modelId) {

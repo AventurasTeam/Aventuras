@@ -426,6 +426,7 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
       await persistInstall({
         destDir: dir,
         modelId: 'acme/x',
+        source: 'custom-import',
         licenseText: null,
         attestation: {
           source: 'custom-import',
@@ -817,19 +818,23 @@ function without(record: Record<string, string>, key: string): Record<string, st
 
 type PersistInput = {
   modelId?: string
+  source?: unknown
   manifest?: unknown
   attestation?: unknown
   licenseText?: string | null
 }
 
-// `unknown`: the refusal cases hand main what a compromised renderer could.
+// `unknown`: the refusal cases hand main what a compromised renderer could. The request's source is
+// its manifest's unless a case names another.
 function persistArgs(dir: string, input: PersistInput = {}) {
+  const manifest = input.manifest ?? MANIFEST
   return {
     destDir: dir,
     modelId: input.modelId ?? 'Xenova/all-MiniLM-L6-v2',
+    source: 'source' in input ? input.source : (manifest as { source?: unknown }).source,
     licenseText: 'licenseText' in input ? (input.licenseText ?? null) : 'MIT License text',
-    attestation: (input.attestation ?? ATTESTATION) as EmbedderAttestationRequest,
-    manifest: (input.manifest ?? MANIFEST) as EmbedderManifestInput,
+    attestation: input.attestation ?? ATTESTATION,
+    manifest,
   }
 }
 
@@ -1125,6 +1130,8 @@ describe('persistInstall — the three sources', () => {
       { manifest: HF_MANIFEST, attestation: ATTESTATION },
       /does not match/,
     ],
+    ['a request whose source differs from its manifest', { source: 'hf-id' }, /does not match/],
+    ['a request naming no source', { source: undefined }, /does not match/],
     ['a catalog install with no license text', { licenseText: null }, /license text/],
     [
       'an hf-id install with no license text',

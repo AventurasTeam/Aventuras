@@ -662,6 +662,7 @@ describe('one writer per model folder', () => {
     return persistInstall({
       destDir,
       modelId,
+      source: 'custom-import',
       licenseText: null,
       attestation: {
         source: 'custom-import',

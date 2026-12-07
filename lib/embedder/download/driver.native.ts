@@ -309,8 +309,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     smokeTestEmbed: ({ modelId }) => smokeTestLocal(modelId),
 
     async persistInstall(args) {
-      const { modelId } = args
-      const { licenseText, attestation, manifest } = checkInstallArgs(args)
+      const { modelId, licenseText, attestation, manifest } = checkInstallArgs(args)
       const meta = localModelMetaSchema.parse({
         id: modelId,
         installedAt: attestation.timestamp,

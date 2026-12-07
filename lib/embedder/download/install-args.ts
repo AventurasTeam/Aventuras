@@ -1,15 +1,8 @@
-// Both drivers check that the attestation's source is the manifest's, that a license text comes with
-// every source but a custom import, and that the file hashes cover exactly the manifest's files.
-// Desktop main checks all of that again and more (electron/embedder/downloads.ts); on native this is
-// the only check before the folder is written.
+// The args' type ties the attestation, the manifest and the license text to one source; this checks
+// what it can't: that the file hashes cover exactly the manifest's files. Desktop main checks every
+// field again (electron/embedder/downloads.ts); on native this is the only check before the write.
 import type { PersistInstallArgs } from '@/components/compounds/embedder-download-dialog-machine'
-import type { EmbedderAttestationRequest, EmbedderManifestInput } from '@/types/embedder-bridge'
-
-export type CheckedInstallArgs = {
-  licenseText: string | null
-  attestation: EmbedderAttestationRequest
-  manifest: EmbedderManifestInput
-}
+import type { EmbedderManifestInput } from '@/types/embedder-bridge'
 
 function requireManifestFileHashes(
   files: Readonly<Record<string, string>>,
@@ -24,40 +17,23 @@ function requireManifestFileHashes(
 }
 
 // An empty prefix is no prefix: meta.json leaves it out.
-function withoutEmptyPrefixes({
-  documentPrefix,
-  queryPrefix,
-  ...rest
-}: EmbedderManifestInput): EmbedderManifestInput {
-  return {
-    ...rest,
-    ...(documentPrefix ? { documentPrefix } : {}),
-    ...(queryPrefix ? { queryPrefix } : {}),
-  }
+function withoutEmptyPrefixes<M extends EmbedderManifestInput>(manifest: M): M {
+  const written = { ...manifest }
+  if (!written.documentPrefix) delete written.documentPrefix
+  if (!written.queryPrefix) delete written.queryPrefix
+  return written
 }
 
 /** The args as written, empty prefixes dropped; the license hash is the committing side's. */
-export function checkInstallArgs({
-  licenseText,
-  attestation,
-  manifest,
-}: PersistInstallArgs): CheckedInstallArgs {
-  if (attestation.source !== manifest.source) {
-    throw new Error(
-      `Attestation source ${attestation.source} doesn't match manifest source ${manifest.source}`,
-    )
+export function checkInstallArgs(args: PersistInstallArgs): PersistInstallArgs {
+  switch (args.source) {
+    case 'catalog':
+      return { ...args, manifest: withoutEmptyPrefixes(args.manifest) }
+    case 'hf-id':
+      requireManifestFileHashes(args.attestation.files, args.manifest.files)
+      return { ...args, manifest: withoutEmptyPrefixes(args.manifest) }
+    case 'custom-import':
+      requireManifestFileHashes(args.attestation.files, args.manifest.files)
+      return { ...args, manifest: withoutEmptyPrefixes(args.manifest) }
   }
-  const written = withoutEmptyPrefixes(manifest)
-  if (attestation.source === 'custom-import') {
-    if (licenseText !== null) throw new Error('A custom import records no license text')
-    requireManifestFileHashes(attestation.files, manifest.files)
-    return { licenseText, attestation, manifest: written }
-  }
-  if (licenseText === null) {
-    throw new Error(`A ${attestation.source} install needs the license text the user accepted`)
-  }
-  if (attestation.source === 'hf-id') {
-    requireManifestFileHashes(attestation.files, manifest.files)
-  }
-  return { licenseText, attestation, manifest: written }
 }

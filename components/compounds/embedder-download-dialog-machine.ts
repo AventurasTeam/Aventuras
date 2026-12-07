@@ -5,7 +5,7 @@ import type {
   HfResolveResult,
   InstallCollision,
 } from '@/lib/embedder'
-import type { EmbedderAttestationRequest, EmbedderManifestInput } from '@/types/embedder-bridge'
+import type { EmbedderPersistInstallArgs } from '@/types/embedder-bridge'
 
 export type ExecutionProvider = ExecutionProviderName
 
@@ -195,12 +195,7 @@ export type CardSource =
 
 export type StagedImportFile = { fileName: string; sha256: string }
 
-export type PersistInstallArgs = {
-  modelId: string
-  licenseText: string | null
-  attestation: EmbedderAttestationRequest
-  manifest: EmbedderManifestInput
-}
+export type PersistInstallArgs = EmbedderPersistInstallArgs
 
 export type DialogDriver = {
   fetchModelCard(source: CardSource): Promise<{

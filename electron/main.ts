@@ -29,7 +29,7 @@ import {
   requireModelDir,
 } from './embedder/paths'
 import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
-import type { EmbedderAttestationRequest, EmbedderManifestInput } from './embedder/types'
+import type { EmbedderPersistInstallArgs } from './embedder/types'
 import { NATIVE_CHANNELS } from './native/channels'
 import { appResponseHeaders } from './response-headers'
 
@@ -405,24 +405,16 @@ async function boot(): Promise<void> {
   ipcMain.handle('embedder:cancel-download', (_e, args: { modelId: string }) => {
     downloadAborts.cancel(args.modelId)
   })
-  ipcMain.handle(
-    'embedder:persist-install',
-    (
-      _e,
-      args: {
-        modelId: string
-        licenseText: string | null
-        attestation: EmbedderAttestationRequest
-        manifest: EmbedderManifestInput
-      },
-    ) =>
-      persistInstall({
-        destDir: requireModelDir(args.modelId),
-        modelId: args.modelId,
-        licenseText: args.licenseText,
-        attestation: args.attestation,
-        manifest: args.manifest,
-      }),
+  // The payload is validated in persistInstall; main resolves the folder from the id.
+  ipcMain.handle('embedder:persist-install', (_e, args: EmbedderPersistInstallArgs) =>
+    persistInstall({
+      destDir: requireModelDir(args.modelId),
+      modelId: args.modelId,
+      source: args.source,
+      licenseText: args.licenseText,
+      attestation: args.attestation,
+      manifest: args.manifest,
+    }),
   )
   ipcMain.handle('embedder:delete-partial', async (_e, args: { modelId: string }) => {
     const dir = requireModelDir(args.modelId)
