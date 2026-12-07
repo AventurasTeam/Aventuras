@@ -141,6 +141,16 @@ vi.mock('../local/runtime.native', () => ({
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve = () => {}
+  const promise = new Promise<void>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
+const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
 const MODEL_ID = 'acme/tiny-embedder'
 const RESOLVE_BASE = `https://huggingface.co/${MODEL_ID}/resolve/${'f'.repeat(40)}`
 
@@ -547,10 +557,17 @@ describe('createEmbedderDownloadDriver (native) — deletePartial', () => {
   it('releases the cached session, then deletes a folder with no meta.json', async () => {
     disk.dirs.add(dirOf())
     disk.files.set(`${dirOf()}/model.onnx.part`, 'GRA')
+    const release = deferred()
+    vi.mocked(evictBundle).mockImplementationOnce(() => release.promise)
 
-    await createEmbedderDownloadDriver().deletePartial(MODEL_ID)
+    const deleting = createEmbedderDownloadDriver().deletePartial(MODEL_ID)
+    await tick()
 
     expect(evictBundle).toHaveBeenCalledWith(MODEL_ID)
+    expect(disk.dirs.has(dirOf())).toBe(true)
+    expect(fileAt('model.onnx.part')).toBe('GRA')
+    release.resolve()
+    await deleting
     expect(disk.dirs.has(dirOf())).toBe(false)
     expect(fileAt('model.onnx.part')).toBeUndefined()
   })
@@ -691,10 +708,17 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     disk.dirs.add(dirOf())
     disk.files.set(`${dirOf()}/model.onnx.part`, 'GRA')
     const bundle = await pickSet(PICKED)
+    const release = deferred()
+    vi.mocked(evictBundle).mockImplementationOnce(() => release.promise)
 
-    await createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle })
+    const staging = createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle })
+    await tick()
 
     expect(evictBundle).toHaveBeenCalledWith(MODEL_ID)
+    expect(fileAt('model.onnx.part')).toBe('GRA')
+    expect(copyAsync).not.toHaveBeenCalled()
+    release.resolve()
+    await staging
     expect(fileAt('model.onnx.part')).toBeUndefined()
     expect(fileAt('model.onnx')).toBe('GRAPH')
   })
