@@ -370,6 +370,35 @@ describe('import stage', () => {
     expect(writes.mock.calls.length - writesAtCancel).toBeLessThanOrEqual(1)
     expect(existsSync(dir)).toBe(false)
   })
+
+  // A failed smoke test sends the user back to pick another provider and import again.
+  it('stages again from the same pick after a staged and after a cancelled stage', async () => {
+    const { paths } = largeSourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+
+    const probe = await open(paths[0], 'r')
+    const writes = vi.spyOn(Object.getPrototypeOf(probe), 'write')
+    await probe.close()
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+    const writesBefore = writes.mock.calls.length
+    const cancelled = picks.stage({ handle, modelId: MODEL_ID })
+    await until(() => writes.mock.calls.length > writesBefore)
+    picks.cancelStage(MODEL_ID)
+    await expect(cancelled).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+    expect(readdirSync(dir).sort()).toEqual([
+      'config.json',
+      'model.onnx',
+      'model_quantized.onnx_data',
+      'tokenizer.json',
+      'tokenizer_config.json',
+    ])
+  })
 })
 
 describe('import pick lifetime', () => {
