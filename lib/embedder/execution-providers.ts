@@ -11,7 +11,8 @@ export type ExecutionProviderName = 'cpu' | 'xnnpack' | 'nnapi' | 'coreml' | 'dm
 export const PLATFORM_EXECUTION_PROVIDERS: Readonly<
   Record<EmbedderPlatformKey, readonly ExecutionProviderName[]>
 > = {
-  android: ['cpu', 'xnnpack', 'nnapi'],
+  // No xnnpack: an embed under it crashes the app (docs/memory/model-management.md).
+  android: ['cpu', 'nnapi'],
   ios: ['cpu'],
   linux: ['cpu'],
   macos: ['cpu', 'coreml'],

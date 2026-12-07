@@ -578,7 +578,7 @@ function epTrigger(picker: HTMLElement): HTMLElement {
   return within(picker).getByRole('button', { name: EP_LABEL })
 }
 
-/** Android's runtime offers three providers: the row shows the picker with each. */
+/** Android's runtime offers two providers: the row shows the picker with each. */
 export const EpPickerShown: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT)),
@@ -591,10 +591,12 @@ export const EpPickerShown: Story = {
     expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
     expect(within(picker).getByText(t('embedder:executionProvider.warning'))).toBeInTheDocument()
     await userEvent.click(epTrigger(picker))
-    for (const ep of ['cpu', 'xnnpack', 'nnapi'] as const) {
+    for (const ep of ['cpu', 'nnapi'] as const) {
       expect(await screen.findByRole('option', { name: epName(ep) })).toBeInTheDocument()
     }
-    expect(screen.queryByRole('option', { name: epName('coreml') })).not.toBeInTheDocument()
+    for (const ep of ['xnnpack', 'coreml'] as const) {
+      expect(screen.queryByRole('option', { name: epName(ep) })).not.toBeInTheDocument()
+    }
     await userEvent.keyboard('{Escape}')
   },
 }
@@ -803,14 +805,14 @@ export const EpChangeToTheCatalogDefault: Story = {
 
     // A later listing naming another provider is followed.
     mocked(listInstalled).mockImplementation(async () => [
-      curated(LIGHTWEIGHT, { runtimeEp: { ep: 'xnnpack', source: 'user' } }),
+      curated(LIGHTWEIGHT, { runtimeEp: { ep: 'nnapi', source: 'user' } }),
     ])
     await userEvent.click(
       await within(await rowOf(LIGHTWEIGHT.id)).findByRole('button', {
         name: testName(LIGHTWEIGHT.displayName),
       }),
     )
-    await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('xnnpack')))
+    await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('nnapi')))
   },
 }
 
@@ -1056,8 +1058,8 @@ export const EpSavedPickOutlivesAPreWriteListing: Story = {
     expect(epTrigger(picker)).toHaveTextContent(epName('nnapi'))
 
     // The scan begun after the write lands: the pick gives way to the listing.
-    landPostWrite([curated(LIGHTWEIGHT, { runtimeEp: { ep: 'xnnpack', source: 'user' } })])
-    await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('xnnpack')))
+    landPostWrite([curated(LIGHTWEIGHT, { runtimeEp: { ep: 'cpu', source: 'user' } })])
+    await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('cpu')))
   },
 }
 
@@ -1111,8 +1113,9 @@ export const EpChangeAndTestExcludeEachOther: Story = {
     await waitFor(() => expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true'))
     expect(testButton()).not.toHaveAttribute('aria-disabled', 'true')
 
-    // ...or refused.
-    await pick('xnnpack')
+    // ...or refused. The saved change's refresh lists no runtime.json, so the row is back on CPU.
+    await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('cpu')))
+    await pick('nnapi')
     expect(testButton()).toHaveAttribute('aria-disabled', 'true')
     settle.reject(new EmbedderInitError(REFUSAL))
     expect(await within(picker).findByText(REFUSAL)).toBeInTheDocument()
