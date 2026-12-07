@@ -64,13 +64,11 @@ function CatalogCard({
         <Text className="font-semibold">{entry.displayName}</Text>
         <View className="flex-row flex-wrap items-center gap-1.5">
           <Text size="xs" variant="muted">
-            {t('settings:embedding.sizeDim', {
+            {t('settings:embedding.sizeDimWindow', {
               size: formatModelSize(entry.size_bytes),
               dim: entry.dim,
+              window: t('settings:embedding.inputWindow', { count: entry.maxInputTokens }),
             })}
-          </Text>
-          <Text size="xs" variant="muted">
-            {t('settings:embedding.inputWindow', { count: entry.maxInputTokens })}
           </Text>
           {entry.tags.map((tag) => (
             <Tag key={tag} tone="soft">

@@ -33,11 +33,9 @@ export const ListsEntries: Story = {
   play: async ({ args }) => {
     const dialog = await picker()
     expect(within(dialog).getByText('MiniLM-L6 (lightweight)')).toBeInTheDocument()
-    expect(within(dialog).getByText('24 MB · dim 384')).toBeInTheDocument()
-    expect(within(dialog).getByText('up to 512 tokens')).toBeInTheDocument()
+    expect(within(dialog).getByText('24 MB · dim 384 · up to 512 tokens')).toBeInTheDocument()
     expect(within(dialog).getByText('EmbeddingGemma 300m (multilingual)')).toBeInTheDocument()
-    expect(within(dialog).getByText('331 MB · dim 768')).toBeInTheDocument()
-    expect(within(dialog).getByText('up to 2,048 tokens')).toBeInTheDocument()
+    expect(within(dialog).getByText('331 MB · dim 768 · up to 2,048 tokens')).toBeInTheDocument()
 
     await userEvent.click(
       within(dialog).getByRole('button', { name: getName('EmbeddingGemma 300m (multilingual)') }),
