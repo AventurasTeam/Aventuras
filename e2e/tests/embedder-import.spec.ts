@@ -124,6 +124,35 @@ test.describe.serial('embedder — importing a model from files', () => {
     expect(embedderFolders(userDataDir)).toEqual(before)
   })
 
+  // Runs before the good import: a failed first session in main must not fail the ones after it.
+  test('a graph that fails its smoke test returns to the confirmation and leaves no folder', async () => {
+    test.setTimeout(120_000)
+    const page = app.window
+    await stubOpenDialog(app, {
+      canceled: false,
+      filePaths: writePick(join(picksDir, 'corrupt'), { corruptGraph: true }),
+    })
+
+    await openImport()
+    await appSettings.importModelId(page).fill(CORRUPT_ID)
+    await appSettings.importSubmit(page).click()
+
+    await expect(appSettings.importSmokeFailed(page)).toBeVisible({ timeout: 60_000 })
+    await expect
+      .poll(() => existsSync(installedModelDir(userDataDir, CORRUPT_ID)), {
+        message: 'the failed import should delete its staged folder',
+        timeout: 20_000,
+      })
+      .toBe(false)
+    // Back on the confirmation with the pick and the id kept, ready to try another EP.
+    await expect(appSettings.importModelId(page)).toHaveValue(CORRUPT_ID)
+    await expect(appSettings.importFile(page, PICKED_GRAPH)).toBeVisible()
+    await expect(appSettings.importSubmit(page)).toBeEnabled()
+
+    await page.keyboard.press('Escape')
+    await expect(appSettings.importModelId(page)).toHaveCount(0)
+  })
+
   test('an imported model lists as a custom install that passes its test', async () => {
     test.setTimeout(150_000)
     const page = app.window
@@ -170,35 +199,5 @@ test.describe.serial('embedder — importing a model from files', () => {
     })
     expect(existsSync(join(dir, 'LICENSE.txt'))).toBe(false)
     expect(existsSync(join(dir, PICKED_GRAPH))).toBe(false)
-  })
-
-  // After the good import, not before: transformers.js keeps the first session's promise, so a
-  // failed first load in main rejects every later one with the same error until the app restarts.
-  test('a graph that fails its smoke test returns to the confirmation and leaves no folder', async () => {
-    test.setTimeout(120_000)
-    const page = app.window
-    await stubOpenDialog(app, {
-      canceled: false,
-      filePaths: writePick(join(picksDir, 'corrupt'), { corruptGraph: true }),
-    })
-
-    await openImport()
-    await appSettings.importModelId(page).fill(CORRUPT_ID)
-    await appSettings.importSubmit(page).click()
-
-    await expect(appSettings.importSmokeFailed(page)).toBeVisible({ timeout: 60_000 })
-    await expect
-      .poll(() => existsSync(installedModelDir(userDataDir, CORRUPT_ID)), {
-        message: 'the failed import should delete its staged folder',
-        timeout: 20_000,
-      })
-      .toBe(false)
-    // Back on the confirmation with the pick and the id kept, ready to try another EP.
-    await expect(appSettings.importModelId(page)).toHaveValue(CORRUPT_ID)
-    await expect(appSettings.importFile(page, PICKED_GRAPH)).toBeVisible()
-    await expect(appSettings.importSubmit(page)).toBeEnabled()
-
-    await page.keyboard.press('Escape')
-    await expect(appSettings.importModelId(page)).toHaveCount(0)
   })
 })
