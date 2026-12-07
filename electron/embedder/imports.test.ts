@@ -32,6 +32,17 @@ const SOURCE_FILES: Record<string, string | Buffer> = {
   'tokenizer_config.json': '{"model_max_length":512}',
 }
 
+/** A pick in no manifest order: JSON files first (out of their own order too), the two sidecars
+ *  in reverse name order, the graph last. */
+const UNORDERED_FILES: Record<string, string | Buffer> = {
+  'tokenizer_config.json': SOURCE_FILES['tokenizer_config.json'],
+  'config.json': SOURCE_FILES['config.json'],
+  'tokenizer.json': SOURCE_FILES['tokenizer.json'],
+  'model_quantized.onnx_data_1': 'more external weights',
+  'model_quantized.onnx_data': SOURCE_FILES['model_quantized.onnx_data'],
+  'model_quantized.onnx': SOURCE_FILES['model_quantized.onnx'],
+}
+
 const tempDirs: string[] = []
 
 function tempDir(prefix: string): string {
@@ -150,8 +161,8 @@ describe('import pick', () => {
 })
 
 describe('import stage', () => {
-  it('copies by handle with the graph renamed model.onnx and the sidecar kept, returning each SHA-256', async () => {
-    const { paths } = sourceSet()
+  it('copies by handle with the graph renamed model.onnx and the sidecars kept, returning each SHA-256 in manifest order', async () => {
+    const { paths } = sourceSet(UNORDERED_FILES)
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
 
@@ -165,6 +176,10 @@ describe('import stage', () => {
           fileName: 'model_quantized.onnx_data',
           sha256: sha(SOURCE_FILES['model_quantized.onnx_data']),
         },
+        {
+          fileName: 'model_quantized.onnx_data_1',
+          sha256: sha('more external weights'),
+        },
         { fileName: 'config.json', sha256: sha(SOURCE_FILES['config.json']) },
         { fileName: 'tokenizer.json', sha256: sha(SOURCE_FILES['tokenizer.json']) },
         { fileName: 'tokenizer_config.json', sha256: sha(SOURCE_FILES['tokenizer_config.json']) },
@@ -175,6 +190,7 @@ describe('import stage', () => {
       'config.json',
       'model.onnx',
       'model_quantized.onnx_data',
+      'model_quantized.onnx_data_1',
       'tokenizer.json',
       'tokenizer_config.json',
     ])
@@ -294,10 +310,10 @@ describe('import stage', () => {
   })
 
   it('deletes the folder when a copy fails part way', async () => {
-    const { dir: sourceDir, paths } = sourceSet()
+    // Picked first, tokenizer_config.json copies last, after the graph and the sidecars land.
+    const { dir: sourceDir, paths } = sourceSet(UNORDERED_FILES)
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
-    // The JSON files copy last, so the graph and the sidecar already sit in the folder.
     rmSync(join(sourceDir, 'tokenizer_config.json'))
 
     await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
