@@ -478,3 +478,65 @@ describe('resolveHfModel — refusals', () => {
     })
   })
 })
+
+describe('resolveHfModel — what it takes from the listing', () => {
+  const UNREADABLE = {
+    ok: false,
+    failure: {
+      kind: 'unreachable',
+      message: 'Hugging Face returned a model listing this app cannot read',
+    },
+  }
+
+  it.each(['a/b/c', '../x', 'acme/..'])(
+    'refuses a listing whose canonical id is %j, an id the app would not take',
+    async (id) => {
+      const result = await resolveHfModel(
+        'acme/x',
+        fetchReturning(() => jsonResponse({ ...minilmListing, id })),
+      )
+
+      expect(result).toEqual(UNREADABLE)
+    },
+  )
+
+  it.each(['main', MINILM_SHA.slice(0, 39), MINILM_SHA.toUpperCase()])(
+    'refuses a listing whose sha %j is no full lowercase commit, so nothing pins a branch',
+    async (sha) => {
+      const result = await resolveHfModel(
+        'acme/x',
+        fetchReturning(() => jsonResponse({ ...minilmListing, sha })),
+      )
+
+      expect(result).toEqual(UNREADABLE)
+    },
+  )
+
+  it('encodes each segment of a repo path in its URL, keeping the slashes', async () => {
+    const odd = {
+      ...noGraph,
+      siblings: [...noGraph.siblings, { rfilename: 'onnx/model#v2.onnx', size: 100 }],
+    }
+
+    const model = await resolvedModel(odd)
+
+    expect(model.graphs[0].graph.url).toBe(
+      `https://huggingface.co/${noGraph.id}/resolve/${noGraph.sha}/onnx/model%23v2.onnx`,
+    )
+  })
+
+  it('expects an uppercase published LFS hash in lowercase', async () => {
+    const upper = 'ABCDEF0123456789'.repeat(4)
+    const listing = {
+      ...noGraph,
+      siblings: [
+        ...noGraph.siblings,
+        { rfilename: 'onnx/model.onnx', size: 100, lfs: { sha256: upper, size: 100 } },
+      ],
+    }
+
+    const model = await resolvedModel(listing)
+
+    expect(model.graphs[0].graph.expectedSha256).toBe(upper.toLowerCase())
+  })
+})
