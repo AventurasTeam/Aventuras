@@ -92,7 +92,7 @@
     <button class="rb-btn" data-state="downloading">downloading</button>
     <button class="rb-btn" data-state="verifying">verifying</button>
     <button class="rb-btn" data-state="verify-failed">verify-failed</button>
-    <button class="rb-btn" data-state="hf-id-input">hf-id-input</button>
+    <button class="rb-btn" data-state="hf-input">hf-input</button>
     <button class="rb-btn" data-state="resolve-failed">resolve-failed</button>
     <button class="rb-btn" data-state="collision">collision</button>
     <button class="rb-btn" data-state="ep-picker">ep-picker</button>
@@ -254,21 +254,20 @@
       </div>
     </div>
 
-    <!-- hf-id-input — power-user path entry -->
-    <div class="state-pane" data-state-body="hf-id-input">
+    <!-- hf-input — power-user path entry -->
+    <div class="state-pane" data-state-body="hf-input">
       <div class="modal-head">
         <div class="modal-title">Install from HuggingFace</div>
       </div>
       <div class="modal-body">
-        <p class="info-line">Type a HuggingFace model id, or paste a HuggingFace URL. Aventuras fetches the model card + license live.</p>
+        <p class="info-line">Enter a HuggingFace model id (e.g. namespace/model) or paste a model URL.</p>
 
-        <div class="ep-row" style="margin-top: 8px;">
-          <span class="label">Model id</span>
-          <input class="input" type="text" placeholder="namespace/model-name" style="width: 100%; padding: 6px 10px; border: 1px solid var(--line-soft); border-radius: 3px; font-family: ui-monospace, monospace; font-size: 12px;">
-        </div>
-
-        <div class="warn-block" style="margin-top: 12px;">
-          The model must expose a graph (any <code>*.onnx</code> at the repo root or under <code>onnx/</code>), <code>config.json</code>, <code>tokenizer.json</code>, and <code>tokenizer_config.json</code> (plus any <code>*.onnx_data</code> sidecars). We'll validate before showing the license. EP picker and optional prefixes come after license accept.
+        <div class="ep-row" style="margin-top: 8px; align-items: start;">
+          <span class="label">Model id or URL</span>
+          <div style="flex: 1;">
+            <input class="input" type="text" placeholder="namespace/model" style="width: 100%; padding: 6px 10px; border: 1px solid var(--line-soft); border-radius: 3px; font-family: ui-monospace, monospace; font-size: 12px;">
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">Typed input that breaks the id rule shows the rule under the field; Continue stays off until the input passes.</div>
+          </div>
         </div>
       </div>
       <div class="modal-actions">
@@ -373,7 +372,6 @@
         <div class="verify-row"><span class="icon pending">&middot;</span><span>config.json</span><span style="color: var(--ink-muted); font-size: 10px;">hash recorded (none published to check)</span></div>
         <div class="verify-row"><span class="icon pending">&middot;</span><span>tokenizer.json</span><span style="color: var(--ink-muted); font-size: 10px;">hash recorded (none published to check)</span></div>
         <div class="verify-row"><span class="icon pending">&hellip;</span><span>tokenizer_config.json</span><span style="color: var(--ink-muted); font-size: 10px;">verifying&hellip;</span></div>
-        <p class="info-line" style="margin-top: 10px;">Files Hugging Face publishes a hash for are checked against it; the rest are hashed and recorded, with no pass or fail.</p>
       </div>
       <div class="modal-actions">
         <button class="btn">Cancel</button>

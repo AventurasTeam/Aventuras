@@ -1012,5 +1012,6 @@ missing library fails the launch loudly rather than the suite quietly.
 
 ## Known limitations and open questions
 
-- **Embedder download flow** is manual-only — the origin-seam setup
-  isn't worth the payoff for one flow (see the embedder section).
+- **Embedder download flows** (curated and Hugging Face id) are
+  manual-only — the origin-seam setup isn't worth the payoff (see
+  [Embedder in E2E](#embedder-in-e2e)). File import is E2E-tested.

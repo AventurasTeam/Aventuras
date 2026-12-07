@@ -258,12 +258,14 @@ with no pass or fail (the hash itself is written to `.attestation`):
 │ Verifying Xenova/all-MiniLM-L12-v2                          │
 │ ─────────────────────────────────────────────────────────   │
 │                                                             │
-│   ✓ model.onnx           hash matches                       │
-│   · config.json          hash recorded (none published)     │
-│   · tokenizer.json       hash recorded (none published)     │
-│   …  tokenizer_config.json  verifying…                      │
+│   ✓ model.onnx              hash matches                    │
+│   · config.json             hash recorded (none published   │
+│                             to check)                       │
+│   · tokenizer.json          hash recorded (none published   │
+│                             to check)                       │
+│   … tokenizer_config.json   verifying…                      │
 │                                                             │
-│                                                             │
+│                                             [ Cancel ]      │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -337,6 +339,33 @@ Distinct from the mismatch above, and retryable where that one is
 not: a digest that was never computed says nothing about the bytes.
 Collapsing the two would tell a user with a missing platform module
 that their download is corrupt.
+
+### The install couldn't run
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ ⚠ The install couldn't run                                  │
+│ ─────────────────────────────────────────────────────       │
+│ The embedder refused to work on this model, so the install  │
+│ stopped.                                                    │
+│                                                             │
+│ Technical detail                                            │
+│ Can't use Xenova/all-MiniLM-L6-v2: a remove of this model   │
+│ is under way.                                               │
+│                                                             │
+│                                              [ Close ]      │
+└─────────────────────────────────────────────────────────────┘
+```
+
+Reachable on every path when a step can't start: the download step,
+the install commit or the import finds its model hold refused because
+a remove of the same id is under way, or the download has nothing to
+install (a curated entry missing from the bundled catalog, a Hugging
+Face id never resolved). The refused step touches nothing on disk.
+Terminal, with Close only, which resolves `error(embedder-error)`. An
+import ends here too, in the failed state, unlike the import's other
+failures, which return to its confirmation
+([Custom-import variant](#custom-import-variant)).
 
 ### Smoke test failed
 
@@ -615,8 +644,14 @@ normalization.
 The `Model id` field is checked as typed: an id breaking the rule, one
 already in the catalog and one already installed each show their
 refusal under it. `Import` stays disabled until the id passes and the
-set is complete (exactly one graph and all three JSON files); an
-incomplete set says what it lacks.
+set is complete: exactly one graph and all three JSON files, and
+otherwise only `*.onnx_data` sidecars named by main's file-name rule,
+no name picked twice. A set that breaks it reads
+`These files don't make a complete model.` and names its first
+problem, checked in this order: the graph count
+(`Pick exactly one .onnx graph (found 2).`), the missing files
+(`Missing: tokenizer.json`), then any other file, a name picked twice
+included (`Not part of a model: notes.txt`).
 
 `Import` runs `importing` through copying, testing and saving, then
 `done`. A failure there deletes the staged folder and returns to the
@@ -630,6 +665,12 @@ The license-related states (fetch in-flight, fetch failed) don't
 apply — there's no live license to fetch, and the user's
 self-attestation doesn't need a hash check beyond the file SHA256s
 already shown in the confirmation.
+
+A failed stage (the copy, or the `runtime.json` write after it) shows
+the lead `The model's folder couldn't be prepared.` with the error as
+technical detail. A hold refused because a remove of the id is under
+way doesn't return to the confirmation: the import ends in
+[The install couldn't run](#the-install-couldnt-run), with Close only.
 
 ## Invocation contract
 
@@ -682,10 +723,11 @@ above that footer.
 ## Accessibility
 
 Standard modal contract: focus trap inside the dialog while open,
-Escape closes (resolves as `cancelled` or `declined` per state; once
-the install commit has started, it waits for the commit and resolves
-with its real outcome),
-title bound to `aria-labelledby`, license text region has its own
+Escape closes as the state's own dismissing button does: `declined`
+from the license, `error(reason)` from a failed state (a collision
+included), otherwise `cancelled`, except that once the install commit
+has started it waits for the commit and resolves with its real
+outcome; title bound to `aria-labelledby`, license text region has its own
 `aria-label` so screen readers can navigate into it. License text
 is not paraphrased — it's read verbatim as fetched.
 
@@ -704,12 +746,16 @@ is not paraphrased — it's read verbatim as fetched.
   per
   [model-management.md → License attestation](../../memory/model-management.md#license-attestation);
   the dialog never disturbs them.
-- **`init` prop referential stability.** Three container effects
+- **`init` prop referential stability.** Four container effects
+  (the card fetch, the download, the verify and the import steps)
   depend on the whole `init` object reference. If a host re-renders
-  mid-download with a structurally-equal but newly-allocated `init`
-  object, the effect's cleanup arm cancels the in-flight download
-  and the loop restarts from `files[0]`. The cancellation flag
+  mid-step with a structurally-equal but newly-allocated `init`
+  object, the effect's cleanup arm cancels the running step and it
+  starts over (a download from `files[0]`). The cancellation flag
   preserves correctness-of-state but resets user progress. Hosts
   memoize `init` (App Settings' panel builds one per open); narrowing
-  the effect deps to stable primitives (`init.entry.id`,
-  `init.entry.revision`) stays open until a host can't.
+  the effect deps to stable primitives stays open until a host can't.
+  Only a catalog init carries an id and a revision
+  (`init.entry.id`, `init.entry.revision`); a Hugging Face id init
+  has its `input` string, and an import init its pick's
+  `bundle.handle`.

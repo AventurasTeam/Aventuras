@@ -828,6 +828,12 @@ path checks collisions against that listing:
   [`memory/model-management.md → Custom file import`](../../../memory/model-management.md#custom-file-import);
   uses the
   [embedder download dialog's custom-import variant](../../patterns/embedder-download.md#custom-import-variant).
+  `+ Add model` is disabled while the picker is open. A cancelled pick
+  opens nothing; so does a failed or refused one (on desktop, a file
+  inside the embedders folder or one that isn't a regular file), which
+  leaves a line under `+ Add model` until the next pick:
+
+  > Couldn't use the picked files: `<error>`
 
 When a Hugging Face id names a catalog entry, the dialog's
 `Use curated entry` hands off to that entry's curated dialog (the
