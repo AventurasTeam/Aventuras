@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react'
 import { Linking, Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
@@ -14,10 +14,22 @@ import { Spinner } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
 import { logger } from '@/lib/diagnostics'
 import {
+  awaitModelCleanup,
   buildDownloadPlan,
   downloadFailureCode,
+  embedderPlatformKey,
+  executionProvidersFor,
+  findInstallCollision,
   getCatalogEntry,
+  hfInstallPlan,
   requireCatalogDim,
+  runModelCleanup,
+  withLocalModelHold,
+  type DownloadPlanRow,
+  type ExecutionProviderName,
+  type HfResolveFailure,
+  type InstallCollision,
+  type ResolvedHfModel,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
@@ -25,20 +37,23 @@ import { useTheme } from '@/lib/themes'
 import { cn } from '@/lib/utils'
 
 import {
+  initialState,
+  reducer,
+  type CatalogEntry,
+  type DialogAction,
   type DialogDriver,
   type DialogInit,
   type DialogResolution,
   type DialogState,
-  type ExecutionProvider,
   type FailReason,
   type FileProgress,
+  type HfSeed,
   type ImportBundle,
   type ImportValues,
   type InstallOptions,
   type LicenseKind,
+  type PersistInstallArgs,
   type VerifyResult,
-  initialState,
-  reducer,
 } from './embedder-download-dialog-machine'
 import ModelCardDocument from './model-card-document'
 
@@ -58,28 +73,19 @@ function openExternalUrl(url: string): void {
   })
 }
 
-function logDeletePartialFailure(e: unknown): void {
-  logger.warn('embedder.delete_partial_failed', {
-    error: e instanceof Error ? e.message : String(e),
-  })
-}
-
-// Fallback when the host doesn't supply `availableEps`.
-// Real hosts enumerate via the driver (platform detection + ORT
-// build introspection). v1 always-works fallback is plain CPU.
-const DEFAULT_AVAILABLE_EPS: readonly ExecutionProvider[] = ['cpu']
-
 type EmbedderDownloadDialogViewProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   state: DialogState
   onAcceptLicense: () => void
   onDeclineLicense: () => void
-  onSubmitHfInput: (id: string) => void
-  /** Confirms the ep-picker step with the options it holds. */
-  onContinueEp: (options: InstallOptions) => void
-  /** Confirms import-confirm with the values it holds. */
+  onSubmitHfInput: (input: string) => void
+  /** `ep-picker`'s confirm: the options the download and the install commit use. */
+  onConfirmOptions: (options: InstallOptions) => void
+  /** `import-confirm`'s confirm: the id and options the import stages and commits under. */
   onConfirmImport: (values: ImportValues) => void
+  /** A catalog collision's `Use curated entry`. */
+  onUseCurated: (catalogId: string) => void
   onCancel: () => void
   onRetry: () => void
   onClose: () => void
@@ -88,6 +94,10 @@ type EmbedderDownloadDialogViewProps = {
    * needed by Storybook's ThemeMatrix so each themed wrapper hosts
    * its own modal. */
   portalHost?: string
+  /** This platform's execution providers; one or none hides every EP select. */
+  executionProviders: readonly ExecutionProviderName[]
+  /** Ids an import must not take, checked as the `Model id` is typed. */
+  findCollision: (id: string) => InstallCollision | null
 }
 
 export function EmbedderDownloadDialogView(props: EmbedderDownloadDialogViewProps) {
@@ -135,8 +145,9 @@ function titleFor(state: DialogState): string {
     case 'ep-picker':
       return t('embedder:title.epPicker', { model: state.meta.displayName })
     case 'import-confirm':
-    case 'importing':
       return t('embedder:title.import')
+    case 'importing':
+      return t('embedder:title.importing', { model: state.values.modelId })
     case 'downloading':
       return t('embedder:title.downloading', { model: state.meta.displayName })
     case 'verifying':
@@ -157,7 +168,9 @@ function failedTitle(reason: FailReason): string {
     case 'resolve-failed':
       return t('embedder:failedTitle.resolveFailed')
     case 'collision':
-      return t('embedder:failedTitle.resolveFailed')
+      return reason.collision.kind === 'catalog'
+        ? t('embedder:failedTitle.collisionCatalog')
+        : t('embedder:failedTitle.collisionInstalled')
     case 'download-failed':
       return t('embedder:failedTitle.downloadFailed')
     case 'validation-failed':
@@ -171,7 +184,7 @@ function failedTitle(reason: FailReason): string {
     case 'persist-failed':
       return t('embedder:failedTitle.persistFailed')
     case 'embedder-error':
-      return t('embedder:failedTitle.smokeTestFailed')
+      return t('embedder:failedTitle.embedderError')
   }
 }
 
@@ -208,7 +221,7 @@ function Body(
     case 'ep-picker':
       return <EpPickerBody />
     case 'import-confirm':
-      return <ImportConfirmBody bundle={state.bundle} values={state.values} />
+      return <ImportConfirmBody bundle={state.bundle} />
     case 'importing':
       return <ImportingBody />
     case 'downloading':
@@ -407,15 +420,13 @@ function LicenseBody({
 
 function EpPickerBody() {
   return (
-    <View className="gap-3">
-      <Text variant="secondary" size="sm">
-        {t('embedder:ep.pickHint')}
-      </Text>
-    </View>
+    <Text variant="secondary" size="sm">
+      {t('embedder:ep.pickHint')}
+    </Text>
   )
 }
 
-function ImportConfirmBody({ bundle, values }: { bundle: ImportBundle; values: ImportValues }) {
+function ImportConfirmBody({ bundle }: { bundle: ImportBundle }) {
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
@@ -426,10 +437,6 @@ function ImportConfirmBody({ bundle, values }: { bundle: ImportBundle; values: I
         {t('embedder:import.notice')}
       </Text>
       <View className="gap-1">
-        <Text size="sm">
-          <Text variant="muted">{t('embedder:import.modelIdLabel')}</Text>
-          {values.modelId}
-        </Text>
         <Text size="sm" variant="muted">
           {t('embedder:import.filesLabel')}
         </Text>
@@ -532,6 +539,27 @@ function progressBarWidth(progress: FileProgress): `${number}%` {
   return `${Math.min(100, (progress.bytesReceived / total) * 100)}%`
 }
 
+// `hashed` carries no pass/fail mark: nothing was published to check the file against.
+const VERIFY_GLYPH: Record<VerifyResult, string> = {
+  ok: '✓ ',
+  fail: '✗ ',
+  pending: '… ',
+  hashed: '· ',
+}
+
+function verifyLabel(status: VerifyResult): string {
+  switch (status) {
+    case 'ok':
+      return t('embedder:verifying.ok')
+    case 'fail':
+      return t('embedder:verifying.fail')
+    case 'pending':
+      return t('embedder:verifying.pending')
+    case 'hashed':
+      return t('embedder:verifying.hashed')
+  }
+}
+
 function VerifyingBody({ verifyByFile }: { verifyByFile: Record<string, VerifyResult> }) {
   const entries = Object.entries(verifyByFile)
   return (
@@ -542,17 +570,9 @@ function VerifyingBody({ verifyByFile }: { verifyByFile: Record<string, VerifyRe
     >
       {entries.map(([file, status]) => (
         <View key={file} className="flex-row items-center gap-2">
-          <Text>
-            {status === 'ok' && '✓ '}
-            {status === 'fail' && '✗ '}
-            {status === 'pending' && '… '}
-            {status === 'hashed' && '· '}
-            {file}
-          </Text>
+          <Text>{`${VERIFY_GLYPH[status]}${file}`}</Text>
           <Text variant="muted" size="sm">
-            {status === 'ok' && t('embedder:verifying.ok')}
-            {status === 'fail' && t('embedder:verifying.fail')}
-            {status === 'pending' && t('embedder:verifying.pending')}
+            {verifyLabel(status)}
           </Text>
         </View>
       ))}
@@ -602,11 +622,11 @@ function FailedBody({ reason }: { reason: FailReason }) {
       return (
         <View className="gap-2">
           <Text>{t('embedder:failure.resolveLead')}</Text>
-          <TechnicalDetail detail={reason.message} />
+          {reason.message !== '' ? <TechnicalDetail detail={reason.message} /> : null}
         </View>
       )
     case 'collision':
-      return <Text>{t('embedder:failure.resolveLead')}</Text>
+      return <Text>{reason.modelId}</Text>
     case 'download-failed':
       return (
         <View className="gap-2">
@@ -668,8 +688,22 @@ function FailedBody({ reason }: { reason: FailReason }) {
         </View>
       )
     case 'embedder-error':
-      return <TechnicalDetail detail={reason.message} />
+      return (
+        <View className="gap-2">
+          <Text>{t('embedder:failure.embedderErrorLead')}</Text>
+          <TechnicalDetail detail={reason.message} />
+        </View>
+      )
   }
+}
+
+function isRetryable(reason: FailReason): boolean {
+  return (
+    reason.kind === 'card-fetch-failed' ||
+    reason.kind === 'resolve-failed' ||
+    reason.kind === 'download-failed' ||
+    reason.kind === 'verify-error'
+  )
 }
 
 function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string }) {
@@ -688,6 +722,7 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
       )
     case 'resolving':
     case 'card-fetch':
+    case 'importing':
       return (
         <DialogFooter>
           <Button variant="secondary" onPress={props.onCancel}>
@@ -712,27 +747,16 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
           <Button variant="secondary" onPress={props.onCancel}>
             <Text>{t('embedder:action.cancel')}</Text>
           </Button>
-          <Button variant="primary" onPress={() => props.onContinueEp(state.hf.options)}>
+          <Button
+            variant="primary"
+            testID="embedder-options-submit"
+            onPress={() => props.onConfirmOptions(state.hf.options)}
+          >
             <Text>{t('embedder:action.continue')}</Text>
           </Button>
         </DialogFooter>
       )
     case 'import-confirm':
-      return (
-        <DialogFooter>
-          <Button variant="secondary" onPress={props.onCancel}>
-            <Text>{t('embedder:action.cancel')}</Text>
-          </Button>
-          <Button
-            variant="primary"
-            disabled={state.values.modelId === ''}
-            onPress={() => props.onConfirmImport(state.values)}
-          >
-            <Text>{t('embedder:action.import')}</Text>
-          </Button>
-        </DialogFooter>
-      )
-    case 'importing':
       return (
         <DialogFooter>
           <Button variant="secondary" onPress={props.onCancel}>
@@ -760,13 +784,8 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
       )
     case 'done':
       return null
-    case 'failed': {
-      const retryable =
-        state.reason.kind === 'card-fetch-failed' ||
-        state.reason.kind === 'resolve-failed' ||
-        state.reason.kind === 'download-failed' ||
-        state.reason.kind === 'verify-error'
-      if (retryable) {
+    case 'failed':
+      if (isRetryable(state.reason)) {
         return (
           <DialogFooter>
             <Button variant="secondary" onPress={props.onCancel}>
@@ -785,246 +804,570 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
           </Button>
         </DialogFooter>
       )
-    }
   }
 }
 
 type EmbedderDownloadDialogProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Memoize it: a new object restarts the run (embedder-download.md → Open items). */
   init: DialogInit
   driver: DialogDriver
   onResolve: (result: DialogResolution) => void
-  /** Execution providers this platform offers; the catalog path's post-verify load names the first. */
-  availableEps?: readonly ExecutionProvider[]
+  /** Ids an HF-id or import install must not take; the panel builds it from the installed listing.
+   *  Default: the catalog and the removal mark only. */
+  findCollision?: (id: string) => InstallCollision | null
+  /** One or none hides every EP select. Default: this platform's table. */
+  executionProviders?: readonly ExecutionProviderName[]
 }
 
-export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
-  const { open, onOpenChange, init, driver, onResolve } = props
-  const [state, dispatch] = useReducer(reducer, init, initialState)
-  const resolvedRef = useRef(false)
-  const lastUserActionRef = useRef<'declined' | 'cancelled' | null>(null)
-  // The in-flight download loop, so cancel can await its settlement before
-  // deleting the directory it is writing into.
-  const downloadRunRef = useRef<Promise<void> | undefined>(undefined)
-  // Persisted separately from DialogState — 'downloading'/'verifying' don't
-  // carry licenseText, but persistInstall (fired from the verifying effect)
-  // needs the exact text the user accepted in the 'license' state.
-  const licenseTextRef = useRef('')
-  // The EP the catalog path's post-verify load is reported under: the host's first provider.
-  const smokeTestEp = (props.availableEps ?? DEFAULT_AVAILABLE_EPS)[0] ?? 'cpu'
+function collisionWithCatalogOrMark(id: string): InstallCollision | null {
+  return findInstallCollision(id, [])
+}
 
-  useEffect(() => {
-    if (state.kind === 'license') licenseTextRef.current = state.licenseText
-  }, [state])
+type Dispatch = (action: DialogAction) => void
 
-  useEffect(() => {
-    if (state.kind !== 'card-fetch') return
-    if (init.kind !== 'catalog') return
-    let cancelled = false
-    driver
-      .fetchModelCard({ kind: 'catalog', entry: init.entry })
-      .then((res) => {
-        if (cancelled) return
-        dispatch({
-          type: 'card-fetched',
-          meta: res.meta,
-          licenseText: res.licenseText,
-          licenseName: res.licenseName,
-          licenseKind: res.licenseKind,
-          licenseLink: res.licenseLink,
-          variant: 'catalog',
-        })
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        const message = err instanceof Error ? err.message : String(err)
-        dispatch({ type: 'card-fetch-failed', message })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [state.kind, driver, init])
+type InstallSession = {
+  /** The model the run installs: the catalog id, the resolved HF id, or the typed import id. */
+  modelId: string | null
+  driver: DialogDriver | null
+  hf: ResolvedHfModel | null
+  options: InstallOptions | null
+  importValues: ImportValues | null
+  license: { text: string; name: string; kind: LicenseKind } | null
+  plan: readonly DownloadPlanRow[]
+  /** The step in flight; cancel and unmount await it before the cleanup. */
+  step: Promise<void> | undefined
+  /** What a cancel must stop before it awaits the step. */
+  transfer: 'download' | 'stage' | null
+  /** Set by cancel or unmount: no step dispatches after it. */
+  abandoned: boolean
+  /** An HF-id run clears a leftover partial before its first download, never on a retry. */
+  leftoverCleared: boolean
+}
 
-  useEffect(() => {
-    if (state.kind !== 'downloading') return
-    if (init.kind !== 'catalog') return
-    const modelId = init.entry.id
-    // The dialog's entry carries display data; the on-disk names and pins live in the bundled catalog.
-    const model = getCatalogEntry(modelId)
-    if (!model) {
-      dispatch({
-        type: 'download-failed',
-        file: modelId,
-        code: 'invalid-request',
-        detail: `${modelId} is not in the bundled catalog`,
-      })
+type StepContext = {
+  session: InstallSession
+  driver: DialogDriver
+  isCancelled: () => boolean
+  dispatch: Dispatch
+}
+
+function newSession(): InstallSession {
+  return {
+    modelId: null,
+    driver: null,
+    hf: null,
+    options: null,
+    importValues: null,
+    license: null,
+    plan: [],
+    step: undefined,
+    transfer: null,
+    abandoned: false,
+    leftoverCleared: false,
+  }
+}
+
+function ensureSession(ref: RefObject<InstallSession | null>): InstallSession {
+  if (ref.current === null) ref.current = newSession()
+  return ref.current
+}
+
+function trackStep(session: InstallSession, step: Promise<void>): void {
+  session.step = step
+  void step.then(() => {
+    if (session.step === step) session.step = undefined
+  })
+}
+
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function cleanUp(driver: DialogDriver, modelId: string): Promise<void> {
+  return runModelCleanup(modelId, () => driver.deletePartial(modelId))
+}
+
+/**
+ * Stops the transfer in flight, waits for its step to settle, then deletes the partial folder.
+ * `onDisk` cleans up even between two steps, when the state says files may already be there.
+ */
+async function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
+  if (session.abandoned) return
+  session.abandoned = true
+  const { modelId, driver, step, transfer } = session
+  if (modelId === null || driver === null || (step === undefined && !onDisk)) return
+  try {
+    if (transfer === 'download') await driver.cancelDownload(modelId)
+    if (transfer === 'stage') await driver.cancelStage(modelId)
+  } catch (err) {
+    logger.warn('embedder.cancel_failed', { modelId, error: errorMessage(err) })
+  }
+  await step
+  await cleanUp(driver, modelId)
+}
+
+function resolutionOf(state: DialogState, declined: boolean): DialogResolution | null {
+  if (state.kind === 'done') {
+    return declined
+      ? { kind: 'declined' }
+      : { kind: 'installed', modelId: state.modelId, meta: state.meta }
+  }
+  if (state.kind === 'failed') {
+    return state.reason.kind === 'cancelled'
+      ? { kind: 'cancelled' }
+      : { kind: 'error', reason: state.reason }
+  }
+  return null
+}
+
+async function fetchCatalogCard(ctx: {
+  driver: DialogDriver
+  entry: CatalogEntry
+  isCancelled: () => boolean
+  dispatch: Dispatch
+}): Promise<void> {
+  const { driver, entry, isCancelled, dispatch } = ctx
+  try {
+    const card = await driver.fetchModelCard({ kind: 'catalog', entry })
+    if (isCancelled()) return
+    dispatch({
+      type: 'card-fetched',
+      meta: card.meta,
+      licenseText: card.licenseText,
+      licenseName: card.licenseName,
+      licenseKind: card.licenseKind,
+      licenseLink: card.licenseLink,
+      variant: 'catalog',
+    })
+  } catch (err) {
+    if (isCancelled()) return
+    dispatch({ type: 'card-fetch-failed', message: errorMessage(err) })
+  }
+}
+
+function resolveFailureAction(failure: HfResolveFailure): DialogAction {
+  switch (failure.kind) {
+    case 'not-found':
+      return { type: 'resolve-failed', cause: 'not-found', message: '' }
+    case 'gated':
+      return { type: 'resolve-failed', cause: 'gated', message: '' }
+    case 'unreachable':
+      return { type: 'resolve-failed', cause: 'unreachable', message: failure.message }
+    case 'validation-failed':
+      return { type: 'validation-failed', missingFiles: failure.missingFiles }
+    case 'invalid-file-name':
+      return { type: 'validation-failed', missingFiles: [failure.fileName] }
+  }
+}
+
+function hfSeed(model: ResolvedHfModel, ep: ExecutionProviderName): HfSeed {
+  return {
+    modelId: model.id,
+    graphs: model.graphs,
+    coreBytes: model.coreFiles.reduce((sum, file) => sum + (file.sizeBytes ?? 0), 0),
+    coreFileCount: model.coreFiles.length,
+    options: {
+      ep,
+      documentPrefix: '',
+      queryPrefix: '',
+      graphRepoPath: model.graphs[0].repoPath,
+    },
+  }
+}
+
+async function resolveHfStep(
+  ctx: StepContext & {
+    input: string
+    findCollision: (id: string) => InstallCollision | null
+    defaultEp: ExecutionProviderName
+  },
+): Promise<void> {
+  const { session, driver, input, findCollision, defaultEp, isCancelled, dispatch } = ctx
+  try {
+    const result = await driver.resolveHfModel(input)
+    if (isCancelled()) return
+    if (!result.ok) {
+      dispatch(resolveFailureAction(result.failure))
       return
     }
-    const plan = buildDownloadPlan(model)
-    let cancelled = false
-    dispatch({ type: 'files-planned', files: plan.map((row) => row.fileName) })
-    const run = (async () => {
-      let currentFile = ''
-      try {
-        for (const row of plan) {
-          if (cancelled) return
-          currentFile = row.fileName
-          await driver.downloadFile({
-            modelId,
-            row,
-            onProgress: (bytesReceived, bytesTotal) => {
-              if (cancelled) return
-              dispatch({ type: 'download-progress', file: row.fileName, bytesReceived, bytesTotal })
-            },
-          })
-          if (cancelled) return
-          dispatch({ type: 'download-complete', file: row.fileName })
-        }
-        if (cancelled) return
-        dispatch({ type: 'all-downloaded' })
-      } catch (err: unknown) {
-        if (cancelled) return
-        const detail = err instanceof Error ? err.message : String(err)
-        const code = downloadFailureCode(err)
-        logger.error('embedder.download_failed', { file: currentFile, code, error: detail })
-        // Keeping the bytes is right for a dropped connection (a retry resumes),
-        // but exactly wrong when the disk is full — reclaim the space instead.
-        if (code === 'disk') {
-          await driver.deletePartial(modelId).catch(logDeletePartialFailure)
-        }
-        dispatch({ type: 'download-failed', file: currentFile, code, detail })
+    const model = result.model
+    const collision = findCollision(model.id)
+    if (collision !== null) {
+      dispatch({ type: 'collision', modelId: model.id, collision })
+      return
+    }
+    const seed = hfSeed(model, defaultEp)
+    const graph = model.graphs[0]
+    // The license dialog totals the default graph's plan: the graph is picked after it.
+    const card = await driver.fetchModelCard({
+      kind: 'hf-id',
+      id: model.id,
+      revision: model.revision,
+      sourceUrl: model.sourceUrl,
+      sizeBytes: seed.coreBytes + graph.sizeBytes,
+      fileCount: seed.coreFileCount + 1 + graph.sidecars.length,
+    })
+    if (isCancelled()) return
+    session.hf = model
+    dispatch({
+      type: 'card-fetched',
+      meta: card.meta,
+      licenseText: card.licenseText,
+      licenseName: card.licenseName,
+      licenseKind: card.licenseKind,
+      licenseLink: card.licenseLink,
+      variant: 'hf-id',
+      hf: seed,
+    })
+  } catch (err) {
+    if (isCancelled()) return
+    dispatch({ type: 'resolve-failed', cause: 'unreachable', message: errorMessage(err) })
+  }
+}
+
+type InstallTarget =
+  | { ok: true; modelId: string; plan: readonly DownloadPlanRow[] }
+  | { ok: false; message: string }
+
+function installTarget(init: DialogInit, session: InstallSession): InstallTarget {
+  if (init.kind === 'catalog') {
+    const entry = getCatalogEntry(init.entry.id)
+    if (entry === undefined)
+      return { ok: false, message: `${init.entry.id} is not in the catalog.` }
+    return { ok: true, modelId: entry.id, plan: buildDownloadPlan(entry) }
+  }
+  const { hf, options } = session
+  if (init.kind === 'hf-id' && hf !== null && options !== null) {
+    const graph = hf.graphs.find((g) => g.repoPath === options.graphRepoPath) ?? hf.graphs[0]
+    return { ok: true, modelId: hf.id, plan: hfInstallPlan(hf, graph) }
+  }
+  return { ok: false, message: 'Nothing to download: the model was never resolved.' }
+}
+
+async function runDownloadStep(
+  ctx: StepContext & { modelId: string; plan: readonly DownloadPlanRow[]; clearLeftover: boolean },
+): Promise<void> {
+  const { session, driver, modelId, plan, clearLeftover, isCancelled, dispatch } = ctx
+  const at: { entered: boolean; file: string } = { entered: false, file: '' }
+  try {
+    await withLocalModelHold(modelId, async () => {
+      at.entered = true
+      await awaitModelCleanup(modelId)
+      if (clearLeftover && !isCancelled()) await cleanUp(driver, modelId)
+      session.transfer = 'download'
+      for (const planned of plan) {
+        if (isCancelled()) return
+        at.file = planned.fileName
+        await driver.downloadFile({
+          modelId,
+          row: planned,
+          onProgress: (bytesReceived, bytesTotal) => {
+            if (isCancelled()) return
+            dispatch({
+              type: 'download-progress',
+              file: planned.fileName,
+              bytesReceived,
+              bytesTotal,
+            })
+          },
+        })
+        if (isCancelled()) return
+        dispatch({ type: 'download-complete', file: planned.fileName })
       }
-    })()
-    downloadRunRef.current = run
+      if (!isCancelled()) dispatch({ type: 'all-downloaded' })
+    })
+  } catch (err) {
+    if (isCancelled()) return
+    const detail = errorMessage(err)
+    if (!at.entered) {
+      dispatch({ type: 'embedder-error', message: detail })
+      return
+    }
+    const code = downloadFailureCode(err)
+    logger.error('embedder.download_failed', { file: at.file, code, error: detail })
+    // Kept bytes let a retry resume, but on a full disk they only hold the space.
+    if (code === 'disk') await cleanUp(driver, modelId)
+    dispatch({ type: 'download-failed', file: at.file, code, detail })
+  } finally {
+    session.transfer = null
+  }
+}
+
+function prefixesOf(options: InstallOptions): { documentPrefix?: string; queryPrefix?: string } {
+  return {
+    ...(options.documentPrefix !== '' ? { documentPrefix: options.documentPrefix } : {}),
+    ...(options.queryPrefix !== '' ? { queryPrefix: options.queryPrefix } : {}),
+  }
+}
+
+function persistArgs(args: {
+  session: InstallSession
+  init: DialogInit
+  modelId: string
+  dim: number
+  hashes: Readonly<Record<string, string>>
+}): PersistInstallArgs {
+  const { session, init, modelId, dim, hashes } = args
+  const { license } = session
+  if (license === null) throw new Error('No accepted license to record.')
+  const files = session.plan.map((planned) => planned.fileName)
+  const timestamp = Date.now()
+  if (init.kind === 'catalog') {
+    return {
+      modelId,
+      licenseText: license.text,
+      attestation: {
+        source: 'catalog',
+        timestamp,
+        sourceUrl: init.entry.source,
+        revision: init.entry.revision,
+      },
+      manifest: { source: 'catalog', dim, files },
+    }
+  }
+  const { hf, options } = session
+  if (hf === null || options === null) throw new Error('The resolved model is missing.')
+  return {
+    modelId,
+    licenseText: license.text,
+    attestation: {
+      source: 'hf-id',
+      timestamp,
+      licenseName: license.name,
+      licenseKind: license.kind,
+      sourceUrl: hf.sourceUrl,
+      revision: hf.revision,
+      files: { ...hashes },
+    },
+    manifest: { source: 'hf-id', dim, files, ...prefixesOf(options) },
+  }
+}
+
+type CommitPhase = 'runtime' | 'smoke' | 'persist'
+
+async function commitInstall(
+  ctx: StepContext & {
+    modelId: string
+    init: DialogInit
+    defaultEp: ExecutionProviderName
+    hashes: Readonly<Record<string, string>>
+  },
+): Promise<void> {
+  const { session, driver, modelId, init, defaultEp, hashes, isCancelled, dispatch } = ctx
+  const { options } = session
+  const ep = options?.ep ?? defaultEp
+  const at: { entered: boolean; phase: CommitPhase } = { entered: false, phase: 'runtime' }
+  let committed = false
+  try {
+    committed = await withLocalModelHold(modelId, async () => {
+      at.entered = true
+      if (options !== null) await driver.writeRuntimeEp({ modelId, ep: options.ep })
+      if (isCancelled()) return false
+      at.phase = 'smoke'
+      const smoke = await driver.smokeTestEmbed({ modelId })
+      const catalogEntry = init.kind === 'catalog' ? getCatalogEntry(init.entry.id) : undefined
+      const dim =
+        catalogEntry === undefined ? smoke.dim : requireCatalogDim(catalogEntry, smoke.dim).dim
+      if (isCancelled()) return false
+      at.phase = 'persist'
+      await driver.persistInstall(persistArgs({ session, init, modelId, dim, hashes }))
+      return true
+    })
+  } catch (err) {
+    if (isCancelled()) return
+    const message = errorMessage(err)
+    if (!at.entered) {
+      dispatch({ type: 'embedder-error', message })
+      return
+    }
+    logger.error(at.phase === 'smoke' ? 'embedder.smoke_test_failed' : 'embedder.persist_failed', {
+      modelId,
+      ep,
+      error: message,
+    })
+    // The cleanup's eviction also drops a session that built and then failed at run time.
+    await cleanUp(driver, modelId)
+    if (isCancelled()) return
+    dispatch(
+      at.phase === 'smoke'
+        ? { type: 'smoke-test-failed', ep }
+        : { type: 'persist-failed', message },
+    )
+    return
+  }
+  if (committed && !isCancelled()) dispatch({ type: 'all-verified', modelId })
+}
+
+async function runVerifyStep(
+  ctx: StepContext & { modelId: string; init: DialogInit; defaultEp: ExecutionProviderName },
+): Promise<void> {
+  const { session, driver, modelId, isCancelled, dispatch } = ctx
+  const hashes: Record<string, string> = {}
+  for (const planned of session.plan) {
+    if (isCancelled()) return
+    let hash: string
+    try {
+      hash = await driver.computeSha256({ modelId, fileName: planned.fileName })
+    } catch (err) {
+      if (isCancelled()) return
+      const message = errorMessage(err)
+      logger.error('embedder.verify_failed', { file: planned.fileName, error: message })
+      // Not a mismatch: the digest was never computed, so the bytes stay for a retry.
+      dispatch({ type: 'verify-error', file: planned.fileName, message })
+      return
+    }
+    if (isCancelled()) return
+    if (planned.expectedSha256 !== null && hash !== planned.expectedSha256) {
+      logger.error('embedder.hash_mismatch', { file: planned.fileName })
+      await cleanUp(driver, modelId)
+      if (!isCancelled()) dispatch({ type: 'verify-failed', file: planned.fileName })
+      return
+    }
+    hashes[planned.fileName] = hash
+    dispatch({
+      type: 'verify-progress',
+      file: planned.fileName,
+      result: planned.expectedSha256 === null ? 'hashed' : 'ok',
+    })
+  }
+  await commitInstall({ ...ctx, hashes })
+}
+
+export function EmbedderDownloadDialog({
+  open,
+  onOpenChange,
+  init,
+  driver,
+  onResolve,
+  findCollision = collisionWithCatalogOrMark,
+  executionProviders = executionProvidersFor(embedderPlatformKey()),
+}: EmbedderDownloadDialogProps) {
+  const defaultEp: ExecutionProviderName = executionProviders[0] ?? 'cpu'
+  const [state, dispatch] = useReducer(reducer, init, (first: DialogInit) =>
+    initialState(first, defaultEp),
+  )
+  const sessionRef = useRef<InstallSession | null>(null)
+  const resolvedRef = useRef(false)
+  const lastUserActionRef = useRef<'declined' | 'cancelled' | null>(null)
+
+  const cardFetching = state.kind === 'card-fetch'
+  useEffect(() => {
+    if (!cardFetching || init.kind !== 'catalog') return
+    let cancelled = false
+    void fetchCatalogCard({ driver, entry: init.entry, isCancelled: () => cancelled, dispatch })
     return () => {
       cancelled = true
     }
-  }, [state.kind, driver, init])
+  }, [cardFetching, driver, init])
+
+  const resolvingInput = state.kind === 'resolving' ? state.input : null
+  useEffect(() => {
+    if (resolvingInput === null) return
+    const session = ensureSession(sessionRef)
+    let cancelled = false
+    void resolveHfStep({
+      session,
+      driver,
+      input: resolvingInput,
+      findCollision,
+      defaultEp,
+      isCancelled: () => cancelled || session.abandoned,
+      dispatch,
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [resolvingInput, driver, findCollision, defaultEp])
+
+  const downloading = state.kind === 'downloading'
+  useEffect(() => {
+    if (!downloading) return
+    const session = ensureSession(sessionRef)
+    const target = installTarget(init, session)
+    if (!target.ok) {
+      dispatch({ type: 'embedder-error', message: target.message })
+      return
+    }
+    session.modelId = target.modelId
+    session.driver = driver
+    session.plan = target.plan
+    dispatch({ type: 'files-planned', files: target.plan.map((planned) => planned.fileName) })
+    const clearLeftover = init.kind === 'hf-id' && !session.leftoverCleared
+    session.leftoverCleared = true
+    let cancelled = false
+    trackStep(
+      session,
+      runDownloadStep({
+        session,
+        driver,
+        modelId: target.modelId,
+        plan: target.plan,
+        clearLeftover,
+        isCancelled: () => cancelled || session.abandoned,
+        dispatch,
+      }),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [downloading, driver, init])
+
+  const verifying = state.kind === 'verifying'
+  useEffect(() => {
+    if (!verifying) return
+    const session = ensureSession(sessionRef)
+    const { modelId } = session
+    if (modelId === null) return
+    let cancelled = false
+    trackStep(
+      session,
+      runVerifyStep({
+        session,
+        driver,
+        modelId,
+        init,
+        defaultEp,
+        isCancelled: () => cancelled || session.abandoned,
+        dispatch,
+      }),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [verifying, driver, init, defaultEp])
+
+  // An unmount mid-step (App Settings closed under the dialog) cancels and cleans up too.
+  useEffect(() => {
+    const session = ensureSession(sessionRef)
+    return () => {
+      void abandonRun(session)
+    }
+  }, [])
 
   useEffect(() => {
-    if (state.kind !== 'verifying') return
-    if (init.kind !== 'catalog') return
-    const modelId = init.entry.id
-    // Downloading refuses an entry the bundled catalog lacks, so verifying never starts for one.
-    const model = getCatalogEntry(modelId)
-    if (!model) return
-    const plan = buildDownloadPlan(model)
-    let cancelled = false
-    const meta = state.meta
-    void (async () => {
-      for (const row of plan) {
-        if (cancelled) return
-        let hash: string
-        try {
-          hash = await driver.computeSha256({ modelId, fileName: row.fileName })
-        } catch (err: unknown) {
-          if (cancelled) return
-          // Not a mismatch: the digest was never computed. Keep the bytes so a
-          // retry can resume rather than re-pull the whole manifest.
-          const message = err instanceof Error ? err.message : String(err)
-          logger.error('embedder.verify_failed', { file: row.fileName, error: message })
-          dispatch({ type: 'verify-error', file: row.fileName, message })
-          return
-        }
-        if (cancelled) return
-        if (hash !== row.expectedSha256) {
-          void driver.deletePartial(modelId).catch(logDeletePartialFailure)
-          dispatch({ type: 'verify-failed', file: row.fileName })
-          return
-        }
-        dispatch({ type: 'verify-progress', file: row.fileName, result: 'ok' })
-      }
-      if (cancelled) return
-      // Bytes that hash correctly can still fail to load (a wrong-but-valid
-      // tokenizer.json, a mismatched weights sidecar, an EP the device rejects)
-      // or embed at a dimension the catalog doesn't declare. Loading once here
-      // keeps such a model from being written as installed.
-      let dim: number
-      try {
-        const smoke = await driver.smokeTestEmbed({ modelId })
-        dim = requireCatalogDim(model, smoke.dim).dim
-      } catch (err: unknown) {
-        if (cancelled) return
-        logger.error('embedder.smoke_test_failed', {
-          ep: smokeTestEp,
-          error: err instanceof Error ? err.message : String(err),
-        })
-        void driver.deletePartial(modelId).catch(logDeletePartialFailure)
-        dispatch({ type: 'smoke-test-failed', ep: smokeTestEp })
-        return
-      }
-      if (cancelled) return
-      // persistInstall writes meta.json, which is what listInstalled keys on —
-      // write it before resolving to 'done' so a listed model is a real install.
-      try {
-        await driver.persistInstall({
-          modelId,
-          licenseText: licenseTextRef.current,
-          attestation: {
-            source: 'catalog',
-            timestamp: Date.now(),
-            sourceUrl: meta.source,
-            revision: meta.revision,
-          },
-          manifest: { source: 'catalog', dim, files: plan.map((row) => row.fileName) },
-        })
-      } catch (err: unknown) {
-        if (cancelled) return
-        void driver.deletePartial(modelId).catch(logDeletePartialFailure)
-        const message = err instanceof Error ? err.message : String(err)
-        dispatch({ type: 'persist-failed', message })
-        return
-      }
-      if (cancelled) return
-      dispatch({ type: 'all-verified', modelId })
-    })()
-    return () => {
-      cancelled = true
-    }
-    // state.meta is intentionally omitted: it's constant for the lifetime of
-    // a single 'verifying' state (only verifyByFile changes per progress
-    // tick), and including it would re-run this effect — restarting the
-    // verify/persist loop — on every per-file verify-progress dispatch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.kind, driver, init])
+    if (resolvedRef.current) return
+    const settled =
+      state.kind === 'done' || (state.kind === 'failed' && state.reason.kind === 'cancelled')
+    if (!settled) return
+    const result = resolutionOf(state, lastUserActionRef.current === 'declined')
+    if (result === null) return
+    resolvedRef.current = true
+    onResolve(result)
+  }, [state, onResolve])
 
-  const computeResolution = (s: DialogState): DialogResolution | null => {
-    if (s.kind === 'done') {
-      return lastUserActionRef.current === 'declined'
-        ? { kind: 'declined' }
-        : { kind: 'installed', modelId: s.modelId, meta: s.meta }
-    }
-    if (s.kind === 'failed') {
-      return s.reason.kind === 'cancelled'
-        ? { kind: 'cancelled' }
-        : { kind: 'error', reason: s.reason }
-    }
-    return null
-  }
-
-  const fireResolveOnce = (res: DialogResolution) => {
+  const fireResolveOnce = (result: DialogResolution) => {
     if (resolvedRef.current) return
     resolvedRef.current = true
-    onResolve(res)
+    onResolve(result)
   }
-
-  useEffect(() => {
-    if (resolvedRef.current) return
-    if (state.kind === 'done') {
-      const res = computeResolution(state)
-      if (res) fireResolveOnce(res)
-    } else if (state.kind === 'failed' && state.reason.kind === 'cancelled') {
-      fireResolveOnce({ kind: 'cancelled' })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, onResolve])
 
   const handleOpenChange = (next: boolean) => {
     if (!next && !resolvedRef.current) {
       if (state.kind === 'failed') {
-        const res = computeResolution(state)
-        if (res) fireResolveOnce(res)
+        const result = resolutionOf(state, false)
+        if (result !== null) fireResolveOnce(result)
       } else if (state.kind === 'license') {
         lastUserActionRef.current = 'declined'
         dispatch({ type: 'license-declined' })
@@ -1033,25 +1376,9 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
         fireResolveOnce({ kind: 'declined' })
       } else if (state.kind !== 'done') {
         lastUserActionRef.current = 'cancelled'
-        // Partial files can only exist once a download has started — earlier
-        // states (card-fetch, resolving, ep-picker…) never wrote to disk.
-        if (
-          (state.kind === 'downloading' || state.kind === 'verifying') &&
-          init.kind === 'catalog'
-        ) {
-          const modelId = init.entry.id
-          // Stop the transfer, wait for it to settle, and only then delete:
-          // deleting under a live writer races the final rename and, on
-          // Windows, fails outright and leaves the bytes installed.
-          void (async () => {
-            try {
-              await driver.cancelDownload(modelId)
-              await downloadRunRef.current
-            } finally {
-              await driver.deletePartial(modelId).catch(logDeletePartialFailure)
-            }
-          })()
-        }
+        const onDisk =
+          state.kind === 'downloading' || state.kind === 'verifying' || state.kind === 'importing'
+        void abandonRun(ensureSession(sessionRef), onDisk)
         dispatch({ type: 'cancel' })
         fireResolveOnce({ kind: 'cancelled' })
       }
@@ -1059,16 +1386,45 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
     onOpenChange(next)
   }
 
+  const acceptLicense = () => {
+    if (state.kind === 'license') {
+      ensureSession(sessionRef).license = {
+        text: state.licenseText,
+        name: state.licenseName,
+        kind: state.licenseKind,
+      }
+    }
+    dispatch({ type: 'license-accepted' })
+  }
+
+  const confirmOptions = (options: InstallOptions) => {
+    ensureSession(sessionRef).options = options
+    dispatch({ type: 'ep-confirmed', options })
+  }
+
+  const confirmImport = (values: ImportValues) => {
+    ensureSession(sessionRef).importValues = values
+    dispatch({ type: 'import-confirmed', values })
+  }
+
+  const routeToCurated = (catalogId: string) => {
+    fireResolveOnce({ kind: 'use-curated', catalogId })
+    onOpenChange(false)
+  }
+
   return (
     <EmbedderDownloadDialogView
       open={open}
       onOpenChange={handleOpenChange}
       state={state}
-      onAcceptLicense={() => dispatch({ type: 'license-accepted' })}
+      executionProviders={executionProviders}
+      findCollision={findCollision}
+      onAcceptLicense={acceptLicense}
       onDeclineLicense={() => handleOpenChange(false)}
       onSubmitHfInput={(input) => dispatch({ type: 'submit-hf-input', input })}
-      onContinueEp={(options) => dispatch({ type: 'ep-confirmed', options })}
-      onConfirmImport={(values) => dispatch({ type: 'import-confirmed', values })}
+      onConfirmOptions={confirmOptions}
+      onConfirmImport={confirmImport}
+      onUseCurated={routeToCurated}
       onCancel={() => handleOpenChange(false)}
       onRetry={() => dispatch({ type: 'retry' })}
       onClose={() => handleOpenChange(false)}

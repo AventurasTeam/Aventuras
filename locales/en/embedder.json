@@ -7,6 +7,7 @@
     "import": "Import custom embedding model",
     "downloading": "Downloading {{model}}",
     "verifying": "Verifying {{model}}",
+    "importing": "Importing {{model}}",
     "installed": "Installed {{model}}"
   },
   "failedTitle": {
@@ -18,7 +19,10 @@
     "hashMismatch": "⚠ Verification failed",
     "verifyError": "⚠ Couldn’t verify the download",
     "smokeTestFailed": "⚠ Model couldn’t be loaded",
-    "persistFailed": "⚠ Couldn’t save the installed model"
+    "persistFailed": "⚠ Couldn’t save the installed model",
+    "collisionCatalog": "Already in your curated catalog",
+    "collisionInstalled": "Already installed",
+    "embedderError": "⚠ The install couldn’t run"
   },
   "hfInput": {
     "hint": "Enter a HuggingFace model id (e.g. namespace/model) or paste a model URL.",
@@ -74,7 +78,8 @@
   "verifying": {
     "ok": "hash matches",
     "fail": "sha256 mismatch",
-    "pending": "verifying…"
+    "pending": "verifying…",
+    "hashed": "hash recorded (none published to check)"
   },
   "done": "The model is installed and ready to use.",
   "failure": {
@@ -100,6 +105,7 @@
     "smokeTestHint": "The files are intact but this device couldn’t run the model. Try a different model, or check the model card for supported hardware.",
     "persistLead": "The model downloaded and verified, but couldn’t be saved.",
     "persistHint": "Check available disk space and try again.",
+    "embedderErrorLead": "The embedder refused to work on this model, so the install stopped.",
     "technicalDetail": "Technical detail"
   },
   "action": {

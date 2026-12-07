@@ -4,7 +4,6 @@
   "components/compounds/actions-menu.tsx",
   "components/compounds/collision-resolve-dialog.tsx",
   "components/compounds/embedder-default-card.tsx",
-  "components/compounds/embedder-download-dialog.tsx",
   "components/compounds/entry-card.tsx",
   "components/compounds/import-dialog.tsx",
   "components/compounds/model-card-document.tsx",
