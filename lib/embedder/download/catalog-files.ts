@@ -13,23 +13,30 @@ import type { CatalogModelEntry } from '../catalog'
 const HF_ORIGIN = 'https://huggingface.co'
 
 export type DownloadPlanRow = {
-  /** Full resolve URL at the catalog's pinned revision. */
+  /** Full resolve URL at a pinned revision: the catalog's, or an HF id's resolved commit. */
   url: string
-  /** Canonical on-disk file name (the catalog's files-map key), e.g. "model.onnx". */
+  /** On-disk file name, e.g. "model.onnx". */
   fileName: string
-  /** HF repo-relative path (the catalog's files-map value), e.g. "onnx/model_quantized.onnx". */
+  /** HF repo-relative path, e.g. "onnx/model_quantized.onnx". */
   repoPath: string
-  expectedSha256: string
+  /** Null when the source publishes no SHA-256 for the file (an HF-id file outside LFS). */
+  expectedSha256: string | null
+  /** The listing's size in bytes; null where the source gives none (catalog rows). */
+  sizeBytes: number | null
 }
+
+/** A catalog row: the bundled catalog pins every file's digest. */
+export type CatalogDownloadPlanRow = DownloadPlanRow & { expectedSha256: string }
 
 // Order follows the catalog's `files` map insertion order (JS preserves
 // string-key order), which the dialog's downloading effect iterates too.
-export function buildDownloadPlan(entry: CatalogModelEntry): DownloadPlanRow[] {
+export function buildDownloadPlan(entry: CatalogModelEntry): CatalogDownloadPlanRow[] {
   return Object.entries(entry.files).map(([fileName, { repoPath, sha256 }]) => ({
     url: `${HF_ORIGIN}/${entry.id}/resolve/${entry.huggingfaceRevision}/${repoPath}`,
     fileName,
     repoPath,
     expectedSha256: sha256,
+    sizeBytes: null,
   }))
 }
 
@@ -82,10 +89,10 @@ function basename(path: string): string {
 // in this module's convention) and is always trustworthy, so it's the primary
 // fallback; basename matching is a last resort for callers that pass a
 // differently-shaped path.
-export function findPlanRow(
-  plan: readonly DownloadPlanRow[],
+export function findPlanRow<R extends DownloadPlanRow>(
+  plan: readonly R[],
   args: { url: string; targetPath: string },
-): DownloadPlanRow {
+): R {
   const byUrl = plan.find((row) => row.url === args.url)
   if (byUrl) return byUrl
 

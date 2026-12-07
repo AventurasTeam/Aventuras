@@ -1,0 +1,80 @@
+{
+  "id": "acme/sharded-embedder",
+  "modelId": "acme/sharded-embedder",
+  "author": "acme",
+  "sha": "5090578d9565bb06545b4552f76e6bc2c93e4a66",
+  "private": false,
+  "gated": false,
+  "disabled": false,
+  "cardData": { "license": ["apache-2.0", "mit"] },
+  "siblings": [
+    { "rfilename": ".gitattributes", "size": 1570 },
+    { "rfilename": "README.md", "size": 5120 },
+    { "rfilename": "config.json", "size": 1700 },
+    {
+      "rfilename": "onnx/model.onnx",
+      "size": 480000,
+      "lfs": {
+        "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+        "size": 480000
+      }
+    },
+    {
+      "rfilename": "onnx/model.onnx_data",
+      "size": 1200000000,
+      "lfs": {
+        "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+        "size": 1200000000
+      }
+    },
+    {
+      "rfilename": "onnx/model_fp16.onnx",
+      "size": 470000,
+      "lfs": {
+        "sha256": "6666666666666666666666666666666666666666666666666666666666666666",
+        "size": 470000
+      }
+    },
+    {
+      "rfilename": "onnx/model_fp16.onnx_data",
+      "size": 400000000,
+      "lfs": {
+        "sha256": "7777777777777777777777777777777777777777777777777777777777777777",
+        "size": 400000000
+      }
+    },
+    {
+      "rfilename": "onnx/model_fp16.onnx_data_1",
+      "size": 200000000,
+      "lfs": {
+        "sha256": "8888888888888888888888888888888888888888888888888888888888888888",
+        "size": 200000000
+      }
+    },
+    {
+      "rfilename": "onnx/model_quantized.onnx",
+      "size": 460000,
+      "lfs": {
+        "sha256": "9999999999999999999999999999999999999999999999999999999999999999",
+        "size": 460000
+      }
+    },
+    {
+      "rfilename": "onnx/model_quantized.onnx_data",
+      "size": 300000000,
+      "lfs": {
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "size": 300000000
+      }
+    },
+    {
+      "rfilename": "tokenizer.json",
+      "size": 20323312,
+      "lfs": {
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "size": 20323312
+      }
+    },
+    { "rfilename": "tokenizer_config.json", "size": 1200 }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "id": "Xenova/all-MiniLM-L6-v2",
+  "modelId": "Xenova/all-MiniLM-L6-v2",
+  "author": "Xenova",
+  "sha": "751bff37182d3f1213fa05d7196b954e230abad9",
+  "private": false,
+  "gated": false,
+  "disabled": false,
+  "pipeline_tag": "feature-extraction",
+  "library_name": "transformers.js",
+  "cardData": {
+    "base_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "library_name": "transformers.js",
+    "license": "apache-2.0"
+  },
+  "siblings": [
+    { "rfilename": ".gitattributes", "size": 1477 },
+    { "rfilename": "README.md", "size": 1767 },
+    { "rfilename": "config.json", "size": 650 },
+    {
+      "rfilename": "onnx/model.onnx",
+      "size": 90387606,
+      "lfs": {
+        "sha256": "759c3cd2b7fe7e93933ad23c4c9181b7396442a2ed746ec7c1d46192c469c46e",
+        "size": 90387606
+      }
+    },
+    {
+      "rfilename": "onnx/model_bnb4.onnx",
+      "size": 53915448,
+      "lfs": {
+        "sha256": "106c4807d85ceaf3590d9da9c07b3a22ded29bcc0d47333da0b1b741410eb128",
+        "size": 53915448
+      }
+    },
+    {
+      "rfilename": "onnx/model_fp16.onnx",
+      "size": 45297825,
+      "lfs": {
+        "sha256": "2cdb5e58291813b6d6e248ed69010100246821a367fa17b1b81ae9483744533d",
+        "size": 45297825
+      }
+    },
+    {
+      "rfilename": "onnx/model_int8.onnx",
+      "size": 22972370,
+      "lfs": {
+        "sha256": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+        "size": 22972370
+      }
+    },
+    {
+      "rfilename": "onnx/model_q4.onnx",
+      "size": 54578772,
+      "lfs": {
+        "sha256": "ac0f989345605769651a18bb796fda6235d921a37bd4ac065cb51781da44d079",
+        "size": 54578772
+      }
+    },
+    {
+      "rfilename": "onnx/model_q4f16.onnx",
+      "size": 30018257,
+      "lfs": {
+        "sha256": "eb08a666c46109637e0b6cb04f6052a68efd59bb0252d4e0438d28fb6b2d853d",
+        "size": 30018257
+      }
+    },
+    {
+      "rfilename": "onnx/model_quantized.onnx",
+      "size": 22972370,
+      "lfs": {
+        "sha256": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+        "size": 22972370
+      }
+    },
+    {
+      "rfilename": "onnx/model_uint8.onnx",
+      "size": 22845806,
+      "lfs": {
+        "sha256": "57097fb267dcffb2a9f12fba945201c76ae99b7640ed1c6389cc9e0341c71ee6",
+        "size": 22845806
+      }
+    },
+    { "rfilename": "special_tokens_map.json", "size": 125 },
+    { "rfilename": "tokenizer.json", "size": 711661 },
+    { "rfilename": "tokenizer_config.json", "size": 366 },
+    { "rfilename": "vocab.txt", "size": 231508 }
+  ]
+}

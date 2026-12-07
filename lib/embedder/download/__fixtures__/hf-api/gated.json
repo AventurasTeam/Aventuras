@@ -1,0 +1,24 @@
+{
+  "id": "meta-llama/Llama-3.1-8B",
+  "modelId": "meta-llama/Llama-3.1-8B",
+  "author": "meta-llama",
+  "sha": "d04e592bb4f6aa9cfee91e2e20afa771667e1d4b",
+  "private": false,
+  "gated": "manual",
+  "disabled": false,
+  "cardData": { "license": "llama3.1" },
+  "siblings": [
+    { "rfilename": "README.md", "size": 40883 },
+    { "rfilename": "config.json", "size": 826 },
+    {
+      "rfilename": "model-00001-of-00004.safetensors",
+      "size": 4976698672,
+      "lfs": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "size": 4976698672
+      }
+    },
+    { "rfilename": "tokenizer.json", "size": 9085657 },
+    { "rfilename": "tokenizer_config.json", "size": 50500 }
+  ]
+}

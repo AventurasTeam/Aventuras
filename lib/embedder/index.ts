@@ -108,6 +108,22 @@ export {
   modelMetaFromCatalogEntry,
   toDialogCatalogEntry,
 } from './download/catalog-files'
-export type { DownloadPlanRow } from './download/catalog-files'
+export type { CatalogDownloadPlanRow, DownloadPlanRow } from './download/catalog-files'
 
-export { fetchModelCard, resolveHfModel } from './download/model-card'
+export { fetchModelCard } from './download/model-card'
+
+export {
+  hfInstallPlan,
+  isValidModelId,
+  parseHfModelInput,
+  resolveHfModel,
+} from './download/hf-model'
+export type {
+  HfGraphOption,
+  HfResolveFailure,
+  HfResolveResult,
+  ResolvedHfModel,
+} from './download/hf-model'
+
+export { findInstallCollision } from './install-collision'
+export type { InstallCollision } from './install-collision'
