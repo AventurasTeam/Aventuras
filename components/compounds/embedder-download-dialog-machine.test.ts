@@ -25,11 +25,6 @@ const sampleEntry: CatalogEntry = {
   sizeBytes: 25_000_000,
   dim: 384,
   files: ['model.onnx', 'tokenizer.json', 'tokenizer_config.json'],
-  expectedSha256: {
-    'model.onnx': 'aaa',
-    'tokenizer.json': 'bbb',
-    'tokenizer_config.json': 'ccc',
-  },
 }
 
 const sampleMeta: ModelMeta = {

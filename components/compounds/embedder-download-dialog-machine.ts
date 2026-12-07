@@ -18,7 +18,6 @@ export type CatalogEntry = {
   /** The catalog's declared dimension; the smoke test must match it. */
   dim: number
   files: readonly string[]
-  expectedSha256: Readonly<Record<string, string>>
 }
 
 export type ImportBundleFile = { name: string; sizeBytes: number }
@@ -503,18 +502,4 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
       return _exhaustive
     }
   }
-}
-
-export const stubDriver: DialogDriver = {
-  fetchModelCard: () => new Promise(() => {}),
-  resolveHfModel: () => new Promise(() => {}),
-  downloadFile: () => new Promise(() => {}),
-  computeSha256: () => new Promise(() => {}),
-  cancelDownload: () => Promise.resolve(),
-  stageImport: () => new Promise(() => {}),
-  cancelStage: () => Promise.resolve(),
-  writeRuntimeEp: () => new Promise(() => {}),
-  smokeTestEmbed: () => new Promise(() => {}),
-  persistInstall: () => new Promise(() => {}),
-  deletePartial: () => new Promise(() => {}),
 }

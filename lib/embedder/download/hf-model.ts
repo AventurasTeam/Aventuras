@@ -16,7 +16,8 @@ const HF_MODEL_URL = /^https?:\/\/(?:www\.)?huggingface\.co\/([^?#]*)/i
 const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SHA256_HEX = /^[0-9a-f]{64}$/
 const CORE_JSON_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json'] as const
-// D3's default order: the fp32 graph where the repo ships one, else the quantized graph the catalog picks.
+// The default: fp32 where the repo ships one, else the quantized graph the catalog picks.
+// fp32 is about 4x larger, so ep-picker's Model file select offers the others.
 const PREFERRED_GRAPHS = ['model.onnx', 'onnx/model.onnx', 'onnx/model_quantized.onnx']
 
 const hfSiblingSchema = z.object({
@@ -53,7 +54,7 @@ export type ResolvedHfModel = {
   sourceUrl: string
   /** config.json, tokenizer.json, tokenizer_config.json. */
   coreFiles: readonly DownloadPlanRow[]
-  /** D3 order; [0] is the default. Never empty. */
+  /** PREFERRED_GRAPHS first, then by path; [0] is the default. Never empty. */
   graphs: readonly HfGraphOption[]
 }
 
@@ -177,7 +178,7 @@ function sidecarsOf(graphPath: string, siblings: readonly HfSibling[]): HfSiblin
   })
 }
 
-// D5: a file the listing publishes an LFS SHA-256 for downloads against it; the rest record what they stream.
+// Corrupt weights can still load and embed wrong, so a file with a published LFS SHA-256 is checked against it.
 function lfsSha256(sibling: HfSibling): string | null {
   const sha = sibling.lfs?.sha256.toLowerCase()
   return sha !== undefined && SHA256_HEX.test(sha) ? sha : null

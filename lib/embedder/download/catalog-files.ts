@@ -60,7 +60,6 @@ export function toDialogCatalogEntry(entry: CatalogModelEntry): DialogCatalogEnt
     sizeBytes: entry.size_bytes,
     dim: entry.dim,
     files: plan.map((row) => row.repoPath),
-    expectedSha256: Object.fromEntries(plan.map((row) => [row.repoPath, row.expectedSha256])),
   }
 }
 

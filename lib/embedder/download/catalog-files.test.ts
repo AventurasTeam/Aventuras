@@ -75,15 +75,6 @@ describe('toDialogCatalogEntry', () => {
     expect(entry.files).toEqual(plan.map((row) => row.repoPath))
   })
 
-  it('expectedSha256 is keyed by repo-relative path (matching `files`), not canonical name', () => {
-    const entry = toDialogCatalogEntry(gemma)
-    const sidecarRepoPath = 'onnx/model_quantized.onnx_data'
-    expect(entry.files).toContain(sidecarRepoPath)
-    expect(entry.expectedSha256[sidecarRepoPath]).toBe(
-      gemma.files['model_quantized.onnx_data'].sha256,
-    )
-  })
-
   it('round-trips through the same URL buildDownloadPlan computes (source + revision + file)', () => {
     const plan = buildDownloadPlan(gemma)
     const entry = toDialogCatalogEntry(gemma)

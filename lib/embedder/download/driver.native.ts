@@ -2,12 +2,9 @@
 // streaming sha256 + direct fs persist/delete. See
 // docs/memory/model-management.md → Download flow for the on-disk contract.
 //
-// expo-file-system's new File/Directory API (used elsewhere in this module,
-// e.g. local/paths.native.ts) has no resumable-download entry point with a
-// progress callback — File.downloadFileAsync is fire-and-forget. The legacy
-// API's createDownloadResumable is the only one that gives both, so this file
-// imports it explicitly from 'expo-file-system/legacy' alongside the new
-// Directory/File classes for everything else.
+// Two jobs need expo-file-system/legacy: a resumable download with progress
+// (File.downloadFileAsync reports none) and an import's copy from a content://
+// pick (File.copy refuses one). The new File/Directory API does the rest.
 import { File, type Directory } from 'expo-file-system'
 import { copyAsync, createDownloadResumable } from 'expo-file-system/legacy'
 
