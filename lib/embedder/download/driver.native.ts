@@ -11,11 +11,16 @@
 import { File, type Directory } from 'expo-file-system'
 import { createDownloadResumable } from 'expo-file-system/legacy'
 
-import type { DialogDriver } from '@/components/compounds/embedder-download-dialog-machine'
+import type {
+  DialogDriver,
+  StagedImportFile,
+} from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
 
 import { EmbedderDownloadError } from './failure'
-import { resolveHfModel } from './hf-model'
+import { isValidModelId, resolveHfModel } from './hf-model'
+import { resolveImportPick } from './import-pick.native'
+import { importSetProblem, type ImportSetProblem } from './import-set'
 import { checkInstallArgs } from './install-args'
 import { fetchModelCard } from './model-card'
 import { localModelMetaSchema, type LocalModelMeta } from '../installed'
@@ -116,10 +121,81 @@ function holdsManifest(dir: Directory): boolean {
   return new File(dir, 'meta.json').exists
 }
 
+class ImportCancelledError extends Error {
+  readonly cancelled = true
+  constructor() {
+    super('Import cancelled')
+  }
+}
+
+// Main's manifest file-name rule (electron/embedder/paths.ts): a sidecar keeps its picked name on disk.
+const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+function importSetMessage(problem: ImportSetProblem): string {
+  switch (problem.kind) {
+    case 'graph-count':
+      return `Pick exactly one .onnx graph (${problem.count} picked)`
+    case 'missing':
+      return `Missing ${problem.files.join(', ')}`
+    case 'unexpected':
+      return `Not part of a model: ${problem.files.join(', ')}`
+  }
+}
+
+// The graph is renamed model.onnx; sidecars keep the name their graph references, the JSON files theirs.
+function stagedFileName(pickedName: string): string {
+  return pickedName.endsWith('.onnx') ? 'model.onnx' : pickedName
+}
+
+async function stagePick(
+  modelId: string,
+  handle: string,
+  isCancelled: () => boolean,
+): Promise<StagedImportFile[]> {
+  const picked = resolveImportPick(handle)
+  if (!picked) throw new Error('This file pick is no longer available; pick the files again')
+  if (!isValidModelId(modelId)) throw new Error(`${modelId} is not a valid model id`)
+  const problem = importSetProblem(picked)
+  if (problem) throw new Error(importSetMessage(problem))
+  const targets = picked.map((file) => ({ uri: file.uri, fileName: stagedFileName(file.name) }))
+  const unsafe = targets.find((target) => !SAFE_FILE_NAME.test(target.fileName))
+  if (unsafe) {
+    throw new Error(
+      `${unsafe.fileName} can't be imported: a model file name uses only letters, digits, '.', '_' and '-'`,
+    )
+  }
+
+  const dir = modelDir(modelId)
+  if (holdsManifest(dir)) throw new Error(`${modelId} is already installed`)
+  if (dir.exists) {
+    // A leftover partial: a smoke test that failed in it may have left its session cached.
+    await evictBundle(modelId)
+    dir.delete()
+  }
+  dir.create({ intermediates: true })
+
+  const staged: StagedImportFile[] = []
+  try {
+    for (const target of targets) {
+      if (isCancelled()) throw new ImportCancelledError()
+      const file = new File(dir, target.fileName)
+      new File(target.uri).copy(file)
+      staged.push({ fileName: target.fileName, sha256: (await hashFile(file)).toLowerCase() })
+    }
+    if (isCancelled()) throw new ImportCancelledError()
+  } catch (error) {
+    if (dir.exists) dir.delete()
+    throw error
+  }
+  return staged
+}
+
 // One driver per dialog open (hosts create it with the dialog); every call names its model.
 export function createEmbedderDownloadDriver(): DialogDriver {
   let inFlight: ReturnType<typeof createDownloadResumable> | null = null
   let cancelled = false
+  let stageCancelled = false
+  let staging: Promise<StagedImportFile[]> | null = null
 
   return {
     fetchModelCard,
@@ -230,9 +306,22 @@ export function createEmbedderDownloadDriver(): DialogDriver {
       inFlight = null
     },
 
-    stageImport: () => Promise.reject(new Error('File import is not available yet')),
+    async stageImport({ modelId, bundle }) {
+      stageCancelled = false
+      const run = stagePick(modelId, bundle.handle, () => stageCancelled)
+      staging = run
+      try {
+        return await run
+      } finally {
+        if (staging === run) staging = null
+      }
+    },
 
-    cancelStage: () => Promise.resolve(),
+    async cancelStage() {
+      stageCancelled = true
+      // The stage deletes its folder when it sees the flag; this settles once it has.
+      await staging?.catch(() => {})
+    },
 
     async writeRuntimeEp({ modelId, ep }) {
       await setLocalModelEp(modelId, ep, 'user', { test: false })

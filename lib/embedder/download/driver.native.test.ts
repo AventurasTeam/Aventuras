@@ -1,15 +1,20 @@
 import { createHash } from 'node:crypto'
 
+import { getDocumentAsync } from 'expo-document-picker'
 import { createDownloadResumable } from 'expo-file-system/legacy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { PersistInstallArgs } from '@/components/compounds/embedder-download-dialog-machine'
+import type {
+  ImportBundle,
+  PersistInstallArgs,
+} from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
 
 import { getCatalogEntry } from '../catalog'
 import type { DownloadPlanRow } from './catalog-files'
 import { createEmbedderDownloadDriver } from './driver.native'
 import { resolveHfModel } from './hf-model'
+import { pickImportFiles, releaseImportPick } from './import-pick.native'
 import { modelDir } from '../local/paths.native'
 import { evictBundle, setLocalModelEp, smokeTestLocal } from '../local/runtime.native'
 
@@ -20,6 +25,7 @@ const disk = vi.hoisted(() => ({
   log: [] as string[],
   failRenameTo: null as string | null,
   failDeleteOf: null as RegExp | null,
+  failCopyOf: null as RegExp | null,
 }))
 
 vi.mock('expo-file-system', () => {
@@ -81,6 +87,15 @@ vi.mock('expo-file-system', () => {
       disk.files.set(target, content)
       disk.log.push(`rename ${this.name} -> ${newName}`)
     }
+    // expo's copy refuses an existing destination, like rename.
+    copy(destination: { uri: string; name: string }): void {
+      if (disk.failCopyOf?.test(this.name)) throw new Error('copy failed')
+      const content = disk.files.get(this.uri)
+      if (content === undefined) throw new Error(`${this.name} does not exist`)
+      if (disk.files.has(destination.uri)) throw new Error(`${destination.name} already exists`)
+      disk.files.set(destination.uri, content)
+      disk.log.push(`copy ${this.name} -> ${destination.name}`)
+    }
     open() {
       const bytes = bytesOf(disk.files.get(this.uri) ?? '')
       let offset = 0
@@ -98,6 +113,8 @@ vi.mock('expo-file-system', () => {
 })
 
 vi.mock('expo-file-system/legacy', () => ({ createDownloadResumable: vi.fn() }))
+
+vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }))
 
 vi.mock('react-native-quick-crypto', async () => {
   const { createHash: nodeCreateHash } = await import('node:crypto')
@@ -180,6 +197,8 @@ beforeEach(() => {
   disk.log = []
   disk.failRenameTo = null
   disk.failDeleteOf = null
+  disk.failCopyOf = null
+  vi.mocked(getDocumentAsync).mockReset()
   vi.mocked(createDownloadResumable).mockReset()
   vi.mocked(smokeTestLocal).mockReset()
   vi.mocked(evictBundle).mockClear()
@@ -527,13 +546,194 @@ describe('createEmbedderDownloadDriver (native) — shared pieces', () => {
   it('resolves HF ids through the shared resolver', () => {
     expect(createEmbedderDownloadDriver().resolveHfModel).toBe(resolveHfModel)
   })
+})
 
-  it('has no file import yet', async () => {
+const PICKED: Record<string, string> = {
+  'model_quantized.onnx': 'GRAPH',
+  'model_quantized.onnx_data': 'WEIGHTS',
+  'config.json': '{"model_type":"bert"}',
+  'tokenizer.json': '{"version":"1.0"}',
+  'tokenizer_config.json': '{}',
+}
+
+async function pickSet(files: Record<string, string>): Promise<ImportBundle> {
+  for (const [name, content] of Object.entries(files)) {
+    disk.files.set(`content://picks/${name}`, content)
+  }
+  vi.mocked(getDocumentAsync).mockResolvedValueOnce({
+    canceled: false,
+    assets: Object.entries(files).map(([name, content]) => ({
+      name,
+      uri: `content://picks/${name}`,
+      size: content.length,
+      lastModified: 0,
+    })),
+  })
+  const bundle = await pickImportFiles()
+  if (!bundle) throw new Error('expected a pick')
+  return bundle
+}
+
+const copies = (): string[] => disk.log.filter((line) => line.startsWith('copy '))
+
+describe('pickImportFiles (native)', () => {
+  it('opens the multi-select picker without a cache copy and returns names, sizes and a handle, no URI', async () => {
+    const bundle = await pickSet(PICKED)
+
+    expect(getDocumentAsync).toHaveBeenCalledWith({
+      multiple: true,
+      copyToCacheDirectory: false,
+      type: '*/*',
+    })
+    expect(bundle.files).toEqual([
+      { name: 'model_quantized.onnx', sizeBytes: 5 },
+      { name: 'model_quantized.onnx_data', sizeBytes: 7 },
+      { name: 'config.json', sizeBytes: 21 },
+      { name: 'tokenizer.json', sizeBytes: 17 },
+      { name: 'tokenizer_config.json', sizeBytes: 2 },
+    ])
+    expect(bundle.handle).toMatch(/\S/)
+    expect(JSON.stringify(bundle)).not.toContain('content://')
+  })
+
+  it('returns null when the picker is cancelled', async () => {
+    vi.mocked(getDocumentAsync).mockResolvedValueOnce({ canceled: true, assets: null })
+
+    await expect(pickImportFiles()).resolves.toBeNull()
+  })
+})
+
+describe('createEmbedderDownloadDriver (native) — stageImport', () => {
+  it('copies a picked set into the model folder, the graph as model.onnx and the sidecar under its name, returning each hash', async () => {
+    const bundle = await pickSet(PICKED)
+
+    const staged = await createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle })
+
+    expect(staged).toEqual([
+      { fileName: 'model.onnx', sha256: sha256('GRAPH') },
+      { fileName: 'model_quantized.onnx_data', sha256: sha256('WEIGHTS') },
+      { fileName: 'config.json', sha256: sha256('{"model_type":"bert"}') },
+      { fileName: 'tokenizer.json', sha256: sha256('{"version":"1.0"}') },
+      { fileName: 'tokenizer_config.json', sha256: sha256('{}') },
+    ])
+    expect(fileAt('model.onnx')).toBe('GRAPH')
+    expect(fileAt('model_quantized.onnx_data')).toBe('WEIGHTS')
+    expect(fileAt('model_quantized.onnx')).toBeUndefined()
+    expect(fileAt('meta.json')).toBeUndefined()
+  })
+
+  it('refuses an incomplete set before any copy, naming the missing file', async () => {
+    const { 'tokenizer_config.json': _dropped, ...incomplete } = PICKED
+    const bundle = await pickSet(incomplete)
+
     await expect(
-      createEmbedderDownloadDriver().stageImport({
-        modelId: MODEL_ID,
-        bundle: { handle: 'p', files: [] },
-      }),
-    ).rejects.toThrow('File import is not available yet')
+      createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle }),
+    ).rejects.toThrow('tokenizer_config.json')
+    expect(copies()).toEqual([])
+    expect(disk.dirs.has(dirOf())).toBe(false)
+  })
+
+  it('refuses an id the rule refuses before any copy', async () => {
+    const bundle = await pickSet(PICKED)
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: 'acme/..', bundle }),
+    ).rejects.toThrow()
+    expect(copies()).toEqual([])
+  })
+
+  it("refuses a sidecar whose name main's file-name rule refuses before any copy", async () => {
+    const { 'model_quantized.onnx_data': _weights, ...rest } = PICKED
+    const bundle = await pickSet({ ...rest, 'my weights.onnx_data': 'WEIGHTS' })
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle }),
+    ).rejects.toThrow()
+    expect(copies()).toEqual([])
+  })
+
+  it('refuses a folder that holds meta.json before any copy and leaves it as it was', async () => {
+    disk.dirs.add(dirOf())
+    disk.files.set(`${dirOf()}/meta.json`, '{}')
+    const bundle = await pickSet(PICKED)
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle }),
+    ).rejects.toThrow(/already installed/)
+    expect(copies()).toEqual([])
+    expect(fileAt('meta.json')).toBe('{}')
+  })
+
+  it('clears a leftover partial, releasing its cached session, before staging', async () => {
+    disk.dirs.add(dirOf())
+    disk.files.set(`${dirOf()}/model.onnx.part`, 'GRA')
+    const bundle = await pickSet(PICKED)
+
+    await createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle })
+
+    expect(evictBundle).toHaveBeenCalledWith(MODEL_ID)
+    expect(fileAt('model.onnx.part')).toBeUndefined()
+    expect(fileAt('model.onnx')).toBe('GRAPH')
+  })
+
+  it('deletes the folder when a copy fails', async () => {
+    disk.failCopyOf = /^tokenizer\.json$/
+    const bundle = await pickSet(PICKED)
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle }),
+    ).rejects.toThrow('copy failed')
+    expect(disk.dirs.has(dirOf())).toBe(false)
+    expect([...disk.files.keys()].filter((path) => path.startsWith(`${dirOf()}/`))).toEqual([])
+  })
+
+  it('refuses a released handle', async () => {
+    const bundle = await pickSet(PICKED)
+    await releaseImportPick(bundle.handle)
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle }),
+    ).rejects.toThrow(/pick/i)
+    expect(copies()).toEqual([])
+  })
+
+  it('stops between files on cancel and deletes the folder', async () => {
+    const bundle = await pickSet(PICKED)
+    const driver = createEmbedderDownloadDriver()
+
+    const staging = driver.stageImport({ modelId: MODEL_ID, bundle })
+    const outcome = expect(staging).rejects.toThrow('Import cancelled')
+    await driver.cancelStage(MODEL_ID)
+    await outcome
+
+    expect(copies()).toEqual(['copy model_quantized.onnx -> model.onnx'])
+    expect(disk.dirs.has(dirOf())).toBe(false)
+  })
+
+  it('settles a cancel that lands before the first copy, with nothing copied and the folder gone', async () => {
+    disk.dirs.add(dirOf())
+    disk.files.set(`${dirOf()}/model.onnx.part`, 'GRA')
+    const bundle = await pickSet(PICKED)
+    const driver = createEmbedderDownloadDriver()
+
+    const staging = driver.stageImport({ modelId: MODEL_ID, bundle })
+    const outcome = expect(staging).rejects.toThrow('Import cancelled')
+    await driver.cancelStage(MODEL_ID)
+    await outcome
+
+    expect(copies()).toEqual([])
+    expect(disk.dirs.has(dirOf())).toBe(false)
+  })
+
+  it('stages again from the same pick after a cancel', async () => {
+    const bundle = await pickSet(PICKED)
+    const driver = createEmbedderDownloadDriver()
+    const first = driver.stageImport({ modelId: MODEL_ID, bundle })
+    const firstOutcome = expect(first).rejects.toThrow('Import cancelled')
+    await driver.cancelStage(MODEL_ID)
+    await firstOutcome
+
+    await expect(driver.stageImport({ modelId: MODEL_ID, bundle })).resolves.toHaveLength(5)
+    expect(fileAt('model.onnx')).toBe('GRAPH')
   })
 })
