@@ -605,3 +605,23 @@ slice-planning gate forces its resolution before that slice is planned.
   the shape. Found at Slice 7.8's task review (2026-12-07). **Settled
   by** settling both and releasing the session when the tokenizer
   fails.
+
+- **The native `meta.json` write can leave no manifest.**
+  `lib/embedder/download/driver.native.ts`'s `writeManifest` deletes
+  the current file before renaming the temp file into place, and writes
+  the temp file outside its `try`: a rename that throws leaves no
+  `meta.json`, and a failed write leaves a stray temp file. Slice 7.8
+  gave `runtime.json` a swap that puts the old file back
+  (`lib/embedder/local/replace-file.native.ts`); the manifest keeps the
+  old shape, since a restored `meta.json` changes what `deletePartial`
+  keeps. Found at Slice 7.8's review (2026-12-07). **Settled by**
+  deciding whether a failed manifest swap should restore the old file,
+  then sharing the helper.
+
+- **The native runtime's catalog lookup is case-sensitive.**
+  `lib/embedder/local/runtime.native.ts`'s session build reads a curated
+  model's `default_ep` through `getCatalogEntry(modelId)`, which matches
+  ids exactly, so a story config naming a catalog model in other casing
+  loses the catalog default and runs CPU. Harmless while every shipped
+  default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
+  by** looking the entry up by the sanitized folder name.
