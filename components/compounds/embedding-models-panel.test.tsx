@@ -732,6 +732,40 @@ describe('EmbeddingModelsPanel — + Add model', () => {
       expect(screen.queryByText(t('settings:embedding.curatedNotStarted'))).toBeNull()
       expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
     })
+
+    it('waits for a refresh begun after a failed listing, then opens', async () => {
+      await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+      renderPanel()
+      const hf = await openDialogVia('hf-id')
+      await act(() => refreshInstalledModels(() => Promise.reject(new Error('disk read failed'))))
+      expect(
+        await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+      ).toBeTruthy()
+      let land: (models: InstalledModelInfo[]) => void = () => {}
+      let refreshed: Promise<void> = Promise.resolve()
+      act(() => {
+        refreshed = refreshInstalledModels(
+          () =>
+            new Promise<InstalledModelInfo[]>((resolve) => {
+              land = resolve
+            }),
+        )
+      })
+
+      fireEvent.click(within(hf).getByRole('button', { name: 'use-curated' }))
+
+      await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
+      expect(screen.queryByText(t('settings:embedding.curatedNotStarted'))).toBeNull()
+      expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
+
+      await act(async () => {
+        land([])
+        await refreshed
+      })
+
+      const curated = await screen.findByTestId('download-dialog-catalog')
+      expect(curated.getAttribute('data-model')).toBe(LIGHTWEIGHT.id)
+    })
   })
 
   it.each(['complete-install', 'cancel-install'])(
