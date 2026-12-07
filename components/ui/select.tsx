@@ -134,7 +134,8 @@ function PhoneSheetContent({
   const snapPoints = useMemo(() => [SHEET_HEIGHT_PCT[sheetSize]], [sheetSize])
 
   // gorhom learns the keyboard only from show/hide events, so a sheet opened over a keyboard
-  // already up (a dialog's focused field) lands under it; close it first, as sheet.tsx does.
+  // already up (a dialog's focused field) lands under it until the hide. Not awaited as sheet.tsx
+  // does: the index must follow `open` (below).
   useEffect(() => {
     if (open && isKeyboardVisible()) void dismissKeyboard()
   }, [open])

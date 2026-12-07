@@ -414,8 +414,10 @@ Implementation shape:
   the keyboard height (`interactive`), stopping below the status bar,
   as [`overlays.md → Sheet — Keyboard handling`](./overlays.md#sheet--keyboard-handling)
   describes; no consumer change needed. Opened over a keyboard already
-  up (a dialog's focused field), it closes the keyboard first, as a
-  Sheet does.
+  up (a dialog's focused field), it closes the keyboard as it opens.
+  Unlike a Sheet it doesn't wait for the keyboard to go down: it mounts
+  at its detent at once and sits under the keyboard until the hide
+  lands, which gorhom sees.
 - **Above a dialog, below a toast.** On native, Select's layer (the
   phone sheet and the tablet / desktop popover alike) is a sibling of
   Dialog's overlay and the Toaster in the root portal host, where
