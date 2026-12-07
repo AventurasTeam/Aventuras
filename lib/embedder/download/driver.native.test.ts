@@ -404,6 +404,27 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     expect(disk.log).toEqual([])
   })
 
+  it("refuses an HF-id attestation whose files aren't the manifest's before writing anything", async () => {
+    await expect(
+      createEmbedderDownloadDriver().persistInstall({
+        modelId: MODEL_ID,
+        licenseText: '',
+        attestation: {
+          source: 'hf-id',
+          timestamp: 1_700_000_000_000,
+          licenseName: '',
+          licenseKind: 'model-card',
+          sourceUrl: `https://huggingface.co/${MODEL_ID}`,
+          revision: 'f'.repeat(40),
+          files: { ...CORE_HASHES, 'extra.bin': sha256('extra') },
+        },
+        manifest: { source: 'hf-id', dim: 384, files: CORE_FILES },
+      }),
+    ).rejects.toThrow()
+
+    expect(disk.log).toEqual([])
+  })
+
   it('refuses a custom import carrying license text before writing anything', async () => {
     await expect(
       createEmbedderDownloadDriver().persistInstall({

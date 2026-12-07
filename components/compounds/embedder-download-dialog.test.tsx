@@ -169,31 +169,68 @@ describe('EmbedderDownloadDialog — catalog install', () => {
     expect(driver.persistInstall).not.toHaveBeenCalled()
   })
 
-  it('cancels the transfer, waits for it to settle, then deletes the partial install', async () => {
-    let failTransfer: ((error: Error) => void) | null = null
+  // A transfer and a cancel the test settles by hand, so each await in the cancel path is observable.
+  const heldTransfer = () => {
+    const held = {
+      failTransfer: (_error: Error): void => {},
+      finishCancel: (): void => {},
+    }
     const driver = makeDriver({
       downloadFile: vi.fn<DialogDriver['downloadFile']>(
         () =>
           new Promise<void>((_resolve, reject) => {
-            failTransfer = reject
+            held.failTransfer = reject
           }),
       ),
-      cancelDownload: vi.fn<DialogDriver['cancelDownload']>(async () => {
-        failTransfer?.(new Error('Download cancelled'))
-      }),
+      cancelDownload: vi.fn<DialogDriver['cancelDownload']>(
+        () =>
+          new Promise<void>((resolve) => {
+            held.finishCancel = resolve
+          }),
+      ),
     })
-    const onResolve = renderDialog(driver)
+    return { driver, held }
+  }
 
-    await acceptLicense()
+  const pressCancel = async (): Promise<void> => {
     fireEvent.click(
       await screen.findByRole('button', { name: t('embedder:action.cancelDownload') }),
     )
+  }
 
-    await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(minilm.id))
+  const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
+
+  it('cancels the transfer and deletes the partial install only once the transfer settles', async () => {
+    const { driver, held } = heldTransfer()
+    const onResolve = renderDialog(driver)
+
+    await acceptLicense()
+    await waitFor(() => expect(driver.downloadFile).toHaveBeenCalled())
+    await pressCancel()
+
     expect(driver.cancelDownload).toHaveBeenCalledWith(minilm.id)
-    expect(vi.mocked(driver.cancelDownload).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(driver.deletePartial).mock.invocationCallOrder[0],
-    )
     expect(onResolve).toHaveBeenCalledWith({ kind: 'cancelled' })
+    held.finishCancel()
+    await flush()
+    expect(driver.deletePartial).not.toHaveBeenCalled()
+
+    held.failTransfer(new Error('Download cancelled'))
+    await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(minilm.id))
+  })
+
+  it('deletes the partial install only once the cancel itself finishes', async () => {
+    const { driver, held } = heldTransfer()
+    renderDialog(driver)
+
+    await acceptLicense()
+    await waitFor(() => expect(driver.downloadFile).toHaveBeenCalled())
+    await pressCancel()
+
+    held.failTransfer(new Error('Download cancelled'))
+    await flush()
+    expect(driver.deletePartial).not.toHaveBeenCalled()
+
+    held.finishCancel()
+    await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(minilm.id))
   })
 })

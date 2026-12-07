@@ -435,6 +435,13 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     ['a catalog install with no license text', catalogArgs(null)],
     ['a custom import with license text', { ...importArgs, licenseText: 'MIT' }],
     [
+      "an HF-id attestation missing a hash for one of the manifest's files",
+      {
+        ...hfArgs,
+        attestation: { ...hfArgs.attestation, files: { 'model.onnx': '9'.repeat(64) } },
+      },
+    ],
+    [
       'an attestation whose source differs from the manifest',
       { ...importArgs, manifest: hfArgs.manifest },
     ],
