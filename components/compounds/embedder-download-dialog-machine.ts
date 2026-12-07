@@ -1,9 +1,9 @@
 import type {
   DownloadPlanRow,
   ExecutionProviderName,
-  HfGraphOption,
   HfResolveResult,
   InstallCollision,
+  ResolvedHfModel,
 } from '@/lib/embedder'
 import type {
   EmbedderDeletePartialOutcome,
@@ -38,7 +38,7 @@ export type InstallOptions = {
 
 export type HfSeed = {
   modelId: string
-  graphs: readonly HfGraphOption[]
+  graphs: ResolvedHfModel['graphs']
   /** The three JSON files' total bytes and count, for the meta a graph pick recomputes. */
   coreBytes: number
   coreFileCount: number
@@ -371,7 +371,6 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
       const { hf } = state
       const graph =
         hf.graphs.find((option) => option.repoPath === action.options.graphRepoPath) ?? hf.graphs[0]
-      if (!graph) return state
       return {
         kind: 'downloading',
         meta: {

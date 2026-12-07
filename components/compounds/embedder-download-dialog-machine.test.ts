@@ -239,6 +239,12 @@ describe('reducer — the HF-id path', () => {
     expect('hf' in action).toBe(false)
   })
 
+  it('types the seed as holding at least one graph', () => {
+    // @ts-expect-error an ep-picker over no graph would leave Continue with nothing to download
+    const seed: HfSeed = { ...hfSeed, graphs: [] }
+    expect(seed.graphs).toHaveLength(0)
+  })
+
   it('ep-confirmed sizes the download from the default graph when that one is kept', () => {
     const state = reducer(
       { kind: 'ep-picker', meta: hfMeta, hf: hfSeed },

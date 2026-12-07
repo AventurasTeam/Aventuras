@@ -55,12 +55,12 @@ function graphOption(repoPath: string, sizeBytes: number): HfGraphOption {
   }
 }
 
-const HF_GRAPHS: readonly HfGraphOption[] = [
+const HF_GRAPHS: HfSeed['graphs'] = [
   graphOption('onnx/model.onnx', 90_400_000),
   graphOption('onnx/model_quantized.onnx', 22_900_000),
 ]
 
-function hfSeed(graphs: readonly HfGraphOption[]): HfSeed {
+function hfSeed(graphs: HfSeed['graphs']): HfSeed {
   return {
     modelId: HF_ID,
     graphs,

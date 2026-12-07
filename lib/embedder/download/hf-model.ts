@@ -55,8 +55,8 @@ export type ResolvedHfModel = {
   sourceUrl: string
   /** config.json, tokenizer.json, tokenizer_config.json. */
   coreFiles: readonly DownloadPlanRow[]
-  /** PREFERRED_GRAPHS first, then by path; [0] is the default. Never empty. */
-  graphs: readonly HfGraphOption[]
+  /** PREFERRED_GRAPHS first, then by path; [0] is the default. */
+  graphs: readonly [HfGraphOption, ...HfGraphOption[]]
 }
 
 export type HfResolveFailure =
@@ -174,6 +174,10 @@ function compareText(a: string, b: string): number {
   return a > b ? 1 : 0
 }
 
+function isNonEmpty<T>(items: readonly T[]): items is readonly [T, ...T[]] {
+  return items.length > 0
+}
+
 function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
@@ -217,31 +221,39 @@ function planModel(info: HfModelInfo): HfResolveResult {
     if (sibling) coreFiles.push(row(sibling, name))
     else missingFiles.push(name)
   }
-  if (missingFiles.length > 0) {
+  if (!isNonEmpty(graphSiblings) || missingFiles.length > 0) {
     return { ok: false, failure: { kind: 'validation-failed', missingFiles } }
   }
 
-  const graphs: HfGraphOption[] = []
-  for (const graph of graphSiblings) {
-    const sidecars = sidecarsOf(graph.rfilename, info.siblings)
-    const unsafe = sidecars.find((sidecar) => !SAFE_FILE_NAME.test(baseName(sidecar.rfilename)))
-    if (unsafe) {
-      return {
-        ok: false,
-        failure: { kind: 'invalid-file-name', fileName: baseName(unsafe.rfilename) },
-      }
+  const unsafe = graphSiblings
+    .flatMap((graph) => sidecarsOf(graph.rfilename, info.siblings))
+    .find((sidecar) => !SAFE_FILE_NAME.test(baseName(sidecar.rfilename)))
+  if (unsafe) {
+    return {
+      ok: false,
+      failure: { kind: 'invalid-file-name', fileName: baseName(unsafe.rfilename) },
     }
-    graphs.push({
+  }
+
+  const option = (graph: HfSibling): HfGraphOption => {
+    const sidecars = sidecarsOf(graph.rfilename, info.siblings)
+    return {
       repoPath: graph.rfilename,
       sizeBytes: [graph, ...sidecars].reduce((sum, file) => sum + (file.size ?? 0), 0),
       sidecars: sidecars.map((sidecar) => row(sidecar, baseName(sidecar.rfilename))),
       graph: row(graph, 'model.onnx'),
-    })
+    }
   }
-
+  const [first, ...rest] = graphSiblings
   return {
     ok: true,
-    model: { id, revision, sourceUrl: `${HF_ORIGIN}/${id}`, coreFiles, graphs },
+    model: {
+      id,
+      revision,
+      sourceUrl: `${HF_ORIGIN}/${id}`,
+      coreFiles,
+      graphs: [option(first), ...rest.map(option)],
+    },
   }
 }
 
