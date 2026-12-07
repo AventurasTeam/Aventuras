@@ -74,6 +74,21 @@ async function downloadRefusal(
   }
 }
 
+// A stage and an install commit don't wait on a download, so the folder can become an install while
+// the request is out: each write after it checks again. A refused .part, which no install lists, goes.
+async function lateRefusal(
+  destDir: string,
+  partPath: string,
+  finalPath: string,
+): Promise<Refusal | null> {
+  const refusal = await downloadRefusal(destDir, partPath, finalPath)
+  // Only inside a real folder: through a linked one the rm would reach outside the root.
+  if (refusal !== null && (await holdsManifest(destDir).catch(() => false))) {
+    await rm(partPath, { force: true }).catch(() => {})
+  }
+  return refusal
+}
+
 // Assumes one in-flight download per file: the download dialog serializes the
 // catalog's files, so a single .part per fileName is never contended. Concurrent
 // writers to the same .part would corrupt both the file and its running hash.
@@ -143,6 +158,8 @@ async function downloadAttempt(
         await hashExistingBytes(existingHash, partPath)
         const sha256 = existingHash.digest('hex')
         if (sha256 === expectedSha256.toLowerCase()) {
+          const refusal = await lateRefusal(destDir, partPath, finalPath)
+          if (refusal !== null) return { ok: false, ...refusal }
           await rename(partPath, finalPath)
           return { ok: true, sha256 }
         }
@@ -168,6 +185,12 @@ async function downloadAttempt(
   }
   if (!response.body) {
     return { ok: false, reason: 'network', message: 'Response had no body' }
+  }
+
+  const openRefused = await lateRefusal(destDir, partPath, finalPath)
+  if (openRefused !== null) {
+    await response.body.cancel().catch(() => {})
+    return { ok: false, ...openRefused }
   }
 
   // A 206 whose range doesn't actually start where our .part ends would splice
@@ -246,6 +269,8 @@ async function downloadAttempt(
     }
   }
 
+  const renameRefused = await lateRefusal(destDir, partPath, finalPath)
+  if (renameRefused !== null) return { ok: false, ...renameRefused }
   try {
     await rename(partPath, finalPath)
   } catch (error) {

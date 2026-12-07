@@ -5,11 +5,12 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,6 +18,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deletePartial, downloadFile, persistInstall } from './downloads'
+import { createImportPicks } from './imports'
 import type { EmbedderAttestation, EmbedderManifestInput } from './types'
 
 // downloads.ts imports ./paths, which imports electron's app; the writer never reads it.
@@ -30,6 +32,7 @@ const fsHook = vi.hoisted(() => ({
   // While set, a writeFile waits on it: holds a persist mid-commit.
   holdWrites: null as Promise<void> | null,
   writesHeld: 0,
+  opened: [] as string[],
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -37,9 +40,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const writeFile = actual.writeFile as (...args: unknown[]) => Promise<void>
   const rename = actual.rename as (from: string, to: string) => Promise<void>
   const rm = actual.rm as (path: string, options?: object) => Promise<void>
+  const open = actual.open as (...args: unknown[]) => Promise<unknown>
   const nameOf = (path: string): string => path.split(/[\\/]/).pop() ?? path
   return {
     ...actual,
+    open: async (...args: unknown[]): Promise<unknown> => {
+      fsHook.opened.push(String(args[0]))
+      return open(...args)
+    },
     writeFile: async (...args: unknown[]): Promise<void> => {
       if (fsHook.holdWrites !== null) {
         fsHook.writesHeld += 1
@@ -77,6 +85,10 @@ type ServerBehavior = {
   requestCount: number
   // When true, ignore Range and always send the full body with 200.
   ignoreRange?: boolean
+  // While set, the server answers nothing, headers included, until it settles.
+  holdResponse?: Promise<void>
+  // When set, a 200 sends the first `bytes` of the body, then the rest once `gate` settles.
+  holdBody?: { bytes: number; gate: Promise<void> }
 }
 
 async function waitUntil(ready: () => boolean, timeoutMs = 5000): Promise<void> {
@@ -95,39 +107,55 @@ beforeEach(async () => {
   server = createServer((req, res) => {
     behavior.requestCount += 1
     behavior.lastRange = req.headers.range
-    const range = behavior.ignoreRange ? undefined : req.headers.range
-
-    if (behavior.abortAfter !== undefined && behavior.requestCount === 1) {
-      res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
-      res.write(PAYLOAD.subarray(0, behavior.abortAfter))
-      const gate = behavior.abortWhen ?? ((): boolean => true)
-      void waitUntil(gate).then(() => req.socket.destroy())
+    if (behavior.holdResponse !== undefined) {
+      void behavior.holdResponse.then(() => respond(req, res))
       return
     }
-
-    if (range) {
-      const start = Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0)
-      if (start >= PAYLOAD.length) {
-        res.writeHead(416, { 'content-range': `bytes */${PAYLOAD.length}` })
-        res.end()
-        return
-      }
-      const slice = PAYLOAD.subarray(start)
-      res.writeHead(206, {
-        'content-length': String(slice.length),
-        'content-range': `bytes ${start}-${PAYLOAD.length - 1}/${PAYLOAD.length}`,
-      })
-      res.end(slice)
-      return
-    }
-
-    res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
-    res.end(PAYLOAD)
+    respond(req, res)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
   baseUrl = `http://127.0.0.1:${port}/file`
 })
+
+function respond(req: IncomingMessage, res: ServerResponse): void {
+  const range = behavior.ignoreRange ? undefined : req.headers.range
+
+  if (behavior.holdBody !== undefined && !range) {
+    const { bytes, gate } = behavior.holdBody
+    res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
+    res.write(PAYLOAD.subarray(0, bytes))
+    void gate.then(() => res.end(PAYLOAD.subarray(bytes)))
+    return
+  }
+
+  if (behavior.abortAfter !== undefined && behavior.requestCount === 1) {
+    res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
+    res.write(PAYLOAD.subarray(0, behavior.abortAfter))
+    const gate = behavior.abortWhen ?? ((): boolean => true)
+    void waitUntil(gate).then(() => req.socket.destroy())
+    return
+  }
+
+  if (range) {
+    const start = Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0)
+    if (start >= PAYLOAD.length) {
+      res.writeHead(416, { 'content-range': `bytes */${PAYLOAD.length}` })
+      res.end()
+      return
+    }
+    const slice = PAYLOAD.subarray(start)
+    res.writeHead(206, {
+      'content-length': String(slice.length),
+      'content-range': `bytes ${start}-${PAYLOAD.length - 1}/${PAYLOAD.length}`,
+    })
+    res.end(slice)
+    return
+  }
+
+  res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
+  res.end(PAYLOAD)
+}
 
 afterEach(async () => {
   fsHook.holdWrites = null
@@ -351,6 +379,166 @@ describe('downloadFile — refusals before any write', () => {
       expect(behavior.requestCount).toBe(0)
     },
   )
+})
+
+describe('downloadFile — a folder committed while the transfer waits', () => {
+  const IMPORT_SOURCE: Record<string, string> = {
+    'model_quantized.onnx': 'user graph',
+    'config.json': '{}',
+    'tokenizer.json': '{}',
+    'tokenizer_config.json': '{}',
+  }
+
+  it('refuses to write once a stage and an install commit filled the folder during the request', async () => {
+    let answer = () => {}
+    behavior.holdResponse = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const root = freshDir()
+    const dir = join(root, 'acme--x')
+    const source = freshDir()
+    const picked = Object.entries(IMPORT_SOURCE).map(([name, content]) => {
+      writeFileSync(join(source, name), content)
+      return join(source, name)
+    })
+    const picks = createImportPicks({
+      root,
+      showOpenDialog: async () => ({ canceled: false, filePaths: picked }),
+    })
+    fsHook.opened = []
+
+    const downloading = downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+    try {
+      await waitUntil(() => behavior.requestCount > 0)
+      const pick = await picks.pick(1)
+      if (!pick.ok || pick.pick === null) throw new Error('expected a pick')
+      const staged = await picks.stage(1, { handle: pick.pick.handle, modelId: 'acme/x' })
+      if (!staged.ok) throw new Error(`expected a stage, got ${staged.message}`)
+      await persistInstall({
+        destDir: dir,
+        modelId: 'acme/x',
+        licenseText: null,
+        attestation: {
+          source: 'custom-import',
+          timestamp: 1,
+          userAttested: true,
+          files: Object.fromEntries(staged.files.map((file) => [file.fileName, file.sha256])),
+        },
+        manifest: {
+          source: 'custom-import',
+          dim: 384,
+          files: staged.files.map((file) => file.fileName),
+        },
+      })
+    } finally {
+      answer()
+    }
+
+    await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(fsHook.opened).not.toContain(join(dir, 'model.onnx.part'))
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('user graph')
+    expect(readdirSync(dir).sort()).toEqual([
+      '.attestation',
+      'config.json',
+      'meta.json',
+      'model.onnx',
+      'tokenizer.json',
+      'tokenizer_config.json',
+    ])
+  })
+
+  it('refuses the rename once an install commit lands mid-transfer, dropping its .part', async () => {
+    let release = () => {}
+    behavior.holdBody = {
+      bytes: 1000,
+      gate: new Promise<void>((resolve) => {
+        release = resolve
+      }),
+    }
+    const dir = freshDir()
+
+    const downloading = downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+    try {
+      await waitUntil(() => existsSync(join(dir, 'model.onnx.part')))
+      writeFileSync(join(dir, 'model.onnx'), 'committed graph')
+      await persistInstall(persistArgs(dir))
+    } finally {
+      release()
+    }
+
+    await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('committed graph')
+    expect(readdirSync(dir).sort()).toEqual([
+      '.attestation',
+      'LICENSE.txt',
+      'meta.json',
+      'model.onnx',
+    ])
+  })
+
+  it('refuses to finalize a complete .part on 416 once an install commit landed during the request', async () => {
+    let answer = () => {}
+    behavior.holdResponse = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), PAYLOAD)
+
+    const downloading = downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+    try {
+      await waitUntil(() => behavior.requestCount > 0)
+      await persistInstall(persistArgs(dir))
+    } finally {
+      answer()
+    }
+
+    await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt', 'meta.json'])
+  })
+
+  it('leaves the target of a folder swapped for a link during the request untouched', async () => {
+    let answer = () => {}
+    behavior.holdResponse = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const parent = freshDir()
+    const dir = join(parent, 'acme--x')
+    const outside = freshDir()
+    writeFileSync(join(outside, 'meta.json'), '{}')
+    writeFileSync(join(outside, 'model.onnx.part'), 'outside bytes')
+
+    const downloading = downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+    try {
+      await waitUntil(() => behavior.requestCount > 0)
+      rmSync(dir, { recursive: true })
+      symlinkSync(outside, dir)
+    } finally {
+      answer()
+    }
+
+    await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readFileSync(join(outside, 'model.onnx.part'), 'utf8')).toBe('outside bytes')
+  })
 })
 
 describe('downloadFile — resume', () => {
