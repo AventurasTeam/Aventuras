@@ -21,7 +21,7 @@ import { createImportPicks } from './imports'
 import { __setPipelineFactoryForTest } from './service'
 import type { EmbedderBridge } from './types'
 
-// paths.ts and service.ts import electron's app for the default root; every test passes its own.
+// paths.ts imports electron's app for the default root; every test passes its own.
 vi.mock('electron', () => ({ app: {} }))
 
 const fsHook = vi.hoisted(() => ({
