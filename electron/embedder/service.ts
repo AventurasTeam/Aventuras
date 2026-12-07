@@ -343,7 +343,10 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
   return { ok: true, dim: result.dim }
 }
 
-/** A smoke test in a pipeline built under `ep` outside the cache, disposed before it returns. */
+/**
+ * A smoke test in a pipeline built under `ep` outside the cache, disposed before it returns. An
+ * empty or non-finite vector fails it; native's pooling throws on a non-finite one too.
+ */
 export async function testPipelineUnder(modelDir: string, ep: string): Promise<SmokeResult> {
   let pipe: FeaturePipeline
   try {
@@ -353,6 +356,22 @@ export async function testPipelineUnder(modelDir: string, ep: string): Promise<S
   }
   try {
     const output = await pipe(['smoke test'], { pooling: 'mean', normalize: true })
+    const [vector] = output.tolist()
+    if (vector === undefined || vector.length === 0) {
+      return {
+        ok: false,
+        error: { kind: 'call', message: `Execution provider "${ep}" produced an empty embedding` },
+      }
+    }
+    if (!vector.every((value) => Number.isFinite(value))) {
+      return {
+        ok: false,
+        error: {
+          kind: 'call',
+          message: `Execution provider "${ep}" produced an embedding with a non-finite value`,
+        },
+      }
+    }
     return { ok: true, dim: output.dims[output.dims.length - 1] ?? 0 }
   } catch (error) {
     return { ok: false, error: { kind: 'call', message: messageOf(error) } }
