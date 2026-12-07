@@ -16,7 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { __setMainPlatformForTest } from './execution-providers'
 import { embedderCallHandlers } from './handlers'
 import { setRuntimeEp } from './runtime-ep'
-import { __setPipelineFactoryForTest, embed, evictPipeline } from './service'
+import { __setPipelineFactoryForTest, embed, evictPipeline, removeInstalledModel } from './service'
+import type { EmbedderWriteResult } from './types'
 
 // paths.ts imports electron's app for the default root; every call here passes its own root.
 vi.mock('electron', () => ({ app: { getPath: () => '/unused-userdata' } }))
@@ -24,6 +25,13 @@ vi.mock('electron', () => ({ app: { getPath: () => '/unused-userdata' } }))
 const MODEL_ID = 'Acme/Ep-Model'
 const DIR_NAME = 'acme--ep-model'
 const idle = (): boolean => false
+
+// The seam's own tests; main's handler runs the change inside its per-folder call count.
+const outsideCount = (root: string, isFolderBusy: (modelDir: string) => boolean = idle) => ({
+  root,
+  isFolderBusy,
+  runOnFolder: (_modelDir: string, change: () => Promise<EmbedderWriteResult>) => change(),
+})
 
 type FakeTensor = { tolist: () => number[][]; dims: number[] }
 
@@ -97,7 +105,7 @@ describe('setRuntimeEp', () => {
     await expect(
       setRuntimeEp(
         { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({ ok: true })
 
@@ -115,13 +123,10 @@ describe('setRuntimeEp', () => {
 
     await setRuntimeEp(
       { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
-      {
-        root,
-        isFolderBusy: (modelDir) => {
-          seenAtRetire = existsSync(join(modelDir, 'runtime.json')) ? readRuntime(modelDir) : null
-          return false
-        },
-      },
+      outsideCount(root, (modelDir) => {
+        seenAtRetire = existsSync(join(modelDir, 'runtime.json')) ? readRuntime(modelDir) : null
+        return false
+      }),
     )
 
     expect(seenAtRetire).toEqual({ ep: 'coreml', source: 'user' })
@@ -133,7 +138,7 @@ describe('setRuntimeEp', () => {
 
     await setRuntimeEp(
       { modelId: MODEL_ID, ep: 'cpu', source: 'catalog', test: false },
-      { root, isFolderBusy: idle },
+      outsideCount(root),
     )
 
     expect(readRuntime(dir)).toEqual({ ep: 'cpu', source: 'catalog' })
@@ -145,7 +150,7 @@ describe('setRuntimeEp', () => {
     await expect(
       setRuntimeEp(
         { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({ ok: true })
 
@@ -165,7 +170,7 @@ describe('setRuntimeEp', () => {
     await expect(
       setRuntimeEp(
         { modelId: MODEL_ID, ep: 'dml', source: 'user', test: true },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({
       ok: false,
@@ -184,7 +189,7 @@ describe('setRuntimeEp', () => {
     await expect(
       setRuntimeEp(
         { modelId: 'acme/never-installed', ep: 'cpu', source: 'user', test: false },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({ ok: false, message: 'No model folder for "acme/never-installed"' })
 
@@ -199,7 +204,7 @@ describe('setRuntimeEp', () => {
     await expect(
       setRuntimeEp(
         { modelId: MODEL_ID, ep: 'cpu', source: 'user', test: false },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({ ok: false, message: `No model folder for "${MODEL_ID}"` })
 
@@ -212,7 +217,7 @@ describe('setRuntimeEp', () => {
     await expect(
       setRuntimeEp(
         { modelId: '../outside', ep: 'cpu', source: 'user', test: false },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({
       ok: false,
@@ -245,7 +250,7 @@ describe('setRuntimeEp', () => {
   ])('refuses %s, writing nothing', async (_label, args, message) => {
     const { root, dir } = modelFolder({ withMeta: true })
 
-    await expect(setRuntimeEp(args, { root, isFolderBusy: idle })).resolves.toEqual({
+    await expect(setRuntimeEp(args, outsideCount(root))).resolves.toEqual({
       ok: false,
       message,
     })
@@ -270,7 +275,7 @@ describe('setRuntimeEp with test: true', () => {
     await expect(
       setRuntimeEp(
         { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: true },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({ ok: true })
 
@@ -295,7 +300,7 @@ describe('setRuntimeEp with test: true', () => {
     await expect(
       setRuntimeEp(
         { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: true },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({ ok: false, message: 'CoreML could not compile the graph' })
 
@@ -324,7 +329,7 @@ describe('setRuntimeEp with test: true', () => {
     await expect(
       setRuntimeEp(
         { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: true },
-        { root, isFolderBusy: idle },
+        outsideCount(root),
       ),
     ).resolves.toEqual({ ok: false, message: 'CoreML run failed' })
 
@@ -342,7 +347,7 @@ describe('the retired pipeline', () => {
 
     await setRuntimeEp(
       { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
-      { root, isFolderBusy: idle },
+      outsideCount(root),
     )
 
     expect(dispose).toHaveBeenCalledTimes(1)
@@ -365,10 +370,7 @@ describe('the retired pipeline', () => {
     await runStarted.promise
 
     await expect(
-      setRuntimeEp(
-        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
-        { root, isFolderBusy: calls.isFolderBusy },
-      ),
+      calls.setRuntimeEp({ modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false }),
     ).resolves.toEqual({ ok: true })
     await new Promise((resolve) => setImmediate(resolve))
     expect(dispose).not.toHaveBeenCalled()
@@ -405,10 +407,7 @@ describe('the retired pipeline', () => {
     await Promise.all([firstStarted.promise, secondStarted.promise])
 
     await expect(
-      setRuntimeEp(
-        { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
-        { root, isFolderBusy: calls.isFolderBusy },
-      ),
+      calls.setRuntimeEp({ modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false }),
     ).resolves.toEqual({ ok: true })
 
     firstGate.resolve()
@@ -428,7 +427,7 @@ describe('the retired pipeline', () => {
     await embed({ modelDir: dir, texts: ['a'] })
     await setRuntimeEp(
       { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
-      { root, isFolderBusy: () => true },
+      outsideCount(root, () => true),
     )
     expect(dispose).not.toHaveBeenCalled()
 
@@ -460,10 +459,7 @@ describe('the retired pipeline', () => {
     const calls = embedderCallHandlers(root)
     const running = calls.embed({ modelId: MODEL_ID, texts: ['a'] })
     await runStarted.promise
-    await setRuntimeEp(
-      { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
-      { root, isFolderBusy: calls.isFolderBusy },
-    )
+    await calls.setRuntimeEp({ modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false })
     runGate.resolve()
     await running
     await disposeStarted.promise
@@ -478,5 +474,101 @@ describe('the retired pipeline', () => {
     disposeGate.resolve()
     await evicting
     expect(evicted).toBe(true)
+  })
+})
+
+// A renderer reload resets the renderer's hold, so main's count must cover the change too (IC2).
+describe("an EP change in main's per-folder call count", () => {
+  it('refuses a Remove on the folder while the change runs, and allows one once it ends', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const testRunning = deferred()
+    const testGate = deferred()
+    __setPipelineFactoryForTest(async (_modelDir, ep) =>
+      fakePipeline(async (texts) => {
+        if (ep === 'coreml') {
+          testRunning.resolve()
+          await testGate.promise
+        }
+        return unitVectors(texts)
+      }),
+    )
+    const calls = embedderCallHandlers(root)
+    const changing = calls.setRuntimeEp({
+      modelId: MODEL_ID,
+      ep: 'coreml',
+      source: 'user',
+      test: true,
+    })
+    await testRunning.promise
+
+    await expect(
+      removeInstalledModel({ modelId: MODEL_ID }, { root, isFolderBusy: calls.isFolderBusy }),
+    ).resolves.toEqual({
+      ok: false,
+      message: `${MODEL_ID} is running an embedder call. Try again in a moment.`,
+    })
+    expect(existsSync(join(dir, 'meta.json'))).toBe(true)
+
+    testGate.resolve()
+    await expect(changing).resolves.toEqual({ ok: true })
+    await expect(
+      removeInstalledModel({ modelId: MODEL_ID }, { root, isFolderBusy: calls.isFolderBusy }),
+    ).resolves.toEqual({ ok: true })
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('releases the pipeline it retires once its own count drops, after it answers', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const disposeGate = deferred()
+    const busyAtDispose: boolean[] = []
+    const calls = embedderCallHandlers(root)
+    __setPipelineFactoryForTest(async () =>
+      fakePipeline(unitVectors, async () => {
+        busyAtDispose.push(calls.isFolderBusy(dir))
+        await disposeGate.promise
+      }),
+    )
+    await calls.embed({ modelId: MODEL_ID, texts: ['a'] })
+    const answered = vi.fn()
+
+    const changing = calls
+      .setRuntimeEp({ modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false })
+      .then(answered)
+
+    await vi.waitFor(() => expect(busyAtDispose).toEqual([false]))
+    expect(answered).toHaveBeenCalledWith({ ok: true })
+    disposeGate.resolve()
+    await changing
+  })
+
+  it("counts an install's test-free write on its staged folder, leaving the count at zero", async () => {
+    const { root, dir } = modelFolder({ withMeta: false })
+    const calls = embedderCallHandlers(root)
+
+    await expect(
+      calls.setRuntimeEp({ modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false }),
+    ).resolves.toEqual({ ok: true })
+
+    expect(readRuntime(dir)).toEqual({ ep: 'coreml', source: 'user' })
+    expect(calls.isFolderBusy(dir)).toBe(false)
+  })
+
+  it.each<[string, unknown]>([
+    ['a malformed payload', { modelId: MODEL_ID, ep: 'cpu', source: 'user' }],
+    ['an id escaping the root', { modelId: '../outside', ep: 'cpu', source: 'user', test: false }],
+    ['an EP outside the table', { modelId: MODEL_ID, ep: 'dml', source: 'user', test: false }],
+    ['an id with no folder', { modelId: 'acme/absent', ep: 'cpu', source: 'user', test: false }],
+  ])('refuses %s without counting a call', async (_label, args) => {
+    const { root } = modelFolder({ withMeta: true })
+    const runOnFolder = vi.fn((_modelDir: string, change: () => Promise<EmbedderWriteResult>) =>
+      change(),
+    )
+
+    await expect(
+      setRuntimeEp(args, { root, isFolderBusy: idle, runOnFolder }),
+    ).resolves.toMatchObject({ ok: false })
+
+    expect(runOnFolder).not.toHaveBeenCalled()
+    expect(readdirSync(root)).toEqual([DIR_NAME])
   })
 })

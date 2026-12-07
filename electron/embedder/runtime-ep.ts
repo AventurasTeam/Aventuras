@@ -66,7 +66,15 @@ async function writeRuntimeFile(
  */
 export async function setRuntimeEp(
   args: unknown,
-  deps: { root?: string; isFolderBusy: (modelDir: string) => boolean },
+  deps: {
+    root?: string
+    isFolderBusy: (modelDir: string) => boolean
+    /** Runs the change in main's per-folder call count, so a Remove is refused until it ends. */
+    runOnFolder: (
+      modelDir: string,
+      change: () => Promise<EmbedderWriteResult>,
+    ) => Promise<EmbedderWriteResult>
+  },
 ): Promise<EmbedderWriteResult> {
   try {
     const parsed = parseRequest(args)
@@ -79,13 +87,16 @@ export async function setRuntimeEp(
     // lstat, never stat: a linked folder would carry the write outside the root.
     const folder = await lstatIfPresent(dir)
     if (!folder?.isDirectory()) return { ok: false, message: `No model folder for "${modelId}"` }
-    if (test) {
-      const outcome = await testPipelineUnder(dir, ep)
-      if (!outcome.ok) return { ok: false, message: outcome.error.message }
-    }
-    await writeRuntimeFile(dir, { ep, source })
-    await retirePipeline(dir, deps.isFolderBusy(dir))
-    return { ok: true }
+    return await deps.runOnFolder(dir, async () => {
+      if (test) {
+        const outcome = await testPipelineUnder(dir, ep)
+        if (!outcome.ok) return { ok: false, message: outcome.error.message }
+      }
+      await writeRuntimeFile(dir, { ep, source })
+      // Counted, the folder reads busy here: the pipeline goes once the count drops.
+      await retirePipeline(dir, deps.isFolderBusy(dir))
+      return { ok: true }
+    })
   } catch (error) {
     return { ok: false, message: messageOf(error) }
   }
