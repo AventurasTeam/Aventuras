@@ -383,15 +383,18 @@ describe('import stage', () => {
     const probe = await open(paths[0], 'r')
     const prototype = Object.getPrototypeOf(probe) as FileHandle
     await probe.close()
-    vi.spyOn(prototype, 'write').mockImplementation((async (buffer: Buffer) => ({
-      bytesWritten: 0,
-      buffer,
-    })) as unknown as FileHandle['write'])
+    // A second write means the guard let the copy retry: fail it loudly rather than loop.
+    const writes = vi.spyOn(prototype, 'write').mockImplementation((async (buffer: Buffer) => {
+      if (writes.mock.calls.length > 1) throw new Error('written again after no progress')
+      return { bytesWritten: 0, buffer }
+    }) as unknown as FileHandle['write'])
 
-    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
       ok: false,
       reason: 'disk',
+      message: 'A write to the import folder made no progress',
     })
+    expect(writes).toHaveBeenCalledTimes(1)
     expect(existsSync(join(root, DIR_NAME))).toBe(false)
   })
 
