@@ -980,6 +980,26 @@ describe('refreshEmbeddingStatus per story', () => {
     expect(shown('s1')).toBe(9)
   })
 
+  it('keeps a newer count when an earlier one for the same story resolves first', async () => {
+    const ctx = await seedTwoStories()
+    staleEntities.set('b1', 3)
+    const slow = holdNextCount('b1')
+    const earlier = refreshEmbeddingStatus('s1', ctx)
+    await slow.reached
+
+    staleEntities.set('b1', 9)
+    const slowNewer = holdNextCount('b1')
+    const newer = refreshEmbeddingStatus('s1', ctx)
+    await slowNewer.reached
+
+    slow.release()
+    await earlier
+    slowNewer.release()
+    await newer
+
+    expect(shown('s1')).toBe(9)
+  })
+
   it("lands a story's pending count when another story's count finishes first", async () => {
     const ctx = await seedTwoStories()
     staleEntities.set('b1', 3).set('b2', 6)
