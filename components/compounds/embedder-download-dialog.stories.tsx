@@ -431,10 +431,44 @@ export const Failed_HashMismatch = failed({
   kind: 'hash-mismatch',
   failingFile: 'tokenizer.json',
 })
-export const Failed_SmokeTest = failed({
-  kind: 'smoke-test-failed',
-  ep: 'nnapi',
-})
+async function expectSmokeTestCopy(lead: string, hint: string): Promise<void> {
+  const dialog = await screen.findByRole(
+    'dialog',
+    { name: t('embedder:failedTitle.smokeTestFailed') },
+    DIALOG_WAIT,
+  )
+  expect(within(dialog).getByText(lead)).toBeInTheDocument()
+  expect(within(dialog).getByText(hint)).toBeInTheDocument()
+}
+
+/** A curated install picks no EP: the plain lead, whatever the platform offers. */
+export const Failed_SmokeTest: Story = {
+  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: false }),
+  play: () =>
+    expectSmokeTestCopy(t('embedder:failure.smokeTestLead'), t('embedder:failure.smokeTestHint')),
+}
+/** An HF-id install under a picked EP, with others on offer: names it and suggests another. */
+export const Failed_SmokeTest_PickedEp: Story = {
+  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true }),
+  play: () =>
+    expectSmokeTestCopy(
+      t('embedder:failure.smokeTestLeadEp', { ep: t('embedder:executionProvider.option.nnapi') }),
+      t('embedder:failure.smokeTestHintOtherEp'),
+    ),
+}
+/** An HF-id install where the platform offers one EP: nothing else to pick. */
+export const Failed_SmokeTest_OneEp: Story = {
+  ...story(
+    {
+      kind: 'failed',
+      meta: hfMeta,
+      reason: { kind: 'smoke-test-failed', ep: 'cpu', epPicked: true },
+    },
+    { executionProviders: ['cpu'] },
+  ),
+  play: () =>
+    expectSmokeTestCopy(t('embedder:failure.smokeTestLead'), t('embedder:failure.smokeTestHint')),
+}
 export const Failed_Persist = failed({
   kind: 'persist-failed',
   message: 'ENOSPC: no space left on device',

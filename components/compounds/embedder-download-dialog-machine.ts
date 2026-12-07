@@ -90,7 +90,8 @@ export type FailReason =
   // file, bridge gone) — distinct from a digest that was computed and differed,
   // and retryable where a genuine mismatch is not.
   | { kind: 'verify-error'; failingFile: string; message: string }
-  | { kind: 'smoke-test-failed'; ep: ExecutionProvider }
+  /** `epPicked`: the user chose `ep` (HF-id), so another provider is theirs to try. */
+  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean }
   | { kind: 'persist-failed'; message: string }
   /** Not retryable: a hold refused under the removal mark, shown as an embedder error. */
   | { kind: 'embedder-error'; message: string }
@@ -164,7 +165,7 @@ export type DialogAction =
   | { type: 'all-verified'; modelId: string }
   | { type: 'verify-failed'; file: string }
   | { type: 'verify-error'; file: string; message: string }
-  | { type: 'smoke-test-failed'; ep: ExecutionProvider }
+  | { type: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean }
   | { type: 'persist-failed'; message: string }
   | { type: 'import-confirmed'; values: ImportValues }
   | { type: 'import-phase'; phase: 'copying' | 'testing' | 'saving' }
@@ -469,7 +470,11 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
             message: action.message,
           })
         case 'smoke-test-failed':
-          return failed(state.meta, { kind: 'smoke-test-failed', ep: action.ep })
+          return failed(state.meta, {
+            kind: 'smoke-test-failed',
+            ep: action.ep,
+            epPicked: action.epPicked,
+          })
         case 'persist-failed':
           return failed(state.meta, { kind: 'persist-failed', message: action.message })
         case 'embedder-error':

@@ -669,11 +669,11 @@ describe('reducer — verifying state', () => {
   })
 
   it('a failed load is smoke-test-failed carrying the attempted EP, and stays terminal', () => {
-    const failed = reducer(verifying, { type: 'smoke-test-failed', ep: 'nnapi' })
+    const failed = reducer(verifying, { type: 'smoke-test-failed', ep: 'nnapi', epPicked: true })
     expect(failed).toEqual({
       kind: 'failed',
       meta: sampleMeta,
-      reason: { kind: 'smoke-test-failed', ep: 'nnapi' },
+      reason: { kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true },
     })
     expect(reducer(failed, { type: 'all-verified', modelId: 'x' })).toBe(failed)
     expect(reducer(failed, { type: 'retry' })).toBe(failed)

@@ -257,7 +257,7 @@ function Body(
     case 'done':
       return <DoneBody />
     case 'failed':
-      return <FailedBody reason={state.reason} />
+      return <FailedBody reason={state.reason} executionProviders={props.executionProviders} />
   }
 }
 
@@ -843,7 +843,13 @@ function resolveFailedLead(cause: 'not-found' | 'gated' | 'unreachable'): string
   }
 }
 
-function FailedBody({ reason }: { reason: FailReason }) {
+function FailedBody({
+  reason,
+  executionProviders,
+}: {
+  reason: FailReason
+  executionProviders: readonly ExecutionProviderName[]
+}) {
   switch (reason.kind) {
     case 'cancelled':
       return <Text variant="muted">{t('embedder:failure.cancelled')}</Text>
@@ -913,15 +919,23 @@ function FailedBody({ reason }: { reason: FailReason }) {
           <TechnicalDetail detail={reason.message} />
         </View>
       )
-    case 'smoke-test-failed':
+    case 'smoke-test-failed': {
+      const otherEp = reason.epPicked && executionProviders.length > 1
       return (
         <View className="gap-2">
-          <Text>{t('embedder:failure.smokeTestLead')}</Text>
+          <Text>
+            {otherEp
+              ? t('embedder:failure.smokeTestLeadEp', { ep: epLabel(reason.ep) })
+              : t('embedder:failure.smokeTestLead')}
+          </Text>
           <Text variant="muted" size="sm">
-            {t('embedder:failure.smokeTestHint')}
+            {otherEp
+              ? t('embedder:failure.smokeTestHintOtherEp')
+              : t('embedder:failure.smokeTestHint')}
           </Text>
         </View>
       )
+    }
     case 'persist-failed':
       return (
         <View className="gap-2">
@@ -1456,7 +1470,7 @@ async function commitInstall(
     if (isCancelled()) return
     dispatch(
       at.phase === 'smoke'
-        ? { type: 'smoke-test-failed', ep }
+        ? { type: 'smoke-test-failed', ep, epPicked: options !== null }
         : { type: 'persist-failed', message },
     )
     return

@@ -520,6 +520,52 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledTimes(2))
     expect(log.slice(-3)).toEqual(['downloadFile:model.onnx', 'cancelDownload', 'deletePartial'])
   })
+
+  it('names the picked EP when the smoke test fails, says the files went and suggests another', async () => {
+    const { driver } = fakeDriver({
+      smokeTestEmbed: async () => {
+        throw new Error('XNNPACK: unsupported operator')
+      },
+    })
+    renderDialog({ init: HF_INIT, driver, executionProviders: ['cpu', 'xnnpack', 'nnapi'] })
+
+    await acceptLicense()
+    fireEvent.change(await screen.findByLabelText(t('embedder:executionProvider.label')), {
+      target: { value: 'xnnpack' },
+    })
+    await confirmOptions()
+
+    expect(
+      await screen.findByText('The model downloaded and verified, but couldn’t run under XNNPACK.'),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(
+        'The downloaded files were removed. Install it again and pick another execution provider.',
+      ),
+    ).toBeTruthy()
+    await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledTimes(2))
+  })
+
+  it('says the files went, naming no EP, when the platform offers one', async () => {
+    const { driver } = fakeDriver({
+      smokeTestEmbed: async () => {
+        throw new Error('unsupported operator')
+      },
+    })
+    renderDialog({ init: HF_INIT, driver })
+
+    await acceptLicense()
+    await confirmOptions()
+
+    expect(
+      await screen.findByText('The model downloaded correctly but couldn’t be loaded.'),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(
+        'The downloaded files were removed. This device couldn’t run the model: check the model card for supported hardware, or try a different model.',
+      ),
+    ).toBeTruthy()
+  })
 })
 
 describe('EmbedderDownloadDialog — a curated install', () => {
@@ -569,6 +615,27 @@ describe('EmbedderDownloadDialog — a curated install', () => {
       expect.objectContaining({ modelId: CURATED.id, ep: 'cpu' }),
     )
     error.mockRestore()
+  })
+
+  // A catalog install picks no EP, so there is none to suggest changing.
+  it('suggests no other EP when a curated model fails its smoke test', async () => {
+    const { driver } = fakeDriver({
+      smokeTestEmbed: async () => {
+        throw new Error('unsupported operator')
+      },
+    })
+    renderDialog({ init: CURATED_INIT, driver, executionProviders: ['cpu', 'xnnpack', 'nnapi'] })
+
+    await acceptLicense()
+
+    expect(
+      await screen.findByText('The model downloaded correctly but couldn’t be loaded.'),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(
+        'The downloaded files were removed. This device couldn’t run the model: check the model card for supported hardware, or try a different model.',
+      ),
+    ).toBeTruthy()
   })
 
   it('fails under the removal mark before any download, as an embedder error', async () => {
