@@ -371,6 +371,15 @@ AlertDialog shares. With a keyboard up the panel centres in the space
 above it and its actions stay on screen. The corner close button sits
 outside the scroll region and stays pinned.
 
+**A keyboard already up.** On native a Dialog or AlertDialog that
+opens over a soft keyboard a field beneath it holds closes that
+keyboard first, as a Sheet does
+([Sheet — Keyboard handling](#sheet--keyboard-handling)). A field of
+the dialog's own that focuses itself on open (an `Input` or
+`Textarea` with `autoFocus`) claims the keyboard before the dialog's
+open check runs and keeps it, and the frame lifts the panel above it.
+A field the user focuses later raises the keyboard as usual.
+
 `scrollable={false}` opts a host out of the primitive-owned scroll
 region. It does not opt out of the cap, which always applies. Use
 it when the dialog already owns a bounded scroll region with chrome
