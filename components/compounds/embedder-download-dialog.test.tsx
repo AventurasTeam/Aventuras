@@ -915,6 +915,76 @@ describe('EmbedderDownloadDialog — a curated install checks every file and can
   })
 })
 
+describe('EmbedderDownloadDialog — leaving a retryable failure', () => {
+  const failures = {
+    download: {
+      title: 'embedder:failedTitle.downloadFailed',
+      over: {
+        downloadFile: async () => {
+          throw new EmbedderDownloadError('network', 'connection reset')
+        },
+      },
+    },
+    verification: {
+      title: 'embedder:failedTitle.verifyError',
+      over: {
+        computeSha256: async () => {
+          throw new Error('crypto module missing')
+        },
+      },
+    },
+  } satisfies Record<string, { title: string; over: Partial<DialogDriver> }>
+
+  it.each([
+    ['download', 'cancel'],
+    ['download', 'unmount'],
+    ['verification', 'cancel'],
+    ['verification', 'unmount'],
+  ] as const)(
+    'deletes the bytes a failed %s kept for Retry when the user leaves (%s) instead',
+    async (failure, how) => {
+      const { driver } = fakeDriver(failures[failure].over)
+      const { unmount } = renderDialog({ init: CURATED_INIT, driver })
+
+      await acceptLicense()
+      expect(await screen.findByText(t(failures[failure].title))).toBeTruthy()
+      await flush()
+      expect(driver.deletePartial).not.toHaveBeenCalled()
+
+      if (how === 'cancel') {
+        fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+      } else {
+        unmount()
+      }
+      await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id))
+    },
+  )
+
+  it('deletes nothing for a committed install when the dialog unmounts after a retry succeeded', async () => {
+    let attempts = 0
+    const { driver } = fakeDriver({
+      smokeTestEmbed: async () => ({ dim: CURATED.dim }),
+      downloadFile: async () => {
+        if (attempts++ === 0) throw new EmbedderDownloadError('network', 'connection reset')
+      },
+      computeSha256: async ({ fileName }) =>
+        buildDownloadPlan(CURATED).find((planned) => planned.fileName === fileName)
+          ?.expectedSha256 ?? '',
+    })
+    const { onResolve, unmount } = renderDialog({ init: CURATED_INIT, driver })
+
+    await acceptLicense()
+    fireEvent.click(await screen.findByRole('button', { name: t('embedder:action.retry') }))
+    await waitFor(() =>
+      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
+    )
+    unmount()
+    await flush()
+
+    expect(driver.deletePartial).not.toHaveBeenCalled()
+  })
+})
+
 describe('EmbedderDownloadDialog — the HF-id install options', () => {
   it('downloads the picked graph and commits the picked EP and the prefixes verbatim', async () => {
     const { driver, log } = fakeDriver({ smokeTestEmbed: async () => ({ dim: 768 }) })

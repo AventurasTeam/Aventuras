@@ -1108,6 +1108,8 @@ type InstallSession = {
   signalAbandoned: () => void
   /** An HF-id run clears a leftover partial before its first download, never on a retry. */
   leftoverCleared: boolean
+  /** A retryable failure kept its bytes for Retry: leaving the dialog instead still deletes them. */
+  keptPartial: boolean
 }
 
 type StepContext = {
@@ -1136,6 +1138,7 @@ function newSession(): InstallSession {
     whenAbandoned,
     signalAbandoned,
     leftoverCleared: false,
+    keptPartial: false,
   }
 }
 
@@ -1169,7 +1172,11 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
   session.abandoned = true
   session.signalAbandoned()
   const { modelId, driver, step, transfer } = session
-  if (modelId === null || driver === null || (step === undefined && !onDisk)) {
+  if (
+    modelId === null ||
+    driver === null ||
+    (step === undefined && !onDisk && !session.keptPartial)
+  ) {
     return Promise.resolve()
   }
   return runModelCleanup(modelId, async (earlier) => {
@@ -1327,6 +1334,7 @@ async function runDownloadStep(
   ctx: StepContext & { modelId: string; plan: readonly DownloadPlanRow[]; clearLeftover: boolean },
 ): Promise<void> {
   const { session, driver, modelId, plan, clearLeftover, isCancelled, dispatch } = ctx
+  session.keptPartial = false
   const at: { entered: boolean; file: string } = { entered: false, file: '' }
   try {
     await withLocalModelHold(modelId, async () => {
@@ -1366,6 +1374,7 @@ async function runDownloadStep(
     logger.error('embedder.download_failed', { file: at.file, code, error: detail })
     // Kept bytes let a retry resume, but on a full disk they only hold the space.
     if (code === 'disk') await cleanUp(driver, modelId)
+    else session.keptPartial = true
     dispatch({ type: 'download-failed', file: at.file, code, detail })
   } finally {
     session.transfer = null
@@ -1494,6 +1503,7 @@ async function runVerifyStep(
       const message = errorMessage(err)
       logger.error('embedder.verify_failed', { file: planned.fileName, error: message })
       // Not a mismatch: the digest was never computed, so the bytes stay for a retry.
+      session.keptPartial = true
       dispatch({ type: 'verify-error', file: planned.fileName, message })
       return
     }
@@ -1764,6 +1774,7 @@ export function EmbedderDownloadDialog({
   const handleOpenChange = (next: boolean) => {
     if (!next && !resolvedRef.current) {
       if (state.kind === 'failed') {
+        void abandonRun(ensureSession(sessionRef))
         const result = resolutionOf(state, false)
         if (result !== null) fireResolveOnce(result)
       } else if (state.kind === 'license') {
