@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, realpath, rm, stat, type FileHandle } from 'node:fs/promises'
 import { basename, join, resolve, sep } from 'node:path'
 
+import { claimFolder } from './folder-claims'
 import {
   IMPORT_JSON_FILES,
   importSetProblem,
@@ -236,12 +237,15 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     const problem = importSetProblem(picked.files)
     if (problem !== null) return refused(describeProblem(problem))
     if (staging.has(dir)) return refused(`"${modelId}" is already being imported`)
+    const releaseFolder = claimFolder(dir)
+    if (releaseFolder === null) return refused(`"${modelId}" is being installed`)
     const controller = new AbortController()
     staging.set(dir, { senderId, controller })
     try {
       return await stageInto(dir, modelId, picked.files, controller.signal)
     } finally {
       staging.delete(dir)
+      releaseFolder()
     }
   }
 
