@@ -932,9 +932,10 @@ comments cite them.
 - **Native `runtime.json` writes have no link check.** `expo-file-system`
   exposes no link information, so Open question 10's refusal is
   desktop-only.
-- **A phone `Select` opens above a dialog** (its sheet sits over
-  `Dialog`'s overlay, as `Popover`'s does) and closes a keyboard
-  already up first, as a `Sheet` does.
+- **A native `Select` opens above a dialog**: its layer sits at
+  `zIndex` 60, between `Dialog`'s overlay (50) and the Toaster (100),
+  on the phone sheet and the tablet popover alike. The phone sheet also
+  closes a keyboard already up first, as a `Sheet` does.
 - **A phone dialog stays above the soft keyboard.** `DialogContent`
   reserves the keyboard's height and caps the panel against the space
   left, and `InstallOptionsForm` scrolls its fields above pinned
