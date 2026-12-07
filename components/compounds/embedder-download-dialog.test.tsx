@@ -521,6 +521,24 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     expect(log.slice(-3)).toEqual(['downloadFile:model.onnx', 'cancelDownload', 'deletePartial'])
   })
 
+  it('marks a file with a published hash as matching and one without as hashed', async () => {
+    const smoke = deferred<{ dim: number }>()
+    const { driver } = fakeDriver({ smokeTestEmbed: () => smoke.promise })
+    renderDialog({ init: HF_INIT, driver })
+
+    await acceptLicense()
+    await confirmOptions()
+    await waitFor(() => expect(driver.smokeTestEmbed).toHaveBeenCalled())
+
+    try {
+      expect(screen.getAllByText(t('embedder:verifying.ok'))).toHaveLength(1)
+      expect(screen.getAllByText(t('embedder:verifying.hashed'))).toHaveLength(3)
+    } finally {
+      // A smoke test left pending would hold the model's cleanup past this test.
+      smoke.resolve({ dim: 384 })
+    }
+  })
+
   it('names the picked EP when the smoke test fails, says the files went and suggests another', async () => {
     const { driver } = fakeDriver({
       smokeTestEmbed: async () => {
