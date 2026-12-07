@@ -13,7 +13,8 @@ const MODEL_ID_SHAPE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 const HF_MODEL_URL = /^https?:\/\/(?:www\.)?huggingface\.co\/([^?#]*)/i
 // Main's manifest file-name rule (electron/embedder/paths.ts): sidecars keep their repo name.
 const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-const SHA256_HEX = /^[0-9a-f]{64}$/
+// Either case: the plan lowercases a published digest.
+const SHA256_HEX = /^[0-9a-f]{64}$/i
 const CORE_JSON_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json'] as const
 // The default: fp32 where the repo ships one, else the quantized graph the catalog picks.
 // fp32 is about 4x larger, so ep-picker's Model file select offers the others.
@@ -22,7 +23,8 @@ const PREFERRED_GRAPHS = ['model.onnx', 'onnx/model.onnx', 'onnx/model_quantized
 const hfSiblingSchema = z.object({
   rfilename: z.string().min(1),
   size: z.number().int().nonnegative().optional(),
-  lfs: z.object({ sha256: z.string() }).optional(),
+  // A malformed published hash fails the listing: dropping it would download the file unchecked.
+  lfs: z.object({ sha256: z.string().regex(SHA256_HEX) }).optional(),
 })
 
 const hfModelInfoSchema = z.object({
@@ -188,8 +190,7 @@ function sidecarsOf(graphPath: string, siblings: readonly HfSibling[]): HfSiblin
 
 // Corrupt weights can load and embed wrong, so a published LFS SHA-256 is verified.
 function lfsSha256(sibling: HfSibling): string | null {
-  const sha = sibling.lfs?.sha256.toLowerCase()
-  return sha !== undefined && SHA256_HEX.test(sha) ? sha : null
+  return sibling.lfs?.sha256.toLowerCase() ?? null
 }
 
 function planModel(info: HfModelInfo): HfResolveResult {

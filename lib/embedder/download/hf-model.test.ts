@@ -369,6 +369,33 @@ describe('resolveHfModel — refusals', () => {
     if (!result.ok) expect(result.failure.kind).toBe('unreachable')
   })
 
+  it.each(['not-a-hash', 'a'.repeat(63), 'g'.repeat(64), ''])(
+    'reads a published LFS hash %j that is not 64 hex characters as an unreadable listing',
+    async (sha256) => {
+      const malformed = {
+        ...minilmListing,
+        siblings: minilmListing.siblings.map((sibling) =>
+          sibling.rfilename === 'onnx/model_quantized.onnx'
+            ? { ...sibling, lfs: { ...sibling.lfs, sha256 } }
+            : sibling,
+        ),
+      }
+
+      const result = await resolveHfModel(
+        'acme/x',
+        fetchReturning(() => jsonResponse(malformed)),
+      )
+
+      expect(result).toEqual({
+        ok: false,
+        failure: {
+          kind: 'unreachable',
+          message: 'Hugging Face returned a model listing this app cannot read',
+        },
+      })
+    },
+  )
+
   it('refuses a gated repo, though it lists its files, before validating them', async () => {
     const result = await resolveHfModel(
       'meta-llama/Llama-3.1-8B',
