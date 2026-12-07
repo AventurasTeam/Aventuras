@@ -999,6 +999,22 @@ describe('EmbeddingModelsPanel — + Add model', () => {
     for (const key of ADD_KEYS) expect(addOption(key).disabled).toBe(false)
   })
 
+  it("disables an open picker's Get once a refresh fails", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+    fireEvent.click(await whenAddReady('addCurated'))
+    const get = screen.getByRole<HTMLButtonElement>('button', { name: `get ${LIGHTWEIGHT.id}` })
+    expect(get.disabled).toBe(false)
+
+    await act(() => refreshInstalledModels(() => Promise.reject(new Error('disk read failed'))))
+
+    // Positive control: the failed refresh has landed.
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeTruthy()
+    expect(get.disabled).toBe(true)
+  })
+
   it('offers an entry again once its removal mark clears, though the listing is unchanged', async () => {
     await seed({ embeddingModelId: null, embeddingBackend: 'local' })
     const at = Date.UTC(2026, 5, 1)
@@ -1397,6 +1413,15 @@ const epSelect = (entry: CatalogModelEntry) => screen.findByTestId(`embedding-mo
 
 describe("EmbeddingModelsPanel — a row's provider select and Test", () => {
   const listLightweight = () => vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)])
+
+  it("starts from a curated entry's catalog default for the platform", async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    androidDefault.current = { modelId: LIGHTWEIGHT.id, ep: 'nnapi' }
+
+    renderPanel({ listInstalled: listLightweight(), platformKey: 'android' })
+
+    expect((await epSelect(LIGHTWEIGHT)).getAttribute('data-value')).toBe('nnapi')
+  })
 
   // App Settings closed and reopened: the change's smoke test still runs in the runtime.
   it('keeps a provider change guarded across a remount, and shows its refusal there', async () => {
