@@ -297,9 +297,10 @@ source. Check your connection and try again.` No cached-license
    revision; a tag with no standard text (proprietary tags like
    `gemma`, `license: other`, or no tag) falls back to the model
    card body, labeled as a model card, surfacing the card's
-   `license_link` when the author declared one. A non-404 failure
-   fetching standard text blocks like any card-fetch failure — no
-   silent fallback for a license that does have standard text.
+   `license_link` when the author declared one (a repo-relative link,
+   `LICENSE` say, opens in the repo at the pinned revision). A non-404
+   failure fetching standard text blocks like any card-fetch failure —
+   no silent fallback for a license that does have standard text.
 4. **Decline** — no download, no state change. User stays on the
    previous selection. Pre-download state.
 5. **Accept** — download begins with progress bar, resumable on
@@ -350,6 +351,13 @@ doesn't match the expected hash. Try again later.` Don't
 - **Disk-full** mid-download — abort, delete the partials (unlike a
   network drop, keeping them helps nothing and holds the space), and
   surface a clear error.
+- **A delete that doesn't happen** — each delete above runs once its
+  step has settled. When it fails, or main refuses it (another write
+  holds the folder, or a call is running on it), the failure's copy
+  says the files couldn't be removed instead of that they were, and
+  says how they go: a curated install re-hashes what is on disk and
+  keeps the files that match, a Hugging Face id install clears the
+  folder before it downloads, and an import clears it before staging.
 - **Verification could not run** — distinct from a mismatch. If the
   digest is never computed (missing platform crypto, unreadable
   file), the failure says so and offers Retry, which resumes from
@@ -371,7 +379,9 @@ For a Hugging Face id (the
    accepted and the files fetched come from one revision, and
    `meta.json` takes the canonical id. A 401 or a 404 reads as not
    found (Hugging Face answers an absent or private repo with 401); a
-   gated repo is refused, since v1 sends no Hugging Face token.
+   gated repo is refused, since v1 sends no Hugging Face token. A
+   published SHA256 that isn't 64 hex digits fails the resolve like a
+   listing the app can't read, so a published hash is never dropped.
 2. **Validate** the listing per the pattern's
    [Validation rules](../ui/patterns/embedder-download.md#validation-rules),
    and refuse an id that names a catalog entry or an install

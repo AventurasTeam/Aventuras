@@ -99,8 +99,9 @@ Resolutions handed back to the host:
   for it and resolves with its real outcome: `installed`, or the
   commit's `error(persist-failed)`, even for a Cancel landing during a
   failed commit's cleanup.
-- `error(reason)` — fetch / verify / disk failure. Detail surfaces
-  in the dialog; host gets the reason for any logging or follow-up
+- `error(reason)` — fetch / verify / disk failure, or a step that
+  couldn't run ([The install couldn't run](#the-install-couldnt-run)).
+  Detail surfaces in the dialog; host gets the reason for any logging or follow-up
   routing it owns. Cancelling out of a retryable failure (fetch,
   download, verification that couldn't run) resolves this way too,
   and deletes the bytes the failure kept for a retry.
@@ -125,7 +126,8 @@ with no standard text (proprietary tags like `gemma`,
 `license: other`, or none) falls back to the model card body at
 the catalog entry's pinned `huggingfaceRevision`, with the region
 retitled `Model card — license: <tag>` and the card's
-`license_link` rendered as a link when present. See
+`license_link` rendered as a link when present (a repo-relative link
+opens in the repo at the pinned revision). See
 [model-management.md → Download flow](../../memory/model-management.md#download-flow).
 
 ```
@@ -373,8 +375,9 @@ Reachable on the curated and HF id paths when the files verify but the
 smoke-test embed under the install's EP fails (the import path returns
 to its confirmation instead). Terminal, with Close — the downloaded
 files are deleted, since bytes that hash correctly but can't run must
-never read as installed. The title is `⚠ Model couldn't be loaded`. On
-the HF id path, where the platform offers more than one EP, the failure
+never read as installed
+([Files that couldn't be removed](#files-that-couldnt-be-removed)).
+The title is `⚠ Model couldn't be loaded`. On the HF id path, where the platform offers more than one EP, the failure
 names the picked EP and suggests another:
 
 > The model downloaded and verified, but couldn't run under CPU.
@@ -394,6 +397,19 @@ Reachable when the files verify but writing `LICENSE.txt` /
 `.attestation` / `meta.json` fails. Terminal, with Close — the
 partial install is removed, since a half-written install must never
 read as complete.
+
+### Files that couldn't be removed
+
+A failure that deletes its files (a hash mismatch, a full disk, a
+failed smoke test, a failed commit, and the import's failures) deletes
+them once its step has settled. When the delete fails, or main refuses
+it (another write holds the folder, or a call is running on it), the
+copy says the files couldn't be removed instead of that they were, and
+says how they go: a curated install re-hashes what is on disk and keeps
+the files that match, a Hugging Face id install clears the folder
+before it downloads, and an import clears it before staging. The
+full-disk copy says only that the partial download couldn't be removed
+to reclaim the space.
 
 ### Done
 
@@ -454,8 +470,10 @@ path's downloading → verifying → done states with these differences:
   file the listing gives an LFS SHA256 (the graph, its sidecars, any
   JSON file in LFS) is verified against it like a curated file: a
   mismatch is `Verification failed`, and a retry skips completed
-  files. Every other file has its SHA256 computed as it downloads and
-  shows it as recorded in `verifying`, with no pass or fail (see
+  files. A published SHA256 that isn't 64 hex digits fails the resolve
+  as Unreachable ([Validation rules](#validation-rules)), so a
+  published hash is never dropped. Every other file has its SHA256
+  computed as it downloads and shows it as recorded in `verifying`, with no pass or fail (see
   [Verifying](#verifying)); a retry downloads it from the start again,
   since nothing tells a stale partial from this commit's bytes.
   `.attestation` records every file's SHA256 either way.
@@ -531,7 +549,8 @@ under the copy as technical detail:
   > huggingface.co before downloading.** Aventuras doesn't sign in to
   > Hugging Face, so gated models can't be installed.
 
-- **Unreachable** — a network failure, a timeout or a 5xx:
+- **Unreachable** — a network failure, a timeout, a 5xx, or a listing
+  the app can't read (a published SHA256 that isn't one, say):
 
   > **Aventuras couldn't reach huggingface.co.** Check your connection
   > and try again.
@@ -658,7 +677,9 @@ included (`Not part of a model: notes.txt`).
 confirmation with the picks and the values kept and the failure shown:
 a smoke test that failed under an EP says so and invites another EP
 (where the platform offers one EP, it says only that the test failed);
-either way the copy says the copied files were removed. Importing again
+either way the copy says the copied files were removed, or that they
+couldn't be and importing again under the id clears them first
+([Files that couldn't be removed](#files-that-couldnt-be-removed)). Importing again
 copies the files again and builds a fresh session.
 
 The license-related states (fetch in-flight, fetch failed) don't
