@@ -9,7 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { open } from 'node:fs/promises'
+import { open, type FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -315,6 +315,56 @@ describe('import stage', () => {
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
     rmSync(join(sourceDir, 'tokenizer_config.json'))
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'disk',
+    })
+    expect(existsSync(join(root, DIR_NAME))).toBe(false)
+  })
+
+  it('writes every byte of a chunk the disk takes in short writes, hashing what lands', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    const probe = await open(paths[0], 'r')
+    const prototype = Object.getPrototypeOf(probe) as FileHandle
+    await probe.close()
+    const write = prototype.write
+    vi.spyOn(prototype, 'write').mockImplementation(function (
+      this: FileHandle,
+      buffer: Buffer,
+      offset = 0,
+      length = buffer.length - offset,
+    ) {
+      return write.call(this, buffer, offset, Math.min(length, 3))
+    } as FileHandle['write'])
+
+    const result = await picks.stage({ handle, modelId: MODEL_ID })
+
+    expect(result).toMatchObject({ ok: true })
+    const dir = join(root, DIR_NAME)
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('graph bytes')
+    expect(readFileSync(join(dir, 'tokenizer_config.json'), 'utf8')).toBe(
+      '{"model_max_length":512}',
+    )
+    expect(result.ok && result.files[0]).toEqual({
+      fileName: 'model.onnx',
+      sha256: sha('graph bytes'),
+    })
+  })
+
+  it('fails the stage and deletes the folder when a write makes no progress', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    const probe = await open(paths[0], 'r')
+    const prototype = Object.getPrototypeOf(probe) as FileHandle
+    await probe.close()
+    vi.spyOn(prototype, 'write').mockImplementation((async (buffer: Buffer) => ({
+      bytesWritten: 0,
+      buffer,
+    })) as unknown as FileHandle['write'])
 
     await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,

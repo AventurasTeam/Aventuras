@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, realpath, rm, stat } from 'node:fs/promises'
+import { mkdir, open, realpath, rm, stat, type FileHandle } from 'node:fs/promises'
 import { basename, join, resolve, sep } from 'node:path'
 
 import {
@@ -77,6 +77,16 @@ function stagingPlan(files: readonly PickedFile[]): { source: PickedFile; fileNa
     }))
 }
 
+// A short write leaves the rest of the chunk to write: the hash must describe the bytes on disk.
+async function writeAll(output: FileHandle, bytes: Buffer): Promise<void> {
+  let offset = 0
+  while (offset < bytes.length) {
+    const { bytesWritten } = await output.write(bytes, offset, bytes.length - offset)
+    if (bytesWritten <= 0) throw new Error('A write to the import folder made no progress')
+    offset += bytesWritten
+  }
+}
+
 async function copyHashing(
   source: PickedFile,
   target: string,
@@ -98,7 +108,7 @@ async function copyHashing(
       signal.throwIfAborted()
       for await (const chunk of input.createReadStream({ signal, autoClose: false })) {
         hash.update(chunk as Buffer)
-        await output.write(chunk as Buffer)
+        await writeAll(output, chunk as Buffer)
       }
     } finally {
       await output.close()
