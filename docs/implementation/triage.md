@@ -262,9 +262,9 @@ slice-planning gate forces its resolution before that slice is planned.
   Embedding models rows.** `lib/stores/ui/installed-models.ts` replaces
   a ready listing with `error` when a later refresh fails, so a rescan
   failing after `Test embedder` unmounts the installed rows and drops
-  that test's result line. The not-installed `Get` rows are exempt:
-  they keep the panel's last ready listing, so an open download dialog
-  stays mounted, with `Get` disabled until a listing lands. By design
+  that test's result line. The download dialog is exempt: it mounts
+  once at panel level, not per row, and `+ Add model` stays disabled
+  until a fresh listing lands. By design
   today: a failed listing never reads as empty. Found at Slice 7.5's
   review (2026-12-05). **Settled by** a decision whether an error after
   a ready listing keeps the installed rows and shows an error line.

@@ -40,8 +40,8 @@
     [Slice 7b.1](../../07b-diagnostics-hub-probe/slices/01-capture-engine.md).
   - One prop line in each in-story route's `AppActionsMenu` (C8, the
     in-story routes): the reader
-    (`app/reader-composer/[branchId].tsx:2121`, whose other lines 7.8,
-    7.9 and 7.10 edit), World (`app/world/[branchId].tsx:602`), Plot
+    (`app/reader-composer/[branchId].tsx:2121`, whose other lines 7.9
+    and 7.10 edit), World (`app/world/[branchId].tsx:602`), Plot
     (`app/plot/[branchId].tsx:442`) and the Chapter Timeline
     (`app/chapter-timeline/[branchId].tsx:142-149`), where
     [Slice 7c.7](./07-regenerate-summary.md) edits the confirm's hook,
@@ -963,7 +963,7 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     Timeline route keeps its confirm's hook (`:94-114`), its chapter
     cards' wiring (`:178-196`) and the confirm's render (`:217-229`),
     and this slice changes only the `AppActionsMenu` props
-    (`:142-149`). If Slice 7.8, 7.9 or 7.10 has landed, the reader route
+    (`:142-149`). If Slice 7.9 or 7.10 has landed, the reader route
     keeps their lines and this slice changes only its `AppActionsMenu`
     props (`:2118-2126`); 7.7's, 7.14's and 7.15's lines are there
     before it.

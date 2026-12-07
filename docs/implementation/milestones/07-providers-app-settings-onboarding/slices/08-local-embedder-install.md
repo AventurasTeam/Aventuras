@@ -35,13 +35,6 @@
   that logs a failed Hugging Face request. If 7b.1 has landed, the
   requests this slice adds call it; if not, 7b.1 moves them onto it.
   `electron/main.ts` is shared with 7b.1 on different lines.
-- **Shares a file with Milestone 7c, unordered
-  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
-  `app/reader-composer/[branchId].tsx` with
-  [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md),
-  which changes only the `AppActionsMenu` props (`:2121` today) where
-  this slice adds the stale-count hook's call. The second to land keeps
-  the other's lines (criterion 33).
 - **Size:** 14-15 tasks at the skeleton; the scope below reads as
   16-18. If planning passes 20, the cut is the cross-story aggregate
   with its health function: it shares no code with the install paths.
@@ -393,16 +386,15 @@ under a chosen provider.
 - **Freshness.** The aggregate re-reads on mount and when an install, a
   removal or an EP change resolves.
 - **Another story's settings.** The link can open a story other than
-  the one open under App Settings (C4). The stale-count store holds one
-  story (`lib/stores/ui/embedding-status.ts`), Story Settings' memory
-  panel overwrites it on mount
-  (`components/story-settings/memory-panel.tsx:106-108`), and the reader
-  counts only on mount (`app/reader-composer/[branchId].tsx:651-654`),
-  so going back would leave the open story's pill at zero until its next
-  turn. The open story's count is restored when its reader regains
-  focus, through a hook the reader route calls
-  (`hooks/use-open-story-stale-count.ts`), so the recount is testable
-  apart from the route.
+  the one open under App Settings (C4). The stale-count store
+  (`lib/stores/ui/embedding-status.ts`) holds a count per story:
+  `setStatus(storyId, n)` writes one story's, `staleTotalFor` reads
+  one, and a deleted story's is dropped. `refreshEmbeddingStatus`
+  keeps "the most recent call wins" per story, so a slower count for a
+  story can't overwrite a newer one for it, and a count for another
+  story never touches it. Story Settings' memory panel counting the
+  linked story on mount leaves the open story's pill on its own count,
+  and the reader route is not edited.
 
 ### Kicking the drain
 
@@ -447,6 +439,19 @@ under a chosen provider.
   ORT build supports". [Custom file import](../../../../memory/model-management.md#custom-file-import):
   the confirm-copy-smoke-commit order, the main-owned pick on desktop,
   and the leftover-partial rule beside the collision check.
+- [`model-management.md → Embedder config`](../../../../memory/model-management.md#embedder-config--where-it-lives-in-settings)
+  and [`app-settings.md → Installed local models`](../../../../ui/screens/app-settings/app-settings.md#installed-local-models):
+  an EP change is tested before it persists (Open question 4).
+  [Download flow](../../../../memory/model-management.md#download-flow),
+  [License attestation](../../../../memory/model-management.md#license-attestation)
+  and [`embedder-download.md → Custom HF id variant`](../../../../ui/patterns/embedder-download.md#custom-hf-id-variant):
+  the Hugging Face id path, the listing's LFS hashes checked and the
+  rest computed (Open question 5).
+- [`story-settings.md → Embedder`](../../../../ui/screens/story-settings/story-settings.md#embedder)
+  and its wireframe: the banner's line for a healthy config with stale
+  rows (Open question 2), which binds Slice 7.16.
+- [`testing.md → Clipboard, file chooser and downloads`](../../../../testing.md#clipboard-file-chooser-and-downloads):
+  main's file dialog, stubbed through `app.evaluate`.
 - [`embedder-download.md`](../../../../ui/patterns/embedder-download.md):
   Validation rules gain the gated refusal and Open question 3's answer;
   Naming collision gains the already-installed copy; the State machine
@@ -680,11 +685,13 @@ Installs:
     `lib/embedder/platform-key.test.ts` maps `darwin` to `macos`,
     `win32` to `windows`, `linux` and `android` to themselves, and `web`
     without a bridge to `null`.
-25. With a story open under App Settings, opening another story's Story
-    Settings from the aggregate and going back shows the open story's
-    own stale count on its pill
-    (`hooks/use-open-story-stale-count.test.tsx`, the recount driven by
-    a focus event).
+25. With one story's stale count stored, a count written for another
+    story leaves it; an earlier, slower count for a story resolving
+    after a newer one for it doesn't overwrite it; and a story's
+    pending count still lands when another story's count finishes
+    first (`lib/stores/ui/embedding-status.test.ts`,
+    `lib/embedder-swap/app-deps.test.ts`). Deleting a story drops its
+    count (`lib/actions/stories/delete-story.test.ts`).
 26. The aggregate re-reads after an install, a removal and an EP change
     (`components/compounds/embedding-models-panel.test.tsx`).
 27. A successful `Test embedder` and an install resolving `installed` on
@@ -720,13 +727,10 @@ Canon and hygiene:
     that slice's one log helper, and none of them appears in the HTTP
     call log. If it hasn't, this slice adds no logging of its own for
     them.
-33. If [Slice
-    7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
-    has landed ([Milestone 7c →
-    C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
-    the reader route's `AppActionsMenu` keeps 7c.2's `gateReason` prop
-    and `closeChapter={{ branchId, canClose: chapterProgress.canClose }}`
-    (`:2121` today), and this slice's diff touches neither.
+33. This slice's diff leaves `app/reader-composer/[branchId].tsx`
+    untouched (`git diff --stat main -- 'app/reader-composer/[branchId].tsx'`
+    prints nothing), so 7c.2's `AppActionsMenu` props there are its
+    own whichever lands first.
 
 ## Tests
 
@@ -741,7 +745,10 @@ Canon and hygiene:
   EP tables. If 7.16 hasn't landed: the health function, the label and
   the reason text, and the platform key.
   `lib/db/embeddings/field-rows.test.ts` for the per-story count. The
-  dialog machine's new transitions. Mutation-check the null-hash, the
+  stale-count store's per-story map and `refreshEmbeddingStatus`'s
+  per-story ordering (`lib/stores/ui/embedding-status.test.ts`,
+  `lib/embedder-swap/app-deps.test.ts`). The dialog machine's new
+  transitions. Mutation-check the null-hash, the
   EP-fallback and the per-story-count assertions, restoring by copy:
   a green run alone proves little in this repo.
 - **Component (vitest).** `components/compounds/embedder-download-dialog.test.tsx`:
@@ -749,7 +756,6 @@ Canon and hygiene:
   the smoke-test retry and the install hold.
   `components/compounds/embedding-models-panel.test.tsx`: the drain
   kicks, the aggregate's re-reads and its push.
-  `hooks/use-open-story-stale-count.test.tsx`: the recount on focus.
 - **Storybook**, plays in the browser project.
   `embedding-models-panel.stories.tsx`: `+ Add model`, the EP select
   shown, hidden and refused, the aggregate's rows, empty state and

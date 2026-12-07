@@ -1010,7 +1010,7 @@ entries). Consumer: 7.13.
   `lib/boot/bootstrap.ts` and `lib/boot/use-bootstrap.ts` (7.2, 7.3,
   7.4, 7.7, 7.10, 7.12); `app/_layout.tsx` (7.7, 7.9, 7.10, 7.13);
   `app/reader-composer/[branchId].tsx` and the reader document's prop
-  types (7.7, 7.8, 7.9, 7.10, 7.14, 7.15);
+  types (7.7, 7.9, 7.10, 7.14, 7.15);
   `components/compounds/app-actions-menu.tsx` (7.10, 7.15);
   `components/compounds/provider-setup-form.tsx` (7.2, 7.3, 7.4, 7.11);
   `lib/actions/settings/embedder.ts` (7.3, 7.12);

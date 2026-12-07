@@ -163,13 +163,14 @@ synchronous: no disk, IPC or network.
   Each of the eight reasons has its own line; `model-files-missing`
   names the files, or reads as a damaged install when `corruptMeta`.
   `loading` has none. A `healthy` story with stale rows gets one of two
-  lines in place of canon's `Embed failures — retrying automatically.`,
+  lines in place of the `Embed failures — retrying automatically.`
+  Story Settings shows today,
   which is wrong for most such rows: a stale flag before a sync is the
   normal dirty state (retrieval.md), the drain warms only the open branch
   of the open story (`lib/embedder-swap/app-deps.ts:763-781`), and turns
   are refused while a switch is pending (`lib/actions/turns/submit-turn.ts:123`,
-  `lib/actions/turns/regenerate-turn.ts:151`). Draft copy, settled at
-  planning with the canon edit:
+  `lib/actions/turns/regenerate-turn.ts:151`). Settled at Slice 7.8's
+  planning (its D2), whose PR made the canon edit:
   - no switch pending or running: `They embed before their branch's next turn.`
   - a switch pending: `They embed once the switch finishes or is cancelled.`
 - The reason keys stay where 7.5 leaves them, under
@@ -336,8 +337,6 @@ The pair covers four exports under the names above:
 ### Canon edits its PR makes
 
 - [story-settings.md → Embedder](../../../../ui/screens/story-settings/story-settings.md#embedder):
-  - the two healthy-config lines in place of
-    `Embed failures — retrying automatically.`;
   - `<ep> (set by you)` for a non-catalog model's user-set EP, in place
     of `(selected at import)`;
   - `modelLabel`'s rule (a local catalog model's display name, else the
@@ -351,8 +350,8 @@ The pair covers four exports under the names above:
   embedder wait for their branch's next sync, or for a pending switch,
   and that the banner says which.
 - `docs/ui/screens/story-settings/story-settings.html`: the
-  `stale (retrying)` state's reason line; the effective-dim row's text,
-  which reads `1024 dim · truncated from 3072 native` where the md reads
+  effective-dim row's text, which reads
+  `1024 dim · truncated from 3072 native` where the md reads
   `<N> dim (truncated from <native> dim, Matryoshka)`.
 - The comment over `REASON_KEY` (`memory-panel.tsx:57-58`) goes with the
   map.
@@ -369,9 +368,8 @@ The pair covers four exports under the names above:
   pre-flight and `lastErrorByStory`, removal and its mark (R21):
   [Slice 7.5](./05-local-embedder-health.md). This slice reads them.
 - The cross-story aggregate, its per-story count and its rows; the
-  execution-provider picker and `runtime.json` writes; the reader pill's
-  recount on focus and the one-story stale-count store
-  (`lib/stores/ui/embedding-status.ts`):
+  execution-provider picker and `runtime.json` writes; the per-story
+  stale-count store (`lib/stores/ui/embedding-status.ts`):
   [Slice 7.8](./08-local-embedder-install.md).
 - Which stories the aggregate lists (7.8's Open question 1).
 - A per-story execution-provider override: parked, as canon has it.
@@ -564,10 +562,9 @@ plays run by
 Each has a default this doc builds on. Slice planning confirms it, and a
 change amends the scope above.
 
-- **The healthy-config copy.** Default: the two draft lines under the
-  reason text. 7.8's Open question 2 takes this slice's answer for the
-  aggregate; if 7.8's planning settles it first, this slice takes theirs.
-  The canon edit follows either way.
+- **The healthy-config copy.** Settled at Slice 7.8's planning (its
+  D2): the two lines under the reason text, which 7.8's aggregate
+  shows and whose canon edit 7.8's PR made.
 - **An EP from another device.** 7.8 runs the platform's default when
   `runtime.json` names an EP its per-platform table doesn't hold (a
   folder copied from another machine), while canon's derivation shows
