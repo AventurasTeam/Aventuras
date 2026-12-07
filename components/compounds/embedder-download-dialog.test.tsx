@@ -1386,13 +1386,18 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       const persist = deferred()
       const cleanupHeld = deferred()
       let persisted = false
+      let cleaningAfterCommit = false
       const { driver } = fakeDriver({
         ...paths[path].over,
         persistInstall: () => {
           persisted = true
           return persist.promise
         },
-        deletePartial: () => (persisted ? cleanupHeld.promise : Promise.resolve()),
+        deletePartial: () => {
+          if (!persisted) return Promise.resolve()
+          cleaningAfterCommit = true
+          return cleanupHeld.promise
+        },
       })
       const onOpenChange = vi.fn<(open: boolean) => void>()
       const { onResolve } = renderDialog({ init: paths[path].init, driver, onOpenChange })
@@ -1403,10 +1408,7 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
       await waitFor(() => expect(driver.persistInstall).toHaveBeenCalled())
       if (when !== 'during the cleanup') pressCancel()
       persist.reject(new Error('EACCES: permission denied'))
-      await waitFor(() =>
-        expect(driver.deletePartial).toHaveBeenLastCalledWith(paths[path].modelId),
-      )
-      await flush()
+      await waitFor(() => expect(cleaningAfterCommit).toBe(true))
       pressCancel()
       await flush()
       expect(onResolve).not.toHaveBeenCalled()
