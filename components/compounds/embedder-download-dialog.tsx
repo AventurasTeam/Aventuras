@@ -1131,7 +1131,8 @@ type InstallSession = {
   /** Settles on abandon: a step waiting on the model's cleanups must not wait on its own. */
   whenAbandoned: Promise<void>
   signalAbandoned: () => void
-  /** An HF-id run clears a leftover partial before its first download, never on a retry. */
+  /** An HF-id run clears a leftover partial before its first download; a Retry clears again only
+   *  if that clear failed. */
   leftoverCleared: boolean
   /** A retryable failure kept its bytes for Retry: leaving the dialog instead still deletes them. */
   keptPartial: boolean

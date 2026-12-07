@@ -65,7 +65,6 @@ describe('toDialogCatalogEntry', () => {
     expect(entry.displayName).toBe(minilm.displayName)
     expect(entry.revision).toBe(minilm.huggingfaceRevision)
     expect(entry.sizeBytes).toBe(minilm.size_bytes)
-    expect(entry.dim).toBe(minilm.dim)
     expect(entry.source).toBe(`https://huggingface.co/${minilm.id}`)
   })
 

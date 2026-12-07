@@ -10,7 +10,6 @@ const entry: CatalogEntry = {
   source: 'https://huggingface.co/Xenova/all-MiniLM-L6-v2',
   revision: 'abc123def456',
   sizeBytes: 25_000_000,
-  dim: 384,
   files: ['model.onnx', 'tokenizer.json', 'tokenizer_config.json'],
 }
 

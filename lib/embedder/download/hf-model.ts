@@ -79,8 +79,8 @@ export function isValidModelId(id: string): boolean {
   )
 }
 
-// A model page's path is `<ns>/<model>`, optionally followed by /tree/… or /blob/…; a model named
-// `tree` stays a second segment, so only a third segment is dropped.
+// A model page's path is `<ns>/<model>`, optionally followed by /tree/… or /blob/…: from a third
+// segment of `tree` or `blob` on, the path is dropped. A model named `tree` is a second segment.
 function idFromModelUrlPath(path: string): string {
   const segments = path.split('/')
   while (segments.length > 0 && segments[segments.length - 1] === '') segments.pop()
@@ -99,7 +99,7 @@ export function parseHfModelInput(input: string): { ok: true; id: string } | { o
 }
 
 // The timer runs through `read`: a 200 whose body never ends must time out too. AbortSignal.timeout
-// is a static Hermes has historically lacked (model-card.ts builds the same).
+// is a static Hermes has historically lacked, so the timer is built by hand, as model-card.ts does.
 async function fetchWithTimeout<T>(
   fetchImpl: typeof fetch,
   url: string,

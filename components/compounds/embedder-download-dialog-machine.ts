@@ -18,8 +18,6 @@ export type CatalogEntry = {
   source: string
   revision: string
   sizeBytes: number
-  /** The catalog's declared dimension; the smoke test must match it. */
-  dim: number
   files: readonly string[]
 }
 
@@ -104,7 +102,7 @@ export type FailReason =
   /** `epPicked`: the user chose `ep` (HF-id), so another provider is theirs to try. */
   | { kind: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean; filesRemoved: boolean }
   | { kind: 'persist-failed'; message: string }
-  /** Not retryable: a hold refused under the removal mark, shown as an embedder error. */
+  /** Not retryable: a hold refused under the removal mark, or a run with no download target. */
   | { kind: 'embedder-error'; message: string }
 
 /** Which path a license belongs to; an HF-id license carries the seed its ep-picker needs. */
@@ -236,7 +234,7 @@ export type DialogDriver = {
   // Stops the transfer itself. Await this and the in-flight downloadFile before deletePartial,
   // or the cleanup races a live writer.
   cancelDownload(modelId: string): Promise<void>
-  /** Copies a pick into the model's folder (graph renamed model.onnx), hashing as it copies. */
+  /** Copies a pick into the model's folder (graph renamed model.onnx) and hashes each file. */
   stageImport(args: { modelId: string; bundle: ImportBundle }): Promise<StagedImportFile[]>
   cancelStage(modelId: string): Promise<void>
   /** Writes runtime.json { ep, source: 'user' } into the staged folder (no test build). */
@@ -503,8 +501,8 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
         return { kind: 'card-fetch', meta: state.meta }
       }
       if (state.reason.kind === 'resolve-failed') return { kind: 'hf-input' }
-      // Restarts the manifest. Files already complete on disk short-circuit in
-      // the driver, so only the unfinished ones actually transfer again.
+      // Restarts the manifest. A finished file with a published hash short-circuits in the driver;
+      // one without downloads again, as an unfinished one does.
       if (
         (state.reason.kind === 'download-failed' || state.reason.kind === 'verify-error') &&
         state.meta
