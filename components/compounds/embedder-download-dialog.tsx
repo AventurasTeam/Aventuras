@@ -1111,7 +1111,8 @@ type InstallSession = {
   leftoverCleared: boolean
   /** A retryable failure kept its bytes for Retry: leaving the dialog instead still deletes them. */
   keptPartial: boolean
-  /** Set once persistInstall is called: a cancel from then waits for the commit's outcome. */
+  /** Set once persistInstall is called, cleared when the user starts a new attempt: a cancel from
+   *  an in-progress state meanwhile waits for the commit's outcome, even one not yet rendered. */
   persisting: boolean
 }
 
@@ -1514,8 +1515,6 @@ async function commitInstall(
         ? { type: 'smoke-test-failed', ep, epPicked: options !== null }
         : { type: 'persist-failed', message },
     )
-    // Cleared only now: a Cancel during the cleanup above must still wait for this failure.
-    session.persisting = false
     return
   }
   if (committed && !isCancelled()) dispatch({ type: 'all-verified', modelId })
@@ -1580,7 +1579,6 @@ async function runImportStep(
   ctx: StepContext & { modelId: string; bundle: ImportBundle; options: InstallOptions },
 ): Promise<void> {
   const { session, driver, modelId, bundle, options, isCancelled, dispatch } = ctx
-  session.persisting = false
   const at: { entered: boolean; staged: boolean; phase: ImportPhase } = {
     entered: false,
     staged: false,
@@ -1645,8 +1643,6 @@ async function runImportStep(
     if (at.staged) await cleanUp(driver, modelId)
     if (isCancelled()) return
     dispatch({ type: 'import-failed', failure: importFailureOf(at.phase, options.ep, message) })
-    // Cleared only now: a Cancel during the cleanup above must still wait for this failure.
-    session.persisting = false
     return
   } finally {
     session.transfer = null
@@ -1870,8 +1866,15 @@ export function EmbedderDownloadDialog({
   }
 
   const confirmImport = (values: ImportValues) => {
-    ensureSession(sessionRef).importValues = values
+    const session = ensureSession(sessionRef)
+    session.importValues = values
+    session.persisting = false
     dispatch({ type: 'import-confirmed', values })
+  }
+
+  const retry = () => {
+    ensureSession(sessionRef).persisting = false
+    dispatch({ type: 'retry' })
   }
 
   const routeToCurated = (catalogId: string) => {
@@ -1893,7 +1896,7 @@ export function EmbedderDownloadDialog({
       onConfirmImport={confirmImport}
       onUseCurated={routeToCurated}
       onCancel={() => handleOpenChange(false)}
-      onRetry={() => dispatch({ type: 'retry' })}
+      onRetry={retry}
       onClose={() => handleOpenChange(false)}
     />
   )
