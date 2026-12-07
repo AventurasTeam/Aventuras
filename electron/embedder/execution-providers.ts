@@ -1,4 +1,5 @@
-// Lockstep copy of lib/embedder's PLATFORM_EXECUTION_PROVIDERS (main can't import lib/); a test pins the two.
+// Lockstep copy of lib/embedder's PLATFORM_EXECUTION_PROVIDERS (main can't import lib/); a test
+// pins the two.
 export const PLATFORM_EXECUTION_PROVIDERS: Readonly<
   Record<'android' | 'ios' | 'linux' | 'macos' | 'windows', readonly string[]>
 > = {
@@ -11,7 +12,7 @@ export const PLATFORM_EXECUTION_PROVIDERS: Readonly<
 
 let platformOverride: NodeJS.Platform | null = null
 
-/** Reads the test override when set, else `process.platform`. */
+/** A passed `platform` wins; else the test override when set, else `process.platform`. */
 export function mainPlatformKey(
   platform: NodeJS.Platform = platformOverride ?? process.platform,
 ): 'linux' | 'macos' | 'windows' | null {
@@ -33,7 +34,10 @@ export function mainExecutionProviders(platform?: NodeJS.Platform): readonly str
   return key === null ? [] : PLATFORM_EXECUTION_PROVIDERS[key]
 }
 
-/** Unit-test seam: Linux's table is `['cpu']`, so tests run main as `'darwin'` to tell a read EP from the fallback. */
+/**
+ * Unit-test seam: Linux's table is `['cpu']`, so tests run main as `'darwin'` to tell a read EP
+ * from the fallback.
+ */
 export function __setMainPlatformForTest(platform: NodeJS.Platform | null): void {
   platformOverride = platform
 }

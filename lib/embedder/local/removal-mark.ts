@@ -36,7 +36,10 @@ export async function withLocalModelHold<T>(modelId: string, fn: () => Promise<T
   }
 }
 
-/** Runs `fn` once the model's hold count is zero: now if none is open, else when the last open hold settles. */
+/**
+ * Runs `fn` once the model's hold count is zero: now if none is open, else when the last open
+ * hold settles.
+ */
 export function onLocalModelIdle(modelId: string, fn: () => void): void {
   const key = sanitizeModelDirName(modelId)
   if ((holds.get(key) ?? 0) === 0) {

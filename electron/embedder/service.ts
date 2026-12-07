@@ -47,7 +47,10 @@ function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: P
   if (cache.get(key) === entry) cache.delete(key)
 }
 
-/** The EP a session for `modelDir` builds under: runtime.json's when this machine's table holds it, else 'cpu'. */
+/**
+ * The EP a session for `modelDir` builds under: runtime.json's when this machine's table holds
+ * it, else 'cpu'.
+ */
 export function readRuntimeEp(modelDir: string): string {
   const path = join(modelDir, 'runtime.json')
   try {
@@ -224,8 +227,9 @@ async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipel
   // huge chunks; one of those trips Chromium's allocator CHECK in the Electron
   // main process (silent SIGTRAP at electron+0x496dfcf, first inference on
   // ~300MB models; fine under ELECTRON_RUN_AS_NODE). Arena off = plain mallocs.
-  // dtype:'fp32' keeps a repo's transformers.js_config from suffixing model.onnx; device:'cpu' keeps its
-  // config device from throwing before our executionProviders (which reach EPs the device table lacks) apply.
+  // dtype:'fp32' keeps a repo's transformers.js_config from suffixing model.onnx; device:'cpu'
+  // keeps its config device from throwing before our executionProviders (which reach EPs the
+  // device table lacks) apply.
   return pipeline('feature-extraction', modelDir, {
     local_files_only: true,
     subfolder: '',

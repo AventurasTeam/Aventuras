@@ -771,7 +771,10 @@ export const EpPickerStartsFromCpu: Story = {
   },
 }
 
-/** A `runtime.json` copied from another device names a provider Android lacks: the row shows the fallback. */
+/**
+ * A `runtime.json` copied from another device names a provider Android lacks: the row shows the
+ * fallback.
+ */
 export const EpPickerFallsBackFromAForeignProvider: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT, { runtimeEp: { ep: 'coreml', source: 'user' } })),

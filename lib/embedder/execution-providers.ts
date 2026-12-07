@@ -6,7 +6,8 @@ export type EmbedderPlatformKey = 'android' | 'ios' | 'linux' | 'macos' | 'windo
 
 export type ExecutionProviderName = 'cpu' | 'xnnpack' | 'nnapi' | 'coreml' | 'dml'
 
-// electron/embedder/execution-providers.ts keeps a copy for main, which can't import lib/; a test pins the two.
+// electron/embedder/execution-providers.ts keeps a copy for main, which can't import lib/; a test
+// pins the two.
 export const PLATFORM_EXECUTION_PROVIDERS: Readonly<
   Record<EmbedderPlatformKey, readonly ExecutionProviderName[]>
 > = {

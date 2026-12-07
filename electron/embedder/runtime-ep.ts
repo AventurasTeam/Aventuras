@@ -49,7 +49,8 @@ async function writeRuntimeFile(
 ): Promise<void> {
   const tmp = join(dir, `${RUNTIME_FILE}.${randomUUID()}.tmp`)
   try {
-    // `wx` never overwrites a stray temp file; the rename replaces a planted link, never follows it.
+    // `wx` never overwrites a stray temp file; the rename replaces a planted link, never
+    // follows it.
     await writeFile(tmp, JSON.stringify(contents), { flag: 'wx' })
     await rename(tmp, join(dir, RUNTIME_FILE))
   } catch (error) {
