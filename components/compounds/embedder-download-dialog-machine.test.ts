@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import type { DownloadPlanRow, HfGraphOption } from '@/lib/embedder'
+import type { DownloadPlanRow, HfGraphOption, ResolvedHfModel } from '@/lib/embedder'
 
 import {
+  type AcceptedLicense,
   type CatalogEntry,
   type DialogAction,
   type DialogState,
   type FailReason,
+  type HfInstallOptions,
   type HfSeed,
   type ImportBundle,
   type ImportFailure,
   type ImportValues,
-  type InstallOptions,
   type ModelMeta,
   initialState,
   reducer,
@@ -63,20 +64,30 @@ const shardedGraph: HfGraphOption = {
   graph: planRow('onnx/model_fp16.onnx', 'model.onnx', 500_000),
 }
 
-const hfOptions: InstallOptions = {
+const hfOptions: HfInstallOptions = {
   ep: 'cpu',
   documentPrefix: '',
   queryPrefix: '',
   graphRepoPath: quantizedGraph.repoPath,
 }
 
-const hfSeed: HfSeed = {
-  modelId: HF_ID,
+// The three JSON files total CORE_BYTES.
+const hfModel: ResolvedHfModel = {
+  id: HF_ID,
+  revision: HF_SHA,
+  sourceUrl: `https://huggingface.co/${HF_ID}`,
+  coreFiles: [
+    planRow('config.json', 'config.json', 650),
+    planRow('tokenizer.json', 'tokenizer.json', 711_661),
+    planRow('tokenizer_config.json', 'tokenizer_config.json', 366),
+  ],
   graphs: [quantizedGraph, shardedGraph],
-  coreBytes: CORE_BYTES,
-  coreFileCount: 3,
-  options: hfOptions,
 }
+
+const hfSeed: HfSeed = { model: hfModel, options: hfOptions }
+
+// What hfLicense's Accept carries into ep-picker.
+const hfAccepted: AcceptedLicense = { text: '', name: '', kind: 'model-card' }
 
 const hfMeta: ModelMeta = {
   displayName: HF_ID,
@@ -131,12 +142,7 @@ const BUNDLE_BYTES = 42_000_000 + 300_000_000 + 1_000 + 1_200_000 + 3_000
 
 const importValues: ImportValues = {
   modelId: 'my-org/my-finetune',
-  options: {
-    ep: 'nnapi',
-    documentPrefix: 'search_document: ',
-    queryPrefix: '',
-    graphRepoPath: null,
-  },
+  options: { ep: 'nnapi', documentPrefix: 'search_document: ', queryPrefix: '' },
 }
 
 describe('initialState', () => {
@@ -164,7 +170,7 @@ describe('initialState', () => {
       bundle: sampleBundle,
       values: {
         modelId: '',
-        options: { ep: 'cpu', documentPrefix: '', queryPrefix: '', graphRepoPath: null },
+        options: { ep: 'cpu', documentPrefix: '', queryPrefix: '' },
       },
       failure: null,
     })
@@ -219,11 +225,12 @@ describe('reducer — the HF-id path', () => {
     expect(reducer({ kind: 'resolving', input: HF_ID }, hfCardFetched)).toEqual(hfLicense)
   })
 
-  it('license-accepted on an HF-id license opens ep-picker with the seed', () => {
+  it('license-accepted on an HF-id license opens ep-picker with the seed and the license', () => {
     expect(reducer(hfLicense, { type: 'license-accepted' })).toEqual({
       kind: 'ep-picker',
       meta: hfMeta,
       hf: hfSeed,
+      license: hfAccepted,
     })
   })
 
@@ -238,15 +245,28 @@ describe('reducer — the HF-id path', () => {
     expect('hf' in action).toBe(false)
   })
 
-  it('types the seed as holding at least one graph', () => {
+  it('types HF-id options as naming a graph and import values as naming none', () => {
+    const { graphRepoPath: _path, ...graphless } = hfOptions
+    // @ts-expect-error an HF-id download needs the graph it fetches
+    const options: HfInstallOptions = graphless
+    const values: ImportValues = {
+      modelId: 'my-org/my-finetune',
+      // @ts-expect-error an import picks no graph
+      options: { ...graphless, graphRepoPath: null },
+    }
+    expect('graphRepoPath' in options).toBe(false)
+    expect(values.modelId).toBe('my-org/my-finetune')
+  })
+
+  it('types the resolved model as holding at least one graph', () => {
     // @ts-expect-error an ep-picker over no graph would leave Continue with nothing to download
-    const seed: HfSeed = { ...hfSeed, graphs: [] }
-    expect(seed.graphs).toHaveLength(0)
+    const model: ResolvedHfModel = { ...hfModel, graphs: [] }
+    expect(model.graphs).toHaveLength(0)
   })
 
   it('ep-confirmed sizes the download from the default graph when that one is kept', () => {
     const state = reducer(
-      { kind: 'ep-picker', meta: hfMeta, hf: hfSeed },
+      { kind: 'ep-picker', meta: hfMeta, hf: hfSeed, license: hfAccepted },
       { type: 'ep-confirmed', options: hfOptions },
     )
     expect(state).toEqual({
@@ -441,7 +461,10 @@ describe('reducer — actions a state does not take leave it unchanged', () => {
       { type: 'import-confirmed', values: importValues },
     ],
     [catalogLicense, { type: 'ep-confirmed', options: hfOptions }],
-    [{ kind: 'ep-picker', meta: hfMeta, hf: hfSeed }, { type: 'license-accepted' }],
+    [
+      { kind: 'ep-picker', meta: hfMeta, hf: hfSeed, license: hfAccepted },
+      { type: 'license-accepted' },
+    ],
     [
       initialState({ kind: 'import', bundle: sampleBundle }, 'cpu'),
       { type: 'all-verified', modelId: 'x' },

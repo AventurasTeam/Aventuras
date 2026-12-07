@@ -43,8 +43,12 @@ import { useTheme } from '@/lib/themes'
 import { cn } from '@/lib/utils'
 
 import {
+  acceptedLicense,
+  hfDownloadSize,
   initialState,
+  pickedGraph,
   reducer,
+  type AcceptedLicense,
   type CatalogEntry,
   type DialogAction,
   type DialogDriver,
@@ -53,6 +57,7 @@ import {
   type DialogState,
   type FailReason,
   type FileProgress,
+  type HfInstallOptions,
   type HfSeed,
   type ImportBundle,
   type ImportFailure,
@@ -89,7 +94,7 @@ type EmbedderDownloadDialogViewProps = {
   onDeclineLicense: () => void
   onSubmitHfInput: (input: string) => void
   /** `ep-picker`'s confirm: the options the download and the install commit use. */
-  onConfirmOptions: (options: InstallOptions) => void
+  onConfirmOptions: (options: HfInstallOptions) => void
   /** `import-confirm`'s confirm: the id and options the import stages and commits under. */
   onConfirmImport: (values: ImportValues) => void
   /** A catalog collision's `Use curated entry`. */
@@ -465,7 +470,7 @@ function LicenseBody({
   )
 }
 
-function toInstallOptions(values: InstallOptionsFormValues): InstallOptions {
+function toHfOptions(values: InstallOptionsFormValues): HfInstallOptions {
   return {
     ep: values.ep,
     documentPrefix: values.documentPrefix,
@@ -482,7 +487,7 @@ function EpPickerBody({
 }: {
   hf: HfSeed
   executionProviders: readonly ExecutionProviderName[]
-  onConfirmOptions: (options: InstallOptions) => void
+  onConfirmOptions: (options: HfInstallOptions) => void
   onCancel: () => void
 }) {
   return (
@@ -491,11 +496,11 @@ function EpPickerBody({
         {t('embedder:options.hint')}
       </Text>
       <InstallOptionsForm
-        defaultValues={{ ...hf.options, modelId: hf.modelId }}
-        graphs={hf.graphs}
+        defaultValues={{ ...hf.options, modelId: hf.model.id }}
+        graphs={hf.model.graphs}
         executionProviders={executionProviders}
         submitLabel={t('embedder:options.continue')}
-        onSubmit={(values) => onConfirmOptions(toInstallOptions(values))}
+        onSubmit={(values) => onConfirmOptions(toHfOptions(values))}
         onCancel={onCancel}
       />
     </View>
@@ -652,7 +657,7 @@ function ImportConfirmBody({
         ) : null}
       </ScrollView>
       <InstallOptionsForm
-        defaultValues={{ ...values.options, modelId: values.modelId }}
+        defaultValues={{ ...values.options, modelId: values.modelId, graphRepoPath: '' }}
         executionProviders={executionProviders}
         submitLabel={t('embedder:action.import')}
         submitTestID="embedder-import-submit"
@@ -669,7 +674,6 @@ function ImportConfirmBody({
               ep: form.ep,
               documentPrefix: form.documentPrefix,
               queryPrefix: form.queryPrefix,
-              graphRepoPath: null,
             },
           })
         }
@@ -1113,15 +1117,16 @@ function collisionWithCatalogOrMark(id: string): InstallCollision | null {
 
 type Dispatch = (action: DialogAction) => void
 
+/** What a download installs; each source fixes which parts it has. */
+type DownloadRun =
+  | { kind: 'catalog'; entry: CatalogEntry; license: AcceptedLicense }
+  | { kind: 'hf-id'; hf: ResolvedHfModel; license: AcceptedLicense; options: HfInstallOptions }
+
 type InstallSession = {
-  /** The model the run installs: the catalog id, the resolved HF id, or the typed import id. */
-  modelId: string | null
-  driver: DialogDriver | null
-  hf: ResolvedHfModel | null
-  options: InstallOptions | null
-  importValues: ImportValues | null
-  license: { text: string; name: string; kind: LicenseKind } | null
-  plan: readonly DownloadPlanRow[]
+  /** Set whole by the step that settles it: Accept on a catalog license, Continue in ep-picker. */
+  run: DownloadRun | null
+  /** The folder a step writes and the driver writing it: what an abandon cleans up. */
+  folder: { modelId: string; driver: DialogDriver } | null
   /** The step in flight; cancel and unmount await it before the cleanup. */
   step: Promise<void> | undefined
   /** What a cancel must stop before it awaits the step. */
@@ -1154,13 +1159,8 @@ function newSession(): InstallSession {
     signalAbandoned = resolve
   })
   return {
-    modelId: null,
-    driver: null,
-    hf: null,
-    options: null,
-    importValues: null,
-    license: null,
-    plan: [],
+    run: null,
+    folder: null,
     step: undefined,
     transfer: null,
     abandoned: false,
@@ -1219,14 +1219,11 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
   if (session.abandoned) return Promise.resolve()
   session.abandoned = true
   session.signalAbandoned()
-  const { modelId, driver, step, transfer } = session
-  if (
-    modelId === null ||
-    driver === null ||
-    (step === undefined && !onDisk && !session.keptPartial)
-  ) {
+  const { folder, step, transfer } = session
+  if (folder === null || (step === undefined && !onDisk && !session.keptPartial)) {
     return Promise.resolve()
   }
+  const { modelId, driver } = folder
   return runModelCleanup(modelId, async (earlier) => {
     try {
       if (transfer === 'download') await driver.cancelDownload(modelId)
@@ -1305,27 +1302,20 @@ function resolveFailureAction(failure: HfResolveFailure): DialogAction {
 
 function hfSeed(model: ResolvedHfModel, ep: ExecutionProviderName): HfSeed {
   return {
-    modelId: model.id,
-    graphs: model.graphs,
-    coreBytes: model.coreFiles.reduce((sum, file) => sum + (file.sizeBytes ?? 0), 0),
-    coreFileCount: model.coreFiles.length,
-    options: {
-      ep,
-      documentPrefix: '',
-      queryPrefix: '',
-      graphRepoPath: model.graphs[0].repoPath,
-    },
+    model,
+    options: { ep, documentPrefix: '', queryPrefix: '', graphRepoPath: model.graphs[0].repoPath },
   }
 }
 
-async function resolveHfStep(
-  ctx: StepContext & {
-    input: string
-    findCollision: (id: string) => InstallCollision | null
-    defaultEp: ExecutionProviderName
-  },
-): Promise<void> {
-  const { session, driver, input, findCollision, defaultEp, isCancelled, dispatch } = ctx
+async function resolveHfStep(ctx: {
+  driver: DialogDriver
+  input: string
+  findCollision: (id: string) => InstallCollision | null
+  defaultEp: ExecutionProviderName
+  isCancelled: () => boolean
+  dispatch: Dispatch
+}): Promise<void> {
+  const { driver, input, findCollision, defaultEp, isCancelled, dispatch } = ctx
   try {
     const result = await driver.resolveHfModel(input)
     if (isCancelled()) return
@@ -1339,19 +1329,15 @@ async function resolveHfStep(
       dispatch({ type: 'collision', modelId: model.id, collision })
       return
     }
-    const seed = hfSeed(model, defaultEp)
-    const graph = model.graphs[0]
     // The license dialog totals the default graph's plan: the graph is picked after it.
     const card = await driver.fetchModelCard({
       kind: 'hf-id',
       id: model.id,
       revision: model.revision,
       sourceUrl: model.sourceUrl,
-      sizeBytes: seed.coreBytes + graph.sizeBytes,
-      fileCount: seed.coreFileCount + 1 + graph.sidecars.length,
+      ...hfDownloadSize(model, model.graphs[0]),
     })
     if (isCancelled()) return
-    session.hf = model
     dispatch({
       type: 'card-fetched',
       meta: card.meta,
@@ -1360,7 +1346,7 @@ async function resolveHfStep(
       licenseKind: card.licenseKind,
       licenseLink: card.licenseLink,
       variant: 'hf-id',
-      hf: seed,
+      hf: hfSeed(model, defaultEp),
     })
   } catch (err) {
     if (isCancelled()) return
@@ -1369,22 +1355,20 @@ async function resolveHfStep(
 }
 
 type InstallTarget =
-  | { ok: true; modelId: string; plan: readonly DownloadPlanRow[] }
+  | { ok: true; run: DownloadRun; modelId: string; plan: readonly DownloadPlanRow[] }
   | { ok: false; message: string }
 
-function installTarget(init: DialogInit, session: InstallSession): InstallTarget {
-  if (init.kind === 'catalog') {
-    const entry = getCatalogEntry(init.entry.id)
-    if (entry === undefined)
-      return { ok: false, message: `${init.entry.id} is not in the catalog.` }
-    return { ok: true, modelId: entry.id, plan: buildDownloadPlan(entry) }
+// The run is read back from the session, outside the reducer's types: a step that finds none fails
+// before it does any work, not after a download.
+function installTarget(run: DownloadRun | null): InstallTarget {
+  if (run === null) return { ok: false, message: 'Nothing to download: no install was confirmed.' }
+  if (run.kind === 'hf-id') {
+    const graph = pickedGraph(run.hf, run.options.graphRepoPath)
+    return { ok: true, run, modelId: run.hf.id, plan: hfInstallPlan(run.hf, graph) }
   }
-  const { hf, options } = session
-  if (init.kind === 'hf-id' && hf !== null && options !== null) {
-    const graph = hf.graphs.find((g) => g.repoPath === options.graphRepoPath) ?? hf.graphs[0]
-    return { ok: true, modelId: hf.id, plan: hfInstallPlan(hf, graph) }
-  }
-  return { ok: false, message: 'Nothing to download: the model was never resolved.' }
+  const entry = getCatalogEntry(run.entry.id)
+  if (entry === undefined) return { ok: false, message: `${run.entry.id} is not in the catalog.` }
+  return { ok: true, run, modelId: entry.id, plan: buildDownloadPlan(entry) }
 }
 
 async function runDownloadStep(
@@ -1451,47 +1435,43 @@ function prefixesOf(options: InstallOptions): { documentPrefix?: string; queryPr
 }
 
 function persistArgs(args: {
-  session: InstallSession
-  init: DialogInit
+  run: DownloadRun
   modelId: string
+  plan: readonly DownloadPlanRow[]
   dim: number
   hashes: Readonly<Record<string, string>>
 }): PersistInstallArgs {
-  const { session, init, modelId, dim, hashes } = args
-  const { license } = session
-  if (license === null) throw new Error('No accepted license to record.')
-  const files = session.plan.map((planned) => planned.fileName)
+  const { run, modelId, plan, dim, hashes } = args
+  const files = plan.map((planned) => planned.fileName)
   const timestamp = Date.now()
-  if (init.kind === 'catalog') {
+  if (run.kind === 'catalog') {
     return {
       source: 'catalog',
       modelId,
-      licenseText: license.text,
+      licenseText: run.license.text,
       attestation: {
         source: 'catalog',
         timestamp,
-        sourceUrl: init.entry.source,
-        revision: init.entry.revision,
+        sourceUrl: run.entry.source,
+        revision: run.entry.revision,
       },
       manifest: { source: 'catalog', dim, files },
     }
   }
-  const { hf, options } = session
-  if (hf === null || options === null) throw new Error('The resolved model is missing.')
   return {
     source: 'hf-id',
     modelId,
-    licenseText: license.text,
+    licenseText: run.license.text,
     attestation: {
       source: 'hf-id',
       timestamp,
-      licenseName: license.name,
-      licenseKind: license.kind,
-      sourceUrl: hf.sourceUrl,
-      revision: hf.revision,
+      licenseName: run.license.name,
+      licenseKind: run.license.kind,
+      sourceUrl: run.hf.sourceUrl,
+      revision: run.hf.revision,
       files: { ...hashes },
     },
-    manifest: { source: 'hf-id', dim, files, ...prefixesOf(options) },
+    manifest: { source: 'hf-id', dim, files, ...prefixesOf(run.options) },
   }
 }
 
@@ -1505,30 +1485,30 @@ const COMMIT_FAILURE_EVENT = {
 
 async function commitInstall(
   ctx: StepContext & {
+    run: DownloadRun
     modelId: string
-    init: DialogInit
+    plan: readonly DownloadPlanRow[]
     defaultEp: ExecutionProviderName
     hashes: Readonly<Record<string, string>>
   },
 ): Promise<void> {
-  const { session, driver, modelId, init, defaultEp, hashes, isCancelled, dispatch } = ctx
-  const { options } = session
-  const ep = options?.ep ?? defaultEp
+  const { session, driver, run, modelId, plan, defaultEp, hashes, isCancelled, dispatch } = ctx
+  const ep = run.kind === 'hf-id' ? run.options.ep : defaultEp
   const at: { entered: boolean; phase: CommitPhase } = { entered: false, phase: 'runtime' }
   let committed = false
   try {
     committed = await withLocalModelHold(modelId, async () => {
       at.entered = true
-      if (options !== null) await driver.writeRuntimeEp({ modelId, ep: options.ep })
+      if (run.kind === 'hf-id') await driver.writeRuntimeEp({ modelId, ep: run.options.ep })
       if (isCancelled()) return false
       at.phase = 'smoke'
       const smoke = await driver.smokeTestEmbed({ modelId })
-      const catalogEntry = init.kind === 'catalog' ? getCatalogEntry(init.entry.id) : undefined
+      const catalogEntry = run.kind === 'catalog' ? getCatalogEntry(run.entry.id) : undefined
       const dim =
         catalogEntry === undefined ? smoke.dim : requireCatalogDim(catalogEntry, smoke.dim).dim
       if (isCancelled()) return false
       at.phase = 'persist'
-      const args = persistArgs({ session, init, modelId, dim, hashes })
+      const args = persistArgs({ run, modelId, plan, dim, hashes })
       session.persisting = true
       await driver.persistInstall(args)
       return true
@@ -1546,7 +1526,7 @@ async function commitInstall(
     if (isCancelled()) return
     dispatch(
       at.phase === 'smoke'
-        ? { type: 'smoke-test-failed', ep, epPicked: options !== null, filesRemoved }
+        ? { type: 'smoke-test-failed', ep, epPicked: run.kind === 'hf-id', filesRemoved }
         : { type: 'persist-failed', message },
     )
     return
@@ -1555,11 +1535,16 @@ async function commitInstall(
 }
 
 async function runVerifyStep(
-  ctx: StepContext & { modelId: string; init: DialogInit; defaultEp: ExecutionProviderName },
+  ctx: StepContext & {
+    run: DownloadRun
+    modelId: string
+    plan: readonly DownloadPlanRow[]
+    defaultEp: ExecutionProviderName
+  },
 ): Promise<void> {
-  const { session, driver, modelId, isCancelled, dispatch } = ctx
+  const { session, driver, modelId, plan, isCancelled, dispatch } = ctx
   const hashes: Record<string, string> = {}
-  for (const planned of session.plan) {
+  for (const planned of plan) {
     if (isCancelled()) return
     let hash: string
     try {
@@ -1722,7 +1707,6 @@ export function EmbedderDownloadDialog({
     const session = ensureSession(sessionRef)
     let cancelled = false
     void resolveHfStep({
-      session,
       driver,
       input: resolvingInput,
       findCollision,
@@ -1739,16 +1723,14 @@ export function EmbedderDownloadDialog({
   useEffect(() => {
     if (!downloading) return
     const session = ensureSession(sessionRef)
-    const target = installTarget(init, session)
+    const target = installTarget(session.run)
     if (!target.ok) {
       dispatch({ type: 'embedder-error', message: target.message })
       return
     }
-    session.modelId = target.modelId
-    session.driver = driver
-    session.plan = target.plan
+    session.folder = { modelId: target.modelId, driver }
     dispatch({ type: 'files-planned', files: target.plan.map((planned) => planned.fileName) })
-    const clearLeftover = init.kind === 'hf-id' && !session.leftoverCleared
+    const clearLeftover = target.run.kind === 'hf-id' && !session.leftoverCleared
     let cancelled = false
     trackStep(
       session,
@@ -1771,16 +1753,20 @@ export function EmbedderDownloadDialog({
   useEffect(() => {
     if (!verifying) return
     const session = ensureSession(sessionRef)
-    const { modelId } = session
-    if (modelId === null) return
+    const target = installTarget(session.run)
+    if (!target.ok) {
+      dispatch({ type: 'embedder-error', message: target.message })
+      return
+    }
     let cancelled = false
     trackStep(
       session,
       runVerifyStep({
         session,
         driver,
-        modelId,
-        init,
+        run: target.run,
+        modelId: target.modelId,
+        plan: target.plan,
         defaultEp,
         isCancelled: () => cancelled || session.abandoned,
         dispatch,
@@ -1791,23 +1777,20 @@ export function EmbedderDownloadDialog({
     }
   }, [verifying, driver, init, defaultEp])
 
-  const importing = state.kind === 'importing'
+  const importValues = state.kind === 'importing' ? state.values : null
   useEffect(() => {
-    if (!importing || init.kind !== 'import') return
+    if (importValues === null || init.kind !== 'import') return
     const session = ensureSession(sessionRef)
-    const values = session.importValues
-    if (values === null) return
-    session.modelId = values.modelId
-    session.driver = driver
+    session.folder = { modelId: importValues.modelId, driver }
     let cancelled = false
     trackStep(
       session,
       runImportStep({
         session,
         driver,
-        modelId: values.modelId,
+        modelId: importValues.modelId,
         bundle: init.bundle,
-        options: values.options,
+        options: importValues.options,
         isCancelled: () => cancelled || session.abandoned,
         dispatch,
       }),
@@ -1815,7 +1798,7 @@ export function EmbedderDownloadDialog({
     return () => {
       cancelled = true
     }
-  }, [importing, driver, init])
+  }, [importValues, driver, init])
 
   // An unmount mid-step (App Settings closed under the dialog) cancels and cleans up too.
   useEffect(() => {
@@ -1887,26 +1870,32 @@ export function EmbedderDownloadDialog({
     onOpenChange(next)
   }
 
+  // An HF-id license carries on into ep-picker; its run is settled there.
   const acceptLicense = () => {
-    if (state.kind === 'license') {
-      ensureSession(sessionRef).license = {
-        text: state.licenseText,
-        name: state.licenseName,
-        kind: state.licenseKind,
+    if (state.kind === 'license' && state.variant === 'catalog' && init.kind === 'catalog') {
+      ensureSession(sessionRef).run = {
+        kind: 'catalog',
+        entry: init.entry,
+        license: acceptedLicense(state),
       }
     }
     dispatch({ type: 'license-accepted' })
   }
 
-  const confirmOptions = (options: InstallOptions) => {
-    ensureSession(sessionRef).options = options
+  const confirmOptions = (options: HfInstallOptions) => {
+    if (state.kind === 'ep-picker') {
+      ensureSession(sessionRef).run = {
+        kind: 'hf-id',
+        hf: state.hf.model,
+        license: state.license,
+        options,
+      }
+    }
     dispatch({ type: 'ep-confirmed', options })
   }
 
   const confirmImport = (values: ImportValues) => {
-    const session = ensureSession(sessionRef)
-    session.importValues = values
-    session.persisting = false
+    ensureSession(sessionRef).persisting = false
     dispatch({ type: 'import-confirmed', values })
   }
 

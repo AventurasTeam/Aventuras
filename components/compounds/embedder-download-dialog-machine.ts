@@ -1,6 +1,7 @@
 import type {
   DownloadPlanRow,
   ExecutionProviderName,
+  HfGraphOption,
   HfResolveResult,
   InstallCollision,
   ResolvedHfModel,
@@ -26,22 +27,21 @@ export type ImportBundleFile = { name: string; sizeBytes: number }
 /** Picked files: names and sizes only; `handle` names the pick on its platform. */
 export type ImportBundle = { files: readonly ImportBundleFile[]; handle: string }
 
+/** What every install picks: the EP runtime.json names and the prefixes meta.json keeps. */
 export type InstallOptions = {
   ep: ExecutionProvider
   documentPrefix: string
   queryPrefix: string
-  /** The chosen graph's repo path (HF-id); null for an import. */
-  graphRepoPath: string | null
 }
 
-export type HfSeed = {
-  modelId: string
-  graphs: ResolvedHfModel['graphs']
-  /** The three JSON files' total bytes and count, for the meta a graph pick recomputes. */
-  coreBytes: number
-  coreFileCount: number
-  options: InstallOptions
+/** An HF-id install also picks the graph it downloads. */
+export type HfInstallOptions = InstallOptions & {
+  /** The chosen graph's repo path. */
+  graphRepoPath: string
 }
+
+/** The resolved model and the options `ep-picker` opens on. */
+export type HfSeed = { model: ResolvedHfModel; options: HfInstallOptions }
 
 export type ImportValues = { modelId: string; options: InstallOptions }
 
@@ -65,6 +65,9 @@ export type ModelMeta = {
  * fallback for proprietary/unknown tags with no standard text.
  */
 export type LicenseKind = 'license' | 'model-card'
+
+/** A license as the user accepted it; the attestation records all three. */
+export type AcceptedLicense = { text: string; name: string; kind: LicenseKind }
 
 export type FileProgress =
   | { kind: 'waiting' }
@@ -128,7 +131,7 @@ export type DialogState =
       licenseKind: LicenseKind
       licenseLink?: string
     } & LicenseVariant)
-  | { kind: 'ep-picker'; meta: ModelMeta; hf: HfSeed }
+  | { kind: 'ep-picker'; meta: ModelMeta; hf: HfSeed; license: AcceptedLicense }
   | {
       kind: 'import-confirm'
       bundle: ImportBundle
@@ -164,7 +167,7 @@ export type DialogAction =
   | { type: 'collision'; modelId: string; collision: InstallCollision }
   | { type: 'license-accepted' }
   | { type: 'license-declined' }
-  | { type: 'ep-confirmed'; options: InstallOptions }
+  | { type: 'ep-confirmed'; options: HfInstallOptions }
   // Seeds every planned file as 'waiting' when the download phase starts, so
   // the dialog lists the full manifest before the first byte arrives.
   | { type: 'files-planned'; files: readonly string[] }
@@ -269,13 +272,31 @@ export function initialState(init: DialogInit, defaultEp: ExecutionProvider): Di
       return {
         kind: 'import-confirm',
         bundle: init.bundle,
-        values: {
-          modelId: '',
-          options: { ep: defaultEp, documentPrefix: '', queryPrefix: '', graphRepoPath: null },
-        },
+        values: { modelId: '', options: { ep: defaultEp, documentPrefix: '', queryPrefix: '' } },
         failure: null,
       }
   }
+}
+
+/** The graph `graphRepoPath` names, else the default. */
+export function pickedGraph(model: ResolvedHfModel, graphRepoPath: string): HfGraphOption {
+  return model.graphs.find((graph) => graph.repoPath === graphRepoPath) ?? model.graphs[0]
+}
+
+/** What a download of `graph` and the JSON files totals. */
+export function hfDownloadSize(
+  model: ResolvedHfModel,
+  graph: HfGraphOption,
+): { sizeBytes: number; fileCount: number } {
+  const coreBytes = model.coreFiles.reduce((sum, file) => sum + (file.sizeBytes ?? 0), 0)
+  return {
+    sizeBytes: coreBytes + graph.sizeBytes,
+    fileCount: model.coreFiles.length + 1 + graph.sidecars.length,
+  }
+}
+
+export function acceptedLicense(state: Extract<DialogState, { kind: 'license' }>): AcceptedLicense {
+  return { text: state.licenseText, name: state.licenseName, kind: state.licenseKind }
 }
 
 function failed(meta: ModelMeta | null, reason: FailReason): DialogState {
@@ -359,23 +380,23 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
         if (state.variant === 'catalog') {
           return { kind: 'downloading', meta: state.meta, progressByFile: {} }
         }
-        return { kind: 'ep-picker', meta: state.meta, hf: state.hf }
+        return {
+          kind: 'ep-picker',
+          meta: state.meta,
+          hf: state.hf,
+          license: acceptedLicense(state),
+        }
       }
       if (action.type === 'license-declined') return { kind: 'declined', meta: state.meta }
       return state
 
     case 'ep-picker': {
       if (action.type !== 'ep-confirmed') return state
-      const { hf } = state
-      const graph =
-        hf.graphs.find((option) => option.repoPath === action.options.graphRepoPath) ?? hf.graphs[0]
+      const { model } = state.hf
+      const graph = pickedGraph(model, action.options.graphRepoPath)
       return {
         kind: 'downloading',
-        meta: {
-          ...state.meta,
-          sizeBytes: hf.coreBytes + graph.sizeBytes,
-          fileCount: hf.coreFileCount + 1 + graph.sidecars.length,
-        },
+        meta: { ...state.meta, ...hfDownloadSize(model, graph) },
         progressByFile: {},
       }
     }

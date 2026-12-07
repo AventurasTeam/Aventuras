@@ -4,7 +4,13 @@ import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Text } from '@/components/ui/text'
-import { EMBEDDER_CATALOG, type ExecutionProviderName, type HfGraphOption } from '@/lib/embedder'
+import {
+  EMBEDDER_CATALOG,
+  type DownloadPlanRow,
+  type ExecutionProviderName,
+  type HfGraphOption,
+  type ResolvedHfModel,
+} from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 
@@ -13,6 +19,7 @@ import {
   type EmbedderDownloadDialogViewProps,
 } from './embedder-download-dialog'
 import type {
+  AcceptedLicense,
   DialogState,
   FailReason,
   HfSeed,
@@ -40,35 +47,53 @@ const hfMeta: ModelMeta = {
   fileCount: 4,
 }
 
+function planRow(
+  repoPath: string,
+  fileName: string,
+  sizeBytes: number,
+  expectedSha256: string | null,
+): DownloadPlanRow {
+  return {
+    url: `https://huggingface.co/${HF_ID}/resolve/${HF_REVISION}/${repoPath}`,
+    fileName,
+    repoPath,
+    expectedSha256,
+    sizeBytes,
+  }
+}
+
 function graphOption(repoPath: string, sizeBytes: number): HfGraphOption {
   return {
     repoPath,
     sizeBytes,
     sidecars: [],
-    graph: {
-      url: `https://huggingface.co/${HF_ID}/resolve/${HF_REVISION}/${repoPath}`,
-      fileName: 'model.onnx',
-      repoPath,
-      expectedSha256: 'a'.repeat(64),
-      sizeBytes,
-    },
+    graph: planRow(repoPath, 'model.onnx', sizeBytes, 'a'.repeat(64)),
   }
 }
 
-const HF_GRAPHS: HfSeed['graphs'] = [
+const HF_GRAPHS: ResolvedHfModel['graphs'] = [
   graphOption('onnx/model.onnx', 90_400_000),
   graphOption('onnx/model_quantized.onnx', 22_900_000),
 ]
 
-function hfSeed(graphs: HfSeed['graphs']): HfSeed {
+function hfSeed(graphs: ResolvedHfModel['graphs']): HfSeed {
   return {
-    modelId: HF_ID,
-    graphs,
-    coreBytes: 711_000,
-    coreFileCount: 3,
+    model: {
+      id: HF_ID,
+      revision: HF_REVISION,
+      sourceUrl: `https://huggingface.co/${HF_ID}`,
+      coreFiles: [
+        planRow('config.json', 'config.json', 700, null),
+        planRow('tokenizer.json', 'tokenizer.json', 710_000, null),
+        planRow('tokenizer_config.json', 'tokenizer_config.json', 300, null),
+      ],
+      graphs,
+    },
     options: { ep: 'cpu', documentPrefix: '', queryPrefix: '', graphRepoPath: graphs[0].repoPath },
   }
 }
+
+const HF_ACCEPTED: AcceptedLicense = { text: '', name: '', kind: 'model-card' }
 
 const sampleBundle: ImportBundle = {
   handle: 'pick-1',
@@ -82,7 +107,7 @@ const sampleBundle: ImportBundle = {
 
 const emptyImport: ImportValues = {
   modelId: '',
-  options: { ep: 'cpu', documentPrefix: '', queryPrefix: '', graphRepoPath: null },
+  options: { ep: 'cpu', documentPrefix: '', queryPrefix: '' },
 }
 
 const APACHE_2 = `Apache License
@@ -219,7 +244,7 @@ const DOC_PREFIX = t('embedder:options.documentPrefix')
 
 /** Several graphs and providers: both selects at their defaults, prefixes behind `Advanced`. */
 export const EpPicker_GraphsAndAdvanced: Story = {
-  ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS) }),
+  ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS), license: HF_ACCEPTED }),
   play: async () => {
     const dialog = await screen.findByRole('dialog', { name: EP_PICKER_TITLE }, DIALOG_WAIT)
     expect(
@@ -243,7 +268,7 @@ export const EpPicker_GraphsAndAdvanced: Story = {
 /** One graph and one provider: only `Advanced`. */
 export const EpPicker_OneGraphOneProvider: Story = {
   ...story(
-    { kind: 'ep-picker', meta: hfMeta, hf: hfSeed([HF_GRAPHS[0]]) },
+    { kind: 'ep-picker', meta: hfMeta, hf: hfSeed([HF_GRAPHS[0]]), license: HF_ACCEPTED },
     { executionProviders: ['cpu'] },
   ),
   play: async () => {
@@ -260,7 +285,7 @@ export const EpPicker_OneGraphOneProvider: Story = {
 
 /** `Continue` hands the picked graph and the prefix, verbatim, to the container. */
 export const EpPicker_SubmitsOptions: Story = {
-  ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS) }),
+  ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS), license: HF_ACCEPTED }),
   play: async ({ args }) => {
     const dialog = await screen.findByRole('dialog', { name: EP_PICKER_TITLE }, DIALOG_WAIT)
     await userEvent.click(
@@ -655,7 +680,7 @@ export const ImportConfirm_ValidSet: Story = {
     await waitFor(() =>
       expect(args.onConfirmImport).toHaveBeenCalledWith({
         modelId: IMPORT_ID,
-        options: { ep: 'xnnpack', documentPrefix: '', queryPrefix: '', graphRepoPath: null },
+        options: { ep: 'xnnpack', documentPrefix: '', queryPrefix: '' },
       }),
     )
   },
