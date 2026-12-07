@@ -168,6 +168,7 @@
     "curatedTitle": "Curated models",
     "curatedNone": "Every curated model is installed.",
     "pickFailed": "Couldn't use the picked files: {{error}}",
+    "curatedNotStarted": "The curated download didn't start: your installed models couldn't be read. Retry, then pick it from + Add model.",
     "tagCustom": "Custom",
     "tagHf": "HF",
     "statusPassed": "Last test passed",

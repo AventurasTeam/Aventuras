@@ -663,28 +663,74 @@ describe('EmbeddingModelsPanel — + Add model', () => {
     expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
   })
 
-  it('use-curated opens nothing while an installed-models refresh is pending', async () => {
-    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
-    renderPanel()
-    const hf = await openDialogVia('hf-id')
-    let land: (models: InstalledModelInfo[]) => void = () => {}
-    let refreshed: Promise<void> = Promise.resolve()
-    act(() => {
-      refreshed = refreshInstalledModels(
-        () =>
-          new Promise<InstalledModelInfo[]>((resolve) => {
-            land = resolve
+  describe('use-curated while an installed-models refresh is pending', () => {
+    async function requestCuratedDuringRefresh() {
+      await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+      renderPanel()
+      const hf = await openDialogVia('hf-id')
+      let land: (models: InstalledModelInfo[]) => void = () => {}
+      let fail: (error: Error) => void = () => {}
+      let refreshed: Promise<void> = Promise.resolve()
+      act(() => {
+        refreshed = refreshInstalledModels(
+          () =>
+            new Promise<InstalledModelInfo[]>((resolve, reject) => {
+              land = resolve
+              fail = reject
+            }),
+        )
+      })
+
+      fireEvent.click(within(hf).getByRole('button', { name: 'use-curated' }))
+
+      await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
+      expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
+      return {
+        land: (models: InstalledModelInfo[]) =>
+          act(async () => {
+            land(models)
+            await refreshed
           }),
-      )
+        fail: (message: string) =>
+          act(async () => {
+            fail(new Error(message))
+            await refreshed
+          }),
+      }
+    }
+
+    it('opens the curated dialog once the refresh lands', async () => {
+      const refresh = await requestCuratedDuringRefresh()
+
+      await refresh.land([])
+
+      const curated = await screen.findByTestId('download-dialog-catalog')
+      expect(curated.getAttribute('data-model')).toBe(LIGHTWEIGHT.id)
     })
 
-    fireEvent.click(within(hf).getByRole('button', { name: 'use-curated' }))
+    it('opens nothing when the landed listing has the entry installed', async () => {
+      const refresh = await requestCuratedDuringRefresh()
 
-    await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
-    expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
-    await act(async () => {
-      land([])
-      await refreshed
+      await refresh.land([testedRow(LIGHTWEIGHT, Date.now())])
+
+      // Positive control: the landed listing shows the install.
+      expect(await testButton(LIGHTWEIGHT)).toBeTruthy()
+      expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
+    })
+
+    it('says the download did not start when the refresh fails, until a listing lands', async () => {
+      const refresh = await requestCuratedDuringRefresh()
+
+      await refresh.fail('disk read failed')
+
+      expect(await screen.findByText(t('settings:embedding.curatedNotStarted'))).toBeTruthy()
+      expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: t('settings:embedding.listRetry') }))
+      await whenAddReady()
+
+      expect(screen.queryByText(t('settings:embedding.curatedNotStarted'))).toBeNull()
+      expect(screen.queryByTestId('download-dialog-catalog')).toBeNull()
     })
   })
 

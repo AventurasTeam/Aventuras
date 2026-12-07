@@ -363,6 +363,26 @@ export function EmbeddingModelsPanel({
     [openSession],
   )
 
+  // A `use-curated` waits out a pending refresh (IC4), then re-checks against the landed listing.
+  const [curatedHandoff, setCuratedHandoff] = useState<string | null>(null)
+  const [curatedNotStarted, setCuratedNotStarted] = useState(false)
+  if (curatedNotStarted && installReady) setCuratedNotStarted(false)
+  const listingFailed = installedState.status === 'error' && newest === landed
+  useEffect(() => {
+    if (curatedHandoff === null) return
+    if (listingFailed) {
+      setCuratedHandoff(null)
+      setCuratedNotStarted(true)
+      return
+    }
+    if (!installReady) return
+    setCuratedHandoff(null)
+    const entry = getCatalogEntry(curatedHandoff)
+    if (entry !== undefined && findInstallCollision(entry.id, listing)?.kind !== 'installed') {
+      startCuratedInstall(entry)
+    }
+  }, [curatedHandoff, listingFailed, installReady, listing, startCuratedInstall])
+
   const onImport = async () => {
     setPickError(null)
     setPicking(true)
@@ -387,14 +407,8 @@ export function EmbeddingModelsPanel({
       // A failed commit may have written meta.json before the error reached us: list it.
       refresh()
     } else if (result.kind === 'use-curated') {
-      const entry = getCatalogEntry(result.catalogId)
-      if (
-        entry !== undefined &&
-        installReady &&
-        findInstallCollision(entry.id, listing)?.kind !== 'installed'
-      ) {
-        startCuratedInstall(entry)
-      }
+      setCuratedNotStarted(false)
+      setCuratedHandoff(result.catalogId)
     }
   }
 
@@ -479,6 +493,11 @@ export function EmbeddingModelsPanel({
           {t('settings:embedding.pickFailed', { error: pickError })}
         </Text>
       )}
+      {curatedNotStarted ? (
+        <Text size="sm" className="text-danger">
+          {t('settings:embedding.curatedNotStarted')}
+        </Text>
+      ) : null}
       <EmbeddingStatusList
         rows={statusRows}
         installed={installed}
