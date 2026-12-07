@@ -917,20 +917,23 @@ describe('deletePartial', () => {
   it('removes nothing until beforeDelete settles', async () => {
     const dir = freshDir()
     writeFileSync(join(dir, 'model.onnx.part'), 'partial')
-    const evicted = Promise.withResolvers<void>()
+    let release = () => {}
+    const evicted = new Promise<void>((resolve) => {
+      release = resolve
+    })
     let entered = false
     fsHook.removed = []
     const deleting = deletePartial(dir, {
       beforeDelete: () => {
         entered = true
-        return evicted.promise
+        return evicted
       },
     })
 
     await waitUntil(() => entered)
     await new Promise((resolve) => setImmediate(resolve))
     expect(fsHook.removed).toEqual([])
-    evicted.resolve()
+    release()
     await expect(deleting).resolves.toBe('deleted')
     expect(fsHook.removed).toEqual([dir])
     expect(existsSync(dir)).toBe(false)
