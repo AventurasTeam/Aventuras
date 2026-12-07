@@ -22,12 +22,17 @@ import type { EmbedderAttestation, EmbedderManifestInput } from './types'
 vi.mock('electron', () => ({ app: {} }))
 
 // Records the writer's file operations in order, and can make the final rename fail.
-const fsHook = vi.hoisted(() => ({ log: [] as string[], failMetaRename: false }))
+const fsHook = vi.hoisted(() => ({
+  log: [] as string[],
+  failMetaRename: false,
+  removed: [] as string[],
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const writeFile = actual.writeFile as (...args: unknown[]) => Promise<void>
   const rename = actual.rename as (from: string, to: string) => Promise<void>
+  const rm = actual.rm as (path: string, options?: object) => Promise<void>
   const nameOf = (path: string): string => path.split(/[\\/]/).pop() ?? path
   return {
     ...actual,
@@ -41,6 +46,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       fsHook.log.push(`rename ${nameOf(from)} -> ${nameOf(to)}`)
       return rename(from, to)
+    },
+    rm: async (path: string, options?: object): Promise<void> => {
+      fsHook.removed.push(path)
+      return rm(path, options)
     },
   }
 })
@@ -905,26 +914,25 @@ describe('deletePartial', () => {
     expect(existsSync(dir)).toBe(false)
   })
 
-  it('keeps the folder on disk until beforeDelete settles', async () => {
+  it('removes nothing until beforeDelete settles', async () => {
     const dir = freshDir()
     writeFileSync(join(dir, 'model.onnx.part'), 'partial')
-    let release = () => {}
-    const evicted = new Promise<void>((resolve) => {
-      release = resolve
-    })
+    const evicted = Promise.withResolvers<void>()
     let entered = false
+    fsHook.removed = []
     const deleting = deletePartial(dir, {
       beforeDelete: () => {
         entered = true
-        return evicted
+        return evicted.promise
       },
     })
 
     await waitUntil(() => entered)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(existsSync(join(dir, 'model.onnx.part'))).toBe(true)
-    release()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(fsHook.removed).toEqual([])
+    evicted.resolve()
     await expect(deleting).resolves.toBe('deleted')
+    expect(fsHook.removed).toEqual([dir])
     expect(existsSync(dir)).toBe(false)
   })
 
