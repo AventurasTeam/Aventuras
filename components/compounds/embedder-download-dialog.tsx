@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { Linking, Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Select, type SelectOption } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
 import { logger } from '@/lib/diagnostics'
@@ -28,7 +27,11 @@ import {
   type ExecutionProvider,
   type FailReason,
   type FileProgress,
+  type ImportBundle,
+  type ImportValues,
+  type InstallOptions,
   type LicenseKind,
+  type VerifyResult,
   initialState,
   reducer,
 } from './embedder-download-dialog-machine'
@@ -62,12 +65,10 @@ type EmbedderDownloadDialogViewProps = {
   onAcceptLicense: () => void
   onDeclineLicense: () => void
   onSubmitHfInput: (id: string) => void
-  onPickEp: (ep: ExecutionProvider) => void
-  /** Confirms the staged EP from the ep-picker state (Continue
-   * button). Distinct from `onPickEp` which only stages the
-   * choice without advancing the state machine. */
-  onContinueEp: () => void
-  onConfirmImport: () => void
+  /** Confirms the ep-picker step with the options it holds. */
+  onContinueEp: (options: InstallOptions) => void
+  /** Confirms import-confirm with the values it holds. */
+  onConfirmImport: (values: ImportValues) => void
   onCancel: () => void
   onRetry: () => void
   onClose: () => void
@@ -76,12 +77,6 @@ type EmbedderDownloadDialogViewProps = {
    * needed by Storybook's ThemeMatrix so each themed wrapper hosts
    * its own modal. */
   portalHost?: string
-  /** Execution providers the host's platform / ORT build supports.
-   * The dialog renders them as-is — no model-side filtering. Hosts
-   * enumerate via the driver (platform detection + bundled ORT
-   * introspection). Defaults to `['cpu']` if omitted, which yields
-   * a degenerate single-option picker. */
-  availableEps?: readonly ExecutionProvider[]
 }
 
 export function EmbedderDownloadDialogView(props: EmbedderDownloadDialogViewProps) {
@@ -129,6 +124,7 @@ function titleFor(state: DialogState): string {
     case 'ep-picker':
       return t('embedder:title.epPicker', { model: state.meta.displayName })
     case 'import-confirm':
+    case 'importing':
       return t('embedder:title.import')
     case 'downloading':
       return t('embedder:title.downloading', { model: state.meta.displayName })
@@ -149,6 +145,8 @@ function failedTitle(reason: FailReason): string {
       return t('embedder:failedTitle.cardFetchFailed')
     case 'resolve-failed':
       return t('embedder:failedTitle.resolveFailed')
+    case 'collision':
+      return t('embedder:failedTitle.resolveFailed')
     case 'download-failed':
       return t('embedder:failedTitle.downloadFailed')
     case 'validation-failed':
@@ -161,6 +159,8 @@ function failedTitle(reason: FailReason): string {
       return t('embedder:failedTitle.smokeTestFailed')
     case 'persist-failed':
       return t('embedder:failedTitle.persistFailed')
+    case 'embedder-error':
+      return t('embedder:failedTitle.smokeTestFailed')
   }
 }
 
@@ -195,22 +195,11 @@ function Body(
         />
       )
     case 'ep-picker':
-      return (
-        <EpPickerBody
-          pickedEp={state.pickedEp}
-          onPick={props.onPickEp}
-          availableEps={props.availableEps ?? DEFAULT_AVAILABLE_EPS}
-        />
-      )
+      return <EpPickerBody />
     case 'import-confirm':
-      return (
-        <ImportConfirmBody
-          availableEps={props.availableEps ?? DEFAULT_AVAILABLE_EPS}
-          bundle={state.bundle}
-          pickedEp={state.pickedEp}
-          onPick={props.onPickEp}
-        />
-      )
+      return <ImportConfirmBody bundle={state.bundle} values={state.values} />
+    case 'importing':
+      return <ImportingBody />
     case 'downloading':
       return (
         <DownloadingBody progressByFile={state.progressByFile} totalBytes={state.meta.sizeBytes} />
@@ -405,68 +394,17 @@ function LicenseBody({
   )
 }
 
-function EpSelectRow({
-  pickedEp,
-  onPick,
-  availableEps,
-}: {
-  pickedEp: ExecutionProvider
-  onPick: (ep: ExecutionProvider) => void
-  availableEps: readonly ExecutionProvider[]
-}) {
-  const options: SelectOption[] = useMemo(
-    () => availableEps.map((ep) => ({ value: ep, label: ep })),
-    [availableEps],
-  )
-  return (
-    <View className="gap-2">
-      <Text size="sm" variant="muted">
-        {t('embedder:ep.label')}
-      </Text>
-      <Select
-        options={options}
-        value={pickedEp}
-        onValueChange={onPick}
-        mode="radio"
-        label={t('embedder:ep.label')}
-      />
-      <Text size="sm" variant="muted">
-        {t('embedder:ep.warning')}
-      </Text>
-    </View>
-  )
-}
-
-function EpPickerBody({
-  pickedEp,
-  onPick,
-  availableEps,
-}: {
-  pickedEp: ExecutionProvider
-  onPick: (ep: ExecutionProvider) => void
-  availableEps: readonly ExecutionProvider[]
-}) {
+function EpPickerBody() {
   return (
     <View className="gap-3">
       <Text variant="secondary" size="sm">
         {t('embedder:ep.pickHint')}
       </Text>
-      <EpSelectRow pickedEp={pickedEp} onPick={onPick} availableEps={availableEps} />
     </View>
   )
 }
 
-function ImportConfirmBody({
-  bundle,
-  pickedEp,
-  onPick,
-  availableEps,
-}: {
-  bundle: { modelId: string; files: readonly { name: string; sizeBytes: number }[] }
-  pickedEp: ExecutionProvider
-  onPick: (ep: ExecutionProvider) => void
-  availableEps: readonly ExecutionProvider[]
-}) {
+function ImportConfirmBody({ bundle, values }: { bundle: ImportBundle; values: ImportValues }) {
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"
@@ -479,7 +417,7 @@ function ImportConfirmBody({
       <View className="gap-1">
         <Text size="sm">
           <Text variant="muted">{t('embedder:import.modelIdLabel')}</Text>
-          {bundle.modelId}
+          {values.modelId}
         </Text>
         <Text size="sm" variant="muted">
           {t('embedder:import.filesLabel')}
@@ -493,8 +431,15 @@ function ImportConfirmBody({
           </Text>
         ))}
       </View>
-      <EpSelectRow pickedEp={pickedEp} onPick={onPick} availableEps={availableEps} />
     </ScrollView>
+  )
+}
+
+function ImportingBody() {
+  return (
+    <View className="items-center gap-3 py-6">
+      <Spinner />
+    </View>
   )
 }
 
@@ -576,11 +521,7 @@ function progressBarWidth(progress: FileProgress): `${number}%` {
   return `${Math.min(100, (progress.bytesReceived / total) * 100)}%`
 }
 
-function VerifyingBody({
-  verifyByFile,
-}: {
-  verifyByFile: Record<string, 'pending' | 'ok' | 'fail'>
-}) {
+function VerifyingBody({ verifyByFile }: { verifyByFile: Record<string, VerifyResult> }) {
   const entries = Object.entries(verifyByFile)
   return (
     <ScrollView
@@ -594,6 +535,7 @@ function VerifyingBody({
             {status === 'ok' && '✓ '}
             {status === 'fail' && '✗ '}
             {status === 'pending' && '… '}
+            {status === 'hashed' && '· '}
             {file}
           </Text>
           <Text variant="muted" size="sm">
@@ -652,6 +594,8 @@ function FailedBody({ reason }: { reason: FailReason }) {
           <TechnicalDetail detail={reason.message} />
         </View>
       )
+    case 'collision':
+      return <Text>{t('embedder:failure.resolveLead')}</Text>
     case 'download-failed':
       return (
         <View className="gap-2">
@@ -712,6 +656,8 @@ function FailedBody({ reason }: { reason: FailReason }) {
           <TechnicalDetail detail={reason.message} />
         </View>
       )
+    case 'embedder-error':
+      return <TechnicalDetail detail={reason.message} />
   }
 }
 
@@ -755,7 +701,7 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
           <Button variant="secondary" onPress={props.onCancel}>
             <Text>{t('embedder:action.cancel')}</Text>
           </Button>
-          <Button variant="primary" onPress={props.onContinueEp}>
+          <Button variant="primary" onPress={() => props.onContinueEp(state.hf.options)}>
             <Text>{t('embedder:action.continue')}</Text>
           </Button>
         </DialogFooter>
@@ -766,8 +712,20 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
           <Button variant="secondary" onPress={props.onCancel}>
             <Text>{t('embedder:action.cancel')}</Text>
           </Button>
-          <Button variant="primary" onPress={props.onConfirmImport}>
+          <Button
+            variant="primary"
+            disabled={state.values.modelId === ''}
+            onPress={() => props.onConfirmImport(state.values)}
+          >
             <Text>{t('embedder:action.import')}</Text>
+          </Button>
+        </DialogFooter>
+      )
+    case 'importing':
+      return (
+        <DialogFooter>
+          <Button variant="secondary" onPress={props.onCancel}>
+            <Text>{t('embedder:action.cancel')}</Text>
           </Button>
         </DialogFooter>
       )
@@ -826,8 +784,7 @@ type EmbedderDownloadDialogProps = {
   init: DialogInit
   driver: DialogDriver
   onResolve: (result: DialogResolution) => void
-  /** See EmbedderDownloadDialogViewProps.availableEps. Also selects the EP the
-   * post-verify load is attempted under. */
+  /** Execution providers this platform offers; the catalog path's post-verify load names the first. */
   availableEps?: readonly ExecutionProvider[]
 }
 
@@ -843,8 +800,7 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
   // carry licenseText, but persistInstall (fired from the verifying effect)
   // needs the exact text the user accepted in the 'license' state.
   const licenseTextRef = useRef('')
-  // The EP the post-verify load is attempted under. 'ep-picker' is unreachable
-  // today, so this is the host's first available provider.
+  // The EP the catalog path's post-verify load is reported under: the host's first provider.
   const smokeTestEp = (props.availableEps ?? DEFAULT_AVAILABLE_EPS)[0] ?? 'cpu'
 
   useEffect(() => {
@@ -866,6 +822,7 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
           licenseName: res.licenseName,
           licenseKind: res.licenseKind,
           licenseLink: res.licenseLink,
+          variant: 'catalog',
         })
       })
       .catch((err: unknown) => {
@@ -877,35 +834,6 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
       cancelled = true
     }
   }, [state.kind, driver, init])
-
-  const resolvingHfInput =
-    state.kind === 'resolving' && state.init.kind === 'hf-id' ? state.init.input : null
-  useEffect(() => {
-    if (resolvingHfInput === null) return
-    const id = resolvingHfInput
-    let cancelled = false
-    driver
-      .fetchModelCard({ kind: 'hf-id', id })
-      .then((res) => {
-        if (cancelled) return
-        dispatch({
-          type: 'card-fetched',
-          meta: res.meta,
-          licenseText: res.licenseText,
-          licenseName: res.licenseName,
-          licenseKind: res.licenseKind,
-          licenseLink: res.licenseLink,
-        })
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return
-        const message = err instanceof Error ? err.message : String(err)
-        dispatch({ type: 'card-fetch-failed', message })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [driver, resolvingHfInput])
 
   useEffect(() => {
     if (state.kind !== 'downloading') return
@@ -1024,7 +952,7 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
         return
       }
       if (cancelled) return
-      dispatch({ type: 'all-verified' })
+      dispatch({ type: 'all-verified', modelId: init.entry.id })
     })()
     return () => {
       cancelled = true
@@ -1040,7 +968,7 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
     if (s.kind === 'done') {
       return lastUserActionRef.current === 'declined'
         ? { kind: 'declined' }
-        : { kind: 'installed', meta: s.meta }
+        : { kind: 'installed', modelId: s.modelId, meta: s.meta }
     }
     if (s.kind === 'failed') {
       return s.reason.kind === 'cancelled'
@@ -1112,15 +1040,13 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
   return (
     <EmbedderDownloadDialogView
       open={open}
-      availableEps={props.availableEps}
       onOpenChange={handleOpenChange}
       state={state}
       onAcceptLicense={() => dispatch({ type: 'license-accepted' })}
       onDeclineLicense={() => handleOpenChange(false)}
       onSubmitHfInput={(input) => dispatch({ type: 'submit-hf-input', input })}
-      onPickEp={(ep) => dispatch({ type: 'ep-picked', ep })}
-      onContinueEp={() => dispatch({ type: 'ep-confirmed' })}
-      onConfirmImport={() => dispatch({ type: 'license-accepted' })}
+      onContinueEp={(options) => dispatch({ type: 'ep-confirmed', options })}
+      onConfirmImport={(values) => dispatch({ type: 'import-confirmed', values })}
       onCancel={() => handleOpenChange(false)}
       onRetry={() => dispatch({ type: 'retry' })}
       onClose={() => handleOpenChange(false)}

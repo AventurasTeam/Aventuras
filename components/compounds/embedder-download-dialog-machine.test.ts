@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
 
+import type { DownloadPlanRow, HfGraphOption } from '@/lib/embedder'
+
 import {
   type CatalogEntry,
+  type DialogAction,
   type DialogState,
+  type FailReason,
+  type HfSeed,
   type ImportBundle,
+  type ImportFailure,
+  type ImportValues,
+  type InstallOptions,
   type ModelMeta,
   initialState,
   reducer,
@@ -15,6 +23,7 @@ const sampleEntry: CatalogEntry = {
   source: 'huggingface.co/Xenova/all-MiniLM-L6-v2-q8',
   revision: 'abc123def456',
   sizeBytes: 25_000_000,
+  dim: 384,
   files: ['model.onnx', 'tokenizer.json', 'tokenizer_config.json'],
   expectedSha256: {
     'model.onnx': 'aaa',
@@ -31,273 +40,545 @@ const sampleMeta: ModelMeta = {
   fileCount: sampleEntry.files.length,
 }
 
-const sampleBundle: ImportBundle = {
-  modelId: 'my-org/my-finetune',
-  files: [
-    { name: 'model.onnx', path: '/tmp/model.onnx', sizeBytes: 42_000_000 },
-    { name: 'tokenizer.json', path: '/tmp/tokenizer.json', sizeBytes: 1_200_000 },
-    { name: 'tokenizer_config.json', path: '/tmp/tokenizer_config.json', sizeBytes: 3_000 },
+const HF_ID = 'acme/tiny-embedder'
+const HF_SHA = '5090578d9565bb06545b4552f76e6bc2c93e4a66'
+const CORE_BYTES = 712_677
+
+const planRow = (repoPath: string, fileName: string, sizeBytes: number): DownloadPlanRow => ({
+  url: `https://huggingface.co/${HF_ID}/resolve/${HF_SHA}/${repoPath}`,
+  fileName,
+  repoPath,
+  expectedSha256: null,
+  sizeBytes,
+})
+
+const quantizedGraph: HfGraphOption = {
+  repoPath: 'onnx/model_quantized.onnx',
+  sizeBytes: 23_000_000,
+  sidecars: [],
+  graph: planRow('onnx/model_quantized.onnx', 'model.onnx', 23_000_000),
+}
+
+const shardedGraph: HfGraphOption = {
+  repoPath: 'onnx/model_fp16.onnx',
+  sizeBytes: 300_000_000,
+  sidecars: [
+    planRow('onnx/model_fp16.onnx_data', 'model_fp16.onnx_data', 200_000_000),
+    planRow('onnx/model_fp16.onnx_data_1', 'model_fp16.onnx_data_1', 99_500_000),
   ],
+  graph: planRow('onnx/model_fp16.onnx', 'model.onnx', 500_000),
+}
+
+const hfOptions: InstallOptions = {
+  ep: 'cpu',
+  documentPrefix: '',
+  queryPrefix: '',
+  graphRepoPath: quantizedGraph.repoPath,
+}
+
+const hfSeed: HfSeed = {
+  modelId: HF_ID,
+  graphs: [quantizedGraph, shardedGraph],
+  coreBytes: CORE_BYTES,
+  coreFileCount: 3,
+  options: hfOptions,
+}
+
+const hfMeta: ModelMeta = {
+  displayName: HF_ID,
+  source: `https://huggingface.co/${HF_ID}`,
+  revision: HF_SHA,
+  sizeBytes: CORE_BYTES + quantizedGraph.sizeBytes,
+  fileCount: 4,
+}
+
+const hfCardFetched: DialogAction = {
+  type: 'card-fetched',
+  meta: hfMeta,
+  licenseText: '',
+  licenseName: '',
+  licenseKind: 'model-card',
+  variant: 'hf-id',
+  hf: hfSeed,
+}
+
+type LicenseState = Extract<DialogState, { kind: 'license' }>
+
+const hfLicense: LicenseState = {
+  kind: 'license',
+  meta: hfMeta,
+  licenseText: '',
+  licenseName: '',
+  licenseKind: 'model-card',
+  variant: 'hf-id',
+  hf: hfSeed,
+}
+
+const catalogLicense: LicenseState = {
+  kind: 'license',
+  meta: sampleMeta,
+  licenseText: '…',
+  licenseName: 'Apache 2.0',
+  licenseKind: 'license',
+  variant: 'catalog',
+}
+
+const sampleBundle: ImportBundle = {
+  handle: 'pick-1',
+  files: [
+    { name: 'model_quantized.onnx', sizeBytes: 42_000_000 },
+    { name: 'model_quantized.onnx_data', sizeBytes: 300_000_000 },
+    { name: 'config.json', sizeBytes: 1_000 },
+    { name: 'tokenizer.json', sizeBytes: 1_200_000 },
+    { name: 'tokenizer_config.json', sizeBytes: 3_000 },
+  ],
+}
+const BUNDLE_BYTES = 42_000_000 + 300_000_000 + 1_000 + 1_200_000 + 3_000
+
+const importValues: ImportValues = {
+  modelId: 'my-org/my-finetune',
+  options: {
+    ep: 'nnapi',
+    documentPrefix: 'search_document: ',
+    queryPrefix: '',
+    graphRepoPath: null,
+  },
 }
 
 describe('initialState', () => {
   it('catalog init jumps to card-fetch with derived meta', () => {
-    const state = initialState({ kind: 'catalog', entry: sampleEntry })
-    expect(state.kind).toBe('card-fetch')
-    if (state.kind === 'card-fetch') {
-      expect(state.meta.displayName).toBe(sampleEntry.displayName)
-      expect(state.meta.fileCount).toBe(3)
-    }
+    expect(initialState({ kind: 'catalog', entry: sampleEntry })).toEqual({
+      kind: 'card-fetch',
+      meta: sampleMeta,
+    })
   })
 
-  it('hf-id init with non-empty input goes to resolving', () => {
-    const state = initialState({ kind: 'hf-id', input: 'Xenova/all-MiniLM-L6-v2-q8' })
-    expect(state.kind).toBe('resolving')
+  it('hf-id init with non-empty input goes to resolving with that input', () => {
+    expect(initialState({ kind: 'hf-id', input: HF_ID })).toEqual({
+      kind: 'resolving',
+      input: HF_ID,
+    })
   })
 
   it('hf-id init with empty input goes to hf-input', () => {
-    const state = initialState({ kind: 'hf-id', input: '' })
-    expect(state.kind).toBe('hf-input')
+    expect(initialState({ kind: 'hf-id', input: '' })).toEqual({ kind: 'hf-input' })
   })
 
-  it('import init jumps to import-confirm with pickedEp from init', () => {
-    const state = initialState({ kind: 'import', files: sampleBundle, ep: 'cpu' })
-    expect(state.kind).toBe('import-confirm')
-    if (state.kind === 'import-confirm') {
-      expect(state.pickedEp).toBe('cpu')
-      expect(state.bundle).toBe(sampleBundle)
+  it('import init opens import-confirm with an empty id, empty prefixes and CPU by default', () => {
+    expect(initialState({ kind: 'import', bundle: sampleBundle })).toEqual({
+      kind: 'import-confirm',
+      bundle: sampleBundle,
+      values: {
+        modelId: '',
+        options: { ep: 'cpu', documentPrefix: '', queryPrefix: '', graphRepoPath: null },
+      },
+      failure: null,
+    })
+  })
+
+  it("import init takes the host's default EP", () => {
+    const state = initialState({ kind: 'import', bundle: sampleBundle }, 'xnnpack')
+    expect(state.kind === 'import-confirm' && state.values.options.ep).toBe('xnnpack')
+  })
+})
+
+describe('reducer — the HF-id path', () => {
+  it('runs hf-input → resolving → license → ep-picker → downloading → verifying → done', () => {
+    let state = initialState({ kind: 'hf-id', input: '' })
+    const kinds: string[] = [state.kind]
+    const step = (action: DialogAction) => {
+      state = reducer(state, action)
+      kinds.push(state.kind)
+    }
+
+    step({ type: 'submit-hf-input', input: HF_ID })
+    step(hfCardFetched)
+    step({ type: 'license-accepted' })
+    step({ type: 'ep-confirmed', options: { ...hfOptions, graphRepoPath: shardedGraph.repoPath } })
+    step({
+      type: 'files-planned',
+      files: ['model.onnx', 'model_fp16.onnx_data', 'model_fp16.onnx_data_1', 'config.json'],
+    })
+    step({ type: 'all-downloaded' })
+    step({ type: 'verify-progress', file: 'config.json', result: 'hashed' })
+    step({ type: 'all-verified', modelId: HF_ID })
+
+    expect(kinds).toEqual([
+      'hf-input',
+      'resolving',
+      'license',
+      'ep-picker',
+      'downloading',
+      'downloading',
+      'verifying',
+      'verifying',
+      'done',
+    ])
+    expect(state).toEqual({
+      kind: 'done',
+      modelId: HF_ID,
+      meta: { ...hfMeta, sizeBytes: CORE_BYTES + 300_000_000, fileCount: 6 },
+    })
+  })
+
+  it('carries the variant and the HF seed from resolving into license', () => {
+    expect(reducer({ kind: 'resolving', input: HF_ID }, hfCardFetched)).toEqual(hfLicense)
+  })
+
+  it('license-accepted on an HF-id license opens ep-picker with the seed', () => {
+    expect(reducer(hfLicense, { type: 'license-accepted' })).toEqual({
+      kind: 'ep-picker',
+      meta: hfMeta,
+      hf: hfSeed,
+    })
+  })
+
+  it('license-accepted on an HF-id license with no seed stays put', () => {
+    const seedless: LicenseState = { ...hfLicense, hf: undefined }
+    expect(reducer(seedless, { type: 'license-accepted' })).toBe(seedless)
+  })
+
+  it('ep-confirmed sizes the download from the default graph when that one is kept', () => {
+    const state = reducer(
+      { kind: 'ep-picker', meta: hfMeta, hf: hfSeed },
+      { type: 'ep-confirmed', options: hfOptions },
+    )
+    expect(state).toEqual({
+      kind: 'downloading',
+      meta: { ...hfMeta, sizeBytes: CORE_BYTES + 23_000_000, fileCount: 4 },
+      progressByFile: {},
+    })
+  })
+
+  it.each([
+    ['not-found', 'not found'],
+    ['gated', 'gated'],
+    ['unreachable', 'HTTP 503'],
+  ] as const)('resolve-failed (%s) fails as resolve-failed with its cause', (cause, message) => {
+    expect(
+      reducer({ kind: 'resolving', input: HF_ID }, { type: 'resolve-failed', cause, message }),
+    ).toEqual({
+      kind: 'failed',
+      meta: null,
+      reason: { kind: 'resolve-failed', cause, message },
+    })
+  })
+
+  it('a card fetch that fails after resolution reads as unreachable', () => {
+    expect(
+      reducer(
+        { kind: 'resolving', input: HF_ID },
+        { type: 'card-fetch-failed', message: 'timeout' },
+      ),
+    ).toEqual({
+      kind: 'failed',
+      meta: null,
+      reason: { kind: 'resolve-failed', cause: 'unreachable', message: 'timeout' },
+    })
+  })
+
+  it('validation-failed is reachable from resolving', () => {
+    expect(
+      reducer(
+        { kind: 'resolving', input: HF_ID },
+        { type: 'validation-failed', missingFiles: ['model.onnx'] },
+      ),
+    ).toEqual({
+      kind: 'failed',
+      meta: null,
+      reason: { kind: 'validation-failed', missingFiles: ['model.onnx'] },
+    })
+  })
+
+  it('the collision outcome is reachable from resolving', () => {
+    const collision = { kind: 'installed' } as const
+    expect(
+      reducer(
+        { kind: 'resolving', input: HF_ID },
+        { type: 'collision', modelId: HF_ID, collision },
+      ),
+    ).toEqual({
+      kind: 'failed',
+      meta: null,
+      reason: { kind: 'collision', modelId: HF_ID, collision },
+    })
+  })
+
+  it('retry from resolve-failed returns to hf-input', () => {
+    const failed: DialogState = {
+      kind: 'failed',
+      meta: null,
+      reason: { kind: 'resolve-failed', cause: 'not-found', message: 'not found' },
+    }
+    expect(reducer(failed, { type: 'retry' })).toEqual({ kind: 'hf-input' })
+  })
+
+  it.each<FailReason>([
+    { kind: 'collision', modelId: HF_ID, collision: { kind: 'installed' } },
+    { kind: 'validation-failed', missingFiles: ['config.json'] },
+  ])('$kind takes no retry', (reason) => {
+    const failed: DialogState = { kind: 'failed', meta: null, reason }
+    expect(reducer(failed, { type: 'retry' })).toBe(failed)
+  })
+})
+
+describe('reducer — the import loop', () => {
+  it('confirm → importing → back to import-confirm with the failure and values kept → importing → done', () => {
+    let state = initialState({ kind: 'import', bundle: sampleBundle })
+
+    state = reducer(state, { type: 'import-confirmed', values: importValues })
+    expect(state).toEqual({
+      kind: 'importing',
+      bundle: sampleBundle,
+      values: importValues,
+      phase: 'copying',
+    })
+
+    state = reducer(state, { type: 'import-phase', phase: 'testing' })
+    expect(state).toEqual({
+      kind: 'importing',
+      bundle: sampleBundle,
+      values: importValues,
+      phase: 'testing',
+    })
+
+    const failure: ImportFailure = {
+      kind: 'smoke-test-failed',
+      ep: 'nnapi',
+      message: 'NNAPI rejected the graph',
+    }
+    state = reducer(state, { type: 'import-failed', failure })
+    expect(state).toEqual({
+      kind: 'import-confirm',
+      bundle: sampleBundle,
+      values: importValues,
+      failure,
+    })
+
+    const onCpu: ImportValues = { ...importValues, options: { ...importValues.options, ep: 'cpu' } }
+    state = reducer(state, { type: 'import-confirmed', values: onCpu })
+    expect(state).toEqual({
+      kind: 'importing',
+      bundle: sampleBundle,
+      values: onCpu,
+      phase: 'copying',
+    })
+
+    state = reducer(state, { type: 'all-verified', modelId: onCpu.modelId })
+    expect(state).toEqual({
+      kind: 'done',
+      modelId: 'my-org/my-finetune',
+      meta: {
+        displayName: 'my-org/my-finetune',
+        source: 'custom-import',
+        revision: '',
+        sizeBytes: BUNDLE_BYTES,
+        fileCount: 5,
+      },
+    })
+  })
+
+  it('cancel from import-confirm and from importing fails as cancelled', () => {
+    const confirm = initialState({ kind: 'import', bundle: sampleBundle })
+    const importing = reducer(confirm, { type: 'import-confirmed', values: importValues })
+
+    for (const state of [confirm, importing]) {
+      expect(reducer(state, { type: 'cancel' })).toEqual({
+        kind: 'failed',
+        meta: null,
+        reason: { kind: 'cancelled' },
+      })
     }
   })
 })
 
-describe('reducer — hf-input state', () => {
-  it('submit-hf-input transitions to resolving with synthetic hf-id init', () => {
-    const before: DialogState = { kind: 'hf-input' }
-    const after = reducer(before, { type: 'submit-hf-input', input: 'Xenova/all-MiniLM-L6-v2-q8' })
-    expect(after.kind).toBe('resolving')
-    if (after.kind === 'resolving') {
-      expect(after.init.kind).toBe('hf-id')
-      if (after.init.kind === 'hf-id') {
-        expect(after.init.input).toBe('Xenova/all-MiniLM-L6-v2-q8')
-      }
-    }
+describe('reducer — embedder errors', () => {
+  const importing: DialogState = {
+    kind: 'importing',
+    bundle: sampleBundle,
+    values: importValues,
+    phase: 'copying',
+  }
+
+  it.each([
+    ['downloading', { kind: 'downloading', meta: sampleMeta, progressByFile: {} }],
+    ['verifying', { kind: 'verifying', meta: sampleMeta, verifyByFile: {} }],
+  ] as const)('%s fails as embedder-error with the message', (_kind, state) => {
+    expect(reducer(state, { type: 'embedder-error', message: 'a remove is under way' })).toEqual({
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'embedder-error', message: 'a remove is under way' },
+    })
+  })
+
+  it('importing fails as embedder-error, its meta derived from the bundle', () => {
+    const state = reducer(importing, { type: 'embedder-error', message: 'a remove is under way' })
+    expect(state).toEqual({
+      kind: 'failed',
+      meta: expect.objectContaining({ displayName: 'my-org/my-finetune', fileCount: 5 }),
+      reason: { kind: 'embedder-error', message: 'a remove is under way' },
+    })
+  })
+
+  it('embedder-error takes no retry', () => {
+    const failed = reducer(importing, { type: 'embedder-error', message: 'x' })
+    expect(reducer(failed, { type: 'retry' })).toBe(failed)
+  })
+})
+
+describe('reducer — actions a state does not take leave it unchanged', () => {
+  it.each([
+    [{ kind: 'hf-input' }, { type: 'license-accepted' }],
+    [
+      { kind: 'resolving', input: HF_ID },
+      { type: 'import-confirmed', values: importValues },
+    ],
+    [catalogLicense, { type: 'ep-confirmed', options: hfOptions }],
+    [{ kind: 'ep-picker', meta: hfMeta, hf: hfSeed }, { type: 'license-accepted' }],
+    [
+      initialState({ kind: 'import', bundle: sampleBundle }),
+      { type: 'all-verified', modelId: 'x' },
+    ],
+    [
+      { kind: 'downloading', meta: sampleMeta, progressByFile: {} },
+      { type: 'import-phase', phase: 'saving' },
+    ],
+  ] as const)('%#', (state, action) => {
+    expect(reducer(state as DialogState, action as DialogAction)).toBe(state)
   })
 })
 
 describe('reducer — card-fetch state', () => {
-  it('card-fetched transitions to license', () => {
-    const before: DialogState = { kind: 'card-fetch', meta: sampleMeta }
-    const after = reducer(before, {
-      type: 'card-fetched',
-      meta: sampleMeta,
-      licenseText: 'Apache 2.0 …',
-      licenseName: 'Apache 2.0',
-      licenseKind: 'license',
-    })
-    expect(after.kind).toBe('license')
-    if (after.kind === 'license') {
-      expect(after.licenseName).toBe('Apache 2.0')
-    }
+  it('card-fetched transitions to a catalog license', () => {
+    const after = reducer(
+      { kind: 'card-fetch', meta: sampleMeta },
+      {
+        type: 'card-fetched',
+        meta: sampleMeta,
+        licenseText: '…',
+        licenseName: 'Apache 2.0',
+        licenseKind: 'license',
+        variant: 'catalog',
+      },
+    )
+    expect(after).toEqual(catalogLicense)
   })
 
   it('card-fetch-failed transitions to failed with card-fetch-failed reason', () => {
-    const before: DialogState = { kind: 'card-fetch', meta: sampleMeta }
-    const after = reducer(before, {
-      type: 'card-fetch-failed',
-      message: 'Network unreachable',
+    expect(
+      reducer(
+        { kind: 'card-fetch', meta: sampleMeta },
+        { type: 'card-fetch-failed', message: 'Network unreachable' },
+      ),
+    ).toEqual({
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'card-fetch-failed', message: 'Network unreachable' },
     })
-    expect(after.kind).toBe('failed')
-    if (after.kind === 'failed') {
-      expect(after.reason.kind).toBe('card-fetch-failed')
-    }
   })
 
-  it('cancel from card-fetch transitions to failed with cancelled reason', () => {
-    const before: DialogState = { kind: 'card-fetch', meta: sampleMeta }
-    const after = reducer(before, { type: 'cancel' })
-    expect(after.kind).toBe('failed')
-  })
-
-  it('cancel from card-fetch sets reason.kind to cancelled', () => {
-    const before: DialogState = { kind: 'card-fetch', meta: sampleMeta }
-    const after = reducer(before, { type: 'cancel' })
-    expect(after.kind).toBe('failed')
-    if (after.kind === 'failed') {
-      expect(after.reason.kind).toBe('cancelled')
-    }
+  it('cancel from card-fetch fails as cancelled', () => {
+    expect(reducer({ kind: 'card-fetch', meta: sampleMeta }, { type: 'cancel' })).toEqual({
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'cancelled' },
+    })
   })
 })
 
 describe('reducer — license state', () => {
-  it('license-accepted transitions to downloading with empty progressByFile', () => {
-    const before: DialogState = {
-      kind: 'license',
+  it('license-accepted on a catalog license still goes straight to downloading', () => {
+    expect(reducer(catalogLicense, { type: 'license-accepted' })).toEqual({
+      kind: 'downloading',
       meta: sampleMeta,
-      licenseText: '…',
-      licenseName: 'Apache 2.0',
-      licenseKind: 'license',
-    }
-    const after = reducer(before, { type: 'license-accepted' })
-    expect(after.kind).toBe('downloading')
-    if (after.kind === 'downloading') {
-      expect(Object.keys(after.progressByFile)).toHaveLength(0)
-    }
+      progressByFile: {},
+    })
   })
 
-  it('license-declined transitions to done (container maps to declined resolution)', () => {
-    const before: DialogState = {
-      kind: 'license',
+  it('license-declined lands on done with no model (the container resolves it as declined)', () => {
+    expect(reducer(catalogLicense, { type: 'license-declined' })).toEqual({
+      kind: 'done',
       meta: sampleMeta,
-      licenseText: '…',
-      licenseName: 'Apache 2.0',
-      licenseKind: 'license',
-    }
-    const after = reducer(before, { type: 'license-declined' })
-    expect(after.kind).toBe('done')
-  })
-})
-
-describe('reducer — import-confirm state', () => {
-  it('license-accepted transitions import-confirm to verifying via bundleToMeta', () => {
-    const before: DialogState = {
-      kind: 'import-confirm',
-      bundle: sampleBundle,
-      pickedEp: 'cpu',
-    }
-    const after = reducer(before, { type: 'license-accepted' })
-    expect(after.kind).toBe('verifying')
-    if (after.kind === 'verifying') {
-      expect(after.meta.displayName).toBe(sampleBundle.modelId)
-      expect(after.meta.fileCount).toBe(sampleBundle.files.length)
-      expect(Object.keys(after.verifyByFile)).toHaveLength(0)
-    }
-  })
-
-  it('ep-picked stages the new EP without transitioning out of import-confirm', () => {
-    const before: DialogState = {
-      kind: 'import-confirm',
-      bundle: sampleBundle,
-      pickedEp: 'cpu',
-    }
-    const after = reducer(before, { type: 'ep-picked', ep: 'nnapi' })
-    expect(after.kind).toBe('import-confirm')
-    if (after.kind === 'import-confirm') {
-      expect(after.pickedEp).toBe('nnapi')
-      expect(after.bundle).toBe(sampleBundle)
-    }
-  })
-})
-
-describe('reducer — ep-picker state', () => {
-  it('ep-picked stages the new EP without transitioning out of ep-picker', () => {
-    const before: DialogState = { kind: 'ep-picker', meta: sampleMeta, pickedEp: 'cpu' }
-    const after = reducer(before, { type: 'ep-picked', ep: 'coreml' })
-    expect(after.kind).toBe('ep-picker')
-    if (after.kind === 'ep-picker') {
-      expect(after.pickedEp).toBe('coreml')
-    }
-  })
-
-  it('ep-confirmed transitions ep-picker to downloading', () => {
-    const before: DialogState = { kind: 'ep-picker', meta: sampleMeta, pickedEp: 'nnapi' }
-    const after = reducer(before, { type: 'ep-confirmed' })
-    expect(after.kind).toBe('downloading')
-    if (after.kind === 'downloading') {
-      expect(Object.keys(after.progressByFile)).toHaveLength(0)
-    }
+      modelId: '',
+    })
   })
 })
 
 describe('reducer — downloading state', () => {
   it('download-progress updates per-file progress', () => {
-    const before: DialogState = {
-      kind: 'downloading',
-      meta: sampleMeta,
-      progressByFile: {},
-    }
-    const after = reducer(before, {
-      type: 'download-progress',
-      file: 'model.onnx',
-      bytesReceived: 5_000_000,
-      bytesTotal: 25_000_000,
-    })
-    expect(after.kind).toBe('downloading')
-    if (after.kind === 'downloading') {
-      expect(after.progressByFile['model.onnx']).toEqual({
-        kind: 'downloading',
+    const after = reducer(
+      { kind: 'downloading', meta: sampleMeta, progressByFile: {} },
+      {
+        type: 'download-progress',
+        file: 'model.onnx',
         bytesReceived: 5_000_000,
         bytesTotal: 25_000_000,
-      })
-    }
-  })
-
-  it('download-complete marks file done, preserving bytesTotal for the running total', () => {
-    const before: DialogState = {
-      kind: 'downloading',
-      meta: sampleMeta,
-      progressByFile: {
-        'model.onnx': { kind: 'downloading', bytesReceived: 25_000_000, bytesTotal: 25_000_000 },
       },
-    }
-    const after = reducer(before, { type: 'download-complete', file: 'model.onnx' })
-    if (after.kind === 'downloading') {
-      expect(after.progressByFile['model.onnx']).toEqual({ kind: 'done', bytesTotal: 25_000_000 })
-    }
-  })
-
-  it('files-planned seeds every file as waiting without clobbering in-flight progress', () => {
-    const before: DialogState = {
-      kind: 'downloading',
-      meta: sampleMeta,
-      progressByFile: {
-        'model.onnx': { kind: 'downloading', bytesReceived: 1_000, bytesTotal: 25_000_000 },
-      },
-    }
-    const after = reducer(before, {
-      type: 'files-planned',
-      files: ['model.onnx', 'tokenizer.json', 'tokenizer_config.json'],
-    })
-    if (after.kind === 'downloading') {
-      expect(after.progressByFile['model.onnx']).toEqual({
-        kind: 'downloading',
-        bytesReceived: 1_000,
-        bytesTotal: 25_000_000,
-      })
-      expect(after.progressByFile['tokenizer.json']).toEqual({ kind: 'waiting' })
-      expect(after.progressByFile['tokenizer_config.json']).toEqual({ kind: 'waiting' })
-    }
-  })
-
-  it('all-downloaded transitions downloading to verifying with all files pending', () => {
-    const before: DialogState = {
-      kind: 'downloading',
-      meta: sampleMeta,
-      progressByFile: { 'model.onnx': { kind: 'done' }, 'tokenizer.json': { kind: 'done' } },
-    }
-    const after = reducer(before, { type: 'all-downloaded' })
-    expect(after.kind).toBe('verifying')
-    if (after.kind === 'verifying') {
-      expect(after.verifyByFile['model.onnx']).toBe('pending')
-      expect(after.verifyByFile['tokenizer.json']).toBe('pending')
-    }
-  })
-
-  it('download-failed transitions downloading to failed with download-failed reason', () => {
-    const before: DialogState = {
+    )
+    expect(after).toEqual({
       kind: 'downloading',
       meta: sampleMeta,
       progressByFile: {
         'model.onnx': { kind: 'downloading', bytesReceived: 5_000_000, bytesTotal: 25_000_000 },
       },
-    }
-    const after = reducer(before, {
-      type: 'download-failed',
-      file: 'model.onnx',
-      code: 'network',
-      detail: 'connection reset',
     })
-    // Asserted as a whole rather than narrowed: assertions nested inside an
-    // unchecked `if` silently pass when the reducer returns the wrong shape.
+  })
+
+  it('download-complete marks file done, preserving bytesTotal for the running total', () => {
+    const after = reducer(
+      {
+        kind: 'downloading',
+        meta: sampleMeta,
+        progressByFile: {
+          'model.onnx': { kind: 'downloading', bytesReceived: 25_000_000, bytesTotal: 25_000_000 },
+        },
+      },
+      { type: 'download-complete', file: 'model.onnx' },
+    )
+    expect(after.kind === 'downloading' && after.progressByFile['model.onnx']).toEqual({
+      kind: 'done',
+      bytesTotal: 25_000_000,
+    })
+  })
+
+  it('files-planned seeds every file as waiting without clobbering in-flight progress', () => {
+    const after = reducer(
+      {
+        kind: 'downloading',
+        meta: sampleMeta,
+        progressByFile: {
+          'model.onnx': { kind: 'downloading', bytesReceived: 1_000, bytesTotal: 25_000_000 },
+        },
+      },
+      { type: 'files-planned', files: ['model.onnx', 'tokenizer.json'] },
+    )
+    expect(after.kind === 'downloading' && after.progressByFile).toEqual({
+      'model.onnx': { kind: 'downloading', bytesReceived: 1_000, bytesTotal: 25_000_000 },
+      'tokenizer.json': { kind: 'waiting' },
+    })
+  })
+
+  it('all-downloaded transitions downloading to verifying with all files pending', () => {
+    const after = reducer(
+      {
+        kind: 'downloading',
+        meta: sampleMeta,
+        progressByFile: { 'model.onnx': { kind: 'done' }, 'tokenizer.json': { kind: 'done' } },
+      },
+      { type: 'all-downloaded' },
+    )
+    expect(after).toEqual({
+      kind: 'verifying',
+      meta: sampleMeta,
+      verifyByFile: { 'model.onnx': 'pending', 'tokenizer.json': 'pending' },
+    })
+  })
+
+  it('download-failed transitions downloading to failed with download-failed reason', () => {
+    const after = reducer(
+      { kind: 'downloading', meta: sampleMeta, progressByFile: {} },
+      { type: 'download-failed', file: 'model.onnx', code: 'network', detail: 'connection reset' },
+    )
     expect(after).toEqual({
       kind: 'failed',
       meta: sampleMeta,
@@ -311,167 +592,70 @@ describe('reducer — downloading state', () => {
   })
 
   it('retry from download-failed restarts the downloading manifest', () => {
-    const before: DialogState = {
-      kind: 'failed',
-      meta: sampleMeta,
-      reason: {
-        kind: 'download-failed',
-        failingFile: 'model.onnx',
-        code: 'network',
-        detail: 'connection reset',
+    const after = reducer(
+      {
+        kind: 'failed',
+        meta: sampleMeta,
+        reason: {
+          kind: 'download-failed',
+          failingFile: 'model.onnx',
+          code: 'network',
+          detail: 'reset',
+        },
       },
-    }
-    const after = reducer(before, { type: 'retry' })
-    expect(after.kind).toBe('downloading')
-    if (after.kind === 'downloading') {
-      expect(after.progressByFile).toEqual({})
-    }
+      { type: 'retry' },
+    )
+    expect(after).toEqual({ kind: 'downloading', meta: sampleMeta, progressByFile: {} })
   })
 
-  it('cancel from downloading transitions to failed with cancelled reason', () => {
-    const before: DialogState = {
-      kind: 'downloading',
-      meta: sampleMeta,
-      progressByFile: {},
-    }
-    const after = reducer(before, { type: 'cancel' })
-    expect(after.kind).toBe('failed')
+  it('cancel from downloading fails as cancelled', () => {
+    const after = reducer(
+      { kind: 'downloading', meta: sampleMeta, progressByFile: {} },
+      { type: 'cancel' },
+    )
+    expect(after).toEqual({ kind: 'failed', meta: sampleMeta, reason: { kind: 'cancelled' } })
   })
 })
 
 describe('reducer — verifying state', () => {
-  it('verify-progress updates per-file verify state', () => {
-    const before: DialogState = {
-      kind: 'verifying',
-      meta: sampleMeta,
-      verifyByFile: { 'model.onnx': 'pending' },
-    }
-    const after = reducer(before, {
-      type: 'verify-progress',
-      file: 'model.onnx',
-      result: 'ok',
-    })
-    if (after.kind === 'verifying') {
-      expect(after.verifyByFile['model.onnx']).toBe('ok')
-    }
-  })
-
-  it('all-verified transitions verifying to done', () => {
-    const before: DialogState = {
-      kind: 'verifying',
-      meta: sampleMeta,
-      verifyByFile: { 'model.onnx': 'ok', 'tokenizer.json': 'ok' },
-    }
-    const after = reducer(before, { type: 'all-verified' })
-    expect(after.kind).toBe('done')
-  })
-
-  it('verify-failed transitions to failed with hash-mismatch', () => {
-    const before: DialogState = {
-      kind: 'verifying',
-      meta: sampleMeta,
-      verifyByFile: { 'model.onnx': 'ok', 'tokenizer.json': 'pending' },
-    }
-    const after = reducer(before, { type: 'verify-failed', file: 'tokenizer.json' })
-    expect(after.kind).toBe('failed')
-    if (after.kind === 'failed') {
-      expect(after.reason.kind).toBe('hash-mismatch')
-      if (after.reason.kind === 'hash-mismatch') {
-        expect(after.reason.failingFile).toBe('tokenizer.json')
-      }
-    }
-  })
-
-  it('persist-failed transitions to failed with persist-failed reason (persistInstall rejection)', () => {
-    const before: DialogState = {
-      kind: 'verifying',
-      meta: sampleMeta,
-      verifyByFile: { 'model.onnx': 'ok', 'tokenizer.json': 'ok' },
-    }
-    const after = reducer(before, { type: 'persist-failed', message: 'disk full' })
-    expect(after.kind).toBe('failed')
-    if (after.kind === 'failed') {
-      expect(after.reason.kind).toBe('persist-failed')
-      if (after.reason.kind === 'persist-failed') {
-        expect(after.reason.message).toBe('disk full')
-      }
-    }
-  })
-})
-
-describe('reducer — failed state', () => {
-  it('retry from failed { card-fetch-failed } returns to card-fetch', () => {
-    const before: DialogState = {
-      kind: 'failed',
-      meta: sampleMeta,
-      reason: { kind: 'card-fetch-failed', message: 'network' },
-    }
-    const after = reducer(before, { type: 'retry' })
-    expect(after.kind).toBe('card-fetch')
-  })
-
-  it('close from failed stays in failed (terminal — container resolves)', () => {
-    const before: DialogState = {
-      kind: 'failed',
-      meta: sampleMeta,
-      reason: { kind: 'hash-mismatch', failingFile: 'x' },
-    }
-    const after = reducer(before, { type: 'close' })
-    expect(after.kind).toBe('failed')
-  })
-})
-
-describe('reducer — smoke test after verification', () => {
   const verifying: DialogState = {
     kind: 'verifying',
     meta: sampleMeta,
-    verifyByFile: { 'model.onnx': 'ok' },
+    verifyByFile: { 'model.onnx': 'pending', 'config.json': 'pending' },
   }
 
-  it('routes a failed load to smoke-test-failed carrying the attempted EP', () => {
-    const after = reducer(verifying, { type: 'smoke-test-failed', ep: 'nnapi' })
+  it.each(['ok', 'hashed'] as const)('verify-progress records %s', (result) => {
+    const after = reducer(verifying, { type: 'verify-progress', file: 'config.json', result })
+    expect(after.kind === 'verifying' && after.verifyByFile['config.json']).toBe(result)
+  })
 
-    expect(after).toEqual({
-      kind: 'failed',
+  it('all-verified transitions verifying to done with the model id', () => {
+    expect(
+      reducer(verifying, { type: 'all-verified', modelId: 'Xenova/all-MiniLM-L6-v2' }),
+    ).toEqual({
+      kind: 'done',
       meta: sampleMeta,
-      reason: { kind: 'smoke-test-failed', ep: 'nnapi' },
+      modelId: 'Xenova/all-MiniLM-L6-v2',
     })
   })
 
-  it('does not reach done once the load has failed', () => {
-    const failed = reducer(verifying, { type: 'smoke-test-failed', ep: 'cpu' })
-    expect(failed.kind).toBe('failed')
-    // all-verified is only meaningful from 'verifying'; a failed state ignores it.
-    expect(reducer(failed, { type: 'all-verified' }).kind).toBe('failed')
+  it('a digest that was computed and differed is a terminal hash mismatch', () => {
+    const failed = reducer(verifying, { type: 'verify-failed', file: 'model.onnx' })
+    expect(failed).toEqual({
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'hash-mismatch', failingFile: 'model.onnx' },
+    })
+    expect(reducer(failed, { type: 'retry' })).toBe(failed)
   })
 
-  it('leaves smoke-test-failed unretryable — a rebuilt session needs a fresh download', () => {
-    const failed = reducer(verifying, { type: 'smoke-test-failed', ep: 'cpu' })
-    const retried = reducer(failed, { type: 'retry' })
-    expect(retried.kind).toBe('failed')
-  })
-})
-
-describe('reducer — verify-error vs hash-mismatch', () => {
-  const verifying: DialogState = {
-    kind: 'verifying',
-    meta: sampleMeta,
-    verifyByFile: { 'model.onnx': 'pending' },
-  }
-
-  it('a digest that was computed and differed is a hash mismatch', () => {
-    const after = reducer(verifying, { type: 'verify-failed', file: 'model.onnx' })
-    expect(after.kind).toBe('failed')
-    if (after.kind === 'failed') expect(after.reason.kind).toBe('hash-mismatch')
-  })
-
-  it('a digest that could not be computed is a distinct, message-carrying failure', () => {
-    const after = reducer(verifying, {
+  it('a digest that could not be computed is a retryable, message-carrying failure', () => {
+    const failed = reducer(verifying, {
       type: 'verify-error',
       file: 'model.onnx',
       message: 'quick-crypto unavailable',
     })
-    expect(after).toEqual({
+    expect(failed).toEqual({
       kind: 'failed',
       meta: sampleMeta,
       reason: {
@@ -480,16 +664,45 @@ describe('reducer — verify-error vs hash-mismatch', () => {
         message: 'quick-crypto unavailable',
       },
     })
+    expect(reducer(failed, { type: 'retry' }).kind).toBe('downloading')
   })
 
-  it('verify-error is retryable — the bytes may be fine, the check could not run', () => {
-    const failed = reducer(verifying, { type: 'verify-error', file: 'model.onnx', message: 'boom' })
-    const retried = reducer(failed, { type: 'retry' })
-    expect(retried.kind).toBe('downloading')
+  it('a failed load is smoke-test-failed carrying the attempted EP, and stays terminal', () => {
+    const failed = reducer(verifying, { type: 'smoke-test-failed', ep: 'nnapi' })
+    expect(failed).toEqual({
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'smoke-test-failed', ep: 'nnapi' },
+    })
+    expect(reducer(failed, { type: 'all-verified', modelId: 'x' })).toBe(failed)
+    expect(reducer(failed, { type: 'retry' })).toBe(failed)
   })
 
-  it('a genuine hash mismatch stays terminal — retrying the same bytes cannot help', () => {
-    const failed = reducer(verifying, { type: 'verify-failed', file: 'model.onnx' })
-    expect(reducer(failed, { type: 'retry' }).kind).toBe('failed')
+  it('persist-failed transitions to failed with persist-failed reason', () => {
+    expect(reducer(verifying, { type: 'persist-failed', message: 'disk full' })).toEqual({
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'persist-failed', message: 'disk full' },
+    })
+  })
+})
+
+describe('reducer — failed state', () => {
+  it('retry from card-fetch-failed returns to card-fetch', () => {
+    const failed: DialogState = {
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'card-fetch-failed', message: 'network' },
+    }
+    expect(reducer(failed, { type: 'retry' })).toEqual({ kind: 'card-fetch', meta: sampleMeta })
+  })
+
+  it('close leaves a failed state as it is (the container resolves)', () => {
+    const failed: DialogState = {
+      kind: 'failed',
+      meta: sampleMeta,
+      reason: { kind: 'hash-mismatch', failingFile: 'x' },
+    }
+    expect(reducer(failed, { type: 'close' })).toBe(failed)
   })
 })
