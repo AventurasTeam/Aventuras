@@ -752,14 +752,6 @@ slice-planning gate forces its resolution before that slice is planned.
   at Slice 7.8's review (2026-12-07). **Settled by** a test with a
   malformed blob, then a raw-text read if it throws.
 
-- **Story Settings shows a stale re-embed count until the next
-  recount.** `components/compounds/story-status-pill.tsx` reads the
-  story's stale count from the store, and the Story Settings route never
-  refreshes it on open, so a count left high (a drain's skipped recount
-  for a story that left the batch) shows until something recounts it.
-  Found at Slice 7.8's review (2026-12-07). **Settled by** refreshing
-  the story's count when the route opens.
-
 - **A native `Popover` would open behind a Dialog.**
   `components/ui/popover.tsx` raises its overlay to 100 on web only; on
   native it stays at 0, under a Dialog's 50, as the native `Select` did
