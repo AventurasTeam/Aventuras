@@ -142,25 +142,25 @@ const importValues: ImportValues = {
 
 describe('initialState', () => {
   it('catalog init jumps to card-fetch with derived meta', () => {
-    expect(initialState({ kind: 'catalog', entry: sampleEntry })).toEqual({
+    expect(initialState({ kind: 'catalog', entry: sampleEntry }, 'cpu')).toEqual({
       kind: 'card-fetch',
       meta: sampleMeta,
     })
   })
 
   it('hf-id init with non-empty input goes to resolving with that input', () => {
-    expect(initialState({ kind: 'hf-id', input: HF_ID })).toEqual({
+    expect(initialState({ kind: 'hf-id', input: HF_ID }, 'cpu')).toEqual({
       kind: 'resolving',
       input: HF_ID,
     })
   })
 
   it('hf-id init with empty input goes to hf-input', () => {
-    expect(initialState({ kind: 'hf-id', input: '' })).toEqual({ kind: 'hf-input' })
+    expect(initialState({ kind: 'hf-id', input: '' }, 'cpu')).toEqual({ kind: 'hf-input' })
   })
 
-  it('import init opens import-confirm with an empty id, empty prefixes and CPU by default', () => {
-    expect(initialState({ kind: 'import', bundle: sampleBundle })).toEqual({
+  it('import init opens import-confirm with an empty id, empty prefixes and the given EP', () => {
+    expect(initialState({ kind: 'import', bundle: sampleBundle }, 'cpu')).toEqual({
       kind: 'import-confirm',
       bundle: sampleBundle,
       values: {
@@ -179,7 +179,7 @@ describe('initialState', () => {
 
 describe('reducer — the HF-id path', () => {
   it('runs hf-input → resolving → license → ep-picker → downloading → verifying → done', () => {
-    let state = initialState({ kind: 'hf-id', input: '' })
+    let state = initialState({ kind: 'hf-id', input: '' }, 'cpu')
     const kinds: string[] = [state.kind]
     const step = (action: DialogAction) => {
       state = reducer(state, action)
@@ -331,7 +331,7 @@ describe('reducer — the HF-id path', () => {
 
 describe('reducer — the import loop', () => {
   it('confirm → importing → back to import-confirm with the failure and values kept → importing → done', () => {
-    let state = initialState({ kind: 'import', bundle: sampleBundle })
+    let state = initialState({ kind: 'import', bundle: sampleBundle }, 'cpu')
 
     state = reducer(state, { type: 'import-confirmed', values: importValues })
     expect(state).toEqual({
@@ -387,7 +387,7 @@ describe('reducer — the import loop', () => {
   })
 
   it('cancel from import-confirm and from importing fails as cancelled', () => {
-    const confirm = initialState({ kind: 'import', bundle: sampleBundle })
+    const confirm = initialState({ kind: 'import', bundle: sampleBundle }, 'cpu')
     const importing = reducer(confirm, { type: 'import-confirmed', values: importValues })
 
     for (const state of [confirm, importing]) {
@@ -444,7 +444,7 @@ describe('reducer — actions a state does not take leave it unchanged', () => {
     [catalogLicense, { type: 'ep-confirmed', options: hfOptions }],
     [{ kind: 'ep-picker', meta: hfMeta, hf: hfSeed }, { type: 'license-accepted' }],
     [
-      initialState({ kind: 'import', bundle: sampleBundle }),
+      initialState({ kind: 'import', bundle: sampleBundle }, 'cpu'),
       { type: 'all-verified', modelId: 'x' },
     ],
     [

@@ -248,7 +248,7 @@ export type DialogDriver = {
   deletePartial(modelId: string): Promise<EmbedderDeletePartialOutcome>
 }
 
-export function initialState(init: DialogInit, defaultEp: ExecutionProvider = 'cpu'): DialogState {
+export function initialState(init: DialogInit, defaultEp: ExecutionProvider): DialogState {
   switch (init.kind) {
     case 'catalog': {
       const { entry } = init
