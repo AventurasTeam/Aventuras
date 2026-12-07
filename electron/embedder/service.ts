@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { mainExecutionProviders } from './execution-providers'
+import { isMainExecutionProvider, type ExecutionProviderName } from './execution-providers'
 import { embeddersRoot, requireModelDir } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderWriteResult } from './types'
@@ -40,7 +40,8 @@ type CountResult = { ok: true; counts: number[] } | { ok: false; error: Embedder
 // makes an acceptance criterion ("no embedder code runs before first call").
 const pipelines = new Map<string, Promise<FeaturePipeline>>()
 
-let pipelineFactory: (modelDir: string, ep: string) => Promise<FeaturePipeline> = buildPipeline
+let pipelineFactory: (modelDir: string, ep: ExecutionProviderName) => Promise<FeaturePipeline> =
+  buildPipeline
 
 // After an evict the key may hold a rebuild, which a later evict must still release.
 function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: Promise<T>): void {
@@ -51,7 +52,7 @@ function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: P
  * The EP `modelDir`'s session builds under: runtime.json's if this machine holds it, else cpu. A
  * file without a `catalog` or `user` source reads as absent, as the listing and native read it.
  */
-export function readRuntimeEp(modelDir: string): string {
+export function readRuntimeEp(modelDir: string): ExecutionProviderName {
   const path = join(modelDir, 'runtime.json')
   try {
     // lstat: a linked runtime.json would be read from outside the model folder.
@@ -61,7 +62,7 @@ export function readRuntimeEp(modelDir: string): string {
       source?: unknown
     }
     if (source !== 'catalog' && source !== 'user') return 'cpu'
-    return typeof ep === 'string' && mainExecutionProviders().includes(ep) ? ep : 'cpu'
+    return typeof ep === 'string' && isMainExecutionProvider(ep) ? ep : 'cpu'
   } catch {
     // Missing, unreadable or not JSON: the default runs, as for a curated model with no file.
     return 'cpu'
@@ -203,7 +204,7 @@ export async function countTokens(args: {
 }
 
 export function __setPipelineFactoryForTest(
-  factory: ((modelDir: string, ep: string) => Promise<FeaturePipeline>) | null,
+  factory: ((modelDir: string, ep: ExecutionProviderName) => Promise<FeaturePipeline>) | null,
 ): void {
   pipelineFactory = factory ?? buildPipeline
   pipelines.clear()
@@ -211,7 +212,10 @@ export function __setPipelineFactoryForTest(
   disposalsInFlight.clear()
 }
 
-async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipeline> {
+async function buildPipeline(
+  modelDir: string,
+  ep: ExecutionProviderName,
+): Promise<FeaturePipeline> {
   const transformers = await import('@huggingface/transformers')
   transformers.env.allowRemoteModels = false
   // pipeline()'s declared return is a union over every task's pipeline class,
@@ -347,7 +351,10 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
  * A smoke test in a pipeline built under `ep` outside the cache, disposed before it returns. An
  * empty or non-finite vector fails it; native's pooling throws on a non-finite one too.
  */
-export async function testPipelineUnder(modelDir: string, ep: string): Promise<SmokeResult> {
+export async function testPipelineUnder(
+  modelDir: string,
+  ep: ExecutionProviderName,
+): Promise<SmokeResult> {
   let pipe: FeaturePipeline
   try {
     pipe = await pipelineFactory(modelDir, ep)

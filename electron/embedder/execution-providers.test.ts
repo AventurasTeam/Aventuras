@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import {
   __setMainPlatformForTest,
+  isMainExecutionProvider,
   mainExecutionProviders,
   mainPlatformKey,
 } from './execution-providers'
@@ -59,5 +60,21 @@ describe('mainExecutionProviders', () => {
 
   it('is empty on a platform with no catalog key', () => {
     expect(mainExecutionProviders('freebsd')).toEqual([])
+  })
+})
+
+describe('isMainExecutionProvider', () => {
+  it.each<[NodeJS.Platform, string, boolean]>([
+    ['darwin', 'cpu', true],
+    ['darwin', 'coreml', true],
+    ['linux', 'coreml', false],
+    ['darwin', 'dml', false],
+    ['darwin', 'xnnpack', false],
+    ['darwin', 'cuda', false],
+    ['darwin', 'CoreML', false],
+    ['freebsd', 'cpu', false],
+  ])("on %s, holds %s in this machine's table: %s", (platform, ep, expected) => {
+    __setMainPlatformForTest(platform)
+    expect(isMainExecutionProvider(ep)).toBe(expected)
   })
 })

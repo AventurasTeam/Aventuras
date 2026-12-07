@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import { PLATFORM_EXECUTION_PROVIDERS as MAIN_PLATFORM_EXECUTION_PROVIDERS } from '@/electron/embedder/execution-providers'
+import {
+  PLATFORM_EXECUTION_PROVIDERS as MAIN_PLATFORM_EXECUTION_PROVIDERS,
+  type ExecutionProviderName as MainExecutionProviderName,
+} from '@/electron/embedder/execution-providers'
 
 import { getDefaultCatalogEntry, type CatalogModelEntry } from './catalog'
 import {
@@ -9,6 +12,7 @@ import {
   isExecutionProviderFor,
   PLATFORM_EXECUTION_PROVIDERS,
   type EmbedderPlatformKey,
+  type ExecutionProviderName,
 } from './execution-providers'
 
 // The shipped entries default to cpu everywhere, which a skipped catalog tier would still return.
@@ -21,6 +25,11 @@ describe('the execution-provider table', () => {
   // electron/ and lib/ share no imports, so main validates an EP against its own copy.
   it("keeps main's copy identical to lib/embedder's, order included", () => {
     expect(MAIN_PLATFORM_EXECUTION_PROVIDERS).toEqual(PLATFORM_EXECUTION_PROVIDERS)
+  })
+
+  // Type-level only: `pnpm typecheck` fails on a drift, the test run doesn't.
+  it("keeps main's EP name union identical to lib/embedder's", () => {
+    expectTypeOf<MainExecutionProviderName>().toEqualTypeOf<ExecutionProviderName>()
   })
 
   it('offers no EP for an unknown platform', () => {
