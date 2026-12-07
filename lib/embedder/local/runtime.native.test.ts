@@ -691,6 +691,18 @@ describe('the session cache keyed by folder (native)', () => {
     expect(harness.tokenizerBuilds).toBe(2)
   })
 
+  it('releases a built session when only its tokenizer fails, before the embed rejects', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    harness.failTokenizerBuilds = 1
+
+    const error = await rejectionOf(embedLocal('acme/tokenizer-fails', ['a']))
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect((error as Error).message).toBe('tokenizer build failed')
+    expect(harness.sessionCreates).toBe(1)
+    expect(harness.removalEvents).toEqual(['release'])
+  })
+
   describe('when a build an evict dropped fails after its rebuild', () => {
     it('keeps the rebuilt session cached, so the next evict releases it', async () => {
       vi.spyOn(logger, 'error').mockImplementation(() => {})
@@ -1014,6 +1026,21 @@ describe('setLocalModelEp (native)', () => {
     await embedLocal('acme/ep-test-fails', ['a'])
     expect(harness.sessionCreates).toBe(2)
     expect(harness.removalEvents).toEqual([])
+  })
+
+  it('writes nothing and releases the test session when only its tokenizer fails', async () => {
+    seed('acme--ep-tokenizer-fails')
+    harness.failTokenizerBuilds = 1
+
+    const error = await rejectionOf(
+      setLocalModelEp('acme/ep-tokenizer-fails', 'nnapi', 'user', { test: true }),
+    )
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect((error as Error).message).toBe('tokenizer build failed')
+    expect(harness.sessionCreates).toBe(1)
+    expect(harness.removalEvents).toEqual(['release'])
+    expect(fakeFs.folders['acme--ep-tokenizer-fails']).not.toHaveProperty('runtime.json')
   })
 
   it('writes nothing and releases the test session when its embed fails', async () => {
