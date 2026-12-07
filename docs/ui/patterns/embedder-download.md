@@ -670,7 +670,10 @@ works the same as desktop scroll.
 
 `Cancel` button is always reachable — even when the dialog body
 is scrolled, the action footer stays anchored at the bottom of the
-modal frame.
+modal frame, and on a phone the frame stays above the soft keyboard
+([overlays.md → Dialog — height and scroll](./overlays.md#dialog--height-and-scroll)).
+The option fields of `ep-picker` and the import confirmation scroll
+above that footer.
 
 ## Accessibility
 

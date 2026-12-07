@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Controller, useForm, useWatch, type Control } from 'react-hook-form'
-import { View } from 'react-native'
+import { ScrollView, View } from 'react-native'
 
 import {
   Accordion,
@@ -69,9 +69,15 @@ export function InstallOptionsForm({
     value: graph.repoPath,
     label: graphLabel(graph),
   }))
+  // The fields scroll and shrink while the actions stay outside them, so a short panel (a
+  // phone's keyboard up with Advanced open) keeps Cancel on screen (overlays.md → Pinned actions).
   return (
-    <View className="gap-4">
-      <View className="gap-3">
+    <View className="shrink gap-4">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        className="shrink"
+        contentContainerClassName="gap-3"
+      >
         {modelIdField?.(control)}
         {graphs.length > 1 ? (
           <Controller
@@ -128,7 +134,7 @@ export function InstallOptionsForm({
             </AccordionContent>
           </AccordionItem>
         </Accordion>
-      </View>
+      </ScrollView>
       <DialogFooter>
         <Button variant="secondary" onPress={onCancel}>
           <Text>{t('embedder:action.cancel')}</Text>

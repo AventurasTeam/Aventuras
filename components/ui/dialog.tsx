@@ -19,6 +19,7 @@ import {
 import { FadeIn, FadeOut } from 'react-native-reanimated'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
+import { DialogKeyboardFrame } from '@/components/ui/dialog-keyboard-frame'
 import { FocusOrigin, useDialogFocusReturn } from '@/components/ui/focus-return'
 import { Icon } from '@/components/ui/icon'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
@@ -70,8 +71,10 @@ function DialogOverlay({
 
 // The overlay is `position: fixed` and never scrolls, so a panel taller than the
 // viewport escapes past both edges — header above it, actions below it, neither
-// reachable. Cap the panel and scroll inside it instead.
+// reachable. Cap the panel and scroll inside it instead. Native caps against the
+// keyboard frame's space above the soft keyboard, so the actions stay above it too.
 const MAX_HEIGHT_RATIO = 0.9
+const NATIVE_MAX_HEIGHT = `${MAX_HEIGHT_RATIO * 100}%` as const
 
 // RN-web's disabled leaves the ×'s children clickable; its sr-only label still reaches Radix close.
 const CLOSE_GATED: ViewStyle = { pointerEvents: 'none' }
@@ -125,61 +128,66 @@ function DialogContent({
   return (
     <DialogPortal hostName={portalHost}>
       <DialogOverlay>
-        <DialogPrimitive.Content
-          ref={contentRef}
-          // A width override needs the `sm:` variant (`sm:max-w-xl`): tailwind-merge replaces
-          // only the same variant, so a bare `max-w-*` leaves the 32rem cap from `sm` up.
-          // On web Radix wraps the panel in an element that shrinks to fit, so `w-full` fills
-          // nothing there: the width comes from the viewport, inset as AlertDialog's is.
-          className={cn(
-            'relative z-50 mx-auto flex w-full max-w-[calc(100%-2rem)] flex-col rounded-lg border border-border bg-bg-overlay p-6 shadow-lg shadow-black/5 sm:max-w-lg',
-            !scrollable && 'gap-4',
-            Platform.select({
-              web: 'w-[calc(100vw-3rem)] max-w-[calc(100vw-3rem)] animate-fade-in',
-            }),
-            className,
-          )}
-          style={[{ maxHeight: height * MAX_HEIGHT_RATIO }, style]}
-          {...props}
-          {...focusReturn}
-          // The primitive claims the JS responder for every touch inside the
-          // dialog (its guard against a close-on-press overlay). Our native
-          // overlay is an Animated.View slot that ignores onPress, so the
-          // guard protects nothing — and the claim races native scroll
-          // interception on Android, making ScrollView gestures flaky to
-          // start. Drop it.
-          onStartShouldSetResponder={undefined}
-        >
-          <FocusOrigin />
-          {scrollable ? (
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              className="shrink"
-              contentContainerClassName="gap-4"
-            >
-              {children}
-            </ScrollView>
-          ) : (
-            <>{children}</>
-          )}
-          {hideCloseButton ? null : (
-            <DialogPrimitive.Close
-              disabled={closeDisabled}
-              className={cn(
-                'absolute right-4 top-4 rounded opacity-70 active:bg-tint-press active:opacity-100',
-                Platform.select({
-                  web: 'outline-none transition-colors hover:bg-tint-hover hover:opacity-100 focus-visible:ring-2 focus-visible:ring-focus-ring',
-                }),
-                closeDisabled && 'opacity-50',
-              )}
-              style={closeDisabled ? CLOSE_GATED : undefined}
-              hitSlop={12}
-            >
-              <Icon as={X} className="size-4 shrink-0 text-fg-primary web:pointer-events-none" />
-              <Text className="sr-only">{t('close')}</Text>
-            </DialogPrimitive.Close>
-          )}
-        </DialogPrimitive.Content>
+        <DialogKeyboardFrame>
+          <DialogPrimitive.Content
+            ref={contentRef}
+            // A width override needs the `sm:` variant (`sm:max-w-xl`): tailwind-merge replaces
+            // only the same variant, so a bare `max-w-*` leaves the 32rem cap from `sm` up.
+            // On web Radix wraps the panel in an element that shrinks to fit, so `w-full` fills
+            // nothing there: the width comes from the viewport, inset as AlertDialog's is.
+            className={cn(
+              'relative z-50 mx-auto flex w-full max-w-[calc(100%-2rem)] flex-col rounded-lg border border-border bg-bg-overlay p-6 shadow-lg shadow-black/5 sm:max-w-lg',
+              !scrollable && 'gap-4',
+              Platform.select({
+                web: 'w-[calc(100vw-3rem)] max-w-[calc(100vw-3rem)] animate-fade-in',
+              }),
+              className,
+            )}
+            style={[
+              { maxHeight: Platform.OS === 'web' ? height * MAX_HEIGHT_RATIO : NATIVE_MAX_HEIGHT },
+              style,
+            ]}
+            {...props}
+            {...focusReturn}
+            // The primitive claims the JS responder for every touch inside the
+            // dialog (its guard against a close-on-press overlay). Our native
+            // overlay is an Animated.View slot that ignores onPress, so the
+            // guard protects nothing — and the claim races native scroll
+            // interception on Android, making ScrollView gestures flaky to
+            // start. Drop it.
+            onStartShouldSetResponder={undefined}
+          >
+            <FocusOrigin />
+            {scrollable ? (
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                className="shrink"
+                contentContainerClassName="gap-4"
+              >
+                {children}
+              </ScrollView>
+            ) : (
+              <>{children}</>
+            )}
+            {hideCloseButton ? null : (
+              <DialogPrimitive.Close
+                disabled={closeDisabled}
+                className={cn(
+                  'absolute right-4 top-4 rounded opacity-70 active:bg-tint-press active:opacity-100',
+                  Platform.select({
+                    web: 'outline-none transition-colors hover:bg-tint-hover hover:opacity-100 focus-visible:ring-2 focus-visible:ring-focus-ring',
+                  }),
+                  closeDisabled && 'opacity-50',
+                )}
+                style={closeDisabled ? CLOSE_GATED : undefined}
+                hitSlop={12}
+              >
+                <Icon as={X} className="size-4 shrink-0 text-fg-primary web:pointer-events-none" />
+                <Text className="sr-only">{t('close')}</Text>
+              </DialogPrimitive.Close>
+            )}
+          </DialogPrimitive.Content>
+        </DialogKeyboardFrame>
       </DialogOverlay>
     </DialogPortal>
   )
