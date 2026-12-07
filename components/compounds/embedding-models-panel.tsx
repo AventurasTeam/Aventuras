@@ -408,7 +408,6 @@ export function EmbeddingModelsPanel({
       // A failed commit may have written meta.json before the error reached us: list it.
       refresh()
     } else if (result.kind === 'use-curated') {
-      setCuratedNotStarted(false)
       setCuratedHandoff(result.catalogId)
     }
   }
