@@ -207,9 +207,9 @@ describe('downloadFile — the streamed hash', () => {
     expect(readFileSync(join(dir, 'config.json'))).toEqual(PAYLOAD)
   })
 
-  it('hashes the kept bytes too when a null-hash download resumes a .part', async () => {
+  it('discards a .part under a null hash and downloads from scratch: nothing vouches for its bytes', async () => {
     const dir = freshDir()
-    writeFileSync(join(dir, 'config.json.part'), PAYLOAD.subarray(0, 5000))
+    writeFileSync(join(dir, 'config.json.part'), 'bytes from an older revision')
 
     const result = await downloadFile({
       url: baseUrl,
@@ -218,8 +218,11 @@ describe('downloadFile — the streamed hash', () => {
       expectedSha256: null,
     })
 
-    expect(behavior.lastRange).toBe('bytes=5000-')
+    expect(behavior.requestCount).toBe(1)
+    expect(behavior.lastRange).toBeUndefined()
     expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
+    expect(readFileSync(join(dir, 'config.json'))).toEqual(PAYLOAD)
+    expect(existsSync(join(dir, 'config.json.part'))).toBe(false)
   })
 
   it('returns the hash of a completed file it skips on a retry', async () => {

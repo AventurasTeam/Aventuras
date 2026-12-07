@@ -105,7 +105,8 @@ async function downloadAttempt(
     }
   }
 
-  const existingSize = existsSync(partPath) ? statSync(partPath).size : 0
+  // With no published hash nothing tells a stale .part from this revision's bytes: start over.
+  const existingSize = expectedSha256 !== null && existsSync(partPath) ? statSync(partPath).size : 0
 
   let response: Response
   try {
