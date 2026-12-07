@@ -19,20 +19,26 @@ const layout = vi.hoisted(() => ({ tier: 'phone' as Tier }))
 
 vi.mock('@/hooks/use-tier', () => ({ useTier: () => layout.tier }))
 
+// rn-primitives' Root keeps `open` in its own state; the stub's Root reads it from here.
+const root = vi.hoisted(() => ({ open: false }))
+
 // Stands in for rn-primitives' select, whose native build this project can't load: the Portal
 // renders in place while open, and Overlay and Content keep their style.
 vi.mock('@rn-primitives/select', async () => {
   const { createContext, createElement, Fragment, useContext } = await import('react')
   const { View } = await import('react-native')
-  type Props = { open?: boolean; style?: object; children?: ReactNode }
+  type Props = { style?: object; children?: ReactNode }
   const RootContext = createContext({ open: false, onOpenChange: (_open: boolean) => {} })
   const part = ({ children }: Props) => createElement(Fragment, null, children)
   return {
-    Root: ({ open = false, children }: Props) =>
-      createElement(RootContext.Provider, { value: { open, onOpenChange: () => {} } }, children),
+    Root: ({ children }: Props) =>
+      createElement(
+        RootContext.Provider,
+        { value: { open: root.open, onOpenChange: () => {} } },
+        children,
+      ),
     useRootContext: () => useContext(RootContext),
-    Portal: ({ children }: Props) =>
-      useContext(RootContext).open ? createElement(Fragment, null, children) : null,
+    Portal: ({ children }: Props) => (useContext(RootContext).open ? part({ children }) : null),
     Overlay: ({ style, children }: Props) => createElement(View, { style }, children),
     Content: ({ style, children }: Props) => createElement(View, { style }, children),
     Viewport: part,
@@ -91,8 +97,9 @@ vi.mock('@/lib/stores', () => ({ useRegisteredOverlay: () => {} }))
 vi.mock('@/lib/themes', () => ({ useTheme: () => ({ theme: { colors: {} } }) }))
 
 function select(open: boolean) {
+  root.open = open
   return (
-    <SelectPrimitive.Root open={open}>
+    <SelectPrimitive.Root>
       <SelectPrimitive.Content>
         <View testID="options" />
       </SelectPrimitive.Content>
