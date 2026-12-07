@@ -104,9 +104,12 @@ function isMissing(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'ENOENT'
 }
 
+/** The guard's own refusal, told apart from a failing disk. */
+export class UnsafeWriteTargetError extends Error {}
+
 /**
- * What a write lands on, read by lstat so a link is never followed. A link or special file throws:
- * writing through it would carry the bytes outside the embedders root.
+ * What a write lands on, read by lstat so a link is never followed. A link or special file throws
+ * `UnsafeWriteTargetError`: writing through it would carry the bytes outside the embedders root.
  */
 export async function inspectForWrite(path: string): Promise<'absent' | 'file' | 'directory'> {
   let stats: Stats
@@ -116,10 +119,12 @@ export async function inspectForWrite(path: string): Promise<'absent' | 'file' |
     if (isMissing(error)) return 'absent'
     throw error
   }
-  if (stats.isSymbolicLink()) throw new Error(`Refusing to write through a symbolic link: ${path}`)
+  if (stats.isSymbolicLink()) {
+    throw new UnsafeWriteTargetError(`Refusing to write through a symbolic link: ${path}`)
+  }
   if (stats.isFile()) return 'file'
   if (stats.isDirectory()) return 'directory'
-  throw new Error(`Refusing to write through a special file: ${path}`)
+  throw new UnsafeWriteTargetError(`Refusing to write through a special file: ${path}`)
 }
 
 /** Whether `dir` is a real folder holding a regular meta.json: a committed install, as every scan

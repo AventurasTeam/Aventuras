@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -327,6 +328,29 @@ describe('downloadFile — refusals before any write', () => {
     expect(readdirSync(dir)).toEqual(['meta.json'])
     expect(behavior.requestCount).toBe(0)
   })
+
+  // Root reads any folder, so the check never fails for it.
+  it.skipIf(process.getuid?.() === 0)(
+    "reports disk, not a refusal, when the folder can't be read",
+    async () => {
+      const dir = freshDir()
+      chmodSync(dir, 0o000)
+      let result: Awaited<ReturnType<typeof downloadFile>>
+      try {
+        result = await downloadFile({
+          url: baseUrl,
+          destDir: dir,
+          fileName: 'model.onnx',
+          expectedSha256: PAYLOAD_SHA,
+        })
+      } finally {
+        chmodSync(dir, 0o755)
+      }
+
+      expect(result).toMatchObject({ ok: false, reason: 'disk' })
+      expect(behavior.requestCount).toBe(0)
+    },
+  )
 })
 
 describe('downloadFile — resume', () => {

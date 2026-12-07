@@ -5,7 +5,13 @@ import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
 import { claimFolder } from './folder-claims'
-import { assertSafeFileName, assertSha256, holdsManifest, inspectForWrite } from './paths'
+import {
+  assertSafeFileName,
+  assertSha256,
+  holdsManifest,
+  inspectForWrite,
+  UnsafeWriteTargetError,
+} from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
 
@@ -41,23 +47,30 @@ async function hashExistingBytes(hash: ReturnType<typeof createHash>, path: stri
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
 }
 
+type Refusal = { reason: 'invalid-request' | 'disk'; message: string }
+
 // Refuses a link on the write path (bytes would leave the root) and a folder holding meta.json (a
-// committed install). A folder that is a file is left to mkdir, which reports the disk failure.
+// committed install). A folder that is a file is left to mkdir, which reports the disk failure, as
+// does any check the disk itself fails.
 async function downloadRefusal(
   destDir: string,
   partPath: string,
   finalPath: string,
-): Promise<string | null> {
+): Promise<Refusal | null> {
   try {
     if ((await inspectForWrite(destDir)) !== 'directory') return null
     if (await holdsManifest(destDir)) {
-      return `Refusing to download into an installed model: ${destDir}`
+      return {
+        reason: 'invalid-request',
+        message: `Refusing to download into an installed model: ${destDir}`,
+      }
     }
     await inspectForWrite(partPath)
     await inspectForWrite(finalPath)
     return null
   } catch (error) {
-    return messageOf(error)
+    const reason = error instanceof UnsafeWriteTargetError ? 'invalid-request' : 'disk'
+    return { reason, message: messageOf(error) }
   }
 }
 
@@ -79,7 +92,7 @@ async function downloadAttempt(
   if (signal?.aborted) return { ok: false, reason: 'cancelled', message: 'Download cancelled' }
 
   const refusal = await downloadRefusal(destDir, partPath, finalPath)
-  if (refusal !== null) return { ok: false, reason: 'invalid-request', message: refusal }
+  if (refusal !== null) return { ok: false, ...refusal }
 
   try {
     await mkdir(destDir, { recursive: true })
