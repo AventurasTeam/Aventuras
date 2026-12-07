@@ -69,6 +69,9 @@ function CatalogCard({
               dim: entry.dim,
             })}
           </Text>
+          <Text size="xs" variant="muted">
+            {t('settings:embedding.inputWindow', { count: entry.maxInputTokens })}
+          </Text>
           {entry.tags.map((tag) => (
             <Tag key={tag} tone="soft">
               {tag}

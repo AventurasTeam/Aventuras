@@ -182,6 +182,8 @@
     "lastTested": "Last tested {{time}}",
     "neverTested": "Never tested",
     "sizeDim": "{{size}} · dim {{dim}}",
+    "inputWindow_one": "up to {{count, number}} token",
+    "inputWindow_other": "up to {{count, number}} tokens",
     "testButton": "Test embedder",
     "testing": "Testing…",
     "testOk": "OK · dim {{dim}} · {{ms}} ms",

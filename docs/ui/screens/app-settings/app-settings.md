@@ -802,8 +802,9 @@ path checks collisions against that listing:
 - **Curated catalog…** — the pre-vetted catalog entries not yet
   installed (see
   [`memory/model-management.md → Curated catalog`](../../../memory/model-management.md#curated-catalog)),
-  each with its size, dim, tags and description and a `Get` that opens
-  the [embedder download dialog](../../patterns/embedder-download.md)
+  each with its size, dim, input window from the catalog's
+  `maxInputTokens` (`up to 512 tokens`), tags and description and a
+  `Get` that opens the [embedder download dialog](../../patterns/embedder-download.md)
   for the license fetch, the download, and the check against
   pre-known SHA256s.
 - **From Hugging Face id…** — power-user path. User types a

@@ -878,6 +878,9 @@ or `user` source reads as absent on both sides.
   model failed to load (HTTP 500), and the next returned the same
   empty-body `Invalid JSON response`. The keyboard check of the result
   list stays open with the triaged failure.
+- **A curated card shows its input window (Q36).** Each card in the
+  curated picker shows the catalog's `maxInputTokens` as one
+  translated field, `up to 512 tokens`, beside its size and dim.
 
 ### Deviations from the brief
 
