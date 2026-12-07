@@ -685,18 +685,23 @@ describe('one writer per model folder', () => {
     })
 
     const committing = importCommit(dir, MODEL_ID)
-    await until(() => fsHook.writesHeld > 0)
+    try {
+      await until(() => fsHook.writesHeld > 0)
 
-    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
-      ok: false,
-      reason: 'invalid-request',
-      message: `"${MODEL_ID}" is being installed`,
-    })
-    const other = picks.stage(1, { handle, modelId: 'acme/other-import' })
-    fsHook.holdWrites = null
-    release()
+      await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
+        ok: false,
+        reason: 'invalid-request',
+        message: `"${MODEL_ID}" is being installed`,
+      })
+      // Settled while the commit is still held: another folder's stage never waits on it.
+      await expect(picks.stage(1, { handle, modelId: 'acme/other-import' })).resolves.toMatchObject(
+        { ok: true },
+      )
+    } finally {
+      fsHook.holdWrites = null
+      release()
+    }
     await expect(committing).resolves.toBeUndefined()
-    await expect(other).resolves.toMatchObject({ ok: true })
     expect(readdirSync(dir).sort()).toEqual(['.attestation', 'meta.json'])
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       message: `"${MODEL_ID}" is already installed`,
