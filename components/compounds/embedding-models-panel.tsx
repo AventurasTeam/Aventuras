@@ -219,8 +219,10 @@ export function EmbeddingModelsPanel({
     if (installed !== null) installedModelRunsStore.keepListed(installed, landed)
   }, [installed, landed])
 
-  // Every path's collision check and the curated list read the listing, so nothing starts from
-  // one that hasn't loaded, nor while a refresh that may change it (one after an install) is out.
+  // Collision checks and the curated list read the listing, so `+ Add model` waits for a loaded one
+  // with no refresh out (one after an install may change it). An import's dialog opens after the
+  // pick without waiting again: nothing installs or removes during a pick, so a refresh begun then
+  // lists the same folders, and the stage refuses a folder that holds meta.json anyway.
   const installReady = installed !== null && newest === landed
 
   // A failed refresh keeps the last ready listing for an open picker and an open dialog's
@@ -258,7 +260,8 @@ export function EmbeddingModelsPanel({
     })
   }, [])
 
-  // Read when it fires: the drain resolves the open story only, so a kick is a warm cache.
+  // The drain embeds only the open story's rows, so the kick names the story open when it fires.
+  // It only warms them: retrieval embeds any row still stale before it reads.
   const kickOpenStoryDrain = useCallback(() => {
     const storyId = currentStoryStore.getCurrentStory()?.storyId
     if (storyId != null) kickStoryDrain(storyId)
@@ -371,7 +374,7 @@ export function EmbeddingModelsPanel({
     [openSession],
   )
 
-  // A `use-curated` waits out a pending refresh (IC4), then re-checks against the landed listing;
+  // A `use-curated` waits out a pending refresh, then re-checks against the landed listing;
   // it also waits for focus, since a dialog portals over a Story Settings pushed above the panel.
   const [curatedHandoff, setCuratedHandoff] = useState<string | null>(null)
   const [curatedNotStarted, setCuratedNotStarted] = useState(false)
