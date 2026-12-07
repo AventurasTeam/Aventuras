@@ -178,17 +178,23 @@ const SHORT_PANEL_PX = 300
 // The Input's focus ring is `ring-[3px]`, drawn outside its border.
 const FOCUS_RING_PX = 3
 
-// The disclosure animates its height open: wait until its region stops growing before measuring.
-async function settled(field: HTMLElement): Promise<void> {
-  const region = field.closest<HTMLElement>('[role="region"]')
-  if (region === null) throw new Error('No disclosure region above the field')
-  let last = Number.NaN
-  await waitFor(() => {
-    const height = region.getBoundingClientRect().height
-    const grew = height !== last
-    last = height
-    expect(grew).toBe(false)
-  })
+// Long enough for a play slowed several-fold under load (CI runs plays 4-6x slower).
+const SETTLE_TIMEOUT_MS = 10_000
+
+// The disclosure animates its height open and the scroller shrinks after it: wait until the given
+// elements hold still for several polls running, not just two, so a slowed frame can't pass early.
+async function settled(...elements: HTMLElement[]): Promise<void> {
+  let last = ''
+  let stillPolls = 0
+  await waitFor(
+    () => {
+      const layout = elements.map((el) => JSON.stringify(el.getBoundingClientRect())).join('|')
+      stillPolls = layout === last ? stillPolls + 1 : 0
+      last = layout
+      expect(stillPolls).toBeGreaterThanOrEqual(3)
+    },
+    { timeout: SETTLE_TIMEOUT_MS, interval: 100 },
+  )
 }
 
 function scrollerOf(element: HTMLElement): HTMLElement {
@@ -222,22 +228,33 @@ export const ShortPanelKeepsTheActions: Story = {
   play: async () => {
     await userEvent.click(screen.getByText(ADVANCED))
     const query = await screen.findByRole('textbox', { name: QUERY_PREFIX })
-    await settled(query)
+    const region = query.closest<HTMLElement>('[role="region"]')
+    if (region === null) throw new Error('No disclosure region above the field')
+    const cancel = screen.getByRole('button', { name: t('embedder:action.cancel') })
+    await settled(region, submit(), cancel)
     // The user scrolls the field into reach, then focuses it.
     query.scrollIntoView({ block: 'nearest' })
     await userEvent.click(query)
+    await settled(query, submit(), cancel)
 
-    const panel = screen.getByTestId('short-panel').getBoundingClientRect()
+    // Asserted on the settled layout; retried only so a frame still landing can't read early,
+    // and a form that breaks the rule fails every retry.
+    await waitFor(
+      () => {
+        const panel = screen.getByTestId('short-panel').getBoundingClientRect()
+        const field = query.getBoundingClientRect()
+        for (const action of [submit(), cancel]) {
+          const rect = action.getBoundingClientRect()
+          expect(rect.top).toBeGreaterThanOrEqual(panel.top)
+          expect(rect.bottom).toBeLessThanOrEqual(panel.bottom + 0.5)
+          expect(field.bottom).toBeLessThanOrEqual(rect.top)
+        }
+        expect(field.top).toBeGreaterThanOrEqual(panel.top)
+      },
+      { timeout: SETTLE_TIMEOUT_MS },
+    )
+
     const field = query.getBoundingClientRect()
-    const cancel = screen.getByRole('button', { name: t('embedder:action.cancel') })
-    for (const action of [submit(), cancel]) {
-      const rect = action.getBoundingClientRect()
-      expect(rect.top).toBeGreaterThanOrEqual(panel.top)
-      expect(rect.bottom).toBeLessThanOrEqual(panel.bottom + 0.5)
-      expect(field.bottom).toBeLessThanOrEqual(rect.top)
-    }
-    expect(field.top).toBeGreaterThanOrEqual(panel.top)
-
     const scroller = scrollerOf(query).getBoundingClientRect()
     expect(field.left - scroller.left).toBeGreaterThanOrEqual(FOCUS_RING_PX)
     expect(scroller.right - field.right).toBeGreaterThanOrEqual(FOCUS_RING_PX)
