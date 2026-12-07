@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { View } from 'react-native'
 
 import {
@@ -45,7 +53,12 @@ import {
 } from '@/lib/embedder'
 import { kickStoryDrain } from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
-import { appSettingsStore, currentStoryStore, installedModelsStore } from '@/lib/stores'
+import {
+  appSettingsStore,
+  currentStoryStore,
+  installedModelRunsStore,
+  installedModelsStore,
+} from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 
 import { CuratedModelPicker } from './curated-model-picker'
@@ -56,12 +69,6 @@ import type {
   DialogResolution,
   ImportBundle,
 } from './embedder-download-dialog-machine'
-import {
-  keepListedFolders,
-  keepUnsettledListed,
-  type EpChange,
-  type EpChanges,
-} from './embedding-models-panel-logic'
 import { EmbeddingStatusList } from './embedding-status-list'
 import { ExecutionProviderSelect } from './execution-provider-select'
 import { ImporterMenu, type ImporterMenuOption } from './importer-menu'
@@ -75,8 +82,6 @@ type SetModelEpFn = (
   source: 'catalog' | 'user',
 ) => Promise<void>
 type TestState = 'idle' | 'running' | EmbedderTestResult
-// An object, so a settle lands only on the run it started.
-type TestRun = { status: 'running' } | { status: 'done'; result: EmbedderTestResult }
 type LastTest = InstalledModelInfo['lastTest']
 type EpChangeOutcome = { ok: true } | { ok: false; message: string }
 type PickOutcome = { ok: true; bundle: ImportBundle | null } | { ok: false; message: string }
@@ -201,25 +206,18 @@ export function EmbeddingModelsPanel({
   const [nowMs, setNowMs] = useState(() => Date.now())
   // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
   const [expanded, setExpanded] = useState<string[]>([])
-  // By folder, here rather than in the rows: a failed listing unmounts them mid-change or mid-Test.
-  const [epChanges, setEpChanges] = useState<EpChanges>({})
-  const [testRuns, setTestRuns] = useState<Readonly<Record<string, TestRun>>>({})
   const [listedFor, setListedFor] = useState(installed)
   if (listedFor !== installed) {
     setListedFor(installed)
     setNowMs(Date.now())
     setExpanded((prev) => keepListed(prev, installed))
   }
-  // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing.
+  // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing. At
+  // mount too: listings may have landed while App Settings was closed.
   const { newest, landed } = installedModelsStore.useRefreshes()
-  const [landedFor, setLandedFor] = useState(landed)
-  if (landedFor !== landed) {
-    setLandedFor(landed)
-    if (installed !== null) {
-      setEpChanges((prev) => keepUnsettledListed(prev, installed, landed))
-      setTestRuns((prev) => keepListedFolders(prev, installed))
-    }
-  }
+  useLayoutEffect(() => {
+    if (installed !== null) installedModelRunsStore.keepListed(installed, landed)
+  }, [installed, landed])
 
   // Every path's collision check and the curated list read the listing, so nothing starts from
   // one that hasn't loaded, nor while a refresh that may change it (one after an install) is out.
@@ -257,38 +255,27 @@ export function EmbeddingModelsPanel({
     if (storyId != null) kickStoryDrain(storyId)
   }, [])
 
+  // Held in the runs store: one settling after App Settings closed lands on the reopened row.
   const testModel = async (model: InstalledModelInfo) => {
-    const running: TestRun = { status: 'running' }
-    setTestRuns((prev) => ({ ...prev, [model.dirName]: running }))
+    const settle = installedModelRunsStore.startTest(model.dirName)
     const result = await runTest(model)
-    // Only onto its own run: a listing may have dropped the folder meanwhile.
-    setTestRuns((prev) =>
-      prev[model.dirName] === running
-        ? { ...prev, [model.dirName]: { status: 'done', result } }
-        : prev,
-    )
+    settle(result)
     refresh()
     if (result.ok) kickOpenStoryDrain()
   }
 
   const changeEp = async (model: InstalledModelInfo, ep: ExecutionProviderName) => {
-    const testing: EpChange = { status: 'testing', ep }
-    setEpChanges((prev) => ({ ...prev, [model.dirName]: testing }))
+    const settle = installedModelRunsStore.startEpChange(model.dirName, ep)
     const source = epSource(model, getCatalogEntry(model.id), platformKey, ep)
     const outcome = await changeModelEp(setModelEp, model.id, ep, source)
-    let settled: EpChange
     if (outcome.ok) {
       refresh()
       // refresh() begins its scan at once: the first scan whose listing can carry the write.
-      settled = { status: 'saved', ep, refresh: installedModelsStore.getRefreshes().newest }
+      settle({ status: 'saved', ep, refresh: installedModelsStore.getRefreshes().newest })
     } else {
       logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
-      settled = { status: 'refused', message: outcome.message }
+      settle({ status: 'refused', message: outcome.message })
     }
-    // Only onto its own entry: a listing may have dropped it, or a later change replaced it.
-    setEpChanges((prev) =>
-      prev[model.dirName] === testing ? { ...prev, [model.dirName]: settled } : prev,
-    )
   }
 
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
@@ -469,12 +456,10 @@ export function EmbeddingModelsPanel({
               <InstalledModelRow
                 model={model}
                 nowMs={nowMs}
-                testRun={testRuns[model.dirName]}
                 onTest={() => void testModel(model)}
                 menu={renderRowMenu(model)}
                 platformKey={platformKey}
                 executionProviders={executionProviders}
-                epChange={epChanges[model.dirName]}
                 onEpChange={(ep) => void changeEp(model, ep)}
               />
             </AccordionItem>
@@ -542,24 +527,22 @@ function damageLine(damage: ModelFilesMissing): string {
 function InstalledModelRow({
   model,
   nowMs,
-  testRun,
   onTest,
   menu,
   platformKey,
   executionProviders,
-  epChange,
   onEpChange,
 }: {
   model: InstalledModelInfo
   nowMs: number
-  testRun: TestRun | undefined
   onTest: () => void
   menu: ReactNode
   platformKey: EmbedderPlatformKey | null
   executionProviders: readonly ExecutionProviderName[]
-  epChange: EpChange | undefined
   onEpChange: (ep: ExecutionProviderName) => void
 }) {
+  const testRun = installedModelRunsStore.useTestRun(model.dirName)
+  const epChange = installedModelRunsStore.useEpChange(model.dirName)
   const testState: TestState =
     testRun === undefined ? 'idle' : testRun.status === 'running' ? 'running' : testRun.result
   const storedEp = effectiveExecutionProvider(
