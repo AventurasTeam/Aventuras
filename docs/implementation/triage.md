@@ -625,3 +625,14 @@ slice-planning gate forces its resolution before that slice is planned.
   loses the catalog default and runs CPU. Harmless while every shipped
   default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
   by** looking the entry up by the sanitized folder name.
+
+- **Main downloads any safe file name, its reserved ones included.**
+  The `embedder:download-file` handler checks the name against
+  `electron/embedder/paths.ts`'s safe file-name rule only, which
+  accepts `meta.json`, `runtime.json`, `LICENSE.txt` and
+  `last-test.json`. A renderer can have main write an install's commit
+  marker from a Hugging Face URL, bypassing `persistInstall`'s
+  validation and the license flow. Older than Slice 7.8, which adds the
+  Hugging Face id path as a caller. Found at Slice 7.8's task review
+  (2026-12-07). **Settled by** refusing the reserved names in the
+  download request check.
