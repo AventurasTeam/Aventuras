@@ -565,6 +565,11 @@ async function refreshStores(storyId: string, ctx: DbCtx): Promise<void> {
   if (settings && open?.storyId === storyId) currentStoryStore.set({ ...open, settings })
 }
 
+// Most recent call wins, per story: a slower, earlier count must not clobber a newer one for its
+// story, and another story's count must not drop it. One sequence, so no stale call matches.
+let statusRequestSequence = 0
+const latestStatusRequest = new Map<string, number>()
+
 /**
  * Recomputes the story's stale-row total and publishes it to
  * `embeddingStatusStore` — the Memory panel and the reader's status pill both
@@ -577,19 +582,24 @@ export async function refreshEmbeddingStatus(
   storyId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<void> {
-  // Most recent call wins, per story: a slower, earlier count must not clobber a newer one for
-  // its story, another story's count must not drop it, and a deleted story's must not land.
-  const generation = embeddingStatusStore.beginRequest(storyId)
+  const generation = ++statusRequestSequence
+  latestStatusRequest.set(storyId, generation)
   try {
     const { branchIds } = await loadSwapContext(storyId, ctx)
     const { total } = await countStaleRows(queryRows, branchIds)
-    if (!embeddingStatusStore.isLatestRequest(storyId, generation)) return
+    if (latestStatusRequest.get(storyId) !== generation) return
     embeddingStatusStore.setStatus(storyId, total)
   } catch (error) {
     logger.warn('embedder.status_refresh_failed', { storyId, error: messageOf(error) })
   } finally {
-    embeddingStatusStore.endRequest(storyId, generation)
+    if (latestStatusRequest.get(storyId) === generation) latestStatusRequest.delete(storyId)
   }
+}
+
+/** Drops a deleted story's count and ends its refresh in flight, so that one can't publish. */
+export function forgetEmbeddingStatus(storyId: string): void {
+  latestStatusRequest.delete(storyId)
+  embeddingStatusStore.forget(storyId)
 }
 
 /**

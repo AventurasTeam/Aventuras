@@ -58,6 +58,7 @@ import {
   setDrainStatusSink,
   makeCallbackGuards,
   readStorySwapPending,
+  forgetEmbeddingStatus,
   refreshEmbeddingStatus,
   reindexStoryNow,
   RelabelBlockedError,
@@ -1022,7 +1023,7 @@ describe('refreshEmbeddingStatus per story', () => {
     const straddling = refreshEmbeddingStatus('s1', ctx)
     await slow.reached
 
-    embeddingStatusStore.forget('s1')
+    forgetEmbeddingStatus('s1')
     slow.release()
     await straddling
 
@@ -1035,7 +1036,7 @@ describe('refreshEmbeddingStatus per story', () => {
     const slow = holdNextCount('b1')
     const straddling = refreshEmbeddingStatus('s1', ctx)
     await slow.reached
-    embeddingStatusStore.forget('s1')
+    forgetEmbeddingStatus('s1')
     slow.release()
     await straddling
 

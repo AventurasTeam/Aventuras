@@ -1,6 +1,6 @@
 import { eq, getTableColumns, getTableName } from 'drizzle-orm'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
@@ -21,6 +21,7 @@ import {
   probeCaptures,
   reversalJournals,
   sourceHash,
+  STORY_SETTINGS_DEFAULTS,
   stories,
   storyEntries,
   threads,
@@ -33,6 +34,7 @@ import {
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { plantVec } from '@/lib/db/__tests__/vec-fixtures'
+import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import {
   embedderSwapStore,
   embeddingStatusStore,
@@ -249,6 +251,46 @@ describe('deleteStory', () => {
     await deleteStory('victim', ctx, listTables)
 
     expect(embeddingStatusStore.getState().staleByStory).toEqual({ survivor: 2 })
+  })
+
+  describe('with a stale-count refresh in flight', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('drops the count that refresh would publish for the deleted story', async () => {
+      const { db, listTables, ctx } = await setup()
+      await db
+        .update(stories)
+        .set({ settings: STORY_SETTINGS_DEFAULTS })
+        .where(eq(stories.id, 'victim'))
+      // The count reads through the platform bridge: hold its first query until the delete lands.
+      let reached = (): void => {}
+      let release = (): void => {}
+      const reachedCount = new Promise<void>((resolve) => {
+        reached = resolve
+      })
+      const released = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      vi.stubGlobal('window', {
+        aventurasDb: {
+          query: async () => {
+            reached()
+            await released
+            return { rows: [[5]] }
+          },
+        },
+      })
+      const refresh = refreshEmbeddingStatus('victim', ctx)
+      await reachedCount
+
+      await deleteStory('victim', ctx, listTables)
+      release()
+      await refresh
+
+      expect(embeddingStatusStore.getState().staleByStory).toEqual({})
+    })
   })
 
   it('keeps the stale count when the delete does not commit', async () => {

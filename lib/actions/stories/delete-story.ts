@@ -25,13 +25,8 @@ import {
   wizardSessions,
   type SqlOp,
 } from '@/lib/db'
-import {
-  embedderSwapStore,
-  embeddingStatusStore,
-  generationStore,
-  rehydrateStories,
-  undoRedoStore,
-} from '@/lib/stores'
+import { forgetEmbeddingStatus } from '@/lib/embedder-swap'
+import { embedderSwapStore, generationStore, rehydrateStories, undoRedoStore } from '@/lib/stores'
 
 import type { DbCtx } from '../types'
 
@@ -109,7 +104,7 @@ export async function deleteStory(
   // An importer that keeps source ids would inherit this story's stale Later, swap error, count.
   embedderSwapStore.clearDeferredUpgradeFor(storyId)
   embedderSwapStore.clearLastError(storyId)
-  embeddingStatusStore.forget(storyId)
+  forgetEmbeddingStatus(storyId)
   // In memory and keyed by branch: a deleted branch's records would otherwise outlive it.
   for (const branchId of branchIds) {
     generationStore.dropBranchRecords(branchId)
