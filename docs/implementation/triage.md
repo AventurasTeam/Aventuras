@@ -616,3 +616,14 @@ slice-planning gate forces its resolution before that slice is planned.
   loses the catalog default and runs CPU. Harmless while every shipped
   default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
   by** looking the entry up by the sanitized folder name.
+
+- **Main's remove checks for running calls once, then awaits.**
+  `removeInstalledModel` in `electron/embedder/service.ts` refuses when
+  the folder's call count is above zero, then awaits the eviction and
+  the delete; a call that starts during those awaits races the delete.
+  Its refusal copy also differs from canon's Removal copy (main says
+  the model "is running an embedder call", canon "is in use by a
+  test"). Older than Slice 7.8. Found at Slice 7.8's review
+  (2026-12-07). **Settled by** a main-side mark the call count refuses
+  while a remove runs, as the renderer's removal mark does, and one
+  refusal copy.
