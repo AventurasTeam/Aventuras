@@ -29,7 +29,7 @@ function refused(message: string): StageResult {
   return { ok: false, reason: 'invalid-request', message }
 }
 
-// macOS and Windows volumes are case-insensitive by default: a differently cased path is the same file.
+// macOS and Windows volumes are case-insensitive by default: a recased path is the same file.
 function isInside(root: string, path: string): boolean {
   const fold = (value: string): string =>
     process.platform === 'linux' ? value : value.toLowerCase()
@@ -62,7 +62,7 @@ function compareNames(a: string, b: string): number {
   return a > b ? 1 : 0
 }
 
-/** The manifest's order: the graph as model.onnx, the sidecars by name, then the three JSON files. */
+/** Manifest order: the graph as model.onnx, the sidecars by name, then the three JSON files. */
 function stagingPlan(files: readonly PickedFile[]): { source: PickedFile; fileName: string }[] {
   const rank = (name: string): number => {
     if (name.endsWith('.onnx')) return 0
@@ -111,8 +111,8 @@ async function copyHashing(
 }
 
 /**
- * Custom-import picks, owned by main: the renderer holds only an opaque handle, so it can never
- * name a path to read from. `root` defaults to userData's embedders/.
+ * Custom-import picks, owned by main: the renderer holds an opaque handle, never a path.
+ * `root` defaults to userData's embedders/.
  */
 export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpenDialog }): {
   pick(senderId: number): ReturnType<EmbedderBridge['pickImportFiles']>

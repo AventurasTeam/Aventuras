@@ -1,6 +1,5 @@
-// Lockstep copies of lib/embedder/download/import-set.ts's set rule and hf-model.ts's id rule
-// (main can't import lib/); lib/embedder/download/import-set.test.ts pins the pairs. Imports
-// nothing, so that test can load it without electron.
+// Lockstep copies of lib/embedder/download/{import-set,hf-model}.ts's set and id rules (main can't
+// import lib/); import-set.test.ts pins the pairs. Imports nothing, so it loads without electron.
 
 export type ImportSetProblem =
   | { kind: 'graph-count'; count: number }
@@ -14,11 +13,11 @@ export const IMPORT_JSON_FILES: readonly string[] = [
 ]
 
 const SIDECAR = /\.onnx_data(_\d+)?$/
-// paths.ts's SAFE_FILE_NAME, restated: a sidecar keeps its name on disk, which the graph references.
+// paths.ts's SAFE_FILE_NAME restated: a sidecar keeps its on-disk name, which the graph references.
 const WRITABLE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const MODEL_ID = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 
-/** `<namespace>/<model>` in safe characters, no `..`, and no segment starting or ending with a dot. */
+/** `<namespace>/<model>` of safe characters, no `..`, no segment starting or ending with a dot. */
 export function isValidModelId(id: string): boolean {
   return (
     MODEL_ID.test(id) &&

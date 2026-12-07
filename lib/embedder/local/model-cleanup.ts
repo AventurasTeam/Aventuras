@@ -6,10 +6,9 @@ import { sanitizeModelDirName } from './sanitize'
 const pending = new Map<string, Set<Promise<void>>>()
 
 /**
- * Runs `cleanup` (a partial folder's delete) as the model's registered cleanup and returns its
- * settlement. It never rejects: a failure is logged, and the next attempt still starts.
- * `earlier` settles once every cleanup of the folder pending at registration has; awaiting it
- * keeps deletes in registration order without waiting on this cleanup itself.
+ * Runs `cleanup` (a partial folder's delete) as the model's registered cleanup. Never rejects: a
+ * failure is logged and the next attempt still starts. `earlier` settles once the folder's cleanups
+ * pending at registration have; awaiting it orders deletes without waiting on this one.
  */
 export function runModelCleanup(
   modelId: string,

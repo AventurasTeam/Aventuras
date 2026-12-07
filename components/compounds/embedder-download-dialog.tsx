@@ -1160,10 +1160,9 @@ function cleanUp(driver: DialogDriver, modelId: string): Promise<void> {
 }
 
 /**
- * Stops the transfer in flight, waits for its step and the model's earlier cleanups to settle,
- * then deletes the partial folder. The cleanup registers at once, so a new attempt waits from the
- * abandon, not from the delete.
- * `onDisk` cleans up even between two steps, when the state says files may already be there.
+ * Stops the transfer, awaits its step and the model's earlier cleanups, then deletes the partial.
+ * The cleanup registers at once, so a new attempt waits from the abandon, not the delete.
+ * `onDisk` cleans up even between steps, when state says files may already be there.
  */
 function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
   if (session.abandoned) return Promise.resolve()

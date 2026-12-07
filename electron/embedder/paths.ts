@@ -105,9 +105,8 @@ function isMissing(error: unknown): boolean {
 }
 
 /**
- * What a write is about to land on, read by lstat so a link is never followed. A link, dangling
- * or not, or any other special file throws: writing through it would carry the bytes outside
- * the embedders root.
+ * What a write lands on, read by lstat so a link is never followed. A link or special file throws:
+ * writing through it would carry the bytes outside the embedders root.
  */
 export async function inspectForWrite(path: string): Promise<'absent' | 'file' | 'directory'> {
   let stats: Stats

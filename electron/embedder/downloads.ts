@@ -40,9 +40,8 @@ async function hashExistingBytes(hash: ReturnType<typeof createHash>, path: stri
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
 }
 
-// A link on the write path would carry the bytes outside the root, and a folder holding meta.json
-// is a committed install no download may write into. A folder that is a file is left to mkdir,
-// which reports it as the disk failure it is.
+// Refuses a link on the write path (bytes would leave the root) and a folder holding meta.json (a
+// committed install). A folder that is a file is left to mkdir, which reports the disk failure.
 async function downloadRefusal(
   destDir: string,
   partPath: string,
@@ -307,7 +306,7 @@ function requireString(value: unknown, field: string): string {
   return value
 }
 
-// Exactly the manifest's files, each with its hash: the record describes the install and nothing else.
+// Exactly the manifest's files, each with its hash.
 function validatedFileHashes(
   value: unknown,
   manifestFiles: readonly string[],

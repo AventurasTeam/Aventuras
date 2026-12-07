@@ -115,10 +115,8 @@ function handlers() {
   }
 }
 
-// No `tags: ['autodocs']` — every story sets `open: true` to show
-// the modal state directly, so autodocs would render N overlapping
-// modals on the docs page. The Canvas view (one story at a time) is
-// the intended consumption mode for this compound.
+// No `tags: ['autodocs']`: every story sets `open: true`, so autodocs would render N
+// overlapping modals on the docs page. Canvas (one story at a time) is the intended view.
 const meta: Meta<typeof EmbedderDownloadDialogView> = {
   title: 'Compounds/EmbedderDownloadDialog',
   component: EmbedderDownloadDialogView,

@@ -1,6 +1,5 @@
-// Platform-free Hugging Face model-card fetch shared by both drivers. Fetches live at the pinned
-// revision (the catalog's, or an HF id's resolved commit) with no cached-license substitution,
-// per docs/memory/model-management.md → License attestation.
+// Platform-free Hugging Face model-card fetch for both drivers, live at the pinned revision with
+// no cached-license substitution (docs/memory/model-management.md → License attestation).
 import type {
   CardSource,
   LicenseKind,

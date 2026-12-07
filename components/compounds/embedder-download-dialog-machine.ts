@@ -22,7 +22,7 @@ export type CatalogEntry = {
 
 export type ImportBundleFile = { name: string; sizeBytes: number }
 
-/** Picked files: names and sizes only; `handle` names the pick on its platform (main's, or the native picker's). */
+/** Picked files: names and sizes only; `handle` names the pick on its platform. */
 export type ImportBundle = { files: readonly ImportBundleFile[]; handle: string }
 
 export type InstallOptions = {
@@ -86,9 +86,8 @@ export type FailReason =
   | { kind: 'download-failed'; failingFile: string; code: DownloadFailureCode; detail: string }
   | { kind: 'validation-failed'; missingFiles: string[] }
   | { kind: 'hash-mismatch'; failingFile: string }
-  // The hash could not be computed at all (missing native module, unreadable
-  // file, bridge gone) — distinct from a digest that was computed and differed,
-  // and retryable where a genuine mismatch is not.
+  // Hash not computable (missing native module, unreadable file, bridge gone); unlike a
+  // genuine mismatch, retryable.
   | { kind: 'verify-error'; failingFile: string; message: string }
   /** `epPicked`: the user chose `ep` (HF-id), so another provider is theirs to try. */
   | { kind: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean }
@@ -96,7 +95,7 @@ export type FailReason =
   /** Not retryable: a hold refused under the removal mark, shown as an embedder error. */
   | { kind: 'embedder-error'; message: string }
 
-/** Which path a license belongs to; an HF-id license always carries the seed its ep-picker needs. */
+/** Which path a license belongs to; an HF-id license carries the seed its ep-picker needs. */
 type LicenseVariant = { variant: 'catalog' } | { variant: 'hf-id'; hf: HfSeed }
 
 export type DialogInit =
@@ -221,11 +220,10 @@ export type DialogDriver = {
     row: DownloadPlanRow
     onProgress: (bytesReceived: number, bytesTotal: number) => void
   }): Promise<void>
-  /** The SHA-256 of the file as installed; the container compares it with the row's expected hash. */
+  /** SHA-256 of the file as installed; the container compares it with the row's expected hash. */
   computeSha256(args: { modelId: string; fileName: string }): Promise<string>
-  // Stops the transfer itself, not just its reporting. Callers must await this
-  // and the in-flight downloadFile before deletePartial, or the cleanup races
-  // a live writer.
+  // Stops the transfer itself. Await this and the in-flight downloadFile before deletePartial,
+  // or the cleanup races a live writer.
   cancelDownload(modelId: string): Promise<void>
   /** Copies a pick into the model's folder (graph renamed model.onnx), hashing as it copies. */
   stageImport(args: { modelId: string; bundle: ImportBundle }): Promise<StagedImportFile[]>
@@ -234,7 +232,7 @@ export type DialogDriver = {
   writeRuntimeEp(args: { modelId: string; ep: ExecutionProvider }): Promise<void>
   smokeTestEmbed(args: { modelId: string }): Promise<{ dim: number }>
   persistInstall(args: PersistInstallArgs): Promise<void>
-  /** Deletes the model's folder unless it holds meta.json (a committed install is never partial). */
+  /** Deletes the model's folder unless it holds meta.json (a committed install isn't partial). */
   deletePartial(modelId: string): Promise<void>
 }
 
@@ -320,7 +318,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
             cause: action.cause,
             message: action.message,
           })
-        // The card is fetched after resolution, so its failure is the model source being unreachable.
+        // The card is fetched after resolution, so its failure means the source is unreachable.
         case 'card-fetch-failed':
           return failed(null, {
             kind: 'resolve-failed',

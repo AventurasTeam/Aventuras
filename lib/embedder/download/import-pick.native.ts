@@ -1,6 +1,5 @@
-// Android file import: the system document picker hands back content URIs, which stay in this
-// module behind an opaque handle, so the dialog only ever holds names and sizes (desktop's main
-// keeps its paths the same way).
+// Android file import: picked content URIs stay behind an opaque handle here, so the dialog only
+// holds names and sizes (desktop's main keeps its paths likewise).
 import type { ImportBundle } from '@/components/compounds/embedder-download-dialog-machine'
 
 export type PickedImportFile = { name: string; uri: string; sizeBytes: number }

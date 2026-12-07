@@ -1,6 +1,5 @@
-// Resolves a Hugging Face model id to one commit and the files an install needs from it. Pure
-// apart from `fetch`; both download drivers share it. Shape and refusals:
-// docs/ui/patterns/embedder-download.md → Custom HF id variant.
+// Resolves a HF model id to one commit and the files an install needs; pure apart from `fetch`,
+// shared by both drivers. Spec: docs/ui/patterns/embedder-download.md → Custom HF id variant.
 import { z } from 'zod'
 
 import { messageOf } from '@/lib/thrown'
@@ -12,7 +11,7 @@ const FETCH_TIMEOUT_MS = 15_000
 
 const MODEL_ID_SHAPE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 const HF_MODEL_URL = /^https?:\/\/(?:www\.)?huggingface\.co\/([^?#]*)/i
-// Main's manifest file-name rule (electron/embedder/paths.ts): a sidecar keeps its repo name on disk.
+// Main's manifest file-name rule (electron/embedder/paths.ts): sidecars keep their repo name.
 const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SHA256_HEX = /^[0-9a-f]{64}$/
 const CORE_JSON_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json'] as const
@@ -69,7 +68,7 @@ export type HfResolveResult =
   | { ok: true; model: ResolvedHfModel }
   | { ok: false; failure: HfResolveFailure }
 
-/** Canon's id rule: `<namespace>/<model>` of safe characters, no `..`, no segment led or ended by a dot. */
+/** `<namespace>/<model>` of safe characters, no `..`, no segment starting or ending with a dot. */
 export function isValidModelId(id: string): boolean {
   return (
     MODEL_ID_SHAPE.test(id) &&
@@ -178,7 +177,7 @@ function sidecarsOf(graphPath: string, siblings: readonly HfSibling[]): HfSiblin
   })
 }
 
-// Corrupt weights can still load and embed wrong, so a file with a published LFS SHA-256 is checked against it.
+// Corrupt weights can load and embed wrong, so a published LFS SHA-256 is verified.
 function lfsSha256(sibling: HfSibling): string | null {
   const sha = sibling.lfs?.sha256.toLowerCase()
   return sha !== undefined && SHA256_HEX.test(sha) ? sha : null
@@ -236,7 +235,7 @@ function planModel(info: HfModelInfo): HfResolveResult {
   }
 }
 
-/** The files an install of `graph` downloads, in order: the graph as model.onnx, its sidecars, the JSON files. */
+/** Install download order: the graph as model.onnx, its sidecars, then the JSON files. */
 export function hfInstallPlan(model: ResolvedHfModel, graph: HfGraphOption): DownloadPlanRow[] {
   return [graph.graph, ...graph.sidecars, ...model.coreFiles]
 }

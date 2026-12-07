@@ -1,10 +1,6 @@
-// Native DialogDriver: expo-file-system downloads + react-native-quick-crypto
-// streaming sha256 + direct fs persist/delete. See
-// docs/memory/model-management.md → Download flow for the on-disk contract.
-//
-// Two jobs need expo-file-system/legacy: a resumable download with progress
-// (File.downloadFileAsync reports none) and an import's copy from a content://
-// pick (File.copy refuses one). The new File/Directory API does the rest.
+// Native DialogDriver: expo-file-system downloads + quick-crypto streaming sha256 + direct fs
+// persist/delete (docs/memory/model-management.md → Download flow). expo-file-system/legacy
+// covers what File can't: progress on a resumable download, and a copy from a content:// pick.
 import { File, type Directory } from 'expo-file-system'
 import { copyAsync, createDownloadResumable } from 'expo-file-system/legacy'
 
@@ -52,8 +48,7 @@ const loadQuickCrypto = lazyModule(
   () => import('react-native-quick-crypto') as unknown as Promise<QuickCrypto>,
 )
 
-// Reads the file in fixed-size chunks so a large model.onnx never has to sit
-// fully in memory at once.
+// Chunked so a large model.onnx never sits fully in memory.
 async function hashFile(file: File): Promise<string> {
   const { createHash } = await loadQuickCrypto()
   const hash = createHash('sha256')
@@ -203,13 +198,9 @@ export function createEmbedderDownloadDriver(): DialogDriver {
       }
       if (!dir.exists) dir.create({ intermediates: true })
 
-      // Stage to `<fileName>.part` and rename into place only once the
-      // transfer completes, so an interrupted download never leaves a
-      // partial file sitting at the canonical install path. A leftover
-      // `.part` from a previous launch is discarded rather than resumed.
-      // A completed file from an earlier attempt short-circuits only when its
-      // hash is published and matches; a file with none downloads again (it is
-      // small: an HF-id JSON file outside LFS).
+      // Stage to `<fileName>.part`, rename once complete: an interrupted download never leaves a
+      // partial at the install path; a leftover `.part` is discarded, not resumed. A finished file
+      // skips only on a matching published hash; one without (small non-LFS JSON) redownloads.
       const existingFinal = new File(dir, row.fileName)
       if (existingFinal.exists) {
         if (row.expectedSha256 !== null && (await hashFile(existingFinal)) === row.expectedSha256) {
@@ -281,8 +272,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
       partFile.rename(row.fileName)
     },
 
-    // Native has no stream-time hash (desktop hashes inline in main): this reads the
-    // downloaded file back. The container compares it with the row's expected hash.
+    // Native has no stream-time hash (desktop hashes inline in main), so read the file back.
     async computeSha256({ modelId, fileName }) {
       return (await hashFile(new File(modelDir(modelId), fileName))).toLowerCase()
     },

@@ -1,6 +1,5 @@
-// Desktop DialogDriver: bridges the download dialog to window.aventurasEmbedder
-// (electron/embedder, exposed via preload). See
-// docs/memory/model-management.md → Download flow for the on-disk contract.
+// Desktop DialogDriver over window.aventurasEmbedder (electron/embedder, via preload); on-disk
+// contract: docs/memory/model-management.md → Download flow.
 import type { DialogDriver } from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
 import type { EmbedderBridge } from '@/types/embedder-bridge'
@@ -82,9 +81,8 @@ export function createEmbedderDownloadDriver(): DialogDriver {
             reason: result.reason,
             message: result.message,
           })
-          // Resolved rather than thrown: the verify step's comparison turns this hash into
-          // hash-mismatch, which carries no Retry; a throw here would read as a retryable
-          // download failure.
+          // Resolved, not thrown: the verify step turns this hash into hash-mismatch (no Retry);
+          // a throw would read as a retryable download failure.
           streamedHashes.set(key, result.sha256)
           return
         }
