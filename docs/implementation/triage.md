@@ -661,3 +661,10 @@ slice-planning gate forces its resolution before that slice is planned.
   after an import's copy alike. Older than Slice 7.8. Found at Slice
   7.8's task review (2026-12-07). **Settled by** yielding between
   chunks, or hashing off the JS thread.
+
+- **The import dialog shows small files as 0.0 MB.** Each picked file's
+  row in `components/compounds/embedder-download-dialog.tsx` formats
+  its size in megabytes with one decimal, so the three JSON files read
+  `0.0 MB` where the pattern's wireframe shows `(1 KB)`. Found at Slice
+  7.8's task review (2026-12-07). **Settled by** one size formatter
+  that picks the unit, shared with the dialog's other size lines.
