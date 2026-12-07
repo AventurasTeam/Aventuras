@@ -11,7 +11,7 @@ export type StoryEmbedderSettings = Pick<
   'embeddingBackend' | 'embedding_model_id' | 'embedding_provider_id' | 'effectiveDim'
 >
 
-/** Canon's reasons a story can't embed (story-settings.md → Embedder), `model-files-missing` aside. */
+/** Canon's reasons a story can't embed (story-settings.md → Embedder), bar model-files-missing. */
 export type StoryEmbedderBrokenReason =
   | 'no-model'
   | 'no-provider'
@@ -44,8 +44,8 @@ const UNUSED_APP_DEFAULTS: EmbedderAppDefaults = {
 const isBlank = (value: string | undefined): boolean => value === undefined || value.trim() === ''
 
 /**
- * Whether the story can embed now. A local story is `loading` until the installed listing
- * lands, so it never reads as not installed before the scan; a blank id needs no listing.
+ * Whether the story can embed now. Local is `loading` until the listing lands, never reading as
+ * not installed before the scan; a blank id needs no listing.
  */
 export function resolveStoryEmbedderHealth(
   settings: StoryEmbedderSettings,
@@ -77,7 +77,7 @@ export function resolveStoryEmbedderHealth(
   return block === null ? { kind: 'healthy' } : { kind: 'broken', reason: block }
 }
 
-/** A local catalog model's display name; any other id raw, a provider's copy of a catalog id too. */
+/** A local catalog model's display name; any other id raw, a provider's catalog-id copy too. */
 export function storyEmbedderModelLabel(
   settings: Pick<StorySettings, 'embeddingBackend' | 'embedding_model_id'>,
 ): string | null {
@@ -97,10 +97,7 @@ const REASON_KEY = {
   'provider-missing-endpoint': 'providerMissingEndpoint',
 } as const satisfies Record<StoryEmbedderBrokenReason, string>
 
-/**
- * The banner's reason line. A healthy story's stale rows wait for their branch's next turn, or
- * for a pending switch to settle; a loading story has no line yet.
- */
+/** The banner's reason line: healthy stale rows await the next turn or switch; loading has none. */
 export function storyEmbedderReasonText(
   health: StoryEmbedderHealth,
   switchPending: boolean,

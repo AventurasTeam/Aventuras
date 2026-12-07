@@ -17,9 +17,8 @@ import { createSeededUserDataDir, removeUserDataDir } from '../harness/seed'
 import { home } from '../locators/home'
 import { appSettings } from '../locators/settings'
 
-// Main's pick, the handle it keeps, the copy into userData and the smoke test in Electron main: only
-// a running app crosses that seam. Main's OS dialog is stubbed (docs/testing.md → Clipboard, file
-// chooser and downloads); the assertions read the folder on disk.
+// Pick, copy into userData and smoke test live in Electron main: only a running app crosses that
+// seam. The OS dialog is stubbed (docs/testing.md → Clipboard, file chooser and downloads).
 
 const IMPORT_ID = 'e2e-org/minilm-import'
 const CORRUPT_ID = 'e2e-org/minilm-corrupt'

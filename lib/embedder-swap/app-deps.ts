@@ -891,13 +891,9 @@ async function snapshotDrainInstalled(storyId: string): Promise<readonly Install
 export function buildDrainController(
   ctx: DbCtx = defaultCtx(),
 ): ReturnType<typeof createDrainController> {
-  // The drain triggers a recount rather than publishing its own number: it walks
-  // the OPEN BRANCH only, while refreshEmbeddingStatus counts every branch, and a
-  // story's count can hold only one of those meanings. The recount is five indexed
-  // counts against a batch that just paid for an embedding call.
-  //
-  // A story mismatch means the user navigated away mid-drain: drop it rather
-  // than recount for a story nobody is looking at.
+  // Recount rather than publish: the drain walks the OPEN BRANCH only, refreshEmbeddingStatus
+  // counts every branch, and a story's count holds one meaning. Cheap: five indexed counts.
+  // Story mismatch = user navigated away mid-drain; drop it.
   setDrainStatusSink((storyId) => {
     if (currentStoryStore.getCurrentStory()?.storyId !== storyId) return
     void refreshEmbeddingStatus(storyId, ctx)

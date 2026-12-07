@@ -107,9 +107,8 @@ const SHEET_HEIGHT_PCT: Record<ContentSheetSize, `${number}%`> = {
   medium: '60%',
 }
 
-// A Select's native layer is a sibling of Dialog's overlay (z-50) and the Toaster (z-100) in the
-// root portal host, where zIndex orders siblings: between them, a Select opened from a dialog
-// opens over it and a toast still shows over the Select (toast.md → Z-index).
+// Native layer sits between Dialog's overlay (z-50) and the Toaster (z-100) in the root portal
+// host: a Select from a dialog opens over it; a toast shows over the Select (toast.md → Z-index).
 const ABOVE_DIALOG: ViewStyle = { zIndex: 60 }
 
 function PhoneSheetContent({

@@ -204,10 +204,7 @@ function scrollerOf(element: HTMLElement): HTMLElement {
   throw new Error('No scroll container above the field')
 }
 
-/**
- * A short panel (a phone's keyboard up): a prefix field scrolled into reach shows above the
- * actions, the actions stay on screen, and the field's focus ring clears the scroller's clipped edges.
- */
+/** A short panel (keyboard up): the focused field sits above the actions; its ring clears clips. */
 export const ShortPanelKeepsTheActions: Story = {
   args: {
     defaultValues: DEFAULTS,

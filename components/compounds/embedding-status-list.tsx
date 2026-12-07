@@ -15,11 +15,11 @@ import { t } from '@/lib/i18n'
 export type EmbeddingStatusListProps = {
   /** Every non-draft story from the one-pass read; null until it lands. */
   rows: readonly StoryEmbeddingStatusRow[] | null
-  /** The installed listing; null while it loads or after it failed, which holds a local story's reason back. */
+  /** The installed listing; null while loading or failed, which holds a local reason back. */
   installed: readonly InstalledModelInfo[] | null
   /** The listing failed: a local story that can't be judged says so instead of waiting forever. */
   installedFailed?: boolean
-  /** The latest read failed: any rows shown may be out of date, and an empty list proves nothing. */
+  /** The latest read failed: shown rows may be stale, and an empty list proves nothing. */
   readFailed?: boolean
   providers: readonly Pick<ProviderInstance, 'id' | 'type' | 'endpoint'>[]
   onOpenStory: (storyId: string) => void

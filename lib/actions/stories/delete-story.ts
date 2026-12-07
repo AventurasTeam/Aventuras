@@ -102,13 +102,11 @@ export async function deleteStory(
   ops.push(ctx.db.delete(branches).where(eq(branches.storyId, storyId)).toSQL())
   ops.push(ctx.db.delete(stories).where(eq(stories.id, storyId)).toSQL())
 
-  // No await from here to the batch's post: a run, a pending turn, a turn's body or a reversal on
-  // the story would go on writing to rows the batch removes.
+  // No await before the batch: a run, pending turn or reversal would keep writing to removed rows.
   if (generationStore.isAnyStoryBranchBusy(storyId, branchIds))
     return { status: 'rejected', code: 'story-busy' }
   await ctx.runInTransaction(ops)
-  // A future importer that keeps source ids would otherwise inherit this story's stale Later,
-  // its last swap error and its stale count.
+  // An importer that keeps source ids would inherit this story's stale Later, swap error, count.
   embedderSwapStore.clearDeferredUpgradeFor(storyId)
   embedderSwapStore.clearLastError(storyId)
   embeddingStatusStore.forget(storyId)

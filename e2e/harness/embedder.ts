@@ -56,11 +56,8 @@ function sha256(path: string): string {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
-// The marker holds the catalog revision, written last (after every file is
-// hash-verified). A cache is trustworthy only if the marker records the current
-// revision AND every expected file is still present — otherwise a catalog bump
-// or a partial/corrupted cache could be reused, passing the test against a stale
-// model. Anything else is a miss.
+// Marker = catalog revision, written last after every file is hash-verified; a revision mismatch
+// or missing file is a miss, so a stale or partial cache never passes the test.
 const MARKER = '.e2e-complete'
 
 function cacheIsValid(dir: string, model: CatalogModel): boolean {
@@ -97,8 +94,7 @@ export async function ensureEmbedderModel(): Promise<{ modelId: string; dim: num
       throw new Error(`sha256 mismatch for ${onDiskName}: expected ${file.sha256}, got ${actual}`)
     }
   }
-  // Legacy `{ id, installedAt }` on purpose: every spec's default install exercises the
-  // renderer's catalog backfill.
+  // Legacy `{ id, installedAt }` on purpose: exercises the renderer's catalog backfill.
   writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id: model.id, installedAt: 0 }))
   // Marker last, stamped with the revision the cache now holds.
   writeFileSync(join(dir, MARKER), model.huggingfaceRevision)

@@ -141,7 +141,7 @@ export const Empty: Story = {
   },
 }
 
-/** While the inventory loads a local story's reason waits, and a local story at zero isn't judged. */
+/** While the inventory loads a local story's reason waits; a local story at zero isn't judged. */
 export const InventoryLoading: Story = {
   args: {
     installed: null,
@@ -190,7 +190,7 @@ export const ReadFailed: Story = {
   },
 }
 
-/** The list is present but empty: a failure hides "no pending re-embeds", which it can't vouch for. */
+/** Present but empty list: a failure hides "no pending re-embeds", which it can't vouch for. */
 export const ReadFailedOverEmpty: Story = {
   args: { rows: [], readFailed: true },
   play: async () => {

@@ -136,10 +136,7 @@ function parseStorySettings(text: unknown): StorySettings | null {
   return parsed.success ? parsed.data : null
 }
 
-/**
- * Every non-draft story by title, with its stale-row total and settings, in one pass: what the
- * cross-story aggregate needs to list a story with stale rows or a broken embedder at zero.
- */
+/** Every non-draft story by title with stale total and settings, in one pass, for the aggregate. */
 export async function listStoryEmbeddingStatus(
   queryAll: QueryAll,
 ): Promise<StoryEmbeddingStatusRow[]> {

@@ -143,9 +143,8 @@ function AlertDialogContent({
               Platform.select({ web: 'animate-fade-in' }),
               className,
             )}
-            // Flattened, not an array: Radix's AlertDialogContent slots its children
-            // through an extra Slottable layer that spreads style, turning an array into
-            // indexed keys the DOM rejects. Dialog's content has no such layer.
+            // Flattened: Radix's AlertDialogContent Slottable layer spreads style, turning an array
+            // into indexed keys the DOM rejects (Dialog's content has no such layer).
             style={StyleSheet.flatten([
               { maxHeight: Platform.OS === 'web' ? height * MAX_HEIGHT_RATIO : NATIVE_MAX_HEIGHT },
               style,

@@ -69,10 +69,8 @@ export function InstallOptionsForm({
     value: graph.repoPath,
     label: graphLabel(graph),
   }))
-  // The fields scroll and shrink while the actions stay outside them, so a short panel (a
-  // phone's keyboard up with Advanced open) keeps Cancel on screen (overlays.md → Pinned actions).
-  // On web the scroller clips its edges: the inset, cancelled by the margin, clears the
-  // Inputs' 3px focus ring without moving the fields.
+  // Actions outside the scroller keep Cancel on screen in a short panel (overlays.md → Pinned
+  // actions). Web clips scroller edges: the inset, margin-cancelled, clears the 3px focus ring.
   return (
     <View className="shrink gap-4">
       <ScrollView

@@ -69,10 +69,8 @@ function DialogOverlay({
   )
 }
 
-// The overlay is `position: fixed` and never scrolls, so a panel taller than the
-// viewport escapes past both edges — header above it, actions below it, neither
-// reachable. Cap the panel and scroll inside it instead. Native caps against the
-// keyboard frame's space above the soft keyboard, so the actions stay above it too.
+// The fixed overlay never scrolls, so an over-tall panel strands its header and actions off-screen:
+// cap it and scroll inside. Native caps against the space above the soft keyboard.
 const MAX_HEIGHT_RATIO = 0.9
 const NATIVE_MAX_HEIGHT = `${MAX_HEIGHT_RATIO * 100}%` as const
 
@@ -131,10 +129,8 @@ function DialogContent({
         <DialogKeyboardFrame>
           <DialogPrimitive.Content
             ref={contentRef}
-            // A width override needs the `sm:` variant (`sm:max-w-xl`): tailwind-merge replaces
-            // only the same variant, so a bare `max-w-*` leaves the 32rem cap from `sm` up.
-            // On web Radix wraps the panel in an element that shrinks to fit, so `w-full` fills
-            // nothing there: the width comes from the viewport, inset as AlertDialog's is.
+            // Width overrides need the `sm:` variant (`sm:max-w-xl`): tailwind-merge keeps
+            // `sm`'s cap otherwise. Web: Radix's wrapper shrinks to fit; width is viewport-set.
             className={cn(
               'relative z-50 mx-auto flex w-full max-w-[calc(100%-2rem)] flex-col rounded-lg border border-border bg-bg-overlay p-6 shadow-lg shadow-black/5 sm:max-w-lg',
               !scrollable && 'gap-4',
@@ -149,12 +145,8 @@ function DialogContent({
             ]}
             {...props}
             {...focusReturn}
-            // The primitive claims the JS responder for every touch inside the
-            // dialog (its guard against a close-on-press overlay). Our native
-            // overlay is an Animated.View slot that ignores onPress, so the
-            // guard protects nothing — and the claim races native scroll
-            // interception on Android, making ScrollView gestures flaky to
-            // start. Drop it.
+            // Drop the primitive's responder claim: our overlay ignores onPress, and the claim
+            // races Android native scroll interception, making ScrollView gestures flaky.
             onStartShouldSetResponder={undefined}
           >
             <FocusOrigin />

@@ -6,11 +6,9 @@ import { OverlayFieldClaimContext } from './overlay-field-claim'
 import { useDismissKeyboardOnOpen } from './overlay-keyboard-dismiss'
 
 /**
- * Fills the dialog overlay and reserves the soft keyboard's height below the panel, so the
- * panel centres in the space above the keyboard and its percentage cap shrinks with it.
- * Hand-driven off the animation hook, not the library's `KeyboardAvoidingView` — see
- * lessons-learned/kav-automatic-offset-animation-race.md. A keyboard already up when the dialog
- * opens closes unless a field of the dialog's own focuses itself.
+ * Reserves the soft keyboard's height below the panel, so it centres above the keyboard and its
+ * percentage cap shrinks. Not `KeyboardAvoidingView`: lessons-learned/kav-automatic-offset-
+ * animation-race.md. A keyboard already up on open closes unless a field of the dialog focuses.
  */
 export function DialogKeyboardFrame({ children }: { children: ReactNode }) {
   const keyboard = useReanimatedKeyboardAnimation()

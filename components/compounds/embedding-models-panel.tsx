@@ -326,10 +326,8 @@ export function EmbeddingModelsPanel({
   const onInstalled = useCallback(
     (modelId: string) => {
       refresh()
-      // Adopt only into an empty local slot. `embeddingModelId` doubles as the
-      // provider arm's model *name*, so adopting under a provider backend would
-      // write a catalog id into the field sent to the provider API — turning an
-      // honest 'no-model' block into a gate that passes and fails at embed time.
+      // Only into an empty local slot: `embeddingModelId` doubles as the provider arm's model
+      // name, so adopting under a provider backend sends a catalog id to the API at embed time.
       if (backend === 'local' && embeddingModelId === null) setDefault(modelId)
       kickOpenStoryDrain()
     },
