@@ -320,6 +320,9 @@ function InstalledModelRow({
     platformKey,
   )
   const ready = isInstalledModelReady(model)
+  // Exclusive on the row: a test during a provider change could pass on the old provider.
+  const testRunning = testState === 'running'
+  const changingEp = epChange?.status === 'testing'
   const catalogName =
     model.source === 'catalog' ? getCatalogEntry(model.id)?.displayName : undefined
   const size = formatModelSize(model.sizeBytes)
@@ -393,16 +396,14 @@ function InstalledModelRow({
           <Button
             variant="secondary"
             size="sm"
-            disabled={!ready || testState === 'running'}
+            disabled={!ready || testRunning || changingEp}
             accessibilityLabel={t('settings:embedding.testA11y', {
               model: catalogName ?? model.id,
             })}
             onPress={() => void onTest()}
           >
             <Text>
-              {testState === 'running'
-                ? t('settings:embedding.testing')
-                : t('settings:embedding.testButton')}
+              {testRunning ? t('settings:embedding.testing') : t('settings:embedding.testButton')}
             </Text>
           </Button>
           <TestResultLine testState={testState} />
@@ -412,7 +413,7 @@ function InstalledModelRow({
             testID={`embedding-model-ep-${model.id}`}
             value={epChange === undefined || epChange.status === 'refused' ? storedEp : epChange.ep}
             options={executionProviders}
-            disabled={!ready || epChange?.status === 'testing'}
+            disabled={!ready || changingEp || testRunning}
             error={epChange?.status === 'refused' ? epChange.message : null}
             onChange={onEpChange}
           />

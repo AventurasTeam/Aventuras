@@ -1132,3 +1132,70 @@ export const EpSavedPickOutlivesAPreWriteListing: Story = {
     await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('xnnpack')))
   },
 }
+
+/**
+ * `Test embedder` and a provider change exclude each other on a row: a test run during a change
+ * could pass on the old provider beside the new pick. Each comes back once the other settles.
+ */
+export const EpChangeAndTestExcludeEachOther: Story = {
+  beforeEach: () => {
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {})
+    return () => warn.mockRestore()
+  },
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    platformKey: 'android',
+    setModelEp: fn<SetModelEp>(),
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(),
+  },
+  play: async ({ args }) => {
+    const { setModelEp, runTest } = args
+    if (setModelEp == null || runTest == null) throw new Error('The story injects both seams')
+    let settle = { resolve: () => {}, reject: (_error: Error) => {} }
+    mocked(setModelEp).mockImplementation(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          settle = { resolve, reject }
+        }),
+    )
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    mocked(runTest).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    const picker = await epPicker(LIGHTWEIGHT.id)
+    const row = await rowOf(LIGHTWEIGHT.id)
+    const testButton = () =>
+      within(row).getByRole('button', { name: testName(LIGHTWEIGHT.displayName) })
+    const pick = async (ep: ExecutionProviderName) => {
+      await userEvent.click(epTrigger(picker))
+      await userEvent.click(await screen.findByRole('option', { name: epName(ep) }))
+      await waitFor(() => expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true'))
+    }
+
+    // A change under test holds Test off until it is saved...
+    await pick('nnapi')
+    expect(testButton()).toHaveAttribute('aria-disabled', 'true')
+    settle.resolve()
+    await waitFor(() => expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true'))
+    expect(testButton()).not.toHaveAttribute('aria-disabled', 'true')
+
+    // ...or refused.
+    await pick('xnnpack')
+    expect(testButton()).toHaveAttribute('aria-disabled', 'true')
+    settle.reject(new EmbedderInitError(REFUSAL))
+    expect(await within(picker).findByText(REFUSAL)).toBeInTheDocument()
+    expect(testButton()).not.toHaveAttribute('aria-disabled', 'true')
+    expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true')
+
+    // A running Test holds the picker off until it finishes.
+    await userEvent.click(testButton())
+    await waitFor(() => expect(epTrigger(picker)).toHaveAttribute('aria-disabled', 'true'))
+    finishTest({ ok: true, dim: LIGHTWEIGHT.dim, ms: 1 })
+    await waitFor(() => expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true'))
+    expect(testButton()).not.toHaveAttribute('aria-disabled', 'true')
+  },
+}
