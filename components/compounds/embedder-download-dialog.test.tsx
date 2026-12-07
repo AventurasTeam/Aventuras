@@ -327,6 +327,7 @@ const CLEANUP_SETTLE_MS = 2000
 
 afterEach(async () => {
   cleanup()
+  vi.restoreAllMocks()
   __resetRemovalMarksForTest()
   const settled = await Promise.race([
     Promise.all([
@@ -622,7 +623,23 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     })
     expect(error).not.toHaveBeenCalledWith('embedder.persist_failed', expect.anything())
     expect(driver.smokeTestEmbed).not.toHaveBeenCalled()
-    error.mockRestore()
+  })
+
+  it('runs no smoke test for an install cancelled while its EP is written', async () => {
+    const runtime = deferred()
+    const { driver, log } = fakeDriver({ writeRuntimeEp: () => runtime.promise })
+    const { onResolve } = renderDialog({ init: HF_INIT, driver })
+
+    await acceptLicense()
+    await confirmOptions()
+    await waitFor(() => expect(driver.writeRuntimeEp).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+    runtime.resolve()
+
+    await waitFor(() => expect(log.at(-1)).toBe('deletePartial'))
+    expect(onResolve).toHaveBeenCalledWith({ kind: 'cancelled' })
+    expect(driver.smokeTestEmbed).not.toHaveBeenCalled()
+    expect(driver.persistInstall).not.toHaveBeenCalled()
   })
 
   it('says the files went, naming no EP, when the platform offers one', async () => {
@@ -694,7 +711,6 @@ describe('EmbedderDownloadDialog — a curated install', () => {
       'embedder.smoke_test_failed',
       expect.objectContaining({ modelId: CURATED.id, ep: 'cpu' }),
     )
-    error.mockRestore()
   })
 
   // A catalog install picks no EP, so there is none to suggest changing.
@@ -716,6 +732,22 @@ describe('EmbedderDownloadDialog — a curated install', () => {
         'The downloaded files were removed. This device couldn’t run the model: check the model card for supported hardware, or try a different model.',
       ),
     ).toBeTruthy()
+  })
+
+  it("deletes a full disk's partial download at once, before the failure shows", async () => {
+    const { driver, log } = fakeDriver({
+      downloadFile: async () => {
+        throw new EmbedderDownloadError('disk', 'ENOSPC: no space left on device')
+      },
+    })
+    renderDialog({ init: CURATED_INIT, driver })
+
+    await acceptLicense()
+
+    expect(await screen.findByText(t('embedder:failedTitle.downloadFailed'))).toBeTruthy()
+    expect(driver.deletePartial).toHaveBeenCalledTimes(1)
+    expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id)
+    expect(log.at(-1)).toBe('deletePartial')
   })
 
   it('fails under the removal mark before any download, as an embedder error', async () => {
