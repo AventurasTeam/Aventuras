@@ -919,7 +919,7 @@ describe('EmbedderDownloadDialog — a curated install checks every file and can
 describe('EmbedderDownloadDialog — leaving a retryable failure', () => {
   const failures = {
     download: {
-      title: 'embedder:failedTitle.downloadFailed',
+      title: 'embedder:failedTitle.downloadFailed' as const,
       over: {
         downloadFile: async () => {
           throw new EmbedderDownloadError('network', 'connection reset')
@@ -927,7 +927,7 @@ describe('EmbedderDownloadDialog — leaving a retryable failure', () => {
       },
     },
     verification: {
-      title: 'embedder:failedTitle.verifyError',
+      title: 'embedder:failedTitle.verifyError' as const,
       over: {
         computeSha256: async () => {
           throw new Error('crypto module missing')
