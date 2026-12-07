@@ -1375,6 +1375,24 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
     },
   )
 
+  it('cancels at once from the import form a failed commit returned to', async () => {
+    const { driver } = fakeDriver({
+      stageImport: async () => STAGED,
+      persistInstall: async () => {
+        throw new Error('EACCES: permission denied')
+      },
+    })
+    const onOpenChange = vi.fn<(open: boolean) => void>()
+    const { onResolve } = renderDialog({ init: IMPORT_INIT, driver, onOpenChange })
+
+    await confirmImport()
+    expect(await screen.findByText('EACCES: permission denied')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+
+    expect(onResolve).toHaveBeenCalledWith({ kind: 'cancelled' })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it('cancels at once an import retried after a failed commit, before its new commit starts', async () => {
     let persists = 0
     const copy = deferred<StagedImportFile[]>()

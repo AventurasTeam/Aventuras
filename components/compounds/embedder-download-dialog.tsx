@@ -1499,6 +1499,7 @@ async function commitInstall(
       return true
     })
   } catch (err) {
+    session.persisting = false
     if (isCancelled()) return
     const message = errorMessage(err)
     if (!at.entered) {
@@ -1627,6 +1628,7 @@ async function runImportStep(
       return true
     })
   } catch (err) {
+    session.persisting = false
     if (isCancelled()) return
     const message = errorMessage(err)
     if (!at.entered) {
