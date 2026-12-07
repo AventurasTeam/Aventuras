@@ -179,8 +179,12 @@ export const appSettings = {
   // A picked file's row in the confirmation's file list.
   importFile: (page: Page, fileName: string): Locator => page.getByText(fileName).first(),
 
+  // A platform offering more than one EP (macOS, Windows) names the EP that failed.
   importSmokeFailed: (page: Page): Locator =>
-    page.getByText(knownCopy('embedder:import.smokeFailedOneEp')).first(),
+    page
+      .getByText(knownCopy('embedder:import.smokeFailedOneEp'))
+      .or(page.getByText(copyPattern('embedder:import.smokeFailed', { texts: ['ep'] })))
+      .first(),
 
   customTag: (row: Locator): Locator =>
     row.getByText(knownCopy('settings:embedding.tagCustom'), { exact: true }),
