@@ -1,0 +1,66 @@
+diff --git a/dist/transformers.js b/dist/transformers.js
+index bbcc8933d81f85f0eb7ce54b9e4bcba9c38992c7..ef4d6837d0c07ea76db48bb00b08cb2fe1ec2dd8 100644
+--- a/dist/transformers.js
++++ b/dist/transformers.js
+@@ -7647,7 +7647,7 @@ async function createInferenceSession(buffer_or_path, session_options, session_c
+     }
+ 
+     const sessionPromise = InferenceSession.create(buffer_or_path, session_options);
+-    wasmInitPromise ??= sessionPromise;
++    wasmInitPromise ??= sessionPromise.then(() => {}, () => { wasmInitPromise = null; });
+     const session = await sessionPromise;
+     session.config = session_config;
+     return session;
+diff --git a/dist/transformers.node.cjs b/dist/transformers.node.cjs
+index e22c8380852a7656a0e6320f2398a6f69afef1bc..fc1ea5626e4747ade1a15e0e6b84fc5df7a9f7fc 100644
+--- a/dist/transformers.node.cjs
++++ b/dist/transformers.node.cjs
+@@ -3029,7 +3029,7 @@ async function createInferenceSession(buffer_or_path, session_options, session_c
+     }
+ 
+     const sessionPromise = InferenceSession.create(buffer_or_path, session_options);
+-    wasmInitPromise ??= sessionPromise;
++    wasmInitPromise ??= sessionPromise.then(() => {}, () => { wasmInitPromise = null; });
+     const session = await sessionPromise;
+     session.config = session_config;
+     return session;
+diff --git a/dist/transformers.node.mjs b/dist/transformers.node.mjs
+index e39f187b18f77540817f465fa3f0044231955bf0..37cc238b16d61594a08ecff3fb9a82a34189fd76 100644
+--- a/dist/transformers.node.mjs
++++ b/dist/transformers.node.mjs
+@@ -3025,7 +3025,7 @@ async function createInferenceSession(buffer_or_path, session_options, session_c
+     }
+ 
+     const sessionPromise = InferenceSession.create(buffer_or_path, session_options);
+-    wasmInitPromise ??= sessionPromise;
++    wasmInitPromise ??= sessionPromise.then(() => {}, () => { wasmInitPromise = null; });
+     const session = await sessionPromise;
+     session.config = session_config;
+     return session;
+diff --git a/dist/transformers.web.js b/dist/transformers.web.js
+index 8158381bf49fa32a4fa8a3919807a0307c649ad0..e31ba735b9f67df40323548e3446170a9960d39f 100644
+--- a/dist/transformers.web.js
++++ b/dist/transformers.web.js
+@@ -3041,7 +3041,7 @@ async function createInferenceSession(buffer_or_path, session_options, session_c
+     }
+ 
+     const sessionPromise = InferenceSession.create(buffer_or_path, session_options);
+-    wasmInitPromise ??= sessionPromise;
++    wasmInitPromise ??= sessionPromise.then(() => {}, () => { wasmInitPromise = null; });
+     const session = await sessionPromise;
+     session.config = session_config;
+     return session;
+diff --git a/src/backends/onnx.js b/src/backends/onnx.js
+index 3e49ece2367ba4286014c4dc6ab65ee75c378451..e54da27af2c3f5a53233a25509940ad52391a570 100644
+--- a/src/backends/onnx.js
++++ b/src/backends/onnx.js
+@@ -154,7 +154,8 @@ export async function createInferenceSession(buffer_or_path, session_options, se
+     }
+ 
+     const sessionPromise = InferenceSession.create(buffer_or_path, session_options);
+-    wasmInitPromise ??= sessionPromise;
++    // A rejected session must not stay cached, or every later session awaits it and fails too.
++    wasmInitPromise ??= sessionPromise.then(() => {}, () => { wasmInitPromise = null; });
+     const session = await sessionPromise;
+     session.config = session_config;
+     return session;
