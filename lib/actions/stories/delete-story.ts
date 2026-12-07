@@ -25,7 +25,13 @@ import {
   wizardSessions,
   type SqlOp,
 } from '@/lib/db'
-import { embedderSwapStore, generationStore, rehydrateStories, undoRedoStore } from '@/lib/stores'
+import {
+  embedderSwapStore,
+  embeddingStatusStore,
+  generationStore,
+  rehydrateStories,
+  undoRedoStore,
+} from '@/lib/stores'
 
 import type { DbCtx } from '../types'
 
@@ -101,10 +107,11 @@ export async function deleteStory(
   if (generationStore.isAnyStoryBranchBusy(storyId, branchIds))
     return { status: 'rejected', code: 'story-busy' }
   await ctx.runInTransaction(ops)
-  // A future importer that keeps source ids would otherwise inherit this story's stale Later
-  // and its last swap error.
+  // A future importer that keeps source ids would otherwise inherit this story's stale Later,
+  // its last swap error and its stale count.
   embedderSwapStore.clearDeferredUpgradeFor(storyId)
   embedderSwapStore.clearLastError(storyId)
+  embeddingStatusStore.forget(storyId)
   // In memory and keyed by branch: a deleted branch's records would otherwise outlive it.
   for (const branchId of branchIds) {
     generationStore.dropBranchRecords(branchId)

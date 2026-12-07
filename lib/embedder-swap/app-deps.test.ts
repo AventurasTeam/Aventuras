@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { deleteStory } from '@/lib/actions'
 import {
@@ -39,6 +39,7 @@ import { corruptInstalledModel, installedModel } from '@/lib/embedder/__tests__/
 import {
   currentStoryStore,
   embedderSwapStore,
+  embeddingStatusStore,
   generationStore,
   rehydrateAppSettings,
   rehydrateStories,
@@ -57,6 +58,7 @@ import {
   setDrainStatusSink,
   makeCallbackGuards,
   readStorySwapPending,
+  refreshEmbeddingStatus,
   reindexStoryNow,
   RelabelBlockedError,
   relabelStory,
@@ -887,6 +889,110 @@ describe('store refresh on every engine exit', () => {
     const open = currentStoryStore.getCurrentStory()
     expect(open?.storyId).toBe('s2')
     expect(open?.settings).toStrictEqual(otherSettings)
+  })
+})
+
+describe('refreshEmbeddingStatus per story', () => {
+  const settings = storySettings({ embeddingBackend: 'local' }, MINILM, null)
+  // Stale entities per branch as the stubbed bridge counts them; the four other kinds count 0.
+  const staleEntities = new Map<string, number>()
+  let held: { branchId: string; reached: () => void; released: Promise<void> } | null = null
+
+  beforeEach(() => {
+    embeddingStatusStore.__reset()
+    staleEntities.clear()
+    held = null
+  })
+
+  // Two stories with a branch each. The count reads through the platform bridge, stubbed here; a
+  // held query reads its count before it waits, so it returns the count it saw.
+  async function seedTwoStories(): Promise<DbCtx> {
+    const { ctx, sqlite } = await seedStores(settings)
+    sqlite
+      .prepare(
+        'INSERT INTO stories (id, title, settings, created_at, updated_at) VALUES (?,?,?,?,?)',
+      )
+      .run('s2', 'S2', JSON.stringify(settings), 1000, 1000)
+    await ctx.db.insert(branches).values([
+      { id: 'b1', storyId: 's1', name: 'main', createdAt: 1000 },
+      { id: 'b2', storyId: 's2', name: 'main', createdAt: 1000 },
+    ])
+    vi.stubGlobal('window', {
+      aventurasDb: {
+        query: async (sql: string, params: unknown[]) => {
+          if (!sql.includes(' FROM entities ')) return { rows: [[0]] }
+          const branchId = String(params[0])
+          const count = staleEntities.get(branchId) ?? 0
+          if (held?.branchId === branchId) {
+            const gate = held
+            held = null
+            gate.reached()
+            await gate.released
+          }
+          return { rows: [[count]] }
+        },
+      },
+    })
+    return ctx
+  }
+
+  // Holds the branch's next entities count until `release`; `reached` settles once it waits.
+  function holdNextCount(branchId: string): { reached: Promise<void>; release: () => void } {
+    let reached = (): void => {}
+    let release = (): void => {}
+    const reachedPromise = new Promise<void>((resolve) => {
+      reached = resolve
+    })
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    held = { branchId, reached, released }
+    return { reached: reachedPromise, release }
+  }
+
+  const shown = (storyId: string): number =>
+    embeddingStatusStore.staleTotalFor(embeddingStatusStore.getState(), storyId)
+
+  it("keeps a story's count when another story's is written", async () => {
+    const ctx = await seedTwoStories()
+    staleEntities.set('b1', 4).set('b2', 6)
+
+    await refreshEmbeddingStatus('s1', ctx)
+    await refreshEmbeddingStatus('s2', ctx)
+
+    expect(shown('s1')).toBe(4)
+    expect(shown('s2')).toBe(6)
+  })
+
+  it('drops an earlier count for a story that resolves after a newer one for it', async () => {
+    const ctx = await seedTwoStories()
+    staleEntities.set('b1', 3)
+    const slow = holdNextCount('b1')
+    const earlier = refreshEmbeddingStatus('s1', ctx)
+    await slow.reached
+
+    staleEntities.set('b1', 9)
+    await refreshEmbeddingStatus('s1', ctx)
+    expect(shown('s1')).toBe(9)
+
+    slow.release()
+    await earlier
+    expect(shown('s1')).toBe(9)
+  })
+
+  it("lands a story's pending count when another story's count finishes first", async () => {
+    const ctx = await seedTwoStories()
+    staleEntities.set('b1', 3).set('b2', 6)
+    const slow = holdNextCount('b1')
+    const forS1 = refreshEmbeddingStatus('s1', ctx)
+    await slow.reached
+
+    await refreshEmbeddingStatus('s2', ctx)
+    slow.release()
+    await forS1
+
+    expect(shown('s1')).toBe(3)
+    expect(shown('s2')).toBe(6)
   })
 })
 

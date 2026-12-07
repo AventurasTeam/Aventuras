@@ -35,6 +35,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { plantVec } from '@/lib/db/__tests__/vec-fixtures'
 import {
   embedderSwapStore,
+  embeddingStatusStore,
   generationStore,
   rehydrateStories,
   storiesStore,
@@ -108,6 +109,7 @@ async function setup() {
     .values({ id: 'cal_1', name: 'Earth', favorite: 0, createdAt: 1, updatedAt: 1 })
   storiesStore.__reset() // deleteStory re-hydrates at the end; this clears cross-test state
   embedderSwapStore.__reset()
+  embeddingStatusStore.__reset()
   generationStore.__reset()
   undoRedoStore.__reset()
   const listTables = async (): Promise<string[]> =>
@@ -237,6 +239,26 @@ describe('deleteStory', () => {
     expect(embedderSwapStore.getState().lastErrorByStory).toEqual(
       new Map([['victim', 'provider down']]),
     )
+  })
+
+  it('prunes the deleted story stale count and keeps the survivor one', async () => {
+    const { listTables, ctx } = await setup()
+    embeddingStatusStore.setStatus('victim', 5)
+    embeddingStatusStore.setStatus('survivor', 2)
+
+    await deleteStory('victim', ctx, listTables)
+
+    expect(embeddingStatusStore.getState().staleByStory).toEqual({ survivor: 2 })
+  })
+
+  it('keeps the stale count when the delete does not commit', async () => {
+    const { listTables, ctx } = await setup()
+    embeddingStatusStore.setStatus('victim', 5)
+    const failingCtx = { ...ctx, runInTransaction: () => Promise.reject(new Error('write failed')) }
+
+    await expect(deleteStory('victim', failingCtx, listTables)).rejects.toThrow('write failed')
+
+    expect(embeddingStatusStore.getState().staleByStory).toEqual({ victim: 5 })
   })
 
   async function storyRowsOf(db: Awaited<ReturnType<typeof setup>>['db'], id: string) {

@@ -62,7 +62,7 @@ describe('useMemoryHealth', () => {
     embeddingStatusStore.setStatus('s2', 4)
     render(<Probe storyId="s1" />)
     expect(latest?.staleTotal).toBe(0)
-    // Positive control: the same slot reads for its own story.
+    // Positive control: the count reads for its own story.
     cleanup()
     render(<Probe storyId="s2" />)
     expect(latest?.staleTotal).toBe(4)
