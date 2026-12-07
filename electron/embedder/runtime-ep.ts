@@ -68,7 +68,6 @@ export async function setRuntimeEp(
   args: unknown,
   deps: {
     root?: string
-    isFolderBusy: (modelDir: string) => boolean
     /** Runs the change in main's per-folder call count, so a Remove is refused until it ends. */
     runOnFolder: (
       modelDir: string,
@@ -93,8 +92,7 @@ export async function setRuntimeEp(
         if (!outcome.ok) return { ok: false, message: outcome.error.message }
       }
       await writeRuntimeFile(dir, { ep, source })
-      // Counted, the folder reads busy here: the pipeline goes once the count drops.
-      await retirePipeline(dir, deps.isFolderBusy(dir))
+      retirePipeline(dir)
       return { ok: true }
     })
   } catch (error) {

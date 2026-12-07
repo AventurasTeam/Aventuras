@@ -66,7 +66,7 @@ export function embedderCallHandlers(root?: string): EmbedderCallHandlers {
       return onFolder(modelId, (modelDir) => smokeTest({ modelDir }))
     },
     setRuntimeEp(args) {
-      return setRuntimeEp(args, { root, isFolderBusy, runOnFolder: counted })
+      return setRuntimeEp(args, { root, runOnFolder: counted })
     },
     async cancelEmbed({ requestId }) {
       embedAborts.get(requestId)?.abort()

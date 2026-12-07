@@ -124,18 +124,14 @@ export async function evictPipeline(modelDir: string): Promise<void> {
 }
 
 /**
- * Uncaches the folder's pipeline so the next call rebuilds; disposes it now, or once running calls
- * settle when `busy`. The tokenizer cache stays: it doesn't depend on the EP.
+ * Uncaches the folder's pipeline so the next call rebuilds, and queues it for release once main's
+ * count for the folder drops. The tokenizer cache stays: it doesn't depend on the EP.
  */
-export async function retirePipeline(modelDir: string, busy: boolean): Promise<void> {
+export function retirePipeline(modelDir: string): void {
   const cached = pipelines.get(modelDir)
   pipelines.delete(modelDir)
   if (cached === undefined) return
-  if (busy) {
-    retiredPipelines.set(modelDir, [...(retiredPipelines.get(modelDir) ?? []), cached])
-    return
-  }
-  await disposePipeline(modelDir, cached)
+  retiredPipelines.set(modelDir, [...(retiredPipelines.get(modelDir) ?? []), cached])
 }
 
 export async function releaseRetiredPipelines(modelDir: string): Promise<void> {
