@@ -825,7 +825,8 @@ slice-planning gate forces its resolution before that slice is planned.
   and a corrupt-meta folder's fallback name (`--` back to `/`,
   `lib/embedder/installed.ts:142`) reads `a/b/c`. Canon's id rule
   ([`model-management.md → Custom file import`](../memory/model-management.md#custom-file-import))
-  allows `--`; Hugging Face forbids it in repo ids. Found at Slice 7.8's
+  allows `--`; Hugging Face's own client refuses it in repo ids
+  (`huggingface_hub`'s `validate_repo_id`). Found at Slice 7.8's
   review (2026-12-07). **Settled by** refusing `--` in the id rule:
   canon and both copies (`electron/embedder/import-rules.ts`,
   `lib/embedder/download/hf-model.ts`).
