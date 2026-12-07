@@ -413,7 +413,12 @@ Implementation shape:
 - **Keyboard handling on phone.** Select's phone sheet lifts by
   the keyboard height (`interactive`), stopping below the status bar,
   as [`overlays.md → Sheet — Keyboard handling`](./overlays.md#sheet--keyboard-handling)
-  describes; no consumer change needed.
+  describes; no consumer change needed. Opened over a keyboard already
+  up (a dialog's focused field), it closes the keyboard first, as a
+  Sheet does.
+- **Above a dialog.** The phone sheet's layer sits above Dialog's
+  overlay (both portal into the same host), as Popover's does, so a
+  Select inside a Dialog opens over it.
 
 ---
 

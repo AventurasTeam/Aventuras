@@ -2,7 +2,7 @@ import BottomSheet, { BottomSheetScrollView } from '@gorhom/bottom-sheet'
 import * as RadioGroupBase from '@rn-primitives/radio-group'
 import * as SelectBase from '@rn-primitives/select'
 import { Check, ChevronDown, ChevronDownIcon, ChevronUpIcon } from 'lucide-react-native'
-import { Fragment, useMemo, useRef, type ComponentProps, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Platform, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native'
 // rn-primitives Content stamps onStartShouldSetResponder={() => true},
 // which competes with RN's JS-side ScrollView pan claim. Gesture-handler's
@@ -20,6 +20,7 @@ import { QuietSheetBackground, QuietSheetHandle, useSheetDismissal } from '@/com
 import { Text, TextClassContext } from '@/components/ui/text'
 import { POINTER_EVENTS_BOX_NONE, POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useTier } from '@/hooks/use-tier'
+import { dismissKeyboard, isKeyboardVisible } from '@/lib/keyboard'
 import { useRegisteredOverlay } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
 import { cn } from '@/lib/utils'
@@ -106,6 +107,8 @@ const SHEET_HEIGHT_PCT: Record<ContentSheetSize, `${number}%`> = {
   medium: '60%',
 }
 
+const ABOVE_DIALOG: ViewStyle = { zIndex: 100 }
+
 function PhoneSheetContent({
   className,
   children,
@@ -128,6 +131,12 @@ function PhoneSheetContent({
   const sheetRef = useRef<BottomSheet>(null)
   const snapPoints = useMemo(() => [SHEET_HEIGHT_PCT[sheetSize]], [sheetSize])
 
+  // gorhom learns the keyboard only from show/hide events, so a sheet opened over a keyboard
+  // already up (a dialog's focused field) lands under it; close it first, as sheet.tsx does.
+  useEffect(() => {
+    if (open && isKeyboardVisible()) void dismissKeyboard()
+  }, [open])
+
   const backgroundStyle = useMemo<ViewStyle>(
     () => ({
       backgroundColor: theme.colors['--bg-overlay'],
@@ -149,8 +158,13 @@ function PhoneSheetContent({
     // Root context lookup happy. BottomSheetModal would portal again and lose it.
     <SelectBase.Portal hostName={portalHost}>
       <FullWindowOverlay>
+        {/* Above Dialog's z-50 overlay, a sibling in the same host, as Popover's overlay is. */}
         <View
-          style={[StyleSheet.absoluteFill, open ? POINTER_EVENTS_BOX_NONE : POINTER_EVENTS_NONE]}
+          style={[
+            StyleSheet.absoluteFill,
+            ABOVE_DIALOG,
+            open ? POINTER_EVENTS_BOX_NONE : POINTER_EVENTS_NONE,
+          ]}
         >
           <BottomSheet
             ref={sheetRef}
