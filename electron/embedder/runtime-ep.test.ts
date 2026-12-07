@@ -436,4 +436,47 @@ describe('the retired pipeline', () => {
 
     expect(dispose).toHaveBeenCalledTimes(1)
   })
+
+  // The release has already dequeued it, so an evict for a Remove finds nothing left to dispose.
+  it('holds an evict until the release the folder going idle started has finished', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const runGate = deferred()
+    const runStarted = deferred()
+    const disposeGate = deferred()
+    const disposeStarted = deferred()
+    __setPipelineFactoryForTest(async () =>
+      fakePipeline(
+        async (texts) => {
+          runStarted.resolve()
+          await runGate.promise
+          return unitVectors(texts)
+        },
+        async () => {
+          disposeStarted.resolve()
+          await disposeGate.promise
+        },
+      ),
+    )
+    const calls = embedderCallHandlers(root)
+    const running = calls.embed({ modelId: MODEL_ID, texts: ['a'] })
+    await runStarted.promise
+    await setRuntimeEp(
+      { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
+      { root, isFolderBusy: calls.isFolderBusy },
+    )
+    runGate.resolve()
+    await running
+    await disposeStarted.promise
+
+    let evicted = false
+    const evicting = evictPipeline(dir).then(() => {
+      evicted = true
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(evicted).toBe(false)
+
+    disposeGate.resolve()
+    await evicting
+    expect(evicted).toBe(true)
+  })
 })

@@ -79,8 +79,24 @@ const tokenizers = new Map<string, Promise<PipelineTokenizer>>()
 // Pipelines an EP change took out of the cache while a call still ran on their folder; each goes
 // once main's count for the folder returns to zero, or with an evict.
 const retiredPipelines = new Map<string, Promise<FeaturePipeline>[]>()
+// Disposals under way, so an evict can wait for them before a remove deletes the files.
+const disposalsInFlight = new Map<string, Set<Promise<void>>>()
 
-async function disposePipeline(modelDir: string, entry: Promise<FeaturePipeline>): Promise<void> {
+function disposePipeline(modelDir: string, entry: Promise<FeaturePipeline>): Promise<void> {
+  const disposal = settleDisposal(modelDir, entry)
+  const inFlight = disposalsInFlight.get(modelDir) ?? new Set<Promise<void>>()
+  inFlight.add(disposal)
+  disposalsInFlight.set(modelDir, inFlight)
+  void disposal.then(() => {
+    inFlight.delete(disposal)
+    if (inFlight.size === 0 && disposalsInFlight.get(modelDir) === inFlight) {
+      disposalsInFlight.delete(modelDir)
+    }
+  })
+  return disposal
+}
+
+async function settleDisposal(modelDir: string, entry: Promise<FeaturePipeline>): Promise<void> {
   let pipe: FeaturePipeline
   try {
     pipe = await entry
@@ -96,15 +112,15 @@ async function disposePipeline(modelDir: string, entry: Promise<FeaturePipeline>
 }
 
 // A removed/re-downloaded model reuses its dir path; without eviction the cache would keep
-// serving vectors from the deleted model. Releasing frees the file handles a delete needs.
+// serving vectors from the deleted model. Releasing frees the file handles a delete needs, so this
+// also waits for releases already under way.
 export async function evictPipeline(modelDir: string): Promise<void> {
   const cached = pipelines.get(modelDir)
   pipelines.delete(modelDir)
   tokenizers.delete(modelDir)
-  await Promise.all([
-    cached === undefined ? undefined : disposePipeline(modelDir, cached),
-    releaseRetiredPipelines(modelDir),
-  ])
+  if (cached !== undefined) void disposePipeline(modelDir, cached)
+  void releaseRetiredPipelines(modelDir)
+  await Promise.all([...(disposalsInFlight.get(modelDir) ?? [])])
 }
 
 /**
@@ -189,6 +205,7 @@ export function __setPipelineFactoryForTest(
   pipelineFactory = factory ?? buildPipeline
   pipelines.clear()
   retiredPipelines.clear()
+  disposalsInFlight.clear()
 }
 
 async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipeline> {
