@@ -310,16 +310,21 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     async persistInstall(args) {
       const { modelId } = args
-      const { licenseText, attestation, manifest } = await checkInstallArgs(args, sha256Hex)
+      const { licenseText, attestation, manifest } = checkInstallArgs(args)
       const meta = localModelMetaSchema.parse({
         id: modelId,
         installedAt: attestation.timestamp,
         ...manifest,
       })
+      // Hashed from the text LICENSE.txt receives, as desktop main does.
+      const recorded =
+        licenseText === null
+          ? attestation
+          : { ...attestation, licenseSha256: await sha256Hex(licenseText) }
       const dir = modelDir(modelId)
       if (!dir.exists) dir.create({ intermediates: true })
       if (licenseText !== null) new File(dir, 'LICENSE.txt').write(licenseText)
-      new File(dir, '.attestation').write(JSON.stringify(attestation, null, 2))
+      new File(dir, '.attestation').write(JSON.stringify(recorded, null, 2))
       writeManifest(dir, meta)
     },
 

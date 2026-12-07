@@ -5,7 +5,7 @@ import type {
   HfResolveResult,
   InstallCollision,
 } from '@/lib/embedder'
-import type { EmbedderAttestation, EmbedderManifestInput } from '@/types/embedder-bridge'
+import type { EmbedderAttestationRequest, EmbedderManifestInput } from '@/types/embedder-bridge'
 
 export type ExecutionProvider = ExecutionProviderName
 
@@ -198,11 +198,7 @@ export type StagedImportFile = { fileName: string; sha256: string }
 export type PersistInstallArgs = {
   modelId: string
   licenseText: string | null
-  /** licenseSha256 is filled by the driver for 'catalog' and 'hf-id'. */
-  attestation:
-    | Omit<Extract<EmbedderAttestation, { source: 'catalog' }>, 'licenseSha256'>
-    | Omit<Extract<EmbedderAttestation, { source: 'hf-id' }>, 'licenseSha256'>
-    | Extract<EmbedderAttestation, { source: 'custom-import' }>
+  attestation: EmbedderAttestationRequest
   manifest: EmbedderManifestInput
 }
 

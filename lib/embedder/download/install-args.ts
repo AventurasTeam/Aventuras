@@ -1,11 +1,13 @@
-// Both drivers check persistInstall's args the way main does (electron/embedder/downloads.ts):
-// on desktop main checks again, on native this is the only check before the folder is written.
+// Both drivers check that the attestation's source is the manifest's, that a license text comes with
+// every source but a custom import, and that the file hashes cover exactly the manifest's files.
+// Desktop main checks all of that again and more (electron/embedder/downloads.ts); on native this is
+// the only check before the folder is written.
 import type { PersistInstallArgs } from '@/components/compounds/embedder-download-dialog-machine'
-import type { EmbedderAttestation, EmbedderManifestInput } from '@/types/embedder-bridge'
+import type { EmbedderAttestationRequest, EmbedderManifestInput } from '@/types/embedder-bridge'
 
 export type CheckedInstallArgs = {
   licenseText: string | null
-  attestation: EmbedderAttestation
+  attestation: EmbedderAttestationRequest
   manifest: EmbedderManifestInput
 }
 
@@ -34,11 +36,12 @@ function withoutEmptyPrefixes({
   }
 }
 
-/** The args as written: the license hash filled for the two sources that accepted a license. */
-export async function checkInstallArgs(
-  { licenseText, attestation, manifest }: PersistInstallArgs,
-  sha256Hex: (text: string) => Promise<string>,
-): Promise<CheckedInstallArgs> {
+/** The args as written, empty prefixes dropped; the license hash is the committing side's. */
+export function checkInstallArgs({
+  licenseText,
+  attestation,
+  manifest,
+}: PersistInstallArgs): CheckedInstallArgs {
   if (attestation.source !== manifest.source) {
     throw new Error(
       `Attestation source ${attestation.source} doesn't match manifest source ${manifest.source}`,
@@ -56,9 +59,5 @@ export async function checkInstallArgs(
   if (attestation.source === 'hf-id') {
     requireManifestFileHashes(attestation.files, manifest.files)
   }
-  return {
-    licenseText,
-    attestation: { ...attestation, licenseSha256: await sha256Hex(licenseText) },
-    manifest: written,
-  }
+  return { licenseText, attestation, manifest: written }
 }

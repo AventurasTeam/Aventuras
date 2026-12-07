@@ -29,7 +29,7 @@ import {
   requireModelDir,
 } from './embedder/paths'
 import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
-import type { EmbedderAttestation, EmbedderManifestInput } from './embedder/types'
+import type { EmbedderAttestationRequest, EmbedderManifestInput } from './embedder/types'
 import { NATIVE_CHANNELS } from './native/channels'
 import { appResponseHeaders } from './response-headers'
 
@@ -412,7 +412,7 @@ async function boot(): Promise<void> {
       args: {
         modelId: string
         licenseText: string | null
-        attestation: EmbedderAttestation
+        attestation: EmbedderAttestationRequest
         manifest: EmbedderManifestInput
       },
     ) =>

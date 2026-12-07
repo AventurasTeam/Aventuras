@@ -72,13 +72,6 @@ function installBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge 
   return bridge
 }
 
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-}
-
 const catalogArgs = (licenseText: string | null): PersistInstallArgs => ({
   modelId: entry.id,
   licenseText,
@@ -386,7 +379,7 @@ describe('createEmbedderDownloadDriver — smokeTestEmbed', () => {
 })
 
 describe('createEmbedderDownloadDriver — persistInstall', () => {
-  it('fills the license hash for a catalog install', async () => {
+  it('passes a catalog install with its license text and no hash of it: main hashes what it writes', async () => {
     const bridge = installBridge()
     const args = catalogArgs('MIT License\n\nPermission is hereby granted...')
 
@@ -395,15 +388,15 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     expect(bridge.persistInstall).toHaveBeenCalledWith({
       modelId: entry.id,
       licenseText: args.licenseText,
-      attestation: {
-        ...args.attestation,
-        licenseSha256: await sha256Hex('MIT License\n\nPermission is hereby granted...'),
-      },
+      attestation: args.attestation,
       manifest: args.manifest,
     })
+    expect(vi.mocked(bridge.persistInstall).mock.calls[0]?.[0].attestation).not.toHaveProperty(
+      'licenseSha256',
+    )
   })
 
-  it("hashes an HF-id card's empty license text and passes the files and prefixes through", async () => {
+  it("passes an HF-id card's empty license text, the files and the prefixes through", async () => {
     const bridge = installBridge()
 
     await createEmbedderDownloadDriver().persistInstall(hfArgs)
@@ -411,7 +404,7 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     expect(bridge.persistInstall).toHaveBeenCalledWith({
       modelId: HF_ID,
       licenseText: '',
-      attestation: { ...hfArgs.attestation, licenseSha256: await sha256Hex('') },
+      attestation: hfArgs.attestation,
       manifest: hfArgs.manifest,
     })
   })

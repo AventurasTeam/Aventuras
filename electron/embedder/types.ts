@@ -53,6 +53,12 @@ export type EmbedderAttestation =
       files: Record<string, string>
     }
 
+type WithoutLicenseHash<A> = A extends { licenseSha256: string } ? Omit<A, 'licenseSha256'> : A
+
+/** The attestation a caller supplies: the committing side adds `licenseSha256`, hashing the license
+ *  text it writes to LICENSE.txt. */
+export type EmbedderAttestationRequest = WithoutLicenseHash<EmbedderAttestation>
+
 /** The manifest fields a caller supplies; main adds `id` and `installedAt` and refuses a
  *  manifest whose fields don't validate. */
 export type EmbedderManifestInput = {
@@ -135,7 +141,7 @@ export type EmbedderBridge = {
     modelId: string
     /** Null only for a custom import, which writes no LICENSE.txt. */
     licenseText: string | null
-    attestation: EmbedderAttestation
+    attestation: EmbedderAttestationRequest
     manifest: EmbedderManifestInput
   }): Promise<void>
   cancelDownload(args: { modelId: string }): Promise<void>

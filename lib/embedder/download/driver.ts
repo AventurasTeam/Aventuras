@@ -27,14 +27,6 @@ function resolveBridge(): EmbedderBridge {
   return bridge
 }
 
-async function sha256Hex(text: string): Promise<string> {
-  const bytes = new TextEncoder().encode(text)
-  const digest = await crypto.subtle.digest('SHA-256', bytes)
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
-}
-
 function hashKey(modelId: string, fileName: string): string {
   return `${modelId}::${fileName}`
 }
@@ -131,9 +123,9 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     smokeTestEmbed: ({ modelId }) => smokeTestLocal(modelId),
 
+    // Main hashes the license text it writes: the renderer's hash would be one it takes on trust.
     async persistInstall(args) {
-      const checked = await checkInstallArgs(args, sha256Hex)
-      await resolveBridge().persistInstall({ modelId: args.modelId, ...checked })
+      await resolveBridge().persistInstall({ modelId: args.modelId, ...checkInstallArgs(args) })
     },
 
     async deletePartial(modelId) {

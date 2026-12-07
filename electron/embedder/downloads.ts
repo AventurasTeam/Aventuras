@@ -13,7 +13,12 @@ import {
   UnsafeWriteTargetError,
 } from './paths'
 import { messageOf } from './thrown'
-import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
+import type {
+  EmbedderAttestation,
+  EmbedderAttestationRequest,
+  EmbedderDownloadReason,
+  EmbedderManifestInput,
+} from './types'
 
 export type DownloadResult =
   | { ok: true; sha256: string }
@@ -368,10 +373,18 @@ function validatedFileHashes(
   return hashes
 }
 
+// Hashed here, from the text LICENSE.txt receives (writeFile encodes a string as UTF-8): a hash the
+// renderer named could describe any text.
+function licenseSha256(licenseText: string | null): string {
+  if (licenseText === null) throw new Error('A licensed install needs its license text')
+  return createHash('sha256').update(licenseText, 'utf8').digest('hex')
+}
+
 // Rebuilt from checked fields, as the manifest is, so no unknown key reaches .attestation.
 function validatedAttestation(
   value: unknown,
   manifest: EmbedderManifestInput,
+  licenseText: string | null,
 ): EmbedderAttestation {
   if (typeof value !== 'object' || value === null) {
     throw new Error('Invalid attestation: expected an object')
@@ -391,7 +404,7 @@ function validatedAttestation(
       return {
         source: 'catalog',
         timestamp,
-        licenseSha256: requireString(raw.licenseSha256, 'licenseSha256'),
+        licenseSha256: licenseSha256(licenseText),
         sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
         revision: requireString(raw.revision, 'revision'),
       }
@@ -405,7 +418,7 @@ function validatedAttestation(
         timestamp,
         licenseName: requireString(raw.licenseName, 'licenseName'),
         licenseKind,
-        licenseSha256: requireString(raw.licenseSha256, 'licenseSha256'),
+        licenseSha256: licenseSha256(licenseText),
         sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
         revision: requireString(raw.revision, 'revision'),
         files: validatedFileHashes(raw.files, manifest.files),
@@ -462,12 +475,12 @@ export async function persistInstall(args: {
   destDir: string
   modelId: string
   licenseText: string | null
-  attestation: EmbedderAttestation
+  attestation: EmbedderAttestationRequest
   manifest: EmbedderManifestInput
 }): Promise<void> {
   const manifest = validatedManifest(args.manifest)
-  const attestation = validatedAttestation(args.attestation, manifest)
   const licenseText = validatedLicenseText(args.licenseText, manifest.source)
+  const attestation = validatedAttestation(args.attestation, manifest, licenseText)
   const release = claimFolder(args.destDir)
   if (release === null) throw new Error(`Refusing to install: ${args.destDir} is being written`)
   try {

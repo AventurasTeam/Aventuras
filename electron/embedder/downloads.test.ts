@@ -19,7 +19,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deletePartial, downloadFile, persistInstall } from './downloads'
 import { createImportPicks } from './imports'
-import type { EmbedderAttestation, EmbedderManifestInput } from './types'
+import type {
+  EmbedderAttestation,
+  EmbedderAttestationRequest,
+  EmbedderManifestInput,
+} from './types'
 
 // downloads.ts imports ./paths, which imports electron's app; the writer never reads it.
 vi.mock('electron', () => ({ app: {} }))
@@ -745,12 +749,23 @@ const MANIFEST: EmbedderManifestInput = {
   files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
 }
 
-const ATTESTATION: EmbedderAttestation = {
+type RequestOf<S extends EmbedderAttestationRequest['source']> = Extract<
+  EmbedderAttestationRequest,
+  { source: S }
+>
+
+const licenseHash = (text: string | Buffer): string =>
+  createHash('sha256').update(text).digest('hex')
+
+const ATTESTATION: RequestOf<'catalog'> = {
   source: 'catalog',
   timestamp: 1_700_000_000_000,
-  licenseSha256: 'abc123',
   sourceUrl: 'https://huggingface.co/x',
   revision: 'rev123',
+}
+const STORED_ATTESTATION: EmbedderAttestation = {
+  ...ATTESTATION,
+  licenseSha256: licenseHash('MIT License text'),
 }
 
 const HF_FILES = [
@@ -770,12 +785,11 @@ const HF_MANIFEST: EmbedderManifestInput = {
   documentPrefix: 'search_document: ',
   queryPrefix: 'search_query: ',
 }
-const HF_ATTESTATION: EmbedderAttestation = {
+const HF_ATTESTATION: RequestOf<'hf-id'> = {
   source: 'hf-id',
   timestamp: 1_700_000_000_000,
   licenseName: 'apache-2.0',
   licenseKind: 'license',
-  licenseSha256: 'f'.repeat(64),
   sourceUrl: 'https://huggingface.co/acme/nomic-embed',
   revision: 'a'.repeat(40),
   files: HF_HASHES,
@@ -790,7 +804,7 @@ const IMPORT_MANIFEST: EmbedderManifestInput = {
   dim: 384,
   files: IMPORT_FILES,
 }
-const IMPORT_ATTESTATION: EmbedderAttestation = {
+const IMPORT_ATTESTATION: RequestOf<'custom-import'> = {
   source: 'custom-import',
   timestamp: 1_700_000_000_000,
   userAttested: true,
@@ -814,7 +828,7 @@ function persistArgs(dir: string, input: PersistInput = {}) {
     destDir: dir,
     modelId: input.modelId ?? 'Xenova/all-MiniLM-L6-v2',
     licenseText: 'licenseText' in input ? (input.licenseText ?? null) : 'MIT License text',
-    attestation: (input.attestation ?? ATTESTATION) as EmbedderAttestation,
+    attestation: (input.attestation ?? ATTESTATION) as EmbedderAttestationRequest,
     manifest: (input.manifest ?? MANIFEST) as EmbedderManifestInput,
   }
 }
@@ -831,7 +845,7 @@ describe('persistInstall', () => {
     await persistInstall(persistArgs(dir))
 
     expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe('MIT License text')
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(STORED_ATTESTATION)
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'Xenova/all-MiniLM-L6-v2',
       source: 'catalog',
@@ -986,7 +1000,10 @@ describe('persistInstall — the three sources', () => {
     )
 
     expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe('Apache License 2.0')
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(HF_ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual({
+      ...HF_ATTESTATION,
+      licenseSha256: licenseHash('Apache License 2.0'),
+    })
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'acme/nomic-embed',
       source: 'hf-id',
@@ -1029,11 +1046,40 @@ describe('persistInstall — the three sources', () => {
       }),
     )
 
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(noLicense)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual({
+      ...noLicense,
+      licenseSha256: licenseHash('# Nomic Embed\n\nNo license section.'),
+    })
     expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe(
       '# Nomic Embed\n\nNo license section.',
     )
   })
+
+  it.each<[string, PersistInput]>([
+    ['catalog', {}],
+    ['hf-id', { modelId: 'acme/nomic-embed', manifest: HF_MANIFEST, attestation: HF_ATTESTATION }],
+  ])(
+    'records the SHA-256 of the %s license it writes, not a hash the request names',
+    async (_source, input) => {
+      const dir = freshDir()
+      const attestation = (input.attestation ?? ATTESTATION) as object
+
+      await persistInstall(
+        persistArgs(dir, {
+          ...input,
+          attestation: { ...attestation, licenseSha256: 'f'.repeat(64) },
+          licenseText: 'Licence — © 2024 Ünïcode',
+        }),
+      )
+
+      const written = readFileSync(join(dir, 'LICENSE.txt'))
+      const stored = JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8')) as {
+        licenseSha256: unknown
+      }
+      expect(stored.licenseSha256).toBe(licenseHash(written))
+      expect(stored.licenseSha256).toBe(licenseHash('Licence — © 2024 Ünïcode'))
+    },
+  )
 
   it('commits a custom import with the user attestation and no LICENSE.txt', async () => {
     const dir = freshDir()
@@ -1070,7 +1116,7 @@ describe('persistInstall — the three sources', () => {
       persistArgs(dir, { attestation: { ...ATTESTATION, injected: '<script>', files: {} } }),
     )
 
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(STORED_ATTESTATION)
   })
 
   it.each<[string, PersistInput, RegExp]>([
