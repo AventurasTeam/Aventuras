@@ -3,7 +3,7 @@
     "hfInput": "Install from HuggingFace",
     "resolving": "Resolving model…",
     "install": "Install {{model}}",
-    "epPicker": "Pick execution provider — {{model}}",
+    "epPicker": "Install options — {{model}}",
     "import": "Import custom embedding model",
     "downloading": "Downloading {{model}}",
     "verifying": "Verifying {{model}}",
@@ -28,6 +28,26 @@
     "hint": "Enter a HuggingFace model id (e.g. namespace/model) or paste a model URL.",
     "placeholder": "namespace/model"
   },
+  "hf": {
+    "inputLabel": "Model id or URL",
+    "invalidId": "Enter an id like namespace/model or a huggingface.co model URL: letters, digits, “.”, “_” and “-” only, and no part may start or end with a dot.",
+    "notFound": "No public model with that id exists on huggingface.co. Check the id: private models can’t be installed.",
+    "gated": "This model is gated: its author asks you to accept terms on huggingface.co before downloading. Aventuras doesn’t sign in to Hugging Face, so gated models can’t be installed.",
+    "unreachable": "Aventuras couldn’t reach huggingface.co. Check your connection and try again.",
+    "inCatalog": "This model is already in your curated catalog. Use the curated entry instead: you’ll get pre-verified hashes and known metadata.",
+    "alreadyInstalled": "{{model}} is already installed. Remove it under Embedding models first to install it again.",
+    "useCurated": "Use curated entry"
+  },
+  "options": {
+    "hint": "Choose how this model runs. Prefixes can’t be changed after install.",
+    "modelFile": "Model file",
+    "graphOption": "{{path}} ({{size}} MB)",
+    "advanced": "Advanced (prefixes & pooling)",
+    "documentPrefix": "Document prefix",
+    "queryPrefix": "Query prefix",
+    "poolingNote": "Aventuras v1 uses mean pooling with L2 normalization.",
+    "continue": "Continue"
+  },
   "resolving": "Resolving model card and file listing…",
   "cardFetch": {
     "loading": "Fetching the model card from {{source}}…"
@@ -44,12 +64,7 @@
     "unspecified": "unspecified",
     "noneSpecified": "no license specified",
     "modelCardNotice": "No standard text exists for this license — the model card is shown instead. Review the license at the source before accepting.",
-    "noLicenseWarning": "⚠ No license specified by the model author. Proceed at your own risk."
-  },
-  "ep": {
-    "label": "Execution provider",
-    "pickHint": "Pick the execution provider this model will run under.",
-    "warning": "⚠ Wrong choice may crash the app on next embed."
+    "noLicenseWarning": "⚠ No license specified by the model author. Proceed at your own risk: you’re responsible for complying with whatever terms the author intends, if any."
   },
   "executionProvider": {
     "label": "Execution provider",
@@ -86,7 +101,6 @@
     "cancelled": "The install was cancelled. Nothing was added to your models.",
     "cardFetchLead": "The model card couldn’t be fetched.",
     "cardFetchHint": "The license is fetched live to defend against post-curation edits, so we can’t proceed with a cached copy. Check your connection and try again.",
-    "resolveLead": "That HuggingFace model couldn’t be resolved.",
     "downloadLead": "A file failed to download: {{file}}",
     "downloadHint": {
       "network": "The connection dropped. Downloaded files are kept, so a retry resumes where this left off.",
@@ -116,8 +130,7 @@
     "accept": "Accept & install",
     "decline": "Decline",
     "continue": "Continue",
-    "import": "Import",
-    "resolve": "Resolve"
+    "import": "Import"
   },
   "inputWindow": {
     "count": "{{tokens}} / {{window}} tokens",

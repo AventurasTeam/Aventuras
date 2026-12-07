@@ -22,6 +22,7 @@ import {
   findInstallCollision,
   getCatalogEntry,
   hfInstallPlan,
+  parseHfModelInput,
   requireCatalogDim,
   runModelCleanup,
   withLocalModelHold,
@@ -55,6 +56,7 @@ import {
   type PersistInstallArgs,
   type VerifyResult,
 } from './embedder-download-dialog-machine'
+import { InstallOptionsForm, type InstallOptionsFormValues } from './install-options-form'
 import ModelCardDocument from './model-card-document'
 
 // Every outbound link here originates in remote model-card JSON, so the scheme
@@ -219,7 +221,14 @@ function Body(
         />
       )
     case 'ep-picker':
-      return <EpPickerBody />
+      return (
+        <EpPickerBody
+          hf={state.hf}
+          executionProviders={props.executionProviders}
+          onConfirmOptions={props.onConfirmOptions}
+          onCancel={props.onCancel}
+        />
+      )
     case 'import-confirm':
       return <ImportConfirmBody bundle={state.bundle} />
     case 'importing':
@@ -246,17 +255,36 @@ function HfInputBody({
   onChange: (value: string) => void
   onSubmit: (id: string) => void
 }) {
+  const parsed = parseHfModelInput(value)
+  const refused = value.trim() !== '' && !parsed.ok
   return (
     <View className="gap-3">
       <Text variant="secondary" size="sm">
         {t('embedder:hfInput.hint')}
       </Text>
-      <Input
-        placeholder={t('embedder:hfInput.placeholder')}
-        value={value}
-        onChangeText={onChange}
-        onSubmitEditing={() => onSubmit(value)}
-      />
+      <View className="gap-1.5">
+        <Text size="sm" variant="muted">
+          {t('embedder:hf.inputLabel')}
+        </Text>
+        <Input
+          testID="embedder-hf-input"
+          aria-label={t('embedder:hf.inputLabel')}
+          placeholder={t('embedder:hfInput.placeholder')}
+          value={value}
+          onChangeText={onChange}
+          autoCapitalize="none"
+          autoCorrect={false}
+          aria-invalid={refused}
+          onSubmitEditing={() => {
+            if (parsed.ok) onSubmit(parsed.id)
+          }}
+        />
+        {refused ? (
+          <Text size="sm" className="text-danger">
+            {t('embedder:hf.invalidId')}
+          </Text>
+        ) : null}
+      </View>
     </View>
   )
 }
@@ -418,11 +446,40 @@ function LicenseBody({
   )
 }
 
-function EpPickerBody() {
+function toInstallOptions(values: InstallOptionsFormValues): InstallOptions {
+  return {
+    ep: values.ep,
+    documentPrefix: values.documentPrefix,
+    queryPrefix: values.queryPrefix,
+    graphRepoPath: values.graphRepoPath,
+  }
+}
+
+function EpPickerBody({
+  hf,
+  executionProviders,
+  onConfirmOptions,
+  onCancel,
+}: {
+  hf: HfSeed
+  executionProviders: readonly ExecutionProviderName[]
+  onConfirmOptions: (options: InstallOptions) => void
+  onCancel: () => void
+}) {
   return (
-    <Text variant="secondary" size="sm">
-      {t('embedder:ep.pickHint')}
-    </Text>
+    <View className="shrink gap-3">
+      <Text variant="secondary" size="sm">
+        {t('embedder:options.hint')}
+      </Text>
+      <InstallOptionsForm
+        defaultValues={{ ...hf.options, modelId: hf.modelId }}
+        graphs={hf.graphs}
+        executionProviders={executionProviders}
+        submitLabel={t('embedder:options.continue')}
+        onSubmit={(values) => onConfirmOptions(toInstallOptions(values))}
+        onCancel={onCancel}
+      />
+    </View>
   )
 }
 
@@ -604,6 +661,17 @@ function TechnicalDetail({ detail }: { detail: string }) {
   )
 }
 
+function resolveFailedLead(cause: 'not-found' | 'gated' | 'unreachable'): string {
+  switch (cause) {
+    case 'not-found':
+      return t('embedder:hf.notFound')
+    case 'gated':
+      return t('embedder:hf.gated')
+    case 'unreachable':
+      return t('embedder:hf.unreachable')
+  }
+}
+
 function FailedBody({ reason }: { reason: FailReason }) {
   switch (reason.kind) {
     case 'cancelled':
@@ -621,12 +689,18 @@ function FailedBody({ reason }: { reason: FailReason }) {
     case 'resolve-failed':
       return (
         <View className="gap-2">
-          <Text>{t('embedder:failure.resolveLead')}</Text>
+          <Text>{resolveFailedLead(reason.cause)}</Text>
           {reason.message !== '' ? <TechnicalDetail detail={reason.message} /> : null}
         </View>
       )
     case 'collision':
-      return <Text>{reason.modelId}</Text>
+      return (
+        <Text>
+          {reason.collision.kind === 'catalog'
+            ? t('embedder:hf.inCatalog')
+            : t('embedder:hf.alreadyInstalled', { model: reason.modelId })}
+        </Text>
+      )
     case 'download-failed':
       return (
         <View className="gap-2">
@@ -709,17 +783,25 @@ function isRetryable(reason: FailReason): boolean {
 function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string }) {
   const { state } = props
   switch (state.kind) {
-    case 'hf-input':
+    case 'hf-input': {
+      const parsed = parseHfModelInput(props.hfInputValue)
       return (
         <DialogFooter>
           <Button variant="secondary" onPress={props.onCancel}>
             <Text>{t('embedder:action.cancel')}</Text>
           </Button>
-          <Button variant="primary" onPress={() => props.onSubmitHfInput(props.hfInputValue)}>
-            <Text>{t('embedder:action.resolve')}</Text>
+          <Button
+            variant="primary"
+            disabled={!parsed.ok}
+            onPress={() => {
+              if (parsed.ok) props.onSubmitHfInput(parsed.id)
+            }}
+          >
+            <Text>{t('embedder:action.continue')}</Text>
           </Button>
         </DialogFooter>
       )
+    }
     case 'resolving':
     case 'card-fetch':
     case 'importing':
@@ -742,20 +824,7 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
         </DialogFooter>
       )
     case 'ep-picker':
-      return (
-        <DialogFooter>
-          <Button variant="secondary" onPress={props.onCancel}>
-            <Text>{t('embedder:action.cancel')}</Text>
-          </Button>
-          <Button
-            variant="primary"
-            testID="embedder-options-submit"
-            onPress={() => props.onConfirmOptions(state.hf.options)}
-          >
-            <Text>{t('embedder:action.continue')}</Text>
-          </Button>
-        </DialogFooter>
-      )
+      return null
     case 'import-confirm':
       return (
         <DialogFooter>
@@ -785,6 +854,19 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
     case 'done':
       return null
     case 'failed':
+      if (state.reason.kind === 'collision' && state.reason.collision.kind === 'catalog') {
+        const catalogId = state.reason.collision.entry.id
+        return (
+          <DialogFooter>
+            <Button variant="secondary" onPress={props.onClose}>
+              <Text>{t('embedder:action.close')}</Text>
+            </Button>
+            <Button variant="primary" onPress={() => props.onUseCurated(catalogId)}>
+              <Text>{t('embedder:hf.useCurated')}</Text>
+            </Button>
+          </DialogFooter>
+        )
+      }
       if (isRetryable(state.reason)) {
         return (
           <DialogFooter>

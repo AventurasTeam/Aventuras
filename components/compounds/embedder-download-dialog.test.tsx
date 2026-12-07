@@ -23,32 +23,11 @@ import { t } from '@/lib/i18n'
 
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type {
-  DialogAction,
   DialogDriver,
   DialogInit,
   DialogResolution,
-  DialogState,
-  InstallOptions,
   ModelMeta,
 } from './embedder-download-dialog-machine'
-
-// The options ep-picker's Continue confirms, standing in for the form that edits them.
-const pickedOptions = vi.hoisted(() => ({ current: null as InstallOptions | null }))
-
-vi.mock('./embedder-download-dialog-machine', async (importOriginal) => {
-  const actual = await importOriginal<{
-    reducer: (state: DialogState, action: DialogAction) => DialogState
-  }>()
-  return {
-    ...actual,
-    reducer: (state: DialogState, action: DialogAction): DialogState => {
-      const next = actual.reducer(state, action)
-      const picked = pickedOptions.current
-      if (picked === null || next.kind !== 'ep-picker') return next
-      return { ...next, hf: { ...next.hf, options: picked } }
-    },
-  }
-})
 
 vi.mock('@/components/ui/dialog', () => {
   const Pass = ({ children }: { children?: ReactNode }) => <div>{children}</div>
@@ -343,7 +322,6 @@ const CLEANUP_SETTLE_MS = 2000
 afterEach(async () => {
   cleanup()
   __resetRemovalMarksForTest()
-  pickedOptions.current = null
   const settled = await Promise.race([
     Promise.all([awaitModelCleanup(MODEL_ID), awaitModelCleanup(CURATED.id)]).then(() => true),
     new Promise<false>((resolve) => setTimeout(() => resolve(false), CLEANUP_SETTLE_MS)),
@@ -533,53 +511,6 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     transfer.reject(new Error('Download cancelled'))
     await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledTimes(2))
     expect(log.slice(-3)).toEqual(['downloadFile:model.onnx', 'cancelDownload', 'deletePartial'])
-  })
-
-  it('downloads and commits under the options ep-picker confirms, prefixes verbatim', async () => {
-    pickedOptions.current = {
-      ep: 'xnnpack',
-      documentPrefix: 'passage: ',
-      queryPrefix: ' query:  ',
-      graphRepoPath: QUANTIZED.repoPath,
-    }
-    const { driver, log } = fakeDriver({ smokeTestEmbed: async () => ({ dim: 768 }) })
-    const { onResolve } = renderDialog({
-      init: HF_INIT,
-      driver,
-      executionProviders: ['cpu', 'xnnpack'],
-    })
-
-    await acceptLicense()
-    await confirmOptions()
-
-    await waitFor(() =>
-      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
-    )
-    expect(driver.downloadFile.mock.calls.map(([args]) => args.row.repoPath)).toEqual([
-      'onnx/model_quantized.onnx',
-      'config.json',
-      'tokenizer.json',
-      'tokenizer_config.json',
-    ])
-    expect(driver.writeRuntimeEp).toHaveBeenCalledWith({ modelId: MODEL_ID, ep: 'xnnpack' })
-    expect(log.indexOf('writeRuntimeEp:xnnpack')).toBeLessThan(log.indexOf('smokeTestEmbed'))
-    const persisted = driver.persistInstall.mock.calls[0]?.[0]
-    expect(persisted?.attestation).toEqual({
-      source: 'hf-id',
-      timestamp: expect.any(Number),
-      licenseName: 'apache-2.0',
-      licenseKind: 'license',
-      sourceUrl: SOURCE_URL,
-      revision: REVISION,
-      files: { ...STREAMED, 'model.onnx': QUANTIZED_SHA },
-    })
-    expect(persisted?.manifest).toStrictEqual({
-      source: 'hf-id',
-      dim: 768,
-      files: HF_FILES,
-      documentPrefix: 'passage: ',
-      queryPrefix: ' query:  ',
-    })
   })
 })
 
@@ -865,5 +796,47 @@ describe('EmbedderDownloadDialog — a curated install checks every file and can
 
     cancel.resolve()
     await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id))
+  })
+})
+
+describe('EmbedderDownloadDialog — the HF-id install options', () => {
+  it('downloads the picked graph and commits the picked EP and the prefixes verbatim', async () => {
+    const { driver, log } = fakeDriver()
+    const { onResolve } = renderDialog({
+      init: HF_INIT,
+      driver,
+      executionProviders: ['cpu', 'xnnpack', 'nnapi'],
+    })
+
+    await acceptLicense()
+    fireEvent.change(await screen.findByLabelText(t('embedder:options.modelFile')), {
+      target: { value: QUANTIZED.repoPath },
+    })
+    fireEvent.change(screen.getByLabelText(t('embedder:executionProvider.label')), {
+      target: { value: 'xnnpack' },
+    })
+    fireEvent.change(screen.getByLabelText(t('embedder:options.documentPrefix')), {
+      target: { value: 'search_document: ' },
+    })
+    fireEvent.change(screen.getByLabelText(t('embedder:options.queryPrefix')), {
+      target: { value: 'search_query: ' },
+    })
+    await confirmOptions()
+
+    await waitFor(() =>
+      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
+    )
+    expect(driver.downloadFile.mock.calls[0]?.[0].row).toEqual(QUANTIZED)
+    expect(driver.writeRuntimeEp).toHaveBeenCalledWith({ modelId: MODEL_ID, ep: 'xnnpack' })
+    expect(log.indexOf('writeRuntimeEp:xnnpack')).toBeLessThan(log.indexOf('smokeTestEmbed'))
+    const persisted = driver.persistInstall.mock.calls[0]?.[0]
+    expect(persisted?.manifest).toStrictEqual({
+      source: 'hf-id',
+      dim: 384,
+      files: HF_FILES,
+      documentPrefix: 'search_document: ',
+      queryPrefix: 'search_query: ',
+    })
+    expect(persisted?.attestation).toMatchObject({ files: { 'model.onnx': QUANTIZED_SHA } })
   })
 })
