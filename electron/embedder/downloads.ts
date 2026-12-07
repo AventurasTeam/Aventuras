@@ -1,16 +1,17 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, statSync } from 'node:fs'
-import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
-import { assertSafeFileName } from './paths'
+import { assertSafeFileName, holdsManifest, inspectForWrite } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
 
 export type DownloadResult =
-  | { ok: true }
-  | { ok: false; reason: EmbedderDownloadReason; message: string }
+  | { ok: true; sha256: string }
+  | { ok: false; reason: 'hash-mismatch'; message: string; sha256: string }
+  | { ok: false; reason: Exclude<EmbedderDownloadReason, 'hash-mismatch'>; message: string }
 
 type DownloadArgs = {
   url: string
@@ -39,6 +40,27 @@ async function hashExistingBytes(hash: ReturnType<typeof createHash>, path: stri
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
 }
 
+// A link on the write path would carry the bytes outside the root, and a folder holding meta.json
+// is a committed install no download may write into. A folder that is a file is left to mkdir,
+// which reports it as the disk failure it is.
+async function downloadRefusal(
+  destDir: string,
+  partPath: string,
+  finalPath: string,
+): Promise<string | null> {
+  try {
+    if ((await inspectForWrite(destDir)) !== 'directory') return null
+    if (await holdsManifest(destDir)) {
+      return `Refusing to download into an installed model: ${destDir}`
+    }
+    await inspectForWrite(partPath)
+    await inspectForWrite(finalPath)
+    return null
+  } catch (error) {
+    return messageOf(error)
+  }
+}
+
 // Assumes one in-flight download per file: the download dialog serializes the
 // catalog's files, so a single .part per fileName is never contended. Concurrent
 // writers to the same .part would corrupt both the file and its running hash.
@@ -56,6 +78,9 @@ async function downloadAttempt(
 
   if (signal?.aborted) return { ok: false, reason: 'cancelled', message: 'Download cancelled' }
 
+  const refusal = await downloadRefusal(destDir, partPath, finalPath)
+  if (refusal !== null) return { ok: false, reason: 'invalid-request', message: refusal }
+
   try {
     await mkdir(destDir, { recursive: true })
   } catch (error) {
@@ -69,10 +94,11 @@ async function downloadAttempt(
     try {
       const existing = createHash('sha256')
       await hashExistingBytes(existing, finalPath)
-      if (existing.digest('hex') === expectedSha256.toLowerCase()) {
+      const sha256 = existing.digest('hex')
+      if (sha256 === expectedSha256.toLowerCase()) {
         const size = statSync(finalPath).size
         onProgress?.(size, size)
-        return { ok: true }
+        return { ok: true, sha256 }
       }
       await rm(finalPath, { force: true })
     } catch (error) {
@@ -101,9 +127,10 @@ async function downloadAttempt(
       try {
         const existingHash = createHash('sha256')
         await hashExistingBytes(existingHash, partPath)
-        if (existingHash.digest('hex') === expectedSha256.toLowerCase()) {
+        const sha256 = existingHash.digest('hex')
+        if (sha256 === expectedSha256.toLowerCase()) {
           await rename(partPath, finalPath)
-          return { ok: true }
+          return { ok: true, sha256 }
         }
       } catch (error) {
         return { ok: false, reason: 'disk', message: messageOf(error) }
@@ -194,9 +221,15 @@ async function downloadAttempt(
 
   if (received !== lastEmitted) onProgress?.(received, total)
 
-  if (expectedSha256 !== null && hash.digest('hex') !== expectedSha256.toLowerCase()) {
+  const sha256 = hash.digest('hex')
+  if (expectedSha256 !== null && sha256 !== expectedSha256.toLowerCase()) {
     await rm(partPath, { force: true })
-    return { ok: false, reason: 'hash-mismatch', message: 'SHA-256 did not match expected hash' }
+    return {
+      ok: false,
+      reason: 'hash-mismatch',
+      message: 'SHA-256 did not match expected hash',
+      sha256,
+    }
   }
 
   try {
@@ -205,7 +238,7 @@ async function downloadAttempt(
     return { ok: false, reason: 'disk', message: messageOf(error) }
   }
 
-  return { ok: true }
+  return { ok: true, sha256 }
 }
 
 // Keyed by the source union: a new member fails to compile until it is listed here.
@@ -267,6 +300,24 @@ function validatedManifest(manifest: unknown): EmbedderManifestInput {
   }
 }
 
+async function prepareInstallFolder(destDir: string): Promise<void> {
+  const folder = await inspectForWrite(destDir)
+  if (folder === 'file') throw new Error(`Refusing to install into a file: ${destDir}`)
+  if (folder === 'absent') await mkdir(destDir, { recursive: true })
+}
+
+// meta.json is the install's commit marker: a failure before the rename must leave none.
+async function commitManifest(destDir: string, meta: Record<string, unknown>): Promise<void> {
+  const tempPath = join(destDir, `meta.json.${randomUUID()}.tmp`)
+  await writeFile(tempPath, JSON.stringify(meta, null, 2), { flag: 'wx' })
+  try {
+    await rename(tempPath, join(destDir, 'meta.json'))
+  } catch (error) {
+    await rm(tempPath, { force: true })
+    throw error
+  }
+}
+
 export async function persistInstall(args: {
   destDir: string
   modelId: string
@@ -279,20 +330,37 @@ export async function persistInstall(args: {
   if (!Number.isFinite(installedAt)) {
     throw new Error(`Invalid attestation timestamp: ${String(installedAt)}`)
   }
-  await mkdir(args.destDir, { recursive: true })
-  await writeFile(join(args.destDir, 'LICENSE.txt'), args.licenseText)
-  await writeFile(join(args.destDir, '.attestation'), JSON.stringify(args.attestation, null, 2))
-  // meta.json is the install's commit marker: a failure before the rename must leave none.
-  const tempPath = join(args.destDir, `meta.json.${randomUUID()}.tmp`)
-  await writeFile(tempPath, JSON.stringify({ id: args.modelId, installedAt, ...manifest }, null, 2))
-  try {
-    await rename(tempPath, join(args.destDir, 'meta.json'))
-  } catch (error) {
-    await rm(tempPath, { force: true })
-    throw error
-  }
+  await prepareInstallFolder(args.destDir)
+  const licensePath = join(args.destDir, 'LICENSE.txt')
+  const attestationPath = join(args.destDir, '.attestation')
+  // Every target is checked before the first write, so a refused link leaves the folder as it was.
+  await Promise.all(
+    [licensePath, attestationPath, join(args.destDir, 'meta.json')].map((target) =>
+      inspectForWrite(target),
+    ),
+  )
+  await writeFile(licensePath, args.licenseText)
+  await writeFile(attestationPath, JSON.stringify(args.attestation, null, 2))
+  await commitManifest(args.destDir, { id: args.modelId, installedAt, ...manifest })
 }
 
-export async function deletePartial(destDir: string): Promise<void> {
-  await rm(destDir, { recursive: true, force: true })
+/**
+ * Deletes an abandoned install's folder. A folder holding a regular meta.json is a committed
+ * install and stays, and `beforeDelete` (main evicts the folder's pipeline) runs only for a folder
+ * about to go. A linked folder is unlinked, never followed.
+ */
+export async function deletePartial(
+  destDir: string,
+  opts: { beforeDelete?: () => Promise<void> } = {},
+): Promise<'deleted' | 'kept-installed' | 'absent'> {
+  const folder = await lstat(destDir).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
+  await opts.beforeDelete?.()
+  if (folder === null) return 'absent'
+  // Without recursion rm drops a link itself; a real folder goes whole.
+  await rm(destDir, { recursive: folder.isDirectory(), force: true })
+  return 'deleted'
 }

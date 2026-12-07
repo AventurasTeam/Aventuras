@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -6,9 +6,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   assertAllowedDownloadUrl,
+  assertOptionalSha256,
   assertSafeFileName,
   assertSha256,
   embeddersRoot,
+  holdsManifest,
+  inspectForWrite,
   resolveModelDir,
   sanitizeModelDirName,
 } from './paths'
@@ -142,4 +145,72 @@ describe('assertSha256', () => {
       expect(() => assertSha256(value, 'model.onnx')).toThrow(/SHA-256/)
     },
   )
+})
+
+describe('assertOptionalSha256', () => {
+  it('passes null, so a file the listing gives no hash downloads unchecked', () => {
+    expect(assertOptionalSha256(null, 'config.json')).toBeNull()
+  })
+
+  it('passes a 64-char hex digest through', () => {
+    const hex = 'b'.repeat(64)
+    expect(assertOptionalSha256(hex, 'model.onnx')).toBe(hex)
+  })
+
+  it.each([[undefined], [''], ['abc'], ['g'.repeat(64)], ['a'.repeat(63)], [42]])(
+    'still refuses the malformed non-null value %s',
+    (value) => {
+      expect(() => assertOptionalSha256(value, 'model.onnx')).toThrow(/SHA-256/)
+    },
+  )
+})
+
+describe('inspectForWrite', () => {
+  it('reads an absent path, a regular file and a real folder', async () => {
+    const root = freshRoot()
+    writeFileSync(join(root, 'file.json'), '{}')
+    mkdirSync(join(root, 'folder'))
+
+    await expect(inspectForWrite(join(root, 'missing.json'))).resolves.toBe('absent')
+    await expect(inspectForWrite(join(root, 'file.json'))).resolves.toBe('file')
+    await expect(inspectForWrite(join(root, 'folder'))).resolves.toBe('directory')
+  })
+
+  it('refuses a link to a file, a link to a folder and a dangling link', async () => {
+    const root = freshRoot()
+    const outside = freshRoot()
+    writeFileSync(join(outside, 'target.json'), '{}')
+    symlinkSync(join(outside, 'target.json'), join(root, 'to-file'))
+    symlinkSync(outside, join(root, 'to-folder'))
+    symlinkSync(join(outside, 'never-written'), join(root, 'dangling'))
+
+    for (const name of ['to-file', 'to-folder', 'dangling']) {
+      await expect(inspectForWrite(join(root, name))).rejects.toThrow(
+        /Refusing to write through a symbolic link/,
+      )
+    }
+  })
+})
+
+describe('holdsManifest', () => {
+  it('is true only for a real folder holding a regular meta.json', async () => {
+    const root = freshRoot()
+    const installed = join(root, 'installed')
+    mkdirSync(installed)
+    writeFileSync(join(installed, 'meta.json'), '{}')
+    const partial = join(root, 'partial')
+    mkdirSync(partial)
+    writeFileSync(join(partial, 'model.onnx.part'), 'x')
+    const linkedManifest = join(root, 'linked-manifest')
+    mkdirSync(linkedManifest)
+    symlinkSync(join(installed, 'meta.json'), join(linkedManifest, 'meta.json'))
+    const linkedFolder = join(root, 'linked-folder')
+    symlinkSync(installed, linkedFolder)
+
+    await expect(holdsManifest(installed)).resolves.toBe(true)
+    await expect(holdsManifest(partial)).resolves.toBe(false)
+    await expect(holdsManifest(linkedManifest)).resolves.toBe(false)
+    await expect(holdsManifest(linkedFolder)).resolves.toBe(false)
+    await expect(holdsManifest(join(root, 'absent'))).resolves.toBe(false)
+  })
 })

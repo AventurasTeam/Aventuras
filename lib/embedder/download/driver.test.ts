@@ -23,7 +23,7 @@ function makeBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge {
     recordTestOutcome: vi.fn(async () => ({ ok: true }) as const),
     setRuntimeEp: vi.fn(async () => ({ ok: true }) as const),
     listInstalled: vi.fn(async () => []),
-    downloadFile: vi.fn(async () => ({ ok: true }) as const),
+    downloadFile: vi.fn(async () => ({ ok: true, sha256: 'f'.repeat(64) }) as const),
     persistInstall: vi.fn(async () => undefined),
     cancelDownload: vi.fn(async () => undefined),
     cancelEmbed: vi.fn(async () => undefined),
@@ -101,7 +101,13 @@ describe('createEmbedderDownloadDriver — downloadFile', () => {
   it('resolves (does not throw) on a hash-mismatch, deferring the failure to computeSha256', async () => {
     const bridge = makeBridge({
       downloadFile: vi.fn(
-        async () => ({ ok: false, reason: 'hash-mismatch', message: 'sha mismatch' }) as const,
+        async () =>
+          ({
+            ok: false,
+            reason: 'hash-mismatch',
+            message: 'sha mismatch',
+            sha256: 'e'.repeat(64),
+          }) as const,
       ),
     })
     vi.stubGlobal('window', { aventurasEmbedder: bridge })
@@ -130,7 +136,7 @@ describe('createEmbedderDownloadDriver — downloadFile', () => {
         emit?.({ modelId: entry.id, fileName: 'tokenizer.json', bytesReceived: 5, bytesTotal: 5 })
         emit?.({ modelId: entry.id, fileName: 'model.onnx', bytesReceived: 10, bytesTotal: 100 })
         emit?.({ modelId: entry.id, fileName: 'model.onnx', bytesReceived: 100, bytesTotal: 100 })
-        return { ok: true } as const
+        return { ok: true, sha256: modelRow.expectedSha256 } as const
       }),
     })
     vi.stubGlobal('window', { aventurasEmbedder: bridge })
@@ -164,7 +170,13 @@ describe('createEmbedderDownloadDriver — computeSha256', () => {
   it('throws for a file whose download reported a hash-mismatch, surfacing the verify-failed path', async () => {
     const bridge = makeBridge({
       downloadFile: vi.fn(
-        async () => ({ ok: false, reason: 'hash-mismatch', message: 'sha mismatch' }) as const,
+        async () =>
+          ({
+            ok: false,
+            reason: 'hash-mismatch',
+            message: 'sha mismatch',
+            sha256: 'e'.repeat(64),
+          }) as const,
       ),
     })
     vi.stubGlobal('window', { aventurasEmbedder: bridge })

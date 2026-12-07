@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import type { Stats } from 'node:fs'
-import { lstat, rename, rm, writeFile } from 'node:fs/promises'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { requireModelDir } from './paths'
+import { holdsManifest, requireModelDir } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderLastTestOutcome, EmbedderWriteResult } from './types'
 
@@ -21,15 +20,6 @@ function parseOutcome(value: unknown): EmbedderLastTestOutcome | null {
   return null
 }
 
-async function lstatIfPresent(path: string): Promise<Stats | null> {
-  try {
-    return await lstat(path)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw error
-  }
-}
-
 /**
  * Writes `last-test.json` into an installed model's folder; never throws across IPC. The renderer
  * is untrusted: root-guarded id, validated payload, and no folder without a regular `meta.json`.
@@ -44,10 +34,7 @@ export async function recordTestOutcome(
     const record = parseOutcome(outcome)
     if (record === null) return { ok: false, message: 'Malformed test outcome' }
     const dir = requireModelDir(modelId, root)
-    // lstat, never stat: a symlinked folder or manifest would carry the write outside the root.
-    const folder = await lstatIfPresent(dir)
-    const manifest = folder?.isDirectory() ? await lstatIfPresent(join(dir, 'meta.json')) : null
-    if (!manifest?.isFile()) {
+    if (!(await holdsManifest(dir))) {
       return { ok: false, message: `No installed model "${modelId}"` }
     }
     const tmp = join(dir, `${LAST_TEST_FILE}.${randomUUID()}.tmp`)

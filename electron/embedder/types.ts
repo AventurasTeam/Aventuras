@@ -103,8 +103,13 @@ export type EmbedderBridge = {
     url: string
     modelId: string
     fileName: string
-    expectedSha256: string
-  }): Promise<{ ok: true } | { ok: false; reason: EmbedderDownloadReason; message: string }>
+    /** Null downloads unchecked; main still returns the SHA-256 it streamed. */
+    expectedSha256: string | null
+  }): Promise<
+    | { ok: true; sha256: string }
+    | { ok: false; reason: 'hash-mismatch'; message: string; sha256: string }
+    | { ok: false; reason: Exclude<EmbedderDownloadReason, 'hash-mismatch'>; message: string }
+  >
   persistInstall(args: {
     modelId: string
     licenseText: string

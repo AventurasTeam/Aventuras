@@ -1,4 +1,5 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, type Stats } from 'node:fs'
+import { lstat } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 
 import { app } from 'electron'
@@ -92,4 +93,44 @@ export function assertSha256(value: unknown, fileName: string): string {
     throw new Error(`Missing or malformed expected SHA-256 for ${fileName}`)
   }
   return value
+}
+
+/** A request's expected hash: null passes; a non-null value must be 64 hex digits. */
+export function assertOptionalSha256(value: unknown, fileName: string): string | null {
+  return value === null ? null : assertSha256(value, fileName)
+}
+
+function isMissing(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException).code === 'ENOENT'
+}
+
+/**
+ * What a write is about to land on, read by lstat so a link is never followed. A link, dangling
+ * or not, or any other special file throws: writing through it would carry the bytes outside
+ * the embedders root.
+ */
+export async function inspectForWrite(path: string): Promise<'absent' | 'file' | 'directory'> {
+  let stats: Stats
+  try {
+    stats = await lstat(path)
+  } catch (error) {
+    if (isMissing(error)) return 'absent'
+    throw error
+  }
+  if (stats.isSymbolicLink()) throw new Error(`Refusing to write through a symbolic link: ${path}`)
+  if (stats.isFile()) return 'file'
+  if (stats.isDirectory()) return 'directory'
+  throw new Error(`Refusing to write through a special file: ${path}`)
+}
+
+/** Whether `dir` is a real folder holding a regular meta.json: a committed install, as every scan
+ *  reads one. A link to either reads as false. */
+export async function holdsManifest(dir: string): Promise<boolean> {
+  try {
+    if (!(await lstat(dir)).isDirectory()) return false
+    return (await lstat(join(dir, 'meta.json'))).isFile()
+  } catch (error) {
+    if (isMissing(error)) return false
+    throw error
+  }
 }

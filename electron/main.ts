@@ -21,8 +21,8 @@ import { embedderCallHandlers } from './embedder/handlers'
 import { recordTestOutcome } from './embedder/last-test'
 import {
   assertAllowedDownloadUrl,
+  assertOptionalSha256,
   assertSafeFileName,
-  assertSha256,
   modelDir,
   requireModelDir,
 } from './embedder/paths'
@@ -349,16 +349,19 @@ async function boot(): Promise<void> {
   ipcMain.handle('embedder:list-installed', () => listInstalled())
   ipcMain.handle(
     'embedder:download-file',
-    (event, args: { url: string; modelId: string; fileName: string; expectedSha256: string }) => {
+    (
+      event,
+      args: { url: string; modelId: string; fileName: string; expectedSha256: string | null },
+    ) => {
       let destDir: string
       let fileName: string
       let url: string
-      let expectedSha256: string
+      let expectedSha256: string | null
       try {
         destDir = modelDir(args.modelId)
         fileName = assertSafeFileName(args.fileName)
         url = assertAllowedDownloadUrl(args.url)
-        expectedSha256 = assertSha256(args.expectedSha256, args.fileName)
+        expectedSha256 = assertOptionalSha256(args.expectedSha256, args.fileName)
       } catch (error) {
         return {
           ok: false as const,
@@ -416,8 +419,8 @@ async function boot(): Promise<void> {
   )
   ipcMain.handle('embedder:delete-partial', async (_e, args: { modelId: string }) => {
     const dir = requireModelDir(args.modelId)
-    await evictPipeline(dir)
-    return deletePartial(dir)
+    // A folder holding meta.json stays, and so does its live pipeline.
+    await deletePartial(dir, { beforeDelete: () => evictPipeline(dir) })
   })
   ipcMain.handle('embedder:remove-installed', (_e, args: unknown) =>
     removeInstalledModel(args, { isFolderBusy: embedderCalls.isFolderBusy }),

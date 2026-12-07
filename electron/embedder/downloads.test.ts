@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -128,7 +129,7 @@ describe('downloadFile — happy path', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(existsSync(join(dir, 'model.onnx'))).toBe(true)
     expect(existsSync(join(dir, 'model.onnx.part'))).toBe(false)
     expect(
@@ -166,13 +167,17 @@ describe('downloadFile — verification', () => {
       fileName: 'model.onnx',
       expectedSha256: 'deadbeef',
     })
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.reason).toBe('hash-mismatch')
+    expect(result).toEqual({
+      ok: false,
+      reason: 'hash-mismatch',
+      message: 'SHA-256 did not match expected hash',
+      sha256: PAYLOAD_SHA,
+    })
     expect(existsSync(join(dir, 'model.onnx.part'))).toBe(false)
     expect(existsSync(join(dir, 'model.onnx'))).toBe(false)
   })
 
-  it('skips verification when expectedSha256 is null', async () => {
+  it('downloads unchecked under a null hash and returns the SHA-256 of the bytes', async () => {
     const dir = freshDir()
     const result = await downloadFile({
       url: baseUrl,
@@ -180,8 +185,127 @@ describe('downloadFile — verification', () => {
       fileName: 'model.onnx',
       expectedSha256: null,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(existsSync(join(dir, 'model.onnx'))).toBe(true)
+  })
+})
+
+describe('downloadFile — the streamed hash', () => {
+  it('re-downloads a completed file under a null hash rather than trusting it', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'config.json'), 'stale bytes from an earlier attempt')
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'config.json',
+      expectedSha256: null,
+    })
+
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
+    expect(behavior.requestCount).toBe(1)
+    expect(readFileSync(join(dir, 'config.json'))).toEqual(PAYLOAD)
+  })
+
+  it('hashes the kept bytes too when a null-hash download resumes a .part', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'config.json.part'), PAYLOAD.subarray(0, 5000))
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'config.json',
+      expectedSha256: null,
+    })
+
+    expect(behavior.lastRange).toBe('bytes=5000-')
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
+  })
+
+  it('returns the hash of a completed file it skips on a retry', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx'), PAYLOAD)
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
+    expect(behavior.requestCount).toBe(0)
+  })
+})
+
+describe('downloadFile — refusals before any write', () => {
+  it('refuses a dangling .part link and creates nothing outside the folder', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    symlinkSync(join(outside, 'planted'), join(dir, 'model.onnx.part'))
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: null,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readdirSync(outside)).toEqual([])
+    expect(behavior.requestCount).toBe(0)
+  })
+
+  it('refuses a final file that is a link and leaves its target as it was', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'victim.bin'), 'untouched')
+    symlinkSync(join(outside, 'victim.bin'), join(dir, 'model.onnx'))
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: null,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readFileSync(join(outside, 'victim.bin'), 'utf8')).toBe('untouched')
+    expect(behavior.requestCount).toBe(0)
+  })
+
+  it('refuses a model folder that is a link and writes nothing through it', async () => {
+    const parent = freshDir()
+    const outside = freshDir()
+    const link = join(parent, 'xenova--all-minilm-l6-v2')
+    symlinkSync(outside, link)
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: link,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readdirSync(outside)).toEqual([])
+    expect(behavior.requestCount).toBe(0)
+  })
+
+  it('refuses a folder holding meta.json, a committed install, before any request', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id: 'Xenova/all-MiniLM-L6-v2' }))
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readdirSync(dir)).toEqual(['meta.json'])
+    expect(behavior.requestCount).toBe(0)
   })
 })
 
@@ -211,7 +335,7 @@ describe('downloadFile — resume', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(second).toEqual({ ok: true })
+    expect(second).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(behavior.lastRange).toBe(`bytes=${partSize}-`)
     expect(existsSync(partPath)).toBe(false)
     expect(
@@ -233,7 +357,7 @@ describe('downloadFile — resume', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(
       createHash('sha256')
         .update(readFileSync(join(dir, 'model.onnx')))
@@ -252,7 +376,7 @@ describe('downloadFile — resume', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(existsSync(partPath)).toBe(false)
     expect(
       createHash('sha256')
@@ -272,7 +396,7 @@ describe('downloadFile — resume', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(existsSync(partPath)).toBe(false)
     expect(
       createHash('sha256')
@@ -506,13 +630,87 @@ describe('persistInstall', () => {
 
     expect(readdirSync(dir)).toEqual([])
   })
+
+  it('refuses a model folder that is a link and writes nothing through it', async () => {
+    const parent = freshDir()
+    const outside = freshDir()
+    const link = join(parent, 'xenova--all-minilm-l6-v2')
+    symlinkSync(outside, link)
+
+    await expect(persistInstall(persistArgs(link))).rejects.toThrow(/symbolic link/)
+
+    expect(readdirSync(outside)).toEqual([])
+  })
+
+  it('refuses a LICENSE.txt that is a link and writes no file of the install', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'victim.txt'), 'untouched')
+    symlinkSync(join(outside, 'victim.txt'), join(dir, 'LICENSE.txt'))
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/symbolic link/)
+
+    expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
+    expect(readdirSync(dir)).toEqual(['LICENSE.txt'])
+  })
 })
 
 describe('deletePartial', () => {
-  it('recursively removes the model dir', async () => {
+  it('runs beforeDelete while the folder still exists, then removes a folder with no meta.json', async () => {
     const dir = freshDir()
     writeFileSync(join(dir, 'model.onnx.part'), 'partial')
-    await deletePartial(dir)
+    let folderAtEvict: boolean | null = null
+    const beforeDelete = vi.fn(async () => {
+      folderAtEvict = existsSync(dir)
+    })
+
+    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('deleted')
+
+    expect(beforeDelete).toHaveBeenCalledTimes(1)
+    expect(folderAtEvict).toBe(true)
     expect(existsSync(dir)).toBe(false)
+  })
+
+  it('keeps a folder holding meta.json and never runs beforeDelete', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'meta.json'), '{}')
+    writeFileSync(join(dir, 'model.onnx'), 'weights')
+    const beforeDelete = vi.fn(async () => {})
+
+    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('kept-installed')
+
+    expect(beforeDelete).not.toHaveBeenCalled()
+    expect(readdirSync(dir).sort()).toEqual(['meta.json', 'model.onnx'])
+  })
+
+  it('removes a folder whose meta.json is a link: no scan lists it as installed', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'meta.json'), '{}')
+    symlinkSync(join(outside, 'meta.json'), join(dir, 'meta.json'))
+
+    await expect(deletePartial(dir)).resolves.toBe('deleted')
+
+    expect(existsSync(dir)).toBe(false)
+    expect(readdirSync(outside)).toEqual(['meta.json'])
+  })
+
+  it('unlinks a linked folder without emptying its target', async () => {
+    const parent = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'keep.txt'), 'x')
+    const link = join(parent, 'xenova--all-minilm-l6-v2')
+    symlinkSync(outside, link)
+
+    await expect(deletePartial(link)).resolves.toBe('deleted')
+
+    expect(readdirSync(parent)).toEqual([])
+    expect(readdirSync(outside)).toEqual(['keep.txt'])
+  })
+
+  it('reports a folder that was never created', async () => {
+    const parent = freshDir()
+
+    await expect(deletePartial(join(parent, 'never-created'))).resolves.toBe('absent')
   })
 })
