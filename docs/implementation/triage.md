@@ -636,3 +636,11 @@ slice-planning gate forces its resolution before that slice is planned.
   Hugging Face id path as a caller. Found at Slice 7.8's task review
   (2026-12-07). **Settled by** refusing the reserved names in the
   download request check.
+
+- **Main's manifest check is looser than canon.** `validatedManifest`
+  in `electron/embedder/downloads.ts` accepts `documentPrefix` and
+  `queryPrefix` on a `catalog` manifest (canon: non-catalog only; the
+  resolver ignores them there), and duplicate names in `files`, which
+  reach `meta.files`. Older than Slice 7.8. Found at Slice 7.8's task
+  review (2026-12-07). **Settled by** refusing both in the manifest
+  check.
