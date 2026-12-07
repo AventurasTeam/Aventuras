@@ -128,8 +128,6 @@ export function createEmbedderDownloadDriver(): DialogDriver {
       await resolveBridge().persistInstall(checkInstallArgs(args))
     },
 
-    async deletePartial(modelId) {
-      await resolveBridge().deletePartial({ modelId })
-    },
+    deletePartial: async (modelId) => resolveBridge().deletePartial({ modelId }),
   }
 }

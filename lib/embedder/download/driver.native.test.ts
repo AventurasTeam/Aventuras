@@ -529,7 +529,9 @@ describe('createEmbedderDownloadDriver (native) — deletePartial', () => {
     disk.files.set(`${dirOf()}/meta.json`, '{}')
     disk.files.set(`${dirOf()}/model.onnx`, 'GRAPH')
 
-    await createEmbedderDownloadDriver().deletePartial(MODEL_ID)
+    await expect(createEmbedderDownloadDriver().deletePartial(MODEL_ID)).resolves.toBe(
+      'kept-installed',
+    )
 
     expect(disk.dirs.has(dirOf())).toBe(true)
     expect(fileAt('model.onnx')).toBe('GRAPH')
@@ -549,9 +551,16 @@ describe('createEmbedderDownloadDriver (native) — deletePartial', () => {
     expect(disk.dirs.has(dirOf())).toBe(true)
     expect(fileAt('model.onnx.part')).toBe('GRA')
     release.resolve()
-    await deleting
+    await expect(deleting).resolves.toBe('deleted')
     expect(disk.dirs.has(dirOf())).toBe(false)
     expect(fileAt('model.onnx.part')).toBeUndefined()
+  })
+
+  it('reports a folder that was never created, releasing any session cached under the id', async () => {
+    await expect(createEmbedderDownloadDriver().deletePartial(MODEL_ID)).resolves.toBe('absent')
+
+    expect(evictBundle).toHaveBeenCalledWith(MODEL_ID)
+    expect(disk.log).toEqual([])
   })
 })
 

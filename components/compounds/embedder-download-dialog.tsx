@@ -1163,21 +1163,26 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
-function cleanUp(driver: DialogDriver, modelId: string): Promise<void> {
+/** Resolves whether the folder is gone: a delete that failed or kept it resolves false. */
+function cleanUp(driver: DialogDriver, modelId: string): Promise<boolean> {
   return runModelCleanup(modelId, () => driver.deletePartial(modelId))
 }
 
 // Unlike a best-effort cleanup this delete must land: a stale .part left behind could resume.
 async function clearLeftoverPartial(driver: DialogDriver, modelId: string): Promise<void> {
   let failure: unknown = null
-  await runModelCleanup(modelId, async () => {
+  const cleared = await runModelCleanup(modelId, async () => {
     try {
-      await driver.deletePartial(modelId)
+      return await driver.deletePartial(modelId)
     } catch (err) {
       failure = err
+      throw err
     }
   })
-  if (failure !== null) throw new EmbedderDownloadError('disk', errorMessage(failure))
+  if (cleared) return
+  const detail =
+    failure === null ? `The leftover files of ${modelId} were kept` : errorMessage(failure)
+  throw new EmbedderDownloadError('disk', detail)
 }
 
 /**
@@ -1206,8 +1211,8 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
     }
     await step
     await earlier
-    await driver.deletePartial(modelId)
-  })
+    return driver.deletePartial(modelId)
+  }).then(() => {})
 }
 
 // Past persistInstall the import's only failure is the commit's own.

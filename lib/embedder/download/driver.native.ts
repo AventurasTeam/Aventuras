@@ -329,9 +329,11 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     async deletePartial(modelId) {
       const dir = modelDir(modelId)
-      if (holdsManifest(dir)) return
+      if (holdsManifest(dir)) return 'kept-installed'
       await evictBundle(modelId)
-      if (dir.exists) dir.delete()
+      if (!dir.exists) return 'absent'
+      dir.delete()
+      return 'deleted'
     },
   }
 }

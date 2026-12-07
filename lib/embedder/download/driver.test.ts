@@ -52,7 +52,7 @@ function makeBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge {
     persistInstall: vi.fn(async () => undefined),
     cancelDownload: vi.fn(async () => undefined),
     cancelEmbed: vi.fn(async () => undefined),
-    deletePartial: vi.fn(async () => undefined),
+    deletePartial: vi.fn(async () => 'deleted' as const),
     removeInstalled: vi.fn(async () => ({ ok: true }) as const),
     onDownloadProgress: vi.fn(() => () => {}),
     setRuntimeEp: vi.fn(async () => ({ ok: true }) as const),
@@ -474,6 +474,15 @@ describe('createEmbedderDownloadDriver — model-keyed calls', () => {
     expect(bridge.deletePartial).toHaveBeenCalledWith({ modelId: HF_ID })
     expect(bridge.cancelDownload).toHaveBeenCalledWith({ modelId: HF_ID })
   })
+
+  it.each(['deleted', 'absent', 'kept-installed', 'claimed', 'busy'] as const)(
+    "resolves main's %s outcome of a partial delete",
+    async (outcome) => {
+      installBridge({ deletePartial: vi.fn(async () => outcome) })
+
+      await expect(createEmbedderDownloadDriver().deletePartial(HF_ID)).resolves.toBe(outcome)
+    },
+  )
 
   it('resolves HF ids through the shared resolver', () => {
     installBridge()

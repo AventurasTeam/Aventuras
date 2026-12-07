@@ -13,7 +13,12 @@ import {
   UnsafeWriteTargetError,
 } from './paths'
 import { messageOf } from './thrown'
-import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
+import type {
+  EmbedderAttestation,
+  EmbedderDeletePartialOutcome,
+  EmbedderDownloadReason,
+  EmbedderManifestInput,
+} from './types'
 
 export type DownloadResult =
   | { ok: true; sha256: string }
@@ -517,7 +522,7 @@ export async function persistInstall(args: {
 export async function deletePartial(
   destDir: string,
   opts: { isFolderBusy: (dir: string) => boolean; beforeDelete?: () => Promise<void> },
-): Promise<'deleted' | 'kept-installed' | 'absent' | 'claimed' | 'busy'> {
+): Promise<EmbedderDeletePartialOutcome> {
   const release = claimFolder(destDir)
   if (release === null) return 'claimed'
   try {

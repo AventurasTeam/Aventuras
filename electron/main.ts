@@ -420,8 +420,8 @@ async function boot(): Promise<void> {
   ipcMain.handle('embedder:delete-partial', async (_e, args: { modelId: string }) => {
     const dir = requireModelDir(args.modelId)
     // A folder holding meta.json stays with its live pipeline, as does one a stage, a commit or a
-    // call of main's holds.
-    await deletePartial(dir, {
+    // call of main's holds; the outcome tells the renderer whether the folder went.
+    return deletePartial(dir, {
       isFolderBusy: embedderCalls.isFolderBusy,
       beforeDelete: () => evictPipeline(dir),
     })

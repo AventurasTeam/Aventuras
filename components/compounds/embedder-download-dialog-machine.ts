@@ -5,7 +5,10 @@ import type {
   HfResolveResult,
   InstallCollision,
 } from '@/lib/embedder'
-import type { EmbedderPersistInstallArgs } from '@/types/embedder-bridge'
+import type {
+  EmbedderDeletePartialOutcome,
+  EmbedderPersistInstallArgs,
+} from '@/types/embedder-bridge'
 
 export type ExecutionProvider = ExecutionProviderName
 
@@ -223,8 +226,9 @@ export type DialogDriver = {
   writeRuntimeEp(args: { modelId: string; ep: ExecutionProvider }): Promise<void>
   smokeTestEmbed(args: { modelId: string }): Promise<{ dim: number }>
   persistInstall(args: PersistInstallArgs): Promise<void>
-  /** Deletes the model's folder unless it holds meta.json (a committed install isn't partial). */
-  deletePartial(modelId: string): Promise<void>
+  /** Deletes the model's folder unless it holds meta.json (a committed install isn't partial), a
+   *  stage or commit holds it, or an embedder call runs on it; the outcome says which. */
+  deletePartial(modelId: string): Promise<EmbedderDeletePartialOutcome>
 }
 
 export function initialState(init: DialogInit, defaultEp: ExecutionProvider = 'cpu'): DialogState {

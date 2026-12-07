@@ -97,6 +97,16 @@ export type EmbedderLastTestOutcome =
 /** A bridge write's outcome: a refusal or failure carries its message. */
 export type EmbedderWriteResult = { ok: true } | { ok: false; message: string }
 
+/** What a partial folder's delete did. Only `deleted` and `absent` leave no folder: `kept-installed`
+ *  is a committed install, `claimed` a folder a stage or a commit holds, `busy` one an embedder call
+ *  runs on. */
+export type EmbedderDeletePartialOutcome =
+  | 'deleted'
+  | 'absent'
+  | 'kept-installed'
+  | 'claimed'
+  | 'busy'
+
 export type EmbedderDownloadProgress = {
   modelId: string
   fileName: string
@@ -162,7 +172,7 @@ export type EmbedderBridge = {
   /** Cancels at the embed's next chunk boundary; a completed or unknown
    *  `requestId` is a no-op. */
   cancelEmbed(args: { requestId: string }): Promise<void>
-  deletePartial(args: { modelId: string }): Promise<void>
+  deletePartial(args: { modelId: string }): Promise<EmbedderDeletePartialOutcome>
   /** Opens the OS file picker. Main keeps the paths; the renderer gets names, sizes and a handle. */
   pickImportFiles(): Promise<
     | { ok: true; pick: { handle: string; files: { name: string; sizeBytes: number }[] } | null }

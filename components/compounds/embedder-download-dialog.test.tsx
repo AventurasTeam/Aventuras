@@ -20,6 +20,7 @@ import {
   type ResolvedHfModel,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
+import type { EmbedderDeletePartialOutcome } from '@/types/embedder-bridge'
 
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type {
@@ -209,7 +210,7 @@ function baseDriver(): DialogDriver {
     writeRuntimeEp: async () => {},
     smokeTestEmbed: async () => ({ dim: 384 }),
     persistInstall: async () => {},
-    deletePartial: async () => {},
+    deletePartial: async () => 'deleted',
   }
 }
 
@@ -429,30 +430,41 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     expect(log.filter((entry) => entry === 'downloadFile:config.json')).toHaveLength(2)
   })
 
-  it('fails before any download when the leftover clear fails, and clears again on Retry', async () => {
-    let deletes = 0
-    const { driver, log } = fakeDriver({
-      deletePartial: async () => {
-        if (deletes++ === 0) throw new Error('EBUSY: resource busy or locked')
+  it.each<[string, () => Promise<EmbedderDeletePartialOutcome>]>([
+    [
+      'throws',
+      async () => {
+        throw new Error('EBUSY: resource busy or locked')
       },
-    })
-    const { onResolve } = renderDialog({ init: HF_INIT, driver })
+    ],
+    ['finds the folder claimed', async () => 'claimed'],
+    ['finds the folder busy', async () => 'busy'],
+    ['finds an installed folder', async () => 'kept-installed'],
+  ])(
+    'fails before any download when the leftover clear %s, and clears again on Retry',
+    async (_label, firstDelete) => {
+      let deletes = 0
+      const { driver, log } = fakeDriver({
+        deletePartial: async () => (deletes++ === 0 ? firstDelete() : 'deleted'),
+      })
+      const { onResolve } = renderDialog({ init: HF_INIT, driver })
 
-    await acceptLicense()
-    await confirmOptions()
+      await acceptLicense()
+      await confirmOptions()
 
-    expect(await screen.findByText(t('embedder:failedTitle.downloadFailed'))).toBeTruthy()
-    expect(screen.getByText(t('embedder:failure.downloadHint.disk'))).toBeTruthy()
-    expect(driver.downloadFile).not.toHaveBeenCalled()
-    const deletesBeforeRetry = driver.deletePartial.mock.calls.length
+      expect(await screen.findByText(t('embedder:failedTitle.downloadFailed'))).toBeTruthy()
+      expect(screen.getByText(t('embedder:failure.downloadHint.disk'))).toBeTruthy()
+      expect(driver.downloadFile).not.toHaveBeenCalled()
+      const deletesBeforeRetry = driver.deletePartial.mock.calls.length
 
-    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.retry') }))
-    await waitFor(() =>
-      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
-    )
-    expect(driver.deletePartial).toHaveBeenCalledTimes(deletesBeforeRetry + 1)
-    expect(log[log.indexOf('downloadFile:model.onnx') - 1]).toBe('deletePartial')
-  })
+      fireEvent.click(screen.getByRole('button', { name: t('embedder:action.retry') }))
+      await waitFor(() =>
+        expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
+      )
+      expect(driver.deletePartial).toHaveBeenCalledTimes(deletesBeforeRetry + 1)
+      expect(log[log.indexOf('downloadFile:model.onnx') - 1]).toBe('deletePartial')
+    },
+  )
 
   it('fails under the removal mark before any clear or download, as an embedder error', async () => {
     const mark = tryMarkLocalModelForRemoval(MODEL_ID)
@@ -728,7 +740,7 @@ describe('EmbedderDownloadDialog — a curated install', () => {
       cancelDownload: async () => {
         transfer.reject(new Error('Download cancelled'))
       },
-      deletePartial: () => firstCleanup.promise,
+      deletePartial: () => firstCleanup.promise.then(() => 'deleted'),
     })
     const firstView = renderDialog({ init: CURATED_INIT, driver: first.driver })
     await acceptLicense()
@@ -756,6 +768,7 @@ describe('EmbedderDownloadDialog — a curated install', () => {
         smokeTestEmbed: () => smoke.promise,
         deletePartial: async () => {
           order.push('first:deletePartial')
+          return 'deleted'
         },
       })
       const firstView = renderDialog({ init: CURATED_INIT, driver: first.driver })
@@ -790,11 +803,13 @@ describe('EmbedderDownloadDialog — a curated install', () => {
     void runModelCleanup(CURATED.id, async () => {
       await earlier.promise
       order.push('earlier:settled')
+      return 'deleted'
     })
     try {
       const { driver } = fakeDriver({
         deletePartial: async () => {
           order.push('dialog:deletePartial')
+          return 'deleted'
         },
       })
       renderDialog({ init: CURATED_INIT, driver })
@@ -824,6 +839,7 @@ describe('EmbedderDownloadDialog — a curated install', () => {
       smokeTestEmbed: () => smoke.promise,
       deletePartial: async () => {
         order.push('first:deletePartial')
+        return 'deleted'
       },
     })
     const firstView = renderDialog({ init: CURATED_INIT, driver: first.driver })
@@ -835,6 +851,7 @@ describe('EmbedderDownloadDialog — a curated install', () => {
     const second = fakeDriver({
       deletePartial: async () => {
         order.push('second:deletePartial')
+        return 'deleted'
       },
     })
     renderDialog({ init: CURATED_INIT, driver: second.driver })
@@ -1241,6 +1258,7 @@ describe('EmbedderDownloadDialog — a file import', () => {
       stageImport: () => copy.promise,
       deletePartial: async () => {
         order.push('first:deletePartial')
+        return 'deleted'
       },
     })
     const firstView = renderDialog({ init: IMPORT_INIT, driver: first.driver })
@@ -1292,11 +1310,13 @@ describe('EmbedderDownloadDialog — a file import', () => {
     void runModelCleanup(IMPORT_ID, async () => {
       await earlier.promise
       order.push('earlier:settled')
+      return 'deleted'
     })
     try {
       const { driver } = fakeDriver({
         deletePartial: async () => {
           order.push('dialog:deletePartial')
+          return 'deleted'
         },
       })
       renderDialog({ init: IMPORT_INIT, driver })
@@ -1396,9 +1416,9 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
           return persist.promise
         },
         deletePartial: () => {
-          if (!persisted) return Promise.resolve()
+          if (!persisted) return Promise.resolve('deleted')
           cleaningAfterCommit = true
-          return cleanupHeld.promise
+          return cleanupHeld.promise.then(() => 'deleted')
         },
       })
       const onOpenChange = vi.fn<(open: boolean) => void>()
