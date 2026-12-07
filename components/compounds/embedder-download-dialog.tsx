@@ -18,6 +18,7 @@ import {
   awaitModelCleanup,
   buildDownloadPlan,
   downloadFailureCode,
+  EmbedderDownloadError,
   embedderPlatformKey,
   executionProvidersFor,
   findInstallCollision,
@@ -1165,6 +1166,19 @@ function cleanUp(driver: DialogDriver, modelId: string): Promise<void> {
   return runModelCleanup(modelId, () => driver.deletePartial(modelId))
 }
 
+// Unlike a best-effort cleanup this delete must land: a stale .part left behind could resume.
+async function clearLeftoverPartial(driver: DialogDriver, modelId: string): Promise<void> {
+  let failure: unknown = null
+  await runModelCleanup(modelId, async () => {
+    try {
+      await driver.deletePartial(modelId)
+    } catch (err) {
+      failure = err
+    }
+  })
+  if (failure !== null) throw new EmbedderDownloadError('disk', errorMessage(failure))
+}
+
 /**
  * Stops the transfer, awaits its step and the model's earlier cleanups, then deletes the partial.
  * The cleanup registers at once, so a new attempt waits from the abandon, not the delete.
@@ -1351,7 +1365,11 @@ async function runDownloadStep(
     await withLocalModelHold(modelId, async () => {
       at.entered = true
       await Promise.race([awaitModelCleanup(modelId), session.whenAbandoned])
-      if (clearLeftover && !isCancelled()) await cleanUp(driver, modelId)
+      if (clearLeftover && !isCancelled()) {
+        at.file = plan[0]?.fileName ?? ''
+        await clearLeftoverPartial(driver, modelId)
+        session.leftoverCleared = true
+      }
       session.transfer = 'download'
       for (const planned of plan) {
         if (isCancelled()) return
@@ -1693,7 +1711,6 @@ export function EmbedderDownloadDialog({
     session.plan = target.plan
     dispatch({ type: 'files-planned', files: target.plan.map((planned) => planned.fileName) })
     const clearLeftover = init.kind === 'hf-id' && !session.leftoverCleared
-    session.leftoverCleared = true
     let cancelled = false
     trackStep(
       session,

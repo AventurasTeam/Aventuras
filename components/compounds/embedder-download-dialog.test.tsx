@@ -429,6 +429,31 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     expect(log.filter((entry) => entry === 'downloadFile:config.json')).toHaveLength(2)
   })
 
+  it('fails before any download when the leftover clear fails, and clears again on Retry', async () => {
+    let deletes = 0
+    const { driver, log } = fakeDriver({
+      deletePartial: async () => {
+        if (deletes++ === 0) throw new Error('EBUSY: resource busy or locked')
+      },
+    })
+    const { onResolve } = renderDialog({ init: HF_INIT, driver })
+
+    await acceptLicense()
+    await confirmOptions()
+
+    expect(await screen.findByText(t('embedder:failedTitle.downloadFailed'))).toBeTruthy()
+    expect(screen.getByText(t('embedder:failure.downloadHint.disk'))).toBeTruthy()
+    expect(driver.downloadFile).not.toHaveBeenCalled()
+    const deletesBeforeRetry = driver.deletePartial.mock.calls.length
+
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.retry') }))
+    await waitFor(() =>
+      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
+    )
+    expect(driver.deletePartial).toHaveBeenCalledTimes(deletesBeforeRetry + 1)
+    expect(log[log.indexOf('downloadFile:model.onnx') - 1]).toBe('deletePartial')
+  })
+
   it('fails under the removal mark before any clear or download, as an embedder error', async () => {
     const mark = tryMarkLocalModelForRemoval(MODEL_ID)
     if (!mark.ok) throw new Error('The mark must take')
