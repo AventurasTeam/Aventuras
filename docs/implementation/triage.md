@@ -703,3 +703,58 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7.8, whose import copy now writes each chunk whole. Found at
   Slice 7.8's review (2026-12-07). **Settled by** the same write-all
   loop the import copy uses.
+
+- **The app spells Hugging Face two ways.** `locales/en/embedder.json`
+  writes "HuggingFace" in the install source label and the id hint, and
+  "Hugging Face" in the gated-model copy; canon writes "Hugging Face".
+  Found at Slice 7.8's review (2026-12-07). **Settled by** one spelling
+  across the locales and canon.
+
+- **Several dialogs have no description.** The Duplicate story dialog,
+  the chapter review window, the import dialog and the embedder download
+  dialog render no `DialogDescription`, so web logs the missing
+  `aria-describedby` warning and a screen reader gets the title alone.
+  Found at Slice 7.8's review (2026-12-07). **Settled by** a description
+  per dialog, or an explicit opt-out where the title says it all.
+
+- **The swap's settings read may throw on a malformed blob.**
+  `lib/embedder-swap/app-deps.ts`'s `readStorySettings` selects
+  `stories.settings` through its JSON-mode column, so a malformed blob
+  probably throws in drizzle's mapper before the `safeParse` that is
+  meant to log it and read null. Inferred from the code, not run. Found
+  at Slice 7.8's review (2026-12-07). **Settled by** a test with a
+  malformed blob, then a raw-text read if it throws.
+
+- **The default embedder card's heading has no heading role.**
+  `components/compounds/embedder-default-card.tsx` renders its section
+  heading as `Text`, not `Heading`. Found at Slice 7.8's review
+  (2026-12-07). **Settled by** `Heading` at the panel's section level.
+
+- **Story Settings shows a stale re-embed count until the next
+  recount.** `components/compounds/story-status-pill.tsx` reads the
+  story's stale count from the store, and the Story Settings route never
+  refreshes it on open, so a count left high (a drain's skipped recount
+  for a story that left the batch) shows until something recounts it.
+  Found at Slice 7.8's review (2026-12-07). **Settled by** refreshing
+  the story's count when the route opens.
+
+- **A native `Popover` would open behind a Dialog.**
+  `components/ui/popover.tsx` raises its overlay to 100 on web only; on
+  native it stays at 0, under a Dialog's 50, as the native `Select` did
+  before Slice 7.8 gave its layer 60. No Popover opens inside a Dialog
+  today. Found at Slice 7.8's review (2026-12-07). **Settled by** the
+  same native layer as `Select`'s.
+
+- **A phone `Select` ignores `portalHost`.** `components/ui/select.tsx`'s
+  `Content` never passes `portalHost` to `PhoneSheetContent`, so a phone
+  Select always portals into the default host while the tablet and web
+  paths honour it. Found at Slice 7.8's review (2026-12-07). **Settled
+  by** passing it through.
+
+- **The embedding upgrade prompt showed for a story on a custom
+  model.** On the slot AVD, 7.5's "Newer embedding model available"
+  prompt appeared on reopening a story just switched to an imported
+  model, naming the app default as the newer one. Seen once, not
+  traced. Found at Slice 7.8's device run (2026-12-07). **Settled by**
+  checking canon's upgrade-prompt rule for a non-catalog model, then a
+  test either way.
