@@ -210,7 +210,7 @@ export const ReadFailedAfterRows: Story = {
   },
 }
 
-/** Unreadable settings still list stale rows, with no model label and no reason. */
+/** Unreadable settings list at any count, with no model label and a reason saying so. */
 export const UnreadableSettings: Story = {
   args: {
     rows: [row('s-odd', 'Odd Settings', 3, null), row('s-odd-zero', 'Odd at Zero', 0, null)],
@@ -218,8 +218,11 @@ export const UnreadableSettings: Story = {
   play: async () => {
     const odd = await rowOf('s-odd')
     expect(within(odd).getByText('3 rows pending re-embed.')).toBeInTheDocument()
+    expect(within(odd).getByText("Its embedding settings can't be read.")).toBeInTheDocument()
     expect(within(odd).queryByText(/They embed|embedding model|embedding provider/)).toBeNull()
-    expect(screen.queryByTestId('embedding-status-row-s-odd-zero')).toBeNull()
+    const zero = await rowOf('s-odd-zero')
+    expect(within(zero).getByText('Current embedder unavailable.')).toBeInTheDocument()
+    expect(within(zero).getByText("Its embedding settings can't be read.")).toBeInTheDocument()
   },
 }
 

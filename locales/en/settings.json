@@ -225,6 +225,7 @@
       "pendingNoModel_other": "{{count}} rows pending re-embed.",
       "unavailable": "Current embedder unavailable.",
       "listingFailed": "Couldn't check whether this embedding model is installed.",
+      "settingsUnreadable": "Its embedding settings can't be read.",
       "readFailed": "Couldn't read stories' embedding status.",
       "empty": "No stories have pending re-embeds.",
       "openStorySettings": "Open story settings",

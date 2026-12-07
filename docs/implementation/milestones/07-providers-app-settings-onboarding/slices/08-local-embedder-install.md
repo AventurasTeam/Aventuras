@@ -812,7 +812,9 @@ or `user` source reads as absent on both sides.
 - **Which stories the aggregate lists (D1, Open question 1).** Every
   non-draft story with stale rows, and every non-draft story whose
   embedder config is broken at zero rows, archived ones included; such
-  a row reads `Current embedder unavailable.`
+  a row reads `Current embedder unavailable.` A story whose embedding
+  settings can't be read lists too, at zero rows, with its own reason
+  (Q37).
 - **A healthy config with stale rows (D2, Open question 2).**
   `They embed before their branch's next turn.`, or
   `They embed once the switch finishes or is cancelled.` with the
@@ -881,6 +883,10 @@ or `user` source reads as absent on both sides.
 - **A curated card shows its input window (Q36).** Each card in the
   curated picker shows the catalog's `maxInputTokens` as one
   translated field, `up to 512 tokens`, beside its size and dim.
+- **Unreadable settings list at zero rows (Q37).** A non-draft story
+  whose embedding settings can't be read is listed by the aggregate at
+  any count, as D1 lists a broken config, with the reason
+  `Its embedding settings can't be read.`
 
 ### Deviations from the brief
 

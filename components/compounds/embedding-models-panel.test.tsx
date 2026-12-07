@@ -1240,6 +1240,26 @@ describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
     expect(screen.queryByText('Old Read')).toBeNull()
   })
 
+  it('lists a story whose settings cannot be read, at zero stale rows, with that reason', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel({
+      listStoryStatus: vi.fn(async () => [
+        {
+          storyId: 's-odd',
+          title: 'Odd at Zero',
+          status: 'active' as const,
+          staleTotal: 0,
+          settings: null,
+        },
+      ]),
+    })
+
+    const odd = await screen.findByTestId('embedding-status-row-s-odd')
+    expect(within(odd).getByText(t('settings:embedding.status.unavailable'))).toBeTruthy()
+    expect(within(odd).getByText("Its embedding settings can't be read.")).toBeTruthy()
+    expect(screen.queryByText(t('settings:embedding.status.empty'))).toBeNull()
+  })
+
   it('gives a local story a reason, not "not installed", once the listing has failed', async () => {
     await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
     renderPanel({

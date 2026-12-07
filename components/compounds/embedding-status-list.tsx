@@ -27,8 +27,8 @@ export type EmbeddingStatusListProps = {
 
 type ListedStory = { row: StoryEmbeddingStatusRow; health: StoryEmbedderHealth | null }
 
-// A story with stale rows, or one whose embedder is broken with none yet (after a Remove its
-// rows stay clean until the next write, while its banner already reads unavailable).
+// A story with stale rows, or one whose embedder is broken or unreadable with none yet (after a
+// Remove its rows stay clean until the next write, while its banner already reads unavailable).
 function listedStories(
   rows: readonly StoryEmbeddingStatusRow[],
   installed: EmbeddingStatusListProps['installed'],
@@ -38,7 +38,9 @@ function listedStories(
   for (const row of rows) {
     const health =
       row.settings === null ? null : resolveStoryEmbedderHealth(row.settings, installed, providers)
-    if (row.staleTotal > 0 || health?.kind === 'broken') listed.push({ row, health })
+    if (row.staleTotal > 0 || row.settings === null || health?.kind === 'broken') {
+      listed.push({ row, health })
+    }
   }
   return listed
 }
@@ -83,6 +85,7 @@ function reasonLine(
   health: StoryEmbedderHealth | null,
   installedFailed: boolean,
 ): string | null {
+  if (row.settings === null) return t('settings:embedding.status.settingsUnreadable')
   if (health === null) return null
   if (health.kind === 'loading' && installedFailed) {
     return t('settings:embedding.status.listingFailed')

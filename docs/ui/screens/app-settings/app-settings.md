@@ -851,7 +851,8 @@ a passing `Test embedder` warms them too.
 Cross-story aggregate, under the installed models. Lists every
 non-draft story, archived ones included, that has stale embedding rows
 on any branch, plus every non-draft story whose embedder config is
-broken at zero stale rows, ordered by title. Each row carries the
+broken, or whose embedding settings can't be read, at zero stale rows,
+ordered by title. Each row carries the
 story's reason and an `Open story settings` action that navigates to
 that story's Memory tab (reusing a Story Settings already on the
 stack). Counterpart to the per-story view (Story Settings · Memory ·
@@ -870,7 +871,7 @@ row per listed story:
   model named as Story Settings names it (a local catalog model's
   display name, any other id raw; `N rows pending re-embed.` when the
   story names none), or `Current embedder unavailable.` for a config
-  broken at zero rows.
+  broken or unreadable at zero rows.
 - **The reason** is Story Settings' banner line for the story's
   config: each broken reason's own line, or, for a config that
   resolves, `They embed before their branch's next turn.`, which
@@ -880,7 +881,9 @@ row per listed story:
   installed, and a story with no stale rows appears once its config
   can be judged. If the installed listing failed, that story reads
   `Couldn't check whether this embedding model is installed.` instead:
-  never `not installed`, since the scan never said so.
+  never `not installed`, since the scan never said so. A story whose
+  embedding settings can't be read reads
+  `Its embedding settings can't be read.`, at any count.
 - **A failed read.** If the read of the stories' status fails, one muted
   line, `Couldn't read stories' embedding status.`, shows under the
   heading in place of the empty state; any rows already shown stay, no
