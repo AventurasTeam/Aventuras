@@ -440,13 +440,13 @@ async function boot(): Promise<void> {
   ipcMain.handle('embedder:stage-import', (event, args: unknown) =>
     importPicks.stage(event.sender.id, args),
   )
-  ipcMain.handle('embedder:cancel-stage', (_e, args: unknown) => {
+  ipcMain.handle('embedder:cancel-stage', (event, args: unknown) => {
     const { modelId } = (args ?? {}) as { modelId?: unknown }
-    if (typeof modelId === 'string') importPicks.cancelStage(modelId)
+    if (typeof modelId === 'string') importPicks.cancelStage(event.sender.id, modelId)
   })
-  ipcMain.handle('embedder:release-import', (_e, args: unknown) => {
+  ipcMain.handle('embedder:release-import', (event, args: unknown) => {
     const { handle } = (args ?? {}) as { handle?: unknown }
-    if (typeof handle === 'string') importPicks.release(handle)
+    if (typeof handle === 'string') importPicks.release(event.sender.id, handle)
   })
 
   createWindow()

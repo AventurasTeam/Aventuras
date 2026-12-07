@@ -128,8 +128,8 @@ async function copyHashing(
 export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpenDialog }): {
   pick(senderId: number): ReturnType<EmbedderBridge['pickImportFiles']>
   stage(senderId: number, args: unknown): ReturnType<EmbedderBridge['stageImport']>
-  cancelStage(modelId: string): void
-  release(handle: string): void
+  cancelStage(senderId: number, modelId: string): void
+  release(senderId: number, handle: string): void
   releaseFor(senderId: number): void
 } {
   // Resolved per call: main builds this before `app.setName` has fixed the userData path.
@@ -249,18 +249,19 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     }
   }
 
-  function cancelStage(modelId: string): void {
+  function cancelStage(senderId: number, modelId: string): void {
     let dir: string
     try {
       dir = requireModelDir(modelId, rootOf())
     } catch {
       return
     }
-    staging.get(dir)?.controller.abort()
+    const running = staging.get(dir)
+    if (running?.senderId === senderId) running.controller.abort()
   }
 
-  function release(handle: string): void {
-    picks.delete(handle)
+  function release(senderId: number, handle: string): void {
+    if (picks.get(handle)?.senderId === senderId) picks.delete(handle)
   }
 
   function releaseFor(senderId: number): void {

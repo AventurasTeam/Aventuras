@@ -250,7 +250,7 @@ describe('import stage', () => {
     const { paths } = sourceSet()
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
-    picks.release(handle)
+    picks.release(1, handle)
 
     for (const candidate of ['no-such-handle', handle]) {
       await expect(picks.stage(1, { handle: candidate, modelId: MODEL_ID })).resolves.toMatchObject(
@@ -448,7 +448,7 @@ describe('import stage', () => {
       ok: false,
       reason: 'invalid-request',
     })
-    picks.cancelStage(MODEL_ID)
+    picks.cancelStage(1, MODEL_ID)
 
     await expect(staging).resolves.toEqual({
       ok: false,
@@ -470,7 +470,7 @@ describe('import stage', () => {
 
     const staging = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => writes.mock.calls.length > 0)
-    picks.cancelStage(MODEL_ID)
+    picks.cancelStage(1, MODEL_ID)
     const writesAtCancel = writes.mock.calls.length
 
     await expect(staging).resolves.toEqual({
@@ -499,7 +499,7 @@ describe('import stage', () => {
     const writesBefore = writes.mock.calls.length
     const cancelled = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => writes.mock.calls.length > writesBefore)
-    picks.cancelStage(MODEL_ID)
+    picks.cancelStage(1, MODEL_ID)
     await expect(cancelled).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
 
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
@@ -626,6 +626,35 @@ describe('import stage lifetime', () => {
   })
 })
 
+describe("another window's cancel and release", () => {
+  it("leave a stage it doesn't own running", async () => {
+    const { paths } = largeSourceSet()
+    const { picks } = createPicks(paths)
+    const handle = await pickHandle(picks, 1)
+    const probe = await open(paths[0], 'r')
+    const writes = vi.spyOn(Object.getPrototypeOf(probe), 'write')
+    await probe.close()
+
+    const staging = picks.stage(1, { handle, modelId: MODEL_ID })
+    await until(() => writes.mock.calls.length > 0)
+    picks.cancelStage(2, MODEL_ID)
+
+    await expect(staging).resolves.toMatchObject({ ok: true })
+  })
+
+  it("leave a handle it didn't pick usable", async () => {
+    const { paths } = sourceSet()
+    const { picks } = createPicks(paths)
+    const handle = await pickHandle(picks, 1)
+
+    picks.release(2, handle)
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: true,
+    })
+  })
+})
+
 describe('one writer per model folder', () => {
   const CORE = ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json']
 
@@ -688,7 +717,7 @@ describe('one writer per model folder', () => {
     await expect(importCommit(dir, MODEL_ID)).rejects.toThrow(/being written/)
     expect(existsSync(join(dir, 'meta.json'))).toBe(false)
     await expect(importCommit(otherDir, 'acme/other-import')).resolves.toBeUndefined()
-    picks.cancelStage(MODEL_ID)
+    picks.cancelStage(1, MODEL_ID)
     await expect(staging).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
     await expect(importCommit(dir, MODEL_ID)).resolves.toBeUndefined()
   })
