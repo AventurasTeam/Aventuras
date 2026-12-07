@@ -400,6 +400,7 @@ export const Failed_Download = failed({
   failingFile: 'model.onnx',
   code: 'network',
   detail: 'connection reset by peer',
+  filesRemoved: false,
 })
 /** Canon's copy, naming every missing file; Close only. */
 export const Failed_Validation: Story = {
@@ -428,6 +429,7 @@ export const Failed_Validation: Story = {
 export const Failed_HashMismatch = failed({
   kind: 'hash-mismatch',
   failingFile: 'tokenizer.json',
+  filesRemoved: true,
 })
 async function expectSmokeTestCopy(lead: string, hint: string): Promise<void> {
   const dialog = await screen.findByRole(
@@ -441,13 +443,13 @@ async function expectSmokeTestCopy(lead: string, hint: string): Promise<void> {
 
 /** A curated install picks no EP: the plain lead, whatever the platform offers. */
 export const Failed_SmokeTest: Story = {
-  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: false }),
+  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: false, filesRemoved: true }),
   play: () =>
     expectSmokeTestCopy(t('embedder:failure.smokeTestLead'), t('embedder:failure.smokeTestHint')),
 }
 /** An HF-id install under a picked EP, with others on offer: names it and suggests another. */
 export const Failed_SmokeTest_PickedEp: Story = {
-  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true }),
+  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true, filesRemoved: true }),
   play: () =>
     expectSmokeTestCopy(
       t('embedder:failure.smokeTestLeadEp', { ep: t('embedder:executionProvider.option.nnapi') }),
@@ -460,7 +462,7 @@ export const Failed_SmokeTest_OneEp: Story = {
     {
       kind: 'failed',
       meta: hfMeta,
-      reason: { kind: 'smoke-test-failed', ep: 'cpu', epPicked: true },
+      reason: { kind: 'smoke-test-failed', ep: 'cpu', epPicked: true, filesRemoved: true },
     },
     { executionProviders: ['cpu'] },
   ),
@@ -663,7 +665,12 @@ export const ImportConfirm_AfterSmokeFailure: Story = {
     kind: 'import-confirm',
     bundle: sampleBundle,
     values: { modelId: IMPORT_ID, options: { ...emptyImport.options, ep: 'xnnpack' } },
-    failure: { kind: 'smoke-test-failed', ep: 'xnnpack', message: 'XNNPACK: unsupported operator' },
+    failure: {
+      kind: 'smoke-test-failed',
+      ep: 'xnnpack',
+      message: 'XNNPACK: unsupported operator',
+      filesRemoved: true,
+    },
   }),
   play: async () => {
     const dialog = await importDialog()

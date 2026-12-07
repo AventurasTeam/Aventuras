@@ -1538,3 +1538,142 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
     },
   )
 })
+
+describe('EmbedderDownloadDialog — a failure says whether its files went', () => {
+  const XNNPACK = t('embedder:executionProvider.option.xnnpack')
+  const throwing = async (): Promise<never> => {
+    throw new Error('unsupported operator')
+  }
+  const startHfId = async () => {
+    await acceptLicense()
+    await confirmOptions()
+  }
+  const paths = {
+    'a curated smoke test': {
+      init: CURATED_INIT,
+      eps: ['cpu'],
+      clearsFirst: 0,
+      over: { smokeTestEmbed: throwing },
+      start: acceptLicense,
+      removed: t('embedder:failure.smokeTestHint'),
+      kept: t('embedder:failure.smokeTestHintKept'),
+    },
+    'an HF-id smoke test on a one-EP platform': {
+      init: HF_INIT,
+      eps: ['cpu'],
+      clearsFirst: 1,
+      over: { smokeTestEmbed: throwing },
+      start: startHfId,
+      removed: t('embedder:failure.smokeTestHint'),
+      kept: t('embedder:failure.smokeTestHintKept'),
+    },
+    'an HF-id smoke test under a picked EP': {
+      init: HF_INIT,
+      eps: THREE_EPS,
+      clearsFirst: 1,
+      over: { smokeTestEmbed: throwing },
+      start: startHfId,
+      removed: t('embedder:failure.smokeTestHintOtherEp'),
+      kept: t('embedder:failure.smokeTestHintOtherEpKept'),
+    },
+    'a full-disk download': {
+      init: CURATED_INIT,
+      eps: ['cpu'],
+      clearsFirst: 0,
+      over: {
+        downloadFile: async () => {
+          throw new EmbedderDownloadError('disk', 'ENOSPC: no space left on device')
+        },
+      },
+      start: acceptLicense,
+      removed: t('embedder:failure.downloadHint.disk'),
+      kept: t('embedder:failure.downloadHintDiskKept'),
+    },
+    'a hash mismatch': {
+      init: CURATED_INIT,
+      eps: ['cpu'],
+      clearsFirst: 0,
+      over: { computeSha256: async () => '0'.repeat(64) },
+      start: acceptLicense,
+      removed: t('embedder:failure.hashMismatchHint'),
+      kept: t('embedder:failure.hashMismatchHintKept'),
+    },
+    'an import smoke test': {
+      init: IMPORT_INIT,
+      eps: THREE_EPS,
+      clearsFirst: 1,
+      over: { stageImport: async () => STAGED, smokeTestEmbed: throwing },
+      start: () => confirmImport('xnnpack'),
+      removed: t('embedder:import.smokeFailed', { ep: XNNPACK }),
+      kept: t('embedder:import.smokeFailedKept', { ep: XNNPACK }),
+    },
+    'an import smoke test on a one-EP platform': {
+      init: IMPORT_INIT,
+      eps: ['cpu'],
+      clearsFirst: 1,
+      over: { stageImport: async () => STAGED, smokeTestEmbed: throwing },
+      start: () => confirmImport(),
+      removed: t('embedder:import.smokeFailedOneEp'),
+      kept: t('embedder:import.smokeFailedOneEpKept'),
+    },
+    'an import commit': {
+      init: IMPORT_INIT,
+      eps: ['cpu'],
+      clearsFirst: 1,
+      over: { stageImport: async () => STAGED, persistInstall: throwing },
+      start: () => confirmImport(),
+      removed: t('embedder:import.persistFailed'),
+      kept: t('embedder:import.persistFailedKept'),
+    },
+  } satisfies Record<
+    string,
+    {
+      init: DialogInit
+      eps: readonly ExecutionProviderName[]
+      clearsFirst: number
+      over: Partial<DialogDriver>
+      start: () => Promise<void>
+      removed: string
+      kept: string
+    }
+  >
+
+  const outcomes = {
+    'deletes the folder': { cleanup: async () => 'deleted', gone: true },
+    'finds it claimed': { cleanup: async () => 'claimed', gone: false },
+    throws: {
+      cleanup: async () => {
+        throw new Error('EBUSY: resource busy or locked')
+      },
+      gone: false,
+    },
+  } satisfies Record<
+    string,
+    { cleanup: () => Promise<EmbedderDeletePartialOutcome>; gone: boolean }
+  >
+
+  it.each(
+    (Object.keys(paths) as (keyof typeof paths)[]).flatMap((path) =>
+      (Object.keys(outcomes) as (keyof typeof outcomes)[]).map(
+        (outcome) => [path, outcome] as const,
+      ),
+    ),
+  )("after %s, a cleanup that %s decides the hint's claim", async (path, outcome) => {
+    const { init, eps, clearsFirst, over, start, removed, kept } = paths[path]
+    let deletes = 0
+    const { driver } = fakeDriver({
+      ...over,
+      // A run's own clears before the failure succeed; only the failure's cleanup is under test.
+      deletePartial: () =>
+        deletes++ < clearsFirst ? Promise.resolve('deleted') : outcomes[outcome].cleanup(),
+    })
+    renderDialog({ init, driver, executionProviders: eps })
+
+    await start()
+
+    const { gone } = outcomes[outcome]
+    expect(await screen.findByText(gone ? removed : kept)).toBeTruthy()
+    expect(screen.queryByText(gone ? kept : removed)).toBeNull()
+    expect(driver.deletePartial).toHaveBeenCalledTimes(clearsFirst + 1)
+  })
+})

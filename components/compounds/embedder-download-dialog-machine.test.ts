@@ -347,6 +347,7 @@ describe('reducer — the import loop', () => {
       kind: 'smoke-test-failed',
       ep: 'nnapi',
       message: 'NNAPI rejected the graph',
+      filesRemoved: true,
     }
     state = reducer(state, { type: 'import-failed', failure })
     expect(state).toEqual({
@@ -575,22 +576,32 @@ describe('reducer — downloading state', () => {
     })
   })
 
-  it('download-failed transitions downloading to failed with download-failed reason', () => {
-    const after = reducer(
-      { kind: 'downloading', meta: sampleMeta, progressByFile: {} },
-      { type: 'download-failed', file: 'model.onnx', code: 'network', detail: 'connection reset' },
-    )
-    expect(after).toEqual({
-      kind: 'failed',
-      meta: sampleMeta,
-      reason: {
-        kind: 'download-failed',
-        failingFile: 'model.onnx',
-        code: 'network',
-        detail: 'connection reset',
-      },
-    })
-  })
+  it.each([true, false])(
+    'download-failed fails with the reason, whether the files went (%s) included',
+    (filesRemoved) => {
+      const after = reducer(
+        { kind: 'downloading', meta: sampleMeta, progressByFile: {} },
+        {
+          type: 'download-failed',
+          file: 'model.onnx',
+          code: 'disk',
+          detail: 'ENOSPC',
+          filesRemoved,
+        },
+      )
+      expect(after).toEqual({
+        kind: 'failed',
+        meta: sampleMeta,
+        reason: {
+          kind: 'download-failed',
+          failingFile: 'model.onnx',
+          code: 'disk',
+          detail: 'ENOSPC',
+          filesRemoved,
+        },
+      })
+    },
+  )
 
   it('retry from download-failed restarts the downloading manifest', () => {
     const after = reducer(
@@ -602,6 +613,7 @@ describe('reducer — downloading state', () => {
           failingFile: 'model.onnx',
           code: 'network',
           detail: 'reset',
+          filesRemoved: false,
         },
       },
       { type: 'retry' },
@@ -640,15 +652,18 @@ describe('reducer — verifying state', () => {
     })
   })
 
-  it('a digest that was computed and differed is a terminal hash mismatch', () => {
-    const failed = reducer(verifying, { type: 'verify-failed', file: 'model.onnx' })
-    expect(failed).toEqual({
-      kind: 'failed',
-      meta: sampleMeta,
-      reason: { kind: 'hash-mismatch', failingFile: 'model.onnx' },
-    })
-    expect(reducer(failed, { type: 'retry' })).toBe(failed)
-  })
+  it.each([true, false])(
+    'a digest that was computed and differed is a terminal hash mismatch (files gone: %s)',
+    (filesRemoved) => {
+      const failed = reducer(verifying, { type: 'verify-failed', file: 'model.onnx', filesRemoved })
+      expect(failed).toEqual({
+        kind: 'failed',
+        meta: sampleMeta,
+        reason: { kind: 'hash-mismatch', failingFile: 'model.onnx', filesRemoved },
+      })
+      expect(reducer(failed, { type: 'retry' })).toBe(failed)
+    },
+  )
 
   it('a digest that could not be computed is a retryable, message-carrying failure', () => {
     const failed = reducer(verifying, {
@@ -669,11 +684,16 @@ describe('reducer — verifying state', () => {
   })
 
   it('a failed load is smoke-test-failed carrying the attempted EP, and stays terminal', () => {
-    const failed = reducer(verifying, { type: 'smoke-test-failed', ep: 'nnapi', epPicked: true })
+    const failed = reducer(verifying, {
+      type: 'smoke-test-failed',
+      ep: 'nnapi',
+      epPicked: true,
+      filesRemoved: false,
+    })
     expect(failed).toEqual({
       kind: 'failed',
       meta: sampleMeta,
-      reason: { kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true },
+      reason: { kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true, filesRemoved: false },
     })
     expect(reducer(failed, { type: 'all-verified', modelId: 'x' })).toBe(failed)
     expect(reducer(failed, { type: 'retry' })).toBe(failed)
@@ -702,7 +722,7 @@ describe('reducer — failed state', () => {
     const failed: DialogState = {
       kind: 'failed',
       meta: sampleMeta,
-      reason: { kind: 'hash-mismatch', failingFile: 'x' },
+      reason: { kind: 'hash-mismatch', failingFile: 'x', filesRemoved: true },
     }
     expect(reducer(failed, { type: 'close' })).toBe(failed)
   })

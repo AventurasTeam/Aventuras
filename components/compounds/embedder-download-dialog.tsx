@@ -519,11 +519,18 @@ function importFailureLead(failure: ImportFailure, oneEp: boolean): string {
     case 'stage-failed':
       return t('embedder:import.stageFailed')
     case 'smoke-test-failed':
-      return oneEp
-        ? t('embedder:import.smokeFailedOneEp')
-        : t('embedder:import.smokeFailed', { ep: epLabel(failure.ep) })
+      if (oneEp) {
+        return failure.filesRemoved
+          ? t('embedder:import.smokeFailedOneEp')
+          : t('embedder:import.smokeFailedOneEpKept')
+      }
+      return failure.filesRemoved
+        ? t('embedder:import.smokeFailed', { ep: epLabel(failure.ep) })
+        : t('embedder:import.smokeFailedKept', { ep: epLabel(failure.ep) })
     case 'persist-failed':
-      return t('embedder:import.persistFailed')
+      return failure.filesRemoved
+        ? t('embedder:import.persistFailed')
+        : t('embedder:import.persistFailedKept')
   }
 }
 
@@ -884,7 +891,9 @@ function FailedBody({
         <View className="gap-2">
           <Text>{t('embedder:failure.downloadLead', { file: reason.failingFile })}</Text>
           <Text variant="muted" size="sm">
-            {t(`embedder:failure.downloadHint.${reason.code}` as const)}
+            {reason.code === 'disk' && !reason.filesRemoved
+              ? t('embedder:failure.downloadHintDiskKept')
+              : t(`embedder:failure.downloadHint.${reason.code}` as const)}
           </Text>
           <TechnicalDetail detail={reason.detail} />
         </View>
@@ -906,7 +915,9 @@ function FailedBody({
         <View className="gap-2">
           <Text>{t('embedder:failure.hashMismatchLead', { file: reason.failingFile })}</Text>
           <Text variant="muted" size="sm">
-            {t('embedder:failure.hashMismatchHint')}
+            {reason.filesRemoved
+              ? t('embedder:failure.hashMismatchHint')
+              : t('embedder:failure.hashMismatchHintKept')}
           </Text>
         </View>
       )
@@ -930,9 +941,7 @@ function FailedBody({
               : t('embedder:failure.smokeTestLead')}
           </Text>
           <Text variant="muted" size="sm">
-            {otherEp
-              ? t('embedder:failure.smokeTestHintOtherEp')
-              : t('embedder:failure.smokeTestHint')}
+            {smokeTestHint(otherEp, reason.filesRemoved)}
           </Text>
         </View>
       )
@@ -955,6 +964,17 @@ function FailedBody({
         </View>
       )
   }
+}
+
+function smokeTestHint(otherEp: boolean, filesRemoved: boolean): string {
+  if (otherEp) {
+    return filesRemoved
+      ? t('embedder:failure.smokeTestHintOtherEp')
+      : t('embedder:failure.smokeTestHintOtherEpKept')
+  }
+  return filesRemoved
+    ? t('embedder:failure.smokeTestHint')
+    : t('embedder:failure.smokeTestHintKept')
 }
 
 function isRetryable(reason: FailReason): boolean {
@@ -1408,9 +1428,10 @@ async function runDownloadStep(
     const code = downloadFailureCode(err)
     logger.error('embedder.download_failed', { file: at.file, code, error: detail })
     // Kept bytes let a retry resume, but on a full disk they only hold the space.
-    if (code === 'disk') await cleanUp(driver, modelId)
+    let filesRemoved = false
+    if (code === 'disk') filesRemoved = await cleanUp(driver, modelId)
     else session.keptPartial = true
-    dispatch({ type: 'download-failed', file: at.file, code, detail })
+    dispatch({ type: 'download-failed', file: at.file, code, detail, filesRemoved })
   } finally {
     session.transfer = null
   }
@@ -1515,11 +1536,11 @@ async function commitInstall(
     }
     logger.error(COMMIT_FAILURE_EVENT[at.phase], { modelId, ep, error: message })
     // The cleanup's eviction also drops a session that built and then failed at run time.
-    await cleanUp(driver, modelId)
+    const filesRemoved = await cleanUp(driver, modelId)
     if (isCancelled()) return
     dispatch(
       at.phase === 'smoke'
-        ? { type: 'smoke-test-failed', ep, epPicked: options !== null }
+        ? { type: 'smoke-test-failed', ep, epPicked: options !== null, filesRemoved }
         : { type: 'persist-failed', message },
     )
     return
@@ -1549,8 +1570,8 @@ async function runVerifyStep(
     if (isCancelled()) return
     if (planned.expectedSha256 !== null && hash !== planned.expectedSha256) {
       logger.error('embedder.hash_mismatch', { file: planned.fileName })
-      await cleanUp(driver, modelId)
-      if (!isCancelled()) dispatch({ type: 'verify-failed', file: planned.fileName })
+      const filesRemoved = await cleanUp(driver, modelId)
+      if (!isCancelled()) dispatch({ type: 'verify-failed', file: planned.fileName, filesRemoved })
       return
     }
     hashes[planned.fileName] = hash
@@ -1569,15 +1590,16 @@ function importFailureOf(
   phase: ImportPhase,
   ep: ExecutionProviderName,
   message: string,
+  filesRemoved: boolean,
 ): ImportFailure {
   switch (phase) {
     case 'copying':
     case 'runtime':
       return { kind: 'stage-failed', message }
     case 'testing':
-      return { kind: 'smoke-test-failed', ep, message }
+      return { kind: 'smoke-test-failed', ep, message, filesRemoved }
     case 'saving':
-      return { kind: 'persist-failed', message }
+      return { kind: 'persist-failed', message, filesRemoved }
   }
 }
 
@@ -1648,9 +1670,12 @@ async function runImportStep(
       error: message,
     })
     // The cleanup's eviction drops a session that failed at run time, so a retry builds afresh.
-    if (at.staged) await cleanUp(driver, modelId)
+    const filesRemoved = at.staged && (await cleanUp(driver, modelId))
     if (isCancelled()) return
-    dispatch({ type: 'import-failed', failure: importFailureOf(at.phase, options.ep, message) })
+    dispatch({
+      type: 'import-failed',
+      failure: importFailureOf(at.phase, options.ep, message, filesRemoved),
+    })
     return
   } finally {
     session.transfer = null

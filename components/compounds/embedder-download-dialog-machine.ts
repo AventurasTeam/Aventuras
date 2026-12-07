@@ -47,10 +47,11 @@ export type HfSeed = {
 
 export type ImportValues = { modelId: string; options: InstallOptions }
 
+/** `filesRemoved`: the failure's cleanup deleted the staged files; false when they stayed. */
 export type ImportFailure =
   | { kind: 'stage-failed'; message: string }
-  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; message: string }
-  | { kind: 'persist-failed'; message: string }
+  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; message: string; filesRemoved: boolean }
+  | { kind: 'persist-failed'; message: string; filesRemoved: boolean }
 
 export type ModelMeta = {
   displayName: string
@@ -81,19 +82,27 @@ export type FileProgress =
  */
 export type DownloadFailureCode = 'network' | 'disk' | 'invalid-request' | 'unknown'
 
+/** `filesRemoved`: the run's files are gone; false when its cleanup kept or failed to delete them,
+ *  or when a download failure kept them for Retry. */
 export type FailReason =
   | { kind: 'cancelled' }
   | { kind: 'card-fetch-failed'; message: string }
   | { kind: 'resolve-failed'; cause: 'not-found' | 'gated' | 'unreachable'; message: string }
   | { kind: 'collision'; modelId: string; collision: InstallCollision }
-  | { kind: 'download-failed'; failingFile: string; code: DownloadFailureCode; detail: string }
+  | {
+      kind: 'download-failed'
+      failingFile: string
+      code: DownloadFailureCode
+      detail: string
+      filesRemoved: boolean
+    }
   | { kind: 'validation-failed'; missingFiles: string[] }
-  | { kind: 'hash-mismatch'; failingFile: string }
+  | { kind: 'hash-mismatch'; failingFile: string; filesRemoved: boolean }
   // Hash not computable (missing native module, unreadable file, bridge gone); unlike a
   // genuine mismatch, retryable.
   | { kind: 'verify-error'; failingFile: string; message: string }
   /** `epPicked`: the user chose `ep` (HF-id), so another provider is theirs to try. */
-  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean }
+  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean; filesRemoved: boolean }
   | { kind: 'persist-failed'; message: string }
   /** Not retryable: a hold refused under the removal mark, shown as an embedder error. */
   | { kind: 'embedder-error'; message: string }
@@ -162,12 +171,18 @@ export type DialogAction =
   | { type: 'download-progress'; file: string; bytesReceived: number; bytesTotal: number }
   | { type: 'download-complete'; file: string }
   | { type: 'all-downloaded' }
-  | { type: 'download-failed'; file: string; code: DownloadFailureCode; detail: string }
+  | {
+      type: 'download-failed'
+      file: string
+      code: DownloadFailureCode
+      detail: string
+      filesRemoved: boolean
+    }
   | { type: 'verify-progress'; file: string; result: 'ok' | 'fail' | 'hashed' }
   | { type: 'all-verified'; modelId: string }
-  | { type: 'verify-failed'; file: string }
+  | { type: 'verify-failed'; file: string; filesRemoved: boolean }
   | { type: 'verify-error'; file: string; message: string }
-  | { type: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean }
+  | { type: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean; filesRemoved: boolean }
   | { type: 'persist-failed'; message: string }
   | { type: 'import-confirmed'; values: ImportValues }
   | { type: 'import-phase'; phase: 'copying' | 'testing' | 'saving' }
@@ -441,6 +456,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
             failingFile: action.file,
             code: action.code,
             detail: action.detail,
+            filesRemoved: action.filesRemoved,
           })
         case 'embedder-error':
           return failed(state.meta, { kind: 'embedder-error', message: action.message })
@@ -455,7 +471,11 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
         case 'all-verified':
           return { kind: 'done', meta: state.meta, modelId: action.modelId }
         case 'verify-failed':
-          return failed(state.meta, { kind: 'hash-mismatch', failingFile: action.file })
+          return failed(state.meta, {
+            kind: 'hash-mismatch',
+            failingFile: action.file,
+            filesRemoved: action.filesRemoved,
+          })
         case 'verify-error':
           return failed(state.meta, {
             kind: 'verify-error',
@@ -467,6 +487,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
             kind: 'smoke-test-failed',
             ep: action.ep,
             epPicked: action.epPicked,
+            filesRemoved: action.filesRemoved,
           })
         case 'persist-failed':
           return failed(state.meta, { kind: 'persist-failed', message: action.message })
