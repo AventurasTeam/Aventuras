@@ -1,3 +1,4 @@
+import { storySettingsSchema, type StorySettings } from '../stories/story-config-schema'
 import { rowQuery, type RowQuery } from '../types'
 import { KIND_COLUMNS, KIND_FIELDS, SOURCE_TABLES } from './stale'
 import type { EmbeddedFieldRow } from './stale'
@@ -92,4 +93,71 @@ export function countEmbeddableRows(
   branchIds: readonly string[],
 ): Promise<RowCounts> {
   return countRows(queryAll, branchIds, branchRowsQuery)
+}
+
+export type StoryEmbeddingStatusRow = {
+  storyId: string
+  title: string
+  status: 'active' | 'archived'
+  /** `embedding_stale = 1` rows across every kind and every branch of the story. */
+  staleTotal: number
+  /** Null when the stored settings are absent, malformed or fail the schema. */
+  settings: StorySettings | null
+}
+
+const STALE_ROW_BRANCHES_SQL = Object.values(SOURCE_TABLES)
+  .map((table) => `SELECT branch_id FROM ${table} WHERE embedding_stale = 1`)
+  .join(' UNION ALL ')
+
+// Settings are read as text past json_valid, so one malformed blob reads as no settings
+// instead of failing the whole pass.
+const STORY_EMBEDDING_STATUS_SQL = `SELECT s.id AS story_id, s.title AS title, s.status AS status,
+  CASE WHEN json_valid(s.settings) THEN s.settings END AS settings,
+  coalesce(counts.total, 0) AS stale_total
+FROM stories s
+LEFT JOIN (
+  SELECT b.story_id AS story_id, count(*) AS total
+  FROM (${STALE_ROW_BRANCHES_SQL}) stale_rows
+  JOIN branches b ON b.id = stale_rows.branch_id
+  GROUP BY b.story_id
+) counts ON counts.story_id = s.id
+WHERE s.status IN ('active', 'archived')
+ORDER BY s.title COLLATE NOCASE, s.id`
+
+function parseStorySettings(text: unknown): StorySettings | null {
+  if (typeof text !== 'string') return null
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return null
+  }
+  const parsed = storySettingsSchema.safeParse(raw)
+  return parsed.success ? parsed.data : null
+}
+
+/**
+ * Every non-draft story by title, with its stale-row total and settings, in one pass: what the
+ * cross-story aggregate needs to list a story with stale rows or a broken embedder at zero.
+ */
+export async function listStoryEmbeddingStatus(
+  queryAll: QueryAll,
+): Promise<StoryEmbeddingStatusRow[]> {
+  const rows = await queryAll(STORY_EMBEDDING_STATUS_SQL, [])
+  return rows.map((raw) => {
+    const [storyId, title, status, settings, staleTotal] = raw as [
+      string,
+      string,
+      StoryEmbeddingStatusRow['status'],
+      unknown,
+      number | bigint,
+    ]
+    return {
+      storyId,
+      title,
+      status,
+      staleTotal: Number(staleTotal),
+      settings: parseStorySettings(settings),
+    }
+  })
 }
