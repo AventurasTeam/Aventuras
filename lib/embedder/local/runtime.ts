@@ -127,7 +127,6 @@ export function setLocalModelEp(
   return withLocalModelHold(modelId, async () => {
     const result = await resolveBridge().setRuntimeEp({ modelId, ep, source, test: opts.test })
     if (result.ok) return
-    logger.warn('embedder.runtime_ep_change_failed', { modelId, ep, error: result.message })
     throw new EmbedderInitError(result.message)
   })
 }

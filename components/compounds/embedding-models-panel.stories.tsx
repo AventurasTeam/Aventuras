@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { Text } from '@/components/ui/text'
 import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import {
   CORE_LOCAL_FILES,
   EMBEDDER_CATALOG,
@@ -786,8 +787,15 @@ export const EpPickerFallsBackFromAForeignProvider: Story = {
   },
 }
 
-/** A change refused under the removal mark shows the error and the select returns to the stored value. */
+/**
+ * A change refused under the removal mark shows the error, logs it, and the select returns to the
+ * stored value.
+ */
 export const EpChangeRefused: Story = {
+  beforeEach: () => {
+    const warn = spyOn(logger, 'warn').mockImplementation(() => {})
+    return () => warn.mockRestore()
+  },
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT)),
     createDriver: stubDriver,
@@ -811,6 +819,11 @@ export const EpChangeRefused: Story = {
     expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
     expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true')
     expect(args.setModelEp).toHaveBeenCalledWith(LIGHTWEIGHT.id, 'nnapi', 'user')
+    expect(logger.warn).toHaveBeenCalledWith('embedder.ep_change_failed', {
+      modelId: LIGHTWEIGHT.id,
+      ep: 'nnapi',
+      error: `Can't use ${LIGHTWEIGHT.id}: a remove of this model is under way.`,
+    })
   },
 }
 

@@ -972,7 +972,6 @@ describe('setLocalModelEp (native)', () => {
   })
 
   it('holds the model while its test build is pending, so a remove is refused', async () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => {})
     seed('acme--ep-pending')
     harness.holdSessionCreates = 1
 
@@ -1001,7 +1000,6 @@ describe('setLocalModelEp (native)', () => {
   })
 
   it('writes nothing and keeps the cached session when the test build fails', async () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => {})
     seed('acme--ep-test-fails')
     await embedLocal('acme/ep-test-fails', ['a'])
     harness.failSessionCreates = 1
@@ -1019,7 +1017,6 @@ describe('setLocalModelEp (native)', () => {
   })
 
   it('writes nothing and releases the test session when its embed fails', async () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => {})
     seed('acme--ep-run-fails')
     harness.onRun = () => {
       throw new Error('nnapi run failed')

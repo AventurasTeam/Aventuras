@@ -360,7 +360,6 @@ describe('setLocalModelEp (desktop)', () => {
   })
 
   it("rejects with EmbedderInitError carrying main's refusal", async () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => {})
     stubSetRuntimeEp(async () => ({ ok: false, message: 'CoreML could not compile the graph' }))
 
     const error = await rejectionOf(setLocalModelEp(MODEL, 'coreml', 'user', { test: true }))

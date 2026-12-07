@@ -373,14 +373,14 @@ export function setLocalModelEp(
     try {
       writeRuntimeJson(dir, { ep, source })
     } catch (error) {
-      throw runtimeEpFailure(modelId, ep, error)
+      throw epChangeFailure(error)
     }
     retireBundle(modelId)
   })
 }
 
-function runtimeEpFailure(modelId: string, ep: string, error: unknown): EmbedderInitError {
-  logger.warn('embedder.runtime_ep_change_failed', { modelId, ep, error: messageOf(error) })
+// Not logged here: the caller reports it.
+function epChangeFailure(error: unknown): EmbedderInitError {
   return new EmbedderInitError(messageOf(error), error)
 }
 
@@ -389,12 +389,12 @@ async function testSessionUnder(modelId: string, ep: ExecutionProviderName): Pro
   try {
     bundle = await createBundle(modelId, ep)
   } catch (error) {
-    throw runtimeEpFailure(modelId, ep, error)
+    throw epChangeFailure(error)
   }
   try {
     await embedOne(bundle, 'smoke test')
   } catch (error) {
-    throw runtimeEpFailure(modelId, ep, error)
+    throw epChangeFailure(error)
   } finally {
     await releaseBundle(modelId, Promise.resolve(bundle))
   }
