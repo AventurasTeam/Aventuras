@@ -26,6 +26,9 @@ const fsHook = vi.hoisted(() => ({
   log: [] as string[],
   failMetaRename: false,
   removed: [] as string[],
+  // While set, a writeFile waits on it: holds a persist mid-commit.
+  holdWrites: null as Promise<void> | null,
+  writesHeld: 0,
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -37,6 +40,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return {
     ...actual,
     writeFile: async (...args: unknown[]): Promise<void> => {
+      if (fsHook.holdWrites !== null) {
+        fsHook.writesHeld += 1
+        await fsHook.holdWrites
+      }
       fsHook.log.push(`write ${nameOf(String(args[0]))}`)
       return writeFile(...args)
     },
@@ -122,6 +129,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  fsHook.holdWrites = null
   await new Promise<void>((resolve) => server.close(() => resolve()))
 })
 
@@ -948,6 +956,56 @@ describe('deletePartial', () => {
     await expect(deleting).resolves.toBe('deleted')
     expect(fsHook.removed).toEqual([dir])
     expect(existsSync(dir)).toBe(false)
+  })
+
+  it('deletes nothing while an install commits into the folder', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx'), 'weights')
+    let release = () => {}
+    fsHook.holdWrites = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    fsHook.writesHeld = 0
+    fsHook.removed = []
+    const beforeDelete = vi.fn(async () => {})
+
+    const committing = persistInstall(persistArgs(dir))
+    await waitUntil(() => fsHook.writesHeld > 0)
+    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('claimed')
+
+    expect(beforeDelete).not.toHaveBeenCalled()
+    expect(fsHook.removed).toEqual([])
+    fsHook.holdWrites = null
+    release()
+    await expect(committing).resolves.toBeUndefined()
+    expect(readdirSync(dir).sort()).toEqual([
+      '.attestation',
+      'LICENSE.txt',
+      'meta.json',
+      'model.onnx',
+    ])
+  })
+
+  it('refuses an install commit into the folder while it deletes it, and releases it after', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), 'partial')
+    let release = () => {}
+    const evicted = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered = false
+    const deleting = deletePartial(dir, {
+      beforeDelete: () => {
+        entered = true
+        return evicted
+      },
+    })
+    await waitUntil(() => entered)
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/being written/)
+    release()
+    await expect(deleting).resolves.toBe('deleted')
+    await expect(persistInstall(persistArgs(dir))).resolves.toBeUndefined()
   })
 
   it('keeps a folder holding meta.json and never runs beforeDelete', async () => {

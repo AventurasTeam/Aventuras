@@ -452,20 +452,27 @@ export async function persistInstall(args: {
 /**
  * Deletes an abandoned install's folder. A folder holding a regular meta.json is a committed
  * install and stays, and `beforeDelete` (main evicts the folder's pipeline) runs only for a folder
- * about to go. A linked folder is unlinked, never followed.
+ * about to go. A linked folder is unlinked, never followed. A folder a stage or an install commit
+ * holds is left to it (`'claimed'`): the commit could land between the meta.json check and the rm.
  */
 export async function deletePartial(
   destDir: string,
   opts: { beforeDelete?: () => Promise<void> } = {},
-): Promise<'deleted' | 'kept-installed' | 'absent'> {
-  const folder = await lstat(destDir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null
-    throw error
-  })
-  if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
-  await opts.beforeDelete?.()
-  if (folder === null) return 'absent'
-  // Without recursion rm drops a link itself; a real folder goes whole.
-  await rm(destDir, { recursive: folder.isDirectory(), force: true })
-  return 'deleted'
+): Promise<'deleted' | 'kept-installed' | 'absent' | 'claimed'> {
+  const release = claimFolder(destDir)
+  if (release === null) return 'claimed'
+  try {
+    const folder = await lstat(destDir).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
+    await opts.beforeDelete?.()
+    if (folder === null) return 'absent'
+    // Without recursion rm drops a link itself; a real folder goes whole.
+    await rm(destDir, { recursive: folder.isDirectory(), force: true })
+    return 'deleted'
+  } finally {
+    release()
+  }
 }
