@@ -926,14 +926,15 @@ export const EpChangeStaysGuardedWhileTheRowIsCollapsed: Story = {
     // The remount didn't start the change over.
     expect(setModelEp).toHaveBeenCalledTimes(1)
 
-    // `Test embedder` stays enabled; its refresh lands a new listing, marked by its last test.
+    // A refresh mid-change (Test is held off) lands a new listing, marked by its last test.
     mocked(listInstalled).mockImplementation(async () => [
       curated(LIGHTWEIGHT, { lastTest: { at: TESTED_AT, ok: true } }),
     ])
     const row = await rowOf(LIGHTWEIGHT.id)
-    await userEvent.click(
-      await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
-    )
+    expect(
+      within(row).getByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    ).toHaveAttribute('aria-disabled', 'true')
+    await refreshInstalledModels(listInstalled)
     expect(
       await within(row).findByText(
         t('settings:embedding.lastTested', { time: relativeTimeLabel(TESTED_AT, Date.now()) }),
