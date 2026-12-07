@@ -887,6 +887,10 @@ or `user` source reads as absent on both sides.
   whose embedding settings can't be read is listed by the aggregate at
   any count, as D1 lists a broken config, with the reason
   `Its embedding settings can't be read.`
+- **A deleted story's count can't land after it (Q38).** `forget`
+  supersedes the story's refresh generation in `embeddingStatusStore`,
+  so a `refreshEmbeddingStatus` already in flight publishes nothing;
+  this replaces the race the plan's Monitor had accepted.
 
 ### Deviations from the brief
 
@@ -1001,9 +1005,10 @@ comments cite them.
   the spec fails at the stub's call count.
 - **A truncated graph fails its smoke test:** ORT rejects it with
   `Protobuf parsing failed`, and main doesn't crash.
-- **A `refreshEmbeddingStatus` straddling `deleteStory` can store a
-  count for the deleted story after its entry is dropped.** The entry
-  outlives the story harmlessly; nothing cancels a running refresh.
+- **A `refreshEmbeddingStatus` straddling `deleteStory` stores no count
+  for the deleted story (Q38).** `forget` ends the story's refresh in
+  flight: its generation is no longer the latest, so the count is
+  dropped, and a refresh begun later publishes as usual.
 
 ### Records
 

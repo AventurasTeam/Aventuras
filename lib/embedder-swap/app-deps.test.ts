@@ -1014,6 +1014,35 @@ describe('refreshEmbeddingStatus per story', () => {
     expect(shown('s1')).toBe(3)
     expect(shown('s2')).toBe(6)
   })
+
+  it('publishes no count for a story forgotten while its refresh runs', async () => {
+    const ctx = await seedTwoStories()
+    staleEntities.set('b1', 4)
+    const slow = holdNextCount('b1')
+    const straddling = refreshEmbeddingStatus('s1', ctx)
+    await slow.reached
+
+    embeddingStatusStore.forget('s1')
+    slow.release()
+    await straddling
+
+    expect(embeddingStatusStore.getState().staleByStory).toEqual({})
+  })
+
+  it('publishes a refresh begun after the story was forgotten', async () => {
+    const ctx = await seedTwoStories()
+    staleEntities.set('b1', 4)
+    const slow = holdNextCount('b1')
+    const straddling = refreshEmbeddingStatus('s1', ctx)
+    await slow.reached
+    embeddingStatusStore.forget('s1')
+    slow.release()
+    await straddling
+
+    await refreshEmbeddingStatus('s1', ctx)
+
+    expect(shown('s1')).toBe(4)
+  })
 })
 
 describe('cancelStorySwap outcome', () => {
