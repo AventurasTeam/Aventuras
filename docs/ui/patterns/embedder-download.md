@@ -97,7 +97,8 @@ Resolutions handed back to the host:
   `.attestation` and `meta.json`) has started. Partial files deleted,
   no acceptance recorded. A cancel once the commit has started waits
   for it and resolves with its real outcome: `installed`, or the
-  commit's `error(persist-failed)`.
+  commit's `error(persist-failed)`, even for a Cancel landing during a
+  failed commit's cleanup.
 - `error(reason)` — fetch / verify / disk failure. Detail surfaces
   in the dialog; host gets the reason for any logging or follow-up
   routing it owns. Cancelling out of a retryable failure (fetch,
@@ -413,8 +414,11 @@ Pre-license phase replaces curated's catalog-driven entry:
              └─────────┘        └───────────┘          └─────────────┘
 ```
 
-Cancel leaves any state before `downloading`, writing nothing. After
-license accept, `ep-picker` runs, then the flow rejoins the curated
+Cancel leaves any state before `downloading`, writing nothing: from
+`hf-input`, `resolving` and `ep-picker` it resolves `cancelled`, and
+`Decline` on the license resolves `declined`. From `resolve-failed` it
+resolves `error(resolve-failed)`, and `Close` on `validation-failed` or
+a collision resolves `error(...)` too. After license accept, `ep-picker` runs, then the flow rejoins the curated
 path's downloading → verifying → done states with these differences:
 
 - **The listing's LFS hashes are checked; the rest are computed.** A

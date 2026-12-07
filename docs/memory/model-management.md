@@ -429,8 +429,9 @@ basename preserved and recorded in `meta.files`).
 dialog and keeps the picked paths: the renderer gets each file's name
 and size and one opaque pick handle, never sends a path back, and main
 copies a pick by its handle. Main refuses a pick from inside
-`<embedders-root>` and drops a window's picks when it closes or
-reloads. On Android the document picker hands the renderer content
+`<embedders-root>`, releases a pick or cancels a stage only for the
+window that owns it, and drops everything a window owns, aborting its
+running stage, when the window closes or reloads. On Android the document picker hands the renderer content
 URIs, which it copies itself with the legacy `copyAsync` straight from
 the `content://` URI (the `File.copy` of `expo-file-system` 55 refuses
 one). A pick lives until the dialog resolves, so a retry copies again
@@ -460,7 +461,11 @@ Flow:
    `<embedders-root>/<sanitized-id>/`, the graph renamed `model.onnx`,
    each file's SHA256 computed as it copies. The model's own folder is
    the staging area: no scan lists it before `meta.json` lands. Main
-   refuses a second stage into a folder already being staged.
+   serializes writes per model folder: a stage, an install commit and
+   a partial delete each claim the folder, and whichever finds it held
+   is refused, never queued (the stage as an invalid request, the
+   commit with an error, the delete deleting nothing). Every claim is
+   released when its write ends, an aborted stage's after its cleanup.
 3. **Execution provider** — the picked EP is written to the folder's
    `runtime.json` (`source: 'user'`).
 4. **Smoke-test embed** runs under that EP and must return a vector
@@ -478,7 +483,7 @@ Flow:
 
 A cancel or a failed copy deletes the staged folder; a cancel once the
 commit has started waits for it and reports its real outcome, the
-install or its failure. The import, from the copy through the commit,
+install or its failure, a failed commit's cleanup included. The import, from the copy through the commit,
 runs inside the model's hold ([Removal](#removal)); a hold refused
 because a remove of the same id is under way ends the import before
 anything is copied.
