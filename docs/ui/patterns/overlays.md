@@ -366,7 +366,7 @@ its own children. On web the cap is measured from
 `useWindowDimensions()` rather than a `vh` unit. On native the panel
 sits in a frame that reserves the soft keyboard's height (driven off
 `useReanimatedKeyboardAnimation`, not a `KeyboardAvoidingView`) and
-caps at 90% of that frame, so with a keyboard up the panel centres in
+caps at 90% of that frame (AlertDialog shares it), so with a keyboard up the panel centres in
 the space above it and its actions stay on screen. The corner close
 button sits outside the scroll region and stays pinned.
 
