@@ -285,18 +285,6 @@ export const EpPicker_SubmitsOptions: Story = {
     )
   },
 }
-export const ImportConfirm = story({
-  kind: 'import-confirm',
-  bundle: sampleBundle,
-  values: emptyImport,
-  failure: null,
-})
-export const Importing = story({
-  kind: 'importing',
-  bundle: sampleBundle,
-  values: { ...emptyImport, modelId: 'my-org/my-finetune' },
-  phase: 'copying',
-})
 
 export const Downloading_Initial = story({
   kind: 'downloading',
@@ -527,6 +515,175 @@ export const Failed_EmbedderError: Story = {
     expect(
       within(dialog).queryByRole('button', { name: t('embedder:action.retry') }),
     ).not.toBeInTheDocument()
+  },
+}
+
+const IMPORT_ID = 'my-org/my-finetune'
+const importSubmit = () => screen.getByTestId('embedder-import-submit')
+const importIdField = () => screen.getByTestId('embedder-import-model-id')
+
+async function importDialog(): Promise<HTMLElement> {
+  return screen.findByRole('dialog', { name: t('embedder:title.import') }, DIALOG_WAIT)
+}
+
+const importConfirm = (
+  bundle: ImportBundle,
+  over: Partial<EmbedderDownloadDialogViewProps> = {},
+): Story => story({ kind: 'import-confirm', bundle, values: emptyImport, failure: null }, over)
+
+/** Every picked file with its size; no id yet, so `Import` is disabled. */
+export const ImportConfirm_EmptyId: Story = {
+  ...importConfirm(sampleBundle),
+  play: async () => {
+    const dialog = await importDialog()
+    expect(within(dialog).getByText(t('embedder:import.attestation'))).toBeInTheDocument()
+    for (const file of sampleBundle.files) {
+      expect(
+        within(dialog).getByText(
+          t('embedder:import.fileRow', {
+            name: file.name,
+            size: (file.sizeBytes / 1_000_000).toFixed(1),
+          }),
+        ),
+      ).toBeInTheDocument()
+    }
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+    expect(within(dialog).queryByText(t('embedder:import.invalidId'))).not.toBeInTheDocument()
+  },
+}
+
+/** An id breaking the rule is refused as typed. */
+export const ImportConfirm_InvalidId: Story = {
+  ...importConfirm(sampleBundle),
+  play: async () => {
+    await importDialog()
+    await userEvent.type(importIdField(), 'my org/model')
+    expect(await screen.findByText(t('embedder:import.invalidId'))).toBeInTheDocument()
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** An installed id and a catalog id are each refused with their own copy. */
+export const ImportConfirm_CollidingId: Story = {
+  ...importConfirm(sampleBundle, {
+    findCollision: (id) => {
+      if (id === 'my-org/taken') return { kind: 'installed' }
+      if (id === CATALOG_ENTRY.id) return { kind: 'catalog', entry: CATALOG_ENTRY }
+      return null
+    },
+  }),
+  play: async () => {
+    await importDialog()
+    await userEvent.type(importIdField(), 'my-org/taken')
+    expect(await screen.findByText(t('embedder:import.alreadyInstalled'))).toBeInTheDocument()
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.clear(importIdField())
+    await userEvent.type(importIdField(), CATALOG_ENTRY.id)
+    expect(await screen.findByText(t('embedder:import.inCatalog'))).toBeInTheDocument()
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** A set missing a core file names it, and `Import` stays disabled with a valid id. */
+export const ImportConfirm_IncompleteSet: Story = {
+  ...importConfirm({
+    handle: 'pick-2',
+    files: sampleBundle.files.filter((file) => file.name !== 'tokenizer.json'),
+  }),
+  play: async () => {
+    const dialog = await importDialog()
+    expect(within(dialog).getByText(t('embedder:import.incompleteSet'))).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(t('embedder:import.setMissing', { files: 'tokenizer.json' })),
+    ).toBeInTheDocument()
+    await userEvent.type(importIdField(), IMPORT_ID)
+    await waitFor(() => expect(importIdField()).toHaveValue(IMPORT_ID))
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** A valid, free id and a complete set enable `Import`, which hands over the id and options. */
+export const ImportConfirm_ValidSet: Story = {
+  ...importConfirm(sampleBundle),
+  play: async ({ args }) => {
+    await importDialog()
+    await userEvent.type(importIdField(), IMPORT_ID)
+    await waitFor(() => expect(importSubmit()).not.toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(
+      screen.getByRole('button', { name: t('embedder:executionProvider.label') }),
+    )
+    await userEvent.click(
+      await screen.findByRole('option', { name: t('embedder:executionProvider.option.xnnpack') }),
+    )
+    await userEvent.click(importSubmit())
+    await waitFor(() =>
+      expect(args.onConfirmImport).toHaveBeenCalledWith({
+        modelId: IMPORT_ID,
+        options: { ep: 'xnnpack', documentPrefix: '', queryPrefix: '', graphRepoPath: null },
+      }),
+    )
+  },
+}
+
+/** Back from a failed smoke test: the failure, the picks and the last values are all there. */
+export const ImportConfirm_AfterSmokeFailure: Story = {
+  ...story({
+    kind: 'import-confirm',
+    bundle: sampleBundle,
+    values: { modelId: IMPORT_ID, options: { ...emptyImport.options, ep: 'xnnpack' } },
+    failure: { kind: 'smoke-test-failed', ep: 'xnnpack', message: 'XNNPACK: unsupported operator' },
+  }),
+  play: async () => {
+    const dialog = await importDialog()
+    expect(
+      within(dialog).getByText(
+        t('embedder:import.smokeFailed', { ep: t('embedder:executionProvider.option.xnnpack') }),
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('XNNPACK: unsupported operator')).toBeInTheDocument()
+    expect(importIdField()).toHaveValue(IMPORT_ID)
+    expect(
+      within(dialog).getByRole('button', { name: t('embedder:executionProvider.label') }),
+    ).toHaveTextContent(t('embedder:executionProvider.option.xnnpack'))
+    expect(importSubmit()).not.toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+export const Importing_Copying: Story = {
+  ...story({
+    kind: 'importing',
+    bundle: sampleBundle,
+    values: { ...emptyImport, modelId: IMPORT_ID },
+    phase: 'copying',
+  }),
+  play: async () => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:title.importing', { model: IMPORT_ID }) },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:import.copying'))).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: t('embedder:action.cancel') }),
+    ).toBeInTheDocument()
+  },
+}
+
+export const Importing_Testing: Story = {
+  ...story({
+    kind: 'importing',
+    bundle: sampleBundle,
+    values: { modelId: IMPORT_ID, options: { ...emptyImport.options, ep: 'nnapi' } },
+    phase: 'testing',
+  }),
+  play: async () => {
+    expect(
+      await screen.findByText(
+        t('embedder:import.testing', { ep: t('embedder:executionProvider.option.nnapi') }),
+        undefined,
+        DIALOG_WAIT,
+      ),
+    ).toBeInTheDocument()
   },
 }
 

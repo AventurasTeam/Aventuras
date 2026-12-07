@@ -26,7 +26,9 @@ import type {
   DialogDriver,
   DialogInit,
   DialogResolution,
+  ImportBundle,
   ModelMeta,
+  StagedImportFile,
 } from './embedder-download-dialog-machine'
 
 vi.mock('@/components/ui/dialog', () => {
@@ -314,6 +316,8 @@ async function confirmOptions(): Promise<void> {
   fireEvent.click(await screen.findByTestId('embedder-options-submit'))
 }
 
+const IMPORT_ID = 'my-org/my-finetune'
+
 const REMOVAL_REFUSAL = (id: string) => `Can't use ${id}: a remove of this model is under way.`
 
 // Bounded, so a cleanup that never settles (a deadlock) fails its own test, not every later one.
@@ -323,7 +327,11 @@ afterEach(async () => {
   cleanup()
   __resetRemovalMarksForTest()
   const settled = await Promise.race([
-    Promise.all([awaitModelCleanup(MODEL_ID), awaitModelCleanup(CURATED.id)]).then(() => true),
+    Promise.all([
+      awaitModelCleanup(MODEL_ID),
+      awaitModelCleanup(CURATED.id),
+      awaitModelCleanup(IMPORT_ID),
+    ]).then(() => true),
     new Promise<false>((resolve) => setTimeout(() => resolve(false), CLEANUP_SETTLE_MS)),
   ])
   __resetModelCleanupsForTest()
@@ -843,5 +851,264 @@ describe('EmbedderDownloadDialog — the HF-id install options', () => {
       queryPrefix: ' query:  ',
     })
     expect(persisted?.attestation).toMatchObject({ files: { 'model.onnx': QUANTIZED_SHA } })
+  })
+})
+
+const BUNDLE: ImportBundle = {
+  handle: 'pick-1',
+  files: [
+    { name: 'model_quantized.onnx', sizeBytes: 42_000_000 },
+    { name: 'config.json', sizeBytes: 1_000 },
+    { name: 'tokenizer.json', sizeBytes: 1_200_000 },
+    { name: 'tokenizer_config.json', sizeBytes: 3_000 },
+  ],
+}
+const IMPORT_INIT: DialogInit = { kind: 'import', bundle: BUNDLE }
+const STAGED: StagedImportFile[] = [
+  { fileName: 'model.onnx', sha256: '1'.repeat(64) },
+  { fileName: 'config.json', sha256: '2'.repeat(64) },
+  { fileName: 'tokenizer.json', sha256: '3'.repeat(64) },
+  { fileName: 'tokenizer_config.json', sha256: '4'.repeat(64) },
+]
+const ANDROID_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
+
+const idField = () => screen.getByTestId<HTMLInputElement>('embedder-import-model-id')
+const epSelect = () =>
+  screen.getByLabelText<HTMLSelectElement>(t('embedder:executionProvider.label'))
+
+async function confirmImport(ep?: ExecutionProviderName): Promise<void> {
+  fireEvent.change(await screen.findByTestId('embedder-import-model-id'), {
+    target: { value: IMPORT_ID },
+  })
+  if (ep !== undefined) fireEvent.change(epSelect(), { target: { value: ep } })
+  fireEvent.click(screen.getByTestId('embedder-import-submit'))
+}
+
+describe('EmbedderDownloadDialog — a file import', () => {
+  it('returns to import-confirm with the picks kept when the smoke test fails, then installs under another EP', async () => {
+    let smokeRuns = 0
+    const { driver, log } = fakeDriver({
+      stageImport: async () => STAGED,
+      smokeTestEmbed: async () => {
+        smokeRuns += 1
+        if (smokeRuns === 1) throw new Error('XNNPACK: unsupported operator')
+        return { dim: 256 }
+      },
+    })
+    const { onResolve } = renderDialog({
+      init: IMPORT_INIT,
+      driver,
+      executionProviders: ANDROID_EPS,
+    })
+
+    await confirmImport('xnnpack')
+
+    expect(
+      await screen.findByText(
+        t('embedder:import.smokeFailed', { ep: t('embedder:executionProvider.option.xnnpack') }),
+      ),
+    ).toBeTruthy()
+    expect(screen.getByText('XNNPACK: unsupported operator')).toBeTruthy()
+    expect(idField().value).toBe(IMPORT_ID)
+    expect(epSelect().value).toBe('xnnpack')
+    // Leftover clear, stage, EP, smoke test, then the staged folder's cleanup.
+    expect(log).toEqual([
+      'deletePartial',
+      'stageImport',
+      'writeRuntimeEp:xnnpack',
+      'smokeTestEmbed',
+      'deletePartial',
+    ])
+    expect(onResolve).not.toHaveBeenCalled()
+
+    fireEvent.change(epSelect(), { target: { value: 'nnapi' } })
+    fireEvent.click(screen.getByTestId('embedder-import-submit'))
+
+    await waitFor(() =>
+      expect(onResolve).toHaveBeenCalledWith({
+        kind: 'installed',
+        modelId: IMPORT_ID,
+        meta: expect.anything(),
+      }),
+    )
+    expect(log.slice(5)).toEqual([
+      'deletePartial',
+      'stageImport',
+      'writeRuntimeEp:nnapi',
+      'smokeTestEmbed',
+      'persistInstall',
+    ])
+    expect(driver.stageImport).toHaveBeenLastCalledWith({ modelId: IMPORT_ID, bundle: BUNDLE })
+    expect(driver.persistInstall).toHaveBeenCalledWith({
+      modelId: IMPORT_ID,
+      licenseText: null,
+      attestation: {
+        source: 'custom-import',
+        timestamp: expect.any(Number),
+        userAttested: true,
+        files: Object.fromEntries(STAGED.map((file) => [file.fileName, file.sha256])),
+      },
+      manifest: {
+        source: 'custom-import',
+        dim: 256,
+        files: STAGED.map((file) => file.fileName),
+      },
+    })
+  })
+
+  it('commits non-empty prefixes verbatim and leaves empty ones out', async () => {
+    const { driver } = fakeDriver({ stageImport: async () => STAGED })
+    const { onResolve } = renderDialog({ init: IMPORT_INIT, driver })
+
+    fireEvent.change(await screen.findByLabelText(t('embedder:options.documentPrefix')), {
+      target: { value: 'search_document: ' },
+    })
+    await confirmImport()
+
+    await waitFor(() =>
+      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
+    )
+    expect(driver.persistInstall.mock.calls[0]?.[0].manifest).toStrictEqual({
+      source: 'custom-import',
+      dim: 384,
+      files: STAGED.map((file) => file.fileName),
+      documentPrefix: 'search_document: ',
+    })
+  })
+
+  it('fails under the removal mark before any clear or copy, as an embedder error', async () => {
+    const mark = tryMarkLocalModelForRemoval(IMPORT_ID)
+    if (!mark.ok) throw new Error('The mark must take')
+    const { driver, log } = fakeDriver({ stageImport: async () => STAGED })
+    renderDialog({ init: IMPORT_INIT, driver })
+
+    await confirmImport()
+
+    expect(await screen.findByText(t('embedder:failedTitle.embedderError'))).toBeTruthy()
+    expect(screen.getByText(REMOVAL_REFUSAL(IMPORT_ID))).toBeTruthy()
+    expect(log).toEqual([])
+  })
+
+  it('never reaches the driver for an id that names an install', async () => {
+    const { driver, log } = fakeDriver({ stageImport: async () => STAGED })
+    renderDialog({
+      init: IMPORT_INIT,
+      driver,
+      findCollision: (id) => (id === IMPORT_ID ? { kind: 'installed' } : null),
+    })
+
+    await confirmImport()
+
+    expect(await screen.findByText(t('embedder:import.alreadyInstalled'))).toBeTruthy()
+    expect(screen.getByTestId<HTMLButtonElement>('embedder-import-submit').disabled).toBe(true)
+    await flush()
+    expect(log).toEqual([])
+  })
+
+  it('cancels a copy in flight and deletes the staged folder after it settles', async () => {
+    const copy = deferred<StagedImportFile[]>()
+    const { driver, log } = fakeDriver({
+      stageImport: () => copy.promise,
+      cancelStage: async () => {
+        copy.reject(new Error('Stage cancelled'))
+      },
+    })
+    const { onResolve } = renderDialog({ init: IMPORT_INIT, driver })
+
+    await confirmImport()
+    await waitFor(() => expect(driver.stageImport).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+
+    await waitFor(() =>
+      expect(log.slice(-3)).toEqual(['stageImport', 'cancelStage', 'deletePartial']),
+    )
+    expect(onResolve).toHaveBeenCalledWith({ kind: 'cancelled' })
+    expect(driver.smokeTestEmbed).not.toHaveBeenCalled()
+    expect(driver.persistInstall).not.toHaveBeenCalled()
+  })
+
+  it('starts no stage before a cancelled stage that still finished its copy has been deleted', async () => {
+    const order: string[] = []
+    const copy = deferred<StagedImportFile[]>()
+    // A cancel landing after the last file: the copy still settles with every file staged.
+    const first = fakeDriver({
+      stageImport: () => copy.promise,
+      deletePartial: async () => {
+        order.push('first:deletePartial')
+      },
+    })
+    const firstView = renderDialog({ init: IMPORT_INIT, driver: first.driver })
+    await confirmImport()
+    await waitFor(() => expect(first.driver.stageImport).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+    firstView.unmount()
+    order.length = 0
+
+    const second = fakeDriver({
+      stageImport: async () => {
+        order.push('second:stageImport')
+        return STAGED
+      },
+    })
+    renderDialog({ init: IMPORT_INIT, driver: second.driver })
+    await confirmImport()
+    await flush()
+    expect(second.driver.stageImport).not.toHaveBeenCalled()
+
+    copy.resolve(STAGED)
+    await waitFor(() => expect(second.driver.stageImport).toHaveBeenCalled())
+    expect(order).toEqual(['first:deletePartial', 'second:stageImport'])
+    expect(first.driver.cancelStage).toHaveBeenCalledWith(IMPORT_ID)
+    expect(first.driver.writeRuntimeEp).not.toHaveBeenCalled()
+  })
+
+  it('runs no smoke test for an import cancelled while its EP is written', async () => {
+    const runtime = deferred()
+    const { driver, log } = fakeDriver({
+      stageImport: async () => STAGED,
+      writeRuntimeEp: () => runtime.promise,
+    })
+    renderDialog({ init: IMPORT_INIT, driver })
+
+    await confirmImport()
+    await waitFor(() => expect(driver.writeRuntimeEp).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+    runtime.resolve()
+
+    await waitFor(() => expect(log.at(-1)).toBe('deletePartial'))
+    expect(driver.smokeTestEmbed).not.toHaveBeenCalled()
+    expect(driver.cancelStage).not.toHaveBeenCalled()
+  })
+
+  it('cleans up an import abandoned while it waits on an earlier cleanup, after it, without deadlock', async () => {
+    const order: string[] = []
+    const earlier = deferred()
+    void runModelCleanup(IMPORT_ID, async () => {
+      await earlier.promise
+      order.push('earlier:settled')
+    })
+    try {
+      const { driver } = fakeDriver({
+        deletePartial: async () => {
+          order.push('dialog:deletePartial')
+        },
+      })
+      renderDialog({ init: IMPORT_INIT, driver })
+      await confirmImport()
+      await flush()
+      expect(driver.deletePartial).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+      await flush()
+      expect(driver.deletePartial).not.toHaveBeenCalled()
+
+      earlier.resolve()
+      await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(IMPORT_ID))
+      expect(order).toEqual(['earlier:settled', 'dialog:deletePartial'])
+      await awaitModelCleanup(IMPORT_ID)
+      expect(driver.stageImport).not.toHaveBeenCalled()
+    } finally {
+      earlier.resolve()
+    }
   })
 })

@@ -79,10 +79,24 @@
     }
   },
   "import": {
-    "notice": "You’re importing a custom model. By using it, you assert that you have a license to do so.",
-    "modelIdLabel": "Model id: ",
+    "attestation": "You’re importing a custom model. By using it, you assert that you have a license to do so. The file SHA256 hashes are recorded for your reference.",
+    "modelIdLabel": "Model id",
     "filesLabel": "Files:",
-    "fileRow": "· {{name}} ({{size}} MB)"
+    "fileRow": "· {{name}} ({{size}} MB)",
+    "invalidId": "Use namespace/model: letters, digits, “.”, “_” and “-” only, and no part may start or end with a dot.",
+    "inCatalog": "This id is a curated catalog model. Install it from the curated catalog instead.",
+    "alreadyInstalled": "A model is already installed under this id. Remove it first, or pick another id.",
+    "incompleteSet": "These files don’t make a complete model.",
+    "setGraphCount": "Pick exactly one .onnx graph (found {{found}}).",
+    "setMissing": "Missing: {{files}}",
+    "setUnexpected": "Not part of a model: {{files}}",
+    "stageFailed": "The model’s folder couldn’t be prepared.",
+    "smokeFailed": "The model couldn’t run under {{ep}}. The copied files were removed: pick another execution provider and import again.",
+    "smokeFailedOneEp": "The model couldn’t run on this device. The copied files were removed.",
+    "persistFailed": "The model ran, but couldn’t be saved. The copied files were removed.",
+    "copying": "Copying files…",
+    "testing": "Testing the model under {{ep}}…",
+    "saving": "Saving…"
   },
   "downloading": {
     "waiting": "waiting…",

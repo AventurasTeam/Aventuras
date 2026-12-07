@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from 'react'
+import { Controller, type Control } from 'react-hook-form'
 import { Linking, Platform, ScrollView, View } from 'react-native'
 
 import { Button } from '@/components/ui/button'
@@ -22,6 +23,8 @@ import {
   findInstallCollision,
   getCatalogEntry,
   hfInstallPlan,
+  importSetProblem,
+  isValidModelId,
   parseHfModelInput,
   requireCatalogDim,
   runModelCleanup,
@@ -29,6 +32,7 @@ import {
   type DownloadPlanRow,
   type ExecutionProviderName,
   type HfResolveFailure,
+  type ImportSetProblem,
   type InstallCollision,
   type ResolvedHfModel,
 } from '@/lib/embedder'
@@ -50,6 +54,7 @@ import {
   type FileProgress,
   type HfSeed,
   type ImportBundle,
+  type ImportFailure,
   type ImportValues,
   type InstallOptions,
   type LicenseKind,
@@ -230,9 +235,19 @@ function Body(
         />
       )
     case 'import-confirm':
-      return <ImportConfirmBody bundle={state.bundle} />
+      return (
+        <ImportConfirmBody
+          bundle={state.bundle}
+          values={state.values}
+          failure={state.failure}
+          executionProviders={props.executionProviders}
+          findCollision={props.findCollision}
+          onConfirmImport={props.onConfirmImport}
+          onCancel={props.onCancel}
+        />
+      )
     case 'importing':
-      return <ImportingBody />
+      return <ImportingBody phase={state.phase} ep={state.values.options.ep} />
     case 'downloading':
       return (
         <DownloadingBody progressByFile={state.progressByFile} totalBytes={state.meta.sizeBytes} />
@@ -483,37 +498,193 @@ function EpPickerBody({
   )
 }
 
-function ImportConfirmBody({ bundle }: { bundle: ImportBundle }) {
+function epLabel(ep: ExecutionProviderName): string {
+  return t(`embedder:executionProvider.option.${ep}` as const)
+}
+
+function importSetProblemLine(problem: ImportSetProblem): string {
+  switch (problem.kind) {
+    case 'graph-count':
+      return t('embedder:import.setGraphCount', { found: problem.count })
+    case 'missing':
+      return t('embedder:import.setMissing', { files: problem.files.join(', ') })
+    case 'unexpected':
+      return t('embedder:import.setUnexpected', { files: problem.files.join(', ') })
+  }
+}
+
+function importFailureLead(failure: ImportFailure, oneEp: boolean): string {
+  switch (failure.kind) {
+    case 'stage-failed':
+      return t('embedder:import.stageFailed')
+    case 'smoke-test-failed':
+      return oneEp
+        ? t('embedder:import.smokeFailedOneEp')
+        : t('embedder:import.smokeFailed', { ep: epLabel(failure.ep) })
+    case 'persist-failed':
+      return t('embedder:import.persistFailed')
+  }
+}
+
+function modelIdRefusal(
+  id: string,
+  findCollision: (id: string) => InstallCollision | null,
+): string | null {
+  if (id === '') return null
+  if (!isValidModelId(id)) return t('embedder:import.invalidId')
+  const collision = findCollision(id)
+  if (collision === null) return null
+  return collision.kind === 'catalog'
+    ? t('embedder:import.inCatalog')
+    : t('embedder:import.alreadyInstalled')
+}
+
+function ImportModelIdField({
+  control,
+  findCollision,
+}: {
+  control: Control<InstallOptionsFormValues>
+  findCollision: (id: string) => InstallCollision | null
+}) {
   return (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      className="shrink"
-      contentContainerClassName="gap-3"
-    >
-      <Text variant="secondary" size="sm">
-        {t('embedder:import.notice')}
-      </Text>
-      <View className="gap-1">
-        <Text size="sm" variant="muted">
-          {t('embedder:import.filesLabel')}
-        </Text>
-        {bundle.files.map((f) => (
-          <Text key={f.name} size="sm">
-            {t('embedder:import.fileRow', {
-              name: f.name,
-              size: (f.sizeBytes / 1_000_000).toFixed(1),
-            })}
-          </Text>
-        ))}
-      </View>
-    </ScrollView>
+    <Controller
+      control={control}
+      name="modelId"
+      render={({ field }) => {
+        const refusal = modelIdRefusal(field.value, findCollision)
+        return (
+          <View className="gap-1.5">
+            <Text size="sm" variant="muted">
+              {t('embedder:import.modelIdLabel')}
+            </Text>
+            <Input
+              testID="embedder-import-model-id"
+              aria-label={t('embedder:import.modelIdLabel')}
+              placeholder={t('embedder:hfInput.placeholder')}
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              autoCapitalize="none"
+              autoCorrect={false}
+              aria-invalid={refusal !== null}
+            />
+            {refusal !== null ? (
+              <Text size="sm" className="text-danger">
+                {refusal}
+              </Text>
+            ) : null}
+          </View>
+        )
+      }}
+    />
   )
 }
 
-function ImportingBody() {
+function ImportConfirmBody({
+  bundle,
+  values,
+  failure,
+  executionProviders,
+  findCollision,
+  onConfirmImport,
+  onCancel,
+}: {
+  bundle: ImportBundle
+  values: ImportValues
+  failure: ImportFailure | null
+  executionProviders: readonly ExecutionProviderName[]
+  findCollision: (id: string) => InstallCollision | null
+  onConfirmImport: (values: ImportValues) => void
+  onCancel: () => void
+}) {
+  const problem = importSetProblem(bundle.files)
+  return (
+    <View className="shrink gap-3">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        className="shrink"
+        contentContainerClassName="gap-3"
+      >
+        <Text variant="secondary" size="sm">
+          {t('embedder:import.attestation')}
+        </Text>
+        <View className="gap-1">
+          <Text size="sm" variant="muted">
+            {t('embedder:import.filesLabel')}
+          </Text>
+          {bundle.files.map((f) => (
+            <Text key={f.name} size="sm">
+              {t('embedder:import.fileRow', {
+                name: f.name,
+                size: (f.sizeBytes / 1_000_000).toFixed(1),
+              })}
+            </Text>
+          ))}
+        </View>
+        {problem !== null ? (
+          <View className="gap-1">
+            <Text size="sm" className="text-danger">
+              {t('embedder:import.incompleteSet')}
+            </Text>
+            <Text size="sm" className="text-danger">
+              {importSetProblemLine(problem)}
+            </Text>
+          </View>
+        ) : null}
+        {failure !== null ? (
+          <View className="gap-1 rounded-md border border-danger p-3">
+            <Text size="sm" className="text-danger">
+              {importFailureLead(failure, executionProviders.length <= 1)}
+            </Text>
+            <TechnicalDetail detail={failure.message} />
+          </View>
+        ) : null}
+      </ScrollView>
+      <InstallOptionsForm
+        defaultValues={{ ...values.options, modelId: values.modelId }}
+        executionProviders={executionProviders}
+        submitLabel={t('embedder:action.import')}
+        submitTestID="embedder-import-submit"
+        canSubmit={(form) =>
+          problem === null && isValidModelId(form.modelId) && findCollision(form.modelId) === null
+        }
+        modelIdField={(control) => (
+          <ImportModelIdField control={control} findCollision={findCollision} />
+        )}
+        onSubmit={(form) =>
+          onConfirmImport({
+            modelId: form.modelId,
+            options: {
+              ep: form.ep,
+              documentPrefix: form.documentPrefix,
+              queryPrefix: form.queryPrefix,
+              graphRepoPath: null,
+            },
+          })
+        }
+        onCancel={onCancel}
+      />
+    </View>
+  )
+}
+
+function ImportingBody({
+  phase,
+  ep,
+}: {
+  phase: 'copying' | 'testing' | 'saving'
+  ep: ExecutionProviderName
+}) {
+  const line =
+    phase === 'copying'
+      ? t('embedder:import.copying')
+      : phase === 'testing'
+        ? t('embedder:import.testing', { ep: epLabel(ep) })
+        : t('embedder:import.saving')
   return (
     <View className="items-center gap-3 py-6">
       <Spinner />
+      <Text variant="muted">{line}</Text>
     </View>
   )
 }
@@ -826,13 +997,7 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
     case 'ep-picker':
       return null
     case 'import-confirm':
-      return (
-        <DialogFooter>
-          <Button variant="secondary" onPress={props.onCancel}>
-            <Text>{t('embedder:action.cancel')}</Text>
-          </Button>
-        </DialogFooter>
-      )
+      return null
     case 'downloading':
       return (
         <DialogFooter>
@@ -1334,6 +1499,99 @@ async function runVerifyStep(
   await commitInstall({ ...ctx, hashes })
 }
 
+type ImportPhase = 'copying' | 'runtime' | 'testing' | 'saving'
+
+function importFailureOf(
+  phase: ImportPhase,
+  ep: ExecutionProviderName,
+  message: string,
+): ImportFailure {
+  switch (phase) {
+    case 'copying':
+    case 'runtime':
+      return { kind: 'stage-failed', message }
+    case 'testing':
+      return { kind: 'smoke-test-failed', ep, message }
+    case 'saving':
+      return { kind: 'persist-failed', message }
+  }
+}
+
+/** Confirm, copy, write the picked EP, smoke test under it, commit: the custom-import order. */
+async function runImportStep(
+  ctx: StepContext & { modelId: string; bundle: ImportBundle; options: InstallOptions },
+): Promise<void> {
+  const { session, driver, modelId, bundle, options, isCancelled, dispatch } = ctx
+  const at: { entered: boolean; staged: boolean; phase: ImportPhase } = {
+    entered: false,
+    staged: false,
+    phase: 'copying',
+  }
+  let committed = false
+  try {
+    committed = await withLocalModelHold(modelId, async () => {
+      at.entered = true
+      await Promise.race([awaitModelCleanup(modelId), session.whenAbandoned])
+      if (isCancelled()) return false
+      // A leftover partial under the id goes first; deletePartial keeps a folder holding meta.json.
+      await cleanUp(driver, modelId)
+      if (isCancelled()) return false
+      at.staged = true
+      session.transfer = 'stage'
+      const staged = await driver.stageImport({ modelId, bundle })
+      session.transfer = null
+      if (isCancelled()) return false
+      at.phase = 'runtime'
+      await driver.writeRuntimeEp({ modelId, ep: options.ep })
+      if (isCancelled()) return false
+      at.phase = 'testing'
+      dispatch({ type: 'import-phase', phase: 'testing' })
+      const smoke = await driver.smokeTestEmbed({ modelId })
+      if (isCancelled()) return false
+      at.phase = 'saving'
+      dispatch({ type: 'import-phase', phase: 'saving' })
+      await driver.persistInstall({
+        modelId,
+        licenseText: null,
+        attestation: {
+          source: 'custom-import',
+          timestamp: Date.now(),
+          userAttested: true,
+          files: Object.fromEntries(staged.map((file) => [file.fileName, file.sha256])),
+        },
+        manifest: {
+          source: 'custom-import',
+          dim: smoke.dim,
+          files: staged.map((file) => file.fileName),
+          ...prefixesOf(options),
+        },
+      })
+      return true
+    })
+  } catch (err) {
+    if (isCancelled()) return
+    const message = errorMessage(err)
+    if (!at.entered) {
+      dispatch({ type: 'embedder-error', message })
+      return
+    }
+    logger.error('embedder.import_failed', {
+      modelId,
+      phase: at.phase,
+      ep: options.ep,
+      error: message,
+    })
+    // The cleanup's eviction drops a session that failed at run time, so a retry builds afresh.
+    if (at.staged) await cleanUp(driver, modelId)
+    if (isCancelled()) return
+    dispatch({ type: 'import-failed', failure: importFailureOf(at.phase, options.ep, message) })
+    return
+  } finally {
+    session.transfer = null
+  }
+  if (committed && !isCancelled()) dispatch({ type: 'all-verified', modelId })
+}
+
 export function EmbedderDownloadDialog({
   open,
   onOpenChange,
@@ -1436,6 +1694,32 @@ export function EmbedderDownloadDialog({
       cancelled = true
     }
   }, [verifying, driver, init, defaultEp])
+
+  const importing = state.kind === 'importing'
+  useEffect(() => {
+    if (!importing || init.kind !== 'import') return
+    const session = ensureSession(sessionRef)
+    const values = session.importValues
+    if (values === null) return
+    session.modelId = values.modelId
+    session.driver = driver
+    let cancelled = false
+    trackStep(
+      session,
+      runImportStep({
+        session,
+        driver,
+        modelId: values.modelId,
+        bundle: init.bundle,
+        options: values.options,
+        isCancelled: () => cancelled || session.abandoned,
+        dispatch,
+      }),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [importing, driver, init])
 
   // An unmount mid-step (App Settings closed under the dialog) cancels and cleans up too.
   useEffect(() => {
