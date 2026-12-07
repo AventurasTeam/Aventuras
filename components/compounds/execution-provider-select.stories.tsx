@@ -8,7 +8,7 @@ import { t } from '@/lib/i18n'
 
 import { ExecutionProviderSelect } from './execution-provider-select'
 
-const ANDROID_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
+const THREE_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
 const LABEL = t('embedder:executionProvider.label')
 const REFUSAL = "Can't use Xenova/all-MiniLM-L6-v2: a remove of this model is under way."
 
@@ -20,7 +20,7 @@ function Picking({ onChange }: { onChange: (ep: ExecutionProviderName) => void }
   return (
     <ExecutionProviderSelect
       value={value}
-      options={ANDROID_EPS}
+      options={THREE_EPS}
       onChange={(ep) => {
         setValue(ep)
         onChange(ep)
@@ -47,7 +47,7 @@ export default meta
 type Story = StoryObj<typeof ExecutionProviderSelect>
 
 export const Default: Story = {
-  args: { value: 'cpu', options: ANDROID_EPS, onChange: fn() },
+  args: { value: 'cpu', options: THREE_EPS, onChange: fn() },
   play: async () => {
     expect(trigger()).toHaveTextContent(epName('cpu'))
     expect(screen.getByText(t('embedder:executionProvider.warning'))).toBeInTheDocument()
@@ -56,7 +56,7 @@ export const Default: Story = {
 }
 
 export const Disabled: Story = {
-  args: { value: 'nnapi', options: ANDROID_EPS, onChange: fn(), disabled: true },
+  args: { value: 'nnapi', options: THREE_EPS, onChange: fn(), disabled: true },
   play: async () => {
     expect(trigger()).toHaveTextContent(epName('nnapi'))
     expect(trigger()).toHaveAttribute('aria-disabled', 'true')
@@ -64,7 +64,7 @@ export const Disabled: Story = {
 }
 
 export const WithError: Story = {
-  args: { value: 'cpu', options: ANDROID_EPS, onChange: fn(), error: REFUSAL },
+  args: { value: 'cpu', options: THREE_EPS, onChange: fn(), error: REFUSAL },
   play: async () => {
     expect(screen.getByText(t('embedder:executionProvider.changeFailed'))).toBeInTheDocument()
     expect(screen.getByText(REFUSAL)).toBeInTheDocument()
@@ -72,7 +72,7 @@ export const WithError: Story = {
 }
 
 export const CarriesTheTestId: Story = {
-  args: { value: 'cpu', options: ANDROID_EPS, onChange: fn(), testID: 'ep-select' },
+  args: { value: 'cpu', options: THREE_EPS, onChange: fn(), testID: 'ep-select' },
   play: async () => {
     expect(
       within(screen.getByTestId('ep-select')).getByRole('button', { name: LABEL }),
@@ -85,7 +85,7 @@ export const PicksAnOption: Story = {
   render: (args) => <Picking onChange={args.onChange} />,
   play: async ({ args }) => {
     await userEvent.click(trigger())
-    for (const ep of ANDROID_EPS) {
+    for (const ep of THREE_EPS) {
       expect(await screen.findByRole('option', { name: epName(ep) })).toBeInTheDocument()
     }
     await userEvent.click(screen.getByRole('option', { name: epName('xnnpack') }))

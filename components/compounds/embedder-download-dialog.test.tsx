@@ -1074,7 +1074,7 @@ const STAGED: StagedImportFile[] = [
   { fileName: 'tokenizer.json', sha256: '3'.repeat(64) },
   { fileName: 'tokenizer_config.json', sha256: '4'.repeat(64) },
 ]
-const ANDROID_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
+const THREE_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
 
 const idField = () => screen.getByTestId<HTMLInputElement>('embedder-import-model-id')
 const epSelect = () =>
@@ -1102,7 +1102,7 @@ describe('EmbedderDownloadDialog — a file import', () => {
     const { onResolve } = renderDialog({
       init: IMPORT_INIT,
       driver,
-      executionProviders: ANDROID_EPS,
+      executionProviders: THREE_EPS,
     })
 
     await confirmImport('xnnpack')

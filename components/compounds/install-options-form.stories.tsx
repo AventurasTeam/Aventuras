@@ -28,7 +28,7 @@ const GRAPHS: readonly HfGraphOption[] = [
   graphOption('onnx/model.onnx', 90_400_000),
   graphOption('onnx/model_quantized.onnx', 22_900_000),
 ]
-const ANDROID_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
+const THREE_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
 const DEFAULTS: InstallOptionsFormValues = {
   modelId: 'Acme/Tiny-Embed',
   ep: 'cpu',
@@ -85,7 +85,7 @@ export const GraphAndProviderSelects: Story = {
   args: {
     defaultValues: DEFAULTS,
     graphs: GRAPHS,
-    executionProviders: ANDROID_EPS,
+    executionProviders: THREE_EPS,
     submitLabel: t('embedder:options.continue'),
     onSubmit: fn(),
     onCancel: fn(),
@@ -105,7 +105,7 @@ export const SubmitsPrefixesVerbatim: Story = {
   args: {
     defaultValues: DEFAULTS,
     graphs: GRAPHS,
-    executionProviders: ANDROID_EPS,
+    executionProviders: THREE_EPS,
     submitLabel: t('embedder:options.continue'),
     onSubmit: fn(),
     onCancel: fn(),
