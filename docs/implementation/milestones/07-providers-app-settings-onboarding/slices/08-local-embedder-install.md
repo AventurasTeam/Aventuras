@@ -790,7 +790,7 @@ no split (developer, 2026-12-06).
 
 | Platform | Execution providers | How established                                                                                                                                                                                                                                                                                                             |
 | -------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Android  | `cpu`, `nnapi`      | Slot AVD (x86_64), debug build: each built a session through the row's tested change and passed `Test embedder`. The emulator's NNAPI is the reference CPU driver, so `nnapi` shows the runtime takes it, not a speed-up. `xnnpack` left the table: its tested change segfaulted the app, twice.                            |
+| Android  | `cpu`, `nnapi`      | Slot AVD (x86_64), debug build: each built a session through the row's tested change and passed `Test embedder`. The emulator's NNAPI is the reference CPU driver, so `nnapi` shows the runtime takes it, not a speed-up. `xnnpack` is left out: its tested change segfaulted the app, twice.                               |
 | iOS      | `cpu`               | Deferred platform; not measured.                                                                                                                                                                                                                                                                                            |
 | Linux    | `cpu`               | Dev and packaged builds, in Electron main: the import spec's `Test embedder` passed under `runtime.json` `cpu` (`pnpm test:e2e`, `pnpm test:e2e:packaged`), and a `coreml` `runtime.json` ran CPU. `listSupportedBackends()` advertises `cuda` and `tensorrt`, but the packaged build ships no provider library for either. |
 | macOS    | `cpu`, `coreml`     | Read from the shipped binaries (`coreml` compiled in; `webgpu` left out as experimental); unverified.                                                                                                                                                                                                                       |
@@ -826,8 +826,9 @@ or `user` source reads as absent on both sides.
 - **An EP change is tested first (D4, Open question 4).** Inside the
   model's hold the runtime builds an uncached session under the new EP
   and embeds once; only then is `runtime.json` written and the cached
-  session retired. A crash during the test leaves the old EP on disk,
-  which the AVD's `xnnpack` runs showed.
+  session retired. A crash during the test leaves the old EP on disk:
+  on the AVD, `runtime.json` still held `nnapi` after an `xnnpack`
+  change crashed the app.
 - **HF-id downloads check LFS files (D5, Open question 5).** Files the
   listing gives an `lfs.sha256` download with it as the expected hash;
   the rest record the streamed hash. A file with no listed hash never
@@ -839,6 +840,19 @@ or `user` source reads as absent on both sides.
   untouched. Milestone 7's C11 line and Slice 7c.2's two mentions were
   amended with it, and `deleteBranch` now recounts its story even when
   another opens during its branch-list refresh.
+- **A local patch of `@huggingface/transformers` 3.8.1 (Q32).**
+  `createInferenceSession` cached the first session's promise, so a
+  failed first ORT session in Electron main (a D4 test build under an
+  EP the machine can't run, a corrupt import, a damaged install) failed
+  every later session until restart.
+  `patches/@huggingface__transformers.patch` (registered in
+  `pnpm-workspace.yaml`) drops a rejected first session from the cache;
+  `electron/embedder/transformers-session.test.ts` and the import E2E,
+  which runs the corrupt graph first, pin it. It stays a local patch.
+- **A failed aggregate read says so (Q31).** The cross-story aggregate
+  shows `Couldn't read stories' embedding status.` when its read fails,
+  after rows were shown too, so stale rows never read as current; the
+  next successful read clears it.
 
 ### Deviations from the brief
 
@@ -856,9 +870,10 @@ comments cite them.
   on the folder runs since Slice 7.5, so a Remove after a renderer
   reload is still refused mid-change; the retired pipeline is released
   when that count returns to zero. Native releases through
-  `onLocalModelIdle`. Two sessions of a model can briefly coexist. The release stays per folder, not per pipeline: an
-  EP change is user-initiated, and the drain's passes and turns leave
-  the folder idle between bursts.
+  `onLocalModelIdle`. Two sessions of a model can briefly coexist. The
+  release stays per folder, not per pipeline: an EP change is
+  user-initiated, and the drain's passes and turns leave the folder
+  idle between bursts.
 - **Cleanups go through a per-model registry (Open question 7).**
   Every `deletePartial` runs through `runModelCleanup`, and each
   attempt's first disk step awaits the model's pending cleanup. An
@@ -917,6 +932,13 @@ comments cite them.
 - **Native `runtime.json` writes have no link check.** `expo-file-system`
   exposes no link information, so Open question 10's refusal is
   desktop-only.
+- **A phone `Select` opens above a dialog** (its sheet sits over
+  `Dialog`'s overlay, as `Popover`'s does) and closes a keyboard
+  already up first, as a `Sheet` does.
+- **A phone dialog stays above the soft keyboard.** `DialogContent`
+  reserves the keyboard's height and caps the panel against the space
+  left, and `InstallOptionsForm` scrolls its fields above pinned
+  actions, so `Cancel` stays reachable with `Advanced` open.
 
 ### Monitor outcomes
 
@@ -936,9 +958,6 @@ comments cite them.
   the spec fails at the stub's call count.
 - **A truncated graph fails its smoke test:** ORT rejects it with
   `Protobuf parsing failed`, and main doesn't crash.
-- **The dialog now compiles under React Compiler;** its line left
-  `scripts/compiler-bailouts.baseline.json` by hand.
-- **The CPU arena stays off on desktop;** no silent main crash showed.
 - **A `refreshEmbeddingStatus` straddling `deleteStory` can store a
   count for the deleted story after its entry is dropped.** The entry
   outlives the story harmlessly; nothing cancels a running refresh.
@@ -948,11 +967,10 @@ comments cite them.
 - **Hugging Face id installs (criterion 20).**
   `Xenova/all-MiniLM-L12-v2` (outside the catalog; its card names no
   license) installed on the desktop dev build and on the slot AVD with
-  `onnx/model_quantized.onnx` picked (on the AVD through a temporary
-  `zIndex` on the select's sheet, which opened behind the dialog): the
-  no-license card took `Accept`, `verifying` showed `hash matches` for
-  the LFS graph and recorded hashes for the three JSON files, and the
-  row listed `HF` at 384 dim and passed `Test embedder`.
+  `onnx/model_quantized.onnx` picked: the no-license card took
+  `Accept & install`, `verifying` showed `hash matches` for the LFS
+  graph and recorded hashes for the three JSON files, and the row listed
+  `HF` at 384 dim and passed `Test embedder`.
 - **A file import and a turn on the AVD (criterion 20).** The fp32
   MiniLM-L6 graph (~90 MB) and its three JSON files, picked from
   Downloads through the document picker, imported as
