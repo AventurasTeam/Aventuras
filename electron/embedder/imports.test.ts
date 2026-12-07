@@ -21,6 +21,20 @@ import type { EmbedderBridge } from './types'
 // paths.ts and service.ts import electron's app for the default root; every test passes its own.
 vi.mock('electron', () => ({ app: {} }))
 
+const fsHook = vi.hoisted(() => ({ failRm: null as ((path: string) => boolean) | null }))
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  const rm = actual.rm as (path: string, options?: object) => Promise<void>
+  return {
+    ...actual,
+    rm: async (path: string, options?: object): Promise<void> => {
+      if (fsHook.failRm?.(path)) throw new Error('EBUSY: resource busy or locked')
+      return rm(path, options)
+    },
+  }
+})
+
 const MODEL_ID = 'acme/minilm-import'
 const DIR_NAME = 'acme--minilm-import'
 
@@ -53,6 +67,7 @@ function tempDir(prefix: string): string {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  fsHook.failRm = null
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -371,6 +386,27 @@ describe('import stage', () => {
       reason: 'disk',
     })
     expect(existsSync(join(root, DIR_NAME))).toBe(false)
+  })
+
+  it("logs a folder it can't remove after a failed copy and still reports the copy's failure", async () => {
+    const { dir: sourceDir, paths } = sourceSet(UNORDERED_FILES)
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    rmSync(join(sourceDir, 'tokenizer_config.json'))
+    const dir = join(root, DIR_NAME)
+    // Only the cleanup fails: the clear before the copy runs while no graph is staged.
+    fsHook.failRm = (path) => path === dir && existsSync(join(dir, 'model.onnx'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'disk',
+      message: expect.stringContaining('tokenizer_config.json'),
+    })
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(dir),
+      expect.objectContaining({ message: 'EBUSY: resource busy or locked' }),
+    )
   })
 
   // The cancel lands as the graph's target opens, before its read stream exists.

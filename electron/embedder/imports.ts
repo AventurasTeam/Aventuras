@@ -198,7 +198,9 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
       }
       return { ok: true, files: staged }
     } catch (error) {
-      await rm(dir, { recursive: true, force: true }).catch(() => {})
+      await rm(dir, { recursive: true, force: true }).catch((cleanupError: unknown) => {
+        console.warn(`[embedder] removing the failed import's folder ${dir} failed:`, cleanupError)
+      })
       if (signal.aborted) return { ok: false, reason: 'cancelled', message: 'Import cancelled' }
       return { ok: false, reason: 'disk', message: messageOf(error) }
     }
