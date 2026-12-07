@@ -13,6 +13,7 @@ import {
 import {
   __resetRemovalMarksForTest,
   EMBEDDER_CATALOG,
+  executionProvidersFor,
   sanitizeModelDirName,
   tryMarkLocalModelForRemoval,
   type CatalogModelEntry,
@@ -1018,6 +1019,15 @@ describe('EmbeddingModelsPanel — + Add model', () => {
 
     expect(screen.getByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeTruthy()
     expect(screen.queryByRole('button', { name: `get ${MULTILINGUAL.id}` })).toBeNull()
+  })
+
+  it("hands the dialog the panel's platform's providers", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel({ platformKey: 'android' })
+
+    await openDialogVia('hf-id')
+
+    expect(dialogProps.current?.executionProviders).toEqual(executionProvidersFor('android'))
   })
 
   it("keeps the dialog's collision check one function, answering from the newest listing", async () => {

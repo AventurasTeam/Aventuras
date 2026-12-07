@@ -526,6 +526,7 @@ export function EmbeddingModelsPanel({
           driver={session.driver}
           onResolve={(result) => onResolve(session, result)}
           findCollision={findCollision}
+          executionProviders={executionProviders}
         />
       )}
     </View>
