@@ -989,6 +989,18 @@ describe('persistInstall', () => {
     expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
     expect(readdirSync(dir)).toEqual(['LICENSE.txt'])
   })
+
+  it('refuses an .attestation that is a link and writes no file of the install', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'victim.txt'), 'untouched')
+    symlinkSync(join(outside, 'victim.txt'), join(dir, '.attestation'))
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/symbolic link/)
+
+    expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
+    expect(readdirSync(dir)).toEqual(['.attestation'])
+  })
 })
 
 describe('persistInstall — the three sources', () => {

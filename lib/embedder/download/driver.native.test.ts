@@ -261,6 +261,26 @@ describe('createEmbedderDownloadDriver (native) — downloadFile', () => {
     expect(fileAt('meta.json')).toBe('{}')
   })
 
+  it('starts no transfer for a cancel that lands while a stale finished file is re-hashed', async () => {
+    disk.dirs.add(dirOf())
+    disk.files.set(`${dirOf()}/model.onnx`, 'STALE')
+    const downloadAsync = vi.fn(async () => ({ status: 200 }))
+    vi.mocked(createDownloadResumable).mockImplementation((() => ({
+      downloadAsync,
+      resumeAsync: downloadAsync,
+      pauseAsync: async () => ({}),
+    })) as unknown as typeof createDownloadResumable)
+    const driver = createEmbedderDownloadDriver()
+
+    // The re-hash is the first await: the cancel lands while it runs, with no transfer to pause.
+    const downloading = driver.downloadFile({ modelId: MODEL_ID, row: lfsRow, onProgress: vi.fn() })
+    await driver.cancelDownload(MODEL_ID)
+
+    await expect(downloading).rejects.toMatchObject({ cancelled: true })
+    expect(createDownloadResumable).toHaveBeenCalled()
+    expect(downloadAsync).not.toHaveBeenCalled()
+  })
+
   it('refuses an id that names no model folder before any transfer', async () => {
     serveDownloads('GRAPH')
 

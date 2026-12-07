@@ -29,14 +29,34 @@ const fsHook = vi.hoisted(() => ({
   // While set, a writeFile waits on it: holds a persist mid-commit.
   holdWrites: null as Promise<void> | null,
   writesHeld: 0,
+  // Runs once a mkdir has made its folder: plants what a racing writer could.
+  afterMkdir: null as ((path: string) => void) | null,
+  // While set, an open of a file for a new write ('wx') waits on it once the file exists.
+  holdCreates: null as Promise<void> | null,
+  createsHeld: 0,
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const rm = actual.rm as (path: string, options?: object) => Promise<void>
   const writeFile = actual.writeFile as (...args: unknown[]) => Promise<void>
+  const mkdir = actual.mkdir as (path: string, options?: object) => Promise<unknown>
+  const open = actual.open as (path: string, flags?: string) => Promise<unknown>
   return {
     ...actual,
+    mkdir: async (path: string, options?: object): Promise<unknown> => {
+      const made = await mkdir(path, options)
+      fsHook.afterMkdir?.(path)
+      return made
+    },
+    open: async (path: string, flags?: string): Promise<unknown> => {
+      const handle = await open(path, flags)
+      if (flags === 'wx' && fsHook.holdCreates !== null) {
+        fsHook.createsHeld += 1
+        await fsHook.holdCreates
+      }
+      return handle
+    },
     writeFile: async (...args: unknown[]): Promise<void> => {
       if (fsHook.holdWrites !== null) {
         fsHook.writesHeld += 1
@@ -86,6 +106,9 @@ afterEach(() => {
   fsHook.failRm = null
   fsHook.holdWrites = null
   fsHook.writesHeld = 0
+  fsHook.afterMkdir = null
+  fsHook.holdCreates = null
+  fsHook.createsHeld = 0
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -348,6 +371,57 @@ describe('import stage', () => {
     expect(readdirSync(outside)).toEqual([])
   })
 
+  it('refuses a picked file swapped for a link into the embedders folder after the pick', async () => {
+    const { dir: sourceDir, paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    mkdirSync(join(root, 'acme--installed'))
+    writeFileSync(join(root, 'acme--installed', 'config.json'), '{"installed":true}')
+    rmSync(join(sourceDir, 'config.json'))
+    symlinkSync(join(root, 'acme--installed', 'config.json'), join(sourceDir, 'config.json'))
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
+      ok: false,
+      reason: 'disk',
+      message: 'config.json is inside the embedders folder',
+    })
+    expect(existsSync(join(root, DIR_NAME))).toBe(false)
+  })
+
+  it('refuses a picked file replaced by a folder after the pick', async () => {
+    const { dir: sourceDir, paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    rmSync(join(sourceDir, 'tokenizer.json'))
+    mkdirSync(join(sourceDir, 'tokenizer.json'))
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
+      ok: false,
+      reason: 'disk',
+      message: 'tokenizer.json is not a regular file',
+    })
+    expect(existsSync(join(root, DIR_NAME))).toBe(false)
+  })
+
+  it('never writes through a link planted in the folder after its clear', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+    const victim = join(tempDir('import-outside-'), 'victim.onnx')
+    writeFileSync(victim, 'untouched')
+    fsHook.afterMkdir = (path) => {
+      if (path === dir) symlinkSync(victim, join(dir, 'model.onnx'))
+    }
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'disk',
+      message: expect.stringContaining('EEXIST'),
+    })
+    expect(readFileSync(victim, 'utf8')).toBe('untouched')
+  })
+
   it('deletes the folder when a copy fails part way', async () => {
     // Picked first, tokenizer_config.json copies last, after the graph and the sidecars land.
     const { dir: sourceDir, paths } = sourceSet(UNORDERED_FILES)
@@ -441,26 +515,37 @@ describe('import stage', () => {
     )
   })
 
-  // The cancel lands as the graph's target opens, before its read stream exists.
+  // The graph's target open is held until the cancel lands, so it lands before the read stream exists.
   it('stops a copy cancelled as a file opens and deletes the folder, refusing a second stage meanwhile', async () => {
     const { paths } = largeSourceSet()
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
     const dir = join(root, DIR_NAME)
+    const probe = await open(paths[0], 'r')
+    const reads = vi.spyOn(Object.getPrototypeOf(probe) as FileHandle, 'createReadStream')
+    await probe.close()
+    let release = () => {}
+    fsHook.holdCreates = new Promise<void>((resolve) => {
+      release = resolve
+    })
 
     const staging = picks.stage(1, { handle, modelId: MODEL_ID })
-    await until(() => existsSync(join(dir, 'model.onnx')))
+    await until(() => fsHook.createsHeld > 0)
+    expect(existsSync(join(dir, 'model.onnx'))).toBe(true)
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'invalid-request',
     })
     picks.cancelStage(1, MODEL_ID)
+    fsHook.holdCreates = null
+    release()
 
     await expect(staging).resolves.toEqual({
       ok: false,
       reason: 'cancelled',
       message: 'Import cancelled',
     })
+    expect(reads).not.toHaveBeenCalled()
     expect(existsSync(dir)).toBe(false)
   })
 
@@ -784,6 +869,31 @@ describe('a stage into a folder an embedder call runs on', () => {
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
     expect(dispose).toHaveBeenCalled()
     expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('graph bytes')
+  })
+
+  it("releases a leftover folder's cached session before clearing the folder", async () => {
+    const { paths } = sourceSet()
+    const root = tempDir('import-root-')
+    const { picks } = createPicks(paths, { root })
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'model.onnx'), 'leftover graph')
+    let graphAtDispose: string | null = null
+    __setPipelineFactoryForTest(async () =>
+      Object.assign(async () => ({ tolist: () => [[1, 0]], dims: [1, 2] }), {
+        tokenizer: () => ({ input_ids: { dims: [1, 1] } }),
+        dispose: async () => {
+          graphAtDispose = readFileSync(join(dir, 'model.onnx'), 'utf8')
+        },
+      }),
+    )
+    // A smoke test that ran on the leftover cached its session.
+    await embedderCallHandlers(root).smokeTest({ modelId: MODEL_ID })
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+
+    expect(graphAtDispose).toBe('leftover graph')
   })
 
   it('clears nothing when a call starts on the folder while its pipeline is evicted', async () => {
