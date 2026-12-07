@@ -233,9 +233,15 @@ describe('reducer — the HF-id path', () => {
     })
   })
 
-  it('license-accepted on an HF-id license with no seed stays put', () => {
-    const seedless: LicenseState = { ...hfLicense, hf: undefined }
-    expect(reducer(seedless, { type: 'license-accepted' })).toBe(seedless)
+  it('types an HF-id license and its card-fetched action as carrying the seed', () => {
+    const { hf: _seed, ...seedlessState } = hfLicense
+    // @ts-expect-error an HF-id license without its seed would leave Accept with nowhere to go
+    const license: LicenseState = seedlessState
+    const { hf: _actionSeed, ...seedlessAction } = hfCardFetched
+    // @ts-expect-error an HF-id card-fetched carries the seed its license needs
+    const action: DialogAction = seedlessAction
+    expect('hf' in license).toBe(false)
+    expect('hf' in action).toBe(false)
   })
 
   it('ep-confirmed sizes the download from the default graph when that one is kept', () => {

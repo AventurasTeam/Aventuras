@@ -89,6 +89,9 @@ export type FailReason =
   /** Not retryable: a hold refused under the removal mark, shown as an embedder error. */
   | { kind: 'embedder-error'; message: string }
 
+/** Which path a license belongs to; an HF-id license always carries the seed its ep-picker needs. */
+type LicenseVariant = { variant: 'catalog' } | { variant: 'hf-id'; hf: HfSeed }
+
 export type DialogInit =
   | { kind: 'catalog'; entry: CatalogEntry }
   | { kind: 'hf-id'; input: string }
@@ -101,17 +104,14 @@ export type DialogState =
   | { kind: 'hf-input' }
   | { kind: 'resolving'; input: string }
   | { kind: 'card-fetch'; meta: ModelMeta }
-  | {
+  | ({
       kind: 'license'
       meta: ModelMeta
       licenseText: string
       licenseName: string
       licenseKind: LicenseKind
       licenseLink?: string
-      variant: 'catalog' | 'hf-id'
-      /** Present for 'hf-id'. */
-      hf?: HfSeed
-    }
+    } & LicenseVariant)
   | { kind: 'ep-picker'; meta: ModelMeta; hf: HfSeed }
   | {
       kind: 'import-confirm'
@@ -132,16 +132,14 @@ export type DialogState =
 
 export type DialogAction =
   | { type: 'submit-hf-input'; input: string }
-  | {
+  | ({
       type: 'card-fetched'
       meta: ModelMeta
       licenseText: string
       licenseName: string
       licenseKind: LicenseKind
       licenseLink?: string
-      variant: 'catalog' | 'hf-id'
-      hf?: HfSeed
-    }
+    } & LicenseVariant)
   | { type: 'card-fetch-failed'; message: string }
   | { type: 'resolve-failed'; cause: 'not-found' | 'gated' | 'unreachable'; message: string }
   | { type: 'validation-failed'; missingFiles: string[] }
@@ -251,8 +249,9 @@ function licenseState(action: Extract<DialogAction, { type: 'card-fetched' }>): 
     licenseName: action.licenseName,
     licenseKind: action.licenseKind,
     licenseLink: action.licenseLink,
-    variant: action.variant,
-    hf: action.hf,
+    ...(action.variant === 'catalog'
+      ? { variant: 'catalog' as const }
+      : { variant: 'hf-id' as const, hf: action.hf }),
   }
 }
 
@@ -319,7 +318,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
         if (state.variant === 'catalog') {
           return { kind: 'downloading', meta: state.meta, progressByFile: {} }
         }
-        return state.hf ? { kind: 'ep-picker', meta: state.meta, hf: state.hf } : state
+        return { kind: 'ep-picker', meta: state.meta, hf: state.hf }
       }
       // A declined run installed nothing; the container resolves this 'done' as declined.
       if (action.type === 'license-declined') return { kind: 'done', meta: state.meta, modelId: '' }
