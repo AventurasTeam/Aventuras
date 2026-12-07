@@ -409,7 +409,7 @@ export const Failed_Validation: Story = {
     meta: null,
     reason: { kind: 'validation-failed', missingFiles: ['model.onnx', 'tokenizer.json'] },
   }),
-  play: async () => {
+  play: async ({ args }) => {
     const dialog = await screen.findByRole(
       'dialog',
       { name: t('embedder:failedTitle.validationFailed') },
@@ -421,9 +421,11 @@ export const Failed_Validation: Story = {
         t('embedder:failure.validationMissing', { files: 'model.onnx, tokenizer.json' }),
       ),
     ).toBeInTheDocument()
-    expect(
-      within(dialog).queryByRole('button', { name: t('embedder:action.retry') }),
-    ).not.toBeInTheDocument()
+    const actions = within(dialog).getAllByRole('button')
+    expect(actions).toHaveLength(1)
+    expect(actions[0]).toHaveAccessibleName(t('embedder:action.close'))
+    await userEvent.click(actions[0])
+    expect(args.onClose).toHaveBeenCalledTimes(1)
   },
 }
 export const Failed_HashMismatch = failed({
@@ -664,7 +666,10 @@ export const ImportConfirm_AfterSmokeFailure: Story = {
   ...story({
     kind: 'import-confirm',
     bundle: sampleBundle,
-    values: { modelId: IMPORT_ID, options: { ...emptyImport.options, ep: 'xnnpack' } },
+    values: {
+      modelId: IMPORT_ID,
+      options: { ...emptyImport.options, ep: 'xnnpack', documentPrefix: 'search_document: ' },
+    },
     failure: {
       kind: 'smoke-test-failed',
       ep: 'xnnpack',
@@ -680,10 +685,24 @@ export const ImportConfirm_AfterSmokeFailure: Story = {
       ),
     ).toBeInTheDocument()
     expect(within(dialog).getByText('XNNPACK: unsupported operator')).toBeInTheDocument()
+    for (const file of sampleBundle.files) {
+      expect(
+        within(dialog).getByText(
+          t('embedder:import.fileRow', {
+            name: file.name,
+            size: (file.sizeBytes / 1_000_000).toFixed(1),
+          }),
+        ),
+      ).toBeInTheDocument()
+    }
     expect(importIdField()).toHaveValue(IMPORT_ID)
     expect(
       within(dialog).getByRole('button', { name: t('embedder:executionProvider.label') }),
     ).toHaveTextContent(t('embedder:executionProvider.option.xnnpack'))
+    await userEvent.click(within(dialog).getByText(t('embedder:options.advanced')))
+    expect(await within(dialog).findByRole('textbox', { name: DOC_PREFIX })).toHaveValue(
+      'search_document: ',
+    )
     expect(importSubmit()).not.toHaveAttribute('aria-disabled', 'true')
   },
 }
