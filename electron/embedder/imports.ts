@@ -20,7 +20,7 @@ type StageResult = Awaited<ReturnType<EmbedderBridge['stageImport']>>
 type PickedFile = { name: string; path: string; sizeBytes: number }
 
 type ShowOpenDialog = (opts: {
-  properties: ('openFile' | 'multiSelections')[]
+  properties: ('openFile' | 'multiSelections' | 'noResolveAliases')[]
 }) => Promise<{ canceled: boolean; filePaths: string[] }>
 
 const GRAPH_FILE = 'model.onnx'
@@ -128,7 +128,10 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
 
   async function pick(senderId: number): Promise<PickResult> {
     try {
-      const chosen = await deps.showOpenDialog({ properties: ['openFile', 'multiSelections'] })
+      // macOS would hand back a link's target: the Hugging Face cache's snapshot files are links.
+      const chosen = await deps.showOpenDialog({
+        properties: ['openFile', 'multiSelections', 'noResolveAliases'],
+      })
       if (chosen.canceled || chosen.filePaths.length === 0) return { ok: true, pick: null }
       const root = await realRootOf(rootOf())
       const files: PickedFile[] = []

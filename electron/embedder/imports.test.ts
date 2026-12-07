@@ -67,7 +67,7 @@ function sourceSet(files: Record<string, string | Buffer> = SOURCE_FILES): {
 function createPicks(filePaths: string[], opts: { root?: string; canceled?: boolean } = {}) {
   const root = opts.root ?? tempDir('import-root-')
   const showOpenDialog = vi.fn(
-    async (_opts: { properties: ('openFile' | 'multiSelections')[] }) => ({
+    async (_opts: { properties: ('openFile' | 'multiSelections' | 'noResolveAliases')[] }) => ({
       canceled: opts.canceled ?? false,
       filePaths,
     }),
@@ -111,7 +111,10 @@ describe('import pick', () => {
 
     const result = await picks.pick(1)
 
-    expect(showOpenDialog).toHaveBeenCalledWith({ properties: ['openFile', 'multiSelections'] })
+    // macOS resolves a picked link to its target unless told not to; the link's name is the file's.
+    expect(showOpenDialog).toHaveBeenCalledWith({
+      properties: ['openFile', 'multiSelections', 'noResolveAliases'],
+    })
     expect(result).toEqual({
       ok: true,
       pick: {
