@@ -185,7 +185,9 @@ slice plans when relevant.
   — the provider alone avoids nothing; `useResizeMode` must be claimed once at
   the root, or every keyboard-avoiding surface measures a window that under
   edge-to-edge never shrinks. A Sheet whose size crosses `tall` while open
-  pins `keyboardBehavior`: a flip while open kills its content scroll.
+  pins `keyboardBehavior`: a flip while open kills its content scroll. A
+  sheet opened over an open keyboard closes it first (a phone Select from an
+  effect, its index unchanged).
 - [KAV `automaticOffset` × layout-entering animation race](./kav-automatic-offset-animation-race.md)
   — `react-native-keyboard-controller` KAV measures once;
   Reanimated-entry containers drive `paddingBottom` off
