@@ -1373,6 +1373,10 @@ entries). Consumer: 7.13.
     reasoning level on models that take a budget, and how that moves
     the sent `max_tokens`.
   - 7.8: which execution providers each shipped runtime build offers.
+    Slice 7.8 answered it by runs for Linux (dev and packaged) and
+    Android (the slot AVD), and from the binaries for macOS and
+    Windows
+    ([Implementation notes](./slices/08-local-embedder-install.md#implementation-notes)).
 - **Sizes.** By their writers' counts no slice is over twenty tasks
   after the moves this planning made. Slices 7.3 (19 to 20), 7.5 (18,
   which its writer suspects is nearer 20 to 22), 7.6 and 7.9 (about 19
