@@ -853,6 +853,13 @@ or `user` source reads as absent on both sides.
   shows `Couldn't read stories' embedding status.` when its read fails,
   after rows were shown too, so stale rows never read as current; the
   next successful read clears it.
+- **The overlay primitive fixes stay app-wide (Q33).** The native
+  `Select` layer order, the phone `Select` closing an open keyboard, and
+  the keyboard frame `DialogContent` and `AlertDialogContent` share. An
+  AVD pass with the keyboard up checked the embedder download dialog,
+  the close-chapter modal, the review window and AI assist at tablet
+  width, the collision and import dialogs, and an `AlertDialog`
+  (rollback).
 
 ### Deviations from the brief
 
@@ -935,11 +942,15 @@ comments cite them.
 - **A native `Select` opens above a dialog**: its layer sits at
   `zIndex` 60, between `Dialog`'s overlay (50) and the Toaster (100),
   on the phone sheet and the tablet popover alike. The phone sheet also
-  closes a keyboard already up first, as a `Sheet` does.
+  closes a keyboard already up first. This is new canon: `forms.md`
+  had the sheet lift with the keyboard, and only `sheet.tsx` closed it
+  first.
 - **A phone dialog stays above the soft keyboard.** `DialogContent`
-  reserves the keyboard's height and caps the panel against the space
-  left, and `InstallOptionsForm` scrolls its fields above pinned
-  actions, so `Cancel` stays reachable with `Advanced` open.
+  and `AlertDialogContent` reserve the keyboard's height and cap the
+  panel against the space left, and `InstallOptionsForm` scrolls its
+  fields above pinned actions, so `Cancel` stays reachable with
+  `Advanced` open. Also new canon in `overlays.md`; before, a dialog's
+  cap ignored the keyboard.
 
 ### Monitor outcomes
 
