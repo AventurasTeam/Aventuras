@@ -1,4 +1,11 @@
-import type { ExecutionProviderName, HfGraphOption, InstallCollision } from '@/lib/embedder'
+import type {
+  DownloadPlanRow,
+  ExecutionProviderName,
+  HfGraphOption,
+  HfResolveResult,
+  InstallCollision,
+} from '@/lib/embedder'
+import type { EmbedderAttestation, EmbedderManifestInput } from '@/types/embedder-bridge'
 
 export type ExecutionProvider = ExecutionProviderName
 
@@ -176,33 +183,59 @@ export type DialogResolution =
   /** An HF id that names a catalog entry: the host opens the curated dialog for it. */
   | { kind: 'use-curated'; catalogId: string }
 
+export type CardSource =
+  | { kind: 'catalog'; entry: CatalogEntry }
+  | {
+      kind: 'hf-id'
+      id: string
+      revision: string
+      sourceUrl: string
+      sizeBytes: number
+      fileCount: number
+    }
+
+export type StagedImportFile = { fileName: string; sha256: string }
+
+export type PersistInstallArgs = {
+  modelId: string
+  licenseText: string | null
+  /** licenseSha256 is filled by the driver for 'catalog' and 'hf-id'. */
+  attestation:
+    | Omit<Extract<EmbedderAttestation, { source: 'catalog' }>, 'licenseSha256'>
+    | Omit<Extract<EmbedderAttestation, { source: 'hf-id' }>, 'licenseSha256'>
+    | Extract<EmbedderAttestation, { source: 'custom-import' }>
+  manifest: EmbedderManifestInput
+}
+
 export type DialogDriver = {
-  fetchModelCard(
-    source: { kind: 'catalog'; entry: CatalogEntry } | { kind: 'hf-id'; id: string },
-  ): Promise<{
+  fetchModelCard(source: CardSource): Promise<{
     meta: ModelMeta
     licenseText: string
     licenseName: string
     licenseKind: LicenseKind
     licenseLink?: string
   }>
-  resolveHfModel(id: string): Promise<{ meta: ModelMeta; files: string[] }>
+  resolveHfModel(input: string): Promise<HfResolveResult>
   downloadFile(args: {
-    url: string
-    targetPath: string
+    modelId: string
+    row: DownloadPlanRow
     onProgress: (bytesReceived: number, bytesTotal: number) => void
   }): Promise<void>
-  computeSha256(filePath: string): Promise<string>
+  /** The SHA-256 of the file as installed; the container compares it with the row's expected hash. */
+  computeSha256(args: { modelId: string; fileName: string }): Promise<string>
   // Stops the transfer itself, not just its reporting. Callers must await this
   // and the in-flight downloadFile before deletePartial, or the cleanup races
   // a live writer.
-  cancelDownload(): Promise<void>
-  // No path/id argument on either: a driver instance is created per dialog open
-  // and closes over the catalog entry it was opened for.
-  smokeTestEmbed(args: { ep: ExecutionProvider }): Promise<{ dim: number }>
-  /** `dim` is the smoke test's: the manifest records the dimension the model really produces. */
-  persistInstall(args: { meta: ModelMeta; licenseText: string; dim: number }): Promise<void>
-  deletePartial(): Promise<void>
+  cancelDownload(modelId: string): Promise<void>
+  /** Copies a pick into the model's folder (graph renamed model.onnx), hashing as it copies. */
+  stageImport(args: { modelId: string; bundle: ImportBundle }): Promise<StagedImportFile[]>
+  cancelStage(modelId: string): Promise<void>
+  /** Writes runtime.json { ep, source: 'user' } into the staged folder (no test build). */
+  writeRuntimeEp(args: { modelId: string; ep: ExecutionProvider }): Promise<void>
+  smokeTestEmbed(args: { modelId: string }): Promise<{ dim: number }>
+  persistInstall(args: PersistInstallArgs): Promise<void>
+  /** Deletes the model's folder unless it holds meta.json (a committed install is never partial). */
+  deletePartial(modelId: string): Promise<void>
 }
 
 export function initialState(init: DialogInit, defaultEp: ExecutionProvider = 'cpu'): DialogState {
@@ -478,6 +511,9 @@ export const stubDriver: DialogDriver = {
   downloadFile: () => new Promise(() => {}),
   computeSha256: () => new Promise(() => {}),
   cancelDownload: () => Promise.resolve(),
+  stageImport: () => new Promise(() => {}),
+  cancelStage: () => Promise.resolve(),
+  writeRuntimeEp: () => new Promise(() => {}),
   smokeTestEmbed: () => new Promise(() => {}),
   persistInstall: () => new Promise(() => {}),
   deletePartial: () => new Promise(() => {}),

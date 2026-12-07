@@ -13,7 +13,12 @@ import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { Text } from '@/components/ui/text'
 import { logger } from '@/lib/diagnostics'
-import { downloadFailureCode } from '@/lib/embedder'
+import {
+  buildDownloadPlan,
+  downloadFailureCode,
+  getCatalogEntry,
+  requireCatalogDim,
+} from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
 import { useTheme } from '@/lib/themes'
@@ -50,6 +55,12 @@ function openExternalUrl(url: string): void {
       url,
       error: e instanceof Error ? e.message : String(e),
     })
+  })
+}
+
+function logDeletePartialFailure(e: unknown): void {
+  logger.warn('embedder.delete_partial_failed', {
+    error: e instanceof Error ? e.message : String(e),
   })
 }
 
@@ -838,25 +849,37 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
   useEffect(() => {
     if (state.kind !== 'downloading') return
     if (init.kind !== 'catalog') return
+    const modelId = init.entry.id
+    // The dialog's entry carries display data; the on-disk names and pins live in the bundled catalog.
+    const model = getCatalogEntry(modelId)
+    if (!model) {
+      dispatch({
+        type: 'download-failed',
+        file: modelId,
+        code: 'invalid-request',
+        detail: `${modelId} is not in the bundled catalog`,
+      })
+      return
+    }
+    const plan = buildDownloadPlan(model)
     let cancelled = false
-    const files = init.entry.files
-    dispatch({ type: 'files-planned', files })
+    dispatch({ type: 'files-planned', files: plan.map((row) => row.fileName) })
     const run = (async () => {
       let currentFile = ''
       try {
-        for (const file of files) {
+        for (const row of plan) {
           if (cancelled) return
-          currentFile = file
+          currentFile = row.fileName
           await driver.downloadFile({
-            url: `${init.entry.source}/resolve/${init.entry.revision}/${file}`,
-            targetPath: file,
+            modelId,
+            row,
             onProgress: (bytesReceived, bytesTotal) => {
               if (cancelled) return
-              dispatch({ type: 'download-progress', file, bytesReceived, bytesTotal })
+              dispatch({ type: 'download-progress', file: row.fileName, bytesReceived, bytesTotal })
             },
           })
           if (cancelled) return
-          dispatch({ type: 'download-complete', file })
+          dispatch({ type: 'download-complete', file: row.fileName })
         }
         if (cancelled) return
         dispatch({ type: 'all-downloaded' })
@@ -868,17 +891,12 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
         // Keeping the bytes is right for a dropped connection (a retry resumes),
         // but exactly wrong when the disk is full — reclaim the space instead.
         if (code === 'disk') {
-          await driver.deletePartial().catch((e: unknown) => {
-            logger.warn('embedder.delete_partial_failed', {
-              error: e instanceof Error ? e.message : String(e),
-            })
-          })
+          await driver.deletePartial(modelId).catch(logDeletePartialFailure)
         }
         dispatch({ type: 'download-failed', file: currentFile, code, detail })
       }
     })()
     downloadRunRef.current = run
-    void run
     return () => {
       cancelled = true
     }
@@ -887,51 +905,52 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
   useEffect(() => {
     if (state.kind !== 'verifying') return
     if (init.kind !== 'catalog') return
+    const modelId = init.entry.id
+    // Downloading refuses an entry the bundled catalog lacks, so verifying never starts for one.
+    const model = getCatalogEntry(modelId)
+    if (!model) return
+    const plan = buildDownloadPlan(model)
     let cancelled = false
     const meta = state.meta
-    const entry = init.entry
-    const files = entry.files
-    const expected = entry.expectedSha256
     void (async () => {
-      for (const file of files) {
+      for (const row of plan) {
         if (cancelled) return
+        let hash: string
         try {
-          const hash = await driver.computeSha256(file)
-          if (cancelled) return
-          // Fail closed: an absent expected hash means the file cannot be
-          // verified, which is a verification failure, not a pass.
-          const expectedHash = expected[file]
-          if (!expectedHash || hash !== expectedHash) {
-            void driver.deletePartial().catch(() => {})
-            dispatch({ type: 'verify-failed', file })
-            return
-          }
-          dispatch({ type: 'verify-progress', file, result: 'ok' })
+          hash = await driver.computeSha256({ modelId, fileName: row.fileName })
         } catch (err: unknown) {
           if (cancelled) return
           // Not a mismatch: the digest was never computed. Keep the bytes so a
           // retry can resume rather than re-pull the whole manifest.
           const message = err instanceof Error ? err.message : String(err)
-          logger.error('embedder.verify_failed', { file, error: message })
-          dispatch({ type: 'verify-error', file, message })
+          logger.error('embedder.verify_failed', { file: row.fileName, error: message })
+          dispatch({ type: 'verify-error', file: row.fileName, message })
           return
         }
+        if (cancelled) return
+        if (hash !== row.expectedSha256) {
+          void driver.deletePartial(modelId).catch(logDeletePartialFailure)
+          dispatch({ type: 'verify-failed', file: row.fileName })
+          return
+        }
+        dispatch({ type: 'verify-progress', file: row.fileName, result: 'ok' })
       }
       if (cancelled) return
       // Bytes that hash correctly can still fail to load (a wrong-but-valid
-      // tokenizer.json, a mismatched weights sidecar, an EP the device rejects).
-      // Loading once here keeps a broken model from being written as installed
-      // and resurfacing much later as a bare init error at Finish.
-      let smoke: { dim: number }
+      // tokenizer.json, a mismatched weights sidecar, an EP the device rejects)
+      // or embed at a dimension the catalog doesn't declare. Loading once here
+      // keeps such a model from being written as installed.
+      let dim: number
       try {
-        smoke = await driver.smokeTestEmbed({ ep: smokeTestEp })
+        const smoke = await driver.smokeTestEmbed({ modelId })
+        dim = requireCatalogDim(model, smoke.dim).dim
       } catch (err: unknown) {
         if (cancelled) return
         logger.error('embedder.smoke_test_failed', {
           ep: smokeTestEp,
           error: err instanceof Error ? err.message : String(err),
         })
-        void driver.deletePartial().catch(() => {})
+        void driver.deletePartial(modelId).catch(logDeletePartialFailure)
         dispatch({ type: 'smoke-test-failed', ep: smokeTestEp })
         return
       }
@@ -940,19 +959,25 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
       // write it before resolving to 'done' so a listed model is a real install.
       try {
         await driver.persistInstall({
-          meta,
+          modelId,
           licenseText: licenseTextRef.current,
-          dim: smoke.dim,
+          attestation: {
+            source: 'catalog',
+            timestamp: Date.now(),
+            sourceUrl: meta.source,
+            revision: meta.revision,
+          },
+          manifest: { source: 'catalog', dim, files: plan.map((row) => row.fileName) },
         })
       } catch (err: unknown) {
         if (cancelled) return
-        void driver.deletePartial().catch(() => {})
+        void driver.deletePartial(modelId).catch(logDeletePartialFailure)
         const message = err instanceof Error ? err.message : String(err)
         dispatch({ type: 'persist-failed', message })
         return
       }
       if (cancelled) return
-      dispatch({ type: 'all-verified', modelId: init.entry.id })
+      dispatch({ type: 'all-verified', modelId })
     })()
     return () => {
       cancelled = true
@@ -1014,19 +1039,16 @@ export function EmbedderDownloadDialog(props: EmbedderDownloadDialogProps) {
           (state.kind === 'downloading' || state.kind === 'verifying') &&
           init.kind === 'catalog'
         ) {
+          const modelId = init.entry.id
           // Stop the transfer, wait for it to settle, and only then delete:
           // deleting under a live writer races the final rename and, on
           // Windows, fails outright and leaves the bytes installed.
           void (async () => {
             try {
-              await driver.cancelDownload()
+              await driver.cancelDownload(modelId)
               await downloadRunRef.current
             } finally {
-              await driver.deletePartial().catch((e: unknown) => {
-                logger.warn('embedder.delete_partial_failed', {
-                  error: e instanceof Error ? e.message : String(e),
-                })
-              })
+              await driver.deletePartial(modelId).catch(logDeletePartialFailure)
             }
           })()
         }

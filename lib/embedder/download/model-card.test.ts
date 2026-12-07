@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CatalogEntry } from '@/components/compounds/embedder-download-dialog-machine'
 
-import { fetchModelCard, resolveHfModel } from './model-card'
+import { fetchModelCard } from './model-card'
 
 const entry: CatalogEntry = {
   id: 'Xenova/all-MiniLM-L6-v2',
@@ -268,11 +268,5 @@ describe('fetchModelCard — hf-id path', () => {
     stubFetch({ readme: () => new Response('oops', { status: 500 }) })
 
     await expect(fetchModelCard(hfSource)).rejects.toThrow(/500/)
-  })
-})
-
-describe('resolveHfModel', () => {
-  it('rejects — the power-user HF-id path is not implemented', async () => {
-    await expect(resolveHfModel()).rejects.toThrow(/not implemented/)
   })
 })

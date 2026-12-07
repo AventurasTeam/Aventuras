@@ -48,12 +48,8 @@ export function requireCatalogDim(entry: CatalogModelEntry, dim: number): { dim:
   return { dim }
 }
 
-// The dialog machine's CatalogEntry.source is rendered as-is in the license
-// screen AND concatenated by the shipped container into a download URL
-// (`${entry.source}/resolve/${entry.revision}/${file}` — see
-// embedder-download-dialog.tsx's downloading effect). It must therefore be a
-// full origin+id URL, not just a display label, for that self-built URL to
-// land on the same address buildDownloadPlan computes.
+// The dialog machine's CatalogEntry.source is the full origin+id URL: the license
+// screen shows it and the model card resolves relative links against it.
 export function toDialogCatalogEntry(entry: CatalogModelEntry): DialogCatalogEntry {
   const plan = buildDownloadPlan(entry)
   return {
@@ -76,35 +72,4 @@ export function modelMetaFromCatalogEntry(entry: DialogCatalogEntry): ModelMeta 
     sizeBytes: entry.sizeBytes,
     fileCount: entry.files.length,
   }
-}
-
-function basename(path: string): string {
-  const idx = path.lastIndexOf('/')
-  return idx === -1 ? path : path.slice(idx + 1)
-}
-
-// The container builds `url` itself from the machine CatalogEntry's `source` +
-// `revision` + file segment, so matching on `url` alone is only reliable once
-// every caller populates `source` the way toDialogCatalogEntry does above.
-// `targetPath` is the raw file identifier from CatalogEntry.files (a repoPath
-// in this module's convention) and is always trustworthy, so it's the primary
-// fallback; basename matching is a last resort for callers that pass a
-// differently-shaped path.
-export function findPlanRow<R extends DownloadPlanRow>(
-  plan: readonly R[],
-  args: { url: string; targetPath: string },
-): R {
-  const byUrl = plan.find((row) => row.url === args.url)
-  if (byUrl) return byUrl
-
-  const byRepoPath = plan.find((row) => row.repoPath === args.targetPath)
-  if (byRepoPath) return byRepoPath
-
-  const targetBasename = basename(args.targetPath)
-  const byBasename = plan.find(
-    (row) => row.fileName === targetBasename || basename(row.repoPath) === targetBasename,
-  )
-  if (byBasename) return byBasename
-
-  throw new Error(`No download-plan entry for "${args.targetPath}" (url: ${args.url})`)
 }

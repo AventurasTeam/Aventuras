@@ -2,7 +2,7 @@
 // revision (the catalog's, or an HF id's resolved commit) with no cached-license substitution,
 // per docs/memory/model-management.md → License attestation.
 import type {
-  CatalogEntry,
+  CardSource,
   LicenseKind,
   ModelMeta,
 } from '@/components/compounds/embedder-download-dialog-machine'
@@ -121,17 +121,6 @@ async function fetchModelCardText(id: string, revision: string): Promise<string>
   return stripFrontmatter(await res.text())
 }
 
-type CardSource =
-  | { kind: 'catalog'; entry: CatalogEntry }
-  | {
-      kind: 'hf-id'
-      id: string
-      revision: string
-      sourceUrl: string
-      sizeBytes: number
-      fileCount: number
-    }
-
 function cardTarget(source: CardSource): { id: string; revision: string; meta: ModelMeta } {
   if (source.kind === 'catalog') {
     const { entry } = source
@@ -190,8 +179,4 @@ export async function fetchModelCard(source: CardSource): Promise<{
     licenseText: modelCardText,
     ...(cardLicense.link ? { licenseLink: cardLicense.link } : {}),
   }
-}
-
-export function resolveHfModel(): Promise<{ meta: ModelMeta; files: string[] }> {
-  return Promise.reject(new Error('HF-id model resolution is not implemented'))
 }

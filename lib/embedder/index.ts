@@ -104,8 +104,8 @@ export { EmbedderDownloadError, downloadFailureCode } from './download/failure'
 
 export {
   buildDownloadPlan,
-  findPlanRow,
   modelMetaFromCatalogEntry,
+  requireCatalogDim,
   toDialogCatalogEntry,
 } from './download/catalog-files'
 export type { CatalogDownloadPlanRow, DownloadPlanRow } from './download/catalog-files'

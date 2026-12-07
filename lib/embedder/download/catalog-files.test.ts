@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { getCatalogEntry } from '../catalog'
-import {
-  buildDownloadPlan,
-  findPlanRow,
-  modelMetaFromCatalogEntry,
-  toDialogCatalogEntry,
-} from './catalog-files'
+import { buildDownloadPlan, modelMetaFromCatalogEntry, toDialogCatalogEntry } from './catalog-files'
 
 const gemma = getCatalogEntry('onnx-community/embeddinggemma-300m-ONNX')
 if (!gemma) throw new Error('fixture missing: onnx-community/embeddinggemma-300m-ONNX')
@@ -110,42 +105,5 @@ describe('modelMetaFromCatalogEntry', () => {
       sizeBytes: entry.sizeBytes,
       fileCount: entry.files.length,
     })
-  })
-})
-
-describe('findPlanRow', () => {
-  it('matches by exact url first', () => {
-    const plan = buildDownloadPlan(minilm)
-    const target = plan[1]
-    const row = findPlanRow(plan, { url: target.url, targetPath: 'irrelevant' })
-    expect(row).toBe(target)
-  })
-
-  it('falls back to an exact repoPath match on targetPath', () => {
-    const plan = buildDownloadPlan(minilm)
-    const target = plan[0]
-    const row = findPlanRow(plan, {
-      url: 'https://example.invalid/nope',
-      targetPath: target.repoPath,
-    })
-    expect(row).toBe(target)
-  })
-
-  it('falls back to a basename match as a last resort', () => {
-    const plan = buildDownloadPlan(minilm)
-    const target = plan.find((row) => row.fileName === 'tokenizer.json')
-    if (!target) throw new Error('fixture missing tokenizer.json row')
-    const row = findPlanRow(plan, {
-      url: 'https://example.invalid/nope',
-      targetPath: '/some/other/tokenizer.json',
-    })
-    expect(row).toBe(target)
-  })
-
-  it('throws when nothing matches', () => {
-    const plan = buildDownloadPlan(minilm)
-    expect(() =>
-      findPlanRow(plan, { url: 'https://example.invalid/nope', targetPath: 'nope.bin' }),
-    ).toThrow()
   })
 })

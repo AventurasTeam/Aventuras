@@ -13,16 +13,15 @@ import { createDownloadResumable } from 'expo-file-system/legacy'
 
 import type { DialogDriver } from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
-import type { EmbedderAttestation } from '@/types/embedder-bridge'
 
-import { buildDownloadPlan, findPlanRow, requireCatalogDim } from './catalog-files'
 import { EmbedderDownloadError } from './failure'
-import { fetchModelCard, resolveHfModel } from './model-card'
-import type { CatalogModelEntry } from '../catalog'
+import { resolveHfModel } from './hf-model'
+import { checkInstallArgs } from './install-args'
+import { fetchModelCard } from './model-card'
 import { localModelMetaSchema, type LocalModelMeta } from '../installed'
 import { lazyModule } from '../lazy-module'
 import { modelDir } from '../local/paths.native'
-import { evictBundle, smokeTestLocal } from '../local/runtime.native'
+import { evictBundle, setLocalModelEp, smokeTestLocal } from '../local/runtime.native'
 
 const HASH_CHUNK_BYTES = 1024 * 1024
 
@@ -52,7 +51,7 @@ const loadQuickCrypto = lazyModule(
 )
 
 // Reads the file in fixed-size chunks so a large model.onnx never has to sit
-// fully in memory at once, per the task's streaming-hash requirement.
+// fully in memory at once.
 async function hashFile(file: File): Promise<string> {
   const { createHash } = await loadQuickCrypto()
   const hash = createHash('sha256')
@@ -80,9 +79,6 @@ async function sha256Hex(text: string): Promise<string> {
   return hash.digest('hex') as string
 }
 
-// createEmbedderDownloadDriver(entry) closes over the catalog entry it was
-// opened for — hosts (settings tab, onboarding) create one driver instance
-// per dialog open, matching the shipped dialog's memoized-init contract.
 // Thrown when the user cancels: distinguishes a deliberate stop from a network
 // failure so the dialog doesn't render "your download failed".
 class DownloadCancelledError extends Error {
@@ -115,8 +111,13 @@ function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
   }
 }
 
-export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDriver {
-  const plan = buildDownloadPlan(entry)
+// A committed install is never a partial: no download, stage or delete touches a folder holding one.
+function holdsManifest(dir: Directory): boolean {
+  return new File(dir, 'meta.json').exists
+}
+
+// One driver per dialog open (hosts create it with the dialog); every call names its model.
+export function createEmbedderDownloadDriver(): DialogDriver {
   let inFlight: ReturnType<typeof createDownloadResumable> | null = null
   let cancelled = false
 
@@ -125,21 +126,28 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
 
     resolveHfModel,
 
-    async downloadFile({ url, targetPath, onProgress }) {
-      const row = findPlanRow(plan, { url, targetPath })
-      const dir = modelDir(entry.id)
+    async downloadFile({ modelId, row, onProgress }) {
+      // Each attempt starts uncancelled: a Cancel stops the attempt it lands on, never the next.
+      cancelled = false
+      const dir = modelDir(modelId)
+      if (holdsManifest(dir)) {
+        throw new EmbedderDownloadError(
+          'invalid-request',
+          `${modelId} is already installed; refusing to download over it`,
+        )
+      }
       if (!dir.exists) dir.create({ intermediates: true })
 
       // Stage to `<fileName>.part` and rename into place only once the
       // transfer completes, so an interrupted download never leaves a
       // partial file sitting at the canonical install path. A leftover
       // `.part` from a previous launch is discarded rather than resumed.
-      // A completed file from an earlier attempt short-circuits, so a retry
-      // re-transfers only what actually failed rather than the whole manifest.
+      // A completed file from an earlier attempt short-circuits only when its
+      // hash is published and matches; a file with none downloads again (it is
+      // small: an HF-id JSON file outside LFS).
       const existingFinal = new File(dir, row.fileName)
       if (existingFinal.exists) {
-        const existingHash = await hashFile(existingFinal)
-        if (existingHash === row.expectedSha256) {
+        if (row.expectedSha256 !== null && (await hashFile(existingFinal)) === row.expectedSha256) {
           const size = existingFinal.size ?? 0
           onProgress(size, size)
           return
@@ -165,6 +173,8 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
       inFlight = resumable
       let result: Awaited<ReturnType<typeof resumable.downloadAsync>>
       try {
+        // A Cancel that landed while the steps above awaited had no transfer to pause.
+        if (cancelled) throw new DownloadCancelledError()
         for (let attempt = 0; ; attempt += 1) {
           try {
             result = attempt === 0 ? await resumable.downloadAsync() : await resumable.resumeAsync()
@@ -174,7 +184,7 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
             // Only the last error escapes, so log each attempt — otherwise a
             // disk-full followed by a transient blip reports the wrong cause.
             logger.warn('embedder.download_attempt_failed', {
-              modelId: entry.id,
+              modelId,
               fileName: row.fileName,
               attempt,
               error: error instanceof Error ? error.message : String(error),
@@ -206,46 +216,10 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
       partFile.rename(row.fileName)
     },
 
-    // Native has no separate stream-time verification (unlike desktop, which
-    // hashes inline in the main process while writing) — this does the real
-    // work of reading the just-downloaded file back and hashing it. The
-    // dialog's 'verifying' effect compares the result against its own
-    // expectedSha256 map and dispatches verify-progress/verify-failed itself.
-    async computeSha256(filePath) {
-      const row = findPlanRow(plan, { url: filePath, targetPath: filePath })
-      const dir = modelDir(entry.id)
-      // Mirrors desktop's `expectedSha256.toLowerCase()` tolerance (electron/
-      // embedder/downloads.ts) — the container compares this against the
-      // catalog's expected hash with a strict `!==`.
-      return (await hashFile(new File(dir, row.fileName))).toLowerCase()
-    },
-
-    async smokeTestEmbed() {
-      const { dim } = await smokeTestLocal(entry.id)
-      return requireCatalogDim(entry, dim)
-    },
-
-    async persistInstall({ meta, licenseText, dim }) {
-      const timestamp = Date.now()
-      const manifest = localModelMetaSchema.parse({
-        id: entry.id,
-        source: 'catalog',
-        installedAt: timestamp,
-        dim,
-        files: Object.keys(entry.files),
-      })
-      const attestation: EmbedderAttestation = {
-        source: 'catalog',
-        timestamp,
-        licenseSha256: await sha256Hex(licenseText),
-        sourceUrl: meta.source,
-        revision: meta.revision,
-      }
-      const dir = modelDir(entry.id)
-      if (!dir.exists) dir.create({ intermediates: true })
-      new File(dir, 'LICENSE.txt').write(licenseText)
-      new File(dir, '.attestation').write(JSON.stringify(attestation, null, 2))
-      writeManifest(dir, manifest)
+    // Native has no stream-time hash (desktop hashes inline in main): this reads the
+    // downloaded file back. The container compares it with the row's expected hash.
+    async computeSha256({ modelId, fileName }) {
+      return (await hashFile(new File(modelDir(modelId), fileName))).toLowerCase()
     },
 
     async cancelDownload() {
@@ -256,9 +230,35 @@ export function createEmbedderDownloadDriver(entry: CatalogModelEntry): DialogDr
       inFlight = null
     },
 
-    async deletePartial() {
-      await evictBundle(entry.id)
-      const dir = modelDir(entry.id)
+    stageImport: () => Promise.reject(new Error('File import is not available yet')),
+
+    cancelStage: () => Promise.resolve(),
+
+    async writeRuntimeEp({ modelId, ep }) {
+      await setLocalModelEp(modelId, ep, 'user', { test: false })
+    },
+
+    smokeTestEmbed: ({ modelId }) => smokeTestLocal(modelId),
+
+    async persistInstall(args) {
+      const { modelId } = args
+      const { licenseText, attestation, manifest } = await checkInstallArgs(args, sha256Hex)
+      const meta = localModelMetaSchema.parse({
+        id: modelId,
+        installedAt: attestation.timestamp,
+        ...manifest,
+      })
+      const dir = modelDir(modelId)
+      if (!dir.exists) dir.create({ intermediates: true })
+      if (licenseText !== null) new File(dir, 'LICENSE.txt').write(licenseText)
+      new File(dir, '.attestation').write(JSON.stringify(attestation, null, 2))
+      writeManifest(dir, meta)
+    },
+
+    async deletePartial(modelId) {
+      const dir = modelDir(modelId)
+      if (holdsManifest(dir)) return
+      await evictBundle(modelId)
       if (dir.exists) dir.delete()
     },
   }
