@@ -16,6 +16,7 @@ import {
   initDb,
 } from './db/service'
 import type { DbProxyMethod, DbProxyQuery } from './db/types'
+import { createDownloadAborts } from './embedder/download-aborts'
 import { deletePartial, downloadFile, persistInstall } from './embedder/downloads'
 import { embedderCallHandlers } from './embedder/handlers'
 import { createImportPicks } from './embedder/imports'
@@ -34,7 +35,7 @@ import { appResponseHeaders } from './response-headers'
 
 // Abort handles for in-flight downloads, so a renderer cancel actually stops
 // the transfer instead of only hiding its progress.
-const downloadAborts = new Map<string, AbortController>()
+const downloadAborts = createDownloadAborts()
 
 const embedderCalls = embedderCallHandlers()
 
@@ -230,6 +231,7 @@ function createWindow(): void {
     guard.guarded = false
     guard.confirmedReload = false
     importPicks.releaseFor(senderId)
+    downloadAborts.cancelFor(senderId)
   })
 
   // will-prevent-unload fires instead of a prompt on a blocked unload. Doing nothing keeps the
@@ -257,8 +259,9 @@ function createWindow(): void {
   win.webContents.on('did-navigate', () => {
     guard.guarded = false
     guard.confirmedReload = false
-    // The document holding a pick's handle went with the navigation.
+    // The document holding a pick's handle, or running a download, went with the navigation.
     importPicks.releaseFor(senderId)
+    downloadAborts.cancelFor(senderId)
   })
 
   // Fail-open: only a live renderer that armed the guard gets asked.
@@ -275,6 +278,7 @@ function createWindow(): void {
   win.on('closed', () => {
     windowGuards.delete(win.id)
     importPicks.releaseFor(senderId)
+    downloadAborts.cancelFor(senderId)
   })
 
   if (isDev) {
@@ -378,18 +382,14 @@ async function boot(): Promise<void> {
           message: error instanceof Error ? error.message : String(error),
         }
       }
-      // One controller per model: the dialog downloads a model's files in
-      // series, so a later file replaces the entry its predecessor left.
-      const controller = new AbortController()
-      downloadAborts.get(args.modelId)?.abort()
-      downloadAborts.set(args.modelId, controller)
+      const { signal, end } = downloadAborts.begin(args.modelId, event.sender.id)
 
       return downloadFile({
         url,
         destDir,
         fileName,
         expectedSha256,
-        signal: controller.signal,
+        signal,
         onProgress: (bytesReceived, bytesTotal) => {
           if (event.sender.isDestroyed()) return
           event.sender.send('embedder:download-progress', {
@@ -399,13 +399,11 @@ async function boot(): Promise<void> {
             bytesTotal,
           })
         },
-      }).finally(() => {
-        if (downloadAborts.get(args.modelId) === controller) downloadAborts.delete(args.modelId)
-      })
+      }).finally(end)
     },
   )
   ipcMain.handle('embedder:cancel-download', (_e, args: { modelId: string }) => {
-    downloadAborts.get(args.modelId)?.abort()
+    downloadAborts.cancel(args.modelId)
   })
   ipcMain.handle(
     'embedder:persist-install',
