@@ -9,7 +9,7 @@
 // imports it explicitly from 'expo-file-system/legacy' alongside the new
 // Directory/File classes for everything else.
 import { File, type Directory } from 'expo-file-system'
-import { createDownloadResumable } from 'expo-file-system/legacy'
+import { copyAsync, createDownloadResumable } from 'expo-file-system/legacy'
 
 import type {
   DialogDriver,
@@ -128,9 +128,6 @@ class ImportCancelledError extends Error {
   }
 }
 
-// Main's manifest file-name rule (electron/embedder/paths.ts): a sidecar keeps its picked name on disk.
-const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-
 function importSetMessage(problem: ImportSetProblem): string {
   switch (problem.kind) {
     case 'graph-count':
@@ -158,12 +155,6 @@ async function stagePick(
   const problem = importSetProblem(picked)
   if (problem) throw new Error(importSetMessage(problem))
   const targets = picked.map((file) => ({ uri: file.uri, fileName: stagedFileName(file.name) }))
-  const unsafe = targets.find((target) => !SAFE_FILE_NAME.test(target.fileName))
-  if (unsafe) {
-    throw new Error(
-      `${unsafe.fileName} can't be imported: a model file name uses only letters, digits, '.', '_' and '-'`,
-    )
-  }
 
   const dir = modelDir(modelId)
   if (holdsManifest(dir)) throw new Error(`${modelId} is already installed`)
@@ -179,7 +170,8 @@ async function stagePick(
     for (const target of targets) {
       if (isCancelled()) throw new ImportCancelledError()
       const file = new File(dir, target.fileName)
-      new File(target.uri).copy(file)
+      // File.copy rejects a content:// source and runs on the JS thread; the legacy copy streams natively.
+      await copyAsync({ from: target.uri, to: file.uri })
       staged.push({ fileName: target.fileName, sha256: (await hashFile(file)).toLowerCase() })
     }
     if (isCancelled()) throw new ImportCancelledError()

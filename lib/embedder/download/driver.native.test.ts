@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import { getDocumentAsync } from 'expo-document-picker'
-import { createDownloadResumable } from 'expo-file-system/legacy'
+import { copyAsync, createDownloadResumable } from 'expo-file-system/legacy'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type {
@@ -26,6 +26,7 @@ const disk = vi.hoisted(() => ({
   failRenameTo: null as string | null,
   failDeleteOf: null as RegExp | null,
   failCopyOf: null as RegExp | null,
+  onCopy: null as ((sourceName: string) => void) | null,
 }))
 
 vi.mock('expo-file-system', () => {
@@ -87,14 +88,12 @@ vi.mock('expo-file-system', () => {
       disk.files.set(target, content)
       disk.log.push(`rename ${this.name} -> ${newName}`)
     }
-    // expo's copy refuses an existing destination, like rename.
-    copy(destination: { uri: string; name: string }): void {
-      if (disk.failCopyOf?.test(this.name)) throw new Error('copy failed')
-      const content = disk.files.get(this.uri)
-      if (content === undefined) throw new Error(`${this.name} does not exist`)
-      if (disk.files.has(destination.uri)) throw new Error(`${destination.name} already exists`)
-      disk.files.set(destination.uri, content)
-      disk.log.push(`copy ${this.name} -> ${destination.name}`)
+    // The real copy reads through a java.io.File, which refuses a content:// source.
+    copy(): void {
+      if (this.uri.startsWith('content://')) {
+        throw new Error(`This method cannot be used with content URIs: ${this.uri}`)
+      }
+      throw new Error('the stage copies through the legacy copyAsync')
     }
     open() {
       const bytes = bytesOf(disk.files.get(this.uri) ?? '')
@@ -112,7 +111,20 @@ vi.mock('expo-file-system', () => {
   return { Directory, File, Paths: { document: 'file:///documents' } }
 })
 
-vi.mock('expo-file-system/legacy', () => ({ createDownloadResumable: vi.fn() }))
+vi.mock('expo-file-system/legacy', () => ({
+  createDownloadResumable: vi.fn(),
+  // Like the real one: an async copy that takes a content:// source and refuses nothing it can read.
+  copyAsync: vi.fn(async ({ from, to }: { from: string; to: string }) => {
+    const sourceName = from.slice(from.lastIndexOf('/') + 1)
+    const destinationName = to.slice(to.lastIndexOf('/') + 1)
+    disk.onCopy?.(sourceName)
+    if (disk.failCopyOf?.test(sourceName)) throw new Error('copy failed')
+    const content = disk.files.get(from)
+    if (content === undefined) throw new Error(`${sourceName} does not exist`)
+    disk.files.set(to, content)
+    disk.log.push(`copy ${sourceName} -> ${destinationName}`)
+  }),
+}))
 
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: vi.fn() }))
 
@@ -198,6 +210,8 @@ beforeEach(() => {
   disk.failRenameTo = null
   disk.failDeleteOf = null
   disk.failCopyOf = null
+  disk.onCopy = null
+  vi.mocked(copyAsync).mockClear()
   vi.mocked(getDocumentAsync).mockReset()
   vi.mocked(createDownloadResumable).mockReset()
   vi.mocked(smokeTestLocal).mockReset()
@@ -620,6 +634,15 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     expect(fileAt('model_quantized.onnx_data')).toBe('WEIGHTS')
     expect(fileAt('model_quantized.onnx')).toBeUndefined()
     expect(fileAt('meta.json')).toBeUndefined()
+    expect(copyAsync).toHaveBeenCalledTimes(5)
+    expect(copyAsync).toHaveBeenCalledWith({
+      from: 'content://picks/model_quantized.onnx',
+      to: `${dirOf()}/model.onnx`,
+    })
+    expect(copyAsync).toHaveBeenCalledWith({
+      from: 'content://picks/model_quantized.onnx_data',
+      to: `${dirOf()}/model_quantized.onnx_data`,
+    })
   })
 
   it('refuses an incomplete set before any copy, naming the missing file', async () => {
@@ -642,13 +665,13 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     expect(copies()).toEqual([])
   })
 
-  it("refuses a sidecar whose name main's file-name rule refuses before any copy", async () => {
+  it('refuses a sidecar whose name main cannot write before any copy', async () => {
     const { 'model_quantized.onnx_data': _weights, ...rest } = PICKED
     const bundle = await pickSet({ ...rest, 'my weights.onnx_data': 'WEIGHTS' })
 
     await expect(
       createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle }),
-    ).rejects.toThrow()
+    ).rejects.toThrow(/Not part of a model/)
     expect(copies()).toEqual([])
   })
 
@@ -704,9 +727,24 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     const staging = driver.stageImport({ modelId: MODEL_ID, bundle })
     const outcome = expect(staging).rejects.toThrow('Import cancelled')
     await driver.cancelStage(MODEL_ID)
+    expect(disk.dirs.has(dirOf())).toBe(false)
     await outcome
 
     expect(copies()).toEqual(['copy model_quantized.onnx -> model.onnx'])
+  })
+
+  it('rejects a cancel that lands while the last file is copied and hashed, deleting the folder', async () => {
+    const bundle = await pickSet(PICKED)
+    const driver = createEmbedderDownloadDriver()
+    disk.onCopy = (sourceName) => {
+      if (sourceName === 'tokenizer_config.json') void driver.cancelStage(MODEL_ID)
+    }
+
+    await expect(driver.stageImport({ modelId: MODEL_ID, bundle })).rejects.toThrow(
+      'Import cancelled',
+    )
+
+    expect(copies()).toHaveLength(5)
     expect(disk.dirs.has(dirOf())).toBe(false)
   })
 
