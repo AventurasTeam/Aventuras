@@ -857,9 +857,12 @@ or `user` source reads as absent on both sides.
   `Select` layer order, the phone `Select` closing an open keyboard, and
   the keyboard frame `DialogContent` and `AlertDialogContent` share. An
   AVD pass with the keyboard up checked the embedder download dialog,
-  the close-chapter modal, the review window and AI assist at tablet
-  width, the collision and import dialogs, and an `AlertDialog`
-  (rollback).
+  the close-chapter modal, the review window at tablet width, the
+  collision and import dialogs, and an `AlertDialog` (rollback, whose
+  Cancel sat under the keyboard until the frame reached
+  `AlertDialogContent`). AI assist was checked only in part: its result
+  list stayed out of reach, since wizard assist calls fail on Android
+  against the mock (triaged).
 
 ### Deviations from the brief
 
@@ -943,15 +946,16 @@ comments cite them.
 - **A native `Select` opens above a dialog**: its layer sits at
   `zIndex` 60, between `Dialog`'s overlay (50) and the Toaster (100),
   on the phone sheet and the tablet popover alike. The phone sheet also
-  closes a keyboard already up first. This is new canon: `forms.md`
-  had the sheet lift with the keyboard, and only `sheet.tsx` closed it
-  first.
+  closes a keyboard already up first. That part is new canon for
+  `Select`: `forms.md` had its sheet lift with the keyboard, and the
+  lesson called its gap accepted. It aligns `Select` with the rule
+  `overlays.md` already set for `Sheet`.
 - **A phone dialog stays above the soft keyboard.** `DialogContent`
   and `AlertDialogContent` reserve the keyboard's height and cap the
   panel against the space left, and `InstallOptionsForm` scrolls its
   fields above pinned actions, so `Cancel` stays reachable with
-  `Advanced` open. Also new canon in `overlays.md`; before, a dialog's
-  cap ignored the keyboard.
+  `Advanced` open. Also new canon, in `overlays.md` and
+  `alert-dialog.md`; before, a dialog's cap ignored the keyboard.
 
 ### Monitor outcomes
 
