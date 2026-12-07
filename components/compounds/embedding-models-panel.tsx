@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import {
@@ -11,8 +11,16 @@ import { Button } from '@/components/ui/button'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-installed-models'
+import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
+import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { setEmbedderDefaults } from '@/lib/actions'
-import { db, runInTransaction } from '@/lib/db'
+import {
+  db,
+  listStoryEmbeddingStatus,
+  queryRows,
+  runInTransaction,
+  type StoryEmbeddingStatusRow,
+} from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
   EMBEDDER_CATALOG,
@@ -54,6 +62,7 @@ import {
   type EpChange,
   type EpChanges,
 } from './embedding-models-panel-logic'
+import { EmbeddingStatusList } from './embedding-status-list'
 import { ExecutionProviderSelect } from './execution-provider-select'
 import { ImporterMenu, type ImporterMenuOption } from './importer-menu'
 import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
@@ -143,6 +152,9 @@ type DialogSession = {
   pickHandle: string | null
 }
 
+const readStoryStatus = (): Promise<StoryEmbeddingStatusRow[]> =>
+  listStoryEmbeddingStatus(queryRows)
+
 export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's listInstalledLocal. */
   listInstalled?: () => Promise<InstalledModelInfo[]>
@@ -152,6 +164,8 @@ export type EmbeddingModelsPanelProps = {
   createDriver?: CreateDriverFn
   /** Injectable seam for stories/tests — defaults to lib/embedder's pickImportFiles (the platform's picker). */
   pickImportFiles?: () => Promise<ImportBundle | null>
+  /** Injectable seam for stories/tests — defaults to lib/db's listStoryEmbeddingStatus. */
+  listStoryStatus?: () => Promise<StoryEmbeddingStatusRow[]>
   /**
    * The row's whole overflow control (`⋯` handle included), beside the trigger; defaults to Remove.
    * Called in render inside the rows' `map`: return an element, call no hooks in it.
@@ -172,6 +186,7 @@ export function EmbeddingModelsPanel({
   runTest = testInstalledModel,
   createDriver = createEmbedderDownloadDriver,
   pickImportFiles = pickPlatformImportFiles,
+  listStoryStatus = readStoryStatus,
   renderRowMenu = removeRowMenu,
   platformKey = embedderPlatformKey(),
   setModelEp = setStoredModelEp,
@@ -275,6 +290,34 @@ export function EmbeddingModelsPanel({
       prev[model.dirName] === testing ? { ...prev, [model.dirName]: settled } : prev,
     )
   }
+
+  const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const surfaceNavigate = useSurfaceNavigate()
+  const focused = useIsRouteFocused()
+  const [statusRows, setStatusRows] = useState<readonly StoryEmbeddingStatusRow[] | null>(null)
+
+  // A new listing means an install, a removal or an EP change landed; a return to App Settings
+  // may follow a re-index in the Story Settings pushed over it. Either can change what's listed.
+  useEffect(() => {
+    if (!focused) return
+    let current = true
+    void listStoryStatus().then(
+      (rows) => {
+        if (current) setStatusRows(rows)
+      },
+      (error: unknown) => {
+        logger.warn('embedder.story_status_read_failed', { error: messageOf(error) })
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [listStoryStatus, installed, focused])
+
+  const openStorySettings = useCallback(
+    (storyId: string) => surfaceNavigate(`/story-settings/${storyId}?tab=memory`),
+    [surfaceNavigate],
+  )
 
   const onInstalled = useCallback(
     (modelId: string) => {
@@ -434,6 +477,13 @@ export function EmbeddingModelsPanel({
           {t('settings:embedding.pickFailed', { error: pickError })}
         </Text>
       )}
+      <EmbeddingStatusList
+        rows={statusRows}
+        installed={installed}
+        installedFailed={installedState.status === 'error'}
+        providers={providers}
+        onOpenStory={openStorySettings}
+      />
       <CuratedModelPicker
         open={pickerOpen}
         onOpenChange={setPickerOpen}

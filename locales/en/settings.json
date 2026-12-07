@@ -213,6 +213,18 @@
       },
       "checkFailed": "Couldn't check which stories use this model. Try again.",
       "failed": "Couldn't remove the model: {{message}}"
+    },
+    "status": {
+      "heading": "Embedding status across stories",
+      "pending_one": "{{count}} row pending re-embed under {{model}}.",
+      "pending_other": "{{count}} rows pending re-embed under {{model}}.",
+      "pendingNoModel_one": "{{count}} row pending re-embed.",
+      "pendingNoModel_other": "{{count}} rows pending re-embed.",
+      "unavailable": "Current embedder unavailable.",
+      "listingFailed": "Couldn't check whether this embedding model is installed.",
+      "empty": "No stories have pending re-embeds.",
+      "openStorySettings": "Open story settings",
+      "openStorySettingsA11y": "Open story settings for {{title}}"
     }
   },
   "embedderDefault": {

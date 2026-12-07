@@ -4,7 +4,12 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DbCtx } from '@/lib/actions'
-import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, storyDefinitionSchema } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  STORY_SETTINGS_DEFAULTS,
+  storyDefinitionSchema,
+  type StoryEmbeddingStatusRow,
+} from '@/lib/db'
 import {
   __resetRemovalMarksForTest,
   EMBEDDER_CATALOG,
@@ -182,6 +187,35 @@ vi.mock('./embedder-download-dialog', async () => {
   return { EmbedderDownloadDialog: FakeDownloadDialog }
 })
 
+const surfaceNavigate = vi.hoisted(() => vi.fn<(path: string) => void>())
+vi.mock('@/hooks/use-surface-navigate', () => ({ useSurfaceNavigate: () => surfaceNavigate }))
+
+// App Settings' route focus, driven by the tests; focused until a test blurs it.
+const routeFocus = vi.hoisted(() => {
+  let focused = true
+  const listeners = new Set<() => void>()
+  return {
+    read: () => focused,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    set: (next: boolean) => {
+      focused = next
+      for (const listener of listeners) listener()
+    },
+  }
+})
+vi.mock('@/hooks/use-is-route-focused', async () => {
+  const { useSyncExternalStore } = await import('react')
+  return {
+    useIsRouteFocused: () =>
+      useSyncExternalStore(routeFocus.subscribe, routeFocus.read, routeFocus.read),
+  }
+})
+
 const [LIGHTWEIGHT, MULTILINGUAL] = EMBEDDER_CATALOG.models
 
 const never = () => new Promise<never>(() => {})
@@ -234,6 +268,7 @@ const CORRUPT_LIGHTWEIGHT: InstalledModelInfo = {
 
 const noneInstalled = vi.fn(async (): Promise<InstalledModelInfo[]> => [])
 const pickFiles = vi.fn(async (): Promise<ImportBundle | null> => PICKED)
+const noStoryStatus = vi.fn(async (): Promise<StoryEmbeddingStatusRow[]> => [])
 const kicks: string[] = []
 
 async function seed(over: {
@@ -266,6 +301,7 @@ function renderPanel(props: Partial<EmbeddingModelsPanelProps> = {}) {
       listInstalled={noneInstalled}
       createDriver={() => STUB_DRIVER}
       pickImportFiles={pickFiles}
+      listStoryStatus={noStoryStatus}
       {...props}
     />,
   )
@@ -327,6 +363,9 @@ beforeEach(() => {
   releasePick.mockClear()
   noneInstalled.mockClear()
   pickFiles.mockClear()
+  noStoryStatus.mockClear()
+  surfaceNavigate.mockClear()
+  routeFocus.set(true)
   kicks.length = 0
   setDrainKickSink((storyId) => {
     kicks.push(storyId)
@@ -783,5 +822,149 @@ describe('EmbeddingModelsPanel — last tested labels', () => {
     const tested = screen.getByTestId(`embedding-model-row-${MULTILINGUAL.id}`)
     expect(await within(tested).findByText(lastTestedLabel(refreshedAt, refreshedAt))).toBeTruthy()
     expect(within(untouched).getByText(lastTestedLabel(testedAt, refreshedAt))).toBeTruthy()
+  })
+})
+
+const AT = Date.UTC(2026, 5, 1, 12, 0)
+
+const ASH_ROW: StoryEmbeddingStatusRow = {
+  storyId: 's-ash',
+  title: 'Ash and Ember',
+  status: 'active',
+  staleTotal: 3,
+  settings: { ...STORY_SETTINGS_DEFAULTS },
+}
+
+function hfRow(id: string): InstalledModelInfo {
+  return {
+    id,
+    dirName: sanitizeModelDirName(id),
+    sizeBytes: 90_000_000,
+    corruptMeta: false,
+    source: 'hf-id',
+    installedAt: AT,
+    dim: 384,
+    files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+    missingFiles: [],
+  }
+}
+
+describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
+  it("Open story settings navigates to that story's Memory tab", async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)]),
+      listStoryStatus: vi.fn(async () => [ASH_ROW]),
+    })
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: t('settings:embedding.status.openStorySettingsA11y', { title: 'Ash and Ember' }),
+      }),
+    )
+
+    expect(surfaceNavigate).toHaveBeenCalledWith('/story-settings/s-ash?tab=memory')
+  })
+
+  it('re-reads when an install changes the installed listing', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const listInstalled = vi.fn(async (): Promise<InstalledModelInfo[]> => [])
+    const listStatus = vi.fn(async (): Promise<StoryEmbeddingStatusRow[]> => [])
+    renderPanel({ listInstalled, listStoryStatus: listStatus })
+    await whenAddReady()
+    const readsBefore = listStatus.mock.calls.length
+
+    listInstalled.mockResolvedValue([hfRow('acme/hf-embed')])
+    await installVia('hf-id')
+
+    await waitFor(() => expect(listStatus.mock.calls.length).toBe(readsBefore + 1))
+  })
+
+  it('re-reads when an EP change or a removal replaces the listing', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const row = testedRow(LIGHTWEIGHT, AT)
+    const listStatus = vi.fn(async (): Promise<StoryEmbeddingStatusRow[]> => [])
+    renderPanel({ listInstalled: vi.fn(async () => [row]), listStoryStatus: listStatus })
+    await whenAddReady()
+    const readsBefore = listStatus.mock.calls.length
+
+    await act(async () => {
+      await refreshInstalledModels(async () => [
+        { ...row, runtimeEp: { ep: 'xnnpack', source: 'user' } },
+      ])
+    })
+    expect(listStatus.mock.calls.length).toBe(readsBefore + 1)
+
+    await act(async () => {
+      await refreshInstalledModels(async () => [])
+    })
+    expect(listStatus.mock.calls.length).toBe(readsBefore + 2)
+  })
+
+  it("doesn't re-read for a refresh that lands the same listing", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const listStatus = vi.fn(async (): Promise<StoryEmbeddingStatusRow[]> => [])
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)]),
+      listStoryStatus: listStatus,
+    })
+    await whenAddReady()
+    const readsBefore = listStatus.mock.calls.length
+
+    await act(async () => {
+      await refreshInstalledModels(async () => [testedRow(LIGHTWEIGHT, AT)])
+    })
+
+    expect(listStatus.mock.calls.length).toBe(readsBefore)
+  })
+
+  it('re-reads when App Settings regains focus, not when it loses it', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const listStatus = vi.fn(async (): Promise<StoryEmbeddingStatusRow[]> => [])
+    renderPanel({ listStoryStatus: listStatus })
+    await whenAddReady()
+    const readsBefore = listStatus.mock.calls.length
+
+    act(() => routeFocus.set(false))
+    expect(listStatus.mock.calls.length).toBe(readsBefore)
+
+    act(() => routeFocus.set(true))
+    expect(listStatus.mock.calls.length).toBe(readsBefore + 1)
+  })
+
+  it('keeps the rows it has when a later read fails', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    const listStatus = vi
+      .fn<() => Promise<StoryEmbeddingStatusRow[]>>()
+      .mockResolvedValueOnce([ASH_ROW])
+      .mockRejectedValue(new Error('db offline'))
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)]),
+      listStoryStatus: listStatus,
+    })
+    expect(await screen.findByText('Ash and Ember')).toBeTruthy()
+    await whenAddReady()
+    const readsBefore = listStatus.mock.calls.length
+
+    act(() => routeFocus.set(false))
+    act(() => routeFocus.set(true))
+    await waitFor(() => expect(listStatus.mock.calls.length).toBe(readsBefore + 1))
+    await act(async () => {})
+
+    expect(screen.getByText('Ash and Ember')).toBeTruthy()
+  })
+
+  it('gives a local story a reason, not "not installed", once the listing has failed', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    renderPanel({
+      listInstalled: vi.fn(async (): Promise<InstalledModelInfo[]> => {
+        throw new Error('scan failed')
+      }),
+      listStoryStatus: vi.fn(async () => [ASH_ROW]),
+    })
+
+    expect(await screen.findByText('Ash and Ember')).toBeTruthy()
+    expect(screen.getByText(t('settings:embedding.status.listingFailed'))).toBeTruthy()
+    expect(screen.queryByText(t('storySettings:memory.reason.modelNotInstalled'))).toBeNull()
   })
 })

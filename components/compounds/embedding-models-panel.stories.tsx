@@ -3,7 +3,11 @@ import { View } from 'react-native'
 import { expect, fn, mocked, screen, spyOn, userEvent, waitFor, within } from 'storybook/test'
 
 import { Text } from '@/components/ui/text'
-import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  STORY_SETTINGS_DEFAULTS,
+  type StoryEmbeddingStatusRow,
+} from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
   CORE_LOCAL_FILES,
@@ -122,11 +126,14 @@ function triggerOf(row: HTMLElement, id: string): HTMLElement | null {
   return within(row).getByText(id).closest('button')
 }
 
+const noStoryStatus = (): Promise<StoryEmbeddingStatusRow[]> => Promise.resolve([])
+
 const meta: Meta<typeof EmbeddingModelsPanel> = {
   title: 'Compounds/EmbeddingModelsPanel',
   component: EmbeddingModelsPanel,
   parameters: { layout: 'padded' },
   tags: ['autodocs'],
+  args: { listStoryStatus: noStoryStatus },
   beforeEach: () => {
     installedModelsStore.__reset()
     appSettingsStore.__reset()
@@ -1443,5 +1450,70 @@ export const DownloadDialogSurvivesFailedRefresh: Story = {
       ),
     ).toBeInTheDocument()
     expect(dialog).toBeInTheDocument()
+  },
+}
+
+const STATUS_ROWS: StoryEmbeddingStatusRow[] = [
+  {
+    storyId: 's-ash',
+    title: 'Ash and Ember',
+    status: 'active',
+    staleTotal: 12,
+    settings: { ...STORY_SETTINGS_DEFAULTS },
+  },
+  {
+    storyId: 's-night',
+    title: 'The Long Night',
+    status: 'archived',
+    staleTotal: 0,
+    settings: { ...STORY_SETTINGS_DEFAULTS, embedding_model_id: 'acme/removed-embed' },
+  },
+]
+
+/** The aggregate under the installed models: a stale story and a broken one at zero. */
+export const StatusAggregateRows: Story = {
+  args: {
+    listInstalled: listing(curated(LIGHTWEIGHT)),
+    createDriver: stubDriver,
+    listStoryStatus: () => Promise.resolve(STATUS_ROWS),
+  },
+  play: async () => {
+    const ash = await screen.findByTestId('embedding-status-row-s-ash', undefined, DIALOG_WAIT)
+    expect(
+      within(ash).getByText('12 rows pending re-embed under MiniLM-L6 (lightweight).'),
+    ).toBeInTheDocument()
+    expect(within(ash).getByText("They embed before their branch's next turn.")).toBeInTheDocument()
+    const night = await screen.findByTestId('embedding-status-row-s-night', undefined, DIALOG_WAIT)
+    expect(within(night).getByText('Current embedder unavailable.')).toBeInTheDocument()
+    expect(
+      within(night).getByText("The current embedding model isn't installed on this device."),
+    ).toBeInTheDocument()
+  },
+}
+
+export const StatusAggregateEmpty: Story = {
+  args: { listInstalled: listing(curated(LIGHTWEIGHT)), createDriver: stubDriver },
+  play: async () => {
+    expect(
+      await screen.findByText('No stories have pending re-embeds.', undefined, DIALOG_WAIT),
+    ).toBeInTheDocument()
+  },
+}
+
+/** A failed listing: the stale story reads the listing-failed reason, never "not installed". */
+export const StatusAggregateListingFailed: Story = {
+  args: {
+    listInstalled: () => Promise.reject(new Error('disk read failed')),
+    createDriver: stubDriver,
+    listStoryStatus: () => Promise.resolve(STATUS_ROWS),
+  },
+  play: async () => {
+    const ash = await screen.findByTestId('embedding-status-row-s-ash', undefined, DIALOG_WAIT)
+    expect(
+      await within(ash).findByText("Couldn't check whether this embedding model is installed."),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText("The current embedding model isn't installed on this device."),
+    ).toBeNull()
   },
 }
