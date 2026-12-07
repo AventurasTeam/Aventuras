@@ -9,6 +9,7 @@ import { abortedEmbedError } from './cancel'
 import { embeddersRoot, modelDir } from './paths.native'
 import { meanPoolAndNormalize } from './pooling'
 import { onLocalModelIdle, withLocalModelHold } from './removal-mark'
+import { replaceFileText } from './replace-file.native'
 import { sanitizeModelDirName } from './sanitize'
 import { getCatalogEntry } from '../catalog'
 import {
@@ -371,7 +372,8 @@ export function setLocalModelEp(
     if (!dir.exists) throw new EmbedderInitError(`No model folder for ${modelId}.`)
     if (opts.test) await testSessionUnder(modelId, ep)
     try {
-      writeRuntimeJson(dir, { ep, source })
+      // A crash mid-swap leaves no runtime.json, which reads as the default EP.
+      replaceFileText(dir, 'runtime.json', JSON.stringify({ ep, source } satisfies RuntimeEp))
     } catch (error) {
       throw epChangeFailure(error)
     }
@@ -397,28 +399,6 @@ async function testSessionUnder(modelId: string, ep: ExecutionProviderName): Pro
     throw epChangeFailure(error)
   } finally {
     await releaseBundle(modelId, Promise.resolve(bundle))
-  }
-}
-
-// expo's File.rename refuses an existing destination, so the old file goes just before the rename;
-// a crash between the two leaves no runtime.json, which reads as the default EP.
-function writeRuntimeJson(dir: Directory, runtime: RuntimeEp): void {
-  const temp = new File(dir, `runtime.json.${crypto.randomUUID()}.tmp`)
-  temp.write(JSON.stringify(runtime))
-  try {
-    const current = new File(dir, 'runtime.json')
-    if (current.exists) current.delete()
-    temp.rename('runtime.json')
-  } catch (error) {
-    try {
-      if (temp.exists) temp.delete()
-    } catch (cleanupError) {
-      logger.warn('embedder.runtime_temp_cleanup_failed', {
-        dir: dir.uri,
-        error: messageOf(cleanupError),
-      })
-    }
-    throw error
   }
 }
 
