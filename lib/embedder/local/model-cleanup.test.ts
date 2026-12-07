@@ -91,3 +91,36 @@ describe('awaitModelCleanup', () => {
     expect(settled).toBe(true)
   })
 })
+
+describe('runModelCleanup — the cleanups pending before it', () => {
+  it('hands the cleanup the settlement of earlier cleanups only, not later ones', async () => {
+    const first = deferred()
+    const later = deferred()
+    const order: string[] = []
+    void runModelCleanup('acme/ordered', () => first.promise)
+    const second = runModelCleanup('acme/ordered', async (earlier) => {
+      await earlier
+      order.push('second')
+    })
+    void runModelCleanup('acme/ordered', () => later.promise)
+
+    await flush()
+    expect(order).toEqual([])
+
+    first.resolve()
+    await second
+    expect(order).toEqual(['second'])
+
+    later.resolve()
+    await awaitModelCleanup('acme/ordered')
+  })
+
+  it('settles the earlier cleanups at once when none is pending', async () => {
+    let waited = false
+    await runModelCleanup('acme/first-in-line', async (earlier) => {
+      await earlier
+      waited = true
+    })
+    expect(waited).toBe(true)
+  })
+})

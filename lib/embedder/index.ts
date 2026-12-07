@@ -92,7 +92,11 @@ export {
   withLocalModelHold,
 } from './local/removal-mark'
 
-export { awaitModelCleanup, runModelCleanup } from './local/model-cleanup'
+export {
+  __resetModelCleanupsForTest,
+  awaitModelCleanup,
+  runModelCleanup,
+} from './local/model-cleanup'
 
 export { embedAndBuildVecOps, embedRowsToVecOps, embedTexts, testEmbedder } from './service'
 export type { EmbedIntent } from './service'

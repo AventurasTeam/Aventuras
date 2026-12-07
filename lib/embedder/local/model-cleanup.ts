@@ -8,12 +8,18 @@ const pending = new Map<string, Set<Promise<void>>>()
 /**
  * Runs `cleanup` (a partial folder's delete) as the model's registered cleanup and returns its
  * settlement. It never rejects: a failure is logged, and the next attempt still starts.
+ * `earlier` settles once every cleanup of the folder pending at registration has; awaiting it
+ * keeps deletes in registration order without waiting on this cleanup itself.
  */
-export function runModelCleanup(modelId: string, cleanup: () => Promise<void>): Promise<void> {
+export function runModelCleanup(
+  modelId: string,
+  cleanup: (earlier: Promise<void>) => Promise<void>,
+): Promise<void> {
   const key = sanitizeModelDirName(modelId)
+  const earlier = Promise.all([...(pending.get(key) ?? [])]).then(() => {})
   const run = (async () => {
     try {
-      await cleanup()
+      await cleanup(earlier)
     } catch (err) {
       logger.warn('embedder.model_cleanup_failed', {
         modelId,
@@ -43,4 +49,8 @@ export async function awaitModelCleanup(modelId: string): Promise<void> {
     if (runs === undefined || runs.size === 0) return
     await Promise.all([...runs])
   }
+}
+
+export function __resetModelCleanupsForTest(): void {
+  pending.clear()
 }

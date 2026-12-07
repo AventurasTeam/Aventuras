@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { logger } from '@/lib/diagnostics'
 import {
+  __resetModelCleanupsForTest,
   __resetRemovalMarksForTest,
   awaitModelCleanup,
   buildDownloadPlan,
@@ -336,12 +337,19 @@ async function confirmOptions(): Promise<void> {
 
 const REMOVAL_REFUSAL = (id: string) => `Can't use ${id}: a remove of this model is under way.`
 
+// Bounded, so a cleanup that never settles (a deadlock) fails its own test, not every later one.
+const CLEANUP_SETTLE_MS = 2000
+
 afterEach(async () => {
   cleanup()
   __resetRemovalMarksForTest()
   pickedOptions.current = null
-  await awaitModelCleanup(MODEL_ID)
-  await awaitModelCleanup(CURATED.id)
+  const settled = await Promise.race([
+    Promise.all([awaitModelCleanup(MODEL_ID), awaitModelCleanup(CURATED.id)]).then(() => true),
+    new Promise<false>((resolve) => setTimeout(() => resolve(false), CLEANUP_SETTLE_MS)),
+  ])
+  __resetModelCleanupsForTest()
+  if (!settled) throw new Error('A model cleanup never settled')
 })
 
 describe('EmbedderDownloadDialog — an HF-id install', () => {
@@ -702,27 +710,70 @@ describe('EmbedderDownloadDialog — a curated install', () => {
     },
   )
 
-  it('cleans up a run abandoned while it waits on an earlier cleanup, without deadlock', async () => {
+  it('cleans up a run abandoned while it waits on an earlier cleanup, after it, without deadlock', async () => {
+    const order: string[] = []
     const earlier = deferred()
-    void runModelCleanup(CURATED.id, () => earlier.promise)
+    void runModelCleanup(CURATED.id, async () => {
+      await earlier.promise
+      order.push('earlier:settled')
+    })
     try {
-      const { driver } = fakeDriver()
+      const { driver } = fakeDriver({
+        deletePartial: async () => {
+          order.push('dialog:deletePartial')
+        },
+      })
       renderDialog({ init: CURATED_INIT, driver })
       await acceptLicense()
       await flush()
       expect(driver.downloadFile).not.toHaveBeenCalled()
 
       fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancelDownload') }))
-      await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id))
-      expect(driver.downloadFile).not.toHaveBeenCalled()
-      expect(driver.cancelDownload).not.toHaveBeenCalled()
+      await flush()
+      expect(driver.deletePartial).not.toHaveBeenCalled()
 
       earlier.resolve()
+      await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id))
+      expect(order).toEqual(['earlier:settled', 'dialog:deletePartial'])
       await awaitModelCleanup(CURATED.id)
       expect(driver.downloadFile).not.toHaveBeenCalled()
+      expect(driver.cancelDownload).not.toHaveBeenCalled()
     } finally {
       earlier.resolve()
     }
+  })
+
+  it("deletes for a run abandoned while waiting only after an earlier abandoned run's cleanup", async () => {
+    const order: string[] = []
+    const smoke = deferred<{ dim: number }>()
+    const first = fakeDriver({
+      smokeTestEmbed: () => smoke.promise,
+      deletePartial: async () => {
+        order.push('first:deletePartial')
+      },
+    })
+    const firstView = renderDialog({ init: CURATED_INIT, driver: first.driver })
+    await acceptLicense()
+    await waitFor(() => expect(first.driver.smokeTestEmbed).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+    firstView.unmount()
+
+    const second = fakeDriver({
+      deletePartial: async () => {
+        order.push('second:deletePartial')
+      },
+    })
+    renderDialog({ init: CURATED_INIT, driver: second.driver })
+    await acceptLicense()
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancelDownload') }))
+    await flush()
+    expect(second.driver.deletePartial).not.toHaveBeenCalled()
+
+    smoke.resolve({ dim: CURATED.dim })
+    await waitFor(() => expect(second.driver.deletePartial).toHaveBeenCalledWith(CURATED.id))
+    expect(order).toEqual(['first:deletePartial', 'second:deletePartial'])
+    expect(second.driver.downloadFile).not.toHaveBeenCalled()
   })
 })
 

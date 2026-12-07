@@ -899,8 +899,9 @@ function cleanUp(driver: DialogDriver, modelId: string): Promise<void> {
 }
 
 /**
- * Stops the transfer in flight, waits for its step to settle, then deletes the partial folder.
- * The cleanup registers at once, so a new attempt waits from the abandon, not from the delete.
+ * Stops the transfer in flight, waits for its step and the model's earlier cleanups to settle,
+ * then deletes the partial folder. The cleanup registers at once, so a new attempt waits from the
+ * abandon, not from the delete.
  * `onDisk` cleans up even between two steps, when the state says files may already be there.
  */
 function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
@@ -911,7 +912,7 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
   if (modelId === null || driver === null || (step === undefined && !onDisk)) {
     return Promise.resolve()
   }
-  return runModelCleanup(modelId, async () => {
+  return runModelCleanup(modelId, async (earlier) => {
     try {
       if (transfer === 'download') await driver.cancelDownload(modelId)
       if (transfer === 'stage') await driver.cancelStage(modelId)
@@ -919,6 +920,7 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
       logger.warn('embedder.cancel_failed', { modelId, error: errorMessage(err) })
     }
     await step
+    await earlier
     await driver.deletePartial(modelId)
   })
 }
