@@ -31,6 +31,7 @@ export const embeddingStatusStore = {
       if (staleTotal === 0) return { staleByStory: without(s.staleByStory, storyId) }
       return { staleByStory: { ...s.staleByStory, [storyId]: staleTotal } }
     }),
+  /** Count only: a story delete calls `forgetEmbeddingStatus`, which also ends its refresh. */
   forget: (storyId: string): void =>
     store.setState((s) =>
       Object.hasOwn(s.staleByStory, storyId)
