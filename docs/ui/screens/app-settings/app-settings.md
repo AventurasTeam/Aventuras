@@ -763,12 +763,22 @@ Tapping the row expands to:
 - `[Test embedder]` button — runs init + smoke-test embed using
   `installed.dim` (disabled when files are missing or `meta.json` is
   corrupt).
-- `Execution provider` picker. Defaults to the catalog's
-  `default_ep[platform]` for curated entries, or the user's pick
-  at import time for custom entries. Override persists in the
-  model's `runtime.json`. Shown only where the platform's runtime
-  offers more than one execution provider; with one there is nothing
-  to pick.
+- `Execution provider` picker, shown only where the platform's runtime
+  offers more than one execution provider
+  ([`model-management.md → Execution providers per platform`](../../../memory/model-management.md#execution-providers-per-platform));
+  with one there is nothing to pick. It starts from the model's
+  `runtime.json` EP when the platform offers it, else the catalog's
+  `default_ep[platform]` for curated entries, else `cpu`. Warning copy
+  under it: a wrong choice can crash the app on the next embed. A
+  change is tested before it persists: the runtime builds a session
+  under the new EP and embeds once, and only on success writes
+  `runtime.json` and drops the cached session. A failed or refused
+  change (a remove of the model under way) shows its error under the
+  picker, which returns to the stored value, and is logged once. The
+  pending change and a running `Test embedder` live on the panel by
+  folder, so a failed listing that unmounts the rows doesn't lose them;
+  the two exclude each other on a row, and a saved pick shows until a
+  listing begun after the write lands. Disabled on a damaged install.
 
 Rows carry no `Set as default`: [Memory](#memory)'s card picks the
 default embedder.
@@ -785,43 +795,83 @@ confirm; evicts runtime session caches and deletes the folder per
 [`memory/model-management.md → Removal`](../../../memory/model-management.md#removal)).
 `Remove…` is refused while the model is in use (same link).
 
-`+ Add model` opens an action picker with three paths:
+`+ Add model` opens an action picker with three paths. It is disabled
+while the installed listing loads or a rescan is pending, since every
+path checks collisions against that listing:
 
-- **Curated catalog** — list of pre-vetted models from the bundled
-  JSON catalog (see
-  [`memory/model-management.md → Curated catalog`](../../../memory/model-management.md#curated-catalog)).
-  Triggers the
-  [embedder download dialog](../../patterns/embedder-download.md)
-  for license fetch + download + verify against pre-known SHA256s.
-- **From HuggingFace id…** — power-user path. User types a
-  `<namespace>/<model>` id or pastes a HuggingFace URL; the dialog
-  fetches model card + file listing live, validates the four required
-  ONNX/tokenizer files (`model.onnx`, `config.json`, `tokenizer.json`,
-  `tokenizer_config.json`, plus companion `*.onnx_data` sidecars) are
-  present, then runs license fetch + EP picker (where the platform
-  offers more than one) & optional collapsed `Advanced` prefixes + download + verify (computed hashes) +
-  smoke-test dim capture. Uses the
+- **Curated catalog…** — the pre-vetted catalog entries not yet
+  installed (see
+  [`memory/model-management.md → Curated catalog`](../../../memory/model-management.md#curated-catalog)),
+  each with its size, dim, tags and description and a `Get` that opens
+  the [embedder download dialog](../../patterns/embedder-download.md)
+  for the license fetch, the download, and the check against
+  pre-known SHA256s.
+- **From Hugging Face id…** — power-user path. User types a
+  `<namespace>/<model>` id or pastes a Hugging Face URL; the dialog
+  resolves the repo at its current commit and validates its files (a
+  graph at the root or under `onnx/`, with a `Model file` select when
+  there are several; `config.json`, `tokenizer.json`,
+  `tokenizer_config.json`; the chosen graph's `*.onnx_data`
+  sidecars), then runs the license fetch, the EP picker (where the
+  platform offers more than one) with the optional collapsed
+  `Advanced` prefixes, the download with the listing's LFS hashes
+  checked, and the smoke test that records the dim. Uses the
   [embedder download dialog's custom HF id variant](../../patterns/embedder-download.md#custom-hf-id-variant).
-- **Import custom files…** — filesystem-supplied. Four-file
-  import (+ optional `*.onnx_data` sidecars and collapsed `Advanced`
-  prefixes) per
+- **Import custom files…** — filesystem-supplied: the platform's file
+  picker first (the OS dialog through Electron main on desktop, the
+  document picker on Android), then the dialog's confirmation with a
+  `Model id`, the EP picker where shown and the collapsed `Advanced`
+  prefixes, per
   [`memory/model-management.md → Custom file import`](../../../memory/model-management.md#custom-file-import);
   uses the
   [embedder download dialog's custom-import variant](../../patterns/embedder-download.md#custom-import-variant).
 
+An install that completes on any path refreshes the list, becomes the
+default for new stories when the default backend is local and no local
+model is set, and warms the open story's pending rows (the drain, a
+warm cache per
+[`retrieval.md → Compute lifecycle`](../../../memory/retrieval.md#compute-lifecycle));
+a passing `Test embedder` warms them too.
+
 ### Embedding status — across stories
 
-Cross-story aggregate. Lists every story across the database that
-has stale embedding rows, with the blocking reason and an
-`Open story settings` action that navigates into that story's
-Memory tab. Counterpart to the per-story view (Story Settings · Memory · Embedder).
+Cross-story aggregate, under the installed models. Lists every
+non-draft story, archived ones included, that has stale embedding rows
+on any branch, plus every non-draft story whose embedder config is
+broken at zero stale rows, ordered by title. Each row carries the
+story's reason and an `Open story settings` action that navigates to
+that story's Memory tab (reusing a Story Settings already on the
+stack). Counterpart to the per-story view (Story Settings · Memory ·
+[Embedder](../story-settings/story-settings.md#embedder)), whose
+reasons and lines it shares.
 
 Empty state: `No stories have pending re-embeds.` Otherwise, one
-row per affected story:
+row per listed story:
 
 > **Story Title**
-> 12 rows pending re-embed under MiniLM-L6 · model removed
+> 12 rows pending re-embed under MiniLM-L6 (lightweight).
+> The current embedding model isn't installed on this device.
 > `[ Open story settings ]`
+
+- **The headline** reads `N rows pending re-embed under <model>.`, the
+  model named as Story Settings names it (a local catalog model's
+  display name, any other id raw; `N rows pending re-embed.` when the
+  story names none), or `Current embedder unavailable.` for a config
+  broken at zero rows.
+- **The reason** is Story Settings' banner line for the story's
+  config: each broken reason's own line, or, for a config that
+  resolves, `They embed before their branch's next turn.`, which
+  becomes `They embed once the switch finishes or is cancelled.`
+  while the story's switch is pending. While the installed models
+  load, a local story's reason waits rather than read as not
+  installed, and a story with no stale rows appears once its config
+  can be judged. If the installed listing failed, that story reads
+  `Couldn't check whether this embedding model is installed.` instead:
+  never `not installed`, since the scan never said so.
+- **Freshness.** The list re-reads when the tab mounts, when the
+  installed listing changes (an install, a removal, an EP change), and
+  when App Settings regains focus (back from a Story Settings the list
+  opened).
 
 Full design context in
 [`memory/model-management.md → Staleness UI`](../../../memory/model-management.md#staleness-ui).

@@ -688,8 +688,13 @@ the action row):
   — plus provider structural checks `'provider-missing'`,
   `'provider-cannot-embed'`, `'provider-missing-endpoint'`):
   - When `staleTotal > 0`: `N row(s) pending re-embed under <modelLabel>.`
-    plus the blocking reason (or `"Embed failures — retrying automatically."`
-    when config is healthy; reason omitted briefly while `loading`).
+    plus the blocking reason, or, when the config is healthy,
+    `They embed before their branch's next turn.` (or
+    `They embed once the switch finishes or is cancelled.` while the
+    story's switch is pending); the reason is omitted briefly while
+    `loading`. Rows on a healthy config wait for their branch's next
+    sync, since the background drain warms only the open branch of
+    the open story.
   - When `staleTotal === 0` and broken: `Current embedder unavailable.`
     plus the specific reason, surfacing a removed model or deleted
     provider immediately even before new turns create stale rows.
