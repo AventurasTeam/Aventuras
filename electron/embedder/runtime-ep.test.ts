@@ -108,6 +108,25 @@ describe('setRuntimeEp', () => {
     expect(builds).toEqual(['cpu', 'coreml'])
   })
 
+  // Retiring first would let an embed arriving during the write cache a session under the old file.
+  it('writes runtime.json before it retires the cached pipeline', async () => {
+    const { root } = modelFolder({ withMeta: true })
+    let seenAtRetire: unknown = null
+
+    await setRuntimeEp(
+      { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: false },
+      {
+        root,
+        isFolderBusy: (modelDir) => {
+          seenAtRetire = existsSync(join(modelDir, 'runtime.json')) ? readRuntime(modelDir) : null
+          return false
+        },
+      },
+    )
+
+    expect(seenAtRetire).toEqual({ ep: 'coreml', source: 'user' })
+  })
+
   it('writes the catalog source as given, replacing an earlier file', async () => {
     const { root, dir } = modelFolder({ withMeta: true })
     writeFileSync(join(dir, 'runtime.json'), JSON.stringify({ ep: 'coreml', source: 'user' }))

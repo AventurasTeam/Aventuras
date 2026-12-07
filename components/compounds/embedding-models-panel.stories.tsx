@@ -859,7 +859,7 @@ export const EpChangeToTheCatalogDefault: Story = {
     expect(epTrigger(picker)).toHaveTextContent(epName('cpu'))
     expect(setModelEp).toHaveBeenCalledWith(LIGHTWEIGHT.id, 'cpu', 'catalog')
 
-    // Saved: the listing that carries it is still pending, and the row keeps showing the pick.
+    // Saved, with the refresh held: the row shows the pick over the old listing's NNAPI.
     finish()
     await waitFor(() => expect(mocked(listInstalled).mock.calls.length).toBe(listed + 1))
     await waitFor(() => expect(epTrigger(picker)).not.toHaveAttribute('aria-disabled', 'true'))
@@ -881,17 +881,25 @@ export const EpChangeToTheCatalogDefault: Story = {
   },
 }
 
-/** Collapsing the row mid-test keeps the guard: the picker returns disabled and showing the pick. */
+/**
+ * Neither a collapse nor a refresh landing mid-test lifts the guard: the picker stays disabled and
+ * showing the pick until the change settles.
+ */
 export const EpChangeStaysGuardedWhileTheRowIsCollapsed: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT)),
     createDriver: stubDriver,
     platformKey: 'android',
     setModelEp: fn<SetModelEp>(),
+    runTest: fn<(model: InstalledModelInfo) => Promise<EmbedderTestResult>>(async () => ({
+      ok: true,
+      dim: LIGHTWEIGHT.dim,
+      ms: 1,
+    })),
   },
   play: async ({ args }) => {
-    const { setModelEp } = args
-    if (setModelEp == null) throw new Error('The story injects the seam')
+    const { listInstalled, setModelEp } = args
+    if (listInstalled == null || setModelEp == null) throw new Error('The story injects both seams')
     let finish: () => void = () => {}
     mocked(setModelEp).mockImplementation(
       () =>
@@ -912,7 +920,24 @@ export const EpChangeStaysGuardedWhileTheRowIsCollapsed: Story = {
     const back = await epPicker(LIGHTWEIGHT.id)
     expect(epTrigger(back)).toHaveAttribute('aria-disabled', 'true')
     expect(epTrigger(back)).toHaveTextContent(epName('nnapi'))
+    // The remount didn't start the change over.
     expect(setModelEp).toHaveBeenCalledTimes(1)
+
+    // `Test embedder` stays enabled; its refresh lands a new listing, marked by its last test.
+    mocked(listInstalled).mockImplementation(async () => [
+      curated(LIGHTWEIGHT, { lastTest: { at: TESTED_AT, ok: true } }),
+    ])
+    const row = await rowOf(LIGHTWEIGHT.id)
+    await userEvent.click(
+      await within(row).findByRole('button', { name: testName(LIGHTWEIGHT.displayName) }),
+    )
+    expect(
+      await within(row).findByText(
+        t('settings:embedding.lastTested', { time: relativeTimeLabel(TESTED_AT, Date.now()) }),
+      ),
+    ).toBeInTheDocument()
+    expect(epTrigger(back)).toHaveAttribute('aria-disabled', 'true')
+    expect(epTrigger(back)).toHaveTextContent(epName('nnapi'))
 
     finish()
     await waitFor(() => expect(epTrigger(back)).not.toHaveAttribute('aria-disabled', 'true'))

@@ -859,6 +859,8 @@ describe('the execution provider a session builds under (native)', () => {
   it.each<[string, string | undefined]>([
     ['no runtime.json', undefined],
     ['a runtime.json that is not JSON', '{ not json'],
+    ['a runtime.json holding null', 'null'],
+    ['a runtime.json with no source', JSON.stringify({ ep: 'nnapi' })],
     [
       'an EP the table lacks (a folder from another device)',
       JSON.stringify({ ep: 'dml', source: 'user' }),
