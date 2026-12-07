@@ -39,6 +39,17 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+
+// A card may name a file in its repo (`license_link: LICENSE`); that opens at the pinned revision.
+// Any other link is passed on as written, so the dialog's scheme check still refuses what it must.
+function licenseLinkUrl(link: string, id: string, revision: string): string {
+  if (URL_SCHEME.test(link) || link.startsWith('//')) return link
+  const segments = link.replace(/^\.?\/+/, '').split('/')
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) return link
+  return `${HF_ORIGIN}/${id}/blob/${revision}/${segments.map(encodeURIComponent).join('/')}`
+}
+
 async function fetchCardLicense(id: string, revision: string): Promise<CardLicense> {
   let res: Response
   try {
@@ -61,7 +72,7 @@ async function fetchCardLicense(id: string, revision: string): Promise<CardLicen
     // license_name / license_link on the card itself.
     displayName: licenseId === 'other' && licenseName ? licenseName : licenseId,
     id: licenseId,
-    ...(link ? { link } : {}),
+    ...(link ? { link: licenseLinkUrl(link, id, revision) } : {}),
   }
 }
 
