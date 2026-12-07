@@ -21,8 +21,8 @@ function putBack(aside: File, name: string): void {
 
 /**
  * Replaces `dir/name` with `text` through a temp file. expo's File.rename refuses an existing
- * destination, so the earlier file is renamed aside first and back again if the swap fails: a
- * failure throws with the earlier contents in place, and only a crash mid-swap leaves no file.
+ * destination, so the old file moves aside first and back if the swap fails; if the put-back
+ * fails too (logged), `name` is gone and the old contents stay in `<name>.<uuid>.old`.
  */
 export function replaceFileText(dir: Directory, name: string, text: string): void {
   const stamp = crypto.randomUUID()

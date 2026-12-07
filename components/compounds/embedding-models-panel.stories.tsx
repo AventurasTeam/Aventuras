@@ -740,9 +740,8 @@ export const EpPickerStartsFromRuntimeEp: Story = {
 }
 
 /**
- * A curated model with no `runtime.json` starts from the catalog's `default_ep.android`. Both
- * catalog entries default to CPU there, so this reads like the CPU tier;
- * `lib/embedder/execution-providers.test.ts` pins the catalog tier itself.
+ * No `runtime.json`: starts from catalog `default_ep.android` (CPU for both entries here); the
+ * catalog tier is pinned in `lib/embedder/execution-providers.test.ts`.
  */
 export const EpPickerStartsFromTheCatalogDefault: Story = {
   args: {
@@ -771,10 +770,7 @@ export const EpPickerStartsFromCpu: Story = {
   },
 }
 
-/**
- * A `runtime.json` copied from another device names a provider Android lacks: the row shows the
- * fallback.
- */
+/** A `runtime.json` from another device names a provider Android lacks: shows the fallback. */
 export const EpPickerFallsBackFromAForeignProvider: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT, { runtimeEp: { ep: 'coreml', source: 'user' } })),
@@ -790,10 +786,7 @@ export const EpPickerFallsBackFromAForeignProvider: Story = {
   },
 }
 
-/**
- * A change refused under the removal mark shows the error, logs it, and the select returns to the
- * stored value.
- */
+/** A change refused under the removal mark shows the error, logs it, and reverts the select. */
 export const EpChangeRefused: Story = {
   beforeEach: () => {
     const warn = spyOn(logger, 'warn').mockImplementation(() => {})
@@ -830,10 +823,7 @@ export const EpChangeRefused: Story = {
   },
 }
 
-/**
- * Back to the catalog default: tested, written as `source: 'catalog'`, then the listing refreshes.
- * The saved pick holds until a later listing lands, and that listing's `runtime.json` then wins.
- */
+/** Back to the catalog default: tested, written as `source: 'catalog'`, then listing refreshes. */
 export const EpChangeToTheCatalogDefault: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT, { runtimeEp: { ep: 'nnapi', source: 'user' } })),
@@ -884,7 +874,7 @@ export const EpChangeToTheCatalogDefault: Story = {
     land([curated(LIGHTWEIGHT, { runtimeEp: { ep: 'cpu', source: 'catalog' } })])
     await waitFor(() => expect(epTrigger(picker)).toHaveTextContent(epName('cpu')))
 
-    // The landed listing cleared the pick: a later listing naming another provider is followed.
+    // A later listing naming another provider is followed.
     mocked(listInstalled).mockImplementation(async () => [
       curated(LIGHTWEIGHT, { runtimeEp: { ep: 'xnnpack', source: 'user' } }),
     ])
@@ -897,10 +887,7 @@ export const EpChangeToTheCatalogDefault: Story = {
   },
 }
 
-/**
- * Neither a collapse nor a refresh landing mid-test lifts the guard: the picker stays disabled and
- * showing the pick until the change settles.
- */
+/** Neither a collapse nor a mid-test refresh lifts the guard: the picker stays disabled. */
 export const EpChangeStaysGuardedWhileTheRowIsCollapsed: Story = {
   args: {
     listInstalled: listing(curated(LIGHTWEIGHT)),

@@ -34,10 +34,7 @@ export function mainExecutionProviders(platform?: NodeJS.Platform): readonly str
   return key === null ? [] : PLATFORM_EXECUTION_PROVIDERS[key]
 }
 
-/**
- * Unit-test seam: Linux's table is `['cpu']`, so tests run main as `'darwin'` to tell a read EP
- * from the fallback.
- */
+/** Test seam: Linux's table is only `['cpu']`; run main as `'darwin'` to tell a read EP from it. */
 export function __setMainPlatformForTest(platform: NodeJS.Platform | null): void {
   platformOverride = platform
 }

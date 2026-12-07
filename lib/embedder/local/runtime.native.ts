@@ -113,9 +113,8 @@ function startRelease(modelId: string, key: string, entry: Promise<SessionBundle
   void release.then(() => removeFrom(releasesInFlight, key, release))
 }
 
-// A built session outlives the files it was built from, so a remove/reinstall would keep
-// embedding through the deleted model; releasing also frees the session's memory and file handle.
-// Waits for every release under way, so a delete never runs under one.
+// A built session outlives its files (a remove/reinstall would keep embedding through the deleted
+// model) and holds memory + a file handle. Waits for releases under way: a delete mustn't race one.
 export async function evictBundle(modelId: string): Promise<void> {
   const key = sanitizeModelDirName(modelId)
   const cached = bundles.get(key)

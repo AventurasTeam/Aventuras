@@ -33,9 +33,8 @@ export function isExecutionProviderFor(
 }
 
 /**
- * The EP a session runs under: `runtime.json`'s when the platform's table holds it, else a
- * curated model's `default_ep` for the platform when the table holds that, else CPU. A folder
- * copied from another device can name an EP this runtime would ignore.
+ * The EP a session runs under: `runtime.json`'s, else a curated model's platform `default_ep`, else
+ * CPU; each only if the platform's table holds it (a folder from another device may name another).
  */
 export function effectiveExecutionProvider(
   runtimeEp: RuntimeEp | undefined,

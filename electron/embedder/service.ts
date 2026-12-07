@@ -47,10 +47,7 @@ function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: P
   if (cache.get(key) === entry) cache.delete(key)
 }
 
-/**
- * The EP a session for `modelDir` builds under: runtime.json's when this machine's table holds
- * it, else 'cpu'.
- */
+/** The EP `modelDir`'s session builds under: runtime.json's if this machine holds it, else cpu. */
 export function readRuntimeEp(modelDir: string): string {
   const path = join(modelDir, 'runtime.json')
   try {
@@ -111,9 +108,8 @@ export async function evictPipeline(modelDir: string): Promise<void> {
 }
 
 /**
- * Takes the folder's cached pipeline out of the cache so the next call builds afresh, and disposes
- * it now, or once the folder's running calls settle when `busy`. The tokenizer cache stays: it
- * doesn't depend on the EP.
+ * Uncaches the folder's pipeline so the next call rebuilds; disposes it now, or once running calls
+ * settle when `busy`. The tokenizer cache stays: it doesn't depend on the EP.
  */
 export async function retirePipeline(modelDir: string, busy: boolean): Promise<void> {
   const cached = pipelines.get(modelDir)
@@ -227,9 +223,8 @@ async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipel
   // huge chunks; one of those trips Chromium's allocator CHECK in the Electron
   // main process (silent SIGTRAP at electron+0x496dfcf, first inference on
   // ~300MB models; fine under ELECTRON_RUN_AS_NODE). Arena off = plain mallocs.
-  // dtype:'fp32' keeps a repo's transformers.js_config from suffixing model.onnx; device:'cpu'
-  // keeps its config device from throwing before our executionProviders (which reach EPs the
-  // device table lacks) apply.
+  // dtype:'fp32' stops a repo's transformers.js_config suffixing model.onnx; device:'cpu' stops its
+  // config device throwing before our executionProviders (which reach EPs its table lacks) apply.
   return pipeline('feature-extraction', modelDir, {
     local_files_only: true,
     subfolder: '',
