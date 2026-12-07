@@ -10,6 +10,7 @@ import {
   buildDownloadPlan,
   EMBEDDER_CATALOG,
   EmbedderDownloadError,
+  runModelCleanup,
   toDialogCatalogEntry,
   tryMarkLocalModelForRemoval,
   type DownloadPlanRow,
@@ -662,6 +663,66 @@ describe('EmbedderDownloadDialog — a curated install', () => {
 
     firstCleanup.resolve()
     await waitFor(() => expect(second.driver.downloadFile).toHaveBeenCalled())
+  })
+
+  it.each(['cancel', 'unmount'] as const)(
+    'starts no download before a run abandoned (%s) mid smoke test has cleaned up',
+    async (how) => {
+      const order: string[] = []
+      const smoke = deferred<{ dim: number }>()
+      const first = fakeDriver({
+        smokeTestEmbed: () => smoke.promise,
+        deletePartial: async () => {
+          order.push('first:deletePartial')
+        },
+      })
+      const firstView = renderDialog({ init: CURATED_INIT, driver: first.driver })
+      await acceptLicense()
+      await waitFor(() => expect(first.driver.smokeTestEmbed).toHaveBeenCalled())
+      if (how === 'cancel') {
+        fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+      }
+      firstView.unmount()
+
+      const second = fakeDriver({
+        smokeTestEmbed: async () => ({ dim: CURATED.dim }),
+        downloadFile: async ({ row: planned }) => {
+          order.push(`second:downloadFile:${planned.fileName}`)
+        },
+      })
+      renderDialog({ init: CURATED_INIT, driver: second.driver })
+      await acceptLicense()
+      await flush()
+      expect(second.driver.downloadFile).not.toHaveBeenCalled()
+
+      smoke.resolve({ dim: CURATED.dim })
+      await waitFor(() => expect(second.driver.downloadFile).toHaveBeenCalled())
+      expect(order[0]).toBe('first:deletePartial')
+      expect(first.driver.persistInstall).not.toHaveBeenCalled()
+    },
+  )
+
+  it('cleans up a run abandoned while it waits on an earlier cleanup, without deadlock', async () => {
+    const earlier = deferred()
+    void runModelCleanup(CURATED.id, () => earlier.promise)
+    try {
+      const { driver } = fakeDriver()
+      renderDialog({ init: CURATED_INIT, driver })
+      await acceptLicense()
+      await flush()
+      expect(driver.downloadFile).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancelDownload') }))
+      await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id))
+      expect(driver.downloadFile).not.toHaveBeenCalled()
+      expect(driver.cancelDownload).not.toHaveBeenCalled()
+
+      earlier.resolve()
+      await awaitModelCleanup(CURATED.id)
+      expect(driver.downloadFile).not.toHaveBeenCalled()
+    } finally {
+      earlier.resolve()
+    }
   })
 })
 

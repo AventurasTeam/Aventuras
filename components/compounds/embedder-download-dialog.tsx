@@ -842,6 +842,9 @@ type InstallSession = {
   transfer: 'download' | 'stage' | null
   /** Set by cancel or unmount: no step dispatches after it. */
   abandoned: boolean
+  /** Settles on abandon: a step waiting on the model's cleanups must not wait on its own. */
+  whenAbandoned: Promise<void>
+  signalAbandoned: () => void
   /** An HF-id run clears a leftover partial before its first download, never on a retry. */
   leftoverCleared: boolean
 }
@@ -854,6 +857,10 @@ type StepContext = {
 }
 
 function newSession(): InstallSession {
+  let signalAbandoned = () => {}
+  const whenAbandoned = new Promise<void>((resolve) => {
+    signalAbandoned = resolve
+  })
   return {
     modelId: null,
     driver: null,
@@ -865,6 +872,8 @@ function newSession(): InstallSession {
     step: undefined,
     transfer: null,
     abandoned: false,
+    whenAbandoned,
+    signalAbandoned,
     leftoverCleared: false,
   }
 }
@@ -891,21 +900,27 @@ function cleanUp(driver: DialogDriver, modelId: string): Promise<void> {
 
 /**
  * Stops the transfer in flight, waits for its step to settle, then deletes the partial folder.
+ * The cleanup registers at once, so a new attempt waits from the abandon, not from the delete.
  * `onDisk` cleans up even between two steps, when the state says files may already be there.
  */
-async function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
-  if (session.abandoned) return
+function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
+  if (session.abandoned) return Promise.resolve()
   session.abandoned = true
+  session.signalAbandoned()
   const { modelId, driver, step, transfer } = session
-  if (modelId === null || driver === null || (step === undefined && !onDisk)) return
-  try {
-    if (transfer === 'download') await driver.cancelDownload(modelId)
-    if (transfer === 'stage') await driver.cancelStage(modelId)
-  } catch (err) {
-    logger.warn('embedder.cancel_failed', { modelId, error: errorMessage(err) })
+  if (modelId === null || driver === null || (step === undefined && !onDisk)) {
+    return Promise.resolve()
   }
-  await step
-  await cleanUp(driver, modelId)
+  return runModelCleanup(modelId, async () => {
+    try {
+      if (transfer === 'download') await driver.cancelDownload(modelId)
+      if (transfer === 'stage') await driver.cancelStage(modelId)
+    } catch (err) {
+      logger.warn('embedder.cancel_failed', { modelId, error: errorMessage(err) })
+    }
+    await step
+    await driver.deletePartial(modelId)
+  })
 }
 
 function resolutionOf(state: DialogState, declined: boolean): DialogResolution | null {
@@ -1054,7 +1069,7 @@ async function runDownloadStep(
   try {
     await withLocalModelHold(modelId, async () => {
       at.entered = true
-      await awaitModelCleanup(modelId)
+      await Promise.race([awaitModelCleanup(modelId), session.whenAbandoned])
       if (clearLeftover && !isCancelled()) await cleanUp(driver, modelId)
       session.transfer = 'download'
       for (const planned of plan) {
