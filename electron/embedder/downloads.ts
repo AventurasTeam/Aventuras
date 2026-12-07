@@ -4,6 +4,7 @@ import { lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
+import { claimFolder } from './folder-claims'
 import { assertSafeFileName, assertSha256, holdsManifest, inspectForWrite } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
@@ -426,39 +427,52 @@ export async function persistInstall(args: {
   const manifest = validatedManifest(args.manifest)
   const attestation = validatedAttestation(args.attestation, manifest)
   const licenseText = validatedLicenseText(args.licenseText, manifest.source)
-  await prepareInstallFolder(args.destDir)
-  const licensePath = join(args.destDir, 'LICENSE.txt')
-  const attestationPath = join(args.destDir, '.attestation')
-  const targets = [attestationPath, join(args.destDir, 'meta.json')]
-  if (licenseText !== null) targets.push(licensePath)
-  // Every target is checked before the first write, so a refused link leaves the folder as it was.
-  await Promise.all(targets.map((target) => inspectForWrite(target)))
-  if (licenseText !== null) await writeFile(licensePath, licenseText)
-  await writeFile(attestationPath, JSON.stringify(attestation, null, 2))
-  await commitManifest(args.destDir, {
-    id: args.modelId,
-    installedAt: attestation.timestamp,
-    ...manifest,
-  })
+  const release = claimFolder(args.destDir)
+  if (release === null) throw new Error(`Refusing to install: ${args.destDir} is being written`)
+  try {
+    await prepareInstallFolder(args.destDir)
+    const licensePath = join(args.destDir, 'LICENSE.txt')
+    const attestationPath = join(args.destDir, '.attestation')
+    const targets = [attestationPath, join(args.destDir, 'meta.json')]
+    if (licenseText !== null) targets.push(licensePath)
+    // Every target is checked before the first write, so a refused link leaves the folder as it was.
+    await Promise.all(targets.map((target) => inspectForWrite(target)))
+    if (licenseText !== null) await writeFile(licensePath, licenseText)
+    await writeFile(attestationPath, JSON.stringify(attestation, null, 2))
+    await commitManifest(args.destDir, {
+      id: args.modelId,
+      installedAt: attestation.timestamp,
+      ...manifest,
+    })
+  } finally {
+    release()
+  }
 }
 
 /**
  * Deletes an abandoned install's folder. A folder holding a regular meta.json is a committed
  * install and stays, and `beforeDelete` (main evicts the folder's pipeline) runs only for a folder
- * about to go. A linked folder is unlinked, never followed.
+ * about to go. A linked folder is unlinked, never followed. A folder a stage or an install commit
+ * holds is left to it (`'claimed'`): the commit could land between the meta.json check and the rm.
  */
 export async function deletePartial(
   destDir: string,
   opts: { beforeDelete?: () => Promise<void> } = {},
-): Promise<'deleted' | 'kept-installed' | 'absent'> {
-  const folder = await lstat(destDir).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null
-    throw error
-  })
-  if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
-  await opts.beforeDelete?.()
-  if (folder === null) return 'absent'
-  // Without recursion rm drops a link itself; a real folder goes whole.
-  await rm(destDir, { recursive: folder.isDirectory(), force: true })
-  return 'deleted'
+): Promise<'deleted' | 'kept-installed' | 'absent' | 'claimed'> {
+  const release = claimFolder(destDir)
+  if (release === null) return 'claimed'
+  try {
+    const folder = await lstat(destDir).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
+    await opts.beforeDelete?.()
+    if (folder === null) return 'absent'
+    // Without recursion rm drops a link itself; a real folder goes whole.
+    await rm(destDir, { recursive: folder.isDirectory(), force: true })
+    return 'deleted'
+  } finally {
+    release()
+  }
 }

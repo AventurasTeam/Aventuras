@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, realpath, rm, stat, type FileHandle } from 'node:fs/promises'
 import { basename, join, resolve, sep } from 'node:path'
 
+import { claimFolder } from './folder-claims'
 import {
   IMPORT_JSON_FILES,
   importSetProblem,
@@ -127,8 +128,8 @@ async function copyHashing(
 export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpenDialog }): {
   pick(senderId: number): ReturnType<EmbedderBridge['pickImportFiles']>
   stage(senderId: number, args: unknown): ReturnType<EmbedderBridge['stageImport']>
-  cancelStage(modelId: string): void
-  release(handle: string): void
+  cancelStage(senderId: number, modelId: string): void
+  release(senderId: number, handle: string): void
   releaseFor(senderId: number): void
 } {
   // Resolved per call: main builds this before `app.setName` has fixed the userData path.
@@ -236,27 +237,31 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     const problem = importSetProblem(picked.files)
     if (problem !== null) return refused(describeProblem(problem))
     if (staging.has(dir)) return refused(`"${modelId}" is already being imported`)
+    const releaseFolder = claimFolder(dir)
+    if (releaseFolder === null) return refused(`"${modelId}" is being installed`)
     const controller = new AbortController()
     staging.set(dir, { senderId, controller })
     try {
       return await stageInto(dir, modelId, picked.files, controller.signal)
     } finally {
       staging.delete(dir)
+      releaseFolder()
     }
   }
 
-  function cancelStage(modelId: string): void {
+  function cancelStage(senderId: number, modelId: string): void {
     let dir: string
     try {
       dir = requireModelDir(modelId, rootOf())
     } catch {
       return
     }
-    staging.get(dir)?.controller.abort()
+    const running = staging.get(dir)
+    if (running?.senderId === senderId) running.controller.abort()
   }
 
-  function release(handle: string): void {
-    picks.delete(handle)
+  function release(senderId: number, handle: string): void {
+    if (picks.get(handle)?.senderId === senderId) picks.delete(handle)
   }
 
   function releaseFor(senderId: number): void {

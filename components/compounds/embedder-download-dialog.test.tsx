@@ -1375,6 +1375,56 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
     },
   )
 
+  it.each([
+    ['HF-id download', 'during the cleanup'],
+    ['import saving', 'during the cleanup'],
+    ['HF-id download', 'during the commit and again during the cleanup'],
+    ['import saving', 'during the commit and again during the cleanup'],
+  ] as const)(
+    'reports a failed commit, not a cancel, when cancelled while its files are deleted (%s, %s)',
+    async (path, when) => {
+      const persist = deferred()
+      const cleanupHeld = deferred()
+      let persisted = false
+      let cleaningAfterCommit = false
+      const { driver } = fakeDriver({
+        ...paths[path].over,
+        persistInstall: () => {
+          persisted = true
+          return persist.promise
+        },
+        deletePartial: () => {
+          if (!persisted) return Promise.resolve()
+          cleaningAfterCommit = true
+          return cleanupHeld.promise
+        },
+      })
+      const onOpenChange = vi.fn<(open: boolean) => void>()
+      const { onResolve } = renderDialog({ init: paths[path].init, driver, onOpenChange })
+      const pressCancel = () =>
+        fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+
+      await paths[path].start()
+      await waitFor(() => expect(driver.persistInstall).toHaveBeenCalled())
+      if (when !== 'during the cleanup') pressCancel()
+      persist.reject(new Error('EACCES: permission denied'))
+      await waitFor(() => expect(cleaningAfterCommit).toBe(true))
+      pressCancel()
+      await flush()
+      expect(onResolve).not.toHaveBeenCalled()
+
+      cleanupHeld.resolve()
+      await waitFor(() =>
+        expect(onResolve).toHaveBeenCalledWith({
+          kind: 'error',
+          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+        }),
+      )
+      expect(onResolve).toHaveBeenCalledTimes(1)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    },
+  )
+
   it('cancels at once from the import form a failed commit returned to', async () => {
     const { driver } = fakeDriver({
       stageImport: async () => STAGED,

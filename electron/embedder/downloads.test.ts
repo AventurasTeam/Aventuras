@@ -22,16 +22,28 @@ import type { EmbedderAttestation, EmbedderManifestInput } from './types'
 vi.mock('electron', () => ({ app: {} }))
 
 // Records the writer's file operations in order, and can make the final rename fail.
-const fsHook = vi.hoisted(() => ({ log: [] as string[], failMetaRename: false }))
+const fsHook = vi.hoisted(() => ({
+  log: [] as string[],
+  failMetaRename: false,
+  removed: [] as string[],
+  // While set, a writeFile waits on it: holds a persist mid-commit.
+  holdWrites: null as Promise<void> | null,
+  writesHeld: 0,
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const writeFile = actual.writeFile as (...args: unknown[]) => Promise<void>
   const rename = actual.rename as (from: string, to: string) => Promise<void>
+  const rm = actual.rm as (path: string, options?: object) => Promise<void>
   const nameOf = (path: string): string => path.split(/[\\/]/).pop() ?? path
   return {
     ...actual,
     writeFile: async (...args: unknown[]): Promise<void> => {
+      if (fsHook.holdWrites !== null) {
+        fsHook.writesHeld += 1
+        await fsHook.holdWrites
+      }
       fsHook.log.push(`write ${nameOf(String(args[0]))}`)
       return writeFile(...args)
     },
@@ -41,6 +53,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       fsHook.log.push(`rename ${nameOf(from)} -> ${nameOf(to)}`)
       return rename(from, to)
+    },
+    rm: async (path: string, options?: object): Promise<void> => {
+      fsHook.removed.push(path)
+      return rm(path, options)
     },
   }
 })
@@ -113,6 +129,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  fsHook.holdWrites = null
   await new Promise<void>((resolve) => server.close(() => resolve()))
 })
 
@@ -655,6 +672,17 @@ describe('persistInstall', () => {
     expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt'])
   })
 
+  it('releases the folder when a commit fails, so a retry into it commits', async () => {
+    const dir = freshDir()
+    fsHook.failMetaRename = true
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow('EIO: rename failed')
+    fsHook.failMetaRename = false
+
+    await expect(persistInstall(persistArgs(dir))).resolves.toBeUndefined()
+
+    expect(existsSync(join(dir, 'meta.json'))).toBe(true)
+  })
+
   it.each([
     ['dim 0', { ...MANIFEST, dim: 0 }, /dim/],
     ['a fractional dim', { ...MANIFEST, dim: 384.5 }, /dim/],
@@ -905,7 +933,60 @@ describe('deletePartial', () => {
     expect(existsSync(dir)).toBe(false)
   })
 
-  it('keeps the folder on disk until beforeDelete settles', async () => {
+  it('removes nothing until beforeDelete settles', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), 'partial')
+    let release = () => {}
+    const evicted = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered = false
+    fsHook.removed = []
+    const deleting = deletePartial(dir, {
+      beforeDelete: () => {
+        entered = true
+        return evicted
+      },
+    })
+
+    await waitUntil(() => entered)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(fsHook.removed).toEqual([])
+    release()
+    await expect(deleting).resolves.toBe('deleted')
+    expect(fsHook.removed).toEqual([dir])
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('deletes nothing while an install commits into the folder', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx'), 'weights')
+    let release = () => {}
+    fsHook.holdWrites = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    fsHook.writesHeld = 0
+    fsHook.removed = []
+    const beforeDelete = vi.fn(async () => {})
+
+    const committing = persistInstall(persistArgs(dir))
+    await waitUntil(() => fsHook.writesHeld > 0)
+    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('claimed')
+
+    expect(beforeDelete).not.toHaveBeenCalled()
+    expect(fsHook.removed).toEqual([])
+    fsHook.holdWrites = null
+    release()
+    await expect(committing).resolves.toBeUndefined()
+    expect(readdirSync(dir).sort()).toEqual([
+      '.attestation',
+      'LICENSE.txt',
+      'meta.json',
+      'model.onnx',
+    ])
+  })
+
+  it('refuses an install commit into the folder while it deletes it, and releases it after', async () => {
     const dir = freshDir()
     writeFileSync(join(dir, 'model.onnx.part'), 'partial')
     let release = () => {}
@@ -919,13 +1000,12 @@ describe('deletePartial', () => {
         return evicted
       },
     })
-
     await waitUntil(() => entered)
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(existsSync(join(dir, 'model.onnx.part'))).toBe(true)
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/being written/)
     release()
     await expect(deleting).resolves.toBe('deleted')
-    expect(existsSync(dir)).toBe(false)
+    await expect(persistInstall(persistArgs(dir))).resolves.toBeUndefined()
   })
 
   it('keeps a folder holding meta.json and never runs beforeDelete', async () => {

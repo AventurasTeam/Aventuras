@@ -15,19 +15,33 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
+import { persistInstall } from './downloads'
 import { createImportPicks } from './imports'
 import type { EmbedderBridge } from './types'
 
 // paths.ts and service.ts import electron's app for the default root; every test passes its own.
 vi.mock('electron', () => ({ app: {} }))
 
-const fsHook = vi.hoisted(() => ({ failRm: null as ((path: string) => boolean) | null }))
+const fsHook = vi.hoisted(() => ({
+  failRm: null as ((path: string) => boolean) | null,
+  // While set, a writeFile waits on it: holds a persist mid-commit.
+  holdWrites: null as Promise<void> | null,
+  writesHeld: 0,
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const rm = actual.rm as (path: string, options?: object) => Promise<void>
+  const writeFile = actual.writeFile as (...args: unknown[]) => Promise<void>
   return {
     ...actual,
+    writeFile: async (...args: unknown[]): Promise<void> => {
+      if (fsHook.holdWrites !== null) {
+        fsHook.writesHeld += 1
+        await fsHook.holdWrites
+      }
+      return writeFile(...args)
+    },
     rm: async (path: string, options?: object): Promise<void> => {
       if (fsHook.failRm?.(path)) throw new Error('EBUSY: resource busy or locked')
       return rm(path, options)
@@ -68,6 +82,8 @@ function tempDir(prefix: string): string {
 afterEach(() => {
   vi.restoreAllMocks()
   fsHook.failRm = null
+  fsHook.holdWrites = null
+  fsHook.writesHeld = 0
   for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
@@ -234,7 +250,7 @@ describe('import stage', () => {
     const { paths } = sourceSet()
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
-    picks.release(handle)
+    picks.release(1, handle)
 
     for (const candidate of ['no-such-handle', handle]) {
       await expect(picks.stage(1, { handle: candidate, modelId: MODEL_ID })).resolves.toMatchObject(
@@ -383,15 +399,18 @@ describe('import stage', () => {
     const probe = await open(paths[0], 'r')
     const prototype = Object.getPrototypeOf(probe) as FileHandle
     await probe.close()
-    vi.spyOn(prototype, 'write').mockImplementation((async (buffer: Buffer) => ({
-      bytesWritten: 0,
-      buffer,
-    })) as unknown as FileHandle['write'])
+    // A second write means the guard let the copy retry: fail it loudly rather than loop.
+    const writes = vi.spyOn(prototype, 'write').mockImplementation((async (buffer: Buffer) => {
+      if (writes.mock.calls.length > 1) throw new Error('written again after no progress')
+      return { bytesWritten: 0, buffer }
+    }) as unknown as FileHandle['write'])
 
-    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
       ok: false,
       reason: 'disk',
+      message: 'A write to the import folder made no progress',
     })
+    expect(writes).toHaveBeenCalledTimes(1)
     expect(existsSync(join(root, DIR_NAME))).toBe(false)
   })
 
@@ -429,7 +448,7 @@ describe('import stage', () => {
       ok: false,
       reason: 'invalid-request',
     })
-    picks.cancelStage(MODEL_ID)
+    picks.cancelStage(1, MODEL_ID)
 
     await expect(staging).resolves.toEqual({
       ok: false,
@@ -451,7 +470,7 @@ describe('import stage', () => {
 
     const staging = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => writes.mock.calls.length > 0)
-    picks.cancelStage(MODEL_ID)
+    picks.cancelStage(1, MODEL_ID)
     const writesAtCancel = writes.mock.calls.length
 
     await expect(staging).resolves.toEqual({
@@ -480,7 +499,7 @@ describe('import stage', () => {
     const writesBefore = writes.mock.calls.length
     const cancelled = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => writes.mock.calls.length > writesBefore)
-    picks.cancelStage(MODEL_ID)
+    picks.cancelStage(1, MODEL_ID)
     await expect(cancelled).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
 
     await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
@@ -604,6 +623,103 @@ describe('import stage lifetime', () => {
       message: 'Unknown or released import pick',
     })
     expect(existsSync(join(root, DIR_NAME))).toBe(false)
+  })
+})
+
+describe("another window's cancel and release", () => {
+  it("leave a stage it doesn't own running", async () => {
+    const { paths } = largeSourceSet()
+    const { picks } = createPicks(paths)
+    const handle = await pickHandle(picks, 1)
+    const probe = await open(paths[0], 'r')
+    const writes = vi.spyOn(Object.getPrototypeOf(probe), 'write')
+    await probe.close()
+
+    const staging = picks.stage(1, { handle, modelId: MODEL_ID })
+    await until(() => writes.mock.calls.length > 0)
+    picks.cancelStage(2, MODEL_ID)
+
+    await expect(staging).resolves.toMatchObject({ ok: true })
+  })
+
+  it("leave a handle it didn't pick usable", async () => {
+    const { paths } = sourceSet()
+    const { picks } = createPicks(paths)
+    const handle = await pickHandle(picks, 1)
+
+    picks.release(2, handle)
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: true,
+    })
+  })
+})
+
+describe('one writer per model folder', () => {
+  const CORE = ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json']
+
+  function importCommit(destDir: string, modelId: string) {
+    return persistInstall({
+      destDir,
+      modelId,
+      licenseText: null,
+      attestation: {
+        source: 'custom-import',
+        timestamp: 1_700_000_000_000,
+        userAttested: true,
+        files: Object.fromEntries(CORE.map((name) => [name, 'a'.repeat(64)])),
+      },
+      manifest: { source: 'custom-import', dim: 384, files: CORE },
+    })
+  }
+
+  it("refuses a stage while the folder's install commits, and stages another folder meanwhile", async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+    mkdirSync(dir)
+    let release = () => {}
+    fsHook.holdWrites = new Promise<void>((resolve) => {
+      release = resolve
+    })
+
+    const committing = importCommit(dir, MODEL_ID)
+    await until(() => fsHook.writesHeld > 0)
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
+      ok: false,
+      reason: 'invalid-request',
+      message: `"${MODEL_ID}" is being installed`,
+    })
+    const other = picks.stage(1, { handle, modelId: 'acme/other-import' })
+    fsHook.holdWrites = null
+    release()
+    await expect(committing).resolves.toBeUndefined()
+    await expect(other).resolves.toMatchObject({ ok: true })
+    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'meta.json'])
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      message: `"${MODEL_ID}" is already installed`,
+    })
+  })
+
+  it("refuses an install commit while the folder's stage runs, and commits another folder meanwhile", async () => {
+    const { paths } = largeSourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+    const otherDir = join(root, 'acme--other-import')
+    mkdirSync(otherDir)
+
+    const staging = picks.stage(1, { handle, modelId: MODEL_ID })
+    await until(() => existsSync(join(dir, 'model.onnx')))
+
+    await expect(importCommit(dir, MODEL_ID)).rejects.toThrow(/being written/)
+    expect(existsSync(join(dir, 'meta.json'))).toBe(false)
+    await expect(importCommit(otherDir, 'acme/other-import')).resolves.toBeUndefined()
+    picks.cancelStage(1, MODEL_ID)
+    await expect(staging).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
+    await expect(importCommit(dir, MODEL_ID)).resolves.toBeUndefined()
   })
 })
 
