@@ -902,6 +902,29 @@ describe('deletePartial', () => {
     expect(existsSync(dir)).toBe(false)
   })
 
+  it('keeps the folder on disk until beforeDelete settles', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), 'partial')
+    let release = () => {}
+    const evicted = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered = false
+    const deleting = deletePartial(dir, {
+      beforeDelete: () => {
+        entered = true
+        return evicted
+      },
+    })
+
+    await waitUntil(() => entered)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(existsSync(join(dir, 'model.onnx.part'))).toBe(true)
+    release()
+    await expect(deleting).resolves.toBe('deleted')
+    expect(existsSync(dir)).toBe(false)
+  })
+
   it('keeps a folder holding meta.json and never runs beforeDelete', async () => {
     const dir = freshDir()
     writeFileSync(join(dir, 'meta.json'), '{}')
