@@ -668,3 +668,14 @@ slice-planning gate forces its resolution before that slice is planned.
   `0.0 MB` where the pattern's wireframe shows `(1 KB)`. Found at Slice
   7.8's task review (2026-12-07). **Settled by** one size formatter
   that picks the unit, shared with the dialog's other size lines.
+
+- **The download dialog's failure copy blurs three cases.** In
+  `components/compounds/embedder-download-dialog.tsx`, a download
+  path's failed smoke test carries no error detail (the import path
+  shows one); a catalog dimension mismatch lands in the same state and
+  reads as the device being unable to run the model; and the persist
+  failure's hint ("check available disk space and try again") covers a
+  failure that isn't retryable and, since Slice 7.8, a `runtime.json`
+  permission error. The shapes are older than Slice 7.8. Found at Slice
+  7.8's review (2026-12-07). **Settled by** a failure reason per case,
+  each with its own copy and the error's detail.
