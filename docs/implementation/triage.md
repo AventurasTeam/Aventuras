@@ -266,8 +266,17 @@ slice-planning gate forces its resolution before that slice is planned.
   once at panel level, not per row, and `+ Add model` stays disabled
   until a fresh listing lands. By design
   today: a failed listing never reads as empty. Found at Slice 7.5's
-  review (2026-12-05). **Settled by** a decision whether an error after
-  a ready listing keeps the installed rows and shows an error line.
+  review (2026-12-05). Since Slice 7.8's review a row's Test result and
+  a kept EP refusal live in an app-wide store
+  (`lib/stores/ui/installed-model-runs.ts`) and come back with the rows,
+  but the panel prunes its expanded rows against each listing and a
+  failed one prunes them all (`installed === null` in `keepListed`,
+  `components/compounds/embedding-models-panel.tsx:135-138`), so they
+  come back inside collapsed rows. Older than Slice 7.8. Added at Slice
+  7.8's review (2026-12-07). **Settled by** a decision whether an error
+  after a ready listing keeps the installed rows and shows an error
+  line; if it doesn't, pruning the expanded rows only on a landed
+  listing.
 
 - **A rejected installed-models listing on the live resolve reaches the
   reader as an `orchestrator` error, so no embedder fix action is
@@ -625,16 +634,25 @@ slice-planning gate forces its resolution before that slice is planned.
   marker from a Hugging Face URL, bypassing `persistInstall`'s
   validation and the license flow. Older than Slice 7.8, which adds the
   Hugging Face id path as a caller. Found at Slice 7.8's task review
-  (2026-12-07). **Settled by** refusing the reserved names in the
-  download request check.
+  (2026-12-07). An exact-name denylist would not hold: the safe-name
+  rule accepts `META.JSON`, which a case-insensitive volume writes as
+  `meta.json`, and `meta.json.`, which Win32's trailing-dot trimming
+  writes as `meta.json`. Added at Slice 7.8's review (2026-12-07).
+  **Settled by** refusing the reserved names in the download request
+  check, compared case-folded, and refusing a trailing dot.
 
 - **Main's manifest check is looser than canon.** `validatedManifest`
   in `electron/embedder/downloads.ts` accepts `documentPrefix` and
   `queryPrefix` on a `catalog` manifest (canon: non-catalog only; the
   resolver ignores them there), and duplicate names in `files`, which
   reach `meta.files`. Older than Slice 7.8. Found at Slice 7.8's task
-  review (2026-12-07). **Settled by** refusing both in the manifest
-  check.
+  review (2026-12-07). The install commit also stores the attestation's
+  `sourceUrl` and `revision` as any string, and takes the renderer's
+  `timestamp`, checked only as finite, as `meta.json`'s `installedAt`
+  (`electron/embedder/downloads.ts:506`), so a renderer can store
+  `installedAt: -5`. Added at Slice 7.8's review (2026-12-07).
+  **Settled by** refusing both in the manifest check, checking the
+  source URL and revision, and main stamping `installedAt` itself.
 
 - **Main's remove checks for running calls once, then awaits.**
   `removeInstalledModel` in `electron/embedder/service.ts` refuses when
@@ -677,8 +695,17 @@ slice-planning gate forces its resolution before that slice is planned.
   failure's hint ("check available disk space and try again") covers a
   failure that isn't retryable and, since Slice 7.8, a `runtime.json`
   permission error. The shapes are older than Slice 7.8. Found at Slice
-  7.8's review (2026-12-07). **Settled by** a failure reason per case,
-  each with its own copy and the error's detail.
+  7.8's review (2026-12-07). Hugging Face id runs also reuse curated
+  copy that blames "the bundled catalog"
+  (`failure.downloadHint.invalid-request` and `failure.hashMismatchHint`
+  in `locales/en/embedder.json`), and a Hugging Face API status other
+  than 401 and 404 (403, 429, 451), or a listing the app can't read,
+  reads as unreachable, "Check your connection"
+  (`lib/embedder/download/hf-model.ts:148`, `:152`), where canon's
+  [Unreachable](../ui/patterns/embedder-download.md#validation-rules)
+  covers network failures, timeouts and 5xx. Added at Slice 7.8's
+  review (2026-12-07). **Settled by** a failure reason per case, each
+  with its own copy and the error's detail.
 
 - **A failed leftover clear reads as a full disk.** When an HF-id
   run's first clear of a leftover partial fails, the download dialog
@@ -780,3 +807,166 @@ slice-planning gate forces its resolution before that slice is planned.
   either file needs a full reload. Found at Slice 7.8's review
   (2026-12-07). **Settled by** marking the slot components with a static
   property and matching on it.
+
+- **Main checks most model ids only through `resolveModelDir`.** Every
+  embedder handler in main but the import stage (the id rule,
+  `electron/embedder/imports.ts:240`) validates its id through
+  `resolveModelDir` alone (`electron/embedder/paths.ts:19-44`), which
+  refuses traversal and an escape from the root but accepts `x`, `...`,
+  `a/b.`, ` /x`, `a b/c` and, off Windows, `a\b`. Win32 trims a name's
+  trailing dots and spaces, so on Windows `a/b.` and `a/b` would share
+  one folder under different claim and call-count keys; unverified on
+  Windows. Older than Slice 7.8. Found at Slice 7.8's review
+  (2026-12-07). **Settled by** checking every handler's id with the
+  import id rule in main.
+
+- **An install commit into an absent folder succeeds.**
+  `persistInstall`'s `prepareInstallFolder`
+  (`electron/embedder/downloads.ts:453`) makes a missing folder and
+  commits into it, and nothing checks that the folder holds the model's
+  files, so a commit with no download or stage before it leaves only
+  `.attestation` and `meta.json` (and `LICENSE.txt` on a licensed
+  path), which lists as a damaged install with `Remove…` offered.
+  `electron/embedder/imports.test.ts:798` pins such a commit's success,
+  into an empty folder. Older than Slice 7.8. Found at Slice 7.8's
+  review (2026-12-07). **Settled by** refusing a commit into an absent
+  folder.
+
+- **Two valid model ids share one folder.** `a--b/c` and `a/b--c` both
+  pass the id rule, and `sanitizeModelDirName` (`/` → `--`) maps both
+  to `a--b--c`, so the collision check refuses the second as installed,
+  and a corrupt-meta folder's fallback name (`--` back to `/`,
+  `lib/embedder/installed.ts:142`) reads `a/b/c`. Canon's id rule
+  ([`model-management.md → Custom file import`](../memory/model-management.md#custom-file-import))
+  allows `--`; Hugging Face forbids it in repo ids. Found at Slice 7.8's
+  review (2026-12-07). **Settled by** refusing `--` in the id rule:
+  canon and both copies (`electron/embedder/import-rules.ts`,
+  `lib/embedder/download/hf-model.ts`).
+
+- **A desktop hash mismatch doesn't stop the download.**
+  `lib/embedder/download/driver.ts:69-79` resolves a mismatched file
+  rather than throwing, so the dialog downloads every remaining file
+  before its verify step reports the mismatch, where canon's
+  [Download flow](../memory/model-management.md#download-flow) has a
+  mismatch on any file abort the download. Older than Slice 7.8; a
+  Hugging Face id's sidecars make the wasted transfer larger. Found at
+  Slice 7.8's review (2026-12-07). **Settled by** failing the step at
+  the first mismatch, as `hash-mismatch` rather than a retryable
+  download failure.
+
+- **The native driver swallows a failed pause.**
+  `lib/embedder/download/driver.native.ts:299` runs
+  `inFlight?.pauseAsync().catch(() => {})`: if the pause fails, the
+  transfer keeps running, and the model's next attempt waits on the
+  abandoned step with no progress and nothing logged. Not reproduced.
+  The swallow is older; the wait came with Slice 7.8's per-model
+  cleanups. Found at Slice 7.8's review (2026-12-07). **Settled by**
+  logging the failure and cancelling the transfer outright.
+
+- **Closing App Settings during an install's commit skips its
+  adoption.** Unmounting the download dialog mid-commit abandons the run
+  (`components/compounds/embedder-download-dialog.tsx:1790-1796`) while
+  the commit still lands, so no resolution fires and the panel's
+  `onInstalled` (`components/compounds/embedding-models-panel.tsx:325`)
+  never runs: a first local model isn't adopted as the default for new
+  stories, and the open story's drain isn't kicked. The window is the
+  commit's few milliseconds. Older for curated installs; Slice 7.8
+  extends it to Hugging Face ids and imports. Found at Slice 7.8's
+  review (2026-12-07). **Settled by** moving the adoption and the kick
+  onto the commit's own path.
+
+- **A failed default adoption is only logged.** When `onInstalled`'s
+  adoption of a first local model fails, the panel's `setDefault` logs
+  `embedder.default_save_failed`
+  (`components/compounds/embedding-models-panel.tsx:252-261`) and shows
+  nothing, after the dialog has already said the model is installed.
+  Slice 7.12 rebuilds the default embedder card and is the likely
+  owner. Found at Slice 7.8's review (2026-12-07). **Settled by** a
+  visible failure for the adoption, wherever 7.12 puts the default's
+  writes.
+
+- **The download dialog hangs under StrictMode or a Fast Refresh.** Its
+  unmount effect
+  (`components/compounds/embedder-download-dialog.tsx:1790-1796`)
+  abandons the run, and the remount's `ensureSession` (`:1150`) hands
+  back the same, abandoned session, so every step reads as cancelled
+  and the dialog stays where it was. Dev builds only; no host enables
+  StrictMode. Inferred from the code, not run. Found at Slice 7.8's
+  review (2026-12-07). **Settled by** a session per mount.
+
+- **Nothing pins a hash mismatch's missing Retry.** Adding
+  `hash-mismatch` to the dialog's `isRetryable`
+  (`components/compounds/embedder-download-dialog.tsx:960-967`) leaves
+  every dialog test green, and the `Failed_HashMismatch` story
+  (`embedder-download-dialog.stories.tsx:428`) has no play, though
+  canon's
+  [Verification failed](../ui/patterns/embedder-download.md#verification-failed)
+  offers no Retry. Older than Slice 7.8. Found at Slice 7.8's review
+  (2026-12-07). **Settled by** a play on that story asserting Close is
+  its only action.
+
+- **The 416 finalize test passes without the finalize.**
+  `electron/embedder/downloads.test.ts:610` ("finalizes a complete
+  .part when the resume request returns 416") stays green with the
+  finalize disabled: the fallback downloads the same payload afresh and
+  meets every assertion. Older than Slice 7.8. Found at Slice 7.8's
+  review (2026-12-07). **Settled by** asserting the run made a single
+  request.
+
+- **A file main finishes on its 416 path counts no bytes.** Main's 416
+  finalize (`electron/embedder/downloads.ts:156-170`) renames a complete
+  `.part` without reporting progress, so the dialog machine's
+  `download-complete`
+  (`components/compounds/embedder-download-dialog-machine.ts:420-431`)
+  finds no earlier progress and stores no `bytesTotal`, and the
+  `Total: X / Y MB` line undercounts. Cosmetic. Older than Slice 7.8.
+  Found at Slice 7.8's review (2026-12-07). **Settled by** reporting the
+  file's size on that path.
+
+- **A tablet Select's popover ignores the keyboard.**
+  `components/ui/select.tsx:250-262` sizes and places the native
+  popover against the window and safe-area insets, and rn-primitives
+  positions it against the screen, so in a dialog whose field holds the
+  keyboard (Duplicate story's Name, the tablet Edit-time dialog's Year)
+  its options can land under the keyboard. Not reproduced on the slot
+  AVD at tablet density with a three-option list. Older than Slice 7.8,
+  whose `zIndex` 60 is what makes these popovers visible inside
+  dialogs. Found at Slice 7.8's review (2026-12-07). **Settled by**
+  sizing against the keyboard, or closing it as the phone sheet does.
+
+- **`KeyboardInsetColumn` claims the keyboard's resize mode per
+  screen.** `components/ui/keyboard-inset-column.native.tsx:24` reads
+  the keyboard through `useReanimatedKeyboardAnimation`, which claims
+  the mode, against the lesson's "claim once at the root"
+  ([`KeyboardProvider` is inert until a hook claims resize mode](lessons-learned/keyboard-resize-mode-must-be-claimed.md)).
+  On the slot AVD the un-claim when such a screen unmounts is a no-op:
+  the library's default mode is the manifest's `adjustResize`, and the
+  window stays `adjust=resize`. The
+  [KAV lesson](lessons-learned/kav-automatic-offset-animation-race.md)'s
+  How to apply also recommends that hook per container and says the
+  keyboard context must be re-provided inside rn-primitives portals,
+  though both portal hosts sit inside `KeyboardProvider`
+  (`app/_layout.tsx:98-130`); the lessons README's KAV line repeats the
+  hook advice. Older than Slice 7.8. Found at Slice 7.8's review
+  (2026-12-07). **Settled by** reading `useKeyboardContext().reanimated`
+  there too, as the dialog keyboard frame now does, and correcting the
+  KAV lesson and its index line.
+
+- **Two EP changes on one model can still run at once in main.**
+  `setRuntimeEp` (`electron/embedder/runtime-ep.ts:57-90`) counts a
+  change on its folder but doesn't refuse a second, so two documents
+  (on macOS: close the window during a slow test, reopen, pick again)
+  can change one model's EP together, and the change whose test
+  finishes last writes `runtime.json`. Within one document the app-wide
+  runs store keeps the picker disabled across an App Settings reopen.
+  Found at Slice 7.8's review (2026-12-07). **Settled by** main refusing
+  a second change on a folder while one runs.
+
+- **Desktop embeds and smoke tests pass a non-finite vector through.**
+  `embed` and `smokeTest` in `electron/embedder/service.ts` (`:278`,
+  `:344`) return whatever the pipeline produced, where native's pooling
+  throws on a non-finite value (`lib/embedder/local/pooling.ts:51-52`)
+  and desktop's EP-change test now refuses one (`testPipelineUnder`,
+  `:354`). Older than Slice 7.8. Found at Slice 7.8's review
+  (2026-12-07). **Settled by** the same check in `embed` and
+  `smokeTest`.
