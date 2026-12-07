@@ -84,8 +84,8 @@ function getPipeline(modelDir: string): Promise<FeaturePipeline> {
 // an inference session, which is the ~300MB half. Same dir key, same staleness rule.
 const tokenizers = new Map<string, Promise<PipelineTokenizer>>()
 
-// Pipelines an EP change took out of the cache while a call still ran on their folder; each goes
-// once main's count for the folder returns to zero, or with an evict.
+// Pipelines an EP change took out of the cache; each is released once main's count for the folder
+// returns to zero, or by an evict.
 const retiredPipelines = new Map<string, Promise<FeaturePipeline>[]>()
 // Disposals under way, so an evict can wait for them before a remove deletes the files.
 const disposalsInFlight = new Map<string, Set<Promise<void>>>()

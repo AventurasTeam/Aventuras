@@ -498,7 +498,7 @@ describe('the retired pipeline', () => {
   })
 })
 
-// A renderer reload resets the renderer's hold, so main's count must cover the change too (IC2).
+// A renderer reload resets the renderer's hold, so main's count must cover the change too.
 describe("an EP change in main's per-folder call count", () => {
   it('refuses a Remove on the folder while the change runs, and allows one once it ends', async () => {
     const { root, dir } = modelFolder({ withMeta: true })
@@ -578,7 +578,7 @@ describe("an EP change in main's per-folder call count", () => {
   })
 
   // The change has answered, so the Remove passes main's busy check while the old pipeline it
-  // retired is still being disposed: the evict must wait for that release (fix A).
+  // retired is still being disposed: the evict must wait for that release.
   it('holds a Remove issued right after the change answers until the old pipeline is disposed', async () => {
     const { root, dir } = modelFolder({ withMeta: true })
     const disposeGate = deferred()
