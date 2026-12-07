@@ -378,7 +378,10 @@ keyboard first, as a Sheet does
 the dialog's own that focuses itself on open (an `Input` or
 `Textarea` with `autoFocus`) claims the keyboard before the dialog's
 open check runs and keeps it, and the frame lifts the panel above it.
-A field the user focuses later raises the keyboard as usual.
+The claim counts only from a field that mounts with the dialog: one
+that arrives later (after a load, in a later state) finds the keyboard
+already closed. A field the user focuses later raises the keyboard as
+usual.
 
 `scrollable={false}` opts a host out of the primitive-owned scroll
 region. It does not opt out of the cap, which always applies. Use

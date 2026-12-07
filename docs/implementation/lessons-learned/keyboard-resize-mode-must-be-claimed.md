@@ -154,7 +154,9 @@ frame, but they can hold a field of their own that focuses itself on open
 and its focus can't be read in time: `autoFocus` focuses natively, and the JS
 focus record follows on a later event. So `Input` and `Textarea` claim the
 keyboard through `OverlayFieldClaimContext` from a layout effect, which runs
-before the frame's open effect, and a claimed dialog leaves the keyboard up.
+before the frame's open effect, and a claimed dialog leaves the keyboard up. The
+claim only counts if the field mounts in the same commit as the dialog; a
+field that mounts later gets the dismiss first.
 
 Neither Storybook nor the `unit` project can reach this — there is no soft
 keyboard in a headless browser. `app/dev/sheet.tsx` and `app/dev/select.tsx`

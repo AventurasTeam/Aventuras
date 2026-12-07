@@ -870,8 +870,9 @@ or `user` source reads as absent on both sides.
   `OverlayFieldClaimContext` before the dialog's open check. On the AVD
   the close-chapter modal and the rollback confirm, opened over the
   composer's keyboard, closed it (the modal's list at full height),
-  while Duplicate story's and New branch's autofocused Name fields kept
-  theirs. New canon in `overlays.md` and `alert-dialog.md`.
+  while New branch, opened over that keyboard, kept it for its
+  autofocused Name field. Duplicate story's Name kept its own keyboard;
+  its opener had already closed the one beneath. New canon in `overlays.md` and `alert-dialog.md`.
 - **AI assist's result list stays unchecked on Android (Q35).** One run
   against the dev endpoint failed as the mock did: the first listed
   model failed to load (HTTP 500), and the next returned the same
