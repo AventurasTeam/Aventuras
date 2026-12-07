@@ -146,6 +146,8 @@ export type DialogState =
   | { kind: 'downloading'; meta: ModelMeta; progressByFile: Record<string, FileProgress> }
   | { kind: 'verifying'; meta: ModelMeta; verifyByFile: Record<string, VerifyResult> }
   | { kind: 'done'; meta: ModelMeta; modelId: string }
+  /** The license was declined: nothing was downloaded or recorded. */
+  | { kind: 'declined'; meta: ModelMeta }
   | { kind: 'failed'; meta: ModelMeta | null; reason: FailReason }
 
 export type DialogAction =
@@ -310,7 +312,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
   if (action.type === 'close') return state
 
   if (action.type === 'cancel') {
-    if (state.kind === 'done' || state.kind === 'failed') return state
+    if (state.kind === 'done' || state.kind === 'declined' || state.kind === 'failed') return state
     return failed('meta' in state ? state.meta : null, { kind: 'cancelled' })
   }
 
@@ -361,8 +363,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
         }
         return { kind: 'ep-picker', meta: state.meta, hf: state.hf }
       }
-      // A declined run installed nothing; the container resolves this 'done' as declined.
-      if (action.type === 'license-declined') return { kind: 'done', meta: state.meta, modelId: '' }
+      if (action.type === 'license-declined') return { kind: 'declined', meta: state.meta }
       return state
 
     case 'ep-picker': {
@@ -514,6 +515,7 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
       return state
 
     case 'done':
+    case 'declined':
       return state
 
     default: {

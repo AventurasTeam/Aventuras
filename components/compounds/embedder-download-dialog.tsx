@@ -149,6 +149,7 @@ function titleFor(state: DialogState): string {
       return t('embedder:title.resolving')
     case 'card-fetch':
     case 'license':
+    case 'declined':
       return t('embedder:title.install', { model: state.meta.displayName })
     case 'ep-picker':
       return t('embedder:title.epPicker', { model: state.meta.displayName })
@@ -257,6 +258,8 @@ function Body(
       return <VerifyingBody verifyByFile={state.verifyByFile} />
     case 'done':
       return <DoneBody />
+    case 'declined':
+      return null
     case 'failed':
       return <FailedBody reason={state.reason} executionProviders={props.executionProviders} />
   }
@@ -1052,6 +1055,7 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
         </DialogFooter>
       )
     case 'done':
+    case 'declined':
       return null
     case 'failed':
       if (state.reason.kind === 'collision' && state.reason.collision.kind === 'catalog') {
@@ -1240,21 +1244,22 @@ function commitResolutionOf(state: DialogState): DialogResolution | null {
   if (state.kind === 'import-confirm' && state.failure !== null) {
     return { kind: 'error', reason: { kind: 'persist-failed', message: state.failure.message } }
   }
-  return resolutionOf(state, false)
+  return resolutionOf(state)
 }
 
-function resolutionOf(state: DialogState, declined: boolean): DialogResolution | null {
-  if (state.kind === 'done') {
-    return declined
-      ? { kind: 'declined' }
-      : { kind: 'installed', modelId: state.modelId, meta: state.meta }
+function resolutionOf(state: DialogState): DialogResolution | null {
+  switch (state.kind) {
+    case 'done':
+      return { kind: 'installed', modelId: state.modelId, meta: state.meta }
+    case 'declined':
+      return { kind: 'declined' }
+    case 'failed':
+      return state.reason.kind === 'cancelled'
+        ? { kind: 'cancelled' }
+        : { kind: 'error', reason: state.reason }
+    default:
+      return null
   }
-  if (state.kind === 'failed') {
-    return state.reason.kind === 'cancelled'
-      ? { kind: 'cancelled' }
-      : { kind: 'error', reason: state.reason }
-  }
-  return null
 }
 
 async function fetchCatalogCard(ctx: {
@@ -1698,7 +1703,6 @@ export function EmbedderDownloadDialog({
   )
   const sessionRef = useRef<InstallSession | null>(null)
   const resolvedRef = useRef(false)
-  const lastUserActionRef = useRef<'declined' | 'cancelled' | null>(null)
   const closeOnCommitRef = useRef(false)
 
   const cardFetching = state.kind === 'card-fetch'
@@ -1823,9 +1827,11 @@ export function EmbedderDownloadDialog({
   useEffect(() => {
     if (resolvedRef.current) return
     const settled =
-      state.kind === 'done' || (state.kind === 'failed' && state.reason.kind === 'cancelled')
+      state.kind === 'done' ||
+      state.kind === 'declined' ||
+      (state.kind === 'failed' && state.reason.kind === 'cancelled')
     if (!settled) return
-    const result = resolutionOf(state, lastUserActionRef.current === 'declined')
+    const result = resolutionOf(state)
     if (result === null) return
     resolvedRef.current = true
     onResolve(result)
@@ -1854,15 +1860,14 @@ export function EmbedderDownloadDialog({
     if (!next && !resolvedRef.current) {
       if (state.kind === 'failed') {
         void abandonRun(ensureSession(sessionRef))
-        const result = resolutionOf(state, false)
+        const result = resolutionOf(state)
         if (result !== null) fireResolveOnce(result)
       } else if (state.kind === 'license') {
-        lastUserActionRef.current = 'declined'
         dispatch({ type: 'license-declined' })
         // Resolve here, not from the effect: the host unmounts this component
         // on the onOpenChange below, so the effect never gets to run.
         fireResolveOnce({ kind: 'declined' })
-      } else if (state.kind !== 'done') {
+      } else if (state.kind !== 'done' && state.kind !== 'declined') {
         if (
           ensureSession(sessionRef).persisting &&
           (state.kind === 'verifying' || state.kind === 'importing')
@@ -1871,7 +1876,6 @@ export function EmbedderDownloadDialog({
           closeOnCommitRef.current = true
           return
         }
-        lastUserActionRef.current = 'cancelled'
         const onDisk =
           state.kind === 'downloading' || state.kind === 'verifying' || state.kind === 'importing'
         void abandonRun(ensureSession(sessionRef), onDisk)

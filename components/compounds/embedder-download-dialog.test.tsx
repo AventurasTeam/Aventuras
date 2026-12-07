@@ -1539,6 +1539,31 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
   )
 })
 
+describe('EmbedderDownloadDialog — declining the license', () => {
+  it.each([
+    ['a curated', CURATED_INIT],
+    ['an HF-id', HF_INIT],
+  ] as const)(
+    'resolves %s run as declined once, touching no file and showing no install',
+    async (_label, init) => {
+      const { driver, log } = fakeDriver()
+      const onOpenChange = vi.fn<(open: boolean) => void>()
+      const { onResolve } = renderDialog({ init, driver, onOpenChange })
+
+      fireEvent.click(await screen.findByRole('button', { name: t('embedder:action.decline') }))
+      await flush()
+
+      expect(onResolve).toHaveBeenCalledTimes(1)
+      expect(onResolve).toHaveBeenCalledWith({ kind: 'declined' })
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(screen.queryByText(t('embedder:done'))).toBeNull()
+      expect(
+        log.filter((entry) => entry !== 'fetchModelCard' && entry !== 'resolveHfModel'),
+      ).toEqual([])
+    },
+  )
+})
+
 describe('EmbedderDownloadDialog — a failure says whether its files went', () => {
   const XNNPACK = t('embedder:executionProvider.option.xnnpack')
   const throwing = async (): Promise<never> => {

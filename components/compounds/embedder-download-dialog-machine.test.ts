@@ -497,13 +497,15 @@ describe('reducer — license state', () => {
     })
   })
 
-  it('license-declined lands on done with no model (the container resolves it as declined)', () => {
-    expect(reducer(catalogLicense, { type: 'license-declined' })).toEqual({
-      kind: 'done',
-      meta: sampleMeta,
-      modelId: '',
-    })
-  })
+  it.each([catalogLicense, hfLicense])(
+    'license-declined lands on declined, not done',
+    (license) => {
+      const declined = reducer(license, { type: 'license-declined' })
+      expect(declined).toEqual({ kind: 'declined', meta: license.meta })
+      expect(reducer(declined, { type: 'cancel' })).toBe(declined)
+      expect(reducer(declined, { type: 'all-verified', modelId: 'x' })).toBe(declined)
+    },
+  )
 })
 
 describe('reducer — downloading state', () => {
