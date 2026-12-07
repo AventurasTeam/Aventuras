@@ -26,6 +26,7 @@ const disk = vi.hoisted(() => ({
   failRenameTo: null as string | null,
   failDeleteOf: null as RegExp | null,
   failCopyOf: null as RegExp | null,
+  failDirectoryDelete: false,
   onCopy: null as ((sourceName: string) => void) | null,
 }))
 
@@ -45,6 +46,7 @@ vi.mock('expo-file-system', () => {
       disk.dirs.add(this.uri)
     }
     delete(): void {
+      if (disk.failDirectoryDelete) throw new Error('directory delete failed')
       disk.log.push(`delete ${this.uri.slice(this.uri.lastIndexOf('/') + 1)}/`)
       disk.dirs.delete(this.uri)
       for (const path of [...disk.files.keys()]) {
@@ -221,6 +223,7 @@ beforeEach(() => {
   disk.failRenameTo = null
   disk.failDeleteOf = null
   disk.failCopyOf = null
+  disk.failDirectoryDelete = false
   disk.onCopy = null
   vi.mocked(copyAsync).mockClear()
   vi.mocked(getDocumentAsync).mockReset()
@@ -723,6 +726,21 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     ).rejects.toThrow('copy failed')
     expect(disk.dirs.has(dirOf())).toBe(false)
     expect([...disk.files.keys()].filter((path) => path.startsWith(`${dirOf()}/`))).toEqual([])
+  })
+
+  it("rejects with the copy's error when removing the folder fails too, and logs the cleanup", async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    disk.failCopyOf = /^tokenizer\.json$/
+    disk.failDirectoryDelete = true
+    const bundle = await pickSet(PICKED)
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle }),
+    ).rejects.toThrow('copy failed')
+    expect(warn).toHaveBeenCalledWith(
+      'embedder.import_cleanup_failed',
+      expect.objectContaining({ dir: dirOf(), error: 'directory delete failed' }),
+    )
   })
 
   it('refuses a released handle', async () => {

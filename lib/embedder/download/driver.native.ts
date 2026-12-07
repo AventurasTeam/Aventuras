@@ -168,7 +168,15 @@ async function stagePick(
     }
     if (isCancelled()) throw new ImportCancelledError()
   } catch (error) {
-    if (dir.exists) dir.delete()
+    // The copy's error is the one to report: a folder left behind with no meta.json is a partial.
+    try {
+      if (dir.exists) dir.delete()
+    } catch (cleanupError) {
+      logger.warn('embedder.import_cleanup_failed', {
+        dir: dir.uri,
+        error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+      })
+    }
     throw error
   }
   return staged
