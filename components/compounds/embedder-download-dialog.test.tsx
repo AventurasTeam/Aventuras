@@ -269,6 +269,7 @@ function fakeDriver(over: Partial<DialogDriver> = {}): { driver: FakeDriver; log
 type RenderOptions = {
   init: DialogInit
   driver: DialogDriver
+  onOpenChange?: (open: boolean) => void
   findCollision?: (id: string) => InstallCollision | null
   executionProviders?: readonly ExecutionProviderName[]
 }
@@ -1289,4 +1290,105 @@ describe('EmbedderDownloadDialog — a file import', () => {
       earlier.resolve()
     }
   })
+})
+
+describe('EmbedderDownloadDialog — a cancel once the commit has started', () => {
+  const paths = {
+    'HF-id download': {
+      init: HF_INIT,
+      modelId: MODEL_ID,
+      over: {},
+      start: async () => {
+        await acceptLicense()
+        await confirmOptions()
+      },
+    },
+    'import saving': {
+      init: IMPORT_INIT,
+      modelId: IMPORT_ID,
+      over: { stageImport: async () => STAGED },
+      start: () => confirmImport(),
+    },
+  } satisfies Record<
+    string,
+    { init: DialogInit; modelId: string; over: Partial<DialogDriver>; start: () => Promise<void> }
+  >
+
+  async function cancelDuringPersist(path: keyof typeof paths) {
+    const persist = deferred()
+    const { driver } = fakeDriver({ ...paths[path].over, persistInstall: () => persist.promise })
+    const onOpenChange = vi.fn<(open: boolean) => void>()
+    const { onResolve } = renderDialog({ init: paths[path].init, driver, onOpenChange })
+
+    await paths[path].start()
+    await waitFor(() => expect(driver.persistInstall).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+    await flush()
+    expect(onResolve).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    return { persist, driver, onResolve, onOpenChange }
+  }
+
+  it.each(Object.keys(paths) as (keyof typeof paths)[])(
+    'waits for the commit and reports the install it made (%s)',
+    async (path) => {
+      const { persist, driver, onResolve, onOpenChange } = await cancelDuringPersist(path)
+
+      persist.resolve()
+
+      await waitFor(() =>
+        expect(onResolve).toHaveBeenCalledWith({
+          kind: 'installed',
+          modelId: paths[path].modelId,
+          meta: expect.anything(),
+        }),
+      )
+      expect(onResolve).toHaveBeenCalledTimes(1)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(driver.cancelDownload).not.toHaveBeenCalled()
+      expect(driver.cancelStage).not.toHaveBeenCalled()
+    },
+  )
+
+  it('cancels at once an import retried after a failed commit, before its new commit starts', async () => {
+    let persists = 0
+    const copy = deferred<StagedImportFile[]>()
+    const { driver } = fakeDriver({
+      stageImport: () => (persists === 0 ? Promise.resolve(STAGED) : copy.promise),
+      cancelStage: async () => {
+        copy.reject(new Error('Stage cancelled'))
+      },
+      persistInstall: async () => {
+        persists += 1
+        throw new Error('EACCES: permission denied')
+      },
+    })
+    const { onResolve } = renderDialog({ init: IMPORT_INIT, driver })
+
+    await confirmImport()
+    await waitFor(() => expect(driver.persistInstall).toHaveBeenCalled())
+    fireEvent.click(await screen.findByTestId('embedder-import-submit'))
+    await waitFor(() => expect(driver.stageImport).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+
+    expect(onResolve).toHaveBeenCalledWith({ kind: 'cancelled' })
+  })
+
+  it.each(Object.keys(paths) as (keyof typeof paths)[])(
+    'waits for the commit and reports its failure (%s)',
+    async (path) => {
+      const { persist, onResolve, onOpenChange } = await cancelDuringPersist(path)
+
+      persist.reject(new Error('EACCES: permission denied'))
+
+      await waitFor(() =>
+        expect(onResolve).toHaveBeenCalledWith({
+          kind: 'error',
+          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+        }),
+      )
+      expect(onResolve).toHaveBeenCalledTimes(1)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    },
+  )
 })

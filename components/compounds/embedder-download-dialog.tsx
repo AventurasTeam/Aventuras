@@ -1110,6 +1110,8 @@ type InstallSession = {
   leftoverCleared: boolean
   /** A retryable failure kept its bytes for Retry: leaving the dialog instead still deletes them. */
   keptPartial: boolean
+  /** Set once persistInstall is called: a cancel from then waits for the commit's outcome. */
+  persisting: boolean
 }
 
 type StepContext = {
@@ -1139,6 +1141,7 @@ function newSession(): InstallSession {
     signalAbandoned,
     leftoverCleared: false,
     keptPartial: false,
+    persisting: false,
   }
 }
 
@@ -1190,6 +1193,14 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
     await earlier
     await driver.deletePartial(modelId)
   })
+}
+
+// Past persistInstall the import's only failure is the commit's own.
+function commitResolutionOf(state: DialogState): DialogResolution | null {
+  if (state.kind === 'import-confirm' && state.failure !== null) {
+    return { kind: 'error', reason: { kind: 'persist-failed', message: state.failure.message } }
+  }
+  return resolutionOf(state, false)
 }
 
 function resolutionOf(state: DialogState, declined: boolean): DialogResolution | null {
@@ -1464,7 +1475,9 @@ async function commitInstall(
         catalogEntry === undefined ? smoke.dim : requireCatalogDim(catalogEntry, smoke.dim).dim
       if (isCancelled()) return false
       at.phase = 'persist'
-      await driver.persistInstall(persistArgs({ session, init, modelId, dim, hashes }))
+      const args = persistArgs({ session, init, modelId, dim, hashes })
+      session.persisting = true
+      await driver.persistInstall(args)
       return true
     })
   } catch (err) {
@@ -1547,6 +1560,7 @@ async function runImportStep(
   ctx: StepContext & { modelId: string; bundle: ImportBundle; options: InstallOptions },
 ): Promise<void> {
   const { session, driver, modelId, bundle, options, isCancelled, dispatch } = ctx
+  session.persisting = false
   const at: { entered: boolean; staged: boolean; phase: ImportPhase } = {
     entered: false,
     staged: false,
@@ -1575,6 +1589,7 @@ async function runImportStep(
       if (isCancelled()) return false
       at.phase = 'saving'
       dispatch({ type: 'import-phase', phase: 'saving' })
+      session.persisting = true
       await driver.persistInstall({
         modelId,
         licenseText: null,
@@ -1633,6 +1648,7 @@ export function EmbedderDownloadDialog({
   const sessionRef = useRef<InstallSession | null>(null)
   const resolvedRef = useRef(false)
   const lastUserActionRef = useRef<'declined' | 'cancelled' | null>(null)
+  const closeOnCommitRef = useRef(false)
 
   const cardFetching = state.kind === 'card-fetch'
   useEffect(() => {
@@ -1765,6 +1781,19 @@ export function EmbedderDownloadDialog({
     onResolve(result)
   }, [state, onResolve])
 
+  // A cancel during persistInstall: the dialog closes on the commit's real outcome.
+  useEffect(() => {
+    if (!closeOnCommitRef.current) return
+    const result = commitResolutionOf(state)
+    if (result === null) return
+    closeOnCommitRef.current = false
+    if (!resolvedRef.current) {
+      resolvedRef.current = true
+      onResolve(result)
+    }
+    onOpenChange(false)
+  }, [state, onResolve, onOpenChange])
+
   const fireResolveOnce = (result: DialogResolution) => {
     if (resolvedRef.current) return
     resolvedRef.current = true
@@ -1784,6 +1813,14 @@ export function EmbedderDownloadDialog({
         // on the onOpenChange below, so the effect never gets to run.
         fireResolveOnce({ kind: 'declined' })
       } else if (state.kind !== 'done') {
+        if (
+          ensureSession(sessionRef).persisting &&
+          (state.kind === 'verifying' || state.kind === 'importing')
+        ) {
+          // The commit may already have landed: reporting `cancelled` could hide an install.
+          closeOnCommitRef.current = true
+          return
+        }
         lastUserActionRef.current = 'cancelled'
         const onDisk =
           state.kind === 'downloading' || state.kind === 'verifying' || state.kind === 'importing'
