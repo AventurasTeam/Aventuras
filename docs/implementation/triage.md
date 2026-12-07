@@ -679,3 +679,27 @@ slice-planning gate forces its resolution before that slice is planned.
   permission error. The shapes are older than Slice 7.8. Found at Slice
   7.8's review (2026-12-07). **Settled by** a failure reason per case,
   each with its own copy and the error's detail.
+
+- **A failed leftover clear reads as a full disk.** When an HF-id
+  run's first clear of a leftover partial fails, the download dialog
+  shows the disk failure's copy ("There isn't enough free space. The
+  partial download has been removed to reclaim it.") naming the plan's
+  first file, though no file failed and nothing was removed. Found at
+  Slice 7.8's review (2026-12-07). **Settled by** its own failure reason
+  and copy, with the dialog's other failure-copy fixes.
+
+- **The model card's fetch timeout stops at the headers.**
+  `lib/embedder/download/model-card.ts`'s fetch helper clears its timer
+  once the response headers arrive, so a body that stalls leaves the
+  card fetch waiting until the user cancels. Older than Slice 7.8,
+  whose HF listing fetch now keeps its timer through the body read.
+  Found at Slice 7.8's review (2026-12-07). **Settled by** one fetch
+  helper whose timer covers the body.
+
+- **The download writer ignores short writes.**
+  `electron/embedder/downloads.ts` writes each received chunk with one
+  `handle.write` and never checks `bytesWritten`, so a short write
+  would drop bytes while the running hash covers them all. Older than
+  Slice 7.8, whose import copy now writes each chunk whole. Found at
+  Slice 7.8's review (2026-12-07). **Settled by** the same write-all
+  loop the import copy uses.

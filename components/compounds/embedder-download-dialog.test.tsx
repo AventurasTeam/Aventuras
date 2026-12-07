@@ -269,6 +269,7 @@ function fakeDriver(over: Partial<DialogDriver> = {}): { driver: FakeDriver; log
 type RenderOptions = {
   init: DialogInit
   driver: DialogDriver
+  onOpenChange?: (open: boolean) => void
   findCollision?: (id: string) => InstallCollision | null
   executionProviders?: readonly ExecutionProviderName[]
 }
@@ -426,6 +427,31 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
     expect(log.filter((entry) => entry === 'deletePartial')).toHaveLength(1)
     expect(log.indexOf('deletePartial')).toBeLessThan(log.indexOf('downloadFile:model.onnx'))
     expect(log.filter((entry) => entry === 'downloadFile:config.json')).toHaveLength(2)
+  })
+
+  it('fails before any download when the leftover clear fails, and clears again on Retry', async () => {
+    let deletes = 0
+    const { driver, log } = fakeDriver({
+      deletePartial: async () => {
+        if (deletes++ === 0) throw new Error('EBUSY: resource busy or locked')
+      },
+    })
+    const { onResolve } = renderDialog({ init: HF_INIT, driver })
+
+    await acceptLicense()
+    await confirmOptions()
+
+    expect(await screen.findByText(t('embedder:failedTitle.downloadFailed'))).toBeTruthy()
+    expect(screen.getByText(t('embedder:failure.downloadHint.disk'))).toBeTruthy()
+    expect(driver.downloadFile).not.toHaveBeenCalled()
+    const deletesBeforeRetry = driver.deletePartial.mock.calls.length
+
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.retry') }))
+    await waitFor(() =>
+      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
+    )
+    expect(driver.deletePartial).toHaveBeenCalledTimes(deletesBeforeRetry + 1)
+    expect(log[log.indexOf('downloadFile:model.onnx') - 1]).toBe('deletePartial')
   })
 
   it('fails under the removal mark before any clear or download, as an embedder error', async () => {
@@ -915,6 +941,76 @@ describe('EmbedderDownloadDialog — a curated install checks every file and can
   })
 })
 
+describe('EmbedderDownloadDialog — leaving a retryable failure', () => {
+  const failures = {
+    download: {
+      title: 'embedder:failedTitle.downloadFailed' as const,
+      over: {
+        downloadFile: async () => {
+          throw new EmbedderDownloadError('network', 'connection reset')
+        },
+      },
+    },
+    verification: {
+      title: 'embedder:failedTitle.verifyError' as const,
+      over: {
+        computeSha256: async () => {
+          throw new Error('crypto module missing')
+        },
+      },
+    },
+  } satisfies Record<string, { title: string; over: Partial<DialogDriver> }>
+
+  it.each([
+    ['download', 'cancel'],
+    ['download', 'unmount'],
+    ['verification', 'cancel'],
+    ['verification', 'unmount'],
+  ] as const)(
+    'deletes the bytes a failed %s kept for Retry when the user leaves (%s) instead',
+    async (failure, how) => {
+      const { driver } = fakeDriver(failures[failure].over)
+      const { unmount } = renderDialog({ init: CURATED_INIT, driver })
+
+      await acceptLicense()
+      expect(await screen.findByText(t(failures[failure].title))).toBeTruthy()
+      await flush()
+      expect(driver.deletePartial).not.toHaveBeenCalled()
+
+      if (how === 'cancel') {
+        fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+      } else {
+        unmount()
+      }
+      await waitFor(() => expect(driver.deletePartial).toHaveBeenCalledWith(CURATED.id))
+    },
+  )
+
+  it('deletes nothing for a committed install when the dialog unmounts after a retry succeeded', async () => {
+    let attempts = 0
+    const { driver } = fakeDriver({
+      smokeTestEmbed: async () => ({ dim: CURATED.dim }),
+      downloadFile: async () => {
+        if (attempts++ === 0) throw new EmbedderDownloadError('network', 'connection reset')
+      },
+      computeSha256: async ({ fileName }) =>
+        buildDownloadPlan(CURATED).find((planned) => planned.fileName === fileName)
+          ?.expectedSha256 ?? '',
+    })
+    const { onResolve, unmount } = renderDialog({ init: CURATED_INIT, driver })
+
+    await acceptLicense()
+    fireEvent.click(await screen.findByRole('button', { name: t('embedder:action.retry') }))
+    await waitFor(() =>
+      expect(onResolve).toHaveBeenCalledWith(expect.objectContaining({ kind: 'installed' })),
+    )
+    unmount()
+    await flush()
+
+    expect(driver.deletePartial).not.toHaveBeenCalled()
+  })
+})
+
 describe('EmbedderDownloadDialog — the HF-id install options', () => {
   it('downloads the picked graph and commits the picked EP and the prefixes verbatim', async () => {
     const { driver, log } = fakeDriver({ smokeTestEmbed: async () => ({ dim: 768 }) })
@@ -1219,4 +1315,123 @@ describe('EmbedderDownloadDialog — a file import', () => {
       earlier.resolve()
     }
   })
+})
+
+describe('EmbedderDownloadDialog — a cancel once the commit has started', () => {
+  const paths = {
+    'HF-id download': {
+      init: HF_INIT,
+      modelId: MODEL_ID,
+      over: {},
+      start: async () => {
+        await acceptLicense()
+        await confirmOptions()
+      },
+    },
+    'import saving': {
+      init: IMPORT_INIT,
+      modelId: IMPORT_ID,
+      over: { stageImport: async () => STAGED },
+      start: () => confirmImport(),
+    },
+  } satisfies Record<
+    string,
+    { init: DialogInit; modelId: string; over: Partial<DialogDriver>; start: () => Promise<void> }
+  >
+
+  async function cancelDuringPersist(path: keyof typeof paths) {
+    const persist = deferred()
+    const { driver } = fakeDriver({ ...paths[path].over, persistInstall: () => persist.promise })
+    const onOpenChange = vi.fn<(open: boolean) => void>()
+    const { onResolve } = renderDialog({ init: paths[path].init, driver, onOpenChange })
+
+    await paths[path].start()
+    await waitFor(() => expect(driver.persistInstall).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+    await flush()
+    expect(onResolve).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
+    return { persist, driver, onResolve, onOpenChange }
+  }
+
+  it.each(Object.keys(paths) as (keyof typeof paths)[])(
+    'waits for the commit and reports the install it made (%s)',
+    async (path) => {
+      const { persist, driver, onResolve, onOpenChange } = await cancelDuringPersist(path)
+
+      persist.resolve()
+
+      await waitFor(() =>
+        expect(onResolve).toHaveBeenCalledWith({
+          kind: 'installed',
+          modelId: paths[path].modelId,
+          meta: expect.anything(),
+        }),
+      )
+      expect(onResolve).toHaveBeenCalledTimes(1)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+      expect(driver.cancelDownload).not.toHaveBeenCalled()
+      expect(driver.cancelStage).not.toHaveBeenCalled()
+    },
+  )
+
+  it('cancels at once from the import form a failed commit returned to', async () => {
+    const { driver } = fakeDriver({
+      stageImport: async () => STAGED,
+      persistInstall: async () => {
+        throw new Error('EACCES: permission denied')
+      },
+    })
+    const onOpenChange = vi.fn<(open: boolean) => void>()
+    const { onResolve } = renderDialog({ init: IMPORT_INIT, driver, onOpenChange })
+
+    await confirmImport()
+    expect(await screen.findByText('EACCES: permission denied')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+
+    expect(onResolve).toHaveBeenCalledWith({ kind: 'cancelled' })
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('cancels at once an import retried after a failed commit, before its new commit starts', async () => {
+    let persists = 0
+    const copy = deferred<StagedImportFile[]>()
+    const { driver } = fakeDriver({
+      stageImport: () => (persists === 0 ? Promise.resolve(STAGED) : copy.promise),
+      cancelStage: async () => {
+        copy.reject(new Error('Stage cancelled'))
+      },
+      persistInstall: async () => {
+        persists += 1
+        throw new Error('EACCES: permission denied')
+      },
+    })
+    const { onResolve } = renderDialog({ init: IMPORT_INIT, driver })
+
+    await confirmImport()
+    await waitFor(() => expect(driver.persistInstall).toHaveBeenCalled())
+    fireEvent.click(await screen.findByTestId('embedder-import-submit'))
+    await waitFor(() => expect(driver.stageImport).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: t('embedder:action.cancel') }))
+
+    expect(onResolve).toHaveBeenCalledWith({ kind: 'cancelled' })
+  })
+
+  it.each(Object.keys(paths) as (keyof typeof paths)[])(
+    'waits for the commit and reports its failure (%s)',
+    async (path) => {
+      const { persist, onResolve, onOpenChange } = await cancelDuringPersist(path)
+
+      persist.reject(new Error('EACCES: permission denied'))
+
+      await waitFor(() =>
+        expect(onResolve).toHaveBeenCalledWith({
+          kind: 'error',
+          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+        }),
+      )
+      expect(onResolve).toHaveBeenCalledTimes(1)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    },
+  )
 })

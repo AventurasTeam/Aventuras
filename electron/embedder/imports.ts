@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, open, realpath, rm, stat } from 'node:fs/promises'
+import { mkdir, open, realpath, rm, stat, type FileHandle } from 'node:fs/promises'
 import { basename, join, resolve, sep } from 'node:path'
 
 import {
@@ -77,6 +77,16 @@ function stagingPlan(files: readonly PickedFile[]): { source: PickedFile; fileNa
     }))
 }
 
+// A short write leaves the rest of the chunk to write: the hash must describe the bytes on disk.
+async function writeAll(output: FileHandle, bytes: Buffer): Promise<void> {
+  let offset = 0
+  while (offset < bytes.length) {
+    const { bytesWritten } = await output.write(bytes, offset, bytes.length - offset)
+    if (bytesWritten <= 0) throw new Error('A write to the import folder made no progress')
+    offset += bytesWritten
+  }
+}
+
 async function copyHashing(
   source: PickedFile,
   target: string,
@@ -98,7 +108,7 @@ async function copyHashing(
       signal.throwIfAborted()
       for await (const chunk of input.createReadStream({ signal, autoClose: false })) {
         hash.update(chunk as Buffer)
-        await output.write(chunk as Buffer)
+        await writeAll(output, chunk as Buffer)
       }
     } finally {
       await output.close()
@@ -116,7 +126,7 @@ async function copyHashing(
  */
 export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpenDialog }): {
   pick(senderId: number): ReturnType<EmbedderBridge['pickImportFiles']>
-  stage(args: unknown): ReturnType<EmbedderBridge['stageImport']>
+  stage(senderId: number, args: unknown): ReturnType<EmbedderBridge['stageImport']>
   cancelStage(modelId: string): void
   release(handle: string): void
   releaseFor(senderId: number): void
@@ -124,9 +134,15 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
   // Resolved per call: main builds this before `app.setName` has fixed the userData path.
   const rootOf = (): string => deps.root ?? embeddersRoot()
   const picks = new Map<string, { senderId: number; files: readonly PickedFile[] }>()
-  const staging = new Map<string, AbortController>()
+  const staging = new Map<string, { senderId: number; controller: AbortController }>()
+  // Picks still in the OS dialog, per sender: a document that goes meanwhile marks its picks stale.
+  const pending = new Map<number, Set<{ stale: boolean }>>()
 
   async function pick(senderId: number): Promise<PickResult> {
+    const attempt = { stale: false }
+    const senderPicks = pending.get(senderId) ?? new Set()
+    pending.set(senderId, senderPicks)
+    senderPicks.add(attempt)
     try {
       // macOS would hand back a link's target: the Hugging Face cache's snapshot files are links.
       const chosen = await deps.showOpenDialog({
@@ -148,6 +164,8 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
         if (!info.isFile()) return { ok: false, message: `${name} is not a regular file` }
         files.push({ name, path, sizeBytes: info.size })
       }
+      // Its paths would outlive the document that asked for them.
+      if (attempt.stale) return { ok: true, pick: null }
       const handle = randomUUID()
       picks.set(handle, { senderId, files })
       return {
@@ -156,6 +174,9 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
       }
     } catch (error) {
       return { ok: false, message: messageOf(error) }
+    } finally {
+      senderPicks.delete(attempt)
+      if (senderPicks.size === 0 && pending.get(senderId) === senderPicks) pending.delete(senderId)
     }
   }
 
@@ -188,19 +209,23 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
       }
       return { ok: true, files: staged }
     } catch (error) {
-      await rm(dir, { recursive: true, force: true }).catch(() => {})
+      await rm(dir, { recursive: true, force: true }).catch((cleanupError: unknown) => {
+        console.warn(`[embedder] removing the failed import's folder ${dir} failed:`, cleanupError)
+      })
       if (signal.aborted) return { ok: false, reason: 'cancelled', message: 'Import cancelled' }
       return { ok: false, reason: 'disk', message: messageOf(error) }
     }
   }
 
-  async function stage(args: unknown): Promise<StageResult> {
+  async function stage(senderId: number, args: unknown): Promise<StageResult> {
     const { handle, modelId } = (args ?? {}) as { handle?: unknown; modelId?: unknown }
     if (typeof handle !== 'string' || typeof modelId !== 'string') {
       return refused('handle and modelId must be strings')
     }
     const picked = picks.get(handle)
-    if (picked === undefined) return refused('Unknown or released import pick')
+    if (picked === undefined || picked.senderId !== senderId) {
+      return refused('Unknown or released import pick')
+    }
     if (!isValidModelId(modelId)) return refused(`Invalid model id "${modelId}"`)
     let dir: string
     try {
@@ -212,7 +237,7 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     if (problem !== null) return refused(describeProblem(problem))
     if (staging.has(dir)) return refused(`"${modelId}" is already being imported`)
     const controller = new AbortController()
-    staging.set(dir, controller)
+    staging.set(dir, { senderId, controller })
     try {
       return await stageInto(dir, modelId, picked.files, controller.signal)
     } finally {
@@ -227,7 +252,7 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     } catch {
       return
     }
-    staging.get(dir)?.abort()
+    staging.get(dir)?.controller.abort()
   }
 
   function release(handle: string): void {
@@ -235,8 +260,14 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
   }
 
   function releaseFor(senderId: number): void {
+    for (const attempt of pending.get(senderId) ?? []) attempt.stale = true
+    pending.delete(senderId)
     for (const [handle, picked] of picks) {
       if (picked.senderId === senderId) picks.delete(handle)
+    }
+    // The folder stays claimed until the aborted stage's cleanup has run: stage releases it then.
+    for (const running of staging.values()) {
+      if (running.senderId === senderId) running.controller.abort()
     }
   }
 

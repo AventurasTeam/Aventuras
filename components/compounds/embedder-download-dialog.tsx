@@ -18,6 +18,7 @@ import {
   awaitModelCleanup,
   buildDownloadPlan,
   downloadFailureCode,
+  EmbedderDownloadError,
   embedderPlatformKey,
   executionProvidersFor,
   findInstallCollision,
@@ -1108,6 +1109,10 @@ type InstallSession = {
   signalAbandoned: () => void
   /** An HF-id run clears a leftover partial before its first download, never on a retry. */
   leftoverCleared: boolean
+  /** A retryable failure kept its bytes for Retry: leaving the dialog instead still deletes them. */
+  keptPartial: boolean
+  /** Set once persistInstall is called: a cancel from then waits for the commit's outcome. */
+  persisting: boolean
 }
 
 type StepContext = {
@@ -1136,6 +1141,8 @@ function newSession(): InstallSession {
     whenAbandoned,
     signalAbandoned,
     leftoverCleared: false,
+    keptPartial: false,
+    persisting: false,
   }
 }
 
@@ -1159,6 +1166,19 @@ function cleanUp(driver: DialogDriver, modelId: string): Promise<void> {
   return runModelCleanup(modelId, () => driver.deletePartial(modelId))
 }
 
+// Unlike a best-effort cleanup this delete must land: a stale .part left behind could resume.
+async function clearLeftoverPartial(driver: DialogDriver, modelId: string): Promise<void> {
+  let failure: unknown = null
+  await runModelCleanup(modelId, async () => {
+    try {
+      await driver.deletePartial(modelId)
+    } catch (err) {
+      failure = err
+    }
+  })
+  if (failure !== null) throw new EmbedderDownloadError('disk', errorMessage(failure))
+}
+
 /**
  * Stops the transfer, awaits its step and the model's earlier cleanups, then deletes the partial.
  * The cleanup registers at once, so a new attempt waits from the abandon, not the delete.
@@ -1169,7 +1189,11 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
   session.abandoned = true
   session.signalAbandoned()
   const { modelId, driver, step, transfer } = session
-  if (modelId === null || driver === null || (step === undefined && !onDisk)) {
+  if (
+    modelId === null ||
+    driver === null ||
+    (step === undefined && !onDisk && !session.keptPartial)
+  ) {
     return Promise.resolve()
   }
   return runModelCleanup(modelId, async (earlier) => {
@@ -1183,6 +1207,14 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
     await earlier
     await driver.deletePartial(modelId)
   })
+}
+
+// Past persistInstall the import's only failure is the commit's own.
+function commitResolutionOf(state: DialogState): DialogResolution | null {
+  if (state.kind === 'import-confirm' && state.failure !== null) {
+    return { kind: 'error', reason: { kind: 'persist-failed', message: state.failure.message } }
+  }
+  return resolutionOf(state, false)
 }
 
 function resolutionOf(state: DialogState, declined: boolean): DialogResolution | null {
@@ -1327,12 +1359,17 @@ async function runDownloadStep(
   ctx: StepContext & { modelId: string; plan: readonly DownloadPlanRow[]; clearLeftover: boolean },
 ): Promise<void> {
   const { session, driver, modelId, plan, clearLeftover, isCancelled, dispatch } = ctx
+  session.keptPartial = false
   const at: { entered: boolean; file: string } = { entered: false, file: '' }
   try {
     await withLocalModelHold(modelId, async () => {
       at.entered = true
       await Promise.race([awaitModelCleanup(modelId), session.whenAbandoned])
-      if (clearLeftover && !isCancelled()) await cleanUp(driver, modelId)
+      if (clearLeftover && !isCancelled()) {
+        at.file = plan[0]?.fileName ?? ''
+        await clearLeftoverPartial(driver, modelId)
+        session.leftoverCleared = true
+      }
       session.transfer = 'download'
       for (const planned of plan) {
         if (isCancelled()) return
@@ -1366,6 +1403,7 @@ async function runDownloadStep(
     logger.error('embedder.download_failed', { file: at.file, code, error: detail })
     // Kept bytes let a retry resume, but on a full disk they only hold the space.
     if (code === 'disk') await cleanUp(driver, modelId)
+    else session.keptPartial = true
     dispatch({ type: 'download-failed', file: at.file, code, detail })
   } finally {
     session.transfer = null
@@ -1455,10 +1493,13 @@ async function commitInstall(
         catalogEntry === undefined ? smoke.dim : requireCatalogDim(catalogEntry, smoke.dim).dim
       if (isCancelled()) return false
       at.phase = 'persist'
-      await driver.persistInstall(persistArgs({ session, init, modelId, dim, hashes }))
+      const args = persistArgs({ session, init, modelId, dim, hashes })
+      session.persisting = true
+      await driver.persistInstall(args)
       return true
     })
   } catch (err) {
+    session.persisting = false
     if (isCancelled()) return
     const message = errorMessage(err)
     if (!at.entered) {
@@ -1494,6 +1535,7 @@ async function runVerifyStep(
       const message = errorMessage(err)
       logger.error('embedder.verify_failed', { file: planned.fileName, error: message })
       // Not a mismatch: the digest was never computed, so the bytes stay for a retry.
+      session.keptPartial = true
       dispatch({ type: 'verify-error', file: planned.fileName, message })
       return
     }
@@ -1537,6 +1579,7 @@ async function runImportStep(
   ctx: StepContext & { modelId: string; bundle: ImportBundle; options: InstallOptions },
 ): Promise<void> {
   const { session, driver, modelId, bundle, options, isCancelled, dispatch } = ctx
+  session.persisting = false
   const at: { entered: boolean; staged: boolean; phase: ImportPhase } = {
     entered: false,
     staged: false,
@@ -1565,6 +1608,7 @@ async function runImportStep(
       if (isCancelled()) return false
       at.phase = 'saving'
       dispatch({ type: 'import-phase', phase: 'saving' })
+      session.persisting = true
       await driver.persistInstall({
         modelId,
         licenseText: null,
@@ -1584,6 +1628,7 @@ async function runImportStep(
       return true
     })
   } catch (err) {
+    session.persisting = false
     if (isCancelled()) return
     const message = errorMessage(err)
     if (!at.entered) {
@@ -1623,6 +1668,7 @@ export function EmbedderDownloadDialog({
   const sessionRef = useRef<InstallSession | null>(null)
   const resolvedRef = useRef(false)
   const lastUserActionRef = useRef<'declined' | 'cancelled' | null>(null)
+  const closeOnCommitRef = useRef(false)
 
   const cardFetching = state.kind === 'card-fetch'
   useEffect(() => {
@@ -1667,7 +1713,6 @@ export function EmbedderDownloadDialog({
     session.plan = target.plan
     dispatch({ type: 'files-planned', files: target.plan.map((planned) => planned.fileName) })
     const clearLeftover = init.kind === 'hf-id' && !session.leftoverCleared
-    session.leftoverCleared = true
     let cancelled = false
     trackStep(
       session,
@@ -1755,6 +1800,19 @@ export function EmbedderDownloadDialog({
     onResolve(result)
   }, [state, onResolve])
 
+  // A cancel during persistInstall: the dialog closes on the commit's real outcome.
+  useEffect(() => {
+    if (!closeOnCommitRef.current) return
+    const result = commitResolutionOf(state)
+    if (result === null) return
+    closeOnCommitRef.current = false
+    if (!resolvedRef.current) {
+      resolvedRef.current = true
+      onResolve(result)
+    }
+    onOpenChange(false)
+  }, [state, onResolve, onOpenChange])
+
   const fireResolveOnce = (result: DialogResolution) => {
     if (resolvedRef.current) return
     resolvedRef.current = true
@@ -1764,6 +1822,7 @@ export function EmbedderDownloadDialog({
   const handleOpenChange = (next: boolean) => {
     if (!next && !resolvedRef.current) {
       if (state.kind === 'failed') {
+        void abandonRun(ensureSession(sessionRef))
         const result = resolutionOf(state, false)
         if (result !== null) fireResolveOnce(result)
       } else if (state.kind === 'license') {
@@ -1773,6 +1832,14 @@ export function EmbedderDownloadDialog({
         // on the onOpenChange below, so the effect never gets to run.
         fireResolveOnce({ kind: 'declined' })
       } else if (state.kind !== 'done') {
+        if (
+          ensureSession(sessionRef).persisting &&
+          (state.kind === 'verifying' || state.kind === 'importing')
+        ) {
+          // The commit may already have landed: reporting `cancelled` could hide an install.
+          closeOnCommitRef.current = true
+          return
+        }
         lastUserActionRef.current = 'cancelled'
         const onDisk =
           state.kind === 'downloading' || state.kind === 'verifying' || state.kind === 'importing'
