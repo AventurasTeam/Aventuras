@@ -25,6 +25,7 @@ ignorePatchFailures: false
 verifyDepsBeforeRun: error
 patchedDependencies:
   '@gorhom/bottom-sheet': patches/@gorhom__bottom-sheet.patch
+  '@huggingface/transformers': patches/@huggingface__transformers.patch
   expo: patches/expo.patch
   js-tiktoken: patches/js-tiktoken.patch
   onnxruntime-react-native: patches/onnxruntime-react-native.patch
