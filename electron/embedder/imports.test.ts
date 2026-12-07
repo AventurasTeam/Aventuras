@@ -347,7 +347,12 @@ describe('import stage', () => {
     const probe = await open(paths[0], 'r')
     const prototype = Object.getPrototypeOf(probe) as FileHandle
     await probe.close()
-    const write = prototype.write
+    const write = prototype.write as (
+      this: FileHandle,
+      buffer: Buffer,
+      offset: number,
+      length: number,
+    ) => Promise<{ bytesWritten: number; buffer: Buffer }>
     vi.spyOn(prototype, 'write').mockImplementation(function (
       this: FileHandle,
       buffer: Buffer,
