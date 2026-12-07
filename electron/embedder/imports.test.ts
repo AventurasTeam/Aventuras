@@ -181,7 +181,7 @@ describe('import stage', () => {
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
 
-    const result = await picks.stage({ handle, modelId: MODEL_ID })
+    const result = await picks.stage(1, { handle, modelId: MODEL_ID })
 
     expect(result).toEqual({
       ok: true,
@@ -225,7 +225,7 @@ describe('import stage', () => {
     if (!picked.ok || picked.pick === null) throw new Error('expected a pick')
     expect(picked.pick.files[0]).toEqual({ name: 'model_quantized.onnx', sizeBytes: 10 })
 
-    const result = await picks.stage({ handle: picked.pick.handle, modelId: MODEL_ID })
+    const result = await picks.stage(1, { handle: picked.pick.handle, modelId: MODEL_ID })
     if (!result.ok) throw new Error(`expected a stage, got ${result.message}`)
     expect(result.files[0]).toEqual({ fileName: 'model.onnx', sha256: sha('blob graph') })
   })
@@ -237,10 +237,12 @@ describe('import stage', () => {
     picks.release(handle)
 
     for (const candidate of ['no-such-handle', handle]) {
-      await expect(picks.stage({ handle: candidate, modelId: MODEL_ID })).resolves.toMatchObject({
-        ok: false,
-        reason: 'invalid-request',
-      })
+      await expect(picks.stage(1, { handle: candidate, modelId: MODEL_ID })).resolves.toMatchObject(
+        {
+          ok: false,
+          reason: 'invalid-request',
+        },
+      )
     }
     expect(readdirSync(root)).toEqual([])
   })
@@ -258,7 +260,7 @@ describe('import stage', () => {
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
 
-    await expect(picks.stage({ handle, modelId })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId })).resolves.toMatchObject({
       ok: false,
       reason: 'invalid-request',
     })
@@ -274,7 +276,7 @@ describe('import stage', () => {
     const { root, picks } = createPicks(paths)
     const handle = await pickHandle(picks)
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'invalid-request',
     })
@@ -288,7 +290,7 @@ describe('import stage', () => {
     writeFileSync(join(root, DIR_NAME, 'model.onnx.part'), 'abandoned download')
     const handle = await pickHandle(picks)
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
 
     expect(readdirSync(join(root, DIR_NAME))).not.toContain('model.onnx.part')
   })
@@ -302,7 +304,7 @@ describe('import stage', () => {
     writeFileSync(join(dir, 'model.onnx'), 'installed weights')
     const handle = await pickHandle(picks)
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'invalid-request',
     })
@@ -317,7 +319,7 @@ describe('import stage', () => {
     symlinkSync(outside, join(root, DIR_NAME))
     const handle = await pickHandle(picks)
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'invalid-request',
     })
@@ -331,7 +333,7 @@ describe('import stage', () => {
     const handle = await pickHandle(picks)
     rmSync(join(sourceDir, 'tokenizer_config.json'))
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'disk',
     })
@@ -355,7 +357,7 @@ describe('import stage', () => {
       return write.call(this, buffer, offset, Math.min(length, 3))
     } as FileHandle['write'])
 
-    const result = await picks.stage({ handle, modelId: MODEL_ID })
+    const result = await picks.stage(1, { handle, modelId: MODEL_ID })
 
     expect(result).toMatchObject({ ok: true })
     const dir = join(root, DIR_NAME)
@@ -381,7 +383,7 @@ describe('import stage', () => {
       buffer,
     })) as unknown as FileHandle['write'])
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'disk',
     })
@@ -398,7 +400,7 @@ describe('import stage', () => {
     fsHook.failRm = (path) => path === dir && existsSync(join(dir, 'model.onnx'))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'disk',
       message: expect.stringContaining('tokenizer_config.json'),
@@ -416,9 +418,9 @@ describe('import stage', () => {
     const handle = await pickHandle(picks)
     const dir = join(root, DIR_NAME)
 
-    const staging = picks.stage({ handle, modelId: MODEL_ID })
+    const staging = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => existsSync(join(dir, 'model.onnx')))
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'invalid-request',
     })
@@ -442,7 +444,7 @@ describe('import stage', () => {
     const writes = vi.spyOn(Object.getPrototypeOf(probe), 'write')
     await probe.close()
 
-    const staging = picks.stage({ handle, modelId: MODEL_ID })
+    const staging = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => writes.mock.calls.length > 0)
     picks.cancelStage(MODEL_ID)
     const writesAtCancel = writes.mock.calls.length
@@ -468,15 +470,15 @@ describe('import stage', () => {
     const writes = vi.spyOn(Object.getPrototypeOf(probe), 'write')
     await probe.close()
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
     const writesBefore = writes.mock.calls.length
-    const cancelled = picks.stage({ handle, modelId: MODEL_ID })
+    const cancelled = picks.stage(1, { handle, modelId: MODEL_ID })
     await until(() => writes.mock.calls.length > writesBefore)
     picks.cancelStage(MODEL_ID)
     await expect(cancelled).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
 
-    await expect(picks.stage({ handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
     expect(readdirSync(dir).sort()).toEqual([
       'config.json',
       'model.onnx',
@@ -496,13 +498,60 @@ describe('import pick lifetime', () => {
 
     picks.releaseFor(1)
 
-    await expect(picks.stage({ handle: first, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(1, { handle: first, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: false,
       reason: 'invalid-request',
     })
-    await expect(picks.stage({ handle: second, modelId: MODEL_ID })).resolves.toMatchObject({
+    await expect(picks.stage(2, { handle: second, modelId: MODEL_ID })).resolves.toMatchObject({
       ok: true,
     })
+  })
+})
+
+describe('import stage lifetime', () => {
+  it("aborts a window's running stage when it goes, keeping the folder claimed until its cleanup ends, and leaves another window's stage running", async () => {
+    const { paths } = largeSourceSet()
+    const { root, picks } = createPicks(paths)
+    const goingHandle = await pickHandle(picks, 1)
+    const stayingHandle = await pickHandle(picks, 2)
+    const laterHandle = await pickHandle(picks, 3)
+    const goingDir = join(root, DIR_NAME)
+    const stayingDir = join(root, 'acme--other-import')
+
+    const going = picks.stage(1, { handle: goingHandle, modelId: MODEL_ID })
+    const staying = picks.stage(2, { handle: stayingHandle, modelId: 'acme/other-import' })
+    await until(() => existsSync(join(goingDir, 'model.onnx')))
+    picks.releaseFor(1)
+
+    await expect(picks.stage(3, { handle: laterHandle, modelId: MODEL_ID })).resolves.toEqual({
+      ok: false,
+      reason: 'invalid-request',
+      message: `"${MODEL_ID}" is already being imported`,
+    })
+    await expect(going).resolves.toEqual({
+      ok: false,
+      reason: 'cancelled',
+      message: 'Import cancelled',
+    })
+    expect(existsSync(goingDir)).toBe(false)
+    await expect(staying).resolves.toMatchObject({ ok: true })
+    expect(readdirSync(stayingDir)).toContain('model.onnx')
+    await expect(picks.stage(3, { handle: laterHandle, modelId: MODEL_ID })).resolves.toMatchObject(
+      { ok: true },
+    )
+  })
+
+  it('refuses a handle another window picked, staging nothing', async () => {
+    const { paths } = sourceSet()
+    const { root, picks } = createPicks(paths)
+    const handle = await pickHandle(picks, 1)
+
+    await expect(picks.stage(2, { handle, modelId: MODEL_ID })).resolves.toEqual({
+      ok: false,
+      reason: 'invalid-request',
+      message: 'Unknown or released import pick',
+    })
+    expect(existsSync(join(root, DIR_NAME))).toBe(false)
   })
 })
 

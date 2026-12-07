@@ -442,7 +442,9 @@ async function boot(): Promise<void> {
     return result
   })
   // The payload is validated in stage: the renderer names a handle, never a path.
-  ipcMain.handle('embedder:stage-import', (_e, args: unknown) => importPicks.stage(args))
+  ipcMain.handle('embedder:stage-import', (event, args: unknown) =>
+    importPicks.stage(event.sender.id, args),
+  )
   ipcMain.handle('embedder:cancel-stage', (_e, args: unknown) => {
     const { modelId } = (args ?? {}) as { modelId?: unknown }
     if (typeof modelId === 'string') importPicks.cancelStage(modelId)

@@ -126,7 +126,7 @@ async function copyHashing(
  */
 export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpenDialog }): {
   pick(senderId: number): ReturnType<EmbedderBridge['pickImportFiles']>
-  stage(args: unknown): ReturnType<EmbedderBridge['stageImport']>
+  stage(senderId: number, args: unknown): ReturnType<EmbedderBridge['stageImport']>
   cancelStage(modelId: string): void
   release(handle: string): void
   releaseFor(senderId: number): void
@@ -134,7 +134,7 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
   // Resolved per call: main builds this before `app.setName` has fixed the userData path.
   const rootOf = (): string => deps.root ?? embeddersRoot()
   const picks = new Map<string, { senderId: number; files: readonly PickedFile[] }>()
-  const staging = new Map<string, AbortController>()
+  const staging = new Map<string, { senderId: number; controller: AbortController }>()
 
   async function pick(senderId: number): Promise<PickResult> {
     try {
@@ -206,13 +206,15 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     }
   }
 
-  async function stage(args: unknown): Promise<StageResult> {
+  async function stage(senderId: number, args: unknown): Promise<StageResult> {
     const { handle, modelId } = (args ?? {}) as { handle?: unknown; modelId?: unknown }
     if (typeof handle !== 'string' || typeof modelId !== 'string') {
       return refused('handle and modelId must be strings')
     }
     const picked = picks.get(handle)
-    if (picked === undefined) return refused('Unknown or released import pick')
+    if (picked === undefined || picked.senderId !== senderId) {
+      return refused('Unknown or released import pick')
+    }
     if (!isValidModelId(modelId)) return refused(`Invalid model id "${modelId}"`)
     let dir: string
     try {
@@ -224,7 +226,7 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     if (problem !== null) return refused(describeProblem(problem))
     if (staging.has(dir)) return refused(`"${modelId}" is already being imported`)
     const controller = new AbortController()
-    staging.set(dir, controller)
+    staging.set(dir, { senderId, controller })
     try {
       return await stageInto(dir, modelId, picked.files, controller.signal)
     } finally {
@@ -239,7 +241,7 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     } catch {
       return
     }
-    staging.get(dir)?.abort()
+    staging.get(dir)?.controller.abort()
   }
 
   function release(handle: string): void {
@@ -249,6 +251,10 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
   function releaseFor(senderId: number): void {
     for (const [handle, picked] of picks) {
       if (picked.senderId === senderId) picks.delete(handle)
+    }
+    // The folder stays claimed until the aborted stage's cleanup has run: stage releases it then.
+    for (const running of staging.values()) {
+      if (running.senderId === senderId) running.controller.abort()
     }
   }
 
