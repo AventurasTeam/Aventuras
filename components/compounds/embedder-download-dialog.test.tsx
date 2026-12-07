@@ -1425,6 +1425,37 @@ describe('EmbedderDownloadDialog — a cancel once the commit has started', () =
     },
   )
 
+  it.each(Object.keys(paths) as (keyof typeof paths)[])(
+    'reports a failed commit to a Cancel that lands before its failure renders (%s)',
+    async (path) => {
+      const persist = deferred()
+      const { driver } = fakeDriver({
+        ...paths[path].over,
+        persistInstall: () => persist.promise,
+      })
+      const onOpenChange = vi.fn<(open: boolean) => void>()
+      const { onResolve } = renderDialog({ init: paths[path].init, driver, onOpenChange })
+
+      await paths[path].start()
+      await waitFor(() => expect(driver.persistInstall).toHaveBeenCalled())
+      const cancel = screen.getByRole('button', { name: t('embedder:action.cancel') })
+      persist.reject(new Error('EACCES: permission denied'))
+      // Microtasks only: the step reaches its dispatch, but React renders on a later task, so the
+      // button still runs the handler of the in-progress render.
+      for (let hop = 0; hop < 100; hop += 1) await Promise.resolve()
+      fireEvent.click(cancel)
+
+      await waitFor(() =>
+        expect(onResolve).toHaveBeenCalledWith({
+          kind: 'error',
+          reason: { kind: 'persist-failed', message: 'EACCES: permission denied' },
+        }),
+      )
+      expect(onResolve).toHaveBeenCalledTimes(1)
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    },
+  )
+
   it('cancels at once from the import form a failed commit returned to', async () => {
     const { driver } = fakeDriver({
       stageImport: async () => STAGED,
