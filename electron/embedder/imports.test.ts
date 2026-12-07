@@ -16,7 +16,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import { persistInstall } from './downloads'
+import { embedderCallHandlers } from './handlers'
 import { createImportPicks } from './imports'
+import { __setPipelineFactoryForTest } from './service'
 import type { EmbedderBridge } from './types'
 
 // paths.ts and service.ts import electron's app for the default root; every test passes its own.
@@ -106,7 +108,10 @@ function sourceSet(files: Record<string, string | Buffer> = SOURCE_FILES): {
   return { dir, paths }
 }
 
-function createPicks(filePaths: string[], opts: { root?: string; canceled?: boolean } = {}) {
+function createPicks(
+  filePaths: string[],
+  opts: { root?: string; canceled?: boolean; isFolderBusy?: (dir: string) => boolean } = {},
+) {
   const root = opts.root ?? tempDir('import-root-')
   const showOpenDialog = vi.fn(
     async (_opts: { properties: ('openFile' | 'multiSelections' | 'noResolveAliases')[] }) => ({
@@ -114,7 +119,8 @@ function createPicks(filePaths: string[], opts: { root?: string; canceled?: bool
       filePaths,
     }),
   )
-  return { root, showOpenDialog, picks: createImportPicks({ root, showOpenDialog }) }
+  const isFolderBusy = opts.isFolderBusy ?? ((): boolean => false)
+  return { root, showOpenDialog, picks: createImportPicks({ root, showOpenDialog, isFolderBusy }) }
 }
 
 async function pickHandle(
@@ -542,6 +548,7 @@ describe('a pick pending across a navigation', () => {
         new Promise((resolve) => {
           answers.push(() => resolve({ canceled: false, filePaths }))
         }),
+      isFolderBusy: () => false,
     })
     return { picks, answers }
   }
@@ -726,6 +733,85 @@ describe('one writer per model folder', () => {
     picks.cancelStage(1, MODEL_ID)
     await expect(staging).resolves.toMatchObject({ ok: false, reason: 'cancelled' })
     await expect(importCommit(dir, MODEL_ID)).resolves.toBeUndefined()
+  })
+})
+
+// A renderer reload resets the renderer's hold on a folder; main's own call count still stands.
+describe('a stage into a folder an embedder call runs on', () => {
+  afterEach(() => {
+    __setPipelineFactoryForTest(null)
+  })
+
+  it("stages nothing and disposes nothing while main's call runs, then stages once it ends", async () => {
+    const { paths } = sourceSet()
+    const root = tempDir('import-root-')
+    const calls = embedderCallHandlers(root)
+    const { picks } = createPicks(paths, { root, isFolderBusy: calls.isFolderBusy })
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'model.onnx'), 'leftover graph')
+    let finish = () => {}
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    let running = false
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () =>
+      Object.assign(
+        async (texts: string[]) => {
+          running = true
+          await finished
+          return { tolist: () => texts.map(() => [1, 0]), dims: [texts.length, 2] }
+        },
+        { tokenizer: () => ({ input_ids: { dims: [1, 1] } }), dispose },
+      ),
+    )
+    const smoke = calls.smokeTest({ modelId: MODEL_ID })
+    await until(() => running)
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toEqual({
+      ok: false,
+      reason: 'invalid-request',
+      message: expect.stringContaining('in use'),
+    })
+    expect(dispose).not.toHaveBeenCalled()
+    expect(readdirSync(dir)).toEqual(['model.onnx'])
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('leftover graph')
+
+    finish()
+    await expect(smoke).resolves.toMatchObject({ ok: true })
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({ ok: true })
+    expect(dispose).toHaveBeenCalled()
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('graph bytes')
+  })
+
+  it('clears nothing when a call starts on the folder while its pipeline is evicted', async () => {
+    const { paths } = sourceSet()
+    const root = tempDir('import-root-')
+    let busy = false
+    const { picks } = createPicks(paths, { root, isFolderBusy: () => busy })
+    const handle = await pickHandle(picks)
+    const dir = join(root, DIR_NAME)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'model.onnx'), 'leftover graph')
+    // The eviction disposes the folder's cached pipeline; a call arrives while it does.
+    __setPipelineFactoryForTest(async () =>
+      Object.assign(async () => ({ tolist: () => [[1, 0]], dims: [1, 2] }), {
+        tokenizer: () => ({ input_ids: { dims: [1, 1] } }),
+        dispose: async () => {
+          busy = true
+        },
+      }),
+    )
+    await embedderCallHandlers(root).smokeTest({ modelId: MODEL_ID })
+
+    await expect(picks.stage(1, { handle, modelId: MODEL_ID })).resolves.toMatchObject({
+      ok: false,
+      reason: 'invalid-request',
+      message: expect.stringContaining('in use'),
+    })
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('leftover graph')
   })
 })
 

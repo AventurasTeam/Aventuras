@@ -508,14 +508,16 @@ export async function persistInstall(args: {
 
 /**
  * Deletes an abandoned install's folder. A folder holding a regular meta.json is a committed
- * install and stays, and `beforeDelete` (main evicts the folder's pipeline) runs only for a folder
- * about to go. A linked folder is unlinked, never followed. A folder a stage or an install commit
- * holds is left to it (`'claimed'`): the commit could land between the meta.json check and the rm.
+ * install and stays (`'kept-installed'`); for any other, an absent one included, `beforeDelete`
+ * (main evicts the folder's pipeline) runs first. A linked folder is unlinked, never followed. A
+ * folder a stage or an install commit holds is left to it (`'claimed'`): the commit could land
+ * between the meta.json check and the rm. So is one a call of main's runs on (`'busy'`, checked
+ * before the eviction and again after it): a renderer reload resets the renderer's hold, not this.
  */
 export async function deletePartial(
   destDir: string,
-  opts: { beforeDelete?: () => Promise<void> } = {},
-): Promise<'deleted' | 'kept-installed' | 'absent' | 'claimed'> {
+  opts: { isFolderBusy: (dir: string) => boolean; beforeDelete?: () => Promise<void> },
+): Promise<'deleted' | 'kept-installed' | 'absent' | 'claimed' | 'busy'> {
   const release = claimFolder(destDir)
   if (release === null) return 'claimed'
   try {
@@ -524,7 +526,9 @@ export async function deletePartial(
       throw error
     })
     if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
+    if (opts.isFolderBusy(destDir)) return 'busy'
     await opts.beforeDelete?.()
+    if (opts.isFolderBusy(destDir)) return 'busy'
     if (folder === null) return 'absent'
     // Without recursion rm drops a link itself; a real folder goes whole.
     await rm(destDir, { recursive: folder.isDirectory(), force: true })

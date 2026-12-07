@@ -123,9 +123,14 @@ async function copyHashing(
 
 /**
  * Custom-import picks, owned by main: the renderer holds an opaque handle, never a path.
- * `root` defaults to userData's embedders/.
+ * `root` defaults to userData's embedders/. `isFolderBusy` is main's own count of embedder calls on
+ * a folder: a renderer reload resets the renderer's hold, not this, so a stage checks it too.
  */
-export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpenDialog }): {
+export function createImportPicks(deps: {
+  root?: string
+  showOpenDialog: ShowOpenDialog
+  isFolderBusy: (dir: string) => boolean
+}): {
   pick(senderId: number): ReturnType<EmbedderBridge['pickImportFiles']>
   stage(senderId: number, args: unknown): ReturnType<EmbedderBridge['stageImport']>
   cancelStage(senderId: number, modelId: string): void
@@ -195,10 +200,15 @@ export function createImportPicks(deps: { root?: string; showOpenDialog: ShowOpe
     } catch (error) {
       return refused(messageOf(error))
     }
+    const inUse = refused(
+      `"${modelId}" is in use: an embedder call is running on its folder. Try again in a moment.`,
+    )
+    if (deps.isFolderBusy(dir)) return inUse
     const root = await realRootOf(rootOf())
     try {
       // A leftover partial: no scan lists it, and a session cached on it would outlive its files.
       await evictPipeline(dir)
+      if (deps.isFolderBusy(dir)) return inUse
       await rm(dir, { recursive: true, force: true })
       await mkdir(dir, { recursive: true })
       const staged: { fileName: string; sha256: string }[] = []

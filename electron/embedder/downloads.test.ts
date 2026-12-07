@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -18,7 +19,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deletePartial, downloadFile, persistInstall } from './downloads'
+import { embedderCallHandlers } from './handlers'
 import { createImportPicks } from './imports'
+import { requireModelDir } from './paths'
+import { __setPipelineFactoryForTest, evictPipeline } from './service'
 import type {
   EmbedderAttestation,
   EmbedderAttestationRequest,
@@ -408,6 +412,7 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
     const picks = createImportPicks({
       root,
       showOpenDialog: async () => ({ canceled: false, filePaths: picked }),
+      isFolderBusy: () => false,
     })
     fsHook.opened = []
 
@@ -1195,6 +1200,8 @@ describe('persistInstall — the three sources', () => {
   })
 })
 
+const idle = (): boolean => false
+
 describe('deletePartial', () => {
   it('runs beforeDelete while the folder still exists, then removes a folder with no meta.json', async () => {
     const dir = freshDir()
@@ -1204,7 +1211,7 @@ describe('deletePartial', () => {
       folderAtEvict = existsSync(dir)
     })
 
-    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('deleted')
+    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe('deleted')
 
     expect(beforeDelete).toHaveBeenCalledTimes(1)
     expect(folderAtEvict).toBe(true)
@@ -1221,6 +1228,7 @@ describe('deletePartial', () => {
     let entered = false
     fsHook.removed = []
     const deleting = deletePartial(dir, {
+      isFolderBusy: idle,
       beforeDelete: () => {
         entered = true
         return evicted
@@ -1249,7 +1257,7 @@ describe('deletePartial', () => {
 
     const committing = persistInstall(persistArgs(dir))
     await waitUntil(() => fsHook.writesHeld > 0)
-    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('claimed')
+    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe('claimed')
 
     expect(beforeDelete).not.toHaveBeenCalled()
     expect(fsHook.removed).toEqual([])
@@ -1273,6 +1281,7 @@ describe('deletePartial', () => {
     })
     let entered = false
     const deleting = deletePartial(dir, {
+      isFolderBusy: idle,
       beforeDelete: () => {
         entered = true
         return evicted
@@ -1292,7 +1301,9 @@ describe('deletePartial', () => {
     writeFileSync(join(dir, 'model.onnx'), 'weights')
     const beforeDelete = vi.fn(async () => {})
 
-    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('kept-installed')
+    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe(
+      'kept-installed',
+    )
 
     expect(beforeDelete).not.toHaveBeenCalled()
     expect(readdirSync(dir).sort()).toEqual(['meta.json', 'model.onnx'])
@@ -1304,7 +1315,7 @@ describe('deletePartial', () => {
     writeFileSync(join(outside, 'meta.json'), '{}')
     symlinkSync(join(outside, 'meta.json'), join(dir, 'meta.json'))
 
-    await expect(deletePartial(dir)).resolves.toBe('deleted')
+    await expect(deletePartial(dir, { isFolderBusy: idle })).resolves.toBe('deleted')
 
     expect(existsSync(dir)).toBe(false)
     expect(readdirSync(outside)).toEqual(['meta.json'])
@@ -1317,7 +1328,7 @@ describe('deletePartial', () => {
     const link = join(parent, 'xenova--all-minilm-l6-v2')
     symlinkSync(outside, link)
 
-    await expect(deletePartial(link)).resolves.toBe('deleted')
+    await expect(deletePartial(link, { isFolderBusy: idle })).resolves.toBe('deleted')
 
     expect(readdirSync(parent)).toEqual([])
     expect(readdirSync(outside)).toEqual(['keep.txt'])
@@ -1326,6 +1337,80 @@ describe('deletePartial', () => {
   it('reports a folder that was never created', async () => {
     const parent = freshDir()
 
-    await expect(deletePartial(join(parent, 'never-created'))).resolves.toBe('absent')
+    await expect(
+      deletePartial(join(parent, 'never-created'), { isFolderBusy: idle }),
+    ).resolves.toBe('absent')
+  })
+})
+
+// A renderer reload resets the renderer's hold on a folder; main's own call count still stands.
+describe('deletePartial — a folder an embedder call runs on', () => {
+  const MODEL = 'acme/staged'
+
+  afterEach(() => {
+    __setPipelineFactoryForTest(null)
+  })
+
+  /** A staged folder whose smoke test runs until `finish`; the pipeline's dispose is recorded. */
+  async function heldSmokeTest() {
+    const root = freshDir()
+    const calls = embedderCallHandlers(root)
+    const dir = requireModelDir(MODEL, root)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'model.onnx'), 'staged graph')
+    let finish = () => {}
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    let running = false
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () =>
+      Object.assign(
+        async (texts: string[]) => {
+          running = true
+          await finished
+          return { tolist: () => texts.map(() => [1, 0]), dims: [texts.length, 2] }
+        },
+        { tokenizer: () => ({ input_ids: { dims: [1, 1] } }), dispose },
+      ),
+    )
+    const smoke = calls.smokeTest({ modelId: MODEL })
+    await waitUntil(() => running)
+    const remove = () =>
+      deletePartial(dir, {
+        isFolderBusy: calls.isFolderBusy,
+        beforeDelete: () => evictPipeline(dir),
+      })
+    return { dir, smoke, finish, dispose, remove }
+  }
+
+  it("deletes nothing and disposes nothing while main's call runs, then deletes once it ends", async () => {
+    const { dir, smoke, finish, dispose, remove } = await heldSmokeTest()
+
+    await expect(remove()).resolves.toBe('busy')
+    expect(dispose).not.toHaveBeenCalled()
+    expect(readdirSync(dir)).toEqual(['model.onnx'])
+
+    finish()
+    await expect(smoke).resolves.toEqual({ ok: true, dim: 2 })
+    await expect(remove()).resolves.toBe('deleted')
+    expect(dispose).toHaveBeenCalled()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('keeps the folder when a call starts on it while the pipeline is evicted', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), 'partial')
+    let busy = false
+
+    const outcome = await deletePartial(dir, {
+      isFolderBusy: () => busy,
+      beforeDelete: async () => {
+        busy = true
+      },
+    })
+
+    expect(outcome).toBe('busy')
+    expect(readdirSync(dir)).toEqual(['model.onnx.part'])
   })
 })

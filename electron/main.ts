@@ -43,6 +43,7 @@ const embedderCalls = embedderCallHandlers()
 const importPicks = createImportPicks({
   // Looked up at call time, so an E2E run can stub the dialog on Electron's module object.
   showOpenDialog: (opts) => dialog.showOpenDialog(opts),
+  isFolderBusy: embedderCalls.isFolderBusy,
 })
 
 const isDev = !app.isPackaged
@@ -418,8 +419,12 @@ async function boot(): Promise<void> {
   )
   ipcMain.handle('embedder:delete-partial', async (_e, args: { modelId: string }) => {
     const dir = requireModelDir(args.modelId)
-    // A folder holding meta.json stays with its live pipeline, as does one a stage or commit holds.
-    await deletePartial(dir, { beforeDelete: () => evictPipeline(dir) })
+    // A folder holding meta.json stays with its live pipeline, as does one a stage, a commit or a
+    // call of main's holds.
+    await deletePartial(dir, {
+      isFolderBusy: embedderCalls.isFolderBusy,
+      beforeDelete: () => evictPipeline(dir),
+    })
   })
   ipcMain.handle('embedder:remove-installed', (_e, args: unknown) =>
     removeInstalledModel(args, { isFolderBusy: embedderCalls.isFolderBusy }),
