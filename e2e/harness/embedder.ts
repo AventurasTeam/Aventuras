@@ -47,6 +47,11 @@ function cacheRoot(): string {
   return join(homedir(), '.cache', 'aventuras-e2e', 'embedders')
 }
 
+/** The cache's copy of the default model, which `ensureEmbedderModel` fills. */
+export function cachedEmbedderModelDir(): string {
+  return join(cacheRoot(), sanitizeModelDirName(defaultModel().id))
+}
+
 function sha256(path: string): string {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
@@ -72,7 +77,7 @@ const DOWNLOAD_TIMEOUT_MS = 60_000
 /** Idempotently download + verify the default model into the cache. */
 export async function ensureEmbedderModel(): Promise<{ modelId: string; dim: number }> {
   const model = defaultModel()
-  const dir = join(cacheRoot(), sanitizeModelDirName(model.id))
+  const dir = cachedEmbedderModelDir()
 
   if (cacheIsValid(dir, model)) return { modelId: model.id, dim: model.dim }
 
@@ -118,7 +123,7 @@ export async function installEmbedderModel(
   const info = await ensureEmbedderModel()
   const modelId = opts?.idOverride ?? info.modelId
   const destDir = installedModelDir(userDataDir, modelId)
-  cpSync(join(cacheRoot(), sanitizeModelDirName(info.modelId)), destDir, { recursive: true })
+  cpSync(cachedEmbedderModelDir(), destDir, { recursive: true })
   if (opts?.idOverride) {
     writeFileSync(
       join(destDir, 'meta.json'),
