@@ -1901,7 +1901,9 @@
             e.preventDefault();
             const open = crossStalenessList.style.display !== 'none';
             crossStalenessList.style.display = open ? 'none' : 'block';
-            if (crossStalenessEmpty) crossStalenessEmpty.style.display = open ? 'block' : 'none';
+            const failedLine = document.getElementById('cross-staleness-failed');
+            const failedShown = failedLine && failedLine.style.display !== 'none';
+            if (crossStalenessEmpty) crossStalenessEmpty.style.display = open && !failedShown ? 'block' : 'none';
             crossStalenessToggle.textContent = open ? 'show preview (3 stories)' : 'hide preview';
           });
         }

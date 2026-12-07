@@ -977,6 +977,24 @@ describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
     expect(screen.queryByText(t('settings:embedding.status.readFailed'))).toBeNull()
   })
 
+  it('hides the empty state when a read fails after an empty one', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    const listStatus = vi.fn<() => Promise<StoryEmbeddingStatusRow[]>>().mockResolvedValue([])
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)]),
+      listStoryStatus: listStatus,
+    })
+    expect(await screen.findByText(t('settings:embedding.status.empty'))).toBeTruthy()
+    await whenAddReady()
+    listStatus.mockRejectedValue(new Error('db offline'))
+
+    act(() => routeFocus.set(false))
+    act(() => routeFocus.set(true))
+
+    expect(await screen.findByText(t('settings:embedding.status.readFailed'))).toBeTruthy()
+    expect(screen.queryByText(t('settings:embedding.status.empty'))).toBeNull()
+  })
+
   it("doesn't let a superseded read's failure mark the newer rows failed", async () => {
     await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
     const failures: ((error: Error) => void)[] = []

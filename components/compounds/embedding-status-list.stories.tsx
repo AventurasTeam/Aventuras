@@ -190,6 +190,15 @@ export const ReadFailed: Story = {
   },
 }
 
+/** The list is present but empty: a failure hides "no pending re-embeds", which it can't vouch for. */
+export const ReadFailedOverEmpty: Story = {
+  args: { rows: [], readFailed: true },
+  play: async () => {
+    expect(await screen.findByText("Couldn't read stories' embedding status.")).toBeInTheDocument()
+    expect(screen.queryByText('No stories have pending re-embeds.')).toBeNull()
+  },
+}
+
 export const ReadFailedAfterRows: Story = {
   args: {
     readFailed: true,
