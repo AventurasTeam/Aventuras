@@ -506,24 +506,36 @@ describe('EmbeddingModelsPanel — the drain kick', () => {
     expect(kicks).toEqual([])
   })
 
-  it.each(['cancel-install', 'fail-install'])(
-    'a dialog ending with %s kicks nothing and adopts nothing, but refreshes',
-    async (button) => {
-      await seed({ embeddingModelId: null, embeddingBackend: 'local' })
-      openStory('story-open')
-      renderPanel()
-      const dialog = await openDialogVia('hf-id')
-      const listedBefore = noneInstalled.mock.calls.length
+  it('a cancelled dialog kicks nothing, adopts nothing and refreshes nothing', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    openStory('story-open')
+    renderPanel()
+    const dialog = await openDialogVia('hf-id')
+    const listedBefore = noneInstalled.mock.calls.length
 
-      fireEvent.click(within(dialog).getByRole('button', { name: button }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'cancel-install' }))
 
-      await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
-      // A cancel that lands after the commit leaves the install on disk: the listing must show it.
-      await waitFor(() => expect(noneInstalled.mock.calls.length).toBe(listedBefore + 1))
-      expect(kicks).toEqual([])
-      expect(setDefaults).not.toHaveBeenCalled()
-    },
-  )
+    await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
+    expect(noneInstalled.mock.calls.length).toBe(listedBefore)
+    expect(kicks).toEqual([])
+    expect(setDefaults).not.toHaveBeenCalled()
+  })
+
+  it('a failed dialog kicks nothing and adopts nothing, but refreshes', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    openStory('story-open')
+    renderPanel()
+    const dialog = await openDialogVia('hf-id')
+    const listedBefore = noneInstalled.mock.calls.length
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'fail-install' }))
+
+    await waitFor(() => expect(screen.queryByTestId('download-dialog-hf-id')).toBeNull())
+    // A failed commit may have landed before its error reached the panel: the listing must show it.
+    await waitFor(() => expect(noneInstalled.mock.calls.length).toBe(listedBefore + 1))
+    expect(kicks).toEqual([])
+    expect(setDefaults).not.toHaveBeenCalled()
+  })
 
   it('kicks nothing with no story open', async () => {
     await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })

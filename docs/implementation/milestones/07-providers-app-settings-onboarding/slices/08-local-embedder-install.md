@@ -892,9 +892,10 @@ comments cite them.
   on both platforms keeps a folder holding a regular `meta.json`, and
   a download or stage into one is refused. So a Cancel landing during
   the commit can leave a committed install: Cancel then waits for the
-  commit and resolves with its real outcome, and the panel refreshes
-  its listing after a cancelled or failed install too. Criterion 27's
-  "call nothing" is read as the drain kick, which those never make.
+  commit and resolves with its real outcome. The panel refreshes its
+  listing after a failed install, whose commit may have landed before
+  the error arrived, and not after a cancel. Criterion 27's "call
+  nothing" is read as the drain kick, which a failure never makes.
 - **Each native download attempt starts uncancelled (Open question
   9).**
 - **One `lstat` guard on every main write path (Open question 10)**,

@@ -385,8 +385,8 @@ export function EmbeddingModelsPanel({
     }
     if (result.kind === 'installed') {
       onInstalled(result.modelId)
-    } else if (result.kind === 'cancelled' || result.kind === 'error') {
-      // A cancel can land after the commit wrote meta.json, which IC20 keeps: list it.
+    } else if (result.kind === 'error') {
+      // A failed commit may have written meta.json before the error reached us: list it.
       refresh()
     } else if (result.kind === 'use-curated') {
       const entry = getCatalogEntry(result.catalogId)
