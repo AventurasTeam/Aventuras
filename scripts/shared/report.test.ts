@@ -10,12 +10,12 @@ describe('problemText', () => {
 })
 
 describe('annotation', () => {
-  it('attaches the file and line', () => {
+  it('attaches the file and line, and repeats them in the message', () => {
     expect(annotation('error', { file: 'src/a.ts', line: 3, message: 'broken' })).toBe(
-      '::error file=src/a.ts,line=3::broken',
+      '::error file=src/a.ts,line=3::src/a.ts:3: broken',
     )
     expect(annotation('notice', { file: 'src/a.ts', message: 'broken' })).toBe(
-      '::notice file=src/a.ts::broken',
+      '::notice file=src/a.ts::src/a.ts: broken',
     )
   })
 
@@ -25,7 +25,7 @@ describe('annotation', () => {
 
   it('escapes the message and the file', () => {
     expect(annotation('error', { file: 'src/a,b:c%.ts', message: '100%\r\nsure' })).toBe(
-      '::error file=src/a%2Cb%3Ac%25.ts::100%25%0D%0Asure',
+      '::error file=src/a%2Cb%3Ac%25.ts::src/a,b:c%25.ts: 100%25%0D%0Asure',
     )
   })
 })
@@ -41,7 +41,7 @@ describe('report', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     report('error', { file: 'src/a.ts', message: 'broken' })
-    expect(log).toHaveBeenCalledWith('::error file=src/a.ts::broken')
+    expect(log).toHaveBeenCalledWith('::error file=src/a.ts::src/a.ts: broken')
     expect(error).not.toHaveBeenCalled()
   })
 
@@ -49,8 +49,8 @@ describe('report', () => {
     vi.stubEnv('GITHUB_ACTIONS', '')
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    report('warning', { file: 'src/a.ts', message: 'broken' })
-    expect(error).toHaveBeenCalledWith('warning: src/a.ts: broken')
+    report('warning', { file: 'src/a.ts', line: 3, message: 'broken' })
+    expect(error).toHaveBeenCalledWith('warning: src/a.ts:3: broken')
     expect(log).not.toHaveBeenCalled()
   })
 })

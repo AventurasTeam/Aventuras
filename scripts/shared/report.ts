@@ -17,14 +17,14 @@ const escapeData = (s: string) =>
   s.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
 const escapeProperty = (s: string) => escapeData(s).replaceAll(':', '%3A').replaceAll(',', '%2C')
 
-/** A GitHub workflow command. */
+/** A GitHub workflow command. Its data repeats the file: past the per-step cap, the log keeps only the data. */
 export function annotation(level: Level, problem: Problem): string {
   const properties = [
     ...(problem.file ? [`file=${escapeProperty(problem.file)}`] : []),
     ...(problem.file && problem.line ? [`line=${problem.line}`] : []),
   ]
   const head = properties.length > 0 ? `${level} ${properties.join(',')}` : level
-  return `::${head}::${escapeData(problem.message)}`
+  return `::${head}::${escapeData(problemText(problem))}`
 }
 
 /** Prints `problem` as an annotation on GitHub Actions, and as plain text on stderr elsewhere. */
