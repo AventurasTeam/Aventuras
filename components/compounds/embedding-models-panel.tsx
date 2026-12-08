@@ -192,9 +192,7 @@ export function EmbeddingModelsPanel({
   }, [installed, landed])
 
   // Collision checks and the curated list read the listing, so `+ Add model` waits for a loaded one
-  // with no refresh out (one after an install may change it). An import's dialog opens after the
-  // pick without waiting again: nothing installs or removes during a pick, so a refresh begun then
-  // lists the same folders, and the stage refuses a folder that holds meta.json anyway.
+  // with no refresh out. An import's dialog skips that wait: nothing installs or removes mid-pick.
   const installReady = installed !== null && newest === landed
 
   // A failed refresh keeps the last ready listing for an open picker and an open dialog's
@@ -204,8 +202,7 @@ export function EmbeddingModelsPanel({
   const listing = installed ?? lastReady ?? NO_INSTALLS
 
   // Retaken on every landing, not only a changed listing: the removal mark clears with the listing
-  // unchanged (a remove's refresh lands after it), and a render-time read would be memoized on the
-  // listing alone.
+  // unchanged, and a render-time read would be memoized on the listing alone.
   const [notInstalled, setNotInstalled] = useState(() => curatedNotInstalled(listing))
   useLayoutEffect(() => {
     setNotInstalled(curatedNotInstalled(listing))

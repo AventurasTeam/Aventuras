@@ -92,9 +92,8 @@ export type EmbedderLastTestOutcome =
 /** A bridge write's outcome: a refusal or failure carries its message. */
 export type EmbedderWriteResult = { ok: true } | { ok: false; message: string }
 
-/** What a partial folder's delete did. Only `deleted` and `absent` leave no folder: `kept-installed`
- *  is a committed install, `claimed` a folder a stage or a commit holds, `busy` one an embedder call
- *  runs on. */
+/** What a partial folder's delete did; only `deleted`/`absent` leave no folder. `kept-installed`:
+ *  committed install; `claimed`: held by a stage or commit; `busy`: an embedder call runs on it. */
 export type EmbedderDeletePartialOutcome =
   | 'deleted'
   | 'absent'

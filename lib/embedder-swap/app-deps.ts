@@ -897,10 +897,8 @@ async function snapshotDrainInstalled(storyId: string): Promise<readonly Install
 export function buildDrainController(
   ctx: DbCtx = defaultCtx(),
 ): ReturnType<typeof createDrainController> {
-  // Recount rather than publish: the drain walks the OPEN BRANCH only, refreshEmbeddingStatus
-  // counts every branch, and a story's count holds one meaning. Cheap: five indexed counts.
-  // Every drained story, open or not: counts are kept per story, and a batch can commit after the
-  // user opened another one.
+  // Recount, don't publish: the drain walks the open branch only, the refresh counts every branch.
+  // Every drained story, open or not: a batch can commit after the user opened another.
   setDrainStatusSink((storyId) => {
     void refreshEmbeddingStatus(storyId, ctx)
   })

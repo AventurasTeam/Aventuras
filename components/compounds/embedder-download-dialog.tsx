@@ -1207,9 +1207,8 @@ async function clearLeftoverPartial(driver: DialogDriver, modelId: string): Prom
 }
 
 /**
- * Stops the transfer, awaits its step and the model's earlier cleanups, then deletes the partial.
- * The cleanup registers at once, so a new attempt waits from the abandon, not the delete.
- * `onDisk` cleans up even between steps, when state says files may already be there.
+ * Stops the transfer, awaits its step and earlier cleanups, then deletes the partial; registers at
+ * once so a new attempt waits from the abandon. `onDisk` cleans up even between steps.
  */
 function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
   if (session.abandoned) return Promise.resolve()

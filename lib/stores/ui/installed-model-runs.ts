@@ -4,9 +4,8 @@ import { createStore } from 'zustand/vanilla'
 import type { EmbedderTestResult, ExecutionProviderName } from '@/lib/embedder'
 
 /**
- * A row's provider change. A saved pick shows until a listing from `refresh`, the installed-models
- * store's token for the scan begun after the write, or a later one lands; a refused one shows its
- * error.
+ * A row's provider change. A saved pick shows until a listing at or past its `refresh` token (the
+ * scan begun after the write) lands; a refused one shows its error.
  */
 export type EpChange =
   | { status: 'testing'; ep: ExecutionProviderName }
@@ -18,8 +17,8 @@ export type SettledEpChange = Exclude<EpChange, { status: 'testing' }>
 export type TestRun = { status: 'running' } | { status: 'done'; result: EmbedderTestResult }
 
 /**
- * By model folder. App Settings' rows read them, but a change's or a Test's call outlives the
- * rows (a failed listing) and the panel (App Settings closed), so they live here.
+ * By model folder. A change's or a Test's call outlives the rows (a failed listing) and the panel
+ * (App Settings closed), so the state lives here.
  */
 type InstalledModelRunsState = {
   epChanges: Readonly<Record<string, EpChange>>
@@ -56,10 +55,7 @@ export const installedModelRunsStore = {
   useTestRun: (dirName: string): TestRun | undefined =>
     useStore(store, (s) => entryOf(s.testRuns, dirName)),
   getState: (): InstalledModelRunsState => store.getState(),
-  /**
-   * Puts the folder's change under test. The returned settle writes only onto that change: the
-   * listing may have dropped it meanwhile, or a later change replaced it.
-   */
+  /** Puts the folder's change under test; its settle skips a change since dropped or replaced. */
   startEpChange: (dirName: string, ep: ExecutionProviderName) => {
     const testing: EpChange = { status: 'testing', ep }
     store.setState((s) => ({ epChanges: { ...s.epChanges, [dirName]: testing } }))
@@ -81,10 +77,7 @@ export const installedModelRunsStore = {
           : s,
       )
   },
-  /**
-   * As the listing of refresh `landed` lands: drops every entry of a folder it no longer lists, and
-   * each saved pick it confirms.
-   */
+  /** As refresh `landed` lands: drops entries of unlisted folders and each saved pick it confirms. */
   keepListed: (installed: Listing, landed: number): void =>
     store.setState((s) => {
       // A saved pick goes once its post-write scan, or a later one, lands: an earlier scan may

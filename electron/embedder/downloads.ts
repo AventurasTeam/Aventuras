@@ -55,8 +55,7 @@ async function hashExistingBytes(hash: ReturnType<typeof createHash>, path: stri
 type Refusal = { reason: 'invalid-request' | 'disk'; message: string }
 
 // Refuses a link on the write path (bytes would leave the root) and a folder holding meta.json (a
-// committed install). A folder that is a file is left to mkdir, which reports the disk failure, as
-// does any check the disk itself fails.
+// committed install). A folder that is a file, or any check the disk fails, is left to mkdir.
 async function downloadRefusal(
   destDir: string,
   partPath: string,
@@ -512,12 +511,11 @@ export async function persistInstall(args: {
 }
 
 /**
- * Deletes an abandoned install's folder. A folder holding a regular meta.json is a committed
- * install and stays (`'kept-installed'`); for any other, an absent one included, `beforeDelete`
- * (main evicts the folder's pipeline) runs first. A linked folder is unlinked, never followed. A
- * folder a stage or an install commit holds is left to it (`'claimed'`): the commit could land
- * between the meta.json check and the rm. So is one a call of main's runs on (`'busy'`, checked
- * before the eviction and again after it): a renderer reload resets the renderer's hold, not this.
+ * Deletes an abandoned install's folder; one with a regular meta.json is committed and stays
+ * (`'kept-installed'`). `beforeDelete` (main evicts the pipeline) runs first. A link is unlinked,
+ * never followed. A folder a stage or commit holds is `'claimed'` (it could commit mid-check); one
+ * main is running a call on is `'busy'`, checked before and after the eviction (a reload resets
+ * the renderer's hold, not this).
  */
 export async function deletePartial(
   destDir: string,

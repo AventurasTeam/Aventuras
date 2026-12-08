@@ -1,6 +1,5 @@
-// The args' type ties the attestation, the manifest and the license text to one source; this checks
-// what it can't: that the file hashes cover exactly the manifest's files. Desktop main validates
-// every field again (electron/embedder/downloads.ts); native has only this and its meta.json schema.
+// Checks what the args' type can't: file hashes cover exactly the manifest's files. Desktop main
+// revalidates all (electron/embedder/downloads.ts); native has only this and its meta.json schema.
 import type { PersistInstallArgs } from '@/components/compounds/embedder-download-dialog-machine'
 import type { EmbedderManifestInput } from '@/types/embedder-bridge'
 
