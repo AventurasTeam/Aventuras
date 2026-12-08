@@ -819,6 +819,30 @@ slice-planning gate forces its resolution before that slice is planned.
   review (2026-12-07). **Settled by** refusing a commit into an absent
   folder.
 
+- **Embedder helpers that need one home.** Slice 7.8's closing
+  simplifier pass left these, each needing a shared module rather than
+  a pick among its copies: the model-size formatter
+  (`components/compounds/curated-model-picker.tsx:10` copies
+  `embedding-models-panel.tsx:102`, and
+  `components/wizard/memory-cost-disclosure.tsx`'s `formatStorage` is a
+  third; the panel imports the picker, so neither can host it);
+  `resolveBridge` (`lib/embedder/download/import-pick.ts:6` copies
+  `lib/embedder/download/driver.ts:22`, and `lib/embedder/local/runtime.ts:21`
+  has a throwing variant); the model card's result shape
+  (`{ meta, licenseText, licenseName, licenseKind, licenseLink? }`,
+  written out three times in `embedder-download-dialog-machine.ts` and
+  again as `model-card.ts`'s return type, field-copied on dispatch);
+  and the native dialog height cap (`NATIVE_MAX_HEIGHT` in both
+  `components/ui/dialog.tsx` and `alert-dialog.tsx`, beside the
+  duplicated `MAX_HEIGHT_RATIO`). Older inline copies of `messageOf`
+  (`@/lib/thrown`) remain in `embedder-download-dialog.tsx:85`,
+  `embedding-models-panel.tsx:230`, `driver.native.ts:105,261`,
+  `lib/embedder/local/runtime.ts:84` and five sites in
+  `runtime.native.ts`, and the panel's `TestState` adapter only exists
+  to feed the older `TestResultLine`'s props. Found at Slice 7.8's
+  review (2026-12-08). **Settled by** one sweep that gives each a home
+  in `lib/embedder` (or `lib/utils`) and points the copies at it.
+
 - **Two valid model ids share one folder.** `a--b/c` and `a/b--c` both
   pass the id rule, and `sanitizeModelDirName` (`/` → `--`) maps both
   to `a--b--c`, so the collision check refuses the second as installed,

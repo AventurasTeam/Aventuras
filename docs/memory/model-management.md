@@ -248,7 +248,8 @@ type LocalModelMeta = {
   - When `meta.json` parses, the scanner checks existence of every file
     in `CORE_LOCAL_FILES ∪ meta.files`, opportunistically reads
     `<model-dir>/runtime.json` into optional
-    `runtimeEp?: { ep: ExecutionProvider; source: 'catalog' | 'user' }`
+    `runtimeEp?: { ep: string; source: 'catalog' | 'user' }`, the EP
+    named as read (a reader filters it through the platform's table)
     (absent or malformed `runtime.json` leaves `runtimeEp` undefined
     without marking the install corrupt), and surfaces
     `InstalledModelInfo` (`{ id, source, sizeBytes, installedAt, dim,
