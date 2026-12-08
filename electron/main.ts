@@ -341,6 +341,7 @@ async function boot(): Promise<void> {
   )
   // The payload is validated in recordTestOutcome; a compromised renderer can't name a path.
   ipcMain.handle('embedder:record-test', (_e, args: unknown) => recordTestOutcome(args))
+  ipcMain.handle('embedder:set-runtime-ep', (_e, args: unknown) => embedderCalls.setRuntimeEp(args))
   ipcMain.handle('embedder:list-installed', () => listInstalled())
   ipcMain.handle(
     'embedder:download-file',

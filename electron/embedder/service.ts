@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { mainExecutionProviders } from './execution-providers'
 import { embeddersRoot, requireModelDir } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderErrorEnvelope, EmbedderInstalledFolder, EmbedderWriteResult } from './types'
@@ -39,17 +40,38 @@ type CountResult = { ok: true; counts: number[] } | { ok: false; error: Embedder
 // makes an acceptance criterion ("no embedder code runs before first call").
 const pipelines = new Map<string, Promise<FeaturePipeline>>()
 
-let pipelineFactory: (modelDir: string) => Promise<FeaturePipeline> = buildPipeline
+let pipelineFactory: (modelDir: string, ep: string) => Promise<FeaturePipeline> = buildPipeline
 
 // After an evict the key may hold a rebuild, which a later evict must still release.
 function forgetIfCached<T>(cache: Map<string, Promise<T>>, key: string, entry: Promise<T>): void {
   if (cache.get(key) === entry) cache.delete(key)
 }
 
+/**
+ * The EP `modelDir`'s session builds under: runtime.json's if this machine holds it, else cpu. A
+ * file without a `catalog` or `user` source reads as absent, as the listing and native read it.
+ */
+export function readRuntimeEp(modelDir: string): string {
+  const path = join(modelDir, 'runtime.json')
+  try {
+    // lstat: a linked runtime.json would be read from outside the model folder.
+    if (!lstatSync(path).isFile()) return 'cpu'
+    const { ep, source } = JSON.parse(readFileSync(path, 'utf8')) as {
+      ep?: unknown
+      source?: unknown
+    }
+    if (source !== 'catalog' && source !== 'user') return 'cpu'
+    return typeof ep === 'string' && mainExecutionProviders().includes(ep) ? ep : 'cpu'
+  } catch {
+    // Missing, unreadable or not JSON: the default runs, as for a curated model with no file.
+    return 'cpu'
+  }
+}
+
 function getPipeline(modelDir: string): Promise<FeaturePipeline> {
   const cached = pipelines.get(modelDir)
   if (cached) return cached
-  const pipe = pipelineFactory(modelDir)
+  const pipe = pipelineFactory(modelDir, readRuntimeEp(modelDir))
   pipelines.set(modelDir, pipe)
   // A failed init must not poison the cache — drop it so a later call can retry
   // once the user fixes the model dir.
@@ -61,16 +83,30 @@ function getPipeline(modelDir: string): Promise<FeaturePipeline> {
 // an inference session, which is the ~300MB half. Same dir key, same staleness rule.
 const tokenizers = new Map<string, Promise<PipelineTokenizer>>()
 
-// A removed/re-downloaded model reuses its dir path; without eviction the cache would keep
-// serving vectors from the deleted model. Releasing frees the file handles a delete needs.
-export async function evictPipeline(modelDir: string): Promise<void> {
-  const cached = pipelines.get(modelDir)
-  pipelines.delete(modelDir)
-  tokenizers.delete(modelDir)
-  if (cached == null) return
+// Pipelines an EP change took out of the cache while a call still ran on their folder; each goes
+// once main's count for the folder returns to zero, or with an evict.
+const retiredPipelines = new Map<string, Promise<FeaturePipeline>[]>()
+// Disposals under way, so an evict can wait for them before a remove deletes the files.
+const disposalsInFlight = new Map<string, Set<Promise<void>>>()
+
+function disposePipeline(modelDir: string, entry: Promise<FeaturePipeline>): Promise<void> {
+  const disposal = settleDisposal(modelDir, entry)
+  const inFlight = disposalsInFlight.get(modelDir) ?? new Set<Promise<void>>()
+  inFlight.add(disposal)
+  disposalsInFlight.set(modelDir, inFlight)
+  void disposal.then(() => {
+    inFlight.delete(disposal)
+    if (inFlight.size === 0 && disposalsInFlight.get(modelDir) === inFlight) {
+      disposalsInFlight.delete(modelDir)
+    }
+  })
+  return disposal
+}
+
+async function settleDisposal(modelDir: string, entry: Promise<FeaturePipeline>): Promise<void> {
   let pipe: FeaturePipeline
   try {
-    pipe = await cached
+    pipe = await entry
   } catch {
     return
   }
@@ -80,6 +116,36 @@ export async function evictPipeline(modelDir: string): Promise<void> {
     // The remove goes on: POSIX deletes open files; on Windows the delete reports a held one.
     console.warn(`[embedder] releasing the pipeline for ${modelDir} failed:`, error)
   }
+}
+
+// A removed/re-downloaded model reuses its dir path; without eviction the cache would keep
+// serving vectors from the deleted model. Releasing frees the file handles a delete needs, so this
+// also waits for releases already under way.
+export async function evictPipeline(modelDir: string): Promise<void> {
+  const cached = pipelines.get(modelDir)
+  pipelines.delete(modelDir)
+  tokenizers.delete(modelDir)
+  if (cached !== undefined) void disposePipeline(modelDir, cached)
+  void releaseRetiredPipelines(modelDir)
+  await Promise.all([...(disposalsInFlight.get(modelDir) ?? [])])
+}
+
+/**
+ * Uncaches the folder's pipeline so the next call rebuilds, and queues it for release once main's
+ * count for the folder drops. The tokenizer cache stays: it doesn't depend on the EP.
+ */
+export function retirePipeline(modelDir: string): void {
+  const cached = pipelines.get(modelDir)
+  pipelines.delete(modelDir)
+  if (cached === undefined) return
+  retiredPipelines.set(modelDir, [...(retiredPipelines.get(modelDir) ?? []), cached])
+}
+
+export async function releaseRetiredPipelines(modelDir: string): Promise<void> {
+  const waiting = retiredPipelines.get(modelDir)
+  retiredPipelines.delete(modelDir)
+  if (waiting === undefined) return
+  await Promise.all(waiting.map((entry) => disposePipeline(modelDir, entry)))
 }
 
 let tokenizerFactory: (modelDir: string) => Promise<PipelineTokenizer> = buildTokenizer
@@ -137,13 +203,15 @@ export async function countTokens(args: {
 }
 
 export function __setPipelineFactoryForTest(
-  factory: ((modelDir: string) => Promise<FeaturePipeline>) | null,
+  factory: ((modelDir: string, ep: string) => Promise<FeaturePipeline>) | null,
 ): void {
   pipelineFactory = factory ?? buildPipeline
   pipelines.clear()
+  retiredPipelines.clear()
+  disposalsInFlight.clear()
 }
 
-async function buildPipeline(modelDir: string): Promise<FeaturePipeline> {
+async function buildPipeline(modelDir: string, ep: string): Promise<FeaturePipeline> {
   const transformers = await import('@huggingface/transformers')
   transformers.env.allowRemoteModels = false
   // pipeline()'s declared return is a union over every task's pipeline class,
@@ -156,7 +224,9 @@ async function buildPipeline(modelDir: string): Promise<FeaturePipeline> {
       subfolder: string
       model_file_name: string
       use_external_data_format: boolean
-      session_options: { enableCpuMemArena: boolean }
+      dtype: 'fp32'
+      device: 'cpu'
+      session_options: { enableCpuMemArena: boolean; executionProviders: string[] }
     },
   ) => Promise<FeaturePipeline>
   // The on-disk layout is flat (model.onnx at the folder root, not HF's onnx/
@@ -173,12 +243,16 @@ async function buildPipeline(modelDir: string): Promise<FeaturePipeline> {
   // huge chunks; one of those trips Chromium's allocator CHECK in the Electron
   // main process (silent SIGTRAP at electron+0x496dfcf, first inference on
   // ~300MB models; fine under ELECTRON_RUN_AS_NODE). Arena off = plain mallocs.
+  // dtype:'fp32' stops a repo's transformers.js_config suffixing model.onnx; device:'cpu' stops its
+  // config device throwing before our executionProviders (which reach EPs its table lacks) apply.
   return pipeline('feature-extraction', modelDir, {
     local_files_only: true,
     subfolder: '',
     model_file_name: 'model',
     use_external_data_format: false,
-    session_options: { enableCpuMemArena: false },
+    dtype: 'fp32',
+    device: 'cpu',
+    session_options: { enableCpuMemArena: false, executionProviders: [ep] },
   })
 }
 
@@ -267,6 +341,24 @@ export async function smokeTest(args: { modelDir: string }): Promise<SmokeResult
   const result = await embed({ modelDir: args.modelDir, texts: ['smoke test'] })
   if (!result.ok) return result
   return { ok: true, dim: result.dim }
+}
+
+/** A smoke test in a pipeline built under `ep` outside the cache, disposed before it returns. */
+export async function testPipelineUnder(modelDir: string, ep: string): Promise<SmokeResult> {
+  let pipe: FeaturePipeline
+  try {
+    pipe = await pipelineFactory(modelDir, ep)
+  } catch (error) {
+    return { ok: false, error: { kind: 'init', message: messageOf(error) } }
+  }
+  try {
+    const output = await pipe(['smoke test'], { pooling: 'mean', normalize: true })
+    return { ok: true, dim: output.dims[output.dims.length - 1] ?? 0 }
+  } catch (error) {
+    return { ok: false, error: { kind: 'call', message: messageOf(error) } }
+  } finally {
+    await disposePipeline(modelDir, Promise.resolve(pipe))
+  }
 }
 
 /**

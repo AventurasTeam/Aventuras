@@ -5,15 +5,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
 
-import { __resetRemovalMarksForTest, tryMarkLocalModelForRemoval } from './removal-mark'
+import {
+  __resetRemovalMarksForTest,
+  tryMarkLocalModelForRemoval,
+  withLocalModelHold,
+} from './removal-mark'
 import {
   countTokensLocal,
   embedLocal,
   evictBundle,
   listInstalledLocal,
   removeInstalledLocal,
+  setLocalModelEp,
   smokeTestLocal,
 } from './runtime.native'
+import { getDefaultCatalogEntry, type CatalogModelEntry } from '../catalog'
+import type { EmbedderPlatformKey, ExecutionProviderName } from '../execution-providers'
 import { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from '../types'
 
 const harness = vi.hoisted(() => ({
@@ -32,6 +39,8 @@ const harness = vi.hoisted(() => ({
   fedTokens: [] as number[],
   // Session builds, so "counting tokens never loads the model" is assertable.
   sessionCreates: 0,
+  // What each session build was given: the model path, then the options when any were passed.
+  createArgs: [] as unknown[][],
   // Tokenizer constructions, so a second parse of tokenizer.json is assertable.
   tokenizerBuilds: 0,
   // Builds that still have to fail before the next one succeeds.
@@ -97,6 +106,24 @@ vi.mock('expo-file-system', () => {
       delete fakeFs.folders[folder]?.[file]
       fakeFs.deletedFiles.push(`${folder}/${file}`)
     }
+    write(content: string): void {
+      const [folder, file] = below(this.uri)
+      const files = folder === undefined ? undefined : fakeFs.folders[folder]
+      if (files === undefined || file === undefined) throw new Error(`no folder for ${this.uri}`)
+      files[file] = content
+    }
+    rename(newName: string): void {
+      const [folder, file] = below(this.uri)
+      const files = folder === undefined ? undefined : fakeFs.folders[folder]
+      const content = file === undefined ? undefined : files?.[file]
+      if (files === undefined || file === undefined || content === undefined) {
+        throw new Error(`no such file: ${this.uri}`)
+      }
+      // expo's File.rename refuses an existing destination.
+      if (newName in files) throw new Error(`destination exists: ${newName}`)
+      delete files[file]
+      files[newName] = content
+    }
     text(): Promise<string> {
       if (fakeFs.holdReads > 0) {
         fakeFs.holdReads--
@@ -146,7 +173,8 @@ vi.mock('expo-file-system', () => {
 
 vi.mock('onnxruntime-react-native', () => ({
   InferenceSession: {
-    create: () => {
+    create: (...args: unknown[]) => {
+      harness.createArgs.push(args)
       harness.sessionCreates++
       if (harness.holdSessionCreates > 0) {
         harness.holdSessionCreates--
@@ -230,6 +258,24 @@ vi.mock('@huggingface/transformers', () => ({
   },
 }))
 
+// The unit project aliases react-native to react-native-web, so the real key would read web.
+const platform = vi.hoisted(() => ({ key: 'android' as EmbedderPlatformKey | null }))
+
+vi.mock('../platform-key', () => ({ embedderPlatformKey: () => platform.key }))
+
+// The shipped entries default to cpu everywhere, which a skipped catalog tier would still return.
+const catalogOverrides = vi.hoisted(() => new Map<string, CatalogModelEntry>())
+
+vi.mock('../catalog', async (importOriginal) => {
+  const actual = await importOriginal<{
+    getCatalogEntry: (id: string) => CatalogModelEntry | undefined
+  }>()
+  return {
+    ...actual,
+    getCatalogEntry: (id: string) => catalogOverrides.get(id) ?? actual.getCatalogEntry(id),
+  }
+})
+
 async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
   return promise.then(
     () => {
@@ -246,6 +292,7 @@ beforeEach(() => {
   harness.maxLength = undefined
   harness.fedTokens = []
   harness.sessionCreates = 0
+  harness.createArgs = []
   harness.tokenizerBuilds = 0
   harness.failSessionCreates = 0
   harness.failTokenizerBuilds = 0
@@ -260,6 +307,8 @@ beforeEach(() => {
   fakeFs.deletedFiles = []
   fakeFs.holdReads = 0
   fakeFs.heldReads = []
+  platform.key = 'android'
+  catalogOverrides.clear()
 })
 
 // Inline restore skips on a failed assertion and leaves logger spied for the rest of the file.
@@ -642,6 +691,18 @@ describe('the session cache keyed by folder (native)', () => {
     expect(harness.tokenizerBuilds).toBe(2)
   })
 
+  it('releases a built session when only its tokenizer fails, before the embed rejects', async () => {
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    harness.failTokenizerBuilds = 1
+
+    const error = await rejectionOf(embedLocal('acme/tokenizer-fails', ['a']))
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect((error as Error).message).toBe('tokenizer build failed')
+    expect(harness.sessionCreates).toBe(1)
+    expect(harness.removalEvents).toEqual(['release'])
+  })
+
   describe('when a build an evict dropped fails after its rebuild', () => {
     it('keeps the rebuilt session cached, so the next evict releases it', async () => {
       vi.spyOn(logger, 'error').mockImplementation(() => {})
@@ -760,5 +821,288 @@ describe('removeInstalledLocal (native)', () => {
     })
 
     expect(harness.removalEvents).toEqual([])
+  })
+})
+
+const SEEDED_TOKENIZER = { 'tokenizer.json': '{}', 'tokenizer_config.json': '{}' }
+const modelPath = (dirName: string): string => `/documents/embedders/${dirName}/model.onnx`
+
+describe('the execution provider a session builds under (native)', () => {
+  const CURATED = 'Acme/Curated-Ep'
+
+  function seed(dirName: string, runtime?: string): void {
+    fakeFs.folders[dirName] = {
+      ...SEEDED_TOKENIZER,
+      ...(runtime === undefined ? {} : { 'runtime.json': runtime }),
+    }
+  }
+
+  beforeEach(() => {
+    catalogOverrides.set(CURATED, {
+      ...getDefaultCatalogEntry(),
+      id: CURATED,
+      default_ep: { android: 'xnnpack', ios: 'cpu', linux: 'cpu', macos: 'coreml', windows: 'dml' },
+    })
+  })
+
+  // Bundles are cached per folder across tests; each case must build its own.
+  afterEach(async () => {
+    await Promise.all([evictBundle(CURATED), evictBundle('acme/plain-ep')])
+  })
+
+  it("passes runtime.json's EP to the session when the table holds it", async () => {
+    seed('acme--plain-ep', JSON.stringify({ ep: 'nnapi', source: 'user' }))
+
+    await embedLocal('acme/plain-ep', ['a'])
+
+    expect(harness.createArgs).toEqual([
+      [modelPath('acme--plain-ep'), { executionProviders: ['nnapi'] }],
+    ])
+  })
+
+  it('passes no options for CPU, so ORT-RN keeps its default arena', async () => {
+    seed('acme--plain-ep', JSON.stringify({ ep: 'cpu', source: 'user' }))
+
+    await embedLocal('acme/plain-ep', ['a'])
+
+    expect(harness.createArgs).toEqual([[modelPath('acme--plain-ep')]])
+  })
+
+  it.each<[string, string | undefined]>([
+    ['no runtime.json', undefined],
+    ['a runtime.json that is not JSON', '{ not json'],
+    ['a runtime.json holding null', 'null'],
+    ['a runtime.json with no source', JSON.stringify({ ep: 'nnapi' })],
+    [
+      'an EP the table lacks (a folder from another device)',
+      JSON.stringify({ ep: 'dml', source: 'user' }),
+    ],
+  ])("runs a curated model's default_ep with %s", async (_label, runtime) => {
+    seed('acme--curated-ep', runtime)
+
+    await embedLocal(CURATED, ['a'])
+
+    expect(harness.createArgs).toEqual([
+      [modelPath('acme--curated-ep'), { executionProviders: ['xnnpack'] }],
+    ])
+  })
+
+  it.each<[string, string | undefined]>([
+    ['no runtime.json', undefined],
+    ['an EP the table lacks', JSON.stringify({ ep: 'coreml', source: 'user' })],
+  ])('runs a non-catalog model on CPU with %s', async (_label, runtime) => {
+    seed('acme--plain-ep', runtime)
+
+    await embedLocal('acme/plain-ep', ['a'])
+
+    expect(harness.createArgs).toEqual([[modelPath('acme--plain-ep')]])
+  })
+
+  it('runs CPU on an unknown platform, whatever runtime.json names', async () => {
+    platform.key = null
+    seed('acme--curated-ep', JSON.stringify({ ep: 'nnapi', source: 'user' }))
+
+    await embedLocal(CURATED, ['a'])
+
+    expect(harness.createArgs).toEqual([[modelPath('acme--curated-ep')]])
+  })
+})
+
+describe('setLocalModelEp (native)', () => {
+  function seed(dirName: string): void {
+    fakeFs.folders[dirName] = { ...SEEDED_TOKENIZER }
+  }
+
+  const runtimeOf = (dirName: string): unknown =>
+    JSON.parse(fakeFs.folders[dirName]?.['runtime.json'] ?? 'null')
+
+  const tempFiles = (dirName: string): string[] =>
+    Object.keys(fakeFs.folders[dirName] ?? {}).filter((name) => name.endsWith('.tmp'))
+
+  it('writes runtime.json and builds the next session under the new EP', async () => {
+    seed('acme--ep-change')
+    await embedLocal('acme/ep-change', ['a'])
+
+    await setLocalModelEp('acme/ep-change', 'xnnpack', 'user', { test: false })
+
+    expect(runtimeOf('acme--ep-change')).toEqual({ ep: 'xnnpack', source: 'user' })
+    expect(tempFiles('acme--ep-change')).toEqual([])
+    await embedLocal('acme/ep-change', ['a'])
+    expect(harness.createArgs).toEqual([
+      [modelPath('acme--ep-change')],
+      [modelPath('acme--ep-change'), { executionProviders: ['xnnpack'] }],
+    ])
+  })
+
+  it('replaces an earlier runtime.json, writing the source as given', async () => {
+    fakeFs.folders['acme--ep-source'] = {
+      ...SEEDED_TOKENIZER,
+      'runtime.json': JSON.stringify({ ep: 'nnapi', source: 'user' }),
+    }
+
+    await setLocalModelEp('acme/ep-source', 'cpu', 'catalog', { test: false })
+
+    expect(runtimeOf('acme--ep-source')).toEqual({ ep: 'cpu', source: 'catalog' })
+    expect(tempFiles('acme--ep-source')).toEqual([])
+  })
+
+  it.each<[string, EmbedderPlatformKey | null, ExecutionProviderName]>([
+    ["an EP this platform's table lacks", 'android', 'coreml'],
+    ['any EP on an unknown platform', null, 'cpu'],
+  ])('refuses %s, building and writing nothing', async (_label, key, ep) => {
+    platform.key = key
+    seed('acme--ep-refused')
+
+    const error = await rejectionOf(setLocalModelEp('acme/ep-refused', ep, 'user', { test: true }))
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect(fakeFs.folders['acme--ep-refused']).toEqual(SEEDED_TOKENIZER)
+    expect(harness.sessionCreates).toBe(0)
+  })
+
+  it('refuses a model with no folder, creating none', async () => {
+    const error = await rejectionOf(
+      setLocalModelEp('acme/ep-absent', 'xnnpack', 'user', { test: true }),
+    )
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect(harness.sessionCreates).toBe(0)
+    expect(fakeFs.folders).not.toHaveProperty('acme--ep-absent')
+  })
+
+  it('refuses under the removal mark before any build or write', async () => {
+    seed('acme--ep-marked')
+    tryMarkLocalModelForRemoval('acme/ep-marked')
+
+    const error = await rejectionOf(
+      setLocalModelEp('acme/ep-marked', 'nnapi', 'user', { test: true }),
+    )
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect(harness.sessionCreates).toBe(0)
+    expect(fakeFs.folders['acme--ep-marked']).toEqual(SEEDED_TOKENIZER)
+  })
+
+  it('holds the model while its test build is pending, so a remove is refused', async () => {
+    seed('acme--ep-pending')
+    harness.holdSessionCreates = 1
+
+    const change = rejectionOf(setLocalModelEp('acme/ep-pending', 'nnapi', 'user', { test: true }))
+    expect(tryMarkLocalModelForRemoval('acme/ep-pending')).toEqual({ ok: false, reason: 'held' })
+    await vi.waitFor(() => expect(harness.heldSessionCreates).toHaveLength(1))
+    harness.heldSessionCreates[0]?.(new Error('nnapi build failed'))
+
+    await expect(change).resolves.toBeInstanceOf(EmbedderInitError)
+    expect(tryMarkLocalModelForRemoval('acme/ep-pending').ok).toBe(true)
+  })
+
+  it('tests under the new EP in a session of its own, released before the change returns', async () => {
+    seed('acme--ep-tested')
+    await embedLocal('acme/ep-tested', ['a'])
+
+    await setLocalModelEp('acme/ep-tested', 'nnapi', 'user', { test: true })
+
+    expect(harness.createArgs[1]).toEqual([
+      modelPath('acme--ep-tested'),
+      { executionProviders: ['nnapi'] },
+    ])
+    expect(runtimeOf('acme--ep-tested')).toEqual({ ep: 'nnapi', source: 'user' })
+    expect(harness.removalEvents).toEqual(['release'])
+    await vi.waitFor(() => expect(harness.removalEvents).toEqual(['release', 'release']))
+  })
+
+  it('writes nothing and keeps the cached session when the test build fails', async () => {
+    seed('acme--ep-test-fails')
+    await embedLocal('acme/ep-test-fails', ['a'])
+    harness.failSessionCreates = 1
+
+    const error = await rejectionOf(
+      setLocalModelEp('acme/ep-test-fails', 'nnapi', 'user', { test: true }),
+    )
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect((error as Error).message).toBe('session build failed')
+    expect(fakeFs.folders['acme--ep-test-fails']).not.toHaveProperty('runtime.json')
+    await embedLocal('acme/ep-test-fails', ['a'])
+    expect(harness.sessionCreates).toBe(2)
+    expect(harness.removalEvents).toEqual([])
+  })
+
+  it('writes nothing and releases the test session when only its tokenizer fails', async () => {
+    seed('acme--ep-tokenizer-fails')
+    harness.failTokenizerBuilds = 1
+
+    const error = await rejectionOf(
+      setLocalModelEp('acme/ep-tokenizer-fails', 'nnapi', 'user', { test: true }),
+    )
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect((error as Error).message).toBe('tokenizer build failed')
+    expect(harness.sessionCreates).toBe(1)
+    expect(harness.removalEvents).toEqual(['release'])
+    expect(fakeFs.folders['acme--ep-tokenizer-fails']).not.toHaveProperty('runtime.json')
+  })
+
+  it('writes nothing and releases the test session when its embed fails', async () => {
+    seed('acme--ep-run-fails')
+    harness.onRun = () => {
+      throw new Error('nnapi run failed')
+    }
+
+    const error = await rejectionOf(
+      setLocalModelEp('acme/ep-run-fails', 'nnapi', 'user', { test: true }),
+    )
+
+    expect(error).toBeInstanceOf(EmbedderInitError)
+    expect((error as Error).message).toBe('nnapi run failed')
+    expect(harness.removalEvents).toEqual(['release'])
+    expect(fakeFs.folders['acme--ep-run-fails']).not.toHaveProperty('runtime.json')
+  })
+
+  it('releases the retired session only once every other hold on the model settles', async () => {
+    seed('acme--ep-busy')
+    await embedLocal('acme/ep-busy', ['a'])
+    const other = Promise.withResolvers<void>()
+    const otherHold = withLocalModelHold('acme/ep-busy', () => other.promise)
+
+    await setLocalModelEp('acme/ep-busy', 'xnnpack', 'user', { test: false })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(harness.removalEvents).toEqual([])
+
+    other.resolve()
+    await otherHold
+    await vi.waitFor(() => expect(harness.removalEvents).toEqual(['release']))
+    await embedLocal('acme/ep-busy', ['a'])
+    expect(harness.createArgs.at(-1)).toEqual([
+      modelPath('acme--ep-busy'),
+      { executionProviders: ['xnnpack'] },
+    ])
+  })
+
+  it('lets an evict release a retired session still waiting for idle, once', async () => {
+    seed('acme--ep-evict-waiting')
+    await embedLocal('acme/ep-evict-waiting', ['a'])
+    const other = Promise.withResolvers<void>()
+    const otherHold = withLocalModelHold('acme/ep-evict-waiting', () => other.promise)
+    await setLocalModelEp('acme/ep-evict-waiting', 'xnnpack', 'user', { test: false })
+
+    await evictBundle('acme/ep-evict-waiting')
+    expect(harness.removalEvents).toEqual(['release'])
+
+    other.resolve()
+    await otherHold
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(harness.removalEvents).toEqual(['release'])
+  })
+
+  it('makes an evict wait for a release already under way', async () => {
+    seed('acme--ep-evict-inflight')
+    await embedLocal('acme/ep-evict-inflight', ['a'])
+    await setLocalModelEp('acme/ep-evict-inflight', 'xnnpack', 'user', { test: false })
+
+    await evictBundle('acme/ep-evict-inflight')
+    harness.removalEvents.push('evicted')
+
+    expect(harness.removalEvents).toEqual(['release', 'evicted'])
   })
 })

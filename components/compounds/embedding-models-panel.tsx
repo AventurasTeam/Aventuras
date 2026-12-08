@@ -17,27 +17,85 @@ import { logger } from '@/lib/diagnostics'
 import {
   EMBEDDER_CATALOG,
   createEmbedderDownloadDriver,
+  effectiveExecutionProvider,
+  embedderPlatformKey,
+  executionProvidersFor,
   findInstalledModel,
   getCatalogEntry,
   isInstalledModelReady,
   modelFilesMissing,
+  setLocalModelEp,
   testInstalledModel,
   toDialogCatalogEntry,
   type CatalogModelEntry,
+  type EmbedderPlatformKey,
   type EmbedderTestResult,
+  type ExecutionProviderName,
   type ModelFilesMissing,
 } from '@/lib/embedder'
 import { relativeTimeLabel, t } from '@/lib/i18n'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, installedModelsStore } from '@/lib/stores'
 
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
 import type { DialogDriver, DialogInit, DialogResolution } from './embedder-download-dialog-machine'
+import {
+  keepListedFolders,
+  keepUnsettledListed,
+  type EpChange,
+  type EpChanges,
+} from './embedding-models-panel-logic'
+import { ExecutionProviderSelect } from './execution-provider-select'
 import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
 
 type RunTestFn = (model: InstalledModelInfo) => Promise<EmbedderTestResult>
 type CreateDriverFn = (entry: CatalogModelEntry) => DialogDriver
+type SetModelEpFn = (
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+) => Promise<void>
 type TestState = 'idle' | 'running' | EmbedderTestResult
+// An object, so a settle lands only on the run it started.
+type TestRun = { status: 'running' } | { status: 'done'; result: EmbedderTestResult }
 type LastTest = InstalledModelInfo['lastTest']
+type EpChangeOutcome = { ok: true } | { ok: false; message: string }
+
+function setStoredModelEp(
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+): Promise<void> {
+  return setLocalModelEp(modelId, ep, source, { test: true })
+}
+
+// The catalog's own default is recorded as `catalog`, so the row reads as never overridden.
+function epSource(
+  model: InstalledModelInfo,
+  entry: CatalogModelEntry | undefined,
+  key: EmbedderPlatformKey | null,
+  ep: ExecutionProviderName,
+): 'catalog' | 'user' {
+  return model.source === 'catalog' &&
+    entry !== undefined &&
+    key !== null &&
+    entry.default_ep[key] === ep
+    ? 'catalog'
+    : 'user'
+}
+
+async function changeModelEp(
+  setModelEp: SetModelEpFn,
+  modelId: string,
+  ep: ExecutionProviderName,
+  source: 'catalog' | 'user',
+): Promise<EpChangeOutcome> {
+  try {
+    await setModelEp(modelId, ep, source)
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) }
+  }
+}
 
 function formatModelSize(bytes: number): string {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
@@ -65,6 +123,14 @@ export type EmbeddingModelsPanelProps = {
    * Called in render inside the rows' `map`: return an element, call no hooks in it.
    */
   renderRowMenu?: (model: InstalledModelInfo) => ReactNode
+  /** Default `embedderPlatformKey()`; stories pass one. */
+  platformKey?: EmbedderPlatformKey | null
+  /** Injectable seam for stories/tests — defaults to `setLocalModelEp(…, { test: true })`. */
+  setModelEp?: (
+    modelId: string,
+    ep: ExecutionProviderName,
+    source: 'catalog' | 'user',
+  ) => Promise<void>
 }
 
 export function EmbeddingModelsPanel({
@@ -72,8 +138,11 @@ export function EmbeddingModelsPanel({
   runTest = testInstalledModel,
   createDriver = createEmbedderDownloadDriver,
   renderRowMenu = removeRowMenu,
+  platformKey = embedderPlatformKey(),
+  setModelEp = setStoredModelEp,
 }: EmbeddingModelsPanelProps) {
   const { installed, state: installedState, refresh } = useInstalledModels(listInstalled)
+  const executionProviders = executionProvidersFor(platformKey)
   const backend = appSettingsStore.useAppSettings(
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
   )
@@ -82,11 +151,24 @@ export function EmbeddingModelsPanel({
   const [nowMs, setNowMs] = useState(() => Date.now())
   // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
   const [expanded, setExpanded] = useState<string[]>([])
+  // By folder, here rather than in the rows: a failed listing unmounts them mid-change or mid-Test.
+  const [epChanges, setEpChanges] = useState<EpChanges>({})
+  const [testRuns, setTestRuns] = useState<Readonly<Record<string, TestRun>>>({})
   const [listedFor, setListedFor] = useState(installed)
   if (listedFor !== installed) {
     setListedFor(installed)
     setNowMs(Date.now())
     setExpanded((prev) => keepListed(prev, installed))
+  }
+  // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing.
+  const { landed } = installedModelsStore.useRefreshes()
+  const [landedFor, setLandedFor] = useState(landed)
+  if (landedFor !== landed) {
+    setLandedFor(landed)
+    if (installed !== null) {
+      setEpChanges((prev) => keepUnsettledListed(prev, installed, landed))
+      setTestRuns((prev) => keepListedFolders(prev, installed))
+    }
   }
 
   // A refresh that fails keeps the Get rows on the last ready listing, so an open download
@@ -116,6 +198,39 @@ export function EmbeddingModelsPanel({
       })
     })
   }, [])
+
+  const testModel = async (model: InstalledModelInfo) => {
+    const running: TestRun = { status: 'running' }
+    setTestRuns((prev) => ({ ...prev, [model.dirName]: running }))
+    const result = await runTest(model)
+    // Only onto its own run: a listing may have dropped the folder meanwhile.
+    setTestRuns((prev) =>
+      prev[model.dirName] === running
+        ? { ...prev, [model.dirName]: { status: 'done', result } }
+        : prev,
+    )
+    refresh()
+  }
+
+  const changeEp = async (model: InstalledModelInfo, ep: ExecutionProviderName) => {
+    const testing: EpChange = { status: 'testing', ep }
+    setEpChanges((prev) => ({ ...prev, [model.dirName]: testing }))
+    const source = epSource(model, getCatalogEntry(model.id), platformKey, ep)
+    const outcome = await changeModelEp(setModelEp, model.id, ep, source)
+    let settled: EpChange
+    if (outcome.ok) {
+      refresh()
+      // refresh() begins its scan at once: the first scan whose listing can carry the write.
+      settled = { status: 'saved', ep, refresh: installedModelsStore.getRefreshes().newest }
+    } else {
+      logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
+      settled = { status: 'refused', message: outcome.message }
+    }
+    // Only onto its own entry: a listing may have dropped it, or a later change replaced it.
+    setEpChanges((prev) =>
+      prev[model.dirName] === testing ? { ...prev, [model.dirName]: settled } : prev,
+    )
+  }
 
   const onInstalled = useCallback(
     (modelId: string) => {
@@ -165,9 +280,13 @@ export function EmbeddingModelsPanel({
               <InstalledModelRow
                 model={model}
                 nowMs={nowMs}
-                runTest={runTest}
-                onTested={refresh}
+                testRun={testRuns[model.dirName]}
+                onTest={() => void testModel(model)}
                 menu={renderRowMenu(model)}
+                platformKey={platformKey}
+                executionProviders={executionProviders}
+                epChange={epChanges[model.dirName]}
+                onEpChange={(ep) => void changeEp(model, ep)}
               />
             </AccordionItem>
           ))}
@@ -200,18 +319,35 @@ function damageLine(damage: ModelFilesMissing): string {
 function InstalledModelRow({
   model,
   nowMs,
-  runTest,
-  onTested,
+  testRun,
+  onTest,
   menu,
+  platformKey,
+  executionProviders,
+  epChange,
+  onEpChange,
 }: {
   model: InstalledModelInfo
   nowMs: number
-  runTest: RunTestFn
-  onTested: () => void
+  testRun: TestRun | undefined
+  onTest: () => void
   menu: ReactNode
+  platformKey: EmbedderPlatformKey | null
+  executionProviders: readonly ExecutionProviderName[]
+  epChange: EpChange | undefined
+  onEpChange: (ep: ExecutionProviderName) => void
 }) {
-  const [testState, setTestState] = useState<TestState>('idle')
+  const testState: TestState =
+    testRun === undefined ? 'idle' : testRun.status === 'running' ? 'running' : testRun.result
+  const storedEp = effectiveExecutionProvider(
+    model.runtimeEp,
+    getCatalogEntry(model.id),
+    platformKey,
+  )
   const ready = isInstalledModelReady(model)
+  // Exclusive on the row: a test during a provider change could pass on the old provider.
+  const testRunning = testState === 'running'
+  const changingEp = epChange?.status === 'testing'
   const catalogName =
     model.source === 'catalog' ? getCatalogEntry(model.id)?.displayName : undefined
   const size = formatModelSize(model.sizeBytes)
@@ -221,13 +357,6 @@ function InstalledModelRow({
       : model.source === 'hf-id'
         ? t('settings:embedding.tagHf')
         : null
-
-  const onTest = useCallback(async () => {
-    setTestState('running')
-    const result = await runTest(model)
-    setTestState(result)
-    onTested()
-  }, [runTest, model, onTested])
 
   return (
     <View testID={`embedding-model-row-${model.id}`}>
@@ -285,20 +414,28 @@ function InstalledModelRow({
           <Button
             variant="secondary"
             size="sm"
-            disabled={!ready || testState === 'running'}
+            disabled={!ready || testRunning || changingEp}
             accessibilityLabel={t('settings:embedding.testA11y', {
               model: catalogName ?? model.id,
             })}
-            onPress={() => void onTest()}
+            onPress={onTest}
           >
             <Text>
-              {testState === 'running'
-                ? t('settings:embedding.testing')
-                : t('settings:embedding.testButton')}
+              {testRunning ? t('settings:embedding.testing') : t('settings:embedding.testButton')}
             </Text>
           </Button>
           <TestResultLine testState={testState} />
         </View>
+        {executionProviders.length > 1 ? (
+          <ExecutionProviderSelect
+            testID={`embedding-model-ep-${model.id}`}
+            value={epChange === undefined || epChange.status === 'refused' ? storedEp : epChange.ep}
+            options={executionProviders}
+            disabled={!ready || changingEp || testRunning}
+            error={epChange?.status === 'refused' ? epChange.message : null}
+            onChange={onEpChange}
+          />
+        ) : null}
       </AccordionContent>
     </View>
   )

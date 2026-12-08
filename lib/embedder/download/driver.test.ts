@@ -21,6 +21,7 @@ function makeBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge {
     countTokens: vi.fn(async () => ({ ok: true, counts: [] as number[] }) as const),
     smokeTest: vi.fn(async () => ({ ok: true, dim: 384 }) as const),
     recordTestOutcome: vi.fn(async () => ({ ok: true }) as const),
+    setRuntimeEp: vi.fn(async () => ({ ok: true }) as const),
     listInstalled: vi.fn(async () => []),
     downloadFile: vi.fn(async () => ({ ok: true }) as const),
     persistInstall: vi.fn(async () => undefined),

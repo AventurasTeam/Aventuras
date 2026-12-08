@@ -11,6 +11,9 @@ patchedDependencies:
   '@gorhom/bottom-sheet':
     hash: 3ed917bd30d41b51f65099d6d2a652b66ddc1d9084814b4508959176d7485c62
     path: patches/@gorhom__bottom-sheet.patch
+  '@huggingface/transformers':
+    hash: a83233c52287ea6e41535848e59e799c62bb00d67241a314aa98f4b558393fc0
+    path: patches/@huggingface__transformers.patch
   expo:
     hash: 3714e015e892016b3534083e1c7709ad228aa1dbaec5083ec90abc2e3756111f
     path: patches/expo.patch
@@ -60,7 +63,7 @@ importers:
         version: 5.4.0(react-hook-form@7.81.0(react@19.2.0))
       '@huggingface/transformers':
         specifier: ^3.8.1
-        version: 3.8.1
+        version: 3.8.1(patch_hash=a83233c52287ea6e41535848e59e799c62bb00d67241a314aa98f4b558393fc0)
       '@native-html/css-processor':
         specifier: ^2.0.1
         version: 2.0.1(@types/react@19.2.14)
@@ -11136,7 +11139,7 @@ snapshots:
 
   '@huggingface/jinja@0.5.9': {}
 
-  '@huggingface/transformers@3.8.1':
+  '@huggingface/transformers@3.8.1(patch_hash=a83233c52287ea6e41535848e59e799c62bb00d67241a314aa98f4b558393fc0)':
     dependencies:
       '@huggingface/jinja': 0.5.9
       onnxruntime-node: 1.21.0

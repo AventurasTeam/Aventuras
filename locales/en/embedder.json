@@ -47,6 +47,18 @@
     "pickHint": "Pick the execution provider this model will run under.",
     "warning": "⚠ Wrong choice may crash the app on next embed."
   },
+  "executionProvider": {
+    "label": "Execution provider",
+    "warning": "⚠ A wrong choice can crash the app. A change is tested before it’s saved.",
+    "changeFailed": "Couldn’t switch the execution provider. The model keeps the one it had.",
+    "option": {
+      "cpu": "CPU",
+      "xnnpack": "XNNPACK",
+      "nnapi": "NNAPI",
+      "coreml": "Core ML",
+      "dml": "DirectML"
+    }
+  },
   "import": {
     "notice": "You’re importing a custom model. By using it, you assert that you have a license to do so.",
     "modelIdLabel": "Model id: ",

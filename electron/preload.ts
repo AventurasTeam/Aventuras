@@ -47,6 +47,7 @@ const embedderBridge: EmbedderBridge & {
   countTokens: (args) => ipcRenderer.invoke('embedder:count-tokens', args),
   smokeTest: (args) => ipcRenderer.invoke('embedder:smoke-test', args),
   recordTestOutcome: (args) => ipcRenderer.invoke('embedder:record-test', args),
+  setRuntimeEp: (args) => ipcRenderer.invoke('embedder:set-runtime-ep', args),
   listInstalled: () => ipcRenderer.invoke('embedder:list-installed'),
   downloadFile: (args) => ipcRenderer.invoke('embedder:download-file', args),
   persistInstall: (args) => ipcRenderer.invoke('embedder:persist-install', args),

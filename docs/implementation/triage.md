@@ -587,3 +587,43 @@ slice-planning gate forces its resolution before that slice is planned.
   would copy it again. Found by Slice 7.4's review simplifier
   (2026-12-06). **Settled by** a controlled `open` on
   `components/ui/popover.tsx`'s `Popover`, then dropping both copies.
+
+- **The catalog's `default_ep` accepts any string.**
+  `lib/embedder/catalog.ts:5` parses each platform's EP as
+  `z.string()`, though Slice 7.8 names the set
+  (`ExecutionProviderName` in `lib/embedder/execution-providers.ts`). A
+  typo in `catalog-data.json` loads, and `effectiveExecutionProvider`
+  quietly runs CPU in its place. Found at Slice 7.8's task review
+  (2026-12-07). **Settled by** parsing `default_ep` against the EP
+  names, so a bad entry fails the catalog parse.
+
+- **The native `meta.json` write can leave no manifest.**
+  `lib/embedder/download/driver.native.ts`'s `writeManifest` deletes
+  the current file before renaming the temp file into place, and writes
+  the temp file outside its `try`: a rename that throws leaves no
+  `meta.json`, and a failed write leaves a stray temp file. Slice 7.8
+  gave `runtime.json` a swap that puts the old file back
+  (`lib/embedder/local/replace-file.native.ts`); the manifest keeps the
+  old shape, since a restored `meta.json` changes what `deletePartial`
+  keeps. Found at Slice 7.8's review (2026-12-07). **Settled by**
+  deciding whether a failed manifest swap should restore the old file,
+  then sharing the helper.
+
+- **The native runtime's catalog lookup is case-sensitive.**
+  `lib/embedder/local/runtime.native.ts`'s session build reads a curated
+  model's `default_ep` through `getCatalogEntry(modelId)`, which matches
+  ids exactly, so a story config naming a catalog model in other casing
+  loses the catalog default and runs CPU. Harmless while every shipped
+  default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
+  by** looking the entry up by the sanitized folder name.
+
+- **Main's remove checks for running calls once, then awaits.**
+  `removeInstalledModel` in `electron/embedder/service.ts` refuses when
+  the folder's call count is above zero, then awaits the eviction and
+  the delete; a call that starts during those awaits races the delete.
+  Its refusal copy also differs from canon's Removal copy (main says
+  the model "is running an embedder call", canon "is in use by a
+  test"). Older than Slice 7.8. Found at Slice 7.8's review
+  (2026-12-07). **Settled by** a main-side mark the call count refuses
+  while a remove runs, as the renderer's removal mark does, and one
+  refusal copy.

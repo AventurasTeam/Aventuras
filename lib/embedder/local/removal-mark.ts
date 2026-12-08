@@ -1,9 +1,13 @@
+import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
+
 import { sanitizeModelDirName } from './sanitize'
 import { EmbedderInitError } from '../types'
 
 // Keyed by folder: a story's catalog id and a damaged row's derived id differ in case only.
 const marked = new Set<string>()
 const holds = new Map<string, number>()
+const idleWaiters = new Map<string, (() => void)[]>()
 
 export function isLocalModelRemovalMarked(modelId: string): boolean {
   return marked.has(sanitizeModelDirName(modelId))
@@ -23,8 +27,38 @@ export async function withLocalModelHold<T>(modelId: string, fn: () => Promise<T
     return await fn()
   } finally {
     const remaining = (holds.get(key) ?? 1) - 1
-    if (remaining > 0) holds.set(key, remaining)
-    else holds.delete(key)
+    if (remaining > 0) {
+      holds.set(key, remaining)
+    } else {
+      holds.delete(key)
+      runIdleWaiters(key)
+    }
+  }
+}
+
+/**
+ * Runs `fn` once the model's hold count is zero: now if none is open, else when the last open
+ * hold settles.
+ */
+export function onLocalModelIdle(modelId: string, fn: () => void): void {
+  const key = sanitizeModelDirName(modelId)
+  if ((holds.get(key) ?? 0) === 0) {
+    fn()
+    return
+  }
+  idleWaiters.set(key, [...(idleWaiters.get(key) ?? []), fn])
+}
+
+function runIdleWaiters(key: string): void {
+  const waiters = idleWaiters.get(key)
+  idleWaiters.delete(key)
+  for (const waiter of waiters ?? []) {
+    // This runs in the settling hold's finally: a throw would replace that call's own outcome.
+    try {
+      waiter()
+    } catch (error) {
+      logger.warn('embedder.idle_callback_failed', { dir: key, error: messageOf(error) })
+    }
   }
 }
 
@@ -51,4 +85,5 @@ export function tryMarkLocalModelForRemoval(
 export function __resetRemovalMarksForTest(): void {
   marked.clear()
   holds.clear()
+  idleWaiters.clear()
 }

@@ -102,7 +102,7 @@ export function parseLastTest(value: unknown): LastTestOutcome | undefined {
   return parsed.success ? parsed.data : undefined
 }
 
-function parseRuntimeEp(value: unknown): RuntimeEp | undefined {
+export function parseRuntimeEp(value: unknown): RuntimeEp | undefined {
   const parsed = runtimeEpSchema.safeParse(value)
   return parsed.success ? parsed.data : undefined
 }
