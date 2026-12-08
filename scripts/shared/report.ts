@@ -1,0 +1,22 @@
+export interface Problem {
+  /** A repository path, which a GitHub annotation attaches to. */
+  file?: string
+  message: string
+}
+
+export type Level = 'error' | 'warning'
+
+export function problemText({ file, message }: Problem): string {
+  return file ? `${file}: ${message}` : message
+}
+
+/** A GitHub workflow command. */
+export function annotation(level: Level, { file, message }: Problem): string {
+  return `::${level}${file ? ` file=${file}` : ''}::${message}`
+}
+
+/** Prints `problem` as an annotation on GitHub Actions, and as plain text on stderr elsewhere. */
+export function report(level: Level, problem: Problem): void {
+  if (process.env.GITHUB_ACTIONS) console.log(annotation(level, problem))
+  else console.error(`${level}: ${problemText(problem)}`)
+}

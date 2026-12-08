@@ -13,11 +13,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { DEFAULT_BASE, findMergeBase, git, tryGit, type BaseOptions } from './shared/git.ts'
 import { isMigration, listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
-
-interface Problem {
-  file?: string
-  message: string
-}
+import { report, type Problem } from './shared/report.ts'
 
 export function findCrlf(files: string[]): string[] {
   return files.filter((file) => readFileSync(file, 'utf8').includes('\r'))
@@ -115,11 +111,6 @@ if (import.meta.main) {
       base: values.base ?? DEFAULT_BASE,
       requireBase: values.base !== undefined,
     })
-    const annotate = !!process.env.GITHUB_ACTIONS
-    const report = (level: string, { file, message }: Problem) => {
-      if (annotate) console.log(`::${level}${file ? ` file=${file}` : ''}::${message}`)
-      else console.error(`${level}: ${file ? `${file}: ` : ''}${message}`)
-    }
     for (const problem of errors) report('error', problem)
     for (const problem of warnings) report('warning', problem)
     if (errors.length > 0) process.exitCode = 1

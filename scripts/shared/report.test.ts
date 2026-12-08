@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { annotation, problemText, report } from './report.ts'
+
+describe('problemText', () => {
+  it('leads with the file when there is one', () => {
+    expect(problemText({ message: 'broken' })).toBe('broken')
+    expect(problemText({ file: 'src/a.ts', message: 'broken' })).toBe('src/a.ts: broken')
+  })
+})
+
+describe('annotation', () => {
+  it('attaches the file', () => {
+    expect(annotation('error', { file: 'src/a.ts', message: 'broken' })).toBe(
+      '::error file=src/a.ts::broken',
+    )
+  })
+
+  it('has no properties without a file', () => {
+    expect(annotation('warning', { message: 'broken' })).toBe('::warning::broken')
+  })
+})
+
+describe('report', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('annotates on stdout on GitHub Actions', () => {
+    vi.stubEnv('GITHUB_ACTIONS', 'true')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    report('error', { file: 'src/a.ts', message: 'broken' })
+    expect(log).toHaveBeenCalledWith('::error file=src/a.ts::broken')
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('prints plain text on stderr elsewhere', () => {
+    vi.stubEnv('GITHUB_ACTIONS', '')
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    report('warning', { file: 'src/a.ts', message: 'broken' })
+    expect(error).toHaveBeenCalledWith('warning: src/a.ts: broken')
+    expect(log).not.toHaveBeenCalled()
+  })
+})
