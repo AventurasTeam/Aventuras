@@ -1038,7 +1038,6 @@ function Footer(props: EmbedderDownloadDialogViewProps & { hfInputValue: string 
         </DialogFooter>
       )
     case 'ep-picker':
-      return null
     case 'import-confirm':
       return null
     case 'downloading':
@@ -1285,9 +1284,8 @@ async function fetchCatalogCard(ctx: {
 function resolveFailureAction(failure: HfResolveFailure): DialogAction {
   switch (failure.kind) {
     case 'not-found':
-      return { type: 'resolve-failed', cause: 'not-found', message: '' }
     case 'gated':
-      return { type: 'resolve-failed', cause: 'gated', message: '' }
+      return { type: 'resolve-failed', cause: failure.kind, message: '' }
     case 'unreachable':
       return { type: 'resolve-failed', cause: 'unreachable', message: failure.message }
     case 'validation-failed':
