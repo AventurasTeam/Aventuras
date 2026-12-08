@@ -377,7 +377,7 @@ function loadTags(ws: Workspace, errors: Problem[]): Map<string, string> {
   try {
     data = parseYaml(ws.read(TAGS_FILE))
   } catch (e) {
-    errors.push({ file: TAGS_FILE, message: `not valid YAML: ${firstLine(e)}` })
+    errors.push({ file: TAGS_FILE, message: `is not valid YAML: ${firstLine(e)}` })
     return tags
   }
   if (data === null || data === undefined) return tags
