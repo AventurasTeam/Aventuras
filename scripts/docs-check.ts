@@ -105,13 +105,8 @@ export function docsCheck(
     .sort(byFilename)
   const bySlug = indexAdrs(adrs, errors)
   const unresolved = requireBase ? errors : warnings
-  const mergeBase = base
-    ? findMergeBase(root, base, 'merged summaries and new migrations', (message) =>
-        unresolved.push({ message }),
-      )
-    : null
-  if (mergeBase) checkMergedSummaries(root, mergeBase, bySlug, errors)
-  const mergedMigrations = mergeBase ? new Set(lsTree(root, mergeBase, MIGRATIONS_DIR)) : null
+  const merged = base ? readMerged(root, base, (message) => unresolved.push({ message })) : null
+  if (merged) checkMergedSummaries(root, merged, bySlug, errors)
 
   const scoped = new Map<string, Adr[]>()
   const { dirs } = ws.index
@@ -231,8 +226,8 @@ export function docsCheck(
     if (buffer.subarray(0, 8000).includes(0)) continue
     const text = buffer.toString('utf8')
     if (!text.includes('ADR(') && !text.includes('docs/')) continue
-    const migration = mergedMigrations && isMigration(file)
-    if (migration && mergedMigrations.has(file)) continue
+    const migration = merged && isMigration(file)
+    if (migration && merged.migrations.has(file)) continue
     text.split('\n').forEach((line, i) => {
       if (migration) {
         for (const [ref] of [...line.matchAll(ANCHOR), ...line.matchAll(DOC_PATH)]) {
@@ -728,6 +723,26 @@ function spliceBlock(
   return `${[before, after].filter(Boolean).join('\n\n')}\n`
 }
 
+/** What was already merged: the ADRs and migrations at HEAD's merge-base with `base`. */
+interface Merged {
+  base: string
+  mergeBase: string
+  adrs: string[]
+  migrations: Set<string>
+}
+
+function readMerged(root: string, base: string, report: (message: string) => void): Merged | null {
+  const mergeBase = findMergeBase(root, base, 'merged summaries and new migrations', report)
+  if (!mergeBase) return null
+  const files = lsTree(root, mergeBase, DECISIONS_DIR, MIGRATIONS_DIR)
+  return {
+    base,
+    mergeBase,
+    adrs: files.filter((f) => f.startsWith(DECISIONS_DIR) && f.endsWith('.md')),
+    migrations: new Set(files.filter(isMigration)),
+  }
+}
+
 /**
  * A merged ADR's summary is its ruling: it never changes, and its slug never disappears. Compares
  * against the merge-base, reading only the frontmatter there, so history is never held to today's
@@ -735,12 +750,11 @@ function spliceBlock(
  */
 function checkMergedSummaries(
   root: string,
-  mergeBase: string,
+  { mergeBase, adrs }: Merged,
   bySlug: Map<string, Adr>,
   errors: Problem[],
 ): void {
-  const merged = lsTree(root, mergeBase, DECISIONS_DIR).filter((f) => f.endsWith('.md'))
-  const named = merged.flatMap((file) => {
+  const named = adrs.flatMap((file) => {
     const match = FILENAME.exec(path.posix.basename(file))
     return match ? [{ file, slug: match[4] }] : []
   })
