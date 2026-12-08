@@ -50,7 +50,8 @@ regenerate, revert and range deletion remove it.
 - **Strict out, lenient in.** Strict structured output requires every key, so the schema sent keeps
   them all required, and the descriptions say where an empty value is a valid answer. On the way
   back, a preprocess on those fields reads `null` or a missing key as empty and a count in quotes
-  as the number. It changes nothing in the JSON Schema sent, so it never weakens the request.
+  as the number, and rounds a count to a whole number of at least 1, since the narrator is shown
+  it. It changes nothing in the JSON Schema sent, so it never weakens the request.
   `phrase` gets none: empty, it means nothing.
 - **Failures are named for what went wrong**: the reply was empty, could not be read as JSON, did
   not match the review format (with the first field at fault), or was cut off at the output token

@@ -105,6 +105,18 @@ describe('the reply the SDK accepts', () => {
     }
   })
 
+  it('makes a fractional or non-positive count a whole count of at least 1', () => {
+    const phrase = { phrase: 'a', alternatives: [] }
+    const read = (frequency: number) => {
+      const result = accepts({ phrases: [{ ...phrase, frequency }], overallAssessment: '' })
+      return result.success && result.data.phrases[0].frequency
+    }
+    expect(read(7.5)).toBe(8)
+    expect(read(-2)).toBe(1)
+    expect(read(0)).toBe(1)
+    expect(read(6)).toBe(6)
+  })
+
   it('still rejects a missing phrase or phrase list', () => {
     expect(
       accepts({ phrases: [{ frequency: 5, alternatives: [] }], overallAssessment: '' }).success,

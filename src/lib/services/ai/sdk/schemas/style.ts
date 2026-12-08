@@ -12,13 +12,17 @@ import type { StyleReview } from '#lib/types/index.ts'
 // correct answer get one.
 const emptyList = (value: unknown) => value ?? []
 const emptyText = (value: unknown) => value ?? ''
-const quotedCount = (value: unknown) =>
-  typeof value === 'string' && /^\s*\d+\s*$/.test(value) ? Number(value) : value
+// The count is printed to the narrator, so a fractional or non-positive one is made a whole count
+// rather than dropping the phrase.
+const count = (value: unknown) => {
+  const n = typeof value === 'string' && /^\s*\d+\s*$/.test(value) ? Number(value) : value
+  return typeof n === 'number' && Number.isFinite(n) ? Math.max(1, Math.round(n)) : n
+}
 
 export const phraseAnalysisSchema = z.object({
   phrase: z.string().describe('The repeated phrase or pattern'),
   frequency: z.preprocess(
-    quotedCount,
+    count,
     z.number().describe('How many times it appears, as a number (5, not "5 of 7")'),
   ),
   alternatives: z.preprocess(
