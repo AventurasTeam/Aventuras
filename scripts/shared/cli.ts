@@ -20,7 +20,7 @@ export function parseCommandLine<T extends ParseArgsConfig>(
   try {
     return { ...parseArgs(config), usage }
   } catch (error) {
-    return usage((Error.isError(error) ? error.message : String(error)).split('\n')[0])
+    return usage(Error.isError(error) ? error.message : String(error))
   }
 }
 
