@@ -26,6 +26,7 @@ import {
   type BaseOptions,
 } from './shared/git.ts'
 import { isMigration, MIGRATIONS_DIR } from './shared/migrations.ts'
+import { problemText, type Problem } from './shared/report.ts'
 
 export const AGENTS_BLOCK_MAX_LINES = 40
 
@@ -78,10 +79,10 @@ interface Adr {
 
 export interface Result {
   ok: boolean
-  errors: string[]
-  warnings: string[]
+  errors: Problem[]
+  warnings: Problem[]
   /** Warnings that fail nothing, even under --strict. */
-  notices: string[]
+  notices: Problem[]
   written: string[]
   removed: string[]
 }
@@ -96,9 +97,9 @@ export function docsCheck(
   root: string,
   { write = false, strict = false, base, requireBase = false }: Options = {},
 ): Result {
-  const errors: string[] = []
-  const warnings: string[] = []
-  const notices: string[] = []
+  const errors: Problem[] = []
+  const warnings: Problem[] = []
+  const notices: Problem[] = []
   const written: string[] = []
   const removed: string[] = []
   const read = (file: string) => readFileSync(path.join(root, file), 'utf8')
@@ -114,7 +115,7 @@ export function docsCheck(
   const unresolved = requireBase ? errors : warnings
   const mergeBase = base
     ? findMergeBase(root, base, 'merged summaries and new migrations', (message) =>
-        unresolved.push(message),
+        unresolved.push({ message }),
       )
     : null
   if (mergeBase) checkMergedSummaries(root, mergeBase, bySlug, errors)
@@ -125,7 +126,10 @@ export function docsCheck(
   for (const adr of adrs) {
     for (const dir of adr.scope) {
       if (!dirs.has(dir)) {
-        errors.push(`${adr.path}: scope ${dir} is not a directory in the repository; update scope`)
+        errors.push({
+          file: adr.path,
+          message: `scope ${dir} is not a directory in the repository; update scope`,
+        })
       } else if (isListed(adr)) {
         scoped.set(dir, [...(scoped.get(dir) ?? []), adr])
       }
@@ -136,15 +140,19 @@ export function docsCheck(
   const block = renderAgentsBlock(adrs)
   const blockLines = block.split('\n').length - 2
   if (blockLines > AGENTS_BLOCK_MAX_LINES) {
-    errors.push(
-      `${AGENTS}: the generated block is ${blockLines} lines, over the budget of ${AGENTS_BLOCK_MAX_LINES}; set cross-cutting: false on decisions not every change needs`,
-    )
+    errors.push({
+      file: AGENTS,
+      message: `the generated block is ${blockLines} lines, over the budget of ${AGENTS_BLOCK_MAX_LINES}; set cross-cutting: false on decisions not every change needs`,
+    })
   }
   const agentsCurrent = existsSync(path.join(root, AGENTS)) ? read(AGENTS) : null
   const agents =
     agentsCurrent === null ? null : spliceBlock(agentsCurrent, block, AGENTS, false, errors)
   if (agentsCurrent === null)
-    errors.push(`${AGENTS} is missing; create it with the ${BEGIN_MARKER} and ${END_MARKER} lines`)
+    errors.push({
+      file: AGENTS,
+      message: `missing; create it with the ${BEGIN_MARKER} and ${END_MARKER} lines`,
+    })
 
   const outputs: [string, string | null][] = [
     [README, readme],
@@ -191,7 +199,7 @@ export function docsCheck(
         writeFileSync(target, content)
         written.push(file)
       } else {
-        errors.push(`${file} is stale or was edited by hand; ${REGENERATE}`)
+        errors.push({ file, message: `stale or was edited by hand; ${REGENERATE}` })
       }
     }
     for (const file of removals) {
@@ -199,9 +207,10 @@ export function docsCheck(
         unlinkSync(path.join(root, file))
         removed.push(file)
       } else {
-        errors.push(
-          `${file} holds only a generated block that no ADR scopes any more; ${REGENERATE}`,
-        )
+        errors.push({
+          file,
+          message: `holds only a generated block that no ADR scopes any more; ${REGENERATE}`,
+        })
       }
     }
   }
@@ -223,7 +232,7 @@ export function docsCheck(
     for (const href of markdownLinks(stripFrontmatter(read(file)))) {
       const link = resolve(file, href)
       if (link === null) continue
-      if (link.error) errors.push(`${file}: ${link.error}`)
+      if (link.error) errors.push({ file, message: link.error })
       else if (isAdr && link.target.startsWith(EVIDENCE_DIR)) evidenceLinks.push(link.target)
     }
   }
@@ -237,23 +246,30 @@ export function docsCheck(
     const migration = mergedMigrations && isMigration(file)
     if (migration && mergedMigrations.has(file)) continue
     text.split('\n').forEach((line, i) => {
-      const where = `${file}:${i + 1}`
       if (migration) {
         for (const [ref] of [...line.matchAll(ANCHOR), ...line.matchAll(DOC_PATH)]) {
-          errors.push(
-            `${where}: ${ref}: a migration can't change once it's in master, so it can't name an ADR or a doc that may move; explain it in a short comment and link to the migration from the ADR (if this migration is already in master, fetch ${base})`,
-          )
+          errors.push({
+            file,
+            line: i + 1,
+            message: `${ref}: a migration can't change once it's in master, so it can't name an ADR or a doc that may move; explain it in a short comment and link to the migration from the ADR (if this migration is already in master, fetch ${base})`,
+          })
         }
         return
       }
       for (const [, raw] of line.matchAll(ANCHOR)) {
         anchored.add(raw.trim())
         const problem = anchorProblem(raw.trim(), bySlug)
-        if (problem) errors.push(`${where}: ${problem}`)
+        if (problem) errors.push({ file, line: i + 1, message: problem })
       }
       for (const [ref] of line.matchAll(DOC_PATH)) {
         const link = resolve('', ref)
-        if (link?.error) errors.push(`${where}: ${link.error}; point it at the current doc or ADR`)
+        if (link?.error) {
+          errors.push({
+            file,
+            line: i + 1,
+            message: `${link.error}; point it at the current doc or ADR`,
+          })
+        }
       }
     })
   }
@@ -261,31 +277,36 @@ export function docsCheck(
   for (const file of files.filter((f) => f.startsWith(EVIDENCE_DIR))) {
     const covered = evidenceLinks.some((t) => file === t || file.startsWith(`${t}/`))
     if (!covered) {
-      warnings.push(
-        `${file}: no ADR links to this evidence; link it or its folder from an ADR, or delete it`,
-      )
+      warnings.push({
+        file,
+        message: 'no ADR links to this evidence; link it or its folder from an ADR, or delete it',
+      })
     }
   }
 
   for (const adr of adrs) {
     if (adr.tags.length > 0 || adr.scope.length > 0 || anchored.has(adr.slug)) continue
     if (adr.state === 'active' && !adr.crossCutting) {
-      warnings.push(
-        `${adr.path}: no tag, no scope and no ADR(${adr.slug}) anchor, so nothing leads here; tag it, scope it to the directory it governs, or anchor it in the code`,
-      )
+      warnings.push({
+        file: adr.path,
+        message: `no tag, no scope and no ADR(${adr.slug}) anchor, so nothing leads here; tag it, scope it to the directory it governs, or anchor it in the code`,
+      })
     } else if (adr.state === 'deprecated') {
-      notices.push(
-        `${adr.path}: deprecated, and no code anchors it any more; if nothing still follows it, set active: false`,
-      )
+      notices.push({
+        file: adr.path,
+        message:
+          'deprecated, and no code anchors it any more; if nothing still follows it, set active: false',
+      })
     }
   }
   const listed = adrs.filter(isListed)
   for (const tag of tags.keys()) {
     const count = listed.filter((a) => a.tags.includes(tag)).length
     if (count > SECTION_MAX) {
-      notices.push(
-        `${README}: ${tag} lists ${count} decisions, over ${SECTION_MAX}; split it in ${TAGS_FILE}`,
-      )
+      notices.push({
+        file: README,
+        message: `${tag} lists ${count} decisions, over ${SECTION_MAX}; split it in ${TAGS_FILE}`,
+      })
     }
   }
 
@@ -308,28 +329,32 @@ function indexFiles(files: string[]) {
   return { files: new Set(files), dirs }
 }
 
-function loadTags(root: string, files: string[], errors: string[]): Map<string, string> {
+function loadTags(root: string, files: string[], errors: Problem[]): Map<string, string> {
   const tags = new Map<string, string>()
   if (!files.includes(TAGS_FILE)) {
-    errors.push(`${TAGS_FILE} is missing; create it as a map of tag to one-line description`)
+    errors.push({
+      file: TAGS_FILE,
+      message: 'missing; create it as a map of tag to one-line description',
+    })
     return tags
   }
   let data: unknown
   try {
     data = parseYaml(readFileSync(path.join(root, TAGS_FILE), 'utf8'))
   } catch (e) {
-    errors.push(`${TAGS_FILE}: not valid YAML: ${firstLine(e)}`)
+    errors.push({ file: TAGS_FILE, message: `not valid YAML: ${firstLine(e)}` })
     return tags
   }
   if (data === null || data === undefined) return tags
   if (!isRecord(data)) {
-    errors.push(`${TAGS_FILE}: must be a map of tag to one-line description`)
+    errors.push({ file: TAGS_FILE, message: 'must be a map of tag to one-line description' })
     return tags
   }
   for (const [tag, description] of Object.entries(data)) {
-    if (!SLUG.test(tag)) errors.push(`${TAGS_FILE}: tag "${tag}" must be lowercase kebab-case`)
+    if (!SLUG.test(tag))
+      errors.push({ file: TAGS_FILE, message: `tag "${tag}" must be lowercase kebab-case` })
     if (typeof description !== 'string' || !description.trim()) {
-      errors.push(`${TAGS_FILE}: tag "${tag}" needs a one-line description`)
+      errors.push({ file: TAGS_FILE, message: `tag "${tag}" needs a one-line description` })
     }
     tags.set(tag, typeof description === 'string' ? oneLine(description) : '')
   }
@@ -340,20 +365,20 @@ function parseAdr(
   file: string,
   text: string,
   vocabulary: Map<string, string>,
-  errors: string[],
-  notices: string[],
+  errors: Problem[],
+  notices: Problem[],
 ): Adr | null {
   const name = path.posix.basename(file)
   const match = FILENAME.exec(name)
   if (!match) {
-    errors.push(`${file}: name it YYYY-MM-DD-slug.md, with a lowercase kebab-case slug`)
+    errors.push({ file, message: 'name it YYYY-MM-DD-slug.md, with a lowercase kebab-case slug' })
     return null
   }
   const [, year, month, day, slug] = match
   if (!isRealDate(Number(year), Number(month), Number(day))) {
-    errors.push(`${file}: ${year}-${month}-${day} is not a real date; fix the filename`)
+    errors.push({ file, message: `${year}-${month}-${day} is not a real date; fix the filename` })
   }
-  const fail = (message: string) => errors.push(`${file}: ${message}`)
+  const fail = (message: string) => errors.push({ file, message })
 
   const { data, body } = splitFrontmatter(text)
   let fm: unknown = null
@@ -383,9 +408,10 @@ function parseAdr(
         `summary is ${summary.length} characters, over the limit of ${SUMMARY_MAX}; it is the ruling, not a paragraph: aim for under ${SUMMARY_AIM}`,
       )
     } else if (summary.length > SUMMARY_WARN) {
-      notices.push(
-        `${file}: summary is ${summary.length} characters, past two lines; aim for under ${SUMMARY_AIM}`,
-      )
+      notices.push({
+        file,
+        message: `summary is ${summary.length} characters, past two lines; aim for under ${SUMMARY_AIM}`,
+      })
     }
   } else {
     fail('summary is required: the ruling in one or two imperative sentences')
@@ -481,12 +507,15 @@ function parseAdr(
   return { path: file, slug, summary, tags, scope, crossCutting, supersededBy, state }
 }
 
-function indexAdrs(adrs: Adr[], errors: string[]): Map<string, Adr> {
+function indexAdrs(adrs: Adr[], errors: Problem[]): Map<string, Adr> {
   const bySlug = new Map<string, Adr>()
   for (const adr of adrs) {
     const other = bySlug.get(adr.slug)
     if (other) {
-      errors.push(`${adr.path}: slug "${adr.slug}" is already used by ${other.path}; rename one`)
+      errors.push({
+        file: adr.path,
+        message: `slug "${adr.slug}" is already used by ${other.path}; rename one`,
+      })
     } else {
       bySlug.set(adr.slug, adr)
     }
@@ -496,20 +525,25 @@ function indexAdrs(adrs: Adr[], errors: string[]): Map<string, Adr> {
     if (!adr.supersededBy) continue
     const successor = bySlug.get(adr.supersededBy)
     if (!successor) {
-      errors.push(`${adr.path}: superseded-by names "${adr.supersededBy}", which no ADR has`)
+      errors.push({
+        file: adr.path,
+        message: `superseded-by names "${adr.supersededBy}", which no ADR has`,
+      })
       continue
     }
     if (adr.state === 'deprecated' && successor.state !== 'active') {
-      errors.push(
-        `${adr.path}: deprecated, but its successor ${successor.slug} is ${successor.state}; point superseded-by at an active ADR`,
-      )
+      errors.push({
+        file: adr.path,
+        message: `deprecated, but its successor ${successor.slug} is ${successor.state}; point superseded-by at an active ADR`,
+      })
     }
     const chain = [adr.slug]
     for (let next: Adr | undefined = successor; next; next = bySlug.get(next.supersededBy ?? '')) {
       if (chain.includes(next.slug)) {
-        errors.push(
-          `${adr.path}: superseded-by loops (${[...chain, next.slug].join(' → ')}); break the cycle`,
-        )
+        errors.push({
+          file: adr.path,
+          message: `superseded-by loops (${[...chain, next.slug].join(' → ')}); break the cycle`,
+        })
         break
       }
       chain.push(next.slug)
@@ -632,7 +666,7 @@ function spliceBlock(
   block: string | null,
   file: string,
   append: boolean,
-  errors: string[],
+  errors: Problem[],
 ): string | null {
   const lines = text.split('\n')
   const begins = lines.flatMap((l, i) => (l.trim() === BEGIN_MARKER ? [i] : []))
@@ -641,9 +675,10 @@ function spliceBlock(
     return `${text.trimEnd()}\n\n${block}\n`
   }
   if (begins.length !== 1 || ends.length !== 1 || begins[0] > ends[0]) {
-    errors.push(
-      `${file}: needs exactly one ${BEGIN_MARKER} line followed by one ${END_MARKER} line; restore them and ${REGENERATE}`,
-    )
+    errors.push({
+      file,
+      message: `needs exactly one ${BEGIN_MARKER} line followed by one ${END_MARKER} line; restore them and ${REGENERATE}`,
+    })
     return null
   }
   if (block !== null) {
@@ -668,7 +703,7 @@ function checkMergedSummaries(
   root: string,
   mergeBase: string,
   bySlug: Map<string, Adr>,
-  errors: string[],
+  errors: Problem[],
 ): void {
   const merged = lsTree(root, mergeBase, DECISIONS_DIR).filter((f) => f.endsWith('.md'))
   for (const file of merged) {
@@ -685,13 +720,15 @@ function checkMergedSummaries(
     const summary = oneLine(front.summary)
     const current = bySlug.get(match[4])
     if (!current) {
-      errors.push(
-        `${file}: merged ADR ${match[4]} was removed or renamed; restore it, and retire it with active: false instead`,
-      )
+      errors.push({
+        file,
+        message: `merged ADR ${match[4]} was removed or renamed; restore it, and retire it with active: false instead`,
+      })
     } else if (current.summary && current.summary !== summary) {
-      errors.push(
-        `${current.path}: the summary of a merged ADR is its ruling and must stay "${summary}"; restore it, and supersede the ADR to change the ruling`,
-      )
+      errors.push({
+        file: current.path,
+        message: `the summary of a merged ADR is its ruling and must stay "${summary}"; restore it, and supersede the ADR to change the ruling`,
+      })
     }
   }
 }
@@ -877,9 +914,9 @@ if (import.meta.main) {
   })
   for (const file of result.written) console.log(`docs-check: wrote ${file}`)
   for (const file of result.removed) console.log(`docs-check: removed ${file}`)
-  for (const error of result.errors) console.error(`error: ${error}`)
+  for (const error of result.errors) console.error(`error: ${problemText(error)}`)
   for (const warning of [...result.warnings, ...result.notices])
-    console.error(`warning: ${warning}`)
+    console.error(`warning: ${problemText(warning)}`)
   if (result.ok) console.log('docs-check: ok')
   else process.exitCode = 1
 }

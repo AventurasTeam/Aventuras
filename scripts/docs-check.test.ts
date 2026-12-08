@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AGENTS_BLOCK_MAX_LINES, docsCheck, slugify } from './docs-check.ts'
+import { AGENTS_BLOCK_MAX_LINES, docsCheck, slugify, type Options } from './docs-check.ts'
+import { problemText, type Problem } from './shared/report.ts'
 import { commit, git, runScript, tempRepo, write } from './shared/test-repo.ts'
 
 const TAGS = 'persistence: Database schema, storage, and migrations\ncache: Caching strategy\n'
@@ -50,10 +51,17 @@ function repo(files: Record<string, string | null>): string {
 
 const read = (root: string, file: string) => readFileSync(path.join(root, file), 'utf8')
 
+/** docsCheck's result, with each problem as the text it prints. */
+function validate(root: string, options?: Options) {
+  const { errors, warnings, notices, ...rest } = docsCheck(root, options)
+  const text = (problems: Problem[]) => problems.map(problemText)
+  return { ...rest, errors: text(errors), warnings: text(warnings), notices: text(notices) }
+}
+
 /** Generates the outputs, then validates as the hook does. */
 function check(root: string, strict = false) {
   docsCheck(root, { write: true })
-  return docsCheck(root, { strict })
+  return validate(root, { strict })
 }
 
 function errorsFor(files: Record<string, string | null>): string[] {
@@ -103,7 +111,7 @@ describe('a valid set', () => {
     docsCheck(root, { write: true })
     const readme = read(root, 'docs/README.md')
     const agents = read(root, 'AGENTS.md')
-    expect(docsCheck(root, { write: true }).written).toEqual([])
+    expect(validate(root, { write: true }).written).toEqual([])
     expect(read(root, 'docs/README.md')).toBe(readme)
     expect(read(root, 'AGENTS.md')).toBe(agents)
     expect(readme).not.toContain('\r')
@@ -598,8 +606,8 @@ describe('scope', () => {
     const root = repo({ [file]: scoped(), ...source })
     docsCheck(root, { write: true })
     writeFileSync(path.join(root, nested), read(root, nested).replace('- A.', '- Z.'))
-    expect(docsCheck(root).errors).toEqual([
-      `${nested} is stale or was edited by hand; run \`npm run docs:gen\` and commit the result`,
+    expect(validate(root).errors).toEqual([
+      `${nested}: stale or was edited by hand; run \`npm run docs:gen\` and commit the result`,
     ])
   })
 
@@ -629,12 +637,12 @@ describe('scope', () => {
     const root = repo({ [file]: scoped(), ...source })
     check(root)
     writeFileSync(path.join(root, file), unscoped)
-    expect(docsCheck(root).errors).toContain(
-      `${nested} holds only a generated block that no ADR scopes any more; run \`npm run docs:gen\` and commit the result`,
+    expect(validate(root).errors).toContain(
+      `${nested}: holds only a generated block that no ADR scopes any more; run \`npm run docs:gen\` and commit the result`,
     )
-    expect(docsCheck(root, { write: true }).removed).toEqual([nested])
+    expect(validate(root, { write: true }).removed).toEqual([nested])
     expect(existsSync(path.join(root, nested))).toBe(false)
-    expect(docsCheck(root).errors).toEqual([])
+    expect(validate(root).errors).toEqual([])
   })
 
   it('keeps hand-written text and drops only the block once nothing scopes the directory', () => {
@@ -661,7 +669,7 @@ describe('scope', () => {
     const root = repo({ [file]: scoped(), ...source })
     check(root)
     writeFileSync(path.join(root, file), adr('summary: [A.\nscope: [src/x]'))
-    const result = docsCheck(root, { write: true })
+    const result = validate(root, { write: true })
     expect(result.errors).toContainEqual(expect.stringContaining('frontmatter is not valid YAML'))
     expect(result.removed).toEqual([])
     expect(existsSync(path.join(root, nested))).toBe(true)
@@ -678,7 +686,7 @@ describe('scope', () => {
     const before = [read(root, nested), read(root, 'docs/README.md')]
     expect(before[0]).toContain('- B. [b]')
     writeFileSync(path.join(root, other), adr('summary: [B.\ntags: [cache]\nscope: [src/x]'))
-    const result = docsCheck(root, { write: true })
+    const result = validate(root, { write: true })
     expect(result.errors).toContainEqual(expect.stringContaining('frontmatter is not valid YAML'))
     expect(result.written).toEqual([])
     expect([read(root, nested), read(root, 'docs/README.md')]).toEqual(before)
@@ -690,8 +698,8 @@ describe('scope', () => {
       [orphan]:
         '# Y\n\n<!-- BEGIN GENERATED: decisions -->\n- Stale.\n<!-- END GENERATED: decisions -->\n',
     })
-    expect(docsCheck(root).errors).toContain(
-      `${orphan} is stale or was edited by hand; run \`npm run docs:gen\` and commit the result`,
+    expect(validate(root).errors).toContain(
+      `${orphan}: stale or was edited by hand; run \`npm run docs:gen\` and commit the result`,
     )
     docsCheck(root, { write: true })
     expect(read(root, orphan)).toBe('# Y\n')
@@ -705,7 +713,7 @@ function against(files: Record<string, string>, change: (root: string) => void, 
   commit(root)
   change(root)
   docsCheck(root, { write: true })
-  return docsCheck(root, { base })
+  return validate(root, { base })
 }
 
 describe('merged summaries', () => {
@@ -775,17 +783,17 @@ describe('merged summaries', () => {
 
     it('warns, which fails only under --strict', () => {
       const root = committed()
-      expect(docsCheck(root, { base: 'nope' })).toMatchObject({
+      expect(validate(root, { base: 'nope' })).toMatchObject({
         ok: true,
         errors: [],
         warnings: [missing],
         notices: [],
       })
-      expect(docsCheck(root, { base: 'nope', strict: true }).ok).toBe(false)
+      expect(validate(root, { base: 'nope', strict: true }).ok).toBe(false)
     })
 
     it('fails when the base is required', () => {
-      expect(docsCheck(committed(), { base: 'nope', requireBase: true })).toMatchObject({
+      expect(validate(committed(), { base: 'nope', requireBase: true })).toMatchObject({
         ok: false,
         errors: [missing],
         warnings: [],
@@ -799,7 +807,7 @@ describe('merged summaries', () => {
     commit(root)
     rmSync(path.join(root, file))
     docsCheck(root, { write: true })
-    expect(docsCheck(root)).toMatchObject({ errors: [], notices: [] })
+    expect(validate(root)).toMatchObject({ errors: [], notices: [] })
   })
 })
 
@@ -829,7 +837,7 @@ describe('new migrations', () => {
     commit(root)
     write(root, migration, '-- See docs/guide.md.\n')
     commit(root)
-    expect(docsCheck(root, { base: 'HEAD~1' }).errors).toEqual([
+    expect(validate(root, { base: 'HEAD~1' }).errors).toEqual([
       banned(1, 'docs/guide.md', 'HEAD~1'),
     ])
   })
@@ -854,15 +862,15 @@ describe('generated outputs', () => {
     docsCheck(root, { write: true })
     writeFileSync(path.join(root, 'docs/README.md'), `${read(root, 'docs/README.md')}extra\n`)
     writeFileSync(path.join(root, 'AGENTS.md'), read(root, 'AGENTS.md').replace('- A.', '- B.'))
-    expect(docsCheck(root).errors).toEqual([
-      'docs/README.md is stale or was edited by hand; run `npm run docs:gen` and commit the result',
-      'AGENTS.md is stale or was edited by hand; run `npm run docs:gen` and commit the result',
+    expect(validate(root).errors).toEqual([
+      'docs/README.md: stale or was edited by hand; run `npm run docs:gen` and commit the result',
+      'AGENTS.md: stale or was edited by hand; run `npm run docs:gen` and commit the result',
     ])
   })
 
   it('reports a missing index in check mode', () => {
-    expect(docsCheck(repo({})).errors).toContain(
-      'docs/README.md is stale or was edited by hand; run `npm run docs:gen` and commit the result',
+    expect(validate(repo({})).errors).toContain(
+      'docs/README.md: stale or was edited by hand; run `npm run docs:gen` and commit the result',
     )
   })
 
@@ -880,7 +888,7 @@ describe('generated outputs', () => {
 
   it('rejects a missing AGENTS.md', () => {
     expect(errorsFor({ 'AGENTS.md': null })).toEqual([
-      expect.stringContaining('AGENTS.md is missing'),
+      expect.stringContaining('AGENTS.md: missing'),
     ])
   })
 

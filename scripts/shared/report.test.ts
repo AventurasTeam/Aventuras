@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { annotation, problemText, report } from './report.ts'
 
 describe('problemText', () => {
-  it('leads with the file when there is one', () => {
+  it('leads with the file and line when there are any', () => {
     expect(problemText({ message: 'broken' })).toBe('broken')
     expect(problemText({ file: 'src/a.ts', message: 'broken' })).toBe('src/a.ts: broken')
+    expect(problemText({ file: 'src/a.ts', line: 3, message: 'broken' })).toBe('src/a.ts:3: broken')
   })
 })
 

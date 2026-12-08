@@ -1,13 +1,15 @@
 export interface Problem {
   /** A repository path, which a GitHub annotation attaches to. */
   file?: string
+  line?: number
   message: string
 }
 
 export type Level = 'error' | 'warning'
 
-export function problemText({ file, message }: Problem): string {
-  return file ? `${file}: ${message}` : message
+export function problemText({ file, line, message }: Problem): string {
+  if (!file) return message
+  return `${file}${line ? `:${line}` : ''}: ${message}`
 }
 
 /** A GitHub workflow command. */
