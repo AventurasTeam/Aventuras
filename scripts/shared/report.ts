@@ -5,7 +5,7 @@ export interface Problem {
   message: string
 }
 
-export type Level = 'error' | 'warning'
+export type Level = 'error' | 'warning' | 'notice'
 
 export function problemText({ file, line, message }: Problem): string {
   if (!file) return message

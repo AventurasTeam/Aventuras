@@ -915,7 +915,8 @@ if (import.meta.main) {
   for (const file of result.written) console.log(`docs-check: wrote ${file}`)
   for (const file of result.removed) console.log(`docs-check: removed ${file}`)
   for (const problem of result.errors) report('error', problem)
-  for (const problem of [...result.warnings, ...result.notices]) report('warning', problem)
+  for (const problem of result.warnings) report('warning', problem)
+  for (const problem of result.notices) report('notice', problem)
   if (result.ok) console.log('docs-check: ok')
   else process.exitCode = 1
 }

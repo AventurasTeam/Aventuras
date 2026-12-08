@@ -14,8 +14,8 @@ describe('annotation', () => {
     expect(annotation('error', { file: 'src/a.ts', line: 3, message: 'broken' })).toBe(
       '::error file=src/a.ts,line=3::broken',
     )
-    expect(annotation('warning', { file: 'src/a.ts', message: 'broken' })).toBe(
-      '::warning file=src/a.ts::broken',
+    expect(annotation('notice', { file: 'src/a.ts', message: 'broken' })).toBe(
+      '::notice file=src/a.ts::broken',
     )
   })
 
