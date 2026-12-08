@@ -15,6 +15,16 @@ import { DEFAULT_BASE, findMergeBase, git, lsTree, tryGit, type BaseOptions } fr
 import { isMigration, listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
 import { report, type Problem } from './shared/report.ts'
 
+interface Findings {
+  errors: Problem[]
+  warnings: Problem[]
+}
+
+interface Change {
+  status: string
+  file: string
+}
+
 export function findCrlf(files: string[]): string[] {
   return files.filter((file) => readFileSync(file, 'utf8').includes('\r'))
 }
@@ -22,16 +32,47 @@ export function findCrlf(files: string[]): string[] {
 export function guardMigrations(
   root: string,
   { base = DEFAULT_BASE, requireBase = false }: BaseOptions = {},
-): { errors: Problem[]; warnings: Problem[] } {
-  const errors: Problem[] = []
-  const warnings: Problem[] = []
-  const unresolved = requireBase ? errors : warnings
+): Findings {
+  const findings: Findings = { errors: [], warnings: [] }
+  const unresolved = requireBase ? findings.errors : findings.warnings
+  const report = (message: string) => unresolved.push({ message })
 
-  const mergeBase = findMergeBase(root, base, 'migrations', (message) =>
-    unresolved.push({ message }),
-  )
-  if (!mergeBase) return { errors, warnings }
+  const mergeBase = findMergeBase(root, base, 'migrations', report)
+  if (!mergeBase) return findings
+  const changed = changedMigrations(root, mergeBase)
+  if (changed.length === 0) return findings
 
+  const tag = latestRelease(root, base)
+  if (!tag) {
+    report(
+      `no release tag (v*) on ${base}, so every changed migration is treated as unreleased; fetch tags`,
+    )
+  }
+  const released = new Set(tag ? lsTree(root, tag, MIGRATIONS_DIR) : [])
+
+  for (const { status, file } of changed) {
+    const change = status === 'D' ? 'deleted or renamed' : 'edited'
+    if (released.has(file)) {
+      // Break glass, untested: if a released migration truly must change, add its version with the
+      // old and new checksums to the fixups in src-tauri/src/migration_patch.rs, loosen that
+      // function's gate (it only runs on databases with no more migrations than fixups), and merge
+      // over this check. Databases that already ran the old text keep its effects.
+      findings.errors.push({
+        file,
+        message: `${change}, but it shipped in ${tag}, so its checksum is in users' databases; restore it and add a new migration instead`,
+      })
+    } else {
+      findings.warnings.push({
+        file,
+        message: `${change}, but it is in ${base}, so master builds have already applied it; prefer restoring it and adding a new migration`,
+      })
+    }
+  }
+  return findings
+}
+
+/** The migrations HEAD changed since `mergeBase`, other than new ones. */
+function changedMigrations(root: string, mergeBase: string): Change[] {
   // Without rename detection a rename is a delete plus an add, so the delete is caught.
   const fields = git(
     root,
@@ -46,41 +87,17 @@ export function guardMigrations(
   )
     .split('\0')
     .filter(Boolean)
-  const changed: { status: string; file: string }[] = []
+  const changed: Change[] = []
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const [status, file] = [fields[i], fields[i + 1]]
     if (status !== 'A' && isMigration(file)) changed.push({ status, file })
   }
-  if (changed.length === 0) return { errors, warnings }
+  return changed
+}
 
-  // The latest release on the base, not the merge-base: one cut after the branch forked counts.
-  const tag = tryGit(root, 'describe', '--tags', '--abbrev=0', '--match', 'v*', base)?.trim()
-  if (!tag) {
-    unresolved.push({
-      message: `no release tag (v*) on ${base}, so every changed migration is treated as unreleased; fetch tags`,
-    })
-  }
-  const released = new Set(tag ? lsTree(root, tag, MIGRATIONS_DIR) : [])
-
-  for (const { status, file } of changed) {
-    const change = status === 'D' ? 'deleted or renamed' : 'edited'
-    if (released.has(file)) {
-      // Break glass, untested: if a released migration truly must change, add its version with the
-      // old and new checksums to the fixups in src-tauri/src/migration_patch.rs, loosen that
-      // function's gate (it only runs on databases with no more migrations than fixups), and merge
-      // over this check. Databases that already ran the old text keep its effects.
-      errors.push({
-        file,
-        message: `${change}, but it shipped in ${tag}, so its checksum is in users' databases; restore it and add a new migration instead`,
-      })
-    } else {
-      warnings.push({
-        file,
-        message: `${change}, but it is in ${base}, so master builds have already applied it; prefer restoring it and adding a new migration`,
-      })
-    }
-  }
-  return { errors, warnings }
+/** The latest release on the base, not the merge-base: one cut after the branch forked counts. */
+function latestRelease(root: string, base: string): string | null {
+  return tryGit(root, 'describe', '--tags', '--abbrev=0', '--match', 'v*', base)?.trim() ?? null
 }
 
 if (import.meta.main) {
