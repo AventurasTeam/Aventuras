@@ -3,29 +3,31 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findCrlf, guardMigrations } from './check-migrations.ts'
+import { findCrlf, guardMigrations, type GuardOptions } from './check-migrations.ts'
 
 const DIR = 'src-tauri/migrations'
 const first = `${DIR}/001_a.sql`
 const second = `${DIR}/002_b.sql`
 
-const roots = []
+type Change = (root: string) => void
+
+const roots: string[] = []
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-function git(root, ...args) {
+function git(root: string, ...args: string[]) {
   const config = ['user.name=t', 'user.email=t@t', 'commit.gpgsign=false', 'tag.gpgSign=false']
   return execFileSync('git', [...config.flatMap((c) => ['-c', c]), ...args], { cwd: root })
 }
 
-function write(root, file, content) {
+function write(root: string, file: string, content: string) {
   mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
   writeFileSync(path.join(root, file), content)
 }
 
-function commit(root) {
+function commit(root: string) {
   git(root, 'add', '-A')
   git(root, 'commit', '-qm', 'c')
 }
@@ -46,7 +48,7 @@ function repo() {
 }
 
 /** The guard's findings after `change` is committed on the branch. */
-function guard(root, change, options = {}) {
+function guard(root: string, change: Change, options: GuardOptions = {}) {
   change(root)
   commit(root)
   const { errors, warnings } = guardMigrations(root, { base: 'master', ...options })
@@ -56,15 +58,15 @@ function guard(root, change, options = {}) {
   }
 }
 
-const editFirst = (root) => write(root, first, 'CREATE TABLE a (id, x);\n')
-const editSecond = (root) => write(root, second, 'CREATE TABLE b (id, x);\n')
+const editFirst: Change = (root) => write(root, first, 'CREATE TABLE a (id, x);\n')
+const editSecond: Change = (root) => write(root, second, 'CREATE TABLE b (id, x);\n')
 
 describe('guardMigrations', () => {
   it('fails an edit to a released migration', () => {
     expect(guard(repo(), editFirst)).toEqual({ errors: [first], warnings: [] })
   })
 
-  it.each([
+  it.each<[string, Change]>([
     ['deleting', (root) => rmSync(path.join(root, first))],
     ['renaming', (root) => renameSync(path.join(root, first), path.join(root, `${DIR}/001_c.sql`))],
   ])('fails %s a released migration', (_, change) => {
@@ -73,13 +75,13 @@ describe('guardMigrations', () => {
 
   it('warns on an edit, or a renumbering, of a migration only in master', () => {
     expect(guard(repo(), editSecond)).toEqual({ errors: [], warnings: [second] })
-    const renumber = (root) =>
+    const renumber: Change = (root) =>
       renameSync(path.join(root, second), path.join(root, `${DIR}/003_b.sql`))
     expect(guard(repo(), renumber)).toEqual({ errors: [], warnings: [second] })
   })
 
   it('passes a new migration, and ignores files that are not migrations', () => {
-    const change = (root) => {
+    const change: Change = (root) => {
       write(root, `${DIR}/003_c.sql`, 'CREATE TABLE c (id);\n')
       write(root, `${DIR}/.editorconfig`, 'root = false\n')
     }

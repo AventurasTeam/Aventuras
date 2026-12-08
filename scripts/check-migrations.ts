@@ -15,29 +15,33 @@ import { parseArgs } from 'node:util'
 
 const MIGRATIONS_DIR = 'src-tauri/migrations'
 
-/** @param {string[]} files */
-export function findCrlf(files) {
+interface Problem {
+  file?: string
+  message: string
+}
+
+export interface GuardOptions {
+  base?: string
+  requireBase?: boolean
+}
+
+export function findCrlf(files: string[]): string[] {
   return files.filter((file) => readFileSync(file, 'utf8').includes('\r'))
 }
 
-/**
- * @typedef {{ file?: string, message: string }} Problem
- * @param {string} root
- * @param {{ base?: string, requireBase?: boolean }} [options]
- * @returns {{ errors: Problem[], warnings: Problem[] }}
- */
-export function guardMigrations(root, { base = 'origin/master', requireBase = false } = {}) {
-  /** @type {Problem[]} */
-  const errors = []
-  /** @type {Problem[]} */
-  const warnings = []
+export function guardMigrations(
+  root: string,
+  { base = 'origin/master', requireBase = false }: GuardOptions = {},
+): { errors: Problem[]; warnings: Problem[] } {
+  const errors: Problem[] = []
+  const warnings: Problem[] = []
   const unresolved = requireBase ? errors : warnings
-  const git = (/** @type {string[]} */ ...args) =>
+  const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] })
       .toString('utf8')
       .trim()
 
-  let mergeBase
+  let mergeBase: string
   try {
     mergeBase = git('merge-base', 'HEAD', base)
   } catch {
@@ -60,14 +64,14 @@ export function guardMigrations(root, { base = 'origin/master', requireBase = fa
   )
     .split('\0')
     .filter(Boolean)
-  const changed = []
+  const changed: { status: string; file: string }[] = []
   for (let i = 0; i + 1 < fields.length; i += 2) {
     if (fields[i] !== 'A') changed.push({ status: fields[i], file: fields[i + 1] })
   }
   if (changed.length === 0) return { errors, warnings }
 
   // The latest release on the base, not the merge-base: one cut after the branch forked counts.
-  let tag = null
+  let tag: string | null = null
   try {
     tag = git('describe', '--tags', '--abbrev=0', '--match', 'v*', base)
   } catch {
@@ -75,7 +79,7 @@ export function guardMigrations(root, { base = 'origin/master', requireBase = fa
       message: `no release tag (v*) on ${base}, so every changed migration is treated as unreleased; fetch tags`,
     })
   }
-  const released = (/** @type {string} */ file) => {
+  const released = (file: string) => {
     try {
       git('cat-file', '-e', `${tag}:${file}`)
       return true
@@ -106,8 +110,7 @@ export function guardMigrations(root, { base = 'origin/master', requireBase = fa
 }
 
 if (import.meta.main) {
-  /** @type {(message: string) => never} */
-  const usage = (message) => {
+  const usage = (message: string): never => {
     console.error(
       `check-migrations: ${message}\nusage: check-migrations [file…] | --guard [--base <ref>]`,
     )
@@ -135,7 +138,7 @@ if (import.meta.main) {
       requireBase: values.base !== undefined,
     })
     const annotate = !!process.env.GITHUB_ACTIONS
-    const report = (/** @type {string} */ level, /** @type {Problem} */ { file, message }) => {
+    const report = (level: string, { file, message }: Problem) => {
       if (annotate) console.log(`::${level}${file ? ` file=${file}` : ''}::${message}`)
       else console.error(`${level}: ${file ? `${file}: ` : ''}${message}`)
     }
