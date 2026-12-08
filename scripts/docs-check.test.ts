@@ -197,6 +197,36 @@ describe('body', () => {
   })
 })
 
+describe('an ADR with every problem', () => {
+  it('reports them in filename, frontmatter, then body order', () => {
+    const file = 'docs/decisions/2026-02-30-a.md'
+    const frontmatter = [
+      'summary: ""',
+      'status: accepted',
+      'tags: [nope]',
+      'scope: [../x]',
+      'cross-cutting: maybe',
+      'superseded-by: Not A Slug',
+      'active: maybe',
+    ].join('\n')
+    const body = BODY.replace(/## Decision Outcome\n\n.*\n/, '').replace('* Bad, because y', '')
+    expect(errorsFor({ [file]: adr(frontmatter, body) })).toEqual(
+      [
+        '2026-02-30 is not a real date; fix the filename',
+        'unknown frontmatter key "status"; allowed: summary, tags, scope, cross-cutting, active, superseded-by',
+        'summary is required: the ruling in one or two imperative sentences',
+        'tag "nope" is not in docs/decision-tags.yml; use a listed tag or add it there',
+        'scope "../x" must be a repository-relative directory, without globs or ".."',
+        'cross-cutting must be true or false',
+        'superseded-by must be the slug of another ADR, without its date',
+        'active must be true or false',
+        'missing the "Decision Outcome" heading; see docs/adr-template.md',
+        'Consequences needs a "* Bad, because …" item naming the accepted downside',
+      ].map((message) => `${file}: ${message}`),
+    )
+  })
+})
+
 describe('deprecation and supersession', () => {
   it('lists a deprecated ADR with its successor and keeps it out of AGENTS.md', () => {
     const root = repo({
