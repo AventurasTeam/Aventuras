@@ -876,6 +876,16 @@ function firstLine(error: unknown): string {
   return String(error instanceof Error ? error.message : error).split('\n')[0]
 }
 
+function printResult(result: Result, strict = false): void {
+  for (const file of result.written) console.log(`docs-check: wrote ${file}`)
+  for (const file of result.removed) console.log(`docs-check: removed ${file}`)
+  for (const problem of result.errors) report('error', problem)
+  for (const problem of result.warnings) report(strict ? 'error' : 'warning', problem)
+  for (const problem of result.notices) report('notice', problem)
+  if (result.ok) console.log('docs-check: ok')
+  else process.exitCode = 1
+}
+
 if (import.meta.main) {
   const { values, usage } = parseCommandLine(
     'docs-check',
@@ -888,16 +898,12 @@ if (import.meta.main) {
       },
     },
   )
-  const result = docsCheck(REPO_ROOT, {
-    write: values.write,
-    strict: values.strict,
-    ...baseOption(values.base, usage),
-  })
-  for (const file of result.written) console.log(`docs-check: wrote ${file}`)
-  for (const file of result.removed) console.log(`docs-check: removed ${file}`)
-  for (const problem of result.errors) report('error', problem)
-  for (const problem of result.warnings) report(values.strict ? 'error' : 'warning', problem)
-  for (const problem of result.notices) report('notice', problem)
-  if (result.ok) console.log('docs-check: ok')
-  else process.exitCode = 1
+  printResult(
+    docsCheck(REPO_ROOT, {
+      write: values.write,
+      strict: values.strict,
+      ...baseOption(values.base, usage),
+    }),
+    values.strict,
+  )
 }
