@@ -7,6 +7,8 @@ import type {
 } from '@/components/compounds/embedder-download-dialog-machine'
 import { messageOf } from '@/lib/thrown'
 
+import { modelMetaFromCatalogEntry } from './catalog-files'
+
 const HF_ORIGIN = 'https://huggingface.co'
 const FETCH_TIMEOUT_MS = 15_000
 
@@ -134,17 +136,7 @@ async function fetchModelCardText(id: string, revision: string): Promise<string>
 function cardTarget(source: CardSource): { id: string; revision: string; meta: ModelMeta } {
   if (source.kind === 'catalog') {
     const { entry } = source
-    return {
-      id: entry.id,
-      revision: entry.revision,
-      meta: {
-        displayName: entry.displayName,
-        source: entry.source,
-        revision: entry.revision,
-        sizeBytes: entry.sizeBytes,
-        fileCount: entry.files.length,
-      },
-    }
+    return { id: entry.id, revision: entry.revision, meta: modelMetaFromCatalogEntry(entry) }
   }
   return {
     id: source.id,
