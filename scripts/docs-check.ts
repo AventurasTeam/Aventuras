@@ -105,7 +105,8 @@ export function docsCheck(
     .filter((a): a is Adr => a !== null)
     .sort(byFilename)
   const bySlug = indexAdrs(adrs, errors)
-  if (base) checkMergedSummaries(root, base, bySlug, errors, requireBase ? errors : warnings)
+  const mergeBase = base ? resolveMergeBase(root, base, requireBase ? errors : warnings) : null
+  if (mergeBase) checkMergedSummaries(root, mergeBase, bySlug, errors)
 
   const scoped = new Map<string, Adr[]>()
   const { dirs } = indexFiles(files)
@@ -653,33 +654,37 @@ function spliceBlock(
   return `${[before, after].filter(Boolean).join('\n\n')}\n`
 }
 
-/**
- * A merged ADR's summary is its ruling: it never changes, and its slug never disappears. Compares
- * against the merge-base with `base`, reading only the frontmatter there, so history is never
- * held to today's tags or headings.
- */
-function checkMergedSummaries(
-  root: string,
-  base: string,
-  bySlug: Map<string, Adr>,
-  errors: string[],
-  unresolved: string[],
-): void {
-  const git = (...args: string[]) =>
-    execFileSync('git', args, {
-      cwd: root,
-      stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 64 * 1024 * 1024,
-    }).toString('utf8')
-  let mergeBase: string
+function gitAt(root: string, ...args: string[]): string {
+  return execFileSync('git', args, {
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'ignore'],
+    maxBuffer: 64 * 1024 * 1024,
+  }).toString('utf8')
+}
+
+function resolveMergeBase(root: string, base: string, unresolved: string[]): string | null {
   try {
-    mergeBase = git('merge-base', 'HEAD', base).trim()
+    return gitAt(root, 'merge-base', 'HEAD', base).trim()
   } catch {
     unresolved.push(
       `no merge-base with ${base}, so merged summaries were not checked; fetch ${base}`,
     )
-    return
+    return null
   }
+}
+
+/**
+ * A merged ADR's summary is its ruling: it never changes, and its slug never disappears. Compares
+ * against the merge-base, reading only the frontmatter there, so history is never held to today's
+ * tags or headings.
+ */
+function checkMergedSummaries(
+  root: string,
+  mergeBase: string,
+  bySlug: Map<string, Adr>,
+  errors: string[],
+): void {
+  const git = (...args: string[]) => gitAt(root, ...args)
   const merged = git('ls-tree', '-r', '-z', '--name-only', mergeBase, '--', DECISIONS_DIR)
     .split('\0')
     .filter((f) => f.endsWith('.md'))
