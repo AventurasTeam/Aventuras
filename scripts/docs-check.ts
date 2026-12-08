@@ -6,7 +6,7 @@
  *
  *   node scripts/docs-check.ts               validate; fail on errors, including stale outputs
  *   node scripts/docs-check.ts --write       regenerate the outputs, then validate
- *   node scripts/docs-check.ts --strict      validate; warnings fail too, except notices (CI)
+ *   node scripts/docs-check.ts --strict      validate; warnings fail too and print as errors (CI)
  *   node scripts/docs-check.ts --base <ref>  compare merged summaries with <ref> (origin/master), and
  *                                            hold migrations not yet there to the no-references rule
  *
@@ -915,7 +915,7 @@ if (import.meta.main) {
   for (const file of result.written) console.log(`docs-check: wrote ${file}`)
   for (const file of result.removed) console.log(`docs-check: removed ${file}`)
   for (const problem of result.errors) report('error', problem)
-  for (const problem of result.warnings) report('warning', problem)
+  for (const problem of result.warnings) report(values.strict ? 'error' : 'warning', problem)
   for (const problem of result.notices) report('notice', problem)
   if (result.ok) console.log('docs-check: ok')
   else process.exitCode = 1
