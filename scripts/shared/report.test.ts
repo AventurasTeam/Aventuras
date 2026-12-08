@@ -10,9 +10,12 @@ describe('problemText', () => {
 })
 
 describe('annotation', () => {
-  it('attaches the file', () => {
-    expect(annotation('error', { file: 'src/a.ts', message: 'broken' })).toBe(
-      '::error file=src/a.ts::broken',
+  it('attaches the file and line', () => {
+    expect(annotation('error', { file: 'src/a.ts', line: 3, message: 'broken' })).toBe(
+      '::error file=src/a.ts,line=3::broken',
+    )
+    expect(annotation('warning', { file: 'src/a.ts', message: 'broken' })).toBe(
+      '::warning file=src/a.ts::broken',
     )
   })
 

@@ -26,7 +26,7 @@ import {
   type BaseOptions,
 } from './shared/git.ts'
 import { isMigration, MIGRATIONS_DIR } from './shared/migrations.ts'
-import { problemText, type Problem } from './shared/report.ts'
+import { report, type Problem } from './shared/report.ts'
 
 export const AGENTS_BLOCK_MAX_LINES = 40
 
@@ -914,9 +914,8 @@ if (import.meta.main) {
   })
   for (const file of result.written) console.log(`docs-check: wrote ${file}`)
   for (const file of result.removed) console.log(`docs-check: removed ${file}`)
-  for (const error of result.errors) console.error(`error: ${problemText(error)}`)
-  for (const warning of [...result.warnings, ...result.notices])
-    console.error(`warning: ${problemText(warning)}`)
+  for (const problem of result.errors) report('error', problem)
+  for (const problem of [...result.warnings, ...result.notices]) report('warning', problem)
   if (result.ok) console.log('docs-check: ok')
   else process.exitCode = 1
 }

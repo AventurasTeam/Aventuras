@@ -13,8 +13,13 @@ export function problemText({ file, line, message }: Problem): string {
 }
 
 /** A GitHub workflow command. */
-export function annotation(level: Level, { file, message }: Problem): string {
-  return `::${level}${file ? ` file=${file}` : ''}::${message}`
+export function annotation(level: Level, problem: Problem): string {
+  const properties = [
+    ...(problem.file ? [`file=${problem.file}`] : []),
+    ...(problem.file && problem.line ? [`line=${problem.line}`] : []),
+  ]
+  const head = properties.length > 0 ? `${level} ${properties.join(',')}` : level
+  return `::${head}::${problem.message}`
 }
 
 /** Prints `problem` as an annotation on GitHub Actions, and as plain text on stderr elsewhere. */
