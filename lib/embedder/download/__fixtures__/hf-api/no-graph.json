@@ -1,0 +1,33 @@
+{
+  "id": "sentence-transformers/all-MiniLM-L6-v2",
+  "modelId": "sentence-transformers/all-MiniLM-L6-v2",
+  "author": "sentence-transformers",
+  "sha": "c9745ed1d9f207416be6d2e6f8de32d1f16199bf",
+  "private": false,
+  "gated": false,
+  "disabled": false,
+  "cardData": { "license": "apache-2.0" },
+  "siblings": [
+    { "rfilename": "README.md", "size": 10454 },
+    { "rfilename": "config.json", "size": 612 },
+    {
+      "rfilename": "model.safetensors",
+      "size": 90868376,
+      "lfs": {
+        "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "size": 90868376
+      }
+    },
+    {
+      "rfilename": "pytorch_model.bin",
+      "size": 90888945,
+      "lfs": {
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+        "size": 90888945
+      }
+    },
+    { "rfilename": "tokenizer.json", "size": 466247 },
+    { "rfilename": "tokenizer_config.json", "size": 350 },
+    { "rfilename": "vocab.txt", "size": 231508 }
+  ]
+}

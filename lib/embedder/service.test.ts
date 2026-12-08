@@ -19,7 +19,9 @@ import { createMigratedSqlite, createTestDb, runOps } from '@/lib/db/__tests__/t
 import { KIND_COLUMNS } from '@/lib/db/embeddings/stale'
 import { logger } from '@/lib/diagnostics'
 
+import { deriveInstalledModels } from './installed'
 import { embedLocal } from './local/runtime'
+import { resolveEmbedderConfig } from './resolve-config'
 import { embedAndBuildVecOps, embedRowsToVecOps, embedTexts, testEmbedder } from './service'
 import { EmbedderCallError, EmbedderInitError, type EmbedderConfig } from './types'
 
@@ -847,5 +849,56 @@ describe('embedRowsToVecOps — per-kind guard against a source row that moved o
       expect(vecIds(sqlite, kind, 'b1'), kind).toEqual([])
       expect(vecIds(sqlite, kind, 'b2'), kind).toEqual(['x1'])
     }
+  })
+})
+
+describe("a non-catalog install's prefix reaches the embed", () => {
+  it("sends meta.json's trailing-whitespace document prefix to the local runtime verbatim", async () => {
+    vi.mocked(embedLocal).mockResolvedValue({ vectors: [unit([1, 0])], dim: 2, truncated: [] })
+    const installedLocal = deriveInstalledModels([
+      {
+        id: 'acme/nomic-embed',
+        dirName: 'acme--nomic-embed',
+        sizeBytes: 1,
+        fileNames: [
+          'model.onnx',
+          'config.json',
+          'tokenizer.json',
+          'tokenizer_config.json',
+          'meta.json',
+        ],
+        meta: {
+          ok: true,
+          value: {
+            id: 'acme/nomic-embed',
+            source: 'hf-id',
+            installedAt: 1_700_000_000_000,
+            dim: 2,
+            files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
+            documentPrefix: 'search_document: ',
+          },
+        },
+        runtime: null,
+        lastTest: null,
+      },
+    ])
+    const resolution = resolveEmbedderConfig(
+      null,
+      {
+        embeddingModelId: 'acme/nomic-embed',
+        embeddingProviderId: null,
+        defaultStorySettings: { embeddingBackend: 'local' },
+      },
+      { installedLocal },
+    )
+    if (!resolution.ok) throw new Error(`expected a config, got ${resolution.reason}`)
+
+    await embedTexts(resolution.config, ['hello'], 'document')
+
+    expect(embedLocal).toHaveBeenLastCalledWith(
+      'acme/nomic-embed',
+      ['search_document: hello'],
+      undefined,
+    )
   })
 })

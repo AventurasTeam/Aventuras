@@ -15,7 +15,7 @@ import {
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import type { DialogDriver, DialogResolution } from './embedder-download-dialog-machine'
+import type { DialogDriver, DialogInit, DialogResolution } from './embedder-download-dialog-machine'
 import { EmbeddingModelsPanel } from './embedding-models-panel'
 
 type EmbedderDefaultsInput = {
@@ -72,9 +72,11 @@ vi.mock('./execution-provider-select', () => ({ ExecutionProviderSelect: () => n
 vi.mock('./embedder-download-dialog', () => ({
   EmbedderDownloadDialog: ({
     open,
+    init,
     onResolve,
   }: {
     open: boolean
+    init: DialogInit
     onResolve: (result: DialogResolution) => void
   }) =>
     open ? (
@@ -83,6 +85,7 @@ vi.mock('./embedder-download-dialog', () => ({
         onClick={() =>
           onResolve({
             kind: 'installed',
+            modelId: init.kind === 'catalog' ? init.entry.id : 'acme/unknown-model',
             meta: { displayName: 'x', source: 'x', revision: 'r', sizeBytes: 1, fileCount: 4 },
           })
         }
@@ -100,6 +103,9 @@ const STUB_DRIVER: DialogDriver = {
   downloadFile: () => new Promise<never>(() => {}),
   computeSha256: () => new Promise<never>(() => {}),
   cancelDownload: () => Promise.resolve(),
+  stageImport: () => new Promise<never>(() => {}),
+  cancelStage: () => Promise.resolve(),
+  writeRuntimeEp: () => new Promise<never>(() => {}),
   smokeTestEmbed: () => new Promise<never>(() => {}),
   persistInstall: () => new Promise<never>(() => {}),
   deletePartial: () => new Promise<never>(() => {}),

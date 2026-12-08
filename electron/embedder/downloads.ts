@@ -1,16 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, existsSync, statSync } from 'node:fs'
-import { mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
-import { assertSafeFileName } from './paths'
+import { claimFolder } from './folder-claims'
+import { assertSafeFileName, assertSha256, holdsManifest, inspectForWrite } from './paths'
 import { messageOf } from './thrown'
 import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
 
 export type DownloadResult =
-  | { ok: true }
-  | { ok: false; reason: EmbedderDownloadReason; message: string }
+  | { ok: true; sha256: string }
+  | { ok: false; reason: 'hash-mismatch'; message: string; sha256: string }
+  | { ok: false; reason: Exclude<EmbedderDownloadReason, 'hash-mismatch'>; message: string }
 
 type DownloadArgs = {
   url: string
@@ -39,6 +41,26 @@ async function hashExistingBytes(hash: ReturnType<typeof createHash>, path: stri
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
 }
 
+// Refuses a link on the write path (bytes would leave the root) and a folder holding meta.json (a
+// committed install). A folder that is a file is left to mkdir, which reports the disk failure.
+async function downloadRefusal(
+  destDir: string,
+  partPath: string,
+  finalPath: string,
+): Promise<string | null> {
+  try {
+    if ((await inspectForWrite(destDir)) !== 'directory') return null
+    if (await holdsManifest(destDir)) {
+      return `Refusing to download into an installed model: ${destDir}`
+    }
+    await inspectForWrite(partPath)
+    await inspectForWrite(finalPath)
+    return null
+  } catch (error) {
+    return messageOf(error)
+  }
+}
+
 // Assumes one in-flight download per file: the download dialog serializes the
 // catalog's files, so a single .part per fileName is never contended. Concurrent
 // writers to the same .part would corrupt both the file and its running hash.
@@ -56,6 +78,9 @@ async function downloadAttempt(
 
   if (signal?.aborted) return { ok: false, reason: 'cancelled', message: 'Download cancelled' }
 
+  const refusal = await downloadRefusal(destDir, partPath, finalPath)
+  if (refusal !== null) return { ok: false, reason: 'invalid-request', message: refusal }
+
   try {
     await mkdir(destDir, { recursive: true })
   } catch (error) {
@@ -69,10 +94,11 @@ async function downloadAttempt(
     try {
       const existing = createHash('sha256')
       await hashExistingBytes(existing, finalPath)
-      if (existing.digest('hex') === expectedSha256.toLowerCase()) {
+      const sha256 = existing.digest('hex')
+      if (sha256 === expectedSha256.toLowerCase()) {
         const size = statSync(finalPath).size
         onProgress?.(size, size)
-        return { ok: true }
+        return { ok: true, sha256 }
       }
       await rm(finalPath, { force: true })
     } catch (error) {
@@ -80,7 +106,8 @@ async function downloadAttempt(
     }
   }
 
-  const existingSize = existsSync(partPath) ? statSync(partPath).size : 0
+  // With no published hash nothing tells a stale .part from this revision's bytes: start over.
+  const existingSize = expectedSha256 !== null && existsSync(partPath) ? statSync(partPath).size : 0
 
   let response: Response
   try {
@@ -101,9 +128,10 @@ async function downloadAttempt(
       try {
         const existingHash = createHash('sha256')
         await hashExistingBytes(existingHash, partPath)
-        if (existingHash.digest('hex') === expectedSha256.toLowerCase()) {
+        const sha256 = existingHash.digest('hex')
+        if (sha256 === expectedSha256.toLowerCase()) {
           await rename(partPath, finalPath)
-          return { ok: true }
+          return { ok: true, sha256 }
         }
       } catch (error) {
         return { ok: false, reason: 'disk', message: messageOf(error) }
@@ -194,9 +222,15 @@ async function downloadAttempt(
 
   if (received !== lastEmitted) onProgress?.(received, total)
 
-  if (expectedSha256 !== null && hash.digest('hex') !== expectedSha256.toLowerCase()) {
+  const sha256 = hash.digest('hex')
+  if (expectedSha256 !== null && sha256 !== expectedSha256.toLowerCase()) {
     await rm(partPath, { force: true })
-    return { ok: false, reason: 'hash-mismatch', message: 'SHA-256 did not match expected hash' }
+    return {
+      ok: false,
+      reason: 'hash-mismatch',
+      message: 'SHA-256 did not match expected hash',
+      sha256,
+    }
   }
 
   try {
@@ -205,7 +239,7 @@ async function downloadAttempt(
     return { ok: false, reason: 'disk', message: messageOf(error) }
   }
 
-  return { ok: true }
+  return { ok: true, sha256 }
 }
 
 // Keyed by the source union: a new member fails to compile until it is listed here.
@@ -219,8 +253,10 @@ function isManifestSource(value: unknown): value is EmbedderManifestInput['sourc
   return typeof value === 'string' && Object.hasOwn(MANIFEST_SOURCES, value)
 }
 
+// An empty prefix is left out of meta.json: it would store a field that changes nothing.
 function optionalPrefix(value: unknown, field: string): string | undefined {
-  if (value === undefined || typeof value === 'string') return value
+  if (value === undefined || value === '') return undefined
+  if (typeof value === 'string') return value
   throw new Error(`Invalid manifest ${field}: expected a string`)
 }
 
@@ -267,32 +303,176 @@ function validatedManifest(manifest: unknown): EmbedderManifestInput {
   }
 }
 
-export async function persistInstall(args: {
-  destDir: string
-  modelId: string
-  licenseText: string
-  attestation: EmbedderAttestation
-  manifest: EmbedderManifestInput
-}): Promise<void> {
-  const manifest = validatedManifest(args.manifest)
-  const installedAt = args.attestation.timestamp
-  if (!Number.isFinite(installedAt)) {
-    throw new Error(`Invalid attestation timestamp: ${String(installedAt)}`)
+function requireString(value: unknown, field: string): string {
+  if (typeof value !== 'string') throw new Error(`Invalid attestation ${field}: expected a string`)
+  return value
+}
+
+// Exactly the manifest's files, each with its hash.
+function validatedFileHashes(
+  value: unknown,
+  manifestFiles: readonly string[],
+): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('Invalid attestation files: expected a record of file hashes')
   }
-  await mkdir(args.destDir, { recursive: true })
-  await writeFile(join(args.destDir, 'LICENSE.txt'), args.licenseText)
-  await writeFile(join(args.destDir, '.attestation'), JSON.stringify(args.attestation, null, 2))
-  // meta.json is the install's commit marker: a failure before the rename must leave none.
-  const tempPath = join(args.destDir, `meta.json.${randomUUID()}.tmp`)
-  await writeFile(tempPath, JSON.stringify({ id: args.modelId, installedAt, ...manifest }, null, 2))
+  const hashes: Record<string, string> = {}
+  for (const [name, hash] of Object.entries(value)) {
+    if (!manifestFiles.includes(assertSafeFileName(name))) {
+      throw new Error(`Invalid attestation files: ${name} is not in the manifest`)
+    }
+    hashes[name] = assertSha256(hash, name)
+  }
+  const missing = manifestFiles.filter((name) => !Object.hasOwn(hashes, name))
+  if (missing.length > 0) {
+    throw new Error(`Invalid attestation files: no hash for ${missing.join(', ')}`)
+  }
+  return hashes
+}
+
+// Rebuilt from checked fields, as the manifest is, so no unknown key reaches .attestation.
+function validatedAttestation(
+  value: unknown,
+  manifest: EmbedderManifestInput,
+): EmbedderAttestation {
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('Invalid attestation: expected an object')
+  }
+  const raw = value as Record<string, unknown>
+  if (raw.source !== manifest.source) {
+    throw new Error(
+      `Attestation source ${String(raw.source)} does not match manifest source ${manifest.source}`,
+    )
+  }
+  const { timestamp } = raw
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+    throw new Error(`Invalid attestation timestamp: ${String(timestamp)}`)
+  }
+  switch (manifest.source) {
+    case 'catalog':
+      return {
+        source: 'catalog',
+        timestamp,
+        licenseSha256: requireString(raw.licenseSha256, 'licenseSha256'),
+        sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
+        revision: requireString(raw.revision, 'revision'),
+      }
+    case 'hf-id': {
+      const { licenseKind } = raw
+      if (licenseKind !== 'license' && licenseKind !== 'model-card') {
+        throw new Error(`Invalid attestation licenseKind: ${String(licenseKind)}`)
+      }
+      return {
+        source: 'hf-id',
+        timestamp,
+        licenseName: requireString(raw.licenseName, 'licenseName'),
+        licenseKind,
+        licenseSha256: requireString(raw.licenseSha256, 'licenseSha256'),
+        sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
+        revision: requireString(raw.revision, 'revision'),
+        files: validatedFileHashes(raw.files, manifest.files),
+      }
+    }
+    case 'custom-import':
+      if (raw.userAttested !== true) {
+        throw new Error('Invalid attestation: a custom import must be user-attested')
+      }
+      return {
+        source: 'custom-import',
+        timestamp,
+        userAttested: true,
+        files: validatedFileHashes(raw.files, manifest.files),
+      }
+  }
+}
+
+// A custom import fetched no license, so it writes none; every other source agreed to one.
+function validatedLicenseText(
+  value: unknown,
+  source: EmbedderManifestInput['source'],
+): string | null {
+  if (source === 'custom-import') {
+    if (value !== null) throw new Error('A custom import carries no license text')
+    return null
+  }
+  if (typeof value !== 'string') throw new Error(`A ${source} install needs its license text`)
+  return value
+}
+
+async function prepareInstallFolder(destDir: string): Promise<void> {
+  const folder = await inspectForWrite(destDir)
+  if (folder === 'file') throw new Error(`Refusing to install into a file: ${destDir}`)
+  if (folder === 'absent') await mkdir(destDir, { recursive: true })
+}
+
+// meta.json is the install's commit marker: a failure before the rename must leave none.
+async function commitManifest(destDir: string, meta: Record<string, unknown>): Promise<void> {
+  const tempPath = join(destDir, `meta.json.${randomUUID()}.tmp`)
+  await writeFile(tempPath, JSON.stringify(meta, null, 2), { flag: 'wx' })
   try {
-    await rename(tempPath, join(args.destDir, 'meta.json'))
+    await rename(tempPath, join(destDir, 'meta.json'))
   } catch (error) {
     await rm(tempPath, { force: true })
     throw error
   }
 }
 
-export async function deletePartial(destDir: string): Promise<void> {
-  await rm(destDir, { recursive: true, force: true })
+export async function persistInstall(args: {
+  destDir: string
+  modelId: string
+  licenseText: string | null
+  attestation: EmbedderAttestation
+  manifest: EmbedderManifestInput
+}): Promise<void> {
+  const manifest = validatedManifest(args.manifest)
+  const attestation = validatedAttestation(args.attestation, manifest)
+  const licenseText = validatedLicenseText(args.licenseText, manifest.source)
+  const release = claimFolder(args.destDir)
+  if (release === null) throw new Error(`Refusing to install: ${args.destDir} is being written`)
+  try {
+    await prepareInstallFolder(args.destDir)
+    const licensePath = join(args.destDir, 'LICENSE.txt')
+    const attestationPath = join(args.destDir, '.attestation')
+    const targets = [attestationPath, join(args.destDir, 'meta.json')]
+    if (licenseText !== null) targets.push(licensePath)
+    // Every target is checked before the first write, so a refused link leaves the folder as it was.
+    await Promise.all(targets.map((target) => inspectForWrite(target)))
+    if (licenseText !== null) await writeFile(licensePath, licenseText)
+    await writeFile(attestationPath, JSON.stringify(attestation, null, 2))
+    await commitManifest(args.destDir, {
+      id: args.modelId,
+      installedAt: attestation.timestamp,
+      ...manifest,
+    })
+  } finally {
+    release()
+  }
+}
+
+/**
+ * Deletes an abandoned install's folder. A folder holding a regular meta.json is a committed
+ * install and stays, and `beforeDelete` (main evicts the folder's pipeline) runs only for a folder
+ * about to go. A linked folder is unlinked, never followed. A folder a stage or an install commit
+ * holds is left to it (`'claimed'`): the commit could land between the meta.json check and the rm.
+ */
+export async function deletePartial(
+  destDir: string,
+  opts: { beforeDelete?: () => Promise<void> } = {},
+): Promise<'deleted' | 'kept-installed' | 'absent' | 'claimed'> {
+  const release = claimFolder(destDir)
+  if (release === null) return 'claimed'
+  try {
+    const folder = await lstat(destDir).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
+    await opts.beforeDelete?.()
+    if (folder === null) return 'absent'
+    // Without recursion rm drops a link itself; a real folder goes whole.
+    await rm(destDir, { recursive: folder.isDirectory(), force: true })
+    return 'deleted'
+  } finally {
+    release()
+  }
 }

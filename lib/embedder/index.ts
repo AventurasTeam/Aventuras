@@ -92,6 +92,12 @@ export {
   withLocalModelHold,
 } from './local/removal-mark'
 
+export {
+  __resetModelCleanupsForTest,
+  awaitModelCleanup,
+  runModelCleanup,
+} from './local/model-cleanup'
+
 export { embedAndBuildVecOps, embedRowsToVecOps, embedTexts, testEmbedder } from './service'
 export type { EmbedIntent } from './service'
 
@@ -99,15 +105,34 @@ export { testInstalledModel } from './test-installed'
 export type { EmbedderTestResult } from './test-installed'
 
 export { createEmbedderDownloadDriver } from './download/driver'
+export { pickImportFiles, releaseImportPick } from './download/import-pick'
+export { importSetProblem } from './download/import-set'
+export type { ImportSetProblem } from './download/import-set'
 
 export { EmbedderDownloadError, downloadFailureCode } from './download/failure'
 
 export {
   buildDownloadPlan,
-  findPlanRow,
   modelMetaFromCatalogEntry,
+  requireCatalogDim,
   toDialogCatalogEntry,
 } from './download/catalog-files'
-export type { DownloadPlanRow } from './download/catalog-files'
+export type { CatalogDownloadPlanRow, DownloadPlanRow } from './download/catalog-files'
 
-export { fetchModelCard, resolveHfModel } from './download/model-card'
+export { fetchModelCard } from './download/model-card'
+
+export {
+  hfInstallPlan,
+  isValidModelId,
+  parseHfModelInput,
+  resolveHfModel,
+} from './download/hf-model'
+export type {
+  HfGraphOption,
+  HfResolveFailure,
+  HfResolveResult,
+  ResolvedHfModel,
+} from './download/hf-model'
+
+export { findInstallCollision } from './install-collision'
+export type { InstallCollision } from './install-collision'

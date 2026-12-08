@@ -30,12 +30,33 @@ export type EmbedderInstalledFolder = {
   lastTest: unknown
 }
 
-export type EmbedderAttestation = {
-  timestamp: number
-  licenseSha256: string
-  sourceUrl: string
-  revision: string
-}
+export type EmbedderAttestation =
+  | {
+      source: 'catalog'
+      timestamp: number
+      licenseSha256: string
+      sourceUrl: string
+      revision: string
+    }
+  | {
+      source: 'hf-id'
+      timestamp: number
+      /** '' when the card names no license (the no-license copy was shown). */
+      licenseName: string
+      licenseKind: 'license' | 'model-card'
+      licenseSha256: string
+      sourceUrl: string
+      revision: string
+      /** On-disk file name → SHA-256 of the bytes installed. */
+      files: Record<string, string>
+    }
+  | {
+      source: 'custom-import'
+      timestamp: number
+      userAttested: true
+      /** On-disk file name → SHA-256 of the bytes installed. */
+      files: Record<string, string>
+    }
 
 /** The manifest fields a caller supplies; main adds `id` and `installedAt` and refuses a
  *  manifest whose fields don't validate. */
@@ -108,11 +129,17 @@ export type EmbedderBridge = {
     url: string
     modelId: string
     fileName: string
-    expectedSha256: string
-  }): Promise<{ ok: true } | { ok: false; reason: EmbedderDownloadReason; message: string }>
+    /** Null downloads unchecked; main still returns the SHA-256 it streamed. */
+    expectedSha256: string | null
+  }): Promise<
+    | { ok: true; sha256: string }
+    | { ok: false; reason: 'hash-mismatch'; message: string; sha256: string }
+    | { ok: false; reason: Exclude<EmbedderDownloadReason, 'hash-mismatch'>; message: string }
+  >
   persistInstall(args: {
     modelId: string
-    licenseText: string
+    /** Null only for a custom import, which writes no LICENSE.txt. */
+    licenseText: string | null
     attestation: EmbedderAttestation
     manifest: EmbedderManifestInput
   }): Promise<void>
@@ -121,6 +148,23 @@ export type EmbedderBridge = {
    *  `requestId` is a no-op. */
   cancelEmbed(args: { requestId: string }): Promise<void>
   deletePartial(args: { modelId: string }): Promise<void>
+  /** Opens the OS file picker. Main keeps the paths; the renderer gets names, sizes and a handle. */
+  pickImportFiles(): Promise<
+    | { ok: true; pick: { handle: string; files: { name: string; sizeBytes: number }[] } | null }
+    | { ok: false; message: string }
+  >
+  /** Copies a pick into the model's folder (graph renamed model.onnx), hashing each file. */
+  stageImport(args: {
+    handle: string
+    modelId: string
+  }): Promise<
+    | { ok: true; files: { fileName: string; sha256: string }[] }
+    | { ok: false; reason: 'invalid-request' | 'disk' | 'cancelled'; message: string }
+  >
+  /** Aborts the model's stage, which then deletes its folder and reports `cancelled`. */
+  cancelStage(args: { modelId: string }): Promise<void>
+  /** Drops main's paths for a pick; the dialog's host calls it once the dialog resolves. */
+  releaseImportPick(args: { handle: string }): Promise<void>
   /** Evicts the model's cached session and tokenizer, then deletes its folder. Refused while
    *  one of main's own calls runs on it; never rejects. */
   removeInstalled(args: { modelId: string }): Promise<EmbedderWriteResult>

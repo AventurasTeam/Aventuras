@@ -1,34 +1,88 @@
 import { PortalHost } from '@rn-primitives/portal'
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { fn } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { Text } from '@/components/ui/text'
+import { EMBEDDER_CATALOG, type ExecutionProviderName, type HfGraphOption } from '@/lib/embedder'
+import { t } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 
-import { EmbedderDownloadDialogView } from './embedder-download-dialog'
+import {
+  EmbedderDownloadDialogView,
+  type EmbedderDownloadDialogViewProps,
+} from './embedder-download-dialog'
 import type {
   DialogState,
   FailReason,
+  HfSeed,
   ImportBundle,
+  ImportValues,
   ModelMeta,
 } from './embedder-download-dialog-machine'
 
 const sampleMeta: ModelMeta = {
   displayName: 'MiniLM-L6 (lightweight)',
-  source: 'huggingface.co/Xenova/all-MiniLM-L6-v2-q8',
+  source: 'https://huggingface.co/Xenova/all-MiniLM-L6-v2',
   revision: 'abc123def456',
   sizeBytes: 25_000_000,
-  fileCount: 3,
+  fileCount: 4,
+}
+
+const HF_ID = 'Acme/Tiny-Embed'
+const HF_REVISION = '0123456789abcdef0123456789abcdef01234567'
+
+const hfMeta: ModelMeta = {
+  displayName: HF_ID,
+  source: `https://huggingface.co/${HF_ID}`,
+  revision: HF_REVISION,
+  sizeBytes: 91_111_000,
+  fileCount: 4,
+}
+
+function graphOption(repoPath: string, sizeBytes: number): HfGraphOption {
+  return {
+    repoPath,
+    sizeBytes,
+    sidecars: [],
+    graph: {
+      url: `https://huggingface.co/${HF_ID}/resolve/${HF_REVISION}/${repoPath}`,
+      fileName: 'model.onnx',
+      repoPath,
+      expectedSha256: 'a'.repeat(64),
+      sizeBytes,
+    },
+  }
+}
+
+const HF_GRAPHS: readonly HfGraphOption[] = [
+  graphOption('onnx/model.onnx', 90_400_000),
+  graphOption('onnx/model_quantized.onnx', 22_900_000),
+]
+
+function hfSeed(graphs: readonly HfGraphOption[]): HfSeed {
+  return {
+    modelId: HF_ID,
+    graphs,
+    coreBytes: 711_000,
+    coreFileCount: 3,
+    options: { ep: 'cpu', documentPrefix: '', queryPrefix: '', graphRepoPath: graphs[0].repoPath },
+  }
 }
 
 const sampleBundle: ImportBundle = {
-  modelId: 'my-org/my-finetune',
+  handle: 'pick-1',
   files: [
-    { name: 'model.onnx', path: '/tmp/model.onnx', sizeBytes: 42_000_000 },
-    { name: 'tokenizer.json', path: '/tmp/tokenizer.json', sizeBytes: 1_200_000 },
-    { name: 'tokenizer_config.json', path: '/tmp/tokenizer_config.json', sizeBytes: 3_000 },
+    { name: 'model_quantized.onnx', sizeBytes: 42_000_000 },
+    { name: 'config.json', sizeBytes: 1_000 },
+    { name: 'tokenizer.json', sizeBytes: 1_200_000 },
+    { name: 'tokenizer_config.json', sizeBytes: 3_000 },
   ],
+}
+
+const emptyImport: ImportValues = {
+  modelId: '',
+  options: { ep: 'cpu', documentPrefix: '', queryPrefix: '', graphRepoPath: null },
 }
 
 const APACHE_2 = `Apache License
@@ -41,28 +95,28 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 const LONG_LICENSE = APACHE_2.repeat(20)
 
-const handlers = {
-  onAcceptLicense: fn(),
-  onDeclineLicense: fn(),
-  onSubmitHfInput: fn(),
-  onPickEp: fn(),
-  onContinueEp: fn(),
-  onConfirmImport: fn(),
-  onCancel: fn(),
-  onRetry: fn(),
-  onClose: fn(),
-  onOpenChange: fn(),
+const ANDROID_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
+
+const DIALOG_WAIT = { timeout: 5000 }
+
+// Fresh spies per story, so a play's call assertions see only its own story's calls.
+function handlers() {
+  return {
+    onAcceptLicense: fn(),
+    onDeclineLicense: fn(),
+    onSubmitHfInput: fn(),
+    onConfirmOptions: fn(),
+    onConfirmImport: fn(),
+    onUseCurated: fn(),
+    onCancel: fn(),
+    onRetry: fn(),
+    onClose: fn(),
+    onOpenChange: fn(),
+  }
 }
 
-// Cross-platform EP set for visual coverage. Real hosts enumerate
-// platform-supported EPs via the driver; stories show all canonical
-// options together so the dropdown has something to display.
-const sampleAvailableEps = ['cpu', 'nnapi', 'coreml', 'xnnpack'] as const
-
-// No `tags: ['autodocs']` — every story sets `open: true` to show
-// the modal state directly, so autodocs would render N overlapping
-// modals on the docs page. The Canvas view (one story at a time) is
-// the intended consumption mode for this compound.
+// No `tags: ['autodocs']`: every story sets `open: true`, so autodocs would render N
+// overlapping modals on the docs page. Canvas (one story at a time) is the intended view.
 const meta: Meta<typeof EmbedderDownloadDialogView> = {
   title: 'Compounds/EmbedderDownloadDialog',
   component: EmbedderDownloadDialogView,
@@ -71,15 +125,40 @@ const meta: Meta<typeof EmbedderDownloadDialogView> = {
 export default meta
 type Story = StoryObj<typeof EmbedderDownloadDialogView>
 
-const story = (state: DialogState): Story => ({
-  args: { open: true, state, availableEps: sampleAvailableEps, ...handlers },
+const story = (state: DialogState, over: Partial<EmbedderDownloadDialogViewProps> = {}): Story => ({
+  args: {
+    open: true,
+    state,
+    executionProviders: ANDROID_EPS,
+    findCollision: () => null,
+    ...handlers(),
+    ...over,
+  },
 })
 
-export const HfInput = story({ kind: 'hf-input' })
-export const Resolving = story({
-  kind: 'resolving',
-  init: { kind: 'hf-id', input: 'Xenova/all-MiniLM-L6-v2-q8' },
-})
+/** An unsafe id is refused inline before any request; a model URL resolves to its id. */
+export const HfInput_Validates: Story = {
+  ...story({ kind: 'hf-input' }),
+  play: async ({ args }) => {
+    const input = await screen.findByTestId('embedder-hf-input', {}, DIALOG_WAIT)
+    const proceed = () => screen.getByRole('button', { name: t('embedder:action.continue') })
+    expect(proceed()).toHaveAttribute('aria-disabled', 'true')
+
+    await userEvent.type(input, '../escape')
+    expect(await screen.findByText(t('embedder:hf.invalidId'))).toBeInTheDocument()
+    expect(proceed()).toHaveAttribute('aria-disabled', 'true')
+
+    await userEvent.clear(input)
+    await userEvent.type(input, 'https://huggingface.co/Xenova/all-MiniLM-L6-v2/tree/main')
+    await waitFor(() =>
+      expect(screen.queryByText(t('embedder:hf.invalidId'))).not.toBeInTheDocument(),
+    )
+    expect(proceed()).not.toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(proceed())
+    expect(args.onSubmitHfInput).toHaveBeenCalledWith('Xenova/all-MiniLM-L6-v2')
+  },
+}
+export const Resolving = story({ kind: 'resolving', input: 'Xenova/all-MiniLM-L6-v2' })
 export const CardFetch = story({ kind: 'card-fetch', meta: sampleMeta })
 export const License_Apache = story({
   kind: 'license',
@@ -87,20 +166,39 @@ export const License_Apache = story({
   licenseText: APACHE_2,
   licenseName: 'Apache 2.0',
   licenseKind: 'license',
+  variant: 'catalog',
 })
-export const License_NoLicense = story({
-  kind: 'license',
-  meta: sampleMeta,
-  licenseText: '(no license text was found in the model card)',
-  licenseName: '',
-  licenseKind: 'model-card',
-})
+/** A card with no license: canon's no-license copy, and `Accept` stays enabled. */
+export const License_NoLicense: Story = {
+  ...story({
+    kind: 'license',
+    meta: hfMeta,
+    licenseText: '# Tiny Embed\n\nA small sentence-embedding model.',
+    licenseName: '',
+    licenseKind: 'model-card',
+    variant: 'hf-id',
+    hf: hfSeed(HF_GRAPHS),
+  }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:title.install', { model: HF_ID }) },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:license.noLicenseWarning'))).toBeInTheDocument()
+    const accept = within(dialog).getByRole('button', { name: t('embedder:action.accept') })
+    expect(accept).not.toHaveAttribute('aria-disabled', 'true')
+    await userEvent.click(accept)
+    expect(args.onAcceptLicense).toHaveBeenCalledTimes(1)
+  },
+}
 export const License_LongText = story({
   kind: 'license',
   meta: sampleMeta,
   licenseText: LONG_LICENSE,
   licenseName: 'Apache 2.0',
   licenseKind: 'license',
+  variant: 'catalog',
 })
 export const License_ModelCardFallback = story({
   kind: 'license',
@@ -114,13 +212,77 @@ export const License_ModelCardFallback = story({
   licenseName: 'gemma',
   licenseKind: 'model-card',
   licenseLink: 'https://ai.google.dev/gemma/terms',
+  variant: 'catalog',
 })
-export const EpPicker = story({ kind: 'ep-picker', meta: sampleMeta, pickedEp: 'cpu' })
-export const ImportConfirm = story({
-  kind: 'import-confirm',
-  bundle: sampleBundle,
-  pickedEp: 'cpu',
-})
+const EP_PICKER_TITLE = t('embedder:title.epPicker', { model: HF_ID })
+const DOC_PREFIX = t('embedder:options.documentPrefix')
+
+/** Several graphs and providers: both selects at their defaults, prefixes behind `Advanced`. */
+export const EpPicker_GraphsAndAdvanced: Story = {
+  ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS) }),
+  play: async () => {
+    const dialog = await screen.findByRole('dialog', { name: EP_PICKER_TITLE }, DIALOG_WAIT)
+    expect(
+      within(dialog).getByRole('button', { name: t('embedder:options.modelFile') }),
+    ).toHaveTextContent(
+      t('embedder:options.graphOption', { path: 'onnx/model.onnx', size: '90.4' }),
+    )
+    expect(
+      within(dialog).getByRole('button', { name: t('embedder:executionProvider.label') }),
+    ).toHaveTextContent(t('embedder:executionProvider.option.cpu'))
+    expect(within(dialog).queryByRole('textbox', { name: DOC_PREFIX })).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByText(t('embedder:options.advanced')))
+    expect(await within(dialog).findByRole('textbox', { name: DOC_PREFIX })).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('textbox', { name: t('embedder:options.queryPrefix') }),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText(t('embedder:options.poolingNote'))).toBeInTheDocument()
+  },
+}
+
+/** One graph and one provider: only `Advanced`. */
+export const EpPicker_OneGraphOneProvider: Story = {
+  ...story(
+    { kind: 'ep-picker', meta: hfMeta, hf: hfSeed([HF_GRAPHS[0]]) },
+    { executionProviders: ['cpu'] },
+  ),
+  play: async () => {
+    const dialog = await screen.findByRole('dialog', { name: EP_PICKER_TITLE }, DIALOG_WAIT)
+    expect(within(dialog).getByText(t('embedder:options.advanced'))).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: t('embedder:options.modelFile') }),
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: t('embedder:executionProvider.label') }),
+    ).not.toBeInTheDocument()
+  },
+}
+
+/** `Continue` hands the picked graph and the prefix, verbatim, to the container. */
+export const EpPicker_SubmitsOptions: Story = {
+  ...story({ kind: 'ep-picker', meta: hfMeta, hf: hfSeed(HF_GRAPHS) }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole('dialog', { name: EP_PICKER_TITLE }, DIALOG_WAIT)
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: t('embedder:options.modelFile') }),
+    )
+    await userEvent.click(await screen.findByRole('option', { name: /model_quantized\.onnx/ }))
+    await userEvent.click(within(dialog).getByText(t('embedder:options.advanced')))
+    await userEvent.type(
+      await within(dialog).findByRole('textbox', { name: DOC_PREFIX }),
+      'search_document: ',
+    )
+    await userEvent.click(within(dialog).getByTestId('embedder-options-submit'))
+    await waitFor(() =>
+      expect(args.onConfirmOptions).toHaveBeenCalledWith({
+        ep: 'cpu',
+        documentPrefix: 'search_document: ',
+        queryPrefix: '',
+        graphRepoPath: 'onnx/model_quantized.onnx',
+      }),
+    )
+  },
+}
 
 export const Downloading_Initial = story({
   kind: 'downloading',
@@ -169,7 +331,31 @@ export const Verifying_Partial = story({
   },
 })
 
-export const Done = story({ kind: 'done', meta: sampleMeta })
+/** An HF-id verify: the LFS graph matches its published hash; the small files are only hashed. */
+export const Verifying_HashedAndMatched: Story = {
+  ...story({
+    kind: 'verifying',
+    meta: hfMeta,
+    verifyByFile: {
+      'model.onnx': 'ok',
+      'config.json': 'hashed',
+      'tokenizer.json': 'hashed',
+      'tokenizer_config.json': 'pending',
+    },
+  }),
+  play: async () => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:title.verifying', { model: HF_ID }) },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:verifying.ok'))).toBeInTheDocument()
+    expect(within(dialog).getAllByText(t('embedder:verifying.hashed'))).toHaveLength(2)
+    expect(within(dialog).queryByText(t('embedder:verifying.fail'))).not.toBeInTheDocument()
+  },
+}
+
+export const Done = story({ kind: 'done', meta: sampleMeta, modelId: 'Xenova/all-MiniLM-L6-v2' })
 
 const failed = (reason: FailReason): Story => story({ kind: 'failed', meta: sampleMeta, reason })
 
@@ -177,32 +363,361 @@ export const Failed_CardFetch = failed({
   kind: 'card-fetch-failed',
   message: 'Network unreachable (no response after 3 retries)',
 })
-export const Failed_Resolve = failed({
-  kind: 'resolve-failed',
-  message: 'Model not found on huggingface.co',
-})
+const resolveFailed = (cause: 'not-found' | 'gated' | 'unreachable', message: string): Story =>
+  story({ kind: 'failed', meta: null, reason: { kind: 'resolve-failed', cause, message } })
+
+async function expectRetryableResolveFailure(lead: string): Promise<void> {
+  const dialog = await screen.findByRole(
+    'dialog',
+    { name: t('embedder:failedTitle.resolveFailed') },
+    DIALOG_WAIT,
+  )
+  expect(within(dialog).getByText(lead)).toBeInTheDocument()
+  expect(
+    within(dialog).getByRole('button', { name: t('embedder:action.retry') }),
+  ).toBeInTheDocument()
+}
+
+export const Failed_Resolve_NotFound: Story = {
+  ...resolveFailed('not-found', ''),
+  play: () => expectRetryableResolveFailure(t('embedder:hf.notFound')),
+}
+
+export const Failed_Resolve_Gated: Story = {
+  ...resolveFailed('gated', ''),
+  play: () => expectRetryableResolveFailure(t('embedder:hf.gated')),
+}
+
+export const Failed_Resolve_Unreachable: Story = {
+  ...resolveFailed('unreachable', 'fetch failed'),
+  play: async () => {
+    await expectRetryableResolveFailure(t('embedder:hf.unreachable'))
+    expect(screen.getByText('fetch failed')).toBeInTheDocument()
+  },
+}
 export const Failed_Download = failed({
   kind: 'download-failed',
   failingFile: 'model.onnx',
   code: 'network',
   detail: 'connection reset by peer',
 })
-export const Failed_Validation = failed({
-  kind: 'validation-failed',
-  missingFiles: ['tokenizer.json', 'tokenizer_config.json'],
-})
+/** Canon's copy, naming every missing file; Close only. */
+export const Failed_Validation: Story = {
+  ...story({
+    kind: 'failed',
+    meta: null,
+    reason: { kind: 'validation-failed', missingFiles: ['model.onnx', 'tokenizer.json'] },
+  }),
+  play: async () => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.validationFailed') },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:failure.validationLead'))).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(
+        t('embedder:failure.validationMissing', { files: 'model.onnx, tokenizer.json' }),
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: t('embedder:action.retry') }),
+    ).not.toBeInTheDocument()
+  },
+}
 export const Failed_HashMismatch = failed({
   kind: 'hash-mismatch',
   failingFile: 'tokenizer.json',
 })
-export const Failed_SmokeTest = failed({
-  kind: 'smoke-test-failed',
-  ep: 'webgpu',
-})
+async function expectSmokeTestCopy(lead: string, hint: string): Promise<void> {
+  const dialog = await screen.findByRole(
+    'dialog',
+    { name: t('embedder:failedTitle.smokeTestFailed') },
+    DIALOG_WAIT,
+  )
+  expect(within(dialog).getByText(lead)).toBeInTheDocument()
+  expect(within(dialog).getByText(hint)).toBeInTheDocument()
+}
+
+/** A curated install picks no EP: the plain lead, whatever the platform offers. */
+export const Failed_SmokeTest: Story = {
+  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: false }),
+  play: () =>
+    expectSmokeTestCopy(t('embedder:failure.smokeTestLead'), t('embedder:failure.smokeTestHint')),
+}
+/** An HF-id install under a picked EP, with others on offer: names it and suggests another. */
+export const Failed_SmokeTest_PickedEp: Story = {
+  ...failed({ kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true }),
+  play: () =>
+    expectSmokeTestCopy(
+      t('embedder:failure.smokeTestLeadEp', { ep: t('embedder:executionProvider.option.nnapi') }),
+      t('embedder:failure.smokeTestHintOtherEp'),
+    ),
+}
+/** An HF-id install where the platform offers one EP: nothing else to pick. */
+export const Failed_SmokeTest_OneEp: Story = {
+  ...story(
+    {
+      kind: 'failed',
+      meta: hfMeta,
+      reason: { kind: 'smoke-test-failed', ep: 'cpu', epPicked: true },
+    },
+    { executionProviders: ['cpu'] },
+  ),
+  play: () =>
+    expectSmokeTestCopy(t('embedder:failure.smokeTestLead'), t('embedder:failure.smokeTestHint')),
+}
 export const Failed_Persist = failed({
   kind: 'persist-failed',
   message: 'ENOSPC: no space left on device',
 })
+const CATALOG_ENTRY = EMBEDDER_CATALOG.models[0]
+
+/** An HF id naming a catalog entry routes to the curated dialog. */
+export const Failed_Collision_Catalog: Story = {
+  ...story({
+    kind: 'failed',
+    meta: null,
+    reason: {
+      kind: 'collision',
+      modelId: CATALOG_ENTRY.id,
+      collision: { kind: 'catalog', entry: CATALOG_ENTRY },
+    },
+  }),
+  play: async ({ args }) => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.collisionCatalog') },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:hf.inCatalog'))).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: t('embedder:hf.useCurated') }))
+    expect(args.onUseCurated).toHaveBeenCalledWith(CATALOG_ENTRY.id)
+  },
+}
+
+/** An HF id naming an install (damaged or under removal included): remove it first. */
+export const Failed_Collision_Installed: Story = {
+  ...story({
+    kind: 'failed',
+    meta: null,
+    reason: { kind: 'collision', modelId: HF_ID, collision: { kind: 'installed' } },
+  }),
+  play: async () => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.collisionInstalled') },
+      DIALOG_WAIT,
+    )
+    expect(
+      within(dialog).getByText(t('embedder:hf.alreadyInstalled', { model: HF_ID })),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: t('embedder:action.close') }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: t('embedder:hf.useCurated') }),
+    ).not.toBeInTheDocument()
+  },
+}
+
+/** A hold refused under the removal mark: the message, `Close`, and no Retry. */
+export const Failed_EmbedderError: Story = {
+  ...story({
+    kind: 'failed',
+    meta: hfMeta,
+    reason: {
+      kind: 'embedder-error',
+      message: `Can't use ${HF_ID}: a remove of this model is under way.`,
+    },
+  }),
+  play: async () => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:failedTitle.embedderError') },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:failure.embedderErrorLead'))).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(`Can't use ${HF_ID}: a remove of this model is under way.`),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: t('embedder:action.close') }),
+    ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: t('embedder:action.retry') }),
+    ).not.toBeInTheDocument()
+  },
+}
+
+const IMPORT_ID = 'my-org/my-finetune'
+const importSubmit = () => screen.getByTestId('embedder-import-submit')
+const importIdField = () => screen.getByTestId('embedder-import-model-id')
+
+async function importDialog(): Promise<HTMLElement> {
+  return screen.findByRole('dialog', { name: t('embedder:title.import') }, DIALOG_WAIT)
+}
+
+const importConfirm = (
+  bundle: ImportBundle,
+  over: Partial<EmbedderDownloadDialogViewProps> = {},
+): Story => story({ kind: 'import-confirm', bundle, values: emptyImport, failure: null }, over)
+
+/** Every picked file with its size; no id yet, so `Import` is disabled. */
+export const ImportConfirm_EmptyId: Story = {
+  ...importConfirm(sampleBundle),
+  play: async () => {
+    const dialog = await importDialog()
+    expect(within(dialog).getByText(t('embedder:import.attestation'))).toBeInTheDocument()
+    for (const file of sampleBundle.files) {
+      expect(
+        within(dialog).getByText(
+          t('embedder:import.fileRow', {
+            name: file.name,
+            size: (file.sizeBytes / 1_000_000).toFixed(1),
+          }),
+        ),
+      ).toBeInTheDocument()
+    }
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+    expect(within(dialog).queryByText(t('embedder:import.invalidId'))).not.toBeInTheDocument()
+  },
+}
+
+/** An id breaking the rule is refused as typed. */
+export const ImportConfirm_InvalidId: Story = {
+  ...importConfirm(sampleBundle),
+  play: async () => {
+    await importDialog()
+    await userEvent.type(importIdField(), 'my org/model')
+    expect(await screen.findByText(t('embedder:import.invalidId'))).toBeInTheDocument()
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** An installed id and a catalog id are each refused with their own copy. */
+export const ImportConfirm_CollidingId: Story = {
+  ...importConfirm(sampleBundle, {
+    findCollision: (id) => {
+      if (id === 'my-org/taken') return { kind: 'installed' }
+      if (id === CATALOG_ENTRY.id) return { kind: 'catalog', entry: CATALOG_ENTRY }
+      return null
+    },
+  }),
+  play: async () => {
+    await importDialog()
+    await userEvent.type(importIdField(), 'my-org/taken')
+    expect(await screen.findByText(t('embedder:import.alreadyInstalled'))).toBeInTheDocument()
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+    await userEvent.clear(importIdField())
+    await userEvent.type(importIdField(), CATALOG_ENTRY.id)
+    expect(await screen.findByText(t('embedder:import.inCatalog'))).toBeInTheDocument()
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** A set missing a core file names it, and `Import` stays disabled with a valid id. */
+export const ImportConfirm_IncompleteSet: Story = {
+  ...importConfirm({
+    handle: 'pick-2',
+    files: sampleBundle.files.filter((file) => file.name !== 'tokenizer.json'),
+  }),
+  play: async () => {
+    const dialog = await importDialog()
+    expect(within(dialog).getByText(t('embedder:import.incompleteSet'))).toBeInTheDocument()
+    expect(
+      within(dialog).getByText(t('embedder:import.setMissing', { files: 'tokenizer.json' })),
+    ).toBeInTheDocument()
+    await userEvent.type(importIdField(), IMPORT_ID)
+    await waitFor(() => expect(importIdField()).toHaveValue(IMPORT_ID))
+    expect(importSubmit()).toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+/** A valid, free id and a complete set enable `Import`, which hands over the id and options. */
+export const ImportConfirm_ValidSet: Story = {
+  ...importConfirm(sampleBundle),
+  play: async ({ args }) => {
+    await importDialog()
+    await userEvent.type(importIdField(), IMPORT_ID)
+    await waitFor(() => expect(importSubmit()).not.toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(
+      screen.getByRole('button', { name: t('embedder:executionProvider.label') }),
+    )
+    await userEvent.click(
+      await screen.findByRole('option', { name: t('embedder:executionProvider.option.xnnpack') }),
+    )
+    await userEvent.click(importSubmit())
+    await waitFor(() =>
+      expect(args.onConfirmImport).toHaveBeenCalledWith({
+        modelId: IMPORT_ID,
+        options: { ep: 'xnnpack', documentPrefix: '', queryPrefix: '', graphRepoPath: null },
+      }),
+    )
+  },
+}
+
+/** Back from a failed smoke test: the failure, the picks and the last values are all there. */
+export const ImportConfirm_AfterSmokeFailure: Story = {
+  ...story({
+    kind: 'import-confirm',
+    bundle: sampleBundle,
+    values: { modelId: IMPORT_ID, options: { ...emptyImport.options, ep: 'xnnpack' } },
+    failure: { kind: 'smoke-test-failed', ep: 'xnnpack', message: 'XNNPACK: unsupported operator' },
+  }),
+  play: async () => {
+    const dialog = await importDialog()
+    expect(
+      within(dialog).getByText(
+        t('embedder:import.smokeFailed', { ep: t('embedder:executionProvider.option.xnnpack') }),
+      ),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByText('XNNPACK: unsupported operator')).toBeInTheDocument()
+    expect(importIdField()).toHaveValue(IMPORT_ID)
+    expect(
+      within(dialog).getByRole('button', { name: t('embedder:executionProvider.label') }),
+    ).toHaveTextContent(t('embedder:executionProvider.option.xnnpack'))
+    expect(importSubmit()).not.toHaveAttribute('aria-disabled', 'true')
+  },
+}
+
+export const Importing_Copying: Story = {
+  ...story({
+    kind: 'importing',
+    bundle: sampleBundle,
+    values: { ...emptyImport, modelId: IMPORT_ID },
+    phase: 'copying',
+  }),
+  play: async () => {
+    const dialog = await screen.findByRole(
+      'dialog',
+      { name: t('embedder:title.importing', { model: IMPORT_ID }) },
+      DIALOG_WAIT,
+    )
+    expect(within(dialog).getByText(t('embedder:import.copying'))).toBeInTheDocument()
+    expect(
+      within(dialog).getByRole('button', { name: t('embedder:action.cancel') }),
+    ).toBeInTheDocument()
+  },
+}
+
+export const Importing_Testing: Story = {
+  ...story({
+    kind: 'importing',
+    bundle: sampleBundle,
+    values: { modelId: IMPORT_ID, options: { ...emptyImport.options, ep: 'nnapi' } },
+    phase: 'testing',
+  }),
+  play: async () => {
+    expect(
+      await screen.findByText(
+        t('embedder:import.testing', { ep: t('embedder:executionProvider.option.nnapi') }),
+        undefined,
+        DIALOG_WAIT,
+      ),
+    ).toBeInTheDocument()
+  },
+}
 
 // ThemeMatrix routes each row's modal through a per-row PortalHost
 // named after the theme id. The Dialog primitive normally portals
@@ -212,18 +727,18 @@ export const Failed_Persist = failed({
 export const ThemeMatrix: Story = {
   render: () => (
     <View className="gap-6">
-      {themes.map((t) => {
-        const hostName = `embedder-download-theme-${t.id}`
+      {themes.map((theme) => {
+        const hostName = `embedder-download-theme-${theme.id}`
         return (
           <View
-            key={t.id}
+            key={theme.id}
             // @ts-expect-error — dataSet is RN-Web only.
-            dataSet={{ theme: t.id }}
+            dataSet={{ theme: theme.id }}
             className="rounded-md bg-bg-base p-4"
             style={{ width: 600, minHeight: 480 }}
           >
             <Text variant="muted" size="sm" className="mb-2">
-              {t.name}
+              {theme.name}
             </Text>
             <EmbedderDownloadDialogView
               open
@@ -234,8 +749,11 @@ export const ThemeMatrix: Story = {
                 licenseText: APACHE_2,
                 licenseName: 'Apache 2.0',
                 licenseKind: 'license',
+                variant: 'catalog',
               }}
-              {...handlers}
+              executionProviders={ANDROID_EPS}
+              findCollision={() => null}
+              {...handlers()}
             />
             <PortalHost name={hostName} />
           </View>

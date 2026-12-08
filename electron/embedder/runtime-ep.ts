@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import type { Stats } from 'node:fs'
-import { lstat, rename, rm, writeFile } from 'node:fs/promises'
+import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { mainExecutionProviders } from './execution-providers'
-import { requireModelDir } from './paths'
+import { inspectForWrite, requireModelDir } from './paths'
 import { retirePipeline, testPipelineUnder } from './service'
 import { messageOf } from './thrown'
 import type { EmbedderWriteResult } from './types'
@@ -32,15 +31,6 @@ function parseRequest(
   }
   if (typeof test !== 'boolean') return { ok: false, message: 'test must be a boolean' }
   return { ok: true, request: { modelId, ep, source, test } }
-}
-
-async function lstatIfPresent(path: string): Promise<Stats | null> {
-  try {
-    return await lstat(path)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw error
-  }
 }
 
 async function writeRuntimeFile(
@@ -83,9 +73,9 @@ export async function setRuntimeEp(
       return { ok: false, message: `Execution provider "${ep}" is not available on this platform` }
     }
     const dir = requireModelDir(modelId, deps.root)
-    // lstat, never stat: a linked folder would carry the write outside the root.
-    const folder = await lstatIfPresent(dir)
-    if (!folder?.isDirectory()) return { ok: false, message: `No model folder for "${modelId}"` }
+    const folder = await inspectForWrite(dir)
+    if (folder !== 'directory') return { ok: false, message: `No model folder for "${modelId}"` }
+    await inspectForWrite(join(dir, RUNTIME_FILE))
     return await deps.runOnFolder(dir, async () => {
       if (test) {
         const outcome = await testPipelineUnder(dir, ep)

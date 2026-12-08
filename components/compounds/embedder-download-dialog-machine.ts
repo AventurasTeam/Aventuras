@@ -1,4 +1,13 @@
-export type ExecutionProvider = string
+import type {
+  DownloadPlanRow,
+  ExecutionProviderName,
+  HfGraphOption,
+  HfResolveResult,
+  InstallCollision,
+} from '@/lib/embedder'
+import type { EmbedderAttestation, EmbedderManifestInput } from '@/types/embedder-bridge'
+
+export type ExecutionProvider = ExecutionProviderName
 
 export type CatalogEntry = {
   id: string
@@ -6,14 +15,39 @@ export type CatalogEntry = {
   source: string
   revision: string
   sizeBytes: number
+  /** The catalog's declared dimension; the smoke test must match it. */
+  dim: number
   files: readonly string[]
-  expectedSha256: Readonly<Record<string, string>>
 }
 
-export type ImportBundle = {
-  modelId: string
-  files: readonly { name: string; path: string; sizeBytes: number }[]
+export type ImportBundleFile = { name: string; sizeBytes: number }
+
+/** Picked files: names and sizes only; `handle` names the pick on its platform. */
+export type ImportBundle = { files: readonly ImportBundleFile[]; handle: string }
+
+export type InstallOptions = {
+  ep: ExecutionProvider
+  documentPrefix: string
+  queryPrefix: string
+  /** The chosen graph's repo path (HF-id); null for an import. */
+  graphRepoPath: string | null
 }
+
+export type HfSeed = {
+  modelId: string
+  graphs: readonly HfGraphOption[]
+  /** The three JSON files' total bytes and count, for the meta a graph pick recomputes. */
+  coreBytes: number
+  coreFileCount: number
+  options: InstallOptions
+}
+
+export type ImportValues = { modelId: string; options: InstallOptions }
+
+export type ImportFailure =
+  | { kind: 'stage-failed'; message: string }
+  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; message: string }
+  | { kind: 'persist-failed'; message: string }
 
 export type ModelMeta = {
   displayName: string
@@ -47,133 +81,162 @@ export type DownloadFailureCode = 'network' | 'disk' | 'invalid-request' | 'unkn
 export type FailReason =
   | { kind: 'cancelled' }
   | { kind: 'card-fetch-failed'; message: string }
-  | { kind: 'resolve-failed'; message: string }
+  | { kind: 'resolve-failed'; cause: 'not-found' | 'gated' | 'unreachable'; message: string }
+  | { kind: 'collision'; modelId: string; collision: InstallCollision }
   | { kind: 'download-failed'; failingFile: string; code: DownloadFailureCode; detail: string }
   | { kind: 'validation-failed'; missingFiles: string[] }
   | { kind: 'hash-mismatch'; failingFile: string }
-  // The hash could not be computed at all (missing native module, unreadable
-  // file, bridge gone) — distinct from a digest that was computed and differed,
-  // and retryable where a genuine mismatch is not.
+  // Hash not computable (missing native module, unreadable file, bridge gone); unlike a
+  // genuine mismatch, retryable.
   | { kind: 'verify-error'; failingFile: string; message: string }
-  | { kind: 'smoke-test-failed'; ep: ExecutionProvider }
+  /** `epPicked`: the user chose `ep` (HF-id), so another provider is theirs to try. */
+  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean }
   | { kind: 'persist-failed'; message: string }
+  /** Not retryable: a hold refused under the removal mark, shown as an embedder error. */
+  | { kind: 'embedder-error'; message: string }
+
+/** Which path a license belongs to; an HF-id license carries the seed its ep-picker needs. */
+type LicenseVariant = { variant: 'catalog' } | { variant: 'hf-id'; hf: HfSeed }
 
 export type DialogInit =
   | { kind: 'catalog'; entry: CatalogEntry }
   | { kind: 'hf-id'; input: string }
-  | { kind: 'import'; files: ImportBundle; ep: ExecutionProvider }
+  | { kind: 'import'; bundle: ImportBundle }
+
+/** `hashed`: computed with nothing published to check it against (an HF-id file outside LFS). */
+export type VerifyResult = 'pending' | 'ok' | 'fail' | 'hashed'
 
 export type DialogState =
-  // 'hf-input' transitions to 'resolving' on submit-hf-input.
-  // No other reducer exit — the dialog re-opens with a new init
-  // if the host wants to reset.
   | { kind: 'hf-input' }
-  // 'ep-picker' is reserved for the HF id flow's post-license step
-  // (per spec "EP picker appears as a final step before download").
-  // No reducer transition currently enters it; arrives when HF id
-  // driver wiring lands and inserts license → ep-picker → downloading.
-  | { kind: 'resolving'; init: DialogInit }
+  | { kind: 'resolving'; input: string }
   | { kind: 'card-fetch'; meta: ModelMeta }
-  | {
+  | ({
       kind: 'license'
       meta: ModelMeta
       licenseText: string
       licenseName: string
       licenseKind: LicenseKind
       licenseLink?: string
-    }
-  | { kind: 'ep-picker'; meta: ModelMeta; pickedEp: ExecutionProvider }
-  | { kind: 'import-confirm'; bundle: ImportBundle; pickedEp: ExecutionProvider }
+    } & LicenseVariant)
+  | { kind: 'ep-picker'; meta: ModelMeta; hf: HfSeed }
   | {
-      kind: 'downloading'
-      meta: ModelMeta
-      progressByFile: Record<string, FileProgress>
+      kind: 'import-confirm'
+      bundle: ImportBundle
+      values: ImportValues
+      failure: ImportFailure | null
     }
   | {
-      kind: 'verifying'
-      meta: ModelMeta
-      verifyByFile: Record<string, 'pending' | 'ok' | 'fail'>
+      kind: 'importing'
+      bundle: ImportBundle
+      values: ImportValues
+      phase: 'copying' | 'testing' | 'saving'
     }
-  | { kind: 'done'; meta: ModelMeta }
+  | { kind: 'downloading'; meta: ModelMeta; progressByFile: Record<string, FileProgress> }
+  | { kind: 'verifying'; meta: ModelMeta; verifyByFile: Record<string, VerifyResult> }
+  | { kind: 'done'; meta: ModelMeta; modelId: string }
   | { kind: 'failed'; meta: ModelMeta | null; reason: FailReason }
 
 export type DialogAction =
   | { type: 'submit-hf-input'; input: string }
-  | {
+  | ({
       type: 'card-fetched'
       meta: ModelMeta
       licenseText: string
       licenseName: string
       licenseKind: LicenseKind
       licenseLink?: string
-    }
+    } & LicenseVariant)
   | { type: 'card-fetch-failed'; message: string }
+  | { type: 'resolve-failed'; cause: 'not-found' | 'gated' | 'unreachable'; message: string }
+  | { type: 'validation-failed'; missingFiles: string[] }
+  | { type: 'collision'; modelId: string; collision: InstallCollision }
   | { type: 'license-accepted' }
   | { type: 'license-declined' }
-  // 'ep-picked' stages a new pickedEp on the current state without
-  // transitioning. 'ep-confirmed' is the explicit transition out of
-  // 'ep-picker' to 'downloading' — fired by the Continue button.
-  // (For 'import-confirm' the Import button fires 'license-accepted'.)
-  | { type: 'ep-picked'; ep: ExecutionProvider }
-  | { type: 'ep-confirmed' }
+  | { type: 'ep-confirmed'; options: InstallOptions }
   // Seeds every planned file as 'waiting' when the download phase starts, so
   // the dialog lists the full manifest before the first byte arrives.
   | { type: 'files-planned'; files: readonly string[] }
-  | {
-      type: 'download-progress'
-      file: string
-      bytesReceived: number
-      bytesTotal: number
-    }
+  | { type: 'download-progress'; file: string; bytesReceived: number; bytesTotal: number }
   | { type: 'download-complete'; file: string }
   | { type: 'all-downloaded' }
   | { type: 'download-failed'; file: string; code: DownloadFailureCode; detail: string }
-  | { type: 'verify-progress'; file: string; result: 'ok' | 'fail' }
-  | { type: 'all-verified' }
+  | { type: 'verify-progress'; file: string; result: 'ok' | 'fail' | 'hashed' }
+  | { type: 'all-verified'; modelId: string }
   | { type: 'verify-failed'; file: string }
   | { type: 'verify-error'; file: string; message: string }
-  | { type: 'smoke-test-failed'; ep: ExecutionProvider }
+  | { type: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean }
   | { type: 'persist-failed'; message: string }
+  | { type: 'import-confirmed'; values: ImportValues }
+  | { type: 'import-phase'; phase: 'copying' | 'testing' | 'saving' }
+  | { type: 'import-failed'; failure: ImportFailure }
+  | { type: 'embedder-error'; message: string }
   | { type: 'cancel' }
   | { type: 'retry' }
   | { type: 'close' }
 
 export type DialogResolution =
-  | { kind: 'installed'; meta: ModelMeta }
+  | { kind: 'installed'; modelId: string; meta: ModelMeta }
   | { kind: 'declined' }
   | { kind: 'cancelled' }
   | { kind: 'error'; reason: FailReason }
+  /** An HF id that names a catalog entry: the host opens the curated dialog for it. */
+  | { kind: 'use-curated'; catalogId: string }
+
+export type CardSource =
+  | { kind: 'catalog'; entry: CatalogEntry }
+  | {
+      kind: 'hf-id'
+      id: string
+      revision: string
+      sourceUrl: string
+      sizeBytes: number
+      fileCount: number
+    }
+
+export type StagedImportFile = { fileName: string; sha256: string }
+
+export type PersistInstallArgs = {
+  modelId: string
+  licenseText: string | null
+  /** licenseSha256 is filled by the driver for 'catalog' and 'hf-id'. */
+  attestation:
+    | Omit<Extract<EmbedderAttestation, { source: 'catalog' }>, 'licenseSha256'>
+    | Omit<Extract<EmbedderAttestation, { source: 'hf-id' }>, 'licenseSha256'>
+    | Extract<EmbedderAttestation, { source: 'custom-import' }>
+  manifest: EmbedderManifestInput
+}
 
 export type DialogDriver = {
-  fetchModelCard(
-    source: { kind: 'catalog'; entry: CatalogEntry } | { kind: 'hf-id'; id: string },
-  ): Promise<{
+  fetchModelCard(source: CardSource): Promise<{
     meta: ModelMeta
     licenseText: string
     licenseName: string
     licenseKind: LicenseKind
     licenseLink?: string
   }>
-  resolveHfModel(id: string): Promise<{ meta: ModelMeta; files: string[] }>
+  resolveHfModel(input: string): Promise<HfResolveResult>
   downloadFile(args: {
-    url: string
-    targetPath: string
+    modelId: string
+    row: DownloadPlanRow
     onProgress: (bytesReceived: number, bytesTotal: number) => void
   }): Promise<void>
-  computeSha256(filePath: string): Promise<string>
-  // Stops the transfer itself, not just its reporting. Callers must await this
-  // and the in-flight downloadFile before deletePartial, or the cleanup races
-  // a live writer.
-  cancelDownload(): Promise<void>
-  // No path/id argument on either: a driver instance is created per dialog open
-  // and closes over the catalog entry it was opened for.
-  smokeTestEmbed(args: { ep: ExecutionProvider }): Promise<{ dim: number }>
-  /** `dim` is the smoke test's: the manifest records the dimension the model really produces. */
-  persistInstall(args: { meta: ModelMeta; licenseText: string; dim: number }): Promise<void>
-  deletePartial(): Promise<void>
+  /** SHA-256 of the file as installed; the container compares it with the row's expected hash. */
+  computeSha256(args: { modelId: string; fileName: string }): Promise<string>
+  // Stops the transfer itself. Await this and the in-flight downloadFile before deletePartial,
+  // or the cleanup races a live writer.
+  cancelDownload(modelId: string): Promise<void>
+  /** Copies a pick into the model's folder (graph renamed model.onnx), hashing as it copies. */
+  stageImport(args: { modelId: string; bundle: ImportBundle }): Promise<StagedImportFile[]>
+  cancelStage(modelId: string): Promise<void>
+  /** Writes runtime.json { ep, source: 'user' } into the staged folder (no test build). */
+  writeRuntimeEp(args: { modelId: string; ep: ExecutionProvider }): Promise<void>
+  smokeTestEmbed(args: { modelId: string }): Promise<{ dim: number }>
+  persistInstall(args: PersistInstallArgs): Promise<void>
+  /** Deletes the model's folder unless it holds meta.json (a committed install isn't partial). */
+  deletePartial(modelId: string): Promise<void>
 }
 
-export function initialState(init: DialogInit): DialogState {
+export function initialState(init: DialogInit, defaultEp: ExecutionProvider = 'cpu'): DialogState {
   switch (init.kind) {
     case 'catalog': {
       const { entry } = init
@@ -189,9 +252,47 @@ export function initialState(init: DialogInit): DialogState {
       }
     }
     case 'hf-id':
-      return init.input.length === 0 ? { kind: 'hf-input' } : { kind: 'resolving', init }
+      return init.input.length === 0
+        ? { kind: 'hf-input' }
+        : { kind: 'resolving', input: init.input }
     case 'import':
-      return { kind: 'import-confirm', bundle: init.files, pickedEp: init.ep }
+      return {
+        kind: 'import-confirm',
+        bundle: init.bundle,
+        values: {
+          modelId: '',
+          options: { ep: defaultEp, documentPrefix: '', queryPrefix: '', graphRepoPath: null },
+        },
+        failure: null,
+      }
+  }
+}
+
+function failed(meta: ModelMeta | null, reason: FailReason): DialogState {
+  return { kind: 'failed', meta, reason }
+}
+
+function licenseState(action: Extract<DialogAction, { type: 'card-fetched' }>): DialogState {
+  return {
+    kind: 'license',
+    meta: action.meta,
+    licenseText: action.licenseText,
+    licenseName: action.licenseName,
+    licenseKind: action.licenseKind,
+    licenseLink: action.licenseLink,
+    ...(action.variant === 'catalog'
+      ? { variant: 'catalog' as const }
+      : { variant: 'hf-id' as const, hf: action.hf }),
+  }
+}
+
+function importMeta(bundle: ImportBundle, modelId: string): ModelMeta {
+  return {
+    displayName: modelId,
+    source: 'custom-import',
+    revision: '',
+    sizeBytes: bundle.files.reduce((sum, file) => sum + file.sizeBytes, 0),
+    fileCount: bundle.files.length,
   }
 }
 
@@ -200,233 +301,208 @@ export function reducer(state: DialogState, action: DialogAction): DialogState {
 
   if (action.type === 'cancel') {
     if (state.kind === 'done' || state.kind === 'failed') return state
-    const meta = 'meta' in state ? (state.meta ?? null) : null
-    return {
-      kind: 'failed',
-      meta,
-      reason: { kind: 'cancelled' },
-    }
+    return failed('meta' in state ? state.meta : null, { kind: 'cancelled' })
   }
 
   switch (state.kind) {
-    case 'card-fetch': {
-      if (action.type === 'card-fetched') {
-        return {
-          kind: 'license',
-          meta: action.meta,
-          licenseText: action.licenseText,
-          licenseName: action.licenseName,
-          licenseKind: action.licenseKind,
-          licenseLink: action.licenseLink,
-        }
+    case 'hf-input':
+      return action.type === 'submit-hf-input' ? { kind: 'resolving', input: action.input } : state
+
+    case 'resolving':
+      switch (action.type) {
+        case 'card-fetched':
+          return licenseState(action)
+        case 'resolve-failed':
+          return failed(null, {
+            kind: 'resolve-failed',
+            cause: action.cause,
+            message: action.message,
+          })
+        // The card is fetched after resolution, so its failure means the source is unreachable.
+        case 'card-fetch-failed':
+          return failed(null, {
+            kind: 'resolve-failed',
+            cause: 'unreachable',
+            message: action.message,
+          })
+        case 'validation-failed':
+          return failed(null, { kind: 'validation-failed', missingFiles: action.missingFiles })
+        case 'collision':
+          return failed(null, {
+            kind: 'collision',
+            modelId: action.modelId,
+            collision: action.collision,
+          })
+        default:
+          return state
       }
+
+    case 'card-fetch':
+      if (action.type === 'card-fetched') return licenseState(action)
       if (action.type === 'card-fetch-failed') {
-        return {
-          kind: 'failed',
-          meta: state.meta,
-          reason: { kind: 'card-fetch-failed', message: action.message },
-        }
+        return failed(state.meta, { kind: 'card-fetch-failed', message: action.message })
       }
       return state
-    }
-    case 'resolving': {
-      if (action.type === 'card-fetched') {
-        return {
-          kind: 'license',
-          meta: action.meta,
-          licenseText: action.licenseText,
-          licenseName: action.licenseName,
-          licenseKind: action.licenseKind,
-          licenseLink: action.licenseLink,
-        }
-      }
-      if (action.type === 'card-fetch-failed') {
-        return {
-          kind: 'failed',
-          meta: null,
-          reason: { kind: 'resolve-failed', message: action.message },
-        }
-      }
-      return state
-    }
-    case 'license': {
+
+    case 'license':
       if (action.type === 'license-accepted') {
-        return { kind: 'downloading', meta: state.meta, progressByFile: {} }
+        if (state.variant === 'catalog') {
+          return { kind: 'downloading', meta: state.meta, progressByFile: {} }
+        }
+        return { kind: 'ep-picker', meta: state.meta, hf: state.hf }
       }
-      if (action.type === 'license-declined') {
-        // Decline routes through 'done' (no separate 'declined' state).
-        // The container tracks the dispatched action via a ref and maps
-        // done-after-decline → DialogResolution { kind: 'declined' }.
-        return { kind: 'done', meta: state.meta }
-      }
+      // A declined run installed nothing; the container resolves this 'done' as declined.
+      if (action.type === 'license-declined') return { kind: 'done', meta: state.meta, modelId: '' }
       return state
-    }
+
     case 'ep-picker': {
-      if (action.type === 'ep-picked') {
-        // Stage the new EP. Continue button confirms via 'ep-confirmed'.
-        return { ...state, pickedEp: action.ep }
+      if (action.type !== 'ep-confirmed') return state
+      const { hf } = state
+      const graph =
+        hf.graphs.find((option) => option.repoPath === action.options.graphRepoPath) ?? hf.graphs[0]
+      if (!graph) return state
+      return {
+        kind: 'downloading',
+        meta: {
+          ...state.meta,
+          sizeBytes: hf.coreBytes + graph.sizeBytes,
+          fileCount: hf.coreFileCount + 1 + graph.sidecars.length,
+        },
+        progressByFile: {},
       }
-      if (action.type === 'ep-confirmed') {
-        return { kind: 'downloading', meta: state.meta, progressByFile: {} }
-      }
-      return state
     }
-    case 'import-confirm': {
-      if (action.type === 'ep-picked') {
-        // Stage the new EP. Import button confirms via 'license-accepted'.
-        return { ...state, pickedEp: action.ep }
+
+    case 'import-confirm':
+      return action.type === 'import-confirmed'
+        ? { kind: 'importing', bundle: state.bundle, values: action.values, phase: 'copying' }
+        : state
+
+    case 'importing':
+      switch (action.type) {
+        case 'import-phase':
+          return { ...state, phase: action.phase }
+        case 'import-failed':
+          return {
+            kind: 'import-confirm',
+            bundle: state.bundle,
+            values: state.values,
+            failure: action.failure,
+          }
+        case 'all-verified':
+          return {
+            kind: 'done',
+            meta: importMeta(state.bundle, action.modelId),
+            modelId: action.modelId,
+          }
+        case 'embedder-error':
+          return failed(importMeta(state.bundle, state.values.modelId), {
+            kind: 'embedder-error',
+            message: action.message,
+          })
+        default:
+          return state
       }
-      if (action.type === 'license-accepted') {
-        // Container reuses 'license-accepted' as the import-confirm Import
-        // CTA — semantic is the same (proceed past confirmation). Files
-        // are local, so we skip downloading and go straight to verifying.
-        return { kind: 'verifying', meta: bundleToMeta(state.bundle), verifyByFile: {} }
-      }
-      return state
-    }
-    case 'downloading': {
-      if (action.type === 'files-planned') {
-        const progressByFile = { ...state.progressByFile }
-        for (const file of action.files) progressByFile[file] ??= { kind: 'waiting' }
-        return { ...state, progressByFile }
-      }
-      if (action.type === 'download-progress') {
-        return {
-          ...state,
-          progressByFile: {
-            ...state.progressByFile,
-            [action.file]: {
-              kind: 'downloading',
-              bytesReceived: action.bytesReceived,
-              bytesTotal: action.bytesTotal,
-            },
-          },
+
+    case 'downloading':
+      switch (action.type) {
+        case 'files-planned': {
+          const progressByFile = { ...state.progressByFile }
+          for (const file of action.files) progressByFile[file] ??= { kind: 'waiting' }
+          return { ...state, progressByFile }
         }
-      }
-      if (action.type === 'download-complete') {
-        const prior = state.progressByFile[action.file]
-        return {
-          ...state,
-          progressByFile: {
-            ...state.progressByFile,
-            [action.file]: {
-              kind: 'done',
-              bytesTotal: prior?.kind === 'downloading' ? prior.bytesTotal : undefined,
+        case 'download-progress':
+          return {
+            ...state,
+            progressByFile: {
+              ...state.progressByFile,
+              [action.file]: {
+                kind: 'downloading',
+                bytesReceived: action.bytesReceived,
+                bytesTotal: action.bytesTotal,
+              },
             },
-          },
+          }
+        case 'download-complete': {
+          const prior = state.progressByFile[action.file]
+          return {
+            ...state,
+            progressByFile: {
+              ...state.progressByFile,
+              [action.file]: {
+                kind: 'done',
+                bytesTotal: prior?.kind === 'downloading' ? prior.bytesTotal : undefined,
+              },
+            },
+          }
         }
-      }
-      if (action.type === 'all-downloaded') {
-        const verifyByFile: Record<string, 'pending' | 'ok' | 'fail'> = {}
-        for (const file of Object.keys(state.progressByFile)) verifyByFile[file] = 'pending'
-        return { kind: 'verifying', meta: state.meta, verifyByFile }
-      }
-      if (action.type === 'download-failed') {
-        return {
-          kind: 'failed',
-          meta: state.meta,
-          reason: {
+        case 'all-downloaded': {
+          const verifyByFile: Record<string, VerifyResult> = {}
+          for (const file of Object.keys(state.progressByFile)) verifyByFile[file] = 'pending'
+          return { kind: 'verifying', meta: state.meta, verifyByFile }
+        }
+        case 'download-failed':
+          return failed(state.meta, {
             kind: 'download-failed',
             failingFile: action.file,
             code: action.code,
             detail: action.detail,
-          },
-        }
+          })
+        case 'embedder-error':
+          return failed(state.meta, { kind: 'embedder-error', message: action.message })
+        default:
+          return state
+      }
+
+    case 'verifying':
+      switch (action.type) {
+        case 'verify-progress':
+          return { ...state, verifyByFile: { ...state.verifyByFile, [action.file]: action.result } }
+        case 'all-verified':
+          return { kind: 'done', meta: state.meta, modelId: action.modelId }
+        case 'verify-failed':
+          return failed(state.meta, { kind: 'hash-mismatch', failingFile: action.file })
+        case 'verify-error':
+          return failed(state.meta, {
+            kind: 'verify-error',
+            failingFile: action.file,
+            message: action.message,
+          })
+        case 'smoke-test-failed':
+          return failed(state.meta, {
+            kind: 'smoke-test-failed',
+            ep: action.ep,
+            epPicked: action.epPicked,
+          })
+        case 'persist-failed':
+          return failed(state.meta, { kind: 'persist-failed', message: action.message })
+        case 'embedder-error':
+          return failed(state.meta, { kind: 'embedder-error', message: action.message })
+        default:
+          return state
+      }
+
+    case 'failed':
+      if (action.type !== 'retry') return state
+      if (state.reason.kind === 'card-fetch-failed' && state.meta) {
+        return { kind: 'card-fetch', meta: state.meta }
+      }
+      if (state.reason.kind === 'resolve-failed') return { kind: 'hf-input' }
+      // Restarts the manifest. Files already complete on disk short-circuit in
+      // the driver, so only the unfinished ones actually transfer again.
+      if (
+        (state.reason.kind === 'download-failed' || state.reason.kind === 'verify-error') &&
+        state.meta
+      ) {
+        return { kind: 'downloading', meta: state.meta, progressByFile: {} }
       }
       return state
-    }
-    case 'verifying': {
-      if (action.type === 'verify-progress') {
-        return {
-          ...state,
-          verifyByFile: { ...state.verifyByFile, [action.file]: action.result },
-        }
-      }
-      if (action.type === 'all-verified') {
-        return { kind: 'done', meta: state.meta }
-      }
-      if (action.type === 'verify-failed') {
-        return {
-          kind: 'failed',
-          meta: state.meta,
-          reason: { kind: 'hash-mismatch', failingFile: action.file },
-        }
-      }
-      if (action.type === 'verify-error') {
-        return {
-          kind: 'failed',
-          meta: state.meta,
-          reason: { kind: 'verify-error', failingFile: action.file, message: action.message },
-        }
-      }
-      if (action.type === 'smoke-test-failed') {
-        return {
-          kind: 'failed',
-          meta: state.meta,
-          reason: { kind: 'smoke-test-failed', ep: action.ep },
-        }
-      }
-      if (action.type === 'persist-failed') {
-        return {
-          kind: 'failed',
-          meta: state.meta,
-          reason: { kind: 'persist-failed', message: action.message },
-        }
-      }
-      return state
-    }
-    case 'failed': {
-      if (action.type === 'retry') {
-        if (state.reason.kind === 'card-fetch-failed' && state.meta) {
-          return { kind: 'card-fetch', meta: state.meta }
-        }
-        if (state.reason.kind === 'resolve-failed') {
-          return { kind: 'hf-input' }
-        }
-        // Restarts the manifest. Files already complete on disk short-circuit in
-        // the driver, so only the unfinished ones actually transfer again.
-        if (
-          (state.reason.kind === 'download-failed' || state.reason.kind === 'verify-error') &&
-          state.meta
-        ) {
-          return { kind: 'downloading', meta: state.meta, progressByFile: {} }
-        }
-      }
-      return state
-    }
-    case 'hf-input': {
-      if (action.type === 'submit-hf-input') {
-        return { kind: 'resolving', init: { kind: 'hf-id', input: action.input } }
-      }
-      return state
-    }
+
     case 'done':
       return state
+
     default: {
       const _exhaustive: never = state
       return _exhaustive
     }
   }
-}
-
-function bundleToMeta(bundle: ImportBundle): ModelMeta {
-  const total = bundle.files.reduce((acc, f) => acc + f.sizeBytes, 0)
-  return {
-    displayName: bundle.modelId,
-    source: 'custom-import',
-    revision: 'n/a',
-    sizeBytes: total,
-    fileCount: bundle.files.length,
-  }
-}
-
-export const stubDriver: DialogDriver = {
-  fetchModelCard: () => new Promise(() => {}),
-  resolveHfModel: () => new Promise(() => {}),
-  downloadFile: () => new Promise(() => {}),
-  computeSha256: () => new Promise(() => {}),
-  cancelDownload: () => Promise.resolve(),
-  smokeTestEmbed: () => new Promise(() => {}),
-  persistInstall: () => new Promise(() => {}),
-  deletePartial: () => new Promise(() => {}),
 }

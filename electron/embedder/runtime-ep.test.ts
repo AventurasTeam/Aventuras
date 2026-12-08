@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -195,9 +196,27 @@ describe('setRuntimeEp', () => {
 
     await expect(
       changeEp(root, { modelId: MODEL_ID, ep: 'cpu', source: 'user', test: false }),
-    ).resolves.toEqual({ ok: false, message: `No model folder for "${MODEL_ID}"` })
+    ).resolves.toEqual({ ok: false, message: expect.stringMatching(/symbolic link/) })
 
     expect(readdirSync(target)).toEqual([])
+  })
+
+  it('refuses a runtime.json that is a symbolic link and writes nothing through it', async () => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    const outside = join(tempRoot('embedders-runtime-ep-outside-'), 'runtime.json')
+    writeFileSync(outside, '{"ep":"cpu","source":"user"}')
+    symlinkSync(outside, join(dir, 'runtime.json'))
+
+    const result = await changeEp(root, {
+      modelId: MODEL_ID,
+      ep: 'coreml',
+      source: 'user',
+      test: false,
+    })
+
+    expect(result).toEqual({ ok: false, message: expect.stringMatching(/symbolic link/) })
+    expect(readFileSync(outside, 'utf8')).toBe('{"ep":"cpu","source":"user"}')
+    expect(lstatSync(join(dir, 'runtime.json')).isSymbolicLink()).toBe(true)
   })
 
   it('refuses an id that escapes the root', async () => {

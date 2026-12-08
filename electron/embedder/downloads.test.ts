@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -15,22 +16,34 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deletePartial, downloadFile, persistInstall } from './downloads'
-import type { EmbedderManifestInput } from './types'
+import type { EmbedderAttestation, EmbedderManifestInput } from './types'
 
 // downloads.ts imports ./paths, which imports electron's app; the writer never reads it.
 vi.mock('electron', () => ({ app: {} }))
 
 // Records the writer's file operations in order, and can make the final rename fail.
-const fsHook = vi.hoisted(() => ({ log: [] as string[], failMetaRename: false }))
+const fsHook = vi.hoisted(() => ({
+  log: [] as string[],
+  failMetaRename: false,
+  removed: [] as string[],
+  // While set, a writeFile waits on it: holds a persist mid-commit.
+  holdWrites: null as Promise<void> | null,
+  writesHeld: 0,
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   const writeFile = actual.writeFile as (...args: unknown[]) => Promise<void>
   const rename = actual.rename as (from: string, to: string) => Promise<void>
+  const rm = actual.rm as (path: string, options?: object) => Promise<void>
   const nameOf = (path: string): string => path.split(/[\\/]/).pop() ?? path
   return {
     ...actual,
     writeFile: async (...args: unknown[]): Promise<void> => {
+      if (fsHook.holdWrites !== null) {
+        fsHook.writesHeld += 1
+        await fsHook.holdWrites
+      }
       fsHook.log.push(`write ${nameOf(String(args[0]))}`)
       return writeFile(...args)
     },
@@ -40,6 +53,10 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       }
       fsHook.log.push(`rename ${nameOf(from)} -> ${nameOf(to)}`)
       return rename(from, to)
+    },
+    rm: async (path: string, options?: object): Promise<void> => {
+      fsHook.removed.push(path)
+      return rm(path, options)
     },
   }
 })
@@ -112,6 +129,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  fsHook.holdWrites = null
   await new Promise<void>((resolve) => server.close(() => resolve()))
 })
 
@@ -128,7 +146,7 @@ describe('downloadFile — happy path', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(existsSync(join(dir, 'model.onnx'))).toBe(true)
     expect(existsSync(join(dir, 'model.onnx.part'))).toBe(false)
     expect(
@@ -166,13 +184,17 @@ describe('downloadFile — verification', () => {
       fileName: 'model.onnx',
       expectedSha256: 'deadbeef',
     })
-    expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.reason).toBe('hash-mismatch')
+    expect(result).toEqual({
+      ok: false,
+      reason: 'hash-mismatch',
+      message: 'SHA-256 did not match expected hash',
+      sha256: PAYLOAD_SHA,
+    })
     expect(existsSync(join(dir, 'model.onnx.part'))).toBe(false)
     expect(existsSync(join(dir, 'model.onnx'))).toBe(false)
   })
 
-  it('skips verification when expectedSha256 is null', async () => {
+  it('downloads unchecked under a null hash and returns the SHA-256 of the bytes', async () => {
     const dir = freshDir()
     const result = await downloadFile({
       url: baseUrl,
@@ -180,8 +202,130 @@ describe('downloadFile — verification', () => {
       fileName: 'model.onnx',
       expectedSha256: null,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(existsSync(join(dir, 'model.onnx'))).toBe(true)
+  })
+})
+
+describe('downloadFile — the streamed hash', () => {
+  it('re-downloads a completed file under a null hash rather than trusting it', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'config.json'), 'stale bytes from an earlier attempt')
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'config.json',
+      expectedSha256: null,
+    })
+
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
+    expect(behavior.requestCount).toBe(1)
+    expect(readFileSync(join(dir, 'config.json'))).toEqual(PAYLOAD)
+  })
+
+  it('discards a .part under a null hash and downloads from scratch: nothing vouches for its bytes', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'config.json.part'), 'bytes from an older revision')
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'config.json',
+      expectedSha256: null,
+    })
+
+    expect(behavior.requestCount).toBe(1)
+    expect(behavior.lastRange).toBeUndefined()
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
+    expect(readFileSync(join(dir, 'config.json'))).toEqual(PAYLOAD)
+    expect(existsSync(join(dir, 'config.json.part'))).toBe(false)
+  })
+
+  it('returns the hash of a completed file it skips on a retry', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx'), PAYLOAD)
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
+    expect(behavior.requestCount).toBe(0)
+  })
+})
+
+describe('downloadFile — refusals before any write', () => {
+  it('refuses a dangling .part link and creates nothing outside the folder', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    symlinkSync(join(outside, 'planted'), join(dir, 'model.onnx.part'))
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: null,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readdirSync(outside)).toEqual([])
+    expect(behavior.requestCount).toBe(0)
+  })
+
+  it('refuses a final file that is a link and leaves its target as it was', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'victim.bin'), 'untouched')
+    symlinkSync(join(outside, 'victim.bin'), join(dir, 'model.onnx'))
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: null,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readFileSync(join(outside, 'victim.bin'), 'utf8')).toBe('untouched')
+    expect(behavior.requestCount).toBe(0)
+  })
+
+  it('refuses a model folder that is a link and writes nothing through it', async () => {
+    const parent = freshDir()
+    const outside = freshDir()
+    const link = join(parent, 'xenova--all-minilm-l6-v2')
+    symlinkSync(outside, link)
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: link,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readdirSync(outside)).toEqual([])
+    expect(behavior.requestCount).toBe(0)
+  })
+
+  it('refuses a folder holding meta.json, a committed install, before any request', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify({ id: 'Xenova/all-MiniLM-L6-v2' }))
+
+    const result = await downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+
+    expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readdirSync(dir)).toEqual(['meta.json'])
+    expect(behavior.requestCount).toBe(0)
   })
 })
 
@@ -211,7 +355,7 @@ describe('downloadFile — resume', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(second).toEqual({ ok: true })
+    expect(second).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(behavior.lastRange).toBe(`bytes=${partSize}-`)
     expect(existsSync(partPath)).toBe(false)
     expect(
@@ -233,7 +377,7 @@ describe('downloadFile — resume', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(
       createHash('sha256')
         .update(readFileSync(join(dir, 'model.onnx')))
@@ -252,7 +396,7 @@ describe('downloadFile — resume', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(existsSync(partPath)).toBe(false)
     expect(
       createHash('sha256')
@@ -272,7 +416,7 @@ describe('downloadFile — resume', () => {
       fileName: 'model.onnx',
       expectedSha256: PAYLOAD_SHA,
     })
-    expect(result).toEqual({ ok: true })
+    expect(result).toEqual({ ok: true, sha256: PAYLOAD_SHA })
     expect(existsSync(partPath)).toBe(false)
     expect(
       createHash('sha256')
@@ -389,21 +533,77 @@ const MANIFEST: EmbedderManifestInput = {
   files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
 }
 
-const ATTESTATION = {
+const ATTESTATION: EmbedderAttestation = {
+  source: 'catalog',
   timestamp: 1_700_000_000_000,
   licenseSha256: 'abc123',
   sourceUrl: 'https://huggingface.co/x',
   revision: 'rev123',
 }
 
+const HF_FILES = [
+  'model.onnx',
+  'model.onnx_data',
+  'config.json',
+  'tokenizer.json',
+  'tokenizer_config.json',
+]
+const HF_HASHES: Record<string, string> = Object.fromEntries(
+  HF_FILES.map((name, i) => [name, String(i).repeat(64)]),
+)
+const HF_MANIFEST: EmbedderManifestInput = {
+  source: 'hf-id',
+  dim: 768,
+  files: HF_FILES,
+  documentPrefix: 'search_document: ',
+  queryPrefix: 'search_query: ',
+}
+const HF_ATTESTATION: EmbedderAttestation = {
+  source: 'hf-id',
+  timestamp: 1_700_000_000_000,
+  licenseName: 'apache-2.0',
+  licenseKind: 'license',
+  licenseSha256: 'f'.repeat(64),
+  sourceUrl: 'https://huggingface.co/acme/nomic-embed',
+  revision: 'a'.repeat(40),
+  files: HF_HASHES,
+}
+
+const IMPORT_FILES = ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json']
+const IMPORT_HASHES: Record<string, string> = Object.fromEntries(
+  IMPORT_FILES.map((name, i) => [name, String(i + 5).repeat(64)]),
+)
+const IMPORT_MANIFEST: EmbedderManifestInput = {
+  source: 'custom-import',
+  dim: 384,
+  files: IMPORT_FILES,
+}
+const IMPORT_ATTESTATION: EmbedderAttestation = {
+  source: 'custom-import',
+  timestamp: 1_700_000_000_000,
+  userAttested: true,
+  files: IMPORT_HASHES,
+}
+
+function without(record: Record<string, string>, key: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key))
+}
+
+type PersistInput = {
+  modelId?: string
+  manifest?: unknown
+  attestation?: unknown
+  licenseText?: string | null
+}
+
 // `unknown`: the refusal cases hand main what a compromised renderer could.
-function persistArgs(dir: string, manifest: unknown = MANIFEST, attestation = ATTESTATION) {
+function persistArgs(dir: string, input: PersistInput = {}) {
   return {
     destDir: dir,
-    modelId: 'Xenova/all-MiniLM-L6-v2',
-    licenseText: 'MIT License text',
-    attestation,
-    manifest: manifest as EmbedderManifestInput,
+    modelId: input.modelId ?? 'Xenova/all-MiniLM-L6-v2',
+    licenseText: 'licenseText' in input ? (input.licenseText ?? null) : 'MIT License text',
+    attestation: (input.attestation ?? ATTESTATION) as EmbedderAttestation,
+    manifest: (input.manifest ?? MANIFEST) as EmbedderManifestInput,
   }
 }
 
@@ -436,29 +636,29 @@ describe('persistInstall', () => {
     expect(readdirSync(dir).filter((name) => name.endsWith('.tmp'))).toEqual([])
   })
 
-  it('keeps the prefixes a caller supplies and no key it does not know', async () => {
+  it('keeps a non-empty prefix verbatim, leaves an empty one out, and drops unknown keys', async () => {
     const dir = freshDir()
 
     await persistInstall(
       persistArgs(dir, {
-        ...MANIFEST,
-        source: 'custom-import',
-        documentPrefix: 'passage: ',
-        queryPrefix: '',
-        id: 'evil/override',
-        installedAt: 0,
-        extra: true,
+        manifest: {
+          ...MANIFEST,
+          documentPrefix: 'passage: ',
+          queryPrefix: '',
+          id: 'evil/override',
+          installedAt: 0,
+          extra: true,
+        },
       }),
     )
 
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'Xenova/all-MiniLM-L6-v2',
-      source: 'custom-import',
+      source: 'catalog',
       installedAt: ATTESTATION.timestamp,
       dim: 384,
       files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
       documentPrefix: 'passage: ',
-      queryPrefix: '',
     })
   })
 
@@ -470,6 +670,17 @@ describe('persistInstall', () => {
 
     expect(existsSync(join(dir, 'meta.json'))).toBe(false)
     expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt'])
+  })
+
+  it('releases the folder when a commit fails, so a retry into it commits', async () => {
+    const dir = freshDir()
+    fsHook.failMetaRename = true
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow('EIO: rename failed')
+    fsHook.failMetaRename = false
+
+    await expect(persistInstall(persistArgs(dir))).resolves.toBeUndefined()
+
+    expect(existsSync(join(dir, 'meta.json'))).toBe(true)
   })
 
   it.each([
@@ -492,7 +703,7 @@ describe('persistInstall', () => {
   ])('refuses a manifest with %s and writes nothing', async (_label, manifest, message) => {
     const dir = freshDir()
 
-    await expect(persistInstall(persistArgs(dir, manifest))).rejects.toThrow(message)
+    await expect(persistInstall(persistArgs(dir, { manifest }))).rejects.toThrow(message)
 
     expect(readdirSync(dir)).toEqual([])
   })
@@ -501,18 +712,342 @@ describe('persistInstall', () => {
     const dir = freshDir()
 
     await expect(
-      persistInstall(persistArgs(dir, MANIFEST, { ...ATTESTATION, timestamp: Number.NaN })),
+      persistInstall(persistArgs(dir, { attestation: { ...ATTESTATION, timestamp: Number.NaN } })),
     ).rejects.toThrow(/timestamp/)
+
+    expect(readdirSync(dir)).toEqual([])
+  })
+
+  it('refuses a model folder that is a link and writes nothing through it', async () => {
+    const parent = freshDir()
+    const outside = freshDir()
+    const link = join(parent, 'xenova--all-minilm-l6-v2')
+    symlinkSync(outside, link)
+
+    await expect(persistInstall(persistArgs(link))).rejects.toThrow(/symbolic link/)
+
+    expect(readdirSync(outside)).toEqual([])
+  })
+
+  it('refuses a LICENSE.txt that is a link and writes no file of the install', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'victim.txt'), 'untouched')
+    symlinkSync(join(outside, 'victim.txt'), join(dir, 'LICENSE.txt'))
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/symbolic link/)
+
+    expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
+    expect(readdirSync(dir)).toEqual(['LICENSE.txt'])
+  })
+})
+
+describe('persistInstall — the three sources', () => {
+  beforeEach(() => {
+    fsHook.log = []
+    fsHook.failMetaRename = false
+  })
+
+  it('commits an hf-id install: LICENSE.txt, the attestation with every file hash, meta.json last', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, {
+        modelId: 'acme/nomic-embed',
+        manifest: HF_MANIFEST,
+        attestation: HF_ATTESTATION,
+        licenseText: 'Apache License 2.0',
+      }),
+    )
+
+    expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe('Apache License 2.0')
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(HF_ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
+      id: 'acme/nomic-embed',
+      source: 'hf-id',
+      installedAt: HF_ATTESTATION.timestamp,
+      dim: 768,
+      files: HF_FILES,
+      documentPrefix: 'search_document: ',
+      queryPrefix: 'search_query: ',
+    })
+    expect(fsHook.log.at(-1)).toMatch(/^rename meta\.json\.[^\\/]+\.tmp -> meta\.json$/)
+  })
+
+  it('keeps a prefix ending in whitespace unchanged in meta.json (criterion 18)', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, {
+        modelId: 'acme/nomic-embed',
+        manifest: { ...HF_MANIFEST, documentPrefix: 'search_document: ', queryPrefix: ' ' },
+        attestation: HF_ATTESTATION,
+        licenseText: 'Apache License 2.0',
+      }),
+    )
+
+    const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')) as Record<string, unknown>
+    expect(meta.documentPrefix).toBe('search_document: ')
+    expect(meta.queryPrefix).toBe(' ')
+  })
+
+  it('records a card with no license as an empty name, with the card text as LICENSE.txt', async () => {
+    const dir = freshDir()
+    const noLicense = { ...HF_ATTESTATION, licenseName: '', licenseKind: 'model-card' as const }
+
+    await persistInstall(
+      persistArgs(dir, {
+        modelId: 'acme/nomic-embed',
+        manifest: HF_MANIFEST,
+        attestation: noLicense,
+        licenseText: '# Nomic Embed\n\nNo license section.',
+      }),
+    )
+
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(noLicense)
+    expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe(
+      '# Nomic Embed\n\nNo license section.',
+    )
+  })
+
+  it('commits a custom import with the user attestation and no LICENSE.txt', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, {
+        modelId: 'acme/finetune',
+        manifest: IMPORT_MANIFEST,
+        attestation: IMPORT_ATTESTATION,
+        licenseText: null,
+      }),
+    )
+
+    expect(existsSync(join(dir, 'LICENSE.txt'))).toBe(false)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(IMPORT_ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
+      id: 'acme/finetune',
+      source: 'custom-import',
+      installedAt: IMPORT_ATTESTATION.timestamp,
+      dim: 384,
+      files: IMPORT_FILES,
+    })
+    expect(fsHook.log).toEqual([
+      'write .attestation',
+      expect.stringMatching(/^write meta\.json\.[^\\/]+\.tmp$/),
+      expect.stringMatching(/^rename meta\.json\.[^\\/]+\.tmp -> meta\.json$/),
+    ])
+  })
+
+  it('drops attestation keys it does not know', async () => {
+    const dir = freshDir()
+
+    await persistInstall(
+      persistArgs(dir, { attestation: { ...ATTESTATION, injected: '<script>', files: {} } }),
+    )
+
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(ATTESTATION)
+  })
+
+  it.each<[string, PersistInput, RegExp]>([
+    [
+      'an attestation whose source differs from the manifest',
+      { manifest: HF_MANIFEST, attestation: ATTESTATION },
+      /does not match/,
+    ],
+    ['a catalog install with no license text', { licenseText: null }, /license text/],
+    [
+      'an hf-id install with no license text',
+      { manifest: HF_MANIFEST, attestation: HF_ATTESTATION, licenseText: null },
+      /license text/,
+    ],
+    [
+      'a custom import carrying license text',
+      { manifest: IMPORT_MANIFEST, attestation: IMPORT_ATTESTATION, licenseText: 'MIT' },
+      /no license text/,
+    ],
+    [
+      'an hf-id attestation missing a file hash',
+      {
+        manifest: HF_MANIFEST,
+        attestation: { ...HF_ATTESTATION, files: without(HF_HASHES, 'model.onnx_data') },
+      },
+      /model\.onnx_data/,
+    ],
+    [
+      'a file hash that is not 64 hex digits',
+      {
+        manifest: HF_MANIFEST,
+        attestation: { ...HF_ATTESTATION, files: { ...HF_HASHES, 'config.json': 'abc' } },
+      },
+      /SHA-256/,
+    ],
+    [
+      'a file hash for a file the manifest lacks',
+      {
+        manifest: IMPORT_MANIFEST,
+        attestation: {
+          ...IMPORT_ATTESTATION,
+          files: { ...IMPORT_HASHES, 'extra.onnx_data': '9'.repeat(64) },
+        },
+        licenseText: null,
+      },
+      /extra\.onnx_data/,
+    ],
+    [
+      'a custom import the user did not attest',
+      {
+        manifest: IMPORT_MANIFEST,
+        attestation: { ...IMPORT_ATTESTATION, userAttested: false },
+        licenseText: null,
+      },
+      /attest/,
+    ],
+    [
+      'an hf-id license kind it does not know',
+      { manifest: HF_MANIFEST, attestation: { ...HF_ATTESTATION, licenseKind: 'spdx' } },
+      /licenseKind/,
+    ],
+    ['an attestation that is not an object', { attestation: 'signed' }, /attestation/],
+  ])('refuses %s and writes nothing', async (_label, input, message) => {
+    const dir = freshDir()
+
+    await expect(persistInstall(persistArgs(dir, input))).rejects.toThrow(message)
 
     expect(readdirSync(dir)).toEqual([])
   })
 })
 
 describe('deletePartial', () => {
-  it('recursively removes the model dir', async () => {
+  it('runs beforeDelete while the folder still exists, then removes a folder with no meta.json', async () => {
     const dir = freshDir()
     writeFileSync(join(dir, 'model.onnx.part'), 'partial')
-    await deletePartial(dir)
+    let folderAtEvict: boolean | null = null
+    const beforeDelete = vi.fn(async () => {
+      folderAtEvict = existsSync(dir)
+    })
+
+    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('deleted')
+
+    expect(beforeDelete).toHaveBeenCalledTimes(1)
+    expect(folderAtEvict).toBe(true)
     expect(existsSync(dir)).toBe(false)
+  })
+
+  it('removes nothing until beforeDelete settles', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), 'partial')
+    let release = () => {}
+    const evicted = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered = false
+    fsHook.removed = []
+    const deleting = deletePartial(dir, {
+      beforeDelete: () => {
+        entered = true
+        return evicted
+      },
+    })
+
+    await waitUntil(() => entered)
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(fsHook.removed).toEqual([])
+    release()
+    await expect(deleting).resolves.toBe('deleted')
+    expect(fsHook.removed).toEqual([dir])
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('deletes nothing while an install commits into the folder', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx'), 'weights')
+    let release = () => {}
+    fsHook.holdWrites = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    fsHook.writesHeld = 0
+    fsHook.removed = []
+    const beforeDelete = vi.fn(async () => {})
+
+    const committing = persistInstall(persistArgs(dir))
+    await waitUntil(() => fsHook.writesHeld > 0)
+    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('claimed')
+
+    expect(beforeDelete).not.toHaveBeenCalled()
+    expect(fsHook.removed).toEqual([])
+    fsHook.holdWrites = null
+    release()
+    await expect(committing).resolves.toBeUndefined()
+    expect(readdirSync(dir).sort()).toEqual([
+      '.attestation',
+      'LICENSE.txt',
+      'meta.json',
+      'model.onnx',
+    ])
+  })
+
+  it('refuses an install commit into the folder while it deletes it, and releases it after', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), 'partial')
+    let release = () => {}
+    const evicted = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered = false
+    const deleting = deletePartial(dir, {
+      beforeDelete: () => {
+        entered = true
+        return evicted
+      },
+    })
+    await waitUntil(() => entered)
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/being written/)
+    release()
+    await expect(deleting).resolves.toBe('deleted')
+    await expect(persistInstall(persistArgs(dir))).resolves.toBeUndefined()
+  })
+
+  it('keeps a folder holding meta.json and never runs beforeDelete', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'meta.json'), '{}')
+    writeFileSync(join(dir, 'model.onnx'), 'weights')
+    const beforeDelete = vi.fn(async () => {})
+
+    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('kept-installed')
+
+    expect(beforeDelete).not.toHaveBeenCalled()
+    expect(readdirSync(dir).sort()).toEqual(['meta.json', 'model.onnx'])
+  })
+
+  it('removes a folder whose meta.json is a link: no scan lists it as installed', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'meta.json'), '{}')
+    symlinkSync(join(outside, 'meta.json'), join(dir, 'meta.json'))
+
+    await expect(deletePartial(dir)).resolves.toBe('deleted')
+
+    expect(existsSync(dir)).toBe(false)
+    expect(readdirSync(outside)).toEqual(['meta.json'])
+  })
+
+  it('unlinks a linked folder without emptying its target', async () => {
+    const parent = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'keep.txt'), 'x')
+    const link = join(parent, 'xenova--all-minilm-l6-v2')
+    symlinkSync(outside, link)
+
+    await expect(deletePartial(link)).resolves.toBe('deleted')
+
+    expect(readdirSync(parent)).toEqual([])
+    expect(readdirSync(outside)).toEqual(['keep.txt'])
+  })
+
+  it('reports a folder that was never created', async () => {
+    const parent = freshDir()
+
+    await expect(deletePartial(join(parent, 'never-created'))).resolves.toBe('absent')
   })
 })

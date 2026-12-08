@@ -1,8 +1,7 @@
-// Platform-free HuggingFace model-card fetch shared by both drivers. Fetches
-// live at the catalog entry's pinned revision — no cached-license
-// substitution, per docs/memory/model-management.md → License attestation.
+// Platform-free Hugging Face model-card fetch for both drivers, live at the pinned revision with
+// no cached-license substitution (docs/memory/model-management.md → License attestation).
 import type {
-  CatalogEntry,
+  CardSource,
   LicenseKind,
   ModelMeta,
 } from '@/components/compounds/embedder-download-dialog-machine'
@@ -29,6 +28,17 @@ function fetchWithTimeout(url: string): Promise<Response> {
 
 type CardLicense = { id: string; displayName: string; link?: string }
 
+// HF accepts a list of license tags; the first is the one the card leads with.
+function licenseTag(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value) && typeof value[0] === 'string') return value[0]
+  return ''
+}
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' ? value : undefined
+}
+
 async function fetchCardLicense(id: string, revision: string): Promise<CardLicense> {
   let res: Response
   try {
@@ -40,16 +50,18 @@ async function fetchCardLicense(id: string, revision: string): Promise<CardLicen
     throw new Error(`Model-card metadata fetch failed: ${res.status} ${res.statusText}`)
   }
   const json = (await res.json()) as {
-    cardData?: { license?: string; license_name?: string; license_link?: string }
+    cardData?: { license?: unknown; license_name?: unknown; license_link?: unknown } | null
   }
   const card = json.cardData ?? {}
-  const licenseId = card.license ?? ''
+  const licenseId = licenseTag(card.license)
+  const licenseName = optionalString(card.license_name)
+  const link = optionalString(card.license_link)
   return {
     // `license: other` is HF's escape hatch: the real name/link live in
     // license_name / license_link on the card itself.
-    displayName: licenseId === 'other' && card.license_name ? card.license_name : licenseId,
+    displayName: licenseId === 'other' && licenseName ? licenseName : licenseId,
     id: licenseId,
-    link: card.license_link,
+    ...(link ? { link } : {}),
   }
 }
 
@@ -93,6 +105,7 @@ async function fetchStandardLicenseText(
   return { title: parseFrontmatterTitle(raw) ?? licenseId, text: stripFrontmatter(raw) }
 }
 
+// A repo with no README has an empty card: the license dialog still renders, with the no-license copy.
 async function fetchModelCardText(id: string, revision: string): Promise<string> {
   let res: Response
   try {
@@ -100,39 +113,53 @@ async function fetchModelCardText(id: string, revision: string): Promise<string>
   } catch (error) {
     throw new Error(`Couldn't reach the model source: ${messageOf(error)}`)
   }
+  if (res.status === 404) return ''
   if (!res.ok) {
     throw new Error(`Model card README fetch failed: ${res.status} ${res.statusText}`)
   }
   return stripFrontmatter(await res.text())
 }
 
-export async function fetchModelCard(
-  source: { kind: 'catalog'; entry: CatalogEntry } | { kind: 'hf-id'; id: string },
-): Promise<{
+function cardTarget(source: CardSource): { id: string; revision: string; meta: ModelMeta } {
+  if (source.kind === 'catalog') {
+    const { entry } = source
+    return {
+      id: entry.id,
+      revision: entry.revision,
+      meta: {
+        displayName: entry.displayName,
+        source: entry.source,
+        revision: entry.revision,
+        sizeBytes: entry.sizeBytes,
+        fileCount: entry.files.length,
+      },
+    }
+  }
+  return {
+    id: source.id,
+    revision: source.revision,
+    meta: {
+      displayName: source.id,
+      source: source.sourceUrl,
+      revision: source.revision,
+      sizeBytes: source.sizeBytes,
+      fileCount: source.fileCount,
+    },
+  }
+}
+
+export async function fetchModelCard(source: CardSource): Promise<{
   meta: ModelMeta
   licenseText: string
   licenseName: string
   licenseKind: LicenseKind
   licenseLink?: string
 }> {
-  if (source.kind === 'hf-id') {
-    // Only catalog inits reach the dialog today; the power-user HF-id path
-    // (live file-listing resolution + validation) is not implemented.
-    throw new Error('HF-id model resolution is not implemented')
-  }
-
-  const { entry } = source
-  const meta: ModelMeta = {
-    displayName: entry.displayName,
-    source: entry.source,
-    revision: entry.revision,
-    sizeBytes: entry.sizeBytes,
-    fileCount: entry.files.length,
-  }
+  const { id, revision, meta } = cardTarget(source)
 
   const [cardLicense, modelCardText] = await Promise.all([
-    fetchCardLicense(entry.id, entry.revision),
-    fetchModelCardText(entry.id, entry.revision),
+    fetchCardLicense(id, revision),
+    fetchModelCardText(id, revision),
   ])
 
   const standard = await fetchStandardLicenseText(cardLicense.id)
@@ -151,8 +178,4 @@ export async function fetchModelCard(
     licenseText: modelCardText,
     ...(cardLicense.link ? { licenseLink: cardLicense.link } : {}),
   }
-}
-
-export function resolveHfModel(): Promise<{ meta: ModelMeta; files: string[] }> {
-  return Promise.reject(new Error('HF-id model resolution is not implemented'))
 }

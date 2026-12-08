@@ -48,7 +48,7 @@ import { ExecutionProviderSelect } from './execution-provider-select'
 import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
 
 type RunTestFn = (model: InstalledModelInfo) => Promise<EmbedderTestResult>
-type CreateDriverFn = (entry: CatalogModelEntry) => DialogDriver
+type CreateDriverFn = () => DialogDriver
 type SetModelEpFn = (
   modelId: string,
   ep: ExecutionProviderName,
@@ -537,7 +537,7 @@ function CatalogDownloadRow({
     () => ({ kind: 'catalog', entry: toDialogCatalogEntry(entry) }),
     [entry],
   )
-  const driver = useMemo(() => createDriver(entry), [createDriver, entry])
+  const driver = useMemo(() => createDriver(), [createDriver])
 
   const onResolve = useCallback(
     (result: DialogResolution) => {

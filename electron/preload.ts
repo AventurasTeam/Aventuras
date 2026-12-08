@@ -54,6 +54,10 @@ const embedderBridge: EmbedderBridge & {
   cancelDownload: (args) => ipcRenderer.invoke('embedder:cancel-download', args),
   cancelEmbed: (args) => ipcRenderer.invoke('embedder:cancel-embed', args),
   deletePartial: (args) => ipcRenderer.invoke('embedder:delete-partial', args),
+  pickImportFiles: () => ipcRenderer.invoke('embedder:pick-import'),
+  stageImport: (args) => ipcRenderer.invoke('embedder:stage-import', args),
+  cancelStage: (args) => ipcRenderer.invoke('embedder:cancel-stage', args),
+  releaseImportPick: (args) => ipcRenderer.invoke('embedder:release-import', args),
   removeInstalled: (args) => ipcRenderer.invoke('embedder:remove-installed', args),
   onDownloadProgress: (cb) => {
     const listener = (_e: unknown, progress: EmbedderDownloadProgress): void => cb(progress)

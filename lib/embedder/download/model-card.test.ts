@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { CatalogEntry } from '@/components/compounds/embedder-download-dialog-machine'
 
-import { fetchModelCard, resolveHfModel } from './model-card'
+import { fetchModelCard } from './model-card'
 
 const entry: CatalogEntry = {
   id: 'Xenova/all-MiniLM-L6-v2',
@@ -10,8 +10,8 @@ const entry: CatalogEntry = {
   source: 'https://huggingface.co/Xenova/all-MiniLM-L6-v2',
   revision: 'abc123def456',
   sizeBytes: 25_000_000,
+  dim: 384,
   files: ['model.onnx', 'tokenizer.json', 'tokenizer_config.json'],
-  expectedSha256: { 'model.onnx': 'aaa', 'tokenizer.json': 'bbb', 'tokenizer_config.json': 'ccc' },
 }
 
 const README = `---
@@ -181,16 +181,91 @@ describe('fetchModelCard — catalog path', () => {
   })
 })
 
-describe('fetchModelCard — hf-id path', () => {
-  it('rejects — the power-user HF-id path is not implemented', async () => {
-    await expect(fetchModelCard({ kind: 'hf-id', id: 'foo/bar' })).rejects.toThrow(
-      /not implemented/,
-    )
-  })
-})
+const HF_SHA = '5090578d9565bb06545b4552f76e6bc2c93e4a66'
 
-describe('resolveHfModel', () => {
-  it('rejects — the power-user HF-id path is not implemented', async () => {
-    await expect(resolveHfModel()).rejects.toThrow(/not implemented/)
+const hfSource = {
+  kind: 'hf-id' as const,
+  id: 'acme/sharded-embedder',
+  revision: HF_SHA,
+  sourceUrl: 'https://huggingface.co/acme/sharded-embedder',
+  sizeBytes: 1_221_000_000,
+  fileCount: 5,
+}
+
+describe('fetchModelCard — hf-id path', () => {
+  it('builds ModelMeta from the resolved source', async () => {
+    stubFetch()
+
+    const result = await fetchModelCard(hfSource)
+
+    expect(result.meta).toEqual({
+      displayName: 'acme/sharded-embedder',
+      source: 'https://huggingface.co/acme/sharded-embedder',
+      revision: HF_SHA,
+      sizeBytes: 1_221_000_000,
+      fileCount: 5,
+    })
+  })
+
+  it('requests the card and the README at the resolved commit, never main', async () => {
+    const fetchMock = stubFetch()
+
+    await fetchModelCard(hfSource)
+
+    const urls = fetchMock.mock.calls.map(([url]: [string]) => url)
+    expect(urls).toEqual(
+      expect.arrayContaining([
+        `https://huggingface.co/api/models/acme/sharded-embedder/revision/${HF_SHA}`,
+        `https://huggingface.co/acme/sharded-embedder/raw/${HF_SHA}/README.md`,
+      ]),
+    )
+    expect(urls.some((url) => url.includes('/main'))).toBe(false)
+  })
+
+  it('renders a card with no license as a model card with an empty license name', async () => {
+    stubFetch({
+      api: () => jsonResponse({ cardData: {} }),
+      readme: () => textResponse('# Tiny embedder\n\nTrained in-house.'),
+    })
+
+    const result = await fetchModelCard(hfSource)
+
+    expect(result).toEqual({
+      meta: expect.objectContaining({ displayName: 'acme/sharded-embedder' }),
+      licenseKind: 'model-card',
+      licenseName: '',
+      licenseText: '# Tiny embedder\n\nTrained in-house.',
+    })
+  })
+
+  it('takes the first entry of a list-valued license', async () => {
+    const fetchMock = stubFetch({
+      api: () => jsonResponse({ cardData: { license: ['mit', 'apache-2.0'] } }),
+    })
+
+    await fetchModelCard(hfSource)
+
+    const urls = fetchMock.mock.calls.map(([url]: [string]) => url)
+    expect(urls.some((url) => url.endsWith('/markdown/mit.md'))).toBe(true)
+    expect(urls.some((url) => url.endsWith('/markdown/apache-2.0.md'))).toBe(false)
+  })
+
+  it('reads a missing README as an empty card, not a failure', async () => {
+    stubFetch({
+      api: () => jsonResponse({ cardData: {} }),
+      readme: () => new Response('Entry not found', { status: 404 }),
+    })
+
+    await expect(fetchModelCard(hfSource)).resolves.toMatchObject({
+      licenseKind: 'model-card',
+      licenseName: '',
+      licenseText: '',
+    })
+  })
+
+  it('still rejects a README fetch that fails with a non-404', async () => {
+    stubFetch({ readme: () => new Response('oops', { status: 500 }) })
+
+    await expect(fetchModelCard(hfSource)).rejects.toThrow(/500/)
   })
 })

@@ -617,6 +617,25 @@ slice-planning gate forces its resolution before that slice is planned.
   default is CPU. Found at Slice 7.8's review (2026-12-07). **Settled
   by** looking the entry up by the sanitized folder name.
 
+- **Main downloads any safe file name, its reserved ones included.**
+  The `embedder:download-file` handler checks the name against
+  `electron/embedder/paths.ts`'s safe file-name rule only, which
+  accepts `meta.json`, `runtime.json`, `LICENSE.txt` and
+  `last-test.json`. A renderer can have main write an install's commit
+  marker from a Hugging Face URL, bypassing `persistInstall`'s
+  validation and the license flow. Older than Slice 7.8, which adds the
+  Hugging Face id path as a caller. Found at Slice 7.8's task review
+  (2026-12-07). **Settled by** refusing the reserved names in the
+  download request check.
+
+- **Main's manifest check is looser than canon.** `validatedManifest`
+  in `electron/embedder/downloads.ts` accepts `documentPrefix` and
+  `queryPrefix` on a `catalog` manifest (canon: non-catalog only; the
+  resolver ignores them there), and duplicate names in `files`, which
+  reach `meta.files`. Older than Slice 7.8. Found at Slice 7.8's task
+  review (2026-12-07). **Settled by** refusing both in the manifest
+  check.
+
 - **Main's remove checks for running calls once, then awaits.**
   `removeInstalledModel` in `electron/embedder/service.ts` refuses when
   the folder's call count is above zero, then awaits the eviction and
@@ -627,3 +646,60 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-07). **Settled by** a main-side mark the call count refuses
   while a remove runs, as the renderer's removal mark does, and one
   refusal copy.
+
+- **The desktop stage's cancel reads as a cancelled download.**
+  `lib/embedder/download/driver.ts` rejects a cancelled `stageImport`
+  with `DownloadCancelledError` ("Download cancelled"), where main and
+  the native driver say "Import cancelled". Found at Slice 7.8's task
+  review (2026-12-07). **Settled by** one cancelled-import error both
+  drivers throw.
+
+- **The native file hash blocks the JS thread.**
+  `lib/embedder/download/driver.native.ts`'s `hashFile` reads and
+  hashes in a loop that never yields, so hashing a 300 MB graph freezes
+  the UI (Cancel included) for its whole duration, after a download and
+  after an import's copy alike. Older than Slice 7.8. Found at Slice
+  7.8's task review (2026-12-07). **Settled by** yielding between
+  chunks, or hashing off the JS thread.
+
+- **The import dialog shows small files as 0.0 MB.** Each picked file's
+  row in `components/compounds/embedder-download-dialog.tsx` formats
+  its size in megabytes with one decimal, so the three JSON files read
+  `0.0 MB` where the pattern's wireframe shows `(1 KB)`. Found at Slice
+  7.8's task review (2026-12-07). **Settled by** one size formatter
+  that picks the unit, shared with the dialog's other size lines.
+
+- **The download dialog's failure copy blurs three cases.** In
+  `components/compounds/embedder-download-dialog.tsx`, a download
+  path's failed smoke test carries no error detail (the import path
+  shows one); a catalog dimension mismatch lands in the same state and
+  reads as the device being unable to run the model; and the persist
+  failure's hint ("check available disk space and try again") covers a
+  failure that isn't retryable and, since Slice 7.8, a `runtime.json`
+  permission error. The shapes are older than Slice 7.8. Found at Slice
+  7.8's review (2026-12-07). **Settled by** a failure reason per case,
+  each with its own copy and the error's detail.
+
+- **A failed leftover clear reads as a full disk.** When an HF-id
+  run's first clear of a leftover partial fails, the download dialog
+  shows the disk failure's copy ("There isn't enough free space. The
+  partial download has been removed to reclaim it.") naming the plan's
+  first file, though no file failed and nothing was removed. Found at
+  Slice 7.8's review (2026-12-07). **Settled by** its own failure reason
+  and copy, with the dialog's other failure-copy fixes.
+
+- **The model card's fetch timeout stops at the headers.**
+  `lib/embedder/download/model-card.ts`'s fetch helper clears its timer
+  once the response headers arrive, so a body that stalls leaves the
+  card fetch waiting until the user cancels. Older than Slice 7.8,
+  whose HF listing fetch now keeps its timer through the body read.
+  Found at Slice 7.8's review (2026-12-07). **Settled by** one fetch
+  helper whose timer covers the body.
+
+- **The download writer ignores short writes.**
+  `electron/embedder/downloads.ts` writes each received chunk with one
+  `handle.write` and never checks `bytesWritten`, so a short write
+  would drop bytes while the running hash covers them all. Older than
+  Slice 7.8, whose import copy now writes each chunk whole. Found at
+  Slice 7.8's review (2026-12-07). **Settled by** the same write-all
+  loop the import copy uses.
