@@ -17,7 +17,7 @@ import path from 'node:path'
 import { Lexer, marked, type Token, type Tokens } from 'marked'
 import { parse as parseYaml } from 'yaml'
 import { baseOption, parseCommandLine, REPO_ROOT } from './shared/cli.ts'
-import { findMergeBase, git, listFiles, lsTree, type BaseOptions } from './shared/git.ts'
+import { findMergeBase, listFiles, lsTree, readBlobs, type BaseOptions } from './shared/git.ts'
 import { isMigration, MIGRATIONS_DIR } from './shared/migrations.ts'
 import { report, type Problem } from './shared/report.ts'
 
@@ -740,23 +740,29 @@ function checkMergedSummaries(
   errors: Problem[],
 ): void {
   const merged = lsTree(root, mergeBase, DECISIONS_DIR).filter((f) => f.endsWith('.md'))
-  for (const file of merged) {
+  const named = merged.flatMap((file) => {
     const match = FILENAME.exec(path.posix.basename(file))
-    if (!match) continue
-    const { data } = splitFrontmatter(git(root, 'show', `${mergeBase}:${file}`))
+    return match ? [{ file, slug: match[4] }] : []
+  })
+  const texts = readBlobs(
+    root,
+    named.map(({ file }) => `${mergeBase}:${file}`),
+  )
+  named.forEach(({ file, slug }, i) => {
+    const { data } = splitFrontmatter(texts[i])
     let front: unknown = null
     try {
       front = data === null ? null : parseYaml(data)
     } catch {
-      continue
+      return
     }
-    if (!isRecord(front) || typeof front.summary !== 'string' || !front.summary.trim()) continue
+    if (!isRecord(front) || typeof front.summary !== 'string' || !front.summary.trim()) return
     const summary = oneLine(front.summary)
-    const current = bySlug.get(match[4])
+    const current = bySlug.get(slug)
     if (!current) {
       errors.push({
         file,
-        message: `merged ADR ${match[4]} was removed or renamed; restore it, and retire it with active: false instead`,
+        message: `merged ADR ${slug} was removed or renamed; restore it, and retire it with active: false instead`,
       })
     } else if (current.summary && current.summary !== summary) {
       errors.push({
@@ -764,7 +770,7 @@ function checkMergedSummaries(
         message: `the summary of a merged ADR is its ruling and must stay "${summary}"; restore it, and supersede the ADR to change the ruling`,
       })
     }
-  }
+  })
 }
 
 interface Link {

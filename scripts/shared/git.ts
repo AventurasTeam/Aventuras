@@ -13,12 +13,14 @@ export interface BaseOptions {
 
 interface RunOptions {
   stderr?: 'pipe' | 'inherit'
+  input?: string
 }
 
-function run(root: string, args: string[], { stderr = 'pipe' }: RunOptions = {}): Buffer {
+function run(root: string, args: string[], { stderr = 'pipe', input }: RunOptions = {}): Buffer {
   return execFileSync('git', args, {
     cwd: root,
-    stdio: ['ignore', 'pipe', stderr],
+    input,
+    stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr],
     maxBuffer: 64 * 1024 * 1024,
   })
 }
@@ -69,4 +71,22 @@ export function lsTree(root: string, ref: string, ...paths: string[]): string[] 
   return git(root, 'ls-tree', '-r', '-z', '--name-only', ref, '--', ...paths)
     .split('\0')
     .filter(Boolean)
+}
+
+/** The text of each `ref:path` in `specs`, read in one git call. */
+export function readBlobs(root: string, specs: string[]): string[] {
+  if (specs.length === 0) return []
+  const out = run(root, ['cat-file', '--batch'], { input: `${specs.join('\n')}\n` })
+  const blobs: string[] = []
+  let at = 0
+  for (const spec of specs) {
+    const eol = out.indexOf('\n', at)
+    // `<oid> blob <size>`, or `<spec> missing`; the size counts bytes, so `out` stays a Buffer.
+    const [, type, size] = out.toString('utf8', at, eol).split(' ')
+    if (type !== 'blob') throw new Error(`git cat-file: ${spec} is not a file`)
+    const end = eol + 1 + Number(size)
+    blobs.push(out.toString('utf8', eol + 1, end))
+    at = end + 1
+  }
+  return blobs
 }
