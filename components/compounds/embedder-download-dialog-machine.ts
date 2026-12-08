@@ -11,8 +11,6 @@ import type {
   EmbedderPersistInstallArgs,
 } from '@/types/embedder-bridge'
 
-export type ExecutionProvider = ExecutionProviderName
-
 export type CatalogEntry = {
   id: string
   displayName: string
@@ -29,7 +27,7 @@ export type ImportBundle = { files: readonly ImportBundleFile[]; handle: string 
 
 /** What every install picks: the EP runtime.json names and the prefixes meta.json keeps. */
 export type InstallOptions = {
-  ep: ExecutionProvider
+  ep: ExecutionProviderName
   documentPrefix: string
   queryPrefix: string
 }
@@ -48,7 +46,7 @@ export type ImportValues = { modelId: string; options: InstallOptions }
 /** `filesRemoved`: the failure's cleanup deleted the staged files; false when they stayed. */
 export type ImportFailure =
   | { kind: 'stage-failed'; message: string }
-  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; message: string; filesRemoved: boolean }
+  | { kind: 'smoke-test-failed'; ep: ExecutionProviderName; message: string; filesRemoved: boolean }
   | { kind: 'persist-failed'; message: string; filesRemoved: boolean }
 
 export type ModelMeta = {
@@ -103,7 +101,12 @@ export type FailReason =
   // genuine mismatch, retryable.
   | { kind: 'verify-error'; failingFile: string; message: string }
   /** `epPicked`: the user chose `ep` (HF-id), so another provider is theirs to try. */
-  | { kind: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean; filesRemoved: boolean }
+  | {
+      kind: 'smoke-test-failed'
+      ep: ExecutionProviderName
+      epPicked: boolean
+      filesRemoved: boolean
+    }
   | { kind: 'persist-failed'; message: string }
   /** Not retryable: a hold refused under the removal mark, or a run with no download target. */
   | { kind: 'embedder-error'; message: string }
@@ -185,7 +188,12 @@ export type DialogAction =
   | { type: 'all-verified'; modelId: string }
   | { type: 'verify-failed'; file: string; filesRemoved: boolean }
   | { type: 'verify-error'; file: string; message: string }
-  | { type: 'smoke-test-failed'; ep: ExecutionProvider; epPicked: boolean; filesRemoved: boolean }
+  | {
+      type: 'smoke-test-failed'
+      ep: ExecutionProviderName
+      epPicked: boolean
+      filesRemoved: boolean
+    }
   | { type: 'persist-failed'; message: string }
   | { type: 'import-confirmed'; values: ImportValues }
   | { type: 'import-phase'; phase: 'copying' | 'testing' | 'saving' }
@@ -241,7 +249,7 @@ export type DialogDriver = {
   stageImport(args: { modelId: string; bundle: ImportBundle }): Promise<StagedImportFile[]>
   cancelStage(modelId: string): Promise<void>
   /** Writes runtime.json { ep, source: 'user' } into the staged folder (no test build). */
-  writeRuntimeEp(args: { modelId: string; ep: ExecutionProvider }): Promise<void>
+  writeRuntimeEp(args: { modelId: string; ep: ExecutionProviderName }): Promise<void>
   smokeTestEmbed(args: { modelId: string }): Promise<{ dim: number }>
   persistInstall(args: PersistInstallArgs): Promise<void>
   /** Deletes the model's folder unless it holds meta.json (a committed install isn't partial), a
@@ -249,7 +257,7 @@ export type DialogDriver = {
   deletePartial(modelId: string): Promise<EmbedderDeletePartialOutcome>
 }
 
-export function initialState(init: DialogInit, defaultEp: ExecutionProvider): DialogState {
+export function initialState(init: DialogInit, defaultEp: ExecutionProviderName): DialogState {
   switch (init.kind) {
     case 'catalog': {
       const { entry } = init
