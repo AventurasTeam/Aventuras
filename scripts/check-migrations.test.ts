@@ -1,7 +1,8 @@
 import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { findCrlf, guardMigrations, type GuardOptions } from './check-migrations.ts'
+import { findCrlf, guardMigrations } from './check-migrations.ts'
+import type { BaseOptions } from './shared/git.ts'
 import { commit, git, runScript, tempDir, tempRepo, write } from './shared/test-repo.ts'
 
 const DIR = 'src-tauri/migrations'
@@ -24,7 +25,7 @@ function repo() {
 }
 
 /** The guard's findings after `change` is committed on the branch. */
-function guard(root: string, change: Change, options: GuardOptions = {}) {
+function guard(root: string, change: Change, options: BaseOptions = {}) {
   change(root)
   commit(root)
   const { errors, warnings } = guardMigrations(root, { base: 'master', ...options })

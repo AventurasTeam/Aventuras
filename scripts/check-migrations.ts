@@ -8,10 +8,10 @@
  * The guard compares HEAD with its merge-base with <ref> (origin/master). A base or release tag git
  * cannot find fails the run when --base is given, and warns when it is the default.
  */
-import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { DEFAULT_BASE, findMergeBase, git, tryGit, type BaseOptions } from './shared/git.ts'
 
 const MIGRATIONS_DIR = 'src-tauri/migrations'
 
@@ -20,39 +20,26 @@ interface Problem {
   message: string
 }
 
-export interface GuardOptions {
-  base?: string
-  requireBase?: boolean
-}
-
 export function findCrlf(files: string[]): string[] {
   return files.filter((file) => readFileSync(file, 'utf8').includes('\r'))
 }
 
 export function guardMigrations(
   root: string,
-  { base = 'origin/master', requireBase = false }: GuardOptions = {},
+  { base = DEFAULT_BASE, requireBase = false }: BaseOptions = {},
 ): { errors: Problem[]; warnings: Problem[] } {
   const errors: Problem[] = []
   const warnings: Problem[] = []
   const unresolved = requireBase ? errors : warnings
-  const git = (...args: string[]) =>
-    execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString('utf8')
-      .trim()
 
-  let mergeBase: string
-  try {
-    mergeBase = git('merge-base', 'HEAD', base)
-  } catch {
-    unresolved.push({
-      message: `no merge-base with ${base}, so migrations were not checked; fetch ${base}`,
-    })
-    return { errors, warnings }
-  }
+  const mergeBase = findMergeBase(root, base, 'migrations', (message) =>
+    unresolved.push({ message }),
+  )
+  if (!mergeBase) return { errors, warnings }
 
   // Without rename detection a rename is a delete plus an add, so the delete is caught.
   const fields = git(
+    root,
     'diff',
     '--no-renames',
     '--name-status',
@@ -71,22 +58,13 @@ export function guardMigrations(
   if (changed.length === 0) return { errors, warnings }
 
   // The latest release on the base, not the merge-base: one cut after the branch forked counts.
-  let tag: string | null = null
-  try {
-    tag = git('describe', '--tags', '--abbrev=0', '--match', 'v*', base)
-  } catch {
+  const tag = tryGit(root, 'describe', '--tags', '--abbrev=0', '--match', 'v*', base)?.trim()
+  if (!tag) {
     unresolved.push({
       message: `no release tag (v*) on ${base}, so every changed migration is treated as unreleased; fetch tags`,
     })
   }
-  const released = (file: string) => {
-    try {
-      git('cat-file', '-e', `${tag}:${file}`)
-      return true
-    } catch {
-      return false
-    }
-  }
+  const released = (file: string) => tryGit(root, 'cat-file', '-e', `${tag}:${file}`) !== null
 
   for (const { status, file } of changed) {
     const change = status === 'D' ? 'deleted or renamed' : 'edited'
@@ -134,7 +112,7 @@ if (import.meta.main) {
     if (positionals.length > 0) usage('--guard takes no files')
     if (values.base === '') usage('--base needs a ref, such as --base origin/master')
     const { errors, warnings } = guardMigrations(root, {
-      base: values.base ?? 'origin/master',
+      base: values.base ?? DEFAULT_BASE,
       requireBase: values.base !== undefined,
     })
     const annotate = !!process.env.GITHUB_ACTIONS

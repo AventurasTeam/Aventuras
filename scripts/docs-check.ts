@@ -12,12 +12,19 @@
  *
  * A base git cannot resolve fails the run when given with --base, and warns when it is the default.
  */
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { Lexer, marked, type Token, type Tokens } from 'marked'
 import { parse as parseYaml } from 'yaml'
+import {
+  DEFAULT_BASE,
+  findMergeBase,
+  git,
+  listFiles,
+  lsTree,
+  type BaseOptions,
+} from './shared/git.ts'
 
 export const AGENTS_BLOCK_MAX_LINES = 40
 
@@ -79,13 +86,10 @@ export interface Result {
   removed: string[]
 }
 
-export interface Options {
+/** Without a `base`, nothing is compared with merged history. */
+export interface Options extends BaseOptions {
   write?: boolean
   strict?: boolean
-  /** The ref whose merged ADRs' summaries must not change. Without one, that check is skipped. */
-  base?: string
-  /** A `base` git cannot resolve is an error, not a warning: the caller named it. */
-  requireBase?: boolean
 }
 
 export function docsCheck(
@@ -107,15 +111,14 @@ export function docsCheck(
     .filter((a): a is Adr => a !== null)
     .sort(byFilename)
   const bySlug = indexAdrs(adrs, errors)
-  const mergeBase = base ? resolveMergeBase(root, base, requireBase ? errors : warnings) : null
-  if (mergeBase) checkMergedSummaries(root, mergeBase, bySlug, errors)
-  const mergedMigrations = mergeBase
-    ? new Set(
-        gitAt(root, 'ls-tree', '-r', '-z', '--name-only', mergeBase, '--', MIGRATIONS_DIR).split(
-          '\0',
-        ),
+  const unresolved = requireBase ? errors : warnings
+  const mergeBase = base
+    ? findMergeBase(root, base, 'merged summaries and new migrations', (message) =>
+        unresolved.push(message),
       )
     : null
+  if (mergeBase) checkMergedSummaries(root, mergeBase, bySlug, errors)
+  const mergedMigrations = mergeBase ? new Set(lsTree(root, mergeBase, MIGRATIONS_DIR)) : null
 
   const scoped = new Map<string, Adr[]>()
   const { dirs } = indexFiles(files)
@@ -294,23 +297,6 @@ export function docsCheck(
     written,
     removed,
   }
-}
-
-function listFiles(root: string): string[] {
-  const out = execFileSync(
-    'git',
-    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
-    {
-      cwd: root,
-      maxBuffer: 64 * 1024 * 1024,
-    },
-  ).toString('utf8')
-  const files = new Set(
-    out
-      .split('\0')
-      .filter((f) => f && statSync(path.join(root, f), { throwIfNoEntry: false })?.isFile()),
-  )
-  return [...files].sort()
 }
 
 function indexFiles(files: string[]) {
@@ -673,25 +659,6 @@ function spliceBlock(
   return `${[before, after].filter(Boolean).join('\n\n')}\n`
 }
 
-function gitAt(root: string, ...args: string[]): string {
-  return execFileSync('git', args, {
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'ignore'],
-    maxBuffer: 64 * 1024 * 1024,
-  }).toString('utf8')
-}
-
-function resolveMergeBase(root: string, base: string, unresolved: string[]): string | null {
-  try {
-    return gitAt(root, 'merge-base', 'HEAD', base).trim()
-  } catch {
-    unresolved.push(
-      `no merge-base with ${base}, so merged summaries and new migrations were not checked; fetch ${base}`,
-    )
-    return null
-  }
-}
-
 /**
  * A merged ADR's summary is its ruling: it never changes, and its slug never disappears. Compares
  * against the merge-base, reading only the frontmatter there, so history is never held to today's
@@ -703,14 +670,11 @@ function checkMergedSummaries(
   bySlug: Map<string, Adr>,
   errors: string[],
 ): void {
-  const git = (...args: string[]) => gitAt(root, ...args)
-  const merged = git('ls-tree', '-r', '-z', '--name-only', mergeBase, '--', DECISIONS_DIR)
-    .split('\0')
-    .filter((f) => f.endsWith('.md'))
+  const merged = lsTree(root, mergeBase, DECISIONS_DIR).filter((f) => f.endsWith('.md'))
   for (const file of merged) {
     const match = FILENAME.exec(path.posix.basename(file))
     if (!match) continue
-    const { data } = splitFrontmatter(git('show', `${mergeBase}:${file}`))
+    const { data } = splitFrontmatter(git(root, 'show', `${mergeBase}:${file}`))
     let front: unknown = null
     try {
       front = data === null ? null : parseYaml(data)
@@ -908,7 +872,7 @@ if (import.meta.main) {
   const result = docsCheck(root, {
     write: values.write,
     strict: values.strict,
-    base: values.base ?? 'origin/master',
+    base: values.base ?? DEFAULT_BASE,
     requireBase: values.base !== undefined,
   })
   for (const file of result.written) console.log(`docs-check: wrote ${file}`)
