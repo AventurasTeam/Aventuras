@@ -41,26 +41,13 @@ function isListed(dirName: string, installed: Listing): boolean {
   return installed.some((m) => m.dirName === dirName)
 }
 
-// A saved pick goes once its post-write scan, or a later one, lands: an earlier scan may predate
-// the write. Unchanged input comes back as is.
-function keepUnsettledListed(
-  changes: InstalledModelRunsState['epChanges'],
-  installed: Listing,
-  landed: number,
-): InstalledModelRunsState['epChanges'] {
-  const kept = Object.entries(changes).filter(
-    ([dirName, change]) =>
-      !(change.status === 'saved' && change.refresh <= landed) && isListed(dirName, installed),
-  )
-  return kept.length === Object.keys(changes).length ? changes : Object.fromEntries(kept)
-}
-
-function keepListedFolders(
-  runs: InstalledModelRunsState['testRuns'],
-  installed: Listing,
-): InstalledModelRunsState['testRuns'] {
-  const kept = Object.entries(runs).filter(([dirName]) => isListed(dirName, installed))
-  return kept.length === Object.keys(runs).length ? runs : Object.fromEntries(kept)
+// Unchanged input comes back as is.
+function keepWhere<T>(
+  entries: Readonly<Record<string, T>>,
+  keep: (dirName: string, entry: T) => boolean,
+): Readonly<Record<string, T>> {
+  const kept = Object.entries(entries).filter(([dirName, entry]) => keep(dirName, entry))
+  return kept.length === Object.keys(entries).length ? entries : Object.fromEntries(kept)
 }
 
 export const installedModelRunsStore = {
@@ -100,8 +87,14 @@ export const installedModelRunsStore = {
    */
   keepListed: (installed: Listing, landed: number): void =>
     store.setState((s) => {
-      const epChanges = keepUnsettledListed(s.epChanges, installed, landed)
-      const testRuns = keepListedFolders(s.testRuns, installed)
+      // A saved pick goes once its post-write scan, or a later one, lands: an earlier scan may
+      // predate the write.
+      const epChanges = keepWhere(
+        s.epChanges,
+        (dirName, change) =>
+          !(change.status === 'saved' && change.refresh <= landed) && isListed(dirName, installed),
+      )
+      const testRuns = keepWhere(s.testRuns, (dirName) => isListed(dirName, installed))
       return epChanges === s.epChanges && testRuns === s.testRuns ? s : { epChanges, testRuns }
     }),
   __reset: (): void => store.setState(INITIAL, true),
