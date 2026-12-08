@@ -64,6 +64,8 @@ const DOC_PATH = /(?<![\w./-])docs\/[\w./-]*?\.md(?![\w-])(?:#[\w-]+)?/g
 const HTML_ID = /<a\s(?:[^>]*\s)?(?:id|name)="([^"]+)"/g
 const GLOB = /[*?[\]{}!\\]/
 
+type YamlMap = Record<string, unknown>
+
 type State = 'active' | 'deprecated' | 'superseded' | 'retired'
 
 interface Adr {
@@ -364,6 +366,7 @@ function indexFiles(files: string[]): FileIndex {
   return { files: new Set(files), dirs }
 }
 
+/** The tag vocabulary, in file order: tag to one-line description. */
 function loadTags(ws: Workspace, errors: Problem[]): Map<string, string> {
   const tags = new Map<string, string>()
   if (!ws.files.includes(TAGS_FILE)) {
@@ -373,16 +376,9 @@ function loadTags(ws: Workspace, errors: Problem[]): Map<string, string> {
     })
     return tags
   }
-  let data: unknown
-  try {
-    data = parseYaml(ws.read(TAGS_FILE))
-  } catch (e) {
-    errors.push({ file: TAGS_FILE, message: `is not valid YAML: ${firstLine(e)}` })
-    return tags
-  }
-  if (data === null || data === undefined) return tags
-  if (!isRecord(data)) {
-    errors.push({ file: TAGS_FILE, message: 'must be a map of tag to one-line description' })
+  const data = parseYamlMap(ws.read(TAGS_FILE), 'a map of tag to one-line description')
+  if (typeof data === 'string') {
+    errors.push({ file: TAGS_FILE, message: data })
     return tags
   }
   for (const [tag, description] of Object.entries(data)) {
@@ -416,20 +412,8 @@ function parseAdr(
   }
   const fail = (message: string) => errors.push({ file, message })
 
-  const { data } = splitFrontmatter(text)
-  let fm: unknown = null
-  if (data === null) {
-    fail('missing frontmatter; copy it from docs/adr-template.md')
-  } else {
-    try {
-      fm = parseYaml(data) ?? {}
-    } catch (e) {
-      fail(`frontmatter is not valid YAML: ${firstLine(e)}`)
-    }
-  }
-  const front = isRecord(fm) ? fm : {}
-  if (fm !== null && !isRecord(fm)) fail('frontmatter must be a map of fields')
-
+  const { front, problem } = readFrontmatter(text)
+  if (problem) fail(problem)
   for (const key of Object.keys(front)) {
     if (!FRONTMATTER_KEYS.includes(key)) {
       fail(`unknown frontmatter key "${key}"; allowed: ${FRONTMATTER_KEYS.join(', ')}`)
@@ -769,15 +753,8 @@ function checkMergedSummaries(
     named.map(({ file }) => `${mergeBase}:${file}`),
   )
   named.forEach(({ file, slug }, i) => {
-    const { data } = splitFrontmatter(texts[i])
-    let front: unknown = null
-    try {
-      front = data === null ? null : parseYaml(data)
-    } catch {
-      return
-    }
-    if (!isRecord(front) || typeof front.summary !== 'string' || !front.summary.trim()) return
-    const summary = oneLine(front.summary)
+    const summary = mergedSummary(texts[i])
+    if (summary === null) return
     const current = bySlug.get(slug)
     if (!current) {
       errors.push({
@@ -791,6 +768,12 @@ function checkMergedSummaries(
       })
     }
   })
+}
+
+/** The summary in a merged ADR's frontmatter, or null when there is none to hold it to. */
+function mergedSummary(text: string): string | null {
+  const { summary } = readFrontmatter(text).front
+  return typeof summary === 'string' && summary.trim() ? oneLine(summary) : null
 }
 
 interface Link {
@@ -905,6 +888,30 @@ function splitFrontmatter(text: string): { data: string | null; body: string } {
   return { data: text.slice(4, end + 1), body: text.slice(end + 4) }
 }
 
+/** An ADR's frontmatter fields; with a problem, which says why, there are none. */
+function readFrontmatter(text: string): { front: YamlMap; problem?: string } {
+  const { data } = splitFrontmatter(text)
+  if (data === null) {
+    return { front: {}, problem: 'missing frontmatter; copy it from docs/adr-template.md' }
+  }
+  const front = parseYamlMap(data, 'a map of fields')
+  return typeof front === 'string' ? { front: {}, problem: `frontmatter ${front}` } : { front }
+}
+
+/** `text` as a YAML map, empty when `text` is, or why it is not `expected`. */
+function parseYamlMap(text: string, expected: string): YamlMap | string {
+  let value: unknown
+  try {
+    value = parseYaml(text) ?? {}
+  } catch (error) {
+    const message = Error.isError(error) ? error.message : String(error)
+    return `is not valid YAML: ${message.split('\n')[0]}`
+  }
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as YamlMap)
+    : `must be ${expected}`
+}
+
 function byFilename(a: Adr, b: Adr): number {
   const x = path.posix.basename(a.path)
   const y = path.posix.basename(b.path)
@@ -919,10 +926,6 @@ function isRealDate(year: number, month: number, day: number): boolean {
   )
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function oneLine(text: string): string {
   return text.trim().replace(/\s+/g, ' ')
 }
@@ -933,10 +936,6 @@ function safeDecode(text: string): string {
   } catch {
     return text
   }
-}
-
-function firstLine(error: unknown): string {
-  return String(error instanceof Error ? error.message : error).split('\n')[0]
 }
 
 function printResult(result: Result, strict = false): void {
