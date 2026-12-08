@@ -25,6 +25,7 @@ import {
   lsTree,
   type BaseOptions,
 } from './shared/git.ts'
+import { isMigration, MIGRATIONS_DIR } from './shared/migrations.ts'
 
 export const AGENTS_BLOCK_MAX_LINES = 40
 
@@ -33,7 +34,6 @@ const EVIDENCE_DIR = 'docs/evidence/'
 const README = 'docs/README.md'
 const AGENTS = 'AGENTS.md'
 const TAGS_FILE = 'docs/decision-tags.yml'
-const MIGRATIONS_DIR = 'src-tauri/migrations/'
 const BEGIN_MARKER = '<!-- BEGIN GENERATED: decisions -->'
 const END_MARKER = '<!-- END GENERATED: decisions -->'
 // A summary should fit one 120-column line of the generated list after its `- `; a second,
@@ -234,7 +234,7 @@ export function docsCheck(
     if (buffer.subarray(0, 8000).includes(0)) continue
     const text = buffer.toString('utf8')
     if (!text.includes('ADR(') && !text.includes('docs/')) continue
-    const migration = mergedMigrations && file.startsWith(MIGRATIONS_DIR) && file.endsWith('.sql')
+    const migration = mergedMigrations && isMigration(file)
     if (migration && mergedMigrations.has(file)) continue
     text.split('\n').forEach((line, i) => {
       const where = `${file}:${i + 1}`

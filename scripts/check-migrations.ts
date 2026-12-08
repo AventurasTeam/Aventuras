@@ -8,12 +8,11 @@
  * The guard compares HEAD with its merge-base with <ref> (origin/master). A base or release tag git
  * cannot find fails the run when --base is given, and warns when it is the default.
  */
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { DEFAULT_BASE, findMergeBase, git, tryGit, type BaseOptions } from './shared/git.ts'
-
-const MIGRATIONS_DIR = 'src-tauri/migrations'
+import { listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
 
 interface Problem {
   file?: string
@@ -125,13 +124,10 @@ if (import.meta.main) {
     if (errors.length > 0) process.exitCode = 1
   } else {
     if (values.base !== undefined) usage('--base needs --guard')
-    const dir = path.join(root, MIGRATIONS_DIR)
     const files =
       positionals.length > 0
         ? positionals
-        : readdirSync(dir)
-            .filter((f) => f.endsWith('.sql'))
-            .map((f) => path.join(dir, f))
+        : listMigrations(root).map((file) => path.join(root, file))
     const crlf = findCrlf(files)
     for (const file of crlf) console.error(`CRLF line endings detected: ${file}`)
     if (crlf.length > 0) process.exitCode = 1

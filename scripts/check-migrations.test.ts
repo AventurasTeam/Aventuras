@@ -3,9 +3,9 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findCrlf, guardMigrations } from './check-migrations.ts'
 import type { BaseOptions } from './shared/git.ts'
+import { listMigrations, MIGRATIONS_DIR as DIR } from './shared/migrations.ts'
 import { commit, git, runScript, tempDir, tempRepo, write } from './shared/test-repo.ts'
 
-const DIR = 'src-tauri/migrations'
 const first = `${DIR}/001_a.sql`
 const second = `${DIR}/002_b.sql`
 
@@ -149,5 +149,13 @@ describe('command line', () => {
     const result = run(['--guard', '--base', 'nope'], { GITHUB_ACTIONS: 'true' })
     expect(result.status).toBe(1)
     expect(result.stdout).toContain('::error::no merge-base with nope')
+  })
+})
+
+describe('listMigrations', () => {
+  it('finds the app migrations, so a stale MIGRATIONS_DIR fails here', () => {
+    expect(listMigrations(path.resolve(import.meta.dirname, '..'))).toContain(
+      `${DIR}/001_initial.sql`,
+    )
   })
 })
