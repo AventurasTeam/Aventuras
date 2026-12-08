@@ -200,6 +200,10 @@ function createWindow(): void {
   windowGuards.set(win.id, guard)
   // Captured now: `webContents` is already destroyed when `closed` fires.
   const senderId = win.webContents.id
+  function releaseSender(): void {
+    importPicks.releaseFor(senderId)
+    downloadAborts.cancelFor(senderId)
+  }
 
   win.once('ready-to-show', () => win.show())
 
@@ -231,8 +235,7 @@ function createWindow(): void {
   win.webContents.on('render-process-gone', () => {
     guard.guarded = false
     guard.confirmedReload = false
-    importPicks.releaseFor(senderId)
-    downloadAborts.cancelFor(senderId)
+    releaseSender()
   })
 
   // will-prevent-unload fires instead of a prompt on a blocked unload. Doing nothing keeps the
@@ -261,8 +264,7 @@ function createWindow(): void {
     guard.guarded = false
     guard.confirmedReload = false
     // The document holding a pick's handle, or running a download, went with the navigation.
-    importPicks.releaseFor(senderId)
-    downloadAborts.cancelFor(senderId)
+    releaseSender()
   })
 
   // Fail-open: only a live renderer that armed the guard gets asked.
@@ -278,8 +280,7 @@ function createWindow(): void {
   })
   win.on('closed', () => {
     windowGuards.delete(win.id)
-    importPicks.releaseFor(senderId)
-    downloadAborts.cancelFor(senderId)
+    releaseSender()
   })
 
   if (isDev) {
