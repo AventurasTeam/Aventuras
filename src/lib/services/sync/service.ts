@@ -113,6 +113,7 @@ class SyncService {
       timeAnchors,
       storedRecords,
       worldStateMarks,
+      styleReviews,
     ] = await Promise.all([
       database.getStoryEntries(storyId),
       database.getCharacters(storyId),
@@ -128,6 +129,7 @@ class SyncService {
       database.getTimeAnchors(storyId),
       database.getWorldStateRecordsForStory(storyId),
       database.getWorldStateMarksForStory(storyId).then(marksForExport),
+      database.getStyleReviews(storyId),
     ])
 
     const worldStateRecords = recordsForExport(storedRecords, tracking, Date.now(), worldStateMarks)
@@ -145,7 +147,6 @@ class SyncService {
       items,
       storyBeats,
       lorebookEntries,
-      styleReviewState: storyData.styleReviewState,
       embeddedImages,
       checkpoints,
       branches,
@@ -153,6 +154,7 @@ class SyncService {
       // Omitted when empty, as `exportToAventura` does.
       ...(timeAnchors.length > 0 ? { timeAnchors } : {}),
       ...(worldStateRecords.length > 0 ? { worldStateRecords } : {}),
+      ...(styleReviews.length > 0 ? { styleReviews } : {}),
       // Always written, empty included: import reads an absent field as a file from before marks.
       worldStateMarks,
       // Omitted rather than written as null, so a story with no pack keeps the shape that takes

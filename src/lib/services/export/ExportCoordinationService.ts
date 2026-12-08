@@ -13,6 +13,7 @@ import type {
   StoryBeat,
   Chapter,
   TimeAnchor,
+  StyleReview,
   WorldStateMark,
   WorldStateRecord,
   Entry,
@@ -39,6 +40,7 @@ export interface StoryExportData {
   timeAnchors: TimeAnchor[]
   worldStateRecords: WorldStateRecord[]
   worldStateMarks: WorldStateMark[]
+  styleReviews: StyleReview[]
   /**
    * The story's prompt pack, as much of it as can safely travel. Null when the story has no pack
    * row to point at (a story predating the column, or one whose pack has since been deleted) —
@@ -136,6 +138,7 @@ export async function gatherStoryData(
     timeAnchors,
     worldStateRecords,
     worldStateMarks,
+    styleReviews,
   ] = await Promise.all([
     database.getStoryEntries(storyId),
     database.getCharacters(storyId),
@@ -151,6 +154,7 @@ export async function gatherStoryData(
     database.getTimeAnchors(storyId),
     database.getWorldStateRecordsForStory(storyId),
     database.getWorldStateMarksForStory(storyId).then(marksForExport),
+    database.getStyleReviews(storyId),
   ])
 
   return {
@@ -168,6 +172,7 @@ export async function gatherStoryData(
     timeAnchors,
     worldStateRecords: recordsForExport(worldStateRecords, tracking, Date.now(), worldStateMarks),
     worldStateMarks,
+    styleReviews,
   }
 }
 

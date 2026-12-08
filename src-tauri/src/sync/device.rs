@@ -97,6 +97,8 @@ mod tests {
         "world_state_snapshots",
         "background_images",
         "kept_separate",
+        // Written by the app after a counted narration, never by the user.
+        "style_reviews",
         // Not part of a pack's export, so a transfer could not carry an edit to it.
         "pack_runtime_variables",
     ];

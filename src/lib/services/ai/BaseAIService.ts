@@ -20,6 +20,7 @@ export abstract class BaseAIService {
     templateId: string,
     activityParentId?: string,
     signal?: AbortSignal,
+    { rejectCutOff = false }: { rejectCutOff?: boolean } = {},
   ): Promise<T> {
     return generateStructured(
       {
@@ -29,6 +30,7 @@ export abstract class BaseAIService {
         prompt,
         activityParentId,
         signal,
+        rejectCutOff,
       },
       templateId,
     )

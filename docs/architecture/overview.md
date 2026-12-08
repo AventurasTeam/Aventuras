@@ -492,6 +492,9 @@ which is what keeps them testable.
 Alongside the pipeline, `BackgroundTaskCoordinator` handles what happens _after_ a turn — the chapter
 threshold check, lore management and the style review — on its own dependency object.
 
+The style review runs on the newest narration and is chosen from the current path; see
+[style-reviews-live-on-entries](../decisions/2026-12-04-style-reviews-live-on-entries.md).
+
 ### The generation lease
 
 A generation is bound to the branch it started on, by a lease the initiating handler takes before

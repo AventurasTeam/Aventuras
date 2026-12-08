@@ -32,8 +32,8 @@ import type {
   Item,
   StoryBeat,
   Chapter,
+  StyleGuidance,
 } from '#lib/types/index.ts'
-import type { StyleReviewResult } from './StyleReviewerService'
 import type { TimelineFillResult } from '../retrieval/TimelineFillService'
 
 const log = createLogger('Narrative')
@@ -260,7 +260,7 @@ export interface NarrativeOptions {
   /** Pre-built tiered context block for injection */
   tieredContextBlock?: string
   /** Style review results for avoiding repetition */
-  styleReview?: StyleReviewResult | null
+  styleReview?: StyleGuidance | null
   /** Retrieved chapter context from memory system */
   retrievedChapterContext?: string | null
   /** Abort signal for cancellation */
@@ -447,7 +447,7 @@ export class NarrativeService {
     story: Story | null | undefined,
     worldState: NarrativeWorldState,
     tieredContextBlock?: string,
-    styleReview?: StyleReviewResult | null,
+    styleReview?: StyleGuidance | null,
     retrievedChapterContext?: string | null,
     timelineFillResult?: TimelineFillResult | null,
   ): Promise<{ systemPrompt: string; reinforcement: string }> {

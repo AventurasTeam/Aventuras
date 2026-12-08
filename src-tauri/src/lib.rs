@@ -324,6 +324,12 @@ pub(crate) fn migrations() -> Vec<Migration> {
             sql: include_str!("../migrations/048_hold_sync_suspend.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 49,
+            description: "style_reviews",
+            sql: include_str!("../migrations/049_style_reviews.sql"),
+            kind: MigrationKind::Up,
+        },
     ]
 }
 
