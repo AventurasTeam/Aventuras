@@ -17,7 +17,14 @@ import path from 'node:path'
 import { Lexer, marked, type Token, type Tokens } from 'marked'
 import { parse as parseYaml } from 'yaml'
 import { baseOption, parseCommandLine, REPO_ROOT } from './shared/cli.ts'
-import { findMergeBase, listFiles, lsTree, readBlobs, type BaseOptions } from './shared/git.ts'
+import {
+  findMergeBase,
+  grepFiles,
+  listFiles,
+  lsTree,
+  readBlobs,
+  type BaseOptions,
+} from './shared/git.ts'
 import { isMigration, MIGRATIONS_DIR } from './shared/migrations.ts'
 import { report, type Problem } from './shared/report.ts'
 
@@ -220,12 +227,11 @@ export function docsCheck(
     }
   }
 
+  const candidates = new Set(grepFiles(root, 'ADR(', 'docs/'))
   for (const file of ws.files) {
-    if (file.startsWith('docs/') || file.endsWith('.md') || SCAN_SKIP.has(file)) continue
-    const buffer = readFileSync(path.join(root, file))
-    if (buffer.subarray(0, 8000).includes(0)) continue
-    const text = buffer.toString('utf8')
-    if (!text.includes('ADR(') && !text.includes('docs/')) continue
+    if (!candidates.has(file) || file.startsWith('docs/') || file.endsWith('.md')) continue
+    if (SCAN_SKIP.has(file)) continue
+    const text = ws.read(file)
     const migration = merged && isMigration(file)
     if (migration && merged.migrations.has(file)) continue
     text.split('\n').forEach((line, i) => {

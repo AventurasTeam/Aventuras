@@ -90,3 +90,17 @@ export function readBlobs(root: string, specs: string[]): string[] {
   }
   return blobs
 }
+
+/** The working tree's text files, untracked ones included, that contain any of `strings`. */
+export function grepFiles(root: string, ...strings: string[]): string[] {
+  // color.ui=always would wrap each name in escape codes, even with -z.
+  const args = ['grep', '--no-color', '--untracked', '-I', '-l', '-z', '-F']
+  args.push(...strings.flatMap((s) => ['-e', s]))
+  try {
+    return run(root, args).toString('utf8').split('\0').filter(Boolean)
+  } catch (error) {
+    // git grep exits 1 when nothing matches.
+    if ((error as { status?: unknown }).status === 1) return []
+    throw error
+  }
+}
