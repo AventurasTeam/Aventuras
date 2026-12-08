@@ -974,6 +974,12 @@ change amends the scope above.
   lands. Default: the rebuilt probe tells them apart, or its copy
   covers both. Found at Slice 7.3's review (2026-12-05).
 
+- **The default embedder card's heading has no heading role.**
+  `components/compounds/embedder-default-card.tsx` renders its section
+  heading as `Text`, not `Heading`. Found at Slice 7.8's review
+  (2026-12-07) and moved here from triage. Default: `Heading` at the
+  panel's section level.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._

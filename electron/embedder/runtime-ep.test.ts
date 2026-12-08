@@ -332,6 +332,34 @@ describe('setRuntimeEp with test: true', () => {
     expect(disposed).toEqual(['coreml'])
     expect(existsSync(join(dir, 'runtime.json'))).toBe(false)
   })
+
+  it.each<[string, number[], string]>([
+    [
+      'NaN',
+      [Number.NaN, Number.NaN],
+      'Execution provider "coreml" produced an embedding with a non-finite value',
+    ],
+    [
+      'infinite',
+      [Number.POSITIVE_INFINITY, 0],
+      'Execution provider "coreml" produced an embedding with a non-finite value',
+    ],
+    ['empty', [], 'Execution provider "coreml" produced an empty embedding'],
+  ])('writes nothing when the test embedding is %s', async (_label, vector, message) => {
+    const { root, dir } = modelFolder({ withMeta: true })
+    __setPipelineFactoryForTest(async () =>
+      fakePipeline(async (texts) => ({
+        tolist: () => texts.map(() => vector),
+        dims: [texts.length, vector.length],
+      })),
+    )
+
+    await expect(
+      changeEp(root, { modelId: MODEL_ID, ep: 'coreml', source: 'user', test: true }),
+    ).resolves.toEqual({ ok: false, message })
+
+    expect(existsSync(join(dir, 'runtime.json'))).toBe(false)
+  })
 })
 
 describe('the retired pipeline', () => {
@@ -470,7 +498,7 @@ describe('the retired pipeline', () => {
   })
 })
 
-// A renderer reload resets the renderer's hold, so main's count must cover the change too (IC2).
+// A renderer reload resets the renderer's hold, so main's count must cover the change too.
 describe("an EP change in main's per-folder call count", () => {
   it('refuses a Remove on the folder while the change runs, and allows one once it ends', async () => {
     const { root, dir } = modelFolder({ withMeta: true })
@@ -550,7 +578,7 @@ describe("an EP change in main's per-folder call count", () => {
   })
 
   // The change has answered, so the Remove passes main's busy check while the old pipeline it
-  // retired is still being disposed: the evict must wait for that release (fix A).
+  // retired is still being disposed: the evict must wait for that release.
   it('holds a Remove issued right after the change answers until the old pipeline is disposed', async () => {
     const { root, dir } = modelFolder({ withMeta: true })
     const disposeGate = deferred()

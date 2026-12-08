@@ -9,6 +9,7 @@ import type {
   StagedImportFile,
 } from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import { EmbedderDownloadError } from './failure'
 import { isValidModelId, resolveHfModel } from './hf-model'
@@ -108,6 +109,13 @@ function writeManifest(dir: Directory, manifest: LocalModelMeta): void {
   }
 }
 
+// An id the rule refuses names no model's folder: `..` resolves to the app's files folder, '' and
+// '.' to the embedders root itself.
+function folderOf(modelId: string): Directory {
+  if (!isValidModelId(modelId)) throw new Error(`${modelId} is not a valid model id`)
+  return modelDir(modelId)
+}
+
 // A committed install is never a partial: no download, stage or delete touches a folder holding one.
 function holdsManifest(dir: Directory): boolean {
   return new File(dir, 'meta.json').exists
@@ -143,12 +151,11 @@ async function stagePick(
 ): Promise<StagedImportFile[]> {
   const picked = resolveImportPick(handle)
   if (!picked) throw new Error('This file pick is no longer available; pick the files again')
-  if (!isValidModelId(modelId)) throw new Error(`${modelId} is not a valid model id`)
+  const dir = folderOf(modelId)
   const problem = importSetProblem(picked)
   if (problem) throw new Error(importSetMessage(problem))
   const targets = picked.map((file) => ({ uri: file.uri, fileName: stagedFileName(file.name) }))
 
-  const dir = modelDir(modelId)
   if (holdsManifest(dir)) throw new Error(`${modelId} is already installed`)
   if (dir.exists) {
     // A leftover partial: a smoke test that failed in it may have left its session cached.
@@ -168,7 +175,15 @@ async function stagePick(
     }
     if (isCancelled()) throw new ImportCancelledError()
   } catch (error) {
-    if (dir.exists) dir.delete()
+    // The copy's error is the one to report: a folder left behind with no meta.json is a partial.
+    try {
+      if (dir.exists) dir.delete()
+    } catch (cleanupError) {
+      logger.warn('embedder.import_cleanup_failed', {
+        dir: dir.uri,
+        error: messageOf(cleanupError),
+      })
+    }
     throw error
   }
   return staged
@@ -189,7 +204,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     async downloadFile({ modelId, row, onProgress }) {
       // Each attempt starts uncancelled: a Cancel stops the attempt it lands on, never the next.
       cancelled = false
-      const dir = modelDir(modelId)
+      const dir = folderOf(modelId)
       if (holdsManifest(dir)) {
         throw new EmbedderDownloadError(
           'invalid-request',
@@ -274,7 +289,7 @@ export function createEmbedderDownloadDriver(): DialogDriver {
 
     // Native has no stream-time hash (desktop hashes inline in main), so read the file back.
     async computeSha256({ modelId, fileName }) {
-      return (await hashFile(new File(modelDir(modelId), fileName))).toLowerCase()
+      return (await hashFile(new File(folderOf(modelId), fileName))).toLowerCase()
     },
 
     async cancelDownload() {
@@ -309,25 +324,31 @@ export function createEmbedderDownloadDriver(): DialogDriver {
     smokeTestEmbed: ({ modelId }) => smokeTestLocal(modelId),
 
     async persistInstall(args) {
-      const { modelId } = args
-      const { licenseText, attestation, manifest } = await checkInstallArgs(args, sha256Hex)
+      const { modelId, licenseText, attestation, manifest } = checkInstallArgs(args)
+      const dir = folderOf(modelId)
       const meta = localModelMetaSchema.parse({
         id: modelId,
         installedAt: attestation.timestamp,
         ...manifest,
       })
-      const dir = modelDir(modelId)
+      // Hashed from the text LICENSE.txt receives, as desktop main does.
+      const recorded =
+        licenseText === null
+          ? attestation
+          : { ...attestation, licenseSha256: await sha256Hex(licenseText) }
       if (!dir.exists) dir.create({ intermediates: true })
       if (licenseText !== null) new File(dir, 'LICENSE.txt').write(licenseText)
-      new File(dir, '.attestation').write(JSON.stringify(attestation, null, 2))
+      new File(dir, '.attestation').write(JSON.stringify(recorded, null, 2))
       writeManifest(dir, meta)
     },
 
     async deletePartial(modelId) {
-      const dir = modelDir(modelId)
-      if (holdsManifest(dir)) return
+      const dir = folderOf(modelId)
+      if (holdsManifest(dir)) return 'kept-installed'
       await evictBundle(modelId)
-      if (dir.exists) dir.delete()
+      if (!dir.exists) return 'absent'
+      dir.delete()
+      return 'deleted'
     },
   }
 }

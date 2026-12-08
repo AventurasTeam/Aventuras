@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { mainExecutionProviders } from './execution-providers'
+import { isMainExecutionProvider, type ExecutionProviderName } from './execution-providers'
 import { inspectForWrite, requireModelDir } from './paths'
 import { retirePipeline, testPipelineUnder } from './service'
 import { messageOf } from './thrown'
@@ -35,7 +35,7 @@ function parseRequest(
 
 async function writeRuntimeFile(
   dir: string,
-  contents: { ep: string; source: 'catalog' | 'user' },
+  contents: { ep: ExecutionProviderName; source: 'catalog' | 'user' },
 ): Promise<void> {
   const tmp = join(dir, `${RUNTIME_FILE}.${randomUUID()}.tmp`)
   try {
@@ -69,7 +69,7 @@ export async function setRuntimeEp(
     const parsed = parseRequest(args)
     if (!parsed.ok) return parsed
     const { modelId, ep, source, test } = parsed.request
-    if (!mainExecutionProviders().includes(ep)) {
+    if (!isMainExecutionProvider(ep)) {
       return { ok: false, message: `Execution provider "${ep}" is not available on this platform` }
     }
     const dir = requireModelDir(modelId, deps.root)

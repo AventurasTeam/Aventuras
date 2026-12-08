@@ -5,9 +5,20 @@ import { join } from 'node:path'
 
 import { CORE_LOCAL_FILES } from './core-files'
 import { claimFolder } from './folder-claims'
-import { assertSafeFileName, assertSha256, holdsManifest, inspectForWrite } from './paths'
+import {
+  assertSafeFileName,
+  assertSha256,
+  holdsManifest,
+  inspectForWrite,
+  UnsafeWriteTargetError,
+} from './paths'
 import { messageOf } from './thrown'
-import type { EmbedderAttestation, EmbedderDownloadReason, EmbedderManifestInput } from './types'
+import type {
+  EmbedderAttestation,
+  EmbedderDeletePartialOutcome,
+  EmbedderDownloadReason,
+  EmbedderManifestInput,
+} from './types'
 
 export type DownloadResult =
   | { ok: true; sha256: string }
@@ -41,24 +52,47 @@ async function hashExistingBytes(hash: ReturnType<typeof createHash>, path: stri
   for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
 }
 
+type Refusal = { reason: 'invalid-request' | 'disk'; message: string }
+
 // Refuses a link on the write path (bytes would leave the root) and a folder holding meta.json (a
-// committed install). A folder that is a file is left to mkdir, which reports the disk failure.
+// committed install). A folder that is a file, or any check the disk fails, is left to mkdir.
 async function downloadRefusal(
   destDir: string,
   partPath: string,
   finalPath: string,
-): Promise<string | null> {
+): Promise<Refusal | null> {
   try {
     if ((await inspectForWrite(destDir)) !== 'directory') return null
     if (await holdsManifest(destDir)) {
-      return `Refusing to download into an installed model: ${destDir}`
+      return {
+        reason: 'invalid-request',
+        message: `Refusing to download into an installed model: ${destDir}`,
+      }
     }
     await inspectForWrite(partPath)
     await inspectForWrite(finalPath)
     return null
   } catch (error) {
-    return messageOf(error)
+    const reason = error instanceof UnsafeWriteTargetError ? 'invalid-request' : 'disk'
+    return { reason, message: messageOf(error) }
   }
+}
+
+// A stage and an install commit don't wait on a download, so the folder can become an install while
+// the request is out: each write after it checks again. A refused .part, which no install lists, goes.
+async function lateRefusal(
+  destDir: string,
+  partPath: string,
+  finalPath: string,
+): Promise<Refusal | null> {
+  const refusal = await downloadRefusal(destDir, partPath, finalPath)
+  // Only inside a real folder: through a linked one the rm would reach outside the root.
+  if (refusal !== null && (await holdsManifest(destDir).catch(() => false))) {
+    await rm(partPath, { force: true }).catch((cleanupError: unknown) => {
+      console.warn(`[embedder] removing the refused download's ${partPath} failed:`, cleanupError)
+    })
+  }
+  return refusal
 }
 
 // Assumes one in-flight download per file: the download dialog serializes the
@@ -79,7 +113,7 @@ async function downloadAttempt(
   if (signal?.aborted) return { ok: false, reason: 'cancelled', message: 'Download cancelled' }
 
   const refusal = await downloadRefusal(destDir, partPath, finalPath)
-  if (refusal !== null) return { ok: false, reason: 'invalid-request', message: refusal }
+  if (refusal !== null) return { ok: false, ...refusal }
 
   try {
     await mkdir(destDir, { recursive: true })
@@ -130,6 +164,8 @@ async function downloadAttempt(
         await hashExistingBytes(existingHash, partPath)
         const sha256 = existingHash.digest('hex')
         if (sha256 === expectedSha256.toLowerCase()) {
+          const refusal = await lateRefusal(destDir, partPath, finalPath)
+          if (refusal !== null) return { ok: false, ...refusal }
           await rename(partPath, finalPath)
           return { ok: true, sha256 }
         }
@@ -155,6 +191,12 @@ async function downloadAttempt(
   }
   if (!response.body) {
     return { ok: false, reason: 'network', message: 'Response had no body' }
+  }
+
+  const openRefused = await lateRefusal(destDir, partPath, finalPath)
+  if (openRefused !== null) {
+    await response.body.cancel().catch(() => {})
+    return { ok: false, ...openRefused }
   }
 
   // A 206 whose range doesn't actually start where our .part ends would splice
@@ -233,6 +275,8 @@ async function downloadAttempt(
     }
   }
 
+  const renameRefused = await lateRefusal(destDir, partPath, finalPath)
+  if (renameRefused !== null) return { ok: false, ...renameRefused }
   try {
     await rename(partPath, finalPath)
   } catch (error) {
@@ -330,10 +374,18 @@ function validatedFileHashes(
   return hashes
 }
 
+// Hashed here, from the text LICENSE.txt receives (writeFile encodes a string as UTF-8): a hash the
+// renderer named could describe any text.
+function licenseSha256(licenseText: string | null): string {
+  if (licenseText === null) throw new Error('A licensed install needs its license text')
+  return createHash('sha256').update(licenseText, 'utf8').digest('hex')
+}
+
 // Rebuilt from checked fields, as the manifest is, so no unknown key reaches .attestation.
 function validatedAttestation(
   value: unknown,
   manifest: EmbedderManifestInput,
+  licenseText: string | null,
 ): EmbedderAttestation {
   if (typeof value !== 'object' || value === null) {
     throw new Error('Invalid attestation: expected an object')
@@ -353,7 +405,7 @@ function validatedAttestation(
       return {
         source: 'catalog',
         timestamp,
-        licenseSha256: requireString(raw.licenseSha256, 'licenseSha256'),
+        licenseSha256: licenseSha256(licenseText),
         sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
         revision: requireString(raw.revision, 'revision'),
       }
@@ -367,7 +419,7 @@ function validatedAttestation(
         timestamp,
         licenseName: requireString(raw.licenseName, 'licenseName'),
         licenseKind,
-        licenseSha256: requireString(raw.licenseSha256, 'licenseSha256'),
+        licenseSha256: licenseSha256(licenseText),
         sourceUrl: requireString(raw.sourceUrl, 'sourceUrl'),
         revision: requireString(raw.revision, 'revision'),
         files: validatedFileHashes(raw.files, manifest.files),
@@ -403,6 +455,9 @@ async function prepareInstallFolder(destDir: string): Promise<void> {
   const folder = await inspectForWrite(destDir)
   if (folder === 'file') throw new Error(`Refusing to install into a file: ${destDir}`)
   if (folder === 'absent') await mkdir(destDir, { recursive: true })
+  if (await holdsManifest(destDir)) {
+    throw new Error(`Refusing to install over an installed model: ${destDir}`)
+  }
 }
 
 // meta.json is the install's commit marker: a failure before the rename must leave none.
@@ -417,16 +472,24 @@ async function commitManifest(destDir: string, meta: Record<string, unknown>): P
   }
 }
 
+/** Commits an install into `destDir`. The other fields are the renderer's `EmbedderPersistInstallArgs`,
+ *  unchecked: each is validated before anything is written. */
 export async function persistInstall(args: {
   destDir: string
   modelId: string
-  licenseText: string | null
-  attestation: EmbedderAttestation
-  manifest: EmbedderManifestInput
+  source: unknown
+  licenseText: unknown
+  attestation: unknown
+  manifest: unknown
 }): Promise<void> {
   const manifest = validatedManifest(args.manifest)
-  const attestation = validatedAttestation(args.attestation, manifest)
+  if (args.source !== manifest.source) {
+    throw new Error(
+      `Install source ${String(args.source)} does not match manifest source ${manifest.source}`,
+    )
+  }
   const licenseText = validatedLicenseText(args.licenseText, manifest.source)
+  const attestation = validatedAttestation(args.attestation, manifest, licenseText)
   const release = claimFolder(args.destDir)
   if (release === null) throw new Error(`Refusing to install: ${args.destDir} is being written`)
   try {
@@ -450,15 +513,16 @@ export async function persistInstall(args: {
 }
 
 /**
- * Deletes an abandoned install's folder. A folder holding a regular meta.json is a committed
- * install and stays, and `beforeDelete` (main evicts the folder's pipeline) runs only for a folder
- * about to go. A linked folder is unlinked, never followed. A folder a stage or an install commit
- * holds is left to it (`'claimed'`): the commit could land between the meta.json check and the rm.
+ * Deletes an abandoned install's folder; one with a regular meta.json is committed and stays
+ * (`'kept-installed'`). `beforeDelete` (main evicts the pipeline) runs first. A link is unlinked,
+ * never followed. A folder a stage or commit holds is `'claimed'` (it could commit mid-check); one
+ * main is running a call on is `'busy'`, checked before and after the eviction (a reload resets
+ * the renderer's hold, not this).
  */
 export async function deletePartial(
   destDir: string,
-  opts: { beforeDelete?: () => Promise<void> } = {},
-): Promise<'deleted' | 'kept-installed' | 'absent' | 'claimed'> {
+  opts: { isFolderBusy: (dir: string) => boolean; beforeDelete?: () => Promise<void> },
+): Promise<EmbedderDeletePartialOutcome> {
   const release = claimFolder(destDir)
   if (release === null) return 'claimed'
   try {
@@ -467,7 +531,9 @@ export async function deletePartial(
       throw error
     })
     if (folder?.isDirectory() && (await holdsManifest(destDir))) return 'kept-installed'
+    if (opts.isFolderBusy(destDir)) return 'busy'
     await opts.beforeDelete?.()
+    if (opts.isFolderBusy(destDir)) return 'busy'
     if (folder === null) return 'absent'
     // Without recursion rm drops a link itself; a real folder goes whole.
     await rm(destDir, { recursive: folder.isDirectory(), force: true })

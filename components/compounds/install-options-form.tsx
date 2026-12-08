@@ -19,7 +19,11 @@ import { t } from '@/lib/i18n'
 import type { InstallOptions } from './embedder-download-dialog-machine'
 import { ExecutionProviderSelect } from './execution-provider-select'
 
-export type InstallOptionsFormValues = InstallOptions & { modelId: string }
+export type InstallOptionsFormValues = InstallOptions & {
+  modelId: string
+  /** The picked graph's repo path; a form offering no graph (an import's) leaves it empty. */
+  graphRepoPath: string
+}
 
 export type InstallOptionsFormProps = {
   defaultValues: InstallOptionsFormValues
@@ -92,7 +96,7 @@ export function InstallOptionsForm({
                   mode="dropdown"
                   label={t('embedder:options.modelFile')}
                   options={graphOptions}
-                  value={field.value ?? undefined}
+                  value={field.value}
                   onValueChange={field.onChange}
                 />
               </View>

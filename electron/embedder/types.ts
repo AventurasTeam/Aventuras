@@ -53,6 +53,12 @@ export type EmbedderAttestation =
       files: Record<string, string>
     }
 
+type WithoutLicenseHash<A> = A extends { licenseSha256: string } ? Omit<A, 'licenseSha256'> : A
+
+/** The attestation a caller supplies: the committing side adds `licenseSha256`, hashing the license
+ *  text it writes to LICENSE.txt. */
+export type EmbedderAttestationRequest = WithoutLicenseHash<EmbedderAttestation>
+
 /** The manifest fields a caller supplies; main adds `id` and `installedAt` and refuses a
  *  manifest whose fields don't validate. */
 export type EmbedderManifestInput = {
@@ -63,6 +69,21 @@ export type EmbedderManifestInput = {
   queryPrefix?: string
 }
 
+type InstallFrom<S extends EmbedderManifestInput['source'], LicenseText extends string | null> = {
+  source: S
+  modelId: string
+  licenseText: LicenseText
+  attestation: Extract<EmbedderAttestationRequest, { source: S }>
+  manifest: EmbedderManifestInput & { source: S }
+}
+
+/** An install commit: its source names the attestation and the manifest, and whether a license text
+ *  comes with it (a custom import fetched none and writes no LICENSE.txt). */
+export type EmbedderPersistInstallArgs =
+  | InstallFrom<'catalog', string>
+  | InstallFrom<'hf-id', string>
+  | InstallFrom<'custom-import', null>
+
 /** A `Test embedder` outcome as recorded in the model's folder. */
 export type EmbedderLastTestOutcome =
   | { at: number; ok: true }
@@ -70,6 +91,15 @@ export type EmbedderLastTestOutcome =
 
 /** A bridge write's outcome: a refusal or failure carries its message. */
 export type EmbedderWriteResult = { ok: true } | { ok: false; message: string }
+
+/** What a partial folder's delete did; only `deleted`/`absent` leave no folder. `kept-installed`:
+ *  committed install; `claimed`: held by a stage or commit; `busy`: an embedder call runs on it. */
+export type EmbedderDeletePartialOutcome =
+  | 'deleted'
+  | 'absent'
+  | 'kept-installed'
+  | 'claimed'
+  | 'busy'
 
 export type EmbedderDownloadProgress = {
   modelId: string
@@ -131,18 +161,12 @@ export type EmbedderBridge = {
     | { ok: false; reason: 'hash-mismatch'; message: string; sha256: string }
     | { ok: false; reason: Exclude<EmbedderDownloadReason, 'hash-mismatch'>; message: string }
   >
-  persistInstall(args: {
-    modelId: string
-    /** Null only for a custom import, which writes no LICENSE.txt. */
-    licenseText: string | null
-    attestation: EmbedderAttestation
-    manifest: EmbedderManifestInput
-  }): Promise<void>
+  persistInstall(args: EmbedderPersistInstallArgs): Promise<void>
   cancelDownload(args: { modelId: string }): Promise<void>
   /** Cancels at the embed's next chunk boundary; a completed or unknown
    *  `requestId` is a no-op. */
   cancelEmbed(args: { requestId: string }): Promise<void>
-  deletePartial(args: { modelId: string }): Promise<void>
+  deletePartial(args: { modelId: string }): Promise<EmbedderDeletePartialOutcome>
   /** Opens the OS file picker. Main keeps the paths; the renderer gets names, sizes and a handle. */
   pickImportFiles(): Promise<
     | { ok: true; pick: { handle: string; files: { name: string; sizeBytes: number }[] } | null }

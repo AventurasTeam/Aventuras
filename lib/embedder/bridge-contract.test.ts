@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+
+import type { EmbedderPersistInstallArgs } from '@/types/embedder-bridge'
 
 const RENDERER_COPY = 'types/embedder-bridge.d.ts'
 const MAIN_COPY = 'electron/embedder/types.ts'
@@ -15,6 +17,35 @@ describe('embedder bridge contract', () => {
     // Containment, not equality: the renderer copy adds a header note and the
     // `declare global` Window augmentation. Shared types must match verbatim.
     expect(renderer).toContain(main)
+  })
+
+  // Checked by the typecheck, not at run time.
+  it('ties an install commit’s attestation, manifest and license text to one source', () => {
+    type From<S extends EmbedderPersistInstallArgs['source']> = Extract<
+      EmbedderPersistInstallArgs,
+      { source: S }
+    >
+    type Replace<T, K extends keyof T, V> = Omit<T, K> & Record<K, V>
+
+    expectTypeOf<From<'catalog'>>().toExtend<EmbedderPersistInstallArgs>()
+    expectTypeOf<
+      Replace<From<'catalog'>, 'licenseText', null>
+    >().not.toExtend<EmbedderPersistInstallArgs>()
+    expectTypeOf<
+      Replace<From<'hf-id'>, 'licenseText', null>
+    >().not.toExtend<EmbedderPersistInstallArgs>()
+    expectTypeOf<
+      Replace<From<'custom-import'>, 'licenseText', string>
+    >().not.toExtend<EmbedderPersistInstallArgs>()
+    expectTypeOf<
+      Replace<From<'custom-import'>, 'manifest', From<'hf-id'>['manifest']>
+    >().not.toExtend<EmbedderPersistInstallArgs>()
+    expectTypeOf<
+      Replace<From<'catalog'>, 'attestation', From<'hf-id'>['attestation']>
+    >().not.toExtend<EmbedderPersistInstallArgs>()
+    expectTypeOf<
+      Replace<From<'catalog'>, 'source', 'hf-id'>
+    >().not.toExtend<EmbedderPersistInstallArgs>()
   })
 
   it('reads two files that actually exist and carry the contract', () => {

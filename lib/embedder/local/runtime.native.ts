@@ -407,7 +407,7 @@ async function testSessionUnder(modelId: string, ep: ExecutionProviderName): Pro
   } catch (error) {
     throw epChangeFailure(error)
   } finally {
-    await releaseBundle(modelId, Promise.resolve(bundle))
+    await releaseSession(modelId, bundle.session)
   }
 }
 

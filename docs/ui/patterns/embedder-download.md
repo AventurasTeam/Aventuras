@@ -99,8 +99,9 @@ Resolutions handed back to the host:
   for it and resolves with its real outcome: `installed`, or the
   commit's `error(persist-failed)`, even for a Cancel landing during a
   failed commit's cleanup.
-- `error(reason)` — fetch / verify / disk failure. Detail surfaces
-  in the dialog; host gets the reason for any logging or follow-up
+- `error(reason)` — fetch / verify / disk failure, or a step that
+  couldn't run ([The install couldn't run](#the-install-couldnt-run)).
+  Detail surfaces in the dialog; host gets the reason for any logging or follow-up
   routing it owns. Cancelling out of a retryable failure (fetch,
   download, verification that couldn't run) resolves this way too,
   and deletes the bytes the failure kept for a retry.
@@ -125,7 +126,8 @@ with no standard text (proprietary tags like `gemma`,
 `license: other`, or none) falls back to the model card body at
 the catalog entry's pinned `huggingfaceRevision`, with the region
 retitled `Model card — license: <tag>` and the card's
-`license_link` rendered as a link when present. See
+`license_link` rendered as a link when present (a repo-relative link
+opens in the repo at the pinned revision). See
 [model-management.md → Download flow](../../memory/model-management.md#download-flow).
 
 ```
@@ -258,12 +260,14 @@ with no pass or fail (the hash itself is written to `.attestation`):
 │ Verifying Xenova/all-MiniLM-L12-v2                          │
 │ ─────────────────────────────────────────────────────────   │
 │                                                             │
-│   ✓ model.onnx           hash matches                       │
-│   · config.json          hash recorded (none published)     │
-│   · tokenizer.json       hash recorded (none published)     │
-│   …  tokenizer_config.json  verifying…                      │
+│   ✓ model.onnx              hash matches                    │
+│   · config.json             hash recorded (none published   │
+│                             to check)                       │
+│   · tokenizer.json          hash recorded (none published   │
+│                             to check)                       │
+│   … tokenizer_config.json   verifying…                      │
 │                                                             │
-│                                                             │
+│                                             [ Cancel ]      │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -338,14 +342,42 @@ not: a digest that was never computed says nothing about the bytes.
 Collapsing the two would tell a user with a missing platform module
 that their download is corrupt.
 
+### The install couldn't run
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ ⚠ The install couldn't run                                  │
+│ ─────────────────────────────────────────────────────       │
+│ The embedder refused to work on this model, so the install  │
+│ stopped.                                                    │
+│                                                             │
+│ Technical detail                                            │
+│ Can't use Xenova/all-MiniLM-L6-v2: a remove of this model   │
+│ is under way.                                               │
+│                                                             │
+│                                              [ Close ]      │
+└─────────────────────────────────────────────────────────────┘
+```
+
+Reachable on every path when a step can't start: the download step,
+the install commit or the import finds its model hold refused because
+a remove of the same id is under way, or the download has nothing to
+install (a curated entry missing from the bundled catalog, a Hugging
+Face id never resolved). The refused step touches nothing on disk.
+Terminal, with Close only, which resolves `error(embedder-error)`. An
+import ends here too, in the failed state, unlike the import's other
+failures, which return to its confirmation
+([Custom-import variant](#custom-import-variant)).
+
 ### Smoke test failed
 
 Reachable on the curated and HF id paths when the files verify but the
 smoke-test embed under the install's EP fails (the import path returns
 to its confirmation instead). Terminal, with Close — the downloaded
 files are deleted, since bytes that hash correctly but can't run must
-never read as installed. The title is `⚠ Model couldn't be loaded`. On
-the HF id path, where the platform offers more than one EP, the failure
+never read as installed
+([Files that couldn't be removed](#files-that-couldnt-be-removed)).
+The title is `⚠ Model couldn't be loaded`. On the HF id path, where the platform offers more than one EP, the failure
 names the picked EP and suggests another:
 
 > The model downloaded and verified, but couldn't run under CPU.
@@ -365,6 +397,19 @@ Reachable when the files verify but writing `LICENSE.txt` /
 `.attestation` / `meta.json` fails. Terminal, with Close — the
 partial install is removed, since a half-written install must never
 read as complete.
+
+### Files that couldn't be removed
+
+A failure that deletes its files (a hash mismatch, a full disk, a
+failed smoke test, a failed commit, and the import's failures) deletes
+them once its step has settled. When the delete fails, or main refuses
+it (another write holds the folder, or a call is running on it), the
+copy says the files couldn't be removed instead of that they were, and
+says how they go: a curated install re-hashes what is on disk and keeps
+the files that match, a Hugging Face id install clears the folder
+before it downloads, and an import clears it before staging. The
+full-disk copy says only that the partial download couldn't be removed
+to reclaim the space.
 
 ### Done
 
@@ -425,8 +470,10 @@ path's downloading → verifying → done states with these differences:
   file the listing gives an LFS SHA256 (the graph, its sidecars, any
   JSON file in LFS) is verified against it like a curated file: a
   mismatch is `Verification failed`, and a retry skips completed
-  files. Every other file has its SHA256 computed as it downloads and
-  shows it as recorded in `verifying`, with no pass or fail (see
+  files. A published SHA256 that isn't 64 hex digits fails the resolve
+  as Unreachable ([Validation rules](#validation-rules)), so a
+  published hash is never dropped. Every other file has its SHA256
+  computed as it downloads and shows it as recorded in `verifying`, with no pass or fail (see
   [Verifying](#verifying)); a retry downloads it from the start again,
   since nothing tells a stale partial from this commit's bytes.
   `.attestation` records every file's SHA256 either way.
@@ -448,8 +495,14 @@ path's downloading → verifying → done states with these differences:
   ends in [Smoke test failed](#smoke-test-failed).
 - **A leftover partial** (a folder under the id with no `meta.json`)
   is cleared before the first download of a dialog run, and the
-  download doesn't start if the clear fails; an in-dialog retry keeps
-  what is there and resumes the files that publish a hash.
+  download doesn't start if the clear fails or deletes nothing (main
+  refuses a folder another write holds or a call of its own runs on,
+  and a folder holding `meta.json` stays): the step ends in
+  [Download failed](#download-failed), whose Retry clears again. Its
+  copy says files left from an earlier attempt couldn't be cleared and
+  nothing was downloaded, not that the disk is full. Once
+  the clear has succeeded, an in-dialog retry keeps what is there and
+  resumes the files that publish a hash.
 
 ### Validation rules
 
@@ -498,7 +551,8 @@ under the copy as technical detail:
   > huggingface.co before downloading.** Aventuras doesn't sign in to
   > Hugging Face, so gated models can't be installed.
 
-- **Unreachable** — a network failure, a timeout or a 5xx:
+- **Unreachable** — a network failure, a timeout, a 5xx, or a listing
+  the app can't read (a published SHA256 that isn't one, say):
 
   > **Aventuras couldn't reach huggingface.co.** Check your connection
   > and try again.
@@ -611,21 +665,35 @@ normalization.
 The `Model id` field is checked as typed: an id breaking the rule, one
 already in the catalog and one already installed each show their
 refusal under it. `Import` stays disabled until the id passes and the
-set is complete (exactly one graph and all three JSON files); an
-incomplete set says what it lacks.
+set is complete: exactly one graph and all three JSON files, and
+otherwise only `*.onnx_data` sidecars named by main's file-name rule,
+no name picked twice. A set that breaks it reads
+`These files don't make a complete model.` and names its first
+problem, checked in this order: the graph count
+(`Pick exactly one .onnx graph (found 2).`), the missing files
+(`Missing: tokenizer.json`), then any other file, a name picked twice
+included (`Not part of a model: notes.txt`).
 
 `Import` runs `importing` through copying, testing and saving, then
 `done`. A failure there deletes the staged folder and returns to the
 confirmation with the picks and the values kept and the failure shown:
 a smoke test that failed under an EP says so and invites another EP
 (where the platform offers one EP, it says only that the test failed);
-either way the copy says the copied files were removed. Importing again
+either way the copy says the copied files were removed, or that they
+couldn't be and importing again under the id clears them first
+([Files that couldn't be removed](#files-that-couldnt-be-removed)). Importing again
 copies the files again and builds a fresh session.
 
 The license-related states (fetch in-flight, fetch failed) don't
 apply — there's no live license to fetch, and the user's
 self-attestation doesn't need a hash check beyond the file SHA256s
 already shown in the confirmation.
+
+A failed stage (the copy, or the `runtime.json` write after it) shows
+the lead `The model's folder couldn't be prepared.` with the error as
+technical detail. A hold refused because a remove of the id is under
+way doesn't return to the confirmation: the import ends in
+[The install couldn't run](#the-install-couldnt-run), with Close only.
 
 ## Invocation contract
 
@@ -677,11 +745,12 @@ above that footer.
 
 ## Accessibility
 
-Standard modal contract: focus trap inside the dialog while open,
-Escape closes (resolves as `cancelled` or `declined` per state; once
-the install commit has started, it waits for the commit and resolves
-with its real outcome),
-title bound to `aria-labelledby`, license text region has its own
+Standard modal contract: focus trap inside the dialog while open;
+Escape closes as the state's own dismissing button does (`declined`
+from the license, `error(reason)` from a failed state, a collision
+included, `cancelled` from any other; once the install commit has
+started it waits for the commit and resolves with its real outcome);
+title bound to `aria-labelledby`; license text region has its own
 `aria-label` so screen readers can navigate into it. License text
 is not paraphrased — it's read verbatim as fetched.
 
@@ -700,12 +769,16 @@ is not paraphrased — it's read verbatim as fetched.
   per
   [model-management.md → License attestation](../../memory/model-management.md#license-attestation);
   the dialog never disturbs them.
-- **`init` prop referential stability.** Three container effects
+- **`init` prop referential stability.** Four container effects
+  (the card fetch, the download, the verify and the import steps)
   depend on the whole `init` object reference. If a host re-renders
-  mid-download with a structurally-equal but newly-allocated `init`
-  object, the effect's cleanup arm cancels the in-flight download
-  and the loop restarts from `files[0]`. The cancellation flag
+  mid-step with a structurally-equal but newly-allocated `init`
+  object, the effect's cleanup arm cancels the running step and it
+  starts over (a download from `files[0]`). The cancellation flag
   preserves correctness-of-state but resets user progress. Hosts
   memoize `init` (App Settings' panel builds one per open); narrowing
-  the effect deps to stable primitives (`init.entry.id`,
-  `init.entry.revision`) stays open until a host can't.
+  the effect deps to stable primitives stays open until a host can't.
+  Only a catalog init carries an id and a revision
+  (`init.entry.id`, `init.entry.revision`); a Hugging Face id init
+  has its `input` string, and an import init its pick's
+  `bundle.handle`.

@@ -52,7 +52,7 @@ function makeBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge {
     persistInstall: vi.fn(async () => undefined),
     cancelDownload: vi.fn(async () => undefined),
     cancelEmbed: vi.fn(async () => undefined),
-    deletePartial: vi.fn(async () => undefined),
+    deletePartial: vi.fn(async () => 'deleted' as const),
     removeInstalled: vi.fn(async () => ({ ok: true }) as const),
     onDownloadProgress: vi.fn(() => () => {}),
     setRuntimeEp: vi.fn(async () => ({ ok: true }) as const),
@@ -72,14 +72,10 @@ function installBridge(overrides: Partial<EmbedderBridge> = {}): EmbedderBridge 
   return bridge
 }
 
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-}
+type ArgsFrom<S extends PersistInstallArgs['source']> = Extract<PersistInstallArgs, { source: S }>
 
-const catalogArgs = (licenseText: string | null): PersistInstallArgs => ({
+const catalogArgs = (licenseText: string): ArgsFrom<'catalog'> => ({
+  source: 'catalog',
   modelId: entry.id,
   licenseText,
   attestation: {
@@ -91,7 +87,8 @@ const catalogArgs = (licenseText: string | null): PersistInstallArgs => ({
   manifest: { source: 'catalog', dim: 384, files: Object.keys(entry.files) },
 })
 
-const hfArgs: PersistInstallArgs = {
+const hfArgs: ArgsFrom<'hf-id'> = {
+  source: 'hf-id',
   modelId: HF_ID,
   licenseText: '',
   attestation: {
@@ -116,7 +113,8 @@ const hfArgs: PersistInstallArgs = {
   },
 }
 
-const importArgs: PersistInstallArgs = {
+const importArgs: ArgsFrom<'custom-import'> = {
+  source: 'custom-import',
   modelId: 'my-org/my-finetune',
   licenseText: null,
   attestation: {
@@ -386,32 +384,34 @@ describe('createEmbedderDownloadDriver — smokeTestEmbed', () => {
 })
 
 describe('createEmbedderDownloadDriver — persistInstall', () => {
-  it('fills the license hash for a catalog install', async () => {
+  it('passes a catalog install with its license text and no hash of it: main hashes what it writes', async () => {
     const bridge = installBridge()
     const args = catalogArgs('MIT License\n\nPermission is hereby granted...')
 
     await createEmbedderDownloadDriver().persistInstall(args)
 
     expect(bridge.persistInstall).toHaveBeenCalledWith({
+      source: 'catalog',
       modelId: entry.id,
       licenseText: args.licenseText,
-      attestation: {
-        ...args.attestation,
-        licenseSha256: await sha256Hex('MIT License\n\nPermission is hereby granted...'),
-      },
+      attestation: args.attestation,
       manifest: args.manifest,
     })
+    expect(vi.mocked(bridge.persistInstall).mock.calls[0]?.[0].attestation).not.toHaveProperty(
+      'licenseSha256',
+    )
   })
 
-  it("hashes an HF-id card's empty license text and passes the files and prefixes through", async () => {
+  it("passes an HF-id card's empty license text, the files and the prefixes through", async () => {
     const bridge = installBridge()
 
     await createEmbedderDownloadDriver().persistInstall(hfArgs)
 
     expect(bridge.persistInstall).toHaveBeenCalledWith({
+      source: 'hf-id',
       modelId: HF_ID,
       licenseText: '',
-      attestation: { ...hfArgs.attestation, licenseSha256: await sha256Hex('') },
+      attestation: hfArgs.attestation,
       manifest: hfArgs.manifest,
     })
   })
@@ -440,9 +440,7 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
     expect(bridge.persistInstall).toHaveBeenCalledWith(importArgs)
   })
 
-  it.each([
-    ['a catalog install with no license text', catalogArgs(null)],
-    ['a custom import with license text', { ...importArgs, licenseText: 'MIT' }],
+  it.each<[string, PersistInstallArgs]>([
     [
       "an HF-id attestation missing a hash for one of the manifest's files",
       {
@@ -451,17 +449,13 @@ describe('createEmbedderDownloadDriver — persistInstall', () => {
       },
     ],
     [
-      'an attestation whose source differs from the manifest',
-      { ...importArgs, manifest: hfArgs.manifest },
-    ],
-    [
       "an attestation missing a hash for one of the manifest's files",
       {
         ...importArgs,
         attestation: { ...importArgs.attestation, files: { 'model.onnx': STREAMED } },
       },
     ],
-  ] as const)('refuses %s before reaching main', async (_label, args) => {
+  ])('refuses %s before reaching main', async (_label, args) => {
     const bridge = installBridge()
 
     await expect(createEmbedderDownloadDriver().persistInstall(args)).rejects.toThrow()
@@ -480,6 +474,15 @@ describe('createEmbedderDownloadDriver — model-keyed calls', () => {
     expect(bridge.deletePartial).toHaveBeenCalledWith({ modelId: HF_ID })
     expect(bridge.cancelDownload).toHaveBeenCalledWith({ modelId: HF_ID })
   })
+
+  it.each(['deleted', 'absent', 'kept-installed', 'claimed', 'busy'] as const)(
+    "resolves main's %s outcome of a partial delete",
+    async (outcome) => {
+      installBridge({ deletePartial: vi.fn(async () => outcome) })
+
+      await expect(createEmbedderDownloadDriver().deletePartial(HF_ID)).resolves.toBe(outcome)
+    },
+  )
 
   it('resolves HF ids through the shared resolver', () => {
     installBridge()

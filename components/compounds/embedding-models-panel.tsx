@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import {
@@ -45,8 +45,13 @@ import {
 } from '@/lib/embedder'
 import { kickStoryDrain } from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
-import { appSettingsStore, currentStoryStore, installedModelsStore } from '@/lib/stores'
-import { messageOf } from '@/lib/thrown'
+import {
+  appSettingsStore,
+  currentStoryStore,
+  installedModelRunsStore,
+  installedModelsStore,
+} from '@/lib/stores'
+import { attempt, messageOf } from '@/lib/thrown'
 
 import { CuratedModelPicker } from './curated-model-picker'
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
@@ -56,12 +61,6 @@ import type {
   DialogResolution,
   ImportBundle,
 } from './embedder-download-dialog-machine'
-import {
-  keepListedFolders,
-  keepUnsettledListed,
-  type EpChange,
-  type EpChanges,
-} from './embedding-models-panel-logic'
 import { EmbeddingStatusList } from './embedding-status-list'
 import { ExecutionProviderSelect } from './execution-provider-select'
 import { ImporterMenu, type ImporterMenuOption } from './importer-menu'
@@ -75,11 +74,7 @@ type SetModelEpFn = (
   source: 'catalog' | 'user',
 ) => Promise<void>
 type TestState = 'idle' | 'running' | EmbedderTestResult
-// An object, so a settle lands only on the run it started.
-type TestRun = { status: 'running' } | { status: 'done'; result: EmbedderTestResult }
 type LastTest = InstalledModelInfo['lastTest']
-type EpChangeOutcome = { ok: true } | { ok: false; message: string }
-type PickOutcome = { ok: true; bundle: ImportBundle | null } | { ok: false; message: string }
 
 function setStoredModelEp(
   modelId: string,
@@ -104,28 +99,6 @@ function epSource(
     : 'user'
 }
 
-async function changeModelEp(
-  setModelEp: SetModelEpFn,
-  modelId: string,
-  ep: ExecutionProviderName,
-  source: 'catalog' | 'user',
-): Promise<EpChangeOutcome> {
-  try {
-    await setModelEp(modelId, ep, source)
-    return { ok: true }
-  } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) }
-  }
-}
-
-async function pickBundle(pick: () => Promise<ImportBundle | null>): Promise<PickOutcome> {
-  try {
-    return { ok: true, bundle: await pick() }
-  } catch (e) {
-    return { ok: false, message: messageOf(e) }
-  }
-}
-
 function formatModelSize(bytes: number): string {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
   return `${Math.round(bytes / 1_000_000)} MB`
@@ -142,14 +115,22 @@ function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[]
 
 const NO_INSTALLS: readonly InstalledModelInfo[] = []
 
+function curatedNotInstalled(listing: readonly InstalledModelInfo[]): CatalogModelEntry[] {
+  return EMBEDDER_CATALOG.models.filter(
+    (entry) => findInstallCollision(entry.id, listing)?.kind !== 'installed',
+  )
+}
+
 /** One open of the panel's download dialog. */
 type DialogSession = {
   /** Remounts the dialog on every open. */
   key: number
   init: DialogInit
   driver: DialogDriver
-  /** The pick an import init stages from; released when the session resolves. */
-  pickHandle: string | null
+}
+
+function pickHandleOf(init: DialogInit): string | null {
+  return init.kind === 'import' ? init.bundle.handle : null
 }
 
 const readStoryStatus = (): Promise<StoryEmbeddingStatusRow[]> =>
@@ -174,11 +155,7 @@ export type EmbeddingModelsPanelProps = {
   /** Default `embedderPlatformKey()`; stories pass one. */
   platformKey?: EmbedderPlatformKey | null
   /** Injectable seam for stories/tests — defaults to `setLocalModelEp(…, { test: true })`. */
-  setModelEp?: (
-    modelId: string,
-    ep: ExecutionProviderName,
-    source: 'catalog' | 'user',
-  ) => Promise<void>
+  setModelEp?: SetModelEpFn
 }
 
 export function EmbeddingModelsPanel({
@@ -201,28 +178,21 @@ export function EmbeddingModelsPanel({
   const [nowMs, setNowMs] = useState(() => Date.now())
   // Pruned when the listing changes, so a folder removed and reinstalled comes back collapsed.
   const [expanded, setExpanded] = useState<string[]>([])
-  // By folder, here rather than in the rows: a failed listing unmounts them mid-change or mid-Test.
-  const [epChanges, setEpChanges] = useState<EpChanges>({})
-  const [testRuns, setTestRuns] = useState<Readonly<Record<string, TestRun>>>({})
   const [listedFor, setListedFor] = useState(installed)
   if (listedFor !== installed) {
     setListedFor(installed)
     setNowMs(Date.now())
     setExpanded((prev) => keepListed(prev, installed))
   }
-  // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing.
+  // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing. At
+  // mount too: listings may have landed while App Settings was closed.
   const { newest, landed } = installedModelsStore.useRefreshes()
-  const [landedFor, setLandedFor] = useState(landed)
-  if (landedFor !== landed) {
-    setLandedFor(landed)
-    if (installed !== null) {
-      setEpChanges((prev) => keepUnsettledListed(prev, installed, landed))
-      setTestRuns((prev) => keepListedFolders(prev, installed))
-    }
-  }
+  useLayoutEffect(() => {
+    if (installed !== null) installedModelRunsStore.keepListed(installed, landed)
+  }, [installed, landed])
 
-  // Every path's collision check and the curated list read the listing, so nothing starts from
-  // one that hasn't loaded, nor while a refresh that may change it (one after an install) is out.
+  // Collision checks and the curated list read the listing, so `+ Add model` waits for a loaded one
+  // with no refresh out. An import's dialog skips that wait: nothing installs or removes mid-pick.
   const installReady = installed !== null && newest === landed
 
   // A failed refresh keeps the last ready listing for an open picker and an open dialog's
@@ -231,14 +201,22 @@ export function EmbeddingModelsPanel({
   if (installed !== null && installed !== lastReady) setLastReady(installed)
   const listing = installed ?? lastReady ?? NO_INSTALLS
 
-  const notInstalled = useMemo(
-    () =>
-      EMBEDDER_CATALOG.models.filter(
-        (entry) => findInstallCollision(entry.id, listing)?.kind !== 'installed',
-      ),
-    [listing],
+  // Retaken on every landing, not only a changed listing: the removal mark clears with the listing
+  // unchanged, and a render-time read would be memoized on the listing alone.
+  const [notInstalled, setNotInstalled] = useState(() => curatedNotInstalled(listing))
+  useLayoutEffect(() => {
+    setNotInstalled(curatedNotInstalled(listing))
+  }, [listing, landed])
+  // One function for the dialog's life, so a new listing doesn't restart its Hugging Face resolve;
+  // it reads the newest listing when called.
+  const listingRef = useRef(listing)
+  useLayoutEffect(() => {
+    listingRef.current = listing
+  }, [listing])
+  const findCollision = useCallback(
+    (id: string) => findInstallCollision(id, listingRef.current),
+    [],
   )
-  const findCollision = useCallback((id: string) => findInstallCollision(id, listing), [listing])
 
   const setDefault = useCallback((modelId: string) => {
     void setEmbedderDefaults(
@@ -251,44 +229,35 @@ export function EmbeddingModelsPanel({
     })
   }, [])
 
-  // Read when it fires: the drain resolves the open story only, so a kick is a warm cache.
+  // The drain embeds only the open story's rows, so the kick names the story open when it fires.
+  // It only warms them: retrieval embeds any row still stale before it reads.
   const kickOpenStoryDrain = useCallback(() => {
     const storyId = currentStoryStore.getCurrentStory()?.storyId
     if (storyId != null) kickStoryDrain(storyId)
   }, [])
 
+  // Held in the runs store: one settling after App Settings closed lands on the reopened row.
   const testModel = async (model: InstalledModelInfo) => {
-    const running: TestRun = { status: 'running' }
-    setTestRuns((prev) => ({ ...prev, [model.dirName]: running }))
+    const settle = installedModelRunsStore.startTest(model.dirName)
     const result = await runTest(model)
-    // Only onto its own run: a listing may have dropped the folder meanwhile.
-    setTestRuns((prev) =>
-      prev[model.dirName] === running
-        ? { ...prev, [model.dirName]: { status: 'done', result } }
-        : prev,
-    )
+    settle(result)
     refresh()
     if (result.ok) kickOpenStoryDrain()
   }
 
   const changeEp = async (model: InstalledModelInfo, ep: ExecutionProviderName) => {
-    const testing: EpChange = { status: 'testing', ep }
-    setEpChanges((prev) => ({ ...prev, [model.dirName]: testing }))
+    const settle = installedModelRunsStore.startEpChange(model.dirName, ep)
     const source = epSource(model, getCatalogEntry(model.id), platformKey, ep)
-    const outcome = await changeModelEp(setModelEp, model.id, ep, source)
-    let settled: EpChange
+    const outcome = await attempt(() => setModelEp(model.id, ep, source))
     if (outcome.ok) {
       refresh()
       // refresh() begins its scan at once: the first scan whose listing can carry the write.
-      settled = { status: 'saved', ep, refresh: installedModelsStore.getRefreshes().newest }
+      settle({ status: 'saved', ep, refresh: installedModelsStore.getRefreshes().newest })
     } else {
-      logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
-      settled = { status: 'refused', message: outcome.message }
+      const message = messageOf(outcome.error)
+      logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: message })
+      settle({ status: 'refused', message })
     }
-    // Only onto its own entry: a listing may have dropped it, or a later change replaced it.
-    setEpChanges((prev) =>
-      prev[model.dirName] === testing ? { ...prev, [model.dirName]: settled } : prev,
-    )
   }
 
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
@@ -343,12 +312,24 @@ export function EmbeddingModelsPanel({
   const [pickError, setPickError] = useState<string | null>(null)
 
   const openSession = useCallback(
-    (init: DialogInit, pickHandle: string | null) => {
+    (init: DialogInit) => {
       sessionCount.current += 1
-      setSession({ key: sessionCount.current, init, driver: createDriver(), pickHandle })
+      setSession({ key: sessionCount.current, init, driver: createDriver() })
     },
     [createDriver],
   )
+
+  // An import's pick is held until its session ends: closed, replaced, or unmounted with the panel
+  // (Android's pick map keeps it until a restart otherwise).
+  const openPick = session === null ? null : pickHandleOf(session.init)
+  useEffect(() => {
+    if (openPick === null) return
+    return () => {
+      void releaseImportPick(openPick).catch((error: unknown) => {
+        logger.warn('embedder.import_pick_release_failed', { error: messageOf(error) })
+      })
+    }
+  }, [openPick])
 
   // By key: a dialog that closes after its resolution opened the next one leaves that one open.
   const closeSession = useCallback((key: number) => {
@@ -358,12 +339,12 @@ export function EmbeddingModelsPanel({
   const startCuratedInstall = useCallback(
     (entry: CatalogModelEntry) => {
       setPickerOpen(false)
-      openSession({ kind: 'catalog', entry: toDialogCatalogEntry(entry) }, null)
+      openSession({ kind: 'catalog', entry: toDialogCatalogEntry(entry) })
     },
     [openSession],
   )
 
-  // A `use-curated` waits out a pending refresh (IC4), then re-checks against the landed listing;
+  // A `use-curated` waits out a pending refresh, then re-checks against the landed listing;
   // it also waits for focus, since a dialog portals over a Story Settings pushed above the panel.
   const [curatedHandoff, setCuratedHandoff] = useState<string | null>(null)
   const [curatedNotStarted, setCuratedNotStarted] = useState(false)
@@ -390,21 +371,14 @@ export function EmbeddingModelsPanel({
   const onImport = async () => {
     setPickError(null)
     setPicking(true)
-    const outcome = await pickBundle(pickImportFiles)
+    const outcome = await attempt(pickImportFiles)
     setPicking(false)
-    if (!outcome.ok) setPickError(outcome.message)
-    else if (outcome.bundle !== null) {
-      openSession({ kind: 'import', bundle: outcome.bundle }, outcome.bundle.handle)
-    }
+    if (!outcome.ok) setPickError(messageOf(outcome.error))
+    else if (outcome.value !== null) openSession({ kind: 'import', bundle: outcome.value })
   }
 
   const onResolve = (ended: DialogSession, result: DialogResolution) => {
     closeSession(ended.key)
-    if (ended.pickHandle !== null) {
-      void releaseImportPick(ended.pickHandle).catch((error: unknown) => {
-        logger.warn('embedder.import_pick_release_failed', { error: messageOf(error) })
-      })
-    }
     if (result.kind === 'installed') {
       onInstalled(result.modelId)
     } else if (result.kind === 'error') {
@@ -424,7 +398,7 @@ export function EmbeddingModelsPanel({
     {
       key: 'hf-id',
       label: t('settings:embedding.addHfId'),
-      onPress: () => openSession({ kind: 'hf-id', input: '' }, null),
+      onPress: () => openSession({ kind: 'hf-id', input: '' }),
     },
     {
       key: 'import',
@@ -469,12 +443,10 @@ export function EmbeddingModelsPanel({
               <InstalledModelRow
                 model={model}
                 nowMs={nowMs}
-                testRun={testRuns[model.dirName]}
                 onTest={() => void testModel(model)}
                 menu={renderRowMenu(model)}
                 platformKey={platformKey}
                 executionProviders={executionProviders}
-                epChange={epChanges[model.dirName]}
                 onEpChange={(ep) => void changeEp(model, ep)}
               />
             </AccordionItem>
@@ -527,6 +499,7 @@ export function EmbeddingModelsPanel({
           driver={session.driver}
           onResolve={(result) => onResolve(session, result)}
           findCollision={findCollision}
+          executionProviders={executionProviders}
         />
       )}
     </View>
@@ -542,24 +515,22 @@ function damageLine(damage: ModelFilesMissing): string {
 function InstalledModelRow({
   model,
   nowMs,
-  testRun,
   onTest,
   menu,
   platformKey,
   executionProviders,
-  epChange,
   onEpChange,
 }: {
   model: InstalledModelInfo
   nowMs: number
-  testRun: TestRun | undefined
   onTest: () => void
   menu: ReactNode
   platformKey: EmbedderPlatformKey | null
   executionProviders: readonly ExecutionProviderName[]
-  epChange: EpChange | undefined
   onEpChange: (ep: ExecutionProviderName) => void
 }) {
+  const testRun = installedModelRunsStore.useTestRun(model.dirName)
+  const epChange = installedModelRunsStore.useEpChange(model.dirName)
   const testState: TestState =
     testRun === undefined ? 'idle' : testRun.status === 'running' ? 'running' : testRun.result
   const storedEp = effectiveExecutionProvider(

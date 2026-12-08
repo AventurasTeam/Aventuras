@@ -90,7 +90,7 @@ function reasonLine(
   if (health.kind === 'loading' && installedFailed) {
     return t('settings:embedding.status.listingFailed')
   }
-  return storyEmbedderReasonText(health, row.settings?.embedding_swap_target != null)
+  return storyEmbedderReasonText(health, row.settings.embedding_swap_target != null)
 }
 
 function StatusRow({

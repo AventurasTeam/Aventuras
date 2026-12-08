@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { logger } from '@/lib/diagnostics'
+import type { EmbedderDeletePartialOutcome } from '@/types/embedder-bridge'
 
 import { awaitModelCleanup, runModelCleanup } from './model-cleanup'
 
-function deferred(): { promise: Promise<void>; resolve: () => void } {
+/** A delete that reports `deleted` once resolved. */
+function deferred(): { promise: Promise<EmbedderDeletePartialOutcome>; resolve: () => void } {
   let resolve: () => void = () => {}
-  const promise = new Promise<void>((res) => {
-    resolve = res
+  const promise = new Promise<EmbedderDeletePartialOutcome>((res) => {
+    resolve = () => res('deleted')
   })
   return { promise, resolve }
 }
@@ -15,13 +17,13 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('runModelCleanup', () => {
-  it('settles without rethrowing a cleanup that rejects, and logs it', async () => {
+  it('settles false without rethrowing a cleanup that rejects, and logs it', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     await expect(
       runModelCleanup('acme/failing', async () => {
         throw new Error('rm failed')
       }),
-    ).resolves.toBeUndefined()
+    ).resolves.toBe(false)
     expect(warn).toHaveBeenCalledWith(
       'embedder.model_cleanup_failed',
       expect.objectContaining({ modelId: 'acme/failing', error: 'rm failed' }),
@@ -35,9 +37,29 @@ describe('runModelCleanup', () => {
       runModelCleanup('acme/sync-throw', () => {
         throw new Error('bridge gone')
       }),
-    ).resolves.toBeUndefined()
+    ).resolves.toBe(false)
     warn.mockRestore()
   })
+
+  it.each(['deleted', 'absent'] as const)(
+    'resolves true when the delete reports %s: no folder is left',
+    async (outcome) => {
+      await expect(runModelCleanup('acme/gone', async () => outcome)).resolves.toBe(true)
+    },
+  )
+
+  it.each(['kept-installed', 'claimed', 'busy'] as const)(
+    'resolves false, and logs why, when the delete kept the folder (%s)',
+    async (outcome) => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      await expect(runModelCleanup('acme/kept', async () => outcome)).resolves.toBe(false)
+      expect(warn).toHaveBeenCalledWith(
+        'embedder.model_cleanup_kept',
+        expect.objectContaining({ modelId: 'acme/kept', outcome }),
+      )
+      warn.mockRestore()
+    },
+  )
 })
 
 describe('awaitModelCleanup', () => {
@@ -101,6 +123,7 @@ describe('runModelCleanup — the cleanups pending before it', () => {
     const second = runModelCleanup('acme/ordered', async (earlier) => {
       await earlier
       order.push('second')
+      return 'deleted'
     })
     void runModelCleanup('acme/ordered', () => later.promise)
 
@@ -120,6 +143,7 @@ describe('runModelCleanup — the cleanups pending before it', () => {
     await runModelCleanup('acme/first-in-line', async (earlier) => {
       await earlier
       waited = true
+      return 'deleted'
     })
     expect(waited).toBe(true)
   })

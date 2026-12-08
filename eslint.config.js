@@ -57,6 +57,16 @@ const CLOSE_PROGRESS_MUTATORS = generationStoreMutators(
   "Only the orchestrator sets a close's progress. See docs/implementation/milestones/05-chapters-chapter-close/milestone.md#c6--what-the-banners-n-of-m-counts.",
 )
 
+// A stray forget drops the count but leaves the story's count refresh in flight to publish it again.
+const EMBEDDING_STATUS_FORGET = [
+  {
+    object: 'embeddingStatusStore',
+    property: 'forget',
+    message:
+      "Forget a story's stale count through forgetEmbeddingStatus (@/lib/embedder-swap), which also ends the story's count refresh in flight; only lib/embedder-swap calls the store's forget.",
+  },
+]
+
 // The fences and the bans match a binding's written name, so an alias or a copy slips past them.
 const aliasMessage = (name, fence) =>
   `Use ${name} under its own name: ${fence} matches that name, so an alias or a copy slips past it.`
@@ -105,6 +115,13 @@ const SYNTAX_BANS = [
   ].map((selector) => ({
     selector,
     message: `${aliasMessage('generationStore', "each mutator's owner fence")} See docs/code-conventions.md → Syncing a store after a write.`,
+  })),
+  ...[
+    "ImportSpecifier[imported.name='embeddingStatusStore'][local.name!='embeddingStatusStore']",
+    "VariableDeclarator[id.type='Identifier']:matches([init.name='embeddingStatusStore'], [init.expression.name='embeddingStatusStore'])",
+  ].map((selector) => ({
+    selector,
+    message: aliasMessage('embeddingStatusStore', 'the forget fence'),
   })),
 ]
 
@@ -171,7 +188,8 @@ module.exports = defineConfig([
       // The wildcard-import ban and the other selectors: see SYNTAX_BANS at the top of this file.
       'no-restricted-syntax': ['error', ...SYNTAX_BANS, ...HERMES_BUILTIN_BANS, ...DB_BATCH_BANS],
 
-      // generationStore's mutators, by owner: see the constants at the top of this file.
+      // Owner-only mutators (generationStore's, the stale count's forget): see the constants at the
+      // top of this file.
       'no-restricted-properties': [
         'error',
         ...RUN_MUTATORS,
@@ -179,6 +197,7 @@ module.exports = defineConfig([
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
+        ...EMBEDDING_STATUS_FORGET,
       ],
 
       // lib/* modules expose a public API via index.ts; any importer
@@ -404,6 +423,7 @@ module.exports = defineConfig([
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
+        ...EMBEDDING_STATUS_FORGET,
       ],
     },
   },
@@ -417,6 +437,7 @@ module.exports = defineConfig([
         ...RUN_MUTATORS,
         ...BRANCH_DROP_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
+        ...EMBEDDING_STATUS_FORGET,
       ],
     },
   },
@@ -430,6 +451,7 @@ module.exports = defineConfig([
         ...CLOSE_RECORD_MUTATORS,
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
+        ...EMBEDDING_STATUS_FORGET,
       ],
     },
   },
@@ -444,6 +466,7 @@ module.exports = defineConfig([
         ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
+        ...EMBEDDING_STATUS_FORGET,
       ],
     },
   },
@@ -456,6 +479,22 @@ module.exports = defineConfig([
         'error',
         ...RUN_MUTATORS,
         ...CLOSE_RECORD_MUTATORS,
+        ...RERUN_RECORD_MUTATORS,
+        ...CLOSE_PROGRESS_MUTATORS,
+        ...EMBEDDING_STATUS_FORGET,
+      ],
+    },
+  },
+
+  // The stale count's owner: forgetEmbeddingStatus ends a story's refresh, then forgets its count.
+  {
+    files: ['lib/embedder-swap/**'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        ...RUN_MUTATORS,
+        ...CLOSE_RECORD_MUTATORS,
+        ...BRANCH_DROP_MUTATORS,
         ...RERUN_RECORD_MUTATORS,
         ...CLOSE_PROGRESS_MUTATORS,
       ],

@@ -148,7 +148,8 @@ export const SubmitGatedByTheHost: Story = {
 export const ModelIdSlot: Story = {
   args: {
     defaultValues: { ...DEFAULTS, modelId: '' },
-    executionProviders: ['cpu'],
+    graphs: GRAPHS,
+    executionProviders: THREE_EPS,
     submitLabel: t('embedder:action.import'),
     submitTestID: 'embedder-import-submit',
     canSubmit: (values) => values.modelId !== '',
@@ -165,10 +166,18 @@ export const ModelIdSlot: Story = {
     onCancel: fn(),
   },
   play: async () => {
+    const idField = screen.getByRole('textbox', { name: 'Model id' })
+    for (const later of [
+      screen.getByRole('button', { name: t('embedder:options.modelFile') }),
+      screen.getByRole('button', { name: t('embedder:executionProvider.label') }),
+      screen.getByText(ADVANCED),
+    ]) {
+      expect(idField.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
     const importButton = screen.getByTestId('embedder-import-submit')
     expect(screen.queryByTestId('embedder-options-submit')).toBeNull()
     expect(importButton).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.type(screen.getByRole('textbox', { name: 'Model id' }), 'my-org/model')
+    await userEvent.type(idField, 'my-org/model')
     await waitFor(() => expect(importButton).not.toHaveAttribute('aria-disabled', 'true'))
   },
 }

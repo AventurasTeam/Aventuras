@@ -26,7 +26,12 @@ import {
   type RemoveLocalModelResult,
 } from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
-import { appSettingsStore, hydrateAppSettings, installedModelsStore } from '@/lib/stores'
+import {
+  appSettingsStore,
+  hydrateAppSettings,
+  installedModelRunsStore,
+  installedModelsStore,
+} from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
 import type { ImportBundle } from './embedder-download-dialog-machine'
@@ -136,6 +141,7 @@ const meta: Meta<typeof EmbeddingModelsPanel> = {
   args: { listStoryStatus: noStoryStatus },
   beforeEach: () => {
     installedModelsStore.__reset()
+    installedModelRunsStore.__reset()
     appSettingsStore.__reset()
   },
   decorators: [

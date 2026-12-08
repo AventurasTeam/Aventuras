@@ -270,8 +270,11 @@ none.
   its content sizes it.
 - **A keyboard already up.** gorhom learns the keyboard only from
   show and hide events, so a sheet opened over an open keyboard
-  dismisses it first; focusing a field in the sheet raises it again
-  where gorhom sees it.
+  dismisses it first and presents once it is down; focusing a field in
+  the sheet raises it again where gorhom sees it. Select's phone sheet
+  follows its open flag and can't be held back, so it closes the
+  keyboard as it opens instead
+  ([`forms.md → Select — implementation contract`](./forms.md#select--implementation-contract)).
 
 **Consumer rule of thumb:**
 
@@ -364,17 +367,23 @@ scrolls to bring them back.
 `DialogContent` caps itself at 90% of the available height and
 scrolls its own children. On web that is the window height, measured
 from `useWindowDimensions()` rather than a `vh` unit. On native the
-panel sits in a frame that reserves the soft keyboard's height
-(driven off `useReanimatedKeyboardAnimation`, not a
-`KeyboardAvoidingView`) and caps at 90% of that frame, which
-AlertDialog shares. With a keyboard up the panel centres in the space
-above it and its actions stay on screen. The corner close button sits
-outside the scroll region and stays pinned.
+panel sits in a frame that reserves the soft keyboard's height and
+caps at 90% of that frame, which AlertDialog shares. The frame reads
+that height from the root `KeyboardProvider`'s shared values
+(`useKeyboardContext().reanimated`), not through a
+`KeyboardAvoidingView` or an animation hook: the hooks also claim the
+window's resize mode, a claim that belongs to the root
+([lessons-learned](../../implementation/lessons-learned/keyboard-resize-mode-must-be-claimed.md#how-to-apply)).
+With a keyboard up the panel centres in the space above it and its
+actions stay on screen. The corner close button sits outside the
+scroll region and stays pinned.
 
 **A keyboard already up.** On native a Dialog or AlertDialog that
 opens over a soft keyboard a field beneath it holds closes that
-keyboard first, as a Sheet does
-([Sheet — Keyboard handling](#sheet--keyboard-handling)). A field of
+keyboard as it opens. Unlike a Sheet
+([Sheet — Keyboard handling](#sheet--keyboard-handling)) it doesn't
+wait for the keyboard to go down: the panel shows at once and the
+frame re-centres it as the keyboard goes. A field of
 the dialog's own that focuses itself on open (an `Input` or
 `Textarea` with `autoFocus`) claims the keyboard before the dialog's
 open check runs and keeps it, and the frame lifts the panel above it.

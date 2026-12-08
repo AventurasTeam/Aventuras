@@ -10,7 +10,6 @@ const entry: CatalogEntry = {
   source: 'https://huggingface.co/Xenova/all-MiniLM-L6-v2',
   revision: 'abc123def456',
   sizeBytes: 25_000_000,
-  dim: 384,
   files: ['model.onnx', 'tokenizer.json', 'tokenizer_config.json'],
 }
 
@@ -132,6 +131,49 @@ describe('fetchModelCard — catalog path', () => {
     expect(urls.some((u) => u.includes('choosealicense'))).toBe(false)
   })
 
+  function otherLicenseLinking(link: string) {
+    return stubFetch({
+      api: () =>
+        jsonResponse({
+          cardData: { license: 'other', license_name: 'acme-community', license_link: link },
+        }),
+    })
+  }
+
+  it.each([
+    ['LICENSE', 'LICENSE'],
+    ['LICENSE.md', 'LICENSE.md'],
+    ['./LICENSE', 'LICENSE'],
+    ['legal/TERMS OF USE#1.md', 'legal/TERMS%20OF%20USE%231.md'],
+  ])(
+    'opens a repo-relative license_link %j in the repo at the pinned revision',
+    async (link, path) => {
+      otherLicenseLinking(link)
+
+      const result = await fetchModelCard({ kind: 'catalog', entry })
+
+      expect(result.licenseLink).toBe(
+        `https://huggingface.co/${entry.id}/blob/${entry.revision}/${path}`,
+      )
+    },
+  )
+
+  it.each([
+    'mailto:legal@acme.example',
+    'javascript:alert(1)',
+    '../other/LICENSE',
+    '//evil.example/x',
+  ])(
+    'leaves %j as it is, for the dialog to refuse, rather than make it a repo link',
+    async (link) => {
+      otherLicenseLinking(link)
+
+      const result = await fetchModelCard({ kind: 'catalog', entry })
+
+      expect(result.licenseLink).toBe(link)
+    },
+  )
+
   it('licenseName is empty when the model card has no declared license', async () => {
     stubFetch({ api: () => jsonResponse({}) })
 
@@ -220,6 +262,18 @@ describe('fetchModelCard — hf-id path', () => {
       ]),
     )
     expect(urls.some((url) => url.includes('/main'))).toBe(false)
+  })
+
+  it('opens a repo-relative license_link at the resolved commit', async () => {
+    stubFetch({
+      api: () => jsonResponse({ cardData: { license: 'other', license_link: 'LICENSE.md' } }),
+    })
+
+    const result = await fetchModelCard(hfSource)
+
+    expect(result.licenseLink).toBe(
+      `https://huggingface.co/acme/sharded-embedder/blob/${HF_SHA}/LICENSE.md`,
+    )
   })
 
   it('renders a card with no license as a model card with an empty license name', async () => {

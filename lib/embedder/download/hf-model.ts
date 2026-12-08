@@ -13,7 +13,8 @@ const MODEL_ID_SHAPE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 const HF_MODEL_URL = /^https?:\/\/(?:www\.)?huggingface\.co\/([^?#]*)/i
 // Main's manifest file-name rule (electron/embedder/paths.ts): sidecars keep their repo name.
 const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-const SHA256_HEX = /^[0-9a-f]{64}$/
+// Either case: the plan lowercases a published digest.
+const SHA256_HEX = /^[0-9a-f]{64}$/i
 const CORE_JSON_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json'] as const
 // The default: fp32 where the repo ships one, else the quantized graph the catalog picks.
 // fp32 is about 4x larger, so ep-picker's Model file select offers the others.
@@ -22,7 +23,8 @@ const PREFERRED_GRAPHS = ['model.onnx', 'onnx/model.onnx', 'onnx/model_quantized
 const hfSiblingSchema = z.object({
   rfilename: z.string().min(1),
   size: z.number().int().nonnegative().optional(),
-  lfs: z.object({ sha256: z.string() }).optional(),
+  // A malformed published hash fails the listing: dropping it would download the file unchecked.
+  lfs: z.object({ sha256: z.string().regex(SHA256_HEX) }).optional(),
 })
 
 const hfModelInfoSchema = z.object({
@@ -53,8 +55,8 @@ export type ResolvedHfModel = {
   sourceUrl: string
   /** config.json, tokenizer.json, tokenizer_config.json. */
   coreFiles: readonly DownloadPlanRow[]
-  /** PREFERRED_GRAPHS first, then by path; [0] is the default. Never empty. */
-  graphs: readonly HfGraphOption[]
+  /** PREFERRED_GRAPHS first, then by path; [0] is the default. */
+  graphs: readonly [HfGraphOption, ...HfGraphOption[]]
 }
 
 export type HfResolveFailure =
@@ -77,8 +79,8 @@ export function isValidModelId(id: string): boolean {
   )
 }
 
-// A model page's path is `<ns>/<model>`, optionally followed by /tree/… or /blob/…; a model named
-// `tree` stays a second segment, so only a third segment is dropped.
+// A model page's path is `<ns>/<model>`, optionally followed by /tree/… or /blob/…: from a third
+// segment of `tree` or `blob` on, the path is dropped. A model named `tree` is a second segment.
 function idFromModelUrlPath(path: string): string {
   const segments = path.split('/')
   while (segments.length > 0 && segments[segments.length - 1] === '') segments.pop()
@@ -97,7 +99,7 @@ export function parseHfModelInput(input: string): { ok: true; id: string } | { o
 }
 
 // The timer runs through `read`: a 200 whose body never ends must time out too. AbortSignal.timeout
-// is a static Hermes has historically lacked (model-card.ts builds the same).
+// is a static Hermes has historically lacked, so the timer is built by hand, as model-card.ts does.
 async function fetchWithTimeout<T>(
   fetchImpl: typeof fetch,
   url: string,
@@ -172,6 +174,10 @@ function compareText(a: string, b: string): number {
   return a > b ? 1 : 0
 }
 
+function isNonEmpty<T>(items: readonly T[]): items is readonly [T, ...T[]] {
+  return items.length > 0
+}
+
 function baseName(path: string): string {
   return path.slice(path.lastIndexOf('/') + 1)
 }
@@ -188,8 +194,7 @@ function sidecarsOf(graphPath: string, siblings: readonly HfSibling[]): HfSiblin
 
 // Corrupt weights can load and embed wrong, so a published LFS SHA-256 is verified.
 function lfsSha256(sibling: HfSibling): string | null {
-  const sha = sibling.lfs?.sha256.toLowerCase()
-  return sha !== undefined && SHA256_HEX.test(sha) ? sha : null
+  return sibling.lfs?.sha256.toLowerCase() ?? null
 }
 
 function planModel(info: HfModelInfo): HfResolveResult {
@@ -216,31 +221,39 @@ function planModel(info: HfModelInfo): HfResolveResult {
     if (sibling) coreFiles.push(row(sibling, name))
     else missingFiles.push(name)
   }
-  if (missingFiles.length > 0) {
+  if (!isNonEmpty(graphSiblings) || missingFiles.length > 0) {
     return { ok: false, failure: { kind: 'validation-failed', missingFiles } }
   }
 
-  const graphs: HfGraphOption[] = []
-  for (const graph of graphSiblings) {
-    const sidecars = sidecarsOf(graph.rfilename, info.siblings)
-    const unsafe = sidecars.find((sidecar) => !SAFE_FILE_NAME.test(baseName(sidecar.rfilename)))
-    if (unsafe) {
-      return {
-        ok: false,
-        failure: { kind: 'invalid-file-name', fileName: baseName(unsafe.rfilename) },
-      }
+  const unsafe = graphSiblings
+    .flatMap((graph) => sidecarsOf(graph.rfilename, info.siblings))
+    .find((sidecar) => !SAFE_FILE_NAME.test(baseName(sidecar.rfilename)))
+  if (unsafe) {
+    return {
+      ok: false,
+      failure: { kind: 'invalid-file-name', fileName: baseName(unsafe.rfilename) },
     }
-    graphs.push({
+  }
+
+  const option = (graph: HfSibling): HfGraphOption => {
+    const sidecars = sidecarsOf(graph.rfilename, info.siblings)
+    return {
       repoPath: graph.rfilename,
       sizeBytes: [graph, ...sidecars].reduce((sum, file) => sum + (file.size ?? 0), 0),
       sidecars: sidecars.map((sidecar) => row(sidecar, baseName(sidecar.rfilename))),
       graph: row(graph, 'model.onnx'),
-    })
+    }
   }
-
+  const [first, ...rest] = graphSiblings
   return {
     ok: true,
-    model: { id, revision, sourceUrl: `${HF_ORIGIN}/${id}`, coreFiles, graphs },
+    model: {
+      id,
+      revision,
+      sourceUrl: `${HF_ORIGIN}/${id}`,
+      coreFiles,
+      graphs: [option(first), ...rest.map(option)],
+    },
   }
 }
 

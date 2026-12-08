@@ -13,15 +13,22 @@ import {
 import {
   __resetRemovalMarksForTest,
   EMBEDDER_CATALOG,
+  executionProvidersFor,
   sanitizeModelDirName,
   tryMarkLocalModelForRemoval,
   type CatalogModelEntry,
   type EmbedderTestResult,
+  type ExecutionProviderName,
   type InstalledModelInfo,
 } from '@/lib/embedder'
 import { refreshInstalledModels, setDrainKickSink } from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
-import { currentStoryStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import {
+  currentStoryStore,
+  hydrateAppSettings,
+  installedModelsStore,
+  resetAllStores,
+} from '@/lib/stores'
 
 import type {
   DialogDriver,
@@ -46,10 +53,25 @@ vi.mock('@/lib/actions', async (importOriginal) => ({
 }))
 
 const releasePick = vi.hoisted(() => vi.fn<(handle: string) => Promise<void>>(async () => {}))
-vi.mock('@/lib/embedder', async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  releaseImportPick: releasePick,
+// Every shipped catalog default is CPU: a test sets a non-CPU Android default for one entry.
+const androidDefault = vi.hoisted(() => ({
+  current: null as { modelId: string; ep: ExecutionProviderName } | null,
 }))
+vi.mock('@/lib/embedder', async (importOriginal) => {
+  const actual = await importOriginal<
+    Record<string, unknown> & { getCatalogEntry: (id: string) => CatalogModelEntry | undefined }
+  >()
+  return {
+    ...actual,
+    releaseImportPick: releasePick,
+    getCatalogEntry: (id: string): CatalogModelEntry | undefined => {
+      const entry = actual.getCatalogEntry(id)
+      const over = androidDefault.current
+      if (entry === undefined || over?.modelId !== entry.id) return entry
+      return { ...entry, default_ep: { ...entry.default_ep, android: over.ep } }
+    },
+  }
+})
 
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
@@ -84,7 +106,40 @@ vi.mock('@/components/ui/accordion', () => {
   }
 })
 vi.mock('./remove-local-model-dialog', () => ({ RemoveLocalModelRowMenu: () => null }))
-vi.mock('./execution-provider-select', () => ({ ExecutionProviderSelect: () => null }))
+type EpSelectProps = {
+  testID?: string
+  value: ExecutionProviderName
+  options: readonly ExecutionProviderName[]
+  disabled?: boolean
+  error?: string | null
+  onChange: (ep: ExecutionProviderName) => void
+}
+// One button per option, each disabled with the select; the value and any error as text.
+vi.mock('./execution-provider-select', () => ({
+  ExecutionProviderSelect: ({
+    testID,
+    value,
+    options,
+    disabled,
+    error,
+    onChange,
+  }: EpSelectProps) => (
+    <div data-testid={testID} data-value={value}>
+      {options.map((ep) => (
+        <button
+          key={ep}
+          type="button"
+          aria-label={`ep ${ep}`}
+          disabled={disabled}
+          onClick={() => onChange(ep)}
+        >
+          {ep}
+        </button>
+      ))}
+      {error != null ? <span>{error}</span> : null}
+    </div>
+  ),
+}))
 
 type MenuOption = { key: string; label: string; onPress?: () => void }
 // The menu's options as plain buttons, each disabled with the menu.
@@ -131,19 +186,18 @@ type FakeDialogProps = {
   onResolve: (result: DialogResolution) => void
   onOpenChange: (open: boolean) => void
   findCollision?: (id: string) => { kind: string } | null
+  executionProviders?: readonly ExecutionProviderName[]
 }
+// The props of the dialog's latest render.
+const dialogProps = vi.hoisted(() => ({ current: null as FakeDialogProps | null }))
 // Resolves the ways the real dialog does. It shows the init it mounted with: an instance reused
 // for a later open would keep showing the earlier one.
 vi.mock('./embedder-download-dialog', async () => {
   const { useState } = await import('react')
   const META = { displayName: 'x', source: 'x', revision: 'r', sizeBytes: 1, fileCount: 4 }
-  function FakeDownloadDialog({
-    open,
-    init,
-    onResolve,
-    onOpenChange,
-    findCollision,
-  }: FakeDialogProps) {
+  function FakeDownloadDialog(props: FakeDialogProps) {
+    const { open, init, onResolve, onOpenChange, findCollision } = props
+    dialogProps.current = props
     const [mountedWith] = useState(init)
     if (!open) return null
     const modelId =
@@ -378,7 +432,7 @@ async function installVia(path: InstallPath): Promise<void> {
 }
 
 const testButton = (entry: CatalogModelEntry) =>
-  screen.findByRole('button', {
+  screen.findByRole<HTMLButtonElement>('button', {
     name: t('settings:embedding.testA11y', { model: entry.displayName }),
   })
 
@@ -392,6 +446,8 @@ beforeEach(() => {
   noStoryStatus.mockClear()
   surfaceNavigate.mockClear()
   routeFocus.set(true)
+  androidDefault.current = null
+  dialogProps.current = null
   kicks.length = 0
   setDrainKickSink((storyId) => {
     kicks.push(storyId)
@@ -875,6 +931,18 @@ describe('EmbeddingModelsPanel — + Add model', () => {
     },
   )
 
+  it("releases an open import dialog's pick when the panel unmounts", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const { unmount } = renderPanel()
+    await openDialogVia('import')
+    expect(releasePick).not.toHaveBeenCalled()
+
+    unmount()
+
+    await waitFor(() => expect(releasePick).toHaveBeenCalledWith('pick-1'))
+    expect(releasePick).toHaveBeenCalledTimes(1)
+  })
+
   it('opens nothing for a cancelled pick', async () => {
     await seed({ embeddingModelId: null, embeddingBackend: 'local' })
     pickFiles.mockResolvedValueOnce(null)
@@ -929,6 +997,69 @@ describe('EmbeddingModelsPanel — + Add model', () => {
 
     expect(get.disabled).toBe(false)
     for (const key of ADD_KEYS) expect(addOption(key).disabled).toBe(false)
+  })
+
+  it("disables an open picker's Get once a refresh fails", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+    fireEvent.click(await whenAddReady('addCurated'))
+    const get = screen.getByRole<HTMLButtonElement>('button', { name: `get ${LIGHTWEIGHT.id}` })
+    expect(get.disabled).toBe(false)
+
+    await act(() => refreshInstalledModels(() => Promise.reject(new Error('disk read failed'))))
+
+    // Positive control: the failed refresh has landed.
+    expect(
+      await screen.findByText(t('settings:embedding.listFailed', { error: 'disk read failed' })),
+    ).toBeTruthy()
+    expect(get.disabled).toBe(true)
+  })
+
+  it('offers an entry again once its removal mark clears, though the listing is unchanged', async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    const at = Date.UTC(2026, 5, 1)
+    renderPanel({
+      listInstalled: vi.fn(async () => [testedRow(LIGHTWEIGHT, at), testedRow(MULTILINGUAL, at)]),
+    })
+    fireEvent.click(await whenAddReady('addCurated'))
+    expect(screen.queryByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeNull()
+    const mark = tryMarkLocalModelForRemoval(LIGHTWEIGHT.id)
+    if (!mark.ok) throw new Error(`The mark should be free, got ${mark.reason}`)
+
+    // A refresh lands while the remove holds the mark; the remove's own refresh lands the same.
+    await act(() => refreshInstalledModels(async () => [testedRow(MULTILINGUAL, at)]))
+    expect(screen.queryByTestId(`embedding-model-row-${LIGHTWEIGHT.id}`)).toBeNull()
+    expect(screen.queryByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeNull()
+    mark.release()
+    await act(() => refreshInstalledModels(async () => [testedRow(MULTILINGUAL, at)]))
+
+    expect(screen.getByRole('button', { name: `get ${LIGHTWEIGHT.id}` })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: `get ${MULTILINGUAL.id}` })).toBeNull()
+  })
+
+  it("hands the dialog the panel's platform's providers", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel({ platformKey: 'android' })
+
+    await openDialogVia('hf-id')
+
+    expect(dialogProps.current?.executionProviders).toEqual(executionProvidersFor('android'))
+  })
+
+  it("keeps the dialog's collision check one function, answering from the newest listing", async () => {
+    await seed({ embeddingModelId: null, embeddingBackend: 'local' })
+    renderPanel()
+    await openDialogVia('hf-id')
+    const findCollision = dialogProps.current?.findCollision
+    if (findCollision === undefined) throw new Error('The panel hands the dialog a collision check')
+    expect(findCollision('acme/tiny-embed')).toBeNull()
+
+    await act(() => refreshInstalledModels(async () => [hfRow('acme/tiny-embed')]))
+
+    // Positive control: the new listing has landed.
+    expect(await screen.findByTestId('embedding-model-row-acme/tiny-embed')).toBeTruthy()
+    expect(dialogProps.current?.findCollision).toBe(findCollision)
+    expect(findCollision('acme/tiny-embed')).toEqual({ kind: 'installed' })
   })
 
   it('keeps an open download dialog mounted when a refresh fails', async () => {
@@ -1272,5 +1403,127 @@ describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
     expect(await screen.findByText('Ash and Ember')).toBeTruthy()
     expect(screen.getByText(t('settings:embedding.status.listingFailed'))).toBeTruthy()
     expect(screen.queryByText(t('storySettings:memory.reason.modelNotInstalled'))).toBeNull()
+  })
+})
+
+const epOption = (ep: ExecutionProviderName) =>
+  screen.getByRole<HTMLButtonElement>('button', { name: `ep ${ep}` })
+
+const epSelect = (entry: CatalogModelEntry) => screen.findByTestId(`embedding-model-ep-${entry.id}`)
+
+describe("EmbeddingModelsPanel — a row's provider select and Test", () => {
+  const listLightweight = () => vi.fn(async () => [testedRow(LIGHTWEIGHT, AT)])
+
+  it("starts from a curated entry's catalog default for the platform", async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    androidDefault.current = { modelId: LIGHTWEIGHT.id, ep: 'nnapi' }
+
+    renderPanel({ listInstalled: listLightweight(), platformKey: 'android' })
+
+    expect((await epSelect(LIGHTWEIGHT)).getAttribute('data-value')).toBe('nnapi')
+  })
+
+  // App Settings closed and reopened: the change's smoke test still runs in the runtime.
+  it('keeps a provider change guarded across a remount, and shows its refusal there', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    const refusal = `Can't use ${LIGHTWEIGHT.id}: a remove of this model is under way.`
+    let refuse: (error: Error) => void = () => {}
+    const setModelEp = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = reject
+        }),
+    )
+    const props = { listInstalled: listLightweight(), setModelEp, platformKey: 'android' as const }
+    const first = renderPanel(props)
+    await epSelect(LIGHTWEIGHT)
+    fireEvent.click(epOption('nnapi'))
+    await waitFor(() => expect(epOption('nnapi').disabled).toBe(true))
+
+    first.unmount()
+    renderPanel(props)
+
+    const select = await epSelect(LIGHTWEIGHT)
+    expect(select.getAttribute('data-value')).toBe('nnapi')
+    expect(epOption('cpu').disabled).toBe(true)
+    expect((await testButton(LIGHTWEIGHT)).disabled).toBe(true)
+
+    await act(async () => {
+      refuse(new Error(refusal))
+    })
+
+    expect(await within(select).findByText(refusal)).toBeTruthy()
+    expect(select.getAttribute('data-value')).toBe('cpu')
+    expect(epOption('cpu').disabled).toBe(false)
+    expect((await testButton(LIGHTWEIGHT)).disabled).toBe(false)
+    expect(setModelEp).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops at a remount a saved pick whose listing landed while the panel was gone', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    let save: () => void = () => {}
+    const setModelEp = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          save = resolve
+        }),
+    )
+    const first = renderPanel({
+      listInstalled: listLightweight(),
+      setModelEp,
+      platformKey: 'android',
+    })
+    await epSelect(LIGHTWEIGHT)
+    fireEvent.click(epOption('nnapi'))
+    await waitFor(() => expect(epOption('nnapi').disabled).toBe(true))
+    first.unmount()
+
+    // Saved with App Settings closed: the change's refresh lands a listing still reading CPU.
+    await act(async () => {
+      save()
+    })
+    await waitFor(() => {
+      const { newest, landed } = installedModelsStore.getRefreshes()
+      expect(landed).toBe(newest)
+    })
+    const rescan = heldLister()
+    renderPanel({ listInstalled: rescan.listInstalled, setModelEp, platformKey: 'android' })
+
+    // Positive control: the remount's own scan is still out.
+    expect(rescan.listInstalled).toHaveBeenCalledTimes(1)
+    expect((await epSelect(LIGHTWEIGHT)).getAttribute('data-value')).toBe('cpu')
+  })
+
+  it('keeps a running Test guarded across a remount, and shows its result there', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    let finishTest: (result: EmbedderTestResult) => void = () => {}
+    const runTest = vi.fn(
+      () =>
+        new Promise<EmbedderTestResult>((resolve) => {
+          finishTest = resolve
+        }),
+    )
+    const props = { listInstalled: listLightweight(), runTest, platformKey: 'android' as const }
+    const first = renderPanel(props)
+    fireEvent.click(await testButton(LIGHTWEIGHT))
+    await waitFor(async () => expect((await testButton(LIGHTWEIGHT)).disabled).toBe(true))
+
+    first.unmount()
+    renderPanel(props)
+
+    expect((await testButton(LIGHTWEIGHT)).disabled).toBe(true)
+    await epSelect(LIGHTWEIGHT)
+    expect(epOption('nnapi').disabled).toBe(true)
+
+    await act(async () => {
+      finishTest({ ok: true, dim: LIGHTWEIGHT.dim, ms: 42 })
+    })
+
+    expect(
+      await screen.findByText(t('settings:embedding.testOk', { dim: LIGHTWEIGHT.dim, ms: 42 })),
+    ).toBeTruthy()
+    expect((await testButton(LIGHTWEIGHT)).disabled).toBe(false)
+    expect(epOption('nnapi').disabled).toBe(false)
+    expect(runTest).toHaveBeenCalledTimes(1)
   })
 })

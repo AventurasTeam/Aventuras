@@ -26,6 +26,7 @@ const disk = vi.hoisted(() => ({
   failRenameTo: null as string | null,
   failDeleteOf: null as RegExp | null,
   failCopyOf: null as RegExp | null,
+  failDirectoryDelete: false,
   onCopy: null as ((sourceName: string) => void) | null,
 }))
 
@@ -45,6 +46,7 @@ vi.mock('expo-file-system', () => {
       disk.dirs.add(this.uri)
     }
     delete(): void {
+      if (disk.failDirectoryDelete) throw new Error('directory delete failed')
       disk.log.push(`delete ${this.uri.slice(this.uri.lastIndexOf('/') + 1)}/`)
       disk.dirs.delete(this.uri)
       for (const path of [...disk.files.keys()]) {
@@ -183,7 +185,8 @@ const dirOf = (id: string = MODEL_ID): string => modelDir(id).uri
 const fileAt = (name: string, id: string = MODEL_ID): string | undefined =>
   disk.files.get(`${dirOf(id)}/${name}`)
 
-const gemmaArgs = (licenseText: string | null, dim = 768): PersistInstallArgs => ({
+const gemmaArgs = (licenseText: string, dim = 768): PersistInstallArgs => ({
+  source: 'catalog',
   modelId: entry.id,
   licenseText,
   attestation: {
@@ -220,6 +223,7 @@ beforeEach(() => {
   disk.failRenameTo = null
   disk.failDeleteOf = null
   disk.failCopyOf = null
+  disk.failDirectoryDelete = false
   disk.onCopy = null
   vi.mocked(copyAsync).mockClear()
   vi.mocked(getDocumentAsync).mockReset()
@@ -255,6 +259,40 @@ describe('createEmbedderDownloadDriver (native) — downloadFile', () => {
     ).rejects.toMatchObject({ code: 'invalid-request' })
     expect(createDownloadResumable).not.toHaveBeenCalled()
     expect(fileAt('meta.json')).toBe('{}')
+  })
+
+  it('starts no transfer for a cancel that lands while a stale finished file is re-hashed', async () => {
+    disk.dirs.add(dirOf())
+    disk.files.set(`${dirOf()}/model.onnx`, 'STALE')
+    const downloadAsync = vi.fn(async () => ({ status: 200 }))
+    vi.mocked(createDownloadResumable).mockImplementation((() => ({
+      downloadAsync,
+      resumeAsync: downloadAsync,
+      pauseAsync: async () => ({}),
+    })) as unknown as typeof createDownloadResumable)
+    const driver = createEmbedderDownloadDriver()
+
+    // The re-hash is the first await: the cancel lands while it runs, with no transfer to pause.
+    const downloading = driver.downloadFile({ modelId: MODEL_ID, row: lfsRow, onProgress: vi.fn() })
+    await driver.cancelDownload(MODEL_ID)
+
+    await expect(downloading).rejects.toMatchObject({ cancelled: true })
+    expect(createDownloadResumable).toHaveBeenCalled()
+    expect(downloadAsync).not.toHaveBeenCalled()
+  })
+
+  it('refuses an id that names no model folder before any transfer', async () => {
+    serveDownloads('GRAPH')
+
+    await expect(
+      createEmbedderDownloadDriver().downloadFile({
+        modelId: '..',
+        row: lfsRow,
+        onProgress: vi.fn(),
+      }),
+    ).rejects.toThrow(/not a valid model id/)
+    expect(createDownloadResumable).not.toHaveBeenCalled()
+    expect(disk.dirs.size).toBe(0)
   })
 
   it('skips a completed file whose hash matches the expected LFS hash', async () => {
@@ -343,6 +381,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
 
   it('records an HF-id prefix verbatim, trailing whitespace kept', async () => {
     await createEmbedderDownloadDriver().persistInstall({
+      source: 'hf-id',
       modelId: MODEL_ID,
       licenseText: '',
       attestation: {
@@ -381,6 +420,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     }
 
     await createEmbedderDownloadDriver().persistInstall({
+      source: 'custom-import',
       modelId: MODEL_ID,
       licenseText: null,
       attestation,
@@ -399,6 +439,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
 
   it('leaves an empty prefix out of meta.json', async () => {
     await createEmbedderDownloadDriver().persistInstall({
+      source: 'custom-import',
       modelId: MODEL_ID,
       licenseText: null,
       attestation: {
@@ -432,6 +473,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   ])('refuses an attestation with %s before writing anything', async (_label, files) => {
     await expect(
       createEmbedderDownloadDriver().persistInstall({
+        source: 'custom-import',
         modelId: MODEL_ID,
         licenseText: null,
         attestation: {
@@ -450,6 +492,7 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
   it("refuses an HF-id attestation whose files aren't the manifest's before writing anything", async () => {
     await expect(
       createEmbedderDownloadDriver().persistInstall({
+        source: 'hf-id',
         modelId: MODEL_ID,
         licenseText: '',
         attestation: {
@@ -464,30 +507,6 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
         manifest: { source: 'hf-id', dim: 384, files: CORE_FILES },
       }),
     ).rejects.toThrow()
-
-    expect(disk.log).toEqual([])
-  })
-
-  it('refuses a custom import carrying license text before writing anything', async () => {
-    await expect(
-      createEmbedderDownloadDriver().persistInstall({
-        modelId: MODEL_ID,
-        licenseText: 'MIT',
-        attestation: {
-          source: 'custom-import',
-          timestamp: 1_700_000_000_000,
-          userAttested: true,
-          files: CORE_HASHES,
-        },
-        manifest: { source: 'custom-import', dim: 384, files: CORE_FILES },
-      }),
-    ).rejects.toThrow()
-
-    expect(disk.log).toEqual([])
-  })
-
-  it('refuses a catalog install with no license text before writing anything', async () => {
-    await expect(createEmbedderDownloadDriver().persistInstall(gemmaArgs(null))).rejects.toThrow()
 
     expect(disk.log).toEqual([])
   })
@@ -532,6 +551,14 @@ describe('createEmbedderDownloadDriver (native) — persistInstall', () => {
     )
   })
 
+  it('refuses an id that names no model folder before writing anything', async () => {
+    await expect(
+      createEmbedderDownloadDriver().persistInstall({ ...gemmaArgs('Gemma terms'), modelId: '..' }),
+    ).rejects.toThrow(/not a valid model id/)
+
+    expect(disk.log).toEqual([])
+  })
+
   it('refuses a manifest that fails the schema before writing anything', async () => {
     await expect(
       createEmbedderDownloadDriver().persistInstall(gemmaArgs('Gemma terms', 0)),
@@ -547,7 +574,9 @@ describe('createEmbedderDownloadDriver (native) — deletePartial', () => {
     disk.files.set(`${dirOf()}/meta.json`, '{}')
     disk.files.set(`${dirOf()}/model.onnx`, 'GRAPH')
 
-    await createEmbedderDownloadDriver().deletePartial(MODEL_ID)
+    await expect(createEmbedderDownloadDriver().deletePartial(MODEL_ID)).resolves.toBe(
+      'kept-installed',
+    )
 
     expect(disk.dirs.has(dirOf())).toBe(true)
     expect(fileAt('model.onnx')).toBe('GRAPH')
@@ -567,9 +596,32 @@ describe('createEmbedderDownloadDriver (native) — deletePartial', () => {
     expect(disk.dirs.has(dirOf())).toBe(true)
     expect(fileAt('model.onnx.part')).toBe('GRA')
     release.resolve()
-    await deleting
+    await expect(deleting).resolves.toBe('deleted')
     expect(disk.dirs.has(dirOf())).toBe(false)
     expect(fileAt('model.onnx.part')).toBeUndefined()
+  })
+
+  // `..` resolves to the app's files folder, '' and '.' to the embedders root itself.
+  it.each(['..', '.', ''])(
+    "refuses the id '%s', which names no model's folder, and deletes nothing",
+    async (modelId) => {
+      disk.dirs.add(modelDir(modelId).uri)
+
+      await expect(createEmbedderDownloadDriver().deletePartial(modelId)).rejects.toThrow(
+        /not a valid model id/,
+      )
+
+      expect(disk.dirs.has(modelDir(modelId).uri)).toBe(true)
+      expect(evictBundle).not.toHaveBeenCalled()
+      expect(disk.log).toEqual([])
+    },
+  )
+
+  it('reports a folder that was never created, releasing any session cached under the id', async () => {
+    await expect(createEmbedderDownloadDriver().deletePartial(MODEL_ID)).resolves.toBe('absent')
+
+    expect(evictBundle).toHaveBeenCalledWith(MODEL_ID)
+    expect(disk.log).toEqual([])
   })
 })
 
@@ -732,6 +784,21 @@ describe('createEmbedderDownloadDriver (native) — stageImport', () => {
     ).rejects.toThrow('copy failed')
     expect(disk.dirs.has(dirOf())).toBe(false)
     expect([...disk.files.keys()].filter((path) => path.startsWith(`${dirOf()}/`))).toEqual([])
+  })
+
+  it("rejects with the copy's error when removing the folder fails too, and logs the cleanup", async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    disk.failCopyOf = /^tokenizer\.json$/
+    disk.failDirectoryDelete = true
+    const bundle = await pickSet(PICKED)
+
+    await expect(
+      createEmbedderDownloadDriver().stageImport({ modelId: MODEL_ID, bundle }),
+    ).rejects.toThrow('copy failed')
+    expect(warn).toHaveBeenCalledWith(
+      'embedder.import_cleanup_failed',
+      expect.objectContaining({ dir: dirOf(), error: 'directory delete failed' }),
+    )
   })
 
   it('refuses a released handle', async () => {

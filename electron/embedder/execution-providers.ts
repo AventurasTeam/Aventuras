@@ -1,7 +1,9 @@
-// Lockstep copy of lib/embedder's PLATFORM_EXECUTION_PROVIDERS (main can't import lib/); a test
-// pins the two.
+// Lockstep copies of lib/embedder's ExecutionProviderName and PLATFORM_EXECUTION_PROVIDERS (main
+// can't import lib/); a test pins each pair.
+export type ExecutionProviderName = 'cpu' | 'xnnpack' | 'nnapi' | 'coreml' | 'dml'
+
 export const PLATFORM_EXECUTION_PROVIDERS: Readonly<
-  Record<'android' | 'ios' | 'linux' | 'macos' | 'windows', readonly string[]>
+  Record<'android' | 'ios' | 'linux' | 'macos' | 'windows', readonly ExecutionProviderName[]>
 > = {
   android: ['cpu', 'nnapi'],
   ios: ['cpu'],
@@ -29,9 +31,16 @@ export function mainPlatformKey(
 }
 
 /** This machine's table; `[]` on an unmapped platform. */
-export function mainExecutionProviders(platform?: NodeJS.Platform): readonly string[] {
+export function mainExecutionProviders(
+  platform?: NodeJS.Platform,
+): readonly ExecutionProviderName[] {
   const key = mainPlatformKey(platform)
   return key === null ? [] : PLATFORM_EXECUTION_PROVIDERS[key]
+}
+
+/** Whether this machine's table holds `ep`; a string reaches ORT as an EP only through this. */
+export function isMainExecutionProvider(ep: string): ep is ExecutionProviderName {
+  return mainExecutionProviders().some((candidate) => candidate === ep)
 }
 
 /** Test seam: Linux's table is only `['cpu']`; run main as `'darwin'` to tell a read EP from it. */

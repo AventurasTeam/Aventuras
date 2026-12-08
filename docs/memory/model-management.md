@@ -248,7 +248,8 @@ type LocalModelMeta = {
   - When `meta.json` parses, the scanner checks existence of every file
     in `CORE_LOCAL_FILES ∪ meta.files`, opportunistically reads
     `<model-dir>/runtime.json` into optional
-    `runtimeEp?: { ep: ExecutionProvider; source: 'catalog' | 'user' }`
+    `runtimeEp?: { ep: string; source: 'catalog' | 'user' }`, the EP
+    named as read (a reader filters it through the platform's table)
     (absent or malformed `runtime.json` leaves `runtimeEp` undefined
     without marking the install corrupt), and surfaces
     `InstalledModelInfo` (`{ id, source, sizeBytes, installedAt, dim,
@@ -297,9 +298,10 @@ source. Check your connection and try again.` No cached-license
    revision; a tag with no standard text (proprietary tags like
    `gemma`, `license: other`, or no tag) falls back to the model
    card body, labeled as a model card, surfacing the card's
-   `license_link` when the author declared one. A non-404 failure
-   fetching standard text blocks like any card-fetch failure — no
-   silent fallback for a license that does have standard text.
+   `license_link` when the author declared one (a repo-relative link,
+   `LICENSE` say, opens in the repo at the pinned revision). A non-404
+   failure fetching standard text blocks like any card-fetch failure —
+   no silent fallback for a license that does have standard text.
 4. **Decline** — no download, no state change. User stays on the
    previous selection. Pre-download state.
 5. **Accept** — download begins with progress bar, resumable on
@@ -319,7 +321,11 @@ source. Check your connection and try again.` No cached-license
    retryable failure (the kept bytes of a network drop or a failed
    check) deletes those bytes too; a cancel once the install commit
    (step 7's writes) has started waits for it and reports its real
-   outcome, the install or its failure.
+   outcome, the install or its failure. On desktop a window whose
+   document goes (it navigates, a reload included, closes, or its
+   renderer crashes) takes its downloads with it: main aborts each,
+   since the dialog that would cancel and clean up went with it, and
+   what they wrote stays as a leftover partial.
 7. **All files verified** — smoke-test embed runs once to verify the
    graph loads and matches `entry.dim`, then `LICENSE.txt` is written
    from the dialog text, `.attestation` is written with timestamp +
@@ -346,6 +352,13 @@ doesn't match the expected hash. Try again later.` Don't
 - **Disk-full** mid-download — abort, delete the partials (unlike a
   network drop, keeping them helps nothing and holds the space), and
   surface a clear error.
+- **A delete that doesn't happen** — each delete above runs once its
+  step has settled. When it fails, or main refuses it (another write
+  holds the folder, or a call is running on it), the failure's copy
+  says the files couldn't be removed instead of that they were, and
+  says how they go: a curated install re-hashes what is on disk and
+  keeps the files that match, a Hugging Face id install clears the
+  folder before it downloads, and an import clears it before staging.
 - **Verification could not run** — distinct from a mismatch. If the
   digest is never computed (missing platform crypto, unreadable
   file), the failure says so and offers Retry, which resumes from
@@ -367,7 +380,9 @@ For a Hugging Face id (the
    accepted and the files fetched come from one revision, and
    `meta.json` takes the canonical id. A 401 or a 404 reads as not
    found (Hugging Face answers an absent or private repo with 401); a
-   gated repo is refused, since v1 sends no Hugging Face token.
+   gated repo is refused, since v1 sends no Hugging Face token. A
+   published SHA256 that isn't 64 hex digits fails the resolve like a
+   listing the app can't read, so a published hash is never dropped.
 2. **Validate** the listing per the pattern's
    [Validation rules](../ui/patterns/embedder-download.md#validation-rules),
    and refuse an id that names a catalog entry or an install
@@ -385,7 +400,11 @@ For a Hugging Face id (the
    bytes. The first download of a dialog run clears a leftover partial
    under the id (a folder with no `meta.json`) and must succeed in
    doing so before any file downloads; an in-dialog retry keeps what
-   is there and resumes.
+   is there and resumes. A clear that throws, or that deletes nothing
+   (main refuses a folder another write holds or a call of its own
+   runs on, and a folder holding `meta.json` stays), fails the step as
+   a retryable download failure of its own (the leftover couldn't be
+   cleared; nothing downloaded), and the retry clears again.
 5. **Install.** The picked EP goes into the staged folder's
    `runtime.json` (`source: 'user'`), the smoke-test embed runs under
    it and returns the dimension, and the commit writes `LICENSE.txt`,
@@ -431,7 +450,9 @@ and size and one opaque pick handle, never sends a path back, and main
 copies a pick by its handle. Main refuses a pick from inside
 `<embedders-root>`, releases a pick or cancels a stage only for the
 window that owns it, and drops everything a window owns, aborting its
-running stage, when the window closes or reloads. On Android the document picker hands the renderer content
+running stage and its downloads, when the window's document goes: it
+navigates (a reload included), the window closes, or its renderer
+crashes. On Android the document picker hands the renderer content
 URIs, which it copies itself with the legacy `copyAsync` straight from
 the `content://` URI (the `File.copy` of `expo-file-system` 55 refuses
 one). A pick lives until the dialog resolves, so a retry copies again
@@ -466,6 +487,10 @@ Flow:
    is refused, never queued (the stage as an invalid request, the
    commit with an error, the delete deleting nothing). Every claim is
    released when its write ends, an aborted stage's after its cleanup.
+   A stage and a partial delete are also refused while main's
+   per-folder call count is above zero (an embed, a token count, a
+   smoke test or an execution-provider change running on the folder): a
+   renderer reload resets the renderer's hold, not that count.
 3. **Execution provider** — the picked EP is written to the folder's
    `runtime.json` (`source: 'user'`).
 4. **Smoke-test embed** runs under that EP and must return a vector
@@ -499,6 +524,12 @@ prefixes; an id whose folder is being removed counts as installed. A
 folder with no `meta.json` is a leftover partial from an interrupted
 install, not a collision: it is cleared before the copy. A folder
 holding `meta.json` is never cleared or written into by an install.
+On desktop main refuses one at the stage, at the install commit and
+at each download, which checks before it starts and again once the
+response arrives, before it opens the `.part` file and before each
+rename, so a folder that became an install meanwhile is refused. On
+Android the download and the stage refuse one, and the commit only
+follows one of them.
 
 ---
 
@@ -511,6 +542,12 @@ Three paths produce different attestation records:
 | Curated download | Live fetch — pinned license dataset (standard tags) or model card fallback                     | timestamp, license SHA256, source URL, revision hash, license text in `LICENSE.txt`                                                           |
 | Hugging Face id  | Live fetch at the resolved commit, the same two tiers; the model card when it names no license | timestamp, license name and kind, license SHA256, source URL, resolved commit SHA, every file's SHA256, license or card text in `LICENSE.txt` |
 | Custom import    | User's assertion                                                                               | timestamp, the user's attestation, file SHA256s, no license text                                                                              |
+
+The license SHA256 is computed by whatever writes `LICENSE.txt`, from
+the exact text it writes: Electron main on desktop, the download
+driver on Android. The dialog hands over the text, not a hash; main
+rebuilds the attestation from checked fields, so a hash in the request
+never reaches `.attestation`.
 
 Acceptance is **per model file**, not per-app-version or per-story.
 Removing and re-downloading a model triggers fresh license fetch
@@ -846,15 +883,18 @@ story default):
     holds it, else the catalog `default_ep[platform]` for a curated
     entry, else `cpu`; a custom entry's comes from its pick at import.
     A change is tested before it persists: inside the model's hold
-    (on desktop, inside main's per-folder call count, so a Remove is
-    refused until the change ends) the runtime builds a session under
-    the new EP outside its cache and embeds once, and only on success
-    writes `runtime.json` (`source: 'catalog'` when the pick equals a
+    (on desktop, inside main's per-folder call count, so a Remove, a
+    partial delete and an import's stage are each refused until the
+    change ends) the runtime builds a session under the new EP outside
+    its cache and embeds once, and only on success writes
+    `runtime.json` (`source: 'catalog'` when the pick equals a
     curated entry's default, else `'user'`) and retires the cached
-    session, released once no call on the model is running. A failed
-    test writes nothing, shows under the picker, and the picker returns
-    to the stored value. `Test embedder` and an EP change exclude each
-    other on a row. Warning copy on the picker explains that picking
+    session, released once no call on the model is running. On
+    desktop the test passes only on a non-empty vector of finite
+    values; native's pooling already throws on a non-finite one. A
+    failed test writes nothing, shows under the picker, and the picker
+    returns to the stored value. `Test embedder` and an EP change
+    exclude each other on a row. Warning copy on the picker explains that picking
     the wrong EP can crash the app on next embed call (which surfaces
     at action time per [Embedder failures](#embedder-failures), not at
     app launch); a hard native crash during the test leaves the old EP

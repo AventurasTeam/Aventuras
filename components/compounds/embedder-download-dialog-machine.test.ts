@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
-import type { DownloadPlanRow, HfGraphOption } from '@/lib/embedder'
+import type { DownloadPlanRow, HfGraphOption, ResolvedHfModel } from '@/lib/embedder'
 
 import {
+  type AcceptedLicense,
   type CatalogEntry,
   type DialogAction,
   type DialogState,
   type FailReason,
+  type HfInstallOptions,
   type HfSeed,
   type ImportBundle,
   type ImportFailure,
   type ImportValues,
-  type InstallOptions,
   type ModelMeta,
   initialState,
   reducer,
@@ -23,7 +24,6 @@ const sampleEntry: CatalogEntry = {
   source: 'huggingface.co/Xenova/all-MiniLM-L6-v2-q8',
   revision: 'abc123def456',
   sizeBytes: 25_000_000,
-  dim: 384,
   files: ['model.onnx', 'tokenizer.json', 'tokenizer_config.json'],
 }
 
@@ -64,20 +64,30 @@ const shardedGraph: HfGraphOption = {
   graph: planRow('onnx/model_fp16.onnx', 'model.onnx', 500_000),
 }
 
-const hfOptions: InstallOptions = {
+const hfOptions: HfInstallOptions = {
   ep: 'cpu',
   documentPrefix: '',
   queryPrefix: '',
   graphRepoPath: quantizedGraph.repoPath,
 }
 
-const hfSeed: HfSeed = {
-  modelId: HF_ID,
+// The three JSON files total CORE_BYTES.
+const hfModel: ResolvedHfModel = {
+  id: HF_ID,
+  revision: HF_SHA,
+  sourceUrl: `https://huggingface.co/${HF_ID}`,
+  coreFiles: [
+    planRow('config.json', 'config.json', 650),
+    planRow('tokenizer.json', 'tokenizer.json', 711_661),
+    planRow('tokenizer_config.json', 'tokenizer_config.json', 366),
+  ],
   graphs: [quantizedGraph, shardedGraph],
-  coreBytes: CORE_BYTES,
-  coreFileCount: 3,
-  options: hfOptions,
 }
+
+const hfSeed: HfSeed = { model: hfModel, options: hfOptions }
+
+// What hfLicense's Accept carries into ep-picker.
+const hfAccepted: AcceptedLicense = { text: '', name: '', kind: 'model-card' }
 
 const hfMeta: ModelMeta = {
   displayName: HF_ID,
@@ -132,40 +142,35 @@ const BUNDLE_BYTES = 42_000_000 + 300_000_000 + 1_000 + 1_200_000 + 3_000
 
 const importValues: ImportValues = {
   modelId: 'my-org/my-finetune',
-  options: {
-    ep: 'nnapi',
-    documentPrefix: 'search_document: ',
-    queryPrefix: '',
-    graphRepoPath: null,
-  },
+  options: { ep: 'nnapi', documentPrefix: 'search_document: ', queryPrefix: '' },
 }
 
 describe('initialState', () => {
   it('catalog init jumps to card-fetch with derived meta', () => {
-    expect(initialState({ kind: 'catalog', entry: sampleEntry })).toEqual({
+    expect(initialState({ kind: 'catalog', entry: sampleEntry }, 'cpu')).toEqual({
       kind: 'card-fetch',
       meta: sampleMeta,
     })
   })
 
   it('hf-id init with non-empty input goes to resolving with that input', () => {
-    expect(initialState({ kind: 'hf-id', input: HF_ID })).toEqual({
+    expect(initialState({ kind: 'hf-id', input: HF_ID }, 'cpu')).toEqual({
       kind: 'resolving',
       input: HF_ID,
     })
   })
 
   it('hf-id init with empty input goes to hf-input', () => {
-    expect(initialState({ kind: 'hf-id', input: '' })).toEqual({ kind: 'hf-input' })
+    expect(initialState({ kind: 'hf-id', input: '' }, 'cpu')).toEqual({ kind: 'hf-input' })
   })
 
-  it('import init opens import-confirm with an empty id, empty prefixes and CPU by default', () => {
-    expect(initialState({ kind: 'import', bundle: sampleBundle })).toEqual({
+  it('import init opens import-confirm with an empty id, empty prefixes and the given EP', () => {
+    expect(initialState({ kind: 'import', bundle: sampleBundle }, 'cpu')).toEqual({
       kind: 'import-confirm',
       bundle: sampleBundle,
       values: {
         modelId: '',
-        options: { ep: 'cpu', documentPrefix: '', queryPrefix: '', graphRepoPath: null },
+        options: { ep: 'cpu', documentPrefix: '', queryPrefix: '' },
       },
       failure: null,
     })
@@ -179,7 +184,7 @@ describe('initialState', () => {
 
 describe('reducer — the HF-id path', () => {
   it('runs hf-input → resolving → license → ep-picker → downloading → verifying → done', () => {
-    let state = initialState({ kind: 'hf-id', input: '' })
+    let state = initialState({ kind: 'hf-id', input: '' }, 'cpu')
     const kinds: string[] = [state.kind]
     const step = (action: DialogAction) => {
       state = reducer(state, action)
@@ -220,11 +225,12 @@ describe('reducer — the HF-id path', () => {
     expect(reducer({ kind: 'resolving', input: HF_ID }, hfCardFetched)).toEqual(hfLicense)
   })
 
-  it('license-accepted on an HF-id license opens ep-picker with the seed', () => {
+  it('license-accepted on an HF-id license opens ep-picker with the seed and the license', () => {
     expect(reducer(hfLicense, { type: 'license-accepted' })).toEqual({
       kind: 'ep-picker',
       meta: hfMeta,
       hf: hfSeed,
+      license: hfAccepted,
     })
   })
 
@@ -239,9 +245,28 @@ describe('reducer — the HF-id path', () => {
     expect('hf' in action).toBe(false)
   })
 
+  it('types HF-id options as naming a graph and import values as naming none', () => {
+    const { graphRepoPath: _path, ...graphless } = hfOptions
+    // @ts-expect-error an HF-id download needs the graph it fetches
+    const options: HfInstallOptions = graphless
+    const values: ImportValues = {
+      modelId: 'my-org/my-finetune',
+      // @ts-expect-error an import picks no graph
+      options: { ...graphless, graphRepoPath: null },
+    }
+    expect('graphRepoPath' in options).toBe(false)
+    expect(values.modelId).toBe('my-org/my-finetune')
+  })
+
+  it('types the resolved model as holding at least one graph', () => {
+    // @ts-expect-error an ep-picker over no graph would leave Continue with nothing to download
+    const model: ResolvedHfModel = { ...hfModel, graphs: [] }
+    expect(model.graphs).toHaveLength(0)
+  })
+
   it('ep-confirmed sizes the download from the default graph when that one is kept', () => {
     const state = reducer(
-      { kind: 'ep-picker', meta: hfMeta, hf: hfSeed },
+      { kind: 'ep-picker', meta: hfMeta, hf: hfSeed, license: hfAccepted },
       { type: 'ep-confirmed', options: hfOptions },
     )
     expect(state).toEqual({
@@ -325,7 +350,7 @@ describe('reducer — the HF-id path', () => {
 
 describe('reducer — the import loop', () => {
   it('confirm → importing → back to import-confirm with the failure and values kept → importing → done', () => {
-    let state = initialState({ kind: 'import', bundle: sampleBundle })
+    let state = initialState({ kind: 'import', bundle: sampleBundle }, 'cpu')
 
     state = reducer(state, { type: 'import-confirmed', values: importValues })
     expect(state).toEqual({
@@ -347,6 +372,7 @@ describe('reducer — the import loop', () => {
       kind: 'smoke-test-failed',
       ep: 'nnapi',
       message: 'NNAPI rejected the graph',
+      filesRemoved: true,
     }
     state = reducer(state, { type: 'import-failed', failure })
     expect(state).toEqual({
@@ -380,7 +406,7 @@ describe('reducer — the import loop', () => {
   })
 
   it('cancel from import-confirm and from importing fails as cancelled', () => {
-    const confirm = initialState({ kind: 'import', bundle: sampleBundle })
+    const confirm = initialState({ kind: 'import', bundle: sampleBundle }, 'cpu')
     const importing = reducer(confirm, { type: 'import-confirmed', values: importValues })
 
     for (const state of [confirm, importing]) {
@@ -435,9 +461,12 @@ describe('reducer — actions a state does not take leave it unchanged', () => {
       { type: 'import-confirmed', values: importValues },
     ],
     [catalogLicense, { type: 'ep-confirmed', options: hfOptions }],
-    [{ kind: 'ep-picker', meta: hfMeta, hf: hfSeed }, { type: 'license-accepted' }],
     [
-      initialState({ kind: 'import', bundle: sampleBundle }),
+      { kind: 'ep-picker', meta: hfMeta, hf: hfSeed, license: hfAccepted },
+      { type: 'license-accepted' },
+    ],
+    [
+      initialState({ kind: 'import', bundle: sampleBundle }, 'cpu'),
       { type: 'all-verified', modelId: 'x' },
     ],
     [
@@ -496,13 +525,15 @@ describe('reducer — license state', () => {
     })
   })
 
-  it('license-declined lands on done with no model (the container resolves it as declined)', () => {
-    expect(reducer(catalogLicense, { type: 'license-declined' })).toEqual({
-      kind: 'done',
-      meta: sampleMeta,
-      modelId: '',
-    })
-  })
+  it.each([catalogLicense, hfLicense])(
+    'license-declined lands on declined, not done',
+    (license) => {
+      const declined = reducer(license, { type: 'license-declined' })
+      expect(declined).toEqual({ kind: 'declined', meta: license.meta })
+      expect(reducer(declined, { type: 'cancel' })).toBe(declined)
+      expect(reducer(declined, { type: 'all-verified', modelId: 'x' })).toBe(declined)
+    },
+  )
 })
 
 describe('reducer — downloading state', () => {
@@ -575,22 +606,32 @@ describe('reducer — downloading state', () => {
     })
   })
 
-  it('download-failed transitions downloading to failed with download-failed reason', () => {
-    const after = reducer(
-      { kind: 'downloading', meta: sampleMeta, progressByFile: {} },
-      { type: 'download-failed', file: 'model.onnx', code: 'network', detail: 'connection reset' },
-    )
-    expect(after).toEqual({
-      kind: 'failed',
-      meta: sampleMeta,
-      reason: {
-        kind: 'download-failed',
-        failingFile: 'model.onnx',
-        code: 'network',
-        detail: 'connection reset',
-      },
-    })
-  })
+  it.each([true, false])(
+    'download-failed fails with the reason, whether the files went (%s) included',
+    (filesRemoved) => {
+      const after = reducer(
+        { kind: 'downloading', meta: sampleMeta, progressByFile: {} },
+        {
+          type: 'download-failed',
+          file: 'model.onnx',
+          code: 'disk',
+          detail: 'ENOSPC',
+          filesRemoved,
+        },
+      )
+      expect(after).toEqual({
+        kind: 'failed',
+        meta: sampleMeta,
+        reason: {
+          kind: 'download-failed',
+          failingFile: 'model.onnx',
+          code: 'disk',
+          detail: 'ENOSPC',
+          filesRemoved,
+        },
+      })
+    },
+  )
 
   it('retry from download-failed restarts the downloading manifest', () => {
     const after = reducer(
@@ -602,6 +643,7 @@ describe('reducer — downloading state', () => {
           failingFile: 'model.onnx',
           code: 'network',
           detail: 'reset',
+          filesRemoved: false,
         },
       },
       { type: 'retry' },
@@ -640,15 +682,18 @@ describe('reducer — verifying state', () => {
     })
   })
 
-  it('a digest that was computed and differed is a terminal hash mismatch', () => {
-    const failed = reducer(verifying, { type: 'verify-failed', file: 'model.onnx' })
-    expect(failed).toEqual({
-      kind: 'failed',
-      meta: sampleMeta,
-      reason: { kind: 'hash-mismatch', failingFile: 'model.onnx' },
-    })
-    expect(reducer(failed, { type: 'retry' })).toBe(failed)
-  })
+  it.each([true, false])(
+    'a digest that was computed and differed is a terminal hash mismatch (files gone: %s)',
+    (filesRemoved) => {
+      const failed = reducer(verifying, { type: 'verify-failed', file: 'model.onnx', filesRemoved })
+      expect(failed).toEqual({
+        kind: 'failed',
+        meta: sampleMeta,
+        reason: { kind: 'hash-mismatch', failingFile: 'model.onnx', filesRemoved },
+      })
+      expect(reducer(failed, { type: 'retry' })).toBe(failed)
+    },
+  )
 
   it('a digest that could not be computed is a retryable, message-carrying failure', () => {
     const failed = reducer(verifying, {
@@ -669,11 +714,16 @@ describe('reducer — verifying state', () => {
   })
 
   it('a failed load is smoke-test-failed carrying the attempted EP, and stays terminal', () => {
-    const failed = reducer(verifying, { type: 'smoke-test-failed', ep: 'nnapi', epPicked: true })
+    const failed = reducer(verifying, {
+      type: 'smoke-test-failed',
+      ep: 'nnapi',
+      epPicked: true,
+      filesRemoved: false,
+    })
     expect(failed).toEqual({
       kind: 'failed',
       meta: sampleMeta,
-      reason: { kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true },
+      reason: { kind: 'smoke-test-failed', ep: 'nnapi', epPicked: true, filesRemoved: false },
     })
     expect(reducer(failed, { type: 'all-verified', modelId: 'x' })).toBe(failed)
     expect(reducer(failed, { type: 'retry' })).toBe(failed)
@@ -702,7 +752,7 @@ describe('reducer — failed state', () => {
     const failed: DialogState = {
       kind: 'failed',
       meta: sampleMeta,
-      reason: { kind: 'hash-mismatch', failingFile: 'x' },
+      reason: { kind: 'hash-mismatch', failingFile: 'x', filesRemoved: true },
     }
     expect(reducer(failed, { type: 'close' })).toBe(failed)
   })

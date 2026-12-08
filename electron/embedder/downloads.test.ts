@@ -1,14 +1,17 @@
 import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +19,15 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deletePartial, downloadFile, persistInstall } from './downloads'
-import type { EmbedderAttestation, EmbedderManifestInput } from './types'
+import { embedderCallHandlers } from './handlers'
+import { createImportPicks } from './imports'
+import { requireModelDir } from './paths'
+import { __setPipelineFactoryForTest, evictPipeline } from './service'
+import type {
+  EmbedderAttestation,
+  EmbedderAttestationRequest,
+  EmbedderManifestInput,
+} from './types'
 
 // downloads.ts imports ./paths, which imports electron's app; the writer never reads it.
 vi.mock('electron', () => ({ app: {} }))
@@ -25,10 +36,12 @@ vi.mock('electron', () => ({ app: {} }))
 const fsHook = vi.hoisted(() => ({
   log: [] as string[],
   failMetaRename: false,
+  failPartRm: false,
   removed: [] as string[],
   // While set, a writeFile waits on it: holds a persist mid-commit.
   holdWrites: null as Promise<void> | null,
   writesHeld: 0,
+  opened: [] as string[],
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -36,9 +49,14 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const writeFile = actual.writeFile as (...args: unknown[]) => Promise<void>
   const rename = actual.rename as (from: string, to: string) => Promise<void>
   const rm = actual.rm as (path: string, options?: object) => Promise<void>
+  const open = actual.open as (...args: unknown[]) => Promise<unknown>
   const nameOf = (path: string): string => path.split(/[\\/]/).pop() ?? path
   return {
     ...actual,
+    open: async (...args: unknown[]): Promise<unknown> => {
+      fsHook.opened.push(String(args[0]))
+      return open(...args)
+    },
     writeFile: async (...args: unknown[]): Promise<void> => {
       if (fsHook.holdWrites !== null) {
         fsHook.writesHeld += 1
@@ -56,6 +74,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     },
     rm: async (path: string, options?: object): Promise<void> => {
       fsHook.removed.push(path)
+      if (fsHook.failPartRm && path.endsWith('.part')) throw new Error('EBUSY: part held')
       return rm(path, options)
     },
   }
@@ -76,6 +95,10 @@ type ServerBehavior = {
   requestCount: number
   // When true, ignore Range and always send the full body with 200.
   ignoreRange?: boolean
+  // While set, the server answers nothing, headers included, until it settles.
+  holdResponse?: Promise<void>
+  // When set, a 200 sends the first `bytes` of the body, then the rest once `gate` settles.
+  holdBody?: { bytes: number; gate: Promise<void> }
 }
 
 async function waitUntil(ready: () => boolean, timeoutMs = 5000): Promise<void> {
@@ -94,39 +117,55 @@ beforeEach(async () => {
   server = createServer((req, res) => {
     behavior.requestCount += 1
     behavior.lastRange = req.headers.range
-    const range = behavior.ignoreRange ? undefined : req.headers.range
-
-    if (behavior.abortAfter !== undefined && behavior.requestCount === 1) {
-      res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
-      res.write(PAYLOAD.subarray(0, behavior.abortAfter))
-      const gate = behavior.abortWhen ?? ((): boolean => true)
-      void waitUntil(gate).then(() => req.socket.destroy())
+    if (behavior.holdResponse !== undefined) {
+      void behavior.holdResponse.then(() => respond(req, res))
       return
     }
-
-    if (range) {
-      const start = Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0)
-      if (start >= PAYLOAD.length) {
-        res.writeHead(416, { 'content-range': `bytes */${PAYLOAD.length}` })
-        res.end()
-        return
-      }
-      const slice = PAYLOAD.subarray(start)
-      res.writeHead(206, {
-        'content-length': String(slice.length),
-        'content-range': `bytes ${start}-${PAYLOAD.length - 1}/${PAYLOAD.length}`,
-      })
-      res.end(slice)
-      return
-    }
-
-    res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
-    res.end(PAYLOAD)
+    respond(req, res)
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
   baseUrl = `http://127.0.0.1:${port}/file`
 })
+
+function respond(req: IncomingMessage, res: ServerResponse): void {
+  const range = behavior.ignoreRange ? undefined : req.headers.range
+
+  if (behavior.holdBody !== undefined && !range) {
+    const { bytes, gate } = behavior.holdBody
+    res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
+    res.write(PAYLOAD.subarray(0, bytes))
+    void gate.then(() => res.end(PAYLOAD.subarray(bytes)))
+    return
+  }
+
+  if (behavior.abortAfter !== undefined && behavior.requestCount === 1) {
+    res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
+    res.write(PAYLOAD.subarray(0, behavior.abortAfter))
+    const gate = behavior.abortWhen ?? ((): boolean => true)
+    void waitUntil(gate).then(() => req.socket.destroy())
+    return
+  }
+
+  if (range) {
+    const start = Number(/bytes=(\d+)-/.exec(range)?.[1] ?? 0)
+    if (start >= PAYLOAD.length) {
+      res.writeHead(416, { 'content-range': `bytes */${PAYLOAD.length}` })
+      res.end()
+      return
+    }
+    const slice = PAYLOAD.subarray(start)
+    res.writeHead(206, {
+      'content-length': String(slice.length),
+      'content-range': `bytes ${start}-${PAYLOAD.length - 1}/${PAYLOAD.length}`,
+    })
+    res.end(slice)
+    return
+  }
+
+  res.writeHead(200, { 'content-length': String(PAYLOAD.length) })
+  res.end(PAYLOAD)
+}
 
 afterEach(async () => {
   fsHook.holdWrites = null
@@ -326,6 +365,226 @@ describe('downloadFile — refusals before any write', () => {
     expect(result).toMatchObject({ ok: false, reason: 'invalid-request' })
     expect(readdirSync(dir)).toEqual(['meta.json'])
     expect(behavior.requestCount).toBe(0)
+  })
+
+  // Root reads any folder, so the check never fails for it.
+  it.skipIf(process.getuid?.() === 0)(
+    "reports disk, not a refusal, when the folder can't be read",
+    async () => {
+      const dir = freshDir()
+      chmodSync(dir, 0o000)
+      let result: Awaited<ReturnType<typeof downloadFile>>
+      try {
+        result = await downloadFile({
+          url: baseUrl,
+          destDir: dir,
+          fileName: 'model.onnx',
+          expectedSha256: PAYLOAD_SHA,
+        })
+      } finally {
+        chmodSync(dir, 0o755)
+      }
+
+      expect(result).toMatchObject({ ok: false, reason: 'disk' })
+      expect(behavior.requestCount).toBe(0)
+    },
+  )
+})
+
+describe('downloadFile — a folder committed while the transfer waits', () => {
+  const IMPORT_SOURCE: Record<string, string> = {
+    'model_quantized.onnx': 'user graph',
+    'config.json': '{}',
+    'tokenizer.json': '{}',
+    'tokenizer_config.json': '{}',
+  }
+
+  it('refuses to write once a stage and an install commit filled the folder during the request', async () => {
+    let answer = () => {}
+    behavior.holdResponse = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const root = freshDir()
+    const dir = join(root, 'acme--x')
+    const source = freshDir()
+    const picked = Object.entries(IMPORT_SOURCE).map(([name, content]) => {
+      writeFileSync(join(source, name), content)
+      return join(source, name)
+    })
+    const picks = createImportPicks({
+      root,
+      showOpenDialog: async () => ({ canceled: false, filePaths: picked }),
+      isFolderBusy: () => false,
+    })
+    fsHook.opened = []
+
+    const downloading = downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+    try {
+      await waitUntil(() => behavior.requestCount > 0)
+      const pick = await picks.pick(1)
+      if (!pick.ok || pick.pick === null) throw new Error('expected a pick')
+      const staged = await picks.stage(1, { handle: pick.pick.handle, modelId: 'acme/x' })
+      if (!staged.ok) throw new Error(`expected a stage, got ${staged.message}`)
+      await persistInstall({
+        destDir: dir,
+        modelId: 'acme/x',
+        source: 'custom-import',
+        licenseText: null,
+        attestation: {
+          source: 'custom-import',
+          timestamp: 1,
+          userAttested: true,
+          files: Object.fromEntries(staged.files.map((file) => [file.fileName, file.sha256])),
+        },
+        manifest: {
+          source: 'custom-import',
+          dim: 384,
+          files: staged.files.map((file) => file.fileName),
+        },
+      })
+    } finally {
+      answer()
+    }
+
+    await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(fsHook.opened).not.toContain(join(dir, 'model.onnx.part'))
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('user graph')
+    expect(readdirSync(dir).sort()).toEqual([
+      '.attestation',
+      'config.json',
+      'meta.json',
+      'model.onnx',
+      'tokenizer.json',
+      'tokenizer_config.json',
+    ])
+  })
+
+  it('refuses the rename once an install commit lands mid-transfer, dropping its .part', async () => {
+    let release = () => {}
+    behavior.holdBody = {
+      bytes: 1000,
+      gate: new Promise<void>((resolve) => {
+        release = resolve
+      }),
+    }
+    const dir = freshDir()
+
+    const downloading = downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+    try {
+      await waitUntil(() => existsSync(join(dir, 'model.onnx.part')))
+      writeFileSync(join(dir, 'model.onnx'), 'committed graph')
+      await persistInstall(persistArgs(dir))
+    } finally {
+      release()
+    }
+
+    await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readFileSync(join(dir, 'model.onnx'), 'utf8')).toBe('committed graph')
+    expect(readdirSync(dir).sort()).toEqual([
+      '.attestation',
+      'LICENSE.txt',
+      'meta.json',
+      'model.onnx',
+    ])
+  })
+
+  it('refuses to finalize a complete .part on 416 once an install commit landed during the request', async () => {
+    let answer = () => {}
+    behavior.holdResponse = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), PAYLOAD)
+
+    const downloading = downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+    try {
+      await waitUntil(() => behavior.requestCount > 0)
+      await persistInstall(persistArgs(dir))
+    } finally {
+      answer()
+    }
+
+    await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt', 'meta.json'])
+  })
+
+  it('keeps the refusal and logs it when a refused .part cannot be removed', async () => {
+    let answer = () => {}
+    behavior.holdResponse = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), PAYLOAD)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fsHook.failPartRm = true
+
+    try {
+      const downloading = downloadFile({
+        url: baseUrl,
+        destDir: dir,
+        fileName: 'model.onnx',
+        expectedSha256: PAYLOAD_SHA,
+      })
+      try {
+        await waitUntil(() => behavior.requestCount > 0)
+        await persistInstall(persistArgs(dir))
+      } finally {
+        answer()
+      }
+
+      await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(join(dir, 'model.onnx.part')),
+        expect.objectContaining({ message: 'EBUSY: part held' }),
+      )
+    } finally {
+      fsHook.failPartRm = false
+      warn.mockRestore()
+    }
+  })
+
+  it('leaves the target of a folder swapped for a link during the request untouched', async () => {
+    let answer = () => {}
+    behavior.holdResponse = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const parent = freshDir()
+    const dir = join(parent, 'acme--x')
+    const outside = freshDir()
+    writeFileSync(join(outside, 'meta.json'), '{}')
+    writeFileSync(join(outside, 'model.onnx.part'), 'outside bytes')
+
+    const downloading = downloadFile({
+      url: baseUrl,
+      destDir: dir,
+      fileName: 'model.onnx',
+      expectedSha256: PAYLOAD_SHA,
+    })
+    try {
+      await waitUntil(() => behavior.requestCount > 0)
+      rmSync(dir, { recursive: true })
+      symlinkSync(outside, dir)
+    } finally {
+      answer()
+    }
+
+    await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+    expect(readFileSync(join(outside, 'model.onnx.part'), 'utf8')).toBe('outside bytes')
   })
 })
 
@@ -533,12 +792,23 @@ const MANIFEST: EmbedderManifestInput = {
   files: ['model.onnx', 'config.json', 'tokenizer.json', 'tokenizer_config.json'],
 }
 
-const ATTESTATION: EmbedderAttestation = {
+type RequestOf<S extends EmbedderAttestationRequest['source']> = Extract<
+  EmbedderAttestationRequest,
+  { source: S }
+>
+
+const licenseHash = (text: string | Buffer): string =>
+  createHash('sha256').update(text).digest('hex')
+
+const ATTESTATION: RequestOf<'catalog'> = {
   source: 'catalog',
   timestamp: 1_700_000_000_000,
-  licenseSha256: 'abc123',
   sourceUrl: 'https://huggingface.co/x',
   revision: 'rev123',
+}
+const STORED_ATTESTATION: EmbedderAttestation = {
+  ...ATTESTATION,
+  licenseSha256: licenseHash('MIT License text'),
 }
 
 const HF_FILES = [
@@ -558,12 +828,11 @@ const HF_MANIFEST: EmbedderManifestInput = {
   documentPrefix: 'search_document: ',
   queryPrefix: 'search_query: ',
 }
-const HF_ATTESTATION: EmbedderAttestation = {
+const HF_ATTESTATION: RequestOf<'hf-id'> = {
   source: 'hf-id',
   timestamp: 1_700_000_000_000,
   licenseName: 'apache-2.0',
   licenseKind: 'license',
-  licenseSha256: 'f'.repeat(64),
   sourceUrl: 'https://huggingface.co/acme/nomic-embed',
   revision: 'a'.repeat(40),
   files: HF_HASHES,
@@ -578,7 +847,7 @@ const IMPORT_MANIFEST: EmbedderManifestInput = {
   dim: 384,
   files: IMPORT_FILES,
 }
-const IMPORT_ATTESTATION: EmbedderAttestation = {
+const IMPORT_ATTESTATION: RequestOf<'custom-import'> = {
   source: 'custom-import',
   timestamp: 1_700_000_000_000,
   userAttested: true,
@@ -591,19 +860,23 @@ function without(record: Record<string, string>, key: string): Record<string, st
 
 type PersistInput = {
   modelId?: string
+  source?: unknown
   manifest?: unknown
   attestation?: unknown
   licenseText?: string | null
 }
 
-// `unknown`: the refusal cases hand main what a compromised renderer could.
+// `unknown`: the refusal cases hand main what a compromised renderer could. The request's source is
+// its manifest's unless a case names another.
 function persistArgs(dir: string, input: PersistInput = {}) {
+  const manifest = input.manifest ?? MANIFEST
   return {
     destDir: dir,
     modelId: input.modelId ?? 'Xenova/all-MiniLM-L6-v2',
+    source: 'source' in input ? input.source : (manifest as { source?: unknown }).source,
     licenseText: 'licenseText' in input ? (input.licenseText ?? null) : 'MIT License text',
-    attestation: (input.attestation ?? ATTESTATION) as EmbedderAttestation,
-    manifest: (input.manifest ?? MANIFEST) as EmbedderManifestInput,
+    attestation: input.attestation ?? ATTESTATION,
+    manifest,
   }
 }
 
@@ -619,7 +892,7 @@ describe('persistInstall', () => {
     await persistInstall(persistArgs(dir))
 
     expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe('MIT License text')
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(STORED_ATTESTATION)
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'Xenova/all-MiniLM-L6-v2',
       source: 'catalog',
@@ -718,6 +991,19 @@ describe('persistInstall', () => {
     expect(readdirSync(dir)).toEqual([])
   })
 
+  it('refuses a folder already holding a committed install and writes nothing into it', async () => {
+    const dir = freshDir()
+    const committed = JSON.stringify({ id: 'Xenova/all-MiniLM-L6-v2', dim: 384 })
+    writeFileSync(join(dir, 'meta.json'), committed)
+    writeFileSync(join(dir, 'model.onnx'), 'installed weights')
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/installed model/)
+
+    expect(fsHook.log).toEqual([])
+    expect(readdirSync(dir).sort()).toEqual(['meta.json', 'model.onnx'])
+    expect(readFileSync(join(dir, 'meta.json'), 'utf8')).toBe(committed)
+  })
+
   it('refuses a model folder that is a link and writes nothing through it', async () => {
     const parent = freshDir()
     const outside = freshDir()
@@ -740,6 +1026,18 @@ describe('persistInstall', () => {
     expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
     expect(readdirSync(dir)).toEqual(['LICENSE.txt'])
   })
+
+  it('refuses an .attestation that is a link and writes no file of the install', async () => {
+    const dir = freshDir()
+    const outside = freshDir()
+    writeFileSync(join(outside, 'victim.txt'), 'untouched')
+    symlinkSync(join(outside, 'victim.txt'), join(dir, '.attestation'))
+
+    await expect(persistInstall(persistArgs(dir))).rejects.toThrow(/symbolic link/)
+
+    expect(readFileSync(join(outside, 'victim.txt'), 'utf8')).toBe('untouched')
+    expect(readdirSync(dir)).toEqual(['.attestation'])
+  })
 })
 
 describe('persistInstall — the three sources', () => {
@@ -761,7 +1059,10 @@ describe('persistInstall — the three sources', () => {
     )
 
     expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe('Apache License 2.0')
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(HF_ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual({
+      ...HF_ATTESTATION,
+      licenseSha256: licenseHash('Apache License 2.0'),
+    })
     expect(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'))).toEqual({
       id: 'acme/nomic-embed',
       source: 'hf-id',
@@ -804,11 +1105,40 @@ describe('persistInstall — the three sources', () => {
       }),
     )
 
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(noLicense)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual({
+      ...noLicense,
+      licenseSha256: licenseHash('# Nomic Embed\n\nNo license section.'),
+    })
     expect(readFileSync(join(dir, 'LICENSE.txt'), 'utf8')).toBe(
       '# Nomic Embed\n\nNo license section.',
     )
   })
+
+  it.each<[string, PersistInput]>([
+    ['catalog', {}],
+    ['hf-id', { modelId: 'acme/nomic-embed', manifest: HF_MANIFEST, attestation: HF_ATTESTATION }],
+  ])(
+    'records the SHA-256 of the %s license it writes, not a hash the request names',
+    async (_source, input) => {
+      const dir = freshDir()
+      const attestation = (input.attestation ?? ATTESTATION) as object
+
+      await persistInstall(
+        persistArgs(dir, {
+          ...input,
+          attestation: { ...attestation, licenseSha256: 'f'.repeat(64) },
+          licenseText: 'Licence — © 2024 Ünïcode',
+        }),
+      )
+
+      const written = readFileSync(join(dir, 'LICENSE.txt'))
+      const stored = JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8')) as {
+        licenseSha256: unknown
+      }
+      expect(stored.licenseSha256).toBe(licenseHash(written))
+      expect(stored.licenseSha256).toBe(licenseHash('Licence — © 2024 Ünïcode'))
+    },
+  )
 
   it('commits a custom import with the user attestation and no LICENSE.txt', async () => {
     const dir = freshDir()
@@ -845,7 +1175,7 @@ describe('persistInstall — the three sources', () => {
       persistArgs(dir, { attestation: { ...ATTESTATION, injected: '<script>', files: {} } }),
     )
 
-    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(ATTESTATION)
+    expect(JSON.parse(readFileSync(join(dir, '.attestation'), 'utf8'))).toEqual(STORED_ATTESTATION)
   })
 
   it.each<[string, PersistInput, RegExp]>([
@@ -854,6 +1184,8 @@ describe('persistInstall — the three sources', () => {
       { manifest: HF_MANIFEST, attestation: ATTESTATION },
       /does not match/,
     ],
+    ['a request whose source differs from its manifest', { source: 'hf-id' }, /does not match/],
+    ['a request naming no source', { source: undefined }, /does not match/],
     ['a catalog install with no license text', { licenseText: null }, /license text/],
     [
       'an hf-id install with no license text',
@@ -917,6 +1249,8 @@ describe('persistInstall — the three sources', () => {
   })
 })
 
+const idle = (): boolean => false
+
 describe('deletePartial', () => {
   it('runs beforeDelete while the folder still exists, then removes a folder with no meta.json', async () => {
     const dir = freshDir()
@@ -926,7 +1260,7 @@ describe('deletePartial', () => {
       folderAtEvict = existsSync(dir)
     })
 
-    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('deleted')
+    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe('deleted')
 
     expect(beforeDelete).toHaveBeenCalledTimes(1)
     expect(folderAtEvict).toBe(true)
@@ -943,6 +1277,7 @@ describe('deletePartial', () => {
     let entered = false
     fsHook.removed = []
     const deleting = deletePartial(dir, {
+      isFolderBusy: idle,
       beforeDelete: () => {
         entered = true
         return evicted
@@ -971,7 +1306,7 @@ describe('deletePartial', () => {
 
     const committing = persistInstall(persistArgs(dir))
     await waitUntil(() => fsHook.writesHeld > 0)
-    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('claimed')
+    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe('claimed')
 
     expect(beforeDelete).not.toHaveBeenCalled()
     expect(fsHook.removed).toEqual([])
@@ -995,6 +1330,7 @@ describe('deletePartial', () => {
     })
     let entered = false
     const deleting = deletePartial(dir, {
+      isFolderBusy: idle,
       beforeDelete: () => {
         entered = true
         return evicted
@@ -1014,7 +1350,9 @@ describe('deletePartial', () => {
     writeFileSync(join(dir, 'model.onnx'), 'weights')
     const beforeDelete = vi.fn(async () => {})
 
-    await expect(deletePartial(dir, { beforeDelete })).resolves.toBe('kept-installed')
+    await expect(deletePartial(dir, { isFolderBusy: idle, beforeDelete })).resolves.toBe(
+      'kept-installed',
+    )
 
     expect(beforeDelete).not.toHaveBeenCalled()
     expect(readdirSync(dir).sort()).toEqual(['meta.json', 'model.onnx'])
@@ -1026,7 +1364,7 @@ describe('deletePartial', () => {
     writeFileSync(join(outside, 'meta.json'), '{}')
     symlinkSync(join(outside, 'meta.json'), join(dir, 'meta.json'))
 
-    await expect(deletePartial(dir)).resolves.toBe('deleted')
+    await expect(deletePartial(dir, { isFolderBusy: idle })).resolves.toBe('deleted')
 
     expect(existsSync(dir)).toBe(false)
     expect(readdirSync(outside)).toEqual(['meta.json'])
@@ -1039,7 +1377,7 @@ describe('deletePartial', () => {
     const link = join(parent, 'xenova--all-minilm-l6-v2')
     symlinkSync(outside, link)
 
-    await expect(deletePartial(link)).resolves.toBe('deleted')
+    await expect(deletePartial(link, { isFolderBusy: idle })).resolves.toBe('deleted')
 
     expect(readdirSync(parent)).toEqual([])
     expect(readdirSync(outside)).toEqual(['keep.txt'])
@@ -1048,6 +1386,80 @@ describe('deletePartial', () => {
   it('reports a folder that was never created', async () => {
     const parent = freshDir()
 
-    await expect(deletePartial(join(parent, 'never-created'))).resolves.toBe('absent')
+    await expect(
+      deletePartial(join(parent, 'never-created'), { isFolderBusy: idle }),
+    ).resolves.toBe('absent')
+  })
+})
+
+// A renderer reload resets the renderer's hold on a folder; main's own call count still stands.
+describe('deletePartial — a folder an embedder call runs on', () => {
+  const MODEL = 'acme/staged'
+
+  afterEach(() => {
+    __setPipelineFactoryForTest(null)
+  })
+
+  /** A staged folder whose smoke test runs until `finish`; the pipeline's dispose is recorded. */
+  async function heldSmokeTest() {
+    const root = freshDir()
+    const calls = embedderCallHandlers(root)
+    const dir = requireModelDir(MODEL, root)
+    mkdirSync(dir)
+    writeFileSync(join(dir, 'model.onnx'), 'staged graph')
+    let finish = () => {}
+    const finished = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    let running = false
+    const dispose = vi.fn(async () => {})
+    __setPipelineFactoryForTest(async () =>
+      Object.assign(
+        async (texts: string[]) => {
+          running = true
+          await finished
+          return { tolist: () => texts.map(() => [1, 0]), dims: [texts.length, 2] }
+        },
+        { tokenizer: () => ({ input_ids: { dims: [1, 1] } }), dispose },
+      ),
+    )
+    const smoke = calls.smokeTest({ modelId: MODEL })
+    await waitUntil(() => running)
+    const remove = () =>
+      deletePartial(dir, {
+        isFolderBusy: calls.isFolderBusy,
+        beforeDelete: () => evictPipeline(dir),
+      })
+    return { dir, smoke, finish, dispose, remove }
+  }
+
+  it("deletes nothing and disposes nothing while main's call runs, then deletes once it ends", async () => {
+    const { dir, smoke, finish, dispose, remove } = await heldSmokeTest()
+
+    await expect(remove()).resolves.toBe('busy')
+    expect(dispose).not.toHaveBeenCalled()
+    expect(readdirSync(dir)).toEqual(['model.onnx'])
+
+    finish()
+    await expect(smoke).resolves.toEqual({ ok: true, dim: 2 })
+    await expect(remove()).resolves.toBe('deleted')
+    expect(dispose).toHaveBeenCalled()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('keeps the folder when a call starts on it while the pipeline is evicted', async () => {
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), 'partial')
+    let busy = false
+
+    const outcome = await deletePartial(dir, {
+      isFolderBusy: () => busy,
+      beforeDelete: async () => {
+        busy = true
+      },
+    })
+
+    expect(outcome).toBe('busy')
+    expect(readdirSync(dir)).toEqual(['model.onnx.part'])
   })
 })

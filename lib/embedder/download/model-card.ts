@@ -7,6 +7,8 @@ import type {
 } from '@/components/compounds/embedder-download-dialog-machine'
 import { messageOf } from '@/lib/thrown'
 
+import { modelMetaFromCatalogEntry } from './catalog-files'
+
 const HF_ORIGIN = 'https://huggingface.co'
 const FETCH_TIMEOUT_MS = 15_000
 
@@ -39,6 +41,17 @@ function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+
+// A card may name a file in its repo (`license_link: LICENSE`); that opens at the pinned revision.
+// Any other link is passed on as written, so the dialog's scheme check still refuses what it must.
+function licenseLinkUrl(link: string, id: string, revision: string): string {
+  if (URL_SCHEME.test(link) || link.startsWith('//')) return link
+  const segments = link.replace(/^\.?\/+/, '').split('/')
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) return link
+  return `${HF_ORIGIN}/${id}/blob/${revision}/${segments.map(encodeURIComponent).join('/')}`
+}
+
 async function fetchCardLicense(id: string, revision: string): Promise<CardLicense> {
   let res: Response
   try {
@@ -61,7 +74,7 @@ async function fetchCardLicense(id: string, revision: string): Promise<CardLicen
     // license_name / license_link on the card itself.
     displayName: licenseId === 'other' && licenseName ? licenseName : licenseId,
     id: licenseId,
-    ...(link ? { link } : {}),
+    ...(link ? { link: licenseLinkUrl(link, id, revision) } : {}),
   }
 }
 
@@ -123,17 +136,7 @@ async function fetchModelCardText(id: string, revision: string): Promise<string>
 function cardTarget(source: CardSource): { id: string; revision: string; meta: ModelMeta } {
   if (source.kind === 'catalog') {
     const { entry } = source
-    return {
-      id: entry.id,
-      revision: entry.revision,
-      meta: {
-        displayName: entry.displayName,
-        source: entry.source,
-        revision: entry.revision,
-        sizeBytes: entry.sizeBytes,
-        fileCount: entry.files.length,
-      },
-    }
+    return { id: entry.id, revision: entry.revision, meta: modelMetaFromCatalogEntry(entry) }
   }
   return {
     id: source.id,
