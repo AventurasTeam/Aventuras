@@ -22,6 +22,12 @@ describe('annotation', () => {
   it('has no properties without a file', () => {
     expect(annotation('warning', { message: 'broken' })).toBe('::warning::broken')
   })
+
+  it('escapes the message and the file', () => {
+    expect(annotation('error', { file: 'src/a,b:c%.ts', message: '100%\r\nsure' })).toBe(
+      '::error file=src/a%2Cb%3Ac%25.ts::100%25%0D%0Asure',
+    )
+  })
 })
 
 describe('report', () => {

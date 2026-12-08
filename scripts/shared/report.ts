@@ -12,14 +12,19 @@ export function problemText({ file, line, message }: Problem): string {
   return `${file}${line ? `:${line}` : ''}: ${message}`
 }
 
+// Escaping as in @actions/core's escapeData and escapeProperty.
+const escapeData = (s: string) =>
+  s.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
+const escapeProperty = (s: string) => escapeData(s).replaceAll(':', '%3A').replaceAll(',', '%2C')
+
 /** A GitHub workflow command. */
 export function annotation(level: Level, problem: Problem): string {
   const properties = [
-    ...(problem.file ? [`file=${problem.file}`] : []),
+    ...(problem.file ? [`file=${escapeProperty(problem.file)}`] : []),
     ...(problem.file && problem.line ? [`line=${problem.line}`] : []),
   ]
   const head = properties.length > 0 ? `${level} ${properties.join(',')}` : level
-  return `::${head}::${problem.message}`
+  return `::${head}::${escapeData(problem.message)}`
 }
 
 /** Prints `problem` as an annotation on GitHub Actions, and as plain text on stderr elsewhere. */
