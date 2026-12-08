@@ -122,61 +122,9 @@ export function docsCheck(
     errors.length === 0 ? applyOutputs(ws, plan, write, errors) : { written: [], removed: [] }
   if (written.length > 0 || removed.length > 0) ws = new Workspace(root)
 
-  const anchored = new Set<string>()
-  const slugCache = new Map<string, Set<string>>()
-  const headingSlugsOf = (file: string) => {
-    let slugs = slugCache.get(file)
-    if (!slugs) slugCache.set(file, (slugs = headingSlugs(ws.markdown(file))))
-    return slugs
-  }
-  const resolve = (from: string, href: string) => resolveLink(from, href, ws.index, headingSlugsOf)
-
-  const evidenceLinks: string[] = []
-  for (const file of ws.files.filter((f) => f.endsWith('.md'))) {
-    const isAdr = file.startsWith(DECISIONS_DIR)
-    for (const href of markdownLinks(ws.markdown(file))) {
-      const link = resolve(file, href)
-      if (link === null) continue
-      if (link.error) errors.push({ file, message: link.error })
-      else if (isAdr && link.target.startsWith(EVIDENCE_DIR)) evidenceLinks.push(link.target)
-    }
-  }
-
-  const candidates = new Set(grepFiles(root, 'ADR(', 'docs/'))
-  for (const file of ws.files) {
-    if (!candidates.has(file) || file.startsWith('docs/') || file.endsWith('.md')) continue
-    if (SCAN_SKIP.has(file)) continue
-    const text = ws.read(file)
-    const migration = merged && isMigration(file)
-    if (migration && merged.migrations.has(file)) continue
-    text.split('\n').forEach((line, i) => {
-      if (migration) {
-        for (const [ref] of [...line.matchAll(ANCHOR), ...line.matchAll(DOC_PATH)]) {
-          errors.push({
-            file,
-            line: i + 1,
-            message: `${ref}: a migration can't change once it's in master, so it can't name an ADR or a doc that may move; explain it in a short comment and link to the migration from the ADR (if this migration is already in master, fetch ${base})`,
-          })
-        }
-        return
-      }
-      for (const [, raw] of line.matchAll(ANCHOR)) {
-        anchored.add(raw.trim())
-        const problem = anchorProblem(raw.trim(), bySlug)
-        if (problem) errors.push({ file, line: i + 1, message: problem })
-      }
-      for (const [ref] of line.matchAll(DOC_PATH)) {
-        const link = resolve('', ref)
-        if (link?.error) {
-          errors.push({
-            file,
-            line: i + 1,
-            message: `${link.error}; point it at the current doc or ADR`,
-          })
-        }
-      }
-    })
-  }
+  const resolve = linkResolver(ws)
+  const evidenceLinks = checkMarkdownLinks(ws, resolve, errors)
+  const anchored = scanSource(ws, bySlug, resolve, merged, errors)
 
   for (const file of ws.files.filter((f) => f.startsWith(EVIDENCE_DIR))) {
     const covered = evidenceLinks.some((t) => file === t || file.startsWith(`${t}/`))
@@ -849,6 +797,20 @@ interface Link {
   error?: string
 }
 
+/** Resolves `href` from the file `from`; null for an external link. */
+type Resolve = (from: string, href: string) => Link | null
+
+/** A {@link Resolve} over `ws`, collecting each Markdown target's headings once. */
+function linkResolver(ws: Workspace): Resolve {
+  const slugCache = new Map<string, Set<string>>()
+  const headingSlugsOf = (file: string) => {
+    let slugs = slugCache.get(file)
+    if (!slugs) slugCache.set(file, (slugs = headingSlugs(ws.markdown(file))))
+    return slugs
+  }
+  return (from, href) => resolveLink(from, href, ws.index, headingSlugsOf)
+}
+
 function resolveLink(
   from: string,
   href: string,
@@ -878,6 +840,83 @@ function resolveLink(
     }
   }
   return { target }
+}
+
+function safeDecode(text: string): string {
+  try {
+    return decodeURIComponent(text)
+  } catch {
+    return text
+  }
+}
+
+/** Reports broken links in Markdown files, and returns the evidence ADRs link to. */
+function checkMarkdownLinks(ws: Workspace, resolve: Resolve, errors: Problem[]): string[] {
+  const evidenceLinks: string[] = []
+  for (const file of ws.files.filter((f) => f.endsWith('.md'))) {
+    const isAdr = file.startsWith(DECISIONS_DIR)
+    for (const href of markdownLinks(ws.markdown(file))) {
+      const link = resolve(file, href)
+      if (link === null) continue
+      if (link.error) errors.push({ file, message: link.error })
+      else if (isAdr && link.target.startsWith(EVIDENCE_DIR)) evidenceLinks.push(link.target)
+    }
+  }
+  return evidenceLinks
+}
+
+/**
+ * Checks `ADR(slug)` anchors and doc paths in every text file outside the docs, and returns the
+ * slugs anchored. With `merged`, a migration not yet merged may name neither.
+ */
+function scanSource(
+  ws: Workspace,
+  bySlug: Map<string, Adr>,
+  resolve: Resolve,
+  merged: Merged | null,
+  errors: Problem[],
+): Set<string> {
+  const anchored = new Set<string>()
+  const candidates = new Set(grepFiles(ws.root, 'ADR(', 'docs/'))
+  for (const file of ws.files) {
+    if (!candidates.has(file) || file.startsWith('docs/') || file.endsWith('.md')) continue
+    if (SCAN_SKIP.has(file)) continue
+    const lines = ws.read(file).split('\n')
+    if (merged && isMigration(file)) {
+      if (!merged.migrations.has(file)) checkNewMigration(file, lines, merged.base, errors)
+      continue
+    }
+    lines.forEach((line, i) => {
+      for (const [, raw] of line.matchAll(ANCHOR)) {
+        anchored.add(raw.trim())
+        const problem = anchorProblem(raw.trim(), bySlug)
+        if (problem) errors.push({ file, line: i + 1, message: problem })
+      }
+      for (const [ref] of line.matchAll(DOC_PATH)) {
+        const link = resolve('', ref)
+        if (link?.error) {
+          errors.push({
+            file,
+            line: i + 1,
+            message: `${link.error}; point it at the current doc or ADR`,
+          })
+        }
+      }
+    })
+  }
+  return anchored
+}
+
+function checkNewMigration(file: string, lines: string[], base: string, errors: Problem[]): void {
+  lines.forEach((line, i) => {
+    for (const [ref] of [...line.matchAll(ANCHOR), ...line.matchAll(DOC_PATH)]) {
+      errors.push({
+        file,
+        line: i + 1,
+        message: `${ref}: a migration can't change once it's in master, so it can't name an ADR or a doc that may move; explain it in a short comment and link to the migration from the ADR (if this migration is already in master, fetch ${base})`,
+      })
+    }
+  })
 }
 
 function markdownLinks(tokens: Token[]): string[] {
@@ -1000,14 +1039,6 @@ function isRealDate(year: number, month: number, day: number): boolean {
 
 function oneLine(text: string): string {
   return text.trim().replace(/\s+/g, ' ')
-}
-
-function safeDecode(text: string): string {
-  try {
-    return decodeURIComponent(text)
-  } catch {
-    return text
-  }
 }
 
 function printResult(result: Result, strict = false): void {
