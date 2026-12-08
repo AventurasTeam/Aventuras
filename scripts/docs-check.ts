@@ -14,17 +14,10 @@
  */
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { parseArgs } from 'node:util'
 import { Lexer, marked, type Token, type Tokens } from 'marked'
 import { parse as parseYaml } from 'yaml'
-import {
-  DEFAULT_BASE,
-  findMergeBase,
-  git,
-  listFiles,
-  lsTree,
-  type BaseOptions,
-} from './shared/git.ts'
+import { baseOption, parseCommandLine, REPO_ROOT } from './shared/cli.ts'
+import { findMergeBase, git, listFiles, lsTree, type BaseOptions } from './shared/git.ts'
 import { isMigration, MIGRATIONS_DIR } from './shared/migrations.ts'
 import { report, type Problem } from './shared/report.ts'
 
@@ -884,33 +877,21 @@ function firstLine(error: unknown): string {
 }
 
 if (import.meta.main) {
-  const usage = (message: string): never => {
-    console.error(`docs-check: ${message}\nusage: docs-check [--write] [--strict] [--base <ref>]`)
-    process.exit(2)
-  }
-  const parse = () => {
-    try {
-      return parseArgs({
-        strict: true,
-        allowPositionals: false,
-        options: {
-          write: { type: 'boolean' },
-          strict: { type: 'boolean' },
-          base: { type: 'string' },
-        },
-      }).values
-    } catch (error) {
-      return usage(firstLine(error))
-    }
-  }
-  const values = parse()
-  if (values.base === '') usage('--base needs a ref, such as --base origin/master')
-  const root = path.resolve(import.meta.dirname, '..')
-  const result = docsCheck(root, {
+  const { values, usage } = parseCommandLine(
+    'docs-check',
+    'docs-check [--write] [--strict] [--base <ref>]',
+    {
+      options: {
+        write: { type: 'boolean' },
+        strict: { type: 'boolean' },
+        base: { type: 'string' },
+      },
+    },
+  )
+  const result = docsCheck(REPO_ROOT, {
     write: values.write,
     strict: values.strict,
-    base: values.base ?? DEFAULT_BASE,
-    requireBase: values.base !== undefined,
+    ...baseOption(values.base, usage),
   })
   for (const file of result.written) console.log(`docs-check: wrote ${file}`)
   for (const file of result.removed) console.log(`docs-check: removed ${file}`)

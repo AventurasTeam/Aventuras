@@ -2,6 +2,7 @@ import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findCrlf, guardMigrations } from './check-migrations.ts'
+import { REPO_ROOT } from './shared/cli.ts'
 import type { BaseOptions } from './shared/git.ts'
 import { listMigrations, MIGRATIONS_DIR as DIR } from './shared/migrations.ts'
 import { commit, git, runScript, tempDir, tempRepo, write } from './shared/test-repo.ts'
@@ -154,8 +155,6 @@ describe('command line', () => {
 
 describe('listMigrations', () => {
   it('finds the app migrations, so a stale MIGRATIONS_DIR fails here', () => {
-    expect(listMigrations(path.resolve(import.meta.dirname, '..'))).toContain(
-      `${DIR}/001_initial.sql`,
-    )
+    expect(listMigrations(REPO_ROOT)).toContain(`${DIR}/001_initial.sql`)
   })
 })

@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { parseArgs } from 'node:util'
+import { baseOption, parseCommandLine, REPO_ROOT } from './shared/cli.ts'
 import { DEFAULT_BASE, findMergeBase, git, tryGit, type BaseOptions } from './shared/git.ts'
 import { isMigration, listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
 import { report, type Problem } from './shared/report.ts'
@@ -84,33 +84,18 @@ export function guardMigrations(
 }
 
 if (import.meta.main) {
-  const usage = (message: string): never => {
-    console.error(
-      `check-migrations: ${message}\nusage: check-migrations [file…] | --guard [--base <ref>]`,
-    )
-    process.exit(2)
-  }
-  const parse = () => {
-    try {
-      return parseArgs({
-        strict: true,
-        allowPositionals: true,
-        options: { guard: { type: 'boolean' }, base: { type: 'string' } },
-      })
-    } catch (error) {
-      return usage(String(error instanceof Error ? error.message : error).split('\n')[0])
-    }
-  }
-  const { values, positionals } = parse()
-  const root = path.resolve(import.meta.dirname, '..')
+  const { values, positionals, usage } = parseCommandLine(
+    'check-migrations',
+    'check-migrations [file…] | --guard [--base <ref>]',
+    {
+      allowPositionals: true,
+      options: { guard: { type: 'boolean' }, base: { type: 'string' } },
+    },
+  )
 
   if (values.guard) {
     if (positionals.length > 0) usage('--guard takes no files')
-    if (values.base === '') usage('--base needs a ref, such as --base origin/master')
-    const { errors, warnings } = guardMigrations(root, {
-      base: values.base ?? DEFAULT_BASE,
-      requireBase: values.base !== undefined,
-    })
+    const { errors, warnings } = guardMigrations(REPO_ROOT, baseOption(values.base, usage))
     for (const problem of errors) report('error', problem)
     for (const problem of warnings) report('warning', problem)
     if (errors.length > 0) process.exitCode = 1
@@ -119,7 +104,7 @@ if (import.meta.main) {
     const files =
       positionals.length > 0
         ? positionals
-        : listMigrations(root).map((file) => path.join(root, file))
+        : listMigrations(REPO_ROOT).map((file) => path.join(REPO_ROOT, file))
     const crlf = findCrlf(files)
     for (const file of crlf) console.error(`CRLF line endings detected: ${file}`)
     if (crlf.length > 0) process.exitCode = 1
