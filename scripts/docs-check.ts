@@ -105,12 +105,9 @@ export function docsCheck(
 
   let ws = new Workspace(root)
   const tags = loadTags(ws, errors)
-  const adrs = ws.files
-    .filter((f) => f.startsWith(DECISIONS_DIR) && f.endsWith('.md'))
-    .map((f) => parseAdr(f, ws.read(f), ws.markdown(f), tags, errors, notices))
-    .filter((a): a is Adr => a !== null)
-    .sort(byFilename)
+  const adrs = parseAdrs(ws, tags, errors, notices)
   const bySlug = indexAdrs(adrs, errors)
+
   const unresolved = requireBase ? errors : warnings
   const merged = base ? readMerged(root, base, (message) => unresolved.push({ message })) : null
   if (merged) checkMergedSummaries(root, merged, bySlug, errors)
@@ -125,7 +122,6 @@ export function docsCheck(
   const resolve = linkResolver(ws)
   const evidenceLinks = checkMarkdownLinks(ws, resolve, errors)
   const anchored = scanSource(ws, bySlug, resolve, merged, errors)
-
   checkEvidence(ws.files, evidenceLinks, warnings)
   checkReachability(adrs, anchored, warnings, notices)
   checkSectionSizes(adrs, tags, notices)
@@ -222,6 +218,20 @@ function loadTags(ws: Workspace, errors: Problem[]): Map<string, string> {
 }
 
 type Fail = (message: string) => void
+
+/** Every ADR under docs/decisions/ that has a valid name, in filename order. */
+function parseAdrs(
+  ws: Workspace,
+  tags: Map<string, string>,
+  errors: Problem[],
+  notices: Problem[],
+): Adr[] {
+  return ws.files
+    .filter((f) => f.startsWith(DECISIONS_DIR) && f.endsWith('.md'))
+    .map((f) => parseAdr(f, ws.read(f), ws.markdown(f), tags, errors, notices))
+    .filter((a): a is Adr => a !== null)
+    .sort(byFilename)
+}
 
 function parseAdr(
   file: string,
