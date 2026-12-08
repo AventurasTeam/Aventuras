@@ -392,6 +392,8 @@ function loadTags(ws: Workspace, errors: Problem[]): Map<string, string> {
   return tags
 }
 
+type Fail = (message: string) => void
+
 function parseAdr(
   file: string,
   text: string,
@@ -400,17 +402,9 @@ function parseAdr(
   errors: Problem[],
   notices: Problem[],
 ): Adr | null {
-  const name = path.posix.basename(file)
-  const match = FILENAME.exec(name)
-  if (!match) {
-    errors.push({ file, message: 'name it YYYY-MM-DD-slug.md, with a lowercase kebab-case slug' })
-    return null
-  }
-  const [, year, month, day, slug] = match
-  if (!isRealDate(Number(year), Number(month), Number(day))) {
-    errors.push({ file, message: `${year}-${month}-${day} is not a real date; fix the filename` })
-  }
-  const fail = (message: string) => errors.push({ file, message })
+  const slug = parseFilename(file, errors)
+  if (slug === null) return null
+  const fail: Fail = (message) => errors.push({ file, message })
 
   const { front, problem } = readFrontmatter(text)
   if (problem) fail(problem)
@@ -419,111 +413,136 @@ function parseAdr(
       fail(`unknown frontmatter key "${key}"; allowed: ${FRONTMATTER_KEYS.join(', ')}`)
     }
   }
+  const summary = parseSummary(front.summary, fail, (notice) =>
+    notices.push({ file, message: notice }),
+  )
+  const tags = parseTags(front.tags, vocabulary, fail)
+  const scope = parseScope(front.scope, fail)
+  const crossCutting = parseBoolean(front['cross-cutting'], 'cross-cutting', false, fail)
+  const supersededBy = parseSuccessor(front['superseded-by'], fail)
+  const active = parseBoolean(front.active, 'active', supersededBy === undefined, fail)
 
-  let summary = ''
-  if (typeof front.summary === 'string' && front.summary.trim()) {
-    summary = oneLine(front.summary)
-    if (summary.length > SUMMARY_MAX) {
-      fail(
-        `summary is ${summary.length} characters, over the limit of ${SUMMARY_MAX}; it is the ruling, not a paragraph: aim for under ${SUMMARY_AIM}`,
-      )
-    } else if (summary.length > SUMMARY_WARN) {
-      notices.push({
-        file,
-        message: `summary is ${summary.length} characters, past two lines; aim for under ${SUMMARY_AIM}`,
-      })
-    }
-  } else {
+  checkHeadings(tokens, fail)
+  checkConsequences(tokens, fail)
+
+  const state = stateOf(active, supersededBy)
+  return { path: file, slug, summary, tags, scope, crossCutting, supersededBy, state }
+}
+
+/** The slug in a `YYYY-MM-DD-slug.md` name, or null when the name doesn't fit. */
+function parseFilename(file: string, errors: Problem[]): string | null {
+  const match = FILENAME.exec(path.posix.basename(file))
+  if (!match) {
+    errors.push({ file, message: 'name it YYYY-MM-DD-slug.md, with a lowercase kebab-case slug' })
+    return null
+  }
+  const [, year, month, day, slug] = match
+  if (!isRealDate(Number(year), Number(month), Number(day))) {
+    errors.push({ file, message: `${year}-${month}-${day} is not a real date; fix the filename` })
+  }
+  return slug
+}
+
+function parseSummary(value: unknown, fail: Fail, notice: (message: string) => void): string {
+  if (typeof value !== 'string' || !value.trim()) {
     fail('summary is required: the ruling in one or two imperative sentences')
+    return ''
   }
+  const summary = oneLine(value)
+  if (summary.length > SUMMARY_MAX) {
+    fail(
+      `summary is ${summary.length} characters, over the limit of ${SUMMARY_MAX}; it is the ruling, not a paragraph: aim for under ${SUMMARY_AIM}`,
+    )
+  } else if (summary.length > SUMMARY_WARN) {
+    notice(`summary is ${summary.length} characters, past two lines; aim for under ${SUMMARY_AIM}`)
+  }
+  return summary
+}
 
-  let tags: string[] = []
-  if (front.tags !== undefined && front.tags !== null) {
-    if (Array.isArray(front.tags) && front.tags.every((t) => typeof t === 'string')) {
-      tags = [...new Set(front.tags as string[])]
-      for (const tag of tags) {
-        if (!vocabulary.has(tag)) {
-          fail(`tag "${tag}" is not in ${TAGS_FILE}; use a listed tag or add it there`)
-        }
-      }
-    } else {
-      fail('tags must be a list of strings')
+function parseTags(value: unknown, vocabulary: Map<string, string>, fail: Fail): string[] {
+  if (value === undefined || value === null) return []
+  if (!isStringList(value)) {
+    fail('tags must be a list of strings')
+    return []
+  }
+  const tags = [...new Set(value)]
+  for (const tag of tags) {
+    if (!vocabulary.has(tag)) {
+      fail(`tag "${tag}" is not in ${TAGS_FILE}; use a listed tag or add it there`)
     }
   }
+  return tags
+}
 
-  let scope: string[] = []
-  if (front.scope !== undefined && front.scope !== null) {
-    if (Array.isArray(front.scope) && front.scope.every((s) => typeof s === 'string')) {
-      for (const raw of front.scope as string[]) {
-        const dir = raw.trim().replace(/\/+$/, '')
-        if (dir === '' || dir === '.') {
-          fail(
-            `scope "${raw}" is the repository root; use tags or cross-cutting for rules that apply everywhere`,
-          )
-        } else if (
-          GLOB.test(dir) ||
-          dir.startsWith('/') ||
-          dir.split('/').some((s) => s === '' || s === '.' || s === '..')
-        ) {
-          fail(`scope "${raw}" must be a repository-relative directory, without globs or ".."`)
-        } else {
-          scope.push(dir)
-        }
-      }
-      scope = [...new Set(scope)]
+function parseScope(value: unknown, fail: Fail): string[] {
+  if (value === undefined || value === null) return []
+  if (!isStringList(value)) {
+    fail('scope must be a list of directories')
+    return []
+  }
+  const scope = new Set<string>()
+  for (const raw of value) {
+    const dir = raw.trim().replace(/\/+$/, '')
+    if (dir === '' || dir === '.') {
+      fail(
+        `scope "${raw}" is the repository root; use tags or cross-cutting for rules that apply everywhere`,
+      )
+    } else if (
+      GLOB.test(dir) ||
+      dir.startsWith('/') ||
+      dir.split('/').some((s) => s === '' || s === '.' || s === '..')
+    ) {
+      fail(`scope "${raw}" must be a repository-relative directory, without globs or ".."`)
     } else {
-      fail('scope must be a list of directories')
+      scope.add(dir)
     }
   }
+  return [...scope]
+}
 
-  let crossCutting = false
-  if (front['cross-cutting'] !== undefined) {
-    if (typeof front['cross-cutting'] === 'boolean') crossCutting = front['cross-cutting']
-    else fail('cross-cutting must be true or false')
-  }
+function parseBoolean(value: unknown, key: string, fallback: boolean, fail: Fail): boolean {
+  if (value === undefined) return fallback
+  if (typeof value === 'boolean') return value
+  fail(`${key} must be true or false`)
+  return fallback
+}
 
-  let supersededBy: string | undefined
-  const successor = front['superseded-by']
-  if (successor !== undefined && successor !== null && successor !== '') {
-    if (typeof successor === 'string' && SLUG.test(successor)) supersededBy = successor
-    else fail('superseded-by must be the slug of another ADR, without its date')
-  }
+function parseSuccessor(value: unknown, fail: Fail): string | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  if (typeof value === 'string' && SLUG.test(value)) return value
+  fail('superseded-by must be the slug of another ADR, without its date')
+  return undefined
+}
 
-  let active = supersededBy === undefined
-  if (front.active !== undefined) {
-    if (typeof front.active === 'boolean') active = front.active
-    else fail('active must be true or false')
-  }
-
+function checkHeadings(tokens: Token[], fail: Fail): void {
   const headings = tokens.filter((t): t is Tokens.Heading => t.type === 'heading')
   for (const heading of REQUIRED_HEADINGS) {
     if (!headings.some((h) => plainText(h.tokens) === heading)) {
       fail(`missing the "${heading}" heading; see docs/adr-template.md`)
     }
   }
-  const consequences = tokens.findIndex(
+}
+
+/** The Consequences section must name the accepted downside, before the next heading at its level. */
+function checkConsequences(tokens: Token[], fail: Fail): void {
+  const start = tokens.findIndex(
     (t) => t.type === 'heading' && plainText(t.tokens) === 'Consequences',
   )
-  if (consequences !== -1) {
-    const depth = (tokens[consequences] as Tokens.Heading).depth
-    let accepted = false
-    for (const token of tokens.slice(consequences + 1)) {
-      if (token.type === 'heading' && token.depth <= depth) break
-      if (token.type === 'list') {
-        accepted ||= (token as Tokens.List).items.some((i) => i.text.startsWith('Bad, because'))
-      }
+  if (start === -1) return
+  const depth = (tokens[start] as Tokens.Heading).depth
+  let accepted = false
+  for (const token of tokens.slice(start + 1)) {
+    if (token.type === 'heading' && token.depth <= depth) break
+    if (token.type === 'list') {
+      accepted ||= (token as Tokens.List).items.some((i) => i.text.startsWith('Bad, because'))
     }
-    if (!accepted) fail('Consequences needs a "* Bad, because …" item naming the accepted downside')
   }
+  if (!accepted) fail('Consequences needs a "* Bad, because …" item naming the accepted downside')
+}
 
-  const state: State = active
-    ? supersededBy
-      ? 'deprecated'
-      : 'active'
-    : supersededBy
-      ? 'superseded'
-      : 'retired'
-  return { path: file, slug, summary, tags, scope, crossCutting, supersededBy, state }
+function stateOf(active: boolean, supersededBy: string | undefined): State {
+  if (active) return supersededBy ? 'deprecated' : 'active'
+  return supersededBy ? 'superseded' : 'retired'
 }
 
 function indexAdrs(adrs: Adr[], errors: Problem[]): Map<string, Adr> {
@@ -910,6 +929,10 @@ function parseYamlMap(text: string, expected: string): YamlMap | string {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as YamlMap)
     : `must be ${expected}`
+}
+
+function isStringList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
 }
 
 function byFilename(a: Adr, b: Adr): number {
