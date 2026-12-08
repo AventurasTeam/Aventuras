@@ -20,7 +20,9 @@ The database, the native layer that moves bytes around it, and the settings blob
   (`world_state_delta_migration.rs`, `world_state_marks_migration.rs`).
 - **Line endings matter**: `sqlx` checksums each migration file to detect drift, so migrations must use LF
   line endings on every platform. This is enforced by `.gitattributes` (forces `eol=lf` for
-  `src-tauri/migrations/*.sql`) and by the `check_migrations` pre-commit hook below.
+  `src-tauri/migrations/*.sql`) and by the `check_migrations` pre-commit hook below. Its `--guard`
+  mode, run on pre-push and in CI, fails a change to a migration in a release tag and warns on one
+  that's only in master.
 - **Migrations run under `sync_suspend`, held for them.** Migration 045 put triggers on every
   story, vault and pack table that count edits for sync and stamp `stories.updated_at`. A rewrite
   would read as an edit on every device, so every synced item would show as changed on both after

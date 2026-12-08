@@ -62,7 +62,7 @@ govern.
 
 ## Database
 
-- Never edit a migration that has shipped; add a new one, with LF line endings.
+- Never edit, rename or delete a migration that's in master; add a new one, with LF line endings.
   [persistence.md](../architecture/persistence.md#database-and-migrations)
 - Never `BEGIN` from the frontend; send statements that must land together through
   `database.transaction()`. [persistence.md](../architecture/persistence.md#database-and-migrations)

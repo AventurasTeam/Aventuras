@@ -15,7 +15,8 @@ Managed by [lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`)
 - **pre-push**: runs `lint:ts` (ESLint), `check` (type-checking) and `lint:rust` (`cargo fmt
   --check` and `cargo clippy -D warnings`) via `scripts/pm.js`. Each runs only when the commits
   being pushed touch a file its `glob` matches, and then runs over the whole project, not just
-  those files. `docs:check` has no `glob` and runs on every push.
+  those files. `docs:check` and the migration guard (`check_migrations.js --guard`) have no `glob`
+  and run on every push.
 
 `lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. Hooks, CI and
 `scripts/release.js` call the per-language scripts, so a JS-only path never needs the Rust
@@ -42,8 +43,8 @@ GitHub Actions workflows in `.github/workflows/`:
   Clippy runs on a pinned toolchain, so a new stable's lints cannot fail an unrelated PR. The
   version appears in both `rust-lint.yml` and the `lint:rust`/`lint:rust:fix` scripts in
   `package.json`; bump them together and fix whatever the new lints report. Builds and rustfmt use latest stable.
-- **`docs-check.yml`** - runs `docs:check` on every pull request targeting `master`, with no path
-  filter.
+- **`docs-check.yml`** - runs `docs:check` and the migration guard on every pull request targeting
+  `master`, with no path filter.
 - **`release.yml`** - triggered by pushing a stable version tag (`vX.Y.Z`). Leaves a draft GitHub
   release with auto-updater metadata; publishing it by hand is the step that ships it.
 - **`pre-release.yml`** ("Pre-release") - triggered by pushing a pre-release tag (`vX.Y.Z-pre.N`).

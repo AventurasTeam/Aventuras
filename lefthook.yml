@@ -32,3 +32,6 @@ pre-push:
     # No glob: decision anchors and doc paths live in source files anywhere in the repo.
     docs-check:
       run: node scripts/pm.js run docs:check
+    # No glob: the pushed-file list may leave out a deleted migration.
+    migration-guard:
+      run: node scripts/check_migrations.js --guard

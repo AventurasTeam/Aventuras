@@ -22,11 +22,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          # The merged-summary check compares with the merge-base of origin/master.
+          # The merged-summary check and the migration guard compare with the merge-base of
+          # origin/master; the guard also reads the release tags.
           fetch-depth: 0
+          fetch-tags: true
 
       - name: Install npm dependencies
         uses: ./.github/actions/npm-install
+
+      # Before docs:check, so a docs failure can't skip it.
+      - name: Check migrations in master are unchanged
+        run: node scripts/check_migrations.js --guard --base origin/master
 
       - name: Check decision records and docs
         run: npm run docs:check -- --strict
