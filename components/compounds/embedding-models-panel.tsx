@@ -51,7 +51,7 @@ import {
   installedModelRunsStore,
   installedModelsStore,
 } from '@/lib/stores'
-import { messageOf } from '@/lib/thrown'
+import { attempt, messageOf } from '@/lib/thrown'
 
 import { CuratedModelPicker } from './curated-model-picker'
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
@@ -75,8 +75,6 @@ type SetModelEpFn = (
 ) => Promise<void>
 type TestState = 'idle' | 'running' | EmbedderTestResult
 type LastTest = InstalledModelInfo['lastTest']
-type EpChangeOutcome = { ok: true } | { ok: false; message: string }
-type PickOutcome = { ok: true; bundle: ImportBundle | null } | { ok: false; message: string }
 
 function setStoredModelEp(
   modelId: string,
@@ -99,28 +97,6 @@ function epSource(
     entry.default_ep[key] === ep
     ? 'catalog'
     : 'user'
-}
-
-async function changeModelEp(
-  setModelEp: SetModelEpFn,
-  modelId: string,
-  ep: ExecutionProviderName,
-  source: 'catalog' | 'user',
-): Promise<EpChangeOutcome> {
-  try {
-    await setModelEp(modelId, ep, source)
-    return { ok: true }
-  } catch (e) {
-    return { ok: false, message: messageOf(e) }
-  }
-}
-
-async function pickBundle(pick: () => Promise<ImportBundle | null>): Promise<PickOutcome> {
-  try {
-    return { ok: true, bundle: await pick() }
-  } catch (e) {
-    return { ok: false, message: messageOf(e) }
-  }
 }
 
 function formatModelSize(bytes: number): string {
@@ -275,14 +251,15 @@ export function EmbeddingModelsPanel({
   const changeEp = async (model: InstalledModelInfo, ep: ExecutionProviderName) => {
     const settle = installedModelRunsStore.startEpChange(model.dirName, ep)
     const source = epSource(model, getCatalogEntry(model.id), platformKey, ep)
-    const outcome = await changeModelEp(setModelEp, model.id, ep, source)
+    const outcome = await attempt(() => setModelEp(model.id, ep, source))
     if (outcome.ok) {
       refresh()
       // refresh() begins its scan at once: the first scan whose listing can carry the write.
       settle({ status: 'saved', ep, refresh: installedModelsStore.getRefreshes().newest })
     } else {
-      logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: outcome.message })
-      settle({ status: 'refused', message: outcome.message })
+      const message = messageOf(outcome.error)
+      logger.warn('embedder.ep_change_failed', { modelId: model.id, ep, error: message })
+      settle({ status: 'refused', message })
     }
   }
 
@@ -397,10 +374,10 @@ export function EmbeddingModelsPanel({
   const onImport = async () => {
     setPickError(null)
     setPicking(true)
-    const outcome = await pickBundle(pickImportFiles)
+    const outcome = await attempt(pickImportFiles)
     setPicking(false)
-    if (!outcome.ok) setPickError(outcome.message)
-    else if (outcome.bundle !== null) openSession({ kind: 'import', bundle: outcome.bundle })
+    if (!outcome.ok) setPickError(messageOf(outcome.error))
+    else if (outcome.value !== null) openSession({ kind: 'import', bundle: outcome.value })
   }
 
   const onResolve = (ended: DialogSession, result: DialogResolution) => {
