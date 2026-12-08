@@ -431,6 +431,7 @@ function checkSuccessor(adr: Adr, bySlug: Map<string, Adr>, errors: Problem[]): 
   }
 }
 
+/** What is wrong with an `ADR(slug)` anchor in code, or null when it names an ADR in force. */
 function anchorProblem(slug: string, bySlug: Map<string, Adr>): string | null {
   const adr = bySlug.get(slug)
   if (!adr) return `ADR(${slug}) names no ADR; fix the slug or write the ADR`
@@ -443,6 +444,7 @@ function anchorProblem(slug: string, bySlug: Map<string, Adr>): string | null {
   return null
 }
 
+/** The end of `adr`'s supersession chain. */
 function terminal(adr: Adr, bySlug: Map<string, Adr>): string {
   const seen = new Set<string>()
   let current = adr
