@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AGENTS_BLOCK_MAX_LINES, docsCheck, slugify, type Options } from './docs-check.ts'
+import { docsCheck, type Options } from './docs-check.ts'
+import { AGENTS_BLOCK_MAX_LINES } from './docs-check/constants.ts'
+import { slugify } from './docs-check/markdown.ts'
 import { problemText, type Problem } from './shared/report.ts'
 import { commit, git, runScript, tempRepo, write } from './shared/test-repo.ts'
 
