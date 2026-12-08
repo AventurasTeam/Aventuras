@@ -151,12 +151,11 @@ async function stagePick(
 ): Promise<StagedImportFile[]> {
   const picked = resolveImportPick(handle)
   if (!picked) throw new Error('This file pick is no longer available; pick the files again')
-  if (!isValidModelId(modelId)) throw new Error(`${modelId} is not a valid model id`)
+  const dir = folderOf(modelId)
   const problem = importSetProblem(picked)
   if (problem) throw new Error(importSetMessage(problem))
   const targets = picked.map((file) => ({ uri: file.uri, fileName: stagedFileName(file.name) }))
 
-  const dir = modelDir(modelId)
   if (holdsManifest(dir)) throw new Error(`${modelId} is already installed`)
   if (dir.exists) {
     // A leftover partial: a smoke test that failed in it may have left its session cached.
