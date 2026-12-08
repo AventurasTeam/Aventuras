@@ -222,6 +222,12 @@
       "damaged": "The current embedding model's install is damaged.",
       "missingIntegration": "This version of the app has no settings for the current embedding model.",
       "providerUnconfigured": "The embedding provider isn't configured.",
+      "noModel": "No embedding model is configured for this story.",
+      "providerMissing": "The embedding provider was removed.",
+      "providerCannotEmbed": "The embedding provider can't embed. Only OpenAI-compatible providers can.",
+      "providerMissingEndpoint": "The embedding provider has no endpoint URL.",
+      "pendingNextTurn": "They embed before their branch's next turn.",
+      "pendingSwitch": "They embed once the switch finishes or is cancelled.",
       "retrying": "Embed failures — retrying automatically."
     },
     "currentModel": "Current model: {{model}}",

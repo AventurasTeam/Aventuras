@@ -35,13 +35,6 @@
   that logs a failed Hugging Face request. If 7b.1 has landed, the
   requests this slice adds call it; if not, 7b.1 moves them onto it.
   `electron/main.ts` is shared with 7b.1 on different lines.
-- **Shares a file with Milestone 7c, unordered
-  ([Milestone 7c → C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)).**
-  `app/reader-composer/[branchId].tsx` with
-  [Slice 7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md),
-  which changes only the `AppActionsMenu` props (`:2121` today) where
-  this slice adds the stale-count hook's call. The second to land keeps
-  the other's lines (criterion 33).
 - **Size:** 14-15 tasks at the skeleton; the scope below reads as
   16-18. If planning passes 20, the cut is the cross-story aggregate
   with its health function: it shares no code with the install paths.
@@ -393,16 +386,15 @@ under a chosen provider.
 - **Freshness.** The aggregate re-reads on mount and when an install, a
   removal or an EP change resolves.
 - **Another story's settings.** The link can open a story other than
-  the one open under App Settings (C4). The stale-count store holds one
-  story (`lib/stores/ui/embedding-status.ts`), Story Settings' memory
-  panel overwrites it on mount
-  (`components/story-settings/memory-panel.tsx:106-108`), and the reader
-  counts only on mount (`app/reader-composer/[branchId].tsx:651-654`),
-  so going back would leave the open story's pill at zero until its next
-  turn. The open story's count is restored when its reader regains
-  focus, through a hook the reader route calls
-  (`hooks/use-open-story-stale-count.ts`), so the recount is testable
-  apart from the route.
+  the one open under App Settings (C4). The stale-count store
+  (`lib/stores/ui/embedding-status.ts`) holds a count per story:
+  `setStatus(storyId, n)` writes one story's, `staleTotalFor` reads
+  one, and a deleted story's is dropped. `refreshEmbeddingStatus`
+  keeps "the most recent call wins" per story, so a slower count for a
+  story can't overwrite a newer one for it, and a count for another
+  story never touches it. Story Settings' memory panel counting the
+  linked story on mount leaves the open story's pill on its own count,
+  and the reader route is not edited.
 
 ### Kicking the drain
 
@@ -447,6 +439,19 @@ under a chosen provider.
   ORT build supports". [Custom file import](../../../../memory/model-management.md#custom-file-import):
   the confirm-copy-smoke-commit order, the main-owned pick on desktop,
   and the leftover-partial rule beside the collision check.
+- [`model-management.md → Embedder config`](../../../../memory/model-management.md#embedder-config--where-it-lives-in-settings)
+  and [`app-settings.md → Installed local models`](../../../../ui/screens/app-settings/app-settings.md#installed-local-models):
+  an EP change is tested before it persists (Open question 4).
+  [Download flow](../../../../memory/model-management.md#download-flow),
+  [License attestation](../../../../memory/model-management.md#license-attestation)
+  and [`embedder-download.md → Custom HF id variant`](../../../../ui/patterns/embedder-download.md#custom-hf-id-variant):
+  the Hugging Face id path, the listing's LFS hashes checked and the
+  rest computed (Open question 5).
+- [`story-settings.md → Embedder`](../../../../ui/screens/story-settings/story-settings.md#embedder)
+  and its wireframe: the banner's line for a healthy config with stale
+  rows (Open question 2), which binds Slice 7.16.
+- [`testing.md → Clipboard, file chooser and downloads`](../../../../testing.md#clipboard-file-chooser-and-downloads):
+  main's file dialog, stubbed through `app.evaluate`.
 - [`embedder-download.md`](../../../../ui/patterns/embedder-download.md):
   Validation rules gain the gated refusal and Open question 3's answer;
   Naming collision gains the already-installed copy; the State machine
@@ -680,11 +685,13 @@ Installs:
     `lib/embedder/platform-key.test.ts` maps `darwin` to `macos`,
     `win32` to `windows`, `linux` and `android` to themselves, and `web`
     without a bridge to `null`.
-25. With a story open under App Settings, opening another story's Story
-    Settings from the aggregate and going back shows the open story's
-    own stale count on its pill
-    (`hooks/use-open-story-stale-count.test.tsx`, the recount driven by
-    a focus event).
+25. With one story's stale count stored, a count written for another
+    story leaves it; an earlier, slower count for a story resolving
+    after a newer one for it doesn't overwrite it; and a story's
+    pending count still lands when another story's count finishes
+    first (`lib/stores/ui/embedding-status.test.ts`,
+    `lib/embedder-swap/app-deps.test.ts`). Deleting a story drops its
+    count (`lib/actions/stories/delete-story.test.ts`).
 26. The aggregate re-reads after an install, a removal and an EP change
     (`components/compounds/embedding-models-panel.test.tsx`).
 27. A successful `Test embedder` and an install resolving `installed` on
@@ -720,13 +727,10 @@ Canon and hygiene:
     that slice's one log helper, and none of them appears in the HTTP
     call log. If it hasn't, this slice adds no logging of its own for
     them.
-33. If [Slice
-    7c.2](../../07c-story-settings-memory-engine/slices/02-generation-tab-lead.md)
-    has landed ([Milestone 7c →
-    C8](../../07c-story-settings-memory-engine/milestone.md#c8--shared-files)):
-    the reader route's `AppActionsMenu` keeps 7c.2's `gateReason` prop
-    and `closeChapter={{ branchId, canClose: chapterProgress.canClose }}`
-    (`:2121` today), and this slice's diff touches neither.
+33. This slice's diff leaves `app/reader-composer/[branchId].tsx`
+    untouched (`git diff --stat main -- 'app/reader-composer/[branchId].tsx'`
+    prints nothing), so 7c.2's `AppActionsMenu` props there are its
+    own whichever lands first.
 
 ## Tests
 
@@ -741,7 +745,10 @@ Canon and hygiene:
   EP tables. If 7.16 hasn't landed: the health function, the label and
   the reason text, and the platform key.
   `lib/db/embeddings/field-rows.test.ts` for the per-story count. The
-  dialog machine's new transitions. Mutation-check the null-hash, the
+  stale-count store's per-story map and `refreshEmbeddingStatus`'s
+  per-story ordering (`lib/stores/ui/embedding-status.test.ts`,
+  `lib/embedder-swap/app-deps.test.ts`). The dialog machine's new
+  transitions. Mutation-check the null-hash, the
   EP-fallback and the per-story-count assertions, restoring by copy:
   a green run alone proves little in this repo.
 - **Component (vitest).** `components/compounds/embedder-download-dialog.test.tsx`:
@@ -749,7 +756,6 @@ Canon and hygiene:
   the smoke-test retry and the install hold.
   `components/compounds/embedding-models-panel.test.tsx`: the drain
   kicks, the aggregate's re-reads and its push.
-  `hooks/use-open-story-stale-count.test.tsx`: the recount on focus.
 - **Storybook**, plays in the browser project.
   `embedding-models-panel.stories.tsx`: `+ Add model`, the EP select
   shown, hidden and refused, the aggregate's rows, empty state and
@@ -768,95 +774,257 @@ Canon and hygiene:
 
 ## Open questions
 
-1. **Which stories the aggregate lists.** Default: canon's rule, every
-   non-draft story with stale rows, archived ones included since canon
-   says every story in the database. The gap: right after a Remove the
-   affected stories hold no stale rows until their next write, so the
-   aggregate stays empty while Story Settings' banner already reads
-   `Current embedder unavailable.` Listing broken-config stories at zero
-   closes it, at the cost of canon's empty-state copy. The developer
-   decides at planning.
-2. **What a row shows when the story's config resolves.** Canon's Story
-   Settings copy for that case is `Embed failures — retrying automatically.`,
-   but most such rows aren't failures: the drain warms only the open
-   branch of the open story (`lib/embedder-swap/app-deps.ts:778-781`),
-   so rows on other branches, or written just before a story closed,
-   wait for that branch's next sync. Story Settings' banner counts every
-   branch too, and the row reads the banner's words through
-   `storyEmbedderReasonText`. Default:
-   [Slice 7.16](./16-story-embedder-block.md#the-story-embedder-health-helper-shared-with-78)'s
-   two draft lines, one with no switch pending and one with a switch
-   pending, the aggregate passing whether the story's swap marker is
-   stored. If 7.16's planning settles the copy first, this slice takes
-   it; if this slice's planning does, 7.16 takes it. The canon edit
-   follows either way.
-3. **Which graph an HF repo installs when it ships several** (`model.onnx`,
-   `onnx/model.onnx`, `onnx/model_quantized.onnx`, fp16 and int8
-   variants). Default: the first present of root `model.onnx`,
-   `onnx/model.onnx`, `onnx/model_quantized.onnx`; a repo with none fails
-   validation. The alternative is a select in `ep-picker` when more than
-   one exists. The canon edit follows either way.
-4. **Whether an EP change smoke-tests before it persists.** Canon
-   persists the pick and warns. A crashing EP then crashes the next
-   embed, which on a story with stale rows is the drain right after the
-   story opens. Default: test under the new EP first, the smoke test
-   taking an EP override, and persist only on success, so a hard native
-   crash during the test leaves the old EP on disk.
-5. **Checking HF-id downloads against the listing's hashes.** Canon
-   computes the hashes and checks nothing. The listing publishes each
-   LFS file's SHA-256, which would catch a corrupt download before the
-   smoke test and let a retry skip completed files as the curated path
-   does. Default: canon's rule; raised at planning.
-6. **An eviction releases the model's session.** Since Slice 7.5,
-   `evictPipeline` (`electron/embedder/service.ts`) awaits the cached
-   pipeline and calls `dispose()`, and native `evictBundle`
-   (`lib/embedder/local/runtime.native.ts`) awaits the bundle and calls
-   `session.release()`. That is safe for a remove, whose mark and hold
-   leave no call running on the model. The EP change above evicts inside
-   `withLocalModelHold`, which counts calls rather than excluding them,
-   so "an embed already running finishes on the session it holds" no
-   longer holds: the eviction can release a session a turn's retrieval
-   or the drain is embedding on. Default: the EP change drops the cached
-   session without releasing it while another hold on the model is open,
-   and releases it when the count reaches zero. The alternative waits
-   for the other holds to end before evicting.
-7. **Cancelling a curated download while its smoke test loads.** Since
-   Slice 7.5 the download dialog's cleanup (`embedder:delete-partial`,
-   native `deletePartial`) awaits the eviction, which waits for a session
-   still building before it deletes the folder. A user who cancels
-   during the smoke test and presses `Get` on the same model before that
-   build settles has the new attempt's files deleted under its verify;
-   the attempt fails and `Retry` recovers. `+ Add model` takes over the
-   curated download, so its cancel and cleanup sequencing settles this.
-   Default: an attempt on a model waits for that model's pending cleanup.
-8. **A second `Get` before the install's refresh lands.** After a
-   curated `Get` installs, the Embedding models panel refreshes the
-   listing, and the store keeps the previous ready listing until that
-   refresh lands, so the just-installed model's row shows an enabled
-   `Get` meanwhile. A second `Get` there, cancelled, runs the cleanup
-   that deletes the model's whole folder, the fresh install with it.
-   Older than Slice 7.5 (`main` gated `Get` on the same listing);
-   `+ Add model` builds its not-installed list from that listing, so it
-   settles this. Default: no install starts while an installed-models
-   refresh is pending, `Get` disabled until the newest refresh lands
-   (CodeRabbit's suggestion on #862).
-9. **A native download after a cancel.** The native driver's `cancelled`
-   flag (`lib/embedder/download/driver.native.ts`) is never reset, and the
-   Embedding models row keeps one driver per catalog entry, so after a
-   `Cancel` every later `Get` or `Retry` on that row fails as a download
-   error once a file transfers. Desktop takes the cancel from main's
-   result and is unaffected. Older than Slice 7.5. Default: each attempt
-   starts uncancelled.
-10. **Main's install writes follow a planted symlink.** `persist-install`
-    writes `LICENSE.txt` and `.attestation` through a symlinked model
-    folder or file, and `download-file` follows a dangling `.part` link
-    (`electron/embedder/downloads.ts`). Slice 7.5 refuses a symlinked
-    folder in its own handlers (remove and the last-test write) with an
-    `lstat`; the import paths and the `runtime-ep` IPC write into the same
-    folders, under the rule that main trusts nothing the renderer hands
-    it. Default: the same refusal on every write path, the curated
-    download's included.
+None open. The ten planning questions are settled in Implementation
+notes: 1 to 5 under
+[Developer decisions](#developer-decisions), 6 to 10 under
+[Deviations from the brief](#deviations-from-the-brief).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as three stacked PRs by layer: the execution providers (Tasks
+1–5), the install paths (Tasks 6–15), and `+ Add model`, the aggregate
+and the stale-count store (Tasks 16–23). Planning ran to 23 tasks with
+no split (developer, 2026-12-06).
+
+### Execution providers per platform
+
+| Platform | Execution providers | How established                                                                                                                                                                                                                                                                                                             |
+| -------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Android  | `cpu`, `nnapi`      | Slot AVD (x86_64), debug build: each built a session through the row's tested change and passed `Test embedder`. The emulator's NNAPI is the reference CPU driver, so `nnapi` shows the runtime takes it, not a speed-up. `xnnpack` is left out: its tested change segfaulted the app, twice.                               |
+| iOS      | `cpu`               | Deferred platform; not measured.                                                                                                                                                                                                                                                                                            |
+| Linux    | `cpu`               | Dev and packaged builds, in Electron main: the import spec's `Test embedder` passed under `runtime.json` `cpu` (`pnpm test:e2e`, `pnpm test:e2e:packaged`), and a `coreml` `runtime.json` ran CPU. `listSupportedBackends()` advertises `cuda` and `tensorrt`, but the packaged build ships no provider library for either. |
+| macOS    | `cpu`, `coreml`     | Read from the shipped binaries (`coreml` compiled in; `webgpu` left out as experimental); unverified.                                                                                                                                                                                                                       |
+| Windows  | `cpu`, `dml`        | Read from the shipped binaries (`DirectML.dll`); unverified.                                                                                                                                                                                                                                                                |
+
+Desktop passes the EP as `session_options.executionProviders` with
+`device: 'cpu'` (transformers.js's device table has no CoreML, and a
+repo config naming another device can throw or switch the file it
+loads) and `dtype: 'fp32'` pinned, so a repo's `transformers.js_config`
+can't move the loader off `model.onnx`; `enableCpuMemArena: false` and
+the flat layout's loader options stay. Android passes no
+`executionProviders` for CPU: an explicit `['cpu']` turns the CPU arena
+off. `effectiveExecutionProvider` is the one fallback rule the native
+runtime and the row's picker share; a `runtime.json` with no `catalog`
+or `user` source reads as absent on both sides.
+
+### Developer decisions
+
+- **Which stories the aggregate lists (D1, Open question 1).** Every
+  non-draft story with stale rows, and every non-draft story whose
+  embedder config is broken at zero rows, archived ones included; such
+  a row reads `Current embedder unavailable.` A story whose embedding
+  settings can't be read lists too, at zero rows, with its own reason
+  (Q37).
+- **A healthy config with stale rows (D2, Open question 2).**
+  `They embed before their branch's next turn.`, or
+  `They embed once the switch finishes or is cancelled.` with the
+  swap marker stored, from `storyEmbedderReasonText`. Binds 7.16,
+  whose slice doc now says so.
+- **Which graph an HF-id install uses (D3, Open question 3).** A
+  `Model file` select in `ep-picker` when the repo ships more than one
+  graph at its root or under `onnx/`, defaulting to root `model.onnx`,
+  then `onnx/model.onnx`, then `onnx/model_quantized.onnx`, else the
+  first listed.
+- **An EP change is tested first (D4, Open question 4).** Inside the
+  model's hold the runtime builds an uncached session under the new EP
+  and embeds once; only then is `runtime.json` written and the cached
+  session retired. A crash during the test leaves the old EP on disk:
+  on the AVD, `runtime.json` still held `nnapi` after an `xnnpack`
+  change crashed the app.
+- **HF-id downloads check LFS files (D5, Open question 5).** Files the
+  listing gives an `lfs.sha256` download with it as the expected hash;
+  the rest record the streamed hash. A file with no listed hash never
+  resumes: main discards its `.part` and downloads it again.
+- **The stale-count store is per story (D6).** `storyId → staleTotal`,
+  "the most recent call wins" per story, a deleted story's count
+  dropped. The reader's focus hook and every reader-route edit went:
+  criterion 25 is tested on the store and criterion 33 pins the route
+  untouched. Milestone 7's C11 line and Slice 7c.2's two mentions were
+  amended with it, and `deleteBranch` now recounts its story even when
+  another opens during its branch-list refresh.
+- **A local patch of `@huggingface/transformers` 3.8.1 (Q32).**
+  `createInferenceSession` cached the first session's promise, so a
+  failed first ORT session in Electron main (a D4 test build under an
+  EP the machine can't run, a corrupt import, a damaged install) failed
+  every later session until restart.
+  `patches/@huggingface__transformers.patch` (registered in
+  `pnpm-workspace.yaml`) drops a rejected first session from the cache;
+  `electron/embedder/transformers-session.test.ts` and the import E2E,
+  which runs the corrupt graph first, pin it. It stays a local patch.
+- **A failed aggregate read says so (Q31).** The cross-story aggregate
+  shows `Couldn't read stories' embedding status.` when its read fails,
+  after rows were shown too, so stale rows never read as current; the
+  next successful read clears it.
+- **The overlay primitive fixes stay app-wide (Q33).** The native
+  `Select` layer order, the phone `Select` closing an open keyboard, and
+  the keyboard frame `DialogContent` and `AlertDialogContent` share. An
+  AVD pass with the keyboard up checked the embedder download dialog,
+  the close-chapter modal, the review window at tablet width, the
+  collision and import dialogs, and an `AlertDialog` (rollback, whose
+  Cancel sat under the keyboard until the frame reached
+  `AlertDialogContent`). AI assist was checked only in part: its result
+  list stayed out of reach, since wizard assist calls fail on Android
+  against the mock (triaged).
+- **A dialog closes a keyboard beneath it (Q34).** On native a Dialog
+  or AlertDialog opening over a soft keyboard closes it, as a Sheet
+  does, unless an `Input` or `Textarea` of its own focuses itself on
+  open: that field claims the keyboard through
+  `OverlayFieldClaimContext` before the dialog's open check. On the AVD
+  the close-chapter modal and the rollback confirm, opened over the
+  composer's keyboard, closed it (the modal's list at full height),
+  while New branch, opened over that keyboard, kept it for its
+  autofocused Name field. Duplicate story's Name kept its own keyboard;
+  its opener had already closed the one beneath. New canon in `overlays.md` and `alert-dialog.md`.
+- **AI assist's result list stays unchecked on Android (Q35).** One run
+  against the dev endpoint failed as the mock did: the first listed
+  model failed to load (HTTP 500), and the next returned the same
+  empty-body `Invalid JSON response`. The keyboard check of the result
+  list stays open with the triaged failure.
+- **A curated card shows its input window (Q36).** Each card in the
+  curated picker shows the catalog's `maxInputTokens` as one
+  translated field, `up to 512 tokens`, beside its size and dim.
+- **Unreadable settings list at zero rows (Q37).** A non-draft story
+  whose embedding settings can't be read is listed by the aggregate at
+  any count, as D1 lists a broken config, with the reason
+  `Its embedding settings can't be read.`
+- **A deleted story's count can't land after it (Q38).** `deleteStory`
+  calls `forgetEmbeddingStatus`, which ends the story's refresh
+  generation in `refreshEmbeddingStatus`'s own sequencing before it
+  drops the count, so a refresh already in flight publishes nothing;
+  this replaces the race the plan's Monitor had accepted.
+
+### Deviations from the brief
+
+Implementer choices keep their plan ids (IC2, IC20) where code
+comments cite them.
+
+- **The install hold is per step.** The download step and the commit
+  step each run inside `withLocalModelHold`, not one hold from the
+  clear through the commit: the hold wraps one async function, and a
+  user-paced retry sits between the steps. A refusal under the removal
+  mark fails the run before that step touches disk.
+- **An EP change releases its retired session once idle (IC2, Open
+  question 6).** Desktop runs the change (the test build, the write and
+  the retire) inside main's per-folder call count, as every other call
+  on the folder runs since Slice 7.5, so a Remove after a renderer
+  reload is still refused mid-change; the retired pipeline is released
+  when that count returns to zero. Native releases through
+  `onLocalModelIdle`. Two sessions of a model can briefly coexist. The
+  release stays per folder, not per pipeline: an EP change is
+  user-initiated, and the drain's passes and turns leave the folder
+  idle between bursts.
+- **Cleanups go through a per-model registry (Open question 7).**
+  Every `deletePartial` runs through `runModelCleanup`, and each
+  attempt's first disk step awaits the model's pending cleanup. An
+  abandoned run registers its cleanup at once, and a cleanup deletes
+  only after the cleanups registered before it.
+- **No install starts while an installed-models rescan is pending
+  (Open question 8).** A `use-curated` resolved meanwhile waits for
+  the listing to land and rechecks its collision there; a failed
+  listing drops it and says so under `+ Add model`.
+- **A committed install is never a partial (IC20).** `deletePartial`
+  on both platforms keeps a folder holding a regular `meta.json`, and
+  a download or stage into one is refused. So a Cancel landing during
+  the commit can leave a committed install: Cancel then waits for the
+  commit and resolves with its real outcome. The panel refreshes its
+  listing after a failed install, whose commit may have landed before
+  the error arrived, and not after a cancel. Criterion 27's "call
+  nothing" is read as the drain kick, which a failure never makes.
+- **Each native download attempt starts uncancelled (Open question
+  9).**
+- **One `lstat` guard on every main write path (Open question 10)**,
+  `inspectForWrite`: the install commit, the downloads, `runtime-ep`,
+  the last-test write and the stage copy. Main also claims a model
+  folder for each write (a stage, a commit, a partial delete) and
+  refuses, never queues, a write that finds it claimed; a pick or a
+  stage is released or cancelled only by the window that owns it.
+- **`download-file` returns the streamed hash** and the renderer
+  compares it, so a desktop mismatch reaches `hash-mismatch` rather
+  than a retryable `verify-error`. Cancel from a retryable download or
+  verify failure discards the kept bytes.
+- **`runtime-ep` accepts a staged folder** (no `meta.json`) for the
+  install paths, refusing only a missing or linked folder.
+- **The import stage.** Desktop's copy checks its `AbortSignal` with
+  `throwIfAborted` between chunks, so a Cancel never surfaces as an
+  uncaught exception in main, and macOS picks pass `noResolveAliases`
+  so a file picked through a link keeps the link's name. Android
+  copies each pick from its content URI with legacy `copyAsync`
+  (`File.copy` in `expo-file-system` 55 refuses a content URI), so a
+  Cancel lands between files.
+- **A failed smoke test says the files were removed**, and with more
+  than one EP on the platform names the EP and suggests another.
+- **The dialog has one mount at panel level**, keyed per open, so a
+  rescan that drops a row can't unmount an open dialog; hosts memoize
+  `init`. An `installed` resolution carries the canonical model id, and
+  an HF id naming a catalog entry resolves `use-curated`. The license
+  state and its card action carry a `variant` union (`catalog`, or
+  `hf-id` with its seed), so an HF-id license without a seed can't be
+  built.
+- **A row's EP change and its `Test embedder` state live at panel
+  level**, keyed by folder, so a failed listing that unmounts the rows
+  keeps both; the two exclude each other on a row.
+- **"The open story" for the drain kick is `currentStoryStore`'s
+  story**, which is never cleared: after a story has been open, a kick
+  from the landing warms that story's open branch, harmlessly.
+- **The aggregate also re-reads when App Settings regains focus**, so
+  a re-index done in a Story Settings it opened shows on return.
+- **The dialog's option fields are one react-hook-form form**
+  (`InstallOptionsForm`), shared by `ep-picker` and the import
+  confirmation.
+- **Native `runtime.json` writes have no link check.** `expo-file-system`
+  exposes no link information, so Open question 10's refusal is
+  desktop-only.
+- **A native `Select` opens above a dialog**: its layer sits at
+  `zIndex` 60, between `Dialog`'s overlay (50) and the Toaster (100),
+  on the phone sheet and the tablet popover alike. The phone sheet also
+  closes a keyboard already up first. That part is new canon for
+  `Select`: `forms.md` had its sheet lift with the keyboard, and the
+  lesson called its gap accepted. It aligns `Select` with the rule
+  `overlays.md` already set for `Sheet`.
+- **A phone dialog stays above the soft keyboard.** `DialogContent`
+  and `AlertDialogContent` reserve the keyboard's height and cap the
+  panel against the space left, and `InstallOptionsForm` scrolls its
+  fields above pinned actions, so `Cancel` stays reachable with
+  `Advanced` open. Also new canon, in `overlays.md` and
+  `alert-dialog.md`; before, a dialog's cap ignored the keyboard.
+
+### Monitor outcomes
+
+- **The execution-provider facts** came from plain Node at planning;
+  on the slot AVD `xnnpack` crashed the app during its test (a SIGSEGV
+  in `libonnxruntime.so` inside the session's first run, twice), so it
+  left Android's table, as it had crashed the PoC on a Galaxy Fold 7
+  ([PoC findings](../../../../memory/retrieval.md#performance-characteristics--poc-findings)).
+  The Electron-main and packaged runs agreed with Linux's row.
+- **The `dtype: 'fp32'` pin held:** the E2E specs that embed with the
+  cached MiniLM pass with it.
+- **Android picks keep `copyToCacheDirectory: false`:** `copyAsync`
+  copied a ~90 MB graph from its content URI on the slot AVD, and five
+  imports left the app's open file count flat.
+- **The E2E stub of `dialog.showOpenDialog` reaches main** because main
+  looks the method up at call time; with a reference bound at import
+  the spec fails at the stub's call count.
+- **A truncated graph fails its smoke test:** ORT rejects it with
+  `Protobuf parsing failed`, and main doesn't crash.
+- **A `refreshEmbeddingStatus` straddling `deleteStory` stores no count
+  for the deleted story (Q38).** `forgetEmbeddingStatus` ends the
+  story's refresh in flight: its generation is no longer the latest,
+  so the count is dropped, and a refresh begun later publishes as
+  usual.
+
+### Records
+
+- **Hugging Face id installs (criterion 20).**
+  `Xenova/all-MiniLM-L12-v2` (outside the catalog; its card names no
+  license) installed on the desktop dev build and on the slot AVD with
+  `onnx/model_quantized.onnx` picked: the no-license card took
+  `Accept & install`, `verifying` showed `hash matches` for the LFS
+  graph and recorded hashes for the three JSON files, and the row listed
+  `HF` at 384 dim and passed `Test embedder`.
+- **A file import and a turn on the AVD (criterion 20).** The fp32
+  MiniLM-L6 graph (~90 MB) and its three JSON files, picked from
+  Downloads through the document picker, imported as
+  `device-org/minilm-fp32`, listed `Custom` at 384 dim and passed
+  `Test embedder`; `The Veilstone Courier` switched to it, re-indexed,
+  and took a turn against the mock LLM. The Fold check was not run
+  (optional).

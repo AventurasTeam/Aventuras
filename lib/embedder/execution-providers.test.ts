@@ -14,7 +14,7 @@ import {
 // The shipped entries default to cpu everywhere, which a skipped catalog tier would still return.
 const CURATED: CatalogModelEntry = {
   ...getDefaultCatalogEntry(),
-  default_ep: { android: 'xnnpack', ios: 'cpu', linux: 'cpu', macos: 'coreml', windows: 'dml' },
+  default_ep: { android: 'nnapi', ios: 'cpu', linux: 'cpu', macos: 'coreml', windows: 'dml' },
 }
 
 describe('the execution-provider table', () => {
@@ -28,7 +28,7 @@ describe('the execution-provider table', () => {
   })
 
   it("offers a platform's own EPs, CPU first", () => {
-    expect(executionProvidersFor('android')).toEqual(['cpu', 'xnnpack', 'nnapi'])
+    expect(executionProvidersFor('android')).toEqual(['cpu', 'nnapi'])
     expect(executionProvidersFor('linux')).toEqual(['cpu'])
   })
 })
@@ -39,6 +39,7 @@ describe('isExecutionProviderFor', () => {
     ['windows', 'dml', true],
     ['linux', 'coreml', false],
     ['android', 'cuda', false],
+    ['android', 'xnnpack', false],
     [null, 'cpu', false],
   ])('on %s, %s is %s', (key, ep, expected) => {
     expect(isExecutionProviderFor(key, ep)).toBe(expected)
@@ -47,13 +48,13 @@ describe('isExecutionProviderFor', () => {
 
 describe('effectiveExecutionProvider', () => {
   it("takes runtime.json's EP over the catalog default when the table holds it", () => {
-    expect(effectiveExecutionProvider({ ep: 'nnapi', source: 'user' }, CURATED, 'android')).toBe(
-      'nnapi',
+    expect(effectiveExecutionProvider({ ep: 'cpu', source: 'user' }, CURATED, 'android')).toBe(
+      'cpu',
     )
   })
 
   it("takes a curated model's default for the platform when there is no runtime.json", () => {
-    expect(effectiveExecutionProvider(undefined, CURATED, 'android')).toBe('xnnpack')
+    expect(effectiveExecutionProvider(undefined, CURATED, 'android')).toBe('nnapi')
     expect(effectiveExecutionProvider(undefined, CURATED, 'macos')).toBe('coreml')
     expect(effectiveExecutionProvider(undefined, CURATED, 'windows')).toBe('dml')
   })
@@ -64,7 +65,7 @@ describe('effectiveExecutionProvider', () => {
 
   it('skips an EP the table lacks (a folder from another device) for the catalog default', () => {
     expect(effectiveExecutionProvider({ ep: 'dml', source: 'user' }, CURATED, 'android')).toBe(
-      'xnnpack',
+      'nnapi',
     )
   })
 

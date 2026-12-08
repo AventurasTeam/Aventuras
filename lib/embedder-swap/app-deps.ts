@@ -565,11 +565,10 @@ async function refreshStores(storyId: string, ctx: DbCtx): Promise<void> {
   if (settings && open?.storyId === storyId) currentStoryStore.set({ ...open, settings })
 }
 
-// Global, not per-story: embeddingStatusStore is a single slot, so the only
-// coherent policy is "the most recently issued call wins" — a slower, earlier
-// call (e.g. a mount-refresh for a story the user has since navigated away
-// from) resolving after a newer one must not clobber the newer result.
-let statusRequestGeneration = 0
+// Most recent call wins, per story: a slower, earlier count must not clobber a newer one for its
+// story, and another story's count must not drop it. One sequence, so no stale call matches.
+let statusRequestSequence = 0
+const latestStatusRequest = new Map<string, number>()
 
 /**
  * Recomputes the story's stale-row total and publishes it to
@@ -583,15 +582,24 @@ export async function refreshEmbeddingStatus(
   storyId: string,
   ctx: DbCtx = defaultCtx(),
 ): Promise<void> {
-  const generation = ++statusRequestGeneration
+  const generation = ++statusRequestSequence
+  latestStatusRequest.set(storyId, generation)
   try {
     const { branchIds } = await loadSwapContext(storyId, ctx)
     const { total } = await countStaleRows(queryRows, branchIds)
-    if (generation !== statusRequestGeneration) return
+    if (latestStatusRequest.get(storyId) !== generation) return
     embeddingStatusStore.setStatus(storyId, total)
   } catch (error) {
     logger.warn('embedder.status_refresh_failed', { storyId, error: messageOf(error) })
+  } finally {
+    if (latestStatusRequest.get(storyId) === generation) latestStatusRequest.delete(storyId)
   }
+}
+
+/** Drops a deleted story's count and ends its refresh in flight, so that one can't publish. */
+export function forgetEmbeddingStatus(storyId: string): void {
+  latestStatusRequest.delete(storyId)
+  embeddingStatusStore.forget(storyId)
 }
 
 /**
@@ -889,13 +897,9 @@ async function snapshotDrainInstalled(storyId: string): Promise<readonly Install
 export function buildDrainController(
   ctx: DbCtx = defaultCtx(),
 ): ReturnType<typeof createDrainController> {
-  // The drain triggers a recount rather than publishing its own number: it walks
-  // the OPEN BRANCH only, while refreshEmbeddingStatus counts every branch, and one
-  // slot can hold only one of those meanings. The recount is five indexed counts
-  // against a batch that just paid for an embedding call.
-  //
-  // A story mismatch means the user navigated away mid-drain: drop it rather
-  // than recount for a story nobody is looking at.
+  // Recount rather than publish: the drain walks the OPEN BRANCH only, refreshEmbeddingStatus
+  // counts every branch, and a story's count holds one meaning. Cheap: five indexed counts.
+  // Story mismatch = user navigated away mid-drain; drop it.
   setDrainStatusSink((storyId) => {
     if (currentStoryStore.getCurrentStory()?.storyId !== storyId) return
     void refreshEmbeddingStatus(storyId, ctx)

@@ -128,23 +128,35 @@ visible, which also happens to be the conventional gesture for opening an
 overlay. Focusing a field inside the sheet then fires a show event it can see —
 the path that already worked.
 
-`select.tsx` needs the same thing and **cannot have it**, which is worth knowing
-before trying again. It drives gorhom's inline `BottomSheet` declaratively off
-the open flag, with no `present()` to delay. Lagging the index through state was
-tried and reverted: its portal mounts fresh on open, and gorhom's index-change
-effect snaps via `handleSnapToIndex`, which no-ops before the container has
-measured. An index moved to `0` by a mount effect is therefore dropped and the
-sheet stays closed while `open` says otherwise — a live portal with nothing
-visible, so the trigger looks dead and the back gesture is swallowed dismissing
-a sheet the user never saw. The only reliable form is `index={open ? 0 : -1}`,
-because gorhom's own animate-on-mount path waits for layout.
+`select.tsx` needs the same thing, but not by delaying the open. It drives
+gorhom's inline `BottomSheet` declaratively off the open flag, with no
+`present()` to delay. Lagging the index through state was tried and reverted:
+its portal mounts fresh on open, and gorhom's index-change effect snaps via
+`handleSnapToIndex`, which no-ops before the container has measured. An index
+moved to `0` by a mount effect is therefore dropped and the sheet stays closed
+while `open` says otherwise — a live portal with nothing visible, so the trigger
+looks dead and the back gesture is swallowed dismissing a sheet the user never
+saw. The only reliable form is `index={open ? 0 : -1}`, because gorhom's own
+animate-on-mount path waits for layout.
 
-The tell that this is happening rather than the ordering gap above: it opens
-when a keyboard was up and not otherwise. That reads like a keyboard bug and is
-not one — the dismissal is simply supplying the delay that lets layout land
-first. **A phone `Select` opened over an already-visible keyboard is a known,
-accepted limitation.** Reach for a modal sheet if a surface genuinely needs
-both.
+So the phone sheet keeps that index and dismisses the keyboard from an effect
+when it opens over a visible one (`isKeyboardVisible()` then
+`dismissKeyboard()`), without waiting on it. The sheet mounts at its detent at
+once; it sits under the keyboard only until the hide lands, and gorhom sees
+that hide event. Verified on the slot AVD (Slice 7.8): the Duplicate story
+dialog's autofocused Name field holds the keyboard up, and its Branch select
+opens with the keyboard closed and every option reachable. A phone `Select`
+opened over an open keyboard is no longer a limitation.
+
+Dialog and AlertDialog close it the same way on native, from their keyboard
+frame, but they can hold a field of their own that focuses itself on open
+(Duplicate story's Name). A blanket dismiss would close that field's keyboard,
+and its focus can't be read in time: `autoFocus` focuses natively, and the JS
+focus record follows on a later event. So `Input` and `Textarea` claim the
+keyboard through `OverlayFieldClaimContext` from a layout effect, which runs
+before the frame's open effect, and a claimed dialog leaves the keyboard up. The
+claim only counts if the field mounts in the same commit as the dialog; a
+field that mounts later gets the dismiss first.
 
 Neither Storybook nor the `unit` project can reach this — there is no soft
 keyboard in a headless browser. `app/dev/sheet.tsx` and `app/dev/select.tsx`

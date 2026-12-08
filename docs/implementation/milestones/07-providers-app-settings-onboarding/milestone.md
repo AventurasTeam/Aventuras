@@ -1010,7 +1010,7 @@ entries). Consumer: 7.13.
   `lib/boot/bootstrap.ts` and `lib/boot/use-bootstrap.ts` (7.2, 7.3,
   7.4, 7.7, 7.10, 7.12); `app/_layout.tsx` (7.7, 7.9, 7.10, 7.13);
   `app/reader-composer/[branchId].tsx` and the reader document's prop
-  types (7.7, 7.8, 7.9, 7.10, 7.14, 7.15);
+  types (7.7, 7.9, 7.10, 7.14, 7.15);
   `components/compounds/app-actions-menu.tsx` (7.10, 7.15);
   `components/compounds/provider-setup-form.tsx` (7.2, 7.3, 7.4, 7.11);
   `lib/actions/settings/embedder.ts` (7.3, 7.12);
@@ -1373,6 +1373,10 @@ entries). Consumer: 7.13.
     reasoning level on models that take a budget, and how that moves
     the sent `max_tokens`.
   - 7.8: which execution providers each shipped runtime build offers.
+    Slice 7.8 answered it by runs for Linux (dev and packaged) and
+    Android (the slot AVD), and from the binaries for macOS and
+    Windows
+    ([Implementation notes](./slices/08-local-embedder-install.md#implementation-notes)).
 - **Sizes.** By their writers' counts no slice is over twenty tasks
   after the moves this planning made. Slices 7.3 (19 to 20), 7.5 (18,
   which its writer suspects is nearer 20 to 22), 7.6 and 7.9 (about 19

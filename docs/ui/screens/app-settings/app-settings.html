@@ -1314,6 +1314,7 @@
                 <div class="input-select" style="min-width: 110px;"><span>cpu</span> <span style="color: var(--ink-faint);">&#9662;</span></div>
                 <span style="font-size: 10px; color: var(--ink-faint);">catalog default</span>
               </div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 6px;">&#9888; Wrong choice may crash the app on next embed. A change is tested under the new EP before it's saved, and the picker shows only where the platform offers more than one EP.</div>
             </div>
           </div>
 
@@ -1358,13 +1359,13 @@
             <span class="add-chip" style="padding: 5px 14px;">+ Add model</span>
             <span style="font-size: 10px; color: var(--ink-faint); margin-left: 8px;">click opens picker</span>
             <!-- Inline depiction of the three-path picker the chip opens.
-                 Per app-settings.md → Embedding · Add model: curated catalog / HuggingFace id / import custom files. -->
+                 Per app-settings.md → Embedding · Add model: curated catalog / Hugging Face id / import custom files. -->
             <div style="margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-overlay); display: inline-block; font-size: 11px;">
               <div style="font-weight: 600; margin-bottom: 6px; color: var(--ink);">Add embedding model</div>
               <div style="display: flex; gap: 16px;">
-                <div><b>Curated catalog</b><div style="color: var(--ink-faint); margin-top: 2px;">licensed, recommended</div></div>
-                <div><b>By HuggingFace id</b><div style="color: var(--ink-faint); margin-top: 2px;">paste org/repo</div></div>
-                <div><b>Import custom files</b><div style="color: var(--ink-faint); margin-top: 2px;">.onnx + config + tokenizer</div></div>
+                <div><b>Curated catalog&hellip;</b><div style="color: var(--ink-faint); margin-top: 2px;">entries not yet installed, each with Get</div></div>
+                <div><b>From Hugging Face id&hellip;</b><div style="color: var(--ink-faint); margin-top: 2px;">paste org/repo</div></div>
+                <div><b>Import custom files&hellip;</b><div style="color: var(--ink-faint); margin-top: 2px;">pick first, then name it</div></div>
               </div>
             </div>
           </div>
@@ -1373,24 +1374,35 @@
             <b>Provider embedders</b> aren't installed; they live on the configured providers' embedding-models lists in <a href="#" data-tab-link="providers" style="color: var(--ink-muted);">Providers</a>. The default selection (which provider + model to use for new stories' embedder) lives in <a href="#" data-tab-link="memory" style="color: var(--ink-muted);">Memory</a>'s Embedder default card. This tab is for installed-local management.
           </div>
 
-          <div class="tab-section"><div class="tab-section-title">Embedding status &middot; across stories <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; <a href="#" id="cross-staleness-toggle" style="color: var(--ink-faint);" title="wireframe-only — flips the demo between empty and populated">show preview (3 stories) — wireframe-only</a></span></div></div>
+          <div class="tab-section"><div class="tab-section-title">Embedding status &middot; across stories <span style="font-size: 10px; color: var(--ink-faint); font-weight: 400;">&middot; <a href="#" id="cross-staleness-toggle" style="color: var(--ink-faint);" title="wireframe-only — flips the demo between empty and populated">show preview (4 stories) — wireframe-only</a> &middot; <a href="#" id="cross-staleness-failed-toggle" style="color: var(--ink-faint);" title="wireframe-only — shows the state when reading the stories' status fails">show read failed — wireframe-only</a></span></div></div>
+
+          <div id="cross-staleness-failed" style="display: none; font-size: 12px; color: var(--ink-muted); padding: 10px 0;">Couldn't read stories' embedding status.</div>
 
           <div id="cross-staleness-empty" style="font-size: 12px; color: var(--ink-muted); font-style: italic; padding: 10px 0;">No stories have pending re-embeds.</div>
 
           <div id="cross-staleness-list" style="display: none;">
             <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520; margin-bottom: 8px;">
               <div style="font-size: 12px; margin-bottom: 2px;"><b>Aria's Descent</b></div>
-              <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">12 rows pending re-embed under MiniLM-L6 &middot; model removed</div>
+              <div style="font-size: 11px; color: var(--ink-muted);">12 rows pending re-embed under MiniLM-L6 (lightweight).</div>
+              <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">The current embedding model isn't installed on this device.</div>
               <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">Open story settings</span>
             </div>
             <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520; margin-bottom: 8px;">
-              <div style="font-size: 12px; margin-bottom: 2px;"><b>The Tower of Saints</b></div>
-              <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">3 rows pending re-embed under bge-base-en-v1.5 &middot; embedder offline</div>
+              <div style="font-size: 12px; margin-bottom: 2px;"><b>Lost Ledger</b></div>
+              <div style="font-size: 11px; color: var(--ink-muted);">Current embedder unavailable.</div>
+              <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">Its embedding settings can't be read.</div>
+              <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">Open story settings</span>
+            </div>
+            <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520; margin-bottom: 8px;">
+              <div style="font-size: 12px; margin-bottom: 2px;"><b>The Hollow Crown</b></div>
+              <div style="font-size: 11px; color: var(--ink-muted);">Current embedder unavailable.</div>
+              <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">The embedding provider isn't configured.</div>
               <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">Open story settings</span>
             </div>
             <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520;">
-              <div style="font-size: 12px; margin-bottom: 2px;"><b>Untitled draft</b></div>
-              <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">1 row pending re-embed under MiniLM-L6 &middot; init failure</div>
+              <div style="font-size: 12px; margin-bottom: 2px;"><b>The Tower of Saints</b></div>
+              <div style="font-size: 11px; color: var(--ink-muted);">3 rows pending re-embed under BAAI/bge-base-en-v1.5.</div>
+              <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 8px;">They embed before their branch's next turn.</div>
               <span class="add-chip" style="padding: 3px 10px; font-size: 11px;">Open story settings</span>
             </div>
           </div>
@@ -1895,8 +1907,24 @@
             e.preventDefault();
             const open = crossStalenessList.style.display !== 'none';
             crossStalenessList.style.display = open ? 'none' : 'block';
-            if (crossStalenessEmpty) crossStalenessEmpty.style.display = open ? 'block' : 'none';
-            crossStalenessToggle.textContent = open ? 'show preview (3 stories)' : 'hide preview';
+            const failedLine = document.getElementById('cross-staleness-failed');
+            const failedShown = failedLine && failedLine.style.display !== 'none';
+            if (crossStalenessEmpty) crossStalenessEmpty.style.display = open && !failedShown ? 'block' : 'none';
+            crossStalenessToggle.textContent = open ? 'show preview (4 stories)' : 'hide preview';
+          });
+        }
+
+        const crossStalenessFailedToggle = document.getElementById('cross-staleness-failed-toggle');
+        const crossStalenessFailed = document.getElementById('cross-staleness-failed');
+        if (crossStalenessFailedToggle && crossStalenessFailed) {
+          crossStalenessFailedToggle.addEventListener('click', function (e) {
+            e.preventDefault();
+            const shown = crossStalenessFailed.style.display !== 'none';
+            crossStalenessFailed.style.display = shown ? 'none' : 'block';
+            if (crossStalenessEmpty && crossStalenessList && crossStalenessList.style.display === 'none') {
+              crossStalenessEmpty.style.display = shown ? 'block' : 'none';
+            }
+            crossStalenessFailedToggle.textContent = shown ? 'show read failed' : 'hide read failed';
           });
         }
 

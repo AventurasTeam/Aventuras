@@ -65,6 +65,17 @@ export {
 } from './provider-support'
 export type { ProviderEmbeddingBlock } from './provider-support'
 
+export {
+  resolveStoryEmbedderHealth,
+  storyEmbedderModelLabel,
+  storyEmbedderReasonText,
+} from './story-embedder-health'
+export type {
+  StoryEmbedderBrokenReason,
+  StoryEmbedderHealth,
+  StoryEmbedderSettings,
+} from './story-embedder-health'
+
 export { EmbedderCallError, EmbedderCancelledError, EmbedderInitError } from './types'
 export type {
   EmbedderBackend,

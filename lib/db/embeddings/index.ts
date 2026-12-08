@@ -32,10 +32,12 @@ export {
 } from './stale'
 export { compositeText, parseSourceHash, sourceHash } from './source-hash'
 export type { SourceHash } from './source-hash'
+export type { StoryEmbeddingStatusRow } from './field-rows'
 export {
   branchRowsQuery,
   countEmbeddableRows,
   countStaleRows,
+  listStoryEmbeddingStatus,
   staleRowsQuery,
   toEmbeddedFieldRow,
 } from './field-rows'

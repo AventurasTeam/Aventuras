@@ -28,7 +28,7 @@ const GRAPHS: readonly HfGraphOption[] = [
   graphOption('onnx/model.onnx', 90_400_000),
   graphOption('onnx/model_quantized.onnx', 22_900_000),
 ]
-const ANDROID_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
+const THREE_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
 const DEFAULTS: InstallOptionsFormValues = {
   modelId: 'Acme/Tiny-Embed',
   ep: 'cpu',
@@ -85,7 +85,7 @@ export const GraphAndProviderSelects: Story = {
   args: {
     defaultValues: DEFAULTS,
     graphs: GRAPHS,
-    executionProviders: ANDROID_EPS,
+    executionProviders: THREE_EPS,
     submitLabel: t('embedder:options.continue'),
     onSubmit: fn(),
     onCancel: fn(),
@@ -105,7 +105,7 @@ export const SubmitsPrefixesVerbatim: Story = {
   args: {
     defaultValues: DEFAULTS,
     graphs: GRAPHS,
-    executionProviders: ANDROID_EPS,
+    executionProviders: THREE_EPS,
     submitLabel: t('embedder:options.continue'),
     onSubmit: fn(),
     onCancel: fn(),
@@ -170,5 +170,90 @@ export const ModelIdSlot: Story = {
     expect(importButton).toHaveAttribute('aria-disabled', 'true')
     await userEvent.type(screen.getByRole('textbox', { name: 'Model id' }), 'my-org/model')
     await waitFor(() => expect(importButton).not.toHaveAttribute('aria-disabled', 'true'))
+  },
+}
+
+// Shorter than the form with `Advanced` open, capped and clipped as `DialogContent` is.
+const SHORT_PANEL_PX = 300
+// The Input's focus ring is `ring-[3px]`, drawn outside its border.
+const FOCUS_RING_PX = 3
+
+// Long enough for a play slowed several-fold under load (CI runs plays 4-6x slower).
+const SETTLE_TIMEOUT_MS = 10_000
+
+// The disclosure animates its height open and the scroller shrinks after it: wait until the given
+// elements hold still for several polls running, not just two, so a slowed frame can't pass early.
+async function settled(...elements: HTMLElement[]): Promise<void> {
+  let last = ''
+  let stillPolls = 0
+  await waitFor(
+    () => {
+      const layout = elements.map((el) => JSON.stringify(el.getBoundingClientRect())).join('|')
+      stillPolls = layout === last ? stillPolls + 1 : 0
+      last = layout
+      expect(stillPolls).toBeGreaterThanOrEqual(3)
+    },
+    { timeout: SETTLE_TIMEOUT_MS, interval: 100 },
+  )
+}
+
+function scrollerOf(element: HTMLElement): HTMLElement {
+  for (let node = element.parentElement; node !== null; node = node.parentElement) {
+    if (getComputedStyle(node).overflowY === 'auto') return node
+  }
+  throw new Error('No scroll container above the field')
+}
+
+/** A short panel (keyboard up): the focused field sits above the actions; its ring clears clips. */
+export const ShortPanelKeepsTheActions: Story = {
+  args: {
+    defaultValues: DEFAULTS,
+    graphs: GRAPHS,
+    executionProviders: THREE_EPS,
+    submitLabel: t('embedder:options.continue'),
+    onSubmit: fn(),
+    onCancel: fn(),
+  },
+  render: (args) => (
+    <View
+      testID="short-panel"
+      style={{ maxHeight: SHORT_PANEL_PX, overflow: 'hidden', flexDirection: 'column' }}
+    >
+      <InstallOptionsForm {...args} />
+    </View>
+  ),
+  play: async () => {
+    await userEvent.click(screen.getByText(ADVANCED))
+    const query = await screen.findByRole('textbox', { name: QUERY_PREFIX })
+    const region = query.closest<HTMLElement>('[role="region"]')
+    if (region === null) throw new Error('No disclosure region above the field')
+    const cancel = screen.getByRole('button', { name: t('embedder:action.cancel') })
+    await settled(region, submit(), cancel)
+    // The user scrolls the field into reach, then focuses it.
+    query.scrollIntoView({ block: 'nearest' })
+    await userEvent.click(query)
+    await settled(query, submit(), cancel)
+
+    // Asserted on the settled layout; retried only so a frame still landing can't read early,
+    // and a form that breaks the rule fails every retry.
+    await waitFor(
+      () => {
+        const panel = screen.getByTestId('short-panel').getBoundingClientRect()
+        const field = query.getBoundingClientRect()
+        for (const action of [submit(), cancel]) {
+          const rect = action.getBoundingClientRect()
+          expect(rect.top).toBeGreaterThanOrEqual(panel.top)
+          expect(rect.bottom).toBeLessThanOrEqual(panel.bottom + 0.5)
+          expect(field.bottom).toBeLessThanOrEqual(rect.top)
+        }
+        expect(field.top).toBeGreaterThanOrEqual(panel.top)
+      },
+      { timeout: SETTLE_TIMEOUT_MS },
+    )
+
+    const field = query.getBoundingClientRect()
+    const scroller = scrollerOf(query).getBoundingClientRect()
+    expect(field.left - scroller.left).toBeGreaterThanOrEqual(FOCUS_RING_PX)
+    expect(scroller.right - field.right).toBeGreaterThanOrEqual(FOCUS_RING_PX)
   },
 }

@@ -77,17 +77,55 @@ Per-entry shape:
   and its digest are one record so neither can exist without the
   other; a malformed or missing digest fails the import-time parse.
 - **`default_ep`** — per-platform execution provider, set at
-  curation time based on our pre-release testing. v1 default
-  posture is `cpu` everywhere unless we have explicit test evidence
-  justifying a non-CPU pick. User-overridable per-model in Settings
-  (see [Embedder failures](#embedder-failures)). No runtime
-  detection or try-and-fall-back; we ship what we tested.
+  curation time based on our pre-release testing, and one of the
+  platform's [execution providers](#execution-providers-per-platform).
+  v1 default posture is `cpu` everywhere unless we have explicit test
+  evidence justifying a non-CPU pick. The desktop keys stay `cpu`:
+  Electron main can't read the catalog, so it runs a curated model with
+  no `runtime.json` on CPU, and a catalog test pins every desktop
+  default to it. User-overridable per-model in Settings (see
+  [Embedder failures](#embedder-failures)). No runtime detection or
+  try-and-fall-back; we ship what we tested.
 - **`tags`** — UI filtering hints (mobile, desktop, lightweight,
   heavy, multilingual, etc.). One entry may carry the `default` tag
   for the recommended pick.
 
 Catalog updates ship in app releases. Remote-fetch with bundled-
 fallback is a possible later extension; v1 keeps it bundled-only.
+
+### Execution providers per platform
+
+The execution providers each shipped runtime can build a session
+under and embed with: `onnxruntime-node` 1.21.0 under transformers.js
+in Electron main on desktop, and `onnxruntime-react-native` over the
+Android runtime 1.31.0 on Android. The renderer holds this table in
+`lib/embedder/execution-providers.ts`, keyed by the catalog's platform
+keys, and Electron main a copy in
+`electron/embedder/execution-providers.ts`, since main can't import
+`lib/`; a test fails when the two disagree.
+
+| Platform | Execution providers | How established                                                                                                                                                                                                                                                                                                                                                                |
+| -------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Android  | `cpu`, `nnapi`      | Slot AVD (x86_64), debug build: each built a session through the row's tested change and passed `Test embedder`; the emulator's NNAPI is the reference CPU driver. `xnnpack` is left out: its tested change segfaulted the app in the session's first run, as it crashed the PoC on a Galaxy Fold 7 ([PoC findings](./retrieval.md#performance-characteristics--poc-findings)) |
+| iOS      | `cpu`               | Deferred platform; not measured                                                                                                                                                                                                                                                                                                                                                |
+| Linux    | `cpu`               | Dev and packaged builds, in Electron main: `cpu` built a session and embedded; `listSupportedBackends()` advertises `cuda` and `tensorrt`, but no provider library for either ships, so neither is offered                                                                                                                                                                     |
+| macOS    | `cpu`, `coreml`     | Read from the macOS binaries (`coreml` compiled in; `webgpu` left out as experimental); unverified                                                                                                                                                                                                                                                                             |
+| Windows  | `cpu`, `dml`        | Read from the Windows binaries (`DirectML.dll` ships); unverified                                                                                                                                                                                                                                                                                                              |
+
+A platform whose table holds one EP shows no `Execution provider`
+picker anywhere, on rows or in dialogs, and neither does a platform the
+renderer can't key. A `runtime.json` naming an EP the platform's table
+lacks (a folder copied from another device) runs the default instead:
+a curated entry's `default_ep[platform]`, else CPU (on desktop always
+CPU). A `runtime.json` with no `catalog` or `user` source reads as
+absent on both sides, so it runs the default too. Where the model's row
+shows a picker, it starts from that default, never the foreign EP.
+
+On desktop a session builds with `device: 'cpu'`, `dtype: 'fp32'` and
+`executionProviders: [ep]`: the `dtype` stops a repo's own
+`transformers.js_config` suffixing the graph's file name, and the
+`device` stops its configured device throwing before the picked EP
+applies.
 
 ---
 
@@ -128,7 +166,7 @@ canonical `id` with `/` replaced by `--` to be filesystem-safe.
     tokenizer.json
     tokenizer_config.json
     meta.json
-    LICENSE.txt          # frozen at agreement time (curated path only)
+    LICENSE.txt          # frozen at agreement time (curated and HF-id paths)
     .attestation         # acceptance timestamp + license SHA256 + source URL + revision
     runtime.json         # { ep: 'cpu' | 'nnapi' | ..., source: 'catalog' | 'user' }; absent for curated until user overrides
     last-test.json       # { at, ok, message? } from the last Test embedder; absent until the first test
@@ -152,9 +190,9 @@ On desktop all three paths are Electron's per-app userData directory
 
 The folder is self-contained — removal is a recursive delete, and
 copying a folder to a new device transports the agreed-to license
-along with the model. Custom imports follow the same shape (without
-a `LICENSE.txt`); their `runtime.json` is always present, written
-at import time when the user picks an EP.
+along with the model. Non-catalog installs (Hugging Face id and
+custom import) always carry `runtime.json`, written with the picked EP
+before their smoke test; a custom import carries no `LICENSE.txt`.
 
 `last-test.json` holds the model's last `Test embedder` outcome: `at`
 (epoch ms), `ok`, and the failure's `message` (capped at 500
@@ -277,7 +315,11 @@ source. Check your connection and try again.` No cached-license
    settled are the partial files deleted — deleting under a live
    writer races the final rename. No license-acceptance is recorded;
    acceptance is contingent on completion (see
-   [License attestation](#license-attestation)).
+   [License attestation](#license-attestation)). A cancel from a
+   retryable failure (the kept bytes of a network drop or a failed
+   check) deletes those bytes too; a cancel once the install commit
+   (step 7's writes) has started waits for it and reports its real
+   outcome, the install or its failure.
 7. **All files verified** — smoke-test embed runs once to verify the
    graph loads and matches `entry.dim`, then `LICENSE.txt` is written
    from the dialog text, `.attestation` is written with timestamp +
@@ -293,12 +335,14 @@ doesn't match the expected hash. Try again later.` Don't
   auto-retry; the mismatch may indicate corruption or a rotated
   upstream that the catalog hasn't caught up to.
 - **Network drop** — transient blips continue in-session without
-  user action (desktop resumes the partial via Range; Android
-  retries the same resumable with backoff). A hard drop surfaces
-  the failed state with a Retry that restarts the manifest. Files
+  user action (desktop resumes the partial via Range, for a file with
+  a published hash; Android retries the same resumable with backoff).
+  A hard drop surfaces the failed state with a Retry that restarts the manifest. Files
   already complete on disk are re-hashed and skipped, so only the
   unfinished ones transfer again; desktop additionally continues an
-  interrupted file from its staged partial via Range.
+  interrupted file from its staged partial via Range, again only for
+  a file with a published hash (a file without one downloads from the
+  start).
 - **Disk-full** mid-download — abort, delete the partials (unlike a
   network drop, keeping them helps nothing and holds the space), and
   surface a clear error.
@@ -312,10 +356,54 @@ doesn't match the expected hash. Try again later.` Don't
   curated entries). Bytes that hash correctly but cannot execute or
   disagree on dim never register as installed.
 
+For a Hugging Face id (the
+[custom HF id variant](../ui/patterns/embedder-download.md#custom-hf-id-variant)):
+
+1. **Resolve.** `/api/models/<id>?blobs=true` gives the repo's
+   canonical id (a request in other casing redirects to it), its
+   current commit SHA and the file listing, with each file's size and,
+   for files stored in LFS, their SHA256. Every later request (card,
+   license, downloads) pins that SHA, never `main`, so the license
+   accepted and the files fetched come from one revision, and
+   `meta.json` takes the canonical id. A 401 or a 404 reads as not
+   found (Hugging Face answers an absent or private repo with 401); a
+   gated repo is refused, since v1 sends no Hugging Face token.
+2. **Validate** the listing per the pattern's
+   [Validation rules](../ui/patterns/embedder-download.md#validation-rules),
+   and refuse an id that names a catalog entry or an install
+   ([Naming collision](../ui/patterns/embedder-download.md#naming-collision-with-curated)).
+3. **License dialog** at that SHA, as for a curated entry. A card that
+   names no license shows the no-license copy and can still be
+   accepted; `LICENSE.txt` then holds the card's text.
+4. **Download.** A file the listing gives an LFS SHA256 (the graph, its
+   sidecars, any JSON file stored in LFS) downloads with that hash as
+   its expected one: a mismatch is the SHA256-mismatch failure above,
+   and a retry skips completed files and resumes a partial by Range.
+   Every other file downloads with no expected hash; its SHA256 is
+   computed while it streams, and a retry fetches it again from the
+   start, since nothing tells a stale partial from this commit's
+   bytes. The first download of a dialog run clears a leftover partial
+   under the id (a folder with no `meta.json`) and must succeed in
+   doing so before any file downloads; an in-dialog retry keeps what
+   is there and resumes.
+5. **Install.** The picked EP goes into the staged folder's
+   `runtime.json` (`source: 'user'`), the smoke-test embed runs under
+   it and returns the dimension, and the commit writes `LICENSE.txt`,
+   `.attestation` (license name and kind, license SHA256, source URL,
+   the resolved SHA and every file's SHA256) and `meta.json`
+   (`source: 'hf-id'`, `dim`, `files` with any sidecars, and any
+   non-empty prefix), `meta.json` last.
+
+The download step and the install step each run inside the model's
+hold ([Removal](#removal)), so a Remove can't start mid-step; a hold
+refused because a remove of the same id is under way ends the install
+before anything is cleared or written.
+
 **Implementation note — HF endpoints.** The downloader and
 model-card fetch call HuggingFace's documented endpoints directly
 (`/api/models/<id>/revision/<rev>` for card metadata,
-`<id>/raw/<rev>/<file>` and `<id>/resolve/<rev>/<file>` for
+`/api/models/<id>?blobs=true` for a Hugging Face id's commit and file
+listing, `<id>/raw/<rev>/<file>` and `<id>/resolve/<rev>/<file>` for
 content) rather than going through the `@huggingface/hub` SDK.
 Decided at M3.1a implementation: Range-based resume, incremental
 SHA256, and per-file progress all need raw `Response` streaming
@@ -328,62 +416,101 @@ license tag maps 1:1 to `markdown/<tag>.md` there.
 
 ### Custom file import
 
-App Settings · Embedding models exposes "Import custom files…" for users
-with local model files outside the curated catalog. Both desktop and
-mobile require the same four core files (`model.onnx` — or another
-`*.onnx` graph file normalized to `model.onnx` on copy — `config.json`,
-`tokenizer.json`, `tokenizer_config.json`) plus any optional
-external-weights sidecar(s) (`*.onnx_data`, copied with their original
-protobuf-referenced basename preserved and recorded in `meta.files`).
+App Settings · Embedding models' `+ Add model` offers
+`Import custom files…` for users with local model files outside the
+curated catalog. Both desktop and mobile require the same four core
+files (`model.onnx` — or another `*.onnx` graph file normalized to
+`model.onnx` on copy — `config.json`, `tokenizer.json`,
+`tokenizer_config.json`) plus any optional external-weights sidecar(s)
+(`*.onnx_data`, copied with their original protobuf-referenced
+basename preserved and recorded in `meta.files`).
+
+**The pick comes first.** On desktop Electron main opens the OS file
+dialog and keeps the picked paths: the renderer gets each file's name
+and size and one opaque pick handle, never sends a path back, and main
+copies a pick by its handle. Main refuses a pick from inside
+`<embedders-root>`, releases a pick or cancels a stage only for the
+window that owns it, and drops everything a window owns, aborting its
+running stage, when the window closes or reloads. On Android the document picker hands the renderer content
+URIs, which it copies itself with the legacy `copyAsync` straight from
+the `content://` URI (the `File.copy` of `expo-file-system` 55 refuses
+one). A pick lives until the dialog resolves, so a retry copies again
+from the same files.
+
 Flow:
 
-1. **EP picker & optional prefixes** — user selects the execution
-   provider this model should run under (CPU, NNAPI, CoreML, xnnpack,
-   etc., filtered to what the ORT build supports). Shown only where the
-   platform's runtime offers more than one; with one, that one is used
-   and no picker shows, here or on the model's row. Warning copy explains
-   that the wrong choice can crash the app on subsequent embed calls. A
-   collapsed `Advanced` disclosure offers optional `Document prefix` and
-   `Query prefix` text inputs (default empty, preserved verbatim without
-   trimming trailing whitespace) plus a note that v1 uses mean pooling +
-   L2 normalization. (The custom HuggingFace-id path carries the same
-   4-file validation and collapsed `Advanced` prefix disclosure.)
-2. **Smoke-test embed** runs under the picked EP and must return a
-   vector with a positive integer dimensionality, which becomes the
-   model's persisted `dim` in `meta.json`. Validation under the chosen
-   EP catches mismatches up front — if a different EP would have worked
-   but the picked one crashes, the user finds out at import rather than
-   at first turn-time use. On crash, staged files are cleaned up, the
-   import is aborted, and the user can try a different EP.
-3. **Confirmation dialog**: `By using this model, you assert that
-you have a license to do so. The file SHA256 hashes are
-recorded for your reference. [Cancel / Import]`.
-4. **On Import**: files copied into
-   `<embedders-root>/<sanitized-id>/`, `.attestation` records
-   user-attested license + import timestamp + computed SHA256s,
-   `runtime.json` records the picked EP, and `meta.json` records
-   `source: 'custom-import'`, smoke-tested `dim`, `files[]`, and any
-   non-empty `documentPrefix` / `queryPrefix`. No `LICENSE.txt` is
-   written (none was fetched).
+1. **Confirmation** — the dialog opens on the picked files: the
+   attestation copy, a `Model id` field checked as typed (the id rule
+   and the collision check below), the file list with sizes, the
+   `Execution provider` picker and a collapsed `Advanced` disclosure,
+   per the pattern's
+   [Custom-import variant](../ui/patterns/embedder-download.md#custom-import-variant).
+   `Import` stays disabled until the id passes and the set is complete:
+   exactly one graph and all three JSON files, plus only sidecars. The
+   picker lists the platform's
+   [execution providers](#execution-providers-per-platform) and shows
+   only where there is more than one; with one, that one is used and no
+   picker shows, here or on the model's row. Warning copy explains that
+   the wrong choice can crash the app on subsequent embed calls.
+   `Advanced` holds optional `Document prefix` and `Query prefix` text
+   inputs (default empty, preserved verbatim without trimming trailing
+   whitespace) and a note that v1 uses mean pooling and L2
+   normalization. (The custom HuggingFace-id path carries the same
+   collapsed `Advanced` prefix disclosure.)
+2. **Copy** — the files are copied into
+   `<embedders-root>/<sanitized-id>/`, the graph renamed `model.onnx`,
+   each file's SHA256 computed as it copies. The model's own folder is
+   the staging area: no scan lists it before `meta.json` lands. Main
+   serializes writes per model folder: a stage, an install commit and
+   a partial delete each claim the folder, and whichever finds it held
+   is refused, never queued (the stage as an invalid request, the
+   commit with an error, the delete deleting nothing). Every claim is
+   released when its write ends, an aborted stage's after its cleanup.
+3. **Execution provider** — the picked EP is written to the folder's
+   `runtime.json` (`source: 'user'`).
+4. **Smoke-test embed** runs under that EP and must return a vector
+   with a positive integer dimensionality, which becomes the model's
+   persisted `dim`. Testing under the chosen EP catches a mismatch at
+   import rather than at first turn-time use. On failure the staged
+   folder is deleted and the dialog returns to the confirmation with
+   the picks and values kept, so the user can try a different EP; the
+   retry copies again and builds a fresh session.
+5. **Commit** — `.attestation` records the user's attestation, the
+   import timestamp and each file's SHA256, and `meta.json` records
+   `source: 'custom-import'`, the smoke-tested `dim`, `files[]` and any
+   non-empty `documentPrefix` / `queryPrefix`, written last. No
+   `LICENSE.txt` is written (none was fetched).
+
+A cancel or a failed copy deletes the staged folder; a cancel once the
+commit has started waits for it and reports its real outcome, the
+install or its failure, a failed commit's cleanup included. The import, from the copy through the commit,
+runs inside the model's hold ([Removal](#removal)); a hold refused
+because a remove of the same id is under way ends the import before
+anything is copied.
 
 User-supplied id format follows the HF convention
 (`<namespace>/<model>`, restricted to safe segment characters
 `^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$` with no `..` or leading/trailing
 dots). Collision checks compare `sanitizeModelDirName(id)` (lowercased
-`/` → `--`) against both every existing folder under `<embedders-root>`
-(including damaged folders) and every curated catalog entry so a custom
-import cannot shadow a catalog model or inherit curated prefixes.
+`/` → `--`) against every existing install under `<embedders-root>`
+(including damaged folders) and every curated catalog entry, so a
+custom import cannot shadow a catalog model or inherit curated
+prefixes; an id whose folder is being removed counts as installed. A
+folder with no `meta.json` is a leftover partial from an interrupted
+install, not a collision: it is cleared before the copy. A folder
+holding `meta.json` is never cleared or written into by an install.
 
 ---
 
 ## License attestation
 
-Two paths produce different attestation records:
+Three paths produce different attestation records:
 
-| Path             | License source                                                             | Attestation contents                                                                |
-| ---------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Curated download | Live fetch — pinned license dataset (standard tags) or model card fallback | timestamp, license SHA256, source URL, revision hash, license text in `LICENSE.txt` |
-| Custom import    | User's assertion                                                           | timestamp, file SHA256s, no license text                                            |
+| Path             | License source                                                                                 | Attestation contents                                                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Curated download | Live fetch — pinned license dataset (standard tags) or model card fallback                     | timestamp, license SHA256, source URL, revision hash, license text in `LICENSE.txt`                                                           |
+| Hugging Face id  | Live fetch at the resolved commit, the same two tiers; the model card when it names no license | timestamp, license name and kind, license SHA256, source URL, resolved commit SHA, every file's SHA256, license or card text in `LICENSE.txt` |
+| Custom import    | User's assertion                                                                               | timestamp, the user's attestation, file SHA256s, no license text                                                                              |
 
 Acceptance is **per model file**, not per-app-version or per-story.
 Removing and re-downloading a model triggers fresh license fetch
@@ -429,7 +556,8 @@ and a run's settings snapshot doesn't cover files on disk, so a remove
 could delete a model under a turn that is embedding with it. `Remove`
 is refused, with a message naming why, while any story using the model
 has a run, a drain or a swap in flight, or while any call on the model
-is running, `Test embedder` among them. The message names what is
+is running, `Test embedder` and an execution-provider change among
+them. The message names what is
 running:
 
 - A story: `<model> is in use: "<story title>" is <generating | updating memory | re-indexing>. Remove it when that finishes.`
@@ -667,9 +795,9 @@ action row sits directly beneath the banner without duplicating
 disables while the current embedder is unresolvable so broken configs
 steer straight to `Switch embedder`).
 
-The cross-story staleness aggregate appears in App Settings ·
-Embedding models (M7.1), where each row's `Open story settings` action
-navigates here.
+The cross-story staleness aggregate appears in
+[App Settings · Embedding models](../ui/screens/app-settings/app-settings.md#embedding-status--across-stories),
+where each row's `Open story settings` action navigates here.
 
 If the blocking reason is recoverable on its own (provider network
 blip, embedder mid-init), the user may not need to take action —
@@ -709,17 +837,28 @@ Three surfaces, three concerns (per
 local models** themselves (infrastructure under Generation, not a
 story default):
 
-- Catalog list, Import custom, and Remove. Each installed model
-  carries:
+- `+ Add model` (the curated catalog, a Hugging Face id, or custom
+  files) and Remove. Each installed model carries:
   - A `Test embedder` button that runs init then a smoke-test embed.
-  - An `Execution provider` picker, shown only where the platform's
-    runtime offers more than one — defaults to the catalog
-    `default_ep[platform]` for curated entries, or the user's pick
-    at import time for custom entries. Override persists in the
-    model's `runtime.json`. Warning copy on the picker explains
-    that picking the wrong EP can crash the app on next embed
-    call (which surfaces at action time per
-    [Embedder failures](#embedder-failures), not at app launch).
+  - An `Execution provider` picker, shown only where the
+    [platform's table](#execution-providers-per-platform) holds more
+    than one EP. It reads the model's `runtime.json` EP when the table
+    holds it, else the catalog `default_ep[platform]` for a curated
+    entry, else `cpu`; a custom entry's comes from its pick at import.
+    A change is tested before it persists: inside the model's hold
+    (on desktop, inside main's per-folder call count, so a Remove is
+    refused until the change ends) the runtime builds a session under
+    the new EP outside its cache and embeds once, and only on success
+    writes `runtime.json` (`source: 'catalog'` when the pick equals a
+    curated entry's default, else `'user'`) and retires the cached
+    session, released once no call on the model is running. A failed
+    test writes nothing, shows under the picker, and the picker returns
+    to the stored value. `Test embedder` and an EP change exclude each
+    other on a row. Warning copy on the picker explains that picking
+    the wrong EP can crash the app on next embed call (which surfaces
+    at action time per [Embedder failures](#embedder-failures), not at
+    app launch); a hard native crash during the test leaves the old EP
+    on disk.
 - The cross-story staleness aggregate, routing each affected story
   to its Story Settings · Memory ·
   [`Embedder`](../ui/screens/story-settings/story-settings.md#embedder)

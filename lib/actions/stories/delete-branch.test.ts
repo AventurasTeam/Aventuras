@@ -756,9 +756,11 @@ describe('deleteBranch after its commit', () => {
     expect(staleShownFor(STORY)).toBe(0)
   })
 
-  it('leaves the stale count to a story opened while the branch list re-reads', async () => {
+  it("recounts the story when another opens while the branch list re-reads, keeping the other's count", async () => {
     openStory(STORY, C)
-    await markStaleOnlyOn(B)
+    const staleOnB = await markStaleOnlyOn(B)
+    await refreshEmbeddingStatus(STORY, ctx)
+    expect(staleShownFor(STORY)).toBe(staleOnB)
     vi.mocked(refreshBranches).mockImplementationOnce(async () => {
       openStory(OTHER_STORY, OTHER_BRANCH)
       embeddingStatusStore.setStatus(OTHER_STORY, 7)
@@ -766,7 +768,8 @@ describe('deleteBranch after its commit', () => {
 
     expect(await deleteBranch(B, ctx)).toEqual({ status: 'deleted' })
 
-    expect(embeddingStatusStore.getState().status).toEqual({ storyId: OTHER_STORY, staleTotal: 7 })
+    expect(staleShownFor(STORY)).toBe(0)
+    expect(staleShownFor(OTHER_STORY)).toBe(7)
   })
 
   it('logs a refresh that rejects and still returns deleted, its drops made', async () => {

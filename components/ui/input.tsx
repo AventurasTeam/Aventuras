@@ -12,6 +12,7 @@ import { Platform, TextInput, View } from 'react-native'
 import { cn } from '@/lib/utils'
 
 import { useControlledTextSync } from './controlled-text-sync'
+import { useClaimOverlayFieldFocus } from './overlay-field-claim'
 
 // Lets a surrounding container (Sheet's gorhom-backed BottomSheetContent in particular)
 // swap the underlying TextInput implementation without changing the consumer call site.
@@ -95,6 +96,7 @@ export function Input({
     multiline: props.multiline,
     onChange,
   })
+  useClaimOverlayFieldFocus(props.autoFocus)
   const hasAdornment = leading != null || trailing != null
   const isDisabled = editable === false
   const ariaInvalidProp = props['aria-invalid']

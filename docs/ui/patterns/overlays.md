@@ -361,11 +361,27 @@ past both edges at once — header above the top, actions below the
 bottom — and neither is reachable, because nothing in the chain
 scrolls to bring them back.
 
-`DialogContent` caps itself at 90% of the window height and scrolls
-its own children. The cap is measured from `useWindowDimensions()`
-rather than a `vh` unit, which native has no equivalent for. The
-corner close button sits outside the scroll region and stays
-pinned.
+`DialogContent` caps itself at 90% of the available height and
+scrolls its own children. On web that is the window height, measured
+from `useWindowDimensions()` rather than a `vh` unit. On native the
+panel sits in a frame that reserves the soft keyboard's height
+(driven off `useReanimatedKeyboardAnimation`, not a
+`KeyboardAvoidingView`) and caps at 90% of that frame, which
+AlertDialog shares. With a keyboard up the panel centres in the space
+above it and its actions stay on screen. The corner close button sits
+outside the scroll region and stays pinned.
+
+**A keyboard already up.** On native a Dialog or AlertDialog that
+opens over a soft keyboard a field beneath it holds closes that
+keyboard first, as a Sheet does
+([Sheet — Keyboard handling](#sheet--keyboard-handling)). A field of
+the dialog's own that focuses itself on open (an `Input` or
+`Textarea` with `autoFocus`) claims the keyboard before the dialog's
+open check runs and keeps it, and the frame lifts the panel above it.
+The claim counts only from a field that mounts with the dialog: one
+that arrives later (after a load, in a later state) finds the keyboard
+already closed. A field the user focuses later raises the keyboard as
+usual.
 
 `scrollable={false}` opts a host out of the primitive-owned scroll
 region. It does not opt out of the cap, which always applies. Use
@@ -402,8 +418,10 @@ primitive can see among its own children, not in what the two
 surfaces want.
 
 **Verified on native.** Both paths were measured on an Android
-emulator at 1080x2400 (`app/dev/dialog.tsx`, 2026-09-04). The panel
-settles at exactly 2160px under either. On the default host the
+emulator at 1080x2400 (`app/dev/dialog.tsx`, 2026-09-04; panel height
+re-measured 2026-12-07). The panel settles at 2126px under either:
+90% of the 2364px keyboard frame inside the overlay's padding. On the
+default host the
 scroller clamps at the panel edge and the actions row scrolls into
 reach at the end, as the pinning note above describes; under
 `scrollable={false}` the host's own scroller clamps above the actions,

@@ -841,7 +841,7 @@ describe('the execution provider a session builds under (native)', () => {
     catalogOverrides.set(CURATED, {
       ...getDefaultCatalogEntry(),
       id: CURATED,
-      default_ep: { android: 'xnnpack', ios: 'cpu', linux: 'cpu', macos: 'coreml', windows: 'dml' },
+      default_ep: { android: 'nnapi', ios: 'cpu', linux: 'cpu', macos: 'coreml', windows: 'dml' },
     })
   })
 
@@ -872,7 +872,7 @@ describe('the execution provider a session builds under (native)', () => {
     ['no runtime.json', undefined],
     ['a runtime.json that is not JSON', '{ not json'],
     ['a runtime.json holding null', 'null'],
-    ['a runtime.json with no source', JSON.stringify({ ep: 'nnapi' })],
+    ['a runtime.json with no source', JSON.stringify({ ep: 'cpu' })],
     [
       'an EP the table lacks (a folder from another device)',
       JSON.stringify({ ep: 'dml', source: 'user' }),
@@ -883,7 +883,7 @@ describe('the execution provider a session builds under (native)', () => {
     await embedLocal(CURATED, ['a'])
 
     expect(harness.createArgs).toEqual([
-      [modelPath('acme--curated-ep'), { executionProviders: ['xnnpack'] }],
+      [modelPath('acme--curated-ep'), { executionProviders: ['nnapi'] }],
     ])
   })
 
@@ -923,14 +923,14 @@ describe('setLocalModelEp (native)', () => {
     seed('acme--ep-change')
     await embedLocal('acme/ep-change', ['a'])
 
-    await setLocalModelEp('acme/ep-change', 'xnnpack', 'user', { test: false })
+    await setLocalModelEp('acme/ep-change', 'nnapi', 'user', { test: false })
 
-    expect(runtimeOf('acme--ep-change')).toEqual({ ep: 'xnnpack', source: 'user' })
+    expect(runtimeOf('acme--ep-change')).toEqual({ ep: 'nnapi', source: 'user' })
     expect(tempFiles('acme--ep-change')).toEqual([])
     await embedLocal('acme/ep-change', ['a'])
     expect(harness.createArgs).toEqual([
       [modelPath('acme--ep-change')],
-      [modelPath('acme--ep-change'), { executionProviders: ['xnnpack'] }],
+      [modelPath('acme--ep-change'), { executionProviders: ['nnapi'] }],
     ])
   })
 
@@ -962,7 +962,7 @@ describe('setLocalModelEp (native)', () => {
 
   it('refuses a model with no folder, creating none', async () => {
     const error = await rejectionOf(
-      setLocalModelEp('acme/ep-absent', 'xnnpack', 'user', { test: true }),
+      setLocalModelEp('acme/ep-absent', 'nnapi', 'user', { test: true }),
     )
 
     expect(error).toBeInstanceOf(EmbedderInitError)
@@ -1065,7 +1065,7 @@ describe('setLocalModelEp (native)', () => {
     const other = Promise.withResolvers<void>()
     const otherHold = withLocalModelHold('acme/ep-busy', () => other.promise)
 
-    await setLocalModelEp('acme/ep-busy', 'xnnpack', 'user', { test: false })
+    await setLocalModelEp('acme/ep-busy', 'nnapi', 'user', { test: false })
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(harness.removalEvents).toEqual([])
 
@@ -1075,7 +1075,7 @@ describe('setLocalModelEp (native)', () => {
     await embedLocal('acme/ep-busy', ['a'])
     expect(harness.createArgs.at(-1)).toEqual([
       modelPath('acme--ep-busy'),
-      { executionProviders: ['xnnpack'] },
+      { executionProviders: ['nnapi'] },
     ])
   })
 
@@ -1084,7 +1084,7 @@ describe('setLocalModelEp (native)', () => {
     await embedLocal('acme/ep-evict-waiting', ['a'])
     const other = Promise.withResolvers<void>()
     const otherHold = withLocalModelHold('acme/ep-evict-waiting', () => other.promise)
-    await setLocalModelEp('acme/ep-evict-waiting', 'xnnpack', 'user', { test: false })
+    await setLocalModelEp('acme/ep-evict-waiting', 'nnapi', 'user', { test: false })
 
     await evictBundle('acme/ep-evict-waiting')
     expect(harness.removalEvents).toEqual(['release'])
@@ -1098,7 +1098,7 @@ describe('setLocalModelEp (native)', () => {
   it('makes an evict wait for a release already under way', async () => {
     seed('acme--ep-evict-inflight')
     await embedLocal('acme/ep-evict-inflight', ['a'])
-    await setLocalModelEp('acme/ep-evict-inflight', 'xnnpack', 'user', { test: false })
+    await setLocalModelEp('acme/ep-evict-inflight', 'nnapi', 'user', { test: false })
 
     await evictBundle('acme/ep-evict-inflight')
     harness.removalEvents.push('evicted')

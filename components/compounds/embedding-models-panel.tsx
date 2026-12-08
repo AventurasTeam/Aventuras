@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 
 import {
@@ -11,8 +11,16 @@ import { Button } from '@/components/ui/button'
 import { Tag } from '@/components/ui/tag'
 import { Text } from '@/components/ui/text'
 import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-installed-models'
+import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
+import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { setEmbedderDefaults } from '@/lib/actions'
-import { db, runInTransaction } from '@/lib/db'
+import {
+  db,
+  listStoryEmbeddingStatus,
+  queryRows,
+  runInTransaction,
+  type StoryEmbeddingStatusRow,
+} from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
   EMBEDDER_CATALOG,
@@ -20,10 +28,12 @@ import {
   effectiveExecutionProvider,
   embedderPlatformKey,
   executionProvidersFor,
-  findInstalledModel,
+  findInstallCollision,
   getCatalogEntry,
   isInstalledModelReady,
   modelFilesMissing,
+  pickImportFiles as pickPlatformImportFiles,
+  releaseImportPick,
   setLocalModelEp,
   testInstalledModel,
   toDialogCatalogEntry,
@@ -33,18 +43,28 @@ import {
   type ExecutionProviderName,
   type ModelFilesMissing,
 } from '@/lib/embedder'
+import { kickStoryDrain } from '@/lib/embedder-swap'
 import { relativeTimeLabel, t } from '@/lib/i18n'
-import { appSettingsStore, installedModelsStore } from '@/lib/stores'
+import { appSettingsStore, currentStoryStore, installedModelsStore } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 
+import { CuratedModelPicker } from './curated-model-picker'
 import { EmbedderDownloadDialog } from './embedder-download-dialog'
-import type { DialogDriver, DialogInit, DialogResolution } from './embedder-download-dialog-machine'
+import type {
+  DialogDriver,
+  DialogInit,
+  DialogResolution,
+  ImportBundle,
+} from './embedder-download-dialog-machine'
 import {
   keepListedFolders,
   keepUnsettledListed,
   type EpChange,
   type EpChanges,
 } from './embedding-models-panel-logic'
+import { EmbeddingStatusList } from './embedding-status-list'
 import { ExecutionProviderSelect } from './execution-provider-select'
+import { ImporterMenu, type ImporterMenuOption } from './importer-menu'
 import { RemoveLocalModelRowMenu } from './remove-local-model-dialog'
 
 type RunTestFn = (model: InstalledModelInfo) => Promise<EmbedderTestResult>
@@ -59,6 +79,7 @@ type TestState = 'idle' | 'running' | EmbedderTestResult
 type TestRun = { status: 'running' } | { status: 'done'; result: EmbedderTestResult }
 type LastTest = InstalledModelInfo['lastTest']
 type EpChangeOutcome = { ok: true } | { ok: false; message: string }
+type PickOutcome = { ok: true; bundle: ImportBundle | null } | { ok: false; message: string }
 
 function setStoredModelEp(
   modelId: string,
@@ -97,6 +118,14 @@ async function changeModelEp(
   }
 }
 
+async function pickBundle(pick: () => Promise<ImportBundle | null>): Promise<PickOutcome> {
+  try {
+    return { ok: true, bundle: await pick() }
+  } catch (e) {
+    return { ok: false, message: messageOf(e) }
+  }
+}
+
 function formatModelSize(bytes: number): string {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
   return `${Math.round(bytes / 1_000_000)} MB`
@@ -111,6 +140,21 @@ function keepListed(dirNames: string[], installed: readonly InstalledModelInfo[]
   return kept.length === dirNames.length ? dirNames : kept
 }
 
+const NO_INSTALLS: readonly InstalledModelInfo[] = []
+
+/** One open of the panel's download dialog. */
+type DialogSession = {
+  /** Remounts the dialog on every open. */
+  key: number
+  init: DialogInit
+  driver: DialogDriver
+  /** The pick an import init stages from; released when the session resolves. */
+  pickHandle: string | null
+}
+
+const readStoryStatus = (): Promise<StoryEmbeddingStatusRow[]> =>
+  listStoryEmbeddingStatus(queryRows)
+
 export type EmbeddingModelsPanelProps = {
   /** Injectable seam for stories/tests — defaults to lib/embedder's listInstalledLocal. */
   listInstalled?: () => Promise<InstalledModelInfo[]>
@@ -118,6 +162,10 @@ export type EmbeddingModelsPanelProps = {
   runTest?: RunTestFn
   /** Injectable seam for stories/tests — defaults to lib/embedder's createEmbedderDownloadDriver. */
   createDriver?: CreateDriverFn
+  /** Injectable seam for stories/tests — defaults to lib/embedder's pickImportFiles (the platform's picker). */
+  pickImportFiles?: () => Promise<ImportBundle | null>
+  /** Injectable seam for stories/tests — defaults to lib/db's listStoryEmbeddingStatus. */
+  listStoryStatus?: () => Promise<StoryEmbeddingStatusRow[]>
   /**
    * The row's whole overflow control (`⋯` handle included), beside the trigger; defaults to Remove.
    * Called in render inside the rows' `map`: return an element, call no hooks in it.
@@ -137,6 +185,8 @@ export function EmbeddingModelsPanel({
   listInstalled,
   runTest = testInstalledModel,
   createDriver = createEmbedderDownloadDriver,
+  pickImportFiles = pickPlatformImportFiles,
+  listStoryStatus = readStoryStatus,
   renderRowMenu = removeRowMenu,
   platformKey = embedderPlatformKey(),
   setModelEp = setStoredModelEp,
@@ -161,7 +211,7 @@ export function EmbeddingModelsPanel({
     setExpanded((prev) => keepListed(prev, installed))
   }
   // Every landing, an unchanged listing's included; a failed one (no listing) prunes nothing.
-  const { landed } = installedModelsStore.useRefreshes()
+  const { newest, landed } = installedModelsStore.useRefreshes()
   const [landedFor, setLandedFor] = useState(landed)
   if (landedFor !== landed) {
     setLandedFor(landed)
@@ -171,22 +221,24 @@ export function EmbeddingModelsPanel({
     }
   }
 
-  // A refresh that fails keeps the Get rows on the last ready listing, so an open download
-  // dialog isn't unmounted with its row. That listing may be stale, so no new Get starts from
-  // it: a Get over a model installed since, then cancelled, would delete the install.
+  // Every path's collision check and the curated list read the listing, so nothing starts from
+  // one that hasn't loaded, nor while a refresh that may change it (one after an install) is out.
+  const installReady = installed !== null && newest === landed
+
+  // A failed refresh keeps the last ready listing for an open picker and an open dialog's
+  // collision check: stale, but it still names every install it knew.
   const [lastReady, setLastReady] = useState(installed)
   if (installed !== null && installed !== lastReady) setLastReady(installed)
-  const getListing = installed ?? lastReady
+  const listing = installed ?? lastReady ?? NO_INSTALLS
 
   const notInstalled = useMemo(
     () =>
-      getListing == null
-        ? []
-        : EMBEDDER_CATALOG.models.filter(
-            (entry) => findInstalledModel(getListing, entry.id) === undefined,
-          ),
-    [getListing],
+      EMBEDDER_CATALOG.models.filter(
+        (entry) => findInstallCollision(entry.id, listing)?.kind !== 'installed',
+      ),
+    [listing],
   )
+  const findCollision = useCallback((id: string) => findInstallCollision(id, listing), [listing])
 
   const setDefault = useCallback((modelId: string) => {
     void setEmbedderDefaults(
@@ -197,6 +249,12 @@ export function EmbeddingModelsPanel({
         error: e instanceof Error ? e.message : String(e),
       })
     })
+  }, [])
+
+  // Read when it fires: the drain resolves the open story only, so a kick is a warm cache.
+  const kickOpenStoryDrain = useCallback(() => {
+    const storyId = currentStoryStore.getCurrentStory()?.storyId
+    if (storyId != null) kickStoryDrain(storyId)
   }, [])
 
   const testModel = async (model: InstalledModelInfo) => {
@@ -210,6 +268,7 @@ export function EmbeddingModelsPanel({
         : prev,
     )
     refresh()
+    if (result.ok) kickOpenStoryDrain()
   }
 
   const changeEp = async (model: InstalledModelInfo, ep: ExecutionProviderName) => {
@@ -232,17 +291,147 @@ export function EmbeddingModelsPanel({
     )
   }
 
+  const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const surfaceNavigate = useSurfaceNavigate()
+  const focused = useIsRouteFocused()
+  const [statusRows, setStatusRows] = useState<readonly StoryEmbeddingStatusRow[] | null>(null)
+  const [statusReadFailed, setStatusReadFailed] = useState(false)
+
+  // A new listing means an install, a removal or an EP change landed; a return to App Settings
+  // may follow a re-index in the Story Settings pushed over it. Either can change what's listed.
+  useEffect(() => {
+    if (!focused) return
+    let current = true
+    void listStoryStatus().then(
+      (rows) => {
+        if (!current) return
+        setStatusRows(rows)
+        setStatusReadFailed(false)
+      },
+      (error: unknown) => {
+        if (current) setStatusReadFailed(true)
+        logger.warn('embedder.story_status_read_failed', { error: messageOf(error) })
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [listStoryStatus, installed, focused])
+
+  const openStorySettings = useCallback(
+    (storyId: string) => surfaceNavigate(`/story-settings/${storyId}?tab=memory`),
+    [surfaceNavigate],
+  )
+
   const onInstalled = useCallback(
     (modelId: string) => {
       refresh()
-      // Adopt only into an empty local slot. `embeddingModelId` doubles as the
-      // provider arm's model *name*, so adopting under a provider backend would
-      // write a catalog id into the field sent to the provider API — turning an
-      // honest 'no-model' block into a gate that passes and fails at embed time.
+      // Only into an empty local slot: `embeddingModelId` doubles as the provider arm's model
+      // name, so adopting under a provider backend sends a catalog id to the API at embed time.
       if (backend === 'local' && embeddingModelId === null) setDefault(modelId)
+      kickOpenStoryDrain()
     },
-    [refresh, backend, embeddingModelId, setDefault],
+    [refresh, backend, embeddingModelId, setDefault, kickOpenStoryDrain],
   )
+
+  // Counts opens, so a dialog that resolved remounts with a fresh reducer and resolve-once
+  // guard even when the next open replaces it in the same update.
+  const sessionCount = useRef(0)
+  const [session, setSession] = useState<DialogSession | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [pickError, setPickError] = useState<string | null>(null)
+
+  const openSession = useCallback(
+    (init: DialogInit, pickHandle: string | null) => {
+      sessionCount.current += 1
+      setSession({ key: sessionCount.current, init, driver: createDriver(), pickHandle })
+    },
+    [createDriver],
+  )
+
+  // By key: a dialog that closes after its resolution opened the next one leaves that one open.
+  const closeSession = useCallback((key: number) => {
+    setSession((current) => (current?.key === key ? null : current))
+  }, [])
+
+  const startCuratedInstall = useCallback(
+    (entry: CatalogModelEntry) => {
+      setPickerOpen(false)
+      openSession({ kind: 'catalog', entry: toDialogCatalogEntry(entry) }, null)
+    },
+    [openSession],
+  )
+
+  // A `use-curated` waits out a pending refresh (IC4), then re-checks against the landed listing;
+  // it also waits for focus, since a dialog portals over a Story Settings pushed above the panel.
+  const [curatedHandoff, setCuratedHandoff] = useState<string | null>(null)
+  const [curatedNotStarted, setCuratedNotStarted] = useState(false)
+  if (curatedNotStarted && installReady) setCuratedNotStarted(false)
+  const listingFailed = installedState.status === 'error' && newest === landed
+  useEffect(() => {
+    if (curatedHandoff === null) return
+    // Live, not from render: an earlier effect in this commit (useInstalledModels') may begin one.
+    const live = installedModelsStore.getRefreshes()
+    if (live.newest !== live.landed) return
+    if (listingFailed) {
+      setCuratedHandoff(null)
+      setCuratedNotStarted(true)
+      return
+    }
+    if (!installReady || !focused) return
+    setCuratedHandoff(null)
+    const entry = getCatalogEntry(curatedHandoff)
+    if (entry !== undefined && findInstallCollision(entry.id, listing)?.kind !== 'installed') {
+      startCuratedInstall(entry)
+    }
+  }, [curatedHandoff, listingFailed, installReady, focused, listing, startCuratedInstall])
+
+  const onImport = async () => {
+    setPickError(null)
+    setPicking(true)
+    const outcome = await pickBundle(pickImportFiles)
+    setPicking(false)
+    if (!outcome.ok) setPickError(outcome.message)
+    else if (outcome.bundle !== null) {
+      openSession({ kind: 'import', bundle: outcome.bundle }, outcome.bundle.handle)
+    }
+  }
+
+  const onResolve = (ended: DialogSession, result: DialogResolution) => {
+    closeSession(ended.key)
+    if (ended.pickHandle !== null) {
+      void releaseImportPick(ended.pickHandle).catch((error: unknown) => {
+        logger.warn('embedder.import_pick_release_failed', { error: messageOf(error) })
+      })
+    }
+    if (result.kind === 'installed') {
+      onInstalled(result.modelId)
+    } else if (result.kind === 'error') {
+      // A failed commit may have written meta.json before the error reached us: list it.
+      refresh()
+    } else if (result.kind === 'use-curated') {
+      setCuratedHandoff(result.catalogId)
+    }
+  }
+
+  const addOptions: ImporterMenuOption[] = [
+    {
+      key: 'curated',
+      label: t('settings:embedding.addCurated'),
+      onPress: () => setPickerOpen(true),
+    },
+    {
+      key: 'hf-id',
+      label: t('settings:embedding.addHfId'),
+      onPress: () => openSession({ kind: 'hf-id', input: '' }, null),
+    },
+    {
+      key: 'import',
+      label: t('settings:embedding.addImport'),
+      onPress: () => void onImport(),
+    },
+  ]
 
   return (
     <View className="gap-4">
@@ -292,20 +481,54 @@ export function EmbeddingModelsPanel({
           ))}
         </Accordion>
       ) : null}
-      {notInstalled.length > 0 ? (
-        <View className="gap-3">
-          <Text className="font-semibold">{t('settings:embedding.notInstalledHeading')}</Text>
-          {notInstalled.map((entry) => (
-            <CatalogDownloadRow
-              key={entry.id}
-              entry={entry}
-              createDriver={createDriver}
-              onInstalled={onInstalled}
-              getDisabled={installed === null}
-            />
-          ))}
-        </View>
+      <View className="flex-row">
+        <ImporterMenu
+          label={t('settings:embedding.addModel')}
+          testID="embedding-add-model"
+          variant="secondary"
+          size="sm"
+          disabled={!installReady || picking}
+          options={addOptions}
+        />
+      </View>
+      {pickError === null ? null : (
+        <Text size="sm" className="text-danger">
+          {t('settings:embedding.pickFailed', { error: pickError })}
+        </Text>
+      )}
+      {curatedNotStarted ? (
+        <Text size="sm" className="text-danger">
+          {t('settings:embedding.curatedNotStarted')}
+        </Text>
       ) : null}
+      <EmbeddingStatusList
+        rows={statusRows}
+        installed={installed}
+        installedFailed={installedState.status === 'error'}
+        readFailed={statusReadFailed}
+        providers={providers}
+        onOpenStory={openStorySettings}
+      />
+      <CuratedModelPicker
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        entries={notInstalled}
+        getDisabled={!installReady}
+        onGet={startCuratedInstall}
+      />
+      {session === null ? null : (
+        <EmbedderDownloadDialog
+          key={session.key}
+          open
+          onOpenChange={(next) => {
+            if (!next) closeSession(session.key)
+          }}
+          init={session.init}
+          driver={session.driver}
+          onResolve={(result) => onResolve(session, result)}
+          findCollision={findCollision}
+        />
+      )}
     </View>
   )
 }
@@ -515,76 +738,6 @@ function TestResultLine({ testState }: { testState: TestState }) {
       <Text size="xs" className="font-mono">
         {testState.message}
       </Text>
-    </View>
-  )
-}
-
-function CatalogDownloadRow({
-  entry,
-  createDriver,
-  onInstalled,
-  getDisabled,
-}: {
-  entry: CatalogModelEntry
-  createDriver: CreateDriverFn
-  onInstalled: (modelId: string) => void
-  getDisabled: boolean
-}) {
-  const [dialogOpen, setDialogOpen] = useState(false)
-
-  // Stable per entry: a re-allocated `init` cancels an in-flight download in the dialog.
-  const dialogInit = useMemo<DialogInit>(
-    () => ({ kind: 'catalog', entry: toDialogCatalogEntry(entry) }),
-    [entry],
-  )
-  const driver = useMemo(() => createDriver(), [createDriver])
-
-  const onResolve = useCallback(
-    (result: DialogResolution) => {
-      setDialogOpen(false)
-      if (result.kind === 'installed') onInstalled(entry.id)
-    },
-    [onInstalled, entry.id],
-  )
-
-  return (
-    <View className="flex-row items-center gap-3 rounded-md border border-border bg-bg-raised px-4 py-3">
-      <View className="min-w-0 flex-1 gap-1">
-        <Text className="font-semibold">{entry.displayName}</Text>
-        <View className="flex-row flex-wrap items-center gap-1.5">
-          <Text size="xs" variant="muted">
-            {t('settings:embedding.sizeDim', {
-              size: formatModelSize(entry.size_bytes),
-              dim: entry.dim,
-            })}
-          </Text>
-          {entry.tags.map((tag) => (
-            <Tag key={tag} tone="soft">
-              {tag}
-            </Tag>
-          ))}
-        </View>
-        <Text size="sm" variant="muted">
-          {entry.shortDescription}
-        </Text>
-      </View>
-      <Button
-        size="sm"
-        disabled={getDisabled}
-        accessibilityLabel={t('settings:embedding.getA11y', { model: entry.displayName })}
-        onPress={() => setDialogOpen(true)}
-      >
-        <Text>{t('settings:embedding.get')}</Text>
-      </Button>
-      {dialogOpen ? (
-        <EmbedderDownloadDialog
-          open={dialogOpen}
-          onOpenChange={setDialogOpen}
-          init={dialogInit}
-          driver={driver}
-          onResolve={onResolve}
-        />
-      ) : null}
     </View>
   )
 }

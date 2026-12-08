@@ -45,6 +45,8 @@ type ImporterMenuProps = {
   className?: string
   /** `button` (default) renders `label ▾`; `icon` renders a bare `[+]` IconAction. */
   trigger?: 'button' | 'icon'
+  /** Set on the trigger, for tests and E2E locators. */
+  testID?: string
 } & (
   | { open?: never; onOpenChange?: (open: boolean) => void }
   | {
@@ -66,6 +68,7 @@ export function ImporterMenu({
   disabled,
   className,
   trigger = 'button',
+  testID,
   open,
   onOpenChange,
 }: ImporterMenuProps) {
@@ -97,11 +100,18 @@ export function ImporterMenu({
           size={size}
           disabled={disabled}
           className={className}
+          testID={testID}
         />
       </PopoverTrigger>
     ) : (
       <PopoverTrigger ref={triggerRef} asChild>
-        <Button variant={variant} size={size} disabled={disabled} className={className}>
+        <Button
+          variant={variant}
+          size={size}
+          disabled={disabled}
+          className={className}
+          testID={testID}
+        >
           <Text>{label}</Text>
           <Icon as={ChevronDown} size="sm" />
         </Button>

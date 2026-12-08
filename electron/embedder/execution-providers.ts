@@ -3,7 +3,7 @@
 export const PLATFORM_EXECUTION_PROVIDERS: Readonly<
   Record<'android' | 'ios' | 'linux' | 'macos' | 'windows', readonly string[]>
 > = {
-  android: ['cpu', 'xnnpack', 'nnapi'],
+  android: ['cpu', 'nnapi'],
   ios: ['cpu'],
   linux: ['cpu'],
   macos: ['cpu', 'coreml'],

@@ -22,6 +22,7 @@ import { FadeIn, FadeOut } from 'react-native-reanimated'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
 
 import { buttonTextVariants, buttonVariants } from '@/components/ui/button'
+import { DialogKeyboardFrame } from '@/components/ui/dialog-keyboard-frame'
 import { FocusOrigin, useDialogFocusReturn } from '@/components/ui/focus-return'
 import { NativeOnlyAnimatedView } from '@/components/ui/native-only-animated-view'
 import { useScrimClass } from '@/components/ui/scrim'
@@ -69,6 +70,8 @@ function AlertDialogOverlay({
 // viewport escapes past both edges — title above it, actions below it, neither
 // reachable. Cap the panel and scroll its body instead.
 const MAX_HEIGHT_RATIO = 0.9
+// Native caps against the keyboard frame's space above the soft keyboard, as Dialog does.
+const NATIVE_MAX_HEIGHT = `${MAX_HEIGHT_RATIO * 100}%` as const
 
 // Over a Popover held open beneath it: the Popover's web overlay sits at 100 (popover.tsx), above a
 // plain dialog's z-50, so that a Popover opened from a dialog paints over it.
@@ -132,30 +135,34 @@ function AlertDialogContent({
       <AlertDialogOverlay
         style={aboveOpenPopover && Platform.OS === 'web' ? ABOVE_OPEN_POPOVER : undefined}
       >
-        <AlertDialogPrimitive.Content
-          ref={contentRef}
-          className={cn(
-            'z-50 flex w-full max-w-[calc(100%-2rem)] flex-col gap-4 rounded-lg border border-border bg-bg-overlay p-6 shadow-lg shadow-black/5 sm:max-w-lg',
-            Platform.select({ web: 'animate-fade-in' }),
-            className,
-          )}
-          // Flattened, not an array: Radix's AlertDialogContent slots its children
-          // through an extra Slottable layer that spreads style, turning an array into
-          // indexed keys the DOM rejects. Dialog's content has no such layer.
-          style={StyleSheet.flatten([{ maxHeight: height * MAX_HEIGHT_RATIO }, style])}
-          {...props}
-          {...focusReturn}
-        >
-          <FocusOrigin />
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            className="shrink"
-            contentContainerClassName="gap-4"
+        <DialogKeyboardFrame>
+          <AlertDialogPrimitive.Content
+            ref={contentRef}
+            className={cn(
+              'z-50 flex w-full max-w-[calc(100%-2rem)] flex-col gap-4 rounded-lg border border-border bg-bg-overlay p-6 shadow-lg shadow-black/5 sm:max-w-lg',
+              Platform.select({ web: 'animate-fade-in' }),
+              className,
+            )}
+            // Flattened: Radix's AlertDialogContent Slottable layer spreads style, turning an array
+            // into indexed keys the DOM rejects (Dialog's content has no such layer).
+            style={StyleSheet.flatten([
+              { maxHeight: Platform.OS === 'web' ? height * MAX_HEIGHT_RATIO : NATIVE_MAX_HEIGHT },
+              style,
+            ])}
+            {...props}
+            {...focusReturn}
           >
-            {body}
-          </ScrollView>
-          {actions}
-        </AlertDialogPrimitive.Content>
+            <FocusOrigin />
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              className="shrink"
+              contentContainerClassName="gap-4"
+            >
+              {body}
+            </ScrollView>
+            {actions}
+          </AlertDialogPrimitive.Content>
+        </DialogKeyboardFrame>
       </AlertDialogOverlay>
     </AlertDialogPortal>
   )

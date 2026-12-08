@@ -113,9 +113,7 @@ export async function deleteBranch(branchId: string, ctx: DbCtx): Promise<Delete
       // It logs its own read failures; the delete has landed, and a stale row refuses `missing`.
       logger.warn('app.branch_delete_refresh_failed', { storyId, branchId, error: messageOf(err) })
     }
-    // Read again: a story opened during the refresh owns the stale count's single slot.
-    if (currentStoryStore.getCurrentStory()?.storyId === storyId)
-      await refreshEmbeddingStatus(storyId, ctx)
+    await refreshEmbeddingStatus(storyId, ctx)
   }
   return { status: 'deleted' }
 }

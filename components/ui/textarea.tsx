@@ -5,6 +5,7 @@ import { densityTokens, useDensity } from '@/lib/density'
 import { cn } from '@/lib/utils'
 
 import { useControlledTextSync } from './controlled-text-sync'
+import { useClaimOverlayFieldFocus } from './overlay-field-claim'
 import { clamp, computeTextareaEnvelope } from './textarea-envelope'
 
 type TextareaProps = ComponentProps<typeof TextInput> & {
@@ -47,6 +48,7 @@ export function Textarea({
     multiline,
     onChange,
   })
+  useClaimOverlayFieldFocus(props.autoFocus)
   const { resolved } = useDensity()
   const isDisabled = props.editable === false
   const ariaInvalidProp = props['aria-invalid']

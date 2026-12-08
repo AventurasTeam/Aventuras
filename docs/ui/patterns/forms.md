@@ -413,7 +413,15 @@ Implementation shape:
 - **Keyboard handling on phone.** Select's phone sheet lifts by
   the keyboard height (`interactive`), stopping below the status bar,
   as [`overlays.md → Sheet — Keyboard handling`](./overlays.md#sheet--keyboard-handling)
-  describes; no consumer change needed.
+  describes; no consumer change needed. Opened over a keyboard already
+  up (a dialog's focused field), it closes the keyboard first, as a
+  Sheet does.
+- **Above a dialog, below a toast.** On native, Select's layer (the
+  phone sheet and the tablet / desktop popover alike) is a sibling of
+  Dialog's overlay and the Toaster in the root portal host, where
+  `zIndex` orders siblings: Dialog at 50, Select at 60, the Toaster at
+  100 ([`toast.md → Z-index`](./toast.md#z-index)). A Select inside a
+  Dialog opens over it, and a toast still shows over an open Select.
 
 ---
 

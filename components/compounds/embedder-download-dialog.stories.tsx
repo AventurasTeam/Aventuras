@@ -95,7 +95,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 
 const LONG_LICENSE = APACHE_2.repeat(20)
 
-const ANDROID_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
+const THREE_EPS: readonly ExecutionProviderName[] = ['cpu', 'xnnpack', 'nnapi']
 
 const DIALOG_WAIT = { timeout: 5000 }
 
@@ -129,7 +129,7 @@ const story = (state: DialogState, over: Partial<EmbedderDownloadDialogViewProps
   args: {
     open: true,
     state,
-    executionProviders: ANDROID_EPS,
+    executionProviders: THREE_EPS,
     findCollision: () => null,
     ...handlers(),
     ...over,
@@ -751,7 +751,7 @@ export const ThemeMatrix: Story = {
                 licenseKind: 'license',
                 variant: 'catalog',
               }}
-              executionProviders={ANDROID_EPS}
+              executionProviders={THREE_EPS}
               findCollision={() => null}
               {...handlers()}
             />

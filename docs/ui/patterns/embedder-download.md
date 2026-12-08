@@ -17,7 +17,8 @@ Used by (single canonical component invoked from three surfaces):
   triggered when the user picks a curated entry and hits `Finish`,
   unless that model is already installed and ready.
 - [App Settings · Embedding models · Add model](../screens/app-settings/app-settings.md#installed-local-models),
-  triggered by `+ Add model` → curated catalog entry.
+  triggered by `+ Add model`: a curated catalog entry, a Hugging Face
+  id, or picked files (one mount at panel level).
 - [Story Settings · Memory · Switch embedder](../screens/story-settings/story-settings.md#memory-tab) →
   [Model swap UX](../../memory/retrieval.md#model-swap-ux),
   triggered when picking a non-installed curated entry as the
@@ -34,9 +35,12 @@ regardless of caller.
 ## Why a pattern, not three copies
 
 The dialog is invoked from three surfaces but the contract is
-identical at every callsite: the host hands the dialog a catalog
-entry; the dialog drives the state machine end-to-end and resolves
-with `installed | declined | cancelled | error(reason)`. The host
+identical at every callsite: the host hands the dialog an init payload
+(a catalog entry, a Hugging Face id, or a pick of files, per the
+[Invocation contract](#invocation-contract)); the dialog drives the
+state machine end-to-end and resolves with
+`installed | declined | cancelled | error(reason)`, or `use-curated`
+when a typed Hugging Face id names a catalog entry. The host
 takes the resolution and routes accordingly (onboarding seeds
 defaults; App Settings adds to inventory; Switch embedder fires
 re-index). Single component, single state machine, three
@@ -83,16 +87,26 @@ invocation sites — pattern doc carries the canonical shape.
 
 Resolutions handed back to the host:
 
-- `installed` — model files written, `LICENSE.txt` + `.attestation`
-  alongside per
+- `installed` — carrying the installed model's id; model files
+  written, `LICENSE.txt` + `.attestation` alongside per
   [model-management.md → Storage layout](../../memory/model-management.md#storage-layout).
 - `declined` — license declined pre-download. No state change on
   disk, no acceptance recorded.
-- `cancelled` — cancel hit during download or verification.
-  Partial files deleted, no acceptance recorded.
+- `cancelled` — cancel hit while downloading, verifying or importing,
+  before the install commit (the writes of `LICENSE.txt`,
+  `.attestation` and `meta.json`) has started. Partial files deleted,
+  no acceptance recorded. A cancel once the commit has started waits
+  for it and resolves with its real outcome: `installed`, or the
+  commit's `error(persist-failed)`, even for a Cancel landing during a
+  failed commit's cleanup.
 - `error(reason)` — fetch / verify / disk failure. Detail surfaces
   in the dialog; host gets the reason for any logging or follow-up
-  routing it owns.
+  routing it owns. Cancelling out of a retryable failure (fetch,
+  download, verification that couldn't run) resolves this way too,
+  and deletes the bytes the failure kept for a retry.
+- `use-curated` — a Hugging Face id that names a catalog entry; the
+  host opens the curated dialog for that entry
+  ([Naming collision with curated](#naming-collision-with-curated)).
 
 ## Per-state UI
 
@@ -230,8 +244,28 @@ After all manifest files arrive, SHA256 verification per file. Brief.
 └─────────────────────────────────────────────────────────────┘
 ```
 
-No cancel here — verification is fast and partial verification
-isn't a meaningful state.
+A `Cancel` button sits in the footer, as in downloading, so a slow
+hash of a large file doesn't read as a hang. Before the install commit
+starts it deletes the files and resolves `cancelled`; once the commit
+has started it waits for it and resolves with the commit's real outcome.
+
+On the [custom HF id variant](#custom-hf-id-variant), a file the
+listing publishes no SHA256 for shows its computed hash as recorded,
+with no pass or fail (the hash itself is written to `.attestation`):
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│ Verifying Xenova/all-MiniLM-L12-v2                          │
+│ ─────────────────────────────────────────────────────────   │
+│                                                             │
+│   ✓ model.onnx           hash matches                       │
+│   · config.json          hash recorded (none published)     │
+│   · tokenizer.json       hash recorded (none published)     │
+│   …  tokenizer_config.json  verifying…                      │
+│                                                             │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
+```
 
 ### Verification failed
 
@@ -277,8 +311,10 @@ upstream. Close resolves with `error(hash-mismatch)`.
 
 Retryable. Retry restarts the manifest, but files already complete
 on disk are re-hashed and skipped, so only the unfinished ones
-transfer again. Disk-full is the exception to keeping the bytes —
-see model-management.md → Failure modes.
+transfer again. On the HF id path a file with no published hash
+downloads from the start again. Cancel discards the kept bytes and
+resolves with `error(download-failed)`. Disk-full is the exception to
+keeping the bytes — see model-management.md → Failure modes.
 
 ### Verification couldn't run
 
@@ -301,6 +337,27 @@ Distinct from the mismatch above, and retryable where that one is
 not: a digest that was never computed says nothing about the bytes.
 Collapsing the two would tell a user with a missing platform module
 that their download is corrupt.
+
+### Smoke test failed
+
+Reachable on the curated and HF id paths when the files verify but the
+smoke-test embed under the install's EP fails (the import path returns
+to its confirmation instead). Terminal, with Close — the downloaded
+files are deleted, since bytes that hash correctly but can't run must
+never read as installed. The title is `⚠ Model couldn't be loaded`. On
+the HF id path, where the platform offers more than one EP, the failure
+names the picked EP and suggests another:
+
+> The model downloaded and verified, but couldn't run under CPU.
+> The downloaded files were removed. Install it again and pick another
+> execution provider.
+
+A curated run, or a platform with one EP, keeps a plain lead:
+
+> The model downloaded correctly but couldn't be loaded.
+> The downloaded files were removed. This device couldn't run the
+> model: check the model card for supported hardware, or try a
+> different model.
 
 ### Persist failed
 
@@ -330,129 +387,197 @@ The variant sits between curated (catalog-managed) and custom file
 import (filesystem-supplied) on the convenience-vs-flexibility
 axis: users get HF's auto-fetch without having to download files
 manually, but without curated metadata (display name, dim,
-size, recommended tags, pre-known SHA256s, default EP).
+recommended tags, default EP, and pre-known SHA256s for files outside
+LFS).
 
 ### State machine extension
 
 Pre-license phase replaces curated's catalog-driven entry:
 
 ```
-        ┌───────────────┐
-        │ hf-id-input   │  user types <namespace>/<model> or pastes URL
-        └────────┬──────┘
-                 │ enter
-                 ▼
-        ┌──────────────────────────┐
-   ┌────│ resolving (card + files) │────┐
-   │    └──────────┬───────────────┘    │
-   │               │ ok                  │ network / 5xx / not-found
-   │               ▼                     ▼
-   │         ┌──────────┐           ┌───────────────┐
-   │         │  license │           │ resolve-failed│
-   │         └──────────┘           └───────────────┘
-   │                                     │ retry / cancel
-   │     │ files missing for required shape
-   │     ▼
-   │ ┌────────────────────┐
-   │ │ validation-failed  │ ──── close ────┐
-   │ └────────────────────┘                │
-   │                                       │
-   └─── cancel ────────────────────────────┘
+        ┌──────────────┐
+        │   hf-input   │  <namespace>/<model> or a URL; Continue
+        └──────┬───────┘  stays off while the id breaks the rule
+               │ continue
+               ▼
+   ┌────────────────────────────┐
+   │ resolving (id, SHA, files) │
+   └──────────────┬─────────────┘
+                  ├─ not found / gated / unreachable ──► resolve-failed ── Retry ──► hf-input
+                  ├─ files missing ────────────────────► validation-failed ── Close
+                  ├─ a catalog id ─────────────────────► collision ── Use curated entry ──► curated dialog
+                  ├─ an installed id ──────────────────► collision ── Close
+                  │ ok
+                  ▼
+             ┌─────────┐ accept ┌───────────┐ continue ┌─────────────┐
+             │ license │───────►│ ep-picker │─────────►│ downloading │──► verifying ──► done
+             └─────────┘        └───────────┘          └─────────────┘
 ```
 
-After license accept, the flow rejoins the curated path's
-downloading → verifying → done states with two differences:
+Cancel leaves any state before `downloading`, writing nothing: from
+`hf-input`, `resolving` and `ep-picker` it resolves `cancelled`, and
+`Decline` on the license resolves `declined`. From `resolve-failed` it
+resolves `error(resolve-failed)`, and `Close` on `validation-failed` or
+a collision resolves `error(...)` too. After license accept, `ep-picker` runs, then the flow rejoins the curated
+path's downloading → verifying → done states with these differences:
 
-- **No pre-known SHA256s.** Hashes are computed during verify and
-  stored in `.attestation`; nothing is checked against. The
-  "verifying" state still shows progress per file but no per-file
-  pass/fail (just hash computation).
-- **EP picker & optional prefixes** appear before download, since
-  there's no catalog `default_ep` or curated integration entry to fall
-  back on. The EP picker shows only where the platform's runtime offers
-  more than one execution provider; with one, that one is used and the
-  row is absent. Same EP picker and collapsed `Advanced` disclosure
-  (`Document prefix` / `Query prefix`, default empty, preserved
-  verbatim without trimming trailing whitespace, plus a note that v1
-  uses mean pooling + L2 normalization) as the custom-import variant;
-  after download, a smoke-test embed validates execution under the
-  picked EP and records native `dim` in `meta.json`.
+- **The listing's LFS hashes are checked; the rest are computed.** A
+  file the listing gives an LFS SHA256 (the graph, its sidecars, any
+  JSON file in LFS) is verified against it like a curated file: a
+  mismatch is `Verification failed`, and a retry skips completed
+  files. Every other file has its SHA256 computed as it downloads and
+  shows it as recorded in `verifying`, with no pass or fail (see
+  [Verifying](#verifying)); a retry downloads it from the start again,
+  since nothing tells a stale partial from this commit's bytes.
+  `.attestation` records every file's SHA256 either way.
+- **`ep-picker` holds the pre-download options**, since there's no
+  catalog `default_ep` or curated integration entry to fall back on: a
+  `Model file` select when the repo ships more than one graph
+  ([Validation rules](#validation-rules)), the EP picker where the
+  platform's runtime offers more than one execution provider (with
+  one, that one is used and the row is absent), and the collapsed
+  `Advanced` disclosure (`Document prefix` / `Query prefix`, default
+  empty, preserved verbatim without trimming trailing whitespace, plus
+  a note that v1 uses mean pooling and L2 normalization), as in the
+  custom-import variant. It always renders on this path, since it
+  holds `Advanced`. The license dialog's total size reads the default
+  graph; the progress line totals the graph picked.
+- **After download** the picked EP goes into the staged `runtime.json`,
+  and a smoke-test embed under it records the native `dim` in
+  `meta.json`. A failed smoke test deletes the downloaded files and
+  ends in [Smoke test failed](#smoke-test-failed).
+- **A leftover partial** (a folder under the id with no `meta.json`)
+  is cleared before the first download of a dialog run, and the
+  download doesn't start if the clear fails; an in-dialog retry keeps
+  what is there and resumes the files that publish a hash.
 
 ### Validation rules
 
 The dialog rejects models that don't satisfy the uniform 4-file
-manifest contract before getting to the license dialog. Required files
-at the model's repo root (or under `onnx/` for HF's standard ONNX
-export convention for the graph):
+manifest contract before getting to the license dialog:
 
-- `model.onnx` (or `onnx/model.onnx` / quantized ONNX graph, saved as
-  `model.onnx`).
-- `config.json`.
-- `tokenizer.json`.
-- `tokenizer_config.json`.
+- **A graph**: any `*.onnx` at the repo root or directly under
+  `onnx/`. With more than one, `ep-picker` shows a `Model file` select
+  listing each with its size (sidecars included), defaulting to the
+  first present of root `model.onnx`, `onnx/model.onnx` and
+  `onnx/model_quantized.onnx`, else the first listed. The chosen graph
+  is saved as `model.onnx`.
+- `config.json`, `tokenizer.json` and `tokenizer_config.json` at the
+  repo root.
+- **Safe file names**: every sidecar it would install named by main's
+  rule (`^[A-Za-z0-9][A-Za-z0-9._-]*$`). A sidecar's name is fixed by
+  the graph that references it, so a repo whose sidecar breaks the rule
+  can't be installed.
 
-If any is missing, `validation-failed` shows:
+If a graph or a JSON file is missing, `validation-failed` (titled
+`⚠ Missing required files`) names the missing files:
 
 > **This model doesn't have the required ONNX exports.**
-> Aventuras needs `model.onnx`, `config.json`, `tokenizer.json`, and
-> `tokenizer_config.json` (with `model.onnx` at the repo root or under
-> `onnx/`). Some HF models ship in Python-only formats (PyTorch /
-> safetensors) — check the model card for ONNX export instructions, or
-> try the curated catalog.
+> Missing: `model.onnx`, `tokenizer.json`
+> Some models ship in Python-only formats (PyTorch / safetensors).
+> Check the model card for ONNX export instructions, or try the
+> curated catalog.
+
+A sidecar name breaking the rule fails the same way, naming that file.
+
+Before validation the resolve itself can fail, as `resolve-failed`
+(titled `⚠ Couldn't resolve model`) with `Cancel` and `Retry`, which
+returns to `hf-input`. The failure's detail, when it has one, shows
+under the copy as technical detail:
+
+- **Not found** — the API answers 401 or 404 (Hugging Face answers an
+  absent or private repo with 401):
+
+  > **No public model with that id exists on huggingface.co.** Check
+  > the id: private models can't be installed.
+
+- **Gated** — the repo requires accepting its author's terms, and v1
+  sends no Hugging Face token:
+
+  > **This model is gated: its author asks you to accept terms on
+  > huggingface.co before downloading.** Aventuras doesn't sign in to
+  > Hugging Face, so gated models can't be installed.
+
+- **Unreachable** — a network failure, a timeout or a 5xx:
+
+  > **Aventuras couldn't reach huggingface.co.** Check your connection
+  > and try again.
 
 ### Sharded ONNX
 
 Larger ONNX models can split weights into a sidecar `*.onnx_data`
 file referenced by `model.onnx` (e.g. `model_quantized.onnx_data`).
-The dialog detects companion sidecars from the file listing, fetches
-them alongside the graph, keeps their original protobuf-referenced
-basename on disk, and records them in `meta.files`. Embedder-sized
+A graph's sidecars are the files beside it named
+`<graph basename>.onnx_data` or `<graph basename>.onnx_data_<n>`;
+another graph's are ignored. The dialog fetches the chosen graph's
+alongside it, keeps their original protobuf-referenced basename on
+disk, and records them in `meta.files`. Embedder-sized
 models (typically 25-500 MB) usually fit in a single file, so this is
 rare.
 
 ### License copy when none specified
 
 Some HF models lack a clear license declaration in their model
-card. When the model card has no License section the license
-dialog renders:
+card. When the card names no license, the license dialog renders:
 
-> **No license specified by the model author.** Proceed at your
-> own risk — the user is responsible for compliance with whatever
-> terms (if any) the author intends.
+> **⚠ No license specified by the model author.** Proceed at your
+> own risk: you're responsible for complying with whatever terms the
+> author intends, if any.
 
-The user can still proceed; the warning is informational. The
-attestation file records the empty-license state and the model
-card's raw text for reference.
+The user can still proceed; the warning is informational.
+`.attestation` records an empty license name with
+`licenseKind: 'model-card'`, and `LICENSE.txt` holds the model card's
+text.
 
 ### Naming collision with curated
 
-If the user types a HF id that matches an existing curated entry
-(or an already-installed model), the dialog surfaces:
+After resolving, the API's canonical id is compared, as its folder
+name (`sanitizeModelDirName`: lowercased, `/` → `--`), with the
+catalog and with the installs on disk. A collision ends in its own
+state, with nothing downloaded:
 
-> **This model is already in your curated catalog.** Use the
-> curated entry instead — you'll get pre-verified hashes and
-> known metadata.
+- **A curated entry** (titled `Already in your curated catalog`):
 
-Routes the user to the curated picker. Doesn't double-install.
+  > **This model is already in your curated catalog.** Use the
+  > curated entry instead: you'll get pre-verified hashes and known
+  > metadata.
+
+  `Use curated entry` closes this dialog and opens the curated one for
+  that entry (the `use-curated` resolution). Doesn't double-install.
+
+- **An install** (titled `Already installed`; a folder holding
+  `meta.json`, damaged ones included, or one being removed):
+
+  > **`<model>` is already installed.** Remove it under Embedding
+  > models first to install it again.
+
+  With `Close` only.
+
+A folder with no `meta.json` is a leftover partial from an
+interrupted install, not a collision: the first download clears it.
 
 ## Custom-import variant
 
-The custom-file-import path (App Settings · Embedding models · Add
-model · Import custom…) reuses the same dialog component but skips
-the license-fetch state. Path:
+The custom-file-import path (App Settings · Embedding models ·
+`+ Add model` · `Import custom files…`) reuses the same dialog
+component but skips the license-fetch state. Path:
 
-1. User picks the four required files from the filesystem (`model.onnx`
-   or another `*.onnx` graph normalized to `model.onnx`, `config.json`,
-   `tokenizer.json`, `tokenizer_config.json`) plus any optional
-   `*.onnx_data` external-weights sidecar(s) (handled by host before
-   opening the dialog).
-2. Dialog opens directly on a **confirmation state** (see below).
-3. On Import, dialog copies files (preserving sidecar basenames), runs
-   smoke-test under the picked EP per
+1. The user picks the files first: the four required files
+   (`model.onnx` or another `*.onnx` graph normalized to `model.onnx`,
+   `config.json`, `tokenizer.json`, `tokenizer_config.json`) plus any
+   `*.onnx_data` sidecar(s). On desktop Electron main opens the OS
+   picker and hands the host names, sizes and a pick handle, never a
+   path; on Android the document picker does. A cancelled pick opens
+   nothing.
+2. The dialog opens directly on a **confirmation state** (see below).
+3. On Import, the dialog copies the files into the model's folder (the
+   graph renamed `model.onnx`, sidecar basenames kept, each file hashed
+   as it copies), writes the picked EP to `runtime.json`, runs the
+   smoke test under it per
    [model-management.md → Custom file import](../../memory/model-management.md#custom-file-import)
-   to validate execution and measure native `dim`, computes SHA256s,
-   and writes `.attestation`, `runtime.json`, and `meta.json` (with
-   `source: 'custom-import'`, `dim`, `files[]`, and any prefixes).
+   to validate execution and measure native `dim`, and writes
+   `.attestation` and `meta.json` (with `source: 'custom-import'`,
+   `dim`, `files[]`, and any prefixes), `meta.json` last.
 
 The confirmation state replaces the license dialog:
 
@@ -464,7 +589,7 @@ The confirmation state replaces the license dialog:
 │ that you have a license to do so. The file SHA256 hashes     │
 │ are recorded for your reference.                             │
 │                                                               │
-│   Model id          my-org/my-finetune                       │
+│   Model id          [ my-org/my-finetune ]                   │
 │   Files             model.onnx (42 MB)                       │
 │                     config.json (1 KB)                       │
 │                     tokenizer.json (1.2 MB)                  │
@@ -483,11 +608,19 @@ preserved verbatim without trimming trailing whitespace, locked after
 import) plus a muted note that v1 uses mean pooling + L2
 normalization.
 
-Import progresses through `validating → done` (validate via
-smoke-test embed under picked EP). Validation failures surface
-their own state: `validation-failed (smoke-test crashed under EP X)`
-with a Cancel-and-pick-different-EP affordance routing back to the
-EP picker (or, where the platform offers one EP, a plain Cancel).
+The `Model id` field is checked as typed: an id breaking the rule, one
+already in the catalog and one already installed each show their
+refusal under it. `Import` stays disabled until the id passes and the
+set is complete (exactly one graph and all three JSON files); an
+incomplete set says what it lacks.
+
+`Import` runs `importing` through copying, testing and saving, then
+`done`. A failure there deletes the staged folder and returns to the
+confirmation with the picks and the values kept and the failure shown:
+a smoke test that failed under an EP says so and invites another EP
+(where the platform offers one EP, it says only that the test failed);
+either way the copy says the copied files were removed. Importing again
+copies the files again and builds a fresh session.
 
 The license-related states (fetch in-flight, fetch failed) don't
 apply — there's no live license to fetch, and the user's
@@ -503,15 +636,20 @@ The host hands the dialog one of three init payloads:
   dialog skips file-listing validation (catalog already pre-
   verified) and uses the catalog default for EP unless overridden.
 - **HF id** (power-user path) — a `<namespace>/<model>` string.
-  The dialog resolves the model card + file listing live,
-  validates the required files are present, then runs the standard
-  flow with computed (not pre-known) SHA256s and a user-picked EP.
-- **Import bundle** (filesystem path) — four required core file paths
-  (`model.onnx`, `config.json`, `tokenizer.json`,
-  `tokenizer_config.json`), any optional `*.onnx_data` sidecar paths,
-  plus the user-picked EP and optional prefixes. The dialog skips
-  license fetch entirely; the user attests license at the confirmation
-  step.
+  The dialog resolves the repo at its current commit, validates its
+  files, then runs the standard flow at that commit, the listing's LFS
+  SHA256s checked and the rest computed, with a user-picked EP.
+- **Import bundle** (filesystem path) — each picked file's name and
+  size, and one pick handle naming the pick on its platform (main's on
+  desktop, the document picker's on Android); never a path, since the
+  renderer never sends a path to main. The model id, the EP and the
+  prefixes come from the confirmation state. The dialog skips license
+  fetch entirely; the user attests license at the confirmation step.
+
+The host also passes the collision check the HF-id and import paths
+run (App Settings builds it from its installed listing; without one,
+the catalog and the removal mark are still checked) and the platform's
+execution providers.
 
 Plus a **resolution callback** — `(result) => void` — that fires
 when the dialog resolves with one of the values listed under
@@ -532,12 +670,17 @@ works the same as desktop scroll.
 
 `Cancel` button is always reachable — even when the dialog body
 is scrolled, the action footer stays anchored at the bottom of the
-modal frame.
+modal frame, and on a phone the frame stays above the soft keyboard
+([overlays.md → Dialog — height and scroll](./overlays.md#dialog--height-and-scroll)).
+The option fields of `ep-picker` and the import confirmation scroll
+above that footer.
 
 ## Accessibility
 
 Standard modal contract: focus trap inside the dialog while open,
-Escape closes (resolves as `cancelled` or `declined` per state),
+Escape closes (resolves as `cancelled` or `declined` per state; once
+the install commit has started, it waits for the commit and resolves
+with its real outcome),
 title bound to `aria-labelledby`, license text region has its own
 `aria-label` so screen readers can navigate into it. License text
 is not paraphrased — it's read verbatim as fetched.
@@ -557,21 +700,12 @@ is not paraphrased — it's read verbatim as fetched.
   per
   [model-management.md → License attestation](../../memory/model-management.md#license-attestation);
   the dialog never disturbs them.
-- **Driver effects for HF-id and import paths.** The container's
-  `downloading` and `verifying` effects currently guard on
-  `init.kind === 'catalog'`. The HF-id and import paths can enter
-  `downloading` / `verifying` states via the reducer but no effect
-  drives them through to completion. Wiring lands with the
-  platform-specific driver implementations per consumer (Onboarding
-  Step 4 lands first per
-  [onboarding.md → Step 4](../screens/onboarding/onboarding.md#step-4--pick-an-embedder)).
 - **`init` prop referential stability.** Three container effects
   depend on the whole `init` object reference. If a host re-renders
   mid-download with a structurally-equal but newly-allocated `init`
   object, the effect's cleanup arm cancels the in-flight download
   and the loop restarts from `files[0]`. The cancellation flag
-  preserves correctness-of-state but resets user progress. Either
-  narrow the effect deps to stable primitives (`init.entry.id`,
-  `init.entry.revision`) or document a host requirement to memoize
-  the `init` prop. Defer until a real consumer surfaces the
-  regression.
+  preserves correctness-of-state but resets user progress. Hosts
+  memoize `init` (App Settings' panel builds one per open); narrowing
+  the effect deps to stable primitives (`init.entry.id`,
+  `init.entry.revision`) stays open until a host can't.

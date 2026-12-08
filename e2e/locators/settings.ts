@@ -154,4 +154,42 @@ export const appSettings = {
     page
       .getByRole('alertdialog')
       .getByRole('button', { name: t('settings:embedding.remove.confirm'), exact: true }),
+
+  // `+ Add model`: an ImporterMenu, whose button text is its name; the menu portals out of the tab,
+  // so its items are page-scoped.
+  addModel: (page: Page): Locator =>
+    page.getByRole('button', { name: knownCopy('settings:embedding.addModel'), exact: true }),
+
+  addModelImport: (page: Page): Locator =>
+    page.getByRole('menuitem', { name: knownCopy('settings:embedding.addImport'), exact: true }),
+
+  // The import confirmation's `Model id`. Its FormRow label isn't bound to the input, so the name
+  // may not reach it; the testID sits on the same input, so the union is one element.
+  importModelId: (page: Page): Locator =>
+    page
+      .getByRole('textbox', { name: knownCopy('embedder:import.modelIdLabel').trim() })
+      .or(page.getByTestId('embedder-import-model-id')),
+
+  // A disabled `Import` may compose its reason into the name; the testID reaches it then.
+  importSubmit: (page: Page): Locator =>
+    page
+      .getByRole('button', { name: knownCopy('embedder:action.import'), exact: true })
+      .or(page.getByTestId('embedder-import-submit')),
+
+  // A picked file's row in the confirmation's file list.
+  importFile: (page: Page, fileName: string): Locator => page.getByText(fileName).first(),
+
+  // A platform offering more than one EP (macOS, Windows) names the EP that failed.
+  importSmokeFailed: (page: Page): Locator =>
+    page
+      .getByText(knownCopy('embedder:import.smokeFailedOneEp'))
+      .or(page.getByText(copyPattern('embedder:import.smokeFailed', { texts: ['ep'] })))
+      .first(),
+
+  customTag: (row: Locator): Locator =>
+    row.getByText(knownCopy('settings:embedding.tagCustom'), { exact: true }),
+
+  // In the expanded row; the collapsed line reads `<size> · dim <n>`, a different string.
+  nativeDim: (row: Locator, dim: number): Locator =>
+    row.getByText(t('settings:embedding.nativeDim', { dim }), { exact: true }),
 }

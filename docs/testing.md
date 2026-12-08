@@ -297,8 +297,8 @@ which `chapter-close-starts-menus.spec.ts` and
 
 ### Clipboard, file chooser and downloads
 
-Three renderer paths leave the page for the OS, and each needs a
-harness-side counterpart.
+Three renderer paths and one main-process path leave the page for the
+OS, and each needs a harness-side counterpart.
 [`e2e/tests/import-export.spec.ts`](../e2e/tests/import-export.spec.ts)
 is the worked example of all three, with the renderer reading the
 clipboard;
@@ -330,6 +330,18 @@ is the one for the renderer writing it.
   Playwright's `filechooser` event: arm the `waitForEvent` before the
   click that opens the picker, then call `setFiles` on the chooser.
   Playwright intercepts the picker only while that listener is armed.
+- **Main's file dialog.** A pick Electron main opens itself
+  (`dialog.showOpenDialog`, the embedder import's) never reaches
+  Playwright's `filechooser` event. A spec replaces the method on
+  Electron's `dialog` object through `app.evaluate`, returning the
+  paths it wants picked, and counts the calls, so a stub main never
+  calls fails by name. The replacement reaches main only because main
+  looks the method up at call time
+  (`showOpenDialog: (opts) => dialog.showOpenDialog(opts)` in
+  `electron/main.ts`); a reference bound at import keeps the real
+  dialog, which opens on the virtual display and stalls the spec.
+  [`e2e/tests/embedder-import.spec.ts`](../e2e/tests/embedder-import.spec.ts)
+  is the worked example.
 
 ## Fixture + seed contract
 
@@ -507,12 +519,16 @@ the machinery under test.
   before any embed; a spec that needs the sync stage's embed to fail
   installs the model and breaks a file it loads, as
   `retrieval-embed-failure.spec.ts` does with `config.json`.
-- **Download flow is not E2E-tested — manual only.**
-  `assertAllowedDownloadUrl` (`electron/embedder/paths.ts`) hardcodes a
-  single allowed origin, so the download IPC path can't target a local
-  mock without a test-only origin seam. The setup cost isn't worth the
-  payoff for this one flow, so it stays a manual check; the download
-  itself is verified against a real packaged build.
+- **Install flows.** The downloads are not E2E-tested — manual only.
+  `assertAllowedDownloadUrl` (`electron/embedder/paths.ts`) hardcodes
+  a single allowed origin, so neither a curated nor a Hugging Face id
+  download can target a local mock without a test-only origin seam.
+  The setup cost isn't worth the payoff, so both stay a manual check;
+  the download itself is verified against a real packaged build. File
+  import is E2E-tested: `e2e/tests/embedder-import.spec.ts` copies the
+  cached model's files (`cachedEmbedderModelDir`) into its run's temp
+  dir, outside `embedders/`, and stubs main's file dialog to pick them
+  ([Clipboard, file chooser and downloads](#clipboard-file-chooser-and-downloads)).
 
 ## Mock LLM
 

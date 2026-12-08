@@ -93,6 +93,10 @@
     <button class="rb-btn" data-state="verifying">verifying</button>
     <button class="rb-btn" data-state="verify-failed">verify-failed</button>
     <button class="rb-btn" data-state="hf-id-input">hf-id-input</button>
+    <button class="rb-btn" data-state="resolve-failed">resolve-failed</button>
+    <button class="rb-btn" data-state="collision">collision</button>
+    <button class="rb-btn" data-state="ep-picker">ep-picker</button>
+    <button class="rb-btn" data-state="verifying-hf">verifying (hf id)</button>
     <button class="rb-btn" data-state="validation-failed">validation-failed</button>
     <button class="rb-btn" data-state="custom-import">custom-import</button>
   </div>
@@ -226,6 +230,9 @@
           <span style="color: var(--ink-muted); font-size: 10px;">verifying&hellip;</span>
         </div>
       </div>
+      <div class="modal-actions">
+        <button class="btn">Cancel</button>
+      </div>
     </div>
 
     <!-- verify-failed -->
@@ -250,7 +257,7 @@
     <!-- hf-id-input — power-user path entry -->
     <div class="state-pane" data-state-body="hf-id-input">
       <div class="modal-head">
-        <div class="modal-title">Install model from HuggingFace</div>
+        <div class="modal-title">Install from HuggingFace</div>
       </div>
       <div class="modal-body">
         <p class="info-line">Type a HuggingFace model id, or paste a HuggingFace URL. Aventuras fetches the model card + license live.</p>
@@ -261,35 +268,115 @@
         </div>
 
         <div class="warn-block" style="margin-top: 12px;">
-          The model must expose <code>model.onnx</code> (at the repo root or under <code>onnx/</code>), <code>config.json</code>, <code>tokenizer.json</code>, and <code>tokenizer_config.json</code> (plus any <code>*.onnx_data</code> sidecars). We'll validate before showing the license. EP picker and optional prefixes come after license accept.
+          The model must expose a graph (any <code>*.onnx</code> at the repo root or under <code>onnx/</code>), <code>config.json</code>, <code>tokenizer.json</code>, and <code>tokenizer_config.json</code> (plus any <code>*.onnx_data</code> sidecars). We'll validate before showing the license. EP picker and optional prefixes come after license accept.
         </div>
       </div>
       <div class="modal-actions">
         <button class="btn">Cancel</button>
-        <button class="btn primary">Resolve&hellip;</button>
+        <button class="btn primary">Continue</button>
       </div>
     </div>
 
     <!-- validation-failed — model lacks required files -->
     <div class="state-pane" data-state-body="validation-failed">
       <div class="modal-head">
-        <div class="modal-title warn">&#9888; Model doesn't have the required ONNX exports</div>
+        <div class="modal-title warn">&#9888; Missing required files</div>
       </div>
       <div class="modal-body">
-        <p class="info-line">Aventuras needs <code>model.onnx</code> (at the repo root or under <code>onnx/</code>), <code>config.json</code>, <code>tokenizer.json</code>, and <code>tokenizer_config.json</code>.</p>
-        <p class="info-line"><b>This model's repo has:</b></p>
-        <div class="file-list" style="font-size: 11px; padding: 6px 12px; background: var(--bg-region); border-radius: 3px;">
-          <span style="color: var(--ok);">&#10003;</span> <code>model.safetensors</code><br>
-          <span style="color: var(--ok);">&#10003;</span> <code>config.json</code><br>
-          <span style="color: var(--ok);">&#10003;</span> <code>tokenizer.json</code><br>
-          <span style="color: var(--warn);">&#10007;</span> <code>model.onnx</code> &mdash; <span style="color: var(--warn);">missing</span><br>
-          <span style="color: var(--warn);">&#10007;</span> <code>tokenizer_config.json</code> &mdash; <span style="color: var(--warn);">missing</span>
-        </div>
-        <p class="info-line" style="margin-top: 10px;">Some HF models ship in Python-only formats (PyTorch / safetensors). Check the model card for ONNX export instructions, or try the curated catalog.</p>
+        <p class="info-line">This model doesn&rsquo;t have the required ONNX exports.</p>
+        <p class="info-line">Missing: <code>model.onnx</code>, <code>tokenizer_config.json</code></p>
+        <p class="info-line" style="color: var(--ink-faint);">Some models ship in Python-only formats (PyTorch / safetensors). Check the model card for ONNX export instructions, or try the curated catalog.</p>
       </div>
       <div class="modal-actions">
-        <button class="btn">Try a different id</button>
+        <button class="btn primary">Close</button>
+      </div>
+    </div>
+
+    <!-- resolve-failed — gated repo; not found and unreachable share the shape -->
+    <div class="state-pane" data-state-body="resolve-failed">
+      <div class="modal-head">
+        <div class="modal-title warn">&#9888; Couldn't resolve model</div>
+      </div>
+      <div class="modal-body">
+        <p class="info-line">This model is gated: its author asks you to accept terms on huggingface.co before downloading. Aventuras doesn't sign in to Hugging Face, so gated models can't be installed.</p>
+        <p class="info-line" style="color: var(--ink-faint);">Not found (401 / 404): &ldquo;No public model with that id exists on huggingface.co. Check the id: private models can't be installed.&rdquo; Unreachable: &ldquo;Aventuras couldn't reach huggingface.co. Check your connection and try again.&rdquo; Retry returns to the id input.</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn">Cancel</button>
+        <button class="btn primary">Retry</button>
+      </div>
+    </div>
+
+    <!-- collision — a catalog id; an installed id reads "already installed" with Close only -->
+    <div class="state-pane" data-state-body="collision">
+      <div class="modal-head">
+        <div class="modal-title warn">Already in your curated catalog</div>
+      </div>
+      <div class="modal-body">
+        <p class="info-line">This model is already in your curated catalog. Use the curated entry instead: you'll get pre-verified hashes and known metadata.</p>
+        <p class="info-line" style="color: var(--ink-faint);">An id already installed (damaged ones included, or one being removed), titled &ldquo;Already installed&rdquo;: &ldquo;&lt;model&gt; is already installed. Remove it under Embedding models first to install it again.&rdquo; with Close only.</p>
+      </div>
+      <div class="modal-actions">
         <button class="btn">Close</button>
+        <button class="btn primary">Use curated entry</button>
+      </div>
+    </div>
+
+    <!-- ep-picker — HF id path, after license accept -->
+    <div class="state-pane" data-state-body="ep-picker">
+      <div class="modal-head">
+        <div class="modal-title">Install options &mdash; Xenova/all-MiniLM-L12-v2</div>
+      </div>
+      <div class="modal-body">
+        <div class="ep-row" style="align-items: start;">
+          <span class="label">Model file</span>
+          <div>
+            <div class="input-select"><span>onnx/model.onnx &middot; 133 MB</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">Shown when the repo ships more than one graph: onnx/model_quantized.onnx &middot; 34 MB, onnx/model_fp16.onnx &middot; 67 MB, &hellip;</div>
+          </div>
+        </div>
+        <div class="ep-row" style="align-items: start;">
+          <span class="label">Execution provider</span>
+          <div>
+            <div class="input-select"><span>cpu</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+            <div class="ep-warn">&#9888; Wrong choice may crash the app on next embed. Shown only where the platform offers more than one.</div>
+          </div>
+        </div>
+        <details style="margin-top: 8px; font-size: 11px; color: var(--ink-muted);">
+          <summary style="cursor: pointer; user-select: none;">Advanced (prefixes &amp; pooling)</summary>
+          <div style="margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 3px; background: var(--bg-region);">
+            <div class="ep-row">
+              <span class="label">Document prefix</span>
+              <input class="input" type="text" placeholder="(none — trailing spaces preserved)" style="padding: 4px 8px; font-family: ui-monospace, monospace; font-size: 11px;">
+            </div>
+            <div class="ep-row">
+              <span class="label">Query prefix</span>
+              <input class="input" type="text" placeholder="(none — trailing spaces preserved)" style="padding: 4px 8px; font-family: ui-monospace, monospace; font-size: 11px;">
+            </div>
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">Locked after install. v1 uses mean pooling + L2 normalization on both desktop and mobile.</div>
+          </div>
+        </details>
+      </div>
+      <div class="modal-actions">
+        <button class="btn">Cancel</button>
+        <button class="btn primary">Continue</button>
+      </div>
+    </div>
+
+    <!-- verifying — HF id path: LFS files checked, the rest hashed -->
+    <div class="state-pane" data-state-body="verifying-hf">
+      <div class="modal-head">
+        <div class="modal-title">Verifying Xenova/all-MiniLM-L12-v2</div>
+      </div>
+      <div class="modal-body">
+        <div class="verify-row"><span class="icon ok">&#10003;</span><span>model.onnx</span><span style="color: var(--ink-muted); font-size: 10px;">hash matches</span></div>
+        <div class="verify-row"><span class="icon pending">&middot;</span><span>config.json</span><span style="color: var(--ink-muted); font-size: 10px;">hash recorded (none published to check)</span></div>
+        <div class="verify-row"><span class="icon pending">&middot;</span><span>tokenizer.json</span><span style="color: var(--ink-muted); font-size: 10px;">hash recorded (none published to check)</span></div>
+        <div class="verify-row"><span class="icon pending">&hellip;</span><span>tokenizer_config.json</span><span style="color: var(--ink-muted); font-size: 10px;">verifying&hellip;</span></div>
+        <p class="info-line" style="margin-top: 10px;">Files Hugging Face publishes a hash for are checked against it; the rest are hashed and recorded, with no pass or fail.</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn">Cancel</button>
       </div>
     </div>
 
@@ -301,9 +388,12 @@
       <div class="modal-body">
         <p class="info-line">You're importing a custom model. By using it, you assert that you have a license to do so. The file SHA256 hashes are recorded for your reference.</p>
 
-        <div class="ep-row" style="margin-top: 8px;">
+        <div class="ep-row" style="margin-top: 8px; align-items: start;">
           <span class="label">Model id</span>
-          <code>my-org/my-finetune</code>
+          <div style="flex: 1;">
+            <input class="input" type="text" value="my-org/my-finetune" style="font-family: ui-monospace, monospace; font-size: 12px;">
+            <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">Checked as typed: an id breaking the rule, one already in the catalog, or one already installed shows its refusal here, and Import stays off.</div>
+          </div>
         </div>
         <div class="ep-row">
           <span class="label">Files</span>

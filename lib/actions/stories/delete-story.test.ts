@@ -1,6 +1,6 @@
 import { eq, getTableColumns, getTableName } from 'drizzle-orm'
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CHAPTER_CLOSE_KIND } from '@/lib/chapters'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
@@ -21,6 +21,7 @@ import {
   probeCaptures,
   reversalJournals,
   sourceHash,
+  STORY_SETTINGS_DEFAULTS,
   stories,
   storyEntries,
   threads,
@@ -33,8 +34,10 @@ import {
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { plantVec } from '@/lib/db/__tests__/vec-fixtures'
+import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import {
   embedderSwapStore,
+  embeddingStatusStore,
   generationStore,
   rehydrateStories,
   storiesStore,
@@ -108,6 +111,7 @@ async function setup() {
     .values({ id: 'cal_1', name: 'Earth', favorite: 0, createdAt: 1, updatedAt: 1 })
   storiesStore.__reset() // deleteStory re-hydrates at the end; this clears cross-test state
   embedderSwapStore.__reset()
+  embeddingStatusStore.__reset()
   generationStore.__reset()
   undoRedoStore.__reset()
   const listTables = async (): Promise<string[]> =>
@@ -237,6 +241,66 @@ describe('deleteStory', () => {
     expect(embedderSwapStore.getState().lastErrorByStory).toEqual(
       new Map([['victim', 'provider down']]),
     )
+  })
+
+  it('prunes the deleted story stale count and keeps the survivor one', async () => {
+    const { listTables, ctx } = await setup()
+    embeddingStatusStore.setStatus('victim', 5)
+    embeddingStatusStore.setStatus('survivor', 2)
+
+    await deleteStory('victim', ctx, listTables)
+
+    expect(embeddingStatusStore.getState().staleByStory).toEqual({ survivor: 2 })
+  })
+
+  describe('with a stale-count refresh in flight', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('drops the count that refresh would publish for the deleted story', async () => {
+      const { db, listTables, ctx } = await setup()
+      await db
+        .update(stories)
+        .set({ settings: STORY_SETTINGS_DEFAULTS })
+        .where(eq(stories.id, 'victim'))
+      // The count reads through the platform bridge: hold its first query until the delete lands.
+      let reached = (): void => {}
+      let release = (): void => {}
+      const reachedCount = new Promise<void>((resolve) => {
+        reached = resolve
+      })
+      const released = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      vi.stubGlobal('window', {
+        aventurasDb: {
+          query: async () => {
+            reached()
+            await released
+            return { rows: [[5]] }
+          },
+        },
+      })
+      const refresh = refreshEmbeddingStatus('victim', ctx)
+      await reachedCount
+
+      await deleteStory('victim', ctx, listTables)
+      release()
+      await refresh
+
+      expect(embeddingStatusStore.getState().staleByStory).toEqual({})
+    })
+  })
+
+  it('keeps the stale count when the delete does not commit', async () => {
+    const { listTables, ctx } = await setup()
+    embeddingStatusStore.setStatus('victim', 5)
+    const failingCtx = { ...ctx, runInTransaction: () => Promise.reject(new Error('write failed')) }
+
+    await expect(deleteStory('victim', failingCtx, listTables)).rejects.toThrow('write failed')
+
+    expect(embeddingStatusStore.getState().staleByStory).toEqual({ victim: 5 })
   })
 
   async function storyRowsOf(db: Awaited<ReturnType<typeof setup>>['db'], id: string) {
