@@ -5,7 +5,7 @@ import path from 'node:path'
 export const MIGRATIONS_DIR = 'src-tauri/migrations'
 
 export function isMigration(file: string): boolean {
-  return file.startsWith(`${MIGRATIONS_DIR}/`) && file.endsWith('.sql')
+  return path.posix.dirname(file) === MIGRATIONS_DIR && file.endsWith('.sql')
 }
 
 /** The migrations in the working tree, as repository paths. */

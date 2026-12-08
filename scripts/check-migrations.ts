@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { DEFAULT_BASE, findMergeBase, git, tryGit, type BaseOptions } from './shared/git.ts'
-import { listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
+import { isMigration, listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
 
 interface Problem {
   file?: string
@@ -46,13 +46,14 @@ export function guardMigrations(
     mergeBase,
     'HEAD',
     '--',
-    `${MIGRATIONS_DIR}/*.sql`,
+    MIGRATIONS_DIR,
   )
     .split('\0')
     .filter(Boolean)
   const changed: { status: string; file: string }[] = []
   for (let i = 0; i + 1 < fields.length; i += 2) {
-    if (fields[i] !== 'A') changed.push({ status: fields[i], file: fields[i + 1] })
+    const [status, file] = [fields[i], fields[i + 1]]
+    if (status !== 'A' && isMigration(file)) changed.push({ status, file })
   }
   if (changed.length === 0) return { errors, warnings }
 
