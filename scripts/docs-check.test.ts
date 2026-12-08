@@ -1,9 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { AGENTS_BLOCK_MAX_LINES, docsCheck, slugify } from './docs-check.ts'
+import { commit, git, runScript, tempRepo, write } from './shared/test-repo.ts'
 
 const TAGS = 'persistence: Database schema, storage, and migrations\ncache: Caching strategy\n'
 const AGENTS =
@@ -33,17 +32,9 @@ function adr(frontmatter: string, body = BODY): string {
   return `---\n${frontmatter}\n---\n\n${body}`
 }
 
-const roots: string[] = []
-
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
-})
-
 /** A git repo holding a minimal valid system plus `files`; `null` leaves a default out. */
 function repo(files: Record<string, string | null>): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'docs-check-'))
-  roots.push(root)
-  execFileSync('git', ['init', '-q'], { cwd: root })
+  const root = tempRepo('docs-check-')
   const all: Record<string, string | null> = {
     'docs/decision-tags.yml': TAGS,
     'docs/ARCHITECTURE.md': '# Architecture\n',
@@ -52,9 +43,7 @@ function repo(files: Record<string, string | null>): string {
     ...files,
   }
   for (const [file, content] of Object.entries(all)) {
-    if (content === null) continue
-    mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-    writeFileSync(path.join(root, file), content)
+    if (content !== null) write(root, file, content)
   }
   return root
 }
@@ -309,7 +298,7 @@ describe('code anchors', () => {
 describe('listing', () => {
   it('skips an untracked nested repository, which git lists as a directory', () => {
     const root = repo({ 'sub/a.ts': '// ADR(nothing)\n' })
-    execFileSync('git', ['init', '-q'], { cwd: path.join(root, 'sub') })
+    git(path.join(root, 'sub'), 'init', '-q')
     expect(check(root).errors).toEqual([])
   })
 })
@@ -679,25 +668,6 @@ describe('scope', () => {
   })
 })
 
-function commit(root: string) {
-  execFileSync('git', ['add', '-A'], { cwd: root })
-  execFileSync(
-    'git',
-    [
-      '-c',
-      'user.name=t',
-      '-c',
-      'user.email=t@t',
-      '-c',
-      'commit.gpgsign=false',
-      'commit',
-      '-qm',
-      'base',
-    ],
-    { cwd: root },
-  )
-}
-
 /** A repo whose HEAD holds `files`, then the working tree after `change`. */
 function against(files: Record<string, string>, change: (root: string) => void, base = 'HEAD') {
   const root = repo(files)
@@ -708,11 +678,6 @@ function against(files: Record<string, string>, change: (root: string) => void, 
   return docsCheck(root, { base })
 }
 
-const edit = (root: string, name: string, content: string) => {
-  mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
-  writeFileSync(path.join(root, name), content)
-}
-
 describe('merged summaries', () => {
   const file = 'docs/decisions/2026-01-01-a.md'
   const merged = adr('summary: Keep the ruling.\ntags: [cache]')
@@ -721,18 +686,18 @@ describe('merged summaries', () => {
     ['unchanged', () => {}],
     [
       'reflowed',
-      (root: string) => edit(root, file, adr('summary: >\n  Keep the\n  ruling.\ntags: [cache]')),
+      (root: string) => write(root, file, adr('summary: >\n  Keep the\n  ruling.\ntags: [cache]')),
     ],
     [
       'retagged',
-      (root: string) => edit(root, file, adr('summary: Keep the ruling.\ncross-cutting: true')),
+      (root: string) => write(root, file, adr('summary: Keep the ruling.\ncross-cutting: true')),
     ],
-    ['body edited', (root: string) => edit(root, file, merged.replace('Why.', 'Why, refined.'))],
+    ['body edited', (root: string) => write(root, file, merged.replace('Why.', 'Why, refined.'))],
     [
       'moved into a subdirectory with a new date',
       (root: string) => {
         rmSync(path.join(root, file))
-        edit(root, 'docs/decisions/old/2026-02-01-a.md', merged)
+        write(root, 'docs/decisions/old/2026-02-01-a.md', merged)
       },
     ],
   ])('accepts a merged ADR that is %s', (_, change) => {
@@ -741,7 +706,7 @@ describe('merged summaries', () => {
 
   it('rejects a changed summary', () => {
     const result = against({ [file]: merged }, (root) =>
-      edit(root, file, adr('summary: A new ruling.\ntags: [cache]')),
+      write(root, file, adr('summary: A new ruling.\ntags: [cache]')),
     )
     expect(result.errors).toEqual([
       `${file}: the summary of a merged ADR is its ruling and must stay "Keep the ruling."; restore it, and supersede the ADR to change the ruling`,
@@ -761,9 +726,9 @@ describe('merged summaries', () => {
       BODY.replace('## Considered ', '## '),
     )
     const result = against({ [file]: old }, (root) => {
-      edit(root, 'docs/decision-tags.yml', 'persistence: Storage\n')
-      edit(root, file, adr('summary: Keep the ruling.'))
-      edit(root, 'src/a.ts', '// ADR(a): kept\n')
+      write(root, 'docs/decision-tags.yml', 'persistence: Storage\n')
+      write(root, file, adr('summary: Keep the ruling.'))
+      write(root, 'src/a.ts', '// ADR(a): kept\n')
     })
     expect(result).toMatchObject({ errors: [], warnings: [], notices: [] })
   })
@@ -823,7 +788,7 @@ describe('new migrations', () => {
 
   it('rejects any anchor or doc path in a migration the branch adds, even one that resolves', () => {
     const result = against(decisions, (root) =>
-      edit(root, migration, '-- See docs/guide.md.\n-- ADR(live)\nCREATE TABLE b (id);\n'),
+      write(root, migration, '-- See docs/guide.md.\n-- ADR(live)\nCREATE TABLE b (id);\n'),
     )
     expect(result.errors).toEqual([banned(1, 'docs/guide.md'), banned(2, 'ADR(live)')])
   })
@@ -832,7 +797,7 @@ describe('new migrations', () => {
     const root = repo(decisions)
     docsCheck(root, { write: true })
     commit(root)
-    edit(root, migration, '-- See docs/guide.md.\n')
+    write(root, migration, '-- See docs/guide.md.\n')
     commit(root)
     expect(docsCheck(root, { base: 'HEAD~1' }).errors).toEqual([
       banned(1, 'docs/guide.md', 'HEAD~1'),
@@ -848,7 +813,7 @@ describe('new migrations', () => {
   })
 
   it('leaves other SQL files to the usual checks', () => {
-    const result = against(decisions, (root) => edit(root, 'src/q.sql', '-- See docs/guide.md.\n'))
+    const result = against(decisions, (root) => write(root, 'src/q.sql', '-- See docs/guide.md.\n'))
     expect(result.errors).toEqual([])
   })
 })
@@ -904,9 +869,7 @@ describe('generated outputs', () => {
 
 describe('command line', () => {
   const run = (...args: string[]) =>
-    spawnSync(process.execPath, [path.join(import.meta.dirname, 'docs-check.ts'), ...args], {
-      encoding: 'utf8',
-    })
+    runScript(path.join(import.meta.dirname, 'docs-check.ts'), args)
 
   it.each([
     [['--base', '--strict']],

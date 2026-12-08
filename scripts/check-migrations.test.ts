@@ -1,9 +1,8 @@
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { findCrlf, guardMigrations, type GuardOptions } from './check-migrations.ts'
+import { commit, git, tempDir, tempRepo, write } from './shared/test-repo.ts'
 
 const DIR = 'src-tauri/migrations'
 const first = `${DIR}/001_a.sql`
@@ -11,32 +10,9 @@ const second = `${DIR}/002_b.sql`
 
 type Change = (root: string) => void
 
-const roots: string[] = []
-
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
-})
-
-function git(root: string, ...args: string[]) {
-  const config = ['user.name=t', 'user.email=t@t', 'commit.gpgsign=false', 'tag.gpgSign=false']
-  return execFileSync('git', [...config.flatMap((c) => ['-c', c]), ...args], { cwd: root })
-}
-
-function write(root: string, file: string, content: string) {
-  mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-  writeFileSync(path.join(root, file), content)
-}
-
-function commit(root: string) {
-  git(root, 'add', '-A')
-  git(root, 'commit', '-qm', 'c')
-}
-
 /** 001 released as v0.0.1, 002 only on master, and a branch checked out at master. */
 function repo() {
-  const root = mkdtempSync(path.join(tmpdir(), 'check-migrations-'))
-  roots.push(root)
-  git(root, 'init', '-q', '-b', 'master')
+  const root = tempRepo('check-migrations-')
   write(root, first, 'CREATE TABLE a (id);\n')
   write(root, `${DIR}/.editorconfig`, 'root = true\n')
   commit(root)
@@ -134,8 +110,7 @@ describe('guardMigrations', () => {
 
 describe('findCrlf', () => {
   it('finds CRLF line endings', () => {
-    const root = mkdtempSync(path.join(tmpdir(), 'check-migrations-'))
-    roots.push(root)
+    const root = tempDir('check-migrations-')
     const lf = path.join(root, 'lf.sql')
     const crlf = path.join(root, 'crlf.sql')
     writeFileSync(lf, 'SELECT 1;\n')
