@@ -1203,7 +1203,7 @@ async function clearLeftoverPartial(driver: DialogDriver, modelId: string): Prom
   if (cleared) return
   const detail =
     failure === null ? `The leftover files of ${modelId} were kept` : messageOf(failure)
-  throw new EmbedderDownloadError('disk', detail)
+  throw new EmbedderDownloadError('leftover-kept', detail)
 }
 
 /**

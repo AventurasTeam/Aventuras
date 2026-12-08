@@ -79,7 +79,12 @@ export type FileProgress =
  * localized copy from it, and the untranslatable detail (an OS errno string, a
  * third-party message) travels alongside for the diagnostics log.
  */
-export type DownloadFailureCode = 'network' | 'disk' | 'invalid-request' | 'unknown'
+export type DownloadFailureCode =
+  | 'network'
+  | 'disk'
+  | 'invalid-request'
+  | 'leftover-kept'
+  | 'unknown'
 
 /** `filesRemoved`: the run's files are gone; false when its cleanup kept or failed to delete them,
  *  or when a download failure kept them for Retry. */

@@ -498,7 +498,9 @@ path's downloading → verifying → done states with these differences:
   download doesn't start if the clear fails or deletes nothing (main
   refuses a folder another write holds or a call of its own runs on,
   and a folder holding `meta.json` stays): the step ends in
-  [Download failed](#download-failed), whose Retry clears again. Once
+  [Download failed](#download-failed), whose Retry clears again. Its
+  copy says files left from an earlier attempt couldn't be cleared and
+  nothing was downloaded, not that the disk is full. Once
   the clear has succeeded, an in-dialog retry keeps what is there and
   resumes the files that publish a hash.
 

@@ -403,7 +403,8 @@ For a Hugging Face id (the
    is there and resumes. A clear that throws, or that deletes nothing
    (main refuses a folder another write holds or a call of its own
    runs on, and a folder holding `meta.json` stays), fails the step as
-   a retryable download failure, and the retry clears again.
+   a retryable download failure of its own (the leftover couldn't be
+   cleared; nothing downloaded), and the retry clears again.
 5. **Install.** The picked EP goes into the staged folder's
    `runtime.json` (`source: 'user'`), the smoke-test embed runs under
    it and returns the dimension, and the commit writes `LICENSE.txt`,

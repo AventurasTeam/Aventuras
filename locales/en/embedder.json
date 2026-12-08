@@ -123,6 +123,7 @@
       "network": "The connection dropped. Downloaded files are kept, so a retry resumes where this left off.",
       "disk": "There isn’t enough free space. The partial download has been removed to reclaim it.",
       "invalid-request": "The download request was rejected. This looks like a problem with the bundled catalog rather than your device.",
+      "leftover-kept": "Files left from an earlier attempt at this model couldn’t be cleared, so nothing was downloaded. Wait a moment and try again.",
       "unknown": "Downloaded files are kept, so a retry resumes where this left off."
     },
     "downloadHintDiskKept": "There isn’t enough free space, and the partial download couldn’t be removed to reclaim it.",

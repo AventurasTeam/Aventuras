@@ -36,6 +36,7 @@ vi.mock('electron', () => ({ app: {} }))
 const fsHook = vi.hoisted(() => ({
   log: [] as string[],
   failMetaRename: false,
+  failPartRm: false,
   removed: [] as string[],
   // While set, a writeFile waits on it: holds a persist mid-commit.
   holdWrites: null as Promise<void> | null,
@@ -73,6 +74,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     },
     rm: async (path: string, options?: object): Promise<void> => {
       fsHook.removed.push(path)
+      if (fsHook.failPartRm && path.endsWith('.part')) throw new Error('EBUSY: part held')
       return rm(path, options)
     },
   }
@@ -519,6 +521,41 @@ describe('downloadFile — a folder committed while the transfer waits', () => {
 
     await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
     expect(readdirSync(dir).sort()).toEqual(['.attestation', 'LICENSE.txt', 'meta.json'])
+  })
+
+  it('keeps the refusal and logs it when a refused .part cannot be removed', async () => {
+    let answer = () => {}
+    behavior.holdResponse = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    const dir = freshDir()
+    writeFileSync(join(dir, 'model.onnx.part'), PAYLOAD)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    fsHook.failPartRm = true
+
+    try {
+      const downloading = downloadFile({
+        url: baseUrl,
+        destDir: dir,
+        fileName: 'model.onnx',
+        expectedSha256: PAYLOAD_SHA,
+      })
+      try {
+        await waitUntil(() => behavior.requestCount > 0)
+        await persistInstall(persistArgs(dir))
+      } finally {
+        answer()
+      }
+
+      await expect(downloading).resolves.toMatchObject({ ok: false, reason: 'invalid-request' })
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(join(dir, 'model.onnx.part')),
+        expect.objectContaining({ message: 'EBUSY: part held' }),
+      )
+    } finally {
+      fsHook.failPartRm = false
+      warn.mockRestore()
+    }
   })
 
   it('leaves the target of a folder swapped for a link during the request untouched', async () => {

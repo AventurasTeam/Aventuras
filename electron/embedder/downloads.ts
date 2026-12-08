@@ -88,7 +88,9 @@ async function lateRefusal(
   const refusal = await downloadRefusal(destDir, partPath, finalPath)
   // Only inside a real folder: through a linked one the rm would reach outside the root.
   if (refusal !== null && (await holdsManifest(destDir).catch(() => false))) {
-    await rm(partPath, { force: true }).catch(() => {})
+    await rm(partPath, { force: true }).catch((cleanupError: unknown) => {
+      console.warn(`[embedder] removing the refused download's ${partPath} failed:`, cleanupError)
+    })
   }
   return refusal
 }

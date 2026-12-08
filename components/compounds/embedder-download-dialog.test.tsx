@@ -454,7 +454,8 @@ describe('EmbedderDownloadDialog — an HF-id install', () => {
       await confirmOptions()
 
       expect(await screen.findByText(t('embedder:failedTitle.downloadFailed'))).toBeTruthy()
-      expect(screen.getByText(t('embedder:failure.downloadHint.disk'))).toBeTruthy()
+      expect(screen.getByText(t('embedder:failure.downloadHint.leftover-kept'))).toBeTruthy()
+      expect(screen.queryByText(t('embedder:failure.downloadHint.disk'))).toBeNull()
       expect(driver.downloadFile).not.toHaveBeenCalled()
       const deletesBeforeRetry = driver.deletePartial.mock.calls.length
 
