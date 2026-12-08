@@ -11,7 +11,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { baseOption, parseCommandLine, REPO_ROOT } from './shared/cli.ts'
-import { DEFAULT_BASE, findMergeBase, git, tryGit, type BaseOptions } from './shared/git.ts'
+import { DEFAULT_BASE, findMergeBase, git, lsTree, tryGit, type BaseOptions } from './shared/git.ts'
 import { isMigration, listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
 import { report, type Problem } from './shared/report.ts'
 
@@ -60,11 +60,11 @@ export function guardMigrations(
       message: `no release tag (v*) on ${base}, so every changed migration is treated as unreleased; fetch tags`,
     })
   }
-  const released = (file: string) => tryGit(root, 'cat-file', '-e', `${tag}:${file}`) !== null
+  const released = new Set(tag ? lsTree(root, tag, MIGRATIONS_DIR) : [])
 
   for (const { status, file } of changed) {
     const change = status === 'D' ? 'deleted or renamed' : 'edited'
-    if (tag && released(file)) {
+    if (released.has(file)) {
       // Break glass, untested: if a released migration truly must change, add its version with the
       // old and new checksums to the fixups in src-tauri/src/migration_patch.rs, loosen that
       // function's gate (it only runs on databases with no more migrations than fixups), and merge
