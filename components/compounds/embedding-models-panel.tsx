@@ -179,11 +179,7 @@ export type EmbeddingModelsPanelProps = {
   /** Default `embedderPlatformKey()`; stories pass one. */
   platformKey?: EmbedderPlatformKey | null
   /** Injectable seam for stories/tests — defaults to `setLocalModelEp(…, { test: true })`. */
-  setModelEp?: (
-    modelId: string,
-    ep: ExecutionProviderName,
-    source: 'catalog' | 'user',
-  ) => Promise<void>
+  setModelEp?: SetModelEpFn
 }
 
 export function EmbeddingModelsPanel({
