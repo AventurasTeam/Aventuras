@@ -111,7 +111,7 @@ async function changeModelEp(
     await setModelEp(modelId, ep, source)
     return { ok: true }
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) }
+    return { ok: false, message: messageOf(e) }
   }
 }
 

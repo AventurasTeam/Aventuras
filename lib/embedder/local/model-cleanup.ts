@@ -1,4 +1,5 @@
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 import type { EmbedderDeletePartialOutcome } from '@/types/embedder-bridge'
 
 import { sanitizeModelDirName } from './sanitize'
@@ -25,10 +26,7 @@ export function runModelCleanup(
       logger.warn('embedder.model_cleanup_kept', { modelId, outcome })
       return false
     } catch (err) {
-      logger.warn('embedder.model_cleanup_failed', {
-        modelId,
-        error: err instanceof Error ? err.message : String(err),
-      })
+      logger.warn('embedder.model_cleanup_failed', { modelId, error: messageOf(err) })
       return false
     }
   })()

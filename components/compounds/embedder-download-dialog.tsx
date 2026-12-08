@@ -40,6 +40,7 @@ import {
 import { t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
 import { useTheme } from '@/lib/themes'
+import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
 import {
@@ -1184,10 +1185,6 @@ function trackStep(session: InstallSession, step: Promise<void>): void {
   })
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
-
 /** Resolves whether the folder is gone: a delete that failed or kept it resolves false. */
 function cleanUp(driver: DialogDriver, modelId: string): Promise<boolean> {
   return runModelCleanup(modelId, () => driver.deletePartial(modelId))
@@ -1206,7 +1203,7 @@ async function clearLeftoverPartial(driver: DialogDriver, modelId: string): Prom
   })
   if (cleared) return
   const detail =
-    failure === null ? `The leftover files of ${modelId} were kept` : errorMessage(failure)
+    failure === null ? `The leftover files of ${modelId} were kept` : messageOf(failure)
   throw new EmbedderDownloadError('disk', detail)
 }
 
@@ -1229,7 +1226,7 @@ function abandonRun(session: InstallSession, onDisk = false): Promise<void> {
       if (transfer === 'download') await driver.cancelDownload(modelId)
       if (transfer === 'stage') await driver.cancelStage(modelId)
     } catch (err) {
-      logger.warn('embedder.cancel_failed', { modelId, error: errorMessage(err) })
+      logger.warn('embedder.cancel_failed', { modelId, error: messageOf(err) })
     }
     await step
     await earlier
@@ -1281,7 +1278,7 @@ async function fetchCatalogCard(ctx: {
     })
   } catch (err) {
     if (isCancelled()) return
-    dispatch({ type: 'card-fetch-failed', message: errorMessage(err) })
+    dispatch({ type: 'card-fetch-failed', message: messageOf(err) })
   }
 }
 
@@ -1350,7 +1347,7 @@ async function resolveHfStep(ctx: {
     })
   } catch (err) {
     if (isCancelled()) return
-    dispatch({ type: 'resolve-failed', cause: 'unreachable', message: errorMessage(err) })
+    dispatch({ type: 'resolve-failed', cause: 'unreachable', message: messageOf(err) })
   }
 }
 
@@ -1410,7 +1407,7 @@ async function runDownloadStep(
     })
   } catch (err) {
     if (isCancelled()) return
-    const detail = errorMessage(err)
+    const detail = messageOf(err)
     if (!at.entered) {
       dispatch({ type: 'embedder-error', message: detail })
       return
@@ -1515,7 +1512,7 @@ async function commitInstall(
     })
   } catch (err) {
     if (isCancelled()) return
-    const message = errorMessage(err)
+    const message = messageOf(err)
     if (!at.entered) {
       dispatch({ type: 'embedder-error', message })
       return
@@ -1551,7 +1548,7 @@ async function runVerifyStep(
       hash = await driver.computeSha256({ modelId, fileName: planned.fileName })
     } catch (err) {
       if (isCancelled()) return
-      const message = errorMessage(err)
+      const message = messageOf(err)
       logger.error('embedder.verify_failed', { file: planned.fileName, error: message })
       // Not a mismatch: the digest was never computed, so the bytes stay for a retry.
       session.keptPartial = true
@@ -1649,7 +1646,7 @@ async function runImportStep(
     })
   } catch (err) {
     if (isCancelled()) return
-    const message = errorMessage(err)
+    const message = messageOf(err)
     if (!at.entered) {
       dispatch({ type: 'embedder-error', message })
       return

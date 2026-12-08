@@ -9,6 +9,7 @@ import type {
   StagedImportFile,
 } from '@/components/compounds/embedder-download-dialog-machine'
 import { logger } from '@/lib/diagnostics'
+import { messageOf } from '@/lib/thrown'
 
 import { EmbedderDownloadError } from './failure'
 import { isValidModelId, resolveHfModel } from './hf-model'
@@ -181,7 +182,7 @@ async function stagePick(
     } catch (cleanupError) {
       logger.warn('embedder.import_cleanup_failed', {
         dir: dir.uri,
-        error: cleanupError instanceof Error ? cleanupError.message : String(cleanupError),
+        error: messageOf(cleanupError),
       })
     }
     throw error
