@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { baseOption, parseCommandLine, REPO_ROOT } from './shared/cli.ts'
+import { baseOption, parseCommandLine, REPO_ROOT, type Usage } from './shared/cli.ts'
 import { DEFAULT_BASE, findMergeBase, git, lsTree, tryGit, type BaseOptions } from './shared/git.ts'
 import { isMigration, listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
 import { report, type Problem } from './shared/report.ts'
@@ -100,6 +100,23 @@ function latestRelease(root: string, base: string): string | null {
   return tryGit(root, 'describe', '--tags', '--abbrev=0', '--match', 'v*', base)?.trim() ?? null
 }
 
+function runGuard(files: string[], base: string | undefined, usage: Usage): void {
+  if (files.length > 0) usage('--guard takes no files')
+  const { errors, warnings } = guardMigrations(REPO_ROOT, baseOption(base, usage))
+  for (const problem of errors) report('error', problem)
+  for (const problem of warnings) report('warning', problem)
+  if (errors.length > 0) process.exitCode = 1
+}
+
+function runCrlfCheck(files: string[], base: string | undefined, usage: Usage): void {
+  if (base !== undefined) usage('--base needs --guard')
+  const crlf = findCrlf(
+    files.length > 0 ? files : listMigrations(REPO_ROOT).map((file) => path.join(REPO_ROOT, file)),
+  )
+  for (const file of crlf) console.error(`CRLF line endings detected: ${file}`)
+  if (crlf.length > 0) process.exitCode = 1
+}
+
 if (import.meta.main) {
   const { values, positionals, usage } = parseCommandLine(
     'check-migrations',
@@ -109,21 +126,6 @@ if (import.meta.main) {
       options: { guard: { type: 'boolean' }, base: { type: 'string' } },
     },
   )
-
-  if (values.guard) {
-    if (positionals.length > 0) usage('--guard takes no files')
-    const { errors, warnings } = guardMigrations(REPO_ROOT, baseOption(values.base, usage))
-    for (const problem of errors) report('error', problem)
-    for (const problem of warnings) report('warning', problem)
-    if (errors.length > 0) process.exitCode = 1
-  } else {
-    if (values.base !== undefined) usage('--base needs --guard')
-    const files =
-      positionals.length > 0
-        ? positionals
-        : listMigrations(REPO_ROOT).map((file) => path.join(REPO_ROOT, file))
-    const crlf = findCrlf(files)
-    for (const file of crlf) console.error(`CRLF line endings detected: ${file}`)
-    if (crlf.length > 0) process.exitCode = 1
-  }
+  if (values.guard) runGuard(positionals, values.base, usage)
+  else runCrlfCheck(positionals, values.base, usage)
 }
