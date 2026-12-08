@@ -1,27 +1,22 @@
-import { readdirSync, readFileSync } from 'fs'
-import { resolve, dirname } from 'path'
-import { fileURLToPath } from 'url'
+import { readdirSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const migrationsDir = resolve(__dirname, '../src-tauri/migrations')
+const MIGRATIONS_DIR = 'src-tauri/migrations'
 
-const files =
-  process.argv.length > 2
-    ? process.argv.slice(2)
-    : readdirSync(migrationsDir)
-        .filter((f) => f.endsWith('.sql'))
-        .map((f) => resolve(migrationsDir, f))
-
-let failed = false
-
-for (const file of files) {
-  const content = readFileSync(file, 'utf8')
-  if (content.includes('\r')) {
-    console.error(`CRLF line endings detected: ${file}`)
-    failed = true
-  }
+/** @param {string[]} files */
+export function findCrlf(files) {
+  return files.filter((file) => readFileSync(file, 'utf8').includes('\r'))
 }
 
-if (failed) {
-  process.exit(1)
+if (import.meta.main) {
+  const dir = path.resolve(import.meta.dirname, '..', MIGRATIONS_DIR)
+  const files =
+    process.argv.length > 2
+      ? process.argv.slice(2)
+      : readdirSync(dir)
+          .filter((f) => f.endsWith('.sql'))
+          .map((f) => path.join(dir, f))
+  const crlf = findCrlf(files)
+  for (const file of crlf) console.error(`CRLF line endings detected: ${file}`)
+  if (crlf.length > 0) process.exitCode = 1
 }
