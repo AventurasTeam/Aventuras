@@ -769,7 +769,8 @@ describe('merged summaries', () => {
   })
 
   describe('a base it cannot resolve', () => {
-    const missing = 'no merge-base with nope, so merged summaries were not checked; fetch nope'
+    const missing =
+      'no merge-base with nope, so merged summaries and new migrations were not checked; fetch nope'
     const committed = () => {
       const root = repo({ [file]: merged })
       docsCheck(root, { write: true })
@@ -804,6 +805,51 @@ describe('merged summaries', () => {
     rmSync(path.join(root, file))
     docsCheck(root, { write: true })
     expect(docsCheck(root)).toMatchObject({ errors: [], notices: [] })
+  })
+})
+
+describe('new migrations', () => {
+  const decisions = {
+    'docs/guide.md': '# Guide\n',
+    'docs/decisions/2026-01-01-live.md': adr(
+      'summary: Live.\ntags: [cache]',
+      `${BODY}\n[g](../guide.md)\n`,
+    ),
+    'docs/decisions/2026-01-02-dropped.md': adr('summary: Dropped.\nactive: false'),
+  }
+  const migration = 'src-tauri/migrations/002_b.sql'
+  const banned = (line: number, ref: string, base = 'HEAD') =>
+    `${migration}:${line}: ${ref}: a migration can't change once it's in master, so it can't name an ADR or a doc that may move; explain it in a short comment and link to the migration from the ADR (if this migration is already in master, fetch ${base})`
+
+  it('rejects any anchor or doc path in a migration the branch adds, even one that resolves', () => {
+    const result = against(decisions, (root) =>
+      edit(root, migration, '-- See docs/guide.md.\n-- ADR(live)\nCREATE TABLE b (id);\n'),
+    )
+    expect(result.errors).toEqual([banned(1, 'docs/guide.md'), banned(2, 'ADR(live)')])
+  })
+
+  it('checks a migration committed on the branch', () => {
+    const root = repo(decisions)
+    docsCheck(root, { write: true })
+    commit(root)
+    edit(root, migration, '-- See docs/guide.md.\n')
+    commit(root)
+    expect(docsCheck(root, { base: 'HEAD~1' }).errors).toEqual([
+      banned(1, 'docs/guide.md', 'HEAD~1'),
+    ])
+  })
+
+  it('skips a migration already at the merge-base, whatever it names', () => {
+    const result = against(
+      { ...decisions, [migration]: '-- See docs/gone.md.\n-- ADR(dropped)\n' },
+      () => {},
+    )
+    expect(result).toMatchObject({ errors: [], warnings: [] })
+  })
+
+  it('leaves other SQL files to the usual checks', () => {
+    const result = against(decisions, (root) => edit(root, 'src/q.sql', '-- See docs/guide.md.\n'))
+    expect(result.errors).toEqual([])
   })
 })
 

@@ -7,7 +7,8 @@
  *   node scripts/docs-check.ts               validate; fail on errors, including stale outputs
  *   node scripts/docs-check.ts --write       regenerate the outputs, then validate
  *   node scripts/docs-check.ts --strict      validate; warnings fail too, except notices (CI)
- *   node scripts/docs-check.ts --base <ref>  compare merged summaries with <ref> (origin/master)
+ *   node scripts/docs-check.ts --base <ref>  compare merged summaries with <ref> (origin/master), and
+ *                                            hold migrations not yet there to the no-references rule
  *
  * A base git cannot resolve fails the run when given with --base, and warns when it is the default.
  */
@@ -25,6 +26,7 @@ const EVIDENCE_DIR = 'docs/evidence/'
 const README = 'docs/README.md'
 const AGENTS = 'AGENTS.md'
 const TAGS_FILE = 'docs/decision-tags.yml'
+const MIGRATIONS_DIR = 'src-tauri/migrations/'
 const BEGIN_MARKER = '<!-- BEGIN GENERATED: decisions -->'
 const END_MARKER = '<!-- END GENERATED: decisions -->'
 // A summary should fit one 120-column line of the generated list after its `- `; a second,
@@ -107,6 +109,13 @@ export function docsCheck(
   const bySlug = indexAdrs(adrs, errors)
   const mergeBase = base ? resolveMergeBase(root, base, requireBase ? errors : warnings) : null
   if (mergeBase) checkMergedSummaries(root, mergeBase, bySlug, errors)
+  const mergedMigrations = mergeBase
+    ? new Set(
+        gitAt(root, 'ls-tree', '-r', '-z', '--name-only', mergeBase, '--', MIGRATIONS_DIR).split(
+          '\0',
+        ),
+      )
+    : null
 
   const scoped = new Map<string, Adr[]>()
   const { dirs } = indexFiles(files)
@@ -222,8 +231,18 @@ export function docsCheck(
     if (buffer.subarray(0, 8000).includes(0)) continue
     const text = buffer.toString('utf8')
     if (!text.includes('ADR(') && !text.includes('docs/')) continue
+    const migration = mergedMigrations && file.startsWith(MIGRATIONS_DIR) && file.endsWith('.sql')
+    if (migration && mergedMigrations.has(file)) continue
     text.split('\n').forEach((line, i) => {
       const where = `${file}:${i + 1}`
+      if (migration) {
+        for (const [ref] of [...line.matchAll(ANCHOR), ...line.matchAll(DOC_PATH)]) {
+          errors.push(
+            `${where}: ${ref}: a migration can't change once it's in master, so it can't name an ADR or a doc that may move; explain it in a short comment and link to the migration from the ADR (if this migration is already in master, fetch ${base})`,
+          )
+        }
+        return
+      }
       for (const [, raw] of line.matchAll(ANCHOR)) {
         anchored.add(raw.trim())
         const problem = anchorProblem(raw.trim(), bySlug)
@@ -667,7 +686,7 @@ function resolveMergeBase(root: string, base: string, unresolved: string[]): str
     return gitAt(root, 'merge-base', 'HEAD', base).trim()
   } catch {
     unresolved.push(
-      `no merge-base with ${base}, so merged summaries were not checked; fetch ${base}`,
+      `no merge-base with ${base}, so merged summaries and new migrations were not checked; fetch ${base}`,
     )
     return null
   }
