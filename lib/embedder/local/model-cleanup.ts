@@ -30,12 +30,8 @@ export function runModelCleanup(
       return false
     }
   })()
-  let runs = pending.get(key)
-  if (runs === undefined) {
-    runs = new Set()
-    pending.set(key, runs)
-  }
-  const registered = runs
+  const registered = pending.get(key) ?? new Set<Promise<boolean>>()
+  pending.set(key, registered)
   registered.add(run)
   void run.then(() => {
     registered.delete(run)
