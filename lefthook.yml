@@ -2,9 +2,9 @@ glob_matcher: doublestar
 
 pre-commit:
   commands:
-    check_migrations:
+    check-migrations:
       glob: "src-tauri/migrations/*.sql"
-      run: node scripts/check_migrations.js {staged_files}
+      run: node scripts/check-migrations.ts {staged_files}
 
 # Each glob only gates the command; the command still runs over the whole project.
 pre-push:
@@ -34,4 +34,4 @@ pre-push:
       run: node scripts/pm.js run docs:check
     # No glob: the pushed-file list may leave out a deleted migration.
     migration-guard:
-      run: node scripts/check_migrations.js --guard
+      run: node scripts/check-migrations.ts --guard

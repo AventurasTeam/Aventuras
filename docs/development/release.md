@@ -10,12 +10,12 @@ the iOS target's in [ios-build-target.md](ios-build-target.md).
 
 Managed by [lefthook](https://github.com/evilmartians/lefthook) (`lefthook.yml`):
 
-- **pre-commit**: runs `scripts/check_migrations.js` against staged `src-tauri/migrations/*.sql` files to
+- **pre-commit**: runs `scripts/check-migrations.ts` against staged `src-tauri/migrations/*.sql` files to
   reject CRLF line endings.
 - **pre-push**: runs `lint:ts` (ESLint), `check` (type-checking) and `lint:rust` (`cargo fmt
   --check` and `cargo clippy -D warnings`) via `scripts/pm.js`. Each runs only when the commits
   being pushed touch a file its `glob` matches, and then runs over the whole project, not just
-  those files. `docs:check` and the migration guard (`check_migrations.js --guard`) have no `glob`
+  those files. `docs:check` and the migration guard (`check-migrations.ts --guard`) have no `glob`
   and run on every push.
 
 `lint` runs `lint:ts` and `lint:rust`; `lint:fix` runs their `:fix` counterparts. Hooks, CI and

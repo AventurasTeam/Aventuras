@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { findCrlf, guardMigrations } from './check_migrations.js'
+import { findCrlf, guardMigrations } from './check-migrations.ts'
 
 const DIR = 'src-tauri/migrations'
 const first = `${DIR}/001_a.sql`
