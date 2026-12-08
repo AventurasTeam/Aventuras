@@ -679,43 +679,43 @@ describe('scope', () => {
   })
 })
 
+function commit(root: string) {
+  execFileSync('git', ['add', '-A'], { cwd: root })
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      '-c',
+      'commit.gpgsign=false',
+      'commit',
+      '-qm',
+      'base',
+    ],
+    { cwd: root },
+  )
+}
+
+/** A repo whose HEAD holds `files`, then the working tree after `change`. */
+function against(files: Record<string, string>, change: (root: string) => void, base = 'HEAD') {
+  const root = repo(files)
+  docsCheck(root, { write: true })
+  commit(root)
+  change(root)
+  docsCheck(root, { write: true })
+  return docsCheck(root, { base })
+}
+
+const edit = (root: string, name: string, content: string) => {
+  mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
+  writeFileSync(path.join(root, name), content)
+}
+
 describe('merged summaries', () => {
   const file = 'docs/decisions/2026-01-01-a.md'
   const merged = adr('summary: Keep the ruling.\ntags: [cache]')
-
-  function commit(root: string) {
-    execFileSync('git', ['add', '-A'], { cwd: root })
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'user.name=t',
-        '-c',
-        'user.email=t@t',
-        '-c',
-        'commit.gpgsign=false',
-        'commit',
-        '-qm',
-        'base',
-      ],
-      { cwd: root },
-    )
-  }
-
-  /** A repo whose HEAD holds `files`, then the working tree after `change`. */
-  function against(files: Record<string, string>, change: (root: string) => void, base = 'HEAD') {
-    const root = repo(files)
-    docsCheck(root, { write: true })
-    commit(root)
-    change(root)
-    docsCheck(root, { write: true })
-    return docsCheck(root, { base })
-  }
-
-  const edit = (root: string, name: string, content: string) => {
-    mkdirSync(path.dirname(path.join(root, name)), { recursive: true })
-    writeFileSync(path.join(root, name), content)
-  }
 
   it.each([
     ['unchanged', () => {}],
