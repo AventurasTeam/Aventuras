@@ -2,7 +2,7 @@ import { renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { findCrlf, guardMigrations, type GuardOptions } from './check-migrations.ts'
-import { commit, git, tempDir, tempRepo, write } from './shared/test-repo.ts'
+import { commit, git, runScript, tempDir, tempRepo, write } from './shared/test-repo.ts'
 
 const DIR = 'src-tauri/migrations'
 const first = `${DIR}/001_a.sql`
@@ -116,5 +116,37 @@ describe('findCrlf', () => {
     writeFileSync(lf, 'SELECT 1;\n')
     writeFileSync(crlf, 'SELECT 1;\r\n')
     expect(findCrlf([lf, crlf])).toEqual([crlf])
+  })
+})
+
+describe('command line', () => {
+  const run = (args: string[], env: NodeJS.ProcessEnv = {}) =>
+    runScript(path.join(import.meta.dirname, 'check-migrations.ts'), args, {
+      GITHUB_ACTIONS: '',
+      ...env,
+    })
+
+  it.each([
+    [['--guard', 'x.sql']],
+    [['--base', 'master']],
+    [['--guard', '--base=']],
+    [['--guard', '--base']],
+    [['--bogus']],
+  ])('rejects %j', (args) => {
+    const result = run(args)
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain('usage: check-migrations')
+  })
+
+  it('fails on a --base git cannot find', () => {
+    const result = run(['--guard', '--base', 'nope'])
+    expect(result.status).toBe(1)
+    expect(result.stderr).toContain('error: no merge-base with nope')
+  })
+
+  it('annotates on GitHub Actions', () => {
+    const result = run(['--guard', '--base', 'nope'], { GITHUB_ACTIONS: 'true' })
+    expect(result.status).toBe(1)
+    expect(result.stdout).toContain('::error::no merge-base with nope')
   })
 })
