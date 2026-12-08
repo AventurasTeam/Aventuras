@@ -545,6 +545,7 @@ function stateOf(active: boolean, supersededBy: string | undefined): State {
   return supersededBy ? 'superseded' : 'retired'
 }
 
+/** ADRs by slug; reports duplicate slugs and broken supersession chains. */
 function indexAdrs(adrs: Adr[], errors: Problem[]): Map<string, Adr> {
   const bySlug = new Map<string, Adr>()
   for (const adr of adrs) {
@@ -558,36 +559,37 @@ function indexAdrs(adrs: Adr[], errors: Problem[]): Map<string, Adr> {
       bySlug.set(adr.slug, adr)
     }
   }
-
-  for (const adr of adrs) {
-    if (!adr.supersededBy) continue
-    const successor = bySlug.get(adr.supersededBy)
-    if (!successor) {
-      errors.push({
-        file: adr.path,
-        message: `superseded-by names "${adr.supersededBy}", which no ADR has`,
-      })
-      continue
-    }
-    if (adr.state === 'deprecated' && successor.state !== 'active') {
-      errors.push({
-        file: adr.path,
-        message: `deprecated, but its successor ${successor.slug} is ${successor.state}; point superseded-by at an active ADR`,
-      })
-    }
-    const chain = [adr.slug]
-    for (let next: Adr | undefined = successor; next; next = bySlug.get(next.supersededBy ?? '')) {
-      if (chain.includes(next.slug)) {
-        errors.push({
-          file: adr.path,
-          message: `superseded-by loops (${[...chain, next.slug].join(' → ')}); break the cycle`,
-        })
-        break
-      }
-      chain.push(next.slug)
-    }
-  }
+  for (const adr of adrs) checkSuccessor(adr, bySlug, errors)
   return bySlug
+}
+
+function checkSuccessor(adr: Adr, bySlug: Map<string, Adr>, errors: Problem[]): void {
+  if (!adr.supersededBy) return
+  const successor = bySlug.get(adr.supersededBy)
+  if (!successor) {
+    errors.push({
+      file: adr.path,
+      message: `superseded-by names "${adr.supersededBy}", which no ADR has`,
+    })
+    return
+  }
+  if (adr.state === 'deprecated' && successor.state !== 'active') {
+    errors.push({
+      file: adr.path,
+      message: `deprecated, but its successor ${successor.slug} is ${successor.state}; point superseded-by at an active ADR`,
+    })
+  }
+  const chain = [adr.slug]
+  for (let next: Adr | undefined = successor; next; next = bySlug.get(next.supersededBy ?? '')) {
+    if (chain.includes(next.slug)) {
+      errors.push({
+        file: adr.path,
+        message: `superseded-by loops (${[...chain, next.slug].join(' → ')}); break the cycle`,
+      })
+      break
+    }
+    chain.push(next.slug)
+  }
 }
 
 function anchorProblem(slug: string, bySlug: Map<string, Adr>): string | null {
