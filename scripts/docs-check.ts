@@ -95,13 +95,12 @@ export function docsCheck(
   const notices: Problem[] = []
   const written: string[] = []
   const removed: string[] = []
-  const read = (file: string) => readFileSync(path.join(root, file), 'utf8')
 
-  let files = listFiles(root)
-  const tags = loadTags(root, files, errors)
-  const adrs = files
+  let ws = new Workspace(root)
+  const tags = loadTags(ws, errors)
+  const adrs = ws.files
     .filter((f) => f.startsWith(DECISIONS_DIR) && f.endsWith('.md'))
-    .map((f) => parseAdr(f, read(f), tags, errors, notices))
+    .map((f) => parseAdr(f, ws.read(f), ws.markdown(f), tags, errors, notices))
     .filter((a): a is Adr => a !== null)
     .sort(byFilename)
   const bySlug = indexAdrs(adrs, errors)
@@ -115,7 +114,7 @@ export function docsCheck(
   const mergedMigrations = mergeBase ? new Set(lsTree(root, mergeBase, MIGRATIONS_DIR)) : null
 
   const scoped = new Map<string, Adr[]>()
-  const { dirs } = indexFiles(files)
+  const { dirs } = ws.index
   for (const adr of adrs) {
     for (const dir of adr.scope) {
       if (!dirs.has(dir)) {
@@ -138,7 +137,7 @@ export function docsCheck(
       message: `the generated block is ${blockLines} lines, over the budget of ${AGENTS_BLOCK_MAX_LINES}; set cross-cutting: false on decisions not every change needs`,
     })
   }
-  const agentsCurrent = existsSync(path.join(root, AGENTS)) ? read(AGENTS) : null
+  const agentsCurrent = ws.readIfExists(AGENTS)
   const agents =
     agentsCurrent === null ? null : spliceBlock(agentsCurrent, block, AGENTS, false, errors)
   if (agentsCurrent === null)
@@ -153,14 +152,14 @@ export function docsCheck(
   ]
   const removals: string[] = []
   // An AGENTS.md that no ADR scopes any more still carries the markers, so it is found here.
-  const marked = files
+  const marked = ws.files
     .filter(
-      (f) => f !== AGENTS && path.posix.basename(f) === AGENTS && read(f).includes(BEGIN_MARKER),
+      (f) => f !== AGENTS && path.posix.basename(f) === AGENTS && ws.read(f).includes(BEGIN_MARKER),
     )
     .map((f) => path.posix.dirname(f))
   for (const dir of [...new Set([...scoped.keys(), ...marked])].sort()) {
     const file = `${dir}/${AGENTS}`
-    const current = existsSync(path.join(root, file)) ? read(file) : null
+    const current = ws.readIfExists(file)
     const heading = `# \`${dir}\``
     const entries = scoped.get(dir)
     if (entries) {
@@ -184,12 +183,9 @@ export function docsCheck(
   // The checks below validate the files as written, links into the outputs included.
   if (errors.length === 0) {
     for (const [file, content] of outputs) {
-      if (content === null) continue
-      const target = path.join(root, file)
-      const current = existsSync(target) ? readFileSync(target, 'utf8') : null
-      if (current === content) continue
+      if (content === null || ws.readIfExists(file) === content) continue
       if (write) {
-        writeFileSync(target, content)
+        writeFileSync(path.join(root, file), content)
         written.push(file)
       } else {
         errors.push({ file, message: `stale or was edited by hand; ${REGENERATE}` })
@@ -207,22 +203,21 @@ export function docsCheck(
       }
     }
   }
-  if (written.length > 0 || removed.length > 0) files = listFiles(root)
+  if (written.length > 0 || removed.length > 0) ws = new Workspace(root)
 
   const anchored = new Set<string>()
-  const index = indexFiles(files)
   const slugCache = new Map<string, Set<string>>()
   const headingSlugsOf = (file: string) => {
     let slugs = slugCache.get(file)
-    if (!slugs) slugCache.set(file, (slugs = headingSlugs(stripFrontmatter(read(file)))))
+    if (!slugs) slugCache.set(file, (slugs = headingSlugs(ws.markdown(file))))
     return slugs
   }
-  const resolve = (from: string, href: string) => resolveLink(from, href, index, headingSlugsOf)
+  const resolve = (from: string, href: string) => resolveLink(from, href, ws.index, headingSlugsOf)
 
   const evidenceLinks: string[] = []
-  for (const file of files.filter((f) => f.endsWith('.md'))) {
+  for (const file of ws.files.filter((f) => f.endsWith('.md'))) {
     const isAdr = file.startsWith(DECISIONS_DIR)
-    for (const href of markdownLinks(stripFrontmatter(read(file)))) {
+    for (const href of markdownLinks(ws.markdown(file))) {
       const link = resolve(file, href)
       if (link === null) continue
       if (link.error) errors.push({ file, message: link.error })
@@ -230,7 +225,7 @@ export function docsCheck(
     }
   }
 
-  for (const file of files) {
+  for (const file of ws.files) {
     if (file.startsWith('docs/') || file.endsWith('.md') || SCAN_SKIP.has(file)) continue
     const buffer = readFileSync(path.join(root, file))
     if (buffer.subarray(0, 8000).includes(0)) continue
@@ -267,7 +262,7 @@ export function docsCheck(
     })
   }
 
-  for (const file of files.filter((f) => f.startsWith(EVIDENCE_DIR))) {
+  for (const file of ws.files.filter((f) => f.startsWith(EVIDENCE_DIR))) {
     const covered = evidenceLinks.some((t) => file === t || file.startsWith(`${t}/`))
     if (!covered) {
       warnings.push({
@@ -313,7 +308,53 @@ export function docsCheck(
   }
 }
 
-function indexFiles(files: string[]) {
+interface FileIndex {
+  files: Set<string>
+  dirs: Set<string>
+}
+
+/** The repository as one run sees it: its files, each read and lexed at most once. */
+export class Workspace {
+  readonly root: string
+  readonly files: string[]
+  #texts = new Map<string, string>()
+  #markdown = new Map<string, Token[]>()
+  #index: FileIndex | undefined
+
+  constructor(root: string) {
+    this.root = root
+    this.files = listFiles(root)
+  }
+
+  get index(): FileIndex {
+    return (this.#index ??= indexFiles(this.files))
+  }
+
+  read(file: string): string {
+    let text = this.#texts.get(file)
+    if (text === undefined) {
+      text = readFileSync(path.join(this.root, file), 'utf8')
+      this.#texts.set(file, text)
+    }
+    return text
+  }
+
+  /** The Markdown body of `file`, after any frontmatter. */
+  markdown(file: string): Token[] {
+    let tokens = this.#markdown.get(file)
+    if (tokens === undefined) {
+      tokens = Lexer.lex(splitFrontmatter(this.read(file)).body)
+      this.#markdown.set(file, tokens)
+    }
+    return tokens
+  }
+
+  readIfExists(file: string): string | null {
+    return this.#texts.has(file) || existsSync(path.join(this.root, file)) ? this.read(file) : null
+  }
+}
+
+function indexFiles(files: string[]): FileIndex {
   const dirs = new Set([''])
   for (const file of files) {
     for (let i = file.indexOf('/'); i !== -1; i = file.indexOf('/', i + 1))
@@ -322,9 +363,9 @@ function indexFiles(files: string[]) {
   return { files: new Set(files), dirs }
 }
 
-function loadTags(root: string, files: string[], errors: Problem[]): Map<string, string> {
+function loadTags(ws: Workspace, errors: Problem[]): Map<string, string> {
   const tags = new Map<string, string>()
-  if (!files.includes(TAGS_FILE)) {
+  if (!ws.files.includes(TAGS_FILE)) {
     errors.push({
       file: TAGS_FILE,
       message: 'missing; create it as a map of tag to one-line description',
@@ -333,7 +374,7 @@ function loadTags(root: string, files: string[], errors: Problem[]): Map<string,
   }
   let data: unknown
   try {
-    data = parseYaml(readFileSync(path.join(root, TAGS_FILE), 'utf8'))
+    data = parseYaml(ws.read(TAGS_FILE))
   } catch (e) {
     errors.push({ file: TAGS_FILE, message: `not valid YAML: ${firstLine(e)}` })
     return tags
@@ -357,6 +398,7 @@ function loadTags(root: string, files: string[], errors: Problem[]): Map<string,
 function parseAdr(
   file: string,
   text: string,
+  tokens: Token[],
   vocabulary: Map<string, string>,
   errors: Problem[],
   notices: Problem[],
@@ -373,7 +415,7 @@ function parseAdr(
   }
   const fail = (message: string) => errors.push({ file, message })
 
-  const { data, body } = splitFrontmatter(text)
+  const { data } = splitFrontmatter(text)
   let fm: unknown = null
   if (data === null) {
     fail('missing frontmatter; copy it from docs/adr-template.md')
@@ -468,7 +510,6 @@ function parseAdr(
     else fail('active must be true or false')
   }
 
-  const tokens = Lexer.lex(body)
   const headings = tokens.filter((t): t is Tokens.Heading => t.type === 'heading')
   for (const heading of REQUIRED_HEADINGS) {
     if (!headings.some((h) => plainText(h.tokens) === heading)) {
@@ -734,7 +775,7 @@ interface Link {
 function resolveLink(
   from: string,
   href: string,
-  index: { files: Set<string>; dirs: Set<string> },
+  index: Workspace['index'],
   headingSlugsOf: (file: string) => Set<string>,
 ): Link | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith('//')) return null
@@ -762,19 +803,19 @@ function resolveLink(
   return { target }
 }
 
-function markdownLinks(text: string): string[] {
+function markdownLinks(tokens: Token[]): string[] {
   const hrefs: string[] = []
-  marked.walkTokens(Lexer.lex(text), (token) => {
+  marked.walkTokens(tokens, (token) => {
     if (token.type === 'link' || token.type === 'image') hrefs.push(token.href)
   })
   return hrefs
 }
 
-function headingSlugs(text: string): Set<string> {
+function headingSlugs(tokens: Token[]): Set<string> {
   const slugs = new Set<string>()
   // As github-slugger does, a suffix that would repeat an earlier slug is skipped.
   const occurrences = new Map<string, number>()
-  marked.walkTokens(Lexer.lex(text), (token) => {
+  marked.walkTokens(tokens, (token) => {
     if (token.type === 'html') {
       for (const [, id] of token.raw.matchAll(HTML_ID)) slugs.add(id)
     }
@@ -836,10 +877,6 @@ function splitFrontmatter(text: string): { data: string | null; body: string } {
     return { data: null, body: text }
   }
   return { data: text.slice(4, end + 1), body: text.slice(end + 4) }
-}
-
-function stripFrontmatter(text: string): string {
-  return splitFrontmatter(text).body
 }
 
 function byFilename(a: Adr, b: Adr): number {
