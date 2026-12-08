@@ -1,8 +1,8 @@
 /**
  * Checks migrations, which `sqlx` checksums: once a database has applied one, its text can't change.
  *
- *   node scripts/check_migrations.js [file…]               fail on CRLF line endings (all, or these)
- *   node scripts/check_migrations.js --guard [--base <ref>] fail on a change to a migration in a
+ *   node scripts/check-migrations.ts [file…]               fail on CRLF line endings (all, or these)
+ *   node scripts/check-migrations.ts --guard [--base <ref>] fail on a change to a migration in a
  *                                                           release tag, warn on one only in master
  *
  * The guard compares HEAD with its merge-base with <ref> (origin/master). A base or release tag git
@@ -109,7 +109,7 @@ if (import.meta.main) {
   /** @type {(message: string) => never} */
   const usage = (message) => {
     console.error(
-      `check_migrations: ${message}\nusage: check_migrations [file…] | --guard [--base <ref>]`,
+      `check-migrations: ${message}\nusage: check-migrations [file…] | --guard [--base <ref>]`,
     )
     process.exit(2)
   }
