@@ -1,5 +1,13 @@
 import type { Problem } from '../shared/report.ts'
 
+/**
+ * A problem that ends the unit `Findings.recover` wraps, such as a whole ADR or output file. Throw
+ * it only when nothing else in that unit is worth checking; otherwise report and carry on.
+ */
+export class Invalid extends Error {
+  override name = 'Invalid'
+}
+
 export class Findings {
   readonly errors: Problem[] = []
   readonly warnings: Problem[] = []
@@ -16,6 +24,17 @@ export class Findings {
 
   notice(file: string | undefined, message: string, line?: number): void {
     this.notices.push(problem(file, message, line))
+  }
+
+  /** What `check` returns, or `fallback` after reporting the `Invalid` it threw against `file`. */
+  recover<T>(file: string, check: () => T, fallback: T): T {
+    try {
+      return check()
+    } catch (error) {
+      if (!(error instanceof Invalid)) throw error
+      this.error(file, error.message)
+      return fallback
+    }
   }
 }
 

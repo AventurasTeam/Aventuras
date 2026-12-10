@@ -10,12 +10,12 @@ import {
   REGENERATE,
 } from './constants.ts'
 import type { Workspace } from './files.ts'
-import type { Findings } from './findings.ts'
+import { Invalid, type Findings } from './findings.ts'
 import { renderAgentsBlock, renderReadme, renderScopeBlock, spliceBlock } from './render.ts'
 
-/** Each generated file's intended content (null when it can't be rendered), and files to delete. */
+/** Each generated file's intended content, and files to delete. */
 interface OutputPlan {
-  outputs: [file: string, content: string | null][]
+  outputs: [file: string, content: string][]
   removals: string[]
 }
 
@@ -43,13 +43,9 @@ export function planOutputs(
   found: Findings,
 ): OutputPlan {
   const scoped = scopeAdrs(ws, adrs, found)
-  const plan: OutputPlan = {
-    outputs: [
-      [README, renderReadme(adrs, tags, bySlug)],
-      [AGENTS, rootAgents(ws, adrs, found)],
-    ],
-    removals: [],
-  }
+  const plan: OutputPlan = { outputs: [[README, renderReadme(adrs, tags, bySlug)]], removals: [] }
+  const root = found.recover(AGENTS, () => rootAgents(ws, adrs, found), null)
+  if (root !== null) plan.outputs.push([AGENTS, root])
   // An AGENTS.md that no ADR scopes any more still carries the markers, so it is found here.
   const withMarkers = ws.files
     .filter(
@@ -57,12 +53,17 @@ export function planOutputs(
     )
     .map((f) => path.posix.dirname(f))
   for (const dir of [...new Set(scoped.keys()).union(new Set(withMarkers))].sort()) {
-    planScopedAgents(ws, dir, scoped.get(dir), bySlug, plan, found)
+    const file = `${dir}/${AGENTS}`
+    found.recover(
+      file,
+      () => planScopedAgents(ws, file, dir, scoped.get(dir), bySlug, plan),
+      undefined,
+    )
   }
   return plan
 }
 
-function rootAgents(ws: Workspace, adrs: Adr[], found: Findings): string | null {
+function rootAgents(ws: Workspace, adrs: Adr[], found: Findings): string {
   const block = renderAgentsBlock(adrs)
   const blockLines = block.split('\n').length - 2
   if (blockLines > AGENTS_BLOCK_MAX_LINES) {
@@ -73,37 +74,32 @@ function rootAgents(ws: Workspace, adrs: Adr[], found: Findings): string | null 
   }
   const current = ws.readIfExists(AGENTS)
   if (current === null) {
-    found.error(AGENTS, `missing; create it with the ${BEGIN_MARKER} and ${END_MARKER} lines`)
-    return null
+    throw new Invalid(`missing; create it with the ${BEGIN_MARKER} and ${END_MARKER} lines`)
   }
-  return spliceBlock(current, block, AGENTS, false, found)
+  return spliceBlock(current, block, false)
 }
 
 /** The AGENTS.md in `dir`: its block for `entries`, or, with none, the file without its block. */
 function planScopedAgents(
   ws: Workspace,
+  file: string,
   dir: string,
   entries: Adr[] | undefined,
   bySlug: Map<string, Adr>,
   plan: OutputPlan,
-  found: Findings,
 ): void {
-  const file = `${dir}/${AGENTS}`
   const current = ws.readIfExists(file)
   const heading = `# \`${dir}\``
   if (entries) {
     const block = renderScopeBlock(dir, entries, bySlug)
     plan.outputs.push([
       file,
-      current === null
-        ? `${heading}\n\n${block}\n`
-        : spliceBlock(current, block, file, true, found),
+      current === null ? `${heading}\n\n${block}\n` : spliceBlock(current, block, true),
     ])
     return
   }
   if (current === null) return
-  const rest = spliceBlock(current, null, file, false, found)
-  if (rest === null) return
+  const rest = spliceBlock(current, null, false)
   // Only what --write itself created is deleted; any hand-written text keeps the file.
   if (rest.trim() === heading || rest.trim() === '') plan.removals.push(file)
   else plan.outputs.push([file, rest])
@@ -119,7 +115,7 @@ export function applyOutputs(
   const written: string[] = []
   const removed: string[] = []
   for (const [file, content] of plan.outputs) {
-    if (content === null || ws.readIfExists(file) === content) continue
+    if (ws.readIfExists(file) === content) continue
     if (write) {
       writeFileSync(path.join(ws.root, file), content)
       written.push(file)

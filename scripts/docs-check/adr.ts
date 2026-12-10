@@ -2,7 +2,7 @@ import path from 'node:path'
 import type { Token, Tokens } from 'marked'
 import { DECISIONS_DIR, FILENAME, SLUG, TAGS_FILE } from './constants.ts'
 import type { Workspace } from './files.ts'
-import type { Findings } from './findings.ts'
+import { Invalid, type Findings } from './findings.ts'
 import { isStringList, oneLine, readFrontmatter } from './frontmatter.ts'
 import { plainText } from './markdown.ts'
 
@@ -44,8 +44,8 @@ export function isDecision(file: string): boolean {
 export function parseAdrs(ws: Workspace, tags: Map<string, string>, found: Findings): Adr[] {
   return ws.files
     .filter(isDecision)
-    .map((f) => parseAdr(f, ws.read(f), ws.markdown(f), tags, found))
-    .filter((a): a is Adr => a !== null)
+    .map((f) => found.recover(f, () => parseAdr(f, ws.read(f), ws.markdown(f), tags, found), null))
+    .filter((adr) => adr !== null)
     .sort(byFilename)
 }
 
@@ -55,9 +55,8 @@ function parseAdr(
   tokens: Token[],
   vocabulary: Map<string, string>,
   found: Findings,
-): Adr | null {
+): Adr {
   const slug = parseFilename(file, found)
-  if (slug === null) return null
   const fail: Fail = (message) => found.error(file, message)
 
   const { front, problem } = readFrontmatter(text)
@@ -81,13 +80,10 @@ function parseAdr(
   return { path: file, slug, summary, tags, scope, crossCutting, supersededBy, state }
 }
 
-/** The slug in a `YYYY-MM-DD-slug.md` name, or null when the name doesn't fit. */
-function parseFilename(file: string, found: Findings): string | null {
+/** The slug in a `YYYY-MM-DD-slug.md` name. */
+function parseFilename(file: string, found: Findings): string {
   const match = FILENAME.exec(path.posix.basename(file))
-  if (!match) {
-    found.error(file, 'name it YYYY-MM-DD-slug.md, with a lowercase kebab-case slug')
-    return null
-  }
+  if (!match) throw new Invalid('name it YYYY-MM-DD-slug.md, with a lowercase kebab-case slug')
   const [, year, month, day, slug] = match
   if (!isRealDate(Number(year), Number(month), Number(day))) {
     found.error(file, `${year}-${month}-${day} is not a real date; fix the filename`)

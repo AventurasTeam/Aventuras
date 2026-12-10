@@ -1,20 +1,19 @@
 import { SLUG, TAGS_FILE } from './constants.ts'
 import type { Workspace } from './files.ts'
-import type { Findings } from './findings.ts'
+import { Invalid, type Findings } from './findings.ts'
 import { oneLine, parseYamlMap } from './frontmatter.ts'
 
 /** The tag vocabulary, in file order: tag to one-line description. */
 export function loadTags(ws: Workspace, found: Findings): Map<string, string> {
-  const tags = new Map<string, string>()
+  return found.recover(TAGS_FILE, () => readTags(ws, found), new Map())
+}
+
+function readTags(ws: Workspace, found: Findings): Map<string, string> {
   if (!ws.files.includes(TAGS_FILE)) {
-    found.error(TAGS_FILE, 'missing; create it as a map of tag to one-line description')
-    return tags
+    throw new Invalid('missing; create it as a map of tag to one-line description')
   }
   const data = parseYamlMap(ws.read(TAGS_FILE), 'a map of tag to one-line description')
-  if (typeof data === 'string') {
-    found.error(TAGS_FILE, data)
-    return tags
-  }
+  const tags = new Map<string, string>()
   for (const [tag, description] of Object.entries(data)) {
     if (!SLUG.test(tag)) found.error(TAGS_FILE, `tag "${tag}" must be lowercase kebab-case`)
     if (typeof description !== 'string' || !description.trim()) {

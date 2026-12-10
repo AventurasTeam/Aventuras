@@ -1,4 +1,5 @@
 import { parse as parseYaml } from 'yaml'
+import { Invalid } from './findings.ts'
 
 type YamlMap = Record<string, unknown>
 
@@ -17,22 +18,27 @@ export function readFrontmatter(text: string): { front: YamlMap; problem?: strin
   if (data === null) {
     return { front: {}, problem: 'missing frontmatter; copy it from docs/adr-template.md' }
   }
-  const front = parseYamlMap(data, 'a map of fields')
-  return typeof front === 'string' ? { front: {}, problem: `frontmatter ${front}` } : { front }
+  try {
+    return { front: parseYamlMap(data, 'a map of fields') }
+  } catch (error) {
+    if (!(error instanceof Invalid)) throw error
+    return { front: {}, problem: `frontmatter ${error.message}` }
+  }
 }
 
-/** `text` as a YAML map, empty when `text` is, or why it is not `expected`. */
-export function parseYamlMap(text: string, expected: string): YamlMap | string {
+/** `text` as a YAML map, empty when `text` is; throws `Invalid` saying why it is not `expected`. */
+export function parseYamlMap(text: string, expected: string): YamlMap {
   let value: unknown
   try {
     value = parseYaml(text) ?? {}
   } catch (error) {
     const message = Error.isError(error) ? error.message : String(error)
-    return `is not valid YAML: ${message.split('\n')[0]}`
+    throw new Invalid(`is not valid YAML: ${message.split('\n')[0]}`)
   }
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as YamlMap)
-    : `must be ${expected}`
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Invalid(`must be ${expected}`)
+  }
+  return value as YamlMap
 }
 
 export function isStringList(value: unknown): value is string[] {

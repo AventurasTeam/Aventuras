@@ -1,7 +1,7 @@
 import path from 'node:path'
 import { isListed, type Adr } from './adr.ts'
 import { BEGIN_MARKER, END_MARKER, REGENERATE } from './constants.ts'
-import type { Findings } from './findings.ts'
+import { Invalid } from './findings.ts'
 
 export function renderReadme(
   adrs: Adr[],
@@ -69,13 +69,7 @@ export function renderAgentsBlock(adrs: Adr[]): string {
  * Replaces the generated block in `text` with `block`, or removes it, markers and all, when `block`
  * is null. With `append`, a file without markers gets the block at its end.
  */
-export function spliceBlock(
-  text: string,
-  block: string | null,
-  file: string,
-  append: boolean,
-  found: Findings,
-): string | null {
+export function spliceBlock(text: string, block: string | null, append: boolean): string {
   const lines = text.split('\n')
   const begins = lines.flatMap((l, i) => (l.trim() === BEGIN_MARKER ? [i] : []))
   const ends = lines.flatMap((l, i) => (l.trim() === END_MARKER ? [i] : []))
@@ -83,11 +77,9 @@ export function spliceBlock(
     return `${text.trimEnd()}\n\n${block}\n`
   }
   if (begins.length !== 1 || ends.length !== 1 || begins[0] > ends[0]) {
-    found.error(
-      file,
+    throw new Invalid(
       `needs exactly one ${BEGIN_MARKER} line followed by one ${END_MARKER} line; restore them and ${REGENERATE}`,
     )
-    return null
   }
   if (block !== null) {
     return [...lines.slice(0, begins[0]), block, ...lines.slice(ends[0] + 1)].join('\n')
