@@ -1,6 +1,5 @@
 import { unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import type { Problem } from '../shared/report.ts'
 import { isListed, type Adr } from './adr.ts'
 import {
   AGENTS,
@@ -11,6 +10,7 @@ import {
   REGENERATE,
 } from './constants.ts'
 import type { Workspace } from './files.ts'
+import type { Findings } from './findings.ts'
 import { renderAgentsBlock, renderReadme, renderScopeBlock, spliceBlock } from './render.ts'
 
 /** Each generated file's intended content (null when it can't be rendered), and files to delete. */
@@ -20,16 +20,13 @@ interface OutputPlan {
 }
 
 /** The listed ADRs scoped to each directory; reports scopes that are not directories. */
-function scopeAdrs(ws: Workspace, adrs: Adr[], errors: Problem[]): Map<string, Adr[]> {
+function scopeAdrs(ws: Workspace, adrs: Adr[], found: Findings): Map<string, Adr[]> {
   const { dirs } = ws.index
   const scoped = new Map<string, Adr[]>()
   for (const adr of adrs) {
     for (const dir of adr.scope) {
       if (!dirs.has(dir)) {
-        errors.push({
-          file: adr.path,
-          message: `scope ${dir} is not a directory in the repository; update scope`,
-        })
+        found.error(adr.path, `scope ${dir} is not a directory in the repository; update scope`)
       } else if (isListed(adr)) {
         scoped.set(dir, [...(scoped.get(dir) ?? []), adr])
       }
@@ -43,13 +40,13 @@ export function planOutputs(
   adrs: Adr[],
   tags: Map<string, string>,
   bySlug: Map<string, Adr>,
-  errors: Problem[],
+  found: Findings,
 ): OutputPlan {
-  const scoped = scopeAdrs(ws, adrs, errors)
+  const scoped = scopeAdrs(ws, adrs, found)
   const plan: OutputPlan = {
     outputs: [
       [README, renderReadme(adrs, tags, bySlug)],
-      [AGENTS, rootAgents(ws, adrs, errors)],
+      [AGENTS, rootAgents(ws, adrs, found)],
     ],
     removals: [],
   }
@@ -60,29 +57,26 @@ export function planOutputs(
     )
     .map((f) => path.posix.dirname(f))
   for (const dir of [...new Set(scoped.keys()).union(new Set(withMarkers))].sort()) {
-    planScopedAgents(ws, dir, scoped.get(dir), bySlug, plan, errors)
+    planScopedAgents(ws, dir, scoped.get(dir), bySlug, plan, found)
   }
   return plan
 }
 
-function rootAgents(ws: Workspace, adrs: Adr[], errors: Problem[]): string | null {
+function rootAgents(ws: Workspace, adrs: Adr[], found: Findings): string | null {
   const block = renderAgentsBlock(adrs)
   const blockLines = block.split('\n').length - 2
   if (blockLines > AGENTS_BLOCK_MAX_LINES) {
-    errors.push({
-      file: AGENTS,
-      message: `the generated block is ${blockLines} lines, over the budget of ${AGENTS_BLOCK_MAX_LINES}; set cross-cutting: false on decisions not every change needs`,
-    })
+    found.error(
+      AGENTS,
+      `the generated block is ${blockLines} lines, over the budget of ${AGENTS_BLOCK_MAX_LINES}; set cross-cutting: false on decisions not every change needs`,
+    )
   }
   const current = ws.readIfExists(AGENTS)
   if (current === null) {
-    errors.push({
-      file: AGENTS,
-      message: `missing; create it with the ${BEGIN_MARKER} and ${END_MARKER} lines`,
-    })
+    found.error(AGENTS, `missing; create it with the ${BEGIN_MARKER} and ${END_MARKER} lines`)
     return null
   }
-  return spliceBlock(current, block, AGENTS, false, errors)
+  return spliceBlock(current, block, AGENTS, false, found)
 }
 
 /** The AGENTS.md in `dir`: its block for `entries`, or, with none, the file without its block. */
@@ -92,7 +86,7 @@ function planScopedAgents(
   entries: Adr[] | undefined,
   bySlug: Map<string, Adr>,
   plan: OutputPlan,
-  errors: Problem[],
+  found: Findings,
 ): void {
   const file = `${dir}/${AGENTS}`
   const current = ws.readIfExists(file)
@@ -103,12 +97,12 @@ function planScopedAgents(
       file,
       current === null
         ? `${heading}\n\n${block}\n`
-        : spliceBlock(current, block, file, true, errors),
+        : spliceBlock(current, block, file, true, found),
     ])
     return
   }
   if (current === null) return
-  const rest = spliceBlock(current, null, file, false, errors)
+  const rest = spliceBlock(current, null, file, false, found)
   if (rest === null) return
   // Only what --write itself created is deleted; any hand-written text keeps the file.
   if (rest.trim() === heading || rest.trim() === '') plan.removals.push(file)
@@ -120,7 +114,7 @@ export function applyOutputs(
   ws: Workspace,
   plan: OutputPlan,
   write: boolean,
-  errors: Problem[],
+  found: Findings,
 ): { written: string[]; removed: string[] } {
   const written: string[] = []
   const removed: string[] = []
@@ -130,7 +124,7 @@ export function applyOutputs(
       writeFileSync(path.join(ws.root, file), content)
       written.push(file)
     } else {
-      errors.push({ file, message: `stale or was edited by hand; ${REGENERATE}` })
+      found.error(file, `stale or was edited by hand; ${REGENERATE}`)
     }
   }
   for (const file of plan.removals) {
@@ -138,10 +132,7 @@ export function applyOutputs(
       unlinkSync(path.join(ws.root, file))
       removed.push(file)
     } else {
-      errors.push({
-        file,
-        message: `holds only a generated block that no ADR scopes any more; ${REGENERATE}`,
-      })
+      found.error(file, `holds only a generated block that no ADR scopes any more; ${REGENERATE}`)
     }
   }
   return { written, removed }

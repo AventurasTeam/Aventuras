@@ -1,8 +1,8 @@
 import path from 'node:path'
 import type { Token, Tokens } from 'marked'
-import type { Problem } from '../shared/report.ts'
 import { DECISIONS_DIR, FILENAME, SLUG, TAGS_FILE } from './constants.ts'
 import type { Workspace } from './files.ts'
+import type { Findings } from './findings.ts'
 import { isStringList, oneLine, readFrontmatter } from './frontmatter.ts'
 import { plainText } from './markdown.ts'
 
@@ -41,15 +41,10 @@ export function isDecision(file: string): boolean {
 }
 
 /** Every ADR under docs/decisions/ that has a valid name, in filename order. */
-export function parseAdrs(
-  ws: Workspace,
-  tags: Map<string, string>,
-  errors: Problem[],
-  notices: Problem[],
-): Adr[] {
+export function parseAdrs(ws: Workspace, tags: Map<string, string>, found: Findings): Adr[] {
   return ws.files
     .filter(isDecision)
-    .map((f) => parseAdr(f, ws.read(f), ws.markdown(f), tags, errors, notices))
+    .map((f) => parseAdr(f, ws.read(f), ws.markdown(f), tags, found))
     .filter((a): a is Adr => a !== null)
     .sort(byFilename)
 }
@@ -59,12 +54,11 @@ function parseAdr(
   text: string,
   tokens: Token[],
   vocabulary: Map<string, string>,
-  errors: Problem[],
-  notices: Problem[],
+  found: Findings,
 ): Adr | null {
-  const slug = parseFilename(file, errors)
+  const slug = parseFilename(file, found)
   if (slug === null) return null
-  const fail: Fail = (message) => errors.push({ file, message })
+  const fail: Fail = (message) => found.error(file, message)
 
   const { front, problem } = readFrontmatter(text)
   if (problem) fail(problem)
@@ -73,9 +67,7 @@ function parseAdr(
       fail(`unknown frontmatter key "${key}"; allowed: ${FRONTMATTER_KEYS.join(', ')}`)
     }
   }
-  const summary = parseSummary(front.summary, fail, (notice) =>
-    notices.push({ file, message: notice }),
-  )
+  const summary = parseSummary(front.summary, fail, (notice) => found.notice(file, notice))
   const tags = parseTags(front.tags, vocabulary, fail)
   const scope = parseScope(front.scope, fail)
   const crossCutting = parseBoolean(front['cross-cutting'], 'cross-cutting', false, fail)
@@ -90,15 +82,15 @@ function parseAdr(
 }
 
 /** The slug in a `YYYY-MM-DD-slug.md` name, or null when the name doesn't fit. */
-function parseFilename(file: string, errors: Problem[]): string | null {
+function parseFilename(file: string, found: Findings): string | null {
   const match = FILENAME.exec(path.posix.basename(file))
   if (!match) {
-    errors.push({ file, message: 'name it YYYY-MM-DD-slug.md, with a lowercase kebab-case slug' })
+    found.error(file, 'name it YYYY-MM-DD-slug.md, with a lowercase kebab-case slug')
     return null
   }
   const [, year, month, day, slug] = match
   if (!isRealDate(Number(year), Number(month), Number(day))) {
-    errors.push({ file, message: `${year}-${month}-${day} is not a real date; fix the filename` })
+    found.error(file, `${year}-${month}-${day} is not a real date; fix the filename`)
   }
   return slug
 }
@@ -206,46 +198,40 @@ function stateOf(active: boolean, supersededBy: string | undefined): State {
 }
 
 /** ADRs by slug; reports duplicate slugs and broken supersession chains. */
-export function indexAdrs(adrs: Adr[], errors: Problem[]): Map<string, Adr> {
+export function indexAdrs(adrs: Adr[], found: Findings): Map<string, Adr> {
   const bySlug = new Map<string, Adr>()
   for (const adr of adrs) {
     const other = bySlug.get(adr.slug)
     if (other) {
-      errors.push({
-        file: adr.path,
-        message: `slug "${adr.slug}" is already used by ${other.path}; rename one`,
-      })
+      found.error(adr.path, `slug "${adr.slug}" is already used by ${other.path}; rename one`)
     } else {
       bySlug.set(adr.slug, adr)
     }
   }
-  for (const adr of adrs) checkSuccessor(adr, bySlug, errors)
+  for (const adr of adrs) checkSuccessor(adr, bySlug, found)
   return bySlug
 }
 
-function checkSuccessor(adr: Adr, bySlug: Map<string, Adr>, errors: Problem[]): void {
+function checkSuccessor(adr: Adr, bySlug: Map<string, Adr>, found: Findings): void {
   if (!adr.supersededBy) return
   const successor = bySlug.get(adr.supersededBy)
   if (!successor) {
-    errors.push({
-      file: adr.path,
-      message: `superseded-by names "${adr.supersededBy}", which no ADR has`,
-    })
+    found.error(adr.path, `superseded-by names "${adr.supersededBy}", which no ADR has`)
     return
   }
   if (adr.state === 'deprecated' && successor.state !== 'active') {
-    errors.push({
-      file: adr.path,
-      message: `deprecated, but its successor ${successor.slug} is ${successor.state}; point superseded-by at an active ADR`,
-    })
+    found.error(
+      adr.path,
+      `deprecated, but its successor ${successor.slug} is ${successor.state}; point superseded-by at an active ADR`,
+    )
   }
   const chain = [adr.slug]
   for (let next: Adr | undefined = successor; next; next = bySlug.get(next.supersededBy ?? '')) {
     if (chain.includes(next.slug)) {
-      errors.push({
-        file: adr.path,
-        message: `superseded-by loops (${[...chain, next.slug].join(' → ')}); break the cycle`,
-      })
+      found.error(
+        adr.path,
+        `superseded-by loops (${[...chain, next.slug].join(' → ')}); break the cycle`,
+      )
       break
     }
     chain.push(next.slug)

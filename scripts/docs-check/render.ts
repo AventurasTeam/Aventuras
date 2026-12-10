@@ -1,7 +1,7 @@
 import path from 'node:path'
-import type { Problem } from '../shared/report.ts'
 import { isListed, type Adr } from './adr.ts'
 import { BEGIN_MARKER, END_MARKER, REGENERATE } from './constants.ts'
+import type { Findings } from './findings.ts'
 
 export function renderReadme(
   adrs: Adr[],
@@ -74,7 +74,7 @@ export function spliceBlock(
   block: string | null,
   file: string,
   append: boolean,
-  errors: Problem[],
+  found: Findings,
 ): string | null {
   const lines = text.split('\n')
   const begins = lines.flatMap((l, i) => (l.trim() === BEGIN_MARKER ? [i] : []))
@@ -83,10 +83,10 @@ export function spliceBlock(
     return `${text.trimEnd()}\n\n${block}\n`
   }
   if (begins.length !== 1 || ends.length !== 1 || begins[0] > ends[0]) {
-    errors.push({
+    found.error(
       file,
-      message: `needs exactly one ${BEGIN_MARKER} line followed by one ${END_MARKER} line; restore them and ${REGENERATE}`,
-    })
+      `needs exactly one ${BEGIN_MARKER} line followed by one ${END_MARKER} line; restore them and ${REGENERATE}`,
+    )
     return null
   }
   if (block !== null) {

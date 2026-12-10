@@ -1,9 +1,9 @@
 import path from 'node:path'
 import { findMergeBase, lsTree, readBlobs } from '../shared/git.ts'
 import { isMigration, MIGRATIONS_DIR } from '../shared/migrations.ts'
-import type { Problem } from '../shared/report.ts'
 import { isDecision, type Adr } from './adr.ts'
 import { DECISIONS_DIR, FILENAME } from './constants.ts'
+import type { Findings } from './findings.ts'
 import { oneLine, readFrontmatter } from './frontmatter.ts'
 
 /** What was already merged: the ADRs and migrations at HEAD's merge-base with `base`. */
@@ -39,7 +39,7 @@ export function checkMergedSummaries(
   root: string,
   { mergeBase, adrs }: Merged,
   bySlug: Map<string, Adr>,
-  errors: Problem[],
+  found: Findings,
 ): void {
   const named = adrs.flatMap((file) => {
     const match = FILENAME.exec(path.posix.basename(file))
@@ -54,15 +54,15 @@ export function checkMergedSummaries(
     if (summary === null) return
     const current = bySlug.get(slug)
     if (!current) {
-      errors.push({
+      found.error(
         file,
-        message: `merged ADR ${slug} was removed or renamed; restore it, and retire it with active: false instead`,
-      })
+        `merged ADR ${slug} was removed or renamed; restore it, and retire it with active: false instead`,
+      )
     } else if (current.summary && current.summary !== summary) {
-      errors.push({
-        file: current.path,
-        message: `the summary of a merged ADR is its ruling and must stay "${summary}"; restore it, and supersede the ADR to change the ruling`,
-      })
+      found.error(
+        current.path,
+        `the summary of a merged ADR is its ruling and must stay "${summary}"; restore it, and supersede the ADR to change the ruling`,
+      )
     }
   })
 }

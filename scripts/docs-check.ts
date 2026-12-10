@@ -14,6 +14,7 @@
  */
 import { indexAdrs, parseAdrs } from './docs-check/adr.ts'
 import { Workspace } from './docs-check/files.ts'
+import { Findings } from './docs-check/findings.ts'
 import { checkEvidence, checkReachability, checkSectionSizes } from './docs-check/health.ts'
 import { checkMergedSummaries, readMerged } from './docs-check/history.ts'
 import { linkResolver } from './docs-check/links.ts'
@@ -44,32 +45,32 @@ export function docsCheck(
   root: string,
   { write = false, strict = false, base, requireBase = false }: Options = {},
 ): Result {
-  const errors: Problem[] = []
-  const warnings: Problem[] = []
-  const notices: Problem[] = []
+  const found = new Findings()
+  const { errors, warnings, notices } = found
 
   let ws = new Workspace(root)
-  const tags = loadTags(ws, errors)
-  const adrs = parseAdrs(ws, tags, errors, notices)
-  const bySlug = indexAdrs(adrs, errors)
+  const tags = loadTags(ws, found)
+  const adrs = parseAdrs(ws, tags, found)
+  const bySlug = indexAdrs(adrs, found)
 
-  const unresolved = requireBase ? errors : warnings
-  const merged = base ? readMerged(root, base, (message) => unresolved.push({ message })) : null
-  if (merged) checkMergedSummaries(root, merged, bySlug, errors)
+  const unresolved = (message: string) =>
+    requireBase ? found.error(undefined, message) : found.warning(undefined, message)
+  const merged = base ? readMerged(root, base, unresolved) : null
+  if (merged) checkMergedSummaries(root, merged, bySlug, found)
 
-  const plan = planOutputs(ws, adrs, tags, bySlug, errors)
+  const plan = planOutputs(ws, adrs, tags, bySlug, found)
   // Outputs rendered from invalid inputs could leave an ADR out, so none is written or removed.
   // The checks below validate the files as written, links into the outputs included.
   const { written, removed } =
-    errors.length === 0 ? applyOutputs(ws, plan, write, errors) : { written: [], removed: [] }
+    errors.length === 0 ? applyOutputs(ws, plan, write, found) : { written: [], removed: [] }
   if (written.length > 0 || removed.length > 0) ws = new Workspace(root)
 
   const resolve = linkResolver(ws)
-  const evidenceLinks = checkMarkdownLinks(ws, resolve, errors)
-  const anchored = scanSource(ws, bySlug, resolve, merged, errors)
-  checkEvidence(ws.files, evidenceLinks, warnings)
-  checkReachability(adrs, anchored, warnings, notices)
-  checkSectionSizes(adrs, tags, notices)
+  const evidenceLinks = checkMarkdownLinks(ws, resolve, found)
+  const anchored = scanSource(ws, bySlug, resolve, merged, found)
+  checkEvidence(ws.files, evidenceLinks, found)
+  checkReachability(adrs, anchored, found)
+  checkSectionSizes(adrs, tags, found)
 
   return {
     ok: errors.length === 0 && (!strict || warnings.length === 0),
