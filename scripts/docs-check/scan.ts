@@ -1,8 +1,8 @@
 import { grepFiles } from '../shared/git.ts'
 import { isMigration } from '../shared/migrations.ts'
 import type { Problem } from '../shared/report.ts'
-import { anchorProblem, type Adr } from './adr.ts'
-import { DECISIONS_DIR, EVIDENCE_DIR } from './constants.ts'
+import { anchorProblem, isDecision, type Adr } from './adr.ts'
+import { EVIDENCE_DIR } from './constants.ts'
 import type { Workspace } from './files.ts'
 import type { Merged } from './history.ts'
 import type { Resolve } from './links.ts'
@@ -21,7 +21,7 @@ function isSkipped(file: string): boolean {
 export function checkMarkdownLinks(ws: Workspace, resolve: Resolve, errors: Problem[]): string[] {
   const evidenceLinks: string[] = []
   for (const file of ws.files.filter((f) => f.endsWith('.md'))) {
-    const isAdr = file.startsWith(DECISIONS_DIR)
+    const isAdr = isDecision(file)
     for (const href of markdownLinks(ws.markdown(file))) {
       const link = resolve(file, href)
       if (link === null) continue

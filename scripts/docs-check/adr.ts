@@ -36,6 +36,10 @@ const GLOB = /[*?[\]{}!\\]/
 
 type Fail = (message: string) => void
 
+export function isDecision(file: string): boolean {
+  return file.startsWith(DECISIONS_DIR) && file.endsWith('.md')
+}
+
 /** Every ADR under docs/decisions/ that has a valid name, in filename order. */
 export function parseAdrs(
   ws: Workspace,
@@ -44,7 +48,7 @@ export function parseAdrs(
   notices: Problem[],
 ): Adr[] {
   return ws.files
-    .filter((f) => f.startsWith(DECISIONS_DIR) && f.endsWith('.md'))
+    .filter(isDecision)
     .map((f) => parseAdr(f, ws.read(f), ws.markdown(f), tags, errors, notices))
     .filter((a): a is Adr => a !== null)
     .sort(byFilename)

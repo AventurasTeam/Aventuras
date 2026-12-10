@@ -2,7 +2,7 @@ import path from 'node:path'
 import { findMergeBase, lsTree, readBlobs } from '../shared/git.ts'
 import { isMigration, MIGRATIONS_DIR } from '../shared/migrations.ts'
 import type { Problem } from '../shared/report.ts'
-import type { Adr } from './adr.ts'
+import { isDecision, type Adr } from './adr.ts'
 import { DECISIONS_DIR, FILENAME } from './constants.ts'
 import { oneLine, readFrontmatter } from './frontmatter.ts'
 
@@ -25,7 +25,7 @@ export function readMerged(
   return {
     base,
     mergeBase,
-    adrs: files.filter((f) => f.startsWith(DECISIONS_DIR) && f.endsWith('.md')),
+    adrs: files.filter(isDecision),
     migrations: new Set(files.filter(isMigration)),
   }
 }
