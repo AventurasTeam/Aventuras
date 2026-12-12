@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { createFetchWithCapture } from './fetch'
 
@@ -230,6 +230,91 @@ describe('createFetchWithCapture', () => {
         streamed: false,
       })
       expect(await response.json()).toEqual({ ok: true })
+    })
+  })
+
+  // The rewrite runs before the Request is built, so the body captured is the body sent.
+  describe('with a body rewrite', () => {
+    const rewriteBody = vi.fn((body: Record<string, unknown>) => ({ ...body, top_k: 7 }))
+
+    beforeEach(() => {
+      rewriteBody.mockClear()
+    })
+
+    const rewriting = (fetchImpl: typeof fetch) =>
+      createFetchWithCapture({ source: 'unit-test', fetchImpl, rewriteBody })
+
+    const sentRequest = (fetchImpl: Mock<typeof fetch>): Request =>
+      fetchImpl.mock.calls[0]?.[0] as Request
+
+    it('rewrites a JSON-object body before capture, and sends what it captured', async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'))
+
+      await rewriting(fetchImpl)('https://example.test/v1/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-test': '1' },
+        body: JSON.stringify({ model: 'm', messages: [] }),
+      })
+
+      const sent = sentRequest(fetchImpl)
+      const sentBody = await sent.text()
+      expect(rewriteBody).toHaveBeenCalledOnce()
+      expect(rewriteBody).toHaveBeenCalledWith({ model: 'm', messages: [] })
+      expect(JSON.parse(sentBody)).toEqual({ model: 'm', messages: [], top_k: 7 })
+      expect(sent.headers.get('x-test')).toBe('1')
+      expect(sink.beginCall).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'POST', requestBody: sentBody }),
+      )
+    })
+
+    it('passes a GET through untouched', async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'))
+
+      await rewriting(fetchImpl)('https://example.test/v1/models', { method: 'GET' })
+
+      expect(rewriteBody).not.toHaveBeenCalled()
+      expect(sentRequest(fetchImpl).method).toBe('GET')
+      expect(sink.beginCall).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'GET', requestBody: undefined }),
+      )
+    })
+
+    // The Request refuses a GET or HEAD body; the rewrite never runs on one first.
+    it.each(['GET', 'HEAD'])('never rewrites a %s body', async (method) => {
+      const fetchImpl = vi.fn<typeof fetch>()
+
+      await expect(
+        rewriting(fetchImpl)('https://example.test/v1/models', { method, body: '{"a":1}' }),
+      ).rejects.toThrow(TypeError)
+      expect(rewriteBody).not.toHaveBeenCalled()
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a JSON array', '[{"role":"user"}]'],
+      ['a JSON string', '"hello"'],
+      ['JSON null', 'null'],
+      ['text that is not JSON', 'hello'],
+    ])('passes %s through untouched', async (_label, body) => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'))
+
+      await rewriting(fetchImpl)('https://example.test/v1/chat', { method: 'POST', body })
+
+      expect(rewriteBody).not.toHaveBeenCalled()
+      expect(await sentRequest(fetchImpl).text()).toBe(body)
+      expect(sink.beginCall).toHaveBeenCalledWith(expect.objectContaining({ requestBody: body }))
+    })
+
+    it('passes a body that is not a string through untouched', async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'))
+
+      await rewriting(fetchImpl)('https://example.test/v1/upload', {
+        method: 'POST',
+        body: new URLSearchParams({ a: '1' }),
+      })
+
+      expect(rewriteBody).not.toHaveBeenCalled()
+      expect(await sentRequest(fetchImpl).text()).toBe('a=1')
     })
   })
 })

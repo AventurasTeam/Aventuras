@@ -74,4 +74,19 @@ describe('createFetchWithCapture over the native transport', () => {
 
     expectPostBodyCapturedAndSent()
   })
+
+  // expo/fetch sends init.body, never the Request's: the rewrite must land there.
+  it('sends the rewritten body over the native transport, and captures the same text', async () => {
+    await createFetchWithCapture({
+      source: 'unit-test',
+      rewriteBody: (body) => ({ ...body, top_k: 7 }),
+    })(CHAT_URL, { method: 'POST', body: '{"model":"m"}' })
+
+    const merged = '{"model":"m","top_k":7}'
+    expect(expoFetch).toHaveBeenCalledOnce()
+    expect(expoFetch.mock.calls[0]?.[1]?.body).toBe(merged)
+    expect(sink.beginCall).toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'POST', requestBody: merged }),
+    )
+  })
 })

@@ -5,9 +5,10 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { extractReasoningMiddleware, wrapLanguageModel, type LanguageModel } from 'ai'
 
-import { registerProviderSecrets } from '@/lib/diagnostics'
+import { logger, registerProviderSecrets } from '@/lib/diagnostics'
 
 import type { ModelSettings } from '../db'
+import { droppedCustomJsonPaths, mergeCustomJson } from './custom-json'
 import { browserAccessHeaders, providerBase, type ProviderType } from './provider-wire'
 import { noFinishSignalMiddleware } from './reply-cut-off'
 import { makeScenarioFetch, type StubScenario } from './stub/scenarios'
@@ -125,12 +126,33 @@ const ADAPTERS: Readonly<Record<ProviderInstanceWithStub['type'], Adapter>> = {
   },
 }
 
+type BodyRewrite = (body: Record<string, unknown>) => Record<string, unknown>
+
+// Inside the capturing fetch, so the call log shows the body as sent.
+function customJsonRewrite(
+  provider: ProviderInstanceWithStub,
+  options: ProviderModelOptions,
+): BodyRewrite | undefined {
+  const { customJson } = options.settings
+  if (customJson === undefined || Object.keys(customJson).length === 0) return undefined
+  const attribution = options.actionId === undefined ? undefined : { actionId: options.actionId }
+  for (const path of droppedCustomJsonPaths(provider.type, customJson)) {
+    logger.debug(
+      'provider.custom_json_dropped',
+      { providerId: provider.id, type: provider.type, path },
+      attribution,
+    )
+  }
+  return (body) => mergeCustomJson(provider.type, body, customJson)
+}
+
 export function createProviderModel(
   provider: ProviderInstanceWithStub,
   modelId: string,
   options: ProviderModelOptions,
 ): LanguageModel {
   registerProviderSecrets(provider)
+  const rewriteBody = customJsonRewrite(provider, options)
   return ADAPTERS[provider.type]({
     provider,
     modelId,
@@ -140,6 +162,7 @@ export function createProviderModel(
         source: `provider:${provider.id}`,
         actionId: options.actionId,
         fetchImpl: options.fetch ?? fallback,
+        rewriteBody,
       }),
   })
 }

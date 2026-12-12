@@ -923,3 +923,56 @@ describe('structured output per type', () => {
     },
   )
 })
+
+// patterns/model-settings.md → Fields: the call's resolved customJson merges over each type's body.
+const CUSTOM_KEY: Readonly<
+  Record<WireType, { customJson: Record<string, unknown>; sent: Record<string, unknown> }>
+> = {
+  anthropic: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  openai: { customJson: { service_tier: 'flex' }, sent: { service_tier: 'flex' } },
+  google: {
+    customJson: { generationConfig: { topK: 7 } },
+    sent: { generationConfig: { maxOutputTokens: 500, topK: 7 } },
+  },
+  openrouter: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  nanogpt: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  'nvidia-nim': { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  'openai-compatible': { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+}
+
+describe('custom JSON on the wire', () => {
+  it.each(WIRE_TYPES)('sends %s its custom JSON key merged into the body', async (type) => {
+    const { customJson, sent } = CUSTOM_KEY[type]
+
+    const body = await structured(HALVES, useProvider(type, { customJson, maxOutput: 500 }))
+
+    expect(body).toMatchObject(sent)
+  })
+
+  const provider = wireProvider('openai-compatible')
+  const modelRef = { providerId: provider.id, modelId: WIRE_MODEL_IDS['openai-compatible'] }
+  const chain: ResolveModelConfig = {
+    providers: [provider],
+    profiles: [
+      { id: 'prof-cls', kind: 'agent', name: 'Classifier', modelRef, customJson: { top_k: 1 } },
+    ],
+    assignments: { classifier: 'prof-cls' },
+  }
+
+  it("sends the profile's custom JSON when the story sets no override", async () => {
+    const body = await structured(HALVES, useRealResolve(chain, 'openai-compatible'))
+
+    expect(body).toMatchObject({ top_k: 1 })
+  })
+
+  it("sends the story override's custom JSON, not the profile's", async () => {
+    const overridden: ResolveModelConfig = {
+      ...chain,
+      storyModels: { classifier: { ...modelRef, customJson: { top_k: 9 } } },
+    }
+
+    const body = await structured(HALVES, useRealResolve(overridden, 'openai-compatible'))
+
+    expect(body).toMatchObject({ top_k: 9 })
+  })
+})

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { generateText, streamText } from 'ai'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import {
   __resetDiagnosticsGate,
@@ -10,6 +10,8 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
+  logger,
+  type Logger,
 } from '@/lib/diagnostics'
 
 import type { ModelSettings, ProviderInstance } from '../db'
@@ -524,4 +526,117 @@ describe('createProviderModel · per-call provider options', () => {
       { thinkingBudget: 6_554, includeThoughts: true },
     )
   })
+})
+
+// patterns/model-settings.md → Fields: merged over the body each adapter built, in its own names.
+const CUSTOM_KEY: Readonly<
+  Record<WireType, { customJson: Record<string, unknown>; sent: Record<string, unknown> }>
+> = {
+  anthropic: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  openai: { customJson: { service_tier: 'flex' }, sent: { service_tier: 'flex' } },
+  google: {
+    customJson: { generationConfig: { topK: 7 } },
+    sent: { generationConfig: { maxOutputTokens: 500, topK: 7 } },
+  },
+  openrouter: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  nanogpt: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  'nvidia-nim': { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  'openai-compatible': { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+}
+
+// Only keys each wire's merge drops: the body goes out as the adapter built it.
+const RESERVED_ONLY: Readonly<
+  Record<WireType, { customJson: Record<string, unknown>; dropped: readonly string[] }>
+> = {
+  anthropic: { customJson: { max_tokens: 1, system: 'x' }, dropped: ['max_tokens', 'system'] },
+  openai: { customJson: { store: true, include: [] }, dropped: ['store', 'include'] },
+  google: {
+    customJson: { generationConfig: { maxOutputTokens: 1 }, contents: [] },
+    dropped: ['generationConfig.maxOutputTokens', 'contents'],
+  },
+  openrouter: {
+    customJson: { max_tokens: 1, stream_options: { include_usage: false } },
+    dropped: ['max_tokens', 'stream_options'],
+  },
+  nanogpt: { customJson: { model: 'other', max_tokens: 1 }, dropped: ['model', 'max_tokens'] },
+  'nvidia-nim': {
+    customJson: { messages: [], max_completion_tokens: 1 },
+    dropped: ['messages', 'max_completion_tokens'],
+  },
+  'openai-compatible': {
+    customJson: { stream: true, tool_choice: 'none' },
+    dropped: ['stream', 'tool_choice'],
+  },
+}
+
+describe('createProviderModel · custom JSON', () => {
+  let debug: MockInstance<Logger['debug']>
+
+  beforeEach(() => {
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+    debug = vi.spyOn(logger, 'debug')
+  })
+
+  afterEach(() => {
+    debug.mockRestore()
+    __resetDiagnosticsGate()
+    clearBuffers()
+  })
+
+  // One model, `calls` generations on it: a log at build shows once, however many calls follow.
+  async function sentBodies(
+    type: WireType,
+    settings: ModelSettings,
+    calls = 1,
+  ): Promise<(Record<string, unknown> | undefined)[]> {
+    const wire = captureWire(type)
+    const model = createProviderModel(wireProvider(type), WIRE_MODEL_IDS[type], {
+      settings,
+      actionId: 'act_1',
+      fetch: wire.fetch,
+    })
+    for (let call = 0; call < calls; call++) {
+      await generateText({ model, prompt: 'hi', maxOutputTokens: 500, maxRetries: 0 })
+    }
+    expect(wire.requests).toHaveLength(calls)
+    return wire.requests.map((request) => request.body)
+  }
+
+  const droppedLogs = () =>
+    debug.mock.calls.filter(([kind]) => kind === 'provider.custom_json_dropped')
+
+  it.each(WIRE_TYPES)(
+    'sends %s its custom JSON key, and captures the body it sent',
+    async (type) => {
+      const { customJson, sent } = CUSTOM_KEY[type]
+
+      const [body] = await sentBodies(type, { customJson })
+
+      expect(body).toMatchObject(sent)
+      const captured = getDiagnosticsSnapshot().httpCalls
+      expect(captured).toHaveLength(1)
+      expect(JSON.parse(String(captured[0]?.requestBody))).toEqual(body)
+      expect(droppedLogs()).toEqual([])
+    },
+  )
+
+  it.each(WIRE_TYPES)(
+    "sends %s the adapter's body unchanged under custom JSON it drops, logging each path once",
+    async (type) => {
+      const { customJson, dropped } = RESERVED_ONLY[type]
+
+      const [plain] = await sentBodies(type, {})
+      const merged = await sentBodies(type, { customJson }, 2)
+
+      expect(merged).toEqual([plain, plain])
+      expect(droppedLogs()).toEqual(
+        dropped.map((path) => [
+          'provider.custom_json_dropped',
+          { providerId: `prov-${type}`, type, path },
+          { actionId: 'act_1' },
+        ]),
+      )
+    },
+  )
 })

@@ -7,8 +7,17 @@ import { z } from 'zod'
 import { logger, type Logger } from '@/lib/diagnostics'
 
 import type { ModelProfile, ModelSettings } from '../db'
+import {
+  captureWire,
+  WIRE_MODEL_IDS,
+  wireProvider,
+  type CapturedRequest,
+  type WireReplyOptions,
+  type WireType,
+} from './__tests__/wire-fixtures'
 import type { PromptHalves } from './generate'
 import { getModel } from './model'
+import { createProviderModel } from './providers'
 import type { ResolveModelConfig } from './resolve-model'
 import {
   generateToolStep,
@@ -191,6 +200,34 @@ function useProvider(
           },
         }
       : {}),
+  }
+}
+
+// Through the registry and its capturing fetch, as the app builds a model: the profile's settings,
+// custom JSON included, reach the body.
+function useRegistryProvider(
+  type: WireType,
+  params: ModelSettings = {},
+  reply?: WireReplyOptions,
+): { config: ResolveModelConfig; requests: CapturedRequest[] } {
+  const provider = wireProvider(type)
+  const wire = captureWire(type, reply)
+  vi.mocked(getModel).mockImplementation((_providerId, modelId, options) =>
+    createProviderModel(provider, modelId, { ...options, fetch: wire.fetch }),
+  )
+  return {
+    config: {
+      providers: [provider],
+      profiles: [
+        {
+          ...LORE_PROFILE,
+          modelRef: { providerId: provider.id, modelId: WIRE_MODEL_IDS[type] },
+          ...params,
+        },
+      ],
+      assignments: { 'lore-mgmt': LORE_PROFILE.id },
+    },
+    requests: wire.requests,
   }
 }
 
@@ -998,6 +1035,34 @@ describe('generateToolStep: a reply cut off', () => {
     expect(result.finishReason).toBe('other')
     expect(bodies).toHaveLength(1)
   })
+})
+
+// The output limit is reserved: a step reads back the max_tokens the SDK built, so a custom one
+// must neither go out nor change the figure a cut reports.
+describe('generateToolStep: custom JSON', () => {
+  it.each(['anthropic', 'openai-compatible'] as const)(
+    "sends %s the profile's custom JSON less max_tokens, and reports a cut at the max_tokens sent",
+    async (type) => {
+      const { config, requests } = useRegistryProvider(
+        type,
+        { customJson: { max_tokens: 99, top_k: 7 } },
+        { finish: 'length' },
+      )
+
+      const result = await step(config)
+
+      expect(requests).toHaveLength(2)
+      expect(requests[0]?.body).toMatchObject({
+        top_k: 7,
+        max_tokens: TOOL_STEP_MAX_OUTPUT_DEFAULT,
+      })
+      expect(result).toMatchObject({
+        status: 'stopped',
+        reason: 'cut-off',
+        failure: { maxOutput: TOOL_STEP_MAX_OUTPUT_DEFAULT },
+      })
+    },
+  )
 })
 
 // A filter's stop takes the cut-off path: a filter may not trip twice, and one that does stops the

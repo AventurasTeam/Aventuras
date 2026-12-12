@@ -6,6 +6,8 @@ type FetchWithCaptureOptions = {
   source: string
   fetchImpl?: typeof fetch
   actionId?: string
+  /** Rewrites a JSON-object request body before capture and send. */
+  rewriteBody?: (body: Record<string, unknown>) => Record<string, unknown>
 }
 
 // Statuses whose Response must not carry a body, so a rebuild can't pass one.
@@ -46,10 +48,41 @@ function rebuildResponse(body: string, from: Response): Response {
   })
 }
 
+function methodOf(input: RequestInfo | URL, init: RequestInit): string {
+  return (init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
+}
+
+// JSON.parse never yields undefined, so undefined means the text is no JSON object.
+function jsonObjectIn(text: string): Record<string, unknown> | undefined {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Into init.body, before the Request is built: the capture reads the Request, and the native
+// transport sends init.body itself.
+function rewrittenInit(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  rewriteBody: FetchWithCaptureOptions['rewriteBody'],
+): RequestInit | undefined {
+  if (rewriteBody === undefined || init === undefined || typeof init.body !== 'string') return init
+  const method = methodOf(input, init)
+  if (method === 'GET' || method === 'HEAD') return init
+  const body = jsonObjectIn(init.body)
+  return body === undefined ? init : { ...init, body: JSON.stringify(rewriteBody(body)) }
+}
+
 export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof fetch {
   const { fetchImpl } = options
 
-  return async (input, init) => {
+  return async (input, givenInit) => {
+    const init = rewrittenInit(input, givenInit, options.rewriteBody)
     const request = new Request(input, init)
     const requestBody = await captureRequestBody(request)
     const { actionId } = options
