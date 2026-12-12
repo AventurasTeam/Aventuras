@@ -38,7 +38,8 @@ check everything that can be checked.
      governs; an `ADR(slug)` comment marks a single site.
   3. It constrains work across areas: a tagged ADR, listed in `docs/README.md`.
   4. Every change must follow it: `cross-cutting: true`, which also copies it into `AGENTS.md`.
-- A refinement of a recorded decision amends that ADR; it does not get one of its own.
+- A refinement of a recorded decision amends that ADR, and so does a new choice that falls under
+  one. Neither gets an ADR of its own.
 - Each decision is one MADR-style file, `docs/decisions/YYYY-MM-DD-slug.md`. The slug is its ID. The
   frontmatter holds a one-line `summary`, `tags` from `docs/decision-tags.yml`, `scope`,
   `cross-cutting`, `active` and `superseded-by`. State comes from those last two, and there is no

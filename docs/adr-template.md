@@ -4,8 +4,8 @@
 # across docs/decisions/, and never changed after merge.
 #
 # Write an ADR for intent the code can't express when it spans more than one site or won't fit in
-# a short comment; a reason that fits in a short comment at one site stays a comment. A refinement
-# amends the ADR it refines.
+# a short comment; a reason that fits in a short comment at one site stays a comment. A refinement,
+# or a new choice that falls under an existing ADR, amends that ADR.
 #
 # Required. The ruling in one or two imperative sentences, readable without opening the file.
 # Aim for under 118 characters, one line; over 236 draws a notice, and 512 is the limit. It
