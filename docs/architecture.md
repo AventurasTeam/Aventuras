@@ -282,8 +282,10 @@ Happenings and Awareness tasks, which don't read the prose.
 **The cache marker.** OpenAI-compatible servers generally reuse a
 request's longest matching token prefix on their own, so for them the
 order of the blocks is what counts. Anthropic
-caches only at an explicit breakpoint, so on an `anthropic` provider the
-call layer marks the last system block of the request as sent, the
+caches only at an explicit breakpoint, so on an `anthropic` provider,
+and on an `openrouter` provider for a model id starting `anthropic/`,
+whose adapter sends the marker on as `cache_control`, the call layer
+marks the last system block of the request as sent, the
 structured-output contract included. Anthropic ignores a marker whose
 prefix is too short, at no cost, and charges extra to write the cache,
 so the marker goes only on calls that follow each other closely: the
@@ -452,6 +454,26 @@ TypeScript `interface Response` block via AI SDK middleware
 the provider-native response format, whatever the model's detected
 `structuredOutput` capability says: detection informs the model's
 badge, never the path a call takes.
+
+Under `force-on` each provider type sends its own form: a `json_schema`
+response format on the Chat Completions types, `text.format` on
+OpenAI's Responses API, `generationConfig.responseJsonSchema` on
+Google, and on Anthropic `output_config.format` where the adapter's
+table marks the model native and its `json` tool elsewhere, whose cut
+reply is refused outright
+([`generation-pipeline.md → Cut-off replies`](./generation-pipeline.md#cut-off-replies)).
+The schema sent is a converted copy, never the Zod schema: every
+property is listed as required, a property the schema leaves optional
+becomes nullable, at every depth (nested objects, array items, union
+members), each object closes with `additionalProperties: false`, and
+`default` keywords are dropped. OpenAI's strict structured output,
+which the Chat Completions types and OpenAI ask for (`strict: true`),
+refuses a schema with an optional property. Before the Zod parse, a
+`null` the model sent for a property the conversion made nullable is
+removed, so the parsed value is what the prompt path would produce,
+while a property the schema itself makes nullable keeps its `null`
+(`lib/ai/native-schema.ts`). The prompt path renders and parses the
+schema as it is.
 
 The injected contract is split across the
 [two halves](#system-and-user-halves). Its lead-in and the interface
@@ -1351,9 +1373,10 @@ reported them, the measure of whether a
 where the marker pays most, have no entry to keep them, so the log is
 where they're read.
 
-The OpenAI-compatible provider is built with `includeUsage`, so a
-streamed call asks for usage through `stream_options`; without it most
-servers report none on a stream. A server that rejected
+Every Chat Completions type asks for usage on a streamed call through
+`stream_options`: OpenAI-compatible, NanoGPT and NVIDIA NIM are built
+with `includeUsage`, and OpenRouter with `compatibility: 'strict'`.
+Without it most servers report none on a stream. A server that rejected
 `stream_options` would fail every streamed call to it; none known does
 ([`parked.md → A per-provider switch for stream usage`](./parked.md#a-per-provider-switch-for-stream-usage)).
 

@@ -2400,17 +2400,20 @@ itself still fails a cut at once.
 
 ### Cut-off replies
 
-Every call through `lib/ai` reads the SDK's `finishReason`. Both
-providers report a reply the server stopped at its output limit or at
-the model's window as `'length'`: Anthropic's `max_tokens` and
-`model_context_window_exceeded`, OpenAI-compatible `length`. Any other
-value, or none, is treated as finished, but for the two ways a
-narrative reply can end early and a filter stop on a close's tool step,
-below.
+Every call through `lib/ai` reads the SDK's `finishReason`. Each
+provider type's adapter reports a reply the server stopped at its
+output limit or at the model's window as `'length'`: Anthropic's
+`max_tokens` and `model_context_window_exceeded`, a Chat Completions
+server's `length` (OpenAI-compatible, NanoGPT, NVIDIA NIM, OpenRouter),
+the Responses API's `max_output_tokens` (OpenAI) and Google's
+`MAX_TOKENS`. Any other value, or none, is treated as finished, but for
+the two ways a narrative reply can end early and a filter stop on a
+close's tool step, below.
 
 **A structured reply cut off is refused, not repaired.** On `'length'`
 the reply is accepted only if it parses strictly, with no repair: a
-complete document that happened to end at the limit. Otherwise the call
+complete document that happened to end at the limit, unless it came
+through Anthropic's JSON tool (below). Otherwise the call
 fails with `reply-cut-off`, not retried. `jsonrepair` closes a truncated
 document instead of rejecting it, turning a reply cut inside an id
 into a valid but wrong value and one cut at a list into a shorter list,
@@ -2427,6 +2430,18 @@ fails the close
 while its boundary call's cut-off reply is unusable, and the chapter
 ends on the latest candidate, which loses nothing
 ([`memory/chapter-close.md → Phase 1`](./memory/chapter-close.md#phase-1--boundary-selection)).
+
+**Anthropic's JSON tool gets no strict parse.** Where Anthropic answers
+a `force-on` call through its `json` tool (a model the adapter's table
+doesn't mark native, an id that isn't a Claude id, or a schema the
+native format won't take), the adapter returns the tool's input
+re-serialised as the reply text, which always parses. So on that path
+a `'length'` stop fails `reply-cut-off` without the strict parse. The
+call tells the path from the body it sent, a `json` tool and no
+`output_config.format`, and refuses an Anthropic `force-on` reply
+stopped at `'length'` whose sent body it can't read the same way,
+logging the missing body: a wrong refusal costs one call, while a
+missed one commits a cut document as complete.
 
 **A close's tool step reads the same `'length'`, and a filter with it.**
 A cut-off reply is never a finished task, whatever it holds, so its
@@ -2487,12 +2502,13 @@ call: there's no stream to end early, and a body that omits its
 call sent a max output and the output tokens reached it, or the
 provider reported none. The figure it reads differs by path. A tool
 step reads back the `max_tokens` its request carried, where the
-adapter's body shows it (Anthropic's adds the thinking budget), else
+adapter's body shows it (on an Anthropic model that takes a thinking
+budget, with a level other than `none` set, it adds the budget), else
 what it asked for, the profile's or the override's, or its own default;
 only the log reads it. A structured or narrative call keeps the
 `maxOutput` its settings set, the profile's or the override's, since
-its copy names that figure, so with thinking on a cut at the
-window can read as `max-output`. A structured call with a default of
+its copy names that figure, so on such a model a cut at the window
+can read as `max-output`. A structured call with a default of
 its own, the close's boundary call sending 16,384 when its settings set
 none, reports that default; a boundary cut-off has no copy, since it
 always ends the chapter on the latest candidate, so only the log reads
@@ -2503,7 +2519,8 @@ prompt from the provider's input count and from the estimate only when
 it reported none, since o200k can miss a server's own count by a
 quarter either way; `unknown` otherwise, on hosted servers usually
 their own default `max_tokens`, which a max output on the profile or the override overrides. Output tokens include reasoning
-on both providers, so a model that spends its allowance thinking reads
+on every provider type (Google's adapter adds its thought tokens to the
+reply's), so a model that spends its allowance thinking reads
 as `max-output`, with `reasoningTokens` saying how much went there.
 An `unknown` cut-off on a call that sent a max output stopped short of
 it: most likely at a full window the call couldn't see as full, its
@@ -2694,11 +2711,20 @@ for **structured output**, `tool_choice`, `tool choice`, `tools` and
 `tool use` for **tool calling**, the spaced pair being vLLM's 400 and
 OpenRouter's 404 wording for a server or model that takes no tools.
 Only the words of a capability the request
-as sent carried are matched, a profile's `customJson` keys included.
-Reasoning is carried when a reasoning level went out, on any provider
-type, a stored `none` included, since `none` is sent. An unset level
-sends no field, and neither does any level on a model whose
-`reasoning` capability resolves `false`, so neither carries it.
+as sent carried are matched, the call's `customJson` keys included: a
+key at any depth whose name, lowercased with `_`, `-` and spaces
+removed, contains one of a capability's words normalised the same way
+marks that capability carried (`reasoning_effort`, `enable_thinking`,
+`thinkingConfig`, `response_format` and `responseJsonSchema` each
+count), less the keys the merge drops
+([`patterns/model-settings.md → Fields`](./ui/patterns/model-settings.md#fields)).
+Reasoning is carried when a reasoning level was set on the call, on any
+provider type, a stored `none` included, since `none` is sent. An unset
+level sends no field, and neither does any level on a model whose
+`reasoning` capability resolves `false`, so neither carries it. One
+known overstatement: OpenAI's adapter drops the level for an id it
+doesn't take as a reasoning model, so a rejection there that names
+reasoning gets a hint for a field that didn't go out.
 Structured output is carried when the JSON response format went out: a
 structured call under `force-on`, since under `auto` the schema rides
 the prompt. Tool calling is carried when a non-empty tool list went

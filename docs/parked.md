@@ -1369,8 +1369,12 @@ turn's pace. Beyond that:
   resends the whole prompt every step and wants all of it cached; and a
   1-hour TTL for the periodic classifier, whose passes are often more
   than 5 minutes apart.
-- **Claude through OpenRouter.** It goes through the `openai-compatible`
-  provider, which sends no Anthropic marker.
+- **Other upstreams through OpenRouter.** The `openrouter` type marks
+  the system prefix for a model id starting `anthropic/`, which its
+  adapter sends on as `cache_control`
+  ([System and user halves](./architecture.md#system-and-user-halves)).
+  Another upstream behind OpenRouter that caches only at an explicit
+  breakpoint gets no marker.
 - **Measurement.** How each provider and server actually reuses a
   prefix. Legacy v1 found `llama-server` with a sliding-window model
   reusing nothing once a prompt diverged about 8k tokens before its
@@ -1532,12 +1536,13 @@ is the signal to revisit.
 
 #### A per-provider switch for stream usage
 
-The OpenAI-compatible provider always asks for streamed usage through
-`stream_options`, which the truncation cross-check needs
+The Chat Completions types (OpenAI-compatible, NanoGPT, NVIDIA NIM,
+OpenRouter) always ask for streamed usage through `stream_options`,
+which the truncation cross-check needs
 ([`architecture.md → Truncation cross-check`](./architecture.md#truncation-cross-check)).
 A server that rejected the field would fail every streamed call to it,
-with no way for the user to turn it off; none of the servers surveyed
-does. The fix is a boolean on the provider instance, on by default.
+with no way for the user to turn it off, since custom JSON can't
+replace a reserved key; none of the servers surveyed does. The fix is a boolean on the provider instance, on by default.
 Parked 2026-10-26; the signal is a report of a server that rejects
 `stream_options`.
 
@@ -2488,8 +2493,10 @@ result contract. Routed from triage 2026-11-07.
 
 #### A window cut with thinking on can read as max output
 
-On an Anthropic profile with a thinking budget, `@ai-sdk/anthropic`
-sends `max_tokens` as the profile's max output plus the budget. A
+On an Anthropic model that takes a thinking budget, with a reasoning
+level other than `none` set, `@ai-sdk/anthropic` sends `max_tokens` as
+the profile's max output plus the budget; a model that takes an effort
+sends the max output alone. A
 structured or narrative reply cut at a full window between those two
 figures reads as `max-output` against the profile's figure, so its
 surface tells the user to raise the max output when the window is what

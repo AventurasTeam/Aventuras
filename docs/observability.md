@@ -308,7 +308,11 @@ convention, and the expectation that subsystems route through
   and `failed`, `marked` or `in-block` for the narrative; a refused
   structured call also carries `parseError`,
   the strict parse's error message, which tells a truncated reply
-  from a complete one of the wrong shape), `context_window` (warn: a
+  from a complete one of the wrong shape, except an Anthropic
+  `force-on` reply refused without the strict parse, which carries
+  `refusal` (`json-tool` for a cut reply through the JSON tool,
+  `request-body-missing` for one whose sent body can't be read) in
+  its place), `context_window` (warn: a
   call refused by the pre-send check or rejected by the provider as
   over its model's window, logged once per call with `detectedBy`,
   `estimate`, `window`, `windowSource`, `providerId`, `modelId`,
@@ -948,8 +952,11 @@ header whose name is a registered custom header's is stored as
 `'***'`, and any other value goes through `redactHeaderValue`, a
 response's `set-cookie` aside. Same approach extends to
 URL query strings — parse the URL, exact-match each query
-parameter value, redact in place. Body redaction is out of scope;
-provider SDKs don't place keys in bodies.
+parameter value, redact in place. Body redaction is out of scope:
+provider SDKs don't place keys in bodies. The captured body is the
+body sent, the call's custom JSON merged in
+([`patterns/model-settings.md → Fields`](./ui/patterns/model-settings.md#fields)),
+so a value the user puts there shows in the capture as typed.
 
 **Exact-match (after prefix stripping), not substring.** Local
 servers (llama.cpp, Ollama, LM Studio) often use throwaway short
