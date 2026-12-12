@@ -36,6 +36,7 @@ Chosen option: "ADRs with a generated index, code anchors and a validating scrip
     * A file that can't change once it's in master, like a migration, never carries an `ADR(slug)` anchor or a `docs/` path. If it did, superseding that ADR or moving that doc would fail the check on a file nobody can edit. The file explains itself in a short comment, and the ADR links to it instead. The check rejects both in a migration the branch adds, and skips the ones already in master.
   * An active ADR with no tag, no scope and no anchor draws a warning, which `--strict` turns into a CI failure. Cross-cutting ADRs are exempt, because `AGENTS.md` lists them.
 * `docs/README.md`, the cross-cutting block in `AGENTS.md` and the scoped blocks are generated from frontmatter by `npm run docs:gen` and never edited by hand.
+* `npm run docs:gen` also formats every Markdown file in `docs/` with Prettier, wrapping prose at 100 columns. It formats every `AGENTS.md` it writes the same way, hand-written text included. The settings live in `.prettierrc`, so an editor's format-on-save gives the same result. The check fails an ADR or a generated file that isn't formatted. Other docs are formatted but not checked. Prettier may refold a summary. That doesn't count as a change, because the check compares the parsed text.
 * Raw material goes in `docs/evidence/`, as a file or a folder, and an ADR must link it or a folder above it. Coverage goes by link, not by name; name evidence for its topic, since a successor ADR links the same material. `.ignore` lists the folder so repository-wide searches skip it; an agent reaches evidence through the ADR's link, and a search aimed at the folder still works.
 * `docs/ARCHITECTURE.md` is the one human-owned map: areas, boundaries and invariants, revisited a few times a year.
 * `AGENTS.md` is the only agent instruction file. Nothing tied to a contributor's choice of local tools (e.g., editor, coding agent) is committed. The services the project itself runs on, Git and GitHub (including `.github/`) and CI-side reviewers such as CodeRabbit, keep their configuration in the repository. That configuration points at `AGENTS.md`, the decisions and `docs/development/` for the rules, and holds only checks specific to the tool.
@@ -49,7 +50,7 @@ Chosen option: "ADRs with a generated index, code anchors and a validating scrip
 * Good, because depth varies with the decision: a comment, a summary line, an ADR, and evidence only when there is some.
 * Good, because refining a decision edits its record instead of adding one, so the count tracks decisions, not edits.
 * Bad, because existing area docs must be migrated by hand, one area per PR, and until then the old and new systems coexist.
-* Bad, because changing frontmatter adds a step: run `npm run docs:gen` and commit its output.
+* Bad, because changing a doc or its frontmatter adds a step: run `npm run docs:gen` and commit its output.
 * Bad, because a typo in a merged summary stays, or takes a superseding ADR to fix.
 * Bad, because a body may drift from its frozen summary; review catches that, as it catches code that drifts from its ADR.
 * Bad, because a decision with no single code site and no directory needs a tag even when none fits well.

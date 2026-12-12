@@ -8,6 +8,11 @@ import { problemText, type Problem } from './shared/report.ts'
 import { commit, git, runScript, tempRepo, write } from './shared/test-repo.ts'
 
 const TAGS = 'persistence: Database schema, storage, and migrations\ncache: Caching strategy\n'
+// The repository's Markdown settings, without its plugins, which a temp repo can't resolve.
+const PRETTIERRC = JSON.stringify({
+  printWidth: 100,
+  overrides: [{ files: ['docs/**/*.md', '**/AGENTS.md'], options: { proseWrap: 'always' } }],
+})
 const AGENTS =
   '# Agents\n\nHand-written.\n\n<!-- BEGIN GENERATED: decisions -->\n<!-- END GENERATED: decisions -->\n'
 const BODY = `# Title
@@ -18,8 +23,8 @@ Why.
 
 ## Considered Options
 
-* A
-* B
+- A
+- B
 
 ## Decision Outcome
 
@@ -27,8 +32,8 @@ Chosen option: "A", because reasons.
 
 ### Consequences
 
-* Good, because x
-* Bad, because y
+- Good, because x
+- Bad, because y
 `
 
 function adr(frontmatter: string, body = BODY): string {
@@ -43,6 +48,7 @@ function repo(files: Record<string, string | null>): string {
     'docs/ARCHITECTURE.md': '# Architecture\n',
     'docs/adr-template.md': '# Template\n',
     'AGENTS.md': AGENTS,
+    '.prettierrc': PRETTIERRC,
     ...files,
   }
   for (const [file, content] of Object.entries(all)) {
@@ -211,13 +217,13 @@ describe('body', () => {
 
   it('requires an accepted downside under Consequences', async () => {
     const errors = await errorsFor({
-      [file]: adr('summary: A.', BODY.replace('* Bad, because y', '* Neutral')),
+      [file]: adr('summary: A.', BODY.replace('- Bad, because y', '- Neutral')),
     })
     expect(errors).toEqual([expect.stringContaining('Consequences needs a "- Bad, because')])
   })
 
   it('does not count a Bad line from a later section', async () => {
-    const body = `${BODY.replace('* Bad, because y', '')}\n## More Information\n\n* Bad, because z\n`
+    const body = `${BODY.replace('- Bad, because y', '')}\n## More Information\n\n- Bad, because z\n`
     expect(await errorsFor({ [file]: adr('summary: A.', body) })).toEqual([
       expect.stringContaining('Consequences needs'),
     ])
@@ -236,7 +242,7 @@ describe('an ADR with every problem', () => {
       'superseded-by: Not A Slug',
       'active: maybe',
     ].join('\n')
-    const body = BODY.replace(/## Decision Outcome\n\n.*\n/, '').replace('* Bad, because y', '')
+    const body = BODY.replace(/## Decision Outcome\n\n.*\n/, '').replace('- Bad, because y', '')
     expect(await errorsFor({ [file]: adr(frontmatter, body) })).toEqual(
       [
         '2026-02-30 is not a real date; fix the filename',
@@ -934,6 +940,69 @@ describe('generated outputs', () => {
     expect(await errorsFor(files)).toEqual([
       expect.stringContaining(`over the budget of ${AGENTS_BLOCK_MAX_ENTRIES}`),
     ])
+  })
+})
+
+describe('formatting', () => {
+  const file = 'docs/decisions/2026-01-01-a.md'
+  const unformatted = adr('summary: A.\ntags: [cache]', BODY.replaceAll('\n- ', '\n* '))
+
+  it('fails an unformatted ADR, and docs:gen formats it', async () => {
+    const root = repo({ [file]: adr('summary: A.\ntags: [cache]') })
+    await check(root)
+    write(root, file, unformatted)
+    expect((await validate(root)).errors).toEqual([
+      `${file}: not formatted; run \`npm run docs:gen\` and commit the result`,
+    ])
+    expect((await validate(root, { write: true })).written).toEqual([file])
+    expect(read(root, file)).toBe(adr('summary: A.\ntags: [cache]'))
+    expect((await validate(root)).errors).toEqual([])
+  })
+
+  it('formats other docs without holding them to it', async () => {
+    const area = 'docs/architecture/x.md'
+    const root = repo({ [area]: '# X\n\n* one\n* two\n' })
+    expect((await validate(root)).errors).not.toContainEqual(expect.stringContaining(area))
+    await check(root)
+    expect(read(root, area)).toBe('# X\n\n- one\n- two\n')
+  })
+
+  it('wraps prose in docs/ and folds a long summary to the same ruling', async () => {
+    const summary = `Keep ${'the ruling '.repeat(12).trim()}.`
+    const root = repo({ [file]: adr(`summary: ${summary}\ntags: [cache]`) })
+    expect((await check(root)).errors).toEqual([])
+    expect(read(root, file)).toMatch(/^---\nsummary:\n {2}Keep the ruling/)
+    const readme = read(root, 'docs/README.md')
+    expect(readme).toContain('- Keep the ruling')
+    expect(readme.split('\n').filter((l) => l.length > 100)).toEqual([])
+  })
+
+  it('wraps long AGENTS.md entries and keeps them stable', async () => {
+    const summary = `Keep ${'the ruling '.repeat(12).trim()}.`
+    const root = repo({ [file]: adr(`summary: ${summary}\ncross-cutting: true`) })
+    expect((await check(root)).errors).toEqual([])
+    const agents = read(root, 'AGENTS.md')
+    expect(agents).toContain('- Keep the ruling')
+    expect(agents.split('\n').filter((l) => l.length > 100)).toEqual([])
+    expect((await validate(root)).errors).toEqual([])
+  })
+
+  it('fails hand-written AGENTS.md text that is not formatted', async () => {
+    const root = repo({ [file]: adr('summary: A.\ncross-cutting: true') })
+    await check(root)
+    write(root, 'AGENTS.md', read(root, 'AGENTS.md').replace('Hand-written.', '* Hand-written.'))
+    expect((await validate(root)).errors).toEqual([
+      `AGENTS.md: stale or was edited by hand; run \`npm run docs:gen\` and commit the result`,
+    ])
+    await check(root)
+    expect(read(root, 'AGENTS.md')).toContain('- Hand-written.')
+  })
+
+  it('leaves Markdown outside docs/ alone', async () => {
+    const guide = 'guides/x.md'
+    const root = repo({ [guide]: '# X\n\n* one\n' })
+    await check(root)
+    expect(read(root, guide)).toBe('# X\n\n* one\n')
   })
 })
 

@@ -12,8 +12,8 @@ they govern.
 npm run check      # svelte-check — the type check that counts (plain tsc is not configured for .svelte)
 npm test           # vitest, once
 npm run lint       # eslint + prettier, then rustfmt + clippy (lint:ts / lint:rust run one side)
-npm run docs:gen   # regenerate docs/README.md and the AGENTS.md blocks from decision frontmatter
-npm run docs:check # validate decisions, anchors, doc links and generated output
+npm run docs:gen   # format docs/ and AGENTS.md, and regenerate the index and blocks from decision frontmatter
+npm run docs:check # validate decisions and their formatting, anchors, doc links and generated output
 npx tauri dev      # run the app
 ```
 
@@ -68,7 +68,7 @@ A decision is one file in `docs/decisions/`, copied from
   a short reason. Read the ADR before "fixing" code either one covers.
 - Put raw material (logs, benchmarks, investigation notes) in `docs/evidence/` and link it from
   the ADR.
-- After changing any frontmatter, run `npm run docs:gen` and commit the result.
+- After changing anything in `docs/` or an `AGENTS.md`, run `npm run docs:gen` and commit the result.
 
 ## Area docs
 

@@ -11,6 +11,7 @@ import {
   REGENERATE,
 } from './constants.ts'
 import type { Workspace } from './files.ts'
+import { tryFormat } from './format.ts'
 import { renderAgentsBlock, renderReadme, renderScopeBlock, spliceBlock } from './render.ts'
 
 /** Each generated file's intended content, and files to delete. */
@@ -76,6 +77,25 @@ function rootAgents(ws: Workspace, adrs: Adr[], found: Findings): string {
     throw new Invalid(`missing; create it with the ${BEGIN_MARKER} and ${END_MARKER} lines`)
   }
   return spliceBlock(current, renderAgentsBlock(adrs), false)
+}
+
+/** Formats each planned output as Prettier would at its path, and reports and drops one it cannot. */
+export async function formatOutputs(
+  ws: Workspace,
+  plan: OutputPlan,
+  found: Findings,
+): Promise<void> {
+  const results = await Promise.all(
+    plan.outputs.map(([file, content]) => tryFormat(ws.root, file, content)),
+  )
+  plan.outputs = plan.outputs.flatMap(([file], i) => {
+    const result = results[i]
+    if ('failure' in result) {
+      found.error(file, result.failure)
+      return []
+    }
+    return [[file, result.formatted] as [string, string]]
+  })
 }
 
 /** The AGENTS.md in `dir`: its block for `entries`, or, with none, the file without its block. */
