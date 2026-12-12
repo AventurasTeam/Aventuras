@@ -8,10 +8,11 @@
 # or a new choice that falls under an existing ADR, amends that ADR.
 #
 # Required. The ruling in one or two imperative sentences, readable without opening the file.
-# Aim for under 118 characters, one line; over 236 draws a notice, and 512 is the limit. It
+# Give a short reason only when the rule looks arbitrary without one, and don't point to this
+# file. Aim for under 118 characters, one line; over 236 draws a notice, and 512 is the limit. It
 # becomes this ADR's line in docs/README.md and scoped AGENTS.md files. After merge it never
 # changes: to change the ruling, supersede this ADR.
-summary: '{Do X; Y would break Z.}'
+summary: '{Do X.}'
 # Optional, default []. Concerns that cut across areas, from docs/decision-tags.yml. Only tagged
 # ADRs are listed in docs/README.md. An untagged ADR is local and needs a scope or an ADR(slug)
 # anchor, or nothing leads to it.

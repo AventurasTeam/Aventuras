@@ -44,6 +44,14 @@ check everything that can be checked.
   frontmatter holds a one-line `summary`, `tags` from `docs/decision-tags.yml`, `scope`,
   `cross-cutting`, `active` and `superseded-by`. State comes from those last two, and there is no
   status field.
+- The summary gives the rule as an instruction:
+  - Add a short reason only when the rule looks wrong or arbitrary without one, so an agent might
+    "fix" it. Every other reason goes in the body.
+  - An exception that's part of the rule goes in it ("use `foo` for `bar`, except when `baz`"). Long
+    or rare exceptions go in the body.
+  - It doesn't point to its own file, since every list that shows it links there.
+  - It holds no process rules about ADRs, no history, no restatement of the code, and no description
+    of the design in place of an instruction.
 - `docs/README.md` lists tagged decisions only, so it grows with the decisions that span areas. The
   code leads to the rest:
   - `scope` lists repository-relative directories, not globs. For each, `npm run docs:gen` writes a
