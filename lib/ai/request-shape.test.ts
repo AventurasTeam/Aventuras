@@ -14,7 +14,8 @@ import {
 } from './__tests__/wire-fixtures'
 import { generateStructured, streamText, type PromptHalves } from './generate'
 import { getModel } from './model'
-import { schemaToTypeScriptBlock, type JsonSchema } from './prompt-schema'
+import { resolveModelCapabilities } from './model-capabilities'
+import { promptContract, schemaToTypeScriptBlock, type JsonSchema } from './prompt-schema'
 import { createProviderModel } from './providers'
 import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import { generateToolStep } from './tool-step'
@@ -758,4 +759,167 @@ describe('whose model and settings a call sends', () => {
 
     expect(body).toMatchObject({ model: 'override-model', temperature: 0.9 })
   })
+})
+
+// architecture.md → Structured output: auto and force-off put the schema in the prompt on every
+// type; force-on sends the type's native form, the schema converted, whatever the model's
+// structuredOutput capability reads; the call's own settings pick the path.
+describe('structured output per type', () => {
+  type StructuredMode = NonNullable<ModelSettings['structuredOutput']>
+
+  const NATIVE_SCHEMA = z.object({
+    summary: z.string(),
+    mood: z.string().optional().describe('one word'),
+  })
+  const NATIVE_CONTRACT = promptContract(z.toJSONSchema(NATIVE_SCHEMA) as JsonSchema)
+  // NATIVE_SCHEMA as nativeJsonSchema sends it: every property required, the optional one nullable.
+  const SENT_SCHEMA = {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    type: 'object',
+    properties: {
+      summary: { type: 'string' },
+      mood: { anyOf: [{ type: 'string', description: 'one word' }, { type: 'null' }] },
+    },
+    required: ['summary', 'mood'],
+    additionalProperties: false,
+  }
+  const CHAT_FORMAT = {
+    type: 'json_schema',
+    json_schema: { schema: SENT_SCHEMA, strict: true, name: 'response' },
+  }
+  // Where each wire carries its native form, and the form it sends.
+  const NATIVE_FORMS: Record<WireType, { at: string[]; form: unknown }> = {
+    anthropic: {
+      at: ['output_config', 'format'],
+      form: { type: 'json_schema', schema: SENT_SCHEMA },
+    },
+    openai: {
+      at: ['text', 'format'],
+      form: { type: 'json_schema', strict: true, name: 'response', schema: SENT_SCHEMA },
+    },
+    google: { at: ['generationConfig', 'responseJsonSchema'], form: SENT_SCHEMA },
+    openrouter: { at: ['response_format'], form: CHAT_FORMAT },
+    nanogpt: { at: ['response_format'], form: CHAT_FORMAT },
+    'nvidia-nim': { at: ['response_format'], form: CHAT_FORMAT },
+    'openai-compatible': { at: ['response_format'], form: CHAT_FORMAT },
+  }
+  const PROMPT_MODES: StructuredMode[] = ['auto', 'force-off']
+
+  // A string as it sits inside the serialized body.
+  const inBody = (text: string): string => JSON.stringify(text).slice(1, -1)
+
+  async function structuredBody(config: ResolveModelConfig): Promise<Record<string, unknown>> {
+    await generateStructured(
+      'classifier',
+      HALVES,
+      NATIVE_SCHEMA,
+      config,
+      new AbortController().signal,
+      { actionId: null },
+    )
+    expect(bodies).toHaveLength(1)
+    return bodies[0]!
+  }
+
+  function expectPromptPath(type: WireType, body: Record<string, unknown>): void {
+    expect(body).not.toHaveProperty(NATIVE_FORMS[type].at)
+    expect(body).not.toHaveProperty('tools')
+    const sent = JSON.stringify(body)
+    expect(sent).toContain(inBody(NATIVE_CONTRACT.system))
+    expect(sent).toContain(inBody(NATIVE_CONTRACT.closing))
+  }
+
+  function expectNativePath(type: WireType, body: Record<string, unknown>): void {
+    expect(body).toHaveProperty(NATIVE_FORMS[type].at, NATIVE_FORMS[type].form)
+    const sent = JSON.stringify(body)
+    expect(sent).not.toContain(inBody(NATIVE_CONTRACT.system))
+    expect(sent).not.toContain(inBody(NATIVE_CONTRACT.closing))
+  }
+
+  function overrideConfig(
+    type: WireType,
+    profile: StructuredMode,
+    override: StructuredMode,
+  ): ResolveModelConfig {
+    const provider = wireProvider(type)
+    const modelId = WIRE_MODEL_IDS[type]
+    return {
+      providers: [provider],
+      profiles: [
+        {
+          id: 'prof-classifier',
+          kind: 'agent',
+          name: 'Classifier',
+          modelRef: { providerId: provider.id, modelId },
+          structuredOutput: profile,
+        },
+      ],
+      assignments: { classifier: 'prof-classifier' },
+      storyModels: {
+        classifier: { providerId: provider.id, modelId, structuredOutput: override },
+      },
+    }
+  }
+
+  it.each(
+    WIRE_TYPES.flatMap((type) =>
+      PROMPT_MODES.map((mode): [WireType, StructuredMode] => [type, mode]),
+    ),
+  )(
+    '%s under %s sends no native format, and its prompt carries the contract',
+    async (type, mode) => {
+      expectPromptPath(type, await structuredBody(useProvider(type, { structuredOutput: mode })))
+    },
+  )
+
+  it.each(WIRE_TYPES)(
+    "%s sends its native form under force-on, with the model's structuredOutput capability false",
+    async (type) => {
+      const modelId = WIRE_MODEL_IDS[type]
+      const config = useProvider(
+        type,
+        { structuredOutput: 'force-on' },
+        { provider: { capabilityOverrides: { [modelId]: { structuredOutput: false } } } },
+      )
+      const provider = config.providers[0]!
+      expect(
+        resolveModelCapabilities(provider.id, modelId, config.providers)?.structuredOutput,
+      ).toBe(false)
+
+      expectNativePath(type, await structuredBody(config))
+    },
+  )
+
+  it("hands anthropic's JSON tool the converted schema on a model its table marks non-native", async () => {
+    const body = await structuredBody(
+      useProvider(
+        'anthropic',
+        { structuredOutput: 'force-on' },
+        { modelId: 'claude-3-haiku-20240307' },
+      ),
+    )
+
+    expect(body).not.toHaveProperty(['output_config', 'format'])
+    expect(body.tools).toEqual([
+      expect.objectContaining({ name: 'json', input_schema: SENT_SCHEMA }),
+    ])
+  })
+
+  it.each(WIRE_TYPES)(
+    "%s sends the native form for a story override's force-on over a profile's auto",
+    async (type) => {
+      const config = useRealResolve(overrideConfig(type, 'auto', 'force-on'), type)
+
+      expectNativePath(type, await structuredBody(config))
+    },
+  )
+
+  it.each(WIRE_TYPES)(
+    "%s puts the schema in the prompt for a story override's auto over a profile's force-on",
+    async (type) => {
+      const config = useRealResolve(overrideConfig(type, 'force-on', 'auto'), type)
+
+      expectPromptPath(type, await structuredBody(config))
+    },
+  )
 })

@@ -27,6 +27,7 @@ import {
 } from './context-window'
 import { getModel } from './model'
 import { resolveModelCapabilities } from './model-capabilities'
+import { nativeJsonSchema, withoutAddedNulls } from './native-schema'
 import {
   jsonResponseFormatMiddleware,
   promptContract,
@@ -338,9 +339,16 @@ function sectionsAgainst(
 export function parseStructured<T>(
   raw: string,
   schema: z.ZodType<T>,
-  opts: { repair?: boolean } = {},
+  opts: {
+    repair?: boolean
+    /** The original schema of a `force-on` call: nulls its conversion allowed are removed first. */
+    removeAddedNullsOf?: JsonSchema
+  } = {},
 ): T {
-  if (opts.repair === false) return schema.parse(JSON.parse(raw))
+  const { removeAddedNullsOf } = opts
+  const read = (value: unknown): unknown =>
+    removeAddedNullsOf === undefined ? value : withoutAddedNulls(value, removeAddedNullsOf)
+  if (opts.repair === false) return schema.parse(read(JSON.parse(raw)))
   const keys = schemaKeys(schema)
   let obj: unknown
   try {
@@ -348,7 +356,7 @@ export function parseStructured<T>(
   } catch {
     obj = JSON.parse(jsonrepair(restoreKeyQuotes(raw, keys)))
   }
-  return schema.parse(restoreColonKeys(obj, keys))
+  return schema.parse(read(restoreColonKeys(obj, keys)))
 }
 
 // Every property name the schema declares, at any depth; none when it has no JSON Schema form.
@@ -509,6 +517,10 @@ export async function generateStructured<T>(
   const check = windowCheck(config.providers, providerId, modelId, attribution)
   const sent = carriedCapabilities()
   const injected = resolved.params.structuredOutput !== 'force-on'
+  // The native form sends the converted schema, so its reply loses the nulls the conversion allowed.
+  const parseOptions: { removeAddedNullsOf?: JsonSchema } = injected
+    ? {}
+    : { removeAddedNullsOf: jsonSchema }
   // The contract's texts count under `output`; the user text is primed as sent, closing included.
   const contract = injected ? promptContract(jsonSchema) : null
   const counted =
@@ -528,11 +540,11 @@ export async function generateStructured<T>(
         counted.userTokens + countPromptText(contract.closing),
       )
   }
-  // 'auto' puts the schema in the prompt (no capability signal yet); 'force-on' sends it natively.
+  // 'auto' and 'force-off' put the schema in the prompt; 'force-on' sends its native form.
   // Marker after the contract: on a blank system half, promptSchemaMiddleware makes the system
   // message. Window check last, to count the contract too (architecture.md → The pre-send check).
   const model = withMiddleware(resolved.model, [
-    jsonResponseFormatMiddleware(jsonSchema),
+    jsonResponseFormatMiddleware(injected ? jsonSchema : nativeJsonSchema(jsonSchema)),
     ...(injected ? [promptSchemaMiddleware()] : []),
     ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType)
       ? [anthropicCacheMarkerMiddleware()]
@@ -552,13 +564,13 @@ export async function generateStructured<T>(
   const parseReply = (reply: StructuredReply): T => {
     if (reply.finishReason === 'content-filter') {
       try {
-        return parseStructured(reply.text, schema, { repair: false })
+        return parseStructured(reply.text, schema, { repair: false, ...parseOptions })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         throw new Error(`content filter stopped the reply: ${message}`)
       }
     }
-    if (!isCutOff(reply.finishReason)) return parseStructured(reply.text, schema)
+    if (!isCutOff(reply.finishReason)) return parseStructured(reply.text, schema, parseOptions)
     const failure = replyCutOff({
       usage: reply.usage,
       maxOutput,
@@ -570,7 +582,7 @@ export async function generateStructured<T>(
     })
     let value: T
     try {
-      value = parseStructured(reply.text, schema, { repair: false })
+      value = parseStructured(reply.text, schema, { repair: false, ...parseOptions })
     } catch (error) {
       // The message tells a truncation (a syntax error) from a document of the wrong shape.
       logCutOff(failure, {

@@ -933,6 +933,74 @@ describe('generateStructured', () => {
   })
 
   // generation-pipeline.md → Cut-off replies: refused, not repaired.
+  // architecture.md → Structured output: a native reply's null for a property the schema leaves
+  // optional reads as the property left out; the prompt path parses as it always has.
+  describe('a force-on reply', () => {
+    const moodSchema = z.object({ description: z.string(), mood: z.string().optional() })
+    const WITH_NULL = '{"description":"A tale.","mood":null}'
+    let warn: MockInstance<Logger['warn']>
+
+    beforeEach(() => {
+      warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    })
+    afterEach(() => {
+      warn.mockRestore()
+    })
+
+    function settings(structuredOutput: 'auto' | 'force-on'): void {
+      vi.mocked(resolveModel).mockImplementation(() => ({
+        ok: true,
+        providerId: structuredProvider.id,
+        providerType: structuredProvider.type,
+        modelId: 'm',
+        params: { structuredOutput },
+        fromOverride: false,
+      }))
+    }
+
+    function call() {
+      return generateStructured(
+        'wizard-assist',
+        PROMPT,
+        moodSchema,
+        STRUCTURED_CFG,
+        new AbortController().signal,
+        { actionId: null },
+      )
+    }
+
+    it('parses a null for an optional property to the value a reply leaving it out gives', async () => {
+      settings('force-on')
+      vi.mocked(runProviderCall).mockResolvedValue({ text: WITH_NULL } as never)
+
+      const res = await call()
+
+      if (res.status !== 'ok') throw new Error(`expected ok, got ${res.status}`)
+      expect(res.value).toStrictEqual(moodSchema.parse({ description: 'A tale.' }))
+    })
+
+    it('removes it before the strict parse of a cut reply too', async () => {
+      settings('force-on')
+      vi.mocked(runProviderCall).mockResolvedValue({
+        text: WITH_NULL,
+        finishReason: 'length',
+        usage: { outputTokens: 12 },
+      } as never)
+
+      const res = await call()
+
+      if (res.status !== 'ok') throw new Error(`expected ok, got ${res.status}`)
+      expect(res.value).toStrictEqual(moodSchema.parse({ description: 'A tale.' }))
+    })
+
+    it('leaves the prompt path parsing as before: under auto the null fails the reply', async () => {
+      settings('auto')
+      vi.mocked(runProviderCall).mockResolvedValue({ text: WITH_NULL } as never)
+
+      expect(await call()).toMatchObject({ status: 'failed', error: { tier: 'parse' } })
+    })
+  })
+
   describe('a reply the server cut off at its length limit', () => {
     let warn: MockInstance<Logger['warn']>
 

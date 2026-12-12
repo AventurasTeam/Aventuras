@@ -52,7 +52,7 @@ const THINK_TAG_TYPES: ReadonlySet<ProviderType> = new Set<ProviderType>([
 
 // The name keys the adapter's provider options, so it is fixed per type, never the display name.
 function compatible(type: ProviderType, name: string): Adapter {
-  return ({ provider, modelId, captureFetch }) =>
+  return ({ provider, modelId, options, captureFetch }) =>
     wrapLanguageModel({
       model: createOpenAICompatible({
         name,
@@ -62,6 +62,8 @@ function compatible(type: ProviderType, name: string): Adapter {
         // Without stream_options most servers report no usage on a stream (architecture.md →
         // Truncation cross-check).
         includeUsage: true,
+        // Without it the adapter sends force-on as a schema-less json_object.
+        supportsStructuredOutputs: options.settings.structuredOutput === 'force-on',
         fetch: captureFetch(),
       })(modelId),
       middleware: [
