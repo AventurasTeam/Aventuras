@@ -562,6 +562,168 @@ describe('generateToolStep: the calls', () => {
   })
 })
 
+const DOOR_CALL = { name: 'lookup', input: { query: 'the door' } }
+const DOOR_ANSWER = 'ent_door: the iron door'
+
+// A caller's answer to one call, sent after the step's own messages as a close's task sends it.
+function answerTo(call: ToolStepCall, value: string): ModelMessage {
+  return {
+    role: 'tool',
+    content: [
+      {
+        type: 'tool-result',
+        toolCallId: call.toolCallId,
+        toolName: call.toolName,
+        output: { type: 'text', value },
+      },
+    ],
+  }
+}
+
+// A task's first two steps: the first reply holds one call, the second step replays it.
+async function twoSteps(
+  config: ResolveModelConfig,
+  requests: CapturedRequest[],
+): Promise<{ call: ToolStepCall; requests: CapturedRequest[] }> {
+  const first = okStep(await step(config, { messages: [] }))
+  expect(first.calls).toHaveLength(1)
+  const call = first.calls[0]!
+  okStep(
+    await step(config, {
+      messages: [...first.responseMessages, answerTo(call, DOOR_ANSWER)],
+      firstCall: false,
+    }),
+  )
+  expect(requests).toHaveLength(2)
+  return { call, requests }
+}
+
+describe('generateToolStep: on each type', () => {
+  it.each(WIRE_TYPES)('returns the call a %s reply holds', async (type) => {
+    const { config } = useRegistryProvider(type, {}, { toolCall: DOOR_CALL })
+
+    const result = okStep(await step(config, { messages: [] }))
+
+    expect(result.finishReason).toBe('tool-calls')
+    expect(result.calls.map(({ toolName, input }) => ({ toolName, input }))).toEqual([
+      { toolName: 'lookup', input: { query: 'the door' } },
+    ])
+  })
+})
+
+// tech-stack.md → Vercel AI SDK: the Responses API keeps nothing under store: false, so a replay
+// sends every item inline, the reasoning item with its encrypted content among them.
+describe('generateToolStep: OpenAI', () => {
+  it('sends the tools as Responses function tools, with store false', async () => {
+    const { config, requests } = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })
+
+    okStep(await step(config, { messages: [] }))
+
+    const body = requests[0]!.body!
+    expect(requests[0]!.url).toMatch(/\/responses$/)
+    expect(body.model).toBe('gpt-5')
+    expect(body.store).toBe(false)
+    expect(body.include).toEqual(['reasoning.encrypted_content'])
+    expect(body.tools).toEqual([
+      expect.objectContaining({
+        type: 'function',
+        name: 'lookup',
+        description: 'Find a row by name.',
+        parameters: expect.objectContaining({
+          type: 'object',
+          properties: { query: { type: 'string' } },
+        }),
+      }),
+      expect.objectContaining({ type: 'function', name: 'finish', description: 'End the task.' }),
+    ])
+  })
+
+  it('replays the first step inline: its reasoning item, the call and the answer', async () => {
+    const provider = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })
+    const { call, requests } = await twoSteps(provider.config, provider.requests)
+
+    const replay = requests[1]!.body!
+    // The fixture's reasoning item for a call named `lookup` (wire-fixtures.ts → toolCallBody).
+    expect((replay.input as unknown[]).slice(-3)).toEqual([
+      {
+        type: 'reasoning',
+        id: 'rs-lookup',
+        encrypted_content: 'enc-lookup',
+        summary: [{ type: 'summary_text', text: 'Calls lookup.' }],
+      },
+      {
+        type: 'function_call',
+        call_id: call.toolCallId,
+        name: 'lookup',
+        arguments: '{"query":"the door"}',
+      },
+      { type: 'function_call_output', call_id: call.toolCallId, output: DOOR_ANSWER },
+    ])
+    expect(replay.store).toBe(false)
+    expect(replay).not.toHaveProperty('previous_response_id')
+    expect(JSON.stringify(replay)).not.toContain('item_reference')
+  })
+})
+
+describe('generateToolStep: Google', () => {
+  it('sends the tools as function declarations', async () => {
+    const { config, requests } = useRegistryProvider('google', {}, { toolCall: DOOR_CALL })
+
+    okStep(await step(config, { messages: [] }))
+
+    expect(requests[0]!.url).toMatch(/\/models\/gemini-2\.5-flash:generateContent$/)
+    expect(requests[0]!.body!.tools).toEqual([
+      {
+        functionDeclarations: [
+          {
+            name: 'lookup',
+            description: 'Find a row by name.',
+            parametersJsonSchema: expect.objectContaining({
+              type: 'object',
+              properties: { query: { type: 'string' } },
+            }),
+          },
+          {
+            name: 'finish',
+            description: 'End the task.',
+            parametersJsonSchema: expect.objectContaining({ type: 'object' }),
+          },
+        ],
+      },
+    ])
+  })
+
+  it('replays the first step as functionCall and functionResponse parts, its signature kept', async () => {
+    const provider = useRegistryProvider('google', {}, { toolCall: DOOR_CALL })
+    const { call, requests } = await twoSteps(provider.config, provider.requests)
+
+    // `sig-lookup` is the fixture's signature for a call named `lookup`.
+    expect((requests[1]!.body!.contents as unknown[]).slice(-2)).toEqual([
+      {
+        role: 'model',
+        parts: [
+          {
+            functionCall: { id: call.toolCallId, name: 'lookup', args: { query: 'the door' } },
+            thoughtSignature: 'sig-lookup',
+          },
+        ],
+      },
+      {
+        role: 'user',
+        parts: [
+          {
+            functionResponse: {
+              id: call.toolCallId,
+              name: 'lookup',
+              response: { name: 'lookup', content: DOOR_ANSWER },
+            },
+          },
+        ],
+      },
+    ])
+  })
+})
+
 // memory/chapter-close.md → When a task stops: the profile's max output, else 16k.
 describe('generateToolStep: the output limit', () => {
   it('is 16384 tokens', () => {
@@ -1036,168 +1198,6 @@ describe('generateToolStep: a reply cut off', () => {
 
     expect(result.finishReason).toBe('other')
     expect(bodies).toHaveLength(1)
-  })
-})
-
-const DOOR_CALL = { name: 'lookup', input: { query: 'the door' } }
-const DOOR_ANSWER = 'ent_door: the iron door'
-
-// A caller's answer to one call, sent after the step's own messages as a close's task sends it.
-function answerTo(call: ToolStepCall, value: string): ModelMessage {
-  return {
-    role: 'tool',
-    content: [
-      {
-        type: 'tool-result',
-        toolCallId: call.toolCallId,
-        toolName: call.toolName,
-        output: { type: 'text', value },
-      },
-    ],
-  }
-}
-
-// A task's first two steps: the first reply holds one call, the second step replays it.
-async function twoSteps(
-  config: ResolveModelConfig,
-  requests: CapturedRequest[],
-): Promise<{ call: ToolStepCall; requests: CapturedRequest[] }> {
-  const first = okStep(await step(config, { messages: [] }))
-  expect(first.calls).toHaveLength(1)
-  const call = first.calls[0]!
-  okStep(
-    await step(config, {
-      messages: [...first.responseMessages, answerTo(call, DOOR_ANSWER)],
-      firstCall: false,
-    }),
-  )
-  expect(requests).toHaveLength(2)
-  return { call, requests }
-}
-
-describe('generateToolStep: on each type', () => {
-  it.each(WIRE_TYPES)('returns the call a %s reply holds', async (type) => {
-    const { config } = useRegistryProvider(type, {}, { toolCall: DOOR_CALL })
-
-    const result = okStep(await step(config, { messages: [] }))
-
-    expect(result.finishReason).toBe('tool-calls')
-    expect(result.calls.map(({ toolName, input }) => ({ toolName, input }))).toEqual([
-      { toolName: 'lookup', input: { query: 'the door' } },
-    ])
-  })
-})
-
-// tech-stack.md → Vercel AI SDK: the Responses API keeps nothing under store: false, so a replay
-// sends every item inline, the reasoning item with its encrypted content among them.
-describe('generateToolStep: OpenAI', () => {
-  it('sends the tools as Responses function tools, with store false', async () => {
-    const { config, requests } = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })
-
-    okStep(await step(config, { messages: [] }))
-
-    const body = requests[0]!.body!
-    expect(requests[0]!.url).toMatch(/\/responses$/)
-    expect(body.model).toBe('gpt-5')
-    expect(body.store).toBe(false)
-    expect(body.include).toEqual(['reasoning.encrypted_content'])
-    expect(body.tools).toEqual([
-      expect.objectContaining({
-        type: 'function',
-        name: 'lookup',
-        description: 'Find a row by name.',
-        parameters: expect.objectContaining({
-          type: 'object',
-          properties: { query: { type: 'string' } },
-        }),
-      }),
-      expect.objectContaining({ type: 'function', name: 'finish', description: 'End the task.' }),
-    ])
-  })
-
-  it('replays the first step inline: its reasoning item, the call and the answer', async () => {
-    const provider = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })
-    const { call, requests } = await twoSteps(provider.config, provider.requests)
-
-    const replay = requests[1]!.body!
-    // The fixture's reasoning item for a call named `lookup` (wire-fixtures.ts → toolCallBody).
-    expect((replay.input as unknown[]).slice(-3)).toEqual([
-      {
-        type: 'reasoning',
-        id: 'rs-lookup',
-        encrypted_content: 'enc-lookup',
-        summary: [{ type: 'summary_text', text: 'Calls lookup.' }],
-      },
-      {
-        type: 'function_call',
-        call_id: call.toolCallId,
-        name: 'lookup',
-        arguments: '{"query":"the door"}',
-      },
-      { type: 'function_call_output', call_id: call.toolCallId, output: DOOR_ANSWER },
-    ])
-    expect(replay.store).toBe(false)
-    expect(replay).not.toHaveProperty('previous_response_id')
-    expect(JSON.stringify(replay)).not.toContain('item_reference')
-  })
-})
-
-describe('generateToolStep: Google', () => {
-  it('sends the tools as function declarations', async () => {
-    const { config, requests } = useRegistryProvider('google', {}, { toolCall: DOOR_CALL })
-
-    okStep(await step(config, { messages: [] }))
-
-    expect(requests[0]!.url).toMatch(/\/models\/gemini-2\.5-flash:generateContent$/)
-    expect(requests[0]!.body!.tools).toEqual([
-      {
-        functionDeclarations: [
-          {
-            name: 'lookup',
-            description: 'Find a row by name.',
-            parametersJsonSchema: expect.objectContaining({
-              type: 'object',
-              properties: { query: { type: 'string' } },
-            }),
-          },
-          {
-            name: 'finish',
-            description: 'End the task.',
-            parametersJsonSchema: expect.objectContaining({ type: 'object' }),
-          },
-        ],
-      },
-    ])
-  })
-
-  it('replays the first step as functionCall and functionResponse parts, its signature kept', async () => {
-    const provider = useRegistryProvider('google', {}, { toolCall: DOOR_CALL })
-    const { call, requests } = await twoSteps(provider.config, provider.requests)
-
-    // `sig-lookup` is the fixture's signature for a call named `lookup`.
-    expect((requests[1]!.body!.contents as unknown[]).slice(-2)).toEqual([
-      {
-        role: 'model',
-        parts: [
-          {
-            functionCall: { id: call.toolCallId, name: 'lookup', args: { query: 'the door' } },
-            thoughtSignature: 'sig-lookup',
-          },
-        ],
-      },
-      {
-        role: 'user',
-        parts: [
-          {
-            functionResponse: {
-              id: call.toolCallId,
-              name: 'lookup',
-              response: { name: 'lookup', content: DOOR_ANSWER },
-            },
-          },
-        ],
-      },
-    ])
   })
 })
 
