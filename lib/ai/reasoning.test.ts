@@ -48,6 +48,9 @@ describe('reasoningIsEnforced', () => {
     expect(reasoningIsEnforced('nanogpt', 'deepseek/deepseek-v3.2')).toBe(false)
     // 'thinking' has to be a suffix, not a substring.
     expect(reasoningIsEnforced('nanogpt', 'vendor/thinking-machine-v2')).toBe(false)
+    expect(reasoningIsEnforced('nanogpt', 'vendor/model-thinking-v2')).toBe(false)
+    // 'thinking' has to follow a separator, not just any character.
+    expect(reasoningIsEnforced('nanogpt', 'vendor/nothinking')).toBe(false)
   })
 
   it('is NanoGPT-only, since the suffix is their naming convention', () => {
