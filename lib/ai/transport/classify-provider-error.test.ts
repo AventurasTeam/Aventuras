@@ -796,14 +796,15 @@ describe('capabilitiesNamedIn', () => {
       'reasoning',
     ],
     ['output_config.effort', { output_config: { effort: 'low' } }, 'reasoning'],
-    ['Thinking-Budget', { 'Thinking-Budget': 1024 }, 'reasoning'],
+    ['Budget-Tokens', { 'Budget-Tokens': 1024 }, 'reasoning'],
     ['response_format', { response_format: { type: 'json_object' } }, 'structuredOutput'],
     [
       'generationConfig.responseJsonSchema',
       { generationConfig: { responseJsonSchema: {} } },
       'structuredOutput',
     ],
-    ['Tool Choice', { 'Tool Choice': 'auto' }, 'toolCalling'],
+    ['Response Format', { 'Response Format': 'json' }, 'structuredOutput'],
+    ['Tool-Choice', { 'Tool-Choice': 'auto' }, 'toolCalling'],
   ] as const)('reads %s as %s', (_label, json, capability) => {
     expect(capabilitiesNamedIn(json)).toEqual({ ...CARRIED_NONE, [capability]: true })
   })
