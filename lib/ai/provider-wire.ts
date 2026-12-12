@@ -90,7 +90,15 @@ export const PROVIDER_WIRE: {
 }
 
 /** The types `createProviderModel` builds. */
-export const BUILT_PROVIDER_TYPES: readonly ProviderType[] = ['anthropic', 'openai-compatible']
+export const BUILT_PROVIDER_TYPES: readonly ProviderType[] = [
+  'anthropic',
+  'openai',
+  'google',
+  'openrouter',
+  'nanogpt',
+  'nvidia-nim',
+  'openai-compatible',
+]
 
 export const ANTHROPIC_VERSION = '2023-06-01'
 

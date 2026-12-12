@@ -277,7 +277,7 @@ describe('tokenFiguresOf through the real adapters', () => {
     answerWith(() => anthropicReply())
 
     const reply = await runProviderCall({
-      model: createProviderModel(ANTHROPIC, 'claude-sonnet-4-5'),
+      model: createProviderModel(ANTHROPIC, 'claude-sonnet-4-5', { settings: {} }),
       prompt: 'Ring the bell.',
     })
 
@@ -288,7 +288,7 @@ describe('tokenFiguresOf through the real adapters', () => {
     answerWith(anthropicStream)
 
     const stream = streamProviderCall({
-      model: createProviderModel(ANTHROPIC, 'claude-sonnet-4-5'),
+      model: createProviderModel(ANTHROPIC, 'claude-sonnet-4-5', { settings: {} }),
       prompt: 'Ring the bell.',
     })
     await stream.consumeStream()
@@ -300,7 +300,7 @@ describe('tokenFiguresOf through the real adapters', () => {
     answerWith(() => openaiReply())
 
     const reply = await runProviderCall({
-      model: createProviderModel(LOCAL, 'local-model'),
+      model: createProviderModel(LOCAL, 'local-model', { settings: {} }),
       prompt: 'Ring the bell.',
     })
 
@@ -311,7 +311,7 @@ describe('tokenFiguresOf through the real adapters', () => {
     const bodies = answerWith(openaiStream)
 
     const stream = streamProviderCall({
-      model: createProviderModel(LOCAL, 'local-model'),
+      model: createProviderModel(LOCAL, 'local-model', { settings: {} }),
       prompt: 'Ring the bell.',
     })
     await stream.consumeStream()
@@ -343,7 +343,7 @@ describe('tokenFiguresOf through the real adapters', () => {
       answerWith(answer)
 
       const reply = await runProviderCall({
-        model: createProviderModel(provider, modelId),
+        model: createProviderModel(provider, modelId, { settings: {} }),
         prompt: 'Ring the bell.',
       })
 
@@ -361,7 +361,7 @@ describe('tokenFiguresOf through the real adapters', () => {
       answerWith(answer)
 
       const reply = await runProviderCall({
-        model: createProviderModel(provider, modelId),
+        model: createProviderModel(provider, modelId, { settings: {} }),
         prompt: 'Ring the bell.',
       })
 

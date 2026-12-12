@@ -771,7 +771,11 @@ describe('generateToolStep: the chain', () => {
 
     okStep(await step(useProvider('openai-compatible'), {}, { actionId: 'act_1' }))
 
-    expect(vi.mocked(getModel).mock.lastCall).toEqual(['prov', 'm', 'act_1'])
+    expect(vi.mocked(getModel).mock.lastCall).toEqual([
+      'prov',
+      'm',
+      { settings: {}, actionId: 'act_1' },
+    ])
     expect(warnings('provider.prompt_truncation_suspected')).toEqual([
       [
         'provider.prompt_truncation_suspected',

@@ -1,13 +1,37 @@
-import { createAnthropic, type AnthropicProvider } from '@ai-sdk/anthropic'
+import { createAnthropic } from '@ai-sdk/anthropic'
+import { createGoogle } from '@ai-sdk/google'
+import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { wrapLanguageModel, type LanguageModel } from 'ai'
 
+import type { ModelSettings } from '../db'
+import { providerBase, type ProviderType } from './provider-wire'
 import { noFinishSignalMiddleware } from './reply-cut-off'
 import { makeScenarioFetch, type StubScenario } from './stub/scenarios'
 import { createFetchWithCapture } from './transport/fetch'
 import { type ProviderInstanceWithStub } from './types'
 
-type AnthropicModelId = Parameters<AnthropicProvider>[0]
+export type ProviderModelOptions = {
+  /** The call's resolved settings: the story override's when one stands for the slot. */
+  readonly settings: ModelSettings
+  readonly actionId?: string
+  /**
+   * Handed to the capture wrapper in place of the platform fetch; absent, the stub answers from
+   * its scenario fetch.
+   */
+  readonly fetch?: typeof fetch
+}
+
+type AdapterInput = {
+  readonly provider: ProviderInstanceWithStub
+  readonly modelId: string
+  readonly options: ProviderModelOptions
+  /** The capture wrapper over the call's injected fetch, else `fallback`, else the platform's. */
+  readonly captureFetch: (fallback?: typeof fetch) => typeof fetch
+}
+
+type Adapter = (input: AdapterInput) => LanguageModel
 
 // Anthropic's CORS preflight refuses a browser origin without this header, and the desktop
 // renderer calls it directly. Its warning is about a key exposed to a public page's visitors; this
@@ -23,65 +47,86 @@ function isAnthropicHost(endpoint: string | undefined): boolean {
   }
 }
 
-export function createProviderModel(
-  provider: ProviderInstanceWithStub,
-  modelId: string,
-  actionId?: string,
-): LanguageModel {
-  switch (provider.type) {
-    case 'anthropic': {
-      const anthropic = createAnthropic({
-        apiKey: provider.apiKey,
-        ...(provider.endpoint !== undefined ? { baseURL: provider.endpoint } : {}),
-        ...(isAnthropicHost(provider.endpoint) ? { headers: BROWSER_ACCESS_HEADER } : {}),
-        fetch: createFetchWithCapture({
-          source: `provider:${provider.id}`,
-          actionId,
-        }),
-      })
+function baseOf(type: ProviderType, provider: ProviderInstanceWithStub): string {
+  const base = providerBase(type, provider.endpoint)
+  if (base === null) throw new Error(`Provider "${provider.id}" (${type}) requires an endpoint`)
+  return base
+}
 
-      return anthropic(modelId as AnthropicModelId)
-    }
-    case 'stub': {
-      if (typeof __DEV__ !== 'undefined' && !__DEV__) {
-        throw new Error("Provider type 'stub' is not available in production builds")
-      }
-      const anthropic = createAnthropic({
-        apiKey: provider.apiKey || 'stub-key',
-        fetch: createFetchWithCapture({
-          source: `provider:${provider.id}`,
-          actionId,
-          fetchImpl: makeScenarioFetch(modelId as StubScenario),
-        }),
-      })
-
-      return anthropic('claude-3-haiku-20240307')
-    }
-    case 'openai-compatible': {
-      const endpoint = provider.endpoint?.trim()
-      if (endpoint === undefined || endpoint.length === 0) {
-        throw new Error(`Provider "${provider.id}" (openai-compatible) requires an endpoint`)
-      }
-      const openaiCompatible = createOpenAICompatible({
-        name: provider.displayName,
+// The name keys the adapter's provider options, so it is fixed per type, never the display name.
+function compatible(type: ProviderType, name: string): Adapter {
+  return ({ provider, modelId, captureFetch }) =>
+    wrapLanguageModel({
+      model: createOpenAICompatible({
+        name,
         apiKey: provider.apiKey,
-        baseURL: endpoint,
+        baseURL: baseOf(type, provider),
         // Without stream_options most servers report no usage on a stream (architecture.md →
         // Truncation cross-check).
         includeUsage: true,
-        fetch: createFetchWithCapture({
-          source: `provider:${provider.id}`,
-          actionId,
-        }),
-      })
-
+        fetch: captureFetch(),
+      })(modelId),
       // 3.x fails a stream that closes with no finish_reason; the app reads one as interrupted.
-      return wrapLanguageModel({
-        model: openaiCompatible(modelId),
-        middleware: noFinishSignalMiddleware(),
-      })
+      middleware: noFinishSignalMiddleware(),
+    })
+}
+
+const ADAPTERS: Readonly<Record<ProviderInstanceWithStub['type'], Adapter>> = {
+  anthropic: ({ provider, modelId, captureFetch }) =>
+    createAnthropic({
+      apiKey: provider.apiKey,
+      baseURL: baseOf('anthropic', provider),
+      ...(isAnthropicHost(provider.endpoint) ? { headers: BROWSER_ACCESS_HEADER } : {}),
+      fetch: captureFetch(),
+    })(modelId),
+  openai: ({ provider, modelId, captureFetch }) =>
+    createOpenAI({
+      apiKey: provider.apiKey,
+      baseURL: baseOf('openai', provider),
+      fetch: captureFetch(),
+    })(modelId),
+  google: ({ provider, modelId, captureFetch }) =>
+    createGoogle({
+      apiKey: provider.apiKey,
+      baseURL: baseOf('google', provider),
+      fetch: captureFetch(),
+    })(modelId),
+  // `strict` asks for streamed usage (architecture.md → Truncation cross-check).
+  openrouter: ({ provider, modelId, captureFetch }) =>
+    createOpenRouter({
+      compatibility: 'strict',
+      apiKey: provider.apiKey,
+      baseURL: baseOf('openrouter', provider),
+      fetch: captureFetch(),
+    }).chat(modelId),
+  nanogpt: compatible('nanogpt', 'nanogpt'),
+  'nvidia-nim': compatible('nvidia-nim', 'nvidiaNim'),
+  'openai-compatible': compatible('openai-compatible', 'openaiCompatible'),
+  stub: ({ provider, modelId, captureFetch }) => {
+    if (typeof __DEV__ !== 'undefined' && !__DEV__) {
+      throw new Error("Provider type 'stub' is not available in production builds")
     }
-    default:
-      throw new Error(`Provider type "${provider.type}" is not supported in Slice 1.4`)
-  }
+    return createAnthropic({
+      apiKey: provider.apiKey || 'stub-key',
+      fetch: captureFetch(makeScenarioFetch(modelId as StubScenario)),
+    })('claude-3-haiku-20240307')
+  },
+}
+
+export function createProviderModel(
+  provider: ProviderInstanceWithStub,
+  modelId: string,
+  options: ProviderModelOptions,
+): LanguageModel {
+  return ADAPTERS[provider.type]({
+    provider,
+    modelId,
+    options,
+    captureFetch: (fallback) =>
+      createFetchWithCapture({
+        source: `provider:${provider.id}`,
+        actionId: options.actionId,
+        fetchImpl: options.fetch ?? fallback,
+      }),
+  })
 }

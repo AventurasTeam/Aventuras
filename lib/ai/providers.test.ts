@@ -1,7 +1,16 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { generateText, streamText } from 'ai'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { ProviderInstance } from '../db'
+import {
+  captureWire,
+  WIRE_MODEL_IDS,
+  WIRE_TYPES,
+  wireProvider,
+  type CapturedRequest,
+  type WireType,
+} from './__tests__/wire-fixtures'
 import { createProviderModel } from './providers'
 import type { ProviderInstanceWithStub } from './types'
 
@@ -12,14 +21,14 @@ vi.mock('@ai-sdk/anthropic', async (orig) => {
   return { ...actual, createAnthropic: vi.fn(actual.createAnthropic) }
 })
 
-const oai: ProviderInstanceWithStub = {
-  id: 'prov-1',
-  type: 'openai-compatible',
-  displayName: 'Local',
-  apiKey: 'sk-local',
-  endpoint: 'http://localhost:1234/v1',
-  favoriteModelIds: [],
-}
+// A call reaches a server only through an injected fetch or a case's own stub.
+beforeEach(() => {
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('the platform fetch was reached')))
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const anthropic: ProviderInstanceWithStub = {
   id: 'prov-a',
@@ -29,67 +38,147 @@ const anthropic: ProviderInstanceWithStub = {
   favoriteModelIds: [],
 }
 
-describe('createProviderModel · openai-compatible', () => {
-  it('builds a language model for an openai-compatible provider', () => {
-    const model = createProviderModel(oai, 'my-model', 'action-1')
-    expect(model).toBeDefined()
+const STUB: ProviderInstanceWithStub = {
+  id: 'prov-stub',
+  type: 'stub',
+  displayName: 'Stub',
+  apiKey: 'stub-key',
+  favoriteModelIds: [],
+}
+
+const PROXY = 'https://proxy.example.test/v1'
+
+// The adapter each type is built on, as its model names it.
+const ADAPTER_NAMES: Readonly<Record<WireType, string>> = {
+  anthropic: 'anthropic.messages',
+  openai: 'openai.responses',
+  google: 'google.generative-ai',
+  openrouter: 'openrouter',
+  nanogpt: 'nanogpt.chat',
+  'nvidia-nim': 'nvidiaNim.chat',
+  'openai-compatible': 'openaiCompatible.chat',
+}
+
+// Each adapter's generation path under its base.
+const PATHS: Readonly<Record<WireType, string>> = {
+  anthropic: '/messages',
+  openai: '/responses',
+  google: '/models/gemini-2.5-flash:generateContent',
+  openrouter: '/chat/completions',
+  nanogpt: '/chat/completions',
+  'nvidia-nim': '/chat/completions',
+  'openai-compatible': '/chat/completions',
+}
+
+const TABLE_URLS: Readonly<Record<WireType, string>> = {
+  anthropic: 'https://api.anthropic.com/v1/messages',
+  openai: 'https://api.openai.com/v1/responses',
+  google:
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+  nanogpt: 'https://nano-gpt.com/api/v1/chat/completions',
+  'nvidia-nim': 'https://integrate.api.nvidia.com/v1/chat/completions',
+  'openai-compatible': 'http://127.0.0.1:9/v1/chat/completions',
+}
+
+async function generateOnce(
+  provider: ProviderInstance,
+): Promise<{ text: string; request: CapturedRequest }> {
+  const wire = captureWire(provider.type)
+  const { text } = await generateText({
+    model: createProviderModel(provider, WIRE_MODEL_IDS[provider.type], {
+      settings: {},
+      fetch: wire.fetch,
+    }),
+    prompt: 'hi',
+    maxRetries: 0,
+  })
+  expect(wire.requests).toHaveLength(1)
+  return { text, request: wire.requests[0]! }
+}
+
+describe('createProviderModel · the registry', () => {
+  it.each(WIRE_TYPES)('builds %s on its own adapter', (type) => {
+    const model = createProviderModel(wireProvider(type), WIRE_MODEL_IDS[type], { settings: {} })
+    expect(model).toMatchObject({ provider: ADAPTER_NAMES[type], modelId: WIRE_MODEL_IDS[type] })
   })
 
-  it('still throws for an unsupported provider type', () => {
-    const google = { ...oai, type: 'google' as const }
-    expect(() => createProviderModel(google, 'm')).toThrow()
+  it.each([
+    ['no endpoint', undefined],
+    ['a blank endpoint', '   '],
+  ] as const)('refuses openai-compatible with %s', (_case, endpoint) => {
+    expect(() =>
+      createProviderModel(wireProvider('openai-compatible', { endpoint }), 'local-model', {
+        settings: {},
+      }),
+    ).toThrow('Provider "prov-openai-compatible" (openai-compatible) requires an endpoint')
+  })
+
+  it.each(WIRE_TYPES)("sends one %s call to the wire table's URL", async (type) => {
+    const { text, request } = await generateOnce(wireProvider(type))
+    expect(text).toBe('ok')
+    expect([request.method, request.url]).toEqual(['POST', TABLE_URLS[type]])
+  })
+
+  it.each(WIRE_TYPES)("sends %s to the provider's endpoint when one is set", async (type) => {
+    const { request } = await generateOnce(wireProvider(type, { endpoint: PROXY }))
+    expect(request.url).toBe(`${PROXY}${PATHS[type]}`)
+  })
+
+  // A typed endpoint's spaces and trailing slashes never reach the path.
+  it.each(WIRE_TYPES)('sends %s to its endpoint less spaces and trailing slashes', async (type) => {
+    const { request } = await generateOnce(wireProvider(type, { endpoint: `  ${PROXY}//  ` }))
+    expect(request.url).toBe(`${PROXY}${PATHS[type]}`)
+    expect(new URL(request.url).pathname).not.toContain('//')
   })
 })
 
-const CHUNK = { id: 'chatcmpl-1', object: 'chat.completion.chunk', created: 0, model: 'my-model' }
-
-function eventStream(frames: readonly unknown[]): Response {
-  const body = frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('')
-  return new Response(`${body}data: [DONE]\n\n`, {
-    status: 200,
-    headers: { 'content-type': 'text/event-stream' },
+describe('createProviderModel · the stub', () => {
+  it('answers from the scenario its model id names', async () => {
+    const { text } = await generateText({
+      model: createProviderModel(STUB, 'happy', { settings: {} }),
+      prompt: 'go',
+      maxRetries: 0,
+    })
+    expect(text).toBe('{"reply":"hi"}')
   })
-}
+
+  it('answers from an injected fetch in place of its scenario', async () => {
+    const wire = captureWire('anthropic')
+    const { text } = await generateText({
+      model: createProviderModel(STUB, 'happy', { settings: {}, fetch: wire.fetch }),
+      prompt: 'go',
+      maxRetries: 0,
+    })
+    expect(text).toBe('ok')
+    expect(wire.requests).toHaveLength(1)
+  })
+})
 
 // architecture.md → Truncation cross-check: most servers send no stream usage unless asked.
-describe('createProviderModel · openai-compatible streams', () => {
-  it('asks for usage on a streamed call and reads the prompt count it gets back', async () => {
-    const bodies: { stream?: boolean; stream_options?: { include_usage?: boolean } }[] = []
-    vi.stubGlobal('fetch', async (request: Request) => {
-      const body = (await request.json()) as (typeof bodies)[number]
-      bodies.push(body)
-      return eventStream([
-        {
-          ...CHUNK,
-          choices: [{ index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null }],
-        },
-        { ...CHUNK, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
-        // As a server does: the usage chunk only when the request asked for it.
-        ...(body.stream_options?.include_usage === true
-          ? [
-              {
-                ...CHUNK,
-                choices: [],
-                usage: { prompt_tokens: 42, completion_tokens: 1, total_tokens: 43 },
-              },
-            ]
-          : []),
-      ])
-    })
-    try {
+describe('createProviderModel · streamed usage', () => {
+  it.each(['openrouter', 'nanogpt', 'nvidia-nim', 'openai-compatible'] as const)(
+    'asks %s for usage on a streamed call and reads the count it gets back',
+    async (type) => {
+      const wire = captureWire(type)
       const result = streamText({
-        model: createProviderModel(oai, 'my-model'),
+        model: createProviderModel(wireProvider(type), WIRE_MODEL_IDS[type], {
+          settings: {},
+          fetch: wire.fetch,
+        }),
         prompt: 'hi',
         maxRetries: 0,
       })
       await result.consumeStream()
-      expect(bodies).toHaveLength(1)
-      expect(bodies[0]).toMatchObject({ stream: true, stream_options: { include_usage: true } })
-      expect((await result.usage).inputTokens).toBe(42)
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
+
+      expect(wire.requests[0]?.body).toMatchObject({
+        stream: true,
+        stream_options: { include_usage: true },
+      })
+      // The fixture's prompt count, sent only in the usage chunk a request asks for.
+      expect((await result.usage).inputTokens).toBe(10)
+    },
+  )
 })
 
 describe('createProviderModel · anthropic', () => {
@@ -110,7 +199,7 @@ describe('createProviderModel · anthropic', () => {
     })
     try {
       await generateText({
-        model: createProviderModel(provider, 'claude-test'),
+        model: createProviderModel(provider, 'claude-test', { settings: {} }),
         prompt: 'hi',
         maxRetries: 0,
       })
@@ -139,19 +228,35 @@ describe('createProviderModel · anthropic', () => {
   // An endpoint that isn't a URL can't be Anthropic's own.
   it('leaves the header off for a malformed endpoint', () => {
     vi.mocked(createAnthropic).mockClear()
-    createProviderModel({ ...anthropic, endpoint: 'api.anthropic.com/v1' }, 'claude-test')
+    createProviderModel({ ...anthropic, endpoint: 'api.anthropic.com/v1' }, 'claude-test', {
+      settings: {},
+    })
     expect(createAnthropic).toHaveBeenCalledOnce()
     expect(vi.mocked(createAnthropic).mock.calls[0]?.[0]).not.toHaveProperty('headers')
   })
 })
 
+const CHUNK = { id: 'chatcmpl-1', object: 'chat.completion.chunk', created: 0, model: 'my-model' }
+
+function eventStream(frames: readonly unknown[]): Response {
+  const body = frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join('')
+  return new Response(`${body}data: [DONE]\n\n`, {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+  })
+}
+
+function modelAnswering(
+  provider: ProviderInstanceWithStub,
+  modelId: string,
+  answer: () => Response,
+): Parameters<typeof streamText>[0]['model'] {
+  return createProviderModel(provider, modelId, { settings: {}, fetch: async () => answer() })
+}
+
 // generation-pipeline.md → Cut-off replies: a stream that closes with no finish signal reads as
 // interrupted, never as a failure.
 describe('createProviderModel · a stream with no finish signal', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
   async function streamed(model: Parameters<typeof streamText>[0]['model']) {
     const errors: unknown[] = []
     const result = streamText({
@@ -172,28 +277,31 @@ describe('createProviderModel · a stream with no finish signal', () => {
     }
   }
 
-  it('reads an openai-compatible stream that ends with no finish reason as interrupted, no error', async () => {
-    vi.stubGlobal('fetch', async () =>
-      eventStream([
-        {
-          ...CHUNK,
-          choices: [
-            { index: 0, delta: { role: 'assistant', content: 'The door' }, finish_reason: null },
-          ],
-        },
-      ]),
-    )
+  it.each(['nanogpt', 'nvidia-nim', 'openai-compatible'] as const)(
+    'reads a %s stream that ends with no finish reason as interrupted, no error',
+    async (type) => {
+      const model = modelAnswering(wireProvider(type), 'my-model', () =>
+        eventStream([
+          {
+            ...CHUNK,
+            choices: [
+              { index: 0, delta: { role: 'assistant', content: 'The door' }, finish_reason: null },
+            ],
+          },
+        ]),
+      )
 
-    expect(await streamed(createProviderModel(oai, 'my-model'))).toEqual({
-      text: 'The door',
-      errors: [],
-      finishReason: 'interrupted',
-      rawFinishReason: undefined,
-    })
-  })
+      expect(await streamed(model)).toEqual({
+        text: 'The door',
+        errors: [],
+        finishReason: 'interrupted',
+        rawFinishReason: undefined,
+      })
+    },
+  )
 
   it('passes any other error part through', async () => {
-    vi.stubGlobal('fetch', async () =>
+    const model = modelAnswering(wireProvider('openai-compatible'), 'my-model', () =>
       eventStream([
         {
           ...CHUNK,
@@ -205,7 +313,7 @@ describe('createProviderModel · a stream with no finish signal', () => {
       ]),
     )
 
-    const { errors, finishReason } = await streamed(createProviderModel(oai, 'my-model'))
+    const { errors, finishReason } = await streamed(model)
     expect(errors).toHaveLength(1)
     expect(errors[0]).toMatchObject({ message: expect.stringContaining('upstream overloaded') })
     expect(finishReason).toBe('error')
@@ -231,13 +339,13 @@ describe('createProviderModel · a stream with no finish signal', () => {
       { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'The door' } },
     ]
     const body = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('')
-    vi.stubGlobal(
-      'fetch',
-      async () =>
-        new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
+    const model = modelAnswering(
+      anthropic,
+      'claude-test',
+      () => new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }),
     )
 
-    expect(await streamed(createProviderModel(anthropic, 'claude-test'))).toEqual({
+    expect(await streamed(model)).toEqual({
       text: 'The door',
       errors: [],
       finishReason: 'interrupted',

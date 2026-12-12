@@ -172,22 +172,14 @@ describe('PROVIDER_WIRE', () => {
 })
 
 describe('BUILT_PROVIDER_TYPES', () => {
-  it('lists the two types the adapters build today', () => {
-    expect(BUILT_PROVIDER_TYPES).toEqual(['anthropic', 'openai-compatible'])
+  it('lists every schema type, in canon order', () => {
+    expect(BUILT_PROVIDER_TYPES).toEqual(SCHEMA_TYPES)
   })
 
   it.each(BUILT_PROVIDER_TYPES)('createProviderModel builds a model of type %s', (type) => {
     const provider = providerOf(type, { endpoint: 'http://localhost:1234/v1' })
-    expect(() => createProviderModel(provider, 'model-x')).not.toThrow()
+    expect(() => createProviderModel(provider, 'model-x', { settings: {} })).not.toThrow()
   })
-
-  it.each(SCHEMA_TYPES.filter((type) => !BUILT_PROVIDER_TYPES.includes(type)))(
-    'createProviderModel refuses a model of type %s',
-    (type) => {
-      const provider = providerOf(type, { endpoint: 'http://localhost:1234/v1' })
-      expect(() => createProviderModel(provider, 'model-x')).toThrow()
-    },
-  )
 })
 
 describe('requireCatalogType', () => {

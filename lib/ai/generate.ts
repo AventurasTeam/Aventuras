@@ -125,7 +125,7 @@ export function prepareGeneration(
   if (!resolved.ok) return resolved
   return {
     ok: true,
-    model: getModel(resolved.providerId, resolved.modelId, actionId),
+    model: getModel(resolved.providerId, resolved.modelId, { settings: resolved.params, actionId }),
     callSettings: buildCallSettings(resolved.params, resolved.providerType),
     timeoutMs: profileTimeoutMs(resolved.params.timeout),
     providerId: resolved.providerId,

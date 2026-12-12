@@ -456,7 +456,7 @@ describe('Anthropic 4.x request', () => {
       favoriteModelIds: [],
       ...(endpoint === undefined ? {} : { endpoint }),
     }
-    vi.mocked(getModel).mockReturnValue(createProviderModel(provider, modelId))
+    vi.mocked(getModel).mockReturnValue(createProviderModel(provider, modelId, { settings: {} }))
     vi.mocked(resolveModel).mockReturnValue({
       ok: true,
       providerId: 'prov',

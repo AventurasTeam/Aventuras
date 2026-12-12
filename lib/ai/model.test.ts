@@ -103,7 +103,7 @@ describe('getModel', () => {
     ])
 
     const modelId = 'claude-3-haiku-20240307'
-    const model = getModel('anthropic-test', modelId)
+    const model = getModel('anthropic-test', modelId, { settings: {} })
 
     expect(model).toMatchObject({
       modelId,
@@ -123,17 +123,17 @@ describe('getModel', () => {
         favoriteModelIds: [],
       },
     ]
-    const model = getModel('prov-real', 'my-model')
+    const model = getModel('prov-real', 'my-model', { settings: {} })
     expect(model).toBeDefined()
   })
 
   it('throws a clear error when the provider is missing', () => {
-    expect(() => getModel('missing-provider', 'claude-3-haiku-20240307')).toThrow(
+    expect(() => getModel('missing-provider', 'claude-3-haiku-20240307', { settings: {} })).toThrow(
       'Provider "missing-provider" is not configured',
     )
   })
 
-  it('throws a clear error when the provider type is unsupported', () => {
+  it('builds an OpenAI provider on the Responses API', () => {
     setTestProviders([
       {
         id: 'openai-test',
@@ -144,9 +144,10 @@ describe('getModel', () => {
       },
     ])
 
-    expect(() => getModel('openai-test', 'gpt-4o-mini')).toThrow(
-      'Provider type "openai" is not supported in Slice 1.4',
-    )
+    expect(getModel('openai-test', 'gpt-4o-mini', { settings: {} })).toMatchObject({
+      modelId: 'gpt-4o-mini',
+      provider: 'openai.responses',
+    })
   })
 
   it('routes Anthropic generateText calls through captured fetch without a real API call', async () => {
@@ -185,7 +186,7 @@ describe('getModel', () => {
     ])
 
     const result = await generateText({
-      model: getModel('anthropic-test', 'claude-3-haiku-20240307'),
+      model: getModel('anthropic-test', 'claude-3-haiku-20240307', { settings: {} }),
       prompt: 'Say hello.',
     })
 

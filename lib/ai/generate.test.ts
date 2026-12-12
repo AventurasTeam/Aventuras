@@ -422,8 +422,18 @@ describe('generateStructured', () => {
     expect(res).toEqual({ status: 'ok', value: { description: 'A tale.' }, recoverable: [] })
   })
 
-  // observability.md → actionId threading: the model's fetch capture links to the run's action.
-  it("builds the model with the run's action id, and with none outside a run", async () => {
+  // observability.md → actionId threading: the model's fetch capture links to the run's action;
+  // the registry builds from the call's resolved settings.
+  it("builds the model with the call's settings and the run's action id, and none outside a run", async () => {
+    const params = { temperature: 0.4 }
+    vi.mocked(resolveModel).mockImplementation(() => ({
+      ok: true,
+      providerId: structuredProvider.id,
+      providerType: structuredProvider.type,
+      modelId: 'm',
+      params,
+      fromOverride: false,
+    }))
     vi.mocked(getModel).mockClear()
     await generateStructured(
       'wizard-assist',
@@ -431,9 +441,7 @@ describe('generateStructured', () => {
       schema,
       STRUCTURED_CFG,
       new AbortController().signal,
-      {
-        actionId: 'act_1',
-      },
+      { actionId: 'act_1' },
     )
     await generateStructured(
       'wizard-assist',
@@ -443,7 +451,10 @@ describe('generateStructured', () => {
       new AbortController().signal,
       { actionId: null },
     )
-    expect(vi.mocked(getModel).mock.calls.map((call) => call[2])).toEqual(['act_1', undefined])
+    expect(vi.mocked(getModel).mock.calls.map((call) => call[2])).toEqual([
+      { settings: params, actionId: 'act_1' },
+      { settings: params, actionId: undefined },
+    ])
   })
 
   // generation-pipeline.md → Two retry tiers: every arm carries the attempts it retried.
