@@ -53,11 +53,11 @@ import { resolveDevSlot } from './dev-slot/resolve'
 // (unset: the server's own), PROBE_BRANCH_ID
 // (br_hero_main), AVENTURAS_DB_PATH (dev slot db, read-only). PROBE_EVAL (all, or window names)
 // sends the evaluation set's windows instead and scores each reply; PROBE_OUT, a directory a run,
-// saves the prompt's halves and the replies, raw and read. PROBE_STRUCTURED sends the reply schema
-// as the request's json_schema response_format, which the app doesn't do yet: native (structured
-// output forced on, so no schema in the prompt) or both (the prompt's schema too); json keeps the
-// prompt's schema and asks for json_object, a JSON-only mode with no schema (DeepSeek's JSON
-// Output).
+// saves the prompt's halves and the replies, raw and read. PROBE_STRUCTURED=native forces
+// structured output on, so the request carries what the app sends: its own strict json_schema
+// response_format and no schema in the prompt. both keeps the prompt's schema and adds the reply
+// schema as a non-strict json_schema response_format; json keeps the prompt's schema and asks for
+// json_object, a JSON-only mode with no schema (DeepSeek's JSON Output).
 const LLM_URL = process.env.SMOKE_LLM_URL
 const LLM_MODEL = process.env.SMOKE_LLM_MODEL
 const LLM_KEY = process.env.SMOKE_LLM_KEY ?? ''
@@ -446,8 +446,7 @@ const listCounts = (reply: object) =>
     .map(([name, list]) => `${name} ${(list as unknown[]).length}`)
     .join(', ') || 'every list empty'
 
-// The schema the next call's response_format carries. The openai-compatible provider is created
-// without supportsStructuredOutputs, so it sends json_object with no schema, or nothing on auto.
+// The reply schema `both` adds to the next call's response_format; `json` adds json_object alone.
 let responseSchema: unknown
 
 function sendResponseSchema(): void {
@@ -584,7 +583,7 @@ async function main(): Promise<void> {
     throw new Error(`PROBE_TEMPERATURE must be a number from 0 to 2`)
   if (STRUCTURED !== undefined && !['native', 'both', 'json'].includes(STRUCTURED))
     throw new Error(`PROBE_STRUCTURED must be native, both or json`)
-  if (STRUCTURED !== undefined) sendResponseSchema()
+  if (STRUCTURED === 'both' || STRUCTURED === 'json') sendResponseSchema()
 
   // getModel resolves providers through the app-settings store, so the probe's provider goes there.
   const hydrated = await hydrateAppSettings(async () => ({
