@@ -3,7 +3,7 @@ import { createGoogle } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
-import { wrapLanguageModel, type LanguageModel } from 'ai'
+import { extractReasoningMiddleware, wrapLanguageModel, type LanguageModel } from 'ai'
 
 import { registerProviderSecrets } from '@/lib/diagnostics'
 
@@ -44,6 +44,12 @@ function baseOf(type: ProviderType, provider: ProviderInstanceWithStub): string 
   return base
 }
 
+// Their servers put reasoning in the reply text, inside <think> tags.
+const THINK_TAG_TYPES: ReadonlySet<ProviderType> = new Set<ProviderType>([
+  'nvidia-nim',
+  'openai-compatible',
+])
+
 // The name keys the adapter's provider options, so it is fixed per type, never the display name.
 function compatible(type: ProviderType, name: string): Adapter {
   return ({ provider, modelId, captureFetch }) =>
@@ -58,8 +64,11 @@ function compatible(type: ProviderType, name: string): Adapter {
         includeUsage: true,
         fetch: captureFetch(),
       })(modelId),
-      // 3.x fails a stream that closes with no finish_reason; the app reads one as interrupted.
-      middleware: noFinishSignalMiddleware(),
+      middleware: [
+        ...(THINK_TAG_TYPES.has(type) ? [extractReasoningMiddleware({ tagName: 'think' })] : []),
+        // 3.x fails a stream that closes with no finish_reason; the app reads one as interrupted.
+        noFinishSignalMiddleware(),
+      ],
     })
 }
 
