@@ -40,7 +40,8 @@ Never push or commit with `--no-verify`. When a hook fails, fix the cause; CI ru
   [external-docs.md](docs/development/external-docs.md)
 - **Docs**: read an area's decisions and doc before changing it. Record a new decision as an ADR, or
   amend the ADR a change refines, in the same PR (below), and update an area doc in the same commit
-  when the behaviour it describes changes.
+  when the behaviour it describes changes. A new decision adds only a one-line pointer to an area
+  doc, never a description.
 
 Every other development rule — tests, network requests, migrations, UI components, prompt templates,
 the mobile scaffolds, CI and releases — is listed in
@@ -72,7 +73,8 @@ A decision is one file in `docs/decisions/`, copied from
 ## Area docs
 
 These areas still have one doc each, until they move into decisions. Read the relevant one
-**before** changing that area.
+**before** changing that area. Don't add sections to them or to the `docs/development/` docs. Record
+new designs as ADRs.
 
 | Touching                                                                             | Read                                                                                                                                                              |
 | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |

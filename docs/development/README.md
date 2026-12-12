@@ -21,7 +21,8 @@ in [docs/README.md](../README.md); local ones are reached from the code they gov
   [platform-support.md](platform-support.md)
 - Read an area's decisions and architecture doc before changing it. Record a decision as an ADR in
   the PR that makes it, and update an area doc in the same commit when the behaviour it describes
-  changes. [ARCHITECTURE.md](../ARCHITECTURE.md), [docs/README.md](../README.md)
+  changes. A new decision adds only a one-line pointer to an area doc, never a description.
+  [ARCHITECTURE.md](../ARCHITECTURE.md), [docs/README.md](../README.md)
 
 ## TypeScript and Svelte
 

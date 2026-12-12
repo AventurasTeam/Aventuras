@@ -86,6 +86,9 @@ check everything that can be checked.
   reaches evidence through the ADR's link, and a search aimed at the folder still works.
 - `docs/ARCHITECTURE.md` is the one human-owned map: areas, boundaries and invariants, revisited a
   few times a year.
+- Until an area doc in `docs/architecture/` or `docs/development/` moves into ADRs, a new decision
+  adds nothing to it but a one-line pointer to the ADR, and only where the doc already lists
+  something the decision changes. The ADR holds the design, and the code holds the facts.
 - `AGENTS.md` is the only agent instruction file. Nothing tied to a contributor's choice of local
   tools (e.g., editor, coding agent) is committed. The services the project itself runs on, Git and
   GitHub (including `.github/`) and CI-side reviewers such as CodeRabbit, keep their configuration
