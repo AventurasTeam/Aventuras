@@ -1,31 +1,43 @@
-import { createAnthropic } from '@ai-sdk/anthropic'
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { APICallError } from 'ai'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
+import type { ModelProfile, ModelSettings, ProviderInstance } from '../db'
+import {
+  captureWire,
+  WIRE_MODEL_IDS,
+  WIRE_TYPES,
+  wireProvider,
+  type CapturedRequest,
+  type WireReplyOptions,
+  type WireType,
+} from './__tests__/wire-fixtures'
 import { generateStructured, streamText, type PromptHalves } from './generate'
 import { getModel } from './model'
 import { schemaToTypeScriptBlock, type JsonSchema } from './prompt-schema'
 import { createProviderModel } from './providers'
-import type { ModelSettings, ProviderInstance } from '../db'
 import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import { generateToolStep } from './tool-step'
 import type { CallRetryError } from './transport/call-with-retry'
 import type { CapabilityHint } from './transport/classify-provider-error'
 
-// The real provider adapters over a capturing fetch. Every call answers a 400 (non-retryable, so
-// each call sends exactly once), whose body the capability hint tests set.
+// Each type's real adapter, built through the registry over the fixture's capturing fetch. By
+// default every call answers a 400 (non-retryable, so each call sends exactly once), whose body
+// the capability hint tests set.
+const actualResolveModel = (
+  await vi.importActual<{ resolveModel: typeof resolveModel }>('./resolve-model')
+).resolveModel
 vi.mock('./model', () => ({ getModel: vi.fn() }))
 vi.mock('./resolve-model', () => ({ resolveModel: vi.fn() }))
 
-type ProviderType = 'anthropic' | 'openai-compatible'
 type Body = Record<string, unknown> & {
   system?: unknown
   messages: { role: string; content: unknown }[]
 }
 
+/** The parsed bodies the capturing fetch saw, in order. */
 let bodies: Body[] = []
+let requests: CapturedRequest[] = []
 
 const rejectionOf = (message: string): unknown => ({
   type: 'error',
@@ -33,44 +45,60 @@ const rejectionOf = (message: string): unknown => ({
 })
 let rejection = rejectionOf('captured')
 
-const capture: typeof fetch = async (_input, init) => {
-  bodies.push(JSON.parse(String(init?.body)) as Body)
-  return new Response(JSON.stringify(rejection), {
-    status: 400,
-    headers: { 'content-type': 'application/json' },
-  })
-}
-
-const MODELS = {
-  anthropic: () => createAnthropic({ apiKey: 'test-key', fetch: capture })('claude-sonnet-4-5'),
-  'openai-compatible': () =>
-    createOpenAICompatible({
-      name: 'local',
-      baseURL: 'http://127.0.0.1:9/v1',
-      apiKey: 'test-key',
-      fetch: capture,
-    })('local-model'),
+function recordingFetch(type: WireType, reply: WireReplyOptions | undefined): typeof fetch {
+  const wire = captureWire(type, reply ?? { reject: { status: 400, body: rejection } })
+  return async (input, init) => {
+    const response = await wire.fetch(input, init)
+    const sent = wire.requests.at(-1)
+    if (sent?.body === undefined) throw new Error(`the ${type} adapter sent no JSON body`)
+    requests.push(sent)
+    bodies.push(sent.body as Body)
+    return response
+  }
 }
 
 function useProvider(
-  type: ProviderType,
+  type: WireType,
   params: ModelSettings = {},
-  fromOverride = false,
+  opts: {
+    fromOverride?: boolean
+    modelId?: string
+    /** Patched over wireProvider(type): cachedModels, capabilityOverrides, endpoint, customHeaders. */
+    provider?: Partial<ProviderInstance>
+    /** Default: a 400 carrying `rejection` as it stands when the config is built. */
+    reply?: WireReplyOptions
+  } = {},
 ): ResolveModelConfig {
-  vi.mocked(getModel).mockReturnValue(MODELS[type]())
+  const provider = wireProvider(type, opts.provider)
+  const wireFetch = recordingFetch(type, opts.reply)
+  vi.mocked(getModel).mockImplementation((_providerId, modelId, options) =>
+    createProviderModel(provider, modelId, { ...options, fetch: wireFetch }),
+  )
   vi.mocked(resolveModel).mockReturnValue({
     ok: true,
-    providerId: 'prov',
+    providerId: provider.id,
     providerType: type,
-    modelId: 'm',
+    modelId: opts.modelId ?? WIRE_MODEL_IDS[type],
     params,
-    fromOverride,
+    fromOverride: opts.fromOverride ?? false,
   })
-  return {
-    providers: [{ id: 'prov', type, displayName: 'P', apiKey: 'test-key', favoriteModelIds: [] }],
-    profiles: [],
-    assignments: {},
-  }
+  return { providers: [provider], profiles: [], assignments: {} }
+}
+
+/** The real resolveModel over `config`; getModel builds the provider it names through the registry. */
+function useRealResolve(
+  config: ResolveModelConfig,
+  type: WireType,
+  reply?: WireReplyOptions,
+): ResolveModelConfig {
+  const wireFetch = recordingFetch(type, reply)
+  vi.mocked(resolveModel).mockImplementation(actualResolveModel)
+  vi.mocked(getModel).mockImplementation((providerId, modelId, options) => {
+    const provider = config.providers.find((p) => p.id === providerId)
+    if (provider === undefined) throw new Error(`no provider ${providerId} in the config`)
+    return createProviderModel(provider, modelId, { ...options, fetch: wireFetch })
+  })
+  return config
 }
 
 const schema = z.object({ summary: z.string() })
@@ -118,6 +146,7 @@ function lastBody(): Body {
 
 beforeEach(() => {
   bodies = []
+  requests = []
   rejection = rejectionOf('captured')
 })
 
@@ -344,7 +373,9 @@ describe('whose setting a hint names', () => {
     async (whose) => {
       rejection = rejectionOf('json_schema is not supported by this model')
 
-      const error = await structuredFailure(useProvider('openai-compatible', FORCED_JSON, whose))
+      const error = await structuredFailure(
+        useProvider('openai-compatible', FORCED_JSON, { fromOverride: whose }),
+      )
 
       expect(error).toMatchObject({
         possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'json_schema' },
@@ -356,7 +387,9 @@ describe('whose setting a hint names', () => {
   it('sets no fromOverride on a rejection that gives no hint', async () => {
     rejection = rejectionOf('response_format is not supported by this model')
 
-    const error = await structuredFailure(useProvider('openai-compatible', {}, true))
+    const error = await structuredFailure(
+      useProvider('openai-compatible', {}, { fromOverride: true }),
+    )
 
     expect(error).not.toHaveProperty('possibleCapabilityMismatch')
     expect(error).not.toHaveProperty('fromOverride')
@@ -373,7 +406,7 @@ describe('whose setting a hint names', () => {
         tools: { lookup: { description: 'Find a row by name.', inputSchema: schema } },
         firstCall: true,
       },
-      useProvider('openai-compatible', {}, true),
+      useProvider('openai-compatible', {}, { fromOverride: true }),
       new AbortController().signal,
       { actionId: null },
     )
@@ -388,7 +421,7 @@ describe('whose setting a hint names', () => {
   it.each([true, false])('tells the narrative phase fromOverride %s', async (whose) => {
     const call = streamText('narrative', {
       prompt: HALVES,
-      config: useProvider('openai-compatible', {}, whose),
+      config: useProvider('openai-compatible', {}, { fromOverride: whose }),
       onError: () => {},
     })
     if (!call.ok) throw new Error(`resolve failed: ${call.kind}`)
@@ -441,46 +474,16 @@ type AnthropicId = (typeof ANTHROPIC_IDS)[number]
 const BROWSER_ACCESS = 'anthropic-dangerous-direct-browser-access'
 
 describe('Anthropic 4.x request', () => {
-  let sentHeaders: Headers[] = []
-
   function useAnthropic(
     modelId: AnthropicId,
     params: ModelSettings = {},
     endpoint?: string,
   ): ResolveModelConfig {
-    const provider: ProviderInstance = {
-      id: 'prov',
-      type: 'anthropic',
-      displayName: 'Anthropic',
-      apiKey: 'test-key',
-      favoriteModelIds: [],
-      ...(endpoint === undefined ? {} : { endpoint }),
-    }
-    vi.mocked(getModel).mockReturnValue(createProviderModel(provider, modelId, { settings: {} }))
-    vi.mocked(resolveModel).mockReturnValue({
-      ok: true,
-      providerId: 'prov',
-      providerType: 'anthropic',
-      modelId: 'm',
-      params,
-      fromOverride: false,
+    return useProvider('anthropic', params, {
+      modelId,
+      ...(endpoint === undefined ? {} : { provider: { endpoint } }),
     })
-    return { providers: [provider], profiles: [], assignments: {} }
   }
-
-  // createProviderModel's fetch is the global one; it answers the same 400 as `capture` above.
-  beforeEach(() => {
-    sentHeaders = []
-    vi.stubGlobal('fetch', async (request: Request) => {
-      sentHeaders.push(request.headers)
-      bodies.push((await request.json()) as Body)
-      return Response.json(rejection, { status: 400 })
-    })
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
 
   it.each([
     ['claude-3-haiku-20240307', 'sends it', 0.7],
@@ -579,12 +582,121 @@ describe('Anthropic 4.x request', () => {
     'sends %s the browser-access header on the default host only',
     async (id) => {
       await structured(HALVES, useAnthropic(id))
-      expect(sentHeaders[0]?.get(BROWSER_ACCESS)).toBe('true')
+      expect(requests[0]?.headers.get(BROWSER_ACCESS)).toBe('true')
 
       bodies = []
-      sentHeaders = []
+      requests = []
       await structured(HALVES, useAnthropic(id, {}, 'https://proxy.example.com/v1'))
-      expect(sentHeaders[0]?.get(BROWSER_ACCESS)).toBeNull()
+      expect(requests[0]?.headers.get(BROWSER_ACCESS)).toBeNull()
     },
   )
+})
+
+const CHAT = '/chat/completions'
+const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash'
+
+// The URL each adapter builds from the wire table's base, for a call and for a stream.
+const SENT_URLS: Readonly<Record<WireType, { readonly call: string; readonly stream: string }>> = {
+  anthropic: {
+    call: 'https://api.anthropic.com/v1/messages',
+    stream: 'https://api.anthropic.com/v1/messages',
+  },
+  openai: {
+    call: 'https://api.openai.com/v1/responses',
+    stream: 'https://api.openai.com/v1/responses',
+  },
+  google: {
+    call: `${GEMINI}:generateContent`,
+    stream: `${GEMINI}:streamGenerateContent?alt=sse`,
+  },
+  openrouter: {
+    call: `https://openrouter.ai/api/v1${CHAT}`,
+    stream: `https://openrouter.ai/api/v1${CHAT}`,
+  },
+  nanogpt: {
+    call: `https://nano-gpt.com/api/v1${CHAT}`,
+    stream: `https://nano-gpt.com/api/v1${CHAT}`,
+  },
+  'nvidia-nim': {
+    call: `https://integrate.api.nvidia.com/v1${CHAT}`,
+    stream: `https://integrate.api.nvidia.com/v1${CHAT}`,
+  },
+  'openai-compatible': {
+    call: `http://127.0.0.1:9/v1${CHAT}`,
+    stream: `http://127.0.0.1:9/v1${CHAT}`,
+  },
+}
+
+const KEY_HEADERS = ['authorization', 'x-api-key', 'x-goog-api-key'] as const
+
+// Where each adapter puts the provider's key (the fixture's `key-<type>`).
+const SENT_KEY: Readonly<Record<WireType, readonly [(typeof KEY_HEADERS)[number], string]>> = {
+  anthropic: ['x-api-key', 'key-anthropic'],
+  openai: ['authorization', 'Bearer key-openai'],
+  google: ['x-goog-api-key', 'key-google'],
+  openrouter: ['authorization', 'Bearer key-openrouter'],
+  nanogpt: ['authorization', 'Bearer key-nanogpt'],
+  'nvidia-nim': ['authorization', 'Bearer key-nvidia-nim'],
+  'openai-compatible': ['authorization', 'Bearer key-openai-compatible'],
+}
+
+describe('each type on the wire', () => {
+  it.each(WIRE_TYPES)("sends a %s structured call to its adapter's URL", async (type) => {
+    await structured(HALVES, useProvider(type))
+
+    expect(requests.map((request) => [request.method, request.url])).toEqual([
+      ['POST', SENT_URLS[type].call],
+    ])
+  })
+
+  it.each(WIRE_TYPES)("streams a %s narrative from its adapter's URL", async (type) => {
+    await narrative(HALVES, useProvider(type))
+
+    expect(requests.map((request) => request.url)).toEqual([SENT_URLS[type].stream])
+  })
+
+  it.each(WIRE_TYPES)('places the %s key in its own header and no other', async (type) => {
+    await structured(HALVES, useProvider(type))
+
+    const [name, value] = SENT_KEY[type]
+    const { headers, url } = requests[0]!
+    expect(headers.get(name)).toBe(value)
+    expect(KEY_HEADERS.filter((other) => other !== name && headers.has(other))).toEqual([])
+    expect(new URL(url).searchParams.has('key')).toBe(false)
+  })
+})
+
+// architecture.md → Settings: strict types, defaults at load: a call runs on the story override's
+// model and settings when one stands for its slot, else on its assigned profile's.
+describe('whose model and settings a call sends', () => {
+  const COMPATIBLE = wireProvider('openai-compatible')
+  const PROFILE: ModelProfile = {
+    id: 'prof-cls',
+    kind: 'agent',
+    name: 'Classifier',
+    modelRef: { providerId: COMPATIBLE.id, modelId: 'profile-model' },
+    temperature: 0.3,
+  }
+  const chain = (storyModels?: ResolveModelConfig['storyModels']): ResolveModelConfig => ({
+    providers: [COMPATIBLE],
+    profiles: [PROFILE],
+    assignments: { classifier: PROFILE.id },
+    ...(storyModels === undefined ? {} : { storyModels }),
+  })
+
+  it("sends the assigned profile's model and settings", async () => {
+    const body = await structured(HALVES, useRealResolve(chain(), 'openai-compatible'))
+
+    expect(body).toMatchObject({ model: 'profile-model', temperature: 0.3 })
+  })
+
+  it("sends the story override's model and settings over the profile's", async () => {
+    const config = chain({
+      classifier: { providerId: COMPATIBLE.id, modelId: 'override-model', temperature: 0.9 },
+    })
+
+    const body = await structured(HALVES, useRealResolve(config, 'openai-compatible'))
+
+    expect(body).toMatchObject({ model: 'override-model', temperature: 0.9 })
+  })
 })
