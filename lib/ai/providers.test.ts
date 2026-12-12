@@ -12,7 +12,7 @@ import {
   getDiagnosticsSnapshot,
 } from '@/lib/diagnostics'
 
-import type { ProviderInstance } from '../db'
+import type { ModelSettings, ProviderInstance } from '../db'
 import {
   captureWire,
   WIRE_MODEL_IDS,
@@ -21,6 +21,7 @@ import {
   type CapturedRequest,
   type WireType,
 } from './__tests__/wire-fixtures'
+import { buildCallSettings } from './generate'
 import { APP_HOMEPAGE, createProviderModel } from './providers'
 import type { ProviderInstanceWithStub } from './types'
 
@@ -449,5 +450,78 @@ describe('createProviderModel · a stream with no finish signal', () => {
       finishReason: 'interrupted',
       rawFinishReason: undefined,
     })
+  })
+})
+
+// tech-stack.md → Vercel AI SDK: OpenAI's Responses API with store: false, Google's safety
+// settings at BLOCK_NONE, both per-call options the real adapters put on the wire.
+describe('createProviderModel · per-call provider options', () => {
+  async function sentBody(
+    type: WireType,
+    modelId: string,
+    params: ModelSettings,
+  ): Promise<Record<string, unknown>> {
+    const wire = captureWire(type)
+    const model = createProviderModel(wireProvider(type), modelId, {
+      settings: params,
+      fetch: wire.fetch,
+    })
+    await generateText({
+      model,
+      prompt: 'x',
+      maxRetries: 0,
+      ...buildCallSettings(params, type, undefined),
+    })
+    expect(wire.requests).toHaveLength(1)
+    const body = wire.requests[0]?.body
+    if (body === undefined) throw new Error(`${type} sent no JSON body`)
+    return body
+  }
+
+  it.each([{}, { reasoning: 'high' }] as const)(
+    'sends openai store: false under settings %j',
+    async (params) => {
+      expect(await sentBody('openai', 'gpt-5', params)).toHaveProperty('store', false)
+    },
+  )
+
+  // Under store: false the replay of a reasoning model's items needs their encrypted content.
+  it('asks for reasoning.encrypted_content on a reasoning model, and not on gpt-4o', async () => {
+    expect(await sentBody('openai', 'gpt-5', {})).toHaveProperty('include', [
+      'reasoning.encrypted_content',
+    ])
+    expect(await sentBody('openai', 'gpt-4o', {})).not.toHaveProperty('include')
+  })
+
+  const EVERY_CATEGORY_AT_BLOCK_NONE = [
+    'HARM_CATEGORY_HARASSMENT',
+    'HARM_CATEGORY_HATE_SPEECH',
+    'HARM_CATEGORY_SEXUALLY_EXPLICIT',
+    'HARM_CATEGORY_DANGEROUS_CONTENT',
+    'HARM_CATEGORY_CIVIC_INTEGRITY',
+  ].map((category) => ({ category, threshold: 'BLOCK_NONE' }))
+
+  it.each([{}, { reasoning: 'none' }, { reasoning: 'high' }] as const)(
+    'sends google every safety category at BLOCK_NONE under settings %j',
+    async (params) => {
+      expect(await sentBody('google', 'gemini-2.5-flash', params)).toHaveProperty(
+        'safetySettings',
+        EVERY_CATEGORY_AT_BLOCK_NONE,
+      )
+    },
+  )
+
+  it('asks google for thoughts only beside a level other than none', async () => {
+    expect(await sentBody('google', 'gemini-2.5-flash', {})).not.toHaveProperty(
+      'generationConfig.thinkingConfig',
+    )
+    expect(await sentBody('google', 'gemini-2.5-flash', { reasoning: 'none' })).toHaveProperty(
+      'generationConfig.thinkingConfig',
+      { thinkingBudget: 0 },
+    )
+    expect(await sentBody('google', 'gemini-2.5-flash', { reasoning: 'low' })).toHaveProperty(
+      'generationConfig.thinkingConfig',
+      { thinkingBudget: 6_554, includeThoughts: true },
+    )
   })
 })

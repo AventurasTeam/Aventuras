@@ -40,6 +40,7 @@ import {
   type CountedSections,
   type PromptSectionsInput,
 } from './prompt-sections'
+import { providerOptionsOf, type CallProviderOptions } from './provider-options'
 import {
   describeReplyCutOff,
   isCutOff,
@@ -64,6 +65,8 @@ export type CallSettings = {
   maxOutputTokens?: number
   /** v7's top-level option; absent when unset or the model's capability resolves `false`. */
   reasoning?: ReasoningLevel
+  /** What v7's top-level options don't reach, per type (provider-options.ts). */
+  providerOptions?: CallProviderOptions
 }
 
 // setTimeout's largest delay; a longer one fires at once.
@@ -83,10 +86,12 @@ export function buildCallSettings(
   reasoningCapability: boolean | undefined,
 ): CallSettings {
   const reasoning = reasoningCapability === false ? undefined : params.reasoning
+  const providerOptions = providerOptionsOf(providerType, reasoning)
   return {
     ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),
     ...(params.maxOutput !== undefined ? { maxOutputTokens: params.maxOutput } : {}),
     ...(reasoning !== undefined ? { reasoning } : {}),
+    ...(providerOptions !== undefined ? { providerOptions } : {}),
   }
 }
 

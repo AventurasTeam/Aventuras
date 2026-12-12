@@ -17,6 +17,7 @@ import {
   type StructuredCallOptions,
 } from './generate'
 import { getModel } from './model'
+import { GOOGLE_SAFETY_SETTINGS } from './provider-options'
 import { resolveModel } from './resolve-model'
 import { runProviderCall, streamProviderCall } from './transport/provider-call'
 
@@ -115,6 +116,56 @@ describe('buildCallSettings', () => {
   it('maps an empty params object to no options', () => {
     expect(buildCallSettings({}, 'anthropic', true)).toEqual({})
   })
+})
+
+// tech-stack.md → Vercel AI SDK: OpenAI's store: false and Google's safety settings ride every
+// call; OpenRouter's adapter takes the level only through its own option.
+describe('buildCallSettings · provider options', () => {
+  it('sends openai store: false on every call', () => {
+    expect(buildCallSettings({}, 'openai', undefined)).toEqual({
+      providerOptions: { openai: { store: false } },
+    })
+    expect(buildCallSettings({ reasoning: 'high' }, 'openai', undefined)).toEqual({
+      reasoning: 'high',
+      providerOptions: { openai: { store: false } },
+    })
+  })
+
+  it('sends google its safety settings on every call, and asks for thoughts beside a level', () => {
+    const safety = { safetySettings: GOOGLE_SAFETY_SETTINGS }
+    expect(buildCallSettings({}, 'google', undefined)).toEqual({
+      providerOptions: { google: safety },
+    })
+    expect(buildCallSettings({ reasoning: 'none' }, 'google', undefined)).toEqual({
+      reasoning: 'none',
+      providerOptions: { google: safety },
+    })
+    expect(buildCallSettings({ reasoning: 'low' }, 'google', undefined)).toEqual({
+      reasoning: 'low',
+      providerOptions: { google: { ...safety, thinkingConfig: { includeThoughts: true } } },
+    })
+    expect(buildCallSettings({ reasoning: 'low' }, 'google', false)).toEqual({
+      providerOptions: { google: safety },
+    })
+  })
+
+  it('sends openrouter its own reasoning option beside the top-level one, when a level goes out', () => {
+    expect(buildCallSettings({}, 'openrouter', undefined)).toEqual({})
+    expect(buildCallSettings({ reasoning: 'none' }, 'openrouter', undefined)).toEqual({
+      reasoning: 'none',
+      providerOptions: { openrouter: { reasoning: { effort: 'none' } } },
+    })
+    expect(buildCallSettings({ reasoning: 'max' }, 'openrouter', false)).toEqual({})
+  })
+
+  it.each(['anthropic', 'nanogpt', 'nvidia-nim', 'openai-compatible', undefined] as const)(
+    'sends %s no provider options',
+    (type) => {
+      expect(buildCallSettings({ reasoning: 'high' }, type, undefined)).toEqual({
+        reasoning: 'high',
+      })
+    },
+  )
 })
 
 describe('profileTimeoutMs', () => {

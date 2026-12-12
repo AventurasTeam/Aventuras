@@ -258,17 +258,46 @@ describe('the reasoning level on the wire', () => {
     },
   )
 
-  it.each([
-    ['anthropic', 'thinking', { type: 'enabled', budget_tokens: 38_400 }],
-    ['openai-compatible', 'reasoning_effort', 'high'],
-  ] as const)(
-    'sends %s a stored level when the capability is unknown',
-    async (type, path, value) => {
-      const body = await structured(HALVES, useProvider(type, { reasoning: 'high' }))
+  // Each type's own field for a medium level, the capability unknown.
+  const MEDIUM_ON_THE_WIRE: Readonly<Record<WireType, readonly [path: string, value: unknown]>> = {
+    anthropic: ['thinking', { type: 'enabled', budget_tokens: 19_200 }],
+    openai: ['reasoning', { effort: 'medium', summary: 'detailed' }],
+    google: ['generationConfig.thinkingConfig', { thinkingBudget: 19_661, includeThoughts: true }],
+    openrouter: ['reasoning', { effort: 'medium' }],
+    nanogpt: ['reasoning_effort', 'medium'],
+    'nvidia-nim': ['reasoning_effort', 'medium'],
+    'openai-compatible': ['reasoning_effort', 'medium'],
+  }
 
-      expect(body).toHaveProperty(path, value)
-    },
-  )
+  it.each(WIRE_TYPES)('sends %s a stored level in its own field', async (type) => {
+    const [path, value] = MEDIUM_ON_THE_WIRE[type]
+
+    const body = await structured(HALVES, useProvider(type, { reasoning: 'medium' }))
+
+    expect(body).toHaveProperty(path, value)
+  })
+
+  // The OpenAI adapter leaves the option off a model it doesn't take as a reasoning model, and the
+  // call goes through.
+  it('sends gpt-4o no reasoning field for a stored level, and the call completes', async () => {
+    const config = useProvider(
+      'openai',
+      { reasoning: 'high' },
+      { modelId: 'gpt-4o', reply: { text: '{"summary":"kept"}' } },
+    )
+
+    const res = await generateStructured(
+      'classifier',
+      HALVES,
+      schema,
+      config,
+      new AbortController().signal,
+      { actionId: null },
+    )
+
+    expect(lastBody()).not.toHaveProperty('reasoning')
+    expect(res).toMatchObject({ status: 'ok', value: { summary: 'kept' } })
+  })
 
   // A stored none is sent even to an id that always reasons; the server decides what it does.
   it("sends a NanoGPT :thinking id a stored none as reasoning_effort 'none'", async () => {
