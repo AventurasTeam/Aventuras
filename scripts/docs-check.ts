@@ -35,10 +35,10 @@ export interface Options extends BaseOptions {
   write?: boolean
 }
 
-export function docsCheck(
+export async function docsCheck(
   root: string,
   { write = false, base, requireBase = false }: Options = {},
-): Result {
+): Promise<Result> {
   const found = new Findings()
 
   let ws = new Workspace(root)
@@ -89,7 +89,7 @@ if (import.meta.main) {
     },
   )
   printResult(
-    docsCheck(REPO_ROOT, {
+    await docsCheck(REPO_ROOT, {
       write: values.write,
       ...baseOption(values.base, usage),
     }),

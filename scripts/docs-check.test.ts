@@ -54,11 +54,11 @@ function repo(files: Record<string, string | null>): string {
 const read = (root: string, file: string) => readFileSync(path.join(root, file), 'utf8')
 
 /** docsCheck's result, with each problem as the text it prints, and whether it fails the run. */
-function validate(
+async function validate(
   root: string,
   { strict = false, ...options }: Options & { strict?: boolean } = {},
 ) {
-  const { findings, ...rest } = docsCheck(root, options)
+  const { findings, ...rest } = await docsCheck(root, options)
   const { errors, warnings, notices } = findings
   const text = (problems: Problem[]) => problems.map(problemText)
   return {
@@ -71,17 +71,17 @@ function validate(
 }
 
 /** Generates the outputs, then validates as the hook does. */
-function check(root: string, strict = false) {
-  docsCheck(root, { write: true })
-  return validate(root, { strict })
+async function check(root: string, strict = false) {
+  await docsCheck(root, { write: true })
+  return await validate(root, { strict })
 }
 
-function errorsFor(files: Record<string, string | null>): string[] {
-  return check(repo(files)).errors
+async function errorsFor(files: Record<string, string | null>): Promise<string[]> {
+  return (await check(repo(files))).errors
 }
 
 describe('a valid set', () => {
-  it('passes and renders the index grouped by tag, in vocabulary order, without untagged ADRs', () => {
+  it('passes and renders the index grouped by tag, in vocabulary order, without untagged ADRs', async () => {
     const root = repo({
       'docs/decisions/2026-01-02-cache-keys.md': adr(
         'summary: Generate our own cache keys.\ntags: [cache, persistence]\ncross-cutting: true',
@@ -91,7 +91,7 @@ describe('a valid set', () => {
       ),
       'docs/decisions/2026-01-03-plain-rule.md': adr('summary: Keep it plain.'),
     })
-    const result = check(root)
+    const result = await check(root)
     expect(result.errors).toEqual([])
     expect(result.ok).toBe(true)
 
@@ -118,12 +118,12 @@ describe('a valid set', () => {
     expect(agents).not.toContain('wal-mode')
   })
 
-  it('writes byte-identical output on a second run', () => {
+  it('writes byte-identical output on a second run', async () => {
     const root = repo({ 'docs/decisions/2026-01-01-a.md': adr('summary: A.\ncross-cutting: true') })
-    docsCheck(root, { write: true })
+    await docsCheck(root, { write: true })
     const readme = read(root, 'docs/README.md')
     const agents = read(root, 'AGENTS.md')
-    expect(validate(root, { write: true }).written).toEqual([])
+    expect((await validate(root, { write: true })).written).toEqual([])
     expect(read(root, 'docs/README.md')).toBe(readme)
     expect(read(root, 'AGENTS.md')).toBe(agents)
     expect(readme).not.toContain('\r')
@@ -131,23 +131,23 @@ describe('a valid set', () => {
 })
 
 describe('filenames and slugs', () => {
-  it('rejects a name without a date or with an uppercase slug', () => {
-    expect(errorsFor({ 'docs/decisions/cache.md': adr('summary: A.') })).toEqual([
+  it('rejects a name without a date or with an uppercase slug', async () => {
+    expect(await errorsFor({ 'docs/decisions/cache.md': adr('summary: A.') })).toEqual([
       expect.stringContaining('name it YYYY-MM-DD-slug.md'),
     ])
-    expect(errorsFor({ 'docs/decisions/2026-01-01-Cache.md': adr('summary: A.') })).toEqual([
+    expect(await errorsFor({ 'docs/decisions/2026-01-01-Cache.md': adr('summary: A.') })).toEqual([
       expect.stringContaining('name it YYYY-MM-DD-slug.md'),
     ])
   })
 
-  it('rejects a date that does not exist', () => {
-    expect(errorsFor({ 'docs/decisions/2026-02-30-a.md': adr('summary: A.') })).toEqual([
+  it('rejects a date that does not exist', async () => {
+    expect(await errorsFor({ 'docs/decisions/2026-02-30-a.md': adr('summary: A.') })).toEqual([
       expect.stringContaining('2026-02-30 is not a real date'),
     ])
   })
 
-  it('rejects a slug used twice, across subdirectories and dates', () => {
-    const errors = errorsFor({
+  it('rejects a slug used twice, across subdirectories and dates', async () => {
+    const errors = await errorsFor({
       'docs/decisions/2026-01-01-a.md': adr('summary: A.'),
       'docs/decisions/old/2025-01-01-a.md': adr('summary: Older A.'),
     })
@@ -168,23 +168,30 @@ describe('frontmatter', () => {
     ['summary: A.\ncross-cutting: yes please', 'cross-cutting must be true or false'],
     ['summary: A.\nactive: "true"', 'active must be true or false'],
     ['summary: A.\nsuperseded-by: 2026-01-02-b.md', 'superseded-by must be the slug'],
-  ])('%j fails with "%s"', (frontmatter, message) => {
-    expect(errorsFor({ [file]: adr(frontmatter) })).toEqual([expect.stringContaining(message)])
+  ])('%j fails with "%s"', async (frontmatter, message) => {
+    expect(await errorsFor({ [file]: adr(frontmatter) })).toEqual([
+      expect.stringContaining(message),
+    ])
   })
 
-  it('requires frontmatter', () => {
-    expect(errorsFor({ [file]: BODY })).toContain(
+  it('requires frontmatter', async () => {
+    expect(await errorsFor({ [file]: BODY })).toContain(
       `${file}: missing frontmatter; copy it from docs/adr-template.md`,
     )
   })
 
-  it('accepts a summary of exactly the limit', () => {
-    expect(errorsFor({ [file]: adr(`summary: ${'x'.repeat(512)}`) })).toEqual([])
+  it('accepts a summary of exactly the limit', async () => {
+    expect(await errorsFor({ [file]: adr(`summary: ${'x'.repeat(512)}`) })).toEqual([])
   })
 
-  it('notes a summary over two lines, without failing even under --strict', () => {
-    expect(check(repo({ [file]: adr(`summary: ${'x'.repeat(236)}`) }), true).notices).toEqual([])
-    const result = check(repo({ [file]: adr(`summary: ${'x'.repeat(237)}\ntags: [cache]`) }), true)
+  it('notes a summary over two lines, without failing even under --strict', async () => {
+    expect(
+      (await check(repo({ [file]: adr(`summary: ${'x'.repeat(236)}`) }), true)).notices,
+    ).toEqual([])
+    const result = await check(
+      repo({ [file]: adr(`summary: ${'x'.repeat(237)}\ntags: [cache]`) }),
+      true,
+    )
     expect(result).toMatchObject({ ok: true, errors: [], warnings: [] })
     expect(result.notices).toEqual([
       `${file}: summary is 237 characters, past two lines; aim for under 118`,
@@ -195,30 +202,30 @@ describe('frontmatter', () => {
 describe('body', () => {
   const file = 'docs/decisions/2026-01-01-a.md'
 
-  it('requires every MADR heading', () => {
-    const errors = errorsFor({
+  it('requires every MADR heading', async () => {
+    const errors = await errorsFor({
       [file]: adr('summary: A.', BODY.replace('## Considered Options', '## Options')),
     })
     expect(errors).toEqual([expect.stringContaining('missing the "Considered Options" heading')])
   })
 
-  it('requires an accepted downside under Consequences', () => {
-    const errors = errorsFor({
+  it('requires an accepted downside under Consequences', async () => {
+    const errors = await errorsFor({
       [file]: adr('summary: A.', BODY.replace('* Bad, because y', '* Neutral')),
     })
     expect(errors).toEqual([expect.stringContaining('Consequences needs a "* Bad, because')])
   })
 
-  it('does not count a Bad line from a later section', () => {
+  it('does not count a Bad line from a later section', async () => {
     const body = `${BODY.replace('* Bad, because y', '')}\n## More Information\n\n* Bad, because z\n`
-    expect(errorsFor({ [file]: adr('summary: A.', body) })).toEqual([
+    expect(await errorsFor({ [file]: adr('summary: A.', body) })).toEqual([
       expect.stringContaining('Consequences needs'),
     ])
   })
 })
 
 describe('an ADR with every problem', () => {
-  it('reports them in filename, frontmatter, then body order', () => {
+  it('reports them in filename, frontmatter, then body order', async () => {
     const file = 'docs/decisions/2026-02-30-a.md'
     const frontmatter = [
       'summary: ""',
@@ -230,7 +237,7 @@ describe('an ADR with every problem', () => {
       'active: maybe',
     ].join('\n')
     const body = BODY.replace(/## Decision Outcome\n\n.*\n/, '').replace('* Bad, because y', '')
-    expect(errorsFor({ [file]: adr(frontmatter, body) })).toEqual(
+    expect(await errorsFor({ [file]: adr(frontmatter, body) })).toEqual(
       [
         '2026-02-30 is not a real date; fix the filename',
         'unknown frontmatter key "status"; allowed: summary, tags, scope, cross-cutting, active, superseded-by',
@@ -248,22 +255,22 @@ describe('an ADR with every problem', () => {
 })
 
 describe('deprecation and supersession', () => {
-  it('lists a deprecated ADR with its successor and keeps it out of AGENTS.md', () => {
+  it('lists a deprecated ADR with its successor and keeps it out of AGENTS.md', async () => {
     const root = repo({
       'docs/decisions/2026-01-01-old.md': adr(
         'summary: Old way.\ntags: [cache]\nactive: true\nsuperseded-by: new\ncross-cutting: true',
       ),
       'docs/decisions/2026-02-01-new.md': adr('summary: New way.\ncross-cutting: true'),
     })
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
     expect(read(root, 'docs/README.md')).toContain(
       '- **Deprecated → [new](decisions/2026-02-01-new.md).** Old way. [old](decisions/2026-01-01-old.md)',
     )
     expect(read(root, 'AGENTS.md')).not.toContain('Old way.')
   })
 
-  it('rejects a deprecated ADR whose successor is not active', () => {
-    const errors = errorsFor({
+  it('rejects a deprecated ADR whose successor is not active', async () => {
+    const errors = await errorsFor({
       'docs/decisions/2026-01-01-a.md': adr('summary: A.\nactive: true\nsuperseded-by: b'),
       'docs/decisions/2026-02-01-b.md': adr('summary: B.\nsuperseded-by: c'),
       'docs/decisions/2026-03-01-c.md': adr('summary: C.'),
@@ -271,33 +278,35 @@ describe('deprecation and supersession', () => {
     expect(errors).toEqual([expect.stringContaining('its successor b is superseded')])
   })
 
-  it('follows a supersession chain to a retired terminal and lists none of it', () => {
+  it('follows a supersession chain to a retired terminal and lists none of it', async () => {
     const root = repo({
       'docs/decisions/2026-01-01-a.md': adr('summary: A.\nsuperseded-by: b'),
       'docs/decisions/2026-02-01-b.md': adr('summary: B.\nsuperseded-by: c'),
       'docs/decisions/2026-03-01-c.md': adr('summary: C.\nactive: false'),
     })
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
     expect(read(root, 'docs/README.md')).toContain('No tagged decisions yet.')
   })
 
-  it('defaults active to false when superseded-by is set', () => {
+  it('defaults active to false when superseded-by is set', async () => {
     const root = repo({
       'docs/decisions/2026-01-01-a.md': adr('summary: A.\nsuperseded-by: b'),
       'docs/decisions/2026-02-01-b.md': adr('summary: B.'),
     })
-    check(root)
+    await check(root)
     expect(read(root, 'docs/README.md')).not.toContain('[a]')
   })
 
-  it('rejects a successor that does not exist', () => {
+  it('rejects a successor that does not exist', async () => {
     expect(
-      errorsFor({ 'docs/decisions/2026-01-01-a.md': adr('summary: A.\nsuperseded-by: gone') }),
+      await errorsFor({
+        'docs/decisions/2026-01-01-a.md': adr('summary: A.\nsuperseded-by: gone'),
+      }),
     ).toEqual([expect.stringContaining('superseded-by names "gone", which no ADR has')])
   })
 
-  it('rejects a cycle', () => {
-    const errors = errorsFor({
+  it('rejects a cycle', async () => {
+    const errors = await errorsFor({
       'docs/decisions/2026-01-01-a.md': adr('summary: A.\nsuperseded-by: b'),
       'docs/decisions/2026-02-01-b.md': adr('summary: B.\nsuperseded-by: a'),
     })
@@ -317,23 +326,23 @@ describe('code anchors', () => {
     'docs/decisions/2026-01-04-dropped.md': adr('summary: Dropped.\nactive: false'),
   }
 
-  it('accepts anchors to active and deprecated ADRs', () => {
+  it('accepts anchors to active and deprecated ADRs', async () => {
     const source = '// ADR(live): why\n/* ADR(fading) */\nLOADR(nothing)\n'
-    expect(errorsFor({ ...decisions, 'src/a.ts': source })).toEqual([])
+    expect(await errorsFor({ ...decisions, 'src/a.ts': source })).toEqual([])
   })
 
-  it('rejects anchors to superseded, retired and missing ADRs, with the line', () => {
+  it('rejects anchors to superseded, retired and missing ADRs, with the line', async () => {
     const source = '// ADR(gone)\n# ADR(dropped)\n<!-- ADR(nothing) -->\n'
-    expect(errorsFor({ ...decisions, 'src/a.svelte': source })).toEqual([
+    expect(await errorsFor({ ...decisions, 'src/a.svelte': source })).toEqual([
       'src/a.svelte:1: ADR(gone) names a superseded ADR; bring the code in line with live and update the anchor',
       'src/a.svelte:2: ADR(dropped) names a retired ADR; remove the anchor',
       'src/a.svelte:3: ADR(nothing) names no ADR; fix the slug or write the ADR',
     ])
   })
 
-  it('ignores Markdown, docs/, binaries and ignored files', () => {
+  it('ignores Markdown, docs/, binaries and ignored files', async () => {
     expect(
-      errorsFor({
+      await errorsFor({
         'notes.md': 'Write `ADR(slug)` in a comment.\n',
         'docs/evidence/x.ts': '// ADR(nothing)\n',
         'docs/decisions/2026-01-01-a.md': adr('summary: A.\n', `${BODY}\n[x](../evidence/x.ts)\n`),
@@ -346,16 +355,16 @@ describe('code anchors', () => {
 })
 
 describe('listing', () => {
-  it('skips an untracked nested repository, which git lists as a directory', () => {
+  it('skips an untracked nested repository, which git lists as a directory', async () => {
     const root = repo({ 'sub/a.ts': '// ADR(nothing)\n' })
     git(path.join(root, 'sub'), 'init', '-q')
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
   })
 })
 
 describe('doc paths in source', () => {
-  it('rejects a doc path that does not exist, or a fragment it lacks', () => {
-    const errors = errorsFor({
+  it('rejects a doc path that does not exist, or a fragment it lacks', async () => {
+    const errors = await errorsFor({
       'docs/guide.md': '# Guide\n\n## Caching\n',
       'docs/decisions/2026-01-01-a.md': adr('summary: A.', `${BODY}\n[g](../guide.md)\n`),
       'src/a.ts': [
@@ -373,8 +382,8 @@ describe('doc paths in source', () => {
 })
 
 describe('links', () => {
-  it('checks paths and fragments in every Markdown file, skipping code and URLs', () => {
-    const errors = errorsFor({
+  it('checks paths and fragments in every Markdown file, skipping code and URLs', async () => {
+    const errors = await errorsFor({
       'README.md': '[ok](docs/ARCHITECTURE.md#architecture) [bad](docs/missing.md)\n',
       'docs/ARCHITECTURE.md': [
         '# Architecture',
@@ -395,15 +404,15 @@ describe('links', () => {
     ])
   })
 
-  it('numbers repeated headings as GitHub does', () => {
-    const errors = errorsFor({
+  it('numbers repeated headings as GitHub does', async () => {
+    const errors = await errorsFor({
       'docs/ARCHITECTURE.md': '# A\n\n## A-1\n\n## A\n\n[x](#a-1) [y](#a-2)\n',
     })
     expect(errors).toEqual([])
   })
 
-  it('decodes named entities in a heading, but not in its code', () => {
-    const errors = errorsFor({
+  it('decodes named entities in a heading, but not in its code', async () => {
+    const errors = await errorsFor({
       'docs/ARCHITECTURE.md':
         '# A &amp; B\n\n## `c&amp;d`\n\n[x](#a--b) [y](#campd) [z](#a-amp-b)\n',
     })
@@ -412,8 +421,8 @@ describe('links', () => {
     ])
   })
 
-  it('counts an HTML anchor, but not one shown as code', () => {
-    const errors = errorsFor({
+  it('counts an HTML anchor, but not one shown as code', async () => {
+    const errors = await errorsFor({
       'docs/ARCHITECTURE.md': [
         '# Architecture',
         '',
@@ -432,38 +441,38 @@ describe('links', () => {
     ])
   })
 
-  it('encodes a directory name that a link would misread', () => {
+  it('encodes a directory name that a link would misread', async () => {
     const root = repo({ 'docs/decisions/c#1/2026-01-01-a.md': adr('summary: A.\ntags: [cache]') })
-    expect(check(root, true)).toMatchObject({ ok: true, errors: [] })
+    expect(await check(root, true)).toMatchObject({ ok: true, errors: [] })
     expect(read(root, 'docs/README.md')).toContain('(decisions/c%231/2026-01-01-a.md)')
   })
 
-  it('encodes an unbalanced parenthesis in a directory name', () => {
+  it('encodes an unbalanced parenthesis in a directory name', async () => {
     const root = repo({ 'docs/decisions/c(1/2026-01-01-a.md': adr('summary: A.\ntags: [cache]') })
-    expect(check(root, true)).toMatchObject({ ok: true, errors: [] })
+    expect(await check(root, true)).toMatchObject({ ok: true, errors: [] })
     expect(read(root, 'docs/README.md')).toContain('(decisions/c%281/2026-01-01-a.md)')
   })
 
-  it('rejects a link out of the repository', () => {
-    expect(errorsFor({ 'docs/ARCHITECTURE.md': '[x](../../elsewhere.md)\n' })).toEqual([
+  it('rejects a link out of the repository', async () => {
+    expect(await errorsFor({ 'docs/ARCHITECTURE.md': '[x](../../elsewhere.md)\n' })).toEqual([
       'docs/ARCHITECTURE.md: ../../elsewhere.md points outside the repository',
     ])
   })
 })
 
 describe('evidence', () => {
-  it('warns about an orphan, which fails only under --strict', () => {
+  it('warns about an orphan, which fails only under --strict', async () => {
     const root = repo({ 'docs/evidence/run.log': 'data\n' })
-    const result = check(root)
+    const result = await check(root)
     expect(result.errors).toEqual([])
     expect(result.warnings).toEqual([
       expect.stringContaining('docs/evidence/run.log: no ADR links'),
     ])
     expect(result.ok).toBe(true)
-    expect(check(root, true).ok).toBe(false)
+    expect((await check(root, true)).ok).toBe(false)
   })
 
-  it('counts a link from an ADR in any state, and a folder link for everything under it', () => {
+  it('counts a link from an ADR in any state, and a folder link for everything under it', async () => {
     const root = repo({
       'docs/decisions/2026-01-01-a.md': adr(
         'summary: A.\nactive: false',
@@ -473,18 +482,18 @@ describe('evidence', () => {
       'docs/evidence/study/notes.md': '# Notes\n',
       'docs/evidence/study/deep/data.csv': 'a,b\n',
     })
-    expect(check(root, true)).toMatchObject({ ok: true, errors: [], warnings: [] })
+    expect(await check(root, true)).toMatchObject({ ok: true, errors: [], warnings: [] })
   })
 
-  it('does not count a link from outside the decisions', () => {
+  it('does not count a link from outside the decisions', async () => {
     const root = repo({
       'docs/ARCHITECTURE.md': '[run](evidence/run.log)\n',
       'docs/evidence/run.log': 'data\n',
     })
-    expect(check(root).warnings).toHaveLength(1)
+    expect((await check(root)).warnings).toHaveLength(1)
   })
 
-  it('does not count a link to docs/evidence/ itself, or to anything above it', () => {
+  it('does not count a link to docs/evidence/ itself, or to anything above it', async () => {
     const root = repo({
       'docs/decisions/2026-01-01-a.md': adr(
         'summary: A.\ntags: [cache]',
@@ -493,7 +502,7 @@ describe('evidence', () => {
       'docs/evidence/run.log': 'data\n',
       'docs/evidence/study/data.csv': 'a,b\n',
     })
-    expect(check(root).warnings).toEqual([
+    expect((await check(root)).warnings).toEqual([
       expect.stringContaining('docs/evidence/run.log: no ADR links'),
       expect.stringContaining('docs/evidence/study/data.csv: no ADR links'),
     ])
@@ -505,12 +514,12 @@ describe('reachability', () => {
   const bare = file('a')
   const anchorA = '// ADR(a): kept\n'
 
-  it('warns about an untagged, unanchored active ADR, and fails only under --strict', () => {
+  it('warns about an untagged, unanchored active ADR, and fails only under --strict', async () => {
     const root = repo({ [bare]: adr('summary: A.') })
     const warning = `${bare}: no tag, no scope and no ADR(a) anchor, so nothing leads here; tag it, scope it to the directory it governs, or anchor it in the code`
-    expect(check(root).warnings).toEqual([warning])
-    expect(check(root).ok).toBe(true)
-    expect(check(root, true)).toMatchObject({ ok: false, errors: [], warnings: [warning] })
+    expect((await check(root)).warnings).toEqual([warning])
+    expect((await check(root)).ok).toBe(true)
+    expect(await check(root, true)).toMatchObject({ ok: false, errors: [], warnings: [warning] })
   })
 
   it.each([
@@ -519,17 +528,17 @@ describe('reachability', () => {
     ['scoped', { [bare]: adr('summary: A.\nscope: [src]'), 'src/a.ts': '' }],
     ['cross-cutting', { [bare]: adr('summary: A.\ncross-cutting: true') }],
     ['retired', { [bare]: adr('summary: A.\nactive: false') }],
-  ])('does not warn about an ADR that is %s', (_, files) => {
-    expect(check(repo(files), true)).toMatchObject({ ok: true, errors: [], warnings: [] })
+  ])('does not warn about an ADR that is %s', async (_, files) => {
+    expect(await check(repo(files), true)).toMatchObject({ ok: true, errors: [], warnings: [] })
   })
 
-  it('does not count an anchor in a Markdown file or under docs/', () => {
+  it('does not count an anchor in a Markdown file or under docs/', async () => {
     const root = repo({
       [bare]: adr('summary: A.'),
       'README.md': anchorA,
       'docs/notes.txt': anchorA,
     })
-    expect(check(root).warnings).toHaveLength(1)
+    expect((await check(root)).warnings).toHaveLength(1)
   })
 
   const many = (count: number, extra = '') => {
@@ -542,18 +551,23 @@ describe('reachability', () => {
     return files
   }
 
-  it('notes a tag section over the limit, not at it', () => {
-    expect(check(repo(many(20, '\ntags: [cache]')), true).notices).toEqual([])
-    const result = check(repo(many(21, '\ntags: [cache]')), true)
+  it('notes a tag section over the limit, not at it', async () => {
+    expect((await check(repo(many(20, '\ntags: [cache]')), true)).notices).toEqual([])
+    const result = await check(repo(many(21, '\ntags: [cache]')), true)
     expect(result).toMatchObject({ ok: true, errors: [], warnings: [] })
     expect(result.notices).toEqual([
       'docs/README.md: cache lists 21 decisions, over 20; split it in docs/decision-tags.yml',
     ])
   })
 
-  it('neither lists nor counts untagged ADRs, however many', () => {
+  it('neither lists nor counts untagged ADRs, however many', async () => {
     const root = repo(many(40))
-    expect(check(root, true)).toMatchObject({ ok: true, errors: [], warnings: [], notices: [] })
+    expect(await check(root, true)).toMatchObject({
+      ok: true,
+      errors: [],
+      warnings: [],
+      notices: [],
+    })
     expect(read(root, 'docs/README.md')).not.toContain('[d0]')
   })
 
@@ -565,19 +579,19 @@ describe('reachability', () => {
     })
     const notice = `${bare}: deprecated, and no code anchors it any more; if nothing still follows it, set active: false`
 
-    it('notes an untagged one no code anchors, without a warning', () => {
-      const result = check(repo(deprecated()), true)
+    it('notes an untagged one no code anchors, without a warning', async () => {
+      const result = await check(repo(deprecated()), true)
       expect(result).toMatchObject({ ok: true, errors: [], warnings: [] })
       expect(result.notices).toEqual([notice])
     })
 
-    it('drops the notice once an anchor exists', () => {
-      const result = check(repo({ ...deprecated(), 'src/a.ts': anchorA }), true)
+    it('drops the notice once an anchor exists', async () => {
+      const result = await check(repo({ ...deprecated(), 'src/a.ts': anchorA }), true)
       expect(result).toMatchObject({ ok: true, errors: [], warnings: [], notices: [] })
     })
 
-    it('does not note a tagged one', () => {
-      const result = check(repo(deprecated('\ntags: [cache]')), true)
+    it('does not note a tagged one', async () => {
+      const result = await check(repo(deprecated('\ntags: [cache]')), true)
       expect(result).toMatchObject({ ok: true, errors: [], warnings: [], notices: [] })
     })
   })
@@ -591,34 +605,34 @@ describe('scope', () => {
   const unscoped = adr('summary: A.\ntags: [cache]')
   const line = '- A. [a](../../docs/decisions/2026-01-01-a.md)'
 
-  it('generates AGENTS.md in the scoped directory and leaves the ADR out of the index', () => {
+  it('generates AGENTS.md in the scoped directory and leaves the ADR out of the index', async () => {
     const root = repo({ [file]: scoped(), ...source })
-    expect(check(root, true)).toMatchObject({ ok: true, errors: [], warnings: [] })
+    expect(await check(root, true)).toMatchObject({ ok: true, errors: [], warnings: [] })
     const generated = read(root, nested)
     expect(generated.startsWith('# `src/x`\n\n<!-- BEGIN GENERATED: decisions -->\n')).toBe(true)
     expect(generated).toContain(`\n${line}\n`)
     expect(read(root, 'docs/README.md')).not.toContain('[a]')
   })
 
-  it('appends to a hand-written AGENTS.md and keeps its text when regenerating', () => {
+  it('appends to a hand-written AGENTS.md and keeps its text when regenerating', async () => {
     const notes = '# Notes\n\nKeep this.\n'
     const root = repo({ [file]: scoped(), ...source, [nested]: notes })
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
     expect(read(root, nested).startsWith(`${notes}\n<!-- BEGIN GENERATED: decisions -->`)).toBe(
       true,
     )
     writeFileSync(path.join(root, file), scoped('B.'))
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
     expect(read(root, nested)).toContain('Keep this.')
     expect(read(root, nested)).toContain('- B. [a]')
     expect(read(root, nested)).not.toContain('- A.')
   })
 
-  it('rejects a hand-edited block', () => {
+  it('rejects a hand-edited block', async () => {
     const root = repo({ [file]: scoped(), ...source })
-    docsCheck(root, { write: true })
+    await docsCheck(root, { write: true })
     writeFileSync(path.join(root, nested), read(root, nested).replace('- A.', '- Z.'))
-    expect(validate(root).errors).toEqual([
+    expect((await validate(root)).errors).toEqual([
       `${nested}: stale or was edited by hand; run \`npm run docs:gen\` and commit the result`,
     ])
   })
@@ -631,100 +645,104 @@ describe('scope', () => {
     ['scope: [/src/x]', 'must be a repository-relative directory'],
     ['scope: [.]', 'is the repository root'],
     ['scope: src/x', 'scope must be a list of directories'],
-  ])('%j fails with "%s"', (frontmatter, message) => {
-    const errors = errorsFor({
+  ])('%j fails with "%s"', async (frontmatter, message) => {
+    const errors = await errorsFor({
       [file]: adr(`summary: A.\ntags: [cache]\n${frontmatter}`),
       ...source,
     })
     expect(errors).toEqual([expect.stringContaining(message)])
   })
 
-  it('does not generate a block for a retired ADR', () => {
+  it('does not generate a block for a retired ADR', async () => {
     const root = repo({ [file]: adr('summary: A.\nscope: [src/x]\nactive: false'), ...source })
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
     expect(existsSync(path.join(root, nested))).toBe(false)
   })
 
-  it('deletes a file it generated once nothing scopes the directory', () => {
+  it('deletes a file it generated once nothing scopes the directory', async () => {
     const root = repo({ [file]: scoped(), ...source })
-    check(root)
+    await check(root)
     writeFileSync(path.join(root, file), unscoped)
-    expect(validate(root).errors).toContain(
+    expect((await validate(root)).errors).toContain(
       `${nested}: holds only a generated block that no ADR scopes any more; run \`npm run docs:gen\` and commit the result`,
     )
-    expect(validate(root, { write: true }).removed).toEqual([nested])
+    expect((await validate(root, { write: true })).removed).toEqual([nested])
     expect(existsSync(path.join(root, nested))).toBe(false)
-    expect(validate(root).errors).toEqual([])
+    expect((await validate(root)).errors).toEqual([])
   })
 
-  it('keeps hand-written text and drops only the block once nothing scopes the directory', () => {
+  it('keeps hand-written text and drops only the block once nothing scopes the directory', async () => {
     const notes = '# Notes\n\nKeep this.\n'
     const root = repo({ [file]: scoped(), ...source, [nested]: notes })
-    check(root)
+    await check(root)
     writeFileSync(path.join(root, file), unscoped)
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
     expect(read(root, nested)).toBe(notes)
   })
 
-  it('keeps the indentation of the text after a removed block', () => {
+  it('keeps the indentation of the text after a removed block', async () => {
     const notes = '# Notes\n'
     const code = '\n    indented code\n'
     const root = repo({ [file]: scoped(), ...source, [nested]: notes })
-    check(root)
+    await check(root)
     writeFileSync(path.join(root, nested), `${read(root, nested)}${code}`)
     writeFileSync(path.join(root, file), unscoped)
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
     expect(read(root, nested)).toBe(`${notes}${code}`)
   })
 
-  it('removes no block while an ADR fails to parse', () => {
+  it('removes no block while an ADR fails to parse', async () => {
     const root = repo({ [file]: scoped(), ...source })
-    check(root)
+    await check(root)
     writeFileSync(path.join(root, file), adr('summary: [A.\nscope: [src/x]'))
-    const result = validate(root, { write: true })
+    const result = await validate(root, { write: true })
     expect(result.errors).toContainEqual(expect.stringContaining('frontmatter is not valid YAML'))
     expect(result.removed).toEqual([])
     expect(existsSync(path.join(root, nested))).toBe(true)
   })
 
-  it('writes nothing while an ADR sharing the scope fails to parse', () => {
+  it('writes nothing while an ADR sharing the scope fails to parse', async () => {
     const other = 'docs/decisions/2026-01-02-b.md'
     const root = repo({
       [file]: scoped(),
       [other]: adr('summary: B.\ntags: [cache]\nscope: [src/x]'),
       ...source,
     })
-    expect(check(root).errors).toEqual([])
+    expect((await check(root)).errors).toEqual([])
     const before = [read(root, nested), read(root, 'docs/README.md')]
     expect(before[0]).toContain('- B. [b]')
     writeFileSync(path.join(root, other), adr('summary: [B.\ntags: [cache]\nscope: [src/x]'))
-    const result = validate(root, { write: true })
+    const result = await validate(root, { write: true })
     expect(result.errors).toContainEqual(expect.stringContaining('frontmatter is not valid YAML'))
     expect(result.written).toEqual([])
     expect([read(root, nested), read(root, 'docs/README.md')]).toEqual(before)
   })
 
-  it('finds an orphaned block in a directory no ADR scopes', () => {
+  it('finds an orphaned block in a directory no ADR scopes', async () => {
     const orphan = 'src/y/AGENTS.md'
     const root = repo({
       [orphan]:
         '# Y\n\n<!-- BEGIN GENERATED: decisions -->\n- Stale.\n<!-- END GENERATED: decisions -->\n',
     })
-    expect(validate(root).errors).toContain(
+    expect((await validate(root)).errors).toContain(
       `${orphan}: stale or was edited by hand; run \`npm run docs:gen\` and commit the result`,
     )
-    docsCheck(root, { write: true })
+    await docsCheck(root, { write: true })
     expect(read(root, orphan)).toBe('# Y\n')
   })
 })
 
 /** A repo whose HEAD holds `files`, then the working tree after `change`. */
-function against(files: Record<string, string>, change: (root: string) => void, base = 'HEAD') {
+async function against(
+  files: Record<string, string>,
+  change: (root: string) => void,
+  base = 'HEAD',
+) {
   const root = repo(files)
-  docsCheck(root, { write: true })
+  await docsCheck(root, { write: true })
   commit(root)
   change(root)
-  docsCheck(root, { write: true })
+  await docsCheck(root, { write: true })
   return validate(root, { base })
 }
 
@@ -750,12 +768,12 @@ describe('merged summaries', () => {
         write(root, 'docs/decisions/old/2026-02-01-a.md', merged)
       },
     ],
-  ])('accepts a merged ADR that is %s', (_, change) => {
-    expect(against({ [file]: merged }, change)).toMatchObject({ errors: [], notices: [] })
+  ])('accepts a merged ADR that is %s', async (_, change) => {
+    expect(await against({ [file]: merged }, change)).toMatchObject({ errors: [], notices: [] })
   })
 
-  it('rejects a changed summary', () => {
-    const result = against({ [file]: merged }, (root) =>
+  it('rejects a changed summary', async () => {
+    const result = await against({ [file]: merged }, (root) =>
       write(root, file, adr('summary: A new ruling.\ntags: [cache]')),
     )
     expect(result.errors).toEqual([
@@ -763,19 +781,19 @@ describe('merged summaries', () => {
     ])
   })
 
-  it('rejects a removed ADR', () => {
-    const result = against({ [file]: merged }, (root) => rmSync(path.join(root, file)))
+  it('rejects a removed ADR', async () => {
+    const result = await against({ [file]: merged }, (root) => rmSync(path.join(root, file)))
     expect(result.errors).toEqual([
       `${file}: merged ADR a was removed or renamed; restore it, and retire it with active: false instead`,
     ])
   })
 
-  it('does not hold merged ADRs to the current tags or headings', () => {
+  it('does not hold merged ADRs to the current tags or headings', async () => {
     const old = adr(
       'summary: Keep the ruling.\ntags: [cache]',
       BODY.replace('## Considered ', '## '),
     )
-    const result = against({ [file]: old }, (root) => {
+    const result = await against({ [file]: old }, (root) => {
       write(root, 'docs/decision-tags.yml', 'persistence: Storage\n')
       write(root, file, adr('summary: Keep the ruling.'))
       write(root, 'src/a.ts', '// ADR(a): kept\n')
@@ -786,26 +804,26 @@ describe('merged summaries', () => {
   describe('a base it cannot resolve', () => {
     const missing =
       'no merge-base with nope, so merged summaries and new migrations were not checked; fetch nope'
-    const committed = () => {
+    const committed = async () => {
       const root = repo({ [file]: merged })
-      docsCheck(root, { write: true })
+      await docsCheck(root, { write: true })
       commit(root)
       return root
     }
 
-    it('warns, which fails only under --strict', () => {
-      const root = committed()
-      expect(validate(root, { base: 'nope' })).toMatchObject({
+    it('warns, which fails only under --strict', async () => {
+      const root = await committed()
+      expect(await validate(root, { base: 'nope' })).toMatchObject({
         ok: true,
         errors: [],
         warnings: [missing],
         notices: [],
       })
-      expect(validate(root, { base: 'nope', strict: true }).ok).toBe(false)
+      expect((await validate(root, { base: 'nope', strict: true })).ok).toBe(false)
     })
 
-    it('fails when the base is required', () => {
-      expect(validate(committed(), { base: 'nope', requireBase: true })).toMatchObject({
+    it('fails when the base is required', async () => {
+      expect(await validate(await committed(), { base: 'nope', requireBase: true })).toMatchObject({
         ok: false,
         errors: [missing],
         warnings: [],
@@ -813,13 +831,13 @@ describe('merged summaries', () => {
     })
   })
 
-  it('skips the check without a base', () => {
+  it('skips the check without a base', async () => {
     const root = repo({ [file]: merged })
-    docsCheck(root, { write: true })
+    await docsCheck(root, { write: true })
     commit(root)
     rmSync(path.join(root, file))
-    docsCheck(root, { write: true })
-    expect(validate(root)).toMatchObject({ errors: [], notices: [] })
+    await docsCheck(root, { write: true })
+    expect(await validate(root)).toMatchObject({ errors: [], notices: [] })
   })
 })
 
@@ -836,52 +854,54 @@ describe('new migrations', () => {
   const banned = (line: number, ref: string, base = 'HEAD') =>
     `${migration}:${line}: ${ref}: a migration can't change once it's in master, so it can't name an ADR or a doc that may move; explain it in a short comment and link to the migration from the ADR (if this migration is already in master, fetch ${base})`
 
-  it('rejects any anchor or doc path in a migration the branch adds, even one that resolves', () => {
-    const result = against(decisions, (root) =>
+  it('rejects any anchor or doc path in a migration the branch adds, even one that resolves', async () => {
+    const result = await against(decisions, (root) =>
       write(root, migration, '-- See docs/guide.md.\n-- ADR(live)\nCREATE TABLE b (id);\n'),
     )
     expect(result.errors).toEqual([banned(1, 'docs/guide.md'), banned(2, 'ADR(live)')])
   })
 
-  it('checks a migration committed on the branch', () => {
+  it('checks a migration committed on the branch', async () => {
     const root = repo(decisions)
-    docsCheck(root, { write: true })
+    await docsCheck(root, { write: true })
     commit(root)
     write(root, migration, '-- See docs/guide.md.\n')
     commit(root)
-    expect(validate(root, { base: 'HEAD~1' }).errors).toEqual([
+    expect((await validate(root, { base: 'HEAD~1' })).errors).toEqual([
       banned(1, 'docs/guide.md', 'HEAD~1'),
     ])
   })
 
-  it('skips a migration already at the merge-base, whatever it names', () => {
-    const result = against(
+  it('skips a migration already at the merge-base, whatever it names', async () => {
+    const result = await against(
       { ...decisions, [migration]: '-- See docs/gone.md.\n-- ADR(dropped)\n' },
       () => {},
     )
     expect(result).toMatchObject({ errors: [], warnings: [] })
   })
 
-  it('leaves other SQL files to the usual checks', () => {
-    const result = against(decisions, (root) => write(root, 'src/q.sql', '-- See docs/guide.md.\n'))
+  it('leaves other SQL files to the usual checks', async () => {
+    const result = await against(decisions, (root) =>
+      write(root, 'src/q.sql', '-- See docs/guide.md.\n'),
+    )
     expect(result.errors).toEqual([])
   })
 })
 
 describe('generated outputs', () => {
-  it('rejects a hand-edited index or block', () => {
+  it('rejects a hand-edited index or block', async () => {
     const root = repo({ 'docs/decisions/2026-01-01-a.md': adr('summary: A.\ncross-cutting: true') })
-    docsCheck(root, { write: true })
+    await docsCheck(root, { write: true })
     writeFileSync(path.join(root, 'docs/README.md'), `${read(root, 'docs/README.md')}extra\n`)
     writeFileSync(path.join(root, 'AGENTS.md'), read(root, 'AGENTS.md').replace('- A.', '- B.'))
-    expect(validate(root).errors).toEqual([
+    expect((await validate(root)).errors).toEqual([
       'docs/README.md: stale or was edited by hand; run `npm run docs:gen` and commit the result',
       'AGENTS.md: stale or was edited by hand; run `npm run docs:gen` and commit the result',
     ])
   })
 
-  it('reports a missing index in check mode', () => {
-    expect(validate(repo({})).errors).toContain(
+  it('reports a missing index in check mode', async () => {
+    expect((await validate(repo({}))).errors).toContain(
       'docs/README.md: stale or was edited by hand; run `npm run docs:gen` and commit the result',
     )
   })
@@ -890,28 +910,28 @@ describe('generated outputs', () => {
     ['missing', '# Agents\n'],
     ['duplicated', `${AGENTS}${AGENTS}`],
     ['reversed', '<!-- END GENERATED: decisions -->\n<!-- BEGIN GENERATED: decisions -->\n'],
-  ])('rejects %s markers', (_, agents) => {
-    expect(errorsFor({ 'AGENTS.md': agents })).toEqual([
+  ])('rejects %s markers', async (_, agents) => {
+    expect(await errorsFor({ 'AGENTS.md': agents })).toEqual([
       expect.stringContaining(
         'AGENTS.md: needs exactly one <!-- BEGIN GENERATED: decisions --> line',
       ),
     ])
   })
 
-  it('rejects a missing AGENTS.md', () => {
-    expect(errorsFor({ 'AGENTS.md': null })).toEqual([
+  it('rejects a missing AGENTS.md', async () => {
+    expect(await errorsFor({ 'AGENTS.md': null })).toEqual([
       expect.stringContaining('AGENTS.md: missing'),
     ])
   })
 
-  it('rejects a block over the entry budget', () => {
+  it('rejects a block over the entry budget', async () => {
     const files: Record<string, string> = {}
     for (let i = 0; i <= AGENTS_BLOCK_MAX_ENTRIES; i++) {
       files[`docs/decisions/2026-01-01-rule-${i}.md`] = adr(
         `summary: Rule ${i}.\ncross-cutting: true`,
       )
     }
-    expect(errorsFor(files)).toEqual([
+    expect(await errorsFor(files)).toEqual([
       expect.stringContaining(`over the budget of ${AGENTS_BLOCK_MAX_ENTRIES}`),
     ])
   })
