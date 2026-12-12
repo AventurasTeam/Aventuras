@@ -66,6 +66,8 @@ export type WireReplyOptions = {
   readonly noUsage?: boolean
   /** A non-2xx status with this JSON body instead of a reply. */
   readonly reject?: { readonly status: number; readonly body: unknown }
+  /** Answer with one tool call instead of text. */
+  readonly toolCall?: { readonly name: string; readonly input: Record<string, unknown> }
 }
 
 const PROMPT_TOKENS = 10
@@ -339,6 +341,7 @@ export function wireReply(
   options: WireReplyOptions = {},
 ): Response {
   if (options.reject !== undefined) return jsonResponse(options.reject.body, options.reject.status)
+  if (options.toolCall !== undefined) return toolCallReply(type, request, options.toolCall, options)
   const reply: Reply = {
     text: options.text ?? 'ok',
     finish: options.finish ?? 'stop',
@@ -350,6 +353,136 @@ export function wireReply(
     status: 200,
     headers: { 'content-type': 'text/event-stream' },
   })
+}
+
+type WireToolCall = NonNullable<WireReplyOptions['toolCall']>
+
+// A tool step never streams (runProviderCall is generateText), so a tool-call reply is JSON only.
+function toolCallReply(
+  type: WireType,
+  request: CapturedRequest,
+  call: WireToolCall,
+  options: WireReplyOptions,
+): Response {
+  if (request.body?.stream === true || request.url.includes(':streamGenerateContent')) {
+    throw new Error(`wire-fixtures: a ${type} tool-call reply is JSON only; this request streams`)
+  }
+  return new Response(JSON.stringify(toolCallBody(type, request, call, options.noUsage !== true)), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
+// Ids fixed per tool name, so a test names what a replay carries: on `openai` a reasoning item
+// `rs-<name>` (encrypted content `enc-<name>`, summary `Calls <name>.`) when the request asks for
+// encrypted reasoning, as the Responses API does under `store: false`; on `google` `sig-<name>`.
+function toolCallBody(
+  type: WireType,
+  request: CapturedRequest,
+  call: WireToolCall,
+  withUsage: boolean,
+): Record<string, unknown> {
+  const model = String(request.body?.model ?? '')
+  const args = JSON.stringify(call.input)
+  switch (type) {
+    case 'anthropic':
+      return {
+        type: 'message',
+        id: 'msg-tool',
+        role: 'assistant',
+        model,
+        content: [
+          { type: 'tool_use', id: `toolu-${call.name}`, name: call.name, input: call.input },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        ...(withUsage ? { usage: { input_tokens: 10, output_tokens: 5 } } : {}),
+      }
+    case 'openai': {
+      const include = request.body?.include
+      const reasons = Array.isArray(include) && include.includes('reasoning.encrypted_content')
+      return {
+        id: 'resp-tool',
+        object: 'response',
+        created_at: 0,
+        status: 'completed',
+        model,
+        output: [
+          ...(reasons
+            ? [
+                {
+                  type: 'reasoning',
+                  id: `rs-${call.name}`,
+                  encrypted_content: `enc-${call.name}`,
+                  summary: [{ type: 'summary_text', text: `Calls ${call.name}.` }],
+                },
+              ]
+            : []),
+          {
+            type: 'function_call',
+            id: `fc-${call.name}`,
+            call_id: `call-${call.name}`,
+            name: call.name,
+            arguments: args,
+            status: 'completed',
+          },
+        ],
+        ...(withUsage ? { usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } } : {}),
+      }
+    }
+    case 'google':
+      return {
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                {
+                  functionCall: { name: call.name, args: call.input },
+                  thoughtSignature: `sig-${call.name}`,
+                },
+              ],
+            },
+            finishReason: 'STOP',
+          },
+        ],
+        ...(withUsage
+          ? {
+              usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+            }
+          : {}),
+      }
+    case 'openrouter':
+    case 'nanogpt':
+    case 'nvidia-nim':
+    case 'openai-compatible':
+      return {
+        id: 'chatcmpl-tool',
+        object: 'chat.completion',
+        created: 0,
+        model,
+        choices: [
+          {
+            index: 0,
+            message: {
+              role: 'assistant',
+              content: null,
+              tool_calls: [
+                {
+                  id: `call-${call.name}`,
+                  type: 'function',
+                  function: { name: call.name, arguments: args },
+                },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+        ...(withUsage
+          ? { usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }
+          : {}),
+      }
+  }
 }
 
 /** A fetch for `ProviderModelOptions.fetch` that records each request and answers with `wireReply`. */

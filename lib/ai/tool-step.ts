@@ -130,8 +130,8 @@ function stepOf(reply: StepReply, finishReason: ToolStep['finishReason']): ToolS
   }
 }
 
-// Anthropic's adapter adds the thinking budget and clamps to the cap of the model ids its table
-// knows; openai-compatible's body is a string, and its max_tokens is maxOutput unchanged.
+// Anthropic's adapter adds the thinking budget on a model that takes one and clamps to its table's
+// caps; every other wire sends maxOutput unchanged, some under another name or as a string body.
 function sentMaxOutput(reply: StepReply, maxOutput: number): number {
   const { body } = reply.finalStep.request
   return typeof body === 'object' &&
