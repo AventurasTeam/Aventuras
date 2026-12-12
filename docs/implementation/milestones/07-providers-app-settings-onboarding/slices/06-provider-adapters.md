@@ -943,7 +943,8 @@ Anthropic (`@ai-sdk/anthropic` 4.0.113). On a budget row,
 profile's (2, 10, 30, 60, 90 and 95 % from `minimal` to `max`, at least
 1,024), and `max_tokens` is the max output (the row's when the profile
 sets none) plus the budget, cut to the row's ceiling only on a model
-the adapter lists. An adaptive row sends the level as
+the adapter knows (listed, or matching a listed family, as
+`anthropic/claude-sonnet-4-5` does). An adaptive row sends the level as
 `output_config.effort` beside
 `thinking: { type: 'adaptive', display: 'summarized' }` and no budget,
 so `max_tokens` is the max output alone; `minimal` goes out as `low`,
