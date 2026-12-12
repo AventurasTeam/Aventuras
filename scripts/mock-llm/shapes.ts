@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { schemaToTypeScriptBlock, type JsonSchema } from '@/lib/ai'
+import { nativeJsonSchema, schemaToTypeScriptBlock, type JsonSchema } from '@/lib/ai'
 import { classifierExtractionSchema, classifierExtractionWithPlacesSchema } from '@/lib/classifier'
 import {
   chapterBoundarySchema,
@@ -45,12 +45,18 @@ export type StructuredShape = {
   group: ShapeGroup
   schema: z.ZodType
   block: string
+  /** The block the shape's schema renders to after `nativeJsonSchema`: how a force-on request is matched. */
+  readonly nativeBlock: string
   /** Prompt prefix separating call sites that share a block; consulted only then, '' if none. */
   marker: string
 }
 
 function blockOf(schema: z.ZodType): string {
   return schemaToTypeScriptBlock(z.toJSONSchema(schema) as JsonSchema)
+}
+
+function nativeBlockOf(schema: z.ZodType): string {
+  return schemaToTypeScriptBlock(nativeJsonSchema(z.toJSONSchema(schema) as JsonSchema))
 }
 
 const LIQUID_TAG = /\{[{%]/
@@ -63,11 +69,25 @@ function markerOf(templateId: TemplateId): string {
 
 function storyShape(name: string, schema: z.ZodType, templateId?: TemplateId): StructuredShape {
   const marker = templateId === undefined ? '' : markerOf(templateId)
-  return { name, group: 'story', schema, block: blockOf(schema), marker }
+  return {
+    name,
+    group: 'story',
+    schema,
+    block: blockOf(schema),
+    nativeBlock: nativeBlockOf(schema),
+    marker,
+  }
 }
 
 function wizardShape(name: string, schema: z.ZodType, templateId: TemplateId): StructuredShape {
-  return { name, group: 'wizard', schema, block: blockOf(schema), marker: markerOf(templateId) }
+  return {
+    name,
+    group: 'wizard',
+    schema,
+    block: blockOf(schema),
+    nativeBlock: nativeBlockOf(schema),
+    marker: markerOf(templateId),
+  }
 }
 
 export const STRUCTURED_SHAPES: readonly StructuredShape[] = [

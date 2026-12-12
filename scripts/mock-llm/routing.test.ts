@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
-import { schemaToTypeScriptBlock, type JsonSchema } from '@/lib/ai'
+import { nativeJsonSchema, schemaToTypeScriptBlock, type JsonSchema } from '@/lib/ai'
 // Deep import: the middleware is internal to lib/ai and this test needs the
 // real one to prove the extractor tracks the template it renders.
 import { promptSchemaMiddleware } from '@/lib/ai/prompt-schema'
@@ -65,6 +65,32 @@ function requestFrom(text: string, extra: Record<string, unknown> = {}): Record<
   return { model: 'seed/narrative', messages: [{ role: 'user', content: text }], ...extra }
 }
 
+/**
+ * A force-on request as the openai-compatible adapter sends it: the schema nativeJsonSchema
+ * converts, in a strict json_schema response_format, and no block in the prompt.
+ */
+function forceOnRequest(
+  schema: z.ZodType,
+  user = 'Classify the turn.',
+  system = '',
+): Record<string, unknown> {
+  return {
+    model: 'seed/narrative',
+    messages: [
+      ...(system.trim() === '' ? [] : [{ role: 'system', content: system }]),
+      { role: 'user', content: user },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        schema: nativeJsonSchema(z.toJSONSchema(schema) as JsonSchema),
+        strict: true,
+        name: 'response',
+      },
+    },
+  }
+}
+
 describe('classifyRequest', () => {
   it('routes a streaming call to the narrative lane', () => {
     expect(classifyRequest(requestFrom('anything', { stream: true }))).toEqual({
@@ -109,6 +135,21 @@ describe('classifyRequest', () => {
     })
   }
 
+  // architecture.md → Structured output: force-on sends the converted schema and no block.
+  for (const shape of STRUCTURED_SHAPES.filter((s) => s.group === 'story')) {
+    it(`routes a force-on ${shape.name} call by its converted schema`, () => {
+      const user =
+        shape.marker === '' ? 'Classify the turn.' : `${shape.marker}\n\nClassify the turn.`
+      const body = forceOnRequest(shape.schema, user, '# Calendar\nThe year turns on the thaw.')
+
+      expect(classifyRequest(body)).toMatchObject({
+        lane: 'structured',
+        key: shape.name,
+        block: shape.block,
+      })
+    })
+  }
+
   it('distinguishes the classifier shape that also asks for suggestions', async () => {
     const withSuggestions = STRUCTURED_SHAPES.find(
       (s) => s.name === 'per-turn-classifier-suggestions',
@@ -149,12 +190,24 @@ describe('classifyRequest', () => {
     })
   }
 
-  it('matches the force-on path, which sends a JSON Schema instead of a prompt block', () => {
+  it('matches the force-on path, which sends the converted JSON Schema instead of a prompt block', () => {
+    const shape = findShapeByName('per-turn-classifier')
+    if (shape === undefined) throw new Error('registry lost per-turn-classifier')
+
+    expect(shape.nativeBlock).not.toBe(shape.block)
+    expect(classifyRequest(forceOnRequest(fallbackClassifierSchema))).toMatchObject({
+      lane: 'structured',
+      key: 'per-turn-classifier',
+      block: shape.block,
+    })
+  })
+
+  it('still matches a request carrying the unconverted schema', () => {
     const route = classifyRequest(
       requestFrom('Classify the turn.', {
         response_format: {
           type: 'json_schema',
-          json_schema: { name: 'Response', schema: z.toJSONSchema(fallbackClassifierSchema) },
+          json_schema: { name: 'response', schema: z.toJSONSchema(fallbackClassifierSchema) },
         },
       }),
     )
@@ -181,17 +234,13 @@ describe('classifyRequest', () => {
   })
 
   it('ignores a system half that quotes the opener when no contract is injected', () => {
-    const route = classifyRequest({
-      model: 'seed/narrative',
-      messages: [
-        { role: 'system', content: 'Choose from the following:\n\nthe drowned bells.' },
-        { role: 'user', content: 'Classify the turn.' },
-      ],
-      response_format: {
-        type: 'json_schema',
-        json_schema: { name: 'Response', schema: z.toJSONSchema(fallbackClassifierSchema) },
-      },
-    })
+    const route = classifyRequest(
+      forceOnRequest(
+        fallbackClassifierSchema,
+        'Classify the turn.',
+        'Choose from the following:\n\nthe drowned bells.',
+      ),
+    )
     expect(route).toMatchObject({ lane: 'structured', key: 'per-turn-classifier' })
   })
 
@@ -399,12 +448,43 @@ describe('wizard call sites', () => {
       expect(route).toMatchObject({ lane: 'structured', key: name })
     })
   }
+
+  for (const [name, templateId] of Object.entries(TEMPLATE_BY_SHAPE)) {
+    it(`routes a force-on ${name} call to its own lane`, () => {
+      const shape = findShapeByName(name)
+      if (shape === undefined) throw new Error(`registry lost ${name}`)
+
+      const { system, user } = renderTemplate(templateId, WIZARD_CONTEXT)
+      expect(classifyRequest(forceOnRequest(shape.schema, user, system))).toMatchObject({
+        lane: 'structured',
+        key: name,
+      })
+    })
+  }
 })
 
 describe('STRUCTURED_SHAPES', () => {
   it('carries the exact block the app renders for each schema', () => {
     for (const shape of STRUCTURED_SHAPES) {
       expect(shape.block).toBe(schemaToTypeScriptBlock(z.toJSONSchema(shape.schema) as JsonSchema))
+    }
+  })
+
+  it('carries the block each schema renders to once nativeJsonSchema converts it', () => {
+    for (const shape of STRUCTURED_SHAPES) {
+      expect(shape.nativeBlock).toBe(
+        schemaToTypeScriptBlock(nativeJsonSchema(z.toJSONSchema(shape.schema) as JsonSchema)),
+      )
+    }
+  })
+
+  // A force-on request finds its shape by native block, so two prompt blocks may not share one.
+  it('gives shapes with different prompt blocks different native blocks', () => {
+    for (const a of STRUCTURED_SHAPES) {
+      for (const b of STRUCTURED_SHAPES) {
+        if (a.block === b.block) continue
+        expect(a.nativeBlock === b.nativeBlock, `${a.name} and ${b.name} share one`).toBe(false)
+      }
     }
   })
 
@@ -465,6 +545,7 @@ describe('matchShape', () => {
     group: 'story',
     schema: z.unknown(),
     block,
+    nativeBlock: block,
     marker,
   })
   const inner = shapeStub('inner', 'interface Response { a: string }')
