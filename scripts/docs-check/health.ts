@@ -1,6 +1,6 @@
+import type { Findings } from '../shared/findings.ts'
 import { isListed, type Adr } from './adr.ts'
 import { EVIDENCE_DIR, README, TAGS_FILE } from './constants.ts'
-import type { Findings } from './findings.ts'
 
 // Past this many entries a tag's section is too long to scan; its tag should be split.
 const SECTION_MAX = 20

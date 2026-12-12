@@ -14,7 +14,6 @@
  */
 import { indexAdrs, parseAdrs } from './docs-check/adr.ts'
 import { Workspace } from './docs-check/files.ts'
-import { Findings } from './docs-check/findings.ts'
 import { checkEvidence, checkReachability, checkSectionSizes } from './docs-check/health.ts'
 import { checkMergedSummaries, readMerged } from './docs-check/history.ts'
 import { linkResolver } from './docs-check/links.ts'
@@ -22,6 +21,7 @@ import { applyOutputs, planOutputs } from './docs-check/outputs.ts'
 import { checkMarkdownLinks, scanSource } from './docs-check/scan.ts'
 import { loadTags } from './docs-check/tags.ts'
 import { baseOption, parseCommandLine, REPO_ROOT } from './shared/cli.ts'
+import { Findings } from './shared/findings.ts'
 import type { BaseOptions } from './shared/git.ts'
 import { report, type Problem } from './shared/report.ts'
 

@@ -1,6 +1,6 @@
+import { Invalid, type Findings } from '../shared/findings.ts'
 import { SLUG, TAGS_FILE } from './constants.ts'
 import type { Workspace } from './files.ts'
-import { Invalid, type Findings } from './findings.ts'
 import { oneLine, parseYamlMap } from './frontmatter.ts'
 
 /** The tag vocabulary, in file order: tag to one-line description. */

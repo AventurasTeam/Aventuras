@@ -1,7 +1,7 @@
 import path from 'node:path'
+import { Invalid } from '../shared/findings.ts'
 import { isListed, type Adr } from './adr.ts'
 import { BEGIN_MARKER, END_MARKER, REGENERATE } from './constants.ts'
-import { Invalid } from './findings.ts'
 
 export function renderReadme(
   adrs: Adr[],

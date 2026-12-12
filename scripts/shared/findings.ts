@@ -1,4 +1,4 @@
-import type { Problem } from '../shared/report.ts'
+import type { Problem } from './report.ts'
 
 /**
  * A problem that ends the unit `Findings.recover` wraps, such as a whole ADR or output file. Throw

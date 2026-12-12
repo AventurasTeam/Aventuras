@@ -1,9 +1,9 @@
 import path from 'node:path'
+import type { Findings } from '../shared/findings.ts'
 import { findMergeBase, lsTree, readBlobs } from '../shared/git.ts'
 import { isMigration, MIGRATIONS_DIR } from '../shared/migrations.ts'
 import { isDecision, type Adr } from './adr.ts'
 import { DECISIONS_DIR, FILENAME } from './constants.ts'
-import type { Findings } from './findings.ts'
 import { oneLine, readFrontmatter } from './frontmatter.ts'
 
 /** What was already merged: the ADRs and migrations at HEAD's merge-base with `base`. */

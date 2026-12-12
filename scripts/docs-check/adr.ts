@@ -1,8 +1,8 @@
 import path from 'node:path'
 import type { Token, Tokens } from 'marked'
+import { Invalid, type Findings } from '../shared/findings.ts'
 import { DECISIONS_DIR, FILENAME, SLUG, TAGS_FILE } from './constants.ts'
 import type { Workspace } from './files.ts'
-import { Invalid, type Findings } from './findings.ts'
 import { isStringList, oneLine, readFrontmatter } from './frontmatter.ts'
 import { plainText } from './markdown.ts'
 

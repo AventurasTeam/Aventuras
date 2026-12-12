@@ -1,5 +1,6 @@
 import { unlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { Invalid, type Findings } from '../shared/findings.ts'
 import { isListed, type Adr } from './adr.ts'
 import {
   AGENTS,
@@ -10,7 +11,6 @@ import {
   REGENERATE,
 } from './constants.ts'
 import type { Workspace } from './files.ts'
-import { Invalid, type Findings } from './findings.ts'
 import { renderAgentsBlock, renderReadme, renderScopeBlock, spliceBlock } from './render.ts'
 
 /** Each generated file's intended content, and files to delete. */

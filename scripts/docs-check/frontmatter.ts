@@ -1,5 +1,5 @@
 import { parse as parseYaml } from 'yaml'
-import { Invalid } from './findings.ts'
+import { Invalid } from '../shared/findings.ts'
 
 type YamlMap = Record<string, unknown>
 
