@@ -1,4 +1,4 @@
-import type { Problem } from './report.ts'
+import { report, type Problem } from './report.ts'
 
 /**
  * A problem that ends the unit `Findings.recover` wraps, such as a whole ADR or output file. Throw
@@ -11,7 +11,7 @@ export class Invalid extends Error {
 export class Findings {
   readonly errors: Problem[] = []
   readonly warnings: Problem[] = []
-  /** Warnings that fail nothing, even under --strict. */
+  /** Warnings that fail nothing, even under `strict`. */
   readonly notices: Problem[] = []
 
   error(file: string | undefined, message: string, line?: number): void {
@@ -24,6 +24,18 @@ export class Findings {
 
   notice(file: string | undefined, message: string, line?: number): void {
     this.notices.push(problem(file, message, line))
+  }
+
+  /** Whether the problems fail the run: any error, or under `strict` any warning. */
+  failed(strict = false): boolean {
+    return this.errors.length > 0 || (strict && this.warnings.length > 0)
+  }
+
+  /** Prints every problem, warnings as errors under `strict`. */
+  print(strict = false): void {
+    for (const problem of this.errors) report('error', problem)
+    for (const problem of this.warnings) report(strict ? 'error' : 'warning', problem)
+    for (const problem of this.notices) report('notice', problem)
   }
 
   /** What `check` returns, or `fallback` after reporting the `Invalid` it threw against `file`. */
