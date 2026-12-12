@@ -135,7 +135,8 @@ const OVERFLOW_KEYWORDS = [
 
 // Parameter names before generic words, so "json_schema not supported for reasoning models"
 // points at structured output; tool_choice, the narrower parameter, before tools. The spaced pair
-// is vLLM's and OpenRouter's wording for a model or server that takes no tools.
+// is vLLM's and OpenRouter's wording for a model or server that takes no tools. `effort` last, so
+// `reasoning_effort` still reads as `reasoning`.
 const CAPABILITY_HINT_KEYWORDS = [
   { matched: 'response_format', capability: 'structuredOutput' },
   { matched: 'json_schema', capability: 'structuredOutput' },
@@ -146,6 +147,7 @@ const CAPABILITY_HINT_KEYWORDS = [
   { matched: 'tool use', capability: 'toolCalling' },
   { matched: 'thinking', capability: 'reasoning' },
   { matched: 'reasoning', capability: 'reasoning' },
+  { matched: 'effort', capability: 'reasoning' },
 ] as const satisfies readonly {
   matched: string
   capability: 'reasoning' | 'structuredOutput' | 'toolCalling'
@@ -164,6 +166,42 @@ export const CARRIED_NOTHING: CarriedCapabilities = {
   reasoning: false,
   structuredOutput: false,
   toolCalling: false,
+}
+
+// A key is spelled as its wire likes (reasoning_effort, thinkingConfig, enable-thinking); the words
+// compare with case, underscores, hyphens and spaces ignored.
+function normalisedWord(text: string): string {
+  return text.toLowerCase().replace(/[\s_-]/g, '')
+}
+
+const NAMING_WORDS = CAPABILITY_HINT_KEYWORDS.map(({ matched, capability }) => ({
+  word: normalisedWord(matched),
+  capability,
+}))
+
+/** The capabilities a custom JSON payload names: a key at any depth holding one of a capability's words. */
+export function capabilitiesNamedIn(json: Readonly<Record<string, unknown>>): CarriedCapabilities {
+  const named: Record<CapabilityHint['capability'], boolean> = {
+    reasoning: false,
+    structuredOutput: false,
+    toolCalling: false,
+  }
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(walk)
+      return
+    }
+    if (typeof value !== 'object' || value === null) return
+    for (const [key, inner] of Object.entries(value)) {
+      const name = normalisedWord(key)
+      for (const { word, capability } of NAMING_WORDS) {
+        if (name.includes(word)) named[capability] = true
+      }
+      walk(inner)
+    }
+  }
+  walk(json)
+  return named
 }
 
 // A 2xx APICallError is a successful reply the SDK couldn't read: its body is the model's own text.

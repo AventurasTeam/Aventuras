@@ -572,6 +572,19 @@ describe('the capability hint on a tool step', () => {
       possibleCapabilityMismatch: { capability: 'toolCalling', matched },
     })
   })
+
+  it("reads a step's custom JSON reasoning key as carried", async () => {
+    rejection = rejectionOf('reasoning_effort is not supported by this model')
+
+    const error = await stepFailure(
+      useProvider('openai-compatible', { customJson: { reasoning_effort: 'high' } }),
+    )
+
+    expect(lastBody()).toHaveProperty('reasoning_effort', 'high')
+    expect(error).toMatchObject({
+      possibleCapabilityMismatch: { capability: 'reasoning', matched: 'reasoning' },
+    })
+  })
 })
 
 // Three ids through the adapter as the app builds it; the unlisted one gets no figure of the
@@ -974,5 +987,159 @@ describe('custom JSON on the wire', () => {
     const body = await structured(HALVES, useRealResolve(overridden, 'openai-compatible'))
 
     expect(body).toMatchObject({ top_k: 9 })
+  })
+})
+
+// generation-pipeline.md → Fatal error categories: a set level carries reasoning on every type,
+// `none` included, since each type then puts its reasoning field on the wire.
+const REASONING_FIELD: Readonly<
+  Record<
+    WireType,
+    {
+      readonly field: (body: Record<string, unknown>) => unknown
+      readonly message: string
+      readonly matched: CapabilityHint['matched']
+    }
+  >
+> = {
+  anthropic: {
+    field: (body) => body.thinking,
+    message: 'thinking: this model does not support thinking',
+    matched: 'thinking',
+  },
+  openai: {
+    field: (body) => body.reasoning,
+    message: "Unsupported parameter: 'reasoning.effort' is not supported with this model.",
+    matched: 'reasoning',
+  },
+  google: {
+    field: (body) => (body.generationConfig as Record<string, unknown> | undefined)?.thinkingConfig,
+    message: 'thinkingConfig is not supported for this model',
+    matched: 'thinking',
+  },
+  openrouter: {
+    field: (body) => body.reasoning,
+    message: 'reasoning is not supported by this model',
+    matched: 'reasoning',
+  },
+  nanogpt: {
+    field: (body) => body.reasoning_effort,
+    message: 'reasoning_effort is not supported by this model',
+    matched: 'reasoning',
+  },
+  'nvidia-nim': {
+    field: (body) => body.reasoning_effort,
+    message: 'reasoning_effort is not supported by this model',
+    matched: 'reasoning',
+  },
+  'openai-compatible': {
+    field: (body) => body.reasoning_effort,
+    message: 'reasoning_effort is not supported by this model',
+    matched: 'reasoning',
+  },
+}
+
+describe('the reasoning hint per type', () => {
+  const SET_LEVELS = WIRE_TYPES.flatMap((type) =>
+    (['low', 'none'] as const).map((level) => [type, level] as const),
+  )
+
+  it.each(SET_LEVELS)('hints at reasoning on %s when the level %s was set', async (type, level) => {
+    const { field, message, matched } = REASONING_FIELD[type]
+    rejection = rejectionOf(message)
+
+    const error = await structuredFailure(useProvider(type, { reasoning: level }))
+
+    expect(field(lastBody())).toBeDefined()
+    expect(error).toMatchObject({
+      tier: 'provider',
+      possibleCapabilityMismatch: { capability: 'reasoning', matched },
+    })
+  })
+
+  it.each(WIRE_TYPES)('gives %s no reasoning hint with the level unset', async (type) => {
+    const { field, message } = REASONING_FIELD[type]
+    rejection = rejectionOf(message)
+
+    const error = await structuredFailure(useProvider(type))
+
+    expect(field(lastBody())).toBeUndefined()
+    expect(error).toMatchObject({ tier: 'provider' })
+    expect(error).not.toHaveProperty('possibleCapabilityMismatch')
+  })
+
+  // Anthropic's adaptive models carry the level as output_config.effort, which no other word names.
+  it("hints at reasoning when Anthropic's adaptive path is refused naming effort", async () => {
+    rejection = rejectionOf('output_config.effort: Input should be one of low, medium or high')
+
+    const error = await structuredFailure(
+      useProvider('anthropic', { reasoning: 'low' }, { modelId: 'claude-sonnet-4-6' }),
+    )
+
+    expect(lastBody()).toMatchObject({ output_config: { effort: 'low' } })
+    expect(error).toMatchObject({
+      possibleCapabilityMismatch: { capability: 'reasoning', matched: 'effort' },
+    })
+  })
+})
+
+// generation-pipeline.md → Fatal error categories: the call's customJson keys count, less what the
+// merge drops.
+describe('the capability hint from custom JSON', () => {
+  const THINKING = { capability: 'reasoning', matched: 'thinking' } as const
+  const ENABLE_THINKING = { chat_template_kwargs: { enable_thinking: true } }
+
+  it('hints at reasoning from chat_template_kwargs.enable_thinking with no level set', async () => {
+    rejection = rejectionOf('thinking is not supported by this model')
+
+    const error = await structuredFailure(
+      useProvider('openai-compatible', { customJson: ENABLE_THINKING }),
+    )
+
+    expect(lastBody()).toMatchObject(ENABLE_THINKING)
+    expect(lastBody()).not.toHaveProperty('reasoning_effort')
+    expect(error).toMatchObject({ possibleCapabilityMismatch: THINKING })
+  })
+
+  it("hints at reasoning from Gemini's nested thinkingConfig with no level set", async () => {
+    rejection = rejectionOf('thinking is not supported by this model')
+    const customJson = { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } }
+
+    const error = await structuredFailure(useProvider('google', { customJson }))
+
+    expect(lastBody()).toMatchObject(customJson)
+    expect(error).toMatchObject({ possibleCapabilityMismatch: THINKING })
+  })
+
+  it('hints at structured output from a response_format on the prompt path', async () => {
+    rejection = rejectionOf('response_format is not supported by this model')
+    const customJson = { response_format: { type: 'json_object' } }
+
+    const error = await structuredFailure(useProvider('openai-compatible', { customJson }))
+
+    expect(lastBody()).toMatchObject(customJson)
+    expect(error).toMatchObject({
+      possibleCapabilityMismatch: { capability: 'structuredOutput', matched: 'response_format' },
+    })
+  })
+
+  it('gives no hint from a key the merge drops', async () => {
+    rejection = rejectionOf('tool_choice is not supported by this model')
+
+    const error = await structuredFailure(
+      useProvider('openai-compatible', { customJson: { tool_choice: 'required' } }),
+    )
+
+    expect(lastBody()).not.toHaveProperty('tool_choice')
+    expect(error).toMatchObject({ tier: 'provider' })
+    expect(error).not.toHaveProperty('possibleCapabilityMismatch')
+  })
+
+  it("hints at reasoning on a narrative from the call's custom JSON", async () => {
+    rejection = rejectionOf('thinking is not supported by this model')
+
+    expect(
+      await narrativeHint(useProvider('openai-compatible', { customJson: ENABLE_THINKING })),
+    ).toEqual(THINKING)
   })
 })

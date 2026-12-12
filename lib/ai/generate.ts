@@ -26,6 +26,7 @@ import {
   type ContextWindowFailure,
   type GenerationWindow,
 } from './context-window'
+import { keptCustomJson } from './custom-json'
 import { getModel } from './model'
 import { resolveModelCapabilities } from './model-capabilities'
 import { nativeJsonSchema, withoutAddedNulls } from './native-schema'
@@ -53,6 +54,7 @@ import {
 import { resolveModel, type ResolveFailureKind, type ResolveModelConfig } from './resolve-model'
 import { callWithRetry, type CallRetryError } from './transport/call-with-retry'
 import {
+  capabilitiesNamedIn,
   capabilityHintOf,
   CARRIED_NOTHING,
   type CapabilityHint,
@@ -185,19 +187,29 @@ export function windowCheck(
 }
 
 // After every middleware that changes the request, so it reads the request as sent; `carried()` is
-// the latest request's. Any set level carries reasoning, `none` included: each type sends a field.
-export function carriedCapabilities(): {
+// the latest request's. A set level carries reasoning, `none` included, since each type then sends a
+// field; so does a custom JSON key the merge keeps whose name holds one of a capability's words.
+export function carriedCapabilities(call: {
+  providerType: ProviderInstanceWithStub['type']
+  customJson: ModelSettings['customJson']
+}): {
   carried: () => CarriedCapabilities
   middleware: LanguageModelMiddleware
 } {
+  const named =
+    call.customJson === undefined
+      ? CARRIED_NOTHING
+      : capabilitiesNamedIn(keptCustomJson(call.providerType, call.customJson))
   let carried = CARRIED_NOTHING
   const middleware: LanguageModelMiddleware = {
     specificationVersion: 'v4',
     transformParams: async ({ params }) => {
       carried = {
-        reasoning: params.reasoning !== undefined && params.reasoning !== 'provider-default',
-        structuredOutput: params.responseFormat?.type === 'json',
-        toolCalling: (params.tools?.length ?? 0) > 0,
+        reasoning:
+          (params.reasoning !== undefined && params.reasoning !== 'provider-default') ||
+          named.reasoning,
+        structuredOutput: params.responseFormat?.type === 'json' || named.structuredOutput,
+        toolCalling: (params.tools?.length ?? 0) > 0 || named.toolCalling,
       }
       return params
     },
@@ -271,7 +283,7 @@ export function streamText(target: ResolveTarget, opts: StreamTextOptions): Stre
   const { providerId, modelId, providerType } = resolved
   const attribution = opts.actionId === undefined ? undefined : { actionId: opts.actionId }
   const check = windowCheck(opts.config.providers, providerId, modelId, attribution)
-  const sent = carriedCapabilities()
+  const sent = carriedCapabilities({ providerType, customJson: resolved.params.customJson })
   const counted =
     opts.sections === undefined
       ? null
@@ -537,7 +549,7 @@ export async function generateStructured<T>(
     }
   }
   const check = windowCheck(config.providers, providerId, modelId, attribution)
-  const sent = carriedCapabilities()
+  const sent = carriedCapabilities({ providerType, customJson: resolved.params.customJson })
   const injected = resolved.params.structuredOutput !== 'force-on'
   // The native form sends the converted schema, so its reply loses the nulls the conversion allowed.
   const parseOptions: { removeAddedNullsOf?: JsonSchema } = injected

@@ -10,6 +10,7 @@ import { FetchError } from 'expo/src/winter/fetch/FetchErrors'
 import { describe, expect, it } from 'vitest'
 
 import {
+  capabilitiesNamedIn,
   capabilityHintOf,
   classifyProviderError,
   describeProviderError,
@@ -594,6 +595,7 @@ describe('capabilityHintOf', () => {
     ['budget_tokens must be at least 1024', 'reasoning', 'budget_tokens'],
     ['thinking is not enabled for this model', 'reasoning', 'thinking'],
     ['reasoning_effort is not supported', 'reasoning', 'reasoning'],
+    ['output_config.effort: Input should be one of low, medium, high', 'reasoning', 'effort'],
     ['tool_choice is not supported by this model', 'toolCalling', 'tool_choice'],
     ['auto tool choice is not enabled', 'toolCalling', 'tool choice'],
     ['tools are not supported by this model', 'toolCalling', 'tools'],
@@ -657,6 +659,25 @@ describe('capabilityHintOf', () => {
     expect(hintOf('tools are not supported for tool use')).toEqual({
       capability: 'toolCalling',
       matched: 'tools',
+    })
+  })
+
+  // effort comes last: reasoning_effort names the generic word first, and a tool word still wins.
+  it('reads effort after every other word', () => {
+    const hintOf = (message: string) =>
+      capabilityHintOf(rejection(400, errorBody(message)), CARRIED_ALL)
+
+    expect(hintOf('reasoning_effort is not supported')).toEqual({
+      capability: 'reasoning',
+      matched: 'reasoning',
+    })
+    expect(hintOf('effort is not supported with tools')).toEqual({
+      capability: 'toolCalling',
+      matched: 'tools',
+    })
+    expect(hintOf('effort: expected one of low, medium, high')).toEqual({
+      capability: 'reasoning',
+      matched: 'effort',
     })
   })
 
@@ -756,5 +777,53 @@ describe('capabilityHintOf', () => {
       capability: 'reasoning',
       matched: 'reasoning',
     })
+  })
+})
+
+// generation-pipeline.md → Fatal error categories: a customJson key names a capability as a hint
+// word does, with case, underscores, hyphens and spaces ignored.
+describe('capabilitiesNamedIn', () => {
+  it.each([
+    ['reasoning_effort', { reasoning_effort: 'high' }, 'reasoning'],
+    [
+      'chat_template_kwargs.enable_thinking',
+      { chat_template_kwargs: { enable_thinking: false } },
+      'reasoning',
+    ],
+    [
+      'generationConfig.thinkingConfig',
+      { generationConfig: { thinkingConfig: { thinkingBudget: 0 } } },
+      'reasoning',
+    ],
+    ['output_config.effort', { output_config: { effort: 'low' } }, 'reasoning'],
+    ['Thinking-Budget', { 'Thinking-Budget': 1024 }, 'reasoning'],
+    ['response_format', { response_format: { type: 'json_object' } }, 'structuredOutput'],
+    [
+      'generationConfig.responseJsonSchema',
+      { generationConfig: { responseJsonSchema: {} } },
+      'structuredOutput',
+    ],
+    ['Tool Choice', { 'Tool Choice': 'auto' }, 'toolCalling'],
+  ] as const)('reads %s as %s', (_label, json, capability) => {
+    expect(capabilitiesNamedIn(json)).toEqual({ ...CARRIED_NONE, [capability]: true })
+  })
+
+  it('reads keys, never values', () => {
+    expect(
+      capabilitiesNamedIn({ top_k: 7, seed: 1, stop: ['thinking'], note: 'reasoning' }),
+    ).toEqual(CARRIED_NONE)
+  })
+
+  it('reads the keys of objects inside an array', () => {
+    expect(capabilitiesNamedIn({ extra: [{ enable_thinking: true }] })).toEqual({
+      ...CARRIED_NONE,
+      reasoning: true,
+    })
+  })
+
+  it('names every capability it finds', () => {
+    expect(
+      capabilitiesNamedIn({ reasoning_effort: 'low', response_format: { type: 'json_object' } }),
+    ).toEqual({ reasoning: true, structuredOutput: true, toolCalling: false })
   })
 })

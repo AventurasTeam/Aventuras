@@ -168,7 +168,10 @@ export async function generateToolStep(
   const { tools } = prepared
   const maxOutput = resolved.params.maxOutput ?? TOOL_STEP_MAX_OUTPUT_DEFAULT
   const check = windowCheck(config.providers, providerId, modelId, attribution)
-  const sent = carriedCapabilities()
+  const sent = carriedCapabilities({
+    providerType: resolved.providerType,
+    customJson: resolved.params.customJson,
+  })
   const model = withMiddleware(resolved.model, [
     ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType)
       ? [anthropicCacheMarkerMiddleware()]
