@@ -13,12 +13,7 @@ import path from 'node:path'
 import { baseOption, parseCommandLine, REPO_ROOT, type Usage } from './shared/cli.ts'
 import { DEFAULT_BASE, findMergeBase, git, lsTree, tryGit, type BaseOptions } from './shared/git.ts'
 import { isMigration, listMigrations, MIGRATIONS_DIR } from './shared/migrations.ts'
-import { report, type Problem } from './shared/report.ts'
-
-interface Findings {
-  errors: Problem[]
-  warnings: Problem[]
-}
+import { Findings } from './shared/findings.ts'
 
 interface Change {
   status: string
@@ -33,18 +28,18 @@ export function guardMigrations(
   root: string,
   { base = DEFAULT_BASE, requireBase = false }: BaseOptions = {},
 ): Findings {
-  const findings: Findings = { errors: [], warnings: [] }
-  const unresolved = requireBase ? findings.errors : findings.warnings
-  const report = (message: string) => unresolved.push({ message })
+  const findings = new Findings()
+  const unresolved = (message: string) =>
+    requireBase ? findings.error(undefined, message) : findings.warning(undefined, message)
 
-  const mergeBase = findMergeBase(root, base, 'migrations', report)
+  const mergeBase = findMergeBase(root, base, 'migrations', unresolved)
   if (!mergeBase) return findings
   const changed = changedMigrations(root, mergeBase)
   if (changed.length === 0) return findings
 
   const tag = latestRelease(root, base)
   if (!tag) {
-    report(
+    unresolved(
       `no release tag (v*) on ${base}, so every changed migration is treated as unreleased; fetch tags`,
     )
   }
@@ -57,15 +52,15 @@ export function guardMigrations(
       // old and new checksums to the fixups in src-tauri/src/migration_patch.rs, loosen that
       // function's gate (it only runs on databases with no more migrations than fixups), and merge
       // over this check. Databases that already ran the old text keep its effects.
-      findings.errors.push({
+      findings.error(
         file,
-        message: `${change}, but it shipped in ${tag}, so its checksum is in users' databases; restore it and add a new migration instead`,
-      })
+        `${change}, but it shipped in ${tag}, so its checksum is in users' databases; restore it and add a new migration instead`,
+      )
     } else {
-      findings.warnings.push({
+      findings.warning(
         file,
-        message: `${change}, but it is in ${base}, so master builds have already applied it; prefer restoring it and adding a new migration`,
-      })
+        `${change}, but it is in ${base}, so master builds have already applied it; prefer restoring it and adding a new migration`,
+      )
     }
   }
   return findings
@@ -102,10 +97,9 @@ function latestRelease(root: string, base: string): string | null {
 
 function runGuard(files: string[], base: string | undefined, usage: Usage): void {
   if (files.length > 0) usage('--guard takes no files')
-  const { errors, warnings } = guardMigrations(REPO_ROOT, baseOption(base, usage))
-  for (const problem of errors) report('error', problem)
-  for (const problem of warnings) report('warning', problem)
-  if (errors.length > 0) process.exitCode = 1
+  const findings = guardMigrations(REPO_ROOT, baseOption(base, usage))
+  findings.print()
+  if (findings.failed()) process.exitCode = 1
 }
 
 function runCrlfCheck(files: string[], base: string | undefined, usage: Usage): void {
