@@ -7,6 +7,9 @@
 # a short comment; a reason that fits in a short comment at one site stays a comment. A refinement,
 # or a new choice that falls under an existing ADR, amends that ADR.
 #
+# Include the status quo among the Considered Options, and make the Chosen option one of them. List
+# every commitment that can't be undone, such as a dropped column, under Consequences.
+#
 # Required. The ruling in one or two imperative sentences, readable without opening the file.
 # Give a short reason only when the rule looks arbitrary without one, and don't point to this
 # file. Aim for under 118 characters, one line; over 236 draws a notice, and 512 is the limit. It

@@ -52,6 +52,9 @@ check everything that can be checked.
   - It doesn't point to its own file, since every list that shows it links there.
   - It holds no process rules about ADRs, no history, no restatement of the code, and no description
     of the design in place of an instruction.
+- Considered Options include the status quo, and the Chosen option is one of them. Consequences list
+  every commitment that can't be undone, such as a dropped column or a format nothing older can
+  read.
 - `docs/README.md` lists tagged decisions only, so it grows with the decisions that span areas. The
   code leads to the rest:
   - `scope` lists repository-relative directories, not globs. For each, `npm run docs:gen` writes a
