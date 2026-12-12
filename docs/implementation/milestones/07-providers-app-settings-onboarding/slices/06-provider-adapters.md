@@ -251,9 +251,13 @@ fetch and by one manual turn each.
   omitted), `reasoningIsEnforced` (NanoGPT's `:thinking` ids), the
   capability (`enforced`, `supported`, `unsupported`) derived from the
   model's resolved `reasoning` flag through C2's merge in place of
-  master's provider-level flags, and the clamp with its
-  `ENFORCED_REASONING_FLOOR`. Master's labels are not ported: 7.11 adds
-  them as locale keys. Its test is ported beside it.
+  master's provider-level flags. Master's labels are not ported: 7.11
+  adds them as locale keys. Its test is ported beside it. (Amended at
+  planning, 2026-12-09: the clamp and its `ENFORCED_REASONING_FLOOR`
+  are not ported. The stored level goes out as it is, the only wire
+  rules being canon's, so a clamp would only hide a level the
+  capability already hides, and a floor nothing sends would be dead
+  API; 7.11 reads `reasoningCapabilityOf` directly.)
 - **On the wire.** `buildCallSettings` (`generate.ts:78-100`) sets v7's
   top-level `reasoning` option, which the Anthropic, OpenAI, Google and
   OpenAI-compatible adapters each map themselves, and adds the provider
@@ -374,14 +378,18 @@ C5 leaves the reserved keys and the merge's place to this slice, for
   the tools (a close's tools are code its runner parses against) and the
   output limit (a cut-off's cause names the settings' figure, and a tool
   step reads back the `max_tokens` the SDK built, `tool-step.ts:138-146`).
-  A value that would replace an object holding a reserved path is
-  dropped too. Per wire:
+  On the Responses wire `store` and `include` are reserved too: a custom
+  `store: true` would override R16's `store: false`, and a custom
+  `include` would replace the adapter's list, dropping the
+  `reasoning.encrypted_content` a close's tool step replays (amended at
+  planning, 2026-12-09). A value that would replace an object holding a
+  reserved path is dropped too. Per wire:
 
   | Wire             | Types                                                      | Reserved paths                                                                                                 |
   | ---------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
   | Chat Completions | `openai-compatible`, `nanogpt`, `nvidia-nim`, `openrouter` | `model`, `messages`, `tools`, `tool_choice`, `stream`, `stream_options`, `max_tokens`, `max_completion_tokens` |
   | Messages         | `anthropic`, and the `stub` on its adapter                 | `model`, `messages`, `system`, `tools`, `tool_choice`, `stream`, `max_tokens`                                  |
-  | Responses        | `openai`                                                   | `model`, `input`, `instructions`, `tools`, `tool_choice`, `stream`, `max_output_tokens`                        |
+  | Responses        | `openai`                                                   | `model`, `input`, `instructions`, `tools`, `tool_choice`, `stream`, `max_output_tokens`, `store`, `include`    |
   | Gemini           | `google`                                                   | `contents`, `systemInstruction`, `tools`, `toolConfig`, `generationConfig.maxOutputTokens`                     |
 
   Everything else merges, the reasoning and structured-output fields
@@ -486,9 +494,12 @@ C5 leaves the reserved keys and the merge's place to this slice, for
 ### Flips and stale notes
 
 - `lib/ai/providers.test.ts:38-41` ("still throws for an unsupported
-  provider type") and `lib/ai/model.test.ts:110-125` (`openai`, "not
-  supported in Slice 1.4") flip: every type builds. The default branch's
-  message goes with them.
+  provider type"), `lib/ai/model.test.ts:134-150` (`openai`, "not
+  supported in Slice 1.4") and `lib/ai/provider-wire.test.ts:174-190`
+  (`BUILT_PROVIDER_TYPES` equal to the two built types, and the refusal
+  cases for the rest, which go) flip: every type builds. The default
+  branch's message goes with them. (Amended at planning, 2026-12-09:
+  the third file was unlisted.)
 - Stale comments: `providers.ts:11-13` (a custom endpoint answering its
   own CORS, above), `generate.ts:78-79` (thinking is Anthropic-only),
   `:139-140` (`stub` "gets no thinking"), `:184-185`, `:536` ("no
@@ -600,7 +611,7 @@ first and dropped where the batch already says it.
   `store: false`, with `include` holding `reasoning.encrypted_content`
   on a reasoning model id; Google's safety settings at `BLOCK_NONE`.
 - `BUILT_PROVIDER_TYPES` holds the seven types, and the flipped cases in
-  `providers.test.ts` and `model.test.ts` pass.
+  `providers.test.ts`, `model.test.ts` and `provider-wire.test.ts` pass.
 - A turn has run against each hosted type (Anthropic, OpenAI, Google,
   OpenRouter, NanoGPT, NVIDIA NIM) in the desktop dev app, the provider
   added through 7.4's add step and wired through its interim picker,
@@ -659,10 +670,13 @@ first and dropped where the batch already says it.
   its tool input is a complete document, and its log names the tool
   path, not a missing body; a cut reply on a model answering through
   `output_config.format` still gets the strict parse. The first case
-  goes red with 7.1's request-body option taken off the structured call
-  (copied aside, restored by `cp`), which shows the check reads the body
-  C5 keeps. A case with the result's body absent refuses a `length` stop
-  and logs the missing body.
+  goes red with the sent body dropped from the structured reply
+  `generate.ts` returns (`StructuredReply`, copied aside, restored by
+  `cp`), which shows the check reads the body C5 keeps; 7.1 asks for the
+  body on every call (`provider-call.ts:11`), so its option can't come
+  off the structured call alone (amended at planning, 2026-12-09). A
+  case with the result's body absent refuses a `length` stop and logs
+  the missing body.
 - `pnpm vitest run --project unit scripts/mock-llm`: `routing.test.ts`
   routes a converted force-on schema to its shape.
 - `pnpm test:e2e -- structured-force-on`, after `pnpm build:web`, passes
@@ -712,8 +726,10 @@ first and dropped where the batch already says it.
   plan gave it) has a case per type: under React Native's abort classes
   with the shim, a streamed call through the type's real adapter over a
   captured fetch completes, and a cancel on the caller's signal ends it
-  with an `abort` part; with the shim removed (copied aside, restored by
-  `cp`), each type's case goes red.
+  with an `abort` part; with the test's `installAbortSignalShims` call
+  removed (the file copied aside, restored by `cp`), each type's case
+  goes red, failing on `AbortSignal.any` (amended at planning,
+  2026-12-09: the shim is installed by that call, not by a file).
 - `lib/ai/usage-figures.test.ts`: each new raw shape's figures, a figure
   the shape lacks left out; a Chat Completions reply with no usage block
   gives no token figures rather than zeros. The existing cut-off tests
@@ -902,7 +918,19 @@ other slice's tests pass after the rebase.
   "(Anthropic's adds the thinking budget)" and parked's
   [A window cut with thinking on can read as max output](../../../../parked.md#a-window-cut-with-thinking-on-can-read-as-max-output)
   ("max output plus the budget"). Dormant until this slice's levels
-  write `thinking` (found in 7.1's closing review).
+  write `thinking` (found in 7.1's closing review). **Corrected and
+  settled at planning (2026-12-09).** The lines above serve the
+  `providerOptions.anthropic.thinking` route this slice removes. Through
+  v7's top-level `reasoning` option, `none` sends
+  `thinking: { type: 'between_tools' }` on `claude-sonnet-5-5` alone,
+  `output_config.effort: 'low'` with no thinking field on
+  `claude-opus-5-5` and the `claude-fable-5`, `-5-1` and `-5-2` rows,
+  and `thinking: { type: 'disabled' }` on every other row, the generic
+  and legacy rows included (`dist/index.js:6803-6822`). Settled
+  (developer, 2026-12-09): no clamp, so the level goes out as stored
+  and the adapter maps it; the hint counts any level set, `none`
+  included; and the two canon sentences now name a model that takes a
+  thinking budget.
 - **Keep the no-finish wrap** (from Slice 7.1's planning, 2026-12-03).
   On v7, `@ai-sdk/openai-compatible` fails a stream that closes with no
   `finish_reason` (an error part and an `error` finish), so 7.1 wraps
@@ -916,6 +944,16 @@ other slice's tests pass after the rebase.
   and `max` through, and only a call shows whether a service takes
   them. The manual turns record it (Tests); a per-type ceiling, if one
   is needed, belongs in the clamp `lib/ai/reasoning.ts` ports.
+  **Corrected and settled at planning (2026-12-09).** Only the Chat
+  Completions types pass every level: the OpenAI-compatible family
+  sends `reasoning_effort` as stored, and OpenRouter `reasoning.effort`.
+  The OpenAI, Anthropic and Google adapters map a level the model
+  doesn't take to the nearest one it does, with a warning (OpenAI per
+  its model catalog, sending nothing for an id it doesn't take as a
+  reasoning model; Google per model), so a manual turn can show a
+  refusal only on the types that pass the level. No clamp is ported
+  (the vocabulary module above), so a per-type ceiling, if one is
+  needed, changes what goes out.
 - **The budgets, as read in the package sources at planning (unrun).**
   `@ai-sdk/provider-utils` 5.0.87 `mapReasoningToProviderBudget` sets a
   budget of the model's max output times 2, 10, 30, 60, 90 or 95 % for
@@ -927,7 +965,16 @@ other slice's tests pass after the rebase.
   turn thinking off becomes the lowest setting. `@ai-sdk/google`
   4.0.130 sets `thinkingBudget` or `thinkingLevel` and leaves
   `maxOutputTokens` as the call set it. The first task replaces this
-  reading with what the tests show.
+  reading with what the tests show. **Corrected at planning
+  (2026-12-09), measured by the first task.** Anthropic's budget is a
+  share of the adapter table's max output for the row, not the
+  profile's, and `max_tokens` is the profile's max output (else the
+  row's) plus that budget, cut only on a known row. Google's budget is a
+  share of a fixed 65,536, capped at 24,576 (32,768 on
+  `gemini-2.5-pro`), so `high`, `xhigh` and `max` send one budget and a
+  budget ignores `maxOutputTokens`; a Gemini 3 model takes a level,
+  `none` mapping to its lowest and `xhigh` and `max` to `high`. The
+  figures are in [Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
@@ -1052,3 +1099,34 @@ asked for under `store: false` on a reasoning model) were re-read
 against the installed sources at planning (2026-12-09), and none moved.
 The readings the tables above correct were wrong for the versions this
 doc read as well; no upgrade moved them.
+
+**Planning decisions (2026-12-09).**
+
+- **The reasoning level goes out as stored.** The only wire rules are
+  canon's: unset sends no field, and neither does any level on a model
+  whose `reasoning` capability resolves `false`. Master's clamp is not
+  ported, nor its `ENFORCED_REASONING_FLOOR`: on the wire it would have
+  sent `none` for an unsupported model and lifted a NanoGPT `:thinking`
+  id's `none` to `medium`, against canon. `lib/ai/reasoning.ts` exports
+  the capability (`enforced`, `supported`, `unsupported`) for 7.11's
+  form instead (developer, 2026-12-09).
+- **An id with no Anthropic row is looked up as sent.** No normalising
+  wrapper and no helper: `getModelCapabilities(id)` in
+  `@ai-sdk/anthropic/internal` (not stable API) gives `isKnownModel` and
+  the row's `sampling`; any thinking type drops temperature and topP,
+  and `onlyWithoutThinking` rows keep them only with reasoning off;
+  OpenAI drops both on its reasoning models. 7.11's open question on a
+  model that takes no temperature carries the three (developer,
+  2026-12-09).
+- **OpenRouter goes through `createOpenRouter(...).chat(modelId)`**:
+  calling the provider as a function routes
+  `openai/gpt-3.5-turbo-instruct` to `/completions`.
+- **The sent schema rewrites `oneOf` as `anyOf`.** Zod writes a
+  discriminated union as `oneOf` (the wizard's cast), OpenAI's strict
+  mode takes `anyOf` only, and a discriminator keeps the members
+  disjoint, so both accept the same values.
+- **Responses reserves `store` and `include` too**, so a custom JSON
+  value can't undo R16's `store: false` or drop the
+  `reasoning.encrypted_content` a tool step's replay needs.
+- **OpenAI is unproven on the wire**: no key for the manual turn
+  (developer, 2026-12-09); the unit tests over its real adapter stand.

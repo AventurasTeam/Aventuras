@@ -859,13 +859,32 @@ removes `setAssignments` and `quickWireModel` from it.
   An id the adapter doesn't recognise also has its temperature dropped,
   so the form's answer here covers it too, with the signal from 7.6
   ([An Anthropic id the adapter doesn't recognise](./06-provider-adapters.md#open-questions)).
+  **From 7.6's planning (developer, 2026-12-09):** 7.6 adds no helper
+  and no wrapper, and looks the user's id up as sent. Three facts for
+  the answer. `getModelCapabilities(id)` in `@ai-sdk/anthropic/internal`
+  gives `isKnownModel` and the row's `sampling` (`false` on every listed
+  5.x row and Opus 4.7 and 4.8, `"unknown"` on the generic row an
+  unrecognised `claude-` id takes, which drops temperature too), but
+  `/internal` is not the package's stable API. On Anthropic any thinking
+  type drops temperature and top P with a warning, and the rows that
+  take them only without thinking (the 4.5 and 4.6 families) keep them
+  only with reasoning off. OpenAI's adapter drops both on its reasoning
+  models unless the level is `none` on a model that allows sampling
+  there. So whether a temperature goes out depends on the type, the
+  model and the level, and the signal's shape is this slice's form
+  design.
 - **A model that enforces reasoning.** 7.6's reasoning module reads a
-  third capability, `enforced` (NanoGPT's `:thinking` ids), whose clamp
-  sends a stored `none` as `ENFORCED_REASONING_FLOOR` (`medium` in
-  master's `core/reasoning.ts`). Canon's control has no state for it.
-  Lean: show the control, and under a stored `none` note the level that
-  goes out instead, without rewriting the stored value. Settled at
-  planning against 7.6 as shipped; the canon edit follows it.
+  third capability, `enforced` (NanoGPT's `:thinking` ids,
+  `reasoningCapabilityOf`). The wire sends the stored level as it is:
+  7.6 ports no clamp and no `ENFORCED_REASONING_FLOOR` (developer,
+  2026-12-09), so a stored `none` goes out as `none` and the `:thinking`
+  id reasons anyway, server-side. Canon's control has no state for it.
+  Lean: show the control, and under a stored `none` note that this
+  model always reasons, without rewriting the stored value. 7.6's
+  manual turn records what NanoGPT does with `none` on such an id
+  ([Implementation notes](./06-provider-adapters.md#implementation-notes));
+  a refusal there reopens this. Settled at planning against 7.6 as
+  shipped; the canon edit follows it.
 - **A new profile's model reference, against a session commit's.**
   7.3's `createProfile` stores a `modelRef` naming a provider the store
   doesn't hold, and `duplicateProfile` copies the source's as it is,
