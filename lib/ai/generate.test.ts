@@ -11,6 +11,7 @@ import {
   buildCallSettings,
   describeCallRetryError,
   generateStructured,
+  marksSystemPrefix,
   parseStructured,
   profileTimeoutMs,
   streamText,
@@ -1407,9 +1408,10 @@ async function systemCacheControl(
     ?.cacheControl
 }
 
-// architecture.md → System and user halves: marker on `anthropic` only, and only when asked.
+// architecture.md → System and user halves: the marker on `anthropic` and on OpenRouter's
+// `anthropic/` models, and only when asked.
 describe('cache marker', () => {
-  const config = (type: string) => ({
+  const config = (type: string, modelId: string) => ({
     // ProviderInstance['type'] has no 'stub': a stub row reaches config.providers only at
     // runtime, through app settings, and the resolver's lookup ignores type.
     providers: [
@@ -1420,13 +1422,13 @@ describe('cache marker', () => {
         id: 'prof-n',
         kind: 'narrative' as const,
         name: 'N',
-        modelRef: { providerId: 'prov-1', modelId: 'm' },
+        modelRef: { providerId: 'prov-1', modelId },
       },
       {
         id: 'prof-c',
         kind: 'agent' as const,
         name: 'C',
-        modelRef: { providerId: 'prov-1', modelId: 'm' },
+        modelRef: { providerId: 'prov-1', modelId },
       },
     ],
     assignments: { classifier: 'prof-c' },
@@ -1437,26 +1439,30 @@ describe('cache marker', () => {
     vi.mocked(runProviderCall).mockResolvedValue({ text: '{"description":"A tale."}' } as never)
   })
 
-  async function streamMark(type: string, cacheSystemPrefix: boolean | undefined) {
+  async function streamMark(type: string, modelId: string, cacheSystemPrefix: boolean | undefined) {
     const inner = recordingModel()
     vi.mocked(getModel).mockReturnValueOnce(inner.model as never)
     streamText('narrative', {
       prompt: { system: 'S', user: 'P' },
-      config: config(type),
+      config: config(type, modelId),
       ...(cacheSystemPrefix === undefined ? {} : { cacheSystemPrefix }),
     })
     const sent = vi.mocked(streamProviderCall).mock.calls.at(-1)?.[0].model
     return systemCacheControl(sent, inner, 'doStream')
   }
 
-  async function structuredMark(type: string, cacheSystemPrefix: boolean | undefined) {
+  async function structuredMark(
+    type: string,
+    modelId: string,
+    cacheSystemPrefix: boolean | undefined,
+  ) {
     const inner = recordingModel()
     vi.mocked(getModel).mockReturnValueOnce(inner.model as never)
     await generateStructured(
       'classifier',
       { system: 'S', user: 'P' },
       schema,
-      config(type),
+      config(type, modelId),
       new AbortController().signal,
       { actionId: null, ...(cacheSystemPrefix === undefined ? {} : { cacheSystemPrefix }) },
     )
@@ -1464,19 +1470,50 @@ describe('cache marker', () => {
     return systemCacheControl(sent, inner, 'doGenerate')
   }
 
-  it('marks the system message on an anthropic provider that asks, in both calls', async () => {
-    expect(await streamMark('anthropic', true)).toEqual({ type: 'ephemeral' })
-    expect(await structuredMark('anthropic', true)).toEqual({ type: 'ephemeral' })
+  it.each([
+    ['an anthropic provider', 'anthropic', 'm'],
+    ["an openrouter provider's anthropic/ model", 'openrouter', 'anthropic/claude-sonnet-4.5'],
+  ])('marks the system message on %s that asks, in both calls', async (_label, type, modelId) => {
+    expect(await streamMark(type, modelId, true)).toEqual({ type: 'ephemeral' })
+    expect(await structuredMark(type, modelId, true)).toEqual({ type: 'ephemeral' })
   })
 
   it.each([
-    ['an openai-compatible provider that asks', 'openai-compatible', true],
-    ['an anthropic provider that does not ask', 'anthropic', undefined],
-    ['an anthropic provider that declines', 'anthropic', false],
-    ['a stub provider row that asks', 'stub', true],
-  ])('leaves both calls unmarked on %s', async (_label, type, cacheSystemPrefix) => {
-    expect(await streamMark(type, cacheSystemPrefix)).toBeUndefined()
-    expect(await structuredMark(type, cacheSystemPrefix)).toBeUndefined()
+    ['an openai-compatible provider that asks', 'openai-compatible', 'm', true],
+    ['an anthropic provider that does not ask', 'anthropic', 'm', undefined],
+    ['an anthropic provider that declines', 'anthropic', 'm', false],
+    ['a stub provider row that asks', 'stub', 'm', true],
+    ["an openrouter provider's openai/ model that asks", 'openrouter', 'openai/gpt-5', true],
+    [
+      "an openrouter provider's anthropic/ model that does not ask",
+      'openrouter',
+      'anthropic/claude-sonnet-4.5',
+      undefined,
+    ],
+    [
+      'an openai-compatible provider serving an anthropic/ id that asks',
+      'openai-compatible',
+      'anthropic/claude-sonnet-4.5',
+      true,
+    ],
+  ])('leaves both calls unmarked on %s', async (_label, type, modelId, cacheSystemPrefix) => {
+    expect(await streamMark(type, modelId, cacheSystemPrefix)).toBeUndefined()
+    expect(await structuredMark(type, modelId, cacheSystemPrefix)).toBeUndefined()
+  })
+})
+
+describe('marksSystemPrefix', () => {
+  it.each([
+    [true, 'anthropic', 'claude-sonnet-4-5', true],
+    [true, 'openrouter', 'anthropic/claude-sonnet-4.5', true],
+    [true, 'openrouter', 'openai/gpt-5', false],
+    [true, 'openrouter', 'claude-sonnet-4.5', false],
+    [true, 'openai-compatible', 'anthropic/claude-sonnet-4.5', false],
+    [true, 'nanogpt', 'anthropic/claude-sonnet-4.5', false],
+    [false, 'openrouter', 'anthropic/claude-sonnet-4.5', false],
+    [undefined, 'anthropic', 'claude-sonnet-4-5', false],
+  ] as const)('asked %s, on %s with %s: %s', (asked, type, modelId, marks) => {
+    expect(marksSystemPrefix(asked, type, modelId)).toBe(marks)
   })
 })
 

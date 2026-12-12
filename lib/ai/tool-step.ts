@@ -173,7 +173,7 @@ export async function generateToolStep(
     customJson: resolved.params.customJson,
   })
   const model = withMiddleware(resolved.model, [
-    ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType)
+    ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType, modelId)
       ? [anthropicCacheMarkerMiddleware()]
       : []),
     sent.middleware,

@@ -141,13 +141,18 @@ export function prepareGeneration(
   }
 }
 
-// Anthropic caches only at an explicit breakpoint; OpenAI-compatible servers generally reuse
-// the longest matching token prefix on their own. `stub` gets none, as it gets no thinking.
+// Anthropic caches only at an explicit breakpoint, which OpenRouter forwards to its `anthropic/`
+// models; OpenAI-compatible servers generally reuse the longest matching token prefix on their own.
 export function marksSystemPrefix(
   cacheSystemPrefix: boolean | undefined,
   providerType: ProviderInstance['type'],
+  modelId: string,
 ): boolean {
-  return cacheSystemPrefix === true && providerType === 'anthropic'
+  if (cacheSystemPrefix !== true) return false
+  return (
+    providerType === 'anthropic' ||
+    (providerType === 'openrouter' && modelId.startsWith('anthropic/'))
+  )
 }
 
 // The cast is safe: getModel returns provider instances, never LanguageModel's string arm.
@@ -237,7 +242,7 @@ export type StreamTextOptions = {
   abortSignal?: AbortSignal
   actionId?: string
   onError?: (event: { error: unknown }) => void
-  /** Mark the system prefix for caching; honoured on `anthropic` providers only. */
+  /** Mark the system prefix for caching; honoured where marksSystemPrefix admits the model. */
   cacheSystemPrefix?: boolean
   /** The prompt by section: counted before the request, its user half primed for the check. */
   sections?: PromptSectionsInput
@@ -296,7 +301,7 @@ export function streamText(target: ResolveTarget, opts: StreamTextOptions): Stre
     // The check's refusal, thrown before any request, and a recognized overflow reach onError as
     // a ContextWindowError (architecture.md → The pre-send check).
     model: withMiddleware(resolved.model, [
-      ...(marksSystemPrefix(opts.cacheSystemPrefix, resolved.providerType)
+      ...(marksSystemPrefix(opts.cacheSystemPrefix, resolved.providerType, modelId)
         ? [anthropicCacheMarkerMiddleware()]
         : []),
       sent.middleware,
@@ -445,7 +450,7 @@ function restoreColonKeys(value: unknown, schemaKeys: ReadonlySet<string>): unkn
 }
 
 export type StructuredCallOptions = {
-  /** Mark the system prefix for caching; honoured on `anthropic` providers only. */
+  /** Mark the system prefix for caching; honoured where marksSystemPrefix admits the model. */
   cacheSystemPrefix?: boolean
   /** The run's action, linking the call's fetch capture (observability.md → actionId threading);
    *  `null` outside a run, as for the wizard. Required so no call compiles without one. */
@@ -580,7 +585,7 @@ export async function generateStructured<T>(
   const model = withMiddleware(resolved.model, [
     jsonResponseFormatMiddleware(injected ? jsonSchema : nativeJsonSchema(jsonSchema)),
     ...(injected ? [promptSchemaMiddleware()] : []),
-    ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType)
+    ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType, modelId)
       ? [anthropicCacheMarkerMiddleware()]
       : []),
     sent.middleware,
