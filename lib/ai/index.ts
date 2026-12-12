@@ -102,3 +102,11 @@ export {
   type ProviderTypeDefaults,
   type RoleDefaults,
 } from './provider-defaults'
+export {
+  isReasoningOn,
+  REASONING_LEVELS,
+  reasoningCapabilityOf,
+  reasoningIsEnforced,
+  type ReasoningCapability,
+  type ReasoningLevel,
+} from './reasoning'
