@@ -931,4 +931,123 @@ other slice's tests pass after the rebase.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+**Reasoning levels on the wire.** The first task's fact, read off the
+real adapters by `lib/ai/reasoning-wire.test.ts`, which pins every
+figure below: each model built through `createProviderModel`, the level
+set through `buildCallSettings` with the model's capability unknown. It
+replaces the planning reading of the budgets under
+[Open questions](#open-questions).
+
+Anthropic (`@ai-sdk/anthropic` 4.0.113). On a budget row,
+`budget_tokens` is a share of the row's own max output, never the
+profile's (2, 10, 30, 60, 90 and 95 % from `minimal` to `max`, at least
+1,024), and `max_tokens` is the max output (the row's when the profile
+sets none) plus the budget, cut to the row's ceiling only on a model
+the adapter lists. An adaptive row sends the level as
+`output_config.effort` beside
+`thinking: { type: 'adaptive', display: 'summarized' }` and no budget,
+so `max_tokens` is the max output alone; `minimal` goes out as `low`,
+and `xhigh` as `high` on a row that lacks it. `none` sends
+`thinking: { type: 'disabled' }` and leaves `max_tokens` alone on the
+four rows in the tables.
+
+`claude-sonnet-4-5`, a listed budget row (64,000):
+
+| Level     | `thinking`             | `max_tokens`, no max output | `max_tokens`, max output 1,000 |
+| --------- | ---------------------- | --------------------------- | ------------------------------ |
+| `none`    | disabled               | 64,000                      | 1,000                          |
+| `minimal` | enabled, budget 1,280  | 64,000                      | 2,280                          |
+| `low`     | enabled, budget 6,400  | 64,000                      | 7,400                          |
+| `medium`  | enabled, budget 19,200 | 64,000                      | 20,200                         |
+| `high`    | enabled, budget 38,400 | 64,000                      | 39,400                         |
+| `xhigh`   | enabled, budget 57,600 | 64,000                      | 58,600                         |
+| `max`     | enabled, budget 60,800 | 64,000                      | 61,800                         |
+
+`claude-sonnet-4-6`, a listed adaptive row (128,000, no `xhigh`), and
+`claude-sonnet-9-9`, a `claude-` id the adapter doesn't list, which
+takes the generic row (adaptive, `xhigh` kept, 128,000 with no
+ceiling). Both send `max_tokens` 128,000 with no max output and 1,000
+at a max output of 1,000, on every level:
+
+| Level     | `claude-sonnet-4-6` | `claude-sonnet-9-9` |
+| --------- | ------------------- | ------------------- |
+| `none`    | disabled            | disabled            |
+| `minimal` | effort `low`        | effort `low`        |
+| `low`     | effort `low`        | effort `low`        |
+| `medium`  | effort `medium`     | effort `medium`     |
+| `high`    | effort `high`       | effort `high`       |
+| `xhigh`   | effort `high`       | effort `xhigh`      |
+| `max`     | effort `max`        | effort `max`        |
+
+So the unlisted `claude-` id gets no figure of the app's own (7.1's
+ruling): 128,000 goes out unless the profile sets a max output.
+
+`my-anthropic-proxy-model`, an id with no `claude-` in it, which takes
+the legacy row (budget thinking over 4,096, no ceiling):
+
+| Level     | `thinking`            | `max_tokens`, no max output | `max_tokens`, max output 1,000 |
+| --------- | --------------------- | --------------------------- | ------------------------------ |
+| `none`    | disabled              | 4,096                       | 1,000                          |
+| `minimal` | enabled, budget 1,024 | 5,120                       | 2,024                          |
+| `low`     | enabled, budget 1,024 | 5,120                       | 2,024                          |
+| `medium`  | enabled, budget 1,229 | 5,325                       | 2,229                          |
+| `high`    | enabled, budget 2,458 | 6,554                       | 3,458                          |
+| `xhigh`   | enabled, budget 3,686 | 7,782                       | 4,686                          |
+| `max`     | enabled, budget 3,891 | 7,987                       | 4,891                          |
+
+A row that can't turn thinking off sends `none` as its lowest setting:
+`claude-sonnet-5-5` as `thinking: { type: 'between_tools' }`, and
+`claude-opus-5-5` as `output_config.effort: 'low'` with no thinking
+field (the `claude-fable-5` rows share Opus 5.5's settings in the
+adapter's table). The test pins the first two.
+
+Google (`@ai-sdk/google` 4.0.130), at a max output of 1,000. A budget
+model's `thinkingBudget` is a share of a fixed 65,536, capped per model
+(24,576 on `gemini-2.5-flash`), so it ignores the max output, and
+`high`, `xhigh` and `max` send one body. A level model takes
+`thinkingLevel`, the nearest level it lists. `maxOutputTokens` goes out
+as set, 1,000 on every row, and `includeThoughts: true` goes beside
+every level but `none`.
+
+| Level     | `gemini-2.5-flash` `thinkingBudget` | `gemini-3-flash-preview` `thinkingLevel` |
+| --------- | ----------------------------------- | ---------------------------------------- |
+| `none`    | 0                                   | `minimal`                                |
+| `minimal` | 1,311                               | `minimal`                                |
+| `low`     | 6,554                               | `low`                                    |
+| `medium`  | 19,661                              | `medium`                                 |
+| `high`    | 24,576                              | `high`                                   |
+| `xhigh`   | 24,576                              | `high`                                   |
+| `max`     | 24,576                              | `high`                                   |
+
+OpenAI (`@ai-sdk/openai` 4.0.128, the Responses API). The adapter maps
+the level onto the efforts the model's catalog row lists, with a
+warning, and sends `reasoning.summary: 'detailed'` beside it. A model
+it doesn't take as a reasoning model (`gpt-4o`) gets no `reasoning`
+field at all.
+
+| Level     | `o3` `reasoning.effort` | `gpt-5` `reasoning.effort` |
+| --------- | ----------------------- | -------------------------- |
+| `none`    | `low`                   | `minimal`                  |
+| `minimal` | `low`                   | `minimal`                  |
+| `low`     | `low`                   | `low`                      |
+| `medium`  | `medium`                | `medium`                   |
+| `high`    | `high`                  | `high`                     |
+| `xhigh`   | `high`                  | `high`                     |
+| `max`     | `high`                  | `high`                     |
+
+The carriers send every level as stored: the Chat Completions family
+(NanoGPT, NVIDIA NIM, OpenAI-compatible) as `reasoning_effort`, and
+OpenRouter as `reasoning.effort` through its own provider option, since
+its adapter reads no top-level `reasoning`. Only a call shows whether a
+service takes `none`, `xhigh` or `max` there.
+
+**Package versions.** 7.1 installed `ai` 7.0.188 and `@ai-sdk/openai`
+4.0.128, where this doc read 7.0.187 and 4.0.127; the other five
+packages match. The claims this doc makes about those two packages
+(v7's top-level `reasoning` option reaching each adapter,
+`extractReasoningMiddleware`, `include.requestBody`, the Responses API
+as `createOpenAI`'s default route, and `reasoning.encrypted_content`
+asked for under `store: false` on a reasoning model) were re-read
+against the installed sources at planning (2026-12-09), and none moved.
+The readings the tables above correct were wrong for the versions this
+doc read as well; no upgrade moved them.
