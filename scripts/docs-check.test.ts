@@ -53,11 +53,21 @@ function repo(files: Record<string, string | null>): string {
 
 const read = (root: string, file: string) => readFileSync(path.join(root, file), 'utf8')
 
-/** docsCheck's result, with each problem as the text it prints. */
-function validate(root: string, options?: Options) {
-  const { errors, warnings, notices, ...rest } = docsCheck(root, options)
+/** docsCheck's result, with each problem as the text it prints, and whether it fails the run. */
+function validate(
+  root: string,
+  { strict = false, ...options }: Options & { strict?: boolean } = {},
+) {
+  const { findings, ...rest } = docsCheck(root, options)
+  const { errors, warnings, notices } = findings
   const text = (problems: Problem[]) => problems.map(problemText)
-  return { ...rest, errors: text(errors), warnings: text(warnings), notices: text(notices) }
+  return {
+    ...rest,
+    ok: !findings.failed(strict),
+    errors: text(errors),
+    warnings: text(warnings),
+    notices: text(notices),
+  }
 }
 
 /** Generates the outputs, then validates as the hook does. */

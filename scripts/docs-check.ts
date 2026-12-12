@@ -23,14 +23,9 @@ import { loadTags } from './docs-check/tags.ts'
 import { baseOption, parseCommandLine, REPO_ROOT } from './shared/cli.ts'
 import { Findings } from './shared/findings.ts'
 import type { BaseOptions } from './shared/git.ts'
-import { report, type Problem } from './shared/report.ts'
 
 export interface Result {
-  ok: boolean
-  errors: Problem[]
-  warnings: Problem[]
-  /** Warnings that fail nothing, even under --strict. */
-  notices: Problem[]
+  findings: Findings
   written: string[]
   removed: string[]
 }
@@ -38,15 +33,13 @@ export interface Result {
 /** Without a `base`, nothing is compared with merged history. */
 export interface Options extends BaseOptions {
   write?: boolean
-  strict?: boolean
 }
 
 export function docsCheck(
   root: string,
-  { write = false, strict = false, base, requireBase = false }: Options = {},
+  { write = false, base, requireBase = false }: Options = {},
 ): Result {
   const found = new Findings()
-  const { errors, warnings, notices } = found
 
   let ws = new Workspace(root)
   const tags = loadTags(ws, found)
@@ -62,7 +55,7 @@ export function docsCheck(
   // Outputs rendered from invalid inputs could leave an ADR out, so none is written or removed.
   // The checks below validate the files as written, links into the outputs included.
   const { written, removed } =
-    errors.length === 0 ? applyOutputs(ws, plan, write, found) : { written: [], removed: [] }
+    found.errors.length === 0 ? applyOutputs(ws, plan, write, found) : { written: [], removed: [] }
   if (written.length > 0 || removed.length > 0) ws = new Workspace(root)
 
   const resolve = linkResolver(ws)
@@ -72,24 +65,15 @@ export function docsCheck(
   checkReachability(adrs, anchored, found)
   checkSectionSizes(adrs, tags, found)
 
-  return {
-    ok: errors.length === 0 && (!strict || warnings.length === 0),
-    errors,
-    warnings,
-    notices,
-    written,
-    removed,
-  }
+  return { findings: found, written, removed }
 }
 
-function printResult(result: Result, strict = false): void {
-  for (const file of result.written) console.log(`docs-check: wrote ${file}`)
-  for (const file of result.removed) console.log(`docs-check: removed ${file}`)
-  for (const problem of result.errors) report('error', problem)
-  for (const problem of result.warnings) report(strict ? 'error' : 'warning', problem)
-  for (const problem of result.notices) report('notice', problem)
-  if (result.ok) console.log('docs-check: ok')
-  else process.exitCode = 1
+function printResult({ findings, written, removed }: Result, strict = false): void {
+  for (const file of written) console.log(`docs-check: wrote ${file}`)
+  for (const file of removed) console.log(`docs-check: removed ${file}`)
+  findings.print(strict)
+  if (findings.failed(strict)) process.exitCode = 1
+  else console.log('docs-check: ok')
 }
 
 if (import.meta.main) {
@@ -107,7 +91,6 @@ if (import.meta.main) {
   printResult(
     docsCheck(REPO_ROOT, {
       write: values.write,
-      strict: values.strict,
       ...baseOption(values.base, usage),
     }),
     values.strict,
