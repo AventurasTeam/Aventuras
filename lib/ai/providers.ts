@@ -5,12 +5,17 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { createOpenRouter } from '@openrouter/ai-sdk-provider'
 import { wrapLanguageModel, type LanguageModel } from 'ai'
 
+import { registerProviderSecrets } from '@/lib/diagnostics'
+
 import type { ModelSettings } from '../db'
-import { providerBase, type ProviderType } from './provider-wire'
+import { browserAccessHeaders, providerBase, type ProviderType } from './provider-wire'
 import { noFinishSignalMiddleware } from './reply-cut-off'
 import { makeScenarioFetch, type StubScenario } from './stub/scenarios'
 import { createFetchWithCapture } from './transport/fetch'
 import { type ProviderInstanceWithStub } from './types'
+
+/** OpenRouter's attribution referer; a test pins it to package.json's `homepage`. */
+export const APP_HOMEPAGE = 'https://github.com/AventurasTeam'
 
 export type ProviderModelOptions = {
   /** The call's resolved settings: the story override's when one stands for the slot. */
@@ -33,20 +38,6 @@ type AdapterInput = {
 
 type Adapter = (input: AdapterInput) => LanguageModel
 
-// Anthropic's CORS preflight refuses a browser origin without this header, and the desktop
-// renderer calls it directly. Its warning is about a key exposed to a public page's visitors; this
-// key is the user's own and already in renderer memory. A custom endpoint answers its own CORS.
-const BROWSER_ACCESS_HEADER = { 'anthropic-dangerous-direct-browser-access': 'true' }
-
-function isAnthropicHost(endpoint: string | undefined): boolean {
-  if (endpoint === undefined) return true
-  try {
-    return new URL(endpoint).host === 'api.anthropic.com'
-  } catch {
-    return false
-  }
-}
-
 function baseOf(type: ProviderType, provider: ProviderInstanceWithStub): string {
   const base = providerBase(type, provider.endpoint)
   if (base === null) throw new Error(`Provider "${provider.id}" (${type}) requires an endpoint`)
@@ -61,6 +52,7 @@ function compatible(type: ProviderType, name: string): Adapter {
         name,
         apiKey: provider.apiKey,
         baseURL: baseOf(type, provider),
+        headers: { ...provider.customHeaders },
         // Without stream_options most servers report no usage on a stream (architecture.md →
         // Truncation cross-check).
         includeUsage: true,
@@ -71,24 +63,30 @@ function compatible(type: ProviderType, name: string): Adapter {
     })
 }
 
+// Every adapter lowercases its headers, the later value winning: the user's, spread last, replace
+// a fixed or auth header of the same name in any case.
 const ADAPTERS: Readonly<Record<ProviderInstanceWithStub['type'], Adapter>> = {
-  anthropic: ({ provider, modelId, captureFetch }) =>
-    createAnthropic({
+  anthropic: ({ provider, modelId, captureFetch }) => {
+    const baseURL = baseOf('anthropic', provider)
+    return createAnthropic({
       apiKey: provider.apiKey,
-      baseURL: baseOf('anthropic', provider),
-      ...(isAnthropicHost(provider.endpoint) ? { headers: BROWSER_ACCESS_HEADER } : {}),
+      baseURL,
+      headers: { ...browserAccessHeaders('anthropic', baseURL), ...provider.customHeaders },
       fetch: captureFetch(),
-    })(modelId),
+    })(modelId)
+  },
   openai: ({ provider, modelId, captureFetch }) =>
     createOpenAI({
       apiKey: provider.apiKey,
       baseURL: baseOf('openai', provider),
+      headers: { ...provider.customHeaders },
       fetch: captureFetch(),
     })(modelId),
   google: ({ provider, modelId, captureFetch }) =>
     createGoogle({
       apiKey: provider.apiKey,
       baseURL: baseOf('google', provider),
+      headers: { ...provider.customHeaders },
       fetch: captureFetch(),
     })(modelId),
   // `strict` asks for streamed usage (architecture.md → Truncation cross-check).
@@ -97,6 +95,9 @@ const ADAPTERS: Readonly<Record<ProviderInstanceWithStub['type'], Adapter>> = {
       compatibility: 'strict',
       apiKey: provider.apiKey,
       baseURL: baseOf('openrouter', provider),
+      appName: 'Aventuras',
+      appUrl: APP_HOMEPAGE,
+      headers: { ...provider.customHeaders },
       fetch: captureFetch(),
     }).chat(modelId),
   nanogpt: compatible('nanogpt', 'nanogpt'),
@@ -118,6 +119,7 @@ export function createProviderModel(
   modelId: string,
   options: ProviderModelOptions,
 ): LanguageModel {
+  registerProviderSecrets(provider)
   return ADAPTERS[provider.type]({
     provider,
     modelId,

@@ -1,6 +1,16 @@
+import { readFileSync } from 'node:fs'
+
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { generateText, streamText } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  __resetDiagnosticsGate,
+  __resetHttpCallKnownSecrets,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+} from '@/lib/diagnostics'
 
 import type { ProviderInstance } from '../db'
 import {
@@ -11,7 +21,7 @@ import {
   type CapturedRequest,
   type WireType,
 } from './__tests__/wire-fixtures'
-import { createProviderModel } from './providers'
+import { APP_HOMEPAGE, createProviderModel } from './providers'
 import type { ProviderInstanceWithStub } from './types'
 
 // A spy that still builds the real provider: a malformed endpoint never reaches fetch, so the
@@ -80,6 +90,22 @@ const TABLE_URLS: Readonly<Record<WireType, string>> = {
   'nvidia-nim': 'https://integrate.api.nvidia.com/v1/chat/completions',
   'openai-compatible': 'http://127.0.0.1:9/v1/chat/completions',
 }
+
+const BROWSER_ACCESS = 'anthropic-dangerous-direct-browser-access'
+
+// The header each adapter puts its own key in.
+const KEY_HEADER: Readonly<Record<WireType, string>> = {
+  anthropic: 'x-api-key',
+  openai: 'authorization',
+  google: 'x-goog-api-key',
+  openrouter: 'authorization',
+  nanogpt: 'authorization',
+  'nvidia-nim': 'authorization',
+  'openai-compatible': 'authorization',
+}
+
+const userKey = (header: string): string =>
+  header === 'authorization' ? 'Bearer user-key' : 'user-key'
 
 async function generateOnce(
   provider: ProviderInstance,
@@ -181,59 +207,131 @@ describe('createProviderModel · streamed usage', () => {
   )
 })
 
-describe('createProviderModel · anthropic', () => {
-  async function sentHeaders(provider: ProviderInstanceWithStub): Promise<Headers> {
-    const requests: Request[] = []
-    vi.stubGlobal('fetch', async (request: Request) => {
-      requests.push(request)
-      return Response.json({
-        id: 'msg_1',
-        type: 'message',
-        role: 'assistant',
-        model: 'claude-test',
-        content: [{ type: 'text', text: 'ok' }],
-        stop_reason: 'end_turn',
-        stop_sequence: null,
-        usage: { input_tokens: 1, output_tokens: 1 },
-      })
-    })
-    try {
-      await generateText({
-        model: createProviderModel(provider, 'claude-test', { settings: {} }),
-        prompt: 'hi',
-        maxRetries: 0,
-      })
-    } finally {
-      vi.unstubAllGlobals()
-    }
-    expect(requests).toHaveLength(1)
-    return requests[0].headers
-  }
+// data-model.md → App settings storage: custom headers go out on every call, over the app's fixed
+// headers, so a name the user sets wins whatever its case.
+describe('createProviderModel · headers', () => {
+  it.each(WIRE_TYPES)('sends a %s custom header on a generation call', async (type) => {
+    const { request } = await generateOnce(
+      wireProvider(type, { customHeaders: { 'X-Story-Token': 'tok-88' } }),
+    )
+    expect(request.headers.get('x-story-token')).toBe('tok-88')
+  })
 
-  // The desktop renderer is a browser origin, and Anthropic refuses its preflight without it.
+  it.each(WIRE_TYPES)(
+    "lets a %s custom header named like its key header, in another case, replace the adapter's",
+    async (type) => {
+      const name = KEY_HEADER[type]
+      const { request } = await generateOnce(
+        wireProvider(type, { customHeaders: { [name.toUpperCase()]: userKey(name) } }),
+      )
+      expect(request.headers.get(name)).toBe(userKey(name))
+    },
+  )
+
   it.each([
-    ['no endpoint', undefined],
-    ["Anthropic's own endpoint", 'https://api.anthropic.com/v1'],
-  ])('sends the browser-access header with %s', async (_case, endpoint) => {
-    const headers = await sentHeaders({ ...anthropic, ...(endpoint ? { endpoint } : {}) })
-    expect(headers.get('anthropic-dangerous-direct-browser-access')).toBe('true')
+    ['anthropic', 'Anthropic-Dangerous-Direct-Browser-Access', 'false'],
+    ['openrouter', 'x-openrouter-title', 'My Fork'],
+    ['openrouter', 'http-referer', 'https://fork.example.test'],
+  ] as const)(
+    "lets a %s custom %s win over the app's own, sent once",
+    async (type, name, value) => {
+      const { request } = await generateOnce(
+        wireProvider(type, { customHeaders: { [name]: value } }),
+      )
+      expect(request.headers.get(name)).toBe(value)
+    },
+  )
+
+  it.each(WIRE_TYPES)(
+    "sends %s the browser-access header only at Anthropic's own host",
+    async (type) => {
+      const { request } = await generateOnce(wireProvider(type))
+      expect(request.headers.get(BROWSER_ACCESS)).toBe(type === 'anthropic' ? 'true' : null)
+    },
+  )
+
+  // The header is for Anthropic's own host alone.
+  it.each([
+    [PROXY, null],
+    ['https://api.anthropic.com/v1/', 'true'],
+    ['https://api.anthropic.com:443/v1', 'true'],
+    ['https://api.anthropic.com:8443/v1', null],
+  ] as const)('sends Anthropic at %s the browser-access header %s', async (endpoint, sent) => {
+    const { request } = await generateOnce(wireProvider('anthropic', { endpoint }))
+    expect(request.headers.get(BROWSER_ACCESS)).toBe(sent)
   })
 
-  // A proxy answers its own CORS, and one listing its allowed headers would refuse this one.
-  it('leaves the header off for a proxy endpoint', async () => {
-    const headers = await sentHeaders({ ...anthropic, endpoint: 'https://proxy.example.com/v1' })
-    expect(headers.get('anthropic-dangerous-direct-browser-access')).toBeNull()
+  it("sends OpenRouter's attribution headers", async () => {
+    const { request } = await generateOnce(wireProvider('openrouter'))
+    expect(request.headers.get('x-openrouter-title')).toBe('Aventuras')
+    expect(request.headers.get('http-referer')).toBe(APP_HOMEPAGE)
   })
 
-  // An endpoint that isn't a URL can't be Anthropic's own.
-  it('leaves the header off for a malformed endpoint', () => {
+  it("pins OpenRouter's referer to package.json's homepage", () => {
+    const { homepage } = JSON.parse(readFileSync('package.json', 'utf8')) as { homepage?: unknown }
+    expect(APP_HOMEPAGE).toBe(homepage)
+  })
+
+  // An endpoint that isn't a URL never reaches fetch, so only the options the adapter got tell.
+  it('leaves the header out for an endpoint that is not a URL', () => {
     vi.mocked(createAnthropic).mockClear()
-    createProviderModel({ ...anthropic, endpoint: 'api.anthropic.com/v1' }, 'claude-test', {
-      settings: {},
-    })
+    createProviderModel(
+      wireProvider('anthropic', { endpoint: 'api.anthropic.com/v1' }),
+      'claude-test',
+      { settings: {} },
+    )
     expect(createAnthropic).toHaveBeenCalledOnce()
-    expect(vi.mocked(createAnthropic).mock.calls[0]?.[0]).not.toHaveProperty('headers')
+    expect(vi.mocked(createAnthropic).mock.calls[0]?.[0]).not.toHaveProperty([
+      'headers',
+      BROWSER_ACCESS,
+    ])
   })
+})
+
+// observability.md → Header redaction: a provider value never stored is hidden from its first call.
+describe('createProviderModel · secrets', () => {
+  beforeEach(() => {
+    clearBuffers()
+    __resetHttpCallKnownSecrets()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+  })
+
+  afterEach(() => {
+    __resetDiagnosticsGate()
+    __resetHttpCallKnownSecrets()
+    clearBuffers()
+  })
+
+  // Under the 20-character floor, so only its header's name, registered in another case, hides it.
+  const STORY_TOKEN = 'tok-88'
+
+  it.each(WIRE_TYPES)(
+    "hides a never-stored %s provider's key and custom header in its first capture",
+    async (type) => {
+      const apiKey = `sk-${type}-redaction-probe`
+      await generateOnce(
+        wireProvider(type, { apiKey, customHeaders: { 'X-Story-Token': STORY_TOKEN } }),
+      )
+
+      const calls = getDiagnosticsSnapshot().httpCalls
+      expect(calls).toHaveLength(1)
+      expect(calls[0]?.requestHeaders[KEY_HEADER[type]]).toBe('***')
+      expect(calls[0]?.requestHeaders['x-story-token']).toBe('***')
+      expect(JSON.stringify(calls)).not.toContain(apiKey)
+      expect(JSON.stringify(calls)).not.toContain(STORY_TOKEN)
+    },
+  )
+
+  it.each(WIRE_TYPES)(
+    "hides the %s custom header that replaced the adapter's key header",
+    async (type) => {
+      const name = KEY_HEADER[type]
+      await generateOnce(
+        wireProvider(type, { customHeaders: { [name.toUpperCase()]: userKey(name) } }),
+      )
+      expect(getDiagnosticsSnapshot().httpCalls[0]?.requestHeaders[name]).toBe('***')
+    },
+  )
 })
 
 const CHUNK = { id: 'chatcmpl-1', object: 'chat.completion.chunk', created: 0, model: 'my-model' }

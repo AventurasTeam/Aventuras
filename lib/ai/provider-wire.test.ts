@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   BUILT_PROVIDER_TYPES,
+  browserAccessHeaders,
   buildProviderRequest,
   PROVIDER_WIRE,
   requireCatalogType,
@@ -492,4 +493,30 @@ describe('buildProviderRequest: header layers', () => {
       headers: { 'X-Proxy-Auth': 'tok' },
     })
   })
+})
+
+// One rule for the catalog, Test and generation: the header goes to Anthropic's own host only.
+describe('browserAccessHeaders', () => {
+  it.each([ANTHROPIC, 'https://api.anthropic.com:443/v1'])(
+    "gives Anthropic's header at %s",
+    (base) => {
+      expect(browserAccessHeaders('anthropic', base)).toEqual({
+        'anthropic-dangerous-direct-browser-access': 'true',
+      })
+    },
+  )
+
+  it.each(['https://proxy.example.test/v1', 'https://api.anthropic.com:8443/v1', 'not a url'])(
+    'gives Anthropic none at %s',
+    (base) => {
+      expect(browserAccessHeaders('anthropic', base)).toEqual({})
+    },
+  )
+
+  it.each(SCHEMA_TYPES.filter((type) => type !== 'anthropic'))(
+    "gives %s none, even at Anthropic's host",
+    (type) => {
+      expect(browserAccessHeaders(type, ANTHROPIC)).toEqual({})
+    },
+  )
 })

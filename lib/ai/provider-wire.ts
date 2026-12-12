@@ -132,6 +132,15 @@ function hostOf(url: string): string | null {
   }
 }
 
+/** The table's browser-access headers for `type` when `base`'s host is the row's host; else {}. */
+export function browserAccessHeaders(
+  type: ProviderType,
+  base: string,
+): Readonly<Record<string, string>> {
+  const access = PROVIDER_WIRE[type].browserAccess
+  return access !== undefined && hostOf(base) === access.host ? access.headers : {}
+}
+
 // fetch joins two same-named headers into one comma-separated value, so a later layer's header
 // replaces an earlier one in any casing, as Headers.set does, and goes out under the later name.
 function layerHeaders(
@@ -171,9 +180,7 @@ export function buildProviderRequest(
     else own.authorization = `Bearer ${key}`
   }
   if (provider.type === 'anthropic') own['anthropic-version'] = ANTHROPIC_VERSION
-  if (wire.browserAccess !== undefined && hostOf(base) === wire.browserAccess.host) {
-    Object.assign(own, wire.browserAccess.headers)
-  }
+  Object.assign(own, browserAccessHeaders(provider.type, base))
   const headers = layerHeaders([own, opts.headers, provider.customHeaders])
   const search = params.toString()
   // Joined, not parsed: scheme-less `localhost:1234/v1` rejects, but `192.168.1.5:8080/v1` resolves
