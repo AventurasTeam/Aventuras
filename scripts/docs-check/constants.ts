@@ -7,7 +7,7 @@ export const BEGIN_MARKER = '<!-- BEGIN GENERATED: decisions -->'
 export const END_MARKER = '<!-- END GENERATED: decisions -->'
 export const REGENERATE = 'run `npm run docs:gen` and commit the result'
 
-export const AGENTS_BLOCK_MAX_LINES = 40
+export const AGENTS_BLOCK_MAX_ENTRIES = 40
 
 export const FILENAME = /^(\d{4})-(\d{2})-(\d{2})-([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/
 export const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/

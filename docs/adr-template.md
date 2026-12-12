@@ -21,7 +21,7 @@ tags: []
 # below that directory.
 scope: []
 # Optional, default false. true copies the summary into AGENTS.md, which every agent loads.
-# Only for rules every change must follow; the block has a line budget.
+# Only for rules every change must follow; the block holds at most 40 of them.
 cross-cutting: false
 # Optional. The slug of the ADR that replaces this one.
 # superseded-by: other-slug

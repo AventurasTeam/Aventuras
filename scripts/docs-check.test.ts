@@ -2,7 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { docsCheck, type Options } from './docs-check.ts'
-import { AGENTS_BLOCK_MAX_LINES } from './docs-check/constants.ts'
+import { AGENTS_BLOCK_MAX_ENTRIES } from './docs-check/constants.ts'
 import { slugify } from './docs-check/markdown.ts'
 import { problemText, type Problem } from './shared/report.ts'
 import { commit, git, runScript, tempRepo, write } from './shared/test-repo.ts'
@@ -904,15 +904,15 @@ describe('generated outputs', () => {
     ])
   })
 
-  it('rejects a block over the line budget', () => {
+  it('rejects a block over the entry budget', () => {
     const files: Record<string, string> = {}
-    for (let i = 0; i < AGENTS_BLOCK_MAX_LINES; i++) {
+    for (let i = 0; i <= AGENTS_BLOCK_MAX_ENTRIES; i++) {
       files[`docs/decisions/2026-01-01-rule-${i}.md`] = adr(
         `summary: Rule ${i}.\ncross-cutting: true`,
       )
     }
     expect(errorsFor(files)).toEqual([
-      expect.stringContaining(`over the budget of ${AGENTS_BLOCK_MAX_LINES}`),
+      expect.stringContaining(`over the budget of ${AGENTS_BLOCK_MAX_ENTRIES}`),
     ])
   })
 })

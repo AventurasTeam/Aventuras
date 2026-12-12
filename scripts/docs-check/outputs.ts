@@ -4,7 +4,7 @@ import { Invalid, type Findings } from '../shared/findings.ts'
 import { isListed, type Adr } from './adr.ts'
 import {
   AGENTS,
-  AGENTS_BLOCK_MAX_LINES,
+  AGENTS_BLOCK_MAX_ENTRIES,
   BEGIN_MARKER,
   END_MARKER,
   README,
@@ -64,19 +64,18 @@ export function planOutputs(
 }
 
 function rootAgents(ws: Workspace, adrs: Adr[], found: Findings): string {
-  const block = renderAgentsBlock(adrs)
-  const blockLines = block.split('\n').length - 2
-  if (blockLines > AGENTS_BLOCK_MAX_LINES) {
+  const entries = adrs.filter((a) => a.state === 'active' && a.crossCutting).length
+  if (entries > AGENTS_BLOCK_MAX_ENTRIES) {
     found.error(
       AGENTS,
-      `the generated block is ${blockLines} lines, over the budget of ${AGENTS_BLOCK_MAX_LINES}; set cross-cutting: false on decisions not every change needs`,
+      `the generated block lists ${entries} decisions, over the budget of ${AGENTS_BLOCK_MAX_ENTRIES}; set cross-cutting: false on decisions not every change needs`,
     )
   }
   const current = ws.readIfExists(AGENTS)
   if (current === null) {
     throw new Invalid(`missing; create it with the ${BEGIN_MARKER} and ${END_MARKER} lines`)
   }
-  return spliceBlock(current, block, false)
+  return spliceBlock(current, renderAgentsBlock(adrs), false)
 }
 
 /** The AGENTS.md in `dir`: its block for `entries`, or, with none, the file without its block. */
