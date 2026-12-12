@@ -1,6 +1,14 @@
 import type { LanguageModelUsage } from 'ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  captureWire,
+  WIRE_MODEL_IDS,
+  wireProvider,
+  wireReply,
+  type CapturedRequest,
+  type WireType,
+} from './__tests__/wire-fixtures'
 import { createProviderModel } from './providers'
 import { runProviderCall, streamProviderCall } from './transport/provider-call'
 import type { ProviderInstanceWithStub } from './types'
@@ -367,6 +375,190 @@ describe('tokenFiguresOf through the real adapters', () => {
 
       expect(reply.steps).toHaveLength(1)
       expect(reply.usage).toEqual(reply.finalStep.usage)
+    },
+  )
+})
+
+const COUNTS = { prompt: 1200, completion: 300 }
+
+// data-model.md → Entry metadata shape, on the five wires beyond the first two.
+describe('tokenFiguresOf · the other types', () => {
+  it.each(['nanogpt', 'nvidia-nim', 'openrouter'] as const)(
+    "records %s's Chat Completions cache read and reasoning, 0 included",
+    (type) => {
+      const sent = usage({
+        prompt_tokens_details: { cached_tokens: 0 },
+        completion_tokens_details: { reasoning_tokens: 0 },
+      })
+      const cached = usage({
+        prompt_tokens_details: { cached_tokens: 1100 },
+        completion_tokens_details: { reasoning_tokens: 120 },
+      })
+
+      expect(tokenFiguresOf(sent, type)).toEqual({ ...COUNTS, reasoning: 0, cacheRead: 0 })
+      expect(tokenFiguresOf(cached, type)).toEqual({ ...COUNTS, reasoning: 120, cacheRead: 1100 })
+    },
+  )
+
+  it("records OpenRouter's cache write, and no other Chat Completions type's", () => {
+    const raw = usage({ prompt_tokens_details: { cached_tokens: 1000, cache_write_tokens: 100 } })
+
+    expect(tokenFiguresOf(raw, 'openrouter')).toEqual({
+      ...COUNTS,
+      cacheRead: 1000,
+      cacheWrite: 100,
+    })
+    expect(tokenFiguresOf(raw, 'nanogpt')).toEqual({ ...COUNTS, cacheRead: 1000 })
+    expect(tokenFiguresOf(raw, 'nvidia-nim')).toEqual({ ...COUNTS, cacheRead: 1000 })
+  })
+
+  it("records OpenAI's Responses reasoning and cache read", () => {
+    const raw = usage({
+      input_tokens: 1200,
+      input_tokens_details: { cached_tokens: 1100 },
+      output_tokens: 300,
+      output_tokens_details: { reasoning_tokens: 120 },
+    })
+
+    expect(tokenFiguresOf(raw, 'openai')).toEqual({ ...COUNTS, reasoning: 120, cacheRead: 1100 })
+  })
+
+  it("records Google's thoughts as reasoning and its cached content as a cache read", () => {
+    const raw = usage({
+      promptTokenCount: 1200,
+      candidatesTokenCount: 180,
+      thoughtsTokenCount: 120,
+      cachedContentTokenCount: 1100,
+    })
+
+    expect(tokenFiguresOf(raw, 'google')).toEqual({ ...COUNTS, reasoning: 120, cacheRead: 1100 })
+  })
+
+  it.each([
+    ['nanogpt', { prompt_tokens: 1200 }],
+    ['nvidia-nim', { prompt_tokens: 1200 }],
+    ['openrouter', { prompt_tokens: 1200 }],
+    ['openai', { input_tokens: 1200, output_tokens: 300 }],
+    ['google', { promptTokenCount: 1200, candidatesTokenCount: 300 }],
+  ] as const)('leaves out the figures %s sent no block for', (type, raw) => {
+    expect(tokenFiguresOf(usage(raw), type)).toEqual(COUNTS)
+  })
+
+  it('reads no figure of one wire off another', () => {
+    const chatShaped = usage({
+      prompt_tokens_details: { cached_tokens: 900 },
+      completion_tokens_details: { reasoning_tokens: 9 },
+    })
+    const responsesShaped = usage({
+      input_tokens_details: { cached_tokens: 900 },
+      output_tokens_details: { reasoning_tokens: 9 },
+    })
+    const geminiShaped = usage({ cachedContentTokenCount: 900, thoughtsTokenCount: 9 })
+
+    expect(tokenFiguresOf(chatShaped, 'openai')).toEqual(COUNTS)
+    expect(tokenFiguresOf(chatShaped, 'google')).toEqual(COUNTS)
+    expect(tokenFiguresOf(responsesShaped, 'openrouter')).toEqual(COUNTS)
+    expect(tokenFiguresOf(responsesShaped, 'google')).toEqual(COUNTS)
+    expect(tokenFiguresOf(geminiShaped, 'nanogpt')).toEqual(COUNTS)
+    expect(tokenFiguresOf(geminiShaped, 'openai')).toEqual(COUNTS)
+  })
+
+  // OpenRouter's adapter reports zeros for a reply with no usage block; only the raw block tells.
+  it('reads an OpenRouter usage with no raw block as no figures, and only on OpenRouter', () => {
+    expect(tokenFiguresOf(usage(undefined), 'openrouter')).toBeUndefined()
+    expect(tokenFiguresOf(usage(undefined), 'nanogpt')).toEqual(COUNTS)
+  })
+})
+
+// The fixture's reply for the wire, its usage block swapped for `block`.
+function answeringWithUsage(
+  type: WireType,
+  usageKey: 'usage' | 'usageMetadata',
+  block: Record<string, unknown>,
+): typeof fetch {
+  return async (input, init) => {
+    const request = new Request(input, init)
+    const text = await request.text()
+    const captured: CapturedRequest = {
+      url: request.url,
+      method: request.method,
+      headers: request.headers,
+      body: text === '' ? undefined : (JSON.parse(text) as Record<string, unknown>),
+    }
+    const reply = (await wireReply(type, captured).json()) as Record<string, unknown>
+    return Response.json({ ...reply, [usageKey]: block })
+  }
+}
+
+const runOn = (type: WireType, wireFetch: typeof fetch) =>
+  runProviderCall({
+    model: createProviderModel(wireProvider(type), WIRE_MODEL_IDS[type], {
+      settings: {},
+      fetch: wireFetch,
+    }),
+    prompt: 'Ring the bell.',
+  })
+
+describe('tokenFiguresOf through the other adapters', () => {
+  it.each([
+    [
+      'openai',
+      'usage',
+      {
+        input_tokens: 1200,
+        input_tokens_details: { cached_tokens: 1100 },
+        output_tokens: 300,
+        output_tokens_details: { reasoning_tokens: 120 },
+        total_tokens: 1500,
+      },
+      { ...COUNTS, reasoning: 120, cacheRead: 1100 },
+    ],
+    [
+      'google',
+      'usageMetadata',
+      {
+        promptTokenCount: 1200,
+        candidatesTokenCount: 180,
+        thoughtsTokenCount: 120,
+        cachedContentTokenCount: 1100,
+        totalTokenCount: 1500,
+      },
+      { ...COUNTS, reasoning: 120, cacheRead: 1100 },
+    ],
+    [
+      'openrouter',
+      'usage',
+      {
+        ...OPENAI_COUNTS,
+        prompt_tokens_details: { cached_tokens: 1000, cache_write_tokens: 100 },
+        completion_tokens_details: { reasoning_tokens: 120 },
+      },
+      { ...COUNTS, reasoning: 120, cacheRead: 1000, cacheWrite: 100 },
+    ],
+    ['nanogpt', 'usage', OPENAI_USAGE, OPENAI_FIGURES],
+    ['nvidia-nim', 'usage', OPENAI_USAGE, OPENAI_FIGURES],
+  ] as const)(
+    "reads %s's figures off its adapter's raw usage",
+    async (type, key, block, figures) => {
+      const reply = await runOn(type, answeringWithUsage(type, key, block))
+
+      expect(tokenFiguresOf(reply.usage, type)).toEqual(figures)
+    },
+  )
+
+  it('gives no figures for an OpenRouter reply with no usage block, where its adapter reads zeros', async () => {
+    const reply = await runOn('openrouter', captureWire('openrouter', { noUsage: true }).fetch)
+
+    expect(reply.usage.inputTokens).toBe(0)
+    expect(tokenFiguresOf(reply.usage, 'openrouter')).toBeUndefined()
+  })
+
+  it.each(['nanogpt', 'nvidia-nim'] as const)(
+    'gives no figures for a %s reply with no usage block',
+    async (type) => {
+      const reply = await runOn(type, captureWire(type, { noUsage: true }).fetch)
+
+      expect(tokenFiguresOf(reply.usage, type)).toBeUndefined()
     },
   )
 })

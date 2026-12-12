@@ -21,6 +21,14 @@ function present<K extends string>(key: K, value: number | undefined): Partial<R
   return value === undefined ? {} : ({ [key]: value } as Record<K, number>)
 }
 
+// The Chat Completions usage block: OpenAI-compatible servers, NanoGPT, NIM and OpenRouter.
+function chatCompletionsFigures(raw: unknown): Partial<Record<'reasoning' | 'cacheRead', number>> {
+  return {
+    ...present('reasoning', numberIn(raw, 'completion_tokens_details', 'reasoning_tokens')),
+    ...present('cacheRead', numberIn(raw, 'prompt_tokens_details', 'cached_tokens')),
+  }
+}
+
 /**
  * The prompt and reply counts, with reasoning and cache figures only when the provider sent them
  * (data-model.md → Entry metadata shape). Undefined when the call reported no counts at all.
@@ -35,10 +43,28 @@ export function tokenFiguresOf(
   const { raw } = usage
   switch (providerType) {
     case 'openai-compatible':
+    case 'nanogpt':
+    case 'nvidia-nim':
+      return { ...counts, ...chatCompletionsFigures(raw) }
+    // Its adapter reads a reply with no usage block as zeros; only the missing raw block tells.
+    case 'openrouter':
+      if (raw === undefined) return undefined
       return {
         ...counts,
-        ...present('reasoning', numberIn(raw, 'completion_tokens_details', 'reasoning_tokens')),
-        ...present('cacheRead', numberIn(raw, 'prompt_tokens_details', 'cached_tokens')),
+        ...chatCompletionsFigures(raw),
+        ...present('cacheWrite', numberIn(raw, 'prompt_tokens_details', 'cache_write_tokens')),
+      }
+    case 'openai':
+      return {
+        ...counts,
+        ...present('reasoning', numberIn(raw, 'output_tokens_details', 'reasoning_tokens')),
+        ...present('cacheRead', numberIn(raw, 'input_tokens_details', 'cached_tokens')),
+      }
+    case 'google':
+      return {
+        ...counts,
+        ...present('reasoning', numberIn(raw, 'thoughtsTokenCount')),
+        ...present('cacheRead', numberIn(raw, 'cachedContentTokenCount')),
       }
     // The dev stub provider is built on the Anthropic adapter, so its usage has that shape.
     case 'anthropic':
@@ -50,6 +76,6 @@ export function tokenFiguresOf(
         ...present('cacheWrite', numberIn(raw, 'cache_creation_input_tokens')),
       }
     default:
-      return counts
+      return providerType satisfies never
   }
 }
