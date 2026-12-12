@@ -185,7 +185,7 @@ function checkConsequences(tokens: Token[], fail: Fail): void {
       accepted ||= (token as Tokens.List).items.some((i) => i.text.startsWith('Bad, because'))
     }
   }
-  if (!accepted) fail('Consequences needs a "* Bad, because …" item naming the accepted downside')
+  if (!accepted) fail('Consequences needs a "- Bad, because …" item naming the accepted downside')
 }
 
 function stateOf(active: boolean, supersededBy: string | undefined): State {

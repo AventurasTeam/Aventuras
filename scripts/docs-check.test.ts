@@ -213,7 +213,7 @@ describe('body', () => {
     const errors = await errorsFor({
       [file]: adr('summary: A.', BODY.replace('* Bad, because y', '* Neutral')),
     })
-    expect(errors).toEqual([expect.stringContaining('Consequences needs a "* Bad, because')])
+    expect(errors).toEqual([expect.stringContaining('Consequences needs a "- Bad, because')])
   })
 
   it('does not count a Bad line from a later section', async () => {
@@ -248,7 +248,7 @@ describe('an ADR with every problem', () => {
         'superseded-by must be the slug of another ADR, without its date',
         'active must be true or false',
         'missing the "Decision Outcome" heading; see docs/adr-template.md',
-        'Consequences needs a "* Bad, because …" item naming the accepted downside',
+        'Consequences needs a "- Bad, because …" item naming the accepted downside',
       ].map((message) => `${file}: ${message}`),
     )
   })
