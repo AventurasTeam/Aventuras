@@ -10,6 +10,7 @@ import { z } from 'zod'
 
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
+import { isJsonObject } from '@/lib/json-object'
 
 import type { ModelSettings, PromptSections, ProviderInstance, ReasoningLevel } from '../db'
 import type { ResolveTarget } from './agents'
@@ -59,6 +60,7 @@ import {
 } from './transport/classify-provider-error'
 import { runProviderCall, streamProviderCall } from './transport/provider-call'
 import { checkInputTokens } from './truncation-check'
+import type { ProviderInstanceWithStub } from './types'
 import { tokenFiguresOf, type TokenFigures } from './usage-figures'
 
 export type CallSettings = {
@@ -442,11 +444,31 @@ export type StructuredCallOptions = {
   defaultMaxOutput?: number
 }
 
-// A reply without them (a fake returning only text) reads as finished, with no counts.
+// A fake returning only text reads as finished, with no counts and no request body.
 type StructuredReply = {
   text: string
   finishReason: FinishReason | undefined
   usage: LanguageModelUsage | undefined
+  /** The body the adapter built, before the capturing fetch's custom-JSON merge. */
+  requestBody: unknown
+}
+
+// Anthropic answers through its JSON tool on some models and schemas, re-serialising the tool's
+// input as the text, which always parses; the adapter picks the path per call, so the body tells.
+function answersThroughAnthropic(type: ProviderInstanceWithStub['type']): boolean {
+  return type === 'anthropic' || type === 'stub'
+}
+
+type CutRefusal = 'json-tool' | 'request-body-missing'
+
+function cutRefusalOf(body: unknown): CutRefusal | null {
+  // Refused unread: a wrong refusal costs one call, a missed one commits a cut document as whole.
+  if (!isJsonObject(body)) return 'request-body-missing'
+  const nativeFormat = isJsonObject(body.output_config) && body.output_config.format !== undefined
+  const jsonTool =
+    Array.isArray(body.tools) &&
+    body.tools.some((tool) => isJsonObject(tool) && tool.name === 'json')
+  return jsonTool && !nativeFormat ? 'json-tool' : null
 }
 
 /** generation-pipeline.md → Two retry tiers: `recoverable` holds each retried attempt. */
@@ -555,7 +577,10 @@ export async function generateStructured<T>(
 
   const logCutOff = (
     failure: ReplyCutOffFailure,
-    outcome: { outcome: 'accepted' } | { outcome: 'refused'; parseError: string },
+    outcome:
+      | { outcome: 'accepted' }
+      | { outcome: 'refused'; parseError: string }
+      | { outcome: 'refused'; refusal: CutRefusal },
   ): void => {
     logger.warn('provider.reply_cut_off', { ...outcome, target, ...failure }, attribution)
   }
@@ -580,6 +605,12 @@ export async function generateStructured<T>(
       modelId,
       fromOverride: resolved.fromOverride,
     })
+    const refusal =
+      injected || !answersThroughAnthropic(providerType) ? null : cutRefusalOf(reply.requestBody)
+    if (refusal !== null) {
+      logCutOff(failure, { outcome: 'refused', refusal })
+      throw new ReplyCutOffError(failure)
+    }
     let value: T
     try {
       value = parseStructured(reply.text, schema, { repair: false, ...parseOptions })
@@ -621,7 +652,12 @@ export async function generateStructured<T>(
           providerType,
           ...attribution,
         })
-        return { text: call.text, finishReason: call.finishReason, usage: call.usage }
+        return {
+          text: call.text,
+          finishReason: call.finishReason,
+          usage: call.usage,
+          requestBody: call.request?.body,
+        }
       }),
     parse,
     {

@@ -1,10 +1,11 @@
-import { APICallError } from 'ai'
+import { APICallError, type LanguageModelMiddleware } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { z } from 'zod'
 
 import { logger, type Logger } from '@/lib/diagnostics'
 
 import { REASONING_LEVELS, type ModelSettings, type ProviderInstance } from '../db'
+import { captureWire, wireProvider } from './__tests__/wire-fixtures'
 import { describeContextWindow, type ContextWindowFailure } from './context-window'
 import {
   buildCallSettings,
@@ -15,10 +16,12 @@ import {
   streamText,
   type PromptHalves,
   type StructuredCallOptions,
+  withMiddleware,
 } from './generate'
 import { getModel } from './model'
 import { GOOGLE_SAFETY_SETTINGS } from './provider-options'
-import { resolveModel } from './resolve-model'
+import { createProviderModel } from './providers'
+import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import { runProviderCall, streamProviderCall } from './transport/provider-call'
 
 // Model resolution defaults to the REAL resolver (streamText's tests assert the
@@ -28,6 +31,9 @@ import { runProviderCall, streamProviderCall } from './transport/provider-call'
 const actualResolveModel = (
   await vi.importActual<{ resolveModel: typeof resolveModel }>('./resolve-model')
 ).resolveModel
+const actualRunProviderCall = (
+  await vi.importActual<{ runProviderCall: typeof runProviderCall }>('./transport/provider-call')
+).runProviderCall
 vi.mock('./resolve-model', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
   return { ...actual, resolveModel: vi.fn(actual.resolveModel as typeof resolveModel) }
@@ -1471,6 +1477,175 @@ describe('cache marker', () => {
   ])('leaves both calls unmarked on %s', async (_label, type, cacheSystemPrefix) => {
     expect(await streamMark(type, cacheSystemPrefix)).toBeUndefined()
     expect(await structuredMark(type, cacheSystemPrefix)).toBeUndefined()
+  })
+})
+
+// generation-pipeline.md → Cut-off replies: Anthropic's JSON tool reply is the tool's input
+// re-serialised, which always parses, so its cut is refused unread; the body sent tells the path.
+describe("a cut reply on Anthropic's force-on path", () => {
+  const anthropic = wireProvider('anthropic')
+  let warn: MockInstance<Logger['warn']>
+  let wire: ReturnType<typeof captureWire>
+
+  // A result that never kept its request body reads as this one does.
+  const withoutRequestBody: LanguageModelMiddleware = {
+    specificationVersion: 'v4',
+    wrapGenerate: async ({ doGenerate }) => {
+      const result = await doGenerate()
+      return { ...result, request: { ...result.request, body: undefined } }
+    },
+  }
+
+  function answer(
+    text: string,
+    options: { finish?: 'stop' | 'length'; dropBody?: boolean } = {},
+  ): void {
+    wire = captureWire('anthropic', { text, finish: options.finish ?? 'length' })
+    vi.mocked(getModel).mockImplementation((_providerId, modelId, modelOptions) => {
+      const model = createProviderModel(anthropic, modelId, { ...modelOptions, fetch: wire.fetch })
+      return options.dropBody === true ? withMiddleware(model, [withoutRequestBody]) : model
+    })
+  }
+
+  function config(modelId: string, structuredOutput: 'auto' | 'force-on'): ResolveModelConfig {
+    return {
+      providers: [anthropic],
+      profiles: [
+        {
+          id: 'prof-c',
+          kind: 'agent',
+          name: 'C',
+          modelRef: { providerId: anthropic.id, modelId },
+          structuredOutput,
+        },
+      ],
+      assignments: { classifier: 'prof-c' },
+    }
+  }
+
+  function call(modelId: string, structuredOutput: 'auto' | 'force-on' = 'force-on') {
+    return generateStructured(
+      'classifier',
+      PROMPT,
+      schema,
+      config(modelId, structuredOutput),
+      new AbortController().signal,
+      { actionId: 'act_1' },
+    )
+  }
+
+  const cutOffLogs = () => warn.mock.calls.filter(([kind]) => kind === 'provider.reply_cut_off')
+
+  beforeEach(() => {
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    vi.mocked(resolveModel).mockImplementation(actualResolveModel)
+    vi.mocked(runProviderCall).mockImplementation(actualRunProviderCall)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+    vi.mocked(getModel).mockImplementation(() => ({}) as never)
+    vi.mocked(runProviderCall).mockImplementation(() =>
+      Promise.resolve({ text: '{"description":"A tale."}' } as never),
+    )
+  })
+
+  it('refuses a cut through the JSON tool unread, its tool input complete, naming the tool path', async () => {
+    answer('{"description":"A tale."}')
+
+    expect(await call('claude-3-haiku-20240307')).toMatchObject({
+      status: 'failed',
+      error: { tier: 'reply-cut-off' },
+      recoverable: [],
+    })
+    expect(wire.requests).toHaveLength(1)
+    expect(wire.requests[0]?.body?.tools).toEqual([expect.objectContaining({ name: 'json' })])
+    expect(wire.requests[0]?.body).not.toHaveProperty(['output_config', 'format'])
+    expect(cutOffLogs()).toEqual([
+      [
+        'provider.reply_cut_off',
+        expect.objectContaining({
+          outcome: 'refused',
+          refusal: 'json-tool',
+          target: 'classifier',
+          providerId: anthropic.id,
+          modelId: 'claude-3-haiku-20240307',
+        }),
+        { actionId: 'act_1' },
+      ],
+    ])
+    expect(cutOffLogs()[0]?.[1]).not.toHaveProperty('parseError')
+  })
+
+  it('parses a JSON-tool reply the model finished as before', async () => {
+    answer('{"description":"A tale."}', { finish: 'stop' })
+
+    expect(await call('claude-3-haiku-20240307')).toMatchObject({
+      status: 'ok',
+      value: { description: 'A tale.' },
+    })
+    expect(cutOffLogs()).toEqual([])
+  })
+
+  it('gives a cut on the native format the strict parse, accepting a complete document', async () => {
+    answer('{"description":"A tale."}')
+
+    expect(await call('claude-sonnet-4-5')).toMatchObject({
+      status: 'ok',
+      value: { description: 'A tale.' },
+    })
+    expect(wire.requests[0]?.body).toHaveProperty(['output_config', 'format'])
+    expect(wire.requests[0]?.body).not.toHaveProperty('tools')
+    expect(cutOffLogs()).toEqual([
+      [
+        'provider.reply_cut_off',
+        expect.objectContaining({ outcome: 'accepted' }),
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
+  it('refuses a truncated cut on the native format with the parse error', async () => {
+    answer('{"description":"A ta')
+
+    expect(await call('claude-sonnet-4-5')).toMatchObject({
+      status: 'failed',
+      error: { tier: 'reply-cut-off' },
+    })
+    expect(cutOffLogs()).toEqual([
+      [
+        'provider.reply_cut_off',
+        expect.objectContaining({
+          outcome: 'refused',
+          parseError: expect.stringContaining('Unterminated string in JSON'),
+        }),
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
+  it('refuses a cut whose result kept no request body, naming the missing body', async () => {
+    answer('{"description":"A tale."}', { dropBody: true })
+
+    expect(await call('claude-sonnet-4-5')).toMatchObject({
+      status: 'failed',
+      error: { tier: 'reply-cut-off' },
+    })
+    expect(cutOffLogs()).toEqual([
+      [
+        'provider.reply_cut_off',
+        expect.objectContaining({ outcome: 'refused', refusal: 'request-body-missing' }),
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
+  it('gives a cut under auto the strict parse, with no body to read', async () => {
+    answer('{"description":"A tale."}', { dropBody: true })
+
+    expect(await call('claude-sonnet-4-5', 'auto')).toMatchObject({
+      status: 'ok',
+      value: { description: 'A tale.' },
+    })
   })
 })
 
