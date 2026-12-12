@@ -4,89 +4,89 @@ The database, the native layer that moves bytes around it, and the settings blob
 
 ## Database and Migrations
 
-- **Engine**: SQLite, accessed from the frontend via `@tauri-apps/plugin-sql` and from the Rust side via
-  `sqlx` (see `tauri-plugin-sql` / `sqlx` in `src-tauri/Cargo.toml`).
+- **Engine**: SQLite, accessed from the frontend via `@tauri-apps/plugin-sql` and from the Rust side
+  via `sqlx` (see `tauri-plugin-sql` / `sqlx` in `src-tauri/Cargo.toml`).
 - **Location**: `tauri-plugin-sql` resolves `sqlite:aventura.db` against Tauri's **app config dir**
   (`~/.config/<bundle-id>` on Linux), not the app data dir. Rust code that opens the same file
   directly — `db_path()` in `db.rs`, and the `lib.rs` setup hook that hands the path to the
-  migration checksum patch — must use `app_config_dir()` for the same reason, or it silently operates
-  on a database that does not exist.
-- **Migrations**: Sequentially numbered SQL files in `src-tauri/migrations/` (e.g. `001_initial.sql`,
-  `002_chapters_checkpoints.sql`, ...). The plugin applies all pending ones in order when the frontend
-  first opens the database (`Database.load` in `database.ts`; nothing is preloaded), before any app
-  query runs. A data conversion that must happen before a column goes is therefore SQL in
-  the same migration as the drop, as `041_retire_world_state_delta.sql` is. The list lives in
-  `migrations()` in `lib.rs`, which a `cargo test` can run against an in-memory database
-  (`world_state_delta_migration.rs`, `world_state_marks_migration.rs`).
-- **Line endings matter**: `sqlx` checksums each migration file to detect drift, so migrations must use LF
-  line endings on every platform. This is enforced by `.gitattributes` (forces `eol=lf` for
+  migration checksum patch — must use `app_config_dir()` for the same reason, or it silently
+  operates on a database that does not exist.
+- **Migrations**: Sequentially numbered SQL files in `src-tauri/migrations/` (e.g.
+  `001_initial.sql`, `002_chapters_checkpoints.sql`, ...). The plugin applies all pending ones in
+  order when the frontend first opens the database (`Database.load` in `database.ts`; nothing is
+  preloaded), before any app query runs. A data conversion that must happen before a column goes is
+  therefore SQL in the same migration as the drop, as `041_retire_world_state_delta.sql` is. The
+  list lives in `migrations()` in `lib.rs`, which a `cargo test` can run against an in-memory
+  database (`world_state_delta_migration.rs`, `world_state_marks_migration.rs`).
+- **Line endings matter**: `sqlx` checksums each migration file to detect drift, so migrations must
+  use LF line endings on every platform. This is enforced by `.gitattributes` (forces `eol=lf` for
   `src-tauri/migrations/*.sql`) and by the `check-migrations` pre-commit hook below. Its `--guard`
   mode, run on pre-push and in CI, fails a change to a migration in a release tag and warns on one
   that's only in master.
-- **Migrations run under `sync_suspend`, held for them.** Migration 045 put triggers on every
-  story, vault and pack table that count edits for sync and stamp `stories.updated_at`. A rewrite
-  would read as an edit on every device, so every synced item would show as changed on both after
-  the update. The `lib.rs` setup hook inserts the row before the plugin migrates, migration 048
-  inserts it for a database that had no `sync_suspend` table yet, and `DatabaseService.init` deletes
-  both right after. No other migration needs or may touch it: its text is its checksum, and 045's
-  comment asking each migration to hold it is superseded.
-  Rewrite rows in place; a delete and re-insert, or `REPLACE` on a root row, drops the sync identity.
-  A migration that adds a table with a `story_id` or `pack_id` column must give it the triggers or
-  add it to the exclusion list in `sync/device.rs`, whose test fails otherwise. See
-  [sync.md](sync.md) and [the decision](../decisions/2026-11-27-automatic-writes-dont-count.md).
+- **Migrations run under `sync_suspend`, held for them.** Migration 045 put triggers on every story,
+  vault and pack table that count edits for sync and stamp `stories.updated_at`. A rewrite would
+  read as an edit on every device, so every synced item would show as changed on both after the
+  update. The `lib.rs` setup hook inserts the row before the plugin migrates, migration 048 inserts
+  it for a database that had no `sync_suspend` table yet, and `DatabaseService.init` deletes both
+  right after. No other migration needs or may touch it: its text is its checksum, and 045's comment
+  asking each migration to hold it is superseded. Rewrite rows in place; a delete and re-insert, or
+  `REPLACE` on a root row, drops the sync identity. A migration that adds a table with a `story_id`
+  or `pack_id` column must give it the triggers or add it to the exclusion list in `sync/device.rs`,
+  whose test fails otherwise. See [sync.md](sync.md) and
+  [the decision](../decisions/2026-11-27-automatic-writes-dont-count.md).
 - **Never `BEGIN` from the frontend**: `tauri-plugin-sql` runs every `execute()` on an arbitrary
   connection from an `sqlx` pool, and exposes no way to pin one (`Pool::connect` in the plugin's
-  `wrapper.rs` takes no options). A `BEGIN` therefore opens a transaction that the following statements
-  never join and the `COMMIT` never finds, while the connection that opened it keeps a write lock that
-  turns every later write into `database is locked`. Prefer one statement that is atomic by itself — a
-  multi-row `INSERT`, an `UPDATE ... WHERE`. When several statements must land together, send them as a
-  batch to **`database.transaction()`**, which hands them to the `db_transaction` Rust command
-  (`src-tauri/src/db_tx.rs`): one connection, a real transaction, rollback on the first error, and the
-  rows affected by each statement back. Values travel as bound parameters — never interpolate into the
-  SQL. Keep the SQL in `database.ts` rather than in components, as
-  `deleteRuntimeVariableEverywhere` and its neighbours do.
+  `wrapper.rs` takes no options). A `BEGIN` therefore opens a transaction that the following
+  statements never join and the `COMMIT` never finds, while the connection that opened it keeps a
+  write lock that turns every later write into `database is locked`. Prefer one statement that is
+  atomic by itself — a multi-row `INSERT`, an `UPDATE ... WHERE`. When several statements must land
+  together, send them as a batch to **`database.transaction()`**, which hands them to the
+  `db_transaction` Rust command (`src-tauri/src/db_tx.rs`): one connection, a real transaction,
+  rollback on the first error, and the rows affected by each statement back. Values travel as bound
+  parameters — never interpolate into the SQL. Keep the SQL in `database.ts` rather than in
+  components, as `deleteRuntimeVariableEverywhere` and its neighbours do.
 - **Entity writes exist as statements too.** Each write method for characters, locations, items,
   story beats and lorebook entries has a `…Statement` builder beside it, so a write and the State
   Tracking record describing it can share one `database.transaction()`; `world_state_changes` takes
   its `seq` from a subquery in the same insert. See [state-tracking.md](state-tracking.md).
-- **A read the batch depends on belongs inside it**, as a subquery. The runtime-variable writes reach
-  their rows through `SELECT id FROM stories WHERE pack_id = ?` rather than resolving the ids first:
-  the batch is atomic, the round trip that fed it was not, and a story assigned to the pack in
-  between kept a variable the pack no longer had. `deleteBranch` does the same for the checkpoints
-  the branch owns, and its subquery reads `story_entries`, which a later statement in the same batch
-  deletes — so that statement's position in the list is load-bearing, not cosmetic.
-- **Trait lists are normalized by `termKey`** (`uniqueTerms`) on write and on load: the `characters` and
-  `character_vault` writers in `database.ts` dedupe, and the row mappers dedupe legacy rows.
-  A stored or imported value that is not an array reads as `[]`, except `translated_traits`,
-  which reads as `null` so the panel falls back to `traits`.
+- **A read the batch depends on belongs inside it**, as a subquery. The runtime-variable writes
+  reach their rows through `SELECT id FROM stories WHERE pack_id = ?` rather than resolving the ids
+  first: the batch is atomic, the round trip that fed it was not, and a story assigned to the pack
+  in between kept a variable the pack no longer had. `deleteBranch` does the same for the
+  checkpoints the branch owns, and its subquery reads `story_entries`, which a later statement in
+  the same batch deletes — so that statement's position in the list is load-bearing, not cosmetic.
+- **Trait lists are normalized by `termKey`** (`uniqueTerms`) on write and on load: the `characters`
+  and `character_vault` writers in `database.ts` dedupe, and the row mappers dedupe legacy rows. A
+  stored or imported value that is not an array reads as `[]`, except `translated_traits`, which
+  reads as `null` so the panel falls back to `traits`.
 - **Lorebook aliases and keywords are normalized by `termKey`** (`utils/lorebookTerms.ts`) on write
   and on load: the `entries` and `lorebook_vault` writers in `database.ts` dedupe an entry's
   `aliases` and `injection.keywords` (the vault entry's `aliases` and `keywords`), and `mapEntry`,
   `getEntryPreviews` and `mapVaultLorebook` dedupe legacy rows. The story and vault stores run the
   same pass on what they keep in memory, including the vault's three import paths, and the lorebook
   file import returns the rows it stored with the pass applied, so the list on screen is the list
-  that was stored. It is per list: a keyword that repeats the entry's name or an
-  alias is the cleaner's and the merge's to drop, not the writers'. A stored `injection` that is not
-  an object reads as the default, and vault `entries` that are not a list read as `[]`.
+  that was stored. It is per list: a keyword that repeats the entry's name or an alias is the
+  cleaner's and the merge's to drop, not the writers'. A stored `injection` that is not an object
+  reads as the default, and vault `entries` that are not a list read as `[]`.
 - **`style_reviews`** (migration 049): one row per reviewed narration; see
   [style-reviews-live-on-entries](../decisions/2026-12-04-style-reviews-live-on-entries.md).
 - **`stories.retry_state` is a JSON blob**, so fields are added inside it rather than by migration —
-  `embeddedImageIds`, `characterSnapshots`, `timeTracker` and `branchId` all arrived that way,
-  as did a character snapshot's `name`, `description` and `translations`. A restore leaves a
-  field the snapshot lacks as it is, and puts a saved translation back only with a text it
-  changes, so a translation that finished after the snapshot stays.
-  `branchId` names the branch the snapshot was taken on, and a restore onto any other branch is
-  refused. State written before it was recorded cannot be attributed to a branch, and is **discarded
-  on load** rather than assumed to belong to main: the readers most likely to hold such state are
-  precisely those whose last generation was on a branch, and restoring one branch's snapshot onto
-  another deletes rows there. The cost is one lost cross-session retry per story; the next
-  generation records an attributable snapshot and the ability returns.
+  `embeddedImageIds`, `characterSnapshots`, `timeTracker` and `branchId` all arrived that way, as
+  did a character snapshot's `name`, `description` and `translations`. A restore leaves a field the
+  snapshot lacks as it is, and puts a saved translation back only with a text it changes, so a
+  translation that finished after the snapshot stays. `branchId` names the branch the snapshot was
+  taken on, and a restore onto any other branch is refused. State written before it was recorded
+  cannot be attributed to a branch, and is **discarded on load** rather than assumed to belong to
+  main: the readers most likely to hold such state are precisely those whose last generation was on
+  a branch, and restoring one branch's snapshot onto another deletes rows there. The cost is one
+  lost cross-session retry per story; the next generation records an attributable snapshot and the
+  ability returns.
 
 ## The Native (Rust) Layer
 
 Most of the app is TypeScript; Rust owns the jobs that would otherwise blow up the WebView heap —
-which on Android is a hard cap, not a soft one. The rule throughout is **JS owns the structure,
-Rust owns the bytes**: only small parameters (paths, ids) cross the IPC bridge.
+which on Android is a hard cap, not a soft one. The rule throughout is **JS owns the structure, Rust
+owns the bytes**: only small parameters (paths, ids) cross the IPC bridge.
 
 - **`backup.rs`** — database backup/restore and image export. Payloads are streamed file-to-file or
   DB-to-file and never enter the JS heap. Restore takes the open dialog's raw result: a path
@@ -98,8 +98,8 @@ Rust owns the bytes**: only small parameters (paths, ids) cross the IPC bridge.
   ordering and foreign keys stay in TypeScript where they are tested), then `avt_import_images`
   re-reads the file and streams each base64 payload straight into SQLite. Peak memory is one image
   regardless of file size.
-- **`db.rs`** — where the live database is and how to open a writable pool to it. The one place
-  that knows the filename and defines the busy timeouts callers choose from; close what it hands back.
+- **`db.rs`** — where the live database is and how to open a writable pool to it. The one place that
+  knows the filename and defines the busy timeouts callers choose from; close what it hands back.
 - **`db_tx.rs`** — the `db_transaction` command: a batch of statements on one connection, which is
   the only place a frontend transaction can come from (see "Never `BEGIN` from the frontend" in
   [Database and Migrations](#database-and-migrations)).
@@ -130,9 +130,10 @@ Image profiles are their own blob, the `image_profiles` setting, and its changes
 rather than load-time functions. Migration 046 turns a ComfyUI custom workflow's single
 `positivePromptPath` and `negativePromptPath` into the lists `positivePromptPaths` and
 `negativePromptPaths` (an input in both stays only a prompt input), and points a `KSamplerAdvanced`
-seed path that named `seed` at `noise_seed`. Its rules are tested in `src-tauri/src/comfy_workflow_paths.rs`.
-An optional field added to a profile (such as the output formats in `capabilityOverride`) needs no
-migration: profiles are spread on load and written whole, and a profile without it reads as unset.
+seed path that named `seed` at `noise_seed`. Its rules are tested in
+`src-tauri/src/comfy_workflow_paths.rs`. An optional field added to a profile (such as the output
+formats in `capabilityOverride`) needs no migration: profiles are spread on load and written whole,
+and a profile without it reads as unset.
 
 ## Story Settings
 

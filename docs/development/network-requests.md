@@ -29,13 +29,13 @@ the SDK unread. Read every logged body with `readLoggedBody`, which never throws
 
 - **A timeout makes an abort an `AbortError`.** `loggedFetch` given a `timeoutMs` wraps the request
   in a request guard, which maps a caller's abort to an `AbortError` and its own timeout to a
-  `RequestTimeoutError`. Without one, the plugin rejects with
-  a plain `Error` or a bare string, depending on timing, and a stream that is cut errors with a
-  bare string ([network-transport.md](../architecture/network-transport.md#how-the-two-differ)).
-  There, check `signal.aborted` first; do not rely on `error.name` or the message.
+  `RequestTimeoutError`. Without one, the plugin rejects with a plain `Error` or a bare string,
+  depending on timing, and a stream that is cut errors with a bare string
+  ([network-transport.md](../architecture/network-transport.md#how-the-two-differ)). There, check
+  `signal.aborted` first; do not rely on `error.name` or the message.
 - **The header timer stops at the headers; the idle timer bounds the body.** A non-streaming
-  completion sends its headers early and its body when generation finishes, so for it the idle
-  timer is the whole generation's deadline: the LLM timeout setting.
+  completion sends its headers early and its body when generation finishes, so for it the idle timer
+  is the whole generation's deadline: the LLM timeout setting.
 
 ## Rust side
 

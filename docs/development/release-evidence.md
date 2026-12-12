@@ -1,8 +1,8 @@
 # Release and CI: evidence
 
 The measurements, upstream source readings and alternatives behind the rules in
-[release.md](release.md). What the CI caches hold and why is in [ci-caching.md](ci-caching.md);
-how the iOS target was added is in [ios-build-target.md](ios-build-target.md).
+[release.md](release.md). What the CI caches hold and why is in [ci-caching.md](ci-caching.md); how
+the iOS target was added is in [ios-build-target.md](ios-build-target.md).
 
 ## One release per tag
 
@@ -10,14 +10,14 @@ Without a known `releaseId`, each of the four desktop matrix legs asks `tauri-ac
 create the release for the same tag. Two legs that both get "not found" in the same moment each
 create one, and the platform assets split across duplicate drafts. Passing the ID from
 `create-release` skips that lookup. `build-android.yml` takes no `releaseId`, because
-`action-gh-release` has no such input, so it depends on `create-release` and looks the release up
-by tag once exactly one exists.
+`action-gh-release` has no such input, so it depends on `create-release` and looks the release up by
+tag once exactly one exists.
 
-The release guard runs again before each upload because "Re-run failed jobs" skips
-`create-release`: a re-run after the release was published would otherwise overwrite live assets
-or `latest.json` under the old tag. The guard calls `gh api graphql` with `--jq`, which is built
-into `gh`; `ubuntu:22.04` packages `gh` 2.4.0, which is too old, so the Linux desktop leg installs
-one from GitHub's own apt repository.
+The release guard runs again before each upload because "Re-run failed jobs" skips `create-release`:
+a re-run after the release was published would otherwise overwrite live assets or `latest.json`
+under the old tag. The guard calls `gh api graphql` with `--jq`, which is built into `gh`;
+`ubuntu:22.04` packages `gh` 2.4.0, which is too old, so the Linux desktop leg installs one from
+GitHub's own apt repository.
 
 ## npm cache
 
@@ -85,10 +85,10 @@ placeholder.
 
 ## Installs not updated in place
 
-- **`.deb`**: the plugin's `install_deb` writes the package to a temp dir and runs `dpkg -i`
-  through `pkexec`, falling back to zenity/kdialog and finally to a terminal `sudo` that a windowed
-  app has no terminal for. That chain has too many ways to end half-finished for something the user
-  starts with one click.
+- **`.deb`**: the plugin's `install_deb` writes the package to a temp dir and runs `dpkg -i` through
+  `pkexec`, falling back to zenity/kdialog and finally to a terminal `sudo` that a windowed app has
+  no terminal for. That chain has too many ways to end half-finished for something the user starts
+  with one click.
 - **Unpackaged builds**: on Linux the plugin's `extract_path` is the running executable. In
   `tauri dev`, "Download and install" moves the dev binary into a `TempDir`, writes the release
   AppImage over it, then drops the `TempDir`, deleting the backup, and reports success. The
@@ -104,6 +104,6 @@ uppercased, so `WRY_RUSTWEBVIEW_CLASS_EXTENSION` for `RustWebView.kt`) into a `{
 placeholder in the generated file. This is undocumented, verified by reading `wry-0.55.1`'s
 `build.rs`. After a wry bump, search the vendored crate's registry checkout for `CLASS_EXTENSION`.
 
-That cargo finds the repo-root `.cargo/config.toml` during an Android build was confirmed by
-tracing `BuildTask.kt`'s `workingDir`: both `npx tauri android ...` and `./compileApk.sh` run with
-the repo root as their working directory.
+That cargo finds the repo-root `.cargo/config.toml` during an Android build was confirmed by tracing
+`BuildTask.kt`'s `workingDir`: both `npx tauri android ...` and `./compileApk.sh` run with the repo
+root as their working directory.

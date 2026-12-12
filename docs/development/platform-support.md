@@ -11,9 +11,9 @@ sources for each one are in [platform-support-evidence.md](platform-support-evid
 Before using a JS, CSS or Web API, confirm on MDN that it works in Chrome 111 and Safari 16.4 or
 earlier. `Array.prototype.toReversed` passes: Chrome 110, Safari 16.
 
-Nothing else catches it. Vite lowers syntax to the floor but adds no polyfills, and `check`
-accepts any API the installed TypeScript knows, so a newer API works on a current dev machine and
-throws on a device at the floor.
+Nothing else catches it. Vite lowers syntax to the floor but adds no polyfills, and `check` accepts
+any API the installed TypeScript knows, so a newer API works on a current dev machine and throws on
+a device at the floor.
 
 Current but not usable yet, per MDN: the `popover` attribute, `text-wrap: balance`, subgrid,
 `@starting-style`, `Object.groupBy`, `Promise.withResolvers`, and the `Set` composition methods
@@ -48,12 +48,12 @@ WebView2 runtime version for Windows; change both together.
 - **NVIDIA on Wayland** (`is_nvidia_wayland` in `src-tauri/src/main.rs`) sets
   `__NV_DISABLE_EXPLICIT_SYNC=1` to avoid "Error 71". Inside an AppImage (`APPIMAGE` is set) it also
   sets `WEBKIT_DISABLE_DMABUF_RENDERER=1`, because the bundled libgbm cannot allocate buffers on
-  NVIDIA; that fallback renders on the CPU. System builds keep GPU rendering. A variable already
-  set in the environment is never overwritten.
+  NVIDIA; that fallback renders on the CPU. System builds keep GPU rendering. A variable already set
+  in the environment is never overwritten.
 - **Android**: the floor is the WebView version, not the Android version. Devices that update
   WebView through Play are fine; devices without Play, or with an outdated provider, fall below it.
-- **iOS**: `src-tauri/tauri.ios.conf.json` sets `bundle.iOS.minimumSystemVersion` to 26.0. The
-  floor is set by the background-generation task (`BGContinuedProcessingTask`,
+- **iOS**: `src-tauri/tauri.ios.conf.json` sets `bundle.iOS.minimumSystemVersion` to 26.0. The floor
+  is set by the background-generation task (`BGContinuedProcessingTask`,
   [ios-background-generation.md](ios-background-generation.md)), not by WebKit, so Vite's target
   still names `ios16.4`. The `.ipa` is unsigned and built best-effort
   ([release.md](release.md#building-ios)).

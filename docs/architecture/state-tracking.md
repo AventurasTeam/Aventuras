@@ -26,36 +26,38 @@ the insert itself. Four kinds of row:
   a story starts from gets an empty, continuous one while tracking is on: a wizard's opening, and
   the last entry of an imported SillyTavern chat. The scene needs no field of its own: moving it
   changes the `current` flags of location rows, which the classifier records like any field.
-- **break** — no reconstruction crosses it. An export writes one into the file where it cannot
-  vouch for tracking since a branch's last record.
+- **break** — no reconstruction crosses it. An export writes one into the file where it cannot vouch
+  for tracking since a branch's last record.
 - **mark** — where a snapshot, a checkpoint of the live state or a chapter was made, written in the
   transaction that makes it, whether tracking is on or not; `entity_type` and `entity_id` name it.
-  Migration 041 introduced marks. A snapshot or checkpoint holds every record before its mark, and a chapter's
-  lore sessions are recorded after its own, so whatever reads the order compares `seq`, never
-  creation times. A mark lives as long as what it marks: its id is `mark:<entity_type>:<entity_id>`
-  (`markId`), and triggers from migration 041 delete it with its snapshot, checkpoint or chapter,
-  whichever path deletes that. A checkpoint rebuilt from the records gets none. The record queries
-  leave marks out (`getWorldStateMarks` reads them), so nothing that counts or lists records sees them.
+  Migration 041 introduced marks. A snapshot or checkpoint holds every record before its mark, and a
+  chapter's lore sessions are recorded after its own, so whatever reads the order compares `seq`,
+  never creation times. A mark lives as long as what it marks: its id is
+  `mark:<entity_type>:<entity_id>` (`markId`), and triggers from migration 041 delete it with its
+  snapshot, checkpoint or chapter, whichever path deletes that. A checkpoint rebuilt from the
+  records gets none. The record queries leave marks out (`getWorldStateMarks` reads them), so
+  nothing that counts or lists records sees them.
 
 A SillyTavern chat import replaces the whole main branch, its records included, so nothing tracked
 comes before it. The world-state choice and batch chapterization that follow it change the world
 without per-entry records, but before the next entry exists, so their changes belong to the last
-imported entry's state and a rebuild there is exact. The imported entries before it have no
-headers and stay refused.
+imported entry's state and a rebuild there is exact. The imported entries before it have no headers
+and stay refused.
 
-Every writer is covered: the classifier, lore management (after a chapter, and Tidy), the
-Duplicates merge, lorebook file imports, and manual add, edit and delete in the world and lorebook
-panels. Each change carries its origin and is attached to an entry:
+Every writer is covered: the classifier, lore management (after a chapter, and Tidy), the Duplicates
+merge, lorebook file imports, and manual add, edit and delete in the world and lorebook panels. Each
+change carries its origin and is attached to an entry:
 
 - `classifier` — the classifier, on its narration.
 - `image` — the story-image generator's portrait writes, on the last completed entry. A portrait is
-  not recorded (below), so such a write leaves a record only for a copy-on-write override it creates.
-  The generator runs during a turn and on demand from any narration, without the classifier.
+  not recorded (below), so such a write leaves a record only for a copy-on-write override it
+  creates. The generator runs during a turn and on demand from any narration, without the
+  classifier.
 - `chapter` — lore management after a chapter, automatic, by hand or batch, on the chapter's last
   entry. A chapter exists from that entry on everywhere — a revert removes it with its entries, a
   branch inherits it when it ends before the fork — so its lore comes and goes with it. The session
-  still reads a tail past the chapter, so a checkpoint between the chapter's end and the tail's holds
-  lore that has read a little ahead.
+  still reads a tail past the chapter, so a checkpoint between the chapter's end and the tail's
+  holds lore that has read a little ahead.
 - `tidy` — a lore management run the reader started, on the last completed entry when it started.
 - `manual` — the reader's edits in the world and lorebook panels, the Duplicates merge and lorebook
   file imports, on the last completed entry.
@@ -64,13 +66,13 @@ A session overlapping a turn never lands on that turn's entries. Every change ke
 in `after` except the classifier's, which no saved state can predate (see below).
 
 A store write commits its rows, any copy-on-write override it needs, and their records in one
-`database.transaction`, and publishes to memory once that commits. The classifier is the
-exception: it writes through many direct calls, so it clones the in-memory state at the start and
-records the difference at the end, header first, in one transaction. Its diff leaves the lorebook
-out: it never writes there, and a lore write landing while it runs is not its change. Translated
-fields are a derived cache and are not recorded, and neither is a character's `portrait`: image
-data would ride into every export, sync and load of the records, so a revert leaves portraits as
-they are. A regenerate writes no records of its own: it rewinds through them.
+`database.transaction`, and publishes to memory once that commits. The classifier is the exception:
+it writes through many direct calls, so it clones the in-memory state at the start and records the
+difference at the end, header first, in one transaction. Its diff leaves the lorebook out: it never
+writes there, and a lore write landing while it runs is not its change. Translated fields are a
+derived cache and are not recorded, and neither is a character's `portrait`: image data would ride
+into every export, sync and load of the records, so a revert leaves portraits as they are. A
+regenerate writes no records of its own: it rewinds through them.
 
 Entries recorded before this table existed carried a per-entry `world_state_delta`. Migration 041
 moved each into the table and dropped the column, and import does the same for an older story file
@@ -79,9 +81,8 @@ converted header has origin `legacy`, which a header otherwise leaves empty and 
 as `coverage: 'classifier'`: the classifier was all it recorded. The scene the entry left, kept
 apart in the old form as `currentLocationId`, becomes the update the classifier writes now: that
 location regaining `current`. An entry that already had a header of its own was skipped. The
-migration also stripped the deltas from every checkpoint's copy of the entries. A file whose
-entries carry deltas next to change records came only from a development build, and import
-refuses it.
+migration also stripped the deltas from every checkpoint's copy of the entries. A file whose entries
+carry deltas next to change records came only from a development build, and import refuses it.
 
 The same migration gave every existing snapshot, checkpoint and chapter its mark (save a checkpoint
 at a fork point, which may hold a child branch's state and is left unmarked, so never an anchor) and
@@ -96,21 +97,22 @@ file without any; a file that carries them keeps its order.
 `planReversal` replays records newest first over a copy of a state, so for every field the earliest
 recorded value is the one left standing, and a create later deleted cancels out. It returns the
 resulting state and the database operations that would produce it. The reader's and Tidy's changes
-can each be kept (`RevertKeep`): they are applied again afterwards from their `after` values, and one
-whose entity no longer exists (an automatic change in the range created it) is reported as unkeepable
-rather than dropped silently. A tombstoned row comes back by clearing its tombstone, and a row written
-again from a record takes the columns no record holds (a portrait, the translations) from the row as
-it was, so a revert never strips them.
+can each be kept (`RevertKeep`): they are applied again afterwards from their `after` values, and
+one whose entity no longer exists (an automatic change in the range created it) is reported as
+unkeepable rather than dropped silently. A tombstoned row comes back by clearing its tombstone, and
+a row written again from a record takes the columns no record holds (a portrait, the translations)
+from the row as it was, so a revert never strips them.
 
 A revert that removes entries records the kept changes again on the entry that now ends the branch,
-in the same transaction: their own records go with the removed entries, and a later revert must still
-be able to undo and list them. They are recorded as the plan applied them, in that order, with each
-`before` read from the state it landed on, and with the revert's time, since they are new writes.
+in the same transaction: their own records go with the removed entries, and a later revert must
+still be able to undo and list them. They are recorded as the plan applied them, in that order, with
+each `before` read from the state it landed on, and with the revert's time, since they are new
+writes.
 
 The clock is not recorded at all. After a revert, and in a past checkpoint, it is the end time of
-the last entry that remains (`clockAfter`): a gap before the removed entries goes with them, and
-no full state's or header's clock is ever restored. An entry without a time is looked past; with
-none before, the clock is cleared.
+the last entry that remains (`clockAfter`): a gap before the removed entries goes with them, and no
+full state's or header's clock is ever restored. An entry without a time is looked past; with none
+before, the clock is cleared.
 
 Revert on delete runs that plan over the live state and executes it in one transaction, so it lands
 whole or not at all. The delete is confirmed in a modal, like a checkpoint or a branch. When it
@@ -139,10 +141,10 @@ A regenerate removes entries, so it rewinds as a delete does, through the record
 Tracking is on, whatever Revert on Delete says: `rewindForRetry` for a retry with a backup,
 `undoNarrationForRegenerate` without one. A revert that fails stops the regenerate before any entry
 is removed. When the range holds chapter, manual or Tidy records, or a chapter goes with it, the
-deletion modal asks first, titled for the regenerate, and the reader's and Tidy's changes are
-undone as in a delete; otherwise it does not ask. Dismissing an error entry keeps the reader's and
-Tidy's changes without asking (`KEEP_ALL`), as it is not a revert the reader chose. Stopping a
-generation reverts nothing.
+deletion modal asks first, titled for the regenerate, and the reader's and Tidy's changes are undone
+as in a delete; otherwise it does not ask. Dismissing an error entry keeps the reader's and Tidy's
+changes without asking (`KEEP_ALL`), as it is not a revert the reader chose. Stopping a generation
+reverts nothing.
 
 Deleting a chapter can take its lore with it (`DeleteChapterModal`, on by default).
 `planChapterLoreRevert` (`chapterLore.ts`) takes the `chapter` records on its last entry written
@@ -168,15 +170,15 @@ lorebook instead of this one's.
 
 ## Tracked runs
 
-A header's `continuous` says tracking ran without interruption since the previous header on the
-same branch line: the branch's own entries, then its parent's up to the fork. It needs only
+A header's `continuous` says tracking ran without interruption since the previous header on the same
+branch line: the branch's own entries, then its parent's up to the fork. It needs only
 `experimentalFeatures.trackingEnabledSince`, set when the feature is turned on: a previous header
-written before it cannot vouch. With no previous header, the story's creation stands in for one,
-so the first narration of a story created while tracking was on starts a run. A sequence of
-continuous headers is a tracked run; no table stores runs, so they travel with the story.
+written before it cannot vouch. With no previous header, the story's creation stands in for one, so
+the first narration of a story created while tracking was on starts a run. A sequence of continuous
+headers is a tracked run; no table stores runs, so they travel with the story.
 
-Moving a story between devices cannot carry the other device's toggles, so an export appends a
-break to every branch whose run this device cannot vouch for since its last record.
+Moving a story between devices cannot carry the other device's toggles, so an export appends a break
+to every branch whose run this device cannot vouch for since its last record.
 
 ## Checkpoints at past entries
 
@@ -198,29 +200,29 @@ took them too. A closing snapshot always proves it, wherever it sits: only this 
 A saved state can predate changes that belong to it. Lore management and Tidy run in the background
 and can finish after the snapshot of an entry they attach to at or before it, and the reader can
 edit after a snapshot of the latest entry. `resolveRun` returns those, the changes at or before P
-written after the anchor's mark, as `late`; `planReversal`
-applies them onto the saved state from their `after` values, in write order, before undoing. A
-snapshot therefore never stops being usable for its own entry, and nothing is skipped or rewritten
-for it. The classifier's changes need no `after`: a snapshot is taken after its own classification,
-and every later classification belongs to a later entry.
+written after the anchor's mark, as `late`; `planReversal` applies them onto the saved state from
+their `after` values, in write order, before undoing. A snapshot therefore never stops being usable
+for its own entry, and nothing is skipped or rewritten for it. The classifier's changes need no
+`after`: a snapshot is taken after its own classification, and every later classification belongs to
+a later entry.
 
 A refusal carries a `RunDiagnosis` the form lists under the warning: whether P has a full header,
 the nearest full state after P (or the one that passed), and everything breaking the tracked
 sequence between them, in story order, so a reader about to overrule it sees the whole of it.
 Consecutive narrations that are unrecorded, or recorded only in the old classifier-only form, are
 one stretch; a non-continuous header, a break or a re-enable after the last record follows, located
-by entry numbers. A pause with no entry to place it at is left out when the entries already show
-the gap.
+by entry numbers. A pause with no entry to place it at is left out when the entries already show the
+gap.
 
 A rebuild that goes through lists the reader's and Tidy's changes made after the entry, which the
-checkpoint leaves out. When it undoes records, the `revertLines` follow: the classifier's changes and
-each chapter whose lore management it undoes.
+checkpoint leaves out. When it undoes records, the `revertLines` follow: the classifier's changes
+and each chapter whose lore management it undoes.
 
 A refusal can be overruled under the form's Advanced fold. `resolveOverride` then builds the state
-from the nearest full state after P, undoing only what was recorded, or takes the nearest full
-state after or before P unchanged. Either way changes made in the gaps are wrong in it, so the form
-prefills the name with "Approximate — " for the reader to keep or clear; nothing else marks it.
-Such a checkpoint is never an anchor, like any other made after its entry had a successor.
+from the nearest full state after P, undoing only what was recorded, or takes the nearest full state
+after or before P unchanged. Either way changes made in the gaps are wrong in it, so the form
+prefills the name with "Approximate — " for the reader to keep or clear; nothing else marks it. Such
+a checkpoint is never an anchor, like any other made after its entry had a successor.
 
 Export and import do not carry automatic or closing snapshots. An imported story's full states are
 its checkpoints and its live state until new snapshots are taken, so its rebuilds anchor farther
@@ -235,10 +237,9 @@ is still on.
 Closing snapshots carry the id prefix `closing:` (`CLOSING_SNAPSHOT_PREFIX`), which is how the
 landmark list labels them apart from automatic ones without a column of its own.
 
-Story-time reconciliation keeps the snapshots of the entries it rewrites and gives each its
-entry's new ending, as it does a checkpoint. A past state takes its clock from the entries, never
-from the anchor, so the copy only stays honest. Records hold no clock, so it has none of theirs to
-rewrite.
+Story-time reconciliation keeps the snapshots of the entries it rewrites and gives each its entry's
+new ending, as it does a checkpoint. A past state takes its clock from the entries, never from the
+anchor, so the copy only stays honest. Records hold no clock, so it has none of theirs to rewrite.
 
 A snapshot saved without the lorebook, by an older build, is no candidate: the next full state is
 used, and the checkpoint form names each such snapshot it passed over.

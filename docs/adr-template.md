@@ -41,8 +41,8 @@ cross-cutting: false
 
 ## Considered Options
 
-* {Option 1}
-* {Option 2}
+- {Option 1}
+- {Option 2}
 
 ## Decision Outcome
 
@@ -50,8 +50,8 @@ Chosen option: "{Option 1}", because {justification}.
 
 ### Consequences
 
-* Good, because {positive consequence}
-* Bad, because {negative consequence or accepted downside}
+- Good, because {positive consequence}
+- Bad, because {negative consequence or accepted downside}
 
 <!-- Optional:
 

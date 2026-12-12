@@ -1,7 +1,7 @@
 # CI caching
 
-What the CI caches hold, how well each build reuses them, and why they are configured the way
-they are. The rules themselves are summarised in
+What the CI caches hold, how well each build reuses them, and why they are configured the way they
+are. The rules themselves are summarised in
 [release.md → Build caching and speed](release.md#build-caching-and-speed); this file is the
 evidence behind them.
 
@@ -34,14 +34,14 @@ Four `workflow_dispatch` runs of `ci.yml` on the `ci/cache-efficiency` branch, a
 | [36938029867](https://github.com/AventurasTeam/Aventuras/actions/runs/36938029867) | `993625a` | same as the previous run, restoring what it saved                                                                                    |
 
 **`CARGO_LOG` printed nothing** in either run: the Tauri CLI does not pass cargo's tracing output
-through. Everything known about why a unit was rebuilt comes from `CARGO_TERM_VERBOSE`, which
-prints a `Fresh` or `Dirty … : <reason>` line per unit. Desktop builds are not verbose, so for them
-the measure is the number of `Compiling` lines against the ~700 packages in `Cargo.lock`.
+through. Everything known about why a unit was rebuilt comes from `CARGO_TERM_VERBOSE`, which prints
+a `Fresh` or `Dirty … : <reason>` line per unit. Desktop builds are not verbose, so for them the
+measure is the number of `Compiling` lines against the ~700 packages in `Cargo.lock`.
 
 ### Results
 
-Every cache was an exact key hit in every run. Nothing was saved except by run 36936312984 (the
-only one with `save-if: true`). Sizes are the compressed archive.
+Every cache was an exact key hit in every run. Nothing was saved except by run 36936312984 (the only
+one with `save-if: true`). Sizes are the compressed archive.
 
 | Build                            | npm                        | Rust cache | Gradle home | Recompiled                                    |
 | -------------------------------- | -------------------------- | ---------- | ----------- | --------------------------------------------- |
@@ -67,8 +67,8 @@ Smaller observations, none acted on:
   `Cargo.lock` is in sync (`cargo metadata --locked` succeeds).
 - On Windows every cache path (`E:\.cargo`, `E:\.npm`, the Dev Drive `target/`) restores onto the
   Dev Drive, and rust-cache's post step runs before the Dev Drive is removed, so saving from
-  `master` works. rust-cache hashes the original checkout's `.cargo/config.toml` rather than the
-  Dev Drive copy; the contents are identical.
+  `master` works. rust-cache hashes the original checkout's `.cargo/config.toml` rather than the Dev
+  Drive copy; the contents are identical.
 - Uncached per-run downloads: Linux `apt` (50–65 s), NSIS tooling on Windows, `xcodegen` and
   `libimobiledevice` via Homebrew on iOS.
 
@@ -83,8 +83,8 @@ the cached fingerprints on every run:
   (and `TauriActivity.kt` for `tauri`);
 - second `aarch64` build: `… has changed (… 138998485ns after last build …)` — the build scripts
   wrote the files after the build-script-run timestamp;
-- `armv7` and `x86_64`: `… has changed (… 3h 18m 10s after last build …)` against fingerprints
-  from the `master`-saved cache.
+- `armv7` and `x86_64`: `… has changed (… 3h 18m 10s after last build …)` against fingerprints from
+  the `master`-saved cache.
 
 `tauri` then dirties the 8 `tauri-plugin-*` crates and `wry` dirties `tauri-runtime-wry`, so 12 of
 354 units rebuilt in each of the four cargo builds. The file contents do not change between builds;
@@ -94,15 +94,16 @@ only their mtimes do.
 with the mtimes the cached fingerprints expect. In the warm `android-v2` run, `tauri` and `wry` were
 `Fresh` in all four builds and only `aventura` compiled. The time saved is small beside the app
 crate's own release compile (about 70–95 s per build) and lost in run-to-run noise; the point is
-that the restored cache is actually used. The option is not part of rust-cache's key,
-so an exact hit never re-saves: adding a path or changing what is persisted means bumping the key
-suffix (`android-v2`), which makes the next `master` run cold.
+that the restored cache is actually used. The option is not part of rust-cache's key, so an exact
+hit never re-saves: adding a path or changing what is persisted means bumping the key suffix
+(`android-v2`), which makes the next `master` run cold.
 
 **Four cargo builds per job.** `tauri android build` runs one `aarch64` build itself, then Gradle
 runs one per target (`aarch64`, `armv7`, `x86_64`) through `android-studio-script`. The second
 `aarch64` build still recompiles `aventura`: the CLI rewrites `gen/android/tauri.settings.gradle`
 between the two, and the app's build script (`tauri_build::build()` in `src-tauri/build.rs`)
-declares `rerun-if-changed` on it (`Dirty aventura: the file gen/android/tauri.settings.gradle has changed`). That costs about a
+declares `rerun-if-changed` on it
+(`Dirty aventura: the file gen/android/tauri.settings.gradle has changed`). That costs about a
 minute and only ever touches the app crate. Avoiding it means bypassing the CLI's build flow, so it
 stays.
 
@@ -119,11 +120,11 @@ The iOS logs contain no cargo output at all: cargo runs inside Xcode's build pha
 `-v`, so the CLI hides `xcodebuild`'s output. Setting cargo environment variables cannot change
 that.
 
-The best available evidence says the cache works. Xcode's archive phase took 124–164 s across
-the four runs. Building `aventura` alone takes 73–110 s on the macOS desktop legs, while a cold
+The best available evidence says the cache works. Xcode's archive phase took 124–164 s across the
+four runs. Building `aventura` alone takes 73–110 s on the macOS desktop legs, while a cold
 `aarch64` Android build took 4 min 31 s. As far as is known, neither `tauri` nor `wry` generates
-files into `gen/apple` the way they do into `gen/android`. The worst plausible case is
-Android's old 12-unit rebuild, which cost 10–20 s per build over `aventura` alone.
+files into `gen/apple` the way they do into `gen/android`. The worst plausible case is Android's old
+12-unit rebuild, which cost 10–20 s per build over `aventura` alone.
 
 To confirm it, run the iOS leg with `-v` added to `tauri ios build` and `CARGO_TERM_VERBOSE: true`
 on the step.
@@ -144,16 +145,16 @@ On 2026-10-11 the repository held 9.57 GB of caches:
 | `main` branch (pnpm, Playwright, Electron, e2e) | —          | 921 MB     |
 
 The 2026-10-01 sizes are clean: rustc 1.99.0 shipped that day, so every Rust cache had just been
-rebuilt from nothing. Between the two dates, two `Cargo.lock` changes landed — #559 (2026-10-09)
-and #610 (2026-10-11, 248 package versions changed). The Linux cache grew 654 → 935 → 1,355 MB.
-`master` run [38176263193](https://github.com/AventurasTeam/Aventuras/actions/runs/38176263193)
-for #610 shows the mechanism: `Restored from cache key "…-94ac442b" full match: false`, then
-312 `Compiling` lines, then a save of everything.
+rebuilt from nothing. Between the two dates, two `Cargo.lock` changes landed — #559 (2026-10-09) and
+#610 (2026-10-11, 248 package versions changed). The Linux cache grew 654 → 935 → 1,355 MB. `master`
+run [38176263193](https://github.com/AventurasTeam/Aventuras/actions/runs/38176263193) for #610
+shows the mechanism: `Restored from cache key "…-94ac442b" full match: false`, then 312 `Compiling`
+lines, then a save of everything.
 
 ### How rust-cache builds and prunes a cache
 
-Read from [Swatinem/rust-cache](https://github.com/Swatinem/rust-cache) v2.9.2, which `@v2`
-resolves to:
+Read from [Swatinem/rust-cache](https://github.com/Swatinem/rust-cache) v2.9.2, which `@v2` resolves
+to:
 
 ```
 v0-rust-x86_64-unknown-linux-gnu-build-Linux-x64-4161e879-9086ef08
@@ -164,8 +165,8 @@ v0-rust-x86_64-unknown-linux-gnu-build-Linux-x64-4161e879-9086ef08
 - **The lock hash** (`config.ts:155-263`) covers `Cargo.toml` with `package.version` zeroed,
   `Cargo.lock` minus workspace crates, `.cargo/config.toml` and `rust-toolchain*`. A release's
   version bump therefore keeps the key.
-- **Restore** (`restore.ts:41`) asks for the exact key and falls back to the newest entry with
-  the same prefix. There is no input to turn that fallback off.
+- **Restore** (`restore.ts:41`) asks for the exact key and falls back to the newest entry with the
+  same prefix. There is no input to turn that fallback off.
 - **Save** (`save.ts:24-27`) skips an exact hit. Otherwise it cleans `target/` and saves it under
   the new key. The cleanup (`cleanup.ts:39-79`) keeps every `build/`, `.fingerprint/` and `deps/`
   entry whose name, with the trailing `-<hash>` stripped, matches a crate _name_ in the current
@@ -173,9 +174,9 @@ v0-rust-x86_64-unknown-linux-gnu-build-Linux-x64-4161e879-9086ef08
 
 So a dependency update restores the previous cache, cargo builds the new versions beside the old
 ones, and the save keeps both. Each new entry inherits everything its predecessor held. The
-duplication is wider than the list of changed versions: cargo's artifact hash includes the
-versions of a crate's dependencies, so one bump deep in the tree (`syn`, `serde`) re-hashes
-everything above it. Only a new rustc, which changes the prefix, starts a cache from nothing.
+duplication is wider than the list of changed versions: cargo's artifact hash includes the versions
+of a crate's dependencies, so one bump deep in the tree (`syn`, `serde`) re-hashes everything above
+it. Only a new rustc, which changes the prefix, starts a cache from nothing.
 
 rust-cache has one pruning step and it is broken. On a partial match (`restore.ts:50-56`) it runs
 the cleanup with a one-week age check, but the loop in `rmExcept` (`cleanup.ts:259-271`) returns
@@ -185,8 +186,8 @@ after the first entry of each directory. That is
 released as of 2026-10-11. Even fixed, it deletes everything built more than a week before the
 restore (restored files keep their original mtimes), which after any real gap between dependency
 updates is nearly a cold build. Upstream calls the growth expected
-([#181](https://github.com/Swatinem/rust-cache/issues/181): "Its pretty much impossible which
-ones are needed"). An exact-match-only restore mode
+([#181](https://github.com/Swatinem/rust-cache/issues/181): "Its pretty much impossible which ones
+are needed"). An exact-match-only restore mode
 ([#381](https://github.com/Swatinem/rust-cache/issues/381)) and a cargo-sweep-style cleanup
 ([#43](https://github.com/Swatinem/rust-cache/issues/43)) are open requests.
 
@@ -220,10 +221,10 @@ Consequences:
   toolchain, so for it the dependency hash is the only reset.
 - A partial match is still possible within one dependency hash, when only `.cargo/config.toml` or
   `rust-toolchain*` changes. Those change rarely.
-- During a dependency-update merge, the new entries are saved while the old ones still exist
-  until GitHub evicts them (unused for 7 days, or least-recently-used once over 10 GB). The old
-  ones are the least recently used, so they go first. Deleting them by hand
-  (`gh cache list --key v0-rust-` then `gh cache delete <id>`) frees the space immediately.
+- During a dependency-update merge, the new entries are saved while the old ones still exist until
+  GitHub evicts them (unused for 7 days, or least-recently-used once over 10 GB). The old ones are
+  the least recently used, so they go first. Deleting them by hand (`gh cache list --key v0-rust-`
+  then `gh cache delete <id>`) frees the space immediately.
 
 Expected footprint, across all caches: about 3.9 GB of platform Rust caches at 2026-10-01 sizes,
 plus Clippy's `target/` (~600 MiB), the `main` branch's ~0.9 GB, [Gradle](#gradle)'s 843 MB and
@@ -244,8 +245,9 @@ restored as an exact hit on every run. It runs before `npm-install`, so the hash
 files. It saves dependency resolution and wrapper downloads; Gradle's task work still runs every
 time (see [Android generated Kotlin](#android-generated-kotlin)).
 
-The **enhanced** provider ([docs](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#enhanced-caching))
-was considered instead:
+The **enhanced** provider
+([docs](https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#enhanced-caching)) was
+considered instead:
 
 - It is free for this repository. DISTRIBUTION.md: "Public Repositories: Both **Basic** and
   **Enhanced** caching are free forever." It needs no key or account, but its component is under a
@@ -275,8 +277,8 @@ The distribution zip itself downloads in ~1.5 s; the rest is Maven dependency re
 Gradle does not log without `--info`. Net cost uncached: about 1m45s per run, on the job that
 already finishes last.
 
-**Decision:** cached, `cache-provider: basic` so the proprietary component is never selected.
-It saves only from `master` (`cache-read-only`), like the other caches.
+**Decision:** cached, `cache-provider: basic` so the proprietary component is never selected. It
+saves only from `master` (`cache-read-only`), like the other caches.
 
 ## npm
 
@@ -294,16 +296,16 @@ which also skips the save.
 On Linux the action therefore points `npm_config_cache` at `.npm-cache` inside the checkout:
 `/__w/Aventuras/Aventuras/.npm-cache` in the container and
 `/home/runner/work/Aventuras/Aventuras/.npm-cache` on the host. Those are the same directory, and
-the literal path and the relative position match. A sibling `../.npm-cache` would restore but
-never save: `actions/cache/save` resolves its paths with `@actions/glob`, which rejects `..`
-segments, and the action reports that only as a warning. An absolute path outside the workspace,
-such as `/tmp/npm-cache`, has one literal path but sits at a different depth from each workspace
+the literal path and the relative position match. A sibling `../.npm-cache` would restore but never
+save: `actions/cache/save` resolves its paths with `@actions/glob`, which rejects `..` segments, and
+the action reports that only as a warning. An absolute path outside the workspace, such as
+`/tmp/npm-cache`, has one literal path but sits at a different depth from each workspace
 (`../../../tmp` in the container, `../../../../../tmp` on the host), so it fails like `~/.npm`.
 
-A caller that sets `npm_config_cache` keeps it on every OS; on Linux that gives up the shared
-entry. Windows keeps the Dev Drive path `build-desktop.yml` sets, and macOS has no container split.
-Desktop Linux installs `zstd` before this action; without it, the compression method would differ
-and split the entry again.
+A caller that sets `npm_config_cache` keeps it on every OS; on Linux that gives up the shared entry.
+Windows keeps the Dev Drive path `build-desktop.yml` sets, and macOS has no container split. Desktop
+Linux installs `zstd` before this action; without it, the compression method would differ and split
+the entry again.
 
 ## armv7
 
@@ -321,8 +323,8 @@ Who would lose the app:
   emerging markets. Google expects 32-bit-only devices to stay important for Go, TV and Wear
   ([Android Developers Blog, 2022](https://android-developers.googleblog.com/2022/10/64-bit-only-devices.html)).
 - There is no public data on their share. The only figure found is an unsourced "9–10%".
-- They would likely run the app, since the model runs remotely. The APK is sideloaded and
-  universal, so without `armv7` they would get a bare "App not installed".
+- They would likely run the app, since the model runs remotely. The APK is sideloaded and universal,
+  so without `armv7` they would get a bare "App not installed".
 
-**Decision:** keep `armv7`. The dependency hash recovers more space than dropping it would.
-`x86_64` stays for Chromebooks and emulators.
+**Decision:** keep `armv7`. The dependency hash recovers more space than dropping it would. `x86_64`
+stays for Chromebooks and emulators.
