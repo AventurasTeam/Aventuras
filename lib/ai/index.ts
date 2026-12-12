@@ -110,3 +110,4 @@ export {
   type ReasoningCapability,
   type ReasoningLevel,
 } from './reasoning'
+export { nativeJsonSchema, withoutAddedNulls } from './native-schema'
