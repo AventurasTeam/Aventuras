@@ -217,6 +217,71 @@ describe('request shape', () => {
   )
 })
 
+// Where each wire carries a level: a body holding none of these paths sent no reasoning field.
+const REASONING_PATHS: Readonly<Record<WireType, readonly string[]>> = {
+  anthropic: ['thinking', 'output_config.effort'],
+  openai: ['reasoning'],
+  google: ['generationConfig.thinkingConfig'],
+  openrouter: ['reasoning'],
+  nanogpt: ['reasoning_effort'],
+  'nvidia-nim': ['reasoning_effort'],
+  'openai-compatible': ['reasoning_effort'],
+}
+
+// data-model.md → App settings storage: unset sends no field; a model whose reasoning capability
+// resolves false gets none whatever is stored; an unknown capability sends the stored level.
+describe('the reasoning level on the wire', () => {
+  it.each(WIRE_TYPES)('sends %s no reasoning field when no level is set', async (type) => {
+    const body = await structured(HALVES, useProvider(type))
+
+    for (const path of REASONING_PATHS[type]) expect(body).not.toHaveProperty(path)
+  })
+
+  it.each(WIRE_TYPES)(
+    'sends %s no reasoning field for a stored level when an override flags the model off',
+    async (type) => {
+      const modelId = WIRE_MODEL_IDS[type]
+      const config = useProvider(
+        type,
+        { reasoning: 'high' },
+        {
+          provider: {
+            cachedModels: [{ id: modelId, capabilities: { reasoning: true } }],
+            capabilityOverrides: { [modelId]: { reasoning: false } },
+          },
+        },
+      )
+
+      const body = await structured(HALVES, config)
+
+      for (const path of REASONING_PATHS[type]) expect(body).not.toHaveProperty(path)
+    },
+  )
+
+  it.each([
+    ['anthropic', 'thinking', { type: 'enabled', budget_tokens: 38_400 }],
+    ['openai-compatible', 'reasoning_effort', 'high'],
+  ] as const)(
+    'sends %s a stored level when the capability is unknown',
+    async (type, path, value) => {
+      const body = await structured(HALVES, useProvider(type, { reasoning: 'high' }))
+
+      expect(body).toHaveProperty(path, value)
+    },
+  )
+
+  // A stored none is sent even to an id that always reasons; the server decides what it does.
+  it("sends a NanoGPT :thinking id a stored none as reasoning_effort 'none'", async () => {
+    const config = useProvider(
+      'nanogpt',
+      { reasoning: 'none' },
+      { modelId: 'zai-org/glm-5:thinking' },
+    )
+
+    expect(await structured(HALVES, config)).toHaveProperty('reasoning_effort', 'none')
+  })
+})
+
 async function structuredFailure(config: ResolveModelConfig): Promise<CallRetryError> {
   const res = await generateStructured(
     'classifier',
@@ -250,39 +315,51 @@ const REASONING: CapabilityHint = { capability: 'reasoning', matched: 'thinking'
 // generation-pipeline.md → Fatal error categories: a rejection naming a capability gets the hint
 // only when the request as sent carried that capability.
 describe('the capability hint', () => {
-  it('hints at reasoning when an anthropic call sent its thinking setting', async () => {
+  it('hints at reasoning when an anthropic call sent a level', async () => {
     rejection = rejectionOf('thinking is not supported by this model')
 
-    const error = await structuredFailure(useProvider('anthropic', { thinking: 2048 }))
+    const error = await structuredFailure(useProvider('anthropic', { reasoning: 'medium' }))
 
-    expect(lastBody().thinking).toEqual({ type: 'enabled', budget_tokens: 2048 })
+    expect(lastBody().thinking).toEqual({ type: 'enabled', budget_tokens: 19_200 })
     expect(error).toMatchObject({ tier: 'provider', possibleCapabilityMismatch: REASONING })
   })
 
-  // The anthropic adapter sends a disabled setting as such; only an enabled one carries reasoning.
-  it('gives no reasoning hint for anthropic with thinking disabled', async () => {
+  // A stored none goes out as a field of its own (anthropic's disabled thinking), so it carries
+  // reasoning too.
+  it('hints at reasoning when an anthropic call sent none', async () => {
     rejection = rejectionOf('thinking is not supported by this model')
 
-    const error = await structuredFailure(useProvider('anthropic', { thinking: 0 }))
+    const error = await structuredFailure(useProvider('anthropic', { reasoning: 'none' }))
 
     expect(lastBody().thinking).toEqual({ type: 'disabled' })
-    expect(error).toMatchObject({ tier: 'provider' })
-    expect(error).not.toHaveProperty('possibleCapabilityMismatch')
+    expect(error).toMatchObject({ tier: 'provider', possibleCapabilityMismatch: REASONING })
   })
 
-  // No setting sends no `thinking` field; openai-compatible never gets one.
-  it.each([
-    ['anthropic with no thinking setting', 'anthropic', {}],
-    ['openai-compatible with a thinking budget', 'openai-compatible', { thinking: 2048 }],
-  ] as const)('gives no reasoning hint for %s', async (_label, type, params) => {
-    rejection = rejectionOf('thinking is not supported by this model')
+  it('hints at reasoning when an openai-compatible call sent a level', async () => {
+    rejection = rejectionOf('reasoning_effort is not supported by this model')
 
-    const error = await structuredFailure(useProvider(type, params))
+    const error = await structuredFailure(useProvider('openai-compatible', { reasoning: 'medium' }))
 
-    expect(lastBody()).not.toHaveProperty('thinking')
-    expect(error).toMatchObject({ tier: 'provider' })
-    expect(error).not.toHaveProperty('possibleCapabilityMismatch')
+    expect(lastBody().reasoning_effort).toBe('medium')
+    expect(error).toMatchObject({
+      tier: 'provider',
+      possibleCapabilityMismatch: { capability: 'reasoning', matched: 'reasoning' },
+    })
   })
+
+  it.each(['anthropic', 'openai-compatible'] as const)(
+    'gives no reasoning hint for %s with no level set',
+    async (type) => {
+      rejection = rejectionOf('thinking is not supported by this model')
+
+      const error = await structuredFailure(useProvider(type))
+
+      expect(lastBody()).not.toHaveProperty('thinking')
+      expect(lastBody()).not.toHaveProperty('reasoning_effort')
+      expect(error).toMatchObject({ tier: 'provider' })
+      expect(error).not.toHaveProperty('possibleCapabilityMismatch')
+    },
+  )
 
   // Each adapter sends the response format its own way: anthropic never as response_format.
   it.each([
@@ -313,14 +390,16 @@ describe('the capability hint', () => {
     expect(error).not.toHaveProperty('possibleCapabilityMismatch')
   })
 
-  it('hints at reasoning when an anthropic narrative sent its thinking setting', async () => {
+  it('hints at reasoning when an anthropic narrative sent a level', async () => {
     rejection = rejectionOf('thinking is not supported by this model')
 
-    expect(await narrativeHint(useProvider('anthropic', { thinking: 2048 }))).toEqual(REASONING)
+    expect(await narrativeHint(useProvider('anthropic', { reasoning: 'medium' }))).toEqual(
+      REASONING,
+    )
   })
 
   // The dev llama.cpp router's reply for an absent model, verbatim.
-  it('gives no hint for a model id naming thinking when no thinking setting went out', async () => {
+  it('gives no hint for a model id naming thinking when no level is set', async () => {
     rejection = {
       error: {
         code: 400,
@@ -329,9 +408,7 @@ describe('the capability hint', () => {
       },
     }
 
-    expect(
-      await narrativeHint(useProvider('openai-compatible', { thinking: 2048 })),
-    ).toBeUndefined()
+    expect(await narrativeHint(useProvider('openai-compatible'))).toBeUndefined()
   })
 
   // carriedCapabilities reads toolCalling from the request's tools, which neither call sends.
@@ -509,53 +586,6 @@ describe('Anthropic 4.x request', () => {
     const body = await structured(HALVES, useAnthropic(id, params))
 
     expect(body.max_tokens).toBe(maxTokens)
-  })
-
-  it.each([
-    [
-      'claude-3-haiku-20240307',
-      'max output 1000',
-      1000,
-      { type: 'enabled', budget_tokens: 2048 },
-      3048,
-    ],
-    ['claude-sonnet-5-5', 'max output 1000', 1000, { type: 'adaptive' }, 1000],
-    ['claude-nova-1', 'max output 1000', 1000, { type: 'enabled', budget_tokens: 2048 }, 3048],
-    [
-      'claude-3-haiku-20240307',
-      'no max output',
-      undefined,
-      { type: 'enabled', budget_tokens: 2048 },
-      4096,
-    ],
-    ['claude-sonnet-5-5', 'no max output', undefined, { type: 'adaptive' }, 128_000],
-    [
-      'claude-nova-1',
-      'no max output',
-      undefined,
-      { type: 'enabled', budget_tokens: 2048 },
-      130_048,
-    ],
-  ] as const)(
-    'sends %s a 2048 thinking budget under %s with the thinking and max_tokens that model takes',
-    async (id, _label, maxOutput, thinking, maxTokens) => {
-      const params = { thinking: 2048, ...(maxOutput === undefined ? {} : { maxOutput }) }
-
-      const body = await structured(HALVES, useAnthropic(id, params))
-
-      expect(body.thinking).toEqual(thinking)
-      expect(body.max_tokens).toBe(maxTokens)
-    },
-  )
-
-  it.each([
-    ['claude-3-haiku-20240307', { type: 'disabled' }],
-    ['claude-sonnet-5-5', { type: 'between_tools' }],
-    ['claude-nova-1', { type: 'disabled' }],
-  ] as const)('sends %s a disabled thinking setting as %j', async (id, thinking) => {
-    const body = await structured(HALVES, useAnthropic(id, { thinking: 0 }))
-
-    expect(body.thinking).toEqual(thinking)
   })
 
   it.each(['claude-sonnet-5-5', 'claude-nova-1'] as const)(

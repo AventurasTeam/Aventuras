@@ -1756,7 +1756,7 @@ describe('window and capability-hint entries', () => {
     "This prompt is about 71,300 tokens; llama3.1:70b's context window is 65,536 (set by you). Nothing was sent. Shorten the prompt in Story Settings (memory budgets, history buffer), raise the window if the model allows more, or switch to a model with a larger one."
   const PASS_OVERFLOW_COPY = `Memory update failed, so your turn didn't start. The provider rejected the update's prompt; its message suggests it exceeded the model's context window: “${LLAMACPP_MESSAGE}”. Our estimate: about 71,300 tokens. Raise the window if the model allows more, or switch the classifier to a model with a larger one.`
   const TURN_REASONING_HINT =
-    "The provider rejected the request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check the profile's thinking setting and the model's 🧠 badge. The provider may also have rejected the request for another reason."
+    "The provider rejected the request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check the profile's reasoning setting and the model's 🧠 badge. The provider may also have rejected the request for another reason."
   const PASS_STRUCTURED_HINT =
     "Memory update failed, so your turn didn't start. The provider rejected the update's request. Its message mentions `json_schema`. That can mean this model doesn't support structured output: check the profile's structured-output setting and the model's badge. The provider may also have rejected the request for another reason."
 
@@ -1911,7 +1911,7 @@ describe('window and capability-hint entries', () => {
   // override's setting, on each entry that words one.
   describe("a hint from a call on the story's override", () => {
     const OVERRIDE_REASONING =
-      "check this story's override's thinking setting and the model's 🧠 badge"
+      "check this story's override's reasoning setting and the model's 🧠 badge"
     const OVERRIDE_STRUCTURED =
       "check this story's override's structured-output setting and the model's badge"
 

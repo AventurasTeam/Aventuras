@@ -865,7 +865,8 @@ describe('generateToolStep: a reply cut off', () => {
     })
   })
 
-  // The anthropic adapter adds the thinking budget to max_tokens, so 12k out is under what it sent.
+  // A budget row's thinking budget goes on top of max_tokens (19,200 at medium on
+  // claude-sonnet-4-5), so 12k out is under what it sent.
   it('reads a cut against the max output the request sent, thinking budget included', async () => {
     const windowCut = anthropicReply([{ type: 'text', text: 'The door' }], 'max_tokens', {
       input_tokens: 188_000,
@@ -874,14 +875,14 @@ describe('generateToolStep: a reply cut off', () => {
     answers = [windowCut, windowCut]
 
     const result = await step(
-      useProvider('anthropic', { profile: { thinking: 16_000 }, window: 200_000 }),
+      useProvider('anthropic', { profile: { reasoning: 'medium' }, window: 200_000 }),
     )
 
-    expect(bodies[0]!.max_tokens).toBe(32_384)
+    expect(bodies[0]!.max_tokens).toBe(35_584)
     expect(result).toMatchObject({
       status: 'stopped',
       reason: 'cut-off',
-      failure: { cause: 'window', outputTokens: 12_000, maxOutput: 32_384, window: 200_000 },
+      failure: { cause: 'window', outputTokens: 12_000, maxOutput: 35_584, window: 200_000 },
     })
   })
 

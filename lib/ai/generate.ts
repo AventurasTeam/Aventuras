@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
 
-import type { ModelSettings, PromptSections, ProviderInstance } from '../db'
+import type { ModelSettings, PromptSections, ProviderInstance, ReasoningLevel } from '../db'
 import type { ResolveTarget } from './agents'
 import { anthropicCacheMarkerMiddleware } from './cache-marker'
 import { runBoundedAttempt } from './call-timeout'
@@ -26,6 +26,7 @@ import {
   type GenerationWindow,
 } from './context-window'
 import { getModel } from './model'
+import { resolveModelCapabilities } from './model-capabilities'
 import {
   jsonResponseFormatMiddleware,
   promptContract,
@@ -61,9 +62,8 @@ import { tokenFiguresOf, type TokenFigures } from './usage-figures'
 export type CallSettings = {
   temperature?: number
   maxOutputTokens?: number
-  providerOptions?: {
-    anthropic: { thinking: { type: 'enabled'; budgetTokens: number } | { type: 'disabled' } }
-  }
+  /** v7's top-level option; absent when unset or the model's capability resolves `false`. */
+  reasoning?: ReasoningLevel
 }
 
 // setTimeout's largest delay; a longer one fires at once.
@@ -75,27 +75,18 @@ export function profileTimeoutMs(seconds: number | undefined): number | undefine
   return Math.min(seconds * 1000, MAX_TIMER_DELAY_MS)
 }
 
-// Sole ModelSettings → call-settings mapping. Thinking is anthropic-only: other providers reject
-// the providerOptions key. No `timeout`: the SDK builds AbortSignal.timeout, which RN lacks.
+// The one ModelSettings → call-settings mapping. No `timeout`: the SDK builds AbortSignal.timeout,
+// which RN lacks. A model flagged off gets no level: the form hides the control but keeps it.
 export function buildCallSettings(
   params: ModelSettings,
   providerType: ProviderInstance['type'] | undefined,
+  reasoningCapability: boolean | undefined,
 ): CallSettings {
+  const reasoning = reasoningCapability === false ? undefined : params.reasoning
   return {
     ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),
     ...(params.maxOutput !== undefined ? { maxOutputTokens: params.maxOutput } : {}),
-    ...(params.thinking !== undefined && providerType === 'anthropic'
-      ? {
-          providerOptions: {
-            anthropic: {
-              thinking:
-                params.thinking > 0
-                  ? { type: 'enabled' as const, budgetTokens: params.thinking }
-                  : { type: 'disabled' as const },
-            },
-          },
-        }
-      : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
   }
 }
 
@@ -126,7 +117,11 @@ export function prepareGeneration(
   return {
     ok: true,
     model: getModel(resolved.providerId, resolved.modelId, { settings: resolved.params, actionId }),
-    callSettings: buildCallSettings(resolved.params, resolved.providerType),
+    callSettings: buildCallSettings(
+      resolved.params,
+      resolved.providerType,
+      resolveModelCapabilities(resolved.providerId, resolved.modelId, config.providers)?.reasoning,
+    ),
     timeoutMs: profileTimeoutMs(resolved.params.timeout),
     providerId: resolved.providerId,
     modelId: resolved.modelId,
@@ -182,7 +177,7 @@ export function windowCheck(
 }
 
 // After every middleware that changes the request, so it reads the request as sent; `carried()` is
-// the latest request's. Only `enabled` carries reasoning: anthropic sends a disabled one too.
+// the latest request's. Any set level carries reasoning, `none` included: each type sends a field.
 export function carriedCapabilities(): {
   carried: () => CarriedCapabilities
   middleware: LanguageModelMiddleware
@@ -191,13 +186,8 @@ export function carriedCapabilities(): {
   const middleware: LanguageModelMiddleware = {
     specificationVersion: 'v4',
     transformParams: async ({ params }) => {
-      const thinking = params.providerOptions?.anthropic?.thinking
       carried = {
-        reasoning:
-          typeof thinking === 'object' &&
-          thinking !== null &&
-          'type' in thinking &&
-          thinking.type === 'enabled',
+        reasoning: params.reasoning !== undefined && params.reasoning !== 'provider-default',
         structuredOutput: params.responseFormat?.type === 'json',
         toolCalling: (params.tools?.length ?? 0) > 0,
       }

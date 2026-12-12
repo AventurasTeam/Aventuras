@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ModelOverride, ModelProfile } from '../db'
+import { STORY_OVERRIDE_TARGETS } from './agents'
 import { modelSettingsOf, overrideFieldsOf, overrideSettingsOf } from './model-settings'
 
 const EVERY_SETTING = {
   temperature: 0.7,
   maxOutput: 4096,
-  thinking: 1024,
+  reasoning: 'high',
   timeout: 60,
   structuredOutput: 'force-on',
   customJson: { top_k: 40 },
@@ -42,7 +43,7 @@ describe('overrideFieldsOf', () => {
     expect(overrideFieldsOf('narrative')).toStrictEqual([
       'temperature',
       'maxOutput',
-      'thinking',
+      'reasoning',
       'timeout',
       'customJson',
     ])
@@ -69,5 +70,9 @@ describe('overrideSettingsOf', () => {
   it('copies nothing it was not given', () => {
     expect(overrideSettingsOf('lore-mgmt', { timeout: 30 })).toStrictEqual({ timeout: 30 })
     expect(overrideSettingsOf('narrative', {})).toStrictEqual({})
+  })
+
+  it.each(STORY_OVERRIDE_TARGETS)('copies a reasoning level onto the %s override', (target) => {
+    expect(overrideSettingsOf(target, { reasoning: 'none' })).toStrictEqual({ reasoning: 'none' })
   })
 })

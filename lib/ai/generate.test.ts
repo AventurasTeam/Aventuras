@@ -4,7 +4,7 @@ import { z } from 'zod'
 
 import { logger, type Logger } from '@/lib/diagnostics'
 
-import type { ModelSettings, ProviderInstance } from '../db'
+import { REASONING_LEVELS, type ModelSettings, type ProviderInstance } from '../db'
 import { describeContextWindow, type ContextWindowFailure } from './context-window'
 import {
   buildCallSettings,
@@ -77,7 +77,7 @@ const STREAM_CFG = {
       modelRef: { providerId: provider.id, modelId: 'model-1' },
       temperature: 0.7,
       maxOutput: 2048,
-      thinking: 1024,
+      reasoning: 'medium' as const,
       timeout: 45,
     },
   ],
@@ -86,31 +86,34 @@ const STREAM_CFG = {
 
 describe('buildCallSettings', () => {
   // The timeout stays out: the SDK would build AbortSignal.timeout, which React Native lacks.
-  it('maps every profile parameter but the timeout to its SDK option (anthropic)', () => {
+  it('maps every profile parameter but the timeout to its SDK option', () => {
     expect(
       buildCallSettings(
-        { temperature: 0.7, maxOutput: 2048, thinking: 1024, timeout: 45 },
+        { temperature: 0.7, maxOutput: 2048, reasoning: 'medium', timeout: 45 },
         'anthropic',
+        undefined,
       ),
-    ).toEqual({
-      temperature: 0.7,
-      maxOutputTokens: 2048,
-      providerOptions: { anthropic: { thinking: { type: 'enabled', budgetTokens: 1024 } } },
+    ).toEqual({ temperature: 0.7, maxOutputTokens: 2048, reasoning: 'medium' })
+  })
+
+  // data-model.md → App settings storage: a stored `none` is sent, like any other level.
+  it.each(REASONING_LEVELS)('sends a stored %s to a model flagged on or unknown', (level) => {
+    expect(buildCallSettings({ reasoning: level }, 'openai-compatible', true)).toEqual({
+      reasoning: level,
+    })
+    expect(buildCallSettings({ reasoning: level }, 'openai-compatible', undefined)).toEqual({
+      reasoning: level,
     })
   })
 
-  it('maps thinking 0 to an explicit disable', () => {
-    expect(buildCallSettings({ thinking: 0 }, 'anthropic')).toEqual({
-      providerOptions: { anthropic: { thinking: { type: 'disabled' } } },
+  it('sends no level to a model whose reasoning capability resolves false', () => {
+    expect(buildCallSettings({ temperature: 0.5, reasoning: 'high' }, 'anthropic', false)).toEqual({
+      temperature: 0.5,
     })
-  })
-
-  it('drops thinking for non-anthropic providers', () => {
-    expect(buildCallSettings({ thinking: 1024 }, 'openai-compatible')).toEqual({})
   })
 
   it('maps an empty params object to no options', () => {
-    expect(buildCallSettings({}, 'anthropic')).toEqual({})
+    expect(buildCallSettings({}, 'anthropic', true)).toEqual({})
   })
 })
 
@@ -165,8 +168,39 @@ describe('streamText', () => {
       onEnd: expect.any(Function),
       temperature: 0.7,
       maxOutputTokens: 2048,
-      providerOptions: { anthropic: { thinking: { type: 'enabled', budgetTokens: 1024 } } },
+      reasoning: 'medium',
     })
+  })
+
+  // data-model.md → App settings storage: a model flagged off for reasoning gets no level, read
+  // for the model the call resolved to, a story override's included.
+  it("sends the level unless the call's own model is flagged off for reasoning", () => {
+    const flagged = {
+      ...provider,
+      cachedModels: [
+        { id: 'model-1', capabilities: { reasoning: true } },
+        { id: 'model-2', capabilities: { reasoning: false } },
+      ],
+    }
+    const config = {
+      ...STREAM_CFG,
+      providers: [flagged],
+      profiles: STREAM_CFG.profiles.map(({ timeout: _, ...profile }) => profile),
+    }
+
+    streamText('narrative', { prompt: PROMPT, config })
+    expect(vi.mocked(streamProviderCall).mock.lastCall?.[0]).toMatchObject({ reasoning: 'medium' })
+
+    streamText('narrative', {
+      prompt: PROMPT,
+      config: {
+        ...config,
+        storyModels: {
+          narrative: { providerId: provider.id, modelId: 'model-2', reasoning: 'medium' },
+        },
+      },
+    })
+    expect(vi.mocked(streamProviderCall).mock.lastCall?.[0]).not.toHaveProperty('reasoning')
   })
 
   // generation-pipeline.md → Cut-off replies: the narrative's cause rule needs the profile's limit.

@@ -182,7 +182,7 @@ describe('capabilityHintContent', () => {
   it.each([
     [
       { capability: 'reasoning', matched: 'thinking' },
-      "The provider rejected the request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check the profile's thinking setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
+      "The provider rejected the request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check the profile's reasoning setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
     ],
     [
       { capability: 'structuredOutput', matched: 'json_schema' },
@@ -195,7 +195,7 @@ describe('capabilityHintContent', () => {
   it.each([
     [
       { capability: 'reasoning', matched: 'budget_tokens' },
-      "Memory update failed, so your turn didn't start. The provider rejected the update's request. Its message mentions `budget_tokens`. That can mean this model doesn't support reasoning: check the profile's thinking setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
+      "Memory update failed, so your turn didn't start. The provider rejected the update's request. Its message mentions `budget_tokens`. That can mean this model doesn't support reasoning: check the profile's reasoning setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
     ],
     [
       { capability: 'structuredOutput', matched: 'response_format' },
@@ -208,7 +208,7 @@ describe('capabilityHintContent', () => {
   it.each([
     [
       { capability: 'reasoning', matched: 'thinking' },
-      "Chapter close failed, so your turn didn't start. The provider rejected the close's request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check the profile's thinking setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
+      "Chapter close failed, so your turn didn't start. The provider rejected the close's request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check the profile's reasoning setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
     ],
     [
       { capability: 'structuredOutput', matched: 'response_format' },
@@ -229,7 +229,7 @@ describe('capabilityHintContent', () => {
     [
       'turn',
       { capability: 'reasoning', matched: 'thinking' },
-      "The provider rejected the request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check this story's override's thinking setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
+      "The provider rejected the request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check this story's override's reasoning setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
     ],
     [
       'turn',
@@ -239,7 +239,7 @@ describe('capabilityHintContent', () => {
     [
       'pass',
       { capability: 'reasoning', matched: 'budget_tokens' },
-      "Memory update failed, so your turn didn't start. The provider rejected the update's request. Its message mentions `budget_tokens`. That can mean this model doesn't support reasoning: check this story's override's thinking setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
+      "Memory update failed, so your turn didn't start. The provider rejected the update's request. Its message mentions `budget_tokens`. That can mean this model doesn't support reasoning: check this story's override's reasoning setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
     ],
     [
       'pass',
@@ -249,7 +249,7 @@ describe('capabilityHintContent', () => {
     [
       'close',
       { capability: 'reasoning', matched: 'thinking' },
-      "Chapter close failed, so your turn didn't start. The provider rejected the close's request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check this story's override's thinking setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
+      "Chapter close failed, so your turn didn't start. The provider rejected the close's request. Its message mentions `thinking`. That can mean this model doesn't support reasoning: check this story's override's reasoning setting and the model's 🧠 badge. The provider may also have rejected the request for another reason.",
     ],
     [
       'close',
