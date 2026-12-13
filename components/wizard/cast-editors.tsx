@@ -33,10 +33,12 @@ import { CAST_SOFT_CAPS } from '@/lib/wizard'
 import { FIELD_MAX, VOICE_MAX } from './cast-import'
 import { canSetLead, castPlacement, parentCandidates } from './step-cast-logic'
 
-const STATUS_OPTIONS: SelectOption[] = [
-  { value: 'active', label: t('wizard:cast.editor.statusActive') },
-  { value: 'staged', label: t('wizard:cast.editor.statusStaged') },
-]
+function statusOptions(): SelectOption[] {
+  return [
+    { value: 'active', label: t('wizard:cast.editor.statusActive') },
+    { value: 'staged', label: t('wizard:cast.editor.statusStaged') },
+  ]
+}
 
 const VISUAL_FIELDS = ['physique', 'face', 'hair', 'eyes', 'attire', 'distinguishing'] as const
 
@@ -83,7 +85,7 @@ function NameStatusRow({ row, invalid }: { row: WizardCastDraft; invalid: boolea
       </FormRow>
       <FormRow stacked label={t('wizard:cast.editor.status')}>
         <Select
-          options={STATUS_OPTIONS}
+          options={statusOptions()}
           value={row.status}
           onValueChange={(status) => handleStatusChange(row.id, status as 'active' | 'staged')}
           label={t('wizard:cast.editor.status')}

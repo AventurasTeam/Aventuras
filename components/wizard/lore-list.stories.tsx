@@ -3,6 +3,7 @@ import { View } from 'react-native'
 import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import type { WizardLoreDraft } from '@/lib/db'
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 import { wizardStore } from '@/lib/stores'
 
 import { LoreList } from './lore-list'
@@ -328,5 +329,24 @@ export const HydratingARecycledIdAfterDeleteDoesNotLeakExpansion: Story = {
     expect(await screen.findByText('Row C')).toBeInTheDocument()
     expect(screen.queryByLabelText('Title')).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Expand lore entry' })).toHaveLength(2)
+  },
+}
+
+/** The injection-mode labels resolve in the applied language, not the one the module loaded under. */
+export const InjectionModesInAppliedLanguage: Story = {
+  beforeEach: () => {
+    wizardStore.reset()
+    seedLore([loreRow({ id: 'row-1', title: 'Sealed Wells', body: 'Magic flows.' })])
+    __addTestUiLanguage('de', { wizard: { world: { lore: { modes: { always: 'Immer' } } } } })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  render: () => <LoreListDemo />,
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Expand lore entry' }))
+    await userEvent.click(screen.getByRole('button', { name: 'More options' }))
+    expect(await screen.findByRole('radio', { name: 'Immer' })).toBeInTheDocument()
   },
 }

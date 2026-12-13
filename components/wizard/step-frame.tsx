@@ -13,36 +13,40 @@ import { StepNotice } from './step-notice'
 
 type FrameOption = { value: string; label: string; description: string }
 
-const MODE_OPTIONS: FrameOption[] = [
-  {
-    value: 'adventure',
-    label: t('wizard:frame.mode.adventure.label'),
-    description: t('wizard:frame.mode.adventure.description'),
-  },
-  {
-    value: 'creative',
-    label: t('wizard:frame.mode.creative.label'),
-    description: t('wizard:frame.mode.creative.description'),
-  },
-]
+function modeOptions(): FrameOption[] {
+  return [
+    {
+      value: 'adventure',
+      label: t('wizard:frame.mode.adventure.label'),
+      description: t('wizard:frame.mode.adventure.description'),
+    },
+    {
+      value: 'creative',
+      label: t('wizard:frame.mode.creative.label'),
+      description: t('wizard:frame.mode.creative.description'),
+    },
+  ]
+}
 
-const NARRATION_OPTIONS: FrameOption[] = [
-  {
-    value: 'first',
-    label: t('wizard:frame.narration.first.label'),
-    description: t('wizard:frame.narration.first.description'),
-  },
-  {
-    value: 'second',
-    label: t('wizard:frame.narration.second.label'),
-    description: t('wizard:frame.narration.second.description'),
-  },
-  {
-    value: 'third',
-    label: t('wizard:frame.narration.third.label'),
-    description: t('wizard:frame.narration.third.description'),
-  },
-]
+function narrationOptions(): FrameOption[] {
+  return [
+    {
+      value: 'first',
+      label: t('wizard:frame.narration.first.label'),
+      description: t('wizard:frame.narration.first.description'),
+    },
+    {
+      value: 'second',
+      label: t('wizard:frame.narration.second.label'),
+      description: t('wizard:frame.narration.second.description'),
+    },
+    {
+      value: 'third',
+      label: t('wizard:frame.narration.third.label'),
+      description: t('wizard:frame.narration.third.description'),
+    },
+  ]
+}
 
 // Select's segment branch (components/ui/select.tsx) renders label-only
 // cells; wizard.md's step 1 calls for two-line cells (label + explanation)
@@ -113,7 +117,7 @@ export function StepFrame() {
 
       <FormRow label={t('wizard:frame.mode.label')}>
         <FrameSegment
-          options={MODE_OPTIONS}
+          options={modeOptions()}
           value={mode}
           onValueChange={(next) =>
             wizardStore.patchDefinition({ mode: next as 'adventure' | 'creative' })
@@ -123,7 +127,7 @@ export function StepFrame() {
 
       <FormRow label={t('wizard:frame.narration.label')}>
         <FrameSegment
-          options={NARRATION_OPTIONS}
+          options={narrationOptions()}
           value={narration}
           onValueChange={(next) =>
             wizardStore.patchDefinition({ narration: next as 'first' | 'second' | 'third' })

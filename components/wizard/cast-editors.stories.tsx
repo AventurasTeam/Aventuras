@@ -10,6 +10,7 @@ import {
   type WizardItemDraft,
   type WizardLocationDraft,
 } from '@/lib/db'
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 import { wizardStore } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
@@ -885,5 +886,22 @@ export const TraitsCapAtEightButAnExistingChipStaysRemovable: Story = {
       expect(row.traits).toHaveLength(7)
       expect(row.traits).not.toContain('trait1')
     })
+  },
+}
+
+/** The status labels resolve in the applied language, not the one the module loaded under. */
+export const StatusInAppliedLanguage: Story = {
+  beforeEach: () => {
+    wizardStore.reset()
+    seedCast([characterRow({ id: 'char-1', name: 'Gandalf' })])
+    __addTestUiLanguage('de', { wizard: { cast: { editor: { statusActive: 'Aktiv' } } } })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  render: () => <CharacterEditorDemo id="char-1" />,
+  play: async () => {
+    expect(await screen.findByRole('radio', { name: 'Aktiv' })).toBeChecked()
   },
 }

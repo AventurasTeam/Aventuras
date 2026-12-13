@@ -45,11 +45,13 @@ export type LoreListProps = {
   headerAction?: ReactNode
 }
 
-const INJECTION_MODE_OPTIONS: SelectOption[] = [
-  { value: 'always', label: t('wizard:world.lore.modes.always') },
-  { value: 'auto', label: t('wizard:world.lore.modes.auto') },
-  { value: 'disabled', label: t('wizard:world.lore.modes.disabled') },
-]
+function injectionModeOptions(): SelectOption[] {
+  return [
+    { value: 'always', label: t('wizard:world.lore.modes.always') },
+    { value: 'auto', label: t('wizard:world.lore.modes.auto') },
+    { value: 'disabled', label: t('wizard:world.lore.modes.disabled') },
+  ]
+}
 
 type Chip = { key: string; label: string }
 
@@ -189,7 +191,7 @@ function LoreRow({ row, invalid, expanded, onToggleExpanded }: LoreRowProps) {
                 </FormRow>
                 <FormRow label={t('wizard:world.lore.injectionMode')}>
                   <Select
-                    options={INJECTION_MODE_OPTIONS}
+                    options={injectionModeOptions()}
                     value={row.injectionMode}
                     onValueChange={(injectionMode) =>
                       wizardStore.patchLore(row.id, {
