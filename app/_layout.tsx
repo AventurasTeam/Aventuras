@@ -20,18 +20,10 @@ import { Toaster } from '@/components/ui/toast'
 import '@/global.css'
 import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
-import { setAppearanceThemeId } from '@/lib/actions'
 import { registerRejectionHandler, useBootstrap } from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
-import {
-  DrizzleStudioDevTools,
-  db,
-  ensureAppSettingsSingleton,
-  runInTransaction,
-  useDbMigrations,
-} from '@/lib/db'
+import { DrizzleStudioDevTools, db, ensureAppSettingsSingleton, useDbMigrations } from '@/lib/db'
 import { DensityProvider } from '@/lib/density'
-import { logger } from '@/lib/diagnostics'
 import { i18n } from '@/lib/i18n'
 import '@/lib/polyfills'
 import { appSettingsStore } from '@/lib/stores'
@@ -97,17 +89,7 @@ export default function RootLayout() {
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <KeyboardProvider>
             <AndroidResizeMode />
-            <ThemeProvider
-              initialThemeId={appSettingsStore.getAppSettings().appearance.themeId}
-              onThemeChange={(id) =>
-                void setAppearanceThemeId(id, { db, runInTransaction }).catch((err) =>
-                  logger.error('action_layer.theme_persist_failed', {
-                    themeId: id,
-                    error: err instanceof Error ? err.message : String(err),
-                  }),
-                )
-              }
-            >
+            <ThemeProvider initialThemeId={appSettingsStore.getAppSettings().appearance.themeId}>
               <DensityProvider>
                 <I18nextProvider i18n={i18n}>
                   <BottomSheetModalProvider>
