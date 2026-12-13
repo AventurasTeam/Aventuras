@@ -11,8 +11,9 @@ import type {
   ReaderSurfaceProps,
 } from '@/components/reader/reader-document-types'
 import { ReaderSurface } from '@/components/reader/reader-surface'
-import { DensityProvider } from '@/lib/density'
-import { ThemeProvider, useTheme } from '@/lib/themes'
+import type { ReaderFontScale } from '@/lib/db'
+import { DensityProvider, type DensityValue } from '@/lib/density'
+import { ThemeProvider, useReaderFontScaleRoot, useTheme } from '@/lib/themes'
 
 type DOMImperativeArg = Parameters<DOMImperativeFactory[string]>[number]
 
@@ -28,6 +29,11 @@ export interface ReaderDocumentRef extends DOMImperativeFactory {
 
 type ReaderDocumentProps = ReaderSurfaceProps & {
   themeId: string
+  /** null when cleared, never absent: each emission crosses the bridge as JSON. */
+  accentOverride: string | null
+  /** The host's resolved density; 'default' would resolve against the WebView's own width. */
+  density: DensityValue
+  readerFontScale: ReaderFontScale
   /** Bumped by the host after onReady — forces a full prop re-emission. */
   syncNonce: number
   onReady: () => Promise<void>
@@ -56,6 +62,9 @@ function ThemeSync({ themeId }: { themeId: string }) {
 
 export default function ReaderDocument({
   themeId,
+  accentOverride,
+  density,
+  readerFontScale,
   syncNonce: _syncNonce,
   onReady,
   onFirstPaint,
@@ -63,6 +72,7 @@ export default function ReaderDocument({
   ref,
   ...surfaceProps
 }: ReaderDocumentProps) {
+  useReaderFontScaleRoot(readerFontScale)
   const surfaceRef = useRef<ReaderSurfaceHandle>(null)
   // Each bridge emission hands the document a fresh callback proxy; the handle reads the latest.
   const onEditAnswerRef = useRef(onEditAnswer)
@@ -141,8 +151,8 @@ export default function ReaderDocument({
   }, [])
 
   return (
-    <ThemeProvider initialThemeId={themeId}>
-      <DensityProvider>
+    <ThemeProvider initialThemeId={themeId} accentOverride={accentOverride}>
+      <DensityProvider setting={density}>
         <ThemeSync themeId={themeId} />
         <style>{RESET_CSS}</style>
         <div className="reader-doc-root bg-bg-base" onClickCapture={handleClickCapture}>
