@@ -93,6 +93,16 @@ describe('deriveAccent', () => {
     expect(deriveAccent('#000000', dark).landedTintShare).toBe(1)
     expect(deriveAccent('#ffffff', dark).landedTintShare).toBeLessThan(0.22)
   })
+
+  it('takes the share from whichever card is fainter, here the sunken one', () => {
+    const sunkenLimits: DeriveAccentSurface = {
+      mode: 'dark',
+      bgBase: '#0e0f10',
+      bgRaised: '#08090a',
+      bgSunken: '#18191b',
+    }
+    expect(deriveAccent('#16a34a', sunkenLimits).landedTintShare).toBe(0.38)
+  })
 })
 
 describe('resolveThemeWithAccent', () => {
@@ -132,6 +142,10 @@ describe('resolveThemeWithAccent', () => {
       },
       landedTintShare: derived.landedTintShare,
     })
+  })
+
+  it('clamps the landed share to 1 on Default Dark for a near-black accent', () => {
+    expect(resolveThemeWithAccent(dark, '#000000')).toHaveProperty('landedTintShare', 1)
   })
 
   it('leaves the registry entry as authored', () => {

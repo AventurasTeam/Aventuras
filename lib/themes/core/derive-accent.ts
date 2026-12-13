@@ -87,13 +87,17 @@ function deriveColors(
   return { accentHover, accentFg, focusRing: accent, selectionBg }
 }
 
+function landedShareOn(selectionBg: string, surface: DeriveAccentSurface): number {
+  return deriveLandedTintShare(selectionBg, surface.bgRaised, surface.bgSunken)
+}
+
 /** The accent group one normalized `#rrggbb` accent derives on a theme's surface (color.md). */
 export function deriveAccent(accent: string, surface: DeriveAccentSurface): DerivedAccent {
   const colors = deriveColors(accent, surface)
   if (surface.mode === 'light') return colors
   return {
     ...colors,
-    landedTintShare: deriveLandedTintShare(colors.selectionBg, surface.bgRaised, surface.bgSunken),
+    landedTintShare: landedShareOn(colors.selectionBg, surface),
   }
 }
 
@@ -109,12 +113,13 @@ export function resolveThemeWithAccent(
   const accent = normalizeHexColor(accentOverride)
   if (accent === null) return theme
   const authored = theme.colors
-  const derived = deriveColors(accent, {
+  const surface: DeriveAccentSurface = {
     mode: theme.mode,
     bgBase: authored['--bg-base'],
     bgRaised: authored['--bg-raised'],
     bgSunken: authored['--bg-sunken'],
-  })
+  }
+  const derived = deriveColors(accent, surface)
   const colors: ThemeColorSlots = {
     ...authored,
     '--accent': accent,
@@ -127,10 +132,6 @@ export function resolveThemeWithAccent(
   return {
     ...theme,
     colors,
-    landedTintShare: deriveLandedTintShare(
-      derived.selectionBg,
-      authored['--bg-raised'],
-      authored['--bg-sunken'],
-    ),
+    landedTintShare: landedShareOn(derived.selectionBg, surface),
   }
 }
