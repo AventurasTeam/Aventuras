@@ -1013,3 +1013,14 @@ slice-planning gate forces its resolution before that slice is planned.
   stream rejecting with `undefined` after its finish also gives; the
   per-type cases beside it assert `threw` is `false`. Found at Slice 7.6's slice review
   (2026-12-13). **Settled by** the same assertion there.
+
+- **`fromOverride` rides beside a hint by convention.**
+  `CallWithRetryOpts` (`lib/ai/transport/call-with-retry.ts`) ties the
+  call's model id to `carried`, but `fromOverride`, which names whose
+  setting a hint's copy points at, stays an independent optional: a
+  caller passing `carried` on an override call without it gets copy
+  pointing at the global setting (`components/reader/cut-off-copy.ts`
+  reads undefined as global). Both callers pass it today. Found at Slice
+  7.6's slice review (2026-12-13); older than the slice, so filed rather
+  than fixed. **Settled by** carrying it in the same `carried` branch of
+  the options type.
