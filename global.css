@@ -657,6 +657,10 @@
    * indented reasoning streams parse as code blocks. */
   .narrative-html {
     overflow-wrap: break-word;
+    font-size: calc(var(--text-lg) * var(--reader-font-scale));
+    line-height: calc(
+      var(--leading-lg) * var(--leading-reading-multiplier) * var(--reader-font-scale)
+    );
   }
   .narrative-html pre {
     white-space: pre-wrap;

@@ -444,7 +444,7 @@ function WorldTimeFooter({
   const usePhoneRequest = onRequestEditTime != null && (tier === 'phone' || onEditTime == null)
 
   const labelNode = (
-    <Text size="xs" variant="muted" className={edit != null ? WORLD_TIME_LABEL_CLASS : undefined}>
+    <Text variant="muted" className={cn('text-reader-xs', edit != null && WORLD_TIME_LABEL_CLASS)}>
       {label}
     </Text>
   )
@@ -1292,6 +1292,7 @@ export function EntryCard({
             </Text>
           ) : null}
           <Textarea
+            className="text-reader-lg"
             value={content}
             onChangeText={onContentChange}
             editable={!editOff}

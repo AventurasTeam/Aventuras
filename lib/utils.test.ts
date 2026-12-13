@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { runAction } from './utils'
+import { cn, runAction } from './utils'
 
 const { errorSpy, toastErrorSpy } = vi.hoisted(() => ({
   errorSpy: vi.fn(),
@@ -58,5 +58,18 @@ describe('runAction', () => {
 
     expect(errorSpy).not.toHaveBeenCalled()
     expect(toastErrorSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('cn with the reader sizes', () => {
+  it('lets a reader size replace a fixed size, and a later fixed size replace it', () => {
+    expect(cn('text-xs', 'text-reader-xs')).toBe('text-reader-xs')
+    expect(cn('text-sm', 'text-reader-sm')).toBe('text-reader-sm')
+    expect(cn('text-sm text-fg-primary', 'text-reader-lg')).toBe('text-fg-primary text-reader-lg')
+    expect(cn('text-reader-lg', 'text-base')).toBe('text-base')
+  })
+
+  it('keeps the text color beside a reader size', () => {
+    expect(cn('text-fg-muted', 'text-reader-xs')).toBe('text-fg-muted text-reader-xs')
   })
 })

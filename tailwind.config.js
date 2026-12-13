@@ -72,6 +72,30 @@ module.exports = {
         ui: 'var(--font-ui)',
         mono: 'var(--font-mono)',
       },
+      // typography.md → Scale cascade: reader entry content opts in; chrome keeps the fixed steps.
+      fontSize: {
+        'reader-xs': [
+          'calc(var(--text-xs) * var(--reader-font-scale))',
+          {
+            lineHeight:
+              'calc(var(--leading-xs) * var(--leading-reading-multiplier) * var(--reader-font-scale))',
+          },
+        ],
+        'reader-sm': [
+          'calc(var(--text-sm) * var(--reader-font-scale))',
+          {
+            lineHeight:
+              'calc(var(--leading-sm) * var(--leading-reading-multiplier) * var(--reader-font-scale))',
+          },
+        ],
+        'reader-lg': [
+          'calc(var(--text-lg) * var(--reader-font-scale))',
+          {
+            lineHeight:
+              'calc(var(--leading-lg) * var(--leading-reading-multiplier) * var(--reader-font-scale))',
+          },
+        ],
+      },
       borderRadius: {
         sm: 'var(--radius-sm)',
         md: 'var(--radius-md)',
