@@ -1113,8 +1113,12 @@ doc read as well; no upgrade moved them.
 - **An id with no Anthropic row is looked up as sent.** No normalising
   wrapper and no helper: `getModelCapabilities(id)` in
   `@ai-sdk/anthropic/internal` (not stable API) gives `isKnownModel` and
-  the row's `sampling`; any thinking type drops temperature and topP,
-  and `onlyWithoutThinking` rows keep them only with reasoning off;
+  `rejectsSamplingParameters` (true where the row's `sampling` is
+  `false` or `"unknown"`), and the raw value, `onlyWithoutThinking`
+  included, is
+  `getAnthropicLanguageModelEntry(id).capabilities.language.sampling.temperature`
+  from the same entry point; any thinking type drops temperature and
+  topP, and `onlyWithoutThinking` rows keep them only with reasoning off;
   OpenAI drops both on its reasoning models. 7.11's open question on a
   model that takes no temperature carries the three (developer,
   2026-12-09).
