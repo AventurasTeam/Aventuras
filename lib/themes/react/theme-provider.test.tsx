@@ -114,6 +114,7 @@ describe('ThemeProvider — web', () => {
 
   it('ignores an unknown id in setTheme', () => {
     const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider })
+    act(() => result.current.setTheme(darkTheme.id))
     const before = result.current.theme.id
     act(() => result.current.setTheme('no-such-theme'))
     expect(result.current.theme.id).toBe(before)
