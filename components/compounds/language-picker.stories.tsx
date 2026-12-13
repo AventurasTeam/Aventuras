@@ -43,7 +43,7 @@ export const ListsEachLanguageByItsOwnName: Story = {
   play: async () => {
     await userEvent.click(trigger())
     const names = await optionNames()
-    // Containment plus one option per bundled language: Task 17's temporary `nl` adds an option.
+    // Containment plus one option per bundled language, so another bundled locale doesn't break it.
     expect(names).toEqual(expect.arrayContaining(['Deutsch (de)', 'English (en)']))
     expect(names).toHaveLength(bundledUiLanguages().length)
     await userEvent.keyboard('{Escape}')

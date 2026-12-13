@@ -41,5 +41,8 @@ export const StoredDiffersFromApplied: Story = {
   args: { value: 'en', appliedLanguage: 'zz' },
   play: async () => {
     expect(await screen.findByText(t('settings:language.restartNotice'))).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: t('common:languagePicker.label') }),
+    ).toHaveTextContent(/English \(en\)/)
   },
 }
