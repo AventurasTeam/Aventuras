@@ -2,16 +2,6 @@ import type { ProviderInstance } from '../../db'
 
 export type WireType = ProviderInstance['type']
 
-export const WIRE_TYPES: readonly WireType[] = [
-  'anthropic',
-  'openai',
-  'google',
-  'openrouter',
-  'nanogpt',
-  'nvidia-nim',
-  'openai-compatible',
-]
-
 /** A model id per type that the adapters' own tables know; openai-compatible's is unlisted. */
 export const WIRE_MODEL_IDS: Readonly<Record<WireType, string>> = {
   anthropic: 'claude-sonnet-4-5',
@@ -23,16 +13,18 @@ export const WIRE_MODEL_IDS: Readonly<Record<WireType, string>> = {
   'openai-compatible': 'local-model',
 }
 
+export const WIRE_TYPES = Object.keys(WIRE_MODEL_IDS) as readonly WireType[]
+
 // Port 9 (discard) is never dialled: every call goes through an injected fetch.
 const COMPATIBLE_ENDPOINT = 'http://127.0.0.1:9/v1'
 
 /**
  * One provider value per type: id `prov-<type>`, apiKey `key-<type>`, no endpoint except
- * openai-compatible's `http://127.0.0.1:9/v1`. `patch` lands last; its `type` never overrides.
+ * openai-compatible's `http://127.0.0.1:9/v1`. `patch` lands last.
  */
 export function wireProvider<T extends WireType>(
   type: T,
-  patch: Partial<ProviderInstance> = {},
+  patch: Partial<Omit<ProviderInstance, 'type'>> = {},
 ): ProviderInstance & { type: T } {
   return {
     id: `prov-${type}`,
@@ -53,7 +45,7 @@ export type CapturedRequest = {
   readonly body: Record<string, unknown> | undefined
 }
 
-export type WireReplyOptions = {
+type TextReplyOptions = {
   /** Reply text; default 'ok'. */
   readonly text?: string
   /** A chat-completions stream sends its text as these deltas, one frame each, in place of `text`. */
@@ -62,15 +54,36 @@ export type WireReplyOptions = {
   readonly finish?: 'stop' | 'length'
   /** Omit the usage block. Default false. Anthropic's schema requires usage, so its call fails. */
   readonly noUsage?: boolean
+  readonly reject?: never
+  readonly toolCall?: never
+}
+
+type ToolCallReplyOptions = {
+  /** Answer with one tool call instead of text. */
+  readonly toolCall: { readonly name: string; readonly input: Record<string, unknown> }
+  /** Omit the usage block. Default false. */
+  readonly noUsage?: boolean
+  readonly text?: never
+  readonly textDeltas?: never
+  readonly finish?: never
+  readonly reject?: never
+}
+
+type RejectionOptions = {
   /** A non-2xx status with this JSON body instead of a reply; `contentType` defaults to JSON. */
-  readonly reject?: {
+  readonly reject: {
     readonly status: number
     readonly body: unknown
     readonly contentType?: string
   }
-  /** Answer with one tool call instead of text. */
-  readonly toolCall?: { readonly name: string; readonly input: Record<string, unknown> }
+  readonly text?: never
+  readonly textDeltas?: never
+  readonly finish?: never
+  readonly noUsage?: never
+  readonly toolCall?: never
 }
+
+export type WireReplyOptions = TextReplyOptions | ToolCallReplyOptions | RejectionOptions
 
 const PROMPT_TOKENS = 10
 const COMPLETION_TOKENS = 2
