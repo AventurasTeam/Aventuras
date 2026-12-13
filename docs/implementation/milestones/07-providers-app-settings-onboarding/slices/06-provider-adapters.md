@@ -300,7 +300,10 @@ fetch and by one manual turn each.
   capability is not consulted: `Native` sends when it reads `false`
   (R2), and the roadmap item's capability gate is dropped.
 - **The nullable conversion, on the sent schema only.** Under `force-on`
-  the JSON Schema `jsonResponseFormatMiddleware` puts on the call
+  on the strict wires (`openai`, `openrouter`, `nanogpt`, `nvidia-nim`,
+  `openai-compatible`; `anthropic`, `google` and the stub get the
+  original schema, see [Implementation notes](#implementation-notes)), the JSON Schema
+  `jsonResponseFormatMiddleware` puts on the call
   (`generate.ts:540`) lists every property as required, and a property
   the Zod schema leaves optional becomes nullable (`anyOf` with `null`),
   at every depth the schema describes: nested objects, array items,
