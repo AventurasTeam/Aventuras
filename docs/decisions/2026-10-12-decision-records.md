@@ -183,6 +183,17 @@ Rejected details, from the design review:
   governs would block a push.
 - A required tag on every ADR: it forces a tag onto decisions that one directory already explains,
   and the vocabulary grows to cover them.
+- A docs-check pattern that finds reasons in summaries: English has too many ways to give one.
+- Exempting every migration from the anchor and doc-path checks: a new migration could then ship a
+  reference that breaks later. Checking only that a reference resolves fails the same way, because a
+  reference that resolves today is the kind that breaks later.
+- Prettier's default `proseWrap: preserve`: it keeps both wrapping styles, so wrapping keeps coming
+  up in review. `never` puts a long summary on one line, and a step that folds it after Prettier
+  lasts only until someone runs plain Prettier on the file. `always` folds summaries itself.
+- Formatting in `lint:ts`: CI's lint workflow skips `docs/**` and `*.md`, so a docs-only pull
+  request never runs it. The docs check runs on every pull request and every push.
+- Formatting every Markdown file in the repository: it would rewrite vendored files such as the
+  third-party licenses. `docs:gen` formats only `docs/` and the `AGENTS.md` files it writes.
 
 Two notices cover growth. Neither fails the check, even under `--strict`.
 
