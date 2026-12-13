@@ -22,7 +22,7 @@ import {
 } from '@/lib/themes'
 
 export type AppearanceSettingsPanelProps = {
-  /** The stored id: 'system' or a registry id. */
+  /** The stored id, unresolved: 'system', a registry id, or one the registry lacks. */
   themeId: string
   /** The registry id in effect, which 'system' resolved to. */
   activeThemeId: string

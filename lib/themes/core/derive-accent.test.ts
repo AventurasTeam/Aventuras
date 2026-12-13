@@ -49,7 +49,7 @@ function surfaceOf<T extends Theme>(theme: T): DeriveAccentSurface<T['mode']> {
   }
 }
 
-// HSL lightness, 0–100: the mean of the largest and smallest channel.
+// HSL lightness, 0–100.
 function hslLightness(hex: string): number {
   const channels = srgbChannels(hex)
   return ((Math.max(...channels) + Math.min(...channels)) / 2) * 100
