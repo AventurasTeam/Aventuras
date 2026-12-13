@@ -6,10 +6,11 @@ import type { JsonSchema } from './prompt-schema'
 type SchemaNode = Readonly<Record<string, unknown>>
 
 /**
- * The schema a `force-on` call sends (architecture.md → Structured output). At every object node,
- * nested, in array items, in union members and in `$defs`, every property is required, one the
- * original leaves optional is made nullable, and `additionalProperties` is `false`; `default`
- * keywords go. Strict structured output refuses an optional property.
+ * The schema a `force-on` call sends on the strict wires (architecture.md → Structured output). At
+ * every object node, nested, in array items, in union members and in `$defs`, every property is
+ * required, one the original leaves optional is made nullable, and an unset `additionalProperties`
+ * is `false`; `oneOf` becomes `anyOf` and `default` keywords go. Strict structured output refuses an
+ * optional property.
  */
 export function nativeJsonSchema(schema: JsonSchema): JsonSchema {
   const root: unknown = schema
