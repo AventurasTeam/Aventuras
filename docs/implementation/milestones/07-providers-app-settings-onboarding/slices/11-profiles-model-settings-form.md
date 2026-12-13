@@ -865,8 +865,9 @@ removes `setAssignments` and `quickWireModel` from it.
   gives `isKnownModel` and `rejectsSamplingParameters`, true where the
   row's `sampling` is `false` (every listed 5.x row and Opus 4.7 and
   4.8) or `"unknown"` (the generic row an unrecognised `claude-` id
-  takes, which drops temperature too). The raw row value,
-  `onlyWithoutThinking` included, is
+  takes, which drops temperature too). The raw row value (`true`,
+  `false`, `"unknown"`, or a `{ condition: … }` object on the rows that
+  take sampling only without thinking) is
   `getAnthropicLanguageModelEntry(id).capabilities.language.sampling.temperature`,
   which `/internal` also exports. Neither is the package's stable API.
   On Anthropic any thinking

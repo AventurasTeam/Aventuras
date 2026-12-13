@@ -862,14 +862,19 @@ Body accumulation during streaming happens **inside the wrapper**
 — no incremental sink updates during the stream. At stream end,
 `completeCall` fires once with the final concatenated body and
 `streamed: true`. UI shows the in-flight indicator throughout the
-stream, then resolves to completed in one transition.
+stream, then resolves to completed in one transition. An event stream
+answering a non-2xx status is a refusal, not a stream: the wrapper reads
+its body before handing the response on and completes the call with
+`streamed: false`, since a refused phase aborts the run's signal once
+the SDK has read the error, which would cut a read still running.
 
 **On native, a streamed body isn't captured.** The native fetch's
 response can't be cloned, and reading the stream itself would put a
-tee in every provider call. So the wrapper completes a streamed call at
-its headers, with `streamed: true`, `bodyCaptured: false` and no
-response body; its `durationMs` is then time to headers, not the
-stream's length. The request body is captured as everywhere else. No
+tee in every provider call. So the wrapper completes a streamed call, a
+refused one too, at its headers, with `streamed: true`,
+`bodyCaptured: false` and no response body; its `durationMs` is then
+time to headers, not the stream's length. The request body is captured
+as everywhere else. No
 other path sets `bodyCaptured`: every other branch completes with the
 body or fails the call. The narrative call is the one that streams, so
 on a phone its reply, piggyback block included, can't be inspected in

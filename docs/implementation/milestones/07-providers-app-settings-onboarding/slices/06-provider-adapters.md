@@ -1046,8 +1046,8 @@ the legacy row (budget thinking over 4,096, no ceiling):
 A row that can't turn thinking off sends `none` as its lowest setting:
 `claude-sonnet-5-5` as `thinking: { type: 'between_tools' }`, and
 `claude-opus-5-5` as `output_config.effort: 'low'` with no thinking
-field (the `claude-fable-5` rows share Opus 5.5's settings in the
-adapter's table). The test pins the first two.
+field (the `claude-fable-5` rows share Opus 5.5's thinking settings in
+the adapter's table). The test pins the Sonnet 5.5 and Opus 5.5 rows.
 
 Google (`@ai-sdk/google` 4.0.130), at a max output of 1,000. A budget
 model's `thinkingBudget` is a share of a fixed 65,536, capped per model
@@ -1114,11 +1114,12 @@ doc read as well; no upgrade moved them.
   wrapper and no helper: `getModelCapabilities(id)` in
   `@ai-sdk/anthropic/internal` (not stable API) gives `isKnownModel` and
   `rejectsSamplingParameters` (true where the row's `sampling` is
-  `false` or `"unknown"`), and the raw value, `onlyWithoutThinking`
-  included, is
+  `false` or `"unknown"`), and the raw value (`true`, `false`,
+  `"unknown"`, or a `{ condition: … }` object on the rows that take
+  sampling only without thinking) is
   `getAnthropicLanguageModelEntry(id).capabilities.language.sampling.temperature`
   from the same entry point; any thinking type drops temperature and
-  topP, and `onlyWithoutThinking` rows keep them only with reasoning off;
+  topP, and those rows keep them only with reasoning off;
   OpenAI drops both on its reasoning models. 7.11's open question on a
   model that takes no temperature carries the three (developer,
   2026-12-09).
@@ -1135,7 +1136,7 @@ doc read as well; no upgrade moved them.
 - **OpenAI is unproven on the wire**: no key for the manual turn
   (developer, 2026-12-09); the unit tests over its real adapter stand.
 
-**Decisions during the run (2026-12-13).**
+**Decisions during the run.**
 
 - **Only the strict wires get the converted schema.** `strict` stays
   `true` on OpenAI, OpenRouter and the OpenAI-compatible family, and
@@ -1145,15 +1146,53 @@ doc read as well; no upgrade moved them.
   Converted, a schema holds no optional property, so Anthropic's
   adapter, which sends a schema with more than ten optional properties
   through its JSON tool, would send every one through
-  `output_config.format`, and the converted classifier schemas carry 16
-  to 39 union-typed properties against the 16 Anthropic's structured
-  outputs allow a request; Gemini takes optional properties as they
+  `output_config.format`, and the converted fallback classifier and
+  periodic-pass schemas carry 18 to 39 union-typed properties, past the
+  16 Anthropic's structured outputs document for a request (read from
+  the docs, no call made); Gemini takes optional properties as they
   are. The null removal stays on every type, harmless on the
   unconverted path (developer, 2026-12-13). Left open: an OpenRouter
   `anthropic/` id under `force-on` still gets the converted schema, and
   may meet Anthropic's union limit after OpenRouter's translation;
   unverified, filed to
   [triage](../../../triage.md).
+- **Two shapes pass the conversion without its strict form.** A
+  `z.looseObject` keeps its `additionalProperties: {}`, and a root union
+  stays a root `anyOf` (its members converted); OpenAI's strict mode
+  refuses both. No production reply schema has either, so
+  `nativeJsonSchema` doesn't handle them.
+- **An empty model id isn't `unsupported`.** Master's reasoning
+  capability read an empty id as `unsupported`; `reasoningCapabilityOf`
+  reads only the flag and NanoGPT's thinking suffix, so an empty id is
+  `supported` unless its flag reads `false`, as the planning rule above
+  implies.
+- **OpenRouter's stream cancel is patched locally.**
+  `@openrouter/ai-sdk-provider` 3.1.0's `withStreamErrorHandling` calls
+  `reader.cancel(reason)` in its `cancel` and drops the promise, which
+  rejects when a stream is cancelled after the fetch body errored on
+  abort, so every mid-stream OpenRouter cancel logged
+  `app.unhandled_rejection`. `patches/@openrouter__ai-sdk-provider.patch`
+  adds `.catch(() => {})` there, in `dist/index.js` and
+  `dist/internal/index.js`. An in-app guard on the OpenRouter branch and
+  a test asserting the one leaked `AbortError` were the other two
+  options, not taken. Drop the patch once upstream handles that promise;
+  until then a bump of the package fails at patch-apply (developer).
+- **An event-stream refusal keeps its status in the call log.**
+  `createFetchWithCapture` reads a non-2xx `text/event-stream` reply
+  before handing it on and records it `streamed: false`
+  ([observability.md → Streaming](../../../../observability.md#streaming)):
+  read in the background, the refused phase's abort cut the read and
+  the call log lost the status. The bug predates this slice; it is on
+  main (developer).
+- **Google's reserved custom JSON paths stay camelCase.** As
+  [Custom JSON](#custom-json-c5) writes them, since custom JSON keys use
+  each wire's own names
+  ([`patterns/model-settings.md` → Fields](../../../../ui/patterns/model-settings.md#fields)).
+  A snake_case Gemini key (`system_instruction`,
+  `generation_config.max_output_tokens`) passes the reserved paths and
+  goes out beside the adapter's camelCase field; how Gemini treats the
+  duplicate is unverified. Filed to [triage](../../../triage.md) for
+  7.11's warning (developer, 2026-12-13).
 
 ### Manual turns per hosted type
 
@@ -1166,10 +1205,10 @@ reasoning level and the custom JSON were set in the slot's database
 with the app closed, since the form is 7.11's; each key was read from
 its file and never recorded. Captured calls were read from the
 renderer's diagnostics store, since the Diagnostics Hub has no call log
-yet; every auth header in them read `***`. The account behind
-OpenRouter's key had under a dollar of credit, so its calls and
-NanoGPT's `max_tokens` figures below ran with a max output of 2,048
-(set in the database), except where a cell says none.
+yet; every auth header in them read `***`. OpenRouter's and NanoGPT's
+calls ran with a max output of 2,048, set in the database, except
+OpenRouter's first `none` turn without the `provider` pin and both
+force-on structured calls, which went out with no `max_tokens`.
 
 The plan's Google model, `gemini-2.5-flash`, is closed to new users: its
 call answered "This model models/gemini-2.5-flash is no longer available
@@ -1180,23 +1219,25 @@ choice (developer, 2026-12-13). The Anthropic key first read 401
 (`invalid x-api-key`); the developer replaced it and the row ran on the
 new one.
 
-| Type       | Model id                                             | What the captured call showed                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `none`                              | `max`                                                                                                                                                                                   |
-| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anthropic  | `claude-haiku-4-5-20251001`                          | `api.anthropic.com/v1/messages`, `x-api-key: ***`, `x-aventuras-probe: ***`, `anthropic-version` and `anthropic-dangerous-direct-browser-access: true`; `thinking: {type: 'disabled'}` for `none`, `thinking: {type: 'enabled', budget_tokens: 60800}` for `max` (Task 8's figure), `max_tokens` 64,000 on both; `metadata.user_id` `aventuras-manual-7-6`.                                                                                                                          | accepted (200)                      | accepted (200), 16,890 thinking tokens                                                                                                                                                  |
-| Google     | `gemini-3.5-flash-lite`                              | `generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse`, `x-goog-api-key: ***`; `generationConfig.thinkingConfig.thinkingLevel` `minimal` for `none` and `high` with `includeThoughts: true` for `max`, as Task 8's table has for a level model; `topK: 40` beside them; `safetySettings` five entries at `BLOCK_NONE`, `HARM_CATEGORY_CIVIC_INTEGRITY` among them.                                                                    | accepted (200)                      | accepted (200), 1,634 thought tokens on the narrative call                                                                                                                              |
-| OpenRouter | `anthropic/claude-sonnet-4.5`                        | `openrouter.ai/api/v1/chat/completions`, `authorization: ***`, `http-referer: https://github.com/AventurasTeam`, `x-openrouter-title: Aventuras`; `reasoning.effort` `none`, then `max`; `stream_options.include_usage: true`; `user: aventuras-manual-7-6` sent. The `provider` pin `order: ["Anthropic"]` with `allow_fallbacks: false` (and again as `"anthropic"`) answered 404 on this account, so the turns below ran without it; the pin itself reached the wire in the body. | accepted (200), no reasoning tokens | accepted (200), 454 reasoning tokens on the narrative call                                                                                                                              |
-| NanoGPT    | `tencent/hy4-flash`, `inception/mercury-2.5-preview` | `nano-gpt.com/api/v1/chat/completions`, `authorization: ***`; `reasoning_effort` `none`, then `max`; `seed: 7`; `stream_options.include_usage: true`; `max_tokens` the profile's 2,048 and never the custom JSON's 5.                                                                                                                                                                                                                                                                | accepted (200) on both              | refused (400: "Tencent Hy4 Flash does not support reasoning_effort."; and on Mercury, "Invalid value for reasoning_effort ... \"max\". Supported values are: none, low, medium, high.") |
-| NVIDIA NIM | `nvidia/nemotron-3.5-lightning-30b-a3b`              | `integrate.api.nvidia.com/v1/chat/completions`, `authorization: ***`; `reasoning_effort` `none`, then `max`; `seed: 7`; `stream_options.include_usage: true`.                                                                                                                                                                                                                                                                                                                        | accepted (200), no reasoning tokens | accepted (200), 532 reasoning tokens on the narrative call and 26,643 on the next classifier call                                                                                       |
-| OpenAI     | —                                                    | Not run: no key (developer, 2026-12-09), so this criterion stays open for it                                                                                                                                                                                                                                                                                                                                                                                                         | —                                   | —                                                                                                                                                                                       |
+| Type       | Model id                                             | What the captured call showed                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `none`                                                                                                                                  | `max`                                                                                                                                                                                   |
+| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic  | `claude-haiku-4-5-20251001`                          | `api.anthropic.com/v1/messages`, `x-api-key: ***`, `x-aventuras-probe: ***`, `anthropic-version` and `anthropic-dangerous-direct-browser-access: true`; `thinking: {type: 'disabled'}` for `none`, `thinking: {type: 'enabled', budget_tokens: 60800}` for `max` (the 95 % share of the 64,000 row), `max_tokens` 64,000 on both; `metadata.user_id` `aventuras-manual-7-6`.                                                                                                         | accepted (200)                                                                                                                          | accepted (200), 16,890 thinking tokens                                                                                                                                                  |
+| Google     | `gemini-3.5-flash-lite`                              | `generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent?alt=sse`, `x-goog-api-key: ***`; `generationConfig.thinkingConfig.thinkingLevel` `minimal` for `none` and `high` with `includeThoughts: true` for `max`, as the Google table above has for a level model; `topK: 40` beside them; `safetySettings` five entries at `BLOCK_NONE`, `HARM_CATEGORY_CIVIC_INTEGRITY` among them.                                                            | accepted (200)                                                                                                                          | accepted (200), 1,634 thought tokens on the narrative call                                                                                                                              |
+| OpenRouter | `anthropic/claude-sonnet-4.5`                        | `openrouter.ai/api/v1/chat/completions`, `authorization: ***`, `http-referer: https://github.com/AventurasTeam`, `x-openrouter-title: Aventuras`; `reasoning.effort` `none`, then `max`; `stream_options.include_usage: true`; `user: aventuras-manual-7-6` sent. The `provider` pin `order: ["Anthropic"]` with `allow_fallbacks: false` (and again as `"anthropic"`) answered 404 on this account, so the turns below ran without it; the pin itself reached the wire in the body. | accepted (200), no reasoning tokens                                                                                                     | accepted (200), 454 reasoning tokens on the narrative call                                                                                                                              |
+| NanoGPT    | `tencent/hy4-flash`, `inception/mercury-2.5-preview` | `nano-gpt.com/api/v1/chat/completions`, `authorization: ***`; `reasoning_effort` `none`, then `max`; `seed: 7`; `stream_options.include_usage: true`; `max_tokens` the profile's 2,048 and never the custom JSON's 5.                                                                                                                                                                                                                                                                | accepted (200) on both                                                                                                                  | refused (400: "Tencent Hy4 Flash does not support reasoning_effort."; and on Mercury, "Invalid value for reasoning_effort ... \"max\". Supported values are: none, low, medium, high.") |
+| NVIDIA NIM | `nvidia/nemotron-3.5-lightning-30b-a3b`              | `integrate.api.nvidia.com/v1/chat/completions`, `authorization: ***`; `reasoning_effort` `none`, then `max`; `seed: 7`; `stream_options.include_usage: true`.                                                                                                                                                                                                                                                                                                                        | accepted (200), no reasoning tokens; the committed `ai_reply` opened with a raw `<state>` block, nemotron breaking the piggyback format | accepted (200), 532 reasoning tokens on the narrative call and 26,643 on the next classifier call                                                                                       |
+| OpenAI     | —                                                    | Not run: no key (developer, 2026-12-09), so this criterion stays open for it                                                                                                                                                                                                                                                                                                                                                                                                         | —                                                                                                                                       | —                                                                                                                                                                                       |
 
 - **The custom header** (Anthropic): `x-aventuras-probe` captured as
   `***` on both turns, each answered 200.
-- **OpenRouter's cache read (D4):** `anthropic/claude-sonnet-4.5`,
+- **OpenRouter's cache read**, the check that keeps the cache marker on
+  OpenRouter's `anthropic/` ids: `anthropic/claude-sonnet-4.5`,
   system prefix 9,283 characters, the same on both calls and marked
   with `cache_control`; the first call wrote 2,134 tokens, the second
   read 2,134. Kept. The calls ran without the `provider` pin (it
-  answered 404), so the upstream wasn't confirmed as Anthropic's own,
-  and the seeded system prefix (1,530 characters, under Anthropic's
+  answered 404, its routing listing only `amazon-bedrock` endpoints), so
+  Amazon Bedrock served the cache read, not Anthropic's own API, and the
+  seeded system prefix (1,530 characters, under Anthropic's
   1,024-token minimum) was lengthened for this check by a 7,786
   character setting in the story's definition, restored afterwards.
 - **Force-on through OpenRouter on `openai/gpt-5-mini`:**
@@ -1207,18 +1248,20 @@ new one.
   answered 200 with it in the body), so the five categories stay. With
   `maxOutput` 256 and `low`: `maxOutputTokens: 256` and
   `thinkingLevel: 'low'` with `includeThoughts: true` sent, finish
-  `MAX_TOKENS`, 252 output tokens, and the reply committed with its
-  text as a cut-off block (a `provider.reply_cut_off` log, outcome
-  `in-block`), not as a failure. No thoughts were spent on either call
-  (`totalTokenCount` equals prompt plus output), so whether Gemini
-  counts thoughts against `maxOutputTokens` went unexercised on this
-  level model as on budget ones: M1 stays unproven. One
+  `MAX_TOKENS`, 252 output tokens, and the prose committed whole, the
+  cut falling inside its trailing state block (a
+  `provider.reply_cut_off` log, outcome `in-block`, no `cutOff` mark),
+  not as a failure. No thoughts were spent on either `low`/256 call
+  (narrative and classifier; `totalTokenCount` equals prompt plus
+  output), so whether Gemini counts thoughts against `maxOutputTokens`
+  went unexercised on this level model as on budget ones. One
   `streamGenerateContent` call per narrative reply on every Google
   turn: no `CONTINUATION` follow-up seen.
 - **NanoGPT:** chat on `nano-gpt.com/api/v1` answered 200; the
   reserved `max_tokens` dropped, logged at debug.
   `qwen/qwen3.6-35b-a3b:thinking` with `none`: 200, no reasoning (0
-  reasoning tokens), so D2 stands.
+  reasoning tokens), so the level going out as stored, never lifted to
+  `medium`, stands.
 - **NVIDIA NIM in the packaged app** (`pnpm build:desktop:linux`,
   `app://bundle`): `nvidia/nemotron-3.5-lightning-30b-a3b`, 2026-12-13,
   the turn committed with a new `ai_reply` and no `systemFailure`. No
