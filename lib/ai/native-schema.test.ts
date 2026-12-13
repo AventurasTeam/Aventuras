@@ -450,6 +450,16 @@ describe('withoutAddedNulls', () => {
     expect(withoutAddedNulls({ kind: 'a', tag: null }, json)).toStrictEqual({ kind: 'a' })
   })
 
+  it('prefers a member that admits the nulls over one that admits them only as added', () => {
+    const schema = z.union([
+      z.object({ kind: z.literal('a').optional(), note: z.string().optional() }),
+      z.object({ kind: z.null(), note: z.string().nullable() }),
+    ])
+    const reply = { kind: null, note: null }
+
+    expect(schema.parse(withoutAddedNulls(reply, toJson(schema)))).toStrictEqual(reply)
+  })
+
   it('reads a $ref through the original schema', () => {
     expect(
       withoutAddedNulls({ home: { name: 'h', note: null }, away: null }, REF_SCHEMA),

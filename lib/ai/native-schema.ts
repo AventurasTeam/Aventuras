@@ -127,20 +127,25 @@ function stripObject(
 }
 
 // The member whose constants, enums and closed keys allow `value`, one holding every key it
-// requires first: a reply may leave out a key that has a default and still name its member.
+// requires first: a reply may leave out a key that has a default and still name its member. One
+// that takes each null as sent wins over one that takes a null only as the conversion's.
 function memberFor(
   value: object,
   members: readonly unknown[],
   root: SchemaNode,
 ): SchemaNode | undefined {
-  const candidates = members.flatMap((member) => {
+  const targets = members.flatMap((member) => {
     const target = isJsonObject(member) ? deref(member, root, new Set()) : undefined
-    return target !== undefined && couldBe(value, target, root) ? [target] : []
+    return target === undefined ? [] : [target]
   })
-  return candidates.find((target) => holdsRequired(value, target)) ?? candidates[0]
+  const pick = (addedNulls: boolean): SchemaNode | undefined => {
+    const candidates = targets.filter((target) => couldBe(value, target, root, addedNulls))
+    return candidates.find((target) => holdsRequired(value, target)) ?? candidates[0]
+  }
+  return pick(false) ?? pick(true)
 }
 
-function couldBe(value: object, node: SchemaNode, root: SchemaNode): boolean {
+function couldBe(value: object, node: SchemaNode, root: SchemaNode, addedNulls: boolean): boolean {
   if (unionOf(node).length > 0) return true
   if (Array.isArray(value)) return admitsKind(node, 'array')
   if (!admitsKind(node, 'object') || !isJsonObject(value)) return false
@@ -149,7 +154,7 @@ function couldBe(value: object, node: SchemaNode, root: SchemaNode): boolean {
   return Object.entries(value).every(([key, field]) => {
     if (!Object.hasOwn(properties, key)) return node.additionalProperties !== false
     // A null for an optional property may be the conversion's, which strip removes.
-    if (field === null && !required.has(key)) return true
+    if (addedNulls && field === null && !required.has(key)) return true
     const prop = properties[key]
     const fixed = isJsonObject(prop) ? deref(prop, root, new Set()) : undefined
     if (fixed === undefined) return true
