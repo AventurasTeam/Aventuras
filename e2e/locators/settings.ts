@@ -1,8 +1,9 @@
 import type { Locator, Page } from '@playwright/test'
 
 import type { ProviderType } from '@/lib/ai'
+import type { ReaderFontScale } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
-import type { CuratedAccentSlot } from '@/lib/themes'
+import type { CuratedAccentSlot, ThemeNameKey } from '@/lib/themes'
 
 import { copyPattern, escapeRegExp, t } from '../harness/i18n'
 
@@ -29,7 +30,7 @@ const ACCENT_SWATCH_HEX = {
 } as const satisfies Record<CuratedAccentSlot, string>
 
 // A theme option is named by its display name: System, or a theme's nameKey through t().
-type ThemeOptionKey = 'system' | 'defaultLight' | 'defaultDark' | 'parchment' | 'aventuras'
+type ThemeOptionKey = 'system' | (ThemeNameKey extends `settings:themes.${infer K}` ? K : never)
 
 // App Settings controls resolve through i18n keys (docs/testing.md → Selector strategy, Tier 2);
 // card/row anchors are Tier 3.
@@ -234,7 +235,7 @@ export const appSettings = {
       }),
 
   // Exact: `L` is inside `XL`.
-  fontSizeOption: (page: Page, scale: 'sm' | 'md' | 'lg' | 'xl'): Locator =>
+  fontSizeOption: (page: Page, scale: ReaderFontScale): Locator =>
     page
       .getByRole('radiogroup', {
         name: knownCopy('settings:appearance.fontSize.label'),
