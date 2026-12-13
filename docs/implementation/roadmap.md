@@ -1431,6 +1431,17 @@ own.
   window it opens has no registered trigger, so closing that drops focus
   to `<body>` too. The memory banner's run-state `Cancel` does the same.
   Read, not run; routed from triage 2026-11-14.
+- **M9.6 — Open-source credits in App Settings · About, with the
+  third-party licence notices.** The packaged app bundles code from
+  about 873 production packages (`pnpm licenses list --prod --json`
+  reports them, under 23 licences), many under MIT, BSD or Apache terms
+  that require their notices to ship with it. Slice 7.10 ships About
+  with the version, OS, licence and repository only
+  ([`app-settings.md → APP · About`](../ui/screens/app-settings/app-settings.md#app--about)):
+  a direct-dependency list would meet no notice obligation, and this
+  slice's packaging work would replace a generator written then. Land
+  the credits in About beside the notices the packaging settles.
+  Routed from Slice 7.10's planning (2026-12-13).
 
 **Gates.** M8 (every user-facing surface must exist before the
 visual audit, and translation must round-trip cleanly through
