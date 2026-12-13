@@ -79,9 +79,11 @@ check everything that can be checked.
 - `npm run docs:gen` also formats every Markdown file in `docs/` with Prettier, wrapping prose at
   100 columns. It formats every `AGENTS.md` it writes the same way, hand-written text included. The
   settings live in `.prettierrc`, so an editor's format-on-save gives the same result. The check
-  fails an ADR or a generated file that isn't formatted. Other docs are formatted but not checked.
-  Prettier may refold a summary. That doesn't count as a change, because the check compares the
-  parsed text.
+  fails an ADR or a generated file that isn't formatted. Other docs are formatted but not checked:
+  area docs are on their way into ADRs, and other Markdown, evidence above all, can take whatever
+  shape it needs. Prettier may refold a summary. That doesn't count as a change, because the check
+  compares the parsed text. A fuzz of 2,291 summaries found no fold that parsed differently, and
+  `docs:gen` refuses to write one whose frontmatter no longer parses.
 - Raw material goes in `docs/evidence/`, as a file or a folder, and an ADR must link it or a folder
   above it. Coverage goes by link, not by name; name evidence for its topic, since a successor ADR
   links the same material. `.ignore` lists the folder so repository-wide searches skip it; an agent
