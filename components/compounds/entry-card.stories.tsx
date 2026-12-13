@@ -3755,6 +3755,26 @@ export const ReaderFontScaleOptIn: StoryT = {
     const chromeAtOne = chromeBoxes()
     expect(chromeAtOne[0][0]).toBe(12)
 
+    document.documentElement.style.setProperty(READER_SCALE, '0.85')
+    expect(computedSizes(sites)).toEqual({
+      plainProse: [15.3, 23.8],
+      richProse: [15.3, 23.8],
+      systemBody: [15.3, 23.8],
+      heldText: [11.9, 17],
+      editTextarea: [15.3, 23.8],
+      footerLabel: [10.2, 13.6],
+    })
+
+    document.documentElement.style.setProperty(READER_SCALE, '1.2')
+    expect(computedSizes(sites)).toEqual({
+      plainProse: [21.6, 33.6],
+      richProse: [21.6, 33.6],
+      systemBody: [21.6, 33.6],
+      heldText: [16.8, 24],
+      editTextarea: [21.6, 33.6],
+      footerLabel: [14.4, 19.2],
+    })
+
     document.documentElement.style.setProperty(READER_SCALE, '1.4')
     expect(computedSizes(sites)).toEqual({
       plainProse: [25.2, 39.2],
@@ -3809,5 +3829,67 @@ export const RichHeadingLeadingFollowsItsSize: StoryT = {
     document.documentElement.style.setProperty(READER_SCALE, '1.4')
     expectHeadingLeadingClearsItsSize(heading)
     expect(fontAndLeading(body!)).toEqual([25.2, 39.2])
+  },
+}
+
+const SCALE_INLINE_SIZED =
+  'The tide turns against the harbour wall and every lantern on the quay gutters at once'
+
+function inlineSized(root: ParentNode): HTMLElement | null {
+  return (
+    Array.from(root.querySelectorAll<HTMLElement>('p[style]')).find(
+      (p) => p.textContent?.includes(SCALE_INLINE_SIZED) === true,
+    ) ?? null
+  )
+}
+
+// Wrapped, and laid on lines of its own size's ratio, never the body's 28 px.
+function expectInlineSizedLeading(el: Element, expected: [number, number]) {
+  const [, lineHeight] = fontAndLeading(el)
+  expect(Math.round(el.getBoundingClientRect().height / lineHeight)).toBeGreaterThanOrEqual(2)
+  expect(fontAndLeading(el)).toEqual(expected)
+}
+
+/** Text a reply sizes up inline takes the reading leading as a factor of its own size. */
+export const InlineSizedTextLeadingFollowsItsSize: StoryT = {
+  parameters: { layout: 'padded' },
+  beforeEach: resetReaderScale,
+  render: () => (
+    <View className="flex-col gap-4" style={{ width: 600 }}>
+      <View testID="inline-plain">
+        <EntryCard
+          {...baseProps}
+          kind="ai_reply"
+          content={`<p style="font-size:2em">${SCALE_INLINE_SIZED}</p>`}
+          meta={aiMeta}
+        />
+      </View>
+      <View testID="inline-rich">
+        <EntryCard
+          {...baseProps}
+          kind="ai_reply"
+          content={`<style>@keyframes x { to { opacity: 1 } }</style>\n\n<p style="font-size:2em">${SCALE_INLINE_SIZED}</p>`}
+          meta={aiMeta}
+        />
+      </View>
+    </View>
+  ),
+  play: async () => {
+    const plain = inlineSized(narrativeIsland(scaleCard('inline-plain')))
+    expect(plain).not.toBeNull()
+    const rich = await waitFor(() => {
+      const found = Array.from(scaleCard('inline-rich').querySelectorAll('div'))
+        .map((div) => (div.shadowRoot == null ? null : inlineSized(div.shadowRoot)))
+        .find((p) => p != null)
+      expect(found).toBeDefined()
+      return found!
+    })
+
+    expectInlineSizedLeading(plain!, [36, 56])
+    expectInlineSizedLeading(rich, [36, 56])
+
+    document.documentElement.style.setProperty(READER_SCALE, '1.4')
+    expectInlineSizedLeading(plain!, [50.4, 78.4])
+    expectInlineSizedLeading(rich, [50.4, 78.4])
   },
 }

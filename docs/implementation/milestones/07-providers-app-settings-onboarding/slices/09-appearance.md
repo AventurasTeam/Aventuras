@@ -671,6 +671,14 @@ migration `0026_m7_reader_font_scale` alone (C11), then everything else.
   `rail_pref_write_stale` at warn, since the rail's canon says nothing
   of a stale copy. 7.13's Step 1 inherits the error (its Open
   questions).
+- **The reading leading as a ratio (R8, slice review).** typography.md's
+  Scale cascade states the reading line height as its pair's unitless
+  ratio (`calc(28 / 18 * var(--leading-reading-multiplier))`), so text
+  a reply sizes up inline inherits it as a factor instead of the body's
+  28 px. The `text-reader-*` utilities, `.narrative-html` and the
+  rich-entry host follow; a unit test ties each restated ratio to its
+  px tokens. The rich-entry heading rule (`line-height: 1.25`) is gone,
+  its story kept as the pin.
 
 ### Provisional choices
 

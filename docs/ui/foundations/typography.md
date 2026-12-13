@@ -101,9 +101,10 @@ Paired `--leading-*` tokens carry the line-height values:
 `--leading-xs` (16 px), `--leading-sm` (20 px), `--leading-base`
 (24 px), `--leading-lg` (28 px), `--leading-xl` (28 px),
 `--leading-2xl` (32 px), `--leading-3xl` (36 px). Use sites
-reference both size and leading tokens directly; the
-[per-font leading multiplier](#per-font-leading-multiplier)
-scales `--leading-*` for reading-text only.
+reference both size and leading tokens directly. Reading-text sites
+state the pair as a unitless ratio instead (see
+[Scale cascade](#scale-cascade)), which the
+[per-font leading multiplier](#per-font-leading-multiplier) scales.
 
 ### Weights
 
@@ -160,11 +161,12 @@ property at the document root:
 ```
 
 Reading-text use sites (anything rendering `--font-reading`)
-compute their line-height with the multiplier:
+compute their line-height with the multiplier, as their pair's
+unitless ratio (see [Scale cascade](#scale-cascade)):
 
 ```css
 font-size: var(--text-lg);
-line-height: calc(var(--leading-lg) * var(--leading-reading-multiplier));
+line-height: calc(28 / 18 * var(--leading-reading-multiplier));
 ```
 
 UI text (`--font-ui`) and mono (`--font-mono`) use sites reference
@@ -250,15 +252,25 @@ Reading-text use sites in the reader compute size as:
 
 ```css
 font-size: calc(var(--text-lg) * var(--reader-font-scale));
-line-height: calc(var(--leading-lg) * var(--leading-reading-multiplier) * var(--reader-font-scale));
+line-height: calc(28 / 18 * var(--leading-reading-multiplier));
 ```
 
-Three terms multiply for reading-body line-height: locked leading
-× theme multiplier × user reader scale. All three default to 1.0;
-the calc collapses to the locked value when nothing's customized.
+The line height is a unitless ratio, `--leading-lg` over `--text-lg`
+(28 px / 18 px ≈ 1.556), inherited as a factor of each descendant's own
+size: a length is inherited as that length, so text a reply sizes up
+inline would overlap its own wrapped lines.
 
-A smaller scaled site uses its own size's pair in the same calc:
-`--text-xs` with `--leading-xs`, `--text-sm` with `--leading-sm`.
+Three terms multiply for reading-body line-height: locked ratio ×
+theme multiplier × the scaled size. The scale and the multiplier
+default to 1.0, so the line height collapses to the locked 28 px when
+nothing's customized: 18 px × 28 / 18 at `M`, 25.2 px × 28 / 18 =
+39.2 px at `XL`.
+
+A smaller scaled site uses its own size's ratio in the same calc:
+`16 / 12` with `--text-xs`, `20 / 14` with `--text-sm`. The ratios
+restate the px tokens as numbers: dividing one length by another
+(`calc(var(--leading-lg) / var(--text-lg))`) is newer CSS, unverified
+in the Android System WebView the reader document runs in.
 
 ### Scope
 
