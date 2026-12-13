@@ -38,6 +38,7 @@ check everything that can be checked.
      governs; an `ADR(slug)` comment marks a single site.
   3. It constrains work across areas: a tagged ADR, listed in `docs/README.md`.
   4. Every change must follow it: `cross-cutting: true`, which also copies it into `AGENTS.md`.
+     Every agent loads that block in every session, so it holds at most 40 decisions.
 - A refinement of a recorded decision amends that ADR, and so does a new choice that falls under
   one. Neither gets an ADR of its own.
 - Each decision is one MADR-style file, `docs/decisions/YYYY-MM-DD-slug.md`. The slug is its ID. The
@@ -46,7 +47,8 @@ check everything that can be checked.
   status field.
 - The summary gives the rule as an instruction:
   - Add a short reason only when the rule looks wrong or arbitrary without one, so an agent might
-    "fix" it. Every other reason goes in the body.
+    "fix" it. Every other reason goes in the body. Agents load summaries far more often than bodies:
+    the cross-cutting ones in every session, a scoped one whenever they read its directory.
   - An exception that's part of the rule goes in it ("use `foo` for `bar`, except when `baz`"). Long
     or rare exceptions go in the body.
   - It doesn't point to its own file, since every list that shows it links there.
