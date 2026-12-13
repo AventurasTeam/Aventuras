@@ -145,9 +145,15 @@ describe('setReaderRailCollapsed', () => {
 })
 
 describe('setAppearanceDensity', () => {
-  it('persists the density, preserves sibling appearance keys, and rehydrates the store', async () => {
-    await setAppearanceDensity('compact', { db, runInTransaction })
+  it('persists each density, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setAppearanceDensity('comfortable', { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      density: 'comfortable',
+    })
+    expect(storedAppearance().density).toBe('comfortable')
 
+    await setAppearanceDensity('compact', { db, runInTransaction })
     expect(await readAppearance()).toEqual({
       ...APP_SETTINGS_DEFAULTS.appearance,
       density: 'compact',
@@ -157,14 +163,20 @@ describe('setAppearanceDensity', () => {
 })
 
 describe('setReaderFontScale', () => {
-  it('persists the step, preserves sibling appearance keys, and rehydrates the store', async () => {
-    await setReaderFontScale('xl', { db, runInTransaction })
-
+  it('persists each step, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setReaderFontScale('lg', { db, runInTransaction })
     expect(await readAppearance()).toEqual({
       ...APP_SETTINGS_DEFAULTS.appearance,
-      readerFontScale: 'xl',
+      readerFontScale: 'lg',
     })
-    expect(storedAppearance().readerFontScale).toBe('xl')
+    expect(storedAppearance().readerFontScale).toBe('lg')
+
+    await setReaderFontScale('sm', { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      readerFontScale: 'sm',
+    })
+    expect(storedAppearance().readerFontScale).toBe('sm')
   })
 })
 
