@@ -154,7 +154,10 @@ export function plotIconOptions(current: string | null): SelectOption[] {
       : PLOT_ICON_KEYS
   return [
     { value: NO_ICON, label: t('plot:fields.iconNone') },
-    ...keys.map((key) => ({ value: key, label: key })),
+    ...keys.map((key) => ({
+      value: key,
+      label: isPlotIconKey(key) ? t(`plot:fields.icons.${key}`) : key,
+    })),
   ]
 }
 

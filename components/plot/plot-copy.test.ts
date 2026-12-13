@@ -46,6 +46,15 @@ describe('plot icon options', () => {
     ).toEqual(['sparkles', 'eye'])
   })
 
+  it('labels a catalog key by its name and an unknown stored key as itself', () => {
+    expect(plotIconOptions('lantern').map((o) => o.label)).toEqual([
+      'No icon',
+      'lantern',
+      'Sparkles',
+      'Eye',
+    ])
+  })
+
   it('round-trips none as null and a key as itself', () => {
     const none = plotIconOptions(null)[0]
     expect(none.label).toBe('No icon')
