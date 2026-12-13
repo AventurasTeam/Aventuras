@@ -51,6 +51,9 @@ test.describe('a stored UI language no bundle has', () => {
     })
     const labelOf = (role: string) => items.find((item) => item.role === role)?.label
 
+    // Electron's own default menu binds reload, and on Linux labels close and quit as English does:
+    // without this, a main that never set its menu would still pass the label checks.
+    expect(items.map((item) => item.role?.toLowerCase())).not.toContain('reload')
     // English's labels equal Electron's defaults: which table labelled the menu is app-menu.test.ts's.
     expect(labelOf('close')).toBe(en.menu.close)
     expect(labelOf('quit')).toBe(en.menu.quit)
