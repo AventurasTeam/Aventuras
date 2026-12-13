@@ -663,6 +663,19 @@ migration `0026_m7_reader_font_scale` alone (C11), then everything else.
     group on every tier (`Default` carries a description), so
     onboarding's Step 1 text and both wireframes draw it that way.
 
+### Provisional choices
+
+The slice coordinator made this call; the developer confirms it at
+review.
+
+- **A `System` pick over an unregistered stored theme id.**
+  `ThemePicker` shows System for an id the registry lacks, and
+  `Select` drops a pick equal to the displayed value, so picking System
+  there writes nothing. Left as is: the root resolves an unknown id to
+  the OS scheme's theme, as it does `'system'`, so nothing visible
+  changes. Filed in triage with the fix shape: a repeat-detection value
+  on `Select`, or the picker writing `'system'`.
+
 ### Device and desktop checks
 
 At the slice's head, on worker slot 2:
@@ -693,7 +706,7 @@ nested storeless provider's leftover `data-theme`, spacing.md's
 `data-density` target, the `--font-weight-*` name drift, the dev
 entry-card document ignoring the stored appearance, `min-h-touch`
 missing from tailwind-merge, forms.md's SwitchRow drift and `Select`'s
-radio rows lacking a phone touch floor.
+radio rows lacking a phone touch floor, and the `System` pick above.
 
 ### Migration boot check
 
