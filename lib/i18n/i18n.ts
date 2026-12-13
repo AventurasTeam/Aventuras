@@ -12,6 +12,17 @@ import settings from '@/locales/en/settings.json'
 import storySettings from '@/locales/en/story-settings.json'
 import wizard from '@/locales/en/wizard.json'
 import world from '@/locales/en/world.json'
+import chaptersNl from '@/locales/nl/chapters.json'
+import commonNl from '@/locales/nl/common.json'
+import embedderNl from '@/locales/nl/embedder.json'
+import historyNl from '@/locales/nl/history.json'
+import landingNl from '@/locales/nl/landing.json'
+import plotNl from '@/locales/nl/plot.json'
+import readerNl from '@/locales/nl/reader.json'
+import settingsNl from '@/locales/nl/settings.json'
+import storySettingsNl from '@/locales/nl/story-settings.json'
+import wizardNl from '@/locales/nl/wizard.json'
+import worldNl from '@/locales/nl/world.json'
 
 const resources = {
   en: {
@@ -26,6 +37,19 @@ const resources = {
     storySettings,
     wizard,
     world,
+  },
+  nl: {
+    chapters: chaptersNl,
+    common: commonNl,
+    embedder: embedderNl,
+    history: historyNl,
+    landing: landingNl,
+    plot: plotNl,
+    reader: readerNl,
+    settings: settingsNl,
+    storySettings: storySettingsNl,
+    wizard: wizardNl,
+    world: worldNl,
   },
 } as const
 

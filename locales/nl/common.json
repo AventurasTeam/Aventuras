@@ -1,0 +1,460 @@
+{
+  "languageName": "Pseudo-Nederlands",
+  "cancel": "[Çáñçéļ]",
+  "close": "[Çļóšé]",
+  "save": "[Šávé]",
+  "disabledWithReason": "[{{label}}, {{reason}}]",
+  "countSuffix": "[({{value}})]",
+  "labelWithCount": "[{{label}} ({{value}})]",
+  "entryRef": "[éñţŕý #{{n}}]",
+  "entryRefDangling": "[Éñţŕý ñó ļóñĝéŕ éxíšţš]",
+  "truncationWarning": "[{{model}} máý ĥávé ðŕóþþéð þáŕţ óf ţĥé þŕómþţ: íţ çóúñţéð {{reported, number}} ţóķéñš ŵĥéŕé ábóúţ {{estimate, number}} ŵéŕé šéñţ. Šéţ íţš çóñţéxţ ŵíñðóŵ.]",
+  "relativeTime": {
+    "justNow": "[ĵúšţ ñóŵ]",
+    "minutes_one": "[{{count}}m áĝó]",
+    "minutes_other": "[{{count}}m áĝó]",
+    "hours_one": "[{{count}}ĥ áĝó]",
+    "hours_other": "[{{count}}ĥ áĝó]",
+    "days_one": "[{{count}}ð áĝó]",
+    "days_other": "[{{count}}ð áĝó]",
+    "date": "[{{date, datetime(day: numeric)}} {{date, datetime(month: short)}}, {{date, datetime(hour: 2-digit; minute: 2-digit; hourCycle: h23)}}]",
+    "dateWithYear": "[{{date, datetime(day: numeric)}} {{date, datetime(month: short)}} {{date, datetime(year: numeric)}}, {{date, datetime(hour: 2-digit; minute: 2-digit; hourCycle: h23)}}]"
+  },
+  "entryKind": {
+    "opening": "[óþéñíñĝ]",
+    "user_action": "[áçţíóñ]",
+    "ai_reply": "[ŕéþļý]",
+    "system": "[šýšţém]"
+  },
+  "calendarPicker": {
+    "ariaLabel": "[Çáļéñðáŕš]",
+    "searchPlaceholder": "[Šéáŕçĥ çáļéñðáŕš]",
+    "triggerPlaceholder": "[Šéļéçţ á çáļéñðáŕ…]",
+    "manageInVault": "[Máñáĝé çáļéñðáŕš íñ Váúļţ →]",
+    "tiers": "[Ţíéŕš]",
+    "subdivisions": "[Šúb-ðívíšíóñš]",
+    "eras": "[Éŕáš]",
+    "sampleRender": "[Šámþļé ŕéñðéŕ]"
+  },
+  "colorPicker": {
+    "customColor": "[Çúšţóm çóļóŕ]",
+    "pickCustomColor": "[Þíçķ çúšţóm çóļóŕ]",
+    "customColorValue": "[Çúšţóm çóļóŕ {{hex}}]",
+    "hexColor": "[Ĥéx çóļóŕ]",
+    "invalidHex": "[Éñţéŕ á ĥéx çóļóŕ, é.ĝ. {{example}}]",
+    "apply": "[Áþþļý]"
+  },
+  "jsonViewer": {
+    "title": "[Ŕáŵ ĴŠÓÑ]",
+    "close": "[Çļóšé ŕáŵ ĴŠÓÑ víéŵéŕ]",
+    "editComingLater": "[Éðíţ ŕáŵ — çómíñĝ ļáţéŕ]"
+  },
+  "multiSelect": {
+    "selectAll": "[Šéļéçţ áļļ]",
+    "clearAll": "[Çļéáŕ áļļ]"
+  },
+  "inlineEditableName": {
+    "edit": "[Éðíţ {{name}}]",
+    "editUnnamed": "[Éðíţ ñámé]"
+  },
+  "generationGate": {
+    "inFlight": "[Ĝéñéŕáţíóñ íš íñ fļíĝĥţ. Çáñçéļ ţó éðíţ.]",
+    "updatingMemory": "[Úþðáţíñĝ mémóŕý. Çáñçéļ ţó éðíţ.]",
+    "chapterClose": "[Çĥáþţéŕ çļóšé íñ þŕóĝŕéšš. Çáñçéļ ţó éðíţ.]",
+    "chapterCloseRerun": "[Ŕé-ŕúññíñĝ ţĥé çĥáþţéŕ'š çļóšé. Çáñçéļ ţó éðíţ.]",
+    "suggestionRefresh": "[Ŕéfŕéšĥíñĝ šúĝĝéšţíóñš. Çáñçéļ ţó éðíţ.]",
+    "rerunHeld": "[Á ŕé-ŕúñ çóúļðñ'ţ bé úñðóñé. Ŕéšţáŕţ ţĥé áþþ ţó ŕéšţóŕé íţš çĥáþţéŕ'š çļóšé.]"
+  },
+  "deleteUndoHint": "[Ýóú çáñ úñðó ţĥíš fŕóm ţĥé ŕéáðéŕ'š méñú, óŕ ŵíţĥ Çmð/Çţŕļ-Ž.]",
+  "contextWindowSource": {
+    "configured": "[šéţ bý ýóú]",
+    "detected": "[ðéţéçţéð]"
+  },
+  "recovery": {
+    "title": "[Çóúļðñ'ţ ļóáð šéţţíñĝš]",
+    "body": "[Ýóúŕ šávéð šéţţíñĝš áŕé çóŕŕúþţéð áñð çáñ'ţ bé ŕéáð. Óþéñ ţĥé fíļé ţó ŕéþáíŕ íţ bý ĥáñð, óŕ ŕéšéţ šéţţíñĝš ţó ðéfáúļţš.]",
+    "openFile": "[Óþéñ fíļé]",
+    "resetSettings": "[Ŕéšéţ šéţţíñĝš]",
+    "resetting": "[Ŕéšéţţíñĝ šéţţíñĝš…]",
+    "resetFailed": "[Çóúļðñ'ţ ŕéšéţ šéţţíñĝš, šó ţĥéý šţíļļ çáñ'ţ bé ŕéáð. Ţŕý áĝáíñ.]",
+    "resetWarning": "[Ŕéšéţţíñĝ éŕášéš ýóúŕ šávéð þŕóvíðéŕš áñð ÁÞÍ ķéýš. Ýóúŕ šţóŕíéš áŕé ñóţ áfféçţéð.]"
+  },
+  "clipboard": {
+    "copy": "[Çóþý]",
+    "copied": "[Çóþíéð.]",
+    "copyFailed": "[Çóúļðñ'ţ çóþý ţó ţĥé çļíþbóáŕð.]"
+  },
+  "crashRecovery": {
+    "title": "[Šţóŕý ŕéçóvéŕéð]",
+    "ok": "[ÓĶ]",
+    "perTurnNamed": "[Áñ íñţéŕŕúþţéð šĥúţðóŵñ ŵáš ðéţéçţéð íñ {{storyName}}. Ýóúŕ ļášţ ÁÍ ŕéšþóñšé ŵáš ŕévéŕţéð ţó ķééþ ţĥé šţóŕý çóñšíšţéñţ.]",
+    "perTurnUnnamed": "[Áñ íñţéŕŕúþţéð šĥúţðóŵñ ŵáš ðéţéçţéð. Ýóúŕ ļášţ ÁÍ ŕéšþóñšé ŵáš ŕévéŕţéð ţó ķééþ ţĥé šţóŕý çóñšíšţéñţ.]",
+    "chapterCloseNamed": "[Áñ íñţéŕŕúþţéð šĥúţðóŵñ ŵáš ðéţéçţéð íñ {{storyName}}. Ţĥé çĥáþţéŕ-çļóšé þášš ŵáš ŕévéŕţéð; ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ.]",
+    "chapterCloseUnnamed": "[Áñ íñţéŕŕúþţéð šĥúţðóŵñ ŵáš ðéţéçţéð. Ţĥé çĥáþţéŕ-çļóšé þášš ŵáš ŕévéŕţéð; ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ.]",
+    "periodicClassifierNamed": "[Áñ íñţéŕŕúþţéð šĥúţðóŵñ ŵáš ðéţéçţéð íñ {{storyName}}. Á mémóŕý úþðáţé ŵáš ŕévéŕţéð; ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ.]",
+    "periodicClassifierUnnamed": "[Áñ íñţéŕŕúþţéð šĥúţðóŵñ ŵáš ðéţéçţéð. Á mémóŕý úþðáţé ŵáš ŕévéŕţéð; ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ.]",
+    "genericNamed": "[Áñ íñţéŕŕúþţéð šĥúţðóŵñ ŵáš ðéţéçţéð íñ {{storyName}}. Áñ íñçómþļéţé báçķĝŕóúñð úþðáţé ŵáš ŕévéŕţéð ţó ķééþ ţĥé šţóŕý çóñšíšţéñţ.]",
+    "genericUnnamed": "[Áñ íñţéŕŕúþţéð šĥúţðóŵñ ŵáš ðéţéçţéð. Áñ íñçómþļéţé báçķĝŕóúñð úþðáţé ŵáš ŕévéŕţéð ţó ķééþ ţĥé šţóŕý çóñšíšţéñţ.]",
+    "titleIncomplete": "[Ŕéçóvéŕý íñçómþļéţé]",
+    "branchHeldNamed": "[Áñ íñţéŕŕúþţéð mémóŕý úþðáţé íñ {{storyName}} çóúļð ñóţ bé úñðóñé. Íţš bŕáñçĥ çáñ'ţ ţáķé ţúŕñš úñţíļ íţ íš — ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ, áñð ŕéšţáŕţíñĝ ţĥé áþþ ŕéţŕíéš áúţómáţíçáļļý.]",
+    "branchHeldUnnamed": "[Áñ íñţéŕŕúþţéð mémóŕý úþðáţé çóúļð ñóţ bé úñðóñé. Ţĥáţ šţóŕý'š bŕáñçĥ çáñ'ţ ţáķé ţúŕñš úñţíļ íţ íš — ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ, áñð ŕéšţáŕţíñĝ ţĥé áþþ ŕéţŕíéš áúţómáţíçáļļý.]",
+    "branchHeldUnclearedNamed": "[Á mémóŕý úþðáţé íñ {{storyName}} ŵáš ļéfţ úñfíñíšĥéð áţ šţáŕţúþ. Íţš bŕáñçĥ çáñ'ţ ţáķé ţúŕñš úñţíļ íţ íš çļéáŕéð — ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ, áñð ŕéšţáŕţíñĝ ţĥé áþþ ŕéţŕíéš áúţómáţíçáļļý.]",
+    "branchHeldUnclearedUnnamed": "[Á mémóŕý úþðáţé ŵáš ļéfţ úñfíñíšĥéð áţ šţáŕţúþ. Ţĥáţ šţóŕý'š bŕáñçĥ çáñ'ţ ţáķé ţúŕñš úñţíļ íţ íš çļéáŕéð — ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ, áñð ŕéšţáŕţíñĝ ţĥé áþþ ŕéţŕíéš áúţómáţíçáļļý.]",
+    "incompleteNamed": "[Áñ íñţéŕŕúþţéð báçķĝŕóúñð úþðáţé íñ {{storyName}} çóúļð ñóţ bé úñðóñé. Ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ, áñð ŕéšţáŕţíñĝ ţĥé áþþ ŕéţŕíéš áúţómáţíçáļļý.]",
+    "incompleteUnnamed": "[Áñ íñţéŕŕúþţéð báçķĝŕóúñð úþðáţé çóúļð ñóţ bé úñðóñé. Ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ, áñð ŕéšţáŕţíñĝ ţĥé áþþ ŕéţŕíéš áúţómáţíçáļļý.]",
+    "branchHeldRefusedNamed": "[Áñ íñţéŕŕúþţéð mémóŕý úþðáţé íñ {{storyName}} çóúļð ñóţ bé úñðóñé ŵíţĥóúţ bŕéáķíñĝ ļáţéŕ çĥáñĝéš. Íţš bŕáñçĥ çáñ'ţ ţáķé ţúŕñš — ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ.]",
+    "branchHeldRefusedUnnamed": "[Áñ íñţéŕŕúþţéð mémóŕý úþðáţé çóúļð ñóţ bé úñðóñé ŵíţĥóúţ bŕéáķíñĝ ļáţéŕ çĥáñĝéš. Ţĥáţ šţóŕý'š bŕáñçĥ çáñ'ţ ţáķé ţúŕñš — ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ.]",
+    "incompleteRefusedNamed": "[Áñ íñţéŕŕúþţéð báçķĝŕóúñð úþðáţé íñ {{storyName}} çóúļð ñóţ bé úñðóñé ŵíţĥóúţ bŕéáķíñĝ ļáţéŕ çĥáñĝéš. Ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ.]",
+    "incompleteRefusedUnnamed": "[Áñ íñţéŕŕúþţéð báçķĝŕóúñð úþðáţé çóúļð ñóţ bé úñðóñé ŵíţĥóúţ bŕéáķíñĝ ļáţéŕ çĥáñĝéš. Ýóúŕ šţóŕý çóñţéñţ íš íñţáçţ.]",
+    "passFailed": "[Ávéñţúŕáš çóúļðñ'ţ çĥéçķ fóŕ úþðáţéš ļéfţ úñfíñíšĥéð ŵĥéñ íţ ļášţ çļóšéð. Ŕéšţáŕţíñĝ ţĥé áþþ ŕéţŕíéš áúţómáţíçáļļý.]",
+    "closeUndone": "[Ţĥé çĥáþţéŕ'š éáŕļíéŕ çļóšé çóúļðñ'ţ bé ŕéšţóŕéð, šó íţš çļóšé ŵáš úñðóñé.]"
+  },
+  "kinds": {
+    "character": "[Çĥáŕáçţéŕ]",
+    "location": "[Ļóçáţíóñ]",
+    "item": "[Íţém]",
+    "faction": "[Fáçţíóñ]",
+    "lore": "[Ļóŕé]"
+  },
+  "avts": {
+    "issue": {
+      "nameRequired": "[Á ñámé íš ŕéqúíŕéð.]",
+      "titleRequired": "[Á ţíţļé íš ŕéqúíŕéð.]",
+      "bodyRequired": "[Ļóŕé ñééðš á bóðý.]",
+      "timeAnchorExclusive": "[óççúŕŕéðÁţÉñţŕýÍð áñð ţémþóŕáļ çáñ’ţ bóţĥ bé šéţ.]",
+      "priorityRange": "[Éñţéŕ á ŵĥóļé ñúmbéŕ fŕóm 0 ţó 100.]",
+      "stackableKeyRequired": "[Á qúáñţíţý ñééðš á ñámé.]",
+      "tooLong": "[Ţĥíš íš ļóñĝéŕ ţĥáñ ţĥé fíéļð áļļóŵš.]",
+      "duplicateStackable": "[Ţĥíš qúáñţíţý íš ļíšţéð ţŵíçé.]",
+      "expectedKind": {
+        "character": "[Éxþéçţéð á çĥáŕáçţéŕ.]",
+        "location": "[Éxþéçţéð á ļóçáţíóñ.]",
+        "item": "[Éxþéçţéð áñ íţém.]",
+        "faction": "[Éxþéçţéð á fáçţíóñ.]"
+      }
+    },
+    "exportFailed": "[Çóúļðñ’ţ éxþóŕţ ţĥé fíļé.]",
+    "exportedSaved": "[Ţĥé fíļé ĥóļðš ţĥé šávéð véŕšíóñ; ýóúŕ úñšávéð çĥáñĝéš áŕéñ’ţ íñ íţ.]"
+  },
+  "chrome": {
+    "appSettings": "[Áþþ Šéţţíñĝš]",
+    "storySettings": "[Šţóŕý Šéţţíñĝš]",
+    "actions": "[Áçţíóñš]",
+    "actionsSearch": "[Šéáŕçĥ áçţíóñš…]",
+    "actionsNoMatch": "[Ñó áçţíóñš máţçĥ.]",
+    "back": "[Báçķ]",
+    "chapterProgress": "[Çĥáþţéŕ þŕóĝŕéšš]",
+    "onThisScreen": "[Óñ ţĥíš šçŕééñ]",
+    "fullText": "[Fúļļ ţéxţ]",
+    "loading": "[Ļóáðíñĝ]",
+    "goTo": {
+      "header": "[Ĝó ţó]",
+      "openReader": "[Óþéñ Ŕéáðéŕ]",
+      "openWorld": "[Óþéñ Ŵóŕļð]",
+      "openPlot": "[Óþéñ Þļóţ]",
+      "openChapterTimeline": "[Óþéñ Çĥáþţéŕ Ţíméļíñé]",
+      "openStorySettings": "[Óþéñ Šţóŕý Šéţţíñĝš]"
+    },
+    "storyTools": {
+      "header": "[Šţóŕý ţóóļš]",
+      "closeChapter": "[Çļóšé çĥáþţéŕ…]"
+    },
+    "generationStatusPill": {
+      "phase": {
+        "reasoning": "[ŕéášóñíñĝ…]",
+        "recallingMemory": "[ŕéçáļļíñĝ mémóŕý…]",
+        "generatingNarrative": "[ĝéñéŕáţíñĝ ñáŕŕáţívé…]",
+        "classifying": "[çļáššífýíñĝ…]",
+        "updatingMemory": "[úþðáţíñĝ mémóŕý…]",
+        "updatingMemoryBeforeTurn": "[úþðáţíñĝ mémóŕý béfóŕé ýóúŕ ţúŕñ…]",
+        "closingChapter": "[çļóšíñĝ çĥáþţéŕ…]",
+        "closingChapterBeforeTurn": "[çļóšíñĝ çĥáþţéŕ béfóŕé ýóúŕ ţúŕñ…]",
+        "refreshingSuggestions": "[ŕéfŕéšĥíñĝ šúĝĝéšţíóñš…]"
+      },
+      "error": {
+        "memoryIncomplete_one": "[Mémóŕý íñçómþļéţé — {{count}} ŕóŵ þéñðíñĝ]",
+        "memoryIncomplete_other": "[Mémóŕý íñçómþļéţé — {{count}} ŕóŵš þéñðíñĝ]",
+        "swapPaused": "[Émbéððéŕ šŵíţçĥ þáúšéð — ŵáíţíñĝ óñ ýóú]"
+      },
+      "cancelGeneration": "[Çáñçéļ ĝéñéŕáţíóñ]",
+      "cancelChapterClose": "[Çáñçéļ çĥáþţéŕ çļóšé]",
+      "cancelMemoryUpdate": "[Çáñçéļ mémóŕý úþðáţé]",
+      "cancelSuggestionRefresh": "[Çáñçéļ šúĝĝéšţíóñ ŕéfŕéšĥ]"
+    },
+    "memoryBanner": {
+      "updating": "[Úþðáţíñĝ mémóŕý…]",
+      "updatingBeforeTurn": "[Úþðáţíñĝ mémóŕý béfóŕé ýóúŕ ţúŕñ…]",
+      "closing": "[Çļóšíñĝ çĥáþţéŕ…]",
+      "closingBeforeTurn": "[Çļóšíñĝ çĥáþţéŕ béfóŕé ýóúŕ ţúŕñ…]",
+      "closingBoundary": "[Çļóšíñĝ çĥáþţéŕ: çĥóóšíñĝ ŵĥéŕé íţ éñðš…]",
+      "closingMetadata": "[Çļóšíñĝ çĥáþţéŕ: ŵŕíţíñĝ íţš šúmmáŕý…]",
+      "closingReversal": "[Ŕévéŕšíñĝ ţĥé çĥáþţéŕ'š çļóšé…]",
+      "closingAgent": "[Çļóšíñĝ çĥáþţéŕ: ŕévíéŵíñĝ ţĥé çĥáþţéŕ…]",
+      "closingTask": "[Çļóšíñĝ çĥáþţéŕ: {{index}} óf {{total}} — {{task}}…]",
+      "closingReport": "[Çļóšíñĝ çĥáþţéŕ: fíñíšĥíñĝ úþ…]",
+      "beforeTurnBoundary": "[Béfóŕé ýóúŕ ţúŕñ: çĥóóšíñĝ ŵĥéŕé ţĥé çĥáþţéŕ éñðš…]",
+      "beforeTurnMetadata": "[Béfóŕé ýóúŕ ţúŕñ: ŵŕíţíñĝ ţĥé çĥáþţéŕ'š šúmmáŕý…]",
+      "beforeTurnAgent": "[Béfóŕé ýóúŕ ţúŕñ: ŕévíéŵíñĝ ţĥé çĥáþţéŕ…]",
+      "beforeTurnTask": "[Béfóŕé ýóúŕ ţúŕñ: {{index}} óf {{total}} — {{task}}…]",
+      "beforeTurnReport": "[Béfóŕé ýóúŕ ţúŕñ: fíñíšĥíñĝ ţĥé çĥáþţéŕ…]",
+      "closeTask": {
+        "happenings": "[Ĥáþþéñíñĝš]",
+        "lore": "[Ļóŕé]",
+        "identity": "[Íðéñţíţý]",
+        "threads": "[Ţĥŕéáðš]",
+        "upkeep": "[Úþķééþ]",
+        "lifecycle": "[Ļíféçýçļé]",
+        "awareness": "[Áŵáŕéñéšš]"
+      }
+    },
+    "deferredWork": {
+      "pass": "[Mémóŕý úþðáţé móvéð ţó ýóúŕ ñéxţ ţúŕñ.]",
+      "close": "[Çĥáþţéŕ çļóšé móvéð ţó ýóúŕ ñéxţ ţúŕñ.]"
+    },
+    "memoryUpdateFailed": "[Mémóŕý úþðáţé fáíļéð. Íţ ŕúñš áĝáíñ béfóŕé ýóúŕ ñéxţ ţúŕñ.]",
+    "chapterCloseFailed": "[Çĥáþţéŕ çļóšé fáíļéð. Íţ ŕúñš áĝáíñ béfóŕé ýóúŕ ñéxţ ţúŕñ.]",
+    "closeResult": {
+      "closed": "[Çĥáþţéŕ çļóšéð: {{title}}]",
+      "stopped_one": "[Çĥáþţéŕ çļóšéð, búţ {{count}} ţášķ šţóþþéð éáŕļý]",
+      "stopped_other": "[Çĥáþţéŕ çļóšéð, búţ {{count}} ţášķš šţóþþéð éáŕļý]",
+      "rerun": "[Çĥáþţéŕ {{number}}'š çļóšé ŕé-ŕáñ]",
+      "review": "[Ŕévíéŵ]",
+      "dismiss": "[Ðíšmíšš]"
+    }
+  },
+  "collisionRow": {
+    "collidesWith": "[⚠ Çóļļíðéš ŵíţĥ {{name}}]",
+    "resolve": "[Ŕéšóļvé →]",
+    "warning": "[Çóļļíšíóñ ŵáŕñíñĝ]"
+  },
+  "collisionDialog": {
+    "title": {
+      "character": "[⚠ Ţŵó çĥáŕáçţéŕš ñáméð \"{{name}}\"]",
+      "location": "[⚠ Ţŵó ļóçáţíóñš ñáméð \"{{name}}\"]",
+      "item": "[⚠ Ţŵó íţémš ñáméð \"{{name}}\"]",
+      "faction": "[⚠ Ţŵó fáçţíóñš ñáméð \"{{name}}\"]"
+    },
+    "titleMayBe": "[⚠ \"{{flagged}}\" máý bé \"{{other}}\"]",
+    "reason": {
+      "alike": "[Ţĥéíŕ ðéšçŕíþţíóñš ŕéáð áļíķé.]",
+      "ambiguous": "[Ţĥéíŕ ðéšçŕíþţíóñš áŕé þáŕţļý áļíķé.]",
+      "distinct": "[Ţĥéíŕ ðéšçŕíþţíóñš ðífféŕ.]",
+      "duplicate": "[Ţĥé çĥáþţéŕ çļóšé ĵúðĝéð ţĥéšé ţĥé šámé.]",
+      "inScene": "[Ţĥéíŕ ðéšçŕíþţíóñš ðífféŕ, búţ \"{{other}}\" ŵáš íñ ţĥé šçéñé ŵĥéŕé \"{{flagged}}\" fíŕšţ áþþéáŕéð.]",
+      "nameTaken": "[Ţĥé ţúŕñš çáļļ \"{{flagged}}\" bý á ñámé \"{{other}}\" áļŕéáðý ĥóļðš.]",
+      "noSignal": "[Ţĥéíŕ ðéšçŕíþţíóñš çóúļðñ'ţ bé çómþáŕéð.]",
+      "sameParent": "[Bóţĥ áŕé íñ \"{{parent}}\".]",
+      "sameParentRoot": "[Bóţĥ áŕé ţóþ-ļévéļ þļáçéš.]",
+      "unplaced": "[\"{{flagged}}\" ŵáš çŕéáţéð ŵíţĥ ñó ķñóŵñ ļóçáţíóñ, šó íţ máý bé \"{{other}}\".]"
+    },
+    "basis": "[\"{{holder}}\" áļšó ĝóéš bý \"{{keyword}}\".]",
+    "description": "[Þíçķ ĥóŵ ţó ŕéšóļvé ţĥíš çóļļíšíóñ. Šŵíţçĥíñĝ móðéš ðíšçáŕðš íñ-þŕóĝŕéšš çĥóíçéš.]",
+    "modeLabel": "[Ŕéšóļúţíóñ þáţĥ]",
+    "mode": {
+      "merge": "[Méŕĝé íñţó óñé]",
+      "rename": "[Ŕéñámé óñé]",
+      "keep": "[Ķééþ áš ðíšţíñçţ]"
+    },
+    "canonicalHint": "[Çáñóñíçáļ (ţĥíš ŕóŵ šúŕvívéš)]",
+    "canonicalLabel": "[Çáñóñíçáļ]",
+    "canonicalOption": {
+      "older": "[{{name}} · Óļðéŕ · {{when}}]",
+      "newer": "[{{name}} · Ñéŵéŕ · {{when}}]"
+    },
+    "canonicalSuffix": "[{{label}} · Çáñóñíçáļ]",
+    "heldOne": "[{{name}} íš óŕ ŵáš ţĥíš bŕáñçĥ'š ļéáð, šó ţĥíš ŕóŵ šţáýš.]",
+    "heldBoth": "[Bóţĥ ĥávé bééñ ţĥíš bŕáñçĥ'š ļéáð, šó ţĥéý çáñ'ţ méŕĝé. Ŕéñámé óñé óŕ ķééþ ţĥém ðíšţíñçţ.]",
+    "olderSide": "[Óļðéŕ · {{when}}]",
+    "newerSide": "[Ñéŵéŕ · {{when}}]",
+    "choiceLabel": "[{{caption}}: {{value}}]",
+    "divergentFields": "[Ðívéŕĝéñţ fíéļðš]",
+    "field": {
+      "name": "[Ñámé]",
+      "description": "[Ðéšçŕíþţíóñ]",
+      "status": "[Šţáţúš]",
+      "retiredReason": "[Ŕéţíŕéð ŕéášóñ]",
+      "injectionMode": "[Íñĵéçţíóñ móðé]",
+      "priority": "[Þŕíóŕíţý]"
+    },
+    "emptyValue": "[—]",
+    "keywords": "[Ķéýŵóŕðš (çļíçķ ţó ŕémóvé fŕóm méŕĝé)]",
+    "tags": "[Ţáĝš (çļíçķ ţó ŕémóvé fŕóm méŕĝé)]",
+    "stateNote": "[Šţáţé ĴŠÓÑ ŵíļļ fóļļóŵ ţĥé çáñóñíçáļ ŕóŵ · éðíţ óñ ðéţáíļ þáñé áfţéŕ méŕĝé.]",
+    "summary": {
+      "heading": "[Móvéš óñ méŕĝé ({{from}} → {{to}})]",
+      "awareness": "[Áŵáŕéñéšš ŕóŵš: {{value}}]",
+      "involvements": "[Íñvóļvéméñţš: {{value}}]",
+      "relationships": "[Ŕéļáţíóñšĥíþš: {{value}}]",
+      "inverseRefs": "[Íñvéŕšé ŕéfš: {{value}}]",
+      "embeddings": "[Émbéððíñĝš: {{value}}]",
+      "unheldItems": "[Íţémš ļéfţ úñĥéļð: {{value}}]",
+      "translations": "[Ţŕáñšļáţíóñ ŕóŵš ðŕóþþéð: {{value}}]",
+      "overlapAwareness_one": "[{{name}} áļŕéáðý ĥáš 1 óf ţĥéšé áŵáŕéñéšš ŕóŵš: íţ ķééþš íţš óŵñ, áñð ţĥé ðúþļíçáţé íš ðŕóþþéð.]",
+      "overlapAwareness_other": "[{{name}} áļŕéáðý ĥáš {{count}} óf ţĥéšé áŵáŕéñéšš ŕóŵš: íţ ķééþš íţš óŵñ, áñð ţĥé ðúþļíçáţéš áŕé ðŕóþþéð.]",
+      "overlapInvolvements_one": "[1 óf ţĥéšé íñvóļvéméñţš íš á ðúþļíçáţé ({{name}} áļŕéáðý ţáķéš þáŕţ íñ íţš ĥáþþéñíñĝ, óŕ íţ ŕéþéáţš óñé) áñð íš ðŕóþþéð.]",
+      "overlapInvolvements_other": "[{{count}} óf ţĥéšé íñvóļvéméñţš áŕé ðúþļíçáţéš ({{name}} áļŕéáðý ţáķéš þáŕţ íñ ţĥéíŕ ĥáþþéñíñĝ, óŕ ţĥéý ŕéþéáţ óñé) áñð áŕé ðŕóþþéð.]",
+      "overlapRelationships_one": "[{{name}} áļŕéáðý ŕéļáţéš ţó 1 óf ţĥéšé çĥáŕáçţéŕš: íţ ķééþš íţš óŵñ víéŵš áñð ţáķéš ţĥé ðúþļíçáţé'š óñļý ŵĥéŕé íţš óŵñ íš bļáñķ.]",
+      "overlapRelationships_other": "[{{name}} áļŕéáðý ŕéļáţéš ţó {{count}} óf ţĥéšé çĥáŕáçţéŕš: íţ ķééþš íţš óŵñ víéŵš áñð ţáķéš ţĥé ðúþļíçáţé'š óñļý ŵĥéŕé íţš óŵñ íš bļáñķ.]",
+      "holdersLosingItem_one": "[1 ĥóļðéŕ ļóšéš ţĥíš íţém: {{name}} íš áļŕéáðý ĥéļð óŕ þļáçéð.]",
+      "holdersLosingItem_other": "[{{count}} ĥóļðéŕš ļóšé ţĥíš íţém: {{name}} íš áļŕéáðý ĥéļð óŕ þļáçéð.]",
+      "joiningRelationship": "[Ţĥé ŕéļáţíóñšĥíþ béţŵééñ ţĥé ţŵó íš ðŕóþþéð.]",
+      "canonicalRefs": "[{{name}} šíţš úñðéŕ ţĥíš ļóçáţíóñ: íţ ļóšéš ţĥáţ þáŕéñţ áñð béçóméš úñþļáçéð, šíñçé á þļáçé çáñ'ţ çóñţáíñ íţšéļf.]",
+      "canonicalTakesPlacement": "[{{name}} ĥáš ñó ķñóŵñ ļóçáţíóñ: íţ ţáķéš ţĥíš ļóçáţíóñ'š þļáçé óñ ţĥé máþ.]",
+      "canonicalStaysUnplaced": "[{{name}} ĥáš ñó ķñóŵñ ļóçáţíóñ áñð šţáýš úñþļáçéð: ţĥíš ļóçáţíóñ'š óŵñ þļáçé íš úñķñóŵñ, ŕéţíŕéð, íñšíðé {{name}}, óŕ íñšíðé á ðíšábļéð þļáçé ŵĥíļé ţĥé šţóŕý íš íñ {{name}}.]"
+    },
+    "mergeConfirm": {
+      "older": "[Méŕĝé íñţó ţĥé óļðéŕ {{name}}]",
+      "newer": "[Méŕĝé íñţó ţĥé ñéŵéŕ {{name}}]"
+    },
+    "renameConfirm": "[Šávé ŕéñáméš]",
+    "renameHelp": "[Çĥáñĝé áţ ļéášţ óñé ñámé ţó çļéáŕ ţĥé çóļļíšíóñ.]",
+    "nameTaken": "[Áñóţĥéŕ ŕóŵ áļŕéáðý ĥáš ţĥáţ ñámé.]",
+    "renameIssue": {
+      "emptyName": "[Á ñámé çáñ'ţ bé émþţý.]",
+      "stillColliding": "[Ţĥéšé ñáméš šţíļļ máţçĥ: ţĥé šámé ñámé, óŕ óñé ñámé'š ŵóŕðš íñšíðé ţĥé óţĥéŕ'š. Ļéţţéŕ çášé áñð éxţŕá šþáçéš ðóñ'ţ çóúñţ áš á ðífféŕéñçé.]"
+    },
+    "keepConfirm": "[Ķééþ áš ðíšţíñçţ]",
+    "keepBody": "[Bóţĥ \"{{name}}\" éñţíţíéš ŵíļļ çóñţíñúé ţó éxíšţ ŵíţĥ ţĥé šámé ñámé. Ŕéţŕíéváļ ţŕéáţš ţĥém bý íð, búţ šţóŕýţéļļéŕ ŕéšþóñšéš máý çóñfļáţé ţĥém íñ þŕóšé. Þóļýmóŕþĥíç ñámíñĝ íš á ðóçúméñţéð v1 ļímíţáţíóñ — ţĥé šçĥémá ðóéšñ'ţ éñfóŕçé úñíqúé ñáméš. Ţĥé fļáĝ çļéáŕš; ñó óţĥéŕ ŵŕíţéš.]",
+    "keepBodyPartial": "[\"{{older}}\" áñð \"{{newer}}\" ŵíļļ bóţĥ çóñţíñúé ţó éxíšţ. Ţĥé fļáĝ çļéáŕš; ñó óţĥéŕ ŵŕíţéš.]",
+    "failed": "[Ŕéšóļúţíóñ fáíļéð]"
+  },
+  "importDialog": {
+    "chooseFile": "[Çĥóóšé .ávţš fíļé…]",
+    "fromClipboard": "[Ímþóŕţ fŕóm çļíþbóáŕð]",
+    "clipboardUnavailable": "[Çļíþbóáŕð áççéšš ñóţ áváíļábļé.]",
+    "hint": "[.ávţš áñð .ĵšóñ fíļéš šúþþóŕţéð.]",
+    "invalidFormat_one": "[Íñváļíð fóŕmáţ — {{count}} íššúé.]",
+    "invalidFormat_other": "[Íñváļíð fóŕmáţ — {{count}} íššúéš.]",
+    "showDetails": "[Šĥóŵ ðéţáíļš]",
+    "hideDetails": "[Ĥíðé ðéţáíļš]",
+    "issue": "[{{path}} — {{message}}]",
+    "read": {
+      "fileFailed": "[Çóúļð ñóţ ŕéáð fíļé.]",
+      "clipboardDenied": "[Çļíþbóáŕð áççéšš ðéñíéð.]",
+      "clipboardEmpty": "[Çļíþbóáŕð íš émþţý.]"
+    },
+    "meta": {
+      "invalidJson": "[Ţĥíš fíļé íšñ’ţ váļíð ĴŠÓÑ.]",
+      "notAventuras": "[Ţĥíš íšñ’ţ áñ Ávéñţúŕáš fíļé.]",
+      "wrongKind": "[Ţĥíš íš á ðífféŕéñţ ķíñð óf Ávéñţúŕáš fíļé (ĝóţ {{got}}, éxþéçţéð {{expected}}).]",
+      "missingVersion": "[Ţĥíš fíļé íš míššíñĝ véŕšíóñ íñfóŕmáţíóñ.]",
+      "olderVersion": "[Ţĥíš fíļé íš fŕóm áñ óļðéŕ véŕšíóñ óf Ávéñţúŕáš.]",
+      "newerVersion": "[Ţĥíš fíļé íš fŕóm á ñéŵéŕ véŕšíóñ. Úþðáţé Ávéñţúŕáš ţó ímþóŕţ.]",
+      "missingPayload": "[Ţĥíš fíļé íš míššíñĝ íţš {{payloadKey}} ðáţá.]"
+    }
+  },
+  "modelPicker": {
+    "placeholder": "[Þíçķ á móðéļ]",
+    "searchPlaceholder": "[Šéáŕçĥ móðéļš…]",
+    "favoriteAdd": "[Áðð ţó fávóŕíţéš]",
+    "favoriteRemove": "[Ŕémóvé fŕóm fávóŕíţéš]",
+    "favoritesHeader": "[Fávóŕíţéš]",
+    "selectedModel": "[Šéļéçţéð móðéļ {{modelId}}]",
+    "providerMissing": "[Þŕóvíðéŕ míššíñĝ]",
+    "addCustomExpand": "[+ Áðð çúšţóm móðéļ…]",
+    "addCustomTitle": "[Áðð çúšţóm móðéļ]",
+    "modelIdPlaceholder": "[móðéļ-íð]",
+    "underLabel": "[Úñðéŕ:]",
+    "add": "[Áðð]",
+    "providerPlaceholder": "[Þíçķ á þŕóvíðéŕ]",
+    "providerListLabel": "[Þŕóvíðéŕš]",
+    "noProviders": "[Ñó þŕóvíðéŕš çóñfíĝúŕéð. Áðð óñé íñ Áþþ Šéţţíñĝš → Þŕóvíðéŕš.]",
+    "noMatch": "[Ñó móðéļš máţçĥ \"{{query}}\".]"
+  },
+  "toolbar": {
+    "searchScope": "[Šéáŕçĥ šçóþé]",
+    "searchScopeFields": "[Šéáŕçĥéš: {{fields}}]"
+  },
+  "list": {
+    "groupNeedReview_one": "[{{count}} íñ {{group}} ñééðš ŕévíéŵ]",
+    "groupNeedReview_other": "[{{count}} íñ {{group}} ñééð ŕévíéŵ]"
+  },
+  "saveBar": {
+    "unsavedChanges_one": "[{{count}} úñšávéð çĥáñĝé]",
+    "unsavedChanges_other": "[{{count}} úñšávéð çĥáñĝéš]",
+    "discard": "[Ðíšçáŕð]",
+    "save": "[Šávé]",
+    "note": "[Šávé ñóţé]"
+  },
+  "unsavedChanges": {
+    "title": "[Úñšávéð çĥáñĝéš]",
+    "body": "[Ýóú ĥávé úñšávéð çĥáñĝéš óñ ţĥíš šçŕééñ. Šávé ţĥém, ðíšçáŕð ţĥém, óŕ šţáý ĥéŕé.]",
+    "discard": "[Ðíšçáŕð]",
+    "save": "[Šávé]"
+  },
+  "storyLeave": {
+    "title": "[Ĝéñéŕáţíóñ íñ fļíĝĥţ]",
+    "body": "[Ļéávíñĝ ŵíļļ çáñçéļ ţĥé íñ-fļíĝĥţ ĝéñéŕáţíóñ áñð ŕévéŕţ áñý çĥáñĝéš.]",
+    "stay": "[Šţáý]",
+    "cancelAndLeave": "[Çáñçéļ & ļéávé]"
+  },
+  "storyCard": {
+    "genreNotSet": "[Ĝéñŕé ñóţ šéţ]",
+    "noDescription": "[(ñó ðéšçŕíþţíóñ ýéţ)]",
+    "neverOpened": "[Ñévéŕ]",
+    "modeAdventure": "[Áðvéñţúŕé]",
+    "modeCreative": "[Çŕéáţívé]",
+    "definitionCorrupt": "[Çóúļðñ'ţ óþéñ — šţóŕý ðéfíñíţíóñ çóŕŕúþţéð]",
+    "settingsCorrupt": "[Çóúļðñ'ţ óþéñ — šéţţíñĝš çóŕŕúþţéð]",
+    "actionsLabel": "[Šţóŕý áçţíóñš]",
+    "open": "[Óþéñ {{title}}]",
+    "openWithFailure": "[Óþéñ {{title}}. {{failure}}]",
+    "favorite": "[Fávóŕíţé šţóŕý]",
+    "unfavorite": "[Úñfávóŕíţé šţóŕý]",
+    "archive": "[Áŕçĥívé]",
+    "unarchive": "[Úñáŕçĥívé]",
+    "editInfo": "[Éðíţ íñfó]",
+    "duplicate": "[Ðúþļíçáţé]",
+    "export": "[Éxþóŕţ]",
+    "delete": "[Ðéļéţé]",
+    "draft": "[Ðŕáfţ]",
+    "archived": "[Áŕçĥívéð]"
+  },
+  "languagePicker": {
+    "label": "[Ļáñĝúáĝé]",
+    "option": "[{{name}} ({{code}})]"
+  },
+  "picker": {
+    "clear": "[Çļéáŕ šéļéçţíóñ]",
+    "open": "[Óþéñ {{name}}]",
+    "fieldLabel": "[{{label}}: {{value}}]",
+    "entitySearch": "[Šéáŕçĥ éñţíţíéš…]",
+    "entityNoResults": "[Ñó máţçĥíñĝ éñţíţíéš.]",
+    "entityNone": "[Ñó éñţíţíéš ţó þíçķ.]",
+    "entityMissing": "[Míššíñĝ éñţíţý]",
+    "entrySearch": "[Šéáŕçĥ éñţŕíéš óŕ #ñ…]",
+    "entryNoResults": "[Ñó máţçĥíñĝ éñţŕíéš.]",
+    "entryNone": "[Ñó éñţŕíéš ýéţ.]"
+  },
+  "suggestionCategories": {
+    "add": "[+ Áðð çáţéĝóŕý]",
+    "addAria": "[Áðð çáţéĝóŕý]",
+    "labelPlaceholder": "[Çáţéĝóŕý ļábéļ]",
+    "labelRequired": "[Ļábéļ íš ŕéqúíŕéð]",
+    "labelDuplicate": "[Ļábéļ múšţ bé úñíqúé]",
+    "color": "[Çóļóŕ]",
+    "fallbackColor": "[Ðéfáúļţ]",
+    "promptHintPlaceholder": "[Þŕómþţ ĥíñţ (óþţíóñáļ — ļábéļ íš úšéð áš ţĥé šóļé ĥíñţ ŵĥéñ bļáñķ)]",
+    "delete": "[Ðéļéţé çáţéĝóŕý]",
+    "deleteLast": "[Ðéļéţé çáţéĝóŕý (ļášţ óñé)]",
+    "deleteBlocked": "[Ðéļéţé çáţéĝóŕý (áţ ļéášţ óñé íš ŕéqúíŕéð)]",
+    "enable": "[Éñábļé çáţéĝóŕý]",
+    "disable": "[Ðíšábļé çáţéĝóŕý]",
+    "expand": "[Éxþáñð çáţéĝóŕý]",
+    "collapse": "[Çóļļáþšé çáţéĝóŕý]",
+    "dragReorder": "[Ðŕáĝ ţó ŕéóŕðéŕ]",
+    "dragHandle": "[Ļóñĝ-þŕéšš ţó ðŕáĝ áñð ŕéóŕðéŕ]",
+    "dragHandleDisabled": "[Ðŕáĝ ĥáñðļé (ðíšábļéð)]",
+    "unnamed": "[Úññáméð çáţéĝóŕý]",
+    "off": "[óff]"
+  },
+  "searchableList": {
+    "clearSearch": "[Çļéáŕ šéáŕçĥ]"
+  },
+  "tag": {
+    "remove": "[Ŕémóvé]"
+  },
+  "toast": {
+    "dismiss": "[Ðíšmíšš]"
+  }
+}
