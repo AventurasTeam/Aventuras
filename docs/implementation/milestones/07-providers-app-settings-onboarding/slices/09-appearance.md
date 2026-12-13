@@ -698,15 +698,17 @@ two Backs to return to the reader (tab, then the settings list).
 
 ### Filed
 
-Pre-existing findings from the run went to
-[`triage.md`](../../../triage.md): curated swatches announced by hex,
-the scaled edit textarea's line cap, a schema-rejected appearance value
-stopping boot, accent selection criterion 2 failing seven pairs, a
-nested storeless provider's leftover `data-theme`, spacing.md's
-`data-density` target, the `--font-weight-*` name drift, the dev
-entry-card document ignoring the stored appearance, `min-h-touch`
-missing from tailwind-merge, forms.md's SwitchRow drift and `Select`'s
-radio rows lacking a phone touch floor, and the `System` pick above.
+Findings from the run went to [`triage.md`](../../../triage.md). The
+scaled edit textarea's line cap and the `System` pick above follow from
+this slice's choices; the rest predate it: curated swatches announced by
+hex, accent selection criterion 2 failing seven pairs, a nested
+storeless provider's leftover `data-theme`, spacing.md's `data-density`
+target, the `--font-weight-*` name drift, the dev entry-card document
+ignoring the stored appearance, `min-h-touch` missing from
+tailwind-merge, forms.md's SwitchRow drift, and `Select`'s radio rows,
+segment and `md` trigger lacking a phone touch floor. A schema-rejected
+`readerFontScale` stopping boot joined the existing
+[followup](../../../../followups.md#ux) on a malformed appearance value.
 
 ### Migration boot check
 

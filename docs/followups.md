@@ -127,6 +127,13 @@ _None active._
   every setting (`lib/stores/app-settings/app-settings.ts`). A `.catch`
   on the schema isn't enough: the boot normalize only adds keys, so the
   bad field would stay stored. Found planning Milestone 7's Slice 7.9.
+  Since that slice, `readerFontScale` is a four-key enum, which adds a
+  path (a downgrade from a build with a fifth key), and
+  [`typography.md → Persistence`](./ui/foundations/typography.md#persistence)
+  promises `'md'` for a malformed value. A per-field `.catch('md')`
+  flips the schema test's `rejects a readerFontScale` cases and the
+  0026 migration test's starting precondition, which the fix updates
+  with it.
 - **Nothing binds the status-bar style.** Onboarding's Mobile
   expression section cites the status-bar rule in `platform.md`, and
   nothing in `app/`, `components/` or `lib/` uses `StatusBar`. App-wide;

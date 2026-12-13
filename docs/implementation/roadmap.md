@@ -1075,8 +1075,8 @@ own.
   Pre-existing substrate. Found in Slice 6.4's reviews (2026-11-24).
   Verified on routing: the defensive floor touch.md promises at the input
   wrapper doesn't exist at any size, so `md` and TagInput drop to 40 px
-  under a compact density override, reachable once M7.1's density toggle
-  lands; and `Select`'s `sm` and `xs` triggers sit under the floor on
+  under a compact density override, reachable since Slice 7.9 wired the
+  density setting; and `Select`'s `sm` and `xs` triggers sit under the floor on
   phone today (World and Plot category selects, the composer's mode
   select, the detail tabs, the rail category select, the toolbar sort at
   36 px).
@@ -1366,6 +1366,12 @@ own.
   this holds that anchor across the change, through the rail's width
   animation, with a resize observer as the trigger. Routed from triage
   2026-10-09.
+  A reader font size change does the same, from Slice 7.9 on: every row
+  above the viewport rewraps when App Settings changes the scale over an
+  open story, and no commit reaches the surface (the scale is a CSS
+  variable, and `ReaderSurface` never receives `readerFontScale`), so a
+  trigger keyed on width alone misses it. Found at Slice 7.9's review (2026-12-13), read
+  from the code, not measured.
 - **M9.5 — Bottom Sheets on web move no focus in and return none on close.**
   [`layout.md → Sheet`](../ui/foundations/mobile/layout.md#sheet) says sheets
   trap Tab focus; the primitive neither focuses into the Sheet nor restores
