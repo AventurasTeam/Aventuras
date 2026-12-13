@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { fn } from 'storybook/test'
+import { expect, fn, screen } from 'storybook/test'
 
 import { Banner } from '@/components/ui/banner'
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 import type { StoryCardData } from '@/lib/stores'
 
 import { StoryList } from './story-list'
@@ -98,5 +99,20 @@ export const NoResults: T = {
     cards: [],
     totalCount: 5,
     query: { search: 'zzz', filter: 'all', sort: 'last-opened' },
+  },
+}
+
+/** The sort labels resolve in the applied language, not the one the module loaded under. */
+export const SortLabelInAppliedLanguage: T = {
+  args: { ...base, cards, totalCount: 3 },
+  beforeEach: () => {
+    __addTestUiLanguage('de', { landing: { list: { sortLastOpened: 'Zuletzt geöffnet' } } })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  play: async () => {
+    expect(await screen.findByText('Zuletzt geöffnet')).toBeInTheDocument()
   },
 }

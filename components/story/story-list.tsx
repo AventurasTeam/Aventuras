@@ -18,11 +18,13 @@ import type {
 import { StoryCard } from './story-card'
 
 const SEARCH_SCOPE = ['title', 'description', 'genre', 'tags'] as const
-const SORT_OPTIONS = [
-  { value: 'last-opened', label: t('landing:list.sortLastOpened') },
-  { value: 'created', label: t('landing:list.sortCreated') },
-  { value: 'title', label: t('landing:list.sortTitle') },
-] as const
+function sortOptions() {
+  return [
+    { value: 'last-opened', label: t('landing:list.sortLastOpened') },
+    { value: 'created', label: t('landing:list.sortCreated') },
+    { value: 'title', label: t('landing:list.sortTitle') },
+  ] as const
+}
 
 export type StoryCardHandlers = {
   onOpen: () => void
@@ -114,7 +116,7 @@ export function StoryList({
               <Toolbar.Sort
                 value={query.sort}
                 onChange={(v) => onSort(v as StorySort)}
-                options={SORT_OPTIONS}
+                options={sortOptions()}
                 label={t('landing:list.sortLabel')}
               />
             </Toolbar>
