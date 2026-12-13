@@ -498,3 +498,71 @@ export function captureWire(
   }
   return { fetch: wireFetch, requests }
 }
+
+/** Like `captureWire`, but an SSE reply releases one frame per `release()` call. */
+export function captureSlowWire(type: WireType): {
+  readonly fetch: typeof fetch
+  readonly requests: CapturedRequest[]
+  readonly release: () => void
+} {
+  const wire = captureWire(type)
+  const encoder = new TextEncoder()
+  let open = 0
+  let credits = 0
+  let wake: (() => void) | undefined
+  // A release with no stream open is dropped: banked, it would let the next stream run ahead.
+  const release = (): void => {
+    if (open === 0) return
+    credits += 1
+    wake?.()
+    wake = undefined
+  }
+  const nextCredit = async (): Promise<void> => {
+    while (credits === 0) {
+      await new Promise<void>((resolve) => {
+        wake = resolve
+      })
+    }
+    credits -= 1
+  }
+  const slowFetch: typeof fetch = async (input, init) => {
+    const signal = input instanceof Request ? input.signal : (init?.signal ?? undefined)
+    const whole = await wire.fetch(input, init)
+    if (!(whole.headers.get('content-type') ?? '').includes('text/event-stream')) return whole
+    const frames = (await whole.text()).split(/(?<=\n\n)/).filter((frame) => frame.length > 0)
+    let ended = false
+    const end = (): void => {
+      if (ended) return
+      ended = true
+      open -= 1
+    }
+    open += 1
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        // As a fetch body ends on abort, so the capture's own read of the reply settles too.
+        const abort = (): void => {
+          end()
+          controller.error(new DOMException('The operation was aborted.', 'AbortError'))
+        }
+        if (signal?.aborted === true) abort()
+        else signal?.addEventListener('abort', abort, { once: true })
+      },
+      async pull(controller) {
+        await nextCredit()
+        if (ended) return
+        const frame = frames.shift()
+        if (frame === undefined) {
+          end()
+          controller.close()
+        } else {
+          controller.enqueue(encoder.encode(frame))
+        }
+      },
+      cancel() {
+        end()
+      },
+    })
+    return new Response(body, { status: whole.status, headers: whole.headers })
+  }
+  return { fetch: slowFetch, requests: wire.requests, release }
+}
