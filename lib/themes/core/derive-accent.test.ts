@@ -144,8 +144,21 @@ describe('resolveThemeWithAccent', () => {
     })
   })
 
-  it('clamps the landed share to 1 on Default Dark for a near-black accent', () => {
+  it('clamps the landed share to 1 on Default Dark for #000000', () => {
     expect(resolveThemeWithAccent(dark, '#000000')).toHaveProperty('landedTintShare', 1)
+  })
+
+  it('takes the dark landed share from the fainter card, here the sunken one', () => {
+    const sunkenLimits: Theme = {
+      ...dark,
+      colors: {
+        ...dark.colors,
+        '--bg-base': '#0e0f10',
+        '--bg-raised': '#08090a',
+        '--bg-sunken': '#18191b',
+      },
+    }
+    expect(resolveThemeWithAccent(sunkenLimits, '#16a34a')).toHaveProperty('landedTintShare', 0.38)
   })
 
   it('leaves the registry entry as authored', () => {
