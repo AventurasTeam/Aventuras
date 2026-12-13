@@ -1152,12 +1152,18 @@ navigation under an open story. Onboarding's Step 1 shows a pick at
 once, since nothing is open yet
 ([`onboarding.md → Step 1`](../onboarding/onboarding.md#step-1--app-basics)).
 
+The dropdown names each bundled language in that language, with its
+code (`English (en)`), so someone who can't read the language on
+screen still finds theirs. A stored code no bundle ships, a removed
+locale or a hand-edited row, runs in English, and the stored value is
+left as it is.
+
 Note: this is **app-UI translation only**, distinct from per-story
 content translation (Story Settings · Translation). The two are
 independent.
 
 The desktop main process owns a few strings of its own — the packaged
-app menu and the failed-boot dialog — and follows the same setting,
+app menu, the text right-click menu and the failed-boot dialog — and follows the same setting,
 from the next start, since it builds them at launch.
 The boot dialog falls back to the OS locale, since it can fire before
 settings are readable.
@@ -1168,7 +1174,7 @@ Operational data actions. Each is destructive or large-impact, so
 each has a confirmation step, and each disables while a story under
 App Settings is generating ([During a run](#during-a-run)).
 
-**Milestone phasing:** M7.1 ships the Data tab layout chrome with
+**Milestone phasing:** M7 ships the Data tab layout chrome with
 these three actions disabled/stubbed (muted availability copy, no
 placeholder backup timestamp) rather than freezing an IPC/driver seam
 ahead of M9.3's packaging pass
@@ -1216,6 +1222,10 @@ same picker.
 ## APP · About
 
 Version + OS + license + opensource credits + repo link. Lightweight.
+
+**Milestone phasing:** M7 ships the version, OS, licence and
+repository link; the open-source credits ship with M9.6's
+distribution packaging, beside the third-party licence notices.
 
 ## APP · Diagnostics
 

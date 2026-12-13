@@ -260,6 +260,16 @@ override` by whether the story overrides narrative now, which the
     `useReaderFontScaleRoot` writes as `--reader-font-scale`
     ([`typography.md → Scale cascade`](../foundations/typography.md#scale-cascade));
   - and other settings-derived values and flags.
+- `uiLanguage` — the host's applied UI language (`appliedUiLanguage()`
+  from `@/lib/i18n`), not the stored code, which shows only from the
+  next start
+  ([`app-settings.md → APP · Language`](../screens/app-settings/app-settings.md#app--language)).
+  The document's own i18n instance starts at English on every boot, the
+  first and each reload, and applies the prop before the surface's first
+  render, since a string rendered first in English would stay English;
+  the first-paint signal still fires only after the surface commits. The
+  web and desktop reader renders inline on the app's instance, where the
+  language is already applied.
 - `syncNonce` — bumped by the host whenever it must force a full
   prop re-emission (see handshake).
 

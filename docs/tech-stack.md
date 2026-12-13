@@ -161,8 +161,9 @@ Same surface scope as the old app (narrative composer was the only place it show
 UI-string translation: menus, buttons, labels, settings, error messages — everything in the app chrome. Distinct from LLM-generated-content translation (that's handled by the `translations` table, documented in `docs/data-model.md` and `docs/architecture.md`).
 
 - `i18next` + `react-i18next` — industry standard, works uniformly across Expo, RN Web, Electron
-- English only to start; layout `locales/en/{common,story,settings,editor}.json` (namespace per feature area) or flat `locales/en.json` for v1 — decide at install time
-- Locale detection via `expo-localization` (native) and `navigator.language` (web) on first boot; seeded once into App Settings' language, which the user changes there
+- One file per language and namespace, `locales/<lang>/<namespace>.json` (`common` for shared chrome, a namespace per feature area beside it), registered in `lib/i18n/i18n.ts`, whose resource keys are the bundled languages. English is the only one shipped.
+- The OS language is read through `expo-localization`'s `getLocales()` at the composition root, on Android and in the Electron renderer, and seeded once into App Settings · Language on first launch, English when the app doesn't bundle it; the user changes it there ([`app-settings.md → APP · Language`](./ui/screens/app-settings/app-settings.md#app--language)). Electron main keeps its own string tables under `electron/` for the packaged menu, the text right-click menu and the failed-boot dialog, since its compile unit can't reach `locales/`, and reads the stored code once the database opens, or `app.getPreferredSystemLanguages()` while no row exists.
+- Components call the imported `t()`, so nothing re-renders on a language change: a change made in App Settings shows at the next start, and onboarding shows a pick at once through `rebuildInUiLanguage` (`@/lib/i18n`), which applies the language and remounts the tree under the root layout ([`onboarding.md → Step 1 — App basics`](./ui/screens/onboarding/onboarding.md#step-1--app-basics)).
 - **Install day-one** — every UI component uses translated strings from the start; retrofitting hardcoded strings later is the kind of tax we want to avoid
 
 ### 12. TanStack Query (React Query)
