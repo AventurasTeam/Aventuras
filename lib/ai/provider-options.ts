@@ -23,7 +23,7 @@ export type CallProviderOptions = {
   openrouter?: { reasoning: { effort: ReasoningLevel } }
 }
 
-/** The provider options a call of `type` carries for `sent`, the level going out (undefined: none). */
+/** The provider options a call of `type` carries for `sent`, its level (undefined: no level). */
 export function providerOptionsOf(
   type: ProviderInstance['type'],
   sent: ReasoningLevel | undefined,

@@ -939,9 +939,8 @@ describe('generateStructured', () => {
     })
   })
 
-  // generation-pipeline.md → Cut-off replies: refused, not repaired.
   // architecture.md → Structured output: a native reply's null for a property the schema leaves
-  // optional reads as the property left out; the prompt path parses as it always has.
+  // optional reads as the property left out; on the prompt path the schema refuses the null.
   describe('a force-on reply', () => {
     const moodSchema = z.object({ description: z.string(), mood: z.string().optional() })
     const WITH_NULL = '{"description":"A tale.","mood":null}'
@@ -1013,7 +1012,7 @@ describe('generateStructured', () => {
       expect(res.value).toStrictEqual(moodSchema.parse({ description: 'A tale.' }))
     })
 
-    it('leaves the prompt path parsing as before: under auto the null fails the reply', async () => {
+    it('keeps the null on the prompt path, where under auto it fails the reply', async () => {
       settings('auto')
       vi.mocked(runProviderCall).mockResolvedValue({ text: WITH_NULL } as never)
 
@@ -1021,6 +1020,7 @@ describe('generateStructured', () => {
     })
   })
 
+  // generation-pipeline.md → Cut-off replies: refused, not repaired.
   describe('a reply the server cut off at its length limit', () => {
     let warn: MockInstance<Logger['warn']>
 

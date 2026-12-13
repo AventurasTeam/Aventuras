@@ -84,7 +84,7 @@ export function profileTimeoutMs(seconds: number | undefined): number | undefine
 }
 
 // The one ModelSettings → call-settings mapping. No `timeout`: the SDK builds AbortSignal.timeout,
-// which RN lacks. A model flagged off gets no level: the form hides the control but keeps it.
+// which RN lacks. A model flagged off gets no level, whatever level is stored.
 export function buildCallSettings(
   params: ModelSettings,
   providerType: ProviderInstance['type'],
@@ -191,8 +191,9 @@ export function windowCheck(
   return { window, estimate: () => estimate, middleware }
 }
 
-// After every request-changing middleware, so it reads the request as sent. A set level (`none`
-// included) carries reasoning, as does a kept custom JSON key whose name holds a capability's word.
+// After every request-changing middleware. Carried reflects the call's options, not the body: a set
+// level (`none` included) carries reasoning even where the adapter sends no field for it, as does a
+// kept custom JSON key whose name holds a capability's word.
 export function carriedCapabilities(call: {
   providerType: ProviderInstanceWithStub['type']
   customJson: ModelSettings['customJson']
@@ -596,9 +597,9 @@ export async function generateStructured<T>(
         counted.userTokens + countPromptText(contract.closing),
       )
   }
-  // 'force-on' sends the native schema, the others put it in the prompt. Marker after the contract
-  // (a blank system half gets its message from promptSchemaMiddleware); window check last
-  // (architecture.md → The pre-send check).
+  // 'force-on' sends the provider's native form, the schema converted on the strict wires; the
+  // others put it in the prompt. Marker after the contract (a blank system half gets its message
+  // from promptSchemaMiddleware); window check last (architecture.md → The pre-send check).
   const model = withMiddleware(resolved.model, [
     jsonResponseFormatMiddleware(
       injected || !SENDS_STRICT_SCHEMA[providerType] ? jsonSchema : nativeJsonSchema(jsonSchema),

@@ -131,7 +131,8 @@ describe('classifyRequest', () => {
     })
   }
 
-  // architecture.md → Structured output: force-on sends the converted schema and no block.
+  // architecture.md → Structured output: force-on sends no block; the Chat Completions wires the
+  // mock serves get the converted schema, as OpenAI does.
   for (const shape of STRUCTURED_SHAPES.filter((s) => s.group === 'story')) {
     it(`routes a force-on ${shape.name} call by its converted schema`, () => {
       const user =

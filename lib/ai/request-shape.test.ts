@@ -767,7 +767,8 @@ describe('each type on the wire', () => {
     expect(new URL(url).searchParams.has('key')).toBe(false)
   })
 
-  // OpenRouter's provider, called as a function, routes an `-instruct` id to /completions.
+  // OpenRouter's provider, called as a function, routes `openai/gpt-3.5-turbo-instruct` alone to
+  // /completions.
   it('sends an openrouter instruct model to the chat route', async () => {
     const config = useProvider('openrouter', {}, { modelId: 'openai/gpt-3.5-turbo-instruct' })
 
@@ -924,7 +925,7 @@ describe('structured output per type', () => {
     }
   }
 
-  // A force-on stub over the real resolver; the stub speaks Anthropic's wire, so its fetch does too.
+  // A force-on stub over the real resolver; it speaks Anthropic's wire, so its fetch does too.
   function useForcedStub(reply?: WireReplyOptions): ResolveModelConfig {
     // ProviderInstance['type'] has no 'stub': a stub row reaches the config only through settings.
     const provider = {
@@ -1017,7 +1018,7 @@ describe('structured output per type', () => {
   const WITH_NULL = '{"summary":"s","mood":null}'
   const LEFT_OUT = '{"summary":"s"}'
 
-  // architecture.md → Structured output: the null goes on every type, the unconverted ones included.
+  // architecture.md → Structured output: the null goes on every type, unconverted ones included.
   it.each(['anthropic', 'google'] as const)(
     'parses a force-on reply on %s holding null for an optional property as one leaving it out',
     async (type) => {
@@ -1162,7 +1163,7 @@ describe('custom JSON on the wire', () => {
 })
 
 // generation-pipeline.md → Fatal error categories: a set level carries reasoning on every type,
-// `none` included, since each type then puts its reasoning field on the wire.
+// `none` included; carried reflects the call's options, not whether the adapter sent a field.
 const REASONING_FIELD: Readonly<
   Record<
     WireType,
