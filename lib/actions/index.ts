@@ -141,6 +141,7 @@ export {
   setReaderFontScale,
   setReaderRailCollapsed,
   setShowJumpToBottom,
+  setUiLanguage,
   storeModelCatalog,
   updateProvider,
   type AppSettingsOp,
