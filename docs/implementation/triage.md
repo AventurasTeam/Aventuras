@@ -980,10 +980,63 @@ slice-planning gate forces its resolution before that slice is planned.
   strict wire, OpenRouter included (`sendsStrictSchema`,
   `lib/ai/generate.ts`), so a `force-on` call on an `anthropic/` model
   sends every property required and each optional one as an `anyOf`
-  with `null`. The converted classifier schemas carry 16 to 39
-  union-typed properties, and Anthropic's structured outputs allow 16 a
-  request; whether OpenRouter's translation to Anthropic meets that
-  limit is unverified. Found at Slice 7.6's final review (2026-12-13).
+  with `null`. The converted fallback classifier and periodic-pass
+  schemas carry 18 to 39 union-typed properties, past the 16 Anthropic's
+  structured outputs document for a request; whether OpenRouter's
+  translation to Anthropic meets that limit is unverified. Found at Slice 7.6's final review (2026-12-13).
   **Settled by** a `force-on` classifier call on an OpenRouter
   `anthropic/` model, then sending that id the unconverted schema if it
   is refused.
+
+- **A snake_case Gemini key passes Google's reserved custom JSON
+  paths.** Google's reserved row in `lib/ai/custom-json.ts`
+  (`RESERVED_CUSTOM_JSON_PATHS`) lists camelCase paths only, as custom
+  JSON keys use each wire's own names
+  ([`patterns/model-settings.md` → Fields](../ui/patterns/model-settings.md#fields)).
+  A snake_case key (`system_instruction`,
+  `generation_config.max_output_tokens`) passes them and goes out beside
+  the adapter's camelCase field; how Gemini treats the duplicate is
+  unverified. Found at Slice 7.6's final review (2026-12-13). **Settled
+  by** 7.11's custom JSON field warning on a snake_case alias of a
+  reserved Google path.
+
+- **Re-wiring through the interim picker drops a profile's settings.**
+  `quickWireModel` (`lib/actions/settings/providers.ts:124-153`) builds
+  fresh narrative and agent profiles, so wiring a model through 7.4's
+  interim picker again drops the reasoning level, custom JSON and max
+  output the old profiles held. Found at Slice 7.6's final review
+  (2026-12-13). **Settled by** 7.11, which removes the picker, knowing
+  of it; or by the picker keeping the old profiles' settings.
+
+- **The Mock LLM section claims a broader force-on pin than the spec
+  holds.** [`testing.md` → Mock LLM](../testing.md#mock-llm) says the
+  `structured-force-on` spec pins the native form "whatever the model's
+  `structuredOutput` capability reads"; the spec covers an unknown
+  capability, and the `false` case is pinned in
+  `lib/ai/request-shape.test.ts`. Found at Slice 7.6's final review
+  (2026-12-13). **Settled by** naming each case's layer there.
+
+- **A short API key redacts every match in captured headers.**
+  `registerProviderSecrets` (`lib/diagnostics/sinks/http-redaction.ts:58-62`)
+  registers `apiKey` through `addSecret`, which has no length floor,
+  unlike a header value (`addLongHeaderSecret`). A dummy local key such
+  as `x` or `none` becomes a whole-value redaction token for every
+  captured header, and every generation call now registers its
+  provider's key. Found at Slice 7.6's final review (2026-12-13).
+  **Settled by** a length floor for the key, or a reason recorded why
+  the key keeps none.
+
+- **The embedding adapter still names its provider by display name.**
+  `lib/ai/embedding.ts:43` passes `provider.displayName` as
+  `createOpenAICompatible`'s `name`, where the generation registry uses
+  fixed names; the comment at `:81-84` works around it with a literal
+  `openaiCompatible` option key. Found at Slice 7.6's final review
+  (2026-12-13). **Settled by** the fixed name, the workaround comment
+  going with it.
+
+- **`customJson`'s data-model comment is vaguer than its rule.**
+  [`data-model.md`](../data-model.md)'s profile shape calls it a
+  "per-field merge over constructed payload", where
+  [`patterns/model-settings.md` → Fields](../ui/patterns/model-settings.md#fields)
+  defines a deep merge with reserved paths. Found at Slice 7.6's final
+  review (2026-12-13). **Settled by** pointing the comment there.
