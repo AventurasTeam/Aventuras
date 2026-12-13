@@ -81,6 +81,26 @@ test.describe('force-on structured output', () => {
         ),
       },
     })
+    // The strict form read literally, not through the function that builds it.
+    type SentSchema = { required: unknown; properties: Record<string, unknown> }
+    const sent = (structured.body.response_format as { json_schema: { schema: SentSchema } })
+      .json_schema.schema
+    expect(sent.required).toEqual([
+      'sceneEntities',
+      'newLocations',
+      'currentLocation',
+      'worldTimeDelta',
+      'visualChanges',
+      'conditions',
+      'newItems',
+      'transfers',
+      'summary',
+      'retrievalQueries',
+      'suggestions',
+    ])
+    expect(sent.properties.currentLocation).toEqual({
+      anyOf: [expect.objectContaining({ type: 'string' }), { type: 'null' }],
+    })
     // No prompt-injected block, so the mock's block matcher finds no shape.
     expect(structured.agent).toBeNull()
     expect(structured.body.reasoning_effort).toBe('low')

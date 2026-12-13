@@ -739,6 +739,17 @@ describe('each type on the wire', () => {
     expect(KEY_HEADERS.filter((other) => other !== name && headers.has(other))).toEqual([])
     expect(new URL(url).searchParams.has('key')).toBe(false)
   })
+
+  // OpenRouter's provider, called as a function, routes an `-instruct` id to /completions.
+  it('sends an openrouter instruct model to the chat route', async () => {
+    const config = useProvider('openrouter', {}, { modelId: 'openai/gpt-3.5-turbo-instruct' })
+
+    await generateStructured('classifier', HALVES, schema, config, new AbortController().signal, {
+      actionId: null,
+    })
+
+    expect(requests.map((request) => request.url)).toEqual([`https://openrouter.ai/api/v1${CHAT}`])
+  })
 })
 
 // architecture.md → Settings: strict types, defaults at load: a call runs on the story override's

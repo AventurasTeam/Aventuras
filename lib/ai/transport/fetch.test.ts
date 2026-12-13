@@ -204,8 +204,12 @@ describe('createFetchWithCapture', () => {
   // expo/fetch's FetchResponse.clone() throws 'Not implemented'. These two cover
   // the native transport's shape without needing the native bundle.
   describe('when the response cannot be cloned', () => {
-    function uncloneable(body: BodyInit | null, headers: Record<string, string>): Response {
-      const response = new Response(body, { status: 200, headers })
+    function uncloneable(
+      body: BodyInit | null,
+      headers: Record<string, string>,
+      status = 200,
+    ): Response {
+      const response = new Response(body, { status, headers })
       Object.defineProperty(response, 'clone', {
         value: () => {
           throw new Error('Not implemented')
@@ -240,6 +244,29 @@ describe('createFetchWithCapture', () => {
       expect(sink.failCall).not.toHaveBeenCalled()
       // The point of skipping capture: the SDK still gets a readable stream.
       expect(await response.text()).toBe('data: one\n\n')
+    })
+
+    it('captures an event-stream refusal without its body and hands it on unread', async () => {
+      const originalResponse = uncloneable(
+        'data: {"error":"no such model"}\n\n',
+        { 'content-type': 'text/event-stream' },
+        404,
+      )
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(originalResponse),
+      })
+
+      const response = await wrappedFetch('https://example.test/v1/stream')
+
+      expect(response).toBe(originalResponse)
+      expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
+        status: 404,
+        responseHeaders: { 'content-type': 'text/event-stream' },
+        streamed: true,
+      })
+      expect(sink.failCall).not.toHaveBeenCalled()
+      expect(await response.text()).toBe('data: {"error":"no such model"}\n\n')
     })
 
     it('rebuilds a non-streaming response so the body is still readable', async () => {

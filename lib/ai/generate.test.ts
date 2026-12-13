@@ -1000,6 +1000,19 @@ describe('generateStructured', () => {
       expect(res.value).toStrictEqual(moodSchema.parse({ description: 'A tale.' }))
     })
 
+    it('removes it from a reply the content filter stopped', async () => {
+      settings('force-on')
+      vi.mocked(runProviderCall).mockResolvedValue({
+        text: WITH_NULL,
+        finishReason: 'content-filter',
+      } as never)
+
+      const res = await call()
+
+      if (res.status !== 'ok') throw new Error(`expected ok, got ${res.status}`)
+      expect(res.value).toStrictEqual(moodSchema.parse({ description: 'A tale.' }))
+    })
+
     it('leaves the prompt path parsing as before: under auto the null fails the reply', async () => {
       settings('auto')
       vi.mocked(runProviderCall).mockResolvedValue({ text: WITH_NULL } as never)
@@ -1508,6 +1521,8 @@ describe('marksSystemPrefix', () => {
     [true, 'openrouter', 'anthropic/claude-sonnet-4.5', true],
     [true, 'openrouter', 'openai/gpt-5', false],
     [true, 'openrouter', 'claude-sonnet-4.5', false],
+    [true, 'openrouter', 'anthropic-x/m', false],
+    [true, 'openrouter', 'x/anthropic/m', false],
     [true, 'openai-compatible', 'anthropic/claude-sonnet-4.5', false],
     [true, 'nanogpt', 'anthropic/claude-sonnet-4.5', false],
     [false, 'openrouter', 'anthropic/claude-sonnet-4.5', false],
