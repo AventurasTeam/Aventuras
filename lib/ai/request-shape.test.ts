@@ -1035,7 +1035,13 @@ describe('custom JSON on the wire', () => {
   const chain: ResolveModelConfig = {
     providers: [provider],
     profiles: [
-      { id: 'prof-cls', kind: 'agent', name: 'Classifier', modelRef, customJson: { top_k: 1 } },
+      {
+        id: 'prof-cls',
+        kind: 'agent',
+        name: 'Classifier',
+        modelRef,
+        customJson: { top_k: 1, min_p: 0.2 },
+      },
     ],
     assignments: { classifier: 'prof-cls' },
   }
@@ -1043,7 +1049,7 @@ describe('custom JSON on the wire', () => {
   it("sends the profile's custom JSON when the story sets no override", async () => {
     const body = await structured(HALVES, useRealResolve(chain, 'openai-compatible'))
 
-    expect(body).toMatchObject({ top_k: 1 })
+    expect(body).toMatchObject({ top_k: 1, min_p: 0.2 })
   })
 
   it("sends the story override's custom JSON, not the profile's", async () => {
@@ -1055,6 +1061,7 @@ describe('custom JSON on the wire', () => {
     const body = await structured(HALVES, useRealResolve(overridden, 'openai-compatible'))
 
     expect(body).toMatchObject({ top_k: 9 })
+    expect(body).not.toHaveProperty('min_p')
   })
 })
 
