@@ -20,6 +20,15 @@ function declaredContextMenuLabels(): string[] {
   return [...block.matchAll(/readonly (\w+)\?: string;/g)].map((match) => match[1])
 }
 
+// A supplied label replaces the library's default outright, mnemonic `&` included, so English
+// must repeat the runtime defaults, which the `.d.ts` doc comments leave out.
+function runtimeContextMenuLabels(): Map<string, string> {
+  const source = readFileSync('node_modules/electron-context-menu/index.js', 'utf8')
+  return new Map(
+    [...source.matchAll(/id: '(\w+)',\s*label: '([^']*)'/g)].map((match) => [match[1], match[2]]),
+  )
+}
+
 function keyPaths(value: unknown, prefix = ''): string[] {
   if (typeof value !== 'object' || value === null) return [prefix]
   return Object.entries(value).flatMap(([key, child]) =>
@@ -76,6 +85,13 @@ describe("main's string tables", () => {
     const declared = declaredContextMenuLabels()
     expect(declared.length).toBeGreaterThan(0)
     expect(Object.keys(en.contextMenu).filter((key) => !declared.includes(key))).toEqual([])
+  })
+
+  it("keeps English's right-click labels equal to electron-context-menu's own defaults", () => {
+    const runtime = runtimeContextMenuLabels()
+    const keys = Object.keys(en.contextMenu)
+    expect(keys.filter((key) => !runtime.has(key))).toEqual([])
+    expect(Object.fromEntries(keys.map((key) => [key, runtime.get(key)]))).toEqual(en.contextMenu)
   })
 
   it('falls back to English', () => {
