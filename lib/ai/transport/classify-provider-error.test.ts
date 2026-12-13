@@ -791,6 +791,41 @@ describe('capabilityHintOf', () => {
       })
     })
 
+    it.each([
+      ['bare in a sentence', `The model ${MODEL} was not found`],
+      ['at the start', `${MODEL} not found`],
+      ['at the end', `not found: ${MODEL}`],
+      ['between commas', `unknown models a,${MODEL},b`],
+      ['in double quotes', `model "${MODEL}" not found`],
+      ['before a sentence period', `no such model ${MODEL}.`],
+    ])('cuts the model id %s', (_where, message) => {
+      expect(
+        capabilityHintOf(rejection(400, errorBody(message)), CARRIED_ALL, MODEL),
+      ).toBeUndefined()
+    })
+
+    it('cuts an id with a namespace and a tag', () => {
+      const id = 'qwen/qwen3.6-35b-a3b:thinking'
+      const error = rejection(400, errorBody(`model '${id}' not found`))
+      expect(capabilityHintOf(error, CARRIED_ALL, id)).toBeUndefined()
+    })
+
+    it('keeps a short id from cutting the keyword that contains it', () => {
+      const error = rejection(400, errorBody('thinking is not supported'))
+      expect(capabilityHintOf(error, CARRIED_ALL, 'think')).toEqual({
+        capability: 'reasoning',
+        matched: 'thinking',
+      })
+    })
+
+    it('does not cut an id that is only the start of a longer one', () => {
+      const error = rejection(400, errorBody(`model ${MODEL}-v2 not found`))
+      expect(capabilityHintOf(error, CARRIED_ALL, MODEL)).toEqual({
+        capability: 'reasoning',
+        matched: 'thinking',
+      })
+    })
+
     it('hints on the keyword of a model id the error does not name', () => {
       expect(capabilityHintOf(notFound, CARRIED_ALL, 'other-model')).toEqual({
         capability: 'reasoning',

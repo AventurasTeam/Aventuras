@@ -285,10 +285,17 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
 }
 
 // A keyword inside the model's own id (a "...-Thinking-..." name in a not-found reply) is no
-// capability complaint, so the id is cut from the text before it is searched.
+// capability complaint, so the id is cut from the text before it is searched. Only a whole
+// reference goes: an id of `think` must leave the `thinking` of "thinking is not supported", and a
+// sentence's own period after the id is not part of it.
 function withoutModelId(text: string, modelId: string | undefined): string {
   const id = modelId?.toLowerCase().replace(/`/g, '')
-  return id === undefined || id === '' ? text : text.split(id).join(' ')
+  if (id === undefined || id === '') return text
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return text.replace(
+    new RegExp(`(?<![a-z0-9_:/-]|[a-z0-9]\\.)${escaped}(?![a-z0-9_:/-]|\\.[a-z0-9])`, 'g'),
+    ' ',
+  )
 }
 
 /**
