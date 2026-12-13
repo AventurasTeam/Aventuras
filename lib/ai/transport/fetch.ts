@@ -6,7 +6,7 @@ type FetchWithCaptureOptions = {
   source: string
   fetchImpl?: typeof fetch
   actionId?: string
-  /** Rewrites a JSON-object request body before capture and send. */
+  /** Rewrites a JSON-object string `init.body` before capture and send, not a `Request`'s body. */
   rewriteBody?: (body: Record<string, unknown>) => Record<string, unknown>
 }
 
@@ -52,7 +52,6 @@ function methodOf(input: RequestInfo | URL, init: RequestInit): string {
   return (init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
 }
 
-// JSON.parse never yields undefined, so undefined means the text is no JSON object.
 function jsonObjectIn(text: string): Record<string, unknown> | undefined {
   try {
     const parsed: unknown = JSON.parse(text)

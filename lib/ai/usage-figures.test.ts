@@ -381,7 +381,7 @@ describe('tokenFiguresOf through the real adapters', () => {
 
 const COUNTS = { prompt: 1200, completion: 300 }
 
-// data-model.md → Entry metadata shape, on the five wires beyond the first two.
+// data-model.md → Entry metadata shape, on OpenAI, Google, OpenRouter, NanoGPT and NVIDIA NIM.
 describe('tokenFiguresOf · the other types', () => {
   it.each(['nanogpt', 'nvidia-nim', 'openrouter'] as const)(
     "records %s's Chat Completions cache read and reasoning, 0 included",

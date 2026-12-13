@@ -254,7 +254,6 @@ describe('createProviderModel · headers', () => {
     },
   )
 
-  // The header is for Anthropic's own host alone.
   it.each([
     [PROXY, null],
     ['https://api.anthropic.com/v1/', 'true'],
@@ -306,7 +305,7 @@ describe('createProviderModel · secrets', () => {
     clearBuffers()
   })
 
-  // Under the 20-character floor, so only its header's name, registered in another case, hides it.
+  // Under the 20-character floor, so only its header's name hides it, matched in any letter case.
   const STORY_TOKEN = 'tok-88'
 
   it.each(WIRE_TYPES)(

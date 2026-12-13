@@ -46,7 +46,7 @@ describe('reasoningIsEnforced', () => {
 
   it('does not match a model that merely supports reasoning', () => {
     expect(reasoningIsEnforced('nanogpt', 'deepseek/deepseek-v3.2')).toBe(false)
-    // 'thinking' has to be a suffix, not a substring.
+    // 'thinking' has to end the id or come before a ':' tag, not before more of the name.
     expect(reasoningIsEnforced('nanogpt', 'vendor/thinking-machine-v2')).toBe(false)
     expect(reasoningIsEnforced('nanogpt', 'vendor/model-thinking-v2')).toBe(false)
     // 'thinking' has to follow a separator, not just any character.
