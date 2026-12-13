@@ -6,7 +6,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 import type { ReaderFontScale } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
 import { t } from '@/lib/i18n'
-import { themes } from '@/lib/themes'
+import { ThemeProvider, themes } from '@/lib/themes'
 
 import {
   AppearanceSettingsPanel,
@@ -139,9 +139,17 @@ export const ControlOrder: Story = {
 }
 
 /** Default Light is accent-overridable: the row shows the palette, the override selected, and a
- * fallback swatch in the registry's authored accent. */
+ * fallback swatch in the registry's authored accent. The app's provider carries the override, so
+ * this one does too: a swatch read from the effective theme would paint green. */
 export const AccentRowOnDefaultLight: Story = {
   args: panelArgs({ accentOverride: GREEN }),
+  decorators: [
+    (Story) => (
+      <ThemeProvider themeId="default-light" accentOverride={GREEN}>
+        <Story />
+      </ThemeProvider>
+    ),
+  ],
   play: async () => {
     const fallback = await screen.findByRole('button', { name: themeAccentLabel() })
     expect(getComputedStyle(fallback).backgroundColor).toBe(DEFAULT_LIGHT_ACCENT_RGB)

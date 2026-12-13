@@ -70,6 +70,14 @@ describe('ICON_ACTION_HIT_SLOPS', () => {
     expect(SIZES.map((size) => ICON_ACTION_HIT_SLOPS.compact[size].right)).toEqual([10, 8, 6])
   })
 
+  it('compact: vertical 11, 10 and 8 with horizontal 10, 8 and 6', () => {
+    expect(ICON_ACTION_HIT_SLOPS.compact).toEqual({
+      sm: { top: 11, bottom: 11, left: 10, right: 10 },
+      md: { top: 10, bottom: 10, left: 8, right: 8 },
+      lg: { top: 8, bottom: 8, left: 6, right: 6 },
+    })
+  })
+
   it.each(DENSITY_VALUES)('%s: every size is symmetric', (density) => {
     for (const size of SIZES) {
       const slop = ICON_ACTION_HIT_SLOPS[density][size]

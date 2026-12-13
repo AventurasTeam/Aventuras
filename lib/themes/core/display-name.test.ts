@@ -8,6 +8,7 @@ import { themes } from './registry'
 afterEach(() => {
   // Written back, never deleted: a missing key would read as the raw key in later cases.
   i18n.addResource('en', 'settings', 'themes.parchment', 'Parchment')
+  i18n.addResource('en', 'settings', 'themes.system', 'System')
 })
 
 describe('themeDisplayName', () => {
@@ -17,6 +18,12 @@ describe('themeDisplayName', () => {
 
   it('reads an id the registry does not hold as System, as boot treats it', () => {
     expect(themeDisplayName('no-such-theme')).toBe('System')
+  })
+
+  it('reads System through t(), not a literal', () => {
+    i18n.addResource('en', 'settings', 'themes.system', 'Sistema')
+    expect(themeDisplayName('system')).toBe('Sistema')
+    expect(themeDisplayName('no-such-theme')).toBe('Sistema')
   })
 
   it('reads a theme that declares a nameKey through t()', () => {
