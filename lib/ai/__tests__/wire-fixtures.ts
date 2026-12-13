@@ -64,8 +64,12 @@ export type WireReplyOptions = {
   readonly finish?: 'stop' | 'length'
   /** Omit the usage block. Default false. Anthropic's schema requires usage, so its call fails. */
   readonly noUsage?: boolean
-  /** A non-2xx status with this JSON body instead of a reply. */
-  readonly reject?: { readonly status: number; readonly body: unknown }
+  /** A non-2xx status with this JSON body instead of a reply, sent as `contentType` (default JSON). */
+  readonly reject?: {
+    readonly status: number
+    readonly body: unknown
+    readonly contentType?: string
+  }
   /** Answer with one tool call instead of text. */
   readonly toolCall?: { readonly name: string; readonly input: Record<string, unknown> }
 }
@@ -323,11 +327,8 @@ function asksToStream(type: WireType, request: CapturedRequest): boolean {
     : request.body?.stream === true
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  })
+function jsonResponse(body: unknown, status = 200, contentType = 'application/json'): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': contentType } })
 }
 
 /**
@@ -340,7 +341,8 @@ export function wireReply(
   request: CapturedRequest,
   options: WireReplyOptions = {},
 ): Response {
-  if (options.reject !== undefined) return jsonResponse(options.reject.body, options.reject.status)
+  const { reject } = options
+  if (reject !== undefined) return jsonResponse(reject.body, reject.status, reject.contentType)
   if (options.toolCall !== undefined) return toolCallReply(type, request, options.toolCall, options)
   const reply: Reply = {
     text: options.text ?? 'ok',
@@ -565,4 +567,43 @@ export function captureSlowWire(type: WireType): {
     return new Response(body, { status: whole.status, headers: whole.headers })
   }
   return { fetch: slowFetch, requests: wire.requests, release }
+}
+
+/**
+ * Wraps `inner` as a browser fetch behaves: a clone's copy of the body lands a task after the
+ * original's, and the request's abort errors a copy not yet read. For complete, finite bodies.
+ */
+export function withLaggingCopy(inner: typeof fetch): typeof fetch {
+  const encoder = new TextEncoder()
+  return async (input, init) => {
+    const signal = input instanceof Request ? input.signal : (init?.signal ?? undefined)
+    const whole = await inner(input, init)
+    const text = await whole.text()
+    const head = { status: whole.status, statusText: whole.statusText, headers: whole.headers }
+    const laggingCopy = (): Response => {
+      let landed = false
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const timer = setTimeout(() => {
+            landed = true
+            controller.enqueue(encoder.encode(text))
+            controller.close()
+          }, 0)
+          signal?.addEventListener(
+            'abort',
+            () => {
+              if (landed) return
+              clearTimeout(timer)
+              controller.error(new DOMException('The user aborted a request.', 'AbortError'))
+            },
+            { once: true },
+          )
+        },
+      })
+      return new Response(body, head)
+    }
+    const response = new Response(text, head)
+    Object.defineProperty(response, 'clone', { value: laggingCopy })
+    return response
+  }
 }

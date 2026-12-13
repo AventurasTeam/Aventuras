@@ -123,6 +123,19 @@ export function createFetchWithCapture(options: FetchWithCaptureOptions): typeof
           return response
         }
 
+        // A refusal is read before it's handed on, as a JSON one is: a refused phase aborts the
+        // run's signal once the SDK has read the error, which would kill a read still running.
+        if (!response.ok) {
+          const responseBody = await captureResponse.text()
+          httpCallSink.completeCall(id, {
+            status: response.status,
+            responseHeaders,
+            responseBody,
+            streamed: false,
+          })
+          return response
+        }
+
         void (async () => {
           try {
             const responseBody = await captureResponse.text()

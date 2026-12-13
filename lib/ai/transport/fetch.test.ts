@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { createFetchWithCapture } from './fetch'
+import { withLaggingCopy } from '../__tests__/wire-fixtures'
 
 const sink = vi.hoisted(() => ({
   beginCall: vi.fn(() => 'call-1'),
@@ -172,6 +173,34 @@ describe('createFetchWithCapture', () => {
       expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: stream exploded')
     })
   })
+  it('captures an event-stream refusal before handing it on, so an abort after it keeps it', async () => {
+    const refusal = '{"error":{"code":404,"message":"model gone"}}'
+    const wrappedFetch = createFetchWithCapture({
+      source: 'unit-test',
+      fetchImpl: withLaggingCopy(
+        async () =>
+          new Response(refusal, {
+            status: 404,
+            headers: { 'content-type': 'text/event-stream' },
+          }),
+      ),
+    })
+    const run = new AbortController()
+
+    const response = await wrappedFetch('https://example.test/v1/stream', { signal: run.signal })
+    expect(await response.text()).toBe(refusal)
+    run.abort()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
+      status: 404,
+      responseHeaders: { 'content-type': 'text/event-stream' },
+      responseBody: refusal,
+      streamed: false,
+    })
+    expect(sink.failCall).not.toHaveBeenCalled()
+  })
+
   // expo/fetch's FetchResponse.clone() throws 'Not implemented'. These two cover
   // the native transport's shape without needing the native bundle.
   describe('when the response cannot be cloned', () => {

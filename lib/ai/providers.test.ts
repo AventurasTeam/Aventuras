@@ -20,6 +20,7 @@ import {
   WIRE_MODEL_IDS,
   WIRE_TYPES,
   wireProvider,
+  withLaggingCopy,
   type CapturedRequest,
   type WireType,
 } from './__tests__/wire-fixtures'
@@ -333,6 +334,56 @@ describe('createProviderModel · secrets', () => {
         wireProvider(type, { customHeaders: { [name.toUpperCase()]: userKey(name) } }),
       )
       expect(getDiagnosticsSnapshot().httpCalls[0]?.requestHeaders[name]).toBe('***')
+    },
+  )
+})
+
+// A refused phase aborts the run's signal at once, so the refusal must be in the call log by then.
+describe('createProviderModel · a refused stream', () => {
+  beforeEach(() => {
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+  })
+
+  afterEach(() => {
+    __resetDiagnosticsGate()
+    clearBuffers()
+  })
+
+  const REFUSAL = { error: { code: 404, message: 'model gone', status: 'NOT_FOUND' } }
+
+  it.each(['google', 'anthropic'] as const)(
+    'keeps a %s refusal sent as an event stream when the run aborts right after',
+    async (type) => {
+      const wire = captureWire(type, {
+        reject: { status: 404, body: REFUSAL, contentType: 'text/event-stream' },
+      })
+      const model = createProviderModel(wireProvider(type), WIRE_MODEL_IDS[type], {
+        settings: {},
+        fetch: withLaggingCopy(wire.fetch),
+      })
+      const run = new AbortController()
+      const result = streamText({
+        model,
+        prompt: 'hi',
+        maxRetries: 0,
+        abortSignal: run.signal,
+        onError: () => {},
+      })
+      const parts: string[] = []
+      for await (const part of result.stream) parts.push(part.type)
+      run.abort()
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(parts).toContain('error')
+      expect(getDiagnosticsSnapshot().httpCalls).toMatchObject([
+        {
+          state: 'completed',
+          status: 404,
+          responseHeaders: { 'content-type': 'text/event-stream' },
+          responseBody: JSON.stringify(REFUSAL),
+        },
+      ])
     },
   )
 })
