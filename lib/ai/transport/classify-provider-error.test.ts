@@ -856,6 +856,7 @@ describe('capabilityHintOf', () => {
 
     it.each([
       ['a hyphenated suffix', `${MODEL}-v2`],
+      ['a dotted suffix', `${MODEL}.1`],
       ['a tag', `${MODEL}:free`],
     ])('does not cut an id that is only the start of a longer one, with %s', (_how, longer) => {
       const error = rejection(400, errorBody(`model ${longer} not found`))
@@ -863,6 +864,25 @@ describe('capabilityHintOf', () => {
         capability: 'reasoning',
         matched: 'thinking',
       })
+    })
+
+    it.each([
+      ['a hyphenated prefix', `big-${MODEL}`],
+      ['a dotted prefix', `v1.${MODEL}`],
+    ])('does not cut an id that is only the end of a longer one, with %s', (_how, longer) => {
+      const error = rejection(400, errorBody(`model ${longer} not found`))
+      expect(capabilityHintOf(error, CARRIED_ALL, MODEL)).toEqual({
+        capability: 'reasoning',
+        matched: 'thinking',
+      })
+    })
+
+    // LiteLLM's not-found names the id twice.
+    it('cuts the id each time the error names it', () => {
+      const message = `Invalid model name passed in model=${MODEL}. Received Model Group=${MODEL}`
+      expect(
+        capabilityHintOf(rejection(400, errorBody(message)), CARRIED_ALL, MODEL),
+      ).toBeUndefined()
     })
 
     it('hints on the keyword of a model id the error does not name', () => {
