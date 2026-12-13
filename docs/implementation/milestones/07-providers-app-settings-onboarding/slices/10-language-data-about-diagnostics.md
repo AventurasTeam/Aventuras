@@ -925,8 +925,7 @@ locale file while `pnpm desktop` runs hot-reloads `lib/i18n` back to
 English, and Metro keeps serving a regenerated locale's old files:
 restart `pnpm desktop` before a recheck.
 
-**Filed.** To [`triage.md`](../../../triage.md): the hub entry's
-`Diagnostics Hub` label against canon's `Open Diagnostics Hub`; the
+**Filed.** To [`triage.md`](../../../triage.md): the
 Diagnostics tab's uncaught writes; the unlocalized shortcut key
 names; the macOS `Edit` menu under a localized title, unchecked; and
 compounds missing from the component inventory.

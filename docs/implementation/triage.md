@@ -1221,18 +1221,6 @@ slice-planning gate forces its resolution before that slice is planned.
   than fixed. **Settled by** carrying it in the same `carried` branch of
   the options type.
 
-- **The Actions menu's hub entry reads `Diagnostics Hub`.**
-  `locales/en/settings.json:342` (`diagnosticsHub.actionLabel`,
-  rendered at `components/compounds/app-actions-menu-pure.tsx:43`)
-  says `Diagnostics Hub`, while canon
-  ([app-settings.md](../ui/screens/app-settings/app-settings.md), the
-  Actions-menu entry in its pattern list) and Slice 7.10's acceptance
-  criteria name it `Open Diagnostics Hub`. Pre-existing; found by
-  Slice 7.10's review. Slice 7b.4 already plans the canon label
-  ([04-hub-shell-calls-logs.md → The Actions menu](milestones/07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md#the-actions-menu-c2)).
-  **Settled by** the value reading `Open Diagnostics Hub`, the key
-  unchanged.
-
 - **The Diagnostics tab's writes have no catch.**
   `components/app-settings/panels/diagnostics-tab-panel.tsx:25-26`
   call `void setDiagnosticsEnabled(next, ctx)` and
