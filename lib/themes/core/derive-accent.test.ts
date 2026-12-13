@@ -4,7 +4,12 @@ import { normalizeHexColor, type HexColor } from '@/lib/hex-color'
 
 import { CURATED_ACCENT_PALETTE, NEUTRAL_ACCENT } from './accent-palette'
 import { contrastRatio } from './contrast'
-import { deriveAccent, resolveThemeWithAccent, type DeriveAccentSurface } from './derive-accent'
+import {
+  deriveAccent,
+  resolveThemeWithAccent,
+  type DeriveAccentSurface,
+  type DerivedAccent,
+} from './derive-accent'
 import {
   deriveLandedTintShare,
   LANDED_TINT_FLOOR,
@@ -29,13 +34,13 @@ function hexColor(value: string): HexColor {
   return normalized
 }
 
-function themeById(id: string): Theme {
-  const theme = themes.find((t) => t.id === id)
-  if (theme === undefined) throw new Error(`${id} is not in the registry`)
+function themeById<M extends Theme['mode']>(id: string, mode: M): Extract<Theme, { mode: M }> {
+  const theme = themes.find((t): t is Extract<Theme, { mode: M }> => t.id === id && t.mode === mode)
+  if (theme === undefined) throw new Error(`${id} is not a ${mode} theme in the registry`)
   return theme
 }
 
-function surfaceOf(theme: Theme): DeriveAccentSurface {
+function surfaceOf<T extends Theme>(theme: T): DeriveAccentSurface<T['mode']> {
   return {
     mode: theme.mode,
     bgBase: theme.colors['--bg-base'],
@@ -60,8 +65,8 @@ function landedTint(theme: Theme, card: '--bg-raised' | '--bg-sunken'): number {
 }
 
 describe('deriveAccent', () => {
-  const light = surfaceOf(themeById('default-light'))
-  const dark = surfaceOf(themeById('default-dark'))
+  const light = surfaceOf(themeById('default-light', 'light'))
+  const dark = surfaceOf(themeById('default-dark', 'dark'))
 
   it('takes only a hex normalizeHexColor minted', () => {
     expectTypeOf(deriveAccent).parameter(0).toEqualTypeOf<HexColor>()
@@ -95,6 +100,14 @@ describe('deriveAccent', () => {
     expect(deriveAccent(hexColor('#2563eb'), dark).selectionBg).toBe('#152852')
   })
 
+  it('types the landed share by the surface mode: always on dark, never on light', () => {
+    const accent = hexColor('#16a34a')
+    expectTypeOf(deriveAccent(accent, dark).landedTintShare).toEqualTypeOf<number>()
+    expectTypeOf(deriveAccent(accent, light)).not.toHaveProperty('landedTintShare')
+    const either: DeriveAccentSurface = dark
+    expectTypeOf(deriveAccent(accent, either)).toEqualTypeOf<DerivedAccent>()
+  })
+
   it('derives a landed share on dark only, from the rounded selection', () => {
     expect(deriveAccent(hexColor('#16a34a'), light)).not.toHaveProperty('landedTintShare')
     const derived = deriveAccent(hexColor('#16a34a'), dark)
@@ -109,7 +122,7 @@ describe('deriveAccent', () => {
   })
 
   it('takes the share from whichever card is fainter, here the sunken one', () => {
-    const sunkenLimits: DeriveAccentSurface = {
+    const sunkenLimits: DeriveAccentSurface<'dark'> = {
       mode: 'dark',
       bgBase: '#0e0f10',
       bgRaised: '#08090a',
@@ -120,8 +133,8 @@ describe('deriveAccent', () => {
 })
 
 describe('resolveThemeWithAccent', () => {
-  const light = themeById('default-light')
-  const dark = themeById('default-dark')
+  const light = themeById('default-light', 'light')
+  const dark = themeById('default-dark', 'dark')
 
   it('writes the five accent colors on a light theme and copies every other field', () => {
     const resolved = resolveThemeWithAccent(light, '#16a34a')

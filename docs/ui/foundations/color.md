@@ -242,8 +242,10 @@ is set.
 ### Function signature
 
 ```ts
-type DeriveAccentSurface = {
-  mode: 'light' | 'dark' // from active theme's mode
+type ThemeMode = 'light' | 'dark'
+
+type DeriveAccentSurface<M extends ThemeMode = ThemeMode> = {
+  mode: M // from active theme's mode
   bgBase: string // active theme's --bg-base
   bgRaised: string // active theme's --bg-raised (dark landedTintShare)
   bgSunken: string // active theme's --bg-sunken (dark landedTintShare)
@@ -252,16 +254,25 @@ type DeriveAccentSurface = {
 // Lowercase #rrggbb; normalizeHexColor (lib/hex-color.ts) is its only source.
 type HexColor = string & { readonly __hexColor: unique symbol }
 
-function deriveAccent(
-  accent: HexColor, // e.g. "#7c3aed"
-  surface: DeriveAccentSurface,
-): {
+type AccentColors = {
   accentHover: string // → --accent-hover
   accentFg: string // → --accent-fg
   focusRing: string // → --focus-ring
   selectionBg: string // → --selection-bg
-  landedTintShare?: number // → --landed-tint-share (dark themes only, fraction in (0, 1])
 }
+
+// The surface's mode keys the result: a dark surface always carries the share, a light one never.
+type DerivedAccent<M extends ThemeMode = ThemeMode> = M extends 'dark'
+  ? AccentColors & { landedTintShare: number } // → --landed-tint-share (fraction in (0, 1])
+  : AccentColors
+
+function deriveAccent(
+  accent: HexColor,
+  surface: DeriveAccentSurface<'light'>,
+): DerivedAccent<'light'>
+function deriveAccent(accent: HexColor, surface: DeriveAccentSurface<'dark'>): DerivedAccent<'dark'>
+// A surface whose mode is the 'light' | 'dark' union gets the union of both shapes.
+function deriveAccent(accent: HexColor, surface: DeriveAccentSurface): DerivedAccent
 ```
 
 Pure function; identical on web and native; runs once at

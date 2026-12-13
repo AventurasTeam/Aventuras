@@ -4,21 +4,28 @@ import { contrastRatio } from './contrast'
 import { deriveLandedTintShare, srgbChannels } from './oklab'
 import type { Theme, ThemeColorSlots } from '../types'
 
-export type DeriveAccentSurface = {
-  mode: 'light' | 'dark'
+type ThemeMode = Theme['mode']
+
+export type DeriveAccentSurface<M extends ThemeMode = ThemeMode> = {
+  mode: M
   bgBase: string
   bgRaised: string
   bgSunken: string
 }
 
-export type DerivedAccent = {
+type AccentColors = {
   accentHover: string
   accentFg: string
   focusRing: string
   selectionBg: string
-  /** Dark surfaces only: the landed tint's share of `--selection-bg`, a fraction in (0, 1]. */
-  landedTintShare?: number
 }
+
+export type DerivedAccent<M extends ThemeMode = ThemeMode> = M extends 'dark'
+  ? AccentColors & {
+      /** The landed tint's share of `--selection-bg`, a fraction in (0, 1]. */
+      landedTintShare: number
+    }
+  : AccentColors
 
 const WHITE = '#ffffff'
 const NEAR_BLACK = '#0a0a0a'
@@ -70,10 +77,7 @@ function hexToBytes(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
 }
 
-function deriveColors(
-  accent: HexColor,
-  surface: DeriveAccentSurface,
-): Omit<DerivedAccent, 'landedTintShare'> {
+function deriveColors(accent: HexColor, surface: DeriveAccentSurface): AccentColors {
   const accentFg =
     contrastRatio(WHITE, accent) >= contrastRatio(NEAR_BLACK, accent) ? WHITE : NEAR_BLACK
   // Away from the text, so a hover never lowers the button text's contrast.
@@ -92,6 +96,15 @@ function landedShareOn(selectionBg: string, surface: DeriveAccentSurface): numbe
 }
 
 /** The accent group one normalized accent derives on a theme's surface (color.md). */
+export function deriveAccent(
+  accent: HexColor,
+  surface: DeriveAccentSurface<'light'>,
+): DerivedAccent<'light'>
+export function deriveAccent(
+  accent: HexColor,
+  surface: DeriveAccentSurface<'dark'>,
+): DerivedAccent<'dark'>
+export function deriveAccent(accent: HexColor, surface: DeriveAccentSurface): DerivedAccent
 export function deriveAccent(accent: HexColor, surface: DeriveAccentSurface): DerivedAccent {
   const colors = deriveColors(accent, surface)
   if (surface.mode === 'light') return colors
