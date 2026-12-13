@@ -102,3 +102,13 @@ export {
   type ProviderTypeDefaults,
   type RoleDefaults,
 } from './provider-defaults'
+export {
+  isReasoningOn,
+  REASONING_LEVELS,
+  reasoningCapabilityOf,
+  reasoningIsEnforced,
+  type ReasoningCapability,
+  type ReasoningLevel,
+} from './reasoning'
+export { nativeJsonSchema } from './native-schema'
+export { droppedCustomJsonPaths, RESERVED_CUSTOM_JSON_PATHS } from './custom-json'

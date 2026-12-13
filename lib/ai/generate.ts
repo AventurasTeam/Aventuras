@@ -10,8 +10,9 @@ import { z } from 'zod'
 
 import { boundedSignal } from '@/lib/abort'
 import { logger } from '@/lib/diagnostics'
+import { isJsonObject } from '@/lib/json-object'
 
-import type { ModelSettings, PromptSections, ProviderInstance } from '../db'
+import type { ModelSettings, PromptSections, ProviderInstance, ReasoningLevel } from '../db'
 import type { ResolveTarget } from './agents'
 import { anthropicCacheMarkerMiddleware } from './cache-marker'
 import { runBoundedAttempt } from './call-timeout'
@@ -25,7 +26,10 @@ import {
   type ContextWindowFailure,
   type GenerationWindow,
 } from './context-window'
+import { keptCustomJson } from './custom-json'
 import { getModel } from './model'
+import { resolveModelCapabilities } from './model-capabilities'
+import { nativeJsonSchema, withoutAddedNulls } from './native-schema'
 import {
   jsonResponseFormatMiddleware,
   promptContract,
@@ -39,6 +43,7 @@ import {
   type CountedSections,
   type PromptSectionsInput,
 } from './prompt-sections'
+import { providerOptionsOf, type CallProviderOptions } from './provider-options'
 import {
   describeReplyCutOff,
   isCutOff,
@@ -49,6 +54,7 @@ import {
 import { resolveModel, type ResolveFailureKind, type ResolveModelConfig } from './resolve-model'
 import { callWithRetry, type CallRetryError } from './transport/call-with-retry'
 import {
+  capabilitiesNamedIn,
   capabilityHintOf,
   CARRIED_NOTHING,
   type CapabilityHint,
@@ -56,14 +62,16 @@ import {
 } from './transport/classify-provider-error'
 import { runProviderCall, streamProviderCall } from './transport/provider-call'
 import { checkInputTokens } from './truncation-check'
+import type { ProviderInstanceWithStub } from './types'
 import { tokenFiguresOf, type TokenFigures } from './usage-figures'
 
 export type CallSettings = {
   temperature?: number
   maxOutputTokens?: number
-  providerOptions?: {
-    anthropic: { thinking: { type: 'enabled'; budgetTokens: number } | { type: 'disabled' } }
-  }
+  /** v7's top-level option; absent when unset or the model's capability resolves `false`. */
+  reasoning?: ReasoningLevel
+  /** What v7's top-level options don't reach, per type (provider-options.ts). */
+  providerOptions?: CallProviderOptions
 }
 
 // setTimeout's largest delay; a longer one fires at once.
@@ -75,27 +83,20 @@ export function profileTimeoutMs(seconds: number | undefined): number | undefine
   return Math.min(seconds * 1000, MAX_TIMER_DELAY_MS)
 }
 
-// Sole ModelSettings → call-settings mapping. Thinking is anthropic-only: other providers reject
-// the providerOptions key. No `timeout`: the SDK builds AbortSignal.timeout, which RN lacks.
+// The one ModelSettings → call-settings mapping. No `timeout`: the SDK builds AbortSignal.timeout,
+// which RN lacks. A model flagged off gets no level, whatever level is stored.
 export function buildCallSettings(
   params: ModelSettings,
-  providerType: ProviderInstance['type'] | undefined,
+  providerType: ProviderInstance['type'],
+  reasoningCapability: boolean | undefined,
 ): CallSettings {
+  const reasoning = reasoningCapability === false ? undefined : params.reasoning
+  const providerOptions = providerOptionsOf(providerType, reasoning)
   return {
     ...(params.temperature !== undefined ? { temperature: params.temperature } : {}),
     ...(params.maxOutput !== undefined ? { maxOutputTokens: params.maxOutput } : {}),
-    ...(params.thinking !== undefined && providerType === 'anthropic'
-      ? {
-          providerOptions: {
-            anthropic: {
-              thinking:
-                params.thinking > 0
-                  ? { type: 'enabled' as const, budgetTokens: params.thinking }
-                  : { type: 'disabled' as const },
-            },
-          },
-        }
-      : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
+    ...(providerOptions !== undefined ? { providerOptions } : {}),
   }
 }
 
@@ -125,8 +126,12 @@ export function prepareGeneration(
   if (!resolved.ok) return resolved
   return {
     ok: true,
-    model: getModel(resolved.providerId, resolved.modelId, actionId),
-    callSettings: buildCallSettings(resolved.params, resolved.providerType),
+    model: getModel(resolved.providerId, resolved.modelId, { settings: resolved.params, actionId }),
+    callSettings: buildCallSettings(
+      resolved.params,
+      resolved.providerType,
+      resolveModelCapabilities(resolved.providerId, resolved.modelId, config.providers)?.reasoning,
+    ),
     timeoutMs: profileTimeoutMs(resolved.params.timeout),
     providerId: resolved.providerId,
     modelId: resolved.modelId,
@@ -136,13 +141,18 @@ export function prepareGeneration(
   }
 }
 
-// Anthropic caches only at an explicit breakpoint; OpenAI-compatible servers generally reuse
-// the longest matching token prefix on their own. `stub` gets none, as it gets no thinking.
+// Anthropic caches only at an explicit breakpoint, which OpenRouter forwards to its `anthropic/`
+// models; OpenAI-compatible servers generally reuse the longest matching token prefix on their own.
 export function marksSystemPrefix(
   cacheSystemPrefix: boolean | undefined,
   providerType: ProviderInstance['type'],
+  modelId: string,
 ): boolean {
-  return cacheSystemPrefix === true && providerType === 'anthropic'
+  if (cacheSystemPrefix !== true) return false
+  return (
+    providerType === 'anthropic' ||
+    (providerType === 'openrouter' && modelId.startsWith('anthropic/'))
+  )
 }
 
 // The cast is safe: getModel returns provider instances, never LanguageModel's string arm.
@@ -181,25 +191,29 @@ export function windowCheck(
   return { window, estimate: () => estimate, middleware }
 }
 
-// After every middleware that changes the request, so it reads the request as sent; `carried()` is
-// the latest request's. Only `enabled` carries reasoning: anthropic sends a disabled one too.
-export function carriedCapabilities(): {
+// After every request-changing middleware. Carried reads the call's options, not the body: a set
+// level (`none` included) or a kept custom JSON key naming a capability's word carries it.
+export function carriedCapabilities(call: {
+  providerType: ProviderInstanceWithStub['type']
+  customJson: ModelSettings['customJson']
+}): {
   carried: () => CarriedCapabilities
   middleware: LanguageModelMiddleware
 } {
+  const named =
+    call.customJson === undefined
+      ? CARRIED_NOTHING
+      : capabilitiesNamedIn(keptCustomJson(call.providerType, call.customJson))
   let carried = CARRIED_NOTHING
   const middleware: LanguageModelMiddleware = {
     specificationVersion: 'v4',
     transformParams: async ({ params }) => {
-      const thinking = params.providerOptions?.anthropic?.thinking
       carried = {
         reasoning:
-          typeof thinking === 'object' &&
-          thinking !== null &&
-          'type' in thinking &&
-          thinking.type === 'enabled',
-        structuredOutput: params.responseFormat?.type === 'json',
-        toolCalling: (params.tools?.length ?? 0) > 0,
+          (params.reasoning !== undefined && params.reasoning !== 'provider-default') ||
+          named.reasoning,
+        structuredOutput: params.responseFormat?.type === 'json' || named.structuredOutput,
+        toolCalling: (params.tools?.length ?? 0) > 0 || named.toolCalling,
       }
       return params
     },
@@ -227,7 +241,7 @@ export type StreamTextOptions = {
   abortSignal?: AbortSignal
   actionId?: string
   onError?: (event: { error: unknown }) => void
-  /** Mark the system prefix for caching; honoured on `anthropic` providers only. */
+  /** Mark the system prefix for caching; honoured where marksSystemPrefix admits the model. */
   cacheSystemPrefix?: boolean
   /** The prompt by section: counted before the request, its user half primed for the check. */
   sections?: PromptSectionsInput
@@ -273,7 +287,7 @@ export function streamText(target: ResolveTarget, opts: StreamTextOptions): Stre
   const { providerId, modelId, providerType } = resolved
   const attribution = opts.actionId === undefined ? undefined : { actionId: opts.actionId }
   const check = windowCheck(opts.config.providers, providerId, modelId, attribution)
-  const sent = carriedCapabilities()
+  const sent = carriedCapabilities({ providerType, customJson: resolved.params.customJson })
   const counted =
     opts.sections === undefined
       ? null
@@ -286,7 +300,7 @@ export function streamText(target: ResolveTarget, opts: StreamTextOptions): Stre
     // The check's refusal, thrown before any request, and a recognized overflow reach onError as
     // a ContextWindowError (architecture.md → The pre-send check).
     model: withMiddleware(resolved.model, [
-      ...(marksSystemPrefix(opts.cacheSystemPrefix, resolved.providerType)
+      ...(marksSystemPrefix(opts.cacheSystemPrefix, resolved.providerType, modelId)
         ? [anthropicCacheMarkerMiddleware()]
         : []),
       sent.middleware,
@@ -323,7 +337,7 @@ export function streamText(target: ResolveTarget, opts: StreamTextOptions): Stre
     window: check.window,
     promptEstimate: check.estimate,
     contextWindowFailureOf: (error) => (error instanceof ContextWindowError ? error.failure : null),
-    capabilityHintOf: (error) => capabilityHintOf(error, sent.carried()),
+    capabilityHintOf: (error) => capabilityHintOf(error, sent.carried(), modelId),
     promptSections: () => sectionsAgainst(counted, check.estimate()),
     tokensOf: (usage) => tokenFiguresOf(usage, providerType),
   }
@@ -343,9 +357,16 @@ function sectionsAgainst(
 export function parseStructured<T>(
   raw: string,
   schema: z.ZodType<T>,
-  opts: { repair?: boolean } = {},
+  opts: {
+    repair?: boolean
+    /** A `force-on` call's: each null the native schema's conversion allowed is removed first. */
+    removeAddedNulls?: boolean
+  } = {},
 ): T {
-  if (opts.repair === false) return schema.parse(JSON.parse(raw))
+  const original = opts.removeAddedNulls === true ? (z.toJSONSchema(schema) as JsonSchema) : null
+  const read = (value: unknown): unknown =>
+    original === null ? value : withoutAddedNulls(value, original)
+  if (opts.repair === false) return schema.parse(read(JSON.parse(raw)))
   const keys = schemaKeys(schema)
   let obj: unknown
   try {
@@ -353,7 +374,7 @@ export function parseStructured<T>(
   } catch {
     obj = JSON.parse(jsonrepair(restoreKeyQuotes(raw, keys)))
   }
-  return schema.parse(restoreColonKeys(obj, keys))
+  return schema.parse(read(restoreColonKeys(obj, keys)))
 }
 
 // Every property name the schema declares, at any depth; none when it has no JSON Schema form.
@@ -428,7 +449,7 @@ function restoreColonKeys(value: unknown, schemaKeys: ReadonlySet<string>): unkn
 }
 
 export type StructuredCallOptions = {
-  /** Mark the system prefix for caching; honoured on `anthropic` providers only. */
+  /** Mark the system prefix for caching; honoured where marksSystemPrefix admits the model. */
   cacheSystemPrefix?: boolean
   /** The run's action, linking the call's fetch capture (observability.md → actionId threading);
    *  `null` outside a run, as for the wizard. Required so no call compiles without one. */
@@ -439,11 +460,51 @@ export type StructuredCallOptions = {
   defaultMaxOutput?: number
 }
 
-// A reply without them (a fake returning only text) reads as finished, with no counts.
+// A fake returning only text reads as finished, with no counts and no request body.
 type StructuredReply = {
   text: string
   finishReason: FinishReason | undefined
   usage: LanguageModelUsage | undefined
+  /** The body the adapter built, before the capturing fetch's custom-JSON merge. */
+  requestBody: unknown
+}
+
+// Anthropic answers through its JSON tool on some models and schemas, re-serialising the tool's
+// input as the text, which always parses; the adapter picks the path per call, so the body tells.
+const ANSWERS_THROUGH_ANTHROPIC: Readonly<Record<ProviderInstanceWithStub['type'], boolean>> = {
+  anthropic: true,
+  stub: true,
+  openai: false,
+  google: false,
+  openrouter: false,
+  nanogpt: false,
+  'nvidia-nim': false,
+  'openai-compatible': false,
+}
+
+// OpenAI's strict mode refuses an optional property; Anthropic picks its native format or its JSON
+// tool by counting optional properties, and Gemini takes them as they are.
+const SENDS_STRICT_SCHEMA: Readonly<Record<ProviderInstanceWithStub['type'], boolean>> = {
+  openai: true,
+  openrouter: true,
+  nanogpt: true,
+  'nvidia-nim': true,
+  'openai-compatible': true,
+  anthropic: false,
+  google: false,
+  stub: false,
+}
+
+type CutRefusal = 'json-tool' | 'request-body-missing'
+
+function cutRefusalOf(body: unknown): CutRefusal | null {
+  // Refused unread: a wrong refusal costs one call, a missed one commits a cut document as whole.
+  if (!isJsonObject(body)) return 'request-body-missing'
+  const nativeFormat = isJsonObject(body.output_config) && body.output_config.format !== undefined
+  const jsonTool =
+    Array.isArray(body.tools) &&
+    body.tools.some((tool) => isJsonObject(tool) && tool.name === 'json')
+  return jsonTool && !nativeFormat ? 'json-tool' : null
 }
 
 /** generation-pipeline.md → Two retry tiers: `recoverable` holds each retried attempt. */
@@ -512,8 +573,10 @@ export async function generateStructured<T>(
     }
   }
   const check = windowCheck(config.providers, providerId, modelId, attribution)
-  const sent = carriedCapabilities()
+  const sent = carriedCapabilities({ providerType, customJson: resolved.params.customJson })
   const injected = resolved.params.structuredOutput !== 'force-on'
+  // The strict wires' conversion invites a null for an optional property; every wire's parse drops it.
+  const parseOptions = { removeAddedNulls: !injected }
   // The contract's texts count under `output`; the user text is primed as sent, closing included.
   const contract = injected ? promptContract(jsonSchema) : null
   const counted =
@@ -533,13 +596,15 @@ export async function generateStructured<T>(
         counted.userTokens + countPromptText(contract.closing),
       )
   }
-  // 'auto' puts the schema in the prompt (no capability signal yet); 'force-on' sends it natively.
-  // Marker after the contract: on a blank system half, promptSchemaMiddleware makes the system
-  // message. Window check last, to count the contract too (architecture.md → The pre-send check).
+  // 'force-on' sends the provider's native form, the schema converted on the strict wires; the
+  // others put it in the prompt. Marker after the contract (a blank system half gets its message
+  // from promptSchemaMiddleware); window check last (architecture.md → The pre-send check).
   const model = withMiddleware(resolved.model, [
-    jsonResponseFormatMiddleware(jsonSchema),
+    jsonResponseFormatMiddleware(
+      injected || !SENDS_STRICT_SCHEMA[providerType] ? jsonSchema : nativeJsonSchema(jsonSchema),
+    ),
     ...(injected ? [promptSchemaMiddleware()] : []),
-    ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType)
+    ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType, modelId)
       ? [anthropicCacheMarkerMiddleware()]
       : []),
     sent.middleware,
@@ -548,7 +613,10 @@ export async function generateStructured<T>(
 
   const logCutOff = (
     failure: ReplyCutOffFailure,
-    outcome: { outcome: 'accepted' } | { outcome: 'refused'; parseError: string },
+    outcome:
+      | { outcome: 'accepted' }
+      | { outcome: 'refused'; parseError: string }
+      | { outcome: 'refused'; refusal: CutRefusal },
   ): void => {
     logger.warn('provider.reply_cut_off', { ...outcome, target, ...failure }, attribution)
   }
@@ -557,13 +625,13 @@ export async function generateStructured<T>(
   const parseReply = (reply: StructuredReply): T => {
     if (reply.finishReason === 'content-filter') {
       try {
-        return parseStructured(reply.text, schema, { repair: false })
+        return parseStructured(reply.text, schema, { repair: false, ...parseOptions })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         throw new Error(`content filter stopped the reply: ${message}`)
       }
     }
-    if (!isCutOff(reply.finishReason)) return parseStructured(reply.text, schema)
+    if (!isCutOff(reply.finishReason)) return parseStructured(reply.text, schema, parseOptions)
     const failure = replyCutOff({
       usage: reply.usage,
       maxOutput,
@@ -573,9 +641,15 @@ export async function generateStructured<T>(
       modelId,
       fromOverride: resolved.fromOverride,
     })
+    const refusal =
+      injected || !ANSWERS_THROUGH_ANTHROPIC[providerType] ? null : cutRefusalOf(reply.requestBody)
+    if (refusal !== null) {
+      logCutOff(failure, { outcome: 'refused', refusal })
+      throw new ReplyCutOffError(failure)
+    }
     let value: T
     try {
-      value = parseStructured(reply.text, schema, { repair: false })
+      value = parseStructured(reply.text, schema, { repair: false, ...parseOptions })
     } catch (error) {
       // The message tells a truncation (a syntax error) from a document of the wrong shape.
       logCutOff(failure, {
@@ -614,7 +688,12 @@ export async function generateStructured<T>(
           providerType,
           ...attribution,
         })
-        return { text: call.text, finishReason: call.finishReason, usage: call.usage }
+        return {
+          text: call.text,
+          finishReason: call.finishReason,
+          usage: call.usage,
+          requestBody: call.request?.body,
+        }
       }),
     parse,
     {
@@ -623,6 +702,7 @@ export async function generateStructured<T>(
       signal,
       carried: sent.carried,
       fromOverride: resolved.fromOverride,
+      modelId,
     },
   )
 

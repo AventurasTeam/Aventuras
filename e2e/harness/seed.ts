@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-import { SOURCE_TABLES } from '@/lib/db'
+import { SOURCE_TABLES, type ReasoningLevel } from '@/lib/db'
 
 const REPO_ROOT = join(__dirname, '..', '..')
 
@@ -199,6 +199,54 @@ export function setProfileStructuredOutput(
   } finally {
     db.close()
   }
+}
+
+// Runs before launch so boot reads the change.
+function updateProfile(
+  dbPath: string,
+  profileId: string,
+  change: (profile: Record<string, unknown>) => void,
+): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    const row = db.prepare(`SELECT profiles FROM app_settings WHERE id = 'singleton'`).get() as {
+      profiles: string
+    }
+    const profiles = JSON.parse(row.profiles) as Record<string, unknown>[]
+    const target = profiles.find((profile) => profile.id === profileId)
+    // Unwritten, the call goes out without the setting and the spec's body assertion fails much
+    // later, reading as a product bug rather than a seed gap.
+    if (target === undefined) {
+      throw new Error(`cannot change ${profileId}: the fixture has no such profile`)
+    }
+    change(target)
+    db.prepare(`UPDATE app_settings SET profiles = ? WHERE id = 'singleton'`).run(
+      JSON.stringify(profiles),
+    )
+  } finally {
+    db.close()
+  }
+}
+
+// A profile's custom JSON, merged over the body of every request it makes.
+export function setProfileCustomJson(
+  dbPath: string,
+  profileId: string,
+  customJson: Record<string, unknown>,
+): void {
+  updateProfile(dbPath, profileId, (profile) => {
+    profile.customJson = customJson
+  })
+}
+
+export function setProfileReasoning(
+  dbPath: string,
+  profileId: string,
+  level: ReasoningLevel,
+): void {
+  updateProfile(dbPath, profileId, (profile) => {
+    profile.reasoning = level
+  })
 }
 
 // Before launch: a no-op today (the seed already leaves entities stale), kept

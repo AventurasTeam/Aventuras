@@ -2,7 +2,7 @@ import type { LanguageModel } from 'ai'
 
 import { appSettingsStore } from '@/lib/stores'
 
-import { createProviderModel } from './providers'
+import { createProviderModel, type ProviderModelOptions } from './providers'
 import { findTestProvider } from './stub/test-provider-registry'
 import type { ProviderInstanceWithStub } from './types'
 
@@ -10,7 +10,11 @@ function findConfiguredProvider(providerId: string): ProviderInstanceWithStub | 
   return appSettingsStore.getAppSettings().providers.find((p) => p.id === providerId)
 }
 
-export function getModel(providerId: string, modelId: string, actionId?: string): LanguageModel {
+export function getModel(
+  providerId: string,
+  modelId: string,
+  options: Omit<ProviderModelOptions, 'fetch'>,
+): LanguageModel {
   // Real configured providers resolve here; findTestProvider is the
   // test-only injection seam (setTestProviders) and is empty in prod.
   const provider = findConfiguredProvider(providerId) ?? findTestProvider(providerId)
@@ -19,5 +23,5 @@ export function getModel(providerId: string, modelId: string, actionId?: string)
     throw new Error(`Provider "${providerId}" is not configured`)
   }
 
-  return createProviderModel(provider, modelId, actionId)
+  return createProviderModel(provider, modelId, options)
 }

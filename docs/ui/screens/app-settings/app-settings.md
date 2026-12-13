@@ -102,7 +102,7 @@ local Ollama installs).
 Seven provider **types** available in v1:
 
 - **Anthropic** — `/messages`
-- **OpenAI** — chat + new `/responses`
+- **OpenAI** — the Responses API (`/responses`)
 - **Google** — Gemini
 - **OpenRouter** — has model capability flags (reasoning, structured
   output). Surfaced in [Onboarding](../onboarding/onboarding.md#step-2--pick-your-provider).
@@ -438,7 +438,8 @@ response body for the three capabilities a request carries — `thinking`,
 `reasoning`, `effort` or `budget_tokens` for reasoning, `response_format` or
 `json_schema` for structured output, `tool_choice`, `tool choice`,
 `tools` or `tool use` for tool calling — and, when the request as sent
-carried the capability named, threads the capability and the matched
+carried the capability named (the call's `customJson` keys included),
+threads the capability and the matched
 word through
 `PipelineError.provider.possibleCapabilityMismatch` (see
 [`generation-pipeline.md → Fatal error categories`](../../../generation-pipeline.md#fatal-error-categories)).

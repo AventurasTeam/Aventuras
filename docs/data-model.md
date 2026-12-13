@@ -2427,7 +2427,7 @@ story_entries.metadata: {
   tokens?: {                        // the narrative call's counts, as the provider reported them
     prompt: number, completion: number, reasoning?: number
     cacheRead?: number              // input tokens served from the provider's cache; absent when it reported no cache figure, never 0 for one it didn't send
-    cacheWrite?: number             // input tokens written to its cache (Anthropic); absent likewise
+    cacheWrite?: number             // input tokens written to its cache (Anthropic, OpenRouter); absent likewise
   }
   promptSections?: PromptSections   // the narrative call's prompt by section; authored, never inherited. See "Prompt sections" below
   classifierCall?: {                // the fallback classifier, when it ran on this turn and returned; authored, never inherited
@@ -2476,7 +2476,7 @@ story_entries.metadata: {
   stateReport?: {
     layer: 'piggyback_tagged_block' | 'per_turn_classifier'  // which agent ultimately supplied the fields above; last writer wins
     sceneEntities?: string[]         // as emitted, post-substitution
-    currentLocation?: string         // as emitted; NOT nullable — the model cannot emit null, and a leaf may not stack optional over nullable, see [Entry mutability & rollback](#entry-mutability--rollback)
+    currentLocation?: string         // as emitted; NOT nullable — a null the model sends for it is read as omitted before the parse, and a leaf may not stack optional over nullable, see [Entry mutability & rollback](#entry-mutability--rollback)
     worldTimeDelta?: number          // seconds, as emitted before clamping
     worldTimeDeltaApplied?: number   // what apply.ts actually added to worldTime; absent when nothing was applied
     currentLocationRejected?: true   // apply.ts refused the emitted id (or a fallback's new-item handle); absent otherwise, never false

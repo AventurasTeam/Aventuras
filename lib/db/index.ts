@@ -140,7 +140,12 @@ export type {
   ProviderInstance,
   ReaderFontScale,
 } from './app-settings/app-settings-schema'
-export { modelSettingsSchema, type ModelSettings } from './app-settings/model-settings-schema'
+export {
+  modelSettingsSchema,
+  REASONING_LEVELS,
+  type ModelSettings,
+  type ReasoningLevel,
+} from './app-settings/model-settings-schema'
 export {
   AGENT_IDS,
   STORY_AGENT_IDS,

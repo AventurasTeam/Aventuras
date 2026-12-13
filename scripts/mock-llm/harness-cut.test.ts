@@ -16,7 +16,7 @@ async function narrativeCall(
   onError?: () => void,
 ): Promise<{ text: string; finishReason: string }> {
   const stream = streamProviderCall({
-    model: createProviderModel(provider(llm), 'mock'),
+    model: createProviderModel(provider(llm), 'mock', { settings: {} }),
     prompt: 'Continue the scene.',
     ...(onError ? { onError } : {}),
   })

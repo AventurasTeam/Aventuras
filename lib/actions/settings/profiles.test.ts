@@ -35,7 +35,7 @@ const HEAVY: ModelProfile = {
   kind: 'agent',
   name: 'Heavy reasoning',
   modelRef: { providerId: 'prov-1', modelId: 'm-heavy' },
-  thinking: 8000,
+  reasoning: 'high',
 }
 const SPARE: ModelProfile = { id: 'prof_spare-fixture', kind: 'agent', name: 'Spare' }
 const ASSIGNMENTS = { classifier: FAST.id, suggestion: FAST.id, 'lore-mgmt': HEAVY.id }

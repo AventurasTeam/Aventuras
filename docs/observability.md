@@ -308,7 +308,11 @@ convention, and the expectation that subsystems route through
   and `failed`, `marked` or `in-block` for the narrative; a refused
   structured call also carries `parseError`,
   the strict parse's error message, which tells a truncated reply
-  from a complete one of the wrong shape), `context_window` (warn: a
+  from a complete one of the wrong shape, except an Anthropic
+  `force-on` reply refused without the strict parse, which carries
+  `refusal` (`json-tool` for a cut reply through the JSON tool,
+  `request-body-missing` for one whose sent body can't be read) in
+  its place), `context_window` (warn: a
   call refused by the pre-send check or rejected by the provider as
   over its model's window, logged once per call with `detectedBy`,
   `estimate`, `window`, `windowSource`, `providerId`, `modelId`,
@@ -860,14 +864,19 @@ Body accumulation during streaming happens **inside the wrapper**
 — no incremental sink updates during the stream. At stream end,
 `completeCall` fires once with the final concatenated body and
 `streamed: true`. UI shows the in-flight indicator throughout the
-stream, then resolves to completed in one transition.
+stream, then resolves to completed in one transition. An event stream
+answering a non-2xx status is a refusal, not a stream: the wrapper reads
+its body before handing the response on and completes the call with
+`streamed: false`, since a refused phase aborts the run's signal once
+the SDK has read the error, which would cut a read still running.
 
 **On native, a streamed body isn't captured.** The native fetch's
 response can't be cloned, and reading the stream itself would put a
-tee in every provider call. So the wrapper completes a streamed call at
-its headers, with `streamed: true`, `bodyCaptured: false` and no
-response body; its `durationMs` is then time to headers, not the
-stream's length. The request body is captured as everywhere else. No
+tee in every provider call. So the wrapper completes a streamed call, a
+refused one too, at its headers, with `streamed: true`,
+`bodyCaptured: false` and no response body; its `durationMs` is then
+time to headers, not the stream's length. The request body is captured
+as everywhere else. No
 other path sets `bodyCaptured`: every other branch completes with the
 body or fails the call. The narrative call is the one that streams, so
 on a phone its reply, piggyback block included, can't be inspected in
@@ -950,8 +959,11 @@ header whose name is a registered custom header's is stored as
 `'***'`, and any other value goes through `redactHeaderValue`, a
 response's `set-cookie` aside. Same approach extends to
 URL query strings — parse the URL, exact-match each query
-parameter value, redact in place. Body redaction is out of scope;
-provider SDKs don't place keys in bodies.
+parameter value, redact in place. Body redaction is out of scope:
+provider SDKs don't place keys in bodies. The captured body is the
+body sent, the call's custom JSON merged in
+([`patterns/model-settings.md → Fields`](./ui/patterns/model-settings.md#fields)),
+so a value the user puts there shows in the capture as typed.
 
 **Exact-match (after prefix stripping), not substring.** Local
 servers (llama.cpp, Ollama, LM Studio) often use throwaway short

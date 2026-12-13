@@ -14,6 +14,9 @@ patchedDependencies:
   '@huggingface/transformers':
     hash: a83233c52287ea6e41535848e59e799c62bb00d67241a314aa98f4b558393fc0
     path: patches/@huggingface__transformers.patch
+  '@openrouter/ai-sdk-provider':
+    hash: d534d3efe3d80af4a3fda31317b30520d8e3a0d8f21aae115f7b6920dc9afc06
+    path: patches/@openrouter__ai-sdk-provider.patch
   expo:
     hash: 3714e015e892016b3534083e1c7709ad228aa1dbaec5083ec90abc2e3756111f
     path: patches/expo.patch
@@ -72,7 +75,7 @@ importers:
         version: 12.0.1(@types/react@19.2.14)(react-native@0.83.6(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))
       '@openrouter/ai-sdk-provider':
         specifier: ^3.1.0
-        version: 3.1.0(ai@7.0.188(zod@4.4.3))(zod@4.4.3)
+        version: 3.1.0(patch_hash=d534d3efe3d80af4a3fda31317b30520d8e3a0d8f21aae115f7b6920dc9afc06)(ai@7.0.188(zod@4.4.3))(zod@4.4.3)
       '@react-navigation/bottom-tabs':
         specifier: ^7.15.5
         version: 7.15.9(@react-navigation/native@7.2.2(react-native@0.83.6(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(react-native-safe-area-context@5.6.2(react-native@0.83.6(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(react-native-screens@4.23.0(react-native@0.83.6(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0))(react-native@0.83.6(@babel/core@7.29.0)(@react-native/metro-config@0.85.2(@babel/core@7.29.0))(@types/react@19.2.14)(react@19.2.0))(react@19.2.0)
@@ -11488,7 +11491,7 @@ snapshots:
     dependencies:
       which: 4.0.0
 
-  '@openrouter/ai-sdk-provider@3.1.0(ai@7.0.188(zod@4.4.3))(zod@4.4.3)':
+  '@openrouter/ai-sdk-provider@3.1.0(patch_hash=d534d3efe3d80af4a3fda31317b30520d8e3a0d8f21aae115f7b6920dc9afc06)(ai@7.0.188(zod@4.4.3))(zod@4.4.3)':
     dependencies:
       ai: 7.0.188(zod@4.4.3)
       zod: 4.4.3

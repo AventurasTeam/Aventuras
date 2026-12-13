@@ -26,6 +26,7 @@ verifyDepsBeforeRun: error
 patchedDependencies:
   '@gorhom/bottom-sheet': patches/@gorhom__bottom-sheet.patch
   '@huggingface/transformers': patches/@huggingface__transformers.patch
+  '@openrouter/ai-sdk-provider': patches/@openrouter__ai-sdk-provider.patch
   expo: patches/expo.patch
   js-tiktoken: patches/js-tiktoken.patch
   onnxruntime-react-native: patches/onnxruntime-react-native.patch

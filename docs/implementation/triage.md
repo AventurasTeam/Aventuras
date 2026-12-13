@@ -175,6 +175,14 @@ slice-planning gate forces its resolution before that slice is planned.
   in both `lib/boot/bootstrap.test.ts` and
   `lib/actions/settings/catalog-refresh.test.ts`, which cross two
   modules (found by its closing review's simplifier, 2026-12-04).
+  Slice 7.6 adds `lib/ai/__tests__/wire-fixtures.ts` (a provider,
+  capture and reply per type), but two groups stay out of it because
+  they would make the fixture import `providers` and `generate`, which
+  `fetch.test.ts`'s diagnostics mock can't load: the sent-body readers
+  `sentBody` (`providers.test.ts`) and `bodyAt`
+  (`reasoning-wire.test.ts`), and the `getModel` mock over
+  `createProviderModel` repeated in about six suites (found by its
+  slice review's simplifier, 2026-12-13).
   **Settled by** a shared module where the shapes converge, or by
   deciding the copies read better local.
 
@@ -1162,3 +1170,53 @@ slice-planning gate forces its resolution before that slice is planned.
   in a lib module the app, the stories and `e2e/` can all import
   (e2e can't load app barrels at runtime, so check where it may
   import from first).
+
+- **OpenRouter's `anthropic/` ids get the converted schema under
+  `force-on`.** `generateStructured` converts the sent schema on every
+  strict wire, OpenRouter included (`sendsStrictSchema`,
+  `lib/ai/generate.ts`), so a `force-on` call on an `anthropic/` model
+  sends every property required and each optional one as an `anyOf`
+  with `null`. The converted fallback classifier and periodic-pass
+  schemas carry 18 to 39 union-typed properties, past the 16 Anthropic's
+  structured outputs document for a request; whether OpenRouter's
+  translation to Anthropic meets that limit is unverified. Found at Slice 7.6's final review (2026-12-13).
+  **Settled by** a `force-on` classifier call on an OpenRouter
+  `anthropic/` model, then sending that id the unconverted schema if it
+  is refused.
+
+- **A snake_case Gemini key passes Google's reserved custom JSON
+  paths.** Google's reserved row in `lib/ai/custom-json.ts`
+  (`RESERVED_CUSTOM_JSON_PATHS`) lists camelCase paths only, as custom
+  JSON keys use each wire's own names
+  ([`patterns/model-settings.md` → Fields](../ui/patterns/model-settings.md#fields)).
+  A snake_case key (`system_instruction`,
+  `generation_config.max_output_tokens`) passes them and goes out beside
+  the adapter's camelCase field; how Gemini treats the duplicate is
+  unverified. Found at Slice 7.6's final review (2026-12-13). **Settled
+  by** 7.11's custom JSON field warning on a snake_case alias of a
+  reserved Google path.
+
+- **`customJson`'s data-model comment is vaguer than its rule.**
+  [`data-model.md`](../data-model.md)'s profile shape calls it a
+  "per-field merge over constructed payload", where
+  [`patterns/model-settings.md` → Fields](../ui/patterns/model-settings.md#fields)
+  defines a deep merge with reserved paths. Found at Slice 7.6's final
+  review (2026-12-13). **Settled by** pointing the comment there.
+
+- **One abort-shim stream case never checks that the stream didn't
+  throw.** `lib/ai/hermes-abort.test.ts`'s "streams the narrative to its
+  finish" checks that `readParts`' `thrown` is undefined, which a
+  stream rejecting with `undefined` after its finish also gives; the
+  per-type cases beside it assert `threw` is `false`. Found at Slice 7.6's slice review
+  (2026-12-13). **Settled by** the same assertion there.
+
+- **`fromOverride` rides beside a hint by convention.**
+  `CallWithRetryOpts` (`lib/ai/transport/call-with-retry.ts`) ties the
+  call's model id to `carried`, but `fromOverride`, which names whose
+  setting a hint's copy points at, stays an independent optional: a
+  caller passing `carried` on an override call without it gets copy
+  pointing at the global setting (`components/reader/cut-off-copy.ts`
+  reads undefined as global). Both callers pass it today. Found at Slice
+  7.6's slice review (2026-12-13); older than the slice, so filed rather
+  than fixed. **Settled by** carrying it in the same `carried` branch of
+  the options type.

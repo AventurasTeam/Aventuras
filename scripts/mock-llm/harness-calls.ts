@@ -38,7 +38,7 @@ export function provider(llm: MockLlm): Parameters<typeof createProviderModel>[0
 /** The fallback classifier's shape, so the harness routes it to 'per-turn-classifier'. */
 export function classifierCall(llm: MockLlm): ReturnType<typeof runProviderCall> {
   const model = wrapLanguageModel({
-    model: createProviderModel(provider(llm), 'mock') as Parameters<
+    model: createProviderModel(provider(llm), 'mock', { settings: {} }) as Parameters<
       typeof wrapLanguageModel
     >[0]['model'],
     middleware: [

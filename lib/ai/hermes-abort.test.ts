@@ -2,6 +2,7 @@ import {
   AbortController as RNAbortController,
   AbortSignal as RNAbortSignal,
 } from 'abort-controller'
+import type { LanguageModel } from 'ai'
 import { convertArrayToReadableStream, MockLanguageModelV4 } from 'ai/test'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -10,17 +11,26 @@ import { installAbortSignalShims } from '@/lib/polyfills/abort-signal'
 
 import type { ModelSettings } from '../db'
 import {
+  captureSlowWire,
+  captureWire,
+  WIRE_MODEL_IDS,
+  WIRE_TYPES,
+  wireProvider,
+  type WireType,
+} from './__tests__/wire-fixtures'
+import {
   generateStructured,
   streamText,
   type PromptHalves,
   type StreamTextResult,
 } from './generate'
 import { getModel } from './model'
+import { createProviderModel } from './providers'
 import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import { generateToolStep, type ToolStepTool } from './tool-step'
 
-// React Native's global abort classes are abort-controller 3's (setUpXHR.js); each case swaps them
-// in. Only the model and its resolution are faked: the app's entry points and the real SDK run.
+// RN's global abort classes are abort-controller 3's (setUpXHR.js); each case swaps them in.
+// Model resolution is faked (the model too, outside per-type cases); the real SDK runs.
 vi.mock('./model', () => ({ getModel: vi.fn() }))
 vi.mock('./resolve-model', () => ({ resolveModel: vi.fn() }))
 
@@ -62,12 +72,16 @@ const OPENING: StreamPart[] = [
   { type: 'text-delta', id: 't1', delta: 'The bell ' },
 ]
 
-function useModel(model: MockLanguageModelV4, params: ModelSettings = {}): void {
+function useModel(
+  model: LanguageModel,
+  params: ModelSettings = {},
+  type: WireType = 'openai-compatible',
+): void {
   vi.mocked(getModel).mockReturnValue(model)
   vi.mocked(resolveModel).mockReturnValue({
     ok: true,
     providerId: 'prov',
-    providerType: 'openai-compatible',
+    providerType: type,
     modelId: 'm',
     params,
     fromOverride: false,
@@ -124,25 +138,29 @@ function narrative(abortSignal: AbortSignal) {
   return call
 }
 
-// The parts as the narrative phase reads them; `onDelta` runs at each text delta.
+// The parts as the narrative phase reads them, and each error part's message; `onDelta` runs at
+// each text delta.
 async function readParts(
   stream: NarrativeStream,
   onDelta: () => void = () => {},
-): Promise<{ parts: string[]; threw: boolean; thrown: unknown }> {
+): Promise<{ parts: string[]; errors: string[]; threw: boolean; thrown: unknown }> {
   const parts: string[] = []
+  const errors: string[] = []
   // Apart from `thrown`: a React Native abort's reason is undefined, so its throw reads as none.
   let threw = false
   let thrown: unknown
   try {
     for await (const part of stream.stream) {
       parts.push(part.type)
+      if (part.type === 'error')
+        errors.push(part.error instanceof Error ? part.error.message : String(part.error))
       if (part.type === 'text-delta') onDelta()
     }
   } catch (error) {
     threw = true
     thrown = error
   }
-  return { parts, threw, thrown }
+  return { parts, errors, threw, thrown }
 }
 
 function step(signal: AbortSignal) {
@@ -157,6 +175,41 @@ function step(signal: AbortSignal) {
 
 // A rejection nothing handled surfaces a macrotask later.
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20))
+
+const NativeRequest = globalThis.Request
+const NativeAbortController = globalThis.AbortController
+const NativeAbortSignal = globalThis.AbortSignal
+
+// Not a type predicate: the else branch would narrow the signal to never.
+const isNativeSignal = (signal: AbortSignal): boolean => signal instanceof NativeAbortSignal
+
+// Node's Request takes only its own AbortSignal, where React Native's takes abort-controller's: an
+// abort-controller signal is relayed to a native one, so the SDK above still runs on RN's classes.
+function bridgedInit(init: RequestInit | undefined): RequestInit | undefined {
+  const signal = init?.signal
+  if (signal === undefined || signal === null || isNativeSignal(signal)) return init
+  const bridge = new NativeAbortController()
+  if (signal.aborted) bridge.abort()
+  else signal.addEventListener('abort', () => bridge.abort())
+  return { ...init, signal: bridge.signal }
+}
+
+class BridgingRequest extends NativeRequest {
+  constructor(input: RequestInfo | URL, init?: RequestInit) {
+    super(input, bridgedInit(init))
+  }
+}
+
+// More than any wire's reply has frames.
+const RELEASE_CAP = 50
+
+// A frame per macrotask, so each frame's parts reach the reader before the next goes out.
+async function pump(release: () => void, done: () => boolean): Promise<void> {
+  for (let released = 0; released < RELEASE_CAP && !done(); released++) {
+    release()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+  }
+}
 
 let unhandled: unknown[] = []
 const onUnhandled = (reason: unknown): void => {
@@ -302,5 +355,64 @@ describe("with the shim, on React Native's abort classes", () => {
       status: 'ok',
       step: { calls: [], invalidCalls: [{ toolCallId: 'call_1', toolName: 'lookup' }] },
     })
+  })
+
+  // What every type's stream reaches is streamText's AbortSignal.any merge, so that is what these
+  // catch, through each adapter's own request and stream parsing.
+  describe("through each type's real adapter", () => {
+    beforeEach(() => {
+      vi.stubGlobal('Request', BridgingRequest)
+    })
+
+    const realModel = (type: WireType, fetchImpl: typeof fetch): LanguageModel =>
+      createProviderModel(wireProvider(type), WIRE_MODEL_IDS[type], {
+        settings: {},
+        fetch: fetchImpl,
+      })
+
+    it.each(WIRE_TYPES)('streams a %s narrative to its finish', async (type) => {
+      const wire = captureWire(type)
+      useModel(realModel(type, wire.fetch), {}, type)
+
+      const { parts, errors, threw, thrown } = await readParts(
+        narrative(new AbortController().signal).stream,
+      )
+      await settle()
+
+      expect(errors).toEqual([])
+      expect(threw).toBe(false)
+      expect(thrown).toBeUndefined()
+      expect(wire.requests).toHaveLength(1)
+      expect(parts).toContain('text-delta')
+      expect(parts[parts.length - 1]).toBe('finish')
+      expect(unhandled).toEqual([])
+    })
+
+    it.each(WIRE_TYPES)(
+      'ends a cancelled %s stream with an abort part, throwing nothing',
+      async (type) => {
+        const wire = captureSlowWire(type)
+        useModel(realModel(type, wire.fetch), {}, type)
+        const run = new AbortController()
+        let finished = false
+
+        const reading = readParts(narrative(run.signal).stream, () => run.abort()).finally(() => {
+          finished = true
+        })
+        await pump(wire.release, () => run.signal.aborted || finished)
+        const { parts, errors, threw, thrown } = await reading
+        await settle()
+
+        expect(errors).toEqual([])
+        expect(threw).toBe(false)
+        expect(thrown).toBeUndefined()
+        expect(wire.requests).toHaveLength(1)
+        expect(parts).toContain('text-delta')
+        // The cancel landed mid-stream: the reply's finish never reached the reader.
+        expect(parts).not.toContain('finish')
+        expect(parts[parts.length - 1]).toBe('abort')
+        expect(unhandled).toEqual([])
+      },
+    )
   })
 })

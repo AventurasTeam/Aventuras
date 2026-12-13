@@ -1,23 +1,28 @@
-import { APICallError } from 'ai'
+import { APICallError, type LanguageModelMiddleware } from 'ai'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { z } from 'zod'
 
 import { logger, type Logger } from '@/lib/diagnostics'
 
-import type { ModelSettings, ProviderInstance } from '../db'
+import { REASONING_LEVELS, type ModelSettings, type ProviderInstance } from '../db'
+import { captureWire, wireProvider } from './__tests__/wire-fixtures'
 import { describeContextWindow, type ContextWindowFailure } from './context-window'
 import {
   buildCallSettings,
   describeCallRetryError,
   generateStructured,
+  marksSystemPrefix,
   parseStructured,
   profileTimeoutMs,
   streamText,
   type PromptHalves,
   type StructuredCallOptions,
+  withMiddleware,
 } from './generate'
 import { getModel } from './model'
-import { resolveModel } from './resolve-model'
+import { GOOGLE_SAFETY_SETTINGS } from './provider-options'
+import { createProviderModel } from './providers'
+import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import { runProviderCall, streamProviderCall } from './transport/provider-call'
 
 // Model resolution defaults to the REAL resolver (streamText's tests assert the
@@ -27,6 +32,9 @@ import { runProviderCall, streamProviderCall } from './transport/provider-call'
 const actualResolveModel = (
   await vi.importActual<{ resolveModel: typeof resolveModel }>('./resolve-model')
 ).resolveModel
+const actualRunProviderCall = (
+  await vi.importActual<{ runProviderCall: typeof runProviderCall }>('./transport/provider-call')
+).runProviderCall
 vi.mock('./resolve-model', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
   return { ...actual, resolveModel: vi.fn(actual.resolveModel as typeof resolveModel) }
@@ -77,7 +85,7 @@ const STREAM_CFG = {
       modelRef: { providerId: provider.id, modelId: 'model-1' },
       temperature: 0.7,
       maxOutput: 2048,
-      thinking: 1024,
+      reasoning: 'medium' as const,
       timeout: 45,
     },
   ],
@@ -86,32 +94,85 @@ const STREAM_CFG = {
 
 describe('buildCallSettings', () => {
   // The timeout stays out: the SDK would build AbortSignal.timeout, which React Native lacks.
-  it('maps every profile parameter but the timeout to its SDK option (anthropic)', () => {
+  it('maps every profile parameter but the timeout to its SDK option', () => {
     expect(
       buildCallSettings(
-        { temperature: 0.7, maxOutput: 2048, thinking: 1024, timeout: 45 },
+        { temperature: 0.7, maxOutput: 2048, reasoning: 'medium', timeout: 45 },
         'anthropic',
+        undefined,
       ),
-    ).toEqual({
-      temperature: 0.7,
-      maxOutputTokens: 2048,
-      providerOptions: { anthropic: { thinking: { type: 'enabled', budgetTokens: 1024 } } },
+    ).toEqual({ temperature: 0.7, maxOutputTokens: 2048, reasoning: 'medium' })
+  })
+
+  // data-model.md → App settings storage: a stored `none` is sent, like any other level.
+  it.each(REASONING_LEVELS)('sends a stored %s to a model flagged on or unknown', (level) => {
+    expect(buildCallSettings({ reasoning: level }, 'openai-compatible', true)).toEqual({
+      reasoning: level,
+    })
+    expect(buildCallSettings({ reasoning: level }, 'openai-compatible', undefined)).toEqual({
+      reasoning: level,
     })
   })
 
-  it('maps thinking 0 to an explicit disable', () => {
-    expect(buildCallSettings({ thinking: 0 }, 'anthropic')).toEqual({
-      providerOptions: { anthropic: { thinking: { type: 'disabled' } } },
+  it('sends no level to a model whose reasoning capability resolves false', () => {
+    expect(buildCallSettings({ temperature: 0.5, reasoning: 'high' }, 'anthropic', false)).toEqual({
+      temperature: 0.5,
     })
-  })
-
-  it('drops thinking for non-anthropic providers', () => {
-    expect(buildCallSettings({ thinking: 1024 }, 'openai-compatible')).toEqual({})
   })
 
   it('maps an empty params object to no options', () => {
-    expect(buildCallSettings({}, 'anthropic')).toEqual({})
+    expect(buildCallSettings({}, 'anthropic', true)).toEqual({})
   })
+})
+
+// tech-stack.md → Vercel AI SDK: OpenAI's store: false and Google's safety settings ride every
+// call; OpenRouter's adapter takes the level only through its own option.
+describe('buildCallSettings · provider options', () => {
+  it('sends openai store: false on every call', () => {
+    expect(buildCallSettings({}, 'openai', undefined)).toEqual({
+      providerOptions: { openai: { store: false } },
+    })
+    expect(buildCallSettings({ reasoning: 'high' }, 'openai', undefined)).toEqual({
+      reasoning: 'high',
+      providerOptions: { openai: { store: false } },
+    })
+  })
+
+  it('sends google its safety settings on every call, and asks for thoughts beside a level', () => {
+    const safety = { safetySettings: GOOGLE_SAFETY_SETTINGS }
+    expect(buildCallSettings({}, 'google', undefined)).toEqual({
+      providerOptions: { google: safety },
+    })
+    expect(buildCallSettings({ reasoning: 'none' }, 'google', undefined)).toEqual({
+      reasoning: 'none',
+      providerOptions: { google: safety },
+    })
+    expect(buildCallSettings({ reasoning: 'low' }, 'google', undefined)).toEqual({
+      reasoning: 'low',
+      providerOptions: { google: { ...safety, thinkingConfig: { includeThoughts: true } } },
+    })
+    expect(buildCallSettings({ reasoning: 'low' }, 'google', false)).toEqual({
+      providerOptions: { google: safety },
+    })
+  })
+
+  it('sends openrouter its own reasoning option beside the top-level one, when a level goes out', () => {
+    expect(buildCallSettings({}, 'openrouter', undefined)).toEqual({})
+    expect(buildCallSettings({ reasoning: 'none' }, 'openrouter', undefined)).toEqual({
+      reasoning: 'none',
+      providerOptions: { openrouter: { reasoning: { effort: 'none' } } },
+    })
+    expect(buildCallSettings({ reasoning: 'max' }, 'openrouter', false)).toEqual({})
+  })
+
+  it.each(['anthropic', 'nanogpt', 'nvidia-nim', 'openai-compatible'] as const)(
+    'sends %s no provider options',
+    (type) => {
+      expect(buildCallSettings({ reasoning: 'high' }, type, undefined)).toEqual({
+        reasoning: 'high',
+      })
+    },
+  )
 })
 
 describe('profileTimeoutMs', () => {
@@ -165,8 +226,39 @@ describe('streamText', () => {
       onEnd: expect.any(Function),
       temperature: 0.7,
       maxOutputTokens: 2048,
-      providerOptions: { anthropic: { thinking: { type: 'enabled', budgetTokens: 1024 } } },
+      reasoning: 'medium',
     })
+  })
+
+  // data-model.md → App settings storage: a model flagged off for reasoning gets no level, read
+  // for the model the call resolved to, a story override's included.
+  it("sends the level unless the call's own model is flagged off for reasoning", () => {
+    const flagged = {
+      ...provider,
+      cachedModels: [
+        { id: 'model-1', capabilities: { reasoning: true } },
+        { id: 'model-2', capabilities: { reasoning: false } },
+      ],
+    }
+    const config = {
+      ...STREAM_CFG,
+      providers: [flagged],
+      profiles: STREAM_CFG.profiles.map(({ timeout: _, ...profile }) => profile),
+    }
+
+    streamText('narrative', { prompt: PROMPT, config })
+    expect(vi.mocked(streamProviderCall).mock.lastCall?.[0]).toMatchObject({ reasoning: 'medium' })
+
+    streamText('narrative', {
+      prompt: PROMPT,
+      config: {
+        ...config,
+        storyModels: {
+          narrative: { providerId: provider.id, modelId: 'model-2', reasoning: 'medium' },
+        },
+      },
+    })
+    expect(vi.mocked(streamProviderCall).mock.lastCall?.[0]).not.toHaveProperty('reasoning')
   })
 
   // generation-pipeline.md → Cut-off replies: the narrative's cause rule needs the profile's limit.
@@ -422,8 +514,18 @@ describe('generateStructured', () => {
     expect(res).toEqual({ status: 'ok', value: { description: 'A tale.' }, recoverable: [] })
   })
 
-  // observability.md → actionId threading: the model's fetch capture links to the run's action.
-  it("builds the model with the run's action id, and with none outside a run", async () => {
+  // observability.md → actionId threading: the model's fetch capture links to the run's action;
+  // the registry builds from the call's resolved settings.
+  it("builds the model with the call's settings and the run's action id, and none outside a run", async () => {
+    const params = { temperature: 0.4 }
+    vi.mocked(resolveModel).mockImplementation(() => ({
+      ok: true,
+      providerId: structuredProvider.id,
+      providerType: structuredProvider.type,
+      modelId: 'm',
+      params,
+      fromOverride: false,
+    }))
     vi.mocked(getModel).mockClear()
     await generateStructured(
       'wizard-assist',
@@ -431,9 +533,7 @@ describe('generateStructured', () => {
       schema,
       STRUCTURED_CFG,
       new AbortController().signal,
-      {
-        actionId: 'act_1',
-      },
+      { actionId: 'act_1' },
     )
     await generateStructured(
       'wizard-assist',
@@ -443,7 +543,10 @@ describe('generateStructured', () => {
       new AbortController().signal,
       { actionId: null },
     )
-    expect(vi.mocked(getModel).mock.calls.map((call) => call[2])).toEqual(['act_1', undefined])
+    expect(vi.mocked(getModel).mock.calls.map((call) => call[2])).toEqual([
+      { settings: params, actionId: 'act_1' },
+      { settings: params, actionId: undefined },
+    ])
   })
 
   // generation-pipeline.md → Two retry tiers: every arm carries the attempts it retried.
@@ -833,6 +936,87 @@ describe('generateStructured', () => {
       status: 'failed',
       error: { tier: 'parse', detail: expect.any(String), attempt: 0 },
       recoverable: [],
+    })
+  })
+
+  // architecture.md → Structured output: a native reply's null for a property the schema leaves
+  // optional reads as the property left out; on the prompt path the schema refuses the null.
+  describe('a force-on reply', () => {
+    const moodSchema = z.object({ description: z.string(), mood: z.string().optional() })
+    const WITH_NULL = '{"description":"A tale.","mood":null}'
+    let warn: MockInstance<Logger['warn']>
+
+    beforeEach(() => {
+      warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    })
+    afterEach(() => {
+      warn.mockRestore()
+    })
+
+    function settings(structuredOutput: 'auto' | 'force-on'): void {
+      vi.mocked(resolveModel).mockImplementation(() => ({
+        ok: true,
+        providerId: structuredProvider.id,
+        providerType: structuredProvider.type,
+        modelId: 'm',
+        params: { structuredOutput },
+        fromOverride: false,
+      }))
+    }
+
+    function call() {
+      return generateStructured(
+        'wizard-assist',
+        PROMPT,
+        moodSchema,
+        STRUCTURED_CFG,
+        new AbortController().signal,
+        { actionId: null },
+      )
+    }
+
+    it('parses a null for an optional property to the value a reply leaving it out gives', async () => {
+      settings('force-on')
+      vi.mocked(runProviderCall).mockResolvedValue({ text: WITH_NULL } as never)
+
+      const res = await call()
+
+      if (res.status !== 'ok') throw new Error(`expected ok, got ${res.status}`)
+      expect(res.value).toStrictEqual(moodSchema.parse({ description: 'A tale.' }))
+    })
+
+    it('removes it before the strict parse of a cut reply too', async () => {
+      settings('force-on')
+      vi.mocked(runProviderCall).mockResolvedValue({
+        text: WITH_NULL,
+        finishReason: 'length',
+        usage: { outputTokens: 12 },
+      } as never)
+
+      const res = await call()
+
+      if (res.status !== 'ok') throw new Error(`expected ok, got ${res.status}`)
+      expect(res.value).toStrictEqual(moodSchema.parse({ description: 'A tale.' }))
+    })
+
+    it('removes it from a reply the content filter stopped', async () => {
+      settings('force-on')
+      vi.mocked(runProviderCall).mockResolvedValue({
+        text: WITH_NULL,
+        finishReason: 'content-filter',
+      } as never)
+
+      const res = await call()
+
+      if (res.status !== 'ok') throw new Error(`expected ok, got ${res.status}`)
+      expect(res.value).toStrictEqual(moodSchema.parse({ description: 'A tale.' }))
+    })
+
+    it('keeps the null on the prompt path, where under auto it fails the reply', async () => {
+      settings('auto')
+      vi.mocked(runProviderCall).mockResolvedValue({ text: WITH_NULL } as never)
+
+      expect(await call()).toMatchObject({ status: 'failed', error: { tier: 'parse' } })
     })
   })
 
@@ -1237,9 +1421,10 @@ async function systemCacheControl(
     ?.cacheControl
 }
 
-// architecture.md → System and user halves: marker on `anthropic` only, and only when asked.
+// architecture.md → System and user halves: the marker on `anthropic` and on OpenRouter's
+// `anthropic/` models, and only when asked.
 describe('cache marker', () => {
-  const config = (type: string) => ({
+  const config = (type: string, modelId: string) => ({
     // ProviderInstance['type'] has no 'stub': a stub row reaches config.providers only at
     // runtime, through app settings, and the resolver's lookup ignores type.
     providers: [
@@ -1250,13 +1435,13 @@ describe('cache marker', () => {
         id: 'prof-n',
         kind: 'narrative' as const,
         name: 'N',
-        modelRef: { providerId: 'prov-1', modelId: 'm' },
+        modelRef: { providerId: 'prov-1', modelId },
       },
       {
         id: 'prof-c',
         kind: 'agent' as const,
         name: 'C',
-        modelRef: { providerId: 'prov-1', modelId: 'm' },
+        modelRef: { providerId: 'prov-1', modelId },
       },
     ],
     assignments: { classifier: 'prof-c' },
@@ -1267,26 +1452,30 @@ describe('cache marker', () => {
     vi.mocked(runProviderCall).mockResolvedValue({ text: '{"description":"A tale."}' } as never)
   })
 
-  async function streamMark(type: string, cacheSystemPrefix: boolean | undefined) {
+  async function streamMark(type: string, modelId: string, cacheSystemPrefix: boolean | undefined) {
     const inner = recordingModel()
     vi.mocked(getModel).mockReturnValueOnce(inner.model as never)
     streamText('narrative', {
       prompt: { system: 'S', user: 'P' },
-      config: config(type),
+      config: config(type, modelId),
       ...(cacheSystemPrefix === undefined ? {} : { cacheSystemPrefix }),
     })
     const sent = vi.mocked(streamProviderCall).mock.calls.at(-1)?.[0].model
     return systemCacheControl(sent, inner, 'doStream')
   }
 
-  async function structuredMark(type: string, cacheSystemPrefix: boolean | undefined) {
+  async function structuredMark(
+    type: string,
+    modelId: string,
+    cacheSystemPrefix: boolean | undefined,
+  ) {
     const inner = recordingModel()
     vi.mocked(getModel).mockReturnValueOnce(inner.model as never)
     await generateStructured(
       'classifier',
       { system: 'S', user: 'P' },
       schema,
-      config(type),
+      config(type, modelId),
       new AbortController().signal,
       { actionId: null, ...(cacheSystemPrefix === undefined ? {} : { cacheSystemPrefix }) },
     )
@@ -1294,19 +1483,221 @@ describe('cache marker', () => {
     return systemCacheControl(sent, inner, 'doGenerate')
   }
 
-  it('marks the system message on an anthropic provider that asks, in both calls', async () => {
-    expect(await streamMark('anthropic', true)).toEqual({ type: 'ephemeral' })
-    expect(await structuredMark('anthropic', true)).toEqual({ type: 'ephemeral' })
+  it.each([
+    ['an anthropic provider', 'anthropic', 'm'],
+    ["an openrouter provider's anthropic/ model", 'openrouter', 'anthropic/claude-sonnet-4.5'],
+  ])('marks the system message on %s that asks, in both calls', async (_label, type, modelId) => {
+    expect(await streamMark(type, modelId, true)).toEqual({ type: 'ephemeral' })
+    expect(await structuredMark(type, modelId, true)).toEqual({ type: 'ephemeral' })
   })
 
   it.each([
-    ['an openai-compatible provider that asks', 'openai-compatible', true],
-    ['an anthropic provider that does not ask', 'anthropic', undefined],
-    ['an anthropic provider that declines', 'anthropic', false],
-    ['a stub provider row that asks', 'stub', true],
-  ])('leaves both calls unmarked on %s', async (_label, type, cacheSystemPrefix) => {
-    expect(await streamMark(type, cacheSystemPrefix)).toBeUndefined()
-    expect(await structuredMark(type, cacheSystemPrefix)).toBeUndefined()
+    ['an openai-compatible provider that asks', 'openai-compatible', 'm', true],
+    ['an anthropic provider that does not ask', 'anthropic', 'm', undefined],
+    ['an anthropic provider that declines', 'anthropic', 'm', false],
+    ['a stub provider row that asks', 'stub', 'm', true],
+    ["an openrouter provider's openai/ model that asks", 'openrouter', 'openai/gpt-5', true],
+    [
+      "an openrouter provider's anthropic/ model that does not ask",
+      'openrouter',
+      'anthropic/claude-sonnet-4.5',
+      undefined,
+    ],
+    [
+      'an openai-compatible provider serving an anthropic/ id that asks',
+      'openai-compatible',
+      'anthropic/claude-sonnet-4.5',
+      true,
+    ],
+  ])('leaves both calls unmarked on %s', async (_label, type, modelId, cacheSystemPrefix) => {
+    expect(await streamMark(type, modelId, cacheSystemPrefix)).toBeUndefined()
+    expect(await structuredMark(type, modelId, cacheSystemPrefix)).toBeUndefined()
+  })
+})
+
+describe('marksSystemPrefix', () => {
+  it.each([
+    [true, 'anthropic', 'claude-sonnet-4-5', true],
+    [true, 'openrouter', 'anthropic/claude-sonnet-4.5', true],
+    [true, 'openrouter', 'openai/gpt-5', false],
+    [true, 'openrouter', 'claude-sonnet-4.5', false],
+    [true, 'openrouter', 'anthropic-x/m', false],
+    [true, 'openrouter', 'x/anthropic/m', false],
+    [true, 'openai-compatible', 'anthropic/claude-sonnet-4.5', false],
+    [true, 'nanogpt', 'anthropic/claude-sonnet-4.5', false],
+    [false, 'openrouter', 'anthropic/claude-sonnet-4.5', false],
+    [undefined, 'anthropic', 'claude-sonnet-4-5', false],
+  ] as const)('asked %s, on %s with %s: %s', (asked, type, modelId, marks) => {
+    expect(marksSystemPrefix(asked, type, modelId)).toBe(marks)
+  })
+})
+
+// generation-pipeline.md → Cut-off replies: Anthropic's JSON tool reply is the tool's input
+// re-serialised, which always parses, so its cut is refused unread; the body sent tells the path.
+describe("a cut reply on Anthropic's force-on path", () => {
+  const anthropic = wireProvider('anthropic')
+  let warn: MockInstance<Logger['warn']>
+  let wire: ReturnType<typeof captureWire>
+
+  // A result that never kept its request body reads as this one does.
+  const withoutRequestBody: LanguageModelMiddleware = {
+    specificationVersion: 'v4',
+    wrapGenerate: async ({ doGenerate }) => {
+      const result = await doGenerate()
+      return { ...result, request: { ...result.request, body: undefined } }
+    },
+  }
+
+  function answer(
+    text: string,
+    options: { finish?: 'stop' | 'length'; dropBody?: boolean } = {},
+  ): void {
+    wire = captureWire('anthropic', { text, finish: options.finish ?? 'length' })
+    vi.mocked(getModel).mockImplementation((_providerId, modelId, modelOptions) => {
+      const model = createProviderModel(anthropic, modelId, { ...modelOptions, fetch: wire.fetch })
+      return options.dropBody === true ? withMiddleware(model, [withoutRequestBody]) : model
+    })
+  }
+
+  function config(modelId: string, structuredOutput: 'auto' | 'force-on'): ResolveModelConfig {
+    return {
+      providers: [anthropic],
+      profiles: [
+        {
+          id: 'prof-c',
+          kind: 'agent',
+          name: 'C',
+          modelRef: { providerId: anthropic.id, modelId },
+          structuredOutput,
+        },
+      ],
+      assignments: { classifier: 'prof-c' },
+    }
+  }
+
+  function call(modelId: string, structuredOutput: 'auto' | 'force-on' = 'force-on') {
+    return generateStructured(
+      'classifier',
+      PROMPT,
+      schema,
+      config(modelId, structuredOutput),
+      new AbortController().signal,
+      { actionId: 'act_1' },
+    )
+  }
+
+  const cutOffLogs = () => warn.mock.calls.filter(([kind]) => kind === 'provider.reply_cut_off')
+
+  beforeEach(() => {
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    vi.mocked(resolveModel).mockImplementation(actualResolveModel)
+    vi.mocked(runProviderCall).mockImplementation(actualRunProviderCall)
+  })
+  afterEach(() => {
+    warn.mockRestore()
+    vi.mocked(getModel).mockImplementation(() => ({}) as never)
+    vi.mocked(runProviderCall).mockImplementation(() =>
+      Promise.resolve({ text: '{"description":"A tale."}' } as never),
+    )
+  })
+
+  it('refuses a cut through the JSON tool unread, its tool input complete, naming the tool path', async () => {
+    answer('{"description":"A tale."}')
+
+    expect(await call('claude-3-haiku-20240307')).toMatchObject({
+      status: 'failed',
+      error: { tier: 'reply-cut-off' },
+      recoverable: [],
+    })
+    expect(wire.requests).toHaveLength(1)
+    expect(wire.requests[0]?.body?.tools).toEqual([expect.objectContaining({ name: 'json' })])
+    expect(wire.requests[0]?.body).not.toHaveProperty(['output_config', 'format'])
+    expect(cutOffLogs()).toEqual([
+      [
+        'provider.reply_cut_off',
+        expect.objectContaining({
+          outcome: 'refused',
+          refusal: 'json-tool',
+          target: 'classifier',
+          providerId: anthropic.id,
+          modelId: 'claude-3-haiku-20240307',
+        }),
+        { actionId: 'act_1' },
+      ],
+    ])
+    expect(cutOffLogs()[0]?.[1]).not.toHaveProperty('parseError')
+  })
+
+  it('parses a JSON-tool reply the model finished as before', async () => {
+    answer('{"description":"A tale."}', { finish: 'stop' })
+
+    expect(await call('claude-3-haiku-20240307')).toMatchObject({
+      status: 'ok',
+      value: { description: 'A tale.' },
+    })
+    expect(cutOffLogs()).toEqual([])
+  })
+
+  it('gives a cut on the native format the strict parse, accepting a complete document', async () => {
+    answer('{"description":"A tale."}')
+
+    expect(await call('claude-sonnet-4-5')).toMatchObject({
+      status: 'ok',
+      value: { description: 'A tale.' },
+    })
+    expect(wire.requests[0]?.body).toHaveProperty(['output_config', 'format'])
+    expect(wire.requests[0]?.body).not.toHaveProperty('tools')
+    expect(cutOffLogs()).toEqual([
+      [
+        'provider.reply_cut_off',
+        expect.objectContaining({ outcome: 'accepted' }),
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
+  it('refuses a truncated cut on the native format with the parse error', async () => {
+    answer('{"description":"A ta')
+
+    expect(await call('claude-sonnet-4-5')).toMatchObject({
+      status: 'failed',
+      error: { tier: 'reply-cut-off' },
+    })
+    expect(cutOffLogs()).toEqual([
+      [
+        'provider.reply_cut_off',
+        expect.objectContaining({
+          outcome: 'refused',
+          parseError: expect.stringContaining('Unterminated string in JSON'),
+        }),
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
+  it('refuses a cut whose result kept no request body, naming the missing body', async () => {
+    answer('{"description":"A tale."}', { dropBody: true })
+
+    expect(await call('claude-sonnet-4-5')).toMatchObject({
+      status: 'failed',
+      error: { tier: 'reply-cut-off' },
+    })
+    expect(cutOffLogs()).toEqual([
+      [
+        'provider.reply_cut_off',
+        expect.objectContaining({ outcome: 'refused', refusal: 'request-body-missing' }),
+        { actionId: 'act_1' },
+      ],
+    ])
+  })
+
+  it('gives a cut under auto the strict parse, with no body to read', async () => {
+    answer('{"description":"A tale."}', { dropBody: true })
+
+    expect(await call('claude-sonnet-4-5', 'auto')).toMatchObject({
+      status: 'ok',
+      value: { description: 'A tale.' },
+    })
   })
 })
 

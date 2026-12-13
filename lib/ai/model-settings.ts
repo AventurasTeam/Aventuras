@@ -6,7 +6,7 @@ import type { StoryOverrideTarget } from './agents'
 const FIELD_SLOTS = {
   temperature: 'all',
   maxOutput: 'all',
-  thinking: 'all',
+  reasoning: 'all',
   timeout: 'all',
   structuredOutput: 'agents',
   customJson: 'all',

@@ -1,4 +1,8 @@
 import { expect, test } from '@playwright/test'
+import { z } from 'zod'
+
+import { nativeJsonSchema, type JsonSchema } from '@/lib/ai'
+import { fallbackClassifierWithSuggestionsSchema } from '@/lib/pipeline'
 
 import { installEmbedderModel } from '../harness/embedder'
 import { t } from '../harness/i18n'
@@ -8,18 +12,16 @@ import {
   createSeededUserDataDir,
   removeUserDataDir,
   setPiggybackModeForAllStories,
+  setProfileCustomJson,
+  setProfileReasoning,
   setProfileStructuredOutput,
   setProviderEndpoint,
 } from '../harness/seed'
 import { home } from '../locators/home'
 
-// Pins what force-on actually puts on the wire for an openai-compatible
-// provider: it engages native JSON mode (response_format) and skips the
-// prompt-injected schema block — but the SDK sends only `{type:'json_object'}`,
-// i.e. no schema travels with it. That's the concrete reason every other E2E
-// leans on the prompt-embedded schema (the auto path). If the SDK/provider ever
-// starts emitting json_schema, this test flags the change. See
-// docs/testing.md → Mock LLM.
+// Pins force-on's wire for an openai-compatible provider: a strict json_schema response_format,
+// no prompt-injected block, plus the profile's custom JSON and reasoning level. Veilstone has
+// suggestions on, so the classifier sends the suggestions schema. See docs/testing.md → Mock LLM.
 test.describe('force-on structured output', () => {
   let app: LaunchedApp
   let mock: MockLlm
@@ -38,6 +40,10 @@ test.describe('force-on structured output', () => {
     setProviderEndpoint(seeded.dbPath, mock.url)
     setPiggybackModeForAllStories(seeded.dbPath, 'off') // force the structured classifier call
     setProfileStructuredOutput(seeded.dbPath, 'prof_classifier', 'force-on')
+    setProfileCustomJson(seeded.dbPath, 'prof_classifier', { top_k: 7 })
+    // The seeded model lists no capabilities and the mock's /models answers 404, so reasoning
+    // resolves unknown and the level goes out.
+    setProfileReasoning(seeded.dbPath, 'prof_classifier', 'low')
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
 
@@ -47,7 +53,7 @@ test.describe('force-on structured output', () => {
     removeUserDataDir(userDataDir)
   })
 
-  test('engages native response_format and skips the prompt-injected schema', async () => {
+  test('sends the converted schema natively, with the custom JSON and the reasoning level', async () => {
     await home.openStory(app.window, 'The Veilstone Courier').click()
     const composer = app.window.getByPlaceholder(t('reader:composerPlaceholder'))
     await expect(composer).toBeVisible({ timeout: 20_000 })
@@ -63,9 +69,39 @@ test.describe('force-on structured output', () => {
     await expect.poll(() => mock.requests.some((r) => !r.streamed), { timeout: 15_000 }).toBe(true)
     const structured = mock.requests.find((r) => !r.streamed)!
 
-    // force-on engaged native JSON mode on the request…
-    expect(structured.body.response_format).toEqual({ type: 'json_object' })
-    // …and did NOT prompt-inject the schema (so the block-matcher finds nothing).
+    expect(structured.body.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: {
+        name: 'response',
+        strict: true,
+        schema: nativeJsonSchema(
+          z.toJSONSchema(fallbackClassifierWithSuggestionsSchema) as JsonSchema,
+        ),
+      },
+    })
+    // The strict form read literally, not through the function that builds it.
+    type SentSchema = { required: unknown; properties: Record<string, unknown> }
+    const sent = (structured.body.response_format as { json_schema: { schema: SentSchema } })
+      .json_schema.schema
+    expect(sent.required).toEqual([
+      'sceneEntities',
+      'newLocations',
+      'currentLocation',
+      'worldTimeDelta',
+      'visualChanges',
+      'conditions',
+      'newItems',
+      'transfers',
+      'summary',
+      'retrievalQueries',
+      'suggestions',
+    ])
+    expect(sent.properties.currentLocation).toEqual({
+      anyOf: [expect.objectContaining({ type: 'string' }), { type: 'null' }],
+    })
+    // No prompt-injected block, so the mock's block matcher finds no shape.
     expect(structured.agent).toBeNull()
+    expect(structured.body.reasoning_effort).toBe('low')
+    expect(structured.body.top_k).toBe(7)
   })
 })

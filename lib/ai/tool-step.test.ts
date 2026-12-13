@@ -7,13 +7,24 @@ import { z } from 'zod'
 import { logger, type Logger } from '@/lib/diagnostics'
 
 import type { ModelProfile, ModelSettings } from '../db'
+import {
+  captureWire,
+  WIRE_MODEL_IDS,
+  WIRE_TYPES,
+  wireProvider,
+  type CapturedRequest,
+  type WireReplyOptions,
+  type WireType,
+} from './__tests__/wire-fixtures'
 import type { PromptHalves } from './generate'
 import { getModel } from './model'
+import { createProviderModel } from './providers'
 import type { ResolveModelConfig } from './resolve-model'
 import {
   generateToolStep,
   TOOL_STEP_MAX_OUTPUT_DEFAULT,
   type ToolStep,
+  type ToolStepCall,
   type ToolStepRequest,
   type ToolStepResult,
   type ToolStepTool,
@@ -191,6 +202,35 @@ function useProvider(
           },
         }
       : {}),
+  }
+}
+
+// Through the registry and its capturing fetch, as the app builds a model: the profile's settings,
+// custom JSON included, reach the body.
+function useRegistryProvider(
+  type: WireType,
+  params: ModelSettings = {},
+  reply?: WireReplyOptions,
+  modelId: string = WIRE_MODEL_IDS[type],
+): { config: ResolveModelConfig; requests: CapturedRequest[] } {
+  const provider = wireProvider(type)
+  const wire = captureWire(type, reply)
+  vi.mocked(getModel).mockImplementation((_providerId, modelId, options) =>
+    createProviderModel(provider, modelId, { ...options, fetch: wire.fetch }),
+  )
+  return {
+    config: {
+      providers: [provider],
+      profiles: [
+        {
+          ...LORE_PROFILE,
+          modelRef: { providerId: provider.id, modelId },
+          ...params,
+        },
+      ],
+      assignments: { 'lore-mgmt': LORE_PROFILE.id },
+    },
+    requests: wire.requests,
   }
 }
 
@@ -523,6 +563,192 @@ describe('generateToolStep: the calls', () => {
   })
 })
 
+const DOOR_CALL = { name: 'lookup', input: { query: 'the door' } }
+const DOOR_ANSWER = 'ent_door: the iron door'
+
+// A caller's answer to one call, sent after the step's own messages as a close's task sends it.
+function answerTo(call: ToolStepCall, value: string): ModelMessage {
+  return {
+    role: 'tool',
+    content: [
+      {
+        type: 'tool-result',
+        toolCallId: call.toolCallId,
+        toolName: call.toolName,
+        output: { type: 'text', value },
+      },
+    ],
+  }
+}
+
+// A task's first two steps: the first reply holds one call, the second step replays it.
+async function twoSteps(
+  config: ResolveModelConfig,
+  requests: CapturedRequest[],
+): Promise<{ call: ToolStepCall; requests: CapturedRequest[] }> {
+  const first = okStep(await step(config, { messages: [] }))
+  expect(first.calls).toHaveLength(1)
+  const call = first.calls[0]!
+  okStep(
+    await step(config, {
+      messages: [...first.responseMessages, answerTo(call, DOOR_ANSWER)],
+      firstCall: false,
+    }),
+  )
+  expect(requests).toHaveLength(2)
+  return { call, requests }
+}
+
+describe('generateToolStep: on each type', () => {
+  it.each(WIRE_TYPES)('returns the call a %s reply holds', async (type) => {
+    const { config } = useRegistryProvider(type, {}, { toolCall: DOOR_CALL })
+
+    const result = okStep(await step(config, { messages: [] }))
+
+    expect(result.finishReason).toBe('tool-calls')
+    expect(result.calls.map(({ toolName, input }) => ({ toolName, input }))).toEqual([
+      { toolName: 'lookup', input: { query: 'the door' } },
+    ])
+  })
+})
+
+describe('generateToolStep: a missing model whose id names thinking', () => {
+  it('gives its failure no reasoning hint when reasoning is carried', async () => {
+    const modelId = 'Qwen3-30B-A3B-Thinking-2507'
+    const { config } = useRegistryProvider(
+      'openai-compatible',
+      { customJson: { reasoning_effort: 'high' } },
+      {
+        reject: {
+          status: 400,
+          body: {
+            error: { message: `model '${modelId}' not found`, type: 'invalid_request_error' },
+          },
+        },
+      },
+      modelId,
+    )
+
+    const result = await step(config, { messages: [] })
+
+    expect(result).toMatchObject({ status: 'failed', error: { tier: 'provider' } })
+    expect(result).not.toHaveProperty('error.possibleCapabilityMismatch')
+  })
+})
+
+// tech-stack.md → Vercel AI SDK: under store: false a replay sends every item inline.
+describe('generateToolStep: OpenAI', () => {
+  it('sends the tools as Responses function tools, with store false', async () => {
+    const { config, requests } = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })
+
+    okStep(await step(config, { messages: [] }))
+
+    const body = requests[0]!.body!
+    expect(requests[0]!.url).toMatch(/\/responses$/)
+    expect(body.model).toBe('gpt-5')
+    expect(body.store).toBe(false)
+    expect(body.include).toEqual(['reasoning.encrypted_content'])
+    expect(body.tools).toEqual([
+      expect.objectContaining({
+        type: 'function',
+        name: 'lookup',
+        description: 'Find a row by name.',
+        parameters: expect.objectContaining({
+          type: 'object',
+          properties: { query: { type: 'string' } },
+        }),
+      }),
+      expect.objectContaining({ type: 'function', name: 'finish', description: 'End the task.' }),
+    ])
+  })
+
+  it('replays the first step inline: its reasoning item, the call and the answer', async () => {
+    const provider = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })
+    const { call, requests } = await twoSteps(provider.config, provider.requests)
+
+    const replay = requests[1]!.body!
+    expect(call.toolCallId).toBe('call-lookup')
+    // The fixture's reasoning item for a call named `lookup` (wire-fixtures.ts → toolCallBody).
+    expect((replay.input as unknown[]).slice(-3)).toEqual([
+      {
+        type: 'reasoning',
+        id: 'rs-lookup',
+        encrypted_content: 'enc-lookup',
+        summary: [{ type: 'summary_text', text: 'Calls lookup.' }],
+      },
+      {
+        type: 'function_call',
+        call_id: 'call-lookup',
+        name: 'lookup',
+        arguments: '{"query":"the door"}',
+      },
+      { type: 'function_call_output', call_id: 'call-lookup', output: DOOR_ANSWER },
+    ])
+    expect(replay.store).toBe(false)
+    expect(replay).not.toHaveProperty('previous_response_id')
+    expect(JSON.stringify(replay)).not.toContain('item_reference')
+  })
+})
+
+describe('generateToolStep: Google', () => {
+  it('sends the tools as function declarations', async () => {
+    const { config, requests } = useRegistryProvider('google', {}, { toolCall: DOOR_CALL })
+
+    okStep(await step(config, { messages: [] }))
+
+    expect(requests[0]!.url).toMatch(/\/models\/gemini-2\.5-flash:generateContent$/)
+    expect(requests[0]!.body!.tools).toEqual([
+      {
+        functionDeclarations: [
+          {
+            name: 'lookup',
+            description: 'Find a row by name.',
+            parametersJsonSchema: expect.objectContaining({
+              type: 'object',
+              properties: { query: { type: 'string' } },
+            }),
+          },
+          {
+            name: 'finish',
+            description: 'End the task.',
+            parametersJsonSchema: expect.objectContaining({ type: 'object' }),
+          },
+        ],
+      },
+    ])
+  })
+
+  it('replays the first step as functionCall and functionResponse parts, its signature kept', async () => {
+    const provider = useRegistryProvider('google', {}, { toolCall: DOOR_CALL })
+    const { call, requests } = await twoSteps(provider.config, provider.requests)
+
+    // `sig-lookup` is the fixture's signature for a call named `lookup`.
+    expect((requests[1]!.body!.contents as unknown[]).slice(-2)).toEqual([
+      {
+        role: 'model',
+        parts: [
+          {
+            functionCall: { id: call.toolCallId, name: 'lookup', args: { query: 'the door' } },
+            thoughtSignature: 'sig-lookup',
+          },
+        ],
+      },
+      {
+        role: 'user',
+        parts: [
+          {
+            functionResponse: {
+              id: call.toolCallId,
+              name: 'lookup',
+              response: { name: 'lookup', content: DOOR_ANSWER },
+            },
+          },
+        ],
+      },
+    ])
+  })
+})
+
 // memory/chapter-close.md → When a task stops: the profile's max output, else 16k.
 describe('generateToolStep: the output limit', () => {
   it('is 16384 tokens', () => {
@@ -771,7 +997,11 @@ describe('generateToolStep: the chain', () => {
 
     okStep(await step(useProvider('openai-compatible'), {}, { actionId: 'act_1' }))
 
-    expect(vi.mocked(getModel).mock.lastCall).toEqual(['prov', 'm', 'act_1'])
+    expect(vi.mocked(getModel).mock.lastCall).toEqual([
+      'prov',
+      'm',
+      { settings: {}, actionId: 'act_1' },
+    ])
     expect(warnings('provider.prompt_truncation_suspected')).toEqual([
       [
         'provider.prompt_truncation_suspected',
@@ -861,7 +1091,8 @@ describe('generateToolStep: a reply cut off', () => {
     })
   })
 
-  // The anthropic adapter adds the thinking budget to max_tokens, so 12k out is under what it sent.
+  // A budget row's thinking budget goes on top of max_tokens (19,200 at medium on
+  // claude-sonnet-4-5), so 12k out is under what it sent.
   it('reads a cut against the max output the request sent, thinking budget included', async () => {
     const windowCut = anthropicReply([{ type: 'text', text: 'The door' }], 'max_tokens', {
       input_tokens: 188_000,
@@ -870,14 +1101,14 @@ describe('generateToolStep: a reply cut off', () => {
     answers = [windowCut, windowCut]
 
     const result = await step(
-      useProvider('anthropic', { profile: { thinking: 16_000 }, window: 200_000 }),
+      useProvider('anthropic', { profile: { reasoning: 'medium' }, window: 200_000 }),
     )
 
-    expect(bodies[0]!.max_tokens).toBe(32_384)
+    expect(bodies[0]!.max_tokens).toBe(35_584)
     expect(result).toMatchObject({
       status: 'stopped',
       reason: 'cut-off',
-      failure: { cause: 'window', outputTokens: 12_000, maxOutput: 32_384, window: 200_000 },
+      failure: { cause: 'window', outputTokens: 12_000, maxOutput: 35_584, window: 200_000 },
     })
   })
 
@@ -993,6 +1224,34 @@ describe('generateToolStep: a reply cut off', () => {
     expect(result.finishReason).toBe('other')
     expect(bodies).toHaveLength(1)
   })
+})
+
+// The output limit is reserved: a step reads back the max_tokens the SDK built, so a custom one
+// must neither go out nor change the figure a cut reports.
+describe('generateToolStep: custom JSON', () => {
+  it.each(['anthropic', 'openai-compatible'] as const)(
+    "sends %s the profile's custom JSON less max_tokens, and reports a cut at the max_tokens sent",
+    async (type) => {
+      const { config, requests } = useRegistryProvider(
+        type,
+        { customJson: { max_tokens: 99, top_k: 7 } },
+        { finish: 'length' },
+      )
+
+      const result = await step(config)
+
+      expect(requests).toHaveLength(2)
+      expect(requests[0]?.body).toMatchObject({
+        top_k: 7,
+        max_tokens: TOOL_STEP_MAX_OUTPUT_DEFAULT,
+      })
+      expect(result).toMatchObject({
+        status: 'stopped',
+        reason: 'cut-off',
+        failure: { maxOutput: TOOL_STEP_MAX_OUTPUT_DEFAULT },
+      })
+    },
+  )
 })
 
 // A filter's stop takes the cut-off path: a filter may not trip twice, and one that does stops the

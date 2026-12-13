@@ -42,7 +42,7 @@ const provider = (): Parameters<typeof createProviderModel>[0] => ({
 /** A structured call wrapped the way lib/ai wraps it. */
 function classifierModel(): Parameters<typeof runProviderCall>[0]['model'] {
   return wrapLanguageModel({
-    model: createProviderModel(provider(), 'seed/narrative') as Parameters<
+    model: createProviderModel(provider(), 'seed/narrative', { settings: {} }) as Parameters<
       typeof wrapLanguageModel
     >[0]['model'],
     middleware: [
@@ -65,7 +65,7 @@ describe('the app transport against the mock', () => {
     lane.activeId = lane.responses.find((r) => r.name === 'With suggestions')?.id ?? lane.activeId
 
     const stream = streamProviderCall({
-      model: createProviderModel(provider(), 'seed/narrative'),
+      model: createProviderModel(provider(), 'seed/narrative', { settings: {} }),
       prompt: 'Continue the scene.',
     })
 
@@ -117,7 +117,7 @@ describe('the app transport against the mock', () => {
     const lane = mock.ctx.lane('narrative')
     lane.failure = { kind, status: 500, remaining: kind === 'none' ? 0 : 1 }
     const stream = streamProviderCall({
-      model: createProviderModel(provider(), 'seed/narrative'),
+      model: createProviderModel(provider(), 'seed/narrative', { settings: {} }),
       prompt: 'Continue the scene.',
     })
 
@@ -140,7 +140,7 @@ describe('the app transport against the mock', () => {
     lane.stream = { charsPerSecond: 100_000, chunkSize: 6 }
     lane.failure = { kind: 'length', status: 500, remaining: 1 }
     const stream = streamProviderCall({
-      model: createProviderModel(provider(), 'seed/narrative'),
+      model: createProviderModel(provider(), 'seed/narrative', { settings: {} }),
       prompt: 'Continue the scene.',
     })
     let assembled = ''
@@ -173,7 +173,7 @@ describe('the app transport against the mock', () => {
 
     mock.ctx.lane('narrative').stream = { charsPerSecond: 100_000, chunkSize: 6 }
     const stream = streamProviderCall({
-      model: createProviderModel(provider(), 'seed/narrative'),
+      model: createProviderModel(provider(), 'seed/narrative', { settings: {} }),
       prompt: 'Continue the scene.',
     })
     let assembled = ''
@@ -204,7 +204,7 @@ describe('the app transport against the mock', () => {
       mock.ctx.lane('narrative').failure = { kind, status: 500, remaining: 1 }
       let streamed: unknown
       const stream = streamProviderCall({
-        model: createProviderModel(provider(), 'seed/narrative'),
+        model: createProviderModel(provider(), 'seed/narrative', { settings: {} }),
         prompt: 'Continue the scene.',
         onError: ({ error }) => {
           streamed = error
@@ -239,7 +239,7 @@ const LOOK_AT_THE_DOOR: MockToolStep = {
 /** One step through the app's provider as generateToolStep sends it: tools with no execute. */
 function sendToolStep(tools: ToolSet = { lookup }) {
   return runProviderCall({
-    model: createProviderModel(provider(), 'seed/narrative'),
+    model: createProviderModel(provider(), 'seed/narrative', { settings: {} }),
     prompt: 'Open the door.',
     tools,
   })
@@ -396,7 +396,7 @@ describe('tool lanes through the app transport', () => {
 
     // v7 keeps a step's response body only when asked.
     const result = await generateText({
-      model: createProviderModel(provider(), 'seed/narrative'),
+      model: createProviderModel(provider(), 'seed/narrative', { settings: {} }),
       prompt: 'Open the door.',
       tools: { lookup },
       maxRetries: 0,

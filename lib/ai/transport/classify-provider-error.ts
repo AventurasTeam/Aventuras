@@ -133,9 +133,9 @@ const OVERFLOW_KEYWORDS = [
   'max_new_tokens must be',
 ] as const
 
-// Parameter names before generic words, so "json_schema not supported for reasoning models"
-// points at structured output; tool_choice, the narrower parameter, before tools. The spaced pair
-// is vLLM's and OpenRouter's wording for a model or server that takes no tools.
+// Specific names before generic words ("json_schema not supported for reasoning models" is
+// structured output), tool_choice before tools, `effort` last so `reasoning_effort` reads as
+// reasoning; the spaced pair is vLLM's and OpenRouter's wording for a model or server without tools.
 const CAPABILITY_HINT_KEYWORDS = [
   { matched: 'response_format', capability: 'structuredOutput' },
   { matched: 'json_schema', capability: 'structuredOutput' },
@@ -146,6 +146,7 @@ const CAPABILITY_HINT_KEYWORDS = [
   { matched: 'tool use', capability: 'toolCalling' },
   { matched: 'thinking', capability: 'reasoning' },
   { matched: 'reasoning', capability: 'reasoning' },
+  { matched: 'effort', capability: 'reasoning' },
 ] as const satisfies readonly {
   matched: string
   capability: 'reasoning' | 'structuredOutput' | 'toolCalling'
@@ -166,6 +167,38 @@ export const CARRIED_NOTHING: CarriedCapabilities = {
   toolCalling: false,
 }
 
+// A key is spelled as its wire likes (reasoning_effort, thinkingConfig, enable-thinking); the words
+// compare with case, underscores, hyphens and spaces ignored.
+function normalisedWord(text: string): string {
+  return text.toLowerCase().replace(/[\s_-]/g, '')
+}
+
+const NAMING_WORDS = CAPABILITY_HINT_KEYWORDS.map(({ matched, capability }) => ({
+  word: normalisedWord(matched),
+  capability,
+}))
+
+/** The capabilities a custom JSON payload names: a key at any depth holding one of a capability's words. */
+export function capabilitiesNamedIn(json: Readonly<Record<string, unknown>>): CarriedCapabilities {
+  const named: Record<CapabilityHint['capability'], boolean> = { ...CARRIED_NOTHING }
+  const walk = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(walk)
+      return
+    }
+    if (typeof value !== 'object' || value === null) return
+    for (const [key, inner] of Object.entries(value)) {
+      const name = normalisedWord(key)
+      for (const { word, capability } of NAMING_WORDS) {
+        if (name.includes(word)) named[capability] = true
+      }
+      walk(inner)
+    }
+  }
+  walk(json)
+  return named
+}
+
 // A 2xx APICallError is a successful reply the SDK couldn't read: its body is the model's own text.
 function isRejection(error: unknown): error is APICallError & { statusCode: number } {
   return APICallError.isInstance(error) && error.statusCode !== undefined && error.statusCode >= 400
@@ -177,8 +210,16 @@ function bodyText(error: APICallError): string {
 }
 
 // Backticks dropped: TGI writes "`max_new_tokens` must be".
-function searchableText(error: APICallError): string {
-  return bodyText(error).toLowerCase().replace(/`/g, '')
+function searchable(text: string): string {
+  return text.toLowerCase().replace(/`/g, '')
+}
+
+// .NET writes a quote as \u0027 and PHP a slash as \/, which would hide an id from its cut.
+function decodedJsonEscapes(text: string): string {
+  return text.replace(
+    /\\(?:u[0-9a-fA-F]{4}|["\\/bfnrt])/g,
+    (escape) => JSON.parse(`"${escape}"`) as string,
+  )
 }
 
 // JSON.parse never yields undefined, so undefined means the text is not JSON.
@@ -241,24 +282,39 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
     (code) => code !== undefined && (OVERFLOW_CODES as readonly string[]).includes(code),
   )
   if (!byCode) {
-    const text = searchableText(error)
+    const text = searchable(bodyText(error))
     if (!OVERFLOW_KEYWORDS.some((keyword) => text.includes(keyword))) return null
   }
   return { detail: providerMessage(error, body) }
 }
 
+// A keyword inside the call's own model id is no capability complaint, so the id is cut where it
+// stands whole: `think` leaves "thinking", `glm-5` leaves `glm-5:free`; a `models/` prefix or a
+// sentence's period or colon is no part of it.
+function withoutModelId(text: string, modelId: string | undefined): string {
+  const id = modelId?.toLowerCase().replace(/`/g, '')
+  if (id === undefined || id === '') return text
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return text.replace(
+    new RegExp(`(?<![a-z0-9_:-]|[a-z0-9]\\.)${escaped}(?![a-z0-9_/-]|[.:][a-z0-9])`, 'g'),
+    ' ',
+  )
+}
+
 /**
  * A 4xx body naming a capability the request carried; never on a body recognized as an overflow,
- * nor on a 401 or a 429, whose status already names the cause.
+ * nor on a 401 or a 429, whose status already names the cause. `modelId`: the call's model id,
+ * cut where it stands whole from the text before the search.
  */
 export function capabilityHintOf(
   error: unknown,
   carried: CarriedCapabilities,
+  modelId: string | undefined,
 ): CapabilityHint | undefined {
   if (!isRejection(error) || error.statusCode >= 500) return undefined
   if (error.statusCode === 401 || error.statusCode === 429) return undefined
   if (recognizeOverflow(error) !== null) return undefined
-  const text = searchableText(error)
+  const text = withoutModelId(searchable(decodedJsonEscapes(bodyText(error))), modelId)
   const hit = CAPABILITY_HINT_KEYWORDS.find(
     ({ matched, capability }) => carried[capability] && text.includes(matched),
   )
@@ -274,12 +330,14 @@ export function streamErrorReason(error: unknown): ProviderReason {
 
 /**
  * `carried`: what the failed request carried, for the hint; a caller that doesn't say gets none.
- * `fromOverride` rides beside a hint, naming whose setting the hint's copy points at.
+ * `fromOverride` rides beside a hint, naming whose setting the hint's copy points at; `modelId`
+ * is the call's model (capabilityHintOf).
  */
 export function classifyProviderError(
   error: unknown,
   carried: CarriedCapabilities = CARRIED_NOTHING,
   fromOverride?: boolean,
+  modelId?: string,
 ): {
   error: ProviderFailure
   retryable: boolean
@@ -291,7 +349,7 @@ export function classifyProviderError(
   if (APICallError.isInstance(error)) {
     const status = error.statusCode
     const retryAfterMs = parseRetryAfter(error.responseHeaders)
-    const hint = capabilityHintOf(error, carried)
+    const hint = capabilityHintOf(error, carried, modelId)
     const failure = (reason: ProviderFailure['reason']): ProviderFailure => ({
       tier: 'provider',
       reason,

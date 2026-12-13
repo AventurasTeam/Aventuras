@@ -130,8 +130,8 @@ function stepOf(reply: StepReply, finishReason: ToolStep['finishReason']): ToolS
   }
 }
 
-// Anthropic's adapter adds the thinking budget and clamps to the cap of the model ids its table
-// knows; openai-compatible's body is a string, and its max_tokens is maxOutput unchanged.
+// Anthropic's adapter adds the thinking budget on a model that takes one and clamps to its table's
+// caps; every other wire sends maxOutput unchanged, some under another name or as a string body.
 function sentMaxOutput(reply: StepReply, maxOutput: number): number {
   const { body } = reply.finalStep.request
   return typeof body === 'object' &&
@@ -168,9 +168,12 @@ export async function generateToolStep(
   const { tools } = prepared
   const maxOutput = resolved.params.maxOutput ?? TOOL_STEP_MAX_OUTPUT_DEFAULT
   const check = windowCheck(config.providers, providerId, modelId, attribution)
-  const sent = carriedCapabilities()
+  const sent = carriedCapabilities({
+    providerType: resolved.providerType,
+    customJson: resolved.params.customJson,
+  })
   const model = withMiddleware(resolved.model, [
-    ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType)
+    ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType, modelId)
       ? [anthropicCacheMarkerMiddleware()]
       : []),
     sent.middleware,
@@ -231,6 +234,7 @@ export async function generateToolStep(
       signal,
       carried: sent.carried,
       fromOverride: resolved.fromOverride,
+      modelId,
     })
 
   const failedOutcome = (

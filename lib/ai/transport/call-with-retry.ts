@@ -40,11 +40,17 @@ type CallWithRetryOpts = {
   maxProviderAttempts: number
   maxParseAttempts: number
   signal: AbortSignal
-  /** What the failed request carried, read after each provider failure; omitted, no hint. */
-  carried?: () => CarriedCapabilities
   /** The call ran on the story's override; set beside a hint (classifyProviderError). */
   fromOverride?: boolean
-}
+} & (
+  | { carried?: undefined; modelId?: undefined }
+  | {
+      /** What the failed request carried, read after each provider failure; omitted, no hint. */
+      carried: () => CarriedCapabilities
+      /** The call's model id, cut where it stands whole from the text the hint searches. */
+      modelId: string
+    }
+)
 
 // Two-tier retry: provider (network/5xx/timeout) and parse/data-shape. Retried failures
 // go in recoverable[]; the one exhausting a budget (or non-retryable) is the terminal
@@ -70,7 +76,7 @@ export async function callWithRetry<T, R = string>(
       if (e instanceof ContextWindowError) {
         return { status: 'failed', error: { tier: 'context-window', ...e.failure }, recoverable }
       }
-      const classified = classifyProviderError(e, opts.carried?.(), opts.fromOverride)
+      const classified = classifyProviderError(e, opts.carried?.(), opts.fromOverride, opts.modelId)
       providerAttempt += 1
       if (!classified.retryable || providerAttempt >= opts.maxProviderAttempts) {
         return { status: 'failed', error: classified.error, recoverable }

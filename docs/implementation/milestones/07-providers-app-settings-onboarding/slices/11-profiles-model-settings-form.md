@@ -859,13 +859,40 @@ removes `setAssignments` and `quickWireModel` from it.
   An id the adapter doesn't recognise also has its temperature dropped,
   so the form's answer here covers it too, with the signal from 7.6
   ([An Anthropic id the adapter doesn't recognise](./06-provider-adapters.md#open-questions)).
+  **From 7.6's planning (developer, 2026-12-09):** 7.6 adds no helper
+  and no wrapper, and looks the user's id up as sent. Three facts for
+  the answer. `getModelCapabilities(id)` in `@ai-sdk/anthropic/internal`
+  gives `isKnownModel` and `rejectsSamplingParameters`, true where the
+  row's `sampling` is `false` (every listed 5.x row and Opus 4.7 and
+  4.8) or `"unknown"` (the generic row an unrecognised `claude-` id
+  takes, which drops temperature too). The raw row value (`true`,
+  `false`, `"unknown"`, or a `{ condition: … }` object on the rows that
+  take sampling only without thinking) is
+  `getAnthropicLanguageModelEntry(id).capabilities.language.sampling.temperature`,
+  which `/internal` also exports. Neither is the package's stable API.
+  On Anthropic any thinking
+  type drops temperature and top P with a warning, and the rows that
+  take them only without thinking (the 4.5 and 4.6 families) keep them
+  only with reasoning off. OpenAI's adapter drops both on its reasoning
+  models unless the level is `none` on a model that allows sampling
+  there. So whether a temperature goes out depends on the type, the
+  model and the level, and the signal's shape is this slice's form
+  design.
 - **A model that enforces reasoning.** 7.6's reasoning module reads a
-  third capability, `enforced` (NanoGPT's `:thinking` ids), whose clamp
-  sends a stored `none` as `ENFORCED_REASONING_FLOOR` (`medium` in
-  master's `core/reasoning.ts`). Canon's control has no state for it.
-  Lean: show the control, and under a stored `none` note the level that
-  goes out instead, without rewriting the stored value. Settled at
-  planning against 7.6 as shipped; the canon edit follows it.
+  third capability, `enforced` (NanoGPT's `:thinking` ids,
+  `reasoningCapabilityOf`). The wire sends the stored level as it is:
+  7.6 ports no clamp and no `ENFORCED_REASONING_FLOOR` (developer,
+  2026-12-09), so a stored `none` goes out as `none` and the `:thinking`
+  id reasons anyway, server-side. Canon's control has no state for it.
+  Lean: show the control, and under a stored `none` note that this
+  model always reasons, without rewriting the stored value. 7.6's
+  manual turn records what NanoGPT does with `none` on such an id
+  ([Implementation notes](./06-provider-adapters.md#implementation-notes));
+  a refusal there reopens this. It wasn't refused, but it reported 0
+  reasoning tokens (`qwen/qwen3.6-35b-a3b:thinking`), so whether such an
+  id reasons under `none`, and so whether the note is true, is open;
+  routed here at Slice 7.6's slice review (2026-12-13). Settled at planning against 7.6 as
+  shipped; the canon edit follows it.
 - **A new profile's model reference, against a session commit's.**
   7.3's `createProfile` stores a `modelRef` naming a provider the store
   doesn't hold, and `duplicateProfile` copies the source's as it is,
@@ -901,6 +928,24 @@ removes `setAssignments` and `quickWireModel` from it.
   rule while the reset seeds that default without a model. Default:
   both read `checkableModelIds`, so the dialog's line matches the seed.
   Found at Slice 7.3's review (2026-12-05).
+
+- **Google under `Native` is unproven.** Since 7.6's Q43, `force-on` on
+  Google sends the schema as Zod writes it: `@ai-sdk/google` 4.0.130
+  puts it in `generationConfig.responseJsonSchema`, rewriting only
+  `const` to `enum`, and no Google `force-on` call has run
+  ([Implementation notes](./06-provider-adapters.md#implementation-notes)).
+  Google documents a keyword it doesn't support as ignored, but schema
+  complexity as a cause of a 400, and the periodic pass with places is
+  95 properties nested 5 deep. It ignores `pattern`, so a blank chapter
+  title can come back and cost a parse retry. This slice's `Native`
+  control is the first UI route to Google `force-on`. **Settled by**
+  five `generateContent` calls on a current Gemini model, each with the
+  body the adapter captures for one schema: the periodic pass with
+  places, the wizard's cast (`oneOf`), the fallback classifier with
+  suggestions, chapter metadata (`pattern`) and the opening
+  (`enum: [0]`). A 200 whose reply parses settles it; a 400 calls for
+  converting the schema for Google too, or a fix to that schema. Routed
+  here at Slice 7.6's slice review (developer, 2026-12-13).
 
 ## Implementation notes
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   BUILT_PROVIDER_TYPES,
+  browserAccessHeaders,
   buildProviderRequest,
   PROVIDER_WIRE,
   requireCatalogType,
@@ -172,22 +173,14 @@ describe('PROVIDER_WIRE', () => {
 })
 
 describe('BUILT_PROVIDER_TYPES', () => {
-  it('lists the two types the adapters build today', () => {
-    expect(BUILT_PROVIDER_TYPES).toEqual(['anthropic', 'openai-compatible'])
+  it('lists every schema type, in canon order', () => {
+    expect(BUILT_PROVIDER_TYPES).toEqual(SCHEMA_TYPES)
   })
 
   it.each(BUILT_PROVIDER_TYPES)('createProviderModel builds a model of type %s', (type) => {
     const provider = providerOf(type, { endpoint: 'http://localhost:1234/v1' })
-    expect(() => createProviderModel(provider, 'model-x')).not.toThrow()
+    expect(() => createProviderModel(provider, 'model-x', { settings: {} })).not.toThrow()
   })
-
-  it.each(SCHEMA_TYPES.filter((type) => !BUILT_PROVIDER_TYPES.includes(type)))(
-    'createProviderModel refuses a model of type %s',
-    (type) => {
-      const provider = providerOf(type, { endpoint: 'http://localhost:1234/v1' })
-      expect(() => createProviderModel(provider, 'model-x')).toThrow()
-    },
-  )
 })
 
 describe('requireCatalogType', () => {
@@ -500,4 +493,30 @@ describe('buildProviderRequest: header layers', () => {
       headers: { 'X-Proxy-Auth': 'tok' },
     })
   })
+})
+
+// One rule for the catalog, Test and generation: the header goes to Anthropic's own host only.
+describe('browserAccessHeaders', () => {
+  it.each([ANTHROPIC, 'https://api.anthropic.com:443/v1'])(
+    "gives Anthropic's header at %s",
+    (base) => {
+      expect(browserAccessHeaders('anthropic', base)).toEqual({
+        'anthropic-dangerous-direct-browser-access': 'true',
+      })
+    },
+  )
+
+  it.each(['https://proxy.example.test/v1', 'https://api.anthropic.com:8443/v1', 'not a url'])(
+    'gives Anthropic none at %s',
+    (base) => {
+      expect(browserAccessHeaders('anthropic', base)).toEqual({})
+    },
+  )
+
+  it.each(SCHEMA_TYPES.filter((type) => type !== 'anthropic'))(
+    "gives %s none, even at Anthropic's host",
+    (type) => {
+      expect(browserAccessHeaders(type, ANTHROPIC)).toEqual({})
+    },
+  )
 })

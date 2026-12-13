@@ -9,6 +9,7 @@ import {
   providerInstanceSchema,
   READER_FONT_SCALES,
 } from './app-settings-schema'
+import { REASONING_LEVELS } from './model-settings-schema'
 
 const MINIMAL_EXISTING = {
   providers: [],
@@ -465,16 +466,20 @@ describe('modelProfileSchema — numeric limits', () => {
     expect(accepts({ maxOutput: 4096 })).toBe(true)
   })
 
-  it.each([-1, 1.5])('refuses a thinking budget of %s', (thinking) => {
-    expect(accepts({ thinking })).toBe(false)
+  it.each(REASONING_LEVELS)('takes a reasoning level of %s', (reasoning) => {
+    expect(accepts({ reasoning })).toBe(true)
   })
 
-  it('takes 0, which turns thinking off', () => {
-    expect(accepts({ thinking: 0 })).toBe(true)
-  })
+  it.each(['off', 'ultra', 'High', 1024, 0, null])(
+    'refuses a reasoning value of %j',
+    (reasoning) => {
+      expect(accepts({ reasoning })).toBe(false)
+    },
+  )
 
-  it('takes a positive whole thinking budget', () => {
-    expect(accepts({ thinking: 1024 })).toBe(true)
+  it('holds no thinking budget any more', () => {
+    expect(modelProfileSchema.shape).not.toHaveProperty('thinking')
+    expect(modelProfileSchema.parse({ ...profile, thinking: 1024 })).not.toHaveProperty('thinking')
   })
 })
 

@@ -45,7 +45,14 @@ Used by:
   reasoning field is sent), then `none`, `minimal`, `low`, `medium`,
   `high`, `xhigh`, `max`. A stored `none` is sent, asking the model not
   to reason; it is not the same as unset. Each provider type maps the
-  level onto its own wire. **Conditional** rendering rules:
+  level onto its own wire. The Chat Completions types (OpenAI-compatible,
+  NanoGPT, NVIDIA NIM, OpenRouter) send it as stored, and a server may
+  refuse a level it doesn't take. The OpenAI, Anthropic and Google
+  adapters map it per model: a level the model doesn't take goes out as
+  the nearest one it does, a model that can't turn reasoning off gets
+  its lowest setting for `none`, and an OpenAI id the adapter doesn't
+  take as a reasoning model gets no reasoning field at all.
+  **Conditional** rendering rules:
   - Provider known + model supports → control visible.
   - Provider known + model doesn't → control hidden, info text
     `Reasoning: not supported`. A model flagged off gets no reasoning
@@ -83,10 +90,32 @@ Used by:
     (`Happenings` and `Awareness` keep their own tools). `shared` keeps
     the chapter cached on more models, at some cost to a weak one.
     Disabled under `single`, where it has no effect.
-- **Advanced — custom JSON payload** — collapsed by default. Per-field
-  override merged on top of the constructed request payload. Any
+- **Advanced — custom JSON payload** — collapsed by default. Merged on
+  top of the constructed request body, in the wire's own names (`top_k`
+  on a Chat Completions server, `generationConfig.topK` on Google):
   parameters we don't surface in UI (`top_k`, `seed`,
-  `repetition_penalty`, etc.). JSON-validated; warning if invalid.
+  `repetition_penalty`, etc.), and an escape hatch for those we do (a
+  raw thinking budget, `chat_template_kwargs`). The merge is deep: a
+  JSON object merges into the body's object key by key, at any depth,
+  so `generationConfig.topK` keeps the rest of the adapter's
+  `generationConfig`; anything else, an array or `null` included,
+  replaces the value, and `null` goes out as `null`. Keys the app's own
+  bookkeeping reads are dropped: the prompt, the model, the stream, the
+  tools and the output limit, and on OpenAI's Responses API the `store`
+  and `include` its unstored tool replay relies on. A value that would
+  replace an object holding a reserved key is dropped with it, and each
+  drop logs at debug with its path. The list, each path dotted from the
+  body's root, is `RESERVED_CUSTOM_JSON_PATHS` in `lib/ai`:
+
+  | Wire             | Provider types                                     | Reserved paths                                                                                                 |
+  | ---------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+  | Chat Completions | OpenAI-compatible, NanoGPT, NVIDIA NIM, OpenRouter | `model`, `messages`, `tools`, `tool_choice`, `stream`, `stream_options`, `max_tokens`, `max_completion_tokens` |
+  | Messages         | Anthropic                                          | `model`, `messages`, `system`, `tools`, `tool_choice`, `stream`, `max_tokens`                                  |
+  | Responses        | OpenAI                                             | `model`, `input`, `instructions`, `tools`, `tool_choice`, `stream`, `max_output_tokens`, `store`, `include`    |
+  | Gemini           | Google                                             | `contents`, `systemInstruction`, `tools`, `toolConfig`, `generationConfig.maxOutputTokens`                     |
+
+  The merge runs before the call is captured, so a captured body is the
+  body sent. JSON-validated; warning if invalid.
 
 ## Which fields an owner shows
 

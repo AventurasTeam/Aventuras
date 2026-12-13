@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 
 import { createFetchWithCapture } from './fetch'
+import { withLaggingCopy } from '../__tests__/wire-fixtures'
 
 const sink = vi.hoisted(() => ({
   beginCall: vi.fn(() => 'call-1'),
@@ -172,11 +173,72 @@ describe('createFetchWithCapture', () => {
       expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: stream exploded')
     })
   })
+  it('captures an event-stream refusal before handing it on, so an abort after it keeps it', async () => {
+    const refusal = '{"error":{"code":404,"message":"model gone"}}'
+    const wrappedFetch = createFetchWithCapture({
+      source: 'unit-test',
+      fetchImpl: withLaggingCopy(
+        async () =>
+          new Response(refusal, {
+            status: 404,
+            headers: { 'content-type': 'text/event-stream' },
+          }),
+      ),
+    })
+    const run = new AbortController()
+
+    const response = await wrappedFetch('https://example.test/v1/stream', { signal: run.signal })
+    expect(await response.text()).toBe(refusal)
+    run.abort()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
+      status: 404,
+      responseHeaders: { 'content-type': 'text/event-stream' },
+      responseBody: refusal,
+      streamed: false,
+    })
+    expect(sink.failCall).not.toHaveBeenCalled()
+  })
+
+  it('hands on an event-stream refusal whose capture read fails, keeping its status', async () => {
+    const readError = new Error('connection reset')
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(readError)
+      },
+    })
+    const refusal = new Response(stream, {
+      status: 401,
+      headers: { 'content-type': 'text/event-stream', 'x-request-id': 'req-1' },
+    })
+    const wrappedFetch = createFetchWithCapture({
+      source: 'unit-test',
+      fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(refusal),
+    })
+
+    const response = await wrappedFetch('https://example.test/v1/stream')
+
+    expect(response).toBe(refusal)
+    expect(response.status).toBe(401)
+    expect(response.headers.get('x-request-id')).toBe('req-1')
+    expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
+      status: 401,
+      responseHeaders: { 'content-type': 'text/event-stream', 'x-request-id': 'req-1' },
+      streamed: false,
+    })
+    expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: connection reset')
+  })
+
   // expo/fetch's FetchResponse.clone() throws 'Not implemented'. These two cover
   // the native transport's shape without needing the native bundle.
   describe('when the response cannot be cloned', () => {
-    function uncloneable(body: BodyInit | null, headers: Record<string, string>): Response {
-      const response = new Response(body, { status: 200, headers })
+    function uncloneable(
+      body: BodyInit | null,
+      headers: Record<string, string>,
+      status = 200,
+    ): Response {
+      const response = new Response(body, { status, headers })
       Object.defineProperty(response, 'clone', {
         value: () => {
           throw new Error('Not implemented')
@@ -213,6 +275,29 @@ describe('createFetchWithCapture', () => {
       expect(await response.text()).toBe('data: one\n\n')
     })
 
+    it('captures an event-stream refusal without its body and hands it on unread', async () => {
+      const originalResponse = uncloneable(
+        'data: {"error":"no such model"}\n\n',
+        { 'content-type': 'text/event-stream' },
+        404,
+      )
+      const wrappedFetch = createFetchWithCapture({
+        source: 'unit-test',
+        fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(originalResponse),
+      })
+
+      const response = await wrappedFetch('https://example.test/v1/stream')
+
+      expect(response).toBe(originalResponse)
+      expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
+        status: 404,
+        responseHeaders: { 'content-type': 'text/event-stream' },
+        streamed: true,
+      })
+      expect(sink.failCall).not.toHaveBeenCalled()
+      expect(await response.text()).toBe('data: {"error":"no such model"}\n\n')
+    })
+
     it('rebuilds a non-streaming response so the body is still readable', async () => {
       const wrappedFetch = createFetchWithCapture({
         source: 'unit-test',
@@ -230,6 +315,91 @@ describe('createFetchWithCapture', () => {
         streamed: false,
       })
       expect(await response.json()).toEqual({ ok: true })
+    })
+  })
+
+  // The rewrite runs before the Request is built, so the body captured is the body sent.
+  describe('with a body rewrite', () => {
+    const rewriteBody = vi.fn((body: Record<string, unknown>) => ({ ...body, top_k: 7 }))
+
+    beforeEach(() => {
+      rewriteBody.mockClear()
+    })
+
+    const rewriting = (fetchImpl: typeof fetch) =>
+      createFetchWithCapture({ source: 'unit-test', fetchImpl, rewriteBody })
+
+    const sentRequest = (fetchImpl: Mock<typeof fetch>): Request =>
+      fetchImpl.mock.calls[0]?.[0] as Request
+
+    it('rewrites a JSON-object body before capture, and sends what it captured', async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'))
+
+      await rewriting(fetchImpl)('https://example.test/v1/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-test': '1' },
+        body: JSON.stringify({ model: 'm', messages: [] }),
+      })
+
+      const sent = sentRequest(fetchImpl)
+      const sentBody = await sent.text()
+      expect(rewriteBody).toHaveBeenCalledOnce()
+      expect(rewriteBody).toHaveBeenCalledWith({ model: 'm', messages: [] })
+      expect(JSON.parse(sentBody)).toEqual({ model: 'm', messages: [], top_k: 7 })
+      expect(sent.headers.get('x-test')).toBe('1')
+      expect(sink.beginCall).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'POST', requestBody: sentBody }),
+      )
+    })
+
+    it('passes a GET through untouched', async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'))
+
+      await rewriting(fetchImpl)('https://example.test/v1/models', { method: 'GET' })
+
+      expect(rewriteBody).not.toHaveBeenCalled()
+      expect(sentRequest(fetchImpl).method).toBe('GET')
+      expect(sink.beginCall).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'GET', requestBody: undefined }),
+      )
+    })
+
+    // The Request refuses a GET or HEAD body; the rewrite never runs on one first.
+    it.each(['GET', 'HEAD'])('never rewrites a %s body', async (method) => {
+      const fetchImpl = vi.fn<typeof fetch>()
+
+      await expect(
+        rewriting(fetchImpl)('https://example.test/v1/models', { method, body: '{"a":1}' }),
+      ).rejects.toThrow(TypeError)
+      expect(rewriteBody).not.toHaveBeenCalled()
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['a JSON array', '[{"role":"user"}]'],
+      ['a JSON string', '"hello"'],
+      ['JSON null', 'null'],
+      ['text that is not JSON', 'hello'],
+    ])('passes %s through untouched', async (_label, body) => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'))
+
+      await rewriting(fetchImpl)('https://example.test/v1/chat', { method: 'POST', body })
+
+      expect(rewriteBody).not.toHaveBeenCalled()
+      expect(await sentRequest(fetchImpl).text()).toBe(body)
+      expect(sink.beginCall).toHaveBeenCalledWith(expect.objectContaining({ requestBody: body }))
+    })
+
+    it('passes a body that is not a string through untouched', async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}'))
+
+      await rewriting(fetchImpl)('https://example.test/v1/upload', {
+        method: 'POST',
+        body: new URLSearchParams({ a: '1' }),
+      })
+
+      expect(rewriteBody).not.toHaveBeenCalled()
+      expect(await sentRequest(fetchImpl).text()).toBe('a=1')
     })
   })
 })

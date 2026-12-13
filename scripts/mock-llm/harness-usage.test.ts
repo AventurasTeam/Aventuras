@@ -27,7 +27,7 @@ async function narrativeCall(
   prompt = PROMPT,
 ): Promise<{ text: string; finishReason: string; usage: LanguageModelUsage }> {
   const stream = streamProviderCall({
-    model: createProviderModel(provider(llm), 'mock'),
+    model: createProviderModel(provider(llm), 'mock', { settings: {} }),
     prompt,
   })
   let text = ''
@@ -39,7 +39,7 @@ async function narrativeCall(
 async function narrativeError(llm: MockLlm): Promise<unknown> {
   let error: unknown
   const stream = streamProviderCall({
-    model: createProviderModel(provider(llm), 'mock'),
+    model: createProviderModel(provider(llm), 'mock', { settings: {} }),
     prompt: PROMPT,
     onError: ({ error: streamed }) => {
       error = streamed

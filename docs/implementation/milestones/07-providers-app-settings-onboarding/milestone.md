@@ -716,8 +716,10 @@ Provider: [Slice 7.6](./slices/06-provider-adapters.md). Consumers:
 - **Reserved custom JSON keys.** The merge happens inside the capturing
   fetch, before the capture, so the captured body is the body sent.
   Keys that would change the prompt, the model, the stream, the tools
-  or the output limit are reserved per wire, and the list is exported
-  from `lib/ai` for 7.11's help text.
+  or the output limit are reserved per wire, as are the Responses API's
+  `store` and `include`, which R16's `store: false` and a close's
+  replay rely on, and the list is exported from `lib/ai` for 7.11's
+  help text.
 - 7.6 changes the schema and the call. 7.11 builds the controls and
   reads the capability each is shown under through C2's merge.
 

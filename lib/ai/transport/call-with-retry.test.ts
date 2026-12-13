@@ -429,7 +429,7 @@ describe('callWithRetry and the capability hint', () => {
         throw rejected()
       },
       (raw) => JSON.parse(raw),
-      { ...opts(new AbortController().signal), carried: () => carried },
+      { ...opts(new AbortController().signal), carried: () => carried, modelId: 'model-1' },
     )
     expect(res).toMatchObject({
       status: 'failed',
@@ -446,6 +446,7 @@ describe('callWithRetry and the capability hint', () => {
       {
         ...opts(new AbortController().signal),
         carried: () => ({ reasoning: true, structuredOutput: false, toolCalling: false }),
+        modelId: 'model-1',
         fromOverride: true,
       },
     )
@@ -465,5 +466,17 @@ describe('callWithRetry and the capability hint', () => {
     )
     expect(res.status).toBe('failed')
     if (res.status === 'failed') expect('possibleCapabilityMismatch' in res.error).toBe(false)
+  })
+
+  it('takes what the request carried only beside the model id', () => {
+    const carried = () => ({ reasoning: true, structuredOutput: false, toolCalling: false })
+    const call = () =>
+      callWithRetry(
+        async () => '',
+        (raw) => raw,
+        // @ts-expect-error without the id, a keyword in the model's own id would read as a hint
+        { ...opts(new AbortController().signal), carried },
+      )
+    expect(call).toBeTypeOf('function')
   })
 })
