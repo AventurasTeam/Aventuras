@@ -4,7 +4,7 @@
  */
 export const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i
 
-/** Lowercase `#rrggbb` for a `#rgb` or `#rrggbb` colour in either case, after a trim; null otherwise. */
+/** Lowercase `#rrggbb` for a trimmed `#rgb` or `#rrggbb` colour in either case; null otherwise. */
 export function normalizeHexColor(value: string | null | undefined): string | null {
   if (value == null) return null
   const trimmed = value.trim()

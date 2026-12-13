@@ -138,9 +138,8 @@ export const ControlOrder: Story = {
   },
 }
 
-/** Default Light is accent-overridable: the row shows the palette, the override selected, and a
- * fallback swatch in the registry's authored accent. The app's provider carries the override, so
- * this one does too: a swatch read from the effective theme would paint green. */
+/** Default Light's accent row: palette, override selected, a fallback swatch in the authored
+ * accent. The provider carries the override as in the app: an effective-theme read paints green. */
 export const AccentRowOnDefaultLight: Story = {
   args: panelArgs({ accentOverride: GREEN }),
   decorators: [

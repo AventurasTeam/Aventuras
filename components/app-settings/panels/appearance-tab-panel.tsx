@@ -20,7 +20,7 @@ const ctx = { db, runInTransaction }
 
 type AppearanceKey = Exclude<keyof Appearance, 'readerRailCollapsed'>
 
-// The controls read the store, so a failed write leaves each on its stored value; the toast says why.
+// Controls read the store, so a failed write leaves each on its stored value; the toast says why.
 async function persist(key: AppearanceKey, write: () => Promise<void>): Promise<void> {
   const outcome = await attempt(write)
   if (outcome.ok) return

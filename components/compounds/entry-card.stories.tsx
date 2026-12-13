@@ -3685,10 +3685,7 @@ function chromeBoxes(): [number, number][] {
   ])
 }
 
-/**
- * The reader's scaled sites follow --reader-font-scale on the root (typography.md → Scope); the
- * chrome beside them keeps its size.
- */
+/** Scaled sites follow --reader-font-scale; chrome keeps its size (typography.md → Scope). */
 export const ReaderFontScaleOptIn: StoryT = {
   parameters: { layout: 'padded' },
   beforeEach: () => {

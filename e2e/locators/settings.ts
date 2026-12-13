@@ -31,9 +31,8 @@ const ACCENT_SWATCH_HEX = {
 // A theme option is named by its display name: System, or a theme's nameKey through t().
 type ThemeOptionKey = 'system' | 'defaultLight' | 'defaultDark' | 'parchment' | 'aventuras'
 
-// App Settings: rail, Providers cards + add step, Embedding models and Appearance tabs. Controls
-// resolve through the app's i18n keys (docs/testing.md → Selector strategy, Tier 2); card/row
-// anchors are Tier 3.
+// App Settings controls resolve through i18n keys (docs/testing.md → Selector strategy, Tier 2);
+// card/row anchors are Tier 3.
 export const appSettings = {
   // The gear in Home's top bar (ScreenShell's app-root variant).
   openFromHome: (page: Page): Locator =>

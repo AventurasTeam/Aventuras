@@ -80,10 +80,8 @@ export function ThemeProvider({
     () => ({ theme, setTheme, themes: registryThemes }),
     [theme, setTheme],
   )
-  // The provider is the single writer of data-theme + .dark on <html>; DOM
-  // application must not depend on any useTheme consumer mounting, or screens
-  // without one render on the :root fallback instead of the active theme.
-  // A layout effect, so the first paint already carries it.
+  // Single writer of data-theme + .dark on <html>, independent of any useTheme consumer, so every
+  // screen gets the active theme not the :root fallback. A layout effect: first paint carries it.
   useLayoutEffect(() => {
     if (typeof document === 'undefined') return
     document.documentElement.setAttribute('data-theme', theme.id)

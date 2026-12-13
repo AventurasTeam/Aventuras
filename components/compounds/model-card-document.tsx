@@ -99,7 +99,7 @@ export default function ModelCardDocument({
 }: {
   markdown: string
   themeId: string
-  /** null when cleared. Applied inside a WebView only: inline on web the root's override applies. */
+  /** null when cleared. WebView only: inline on web the root's override applies. */
   accentOverride: string | null
   /** True when hosted in a native WebView; gates the html/body reset + theme seeding. */
   hostIsWebView: boolean
