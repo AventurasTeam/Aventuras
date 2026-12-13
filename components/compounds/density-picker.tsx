@@ -1,15 +1,10 @@
 import type { ReactElement } from 'react'
 
 import { Select, type SelectOption } from '@/components/ui/select'
-import type { DensitySetting } from '@/lib/density'
+import { DENSITY_VALUES, type DensitySetting } from '@/lib/density'
 import { t } from '@/lib/i18n'
 
-const DENSITY_SETTINGS = [
-  'default',
-  'compact',
-  'regular',
-  'comfortable',
-] as const satisfies readonly DensitySetting[]
+const DENSITY_SETTINGS = ['default', ...DENSITY_VALUES] as const satisfies readonly DensitySetting[]
 
 export type DensityPickerProps = {
   value: DensitySetting
@@ -20,7 +15,7 @@ export type DensityPickerProps = {
 export function DensityPicker({ value, onChange, disabled }: DensityPickerProps): ReactElement {
   const options: SelectOption[] = DENSITY_SETTINGS.map((density) => ({
     value: density,
-    label: t(`settings:appearance.density.${density}` as const),
+    label: t(`settings:appearance.density.${density}`),
     description:
       density === 'default' ? t('settings:appearance.density.defaultDescription') : undefined,
   }))
