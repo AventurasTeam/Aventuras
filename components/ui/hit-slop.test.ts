@@ -86,7 +86,7 @@ describe('ICON_ACTION_HIT_SLOPS', () => {
     }
   })
 
-  // Comfortable's taller controls clear 44 with slack, so the floor check alone can't pin them.
+  // The floor check is a lower bound; only exact values catch extra slop.
   it.each(['regular', 'comfortable'] as const)('%s: 10, 8 and 6 on every side', (density) => {
     expect(ICON_ACTION_HIT_SLOPS[density]).toEqual({
       sm: { top: 10, bottom: 10, left: 10, right: 10 },

@@ -6,7 +6,7 @@ import { useTheme } from '@/lib/themes'
 
 // EntryCard renders entry HTML in a web document only (single-document reader
 // pivot), so the samples live in a 'use dom' host; the ThemePicker stays native
-// because it drives the app-level theme store, and its id threads into the doc.
+// because it sets the root provider's theme, and its id threads into the doc.
 export default function EntryCardDevRoute() {
   const { theme } = useTheme()
   return (
