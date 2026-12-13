@@ -15,6 +15,7 @@ export {
   type DeriveAccentSurface,
   type DerivedAccent,
 } from './core/derive-accent'
+export { themeDisplayName } from './core/display-name'
 export { themes } from './core/registry'
 export { ThemeProvider } from './react/theme-provider'
 export { useTheme } from './react/use-theme'

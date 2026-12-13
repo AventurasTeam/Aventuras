@@ -273,6 +273,13 @@
     "comingSoon": "Diagnostics Hub — coming soon",
     "actionLabel": "Diagnostics Hub"
   },
+  "themes": {
+    "system": "System",
+    "defaultLight": "Default Light",
+    "defaultDark": "Default Dark",
+    "parchment": "Parchment",
+    "aventuras": "Aventuras"
+  },
   "actions": {
     "appGroup": "App"
   }
