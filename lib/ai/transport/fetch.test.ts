@@ -201,6 +201,35 @@ describe('createFetchWithCapture', () => {
     expect(sink.failCall).not.toHaveBeenCalled()
   })
 
+  it('hands on an event-stream refusal whose capture read fails, keeping its status', async () => {
+    const readError = new Error('connection reset')
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(readError)
+      },
+    })
+    const refusal = new Response(stream, {
+      status: 401,
+      headers: { 'content-type': 'text/event-stream', 'x-request-id': 'req-1' },
+    })
+    const wrappedFetch = createFetchWithCapture({
+      source: 'unit-test',
+      fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(refusal),
+    })
+
+    const response = await wrappedFetch('https://example.test/v1/stream')
+
+    expect(response).toBe(refusal)
+    expect(response.status).toBe(401)
+    expect(response.headers.get('x-request-id')).toBe('req-1')
+    expect(sink.completeCall).toHaveBeenCalledWith('call-1', {
+      status: 401,
+      responseHeaders: { 'content-type': 'text/event-stream', 'x-request-id': 'req-1' },
+      streamed: false,
+    })
+    expect(sink.failCall).toHaveBeenCalledWith('call-1', 'Error: connection reset')
+  })
+
   // expo/fetch's FetchResponse.clone() throws 'Not implemented'. These two cover
   // the native transport's shape without needing the native bundle.
   describe('when the response cannot be cloned', () => {
