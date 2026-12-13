@@ -1013,7 +1013,7 @@ slice-planning gate forces its resolution before that slice is planned.
   per-field fallback in the parse, or canon naming the recovery screen.
 
 - **Accent selection criterion 2 fails for seven swatch and theme
-  pairs.** [`color.md`](../ui/foundations/color.md#recommended-starting-palette)
+  pairs.** [`color.md`](../ui/foundations/color.md#selection-criteria)
   requires `--accent × --bg-base ≥ 3:1` on every theme's canvas; these
   fall short: parchment orange 2.88, parchment green 2.67,
   catppuccin-latte green 2.91, catppuccin-mocha indigo 2.61,
