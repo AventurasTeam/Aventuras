@@ -1,3 +1,5 @@
+import { isJsonObject } from '@/lib/json-object'
+
 import type { ProviderInstance } from '../../db'
 
 export type WireType = ProviderInstance['type']
@@ -14,6 +16,22 @@ export const WIRE_MODEL_IDS: Readonly<Record<WireType, string>> = {
 }
 
 export const WIRE_TYPES = Object.keys(WIRE_MODEL_IDS) as readonly WireType[]
+
+/** Per type, a custom JSON key in its adapter's names, and what the body holds at maxOutput 500. */
+export const WIRE_CUSTOM_JSON: Readonly<
+  Record<WireType, { customJson: Record<string, unknown>; sent: Record<string, unknown> }>
+> = {
+  anthropic: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  openai: { customJson: { service_tier: 'flex' }, sent: { service_tier: 'flex' } },
+  google: {
+    customJson: { generationConfig: { topK: 7 } },
+    sent: { generationConfig: { maxOutputTokens: 500, topK: 7 } },
+  },
+  openrouter: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  nanogpt: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  'nvidia-nim': { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+  'openai-compatible': { customJson: { top_k: 7 }, sent: { top_k: 7 } },
+}
 
 // Port 9 (discard) is never dialled: every call goes through an injected fetch.
 const COMPATIBLE_ENDPOINT = 'http://127.0.0.1:9/v1'
@@ -100,14 +118,10 @@ type WireAnswer = { readonly json: unknown } | { readonly frames: readonly strin
 
 type Answerer = (request: CapturedRequest, reply: Reply, streamed: boolean) => WireAnswer
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function jsonObjectOf(text: string): Record<string, unknown> | undefined {
   try {
     const parsed: unknown = JSON.parse(text)
-    return isRecord(parsed) ? parsed : undefined
+    return isJsonObject(parsed) ? parsed : undefined
   } catch {
     return undefined
   }
@@ -146,7 +160,7 @@ const DONE_FRAME = 'data: [DONE]\n\n'
 
 function usesJsonTool(request: CapturedRequest): boolean {
   const tools = request.body?.tools
-  return Array.isArray(tools) && tools.some((tool) => isRecord(tool) && tool.name === 'json')
+  return Array.isArray(tools) && tools.some((tool) => isJsonObject(tool) && tool.name === 'json')
 }
 
 function toolInputOf(text: string): unknown {
@@ -308,7 +322,7 @@ const chatAnswer: Answerer = (request, { text, textDeltas, finish, noUsage }, st
   const chunk = { ...head, object: 'chat.completion.chunk' }
   const streamOptions = request.body?.stream_options
   // As a server does: the usage chunk only when the request asked for it.
-  const usageAsked = isRecord(streamOptions) && streamOptions.include_usage === true
+  const usageAsked = isJsonObject(streamOptions) && streamOptions.include_usage === true
   return {
     frames: [
       ...(textDeltas ?? [text]).map((content, i) =>
@@ -362,7 +376,9 @@ export function wireReply(
 ): Response {
   const { reject } = options
   if (reject !== undefined) return jsonResponse(reject.body, reject.status, reject.contentType)
-  if (options.toolCall !== undefined) return toolCallReply(type, request, options.toolCall, options)
+  if (options.toolCall !== undefined) {
+    return toolCallReply(type, request, options.toolCall, options.noUsage !== true)
+  }
   const reply: Reply = {
     text: options.text ?? 'ok',
     ...(options.textDeltas !== undefined ? { textDeltas: options.textDeltas } : {}),
@@ -377,22 +393,19 @@ export function wireReply(
   })
 }
 
-type WireToolCall = NonNullable<WireReplyOptions['toolCall']>
+type WireToolCall = ToolCallReplyOptions['toolCall']
 
 // A tool step never streams (runProviderCall is generateText), so a tool-call reply is JSON only.
 function toolCallReply(
   type: WireType,
   request: CapturedRequest,
   call: WireToolCall,
-  options: WireReplyOptions,
+  withUsage: boolean,
 ): Response {
-  if (request.body?.stream === true || request.url.includes(':streamGenerateContent')) {
+  if (asksToStream(type, request)) {
     throw new Error(`wire-fixtures: a ${type} tool-call reply is JSON only; this request streams`)
   }
-  return new Response(JSON.stringify(toolCallBody(type, request, call, options.noUsage !== true)), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  })
+  return jsonResponse(toolCallBody(type, request, call, withUsage))
 }
 
 // Ids fixed per tool name so a test can name what a replay carries: openai `rs-<name>` reasoning

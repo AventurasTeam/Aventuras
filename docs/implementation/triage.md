@@ -175,6 +175,14 @@ slice-planning gate forces its resolution before that slice is planned.
   in both `lib/boot/bootstrap.test.ts` and
   `lib/actions/settings/catalog-refresh.test.ts`, which cross two
   modules (found by its closing review's simplifier, 2026-12-04).
+  Slice 7.6 adds `lib/ai/__tests__/wire-fixtures.ts` (a provider,
+  capture and reply per type), but two groups stay out of it because
+  they would make the fixture import `providers` and `generate`, which
+  `fetch.test.ts`'s diagnostics mock can't load: the sent-body readers
+  `sentBody` (`providers.test.ts`) and `bodyAt`
+  (`reasoning-wire.test.ts`), and the `getModel` mock over
+  `createProviderModel` repeated in about six suites (found by its
+  slice review's simplifier, 2026-12-13).
   **Settled by** a shared module where the shapes converge, or by
   deciding the copies read better local.
 

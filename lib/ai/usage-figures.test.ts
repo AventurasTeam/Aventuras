@@ -1,14 +1,7 @@
 import type { LanguageModelUsage } from 'ai'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import {
-  captureWire,
-  WIRE_MODEL_IDS,
-  wireProvider,
-  wireReply,
-  type CapturedRequest,
-  type WireType,
-} from './__tests__/wire-fixtures'
+import { captureWire, WIRE_MODEL_IDS, wireProvider, type WireType } from './__tests__/wire-fixtures'
 import { createProviderModel } from './providers'
 import { runProviderCall, streamProviderCall } from './transport/provider-call'
 import type { ProviderInstanceWithStub } from './types'
@@ -476,16 +469,9 @@ function answeringWithUsage(
   usageKey: 'usage' | 'usageMetadata',
   block: Record<string, unknown>,
 ): typeof fetch {
+  const wire = captureWire(type)
   return async (input, init) => {
-    const request = new Request(input, init)
-    const text = await request.text()
-    const captured: CapturedRequest = {
-      url: request.url,
-      method: request.method,
-      headers: request.headers,
-      body: text === '' ? undefined : (JSON.parse(text) as Record<string, unknown>),
-    }
-    const reply = (await wireReply(type, captured).json()) as Record<string, unknown>
+    const reply = (await (await wire.fetch(input, init)).json()) as Record<string, unknown>
     return Response.json({ ...reply, [usageKey]: block })
   }
 }

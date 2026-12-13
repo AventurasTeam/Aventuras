@@ -17,6 +17,7 @@ import {
 import type { ModelSettings, ProviderInstance } from '../db'
 import {
   captureWire,
+  WIRE_CUSTOM_JSON,
   WIRE_MODEL_IDS,
   WIRE_TYPES,
   wireProvider,
@@ -578,22 +579,6 @@ describe('createProviderModel · per-call provider options', () => {
   })
 })
 
-// patterns/model-settings.md → Fields: merged over the body each adapter built, in its own names.
-const CUSTOM_KEY: Readonly<
-  Record<WireType, { customJson: Record<string, unknown>; sent: Record<string, unknown> }>
-> = {
-  anthropic: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
-  openai: { customJson: { service_tier: 'flex' }, sent: { service_tier: 'flex' } },
-  google: {
-    customJson: { generationConfig: { topK: 7 } },
-    sent: { generationConfig: { maxOutputTokens: 500, topK: 7 } },
-  },
-  openrouter: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
-  nanogpt: { customJson: { top_k: 7 }, sent: { top_k: 7 } },
-  'nvidia-nim': { customJson: { top_k: 7 }, sent: { top_k: 7 } },
-  'openai-compatible': { customJson: { top_k: 7 }, sent: { top_k: 7 } },
-}
-
 // Only keys each wire's merge drops: the body goes out as the adapter built it.
 const RESERVED_ONLY: Readonly<
   Record<WireType, { customJson: Record<string, unknown>; dropped: readonly string[] }>
@@ -619,6 +604,7 @@ const RESERVED_ONLY: Readonly<
   },
 }
 
+// patterns/model-settings.md → Fields: merged over the body each adapter built, in its own names.
 describe('createProviderModel · custom JSON', () => {
   let debug: MockInstance<Logger['debug']>
 
@@ -660,7 +646,7 @@ describe('createProviderModel · custom JSON', () => {
   it.each(WIRE_TYPES)(
     'sends %s its custom JSON key, and captures the body it sent',
     async (type) => {
-      const { customJson, sent } = CUSTOM_KEY[type]
+      const { customJson, sent } = WIRE_CUSTOM_JSON[type]
 
       const [text] = await sentTexts(type, { customJson })
 

@@ -1,3 +1,5 @@
+import { isJsonObject } from '@/lib/json-object'
+
 import type { ProviderInstanceWithStub } from './types'
 
 type ProviderTypeWithStub = ProviderInstanceWithStub['type']
@@ -58,10 +60,6 @@ export const RESERVED_CUSTOM_JSON_PATHS: Readonly<Record<ProviderTypeWithStub, r
     stub: MESSAGES,
   }
 
-function isPlainObject(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function hasPrefix(path: readonly string[], prefix: readonly string[]): boolean {
   return prefix.length <= path.length && prefix.every((key, i) => path[i] === key)
 }
@@ -76,10 +74,7 @@ function droppedUnder(
     const ahead = reserved.filter((reservedPath) => hasPrefix(reservedPath, path))
     if (ahead.length === 0) return []
     // Reserved itself, or a value that would replace the object holding a reserved path.
-    if (
-      ahead.some((reservedPath) => reservedPath.length === path.length) ||
-      !isPlainObject(value)
-    ) {
+    if (ahead.some((reservedPath) => reservedPath.length === path.length) || !isJsonObject(value)) {
       return [path.join('.')]
     }
     return droppedUnder(value, path, ahead)
@@ -136,7 +131,7 @@ function deepMerge(base: Json, over: Json): Record<string, unknown> {
     const current = merged.get(key)
     merged.set(
       key,
-      isPlainObject(value) && isPlainObject(current) ? deepMerge(current, value) : value,
+      isJsonObject(value) && isJsonObject(current) ? deepMerge(current, value) : value,
     )
   }
   return Object.fromEntries(merged)

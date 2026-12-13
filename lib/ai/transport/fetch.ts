@@ -1,4 +1,5 @@
 import { httpCallSink } from '@/lib/diagnostics'
+import { isJsonObject } from '@/lib/json-object'
 
 import { platformFetch } from './platform-fetch'
 
@@ -55,9 +56,7 @@ function methodOf(input: RequestInfo | URL, init: RequestInit): string {
 function jsonObjectIn(text: string): Record<string, unknown> | undefined {
   try {
     const parsed: unknown = JSON.parse(text)
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : undefined
+    return isJsonObject(parsed) ? parsed : undefined
   } catch {
     return undefined
   }

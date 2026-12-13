@@ -181,11 +181,7 @@ const NAMING_WORDS = CAPABILITY_HINT_KEYWORDS.map(({ matched, capability }) => (
 
 /** The capabilities a custom JSON payload names: a key at any depth holding one of a capability's words. */
 export function capabilitiesNamedIn(json: Readonly<Record<string, unknown>>): CarriedCapabilities {
-  const named: Record<CapabilityHint['capability'], boolean> = {
-    reasoning: false,
-    structuredOutput: false,
-    toolCalling: false,
-  }
+  const named: Record<CapabilityHint['capability'], boolean> = { ...CARRIED_NOTHING }
   const walk = (value: unknown): void => {
     if (Array.isArray(value)) {
       value.forEach(walk)

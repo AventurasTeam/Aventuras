@@ -200,11 +200,16 @@ function unionOf(node: SchemaNode): readonly unknown[] {
   ]
 }
 
+function positionalItems(node: SchemaNode): readonly unknown[] {
+  if (Array.isArray(node.prefixItems)) return node.prefixItems
+  if (Array.isArray(node.items)) return node.items
+  return []
+}
+
 function itemAt(node: SchemaNode, index: number): SchemaNode | undefined {
-  const { prefixItems, items } = node
-  const positional = Array.isArray(prefixItems) ? prefixItems : Array.isArray(items) ? items : []
-  const item =
-    index < positional.length ? positional[index] : Array.isArray(items) ? undefined : items
+  const positional = positionalItems(node)
+  const rest = Array.isArray(node.items) ? undefined : node.items
+  const item = index < positional.length ? positional[index] : rest
   return isJsonObject(item) ? item : undefined
 }
 
