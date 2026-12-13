@@ -71,7 +71,9 @@ export function guardMigrations(
 
 /** The migrations HEAD changed since `mergeBase`, other than new ones. */
 function changedMigrations(root: string, mergeBase: string): Change[] {
-  // Without rename detection a rename is a delete plus an add, so the delete is caught.
+  // Without rename detection a rename is a delete plus an add, so the delete is caught. sqlx
+  // matches by the version in lib.rs, not the filename, but a rename can come with a renumbering,
+  // which breaks every database, and a later edit at the new path would only warn.
   const fields = git(
     root,
     'diff',
