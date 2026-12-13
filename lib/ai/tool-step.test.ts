@@ -612,8 +612,6 @@ describe('generateToolStep: on each type', () => {
   })
 })
 
-// tech-stack.md → Vercel AI SDK: the Responses API keeps nothing under store: false, so a replay
-// sends every item inline, the reasoning item with its encrypted content among them.
 describe('generateToolStep: a missing model whose id names thinking', () => {
   it('gives its failure no reasoning hint when reasoning is carried', async () => {
     const modelId = 'Qwen3-30B-A3B-Thinking-2507'
@@ -638,6 +636,8 @@ describe('generateToolStep: a missing model whose id names thinking', () => {
   })
 })
 
+// tech-stack.md → Vercel AI SDK: the Responses API keeps nothing under store: false, so a replay
+// sends every item inline, the reasoning item with its encrypted content among them.
 describe('generateToolStep: OpenAI', () => {
   it('sends the tools as Responses function tools, with store false', async () => {
     const { config, requests } = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })

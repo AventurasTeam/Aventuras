@@ -135,7 +135,8 @@ const OVERFLOW_KEYWORDS = [
 
 // Specific parameter names before generic words ("json_schema not supported for reasoning models"
 // is structured output), tool_choice before tools; `effort` last so `reasoning_effort` reads as
-// `reasoning`. The spaced pair is vLLM's and OpenRouter's wording for a no-tools model.
+// `reasoning`. The spaced pair is vLLM's and OpenRouter's wording for a model or server that takes
+// no tools.
 const CAPABILITY_HINT_KEYWORDS = [
   { matched: 'response_format', capability: 'structuredOutput' },
   { matched: 'json_schema', capability: 'structuredOutput' },
