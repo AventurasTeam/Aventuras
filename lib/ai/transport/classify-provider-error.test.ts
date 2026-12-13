@@ -269,7 +269,7 @@ describe('classifyProviderError', () => {
 describe('capabilityHintOf, a status with its own cause', () => {
   it.each([401, 429])('gives a %i no hint, whatever its body says', (status) => {
     const error = rejection(status, errorBody('thinking is not supported'))
-    expect(capabilityHintOf(error, CARRIED_ALL)).toBeUndefined()
+    expect(capabilityHintOf(error, CARRIED_ALL, undefined)).toBeUndefined()
     expect(classifyProviderError(error, CARRIED_ALL).error).not.toHaveProperty(
       'possibleCapabilityMismatch',
     )
@@ -601,7 +601,7 @@ describe('capabilityHintOf', () => {
     ['tools are not supported by this model', 'toolCalling', 'tools'],
     ['no endpoints support tool use', 'toolCalling', 'tool use'],
   ] as const)('reads %j as a %s hint', (message, capability, matched) => {
-    expect(capabilityHintOf(rejection(400, errorBody(message)), CARRIED_ALL)).toEqual({
+    expect(capabilityHintOf(rejection(400, errorBody(message)), CARRIED_ALL, undefined)).toEqual({
       capability,
       matched,
     })
@@ -612,6 +612,7 @@ describe('capabilityHintOf', () => {
       capabilityHintOf(
         rejection(400, errorBody('json_schema not supported for reasoning models')),
         CARRIED_ALL,
+        undefined,
       ),
     ).toEqual({ capability: 'structuredOutput', matched: 'json_schema' })
     expect(
@@ -621,6 +622,7 @@ describe('capabilityHintOf', () => {
           errorBody('thinking.budget_tokens: Input should be greater than or equal to 1024'),
         ),
         CARRIED_ALL,
+        undefined,
       ),
     ).toEqual({ capability: 'reasoning', matched: 'budget_tokens' })
   })
@@ -628,7 +630,7 @@ describe('capabilityHintOf', () => {
   // budget_tokens is a parameter name, so it goes first; then the tool words, then the generic ones.
   it('reads the tool-calling words after budget_tokens and before thinking and reasoning', () => {
     const hintOf = (message: string, carried: CarriedCapabilities = CARRIED_ALL) =>
-      capabilityHintOf(rejection(400, errorBody(message)), carried)
+      capabilityHintOf(rejection(400, errorBody(message)), carried, undefined)
 
     expect(hintOf('tools are not supported for reasoning models')).toEqual({
       capability: 'toolCalling',
@@ -665,7 +667,7 @@ describe('capabilityHintOf', () => {
   // effort comes last: reasoning_effort names the generic word first, and a tool word still wins.
   it('reads effort after every other word', () => {
     const hintOf = (message: string) =>
-      capabilityHintOf(rejection(400, errorBody(message)), CARRIED_ALL)
+      capabilityHintOf(rejection(400, errorBody(message)), CARRIED_ALL, undefined)
 
     expect(hintOf('reasoning_effort is not supported')).toEqual({
       capability: 'reasoning',
@@ -688,11 +690,13 @@ describe('capabilityHintOf', () => {
     "reads %s's refusal of a tool list only when the request carried one",
     (_server, status, body, matched) => {
       const error = rejection(status, body)
-      expect(capabilityHintOf(error, { ...CARRIED_NONE, toolCalling: true })).toEqual({
+      expect(capabilityHintOf(error, { ...CARRIED_NONE, toolCalling: true }, undefined)).toEqual({
         capability: 'toolCalling',
         matched,
       })
-      expect(capabilityHintOf(error, { ...CARRIED_ALL, toolCalling: false })).toBeUndefined()
+      expect(
+        capabilityHintOf(error, { ...CARRIED_ALL, toolCalling: false }, undefined),
+      ).toBeUndefined()
     },
   )
 
@@ -711,7 +715,11 @@ describe('capabilityHintOf', () => {
 
   it('matches in any case', () => {
     expect(
-      capabilityHintOf(rejection(400, errorBody('THINKING is not supported')), CARRIED_ALL),
+      capabilityHintOf(
+        rejection(400, errorBody('THINKING is not supported')),
+        CARRIED_ALL,
+        undefined,
+      ),
     ).toEqual({
       capability: 'reasoning',
       matched: 'thinking',
@@ -720,12 +728,12 @@ describe('capabilityHintOf', () => {
 
   it('reads every 4xx and nothing outside it', () => {
     const body = errorBody('thinking is not supported')
-    expect(capabilityHintOf(rejection(499, body), CARRIED_ALL)).toEqual({
+    expect(capabilityHintOf(rejection(499, body), CARRIED_ALL, undefined)).toEqual({
       capability: 'reasoning',
       matched: 'thinking',
     })
-    expect(capabilityHintOf(rejection(500, body), CARRIED_ALL)).toBeUndefined()
-    expect(capabilityHintOf(rejection(399, body), CARRIED_ALL)).toBeUndefined()
+    expect(capabilityHintOf(rejection(500, body), CARRIED_ALL, undefined)).toBeUndefined()
+    expect(capabilityHintOf(rejection(399, body), CARRIED_ALL, undefined)).toBeUndefined()
   })
 
   it('finds a keyword outside the message, such as the offending param', () => {
@@ -736,7 +744,7 @@ describe('capabilityHintOf', () => {
         param: 'response_format',
       },
     })
-    expect(capabilityHintOf(rejection(400, body), CARRIED_ALL)).toEqual({
+    expect(capabilityHintOf(rejection(400, body), CARRIED_ALL, undefined)).toEqual({
       capability: 'structuredOutput',
       matched: 'response_format',
     })
@@ -744,16 +752,20 @@ describe('capabilityHintOf', () => {
 
   it('gives no hint for a body recognized as an overflow', () => {
     const body = errorBody('prompt is too long once thinking is included')
-    expect(capabilityHintOf(rejection(400, body), CARRIED_ALL)).toBeUndefined()
+    expect(capabilityHintOf(rejection(400, body), CARRIED_ALL, undefined)).toBeUndefined()
   })
 
   it('gives no hint for anything but an APICallError', () => {
-    expect(capabilityHintOf(new Error('thinking is not supported'), CARRIED_ALL)).toBeUndefined()
+    expect(
+      capabilityHintOf(new Error('thinking is not supported'), CARRIED_ALL, undefined),
+    ).toBeUndefined()
   })
 
   it('hands out a fresh hint each time, never the keyword table row', () => {
     const error = rejection(400, errorBody('thinking is not supported'))
-    expect(capabilityHintOf(error, CARRIED_ALL)).not.toBe(capabilityHintOf(error, CARRIED_ALL))
+    expect(capabilityHintOf(error, CARRIED_ALL, undefined)).not.toBe(
+      capabilityHintOf(error, CARRIED_ALL, undefined),
+    )
   })
 
   it.each([
@@ -767,8 +779,8 @@ describe('capabilityHintOf', () => {
     const error = rejection(400, errorBody(message))
     const carried = { ...CARRIED_NONE, [hint.capability]: true }
     const others = { ...CARRIED_ALL, [hint.capability]: false }
-    expect(capabilityHintOf(error, carried)).toEqual(hint)
-    expect(capabilityHintOf(error, others)).toBeUndefined()
+    expect(capabilityHintOf(error, carried, undefined)).toEqual(hint)
+    expect(capabilityHintOf(error, others, undefined)).toBeUndefined()
   })
 
   describe('with the call own model id', () => {
@@ -892,8 +904,8 @@ describe('capabilityHintOf', () => {
       })
     })
 
-    it('behaves as before for a caller with no model id', () => {
-      expect(capabilityHintOf(notFound, CARRIED_ALL)).toEqual({
+    it('searches the whole text when the model id is undefined', () => {
+      expect(capabilityHintOf(notFound, CARRIED_ALL, undefined)).toEqual({
         capability: 'reasoning',
         matched: 'thinking',
       })
@@ -902,7 +914,7 @@ describe('capabilityHintOf', () => {
 
   it('skips the keywords of a capability the request did not carry', () => {
     const error = rejection(400, errorBody('json_schema not supported for reasoning models'))
-    expect(capabilityHintOf(error, { ...CARRIED_NONE, reasoning: true })).toEqual({
+    expect(capabilityHintOf(error, { ...CARRIED_NONE, reasoning: true }, undefined)).toEqual({
       capability: 'reasoning',
       matched: 'reasoning',
     })

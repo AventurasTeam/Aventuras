@@ -40,13 +40,17 @@ type CallWithRetryOpts = {
   maxProviderAttempts: number
   maxParseAttempts: number
   signal: AbortSignal
-  /** What the failed request carried, read after each provider failure; omitted, no hint. */
-  carried?: () => CarriedCapabilities
   /** The call ran on the story's override; set beside a hint (classifyProviderError). */
   fromOverride?: boolean
-  /** The call's model; its own name gives no hint (capabilityHintOf). */
-  modelId?: string
-}
+} & (
+  | { carried?: undefined; modelId?: undefined }
+  | {
+      /** What the failed request carried, read after each provider failure; omitted, no hint. */
+      carried: () => CarriedCapabilities
+      /** The call's model id, cut where it stands whole from the text the hint searches. */
+      modelId: string
+    }
+)
 
 // Two-tier retry: provider (network/5xx/timeout) and parse/data-shape. Retried failures
 // go in recoverable[]; the one exhausting a budget (or non-retryable) is the terminal

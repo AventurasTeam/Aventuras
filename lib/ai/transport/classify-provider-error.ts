@@ -308,13 +308,13 @@ function withoutModelId(text: string, modelId: string | undefined): string {
 
 /**
  * A 4xx body naming a capability the request carried; never on a body recognized as an overflow,
- * nor on a 401 or a 429, whose status already names the cause. `modelId`: the call's own model,
- * whose name carries no keyword.
+ * nor on a 401 or a 429, whose status already names the cause. `modelId`: the call's model id,
+ * cut where it stands whole from the text before the search.
  */
 export function capabilityHintOf(
   error: unknown,
   carried: CarriedCapabilities,
-  modelId?: string,
+  modelId: string | undefined,
 ): CapabilityHint | undefined {
   if (!isRejection(error) || error.statusCode >= 500) return undefined
   if (error.statusCode === 401 || error.statusCode === 429) return undefined
