@@ -61,6 +61,24 @@ export function appMenuTemplate(
           { role: 'pasteAndMatchStyle', label: strings.pasteAndMatchStyle },
           { role: 'delete', label: strings.delete },
           { role: 'selectAll', label: strings.selectAll },
+          { type: 'separator' },
+          {
+            label: strings.substitutions,
+            submenu: [
+              { role: 'showSubstitutions', label: strings.showSubstitutions },
+              { type: 'separator' },
+              { role: 'toggleSmartQuotes', label: strings.smartQuotes },
+              { role: 'toggleSmartDashes', label: strings.smartDashes },
+              { role: 'toggleTextReplacement', label: strings.textReplacement },
+            ],
+          },
+          {
+            label: strings.speech,
+            submenu: [
+              { role: 'startSpeaking', label: strings.startSpeaking },
+              { role: 'stopSpeaking', label: strings.stopSpeaking },
+            ],
+          },
         ],
       },
       view,

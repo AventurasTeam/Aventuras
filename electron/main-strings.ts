@@ -25,6 +25,14 @@ export type MainMenuStrings = {
   pasteAndMatchStyle: string
   delete: string
   selectAll: string
+  substitutions: string
+  showSubstitutions: string
+  smartQuotes: string
+  smartDashes: string
+  textReplacement: string
+  speech: string
+  startSpeaking: string
+  stopSpeaking: string
   resetZoom: string
   zoomIn: string
   zoomOut: string

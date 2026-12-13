@@ -41,6 +41,12 @@ const ROLE_KEY: Record<string, keyof MainMenuStrings> = {
   pasteAndMatchStyle: 'pasteAndMatchStyle',
   delete: 'delete',
   selectAll: 'selectAll',
+  showSubstitutions: 'showSubstitutions',
+  toggleSmartQuotes: 'smartQuotes',
+  toggleSmartDashes: 'smartDashes',
+  toggleTextReplacement: 'textReplacement',
+  startSpeaking: 'startSpeaking',
+  stopSpeaking: 'stopSpeaking',
   resetZoom: 'resetZoom',
   zoomIn: 'zoomIn',
   zoomOut: 'zoomOut',
@@ -91,6 +97,17 @@ function labelledItems(platform: NodeJS.Platform): Item[] {
   )
 }
 
+type Shape = string | { [title: string]: Shape[] }
+
+// A separator, a `role:label` leaf, or a titled submenu holding its own shapes.
+function shape(items: readonly Item[]): Shape[] {
+  return items.map((item) => {
+    if (item.type === 'separator') return 'separator'
+    if (Array.isArray(item.submenu)) return { [item.label ?? '']: shape(item.submenu as Item[]) }
+    return `${item.role}:${item.label}`
+  })
+}
+
 describe('appMenuTemplate', () => {
   it.each(PLATFORMS)('binds no reload or devtools on %s, and keeps zoom', (platform) => {
     const all = roles(menu(platform))
@@ -131,6 +148,12 @@ describe('appMenuTemplate', () => {
         'pasteAndMatchStyle',
         'delete',
         'selectAll',
+        'showSubstitutions',
+        'toggleSmartQuotes',
+        'toggleSmartDashes',
+        'toggleTextReplacement',
+        'startSpeaking',
+        'stopSpeaking',
         'minimize',
         'zoom',
         'front',
@@ -142,6 +165,27 @@ describe('appMenuTemplate', () => {
     expect(
       menu('darwin').filter((item) => !Array.isArray(item.submenu) || item.submenu.length === 0),
     ).toEqual([])
+  })
+
+  // Electron's own darwin Edit menu ends with these two submenus, which a template of its own
+  // would otherwise lose.
+  it('keeps the Substitutions and Speech submenus of the macOS Edit menu, labelled', () => {
+    const edit = menu('darwin').find((item) => item.role === 'editMenu')
+    expect(Array.isArray(edit?.submenu) ? shape(edit.submenu as Item[]).slice(-3) : []).toEqual([
+      'separator',
+      {
+        [STUB.substitutions]: [
+          'showSubstitutions:' + STUB.showSubstitutions,
+          'separator',
+          'toggleSmartQuotes:' + STUB.smartQuotes,
+          'toggleSmartDashes:' + STUB.smartDashes,
+          'toggleTextReplacement:' + STUB.textReplacement,
+        ],
+      },
+      {
+        [STUB.speech]: ['startSpeaking:' + STUB.startSpeaking, 'stopSpeaking:' + STUB.stopSpeaking],
+      },
+    ])
   })
 
   it.each(PLATFORMS)('labels every item from the passed table on %s', (platform) => {
