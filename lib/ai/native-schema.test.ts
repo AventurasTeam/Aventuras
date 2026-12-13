@@ -470,6 +470,26 @@ describe('withoutAddedNulls', () => {
     expect(schema.parse(withoutAddedNulls(reply, toJson(schema)))).toStrictEqual(reply)
   })
 
+  it('ranks a nested union by its own members', () => {
+    const a = z.object({ x: z.string().optional() })
+    const b = z.object({ y: z.number() })
+    const c = z.object({ x: z.string().nullable().optional() })
+    const schema = z.union([z.union([a, b]), c])
+
+    expect(schema.parse(withoutAddedNulls({ x: null }, toJson(schema)))).toStrictEqual({ x: null })
+  })
+
+  it('passes over a member whose property type the value does not fit', () => {
+    const schema = z.union([
+      z.object({ id: z.number(), note: z.string().nullable() }),
+      z.object({ id: z.string(), note: z.string().optional() }),
+    ])
+
+    expect(schema.parse(withoutAddedNulls({ id: 'x', note: null }, toJson(schema)))).toStrictEqual({
+      id: 'x',
+    })
+  })
+
   it('prefers a member the reply completes over one it leaves short', () => {
     const schema = z.union([
       z.object({ kind: z.enum(['a']).optional(), data: z.string() }),

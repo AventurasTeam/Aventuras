@@ -134,10 +134,7 @@ function memberFor(
   members: readonly unknown[],
   root: SchemaNode,
 ): SchemaNode | undefined {
-  const targets = members.flatMap((member) => {
-    const target = isJsonObject(member) ? deref(member, root, new Set()) : undefined
-    return target === undefined ? [] : [target]
-  })
+  const targets = leavesOf(members, root, new Set())
   const asSent = targets.filter((target) => couldBe(value, target, root, false))
   const withAddedNulls = targets.filter((target) => couldBe(value, target, root, true))
   const complete = (candidates: readonly SchemaNode[]): SchemaNode | undefined =>
@@ -145,8 +142,21 @@ function memberFor(
   return complete(asSent) ?? complete(withAddedNulls) ?? asSent[0] ?? withAddedNulls[0]
 }
 
+// A nested union's members stand beside their siblings, so each is ranked on its own.
+function leavesOf(
+  members: readonly unknown[],
+  root: SchemaNode,
+  seen: ReadonlySet<SchemaNode>,
+): SchemaNode[] {
+  return members.flatMap((member) => {
+    const target = isJsonObject(member) ? deref(member, root, new Set()) : undefined
+    if (target === undefined || seen.has(target)) return []
+    const inner = unionOf(target)
+    return inner.length > 0 ? leavesOf(inner, root, new Set(seen).add(target)) : [target]
+  })
+}
+
 function couldBe(value: object, node: SchemaNode, root: SchemaNode, addedNulls: boolean): boolean {
-  if (unionOf(node).length > 0) return true
   if (Array.isArray(value)) return admitsKind(node, 'array')
   if (!admitsKind(node, 'object') || !isJsonObject(value)) return false
   const properties: SchemaNode = isJsonObject(node.properties) ? node.properties : {}
@@ -159,9 +169,17 @@ function couldBe(value: object, node: SchemaNode, root: SchemaNode, addedNulls: 
     const fixed = isJsonObject(prop) ? deref(prop, root, new Set()) : undefined
     if (fixed === undefined) return true
     if (field === null) return admitsNull(fixed, root, new Set())
+    if (!fitsType(fixed, field)) return false
     if (Object.hasOwn(fixed, 'const') && fixed.const !== field) return false
     return !Array.isArray(fixed.enum) || fixed.enum.includes(field)
   })
+}
+
+function fitsType(node: SchemaNode, value: unknown): boolean {
+  const types = typesOf(node)
+  if (types.length === 0) return true
+  const kind = Array.isArray(value) ? 'array' : typeof value
+  return types.some((type) => type === kind || (type === 'integer' && Number.isInteger(value)))
 }
 
 function holdsRequired(value: object, node: SchemaNode): boolean {
