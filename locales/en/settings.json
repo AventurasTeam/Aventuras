@@ -272,7 +272,24 @@
       "compact": "Compact",
       "regular": "Regular",
       "comfortable": "Comfortable"
-    }
+    },
+    "fontSize": {
+      "label": "Reader font size",
+      "sm": "S",
+      "md": "M",
+      "lg": "L",
+      "xl": "XL"
+    },
+    "accent": {
+      "label": "Accent color",
+      "useThemeAccent": "Use theme accent",
+      "lowContrast": "Text on this color may be hard to read ({{ratio}}:1, under 4.5:1)"
+    },
+    "jumpToBottom": {
+      "label": "Jump-to-bottom button",
+      "hint": "Show a button back to the newest entry while you're scrolled up"
+    },
+    "writeFailed": "Couldn't save that setting. Try again."
   },
   "diagnostics": {
     "enableLabel": "Enable diagnostics capture",
