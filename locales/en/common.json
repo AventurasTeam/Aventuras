@@ -447,5 +447,14 @@
     "dragHandleDisabled": "Drag handle (disabled)",
     "unnamed": "Unnamed category",
     "off": "off"
+  },
+  "searchableList": {
+    "clearSearch": "Clear search"
+  },
+  "tag": {
+    "remove": "Remove"
+  },
+  "toast": {
+    "dismiss": "Dismiss"
   }
 }

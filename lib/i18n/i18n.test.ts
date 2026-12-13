@@ -86,4 +86,10 @@ describe('lib/i18n', () => {
     expect(t('generationGate.inFlight')).toBe('Generation is in flight. Cancel to edit.')
     expect(t('generationGate.chapterClose')).toBe('Chapter close in progress. Cancel to edit.')
   })
+
+  it("resolves the primitives' accessibility labels", () => {
+    expect(t('searchableList.clearSearch')).toBe('Clear search')
+    expect(t('tag.remove')).toBe('Remove')
+    expect(t('toast.dismiss')).toBe('Dismiss')
+  })
 })

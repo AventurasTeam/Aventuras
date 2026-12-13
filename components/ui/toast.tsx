@@ -17,6 +17,7 @@ import { runOnJS } from 'react-native-worklets'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_BOX_NONE } from '@/constants/styles'
+import { t } from '@/lib/i18n'
 import { toastStore, type ToastItem, type ToastSeverity } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
@@ -164,7 +165,7 @@ function Toast({ item }: ToastProps) {
         ) : null}
         <Pressable
           accessibilityRole="button"
-          aria-label="Dismiss"
+          aria-label={t('toast.dismiss')}
           onPress={dismiss}
           hitSlop={8}
           className={cn(

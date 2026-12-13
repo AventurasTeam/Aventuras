@@ -54,6 +54,7 @@ import { Text } from '@/components/ui/text'
 import { POINTER_EVENTS_NONE } from '@/constants/styles'
 import { useHeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
 import { useTier } from '@/hooks/use-tier'
+import { t } from '@/lib/i18n'
 import { useRegisteredOverlay } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
@@ -1026,7 +1027,7 @@ function ClearButton({ visible, onPress }: { visible: boolean; onPress: () => vo
       disabled={!visible}
       hitSlop={8}
       accessibilityRole="button"
-      aria-label="Clear search"
+      aria-label={t('searchableList.clearSearch')}
       accessibilityElementsHidden={!visible}
       importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}
       className={cn('p-1 active:opacity-70', !visible && 'opacity-0')}
