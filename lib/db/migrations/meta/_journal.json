@@ -183,6 +183,13 @@
       "when": 1795544194255,
       "tag": "0025_m6_entities_lead_check",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1797125599461,
+      "tag": "0026_m7_reader_font_scale",
+      "breakpoints": true
     }
   ]
 }
