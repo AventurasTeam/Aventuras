@@ -643,6 +643,7 @@ describe('generateToolStep: OpenAI', () => {
     const { call, requests } = await twoSteps(provider.config, provider.requests)
 
     const replay = requests[1]!.body!
+    expect(call.toolCallId).toBe('call-lookup')
     // The fixture's reasoning item for a call named `lookup` (wire-fixtures.ts → toolCallBody).
     expect((replay.input as unknown[]).slice(-3)).toEqual([
       {
@@ -653,11 +654,11 @@ describe('generateToolStep: OpenAI', () => {
       },
       {
         type: 'function_call',
-        call_id: call.toolCallId,
+        call_id: 'call-lookup',
         name: 'lookup',
         arguments: '{"query":"the door"}',
       },
-      { type: 'function_call_output', call_id: call.toolCallId, output: DOOR_ANSWER },
+      { type: 'function_call_output', call_id: 'call-lookup', output: DOOR_ANSWER },
     ])
     expect(replay.store).toBe(false)
     expect(replay).not.toHaveProperty('previous_response_id')
