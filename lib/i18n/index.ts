@@ -1,4 +1,5 @@
 export { BUNDLED_UI_LANGUAGES, i18n, t } from './i18n'
+export { rebuildInUiLanguage, UiLanguageRebuildRoot } from './rebuild'
 export { relativeTimeLabel } from './relative-time'
 export {
   __addTestUiLanguage,

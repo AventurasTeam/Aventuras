@@ -2,7 +2,15 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
-import { __addTestUiLanguage, __resetUiLanguages, bundledUiLanguages, t } from '@/lib/i18n'
+import {
+  __addTestUiLanguage,
+  __resetUiLanguages,
+  appliedUiLanguage,
+  bundledUiLanguages,
+  rebuildInUiLanguage,
+  t,
+  UiLanguageRebuildRoot,
+} from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 import type { DbBridge, DbProxyQuery } from '@/types/db-bridge'
 
@@ -93,5 +101,52 @@ export const PickReachesOnChangeOnly: Story = {
     expect(bridge.batch).not.toHaveBeenCalled()
     expect(bridge.query).not.toHaveBeenCalled()
     expect(bridge.exec).not.toHaveBeenCalled()
+  },
+}
+
+// Reads the applied language at its own render, so the remount hands it the new one, as Step 1 will.
+function PickerOnApplied() {
+  return <LanguagePicker value={appliedUiLanguage()} onChange={rebuildInUiLanguage} />
+}
+
+// What Radix's open dropdown sets on the page: the outside-pointer lock, the scroll lock, the
+// aria-hidden marks on everything else, and its focus guards.
+function overlayMarks() {
+  return {
+    bodyPointerEvents: document.body.style.pointerEvents,
+    scrollLocked: document.body.hasAttribute('data-scroll-locked'),
+    ariaHiddenMarks: document.querySelectorAll('[data-aria-hidden]').length,
+    hiddenBodyChildren: Array.from(document.body.children).filter(
+      (element) => element.getAttribute('aria-hidden') === 'true',
+    ).length,
+    focusGuards: document.querySelectorAll('[data-radix-focus-guard]').length,
+  }
+}
+
+/** A pick in the open dropdown remounts it mid-close: nothing the overlay set is left behind. */
+export const RebuildFromOpenPicker: Story = {
+  render: () => (
+    <UiLanguageRebuildRoot>
+      <PickerOnApplied />
+    </UiLanguageRebuildRoot>
+  ),
+  play: async () => {
+    const before = overlayMarks()
+    await userEvent.click(trigger())
+    const german = await screen.findByRole('option', { name: 'Deutsch (de)' })
+    // The open dropdown has locked the page, so the checks below can fail.
+    await waitFor(() => expect(document.body.style.pointerEvents).toBe('none'))
+
+    await userEvent.click(german)
+
+    await waitFor(() => expect(trigger()).toHaveTextContent(/Deutsch \(de\)/))
+    expect(appliedUiLanguage()).toBe('de')
+    expect(screen.queryByRole('option')).toBeNull()
+    await waitFor(() => expect(overlayMarks()).toEqual(before))
+
+    await userEvent.click(trigger())
+    expect(await optionNames()).toHaveLength(2)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument())
   },
 }

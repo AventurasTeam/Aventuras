@@ -25,7 +25,7 @@ import { registerRejectionHandler, useBootstrap } from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
 import { DrizzleStudioDevTools, useDbMigrations } from '@/lib/db'
 import { DensityProvider } from '@/lib/density'
-import { i18n, resolveOsUiLanguage } from '@/lib/i18n'
+import { i18n, resolveOsUiLanguage, UiLanguageRebuildRoot } from '@/lib/i18n'
 import '@/lib/polyfills'
 import { appSettingsStore } from '@/lib/stores'
 import { ThemeProvider, useReaderFontScaleRoot } from '@/lib/themes'
@@ -104,22 +104,25 @@ export default function RootLayout() {
           <KeyboardProvider>
             <AndroidResizeMode />
             <AppearanceProviders>
-              <I18nextProvider i18n={i18n}>
-                <BottomSheetModalProvider>
-                  <RailViewportWatcher />
-                  <Stack screenOptions={{ headerShown: false }} />
-                  <CrashRecoveryModalHost />
-                  <SwapResumeHost />
-                  <EmbeddingUpgradeHost />
-                  <Toaster />
-                  <MemoryRunToasts />
-                  <ChapterOverlaysHost />
-                  <PortalHost />
-                  <DrizzleStudioDevTools />
-                </BottomSheetModalProvider>
-                {/* gorhom mounts its sheets after its children, so this host comes after it. */}
-                <PortalHost name={ABOVE_SHEETS_PORTAL_HOST} />
-              </I18nextProvider>
+              {/* A language rebuild remounts everything inside; what must survive one mounts above. */}
+              <UiLanguageRebuildRoot>
+                <I18nextProvider i18n={i18n}>
+                  <BottomSheetModalProvider>
+                    <RailViewportWatcher />
+                    <Stack screenOptions={{ headerShown: false }} />
+                    <CrashRecoveryModalHost />
+                    <SwapResumeHost />
+                    <EmbeddingUpgradeHost />
+                    <Toaster />
+                    <MemoryRunToasts />
+                    <ChapterOverlaysHost />
+                    <PortalHost />
+                    <DrizzleStudioDevTools />
+                  </BottomSheetModalProvider>
+                  {/* gorhom mounts its sheets after its children, so this host comes after it. */}
+                  <PortalHost name={ABOVE_SHEETS_PORTAL_HOST} />
+                </I18nextProvider>
+              </UiLanguageRebuildRoot>
             </AppearanceProviders>
           </KeyboardProvider>
         </SafeAreaProvider>
