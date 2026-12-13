@@ -157,11 +157,32 @@ describe('oklab.ts', () => {
         ),
         theme.id,
       ).toBe(theme.landedTintShare)
+      expect(
+        deriveLandedTintShare(
+          theme.colors['--selection-bg'],
+          theme.colors['--bg-sunken'],
+          theme.colors['--bg-raised'],
+        ),
+        `${theme.id} with cards swapped`,
+      ).toBe(theme.landedTintShare)
     }
   })
 
   it('deriveLandedTintShare clamps to 1 when no share reaches the floor', () => {
     expect(deriveLandedTintShare('#18191b', '#18191b', '#18191b')).toBe(1)
+  })
+
+  it('a tint that clears --bg-raised but not --bg-sunken clamps to 1', () => {
+    const dark = themes.find((t) => t.id === 'default-dark')
+    if (dark === undefined) throw new Error('default-dark is not in the registry')
+    const selection = '#0a0b0b'
+    const raised = dark.colors['--bg-raised']
+    const sunken = dark.colors['--bg-sunken']
+    const distanceAtFull = (card: string) =>
+      oklabDistance(oklab(srgbComposite(selection, card, 1)), oklab(srgbChannels(card)))
+    expect(distanceAtFull(raised)).toBeGreaterThanOrEqual(LANDED_TINT_FLOOR)
+    expect(distanceAtFull(sunken)).toBeLessThan(LANDED_TINT_FLOOR)
+    expect(deriveLandedTintShare(selection, raised, sunken)).toBe(1)
   })
 
   it('refuses to load when default-light leaves the registry', async () => {
