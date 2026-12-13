@@ -27,6 +27,17 @@ export type DerivedAccent<M extends ThemeMode = ThemeMode> = M extends 'dark'
     }
   : AccentColors
 
+// The one list of slots an override replaces: web writes exactly these inline over the theme.
+export const ACCENT_OVERRIDE_SLOTS = [
+  '--accent',
+  '--accent-hover',
+  '--accent-fg',
+  '--focus-ring',
+  '--selection-bg',
+] as const satisfies readonly (keyof ThemeColorSlots)[]
+
+type AccentOverrideSlot = (typeof ACCENT_OVERRIDE_SLOTS)[number]
+
 const WHITE = '#ffffff'
 const NEAR_BLACK = '#0a0a0a'
 const HOVER_LIGHTNESS_DELTA = 10
@@ -133,14 +144,14 @@ export function resolveThemeWithAccent(
     bgSunken: authored['--bg-sunken'],
   }
   const derived = deriveColors(accent, surface)
-  const colors: ThemeColorSlots = {
-    ...authored,
+  const override: Record<AccentOverrideSlot, string> = {
     '--accent': accent,
     '--accent-hover': derived.accentHover,
     '--accent-fg': derived.accentFg,
     '--focus-ring': derived.focusRing,
     '--selection-bg': derived.selectionBg,
   }
+  const colors: ThemeColorSlots = { ...authored, ...override }
   if (theme.mode === 'light') return { ...theme, colors }
   return {
     ...theme,

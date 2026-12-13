@@ -262,6 +262,21 @@ describe('ThemeProvider — accent override (web)', () => {
     expect(inline).toEqual(derivedInline(defaultDark))
   })
 
+  it('writes inline every color slot the derivation overrides, so web applies what native does', () => {
+    render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    const authored: Record<string, string> = defaultDark.colors
+    const overridden = Object.entries(resolveThemeWithAccent(defaultDark, OVERRIDE).colors).filter(
+      ([name, value]) => authored[name] !== value,
+    )
+    expect(overridden.map(([name]) => name)).toEqual(expect.arrayContaining([...ACCENT_GROUP]))
+    const { style } = document.documentElement
+    const inline = overridden.map(([name]): [string, string] => [
+      name,
+      style.getPropertyValue(name),
+    ])
+    expect(inline).toEqual(overridden)
+  })
+
   it('an absent, null or malformed override writes nothing', () => {
     const { rerender } = render(<AccentRoot themeId="default-dark" />)
     expect(inlineAccent()).toEqual({})

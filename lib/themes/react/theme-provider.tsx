@@ -10,21 +10,17 @@ import { useColorScheme } from 'react-native'
 
 import { resolveInitialTheme } from './seed'
 import { ThemeContext, type ThemeContextValue } from './theme-context'
-import { resolveThemeWithAccent } from '../core/derive-accent'
+import { ACCENT_OVERRIDE_SLOTS, resolveThemeWithAccent } from '../core/derive-accent'
 import { themes as registryThemes } from '../core/registry'
-import type { Theme, ThemeColorSlots } from '../types'
+import type { Theme } from '../types'
 
-const ACCENT_PROPERTIES = [
-  '--accent',
-  '--accent-hover',
-  '--accent-fg',
-  '--focus-ring',
-  '--selection-bg',
-] as const satisfies readonly (keyof ThemeColorSlots)[]
 const LANDED_TINT_SHARE = '--landed-tint-share'
 
 function overrideProperties(theme: Theme): [string, string][] {
-  const properties = ACCENT_PROPERTIES.map((name): [string, string] => [name, theme.colors[name]])
+  const properties = ACCENT_OVERRIDE_SLOTS.map((name): [string, string] => [
+    name,
+    theme.colors[name],
+  ])
   if (theme.mode === 'dark') {
     properties.push([LANDED_TINT_SHARE, `${Math.round(theme.landedTintShare * 100)}%`])
   }
