@@ -954,7 +954,7 @@ R2's, R3's and R6.7's own text landed with the canon pass (C9,
     `beforeLeaveStory`, `onOpenAppSettings` and their cases, and keeps
     them.
 50. If Slice 7.9, 7.10, 7.13 or 7b.1 has landed, in `app/_layout.tsx`:
-    the stored appearance props on `ThemeProvider` (7.9), the language
+    the `AppearanceProviders` wrapper with its store reads (7.9), the language
     rebuild (7.10), the onboarding gate (7.13), and the main-log bridge
     and native ceiling in `RootLayout`'s effect (7b.1) stay; the host
     sits inside the tree the rebuild remounts, after

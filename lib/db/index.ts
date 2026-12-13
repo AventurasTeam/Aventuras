@@ -127,6 +127,7 @@ export {
   modelProfileSchema,
   providerCapabilitiesSchema,
   providerInstanceSchema,
+  READER_FONT_SCALES,
 } from './app-settings/app-settings-schema'
 export type {
   Appearance,
@@ -137,6 +138,7 @@ export type {
   ModelProfile,
   ProviderCapabilities,
   ProviderInstance,
+  ReaderFontScale,
 } from './app-settings/app-settings-schema'
 export {
   modelSettingsSchema,

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen } from 'storybook/test'
+import { expect, screen, waitFor } from 'storybook/test'
 
 import { Text } from '@/components/ui/text'
 import { themes } from '@/lib/themes'
@@ -195,4 +195,40 @@ export const ThemeMatrix: Story = {
       })}
     </View>
   ),
+}
+
+const PHONE_COMPACT = { viewport: { value: 'phone390' }, density: 'compact' }
+const DESKTOP_COMPACT = { viewport: { value: 'desktop' }, density: 'compact' }
+
+const LABEL_ONLY = 'Label only'
+
+function LabelOnlyRow() {
+  return (
+    <View style={{ width: 360 }}>
+      <SwitchRow label={LABEL_ONLY} checked={false} onCheckedChange={noop} />
+    </View>
+  )
+}
+
+/** Phone at compact: a label-only row (36px of content) still holds the 44px tap floor. */
+export const PhoneFloorAtCompact: Story = {
+  globals: PHONE_COMPACT,
+  render: () => <LabelOnlyRow />,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'))
+    const row = screen.getByRole('switch', { name: LABEL_ONLY })
+    await waitFor(() => expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44))
+  },
+}
+
+/** Desktop at compact: no floor, the row keeps its content height. */
+export const NoFloorOnDesktop: Story = {
+  globals: DESKTOP_COMPACT,
+  render: () => <LabelOnlyRow />,
+  play: async () => {
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'))
+    const row = screen.getByRole('switch', { name: LABEL_ONLY })
+    expect(['0px', 'auto']).toContain(getComputedStyle(row).minHeight)
+    expect(row.getBoundingClientRect().height).toBeLessThan(44)
+  },
 }

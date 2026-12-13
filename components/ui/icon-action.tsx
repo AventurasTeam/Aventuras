@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react-native'
 import type { Ref } from 'react'
 import { Platform, Pressable, View, type PressableProps } from 'react-native'
 
+import { useIconActionHitSlop } from '@/components/ui/hit-slop'
 import { Icon, type IconSizeVariant } from '@/components/ui/icon'
 import { TextClassContext } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
@@ -97,15 +98,6 @@ const VARIANT_TONES = {
   alert: 'enabled-alert',
 } as const satisfies Record<IconActionVariant, string>
 
-// Expand the tap zone to the 44px phone floor at regular density (the phone
-// default): visible + 2·slop = 44 (24+2·10, 28+2·8, 32+2·6). Comfortable
-// overshoots harmlessly; desktop (compact, mouse) needs no floor.
-const HIT_SLOPS = {
-  sm: 10,
-  md: 8,
-  lg: 6,
-} satisfies Record<IconActionSize, number>
-
 const SIZE_TO_ICON_SIZE: Record<IconActionSize, IconSizeVariant> = {
   sm: 'sm',
   md: 'md',
@@ -125,6 +117,7 @@ export function IconAction({
 }: IconActionProps) {
   const accessibleName = disabled && disabledReason ? disabledReason : label
   const tone = disabled ? 'disabled' : VARIANT_TONES[variant]
+  const hitSlop = useIconActionHitSlop(size)
   const pressable = (
     <TextClassContext.Provider value={iconColorVariants({ tone })}>
       <Pressable
@@ -134,7 +127,7 @@ export function IconAction({
         aria-label={accessibleName}
         accessibilityState={{ disabled: !!disabled }}
         disabled={disabled ?? undefined}
-        hitSlop={HIT_SLOPS[size]}
+        hitSlop={hitSlop}
         className={cn(
           iconActionVariants({ size }),
           disabled ? disabledStateClasses : enabledStateClasses,

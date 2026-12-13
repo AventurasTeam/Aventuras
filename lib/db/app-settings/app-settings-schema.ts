@@ -6,12 +6,15 @@ import {
   suggestionCategorySchema,
 } from '../stories/story-config-schema'
 
+export const READER_FONT_SCALES = ['sm', 'md', 'lg', 'xl'] as const
+
+export type ReaderFontScale = (typeof READER_FONT_SCALES)[number]
+
 export const appearanceSchema = z.object({
-  // 'system' = seed from the OS scheme at boot; a concrete registry id is a
+  // 'system' = the OS scheme's theme, read at boot and when picked; a concrete registry id is a
   // user pick and is never overridden by the OS.
   themeId: z.string().default('system'),
-  readerFontScale: z.number().default(1),
-  // DB-only until the appearance tab exposes it (M7.1).
+  readerFontScale: z.enum(READER_FONT_SCALES).default('md'),
   showJumpToBottom: z.boolean().default(true),
   // reader-composer.md → State model: the Browse rail's manual preference, app-global.
   readerRailCollapsed: z.boolean().default(false),

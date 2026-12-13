@@ -78,6 +78,11 @@
       .input-text, .input-textarea, .input-select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg-region); font-size: 13px; color: var(--ink); }
       .input-textarea { min-height: 72px; line-height: 1.5; font-family: ui-monospace, monospace; font-size: 12px; }
       .input-select { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+      .radio-group { display: flex; flex-direction: column; gap: 6px; }
+      .radio-row { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 13px; color: var(--ink); }
+      .radio-row input { margin: 3px 0 0; flex-shrink: 0; }
+      .radio-text { display: flex; flex-direction: column; }
+      .radio-sub { font-size: 11px; color: var(--ink-muted); }
       .input-text.readonly { background: var(--bg); color: var(--ink-muted); cursor: default; }
 
       /* slider — value is an editable input so 'custom' is implicit (type any number); slider width stays consistent across all instances */
@@ -1578,11 +1583,11 @@
         <!-- APPEARANCE -->
         <div class="tab-panel" data-panel="appearance">
           <div class="tab-title">Appearance</div>
-          <div class="tab-subtitle">Theme + density + reader font size + conditional accent. Backed by <code>docs/ui/foundations/</code>.</div>
+          <div class="tab-subtitle">Theme, density, reader font size, conditional accent and the jump-to-bottom button. Each control writes at once. Backed by <code>docs/ui/foundations/</code>.</div>
 
           <div class="field-row">
             <div class="field-label">theme
-              <span class="hint">dropdown &mdash; System (default, follows the OS scheme at launch) + curated gallery</span>
+              <span class="hint">dropdown &mdash; System first (default: the OS scheme's theme, read at launch and when picked), then the curated gallery</span>
             </div>
             <div class="input-select"><span>System</span><span style="color: var(--ink-faint);">&#9662;</span></div>
           </div>
@@ -1590,13 +1595,23 @@
             <div class="field-label">density
               <span class="hint">default = compact on desktop, regular on phone/tablet</span>
             </div>
-            <div class="input-select"><span>Default</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+            <div class="radio-group" role="radiogroup" aria-label="Density">
+              <label class="radio-row"><input type="radio" name="appearance-density" value="default" checked><span class="radio-text"><span class="radio-label">Default</span><span class="radio-sub">Compact on desktop, Regular on phone and tablet</span></span></label>
+              <label class="radio-row"><input type="radio" name="appearance-density" value="compact"><span class="radio-text"><span class="radio-label">Compact</span></span></label>
+              <label class="radio-row"><input type="radio" name="appearance-density" value="regular"><span class="radio-text"><span class="radio-label">Regular</span></span></label>
+              <label class="radio-row"><input type="radio" name="appearance-density" value="comfortable"><span class="radio-text"><span class="radio-label">Comfortable</span></span></label>
+            </div>
           </div>
           <div class="field-row">
             <div class="field-label">reader font size
-              <span class="hint">scales reader entry content only &mdash; prose body, entry titles, meta</span>
+              <span class="hint">scales reader entry text only &mdash; prose, the world-time line, system entries; chrome stays locked</span>
             </div>
-            <div class="input-select" title="4 options &middot; cardinality &gt; 3 &rarr; dropdown per Select cascade"><span>M</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+            <div class="segment" title="4 options &middot; segment set explicitly (the cascade alone would pick a dropdown)">
+              <span class="seg">S</span>
+              <span class="seg active">M</span>
+              <span class="seg">L</span>
+              <span class="seg">XL</span>
+            </div>
           </div>
           <div class="field-row">
             <div class="field-label">accent
@@ -1619,6 +1634,13 @@
             <div style="font-size: 11px; color: var(--ink-faint); padding-top: 0;">
               (custom opens Popover &middot; desktop / Sheet &middot; mobile: [cross-platform color picker library] + hex field + preview swatch + &#9888; contrast warning if derived `--accent-fg &times; --accent` &lt; 4.5:1 + [Cancel] [Apply]; warn-but-allow)
             </div>
+          </div>
+          <div class="switch-row" role="switch" aria-checked="true">
+            <div class="switch-row-text">
+              <div class="switch-row-label">jump-to-bottom button</div>
+              <div class="switch-row-hint">show a button back to the newest entry while you're scrolled up</div>
+            </div>
+            <span class="toggle on"></span>
           </div>
         </div>
 

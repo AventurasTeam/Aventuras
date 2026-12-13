@@ -68,6 +68,12 @@
   .form-row .control { display: flex; align-items: center; gap: 8px; }
   .select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-region); font-size: 12px; color: var(--ink); cursor: pointer; min-width: 180px; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; }
   .select::after { content: "▾"; font-size: 10px; color: var(--ink-muted); }
+  .density-row { align-items: start; }
+  .radio-group { display: flex; flex-direction: column; gap: 6px; }
+  .radio-row { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; font-size: 12px; color: var(--ink); }
+  .radio-row input { margin: 2px 0 0; flex-shrink: 0; }
+  .radio-text { display: flex; flex-direction: column; }
+  .radio-sub { font-size: 11px; color: var(--ink-muted); }
   .segment { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
   .segment .seg { padding: 5px 14px; font-size: 12px; color: var(--ink-muted); background: var(--bg-region); cursor: pointer; border-right: 1px solid var(--line-soft); }
   .segment .seg:last-child { border-right: none; }
@@ -217,10 +223,15 @@
             <div class="select">System</div>
           </div>
         </div>
-        <div class="form-row">
+        <div class="form-row density-row">
           <div class="label">Density</div>
           <div class="control">
-            <div class="select">Default</div>
+            <div class="radio-group" role="radiogroup" aria-label="Density">
+              <label class="radio-row"><input type="radio" name="onboarding-density" value="default" checked><span class="radio-text"><span class="radio-label">Default</span><span class="radio-sub">Compact on desktop, Regular on phone and tablet</span></span></label>
+              <label class="radio-row"><input type="radio" name="onboarding-density" value="compact"><span class="radio-text"><span class="radio-label">Compact</span></span></label>
+              <label class="radio-row"><input type="radio" name="onboarding-density" value="regular"><span class="radio-text"><span class="radio-label">Regular</span></span></label>
+              <label class="radio-row"><input type="radio" name="onboarding-density" value="comfortable"><span class="radio-text"><span class="radio-label">Comfortable</span></span></label>
+            </div>
           </div>
         </div>
       </div>

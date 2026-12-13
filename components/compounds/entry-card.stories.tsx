@@ -3611,3 +3611,285 @@ export const FiveActionsPhoneClearHead: StoryT = {
     await expectHeadClearsCluster()
   },
 }
+
+const READER_SCALE = '--reader-font-scale'
+const SCALE_PROSE = 'The warden lowers his gloved hand.'
+const SCALE_RICH = 'The beacon pulses over the bay.'
+const SCALE_SYSTEM_BODY = 'Generation failed: provider returned 503.'
+const SCALE_HELD = 'I raise the lantern toward the gate.'
+
+type ScaledSite =
+  | 'plainProse'
+  | 'richProse'
+  | 'systemBody'
+  | 'heldText'
+  | 'editTextarea'
+  | 'footerLabel'
+
+function scaleCard(testId: string): HTMLElement {
+  return screen.getByTestId(testId)
+}
+
+function narrativeIsland(card: HTMLElement): HTMLElement {
+  const island = card.querySelector<HTMLElement>('.narrative-html')
+  if (island == null) throw new Error('no .narrative-html in the card')
+  return island
+}
+
+async function scaledSites(): Promise<Record<ScaledSite, Element>> {
+  const plain = scaleCard('scale-plain')
+  const system = scaleCard('scale-system')
+  const richProse = await waitFor(() => {
+    const paragraph = Array.from(scaleCard('scale-rich').querySelectorAll('div'))
+      .flatMap((div) => Array.from(div.shadowRoot?.querySelectorAll('p') ?? []))
+      .find((p) => p.textContent?.includes(SCALE_RICH) === true)
+    expect(paragraph).toBeDefined()
+    return paragraph as HTMLParagraphElement
+  })
+  return {
+    plainProse: narrativeIsland(plain),
+    richProse,
+    systemBody: narrativeIsland(system),
+    heldText: within(system).getByText(SCALE_HELD),
+    editTextarea: within(scaleCard('scale-editing')).getByRole('textbox', {
+      name: t('reader:entryCard.editContent'),
+    }),
+    footerLabel: within(plain).getByText(baseProps.worldTimeLabel),
+  }
+}
+
+// To one decimal: the calc lands on sub-pixel values such as 25.2.
+function fontAndLeading(el: Element): [number, number] {
+  const round = (value: string) => Math.round(parseFloat(value) * 10) / 10
+  const style = getComputedStyle(el)
+  return [round(style.fontSize), round(style.lineHeight)]
+}
+
+function computedSizes(sites: Record<ScaledSite, Element>): Record<ScaledSite, [number, number]> {
+  const entries = Object.entries(sites).map(([name, el]) => [name, fontAndLeading(el)] as const)
+  return Object.fromEntries(entries) as Record<ScaledSite, [number, number]>
+}
+
+function resetReaderScale() {
+  document.documentElement.style.removeProperty(READER_SCALE)
+  return () => document.documentElement.style.removeProperty(READER_SCALE)
+}
+
+// The locked chrome: the You badge's text and box, and the reply's action cluster.
+function chromeBoxes(): [number, number][] {
+  const badge = within(scaleCard('scale-user')).getByText(t('reader:entryCard.you'))
+  const plain = within(scaleCard('scale-plain'))
+  const actions = [
+    t('reader:entryCard.editEntry'),
+    t('reader:entryCard.regenerate'),
+    t('reader:entryCard.branchFromHere'),
+    t('reader:entryCard.flipEra'),
+    t('reader:entryCard.deleteEntry'),
+  ].map((name) => plain.getByRole('button', { name }))
+  return [badge, badge.parentElement as HTMLElement, ...actions].map((el) => [
+    parseFloat(getComputedStyle(el).fontSize),
+    el.getBoundingClientRect().height,
+  ])
+}
+
+/** Scaled sites follow --reader-font-scale; chrome keeps its size (typography.md → Scope). */
+export const ReaderFontScaleOptIn: StoryT = {
+  parameters: { layout: 'padded' },
+  beforeEach: resetReaderScale,
+  render: () => (
+    <View className="flex-col gap-4" style={{ width: 600 }}>
+      <View testID="scale-user">
+        <EntryCard
+          {...baseProps}
+          kind="user_action"
+          content="I lift the lantern toward the warden."
+        />
+      </View>
+      <View testID="scale-plain">
+        <EntryCard {...baseProps} kind="ai_reply" content={SCALE_PROSE} meta={aiMeta} />
+      </View>
+      <View testID="scale-rich">
+        <EntryCard
+          {...baseProps}
+          kind="ai_reply"
+          content={`<style>@keyframes x { to { opacity: 1 } }</style>\n\n${SCALE_RICH}`}
+          meta={aiMeta}
+        />
+      </View>
+      <View testID="scale-system">
+        <EntryCard
+          tier="desktop"
+          kind="system"
+          content={SCALE_SYSTEM_BODY}
+          heldText={SCALE_HELD}
+          onCopy={fn()}
+          onRetry={fn()}
+          onDismiss={fn()}
+        />
+      </View>
+      <View testID="scale-editing">
+        <EntryCard
+          {...baseProps}
+          kind="user_action"
+          content="I lift the lantern."
+          editing
+          onContentChange={fn()}
+          onCommitEdit={fn()}
+          onCancelEdit={fn()}
+        />
+      </View>
+    </View>
+  ),
+  play: async () => {
+    const sites = await scaledSites()
+
+    // No inline value yet: global.css's :root default of 1 applies.
+    expect(computedSizes(sites)).toEqual({
+      plainProse: [18, 28],
+      richProse: [18, 28],
+      systemBody: [18, 28],
+      heldText: [14, 20],
+      editTextarea: [18, 28],
+      footerLabel: [12, 16],
+    })
+    const chromeAtOne = chromeBoxes()
+    expect(chromeAtOne[0][0]).toBe(12)
+
+    document.documentElement.style.setProperty(READER_SCALE, '0.85')
+    expect(computedSizes(sites)).toEqual({
+      plainProse: [15.3, 23.8],
+      richProse: [15.3, 23.8],
+      systemBody: [15.3, 23.8],
+      heldText: [11.9, 17],
+      editTextarea: [15.3, 23.8],
+      footerLabel: [10.2, 13.6],
+    })
+
+    document.documentElement.style.setProperty(READER_SCALE, '1.2')
+    expect(computedSizes(sites)).toEqual({
+      plainProse: [21.6, 33.6],
+      richProse: [21.6, 33.6],
+      systemBody: [21.6, 33.6],
+      heldText: [16.8, 24],
+      editTextarea: [21.6, 33.6],
+      footerLabel: [14.4, 19.2],
+    })
+
+    document.documentElement.style.setProperty(READER_SCALE, '1.4')
+    expect(computedSizes(sites)).toEqual({
+      plainProse: [25.2, 39.2],
+      richProse: [25.2, 39.2],
+      systemBody: [25.2, 39.2],
+      heldText: [19.6, 28],
+      editTextarea: [25.2, 39.2],
+      footerLabel: [16.8, 22.4],
+    })
+    expect(chromeBoxes()).toEqual(chromeAtOne)
+  },
+}
+
+const SCALE_HEADING =
+  'The beacon on the northern headland flares twice before the whole harbour goes dark'
+
+// A fixed line-height inherited from :host overlaps a wrapping heading's lines.
+function expectHeadingLeadingClearsItsSize(heading: Element) {
+  const style = getComputedStyle(heading)
+  const lineHeight = parseFloat(style.lineHeight)
+  expect(Math.round(heading.getBoundingClientRect().height / lineHeight)).toBeGreaterThanOrEqual(2)
+  expect(lineHeight).toBeGreaterThanOrEqual(parseFloat(style.fontSize))
+}
+
+/** A rich entry's wrapping heading keeps leading of at least its own size; body text keeps canon's. */
+export const RichHeadingLeadingFollowsItsSize: StoryT = {
+  ...wrap,
+  beforeEach: resetReaderScale,
+  args: {
+    ...baseProps,
+    kind: 'ai_reply',
+    content: `<style>@keyframes x { to { opacity: 1 } }</style>\n\n# ${SCALE_HEADING}\n\n${SCALE_RICH}`,
+    meta: aiMeta,
+  },
+  play: async ({ canvasElement }) => {
+    const root = await waitFor(() => {
+      const host = Array.from(canvasElement.querySelectorAll('div')).find(
+        (div) => div.shadowRoot?.querySelector('h1') != null,
+      )
+      expect(host).toBeDefined()
+      return host!.shadowRoot!
+    })
+    const heading = root.querySelector('h1')!
+    const body = Array.from(root.querySelectorAll('p')).find(
+      (p) => p.textContent?.includes(SCALE_RICH) === true,
+    )
+    expect(body).toBeDefined()
+
+    expectHeadingLeadingClearsItsSize(heading)
+    expect(fontAndLeading(body!)).toEqual([18, 28])
+
+    document.documentElement.style.setProperty(READER_SCALE, '1.4')
+    expectHeadingLeadingClearsItsSize(heading)
+    expect(fontAndLeading(body!)).toEqual([25.2, 39.2])
+  },
+}
+
+const SCALE_INLINE_SIZED =
+  'The tide turns against the harbour wall and every lantern on the quay gutters at once'
+
+function inlineSized(root: ParentNode): HTMLElement | null {
+  return (
+    Array.from(root.querySelectorAll<HTMLElement>('p[style]')).find(
+      (p) => p.textContent?.includes(SCALE_INLINE_SIZED) === true,
+    ) ?? null
+  )
+}
+
+// Wrapped, and laid on lines of its own size's ratio, never the body's 28 px.
+function expectInlineSizedLeading(el: Element, expected: [number, number]) {
+  const [, lineHeight] = fontAndLeading(el)
+  expect(Math.round(el.getBoundingClientRect().height / lineHeight)).toBeGreaterThanOrEqual(2)
+  expect(fontAndLeading(el)).toEqual(expected)
+}
+
+/** Text a reply sizes up inline takes the reading leading as a factor of its own size. */
+export const InlineSizedTextLeadingFollowsItsSize: StoryT = {
+  parameters: { layout: 'padded' },
+  beforeEach: resetReaderScale,
+  render: () => (
+    <View className="flex-col gap-4" style={{ width: 600 }}>
+      <View testID="inline-plain">
+        <EntryCard
+          {...baseProps}
+          kind="ai_reply"
+          content={`<p style="font-size:2em">${SCALE_INLINE_SIZED}</p>`}
+          meta={aiMeta}
+        />
+      </View>
+      <View testID="inline-rich">
+        <EntryCard
+          {...baseProps}
+          kind="ai_reply"
+          content={`<style>@keyframes x { to { opacity: 1 } }</style>\n\n<p style="font-size:2em">${SCALE_INLINE_SIZED}</p>`}
+          meta={aiMeta}
+        />
+      </View>
+    </View>
+  ),
+  play: async () => {
+    const plain = inlineSized(narrativeIsland(scaleCard('inline-plain')))
+    expect(plain).not.toBeNull()
+    const rich = await waitFor(() => {
+      const found = Array.from(scaleCard('inline-rich').querySelectorAll('div'))
+        .map((div) => (div.shadowRoot == null ? null : inlineSized(div.shadowRoot)))
+        .find((p) => p != null)
+      expect(found).toBeDefined()
+      return found!
+    })
+
+    expectInlineSizedLeading(plain!, [36, 56])
+    expectInlineSizedLeading(rich, [36, 56])
+
+    document.documentElement.style.setProperty(READER_SCALE, '1.4')
+    expectInlineSizedLeading(plain!, [50.4, 78.4])
+    expectInlineSizedLeading(rich, [50.4, 78.4])
+  },
+}

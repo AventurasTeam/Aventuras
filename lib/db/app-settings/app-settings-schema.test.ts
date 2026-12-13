@@ -7,6 +7,7 @@ import {
   isSendableHeaderValue,
   modelProfileSchema,
   providerInstanceSchema,
+  READER_FONT_SCALES,
 } from './app-settings-schema'
 import { REASONING_LEVELS } from './model-settings-schema'
 
@@ -560,7 +561,7 @@ describe('appSettingsConfigSchema — new fields (Task 4)', () => {
     })
     expect(parsed.appearance.themeId).toBe('dark')
     expect(parsed.appearance.density).toBe('default')
-    expect(parsed.appearance.readerFontScale).toBe(1)
+    expect(parsed.appearance.readerFontScale).toBe('md')
   })
 
   it('preserves explicit values when supplied', () => {
@@ -573,7 +574,7 @@ describe('appSettingsConfigSchema — new fields (Task 4)', () => {
       embeddingProviderId: 'prov-openai',
       appearance: {
         themeId: 'dark',
-        readerFontScale: 1.2,
+        readerFontScale: 'lg',
         density: 'compact',
       },
       defaultSuggestionCategories: {
@@ -589,6 +590,7 @@ describe('appSettingsConfigSchema — new fields (Task 4)', () => {
     expect(parsed.embeddingModelId).toBe('text-embedding-3-small')
     expect(parsed.embeddingProviderId).toBe('prov-openai')
     expect(parsed.appearance.density).toBe('compact')
+    expect(parsed.appearance.readerFontScale).toBe('lg')
     expect(parsed.appearance.themeId).toBe('dark')
     expect(parsed.defaultSuggestionCategories.adventure).toHaveLength(1)
   })
@@ -612,7 +614,19 @@ describe('appSettingsConfigSchema — new fields (Task 4)', () => {
   it('rejects an invalid density value in appearance', () => {
     const result = appSettingsConfigSchema.safeParse({
       ...MINIMAL_EXISTING,
-      appearance: { themeId: 't', readerFontScale: 1, density: 'jumbo' },
+      appearance: { themeId: 't', readerFontScale: 'md', density: 'jumbo' },
+    })
+    expect(result.success).toBe(false)
+  })
+
+  it('names the four reader font-size keys in step order', () => {
+    expect(READER_FONT_SCALES).toEqual(['sm', 'md', 'lg', 'xl'])
+  })
+
+  it.each([1, 1.2, 'huge', null])('rejects a readerFontScale of %j', (readerFontScale) => {
+    const result = appSettingsConfigSchema.safeParse({
+      ...MINIMAL_EXISTING,
+      appearance: { themeId: 't', readerFontScale, density: 'compact' },
     })
     expect(result.success).toBe(false)
   })

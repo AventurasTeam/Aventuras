@@ -2,7 +2,7 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import { PortalHost } from '@rn-primitives/portal'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { Stack } from 'expo-router'
-import { useEffect } from 'react'
+import { useEffect, type ReactElement, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider, useResizeMode } from 'react-native-keyboard-controller'
@@ -20,22 +20,14 @@ import { Toaster } from '@/components/ui/toast'
 import '@/global.css'
 import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
-import { setAppearanceThemeId } from '@/lib/actions'
 import { registerRejectionHandler, useBootstrap } from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
-import {
-  DrizzleStudioDevTools,
-  db,
-  ensureAppSettingsSingleton,
-  runInTransaction,
-  useDbMigrations,
-} from '@/lib/db'
+import { DrizzleStudioDevTools, db, ensureAppSettingsSingleton, useDbMigrations } from '@/lib/db'
 import { DensityProvider } from '@/lib/density'
-import { logger } from '@/lib/diagnostics'
 import { i18n } from '@/lib/i18n'
 import '@/lib/polyfills'
 import { appSettingsStore } from '@/lib/stores'
-import { ThemeProvider } from '@/lib/themes'
+import { ThemeProvider, useReaderFontScaleRoot } from '@/lib/themes'
 
 // `KeyboardProvider` on its own is inert on Android: the library only switches
 // the window into its managed resize mode when a consumer hook asks for it, and
@@ -52,6 +44,21 @@ function AndroidResizeMode() {
 function MemoryRunToasts() {
   useMemoryRunOutcomes()
   return null
+}
+
+// Its own component so the store hooks render only in the hydrated branch, never after
+// RootLayout's early returns.
+function AppearanceProviders({ children }: { children: ReactNode }): ReactElement {
+  const themeId = appSettingsStore.useAppSettings((s) => s.appearance.themeId)
+  const accentOverride = appSettingsStore.useAppSettings((s) => s.appearance.accentOverride)
+  const density = appSettingsStore.useAppSettings((s) => s.appearance.density)
+  const readerFontScale = appSettingsStore.useAppSettings((s) => s.appearance.readerFontScale)
+  useReaderFontScaleRoot(readerFontScale)
+  return (
+    <ThemeProvider themeId={themeId} accentOverride={accentOverride}>
+      <DensityProvider setting={density}>{children}</DensityProvider>
+    </ThemeProvider>
+  )
 }
 
 export default function RootLayout() {
@@ -97,36 +104,24 @@ export default function RootLayout() {
         <SafeAreaProvider initialMetrics={initialWindowMetrics}>
           <KeyboardProvider>
             <AndroidResizeMode />
-            <ThemeProvider
-              initialThemeId={appSettingsStore.getAppSettings().appearance.themeId}
-              onThemeChange={(id) =>
-                void setAppearanceThemeId(id, { db, runInTransaction }).catch((err) =>
-                  logger.error('action_layer.theme_persist_failed', {
-                    themeId: id,
-                    error: err instanceof Error ? err.message : String(err),
-                  }),
-                )
-              }
-            >
-              <DensityProvider>
-                <I18nextProvider i18n={i18n}>
-                  <BottomSheetModalProvider>
-                    <RailViewportWatcher />
-                    <Stack screenOptions={{ headerShown: false }} />
-                    <CrashRecoveryModalHost />
-                    <SwapResumeHost />
-                    <EmbeddingUpgradeHost />
-                    <Toaster />
-                    <MemoryRunToasts />
-                    <ChapterOverlaysHost />
-                    <PortalHost />
-                    <DrizzleStudioDevTools />
-                  </BottomSheetModalProvider>
-                  {/* gorhom mounts its sheets after its children, so this host comes after it. */}
-                  <PortalHost name={ABOVE_SHEETS_PORTAL_HOST} />
-                </I18nextProvider>
-              </DensityProvider>
-            </ThemeProvider>
+            <AppearanceProviders>
+              <I18nextProvider i18n={i18n}>
+                <BottomSheetModalProvider>
+                  <RailViewportWatcher />
+                  <Stack screenOptions={{ headerShown: false }} />
+                  <CrashRecoveryModalHost />
+                  <SwapResumeHost />
+                  <EmbeddingUpgradeHost />
+                  <Toaster />
+                  <MemoryRunToasts />
+                  <ChapterOverlaysHost />
+                  <PortalHost />
+                  <DrizzleStudioDevTools />
+                </BottomSheetModalProvider>
+                {/* gorhom mounts its sheets after its children, so this host comes after it. */}
+                <PortalHost name={ABOVE_SHEETS_PORTAL_HOST} />
+              </I18nextProvider>
+            </AppearanceProviders>
           </KeyboardProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>

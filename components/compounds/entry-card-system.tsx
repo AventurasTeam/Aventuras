@@ -118,10 +118,9 @@ export function HeldTextQuote({
       {/* A text node, never the markdown pipeline: the text as Dismiss would put it back. */}
       <Text
         ref={quoteRef}
-        size="sm"
         variant="muted"
         numberOfLines={open ? undefined : QUOTE_LINES}
-        className="border-l-2 border-border pl-2"
+        className="border-l-2 border-border pl-2 text-reader-sm"
       >
         {text}
       </Text>

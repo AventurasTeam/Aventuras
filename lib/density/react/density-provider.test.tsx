@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { useEffect } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { DensityProvider } from './density-provider'
+import { useDensity } from './use-density'
+
+const tier = vi.hoisted(() => ({ value: 'desktop' as 'phone' | 'tablet' | 'desktop' }))
+vi.mock('@/hooks/use-tier', () => ({ useTier: () => tier.value }))
+
+const mounted = vi.fn()
+const seen = vi.fn()
+
+function MountProbe() {
+  useEffect(() => {
+    mounted()
+  }, [])
+  return null
+}
+
+function ResolvedProbe() {
+  seen(useDensity().resolved)
+  return null
+}
+
+const density = () => document.body.getAttribute('data-density')
+
+beforeEach(() => {
+  tier.value = 'desktop'
+  mounted.mockClear()
+  seen.mockClear()
+  document.body.removeAttribute('data-density')
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('DensityProvider — web', () => {
+  it('applies a given setting from the first commit', () => {
+    tier.value = 'phone'
+    render(
+      <DensityProvider setting="compact">
+        <ResolvedProbe />
+      </DensityProvider>,
+    )
+    expect(density()).toBe('compact')
+    expect(seen).toHaveBeenCalledWith('compact')
+    expect(seen).not.toHaveBeenCalledWith('regular')
+  })
+
+  it('follows a changed setting without a remount', () => {
+    tier.value = 'phone'
+    const { rerender } = render(
+      <DensityProvider setting="compact">
+        <MountProbe />
+      </DensityProvider>,
+    )
+
+    rerender(
+      <DensityProvider setting="comfortable">
+        <MountProbe />
+      </DensityProvider>,
+    )
+
+    expect(density()).toBe('comfortable')
+    expect(mounted).toHaveBeenCalledTimes(1)
+  })
+
+  it("re-resolves 'default' when the tier changes, without a remount", () => {
+    const { rerender } = render(
+      <DensityProvider setting="default">
+        <MountProbe />
+      </DensityProvider>,
+    )
+    expect(density()).toBe('compact')
+
+    tier.value = 'tablet'
+    rerender(
+      <DensityProvider setting="default">
+        <MountProbe />
+      </DensityProvider>,
+    )
+
+    expect(density()).toBe('regular')
+    expect(mounted).toHaveBeenCalledTimes(1)
+  })
+
+  it('holds an explicit setting across the same tier change', () => {
+    const { rerender } = render(
+      <DensityProvider setting="comfortable">
+        <MountProbe />
+      </DensityProvider>,
+    )
+    expect(density()).toBe('comfortable')
+
+    tier.value = 'tablet'
+    rerender(
+      <DensityProvider setting="comfortable">
+        <MountProbe />
+      </DensityProvider>,
+    )
+
+    expect(density()).toBe('comfortable')
+  })
+
+  it('without a setting starts at default and follows setSetting', () => {
+    const { result } = renderHook(() => useDensity(), { wrapper: DensityProvider })
+    expect(result.current.setting).toBe('default')
+    expect(density()).toBe('compact')
+
+    act(() => result.current.setSetting('regular'))
+
+    expect(result.current.setting).toBe('regular')
+    expect(density()).toBe('regular')
+  })
+})

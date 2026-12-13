@@ -1,4 +1,4 @@
-import { createContext } from 'react'
+import { createContext, type ReactNode } from 'react'
 
 import type { DensitySetting, DensityValue } from '../types'
 
@@ -13,3 +13,9 @@ export type DensityContextValue = {
 }
 
 export const DensityContext = createContext<DensityContextValue | null>(null)
+
+export type DensityProviderProps = {
+  children: ReactNode
+  /** Followed from the first commit. Absent: 'default', changed only through setSetting. */
+  setting?: DensitySetting
+}

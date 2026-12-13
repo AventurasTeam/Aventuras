@@ -35,7 +35,7 @@ export const APP_SETTINGS_DEFAULTS = {
   } as { adventure: SuggestionCategory[]; creative: SuggestionCategory[] },
   appearance: {
     themeId: 'system',
-    readerFontScale: 1,
+    readerFontScale: 'md',
     showJumpToBottom: true,
     readerRailCollapsed: false,
     density: 'default',

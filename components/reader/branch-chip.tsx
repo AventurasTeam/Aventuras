@@ -2,7 +2,8 @@ import { GitBranch } from 'lucide-react-native'
 import type { ReactElement, Ref } from 'react'
 import { Pressable, View, type PressableProps, type ViewProps } from 'react-native'
 
-import { CHIP_HIT_SLOP, STATE_CHIP_CLASS } from '@/components/ui/chip'
+import { STATE_CHIP_CLASS } from '@/components/ui/chip'
+import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { Icon } from '@/components/ui/icon'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text } from '@/components/ui/text'
@@ -26,6 +27,7 @@ export function BranchChip({
   className,
   ...slotProps
 }: BranchChipProps): ReactElement | null {
+  const hitSlop = useChipHitSlop()
   if (count <= 1) return null
   const label = t('reader:branches.chipLabel', { name: currentName, count })
   return (
@@ -35,7 +37,7 @@ export function BranchChip({
         accessibilityRole="button"
         aria-label={label}
         aria-expanded={expanded}
-        hitSlop={CHIP_HIT_SLOP}
+        hitSlop={hitSlop}
         className={cn(STATE_CHIP_CLASS, className)}
         {...slotProps}
       >

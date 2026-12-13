@@ -4,6 +4,7 @@ import { Platform, Pressable, View } from 'react-native'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { SwitchVisual } from '@/components/ui/switch-visual'
 import { Text } from '@/components/ui/text'
+import { useTier } from '@/hooks/use-tier'
 import { cn } from '@/lib/utils'
 
 type SwitchRowProps = {
@@ -36,6 +37,7 @@ export function SwitchRow({
   className,
 }: SwitchRowProps) {
   const hasLeading = leading != null
+  const isPhone = useTier() === 'phone'
   return (
     <ReasonTooltip reason={disabled ? disabledReason : undefined}>
       <Pressable
@@ -49,6 +51,7 @@ export function SwitchRow({
         className={cn(
           'flex-row gap-3 rounded-md px-row-x-md py-row-y-md',
           hasLeading ? 'items-start' : 'items-center',
+          isPhone && 'min-h-touch',
           'active:bg-tint-press',
           Platform.select({ web: 'cursor-pointer hover:bg-tint-hover' }),
           disabled && 'opacity-50',

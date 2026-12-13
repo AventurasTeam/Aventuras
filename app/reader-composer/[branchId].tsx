@@ -194,6 +194,7 @@ import {
 import { copyText } from '@/lib/clipboard'
 import { wrapComposerText, type ComposerMode } from '@/lib/composer-wrap'
 import { db, runInTransaction, type SystemFailureMeta } from '@/lib/db'
+import { useDensity } from '@/lib/density'
 import { logger } from '@/lib/diagnostics'
 import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
@@ -1988,6 +1989,9 @@ function ReaderComposerBody({
   const jumpButtonEnabled = appSettingsStore.useAppSettings((s) => s.appearance.showJumpToBottom)
   const chapterProgress = useChapterProgress(openForBranch?.storyId)
   const { theme } = useTheme()
+  const accentOverride = appSettingsStore.useAppSettings((s) => s.appearance.accentOverride ?? null)
+  const { resolved: density } = useDensity()
+  const readerFontScale = appSettingsStore.useAppSettings((s) => s.appearance.readerFontScale)
 
   useLayoutEffect(() => {
     readerRailStore.enterBranch(branchId)
@@ -2157,6 +2161,9 @@ function ReaderComposerBody({
                   {...surfaceProps}
                   ref={documentRef}
                   themeId={theme.id}
+                  accentOverride={accentOverride}
+                  density={density}
+                  readerFontScale={readerFontScale}
                   syncNonce={syncNonce}
                   onReady={handleReady}
                   onFirstPaint={handleFirstPaint}

@@ -92,18 +92,19 @@ this baseline.
 
 UI body uses `--text-base`. The visual hierarchy in the reader maps:
 
-- Entry title → `--text-xl` or `--text-2xl` (depends on density of
-  meta around the title).
 - Prose body → `--text-lg`.
-- Meta / timestamps / chrome around entries → `--text-sm`.
+- The entry's meta line, its world-time footer label → `--text-xs`.
+- Chrome around entries keeps its locked size (see [Scope](#scope)).
+  The reader renders no entry titles.
 
 Paired `--leading-*` tokens carry the line-height values:
 `--leading-xs` (16 px), `--leading-sm` (20 px), `--leading-base`
 (24 px), `--leading-lg` (28 px), `--leading-xl` (28 px),
 `--leading-2xl` (32 px), `--leading-3xl` (36 px). Use sites
-reference both size and leading tokens directly; the
-[per-font leading multiplier](#per-font-leading-multiplier)
-scales `--leading-*` for reading-text only.
+reference both size and leading tokens directly. Reading-text sites
+state the pair as a unitless ratio instead (see
+[Scale cascade](#scale-cascade)), which the
+[per-font leading multiplier](#per-font-leading-multiplier) scales.
 
 ### Weights
 
@@ -160,11 +161,12 @@ property at the document root:
 ```
 
 Reading-text use sites (anything rendering `--font-reading`)
-compute their line-height with the multiplier:
+compute their line-height with the multiplier, as their pair's
+unitless ratio (see [Scale cascade](#scale-cascade)):
 
 ```css
 font-size: var(--text-lg);
-line-height: calc(var(--leading-lg) * var(--leading-reading-multiplier));
+line-height: calc(28 / 18 * var(--leading-reading-multiplier));
 ```
 
 UI text (`--font-ui`) and mono (`--font-mono`) use sites reference
@@ -231,8 +233,14 @@ steps risk "did anything change?" UX.
 
 ### Scale cascade
 
-Set as a CSS custom property at the document root, updated
-reactively from `app_settings`:
+Set as a CSS custom property at the document root. `global.css`'s
+`:root` declares it at `1`; one owner, `useReaderFontScaleRoot`
+(`lib/themes`), writes the stored step's multiplier inline on
+`document.documentElement` through `READER_FONT_SCALE_MULTIPLIERS`,
+and removes it on unmount. It mounts at the app root, which covers the
+reader on web and Electron, and in the reader document, which covers
+Android's WebView. The native app root has no `document`, so there it
+writes nothing:
 
 ```css
 :root {
@@ -244,20 +252,47 @@ Reading-text use sites in the reader compute size as:
 
 ```css
 font-size: calc(var(--text-lg) * var(--reader-font-scale));
-line-height: calc(var(--leading-lg) * var(--leading-reading-multiplier) * var(--reader-font-scale));
+line-height: calc(28 / 18 * var(--leading-reading-multiplier));
 ```
 
-Three terms multiply for reading-body line-height: locked leading
-× theme multiplier × user reader scale. All three default to 1.0;
-the calc collapses to the locked value when nothing's customized.
+The line height is a unitless ratio, `--leading-lg` over `--text-lg`
+(28 px / 18 px ≈ 1.556), inherited as a factor of each descendant's own
+size: a length is inherited as that length, so text a reply sizes up
+inline would overlap its own wrapped lines.
+
+Three terms multiply for reading-body line-height: locked ratio ×
+theme multiplier × the scaled size. The scale and the multiplier
+default to 1.0, so the line height collapses to the locked 28 px when
+nothing's customized: 18 px × 28 / 18 at `M`, 25.2 px × 28 / 18 =
+39.2 px at `XL`.
+
+A smaller scaled site uses its own size's ratio in the same calc:
+`16 / 12` with `--text-xs`, `20 / 14` with `--text-sm`. The ratios
+restate the px tokens as numbers: dividing one length by another
+(`calc(var(--leading-lg) / var(--text-lg))`) is newer CSS, unverified
+in the Android System WebView the reader document runs in.
 
 ### Scope
 
-Applies to **reader entry content only**:
+Applies to **reader entry text only**. The reader renders no entry
+titles. Scaled sites, each sized from its own tokens in the calc
+above:
 
-- Prose body (the narrative text).
-- Entry titles (in-flow heads, not chrome).
-- Entry meta line (timestamps, visible-stats adjacent to prose).
+- Prose of `user_action`, `ai_reply` and `opening` entries and of the
+  streaming card, plain and rich (`--text-lg`).
+- The expanded reasoning block (`--text-lg`).
+- The edit-mode textarea (`--text-lg`), so entering edit doesn't
+  change the text's size.
+- System entries' text: the body (`--text-lg`) and the held-text
+  quote's text (`--text-sm`), so an error notice stays readable at
+  `XL`.
+- The world-time footer label, the entry's one meta line (`--text-xs`).
+
+Locked inside the reader, so tap targets don't move: the head row
+(badges, token count, reasoning toggle), the cut-off and content-edit
+notices, the world-state, token and prompt-section panels, the action
+cluster, and in system entries the held-text label, its copy action
+and the fix, retry and dismiss buttons.
 
 Out of scope:
 
@@ -271,17 +306,21 @@ Out of scope:
 Implementation note: the reader's component tree opts in by
 referencing `--reader-font-scale` in the size calc. Surfaces that
 don't reference it are unaffected. No CSS-scope-wrapper magic;
-explicit at component level.
+explicit at component level. `.narrative-html` (plain prose, the
+reasoning block and system bodies) and the rich-entry shadow host
+carry the calc in CSS; the other sites use the Tailwind utilities
+`text-reader-xs`, `text-reader-sm` and `text-reader-lg`, each the calc
+for its size with the three-term line height.
 
 ### UI surface
 
 [`App Settings · Appearance`](../screens/app-settings/app-settings.md#app--appearance)
 gains a stepped picker for reader font size. Order on the
-Appearance panel: **Theme → Reader font size →
-(conditional) Accent override.** Control shape: 4-state segmented
-control labeled `S` / `M` / `L` / `XL`. Live preview is the
-reader itself; the Settings panel doesn't embed a sample
-paragraph.
+Appearance panel: **Theme → Density → Reader font size →
+(conditional) Accent override → the jump-to-bottom switch.** Control
+shape: 4-state segmented control labeled `S` / `M` / `L` / `XL`. Live
+preview is the reader itself; the Settings panel doesn't embed a
+sample paragraph.
 
 ## Cross-platform font resolution
 

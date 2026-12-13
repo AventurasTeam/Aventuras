@@ -261,6 +261,36 @@
       "endpoint-changed": "The provider's endpoint changed during the test. Test again."
     }
   },
+  "appearance": {
+    "theme": {
+      "label": "Theme"
+    },
+    "density": {
+      "label": "Density",
+      "default": "Default",
+      "defaultDescription": "Compact on desktop, Regular on phone and tablet",
+      "compact": "Compact",
+      "regular": "Regular",
+      "comfortable": "Comfortable"
+    },
+    "fontSize": {
+      "label": "Reader font size",
+      "sm": "S",
+      "md": "M",
+      "lg": "L",
+      "xl": "XL"
+    },
+    "accent": {
+      "label": "Accent color",
+      "useThemeAccent": "Use theme accent",
+      "lowContrast": "Text on this color may be hard to read ({{ratio}}:1, under 4.5:1)"
+    },
+    "jumpToBottom": {
+      "label": "Jump-to-bottom button",
+      "hint": "Show a button back to the newest entry while you're scrolled up"
+    },
+    "writeFailed": "Couldn't save that setting. Try again."
+  },
   "diagnostics": {
     "enableLabel": "Enable diagnostics capture",
     "enableHint": "Master gate for the diagnostics layer. Off by default.",
@@ -272,6 +302,13 @@
     "title": "Diagnostics Hub",
     "comingSoon": "Diagnostics Hub — coming soon",
     "actionLabel": "Diagnostics Hub"
+  },
+  "themes": {
+    "system": "System",
+    "defaultLight": "Default Light",
+    "defaultDark": "Default Dark",
+    "parchment": "Parchment",
+    "aventuras": "Aventuras"
   },
   "actions": {
     "appGroup": "App"

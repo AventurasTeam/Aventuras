@@ -2,6 +2,7 @@ import { type ComponentType, type ReactElement } from 'react'
 
 import { EmbeddingModelsPanel } from '@/components/compounds/embedding-models-panel'
 
+import { AppearanceTabPanel } from './panels/appearance-tab-panel'
 import { ComingSoonPanel } from './panels/coming-soon-panel'
 import { DiagnosticsTabPanel } from './panels/diagnostics-tab-panel'
 import { MemoryTabPanel } from './panels/memory-tab-panel'
@@ -32,7 +33,7 @@ export const APP_SETTINGS_PANELS: {
   profiles: ProfilesTabPanel,
   'embedding-models': EmbeddingModelsTabPanel,
   memory: MemoryTabPanel,
-  appearance: ComingSoonPanel,
+  appearance: AppearanceTabPanel,
   language: ComingSoonPanel,
   data: ComingSoonPanel,
   about: ComingSoonPanel,

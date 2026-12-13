@@ -34,6 +34,8 @@ import {
   removeCustomModelId,
   removeFavoriteModel,
   resetProfiles,
+  setAccentOverride,
+  setAppearanceDensity,
   setAppearanceThemeId,
   setAssignments,
   setCapabilityOverride,
@@ -42,7 +44,9 @@ import {
   setDefaultProvider,
   setDiagnosticsEnabled,
   setEmbedderDefaults,
+  setReaderFontScale,
   setReaderRailCollapsed,
+  setShowJumpToBottom,
   storeModelCatalog,
   updateProvider,
 } from './index'
@@ -239,6 +243,12 @@ const CASES = {
     // OpenAI-compatible never has an entry (C10), so reset takes the no-defaults path.
     expect(await resetProfiles(c)).toEqual({ path: 'no-defaults', sourceType: 'openai-compatible' })
   },
+  setAccentOverride: async (c) => {
+    await setAccentOverride('#16a34a', c)
+  },
+  setAppearanceDensity: async (c) => {
+    await setAppearanceDensity('compact', c)
+  },
   setAppearanceThemeId: async (c) => {
     await setAppearanceThemeId('dark', c)
   },
@@ -266,8 +276,14 @@ const CASES = {
       c,
     )
   },
+  setReaderFontScale: async (c) => {
+    await setReaderFontScale('xl', c)
+  },
   setReaderRailCollapsed: async (c) => {
     await setReaderRailCollapsed(true, c)
+  },
+  setShowJumpToBottom: async (c) => {
+    await setShowJumpToBottom(false, c)
   },
   storeModelCatalog: async (c) => {
     expect(

@@ -983,6 +983,194 @@ slice-planning gate forces its resolution before that slice is planned.
   (2026-12-07). **Settled by** the same check in `embed` and
   `smokeTest`.
 
+- **Curated accent swatches are announced by hex, not slot name.**
+  [`color.md → Recommended starting palette`](../ui/foundations/color.md#recommended-starting-palette)
+  says slot names double as each swatch's `aria-label` and tooltip,
+  but `ColorPicker` labels a curated swatch with its hex
+  (`components/ui/color-picker.tsx:429`, `ariaLabel={swatch}`), so a
+  screen reader reads "#2563eb". Its `swatches` prop takes bare hexes,
+  so no slot name reaches it. Older than Slice 7.9, whose E2E locator
+  (`appSettings.accentSwatch` in `e2e/locators/settings.ts`) matches
+  the hex for that reason. Found while planning Slice 7.9
+  (2026-12-13). **Settled by** `ColorPicker` taking labelled swatches,
+  or color.md dropping the claim, and the locator following.
+
+- **The reader's edit textarea shows fewer lines once scaled.** Slice
+  7.9 scales the edit-mode textarea with the reader font size
+  (`text-reader-lg`), but `Textarea` caps its height from a fixed
+  20 px line (`components/ui/textarea-envelope.ts`,
+  `TEXTAREA_LINE_HEIGHT_PX`, `maxRows` 10). So about 7 lines show
+  before it scrolls at `M`, and about 5 at `XL`, down from 10. The
+  3-row minimum height comes from the same 20 px line, so an empty or
+  short entry opens about 2 lines tall at `M` and 1.5 at `XL`. On web
+  the textarea stays `resize-y`. Found while planning Slice 7.9
+  (2026-12-13); the minimum height by its review. **Settled by** the
+  envelope taking the rendered line height, or the entry card passing
+  scale-aware `rows` and `maxRows`.
+
+- **Accent selection criterion 2 fails for seven swatch and theme
+  pairs.** [`color.md`](../ui/foundations/color.md#selection-criteria)
+  requires `--accent × --bg-base ≥ 3:1` on every theme's canvas; these
+  fall short: parchment orange 2.88, parchment green 2.67,
+  catppuccin-latte green 2.91, catppuccin-mocha indigo 2.61,
+  tokyo-night indigo 2.72, cyberpunk indigo 2.93, aventuras indigo
+  2.53. No test guards it (Slice 7.9's sweep covers criteria 1 and 3 on
+  accent-overridable themes); it matters for a per-story accent on any
+  theme. Found while implementing Slice 7.9 (2026-12-13). **Settled
+  by** a test over every theme and swatch, then a palette change or a
+  criterion that names the exceptions.
+
+- **A nested storeless `ThemeProvider` leaves its `data-theme`
+  behind.** The `data-theme` and `.dark` layout effect in
+  `lib/themes/react/theme-provider.tsx` has no cleanup, so a nested
+  provider seeded with another theme (Storybook nesting, the dev
+  entry-card document on web) leaves its `data-theme` on `<html>`
+  after it unmounts; with a root accent override its colors then show
+  under the root's inline accent. Found while implementing Slice 7.9
+  (2026-12-13). **Settled by** the effect restoring the previous
+  values on cleanup.
+
+- **spacing.md puts the web `data-density` on the root element; the
+  provider writes it on `<body>`.**
+  [`spacing.md → Density toggle`](../ui/foundations/spacing.md#density-toggle)
+  says "root element gets `data-density`", but
+  `lib/density/react/density-provider.tsx` sets it on
+  `document.body` (as `global.css` documents), and Slice 7.9's
+  acceptance criteria and E2E read `<body>`. Found while implementing
+  Slice 7.9 (2026-12-13). **Settled by** spacing.md naming the body.
+
+- **`global.css` names the regular weight `--font-weight-regular`;
+  typography.md names it `--font-weight-normal`.** `global.css:20`
+  against the table in
+  [`typography.md → Weights`](../ui/foundations/typography.md#weights).
+  Found while implementing Slice 7.9 (2026-12-13). **Settled by**
+  renaming one to match the other, after a grep for consumers.
+
+- **The dev entry-card document ignores the stored appearance and can
+  mask it on web.** `components/dev/entry-card-dev-document.tsx:174-175`:
+  on web it renders inline under the root and its storeless
+  `DensityProvider` writes the `'default'`-resolved `data-density` on
+  `<body>`, masking a stored density until it next changes; it also
+  gets none of the three settings props the reader document now takes.
+  Dev tooling only. Found while implementing Slice 7.9 (2026-12-13).
+  **Settled by** the dev document taking the stored density, accent
+  and font scale as props, or no density provider on web.
+
+- **`min-h-touch` isn't in tailwind-merge's `min-h` group.** The
+  `min-h` entry of `extendTailwindMerge` in `lib/utils.ts` (`:47`)
+  lists only the control-height values, so merging `min-h-touch` with
+  `min-h-0` keeps both and a caller can't override the phone floor, at
+  every `min-h-touch` site. Found while implementing Slice
+  7.9 (2026-12-13). **Settled by** adding `touch` to that group, with
+  a test.
+
+- **forms.md's SwitchRow pattern drifted from the component.**
+  [`forms.md → SwitchRow`](../ui/patterns/forms.md#switchrow-pattern)
+  (`:577`, `:584`, `:591`, `:598`) documents press feedback as
+  `bg-bg-raised` (code: `bg-tint-press` and `bg-tint-hover`), an inner
+  Switch with `pointerEvents="none"` (code: `SwitchVisual`), an API
+  without `leading` or `disabledReason`, and a layout bullet without
+  `items-start` for a leading element or the phone floor that
+  [`touch.md`](../ui/foundations/mobile/touch.md) requires
+  (`components/compounds/switch-row.tsx`). Found while implementing
+  Slice 7.9 (2026-12-13). **Settled by** rewriting those bullets from
+  the component.
+
+- **`Select`'s radio rows, segment and `md` trigger have no phone-tier
+  touch floor.** `components/ui/select.tsx` (the `RadioBranch` items,
+  around `:654-675`) carry no `min-h-touch`; at compact a single-line
+  row computes to about 34 px, under
+  [`touch.md`](../ui/foundations/mobile/touch.md)'s floor for a
+  tappable list row (computed from the classes, not measured). The
+  segment's `min-h-control-md` (`:599`) and the `md` trigger's
+  `h-control-md` (`:64`, `:70`) are 40 px at compact, where touch.md
+  floors phone controls at 44 at every density: measured at about
+  39 dp on the slot emulator, on Appearance's Reader font size segment
+  and Theme trigger (onboarding's Step 1 reuses the Theme one). Found
+  while implementing Slice 7.9 (2026-12-13); the segment and trigger
+  by its review. **Settled by** the row, segment and trigger taking
+  the floor on phone, as `SwitchRow` does; the M9.5 phone-floor entry
+  in the roadmap covers the `sm` and `xs` triggers.
+
+- **Picking System over an unregistered stored theme id writes
+  nothing.** `ThemePicker` shows System for a `themeId` the registry
+  lacks (`components/compounds/theme-picker.tsx`), and `Select` drops a
+  pick equal to the displayed value (`changesOnly`,
+  `components/ui/select-pick.ts`), so the unknown id stays stored.
+  Nothing visible changes today: the root provider resolves an unknown
+  id to the OS scheme's theme, as it does `'system'`
+  ([`theming.md → Persistence`](../ui/foundations/theming.md#persistence)).
+  The stored id matters only if a later build registers it, reachable
+  by a restore from a newer build or a theme removed from the registry.
+  Raised by review on Slice 7.9's PR (2026-12-13). **Settled by**
+  `Select` taking a separate repeat-detection value, which
+  `ThemePicker` sets to the stored id, or the picker writing `'system'`
+  when the stored id is unregistered (never a silent write on mount).
+
+- **`APP_SETTINGS_DEFAULTS.appearance` is cast, not checked.**
+  `lib/db/app-settings/app-settings-defaults.ts:42` ends the appearance
+  defaults with `as Appearance`, so a required key left out still
+  compiles; `satisfies Appearance` rejects the omission (TS1360,
+  probed) and accepts today's literal. The schema's `.default` covers
+  the read, so nothing breaks today. Older than Slice 7.9, which only
+  changed a value there. Found at Slice 7.9's review (2026-12-13).
+  **Settled by** `satisfies Appearance`, after checking the other
+  casts in that object.
+
+- **theming.md names the fallback accent swatch "Default".**
+  [`theming.md → Accent override (opt-in)`](../ui/foundations/theming.md#accent-override-opt-in)
+  says the picker shows "Default" beside the custom hues, where
+  [`app-settings.md → APP · Appearance`](../ui/screens/app-settings/app-settings.md#app--appearance),
+  [`color-picker.md`](../ui/patterns/color-picker.md) and the shipped
+  copy (`settings:appearance.accent.useThemeAccent`) say
+  `Use theme accent`. Older than Slice 7.9. Found at Slice 7.9's review
+  (2026-12-13). **Settled by** theming.md naming the swatch
+  `Use theme accent`.
+
+- **theming.md's `Theme` interface isn't the shipped type.**
+  [`theming.md → Theme data shape`](../ui/foundations/theming.md#theme-data-shape)
+  shows `tokens.colors` and `tokens.fonts`, optional `description`,
+  `family` and `leadingMultiplier`, an optional `accentOverridable` and
+  one `mode` union, where `lib/themes/types.ts` has flat `colors` and
+  `fonts`, none of the three optional fields, a required
+  `accentOverridable` and a light/dark discriminated union carrying
+  `landedTintShare` on dark. Older than Slice 7.9, which edited only
+  the `nameKey` line. Found at Slice 7.9's review (2026-12-13).
+  **Settled by** the block quoting the shipped type, with the unbuilt
+  fields named as planned.
+
+- **onboarding.md says the theme catalog "ships with session 6".**
+  [`onboarding.md`](../ui/screens/onboarding/onboarding.md) (`:106`)
+  still points at a design session for the catalog, which the theme
+  registry now holds (`lib/themes/core/registry.ts`). Older than Slice
+  7.9. Found at Slice 7.9's review (2026-12-13). **Settled by** the
+  sentence pointing at the registry.
+
+- **`lib/themes`' accent helpers parse hex three ways and build the
+  surface twice.** `lib/themes/core/derive-accent.ts` (`hexToBytes`),
+  `oklab.ts` (`srgbChannels`) and `contrast.ts` (`hexToRgb`) each parse
+  `#rrggbb` privately, beside `ColorPicker`'s own copy; and the
+  `DeriveAccentSurface` a theme yields is built both in
+  `resolveThemeWithAccent` and in the Appearance panel's low-contrast
+  warning (`components/compounds/appearance-settings-panel.tsx`). The
+  two theme helpers came with Slice 7.9; `contrast.ts` and
+  `ColorPicker` are older. Found by Slice 7.9's simplifier pass
+  (2026-12-13), which left them: one parser and an exported
+  surface-of-theme helper need a home in `lib/themes`' API. **Settled
+  by** one hex-bytes helper the four share, and the surface builder
+  exported beside `deriveAccent`.
+
+- **`escapeRegExp` is copied into seven files.** `lib/history/field-labels.ts`,
+  `lib/pipeline/definitions/close-agent/ids.ts`,
+  `components/reader/peek/peek-content.stories.tsx`,
+  `components/compounds/appearance-settings-panel.stories.tsx` (Slice
+  7.9's), `e2e/locators/rail.ts`, `e2e/harness/i18n.ts` and
+  `e2e/tests/turn-creates.spec.ts` each define their own. Found by
+  Slice 7.9's simplifier pass (2026-12-13). **Settled by** one helper
+  in a lib module the app, the stories and `e2e/` can all import
+  (e2e can't load app barrels at runtime, so check where it may
+  import from first).
+
 - **OpenRouter's `anthropic/` ids get the converted schema under
   `force-on`.** `generateStructured` converts the sent schema on every
   strict wire, OpenRouter included (`sendsStrictSchema`,

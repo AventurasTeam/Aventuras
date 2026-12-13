@@ -22,7 +22,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
-import { t } from '@/lib/i18n'
+import { i18n, t } from '@/lib/i18n'
 import { ThemeProvider } from '@/lib/themes'
 
 import { SettingsShell, type RailGroup } from './settings-shell'
@@ -39,6 +39,7 @@ const BACK_TO_LIST = 'Back to the tab list'
 // A named theme, so Appearance's line doesn't follow whatever OS scheme the run has.
 const STORY_THEME_ID = 'parchment'
 const STORY_THEME_NAME = 'Parchment'
+const TRANSLATED_THEME_NAME = 'Pergamino'
 
 const STORY_GROUPS: readonly RailGroup<StorySettingsTabId>[] = STORY_SETTINGS_TAB_GROUPS.map(
   (group) => ({
@@ -461,6 +462,26 @@ export const AppSettingsPhoneRows: Story = {
     const appearance = screen.getByRole('tab', { name: new RegExp(`^${appTab('appearance')}`) })
     expect(within(appearance).getByText(STORY_THEME_NAME)).toBeVisible()
     expect(screen.getAllByText(STORY_THEME_NAME)).toHaveLength(1)
+  },
+}
+
+/** Phone list: Appearance's line reads the theme's name through t(), so a translation shows. */
+export const AppSettingsPhoneRowTranslatedTheme: Story = {
+  globals: PHONE_COMPACT,
+  decorators: withStoryTheme,
+  beforeEach: () => {
+    i18n.addResource('en', 'settings', 'themes.parchment', TRANSLATED_THEME_NAME)
+    // Written back, never deleted: a deleted key would leak into later stories in this worker.
+    return () => {
+      i18n.addResource('en', 'settings', 'themes.parchment', STORY_THEME_NAME)
+    }
+  },
+  render: () => <AppSettingsHarness initialTab={null} />,
+  play: async () => {
+    await expectPhoneRows(APP_SETTINGS_RAIL_TAB_IDS.length, t('settings:sections.generation'))
+    const appearance = screen.getByRole('tab', { name: new RegExp(`^${appTab('appearance')}`) })
+    expect(within(appearance).getByText(TRANSLATED_THEME_NAME)).toBeVisible()
+    expect(screen.queryByText(STORY_THEME_NAME)).toBeNull()
   },
 }
 

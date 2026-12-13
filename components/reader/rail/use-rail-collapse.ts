@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { useWindowDimensions } from 'react-native'
 
-import { setReaderRailCollapsed } from '@/lib/actions'
+import { AppSettingsStaleStoreError, setReaderRailCollapsed } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { appSettingsStore, readerRailStore, type AppSettingsSnapshot } from '@/lib/stores'
@@ -26,8 +26,8 @@ export function useRailCollapse(): {
   const settledPending = readerRailStore.useSettledPending()
   const collapsed = useRailShowsCollapsed()
 
-  // Retire once the store matches with every write settled: a resolved write may not have
-  // re-hydrated (failed reads report config-corrupt), and an earlier write can match by chance.
+  // Retire once the store matches with every write settled: a write can land with the store left
+  // stale, and an earlier write can match by chance.
   useEffect(() => {
     if (settledPending !== null && stored === settledPending) {
       readerRailStore.dispatchDisplay({ type: 'persisted', collapsed: stored })
@@ -37,12 +37,17 @@ export function useRailCollapse(): {
   const setCollapsed = useCallback((next: boolean) => {
     void readerRailStore
       .writeCollapsed(next, () => setReaderRailCollapsed(next, ctx))
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
+        // Landed with the store stale (C2): the toggle stays shown, as for a landed write.
+        if (error instanceof AppSettingsStaleStoreError) {
+          logger.warn('reader.rail_pref_write_stale', { collapsed: next })
+          return
+        }
         logger.error('reader.rail_pref_write_failed', {
           collapsed: next,
           error: error instanceof Error ? error.message : String(error),
-        }),
-      )
+        })
+      })
   }, [])
 
   return { collapsed, setCollapsed }

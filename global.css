@@ -11,9 +11,12 @@
     --text-xl: 20px;
     --text-2xl: 24px;
     --text-3xl: 30px;
-    --leading-tight: 1.25;
-    --leading-base: 1.5;
-    --leading-loose: 1.75;
+    --leading-xs: 16px;
+    --leading-sm: 20px;
+    --leading-lg: 28px;
+    --leading-reading-multiplier: 1;
+    /* useReaderFontScaleRoot overrides it inline on <html> from the stored step. */
+    --reader-font-scale: 1;
     --font-weight-regular: 400;
     --font-weight-medium: 500;
     --font-weight-semibold: 600;
@@ -654,6 +657,8 @@
    * indented reasoning streams parse as code blocks. */
   .narrative-html {
     overflow-wrap: break-word;
+    font-size: calc(var(--text-lg) * var(--reader-font-scale));
+    line-height: calc(28 / 18 * var(--leading-reading-multiplier));
   }
   .narrative-html pre {
     white-space: pre-wrap;

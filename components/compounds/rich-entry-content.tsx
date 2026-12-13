@@ -11,11 +11,15 @@ import type { RichEntryContentProps } from './rich-entry-content.types'
 // entry's z-index can't outrank app chrome.
 const HOST_STYLE: CSSProperties = { contain: 'layout paint' }
 
-// Mirrors global.css's .narrative-html baseline — document class selectors
-// don't reach into a shadow tree, only inherited properties do. Entry styles
-// come after, so provider CSS wins ties.
+// Mirrors .narrative-html: only inherited properties cross into a shadow tree. Entry styles
+// follow, so provider CSS wins ties.
 const BASELINE_CSS =
-  ':host{overflow-wrap:break-word}pre{white-space:pre-wrap}p{margin:4px 0}ol,ul{margin:4px 0}blockquote{border-left:2px solid var(--border);padding-left:8px;font-style:italic}code{font-family:var(--font-mono)}'
+  ':host{overflow-wrap:break-word;' +
+  'font-size:calc(var(--text-lg) * var(--reader-font-scale));' +
+  'line-height:calc(28 / 18 * var(--leading-reading-multiplier))}' +
+  'pre{white-space:pre-wrap}p{margin:4px 0}ol,ul{margin:4px 0}' +
+  'blockquote{border-left:2px solid var(--border);padding-left:8px;font-style:italic}' +
+  'code{font-family:var(--font-mono)}'
 
 export function RichEntryContent({ markedHtml }: RichEntryContentProps) {
   const hostRef = useRef<HTMLDivElement>(null)

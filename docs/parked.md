@@ -2637,9 +2637,10 @@ case.
 
 [`ui/foundations/typography.md → Reader font-size setting`](./ui/foundations/typography.md#reader-font-size-setting)
 ships v1 with the user-orthogonal reader font-size axis scoped to
-**reader entry content only** — prose body, entry titles, entry
-meta line. Body prose elsewhere (lore detail panes, entity
-descriptions, peek drawer prose, wizard prose) stays at locked
+**reader entry text only** — the sites listed in
+[`typography.md → Scope`](./ui/foundations/typography.md#scope). Body
+prose elsewhere (lore detail panes, entity descriptions, peek drawer
+prose, wizard prose) stays at locked
 sizes regardless of the user setting. Generalization to all body
 prose was considered and parked: scope-creep risks scaling things
 the user didn't intend (a `1.4×` lore-detail-pane likely looks
@@ -2722,8 +2723,9 @@ The visual identity foundations ship explicit-pick only — user
 selects one theme and that's what they get all day. Auto-following
 OS preference (switch from light theme to dark theme when the
 system goes dark) is not in v1. What v1 does ship is a
-**boot-time-only** OS seed: `themeId: 'system'` (the first-launch
-default) resolves against the OS scheme once per launch (see
+**resolve-time-only** OS read: `themeId: 'system'` (the first-launch
+default) resolves against the OS scheme at boot and when the pick is
+made (see
 [`ui/foundations/theming.md → Persistence`](./ui/foundations/theming.md#persistence));
 this entry covers live mid-session following with per-mode
 preferred themes.
