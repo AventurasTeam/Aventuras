@@ -11,7 +11,9 @@ import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/st
 import { resolveInitialTheme } from './seed'
 import { ThemeProvider } from './theme-provider'
 import { useTheme } from './use-theme'
+import { resolveThemeWithAccent } from '../core/derive-accent'
 import { themes } from '../core/registry'
+import type { Theme } from '../types'
 
 // react-native-web's Appearance caches its media query at import, so the scheme comes from here.
 const scheme = vi.hoisted(() => ({ value: 'light' as 'light' | 'dark' }))
@@ -35,6 +37,7 @@ beforeEach(() => {
   mounted.mockClear()
   document.documentElement.removeAttribute('data-theme')
   document.documentElement.classList.remove('dark')
+  document.documentElement.style.cssText = ''
 })
 
 afterEach(() => {
@@ -195,5 +198,157 @@ describe('ThemeProvider — following a themeId prop', () => {
     })
     expect(dataTheme()).toBe('default-light')
     expect(mounted).toHaveBeenCalledTimes(1)
+  })
+})
+
+const OVERRIDE = '#16a34a'
+const AUTHORED_DARK_ACCENT = '#2563eb'
+const ACCENT_GROUP = [
+  '--accent',
+  '--accent-hover',
+  '--accent-fg',
+  '--focus-ring',
+  '--selection-bg',
+] as const
+const SHARE = '--landed-tint-share'
+
+const defaultDark = themes.find((t) => t.id === 'default-dark')!
+const defaultLight = themes.find((t) => t.id === 'default-light')!
+
+/** The six override properties currently inline on <html>, unset ones left out. */
+function inlineAccent(): Record<string, string> {
+  const { style } = document.documentElement
+  return Object.fromEntries(
+    [...ACCENT_GROUP, SHARE]
+      .map((name) => [name, style.getPropertyValue(name)])
+      .filter(([, value]) => value !== ''),
+  )
+}
+
+/** What a provider must write for OVERRIDE on `theme`, per the separately tested derivation. */
+function derivedInline(theme: Theme): Record<string, string> {
+  const effective = resolveThemeWithAccent(theme, OVERRIDE)
+  const expected: Record<string, string> = Object.fromEntries(
+    ACCENT_GROUP.map((name) => [name, effective.colors[name]]),
+  )
+  if (effective.mode === 'dark') {
+    expected[SHARE] = `${Math.round(effective.landedTintShare * 100)}%`
+  }
+  return expected
+}
+
+function AccentRoot({
+  themeId,
+  accentOverride,
+  nested = false,
+}: {
+  themeId: string
+  accentOverride?: string | null
+  nested?: boolean
+}) {
+  return (
+    <ThemeProvider themeId={themeId} accentOverride={accentOverride}>
+      {nested ? <ThemeProvider initialThemeId="default-dark">{null}</ThemeProvider> : null}
+    </ThemeProvider>
+  )
+}
+
+describe('ThemeProvider — accent override (web)', () => {
+  it('an override on Default Dark writes the five accent tokens and the share inline on <html>', () => {
+    render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    const inline = inlineAccent()
+    expect(inline['--accent']).toBe(OVERRIDE)
+    expect(inline[SHARE]).toMatch(/^\d{1,3}%$/)
+    expect(inline).toEqual(derivedInline(defaultDark))
+  })
+
+  it('an absent, null or malformed override writes nothing', () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" />)
+    expect(inlineAccent()).toEqual({})
+    rerender(<AccentRoot themeId="default-dark" accentOverride={null} />)
+    expect(inlineAccent()).toEqual({})
+    rerender(<AccentRoot themeId="default-dark" accentOverride="red" />)
+    expect(inlineAccent()).toEqual({})
+  })
+
+  it('clearing the override removes all six', () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    expect(inlineAccent()).toEqual(derivedInline(defaultDark))
+
+    rerender(<AccentRoot themeId="default-dark" accentOverride={null} />)
+
+    expect(inlineAccent()).toEqual({})
+  })
+
+  it('switching to a theme that is not overridable removes all six', () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    expect(inlineAccent()).toEqual(derivedInline(defaultDark))
+
+    rerender(<AccentRoot themeId="parchment" accentOverride={OVERRIDE} />)
+
+    expect(inlineAccent()).toEqual({})
+  })
+
+  it('unmounting removes all six', () => {
+    const { unmount } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    expect(inlineAccent()).toEqual(derivedInline(defaultDark))
+
+    unmount()
+
+    expect(inlineAccent()).toEqual({})
+  })
+
+  it('switching dark to light drops the share and rewrites the five from the light surface', () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    expect(inlineAccent()).toEqual(derivedInline(defaultDark))
+
+    rerender(<AccentRoot themeId="default-light" accentOverride={OVERRIDE} />)
+
+    const light = derivedInline(defaultLight)
+    expect(light).not.toHaveProperty(SHARE)
+    expect(light['--selection-bg']).not.toBe(derivedInline(defaultDark)['--selection-bg'])
+    expect(inlineAccent()).toEqual(light)
+  })
+
+  it("a nested provider with no override, mounted and unmounted, leaves the outer's six", () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    const outer = derivedInline(defaultDark)
+    expect(inlineAccent()).toEqual(outer)
+
+    rerender(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} nested />)
+    expect(inlineAccent()).toEqual(outer)
+
+    rerender(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    expect(inlineAccent()).toEqual(outer)
+  })
+
+  it('a dormant override comes back: Default Dark → Parchment → Default Dark re-applies all six', () => {
+    const { rerender } = render(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+    rerender(<AccentRoot themeId="parchment" accentOverride={OVERRIDE} />)
+    expect(inlineAccent()).toEqual({})
+
+    rerender(<AccentRoot themeId="default-dark" accentOverride={OVERRIDE} />)
+
+    expect(inlineAccent()).toEqual(derivedInline(defaultDark))
+  })
+
+  it('useTheme() gives the effective theme, stable across re-renders, while themes stays the registry', () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ThemeProvider themeId="default-dark" accentOverride={OVERRIDE}>
+        {children}
+      </ThemeProvider>
+    )
+    const { result, rerender } = renderHook(() => useTheme(), { wrapper })
+    const effective = result.current.theme
+    expect(effective.id).toBe('default-dark')
+    expect(effective.colors['--accent']).toBe(OVERRIDE)
+    expect(result.current.themes).toBe(themes)
+    expect(result.current.themes.find((t) => t.id === 'default-dark')?.colors['--accent']).toBe(
+      AUTHORED_DARK_ACCENT,
+    )
+
+    rerender()
+
+    expect(result.current.theme).toBe(effective)
   })
 })

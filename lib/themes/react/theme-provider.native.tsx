@@ -4,6 +4,7 @@ import { View, useColorScheme } from 'react-native'
 
 import { resolveInitialTheme } from './seed'
 import { ThemeContext, type ThemeContextValue } from './theme-context'
+import { resolveThemeWithAccent } from '../core/derive-accent'
 import { themes as registryThemes } from '../core/registry'
 
 type ThemeSource =
@@ -19,12 +20,18 @@ type ThemeSource =
       themeId?: never
     }
 
-export type ThemeProviderProps = ThemeSource & { children: ReactNode }
+export type ThemeProviderProps = ThemeSource & {
+  children: ReactNode
+  /** Hex override of the accent group, honored on accentOverridable themes only; null or absent
+   *  keeps the authored accent. */
+  accentOverride?: string | null
+}
 
 export function ThemeProvider({
   children,
   themeId,
   initialThemeId,
+  accentOverride,
 }: ThemeProviderProps): ReactElement {
   const prefersDark = useColorScheme() === 'dark'
   const [activeId, setActiveId] = useState(
@@ -40,7 +47,12 @@ export function ThemeProvider({
   const setTheme = useCallback((id: string) => {
     if (registryThemes.some((t) => t.id === id)) setActiveId(id)
   }, [])
-  const theme = registryThemes.find((t) => t.id === activeId) ?? registryThemes[0]
+  const registryTheme = registryThemes.find((t) => t.id === activeId) ?? registryThemes[0]
+  const theme = useMemo(
+    () => resolveThemeWithAccent(registryTheme, accentOverride),
+    [registryTheme, accentOverride],
+  )
+  // --landed-tint-share is CSS-only: it matters inside the WebView documents, never to native views.
   const themeVars = useMemo(() => vars({ ...theme.colors, ...(theme.fonts ?? {}) }), [theme])
   const value = useMemo<ThemeContextValue>(
     () => ({ theme, setTheme, themes: registryThemes }),
