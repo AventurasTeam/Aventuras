@@ -126,9 +126,9 @@ function stripObject(
   )
 }
 
-// The member whose constants, enums and closed keys allow `value`, one holding every key it
-// requires first: a reply may leave out a key that has a default and still name its member. One
-// that takes each null as sent wins over one that takes a null only as the conversion's.
+// The member whose constants, enums, nulls and closed keys allow `value`. One holding every key it
+// requires comes first (a reply may leave out a key that has a default and still name its member),
+// and, of those, one taking each null as sent before one taking a null only as the conversion's.
 function memberFor(
   value: object,
   members: readonly unknown[],
@@ -138,11 +138,11 @@ function memberFor(
     const target = isJsonObject(member) ? deref(member, root, new Set()) : undefined
     return target === undefined ? [] : [target]
   })
-  const pick = (addedNulls: boolean): SchemaNode | undefined => {
-    const candidates = targets.filter((target) => couldBe(value, target, root, addedNulls))
-    return candidates.find((target) => holdsRequired(value, target)) ?? candidates[0]
-  }
-  return pick(false) ?? pick(true)
+  const asSent = targets.filter((target) => couldBe(value, target, root, false))
+  const withAddedNulls = targets.filter((target) => couldBe(value, target, root, true))
+  const complete = (candidates: readonly SchemaNode[]): SchemaNode | undefined =>
+    candidates.find((target) => holdsRequired(value, target))
+  return complete(asSent) ?? complete(withAddedNulls) ?? asSent[0] ?? withAddedNulls[0]
 }
 
 function couldBe(value: object, node: SchemaNode, root: SchemaNode, addedNulls: boolean): boolean {
@@ -158,6 +158,7 @@ function couldBe(value: object, node: SchemaNode, root: SchemaNode, addedNulls: 
     const prop = properties[key]
     const fixed = isJsonObject(prop) ? deref(prop, root, new Set()) : undefined
     if (fixed === undefined) return true
+    if (field === null) return admitsNull(fixed, root, new Set())
     if (Object.hasOwn(fixed, 'const') && fixed.const !== field) return false
     return !Array.isArray(fixed.enum) || fixed.enum.includes(field)
   })
