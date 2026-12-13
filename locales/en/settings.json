@@ -291,6 +291,20 @@
     },
     "writeFailed": "Couldn't save that setting. Try again."
   },
+  "data": {
+    "backup": {
+      "label": "Create backup…",
+      "description": "Saves all your stories, settings and assets to one file. Not available yet."
+    },
+    "restore": {
+      "label": "Restore from backup…",
+      "description": "Replaces everything in the app with a backup file. Not available yet."
+    },
+    "exportAll": {
+      "label": "Export all…",
+      "description": "Exports each of your stories as its own file. Not available yet. A single story is imported from the story list."
+    }
+  },
   "diagnostics": {
     "enableLabel": "Enable diagnostics capture",
     "enableHint": "Master gate for the diagnostics layer. Off by default.",

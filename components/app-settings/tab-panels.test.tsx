@@ -25,6 +25,9 @@ vi.mock('./panels/appearance-tab-panel', () => ({
 vi.mock('./panels/coming-soon-panel', () => ({
   ComingSoonPanel: () => <p data-testid="panel">coming soon</p>,
 }))
+vi.mock('./panels/data-tab-panel', () => ({
+  DataTabPanel: () => <p data-testid="panel">data</p>,
+}))
 vi.mock('./panels/diagnostics-tab-panel', () => ({
   DiagnosticsTabPanel: () => <p data-testid="panel">diagnostics</p>,
 }))
@@ -46,7 +49,7 @@ const BODY: Record<AppSettingsRailTabId, string> = {
   memory: 'embedder default',
   appearance: 'appearance',
   language: 'coming soon',
-  data: 'coming soon',
+  data: 'data',
   about: 'coming soon',
   diagnostics: 'diagnostics',
 }
