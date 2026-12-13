@@ -3659,13 +3659,20 @@ async function scaledSites(): Promise<Record<ScaledSite, Element>> {
 }
 
 // To one decimal: the calc lands on sub-pixel values such as 25.2.
-function computedSizes(sites: Record<ScaledSite, Element>): Record<ScaledSite, [number, number]> {
+function fontAndLeading(el: Element): [number, number] {
   const round = (value: string) => Math.round(parseFloat(value) * 10) / 10
-  const entries = Object.entries(sites).map(([name, el]) => {
-    const style = getComputedStyle(el)
-    return [name, [round(style.fontSize), round(style.lineHeight)]] as const
-  })
+  const style = getComputedStyle(el)
+  return [round(style.fontSize), round(style.lineHeight)]
+}
+
+function computedSizes(sites: Record<ScaledSite, Element>): Record<ScaledSite, [number, number]> {
+  const entries = Object.entries(sites).map(([name, el]) => [name, fontAndLeading(el)] as const)
   return Object.fromEntries(entries) as Record<ScaledSite, [number, number]>
+}
+
+function resetReaderScale() {
+  document.documentElement.style.removeProperty(READER_SCALE)
+  return () => document.documentElement.style.removeProperty(READER_SCALE)
 }
 
 // The locked chrome: the You badge's text and box, and the reply's action cluster.
@@ -3688,10 +3695,7 @@ function chromeBoxes(): [number, number][] {
 /** Scaled sites follow --reader-font-scale; chrome keeps its size (typography.md → Scope). */
 export const ReaderFontScaleOptIn: StoryT = {
   parameters: { layout: 'padded' },
-  beforeEach: () => {
-    document.documentElement.style.removeProperty(READER_SCALE)
-    return () => document.documentElement.style.removeProperty(READER_SCALE)
-  },
+  beforeEach: resetReaderScale,
   render: () => (
     <View className="flex-col gap-4" style={{ width: 600 }}>
       <View testID="scale-user">
@@ -3761,5 +3765,49 @@ export const ReaderFontScaleOptIn: StoryT = {
       footerLabel: [16.8, 22.4],
     })
     expect(chromeBoxes()).toEqual(chromeAtOne)
+  },
+}
+
+const SCALE_HEADING =
+  'The beacon on the northern headland flares twice before the whole harbour goes dark'
+
+// A fixed-length line-height inherited from the host would lay a wrapping heading's lines over each other.
+function expectHeadingLeadingClearsItsSize(heading: Element) {
+  const style = getComputedStyle(heading)
+  const lineHeight = parseFloat(style.lineHeight)
+  expect(Math.round(heading.getBoundingClientRect().height / lineHeight)).toBeGreaterThanOrEqual(2)
+  expect(lineHeight).toBeGreaterThanOrEqual(parseFloat(style.fontSize))
+}
+
+/** A rich entry's wrapping heading keeps leading of at least its own size; body text keeps canon's. */
+export const RichHeadingLeadingFollowsItsSize: StoryT = {
+  ...wrap,
+  beforeEach: resetReaderScale,
+  args: {
+    ...baseProps,
+    kind: 'ai_reply',
+    content: `<style>@keyframes x { to { opacity: 1 } }</style>\n\n# ${SCALE_HEADING}\n\n${SCALE_RICH}`,
+    meta: aiMeta,
+  },
+  play: async ({ canvasElement }) => {
+    const root = await waitFor(() => {
+      const host = Array.from(canvasElement.querySelectorAll('div')).find(
+        (div) => div.shadowRoot?.querySelector('h1') != null,
+      )
+      expect(host).toBeDefined()
+      return host!.shadowRoot!
+    })
+    const heading = root.querySelector('h1')!
+    const body = Array.from(root.querySelectorAll('p')).find(
+      (p) => p.textContent?.includes(SCALE_RICH) === true,
+    )
+    expect(body).toBeDefined()
+
+    expectHeadingLeadingClearsItsSize(heading)
+    expect(fontAndLeading(body!)).toEqual([18, 28])
+
+    document.documentElement.style.setProperty(READER_SCALE, '1.4')
+    expectHeadingLeadingClearsItsSize(heading)
+    expect(fontAndLeading(body!)).toEqual([25.2, 39.2])
   },
 }
