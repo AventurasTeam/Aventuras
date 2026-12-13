@@ -18,7 +18,7 @@ A theme is a TS module exporting:
 export interface Theme {
   id: string // stable identifier, persisted in app_settings
   name: string // canonical display name (verbatim default)
-  nameKey?: string // optional i18n key; when set, picker resolves via i18next
+  nameKey?: ThemeNameKey // optional i18n key, one of the four `settings:themes.*` keys; when set, picker resolves via i18next
   mode: 'light' | 'dark' // declared; drives `data-theme-mode` for platform-native CSS
   description?: string // optional one-liner shown in picker
   family?: string // optional grouping ("Default", "Slate") for picker UX
@@ -78,7 +78,7 @@ The two surfaces map intuitively:
   recognition.
 - **Descriptive themes** — Default Light, Default Dark, Parchment,
   Aventuras — declare `nameKey` (e.g.
-  `'foundations.themes.defaultLight'`) so i18next can localize.
+  `'settings:themes.defaultLight'`) so i18next can localize.
 
 The full `nameKey` policy across the curated gallery is canonical
 in [`themes.md → Gallery roster`](./themes.md#gallery-roster).
@@ -141,38 +141,52 @@ carries:
 
 ```ts
 app_settings.appearance: {
-  themeId: string                                 // registry id, or 'system' = seed from the OS scheme at boot
+  themeId: string                                 // registry id, or 'system' = the OS scheme's theme, read at boot and when picked
   readerFontScale: 'sm' | 'md' | 'lg' | 'xl'      // user-orthogonal reader prose scale — see typography.md
   density: 'default' | 'compact' | 'regular' | 'comfortable' // 'default' selects per-tier defaults — see spacing.md
   accentOverride?: string                         // hex; honored only when active theme has accentOverridable: true
+  showJumpToBottom: boolean                       // the reader's jump-to-bottom button; default true
+  readerRailCollapsed: boolean                    // the Browse rail's manual collapse preference; default false
 }
 ```
 
-App boot reads `appearance.themeId` and hands it to `ThemeProvider`
-(`initialThemeId`). `'system'` — the first-launch default — and any
-unknown id seed from the OS scheme, read **once per launch** (no live
-OS following; that's parked, see
+The root `ThemeProvider` follows the stored `appearance.themeId`:
+`app/_layout.tsx` passes it as the `themeId` prop, subscribed to
+`appSettingsStore`, and the provider resolves it at mount and again
+whenever it changes, with no remount. `'system'` — the first-launch
+default — and any unknown id take the theme matching the OS scheme,
+read when the id is resolved: at boot, and when the stored id changes
+to it. A re-render or a store rehydrate that leaves the id unchanged
+doesn't read the scheme again (no live OS following; that's parked,
+see
 [`parked.md → OS dark/light follow`](../../parked.md#os-darklight-follow)).
 A concrete registry id is a user pick and always wins over the OS.
 
 The provider is the **single writer** of the theme cascade onto the
-root element (`data-theme` + `class="dark"`), applied at provider
-mount — application never waits on a `useTheme` consumer mounting,
-so every screen renders the active theme from first paint. Theme
-picks flow back through `setTheme → onThemeChange →
-setAppearanceThemeId` (`lib/actions/settings/appearance.ts`), which
-writes the column and rehydrates the settings store; the mount seed
-itself is never written back, so a persisted `'system'` keeps
-tracking the OS across launches. User changes in
-[`App Settings · Appearance`](../screens/app-settings/app-settings.md#app--appearance)
-write through immediately (tab lands with M7.1).
+root element (`data-theme` and `class="dark"`), applied in a layout
+effect before first paint — application never waits on a `useTheme`
+consumer mounting, so every screen renders the active theme from first
+paint. A pick writes through `setAppearanceThemeId`
+(`lib/actions/settings/appearance.ts`), which writes the column and
+rehydrates the settings store; the root follows the stored id from
+there, so a write applies at once whoever makes it:
+[`App Settings · Appearance`](../screens/app-settings/app-settings.md#app--appearance),
+which writes each change immediately, or
+[onboarding's Step 1](../screens/onboarding/onboarding.md#step-1--app-basics)
+on `Next`. The theme `'system'` resolves to is never written back, so
+a persisted `'system'` keeps tracking the OS across launches.
+Providers with no store — the `'use dom'` documents, the dev
+entry-card document and Storybook's — take a mount-only
+`initialThemeId` and follow later changes through `setTheme`, which
+accepts registry ids only.
 
 ### First-launch defaults
 
 Default `themeId` is `'system'` (per
 [`themes.md → First-launch default`](./themes.md#first-launch-default)):
-boot resolves it against the OS scheme, once per launch, until the
-user picks a concrete theme. Default `readerFontScale` is `'md'`
+boot resolves it against the OS scheme until the user picks a concrete
+theme, and a later pick of `System` resolves it again then. Default
+`readerFontScale` is `'md'`
 (multiplier `1.0`). The implementation seeds `appearance` to these
 defaults on first boot or after a wipe.
 

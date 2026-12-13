@@ -231,8 +231,14 @@ steps risk "did anything change?" UX.
 
 ### Scale cascade
 
-Set as a CSS custom property at the document root, updated
-reactively from `app_settings`:
+Set as a CSS custom property at the document root. `global.css`'s
+`:root` declares it at `1`; one owner, `useReaderFontScaleRoot`
+(`lib/themes`), writes the stored step's multiplier inline on
+`document.documentElement` through `READER_FONT_SCALE_MULTIPLIERS`,
+and removes it on unmount. It mounts at the app root, which covers the
+reader on web and Electron, and in the reader document, which covers
+Android's WebView. The native app root has no `document`, so there it
+writes nothing:
 
 ```css
 :root {
@@ -251,13 +257,30 @@ Three terms multiply for reading-body line-height: locked leading
 × theme multiplier × user reader scale. All three default to 1.0;
 the calc collapses to the locked value when nothing's customized.
 
+A smaller scaled site uses its own size's pair in the same calc:
+`--text-xs` with `--leading-xs`, `--text-sm` with `--leading-sm`.
+
 ### Scope
 
-Applies to **reader entry content only**:
+Applies to **reader entry text only**. The reader renders no entry
+titles. Scaled sites, each sized from its own tokens in the calc
+above:
 
-- Prose body (the narrative text).
-- Entry titles (in-flow heads, not chrome).
-- Entry meta line (timestamps, visible-stats adjacent to prose).
+- Prose of `user_action`, `ai_reply` and `opening` entries and of the
+  streaming card, plain and rich (`--text-lg`).
+- The expanded reasoning block (`--text-lg`).
+- The edit-mode textarea (`--text-lg`), so entering edit doesn't
+  change the text's size.
+- System entries' text: the body (`--text-lg`) and the held-text
+  quote's text (`--text-sm`), so an error notice stays readable at
+  `XL`.
+- The world-time footer label, the entry meta line (`--text-xs`).
+
+Locked inside the reader, so tap targets don't move: the head row
+(badges, token count, reasoning toggle), the cut-off and content-edit
+notices, the world-state, token and prompt-section panels, the action
+cluster, and in system entries the held-text label, its copy action
+and the fix, retry and dismiss buttons.
 
 Out of scope:
 
@@ -271,17 +294,21 @@ Out of scope:
 Implementation note: the reader's component tree opts in by
 referencing `--reader-font-scale` in the size calc. Surfaces that
 don't reference it are unaffected. No CSS-scope-wrapper magic;
-explicit at component level.
+explicit at component level. `.narrative-html` (plain prose, the
+reasoning block and system bodies) and the rich-entry shadow host
+carry the calc in CSS; the other sites use the Tailwind utilities
+`text-reader-xs`, `text-reader-sm` and `text-reader-lg`, each the calc
+for its size with the three-term line height.
 
 ### UI surface
 
 [`App Settings · Appearance`](../screens/app-settings/app-settings.md#app--appearance)
 gains a stepped picker for reader font size. Order on the
-Appearance panel: **Theme → Reader font size →
-(conditional) Accent override.** Control shape: 4-state segmented
-control labeled `S` / `M` / `L` / `XL`. Live preview is the
-reader itself; the Settings panel doesn't embed a sample
-paragraph.
+Appearance panel: **Theme → Density → Reader font size →
+(conditional) Accent override → the jump-to-bottom switch.** Control
+shape: 4-state segmented control labeled `S` / `M` / `L` / `XL`. Live
+preview is the reader itself; the Settings panel doesn't embed a
+sample paragraph.
 
 ## Cross-platform font resolution
 

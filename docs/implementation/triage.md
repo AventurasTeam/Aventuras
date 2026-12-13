@@ -974,3 +974,117 @@ slice-planning gate forces its resolution before that slice is planned.
   `:354`). Older than Slice 7.8. Found at Slice 7.8's review
   (2026-12-07). **Settled by** the same check in `embed` and
   `smokeTest`.
+
+- **Curated accent swatches are announced by hex, not slot name.**
+  [`color.md → Recommended starting palette`](../ui/foundations/color.md#recommended-starting-palette)
+  says slot names double as each swatch's `aria-label` and tooltip,
+  but `ColorPicker` labels a curated swatch with its hex
+  (`components/ui/color-picker.tsx:429`, `ariaLabel={swatch}`), so a
+  screen reader reads "#2563eb". Its `swatches` prop takes bare hexes,
+  so no slot name reaches it. Older than Slice 7.9, whose E2E locator
+  (`appSettings.accentSwatch` in `e2e/locators/settings.ts`) matches
+  the hex for that reason. Found while planning Slice 7.9
+  (2026-12-13). **Settled by** `ColorPicker` taking labelled swatches,
+  or color.md dropping the claim, and the locator following.
+
+- **The reader's edit textarea shows fewer lines once scaled.** Slice
+  7.9 scales the edit-mode textarea with the reader font size
+  (`text-reader-lg`), but `Textarea` caps its height from a fixed
+  20 px line (`components/ui/textarea-envelope.ts`,
+  `TEXTAREA_LINE_HEIGHT_PX`, `maxRows` 10). So about 7 lines show
+  before it scrolls at `M`, and about 5 at `XL`, down from 10. On web
+  the textarea stays `resize-y`. Found while planning Slice 7.9
+  (2026-12-13). **Settled by** the envelope taking the rendered line
+  height, or the entry card passing a scale-aware `maxRows`.
+
+- **A schema-rejected appearance value stops boot at the recovery
+  screen, where canon says it falls back.**
+  [`theming.md → Backup / restore + invalid themeId`](../ui/foundations/theming.md#backup--restore--invalid-themeid)
+  promises a silent fallback to first-launch defaults for a malformed
+  `appearance`, and
+  [`typography.md → Persistence`](../ui/foundations/typography.md#persistence)
+  says a malformed `readerFontScale` seeds `'md'`. But
+  `lib/stores/app-settings/app-settings.ts:103` runs
+  `appSettingsConfigSchema.parse(raw)`, which throws into the recovery
+  screen, and `lib/actions/settings/normalize.ts:74-75` skips a row the
+  schema rejects. Already true for `density`; the `readerFontScale`
+  enum adds a path (a downgrade from a build with a fifth key). Found
+  while implementing Slice 7.9 (2026-12-13). **Settled by** a
+  per-field fallback in the parse, or canon naming the recovery screen.
+
+- **Accent selection criterion 2 fails for seven swatch and theme
+  pairs.** [`color.md`](../ui/foundations/color.md#recommended-starting-palette)
+  requires `--accent × --bg-base ≥ 3:1` on every theme's canvas; these
+  fall short: parchment orange 2.88, parchment green 2.67,
+  catppuccin-latte green 2.91, catppuccin-mocha indigo 2.61,
+  tokyo-night indigo 2.72, cyberpunk indigo 2.93, aventuras indigo
+  2.53. No test guards it (Slice 7.9's sweep covers criteria 1 and 3 on
+  accent-overridable themes); it matters for a per-story accent on any
+  theme. Found while implementing Slice 7.9 (2026-12-13). **Settled
+  by** a test over every theme and swatch, then a palette change or a
+  criterion that names the exceptions.
+
+- **A nested storeless `ThemeProvider` leaves its `data-theme`
+  behind.** The `data-theme` and `.dark` layout effect in
+  `lib/themes/react/theme-provider.tsx` has no cleanup, so a nested
+  provider seeded with another theme (Storybook nesting, the dev
+  entry-card document on web) leaves its `data-theme` on `<html>`
+  after it unmounts; with a root accent override its colors then show
+  under the root's inline accent. Found while implementing Slice 7.9
+  (2026-12-13). **Settled by** the effect restoring the previous
+  values on cleanup.
+
+- **spacing.md puts the web `data-density` on the root element; the
+  provider writes it on `<body>`.**
+  [`spacing.md → Density toggle`](../ui/foundations/spacing.md#density-toggle)
+  says "root element gets `data-density`", but
+  `lib/density/react/density-provider.tsx` sets it on
+  `document.body` (as `global.css` documents), and Slice 7.9's
+  acceptance criteria and E2E read `<body>`. Found while implementing
+  Slice 7.9 (2026-12-13). **Settled by** spacing.md naming the body.
+
+- **`global.css` names the regular weight `--font-weight-regular`;
+  typography.md names it `--font-weight-normal`.** `global.css:20`
+  against the table in
+  [`typography.md → Weights`](../ui/foundations/typography.md#weights).
+  Found while implementing Slice 7.9 (2026-12-13). **Settled by**
+  renaming one to match the other, after a grep for consumers.
+
+- **The dev entry-card document ignores the stored appearance and can
+  mask it on web.** `components/dev/entry-card-dev-document.tsx:174-175`:
+  on web it renders inline under the root and its storeless
+  `DensityProvider` writes the `'default'`-resolved `data-density` on
+  `<body>`, masking a stored density until it next changes; it also
+  gets none of the three settings props the reader document now takes.
+  Dev tooling only. Found while implementing Slice 7.9 (2026-12-13).
+  **Settled by** the dev document taking the stored density, accent
+  and font scale as props, or no density provider on web.
+
+- **`min-h-touch` isn't in tailwind-merge's `min-h` group.** The
+  `min-h` entry of `extendTailwindMerge` in `lib/utils.ts` (`:47`)
+  lists only the control-height values, so merging `min-h-touch` with
+  `min-h-0` keeps both and a caller can't override the phone floor, at
+  every `min-h-touch` site. Found while implementing Slice
+  7.9 (2026-12-13). **Settled by** adding `touch` to that group, with
+  a test.
+
+- **forms.md's SwitchRow pattern drifted from the component.**
+  [`forms.md → SwitchRow`](../ui/patterns/forms.md#switchrow-pattern)
+  (`:577`, `:584`, `:591`, `:598`) documents press feedback as
+  `bg-bg-raised` (code: `bg-tint-press` and `bg-tint-hover`), an inner
+  Switch with `pointerEvents="none"` (code: `SwitchVisual`), an API
+  without `leading` or `disabledReason`, and a layout bullet without
+  `items-start` for a leading element or the phone floor that
+  [`touch.md`](../ui/foundations/mobile/touch.md) requires
+  (`components/compounds/switch-row.tsx`). Found while implementing
+  Slice 7.9 (2026-12-13). **Settled by** rewriting those bullets from
+  the component.
+
+- **`Select`'s radio rows have no phone-tier touch floor.**
+  `components/ui/select.tsx` (the `RadioBranch` items, around
+  `:654-675`) carry no `min-h-touch`; at compact a single-line row
+  computes to about 34 px, under
+  [`touch.md`](../ui/foundations/mobile/touch.md)'s floor for a
+  tappable list row (computed from the classes, not measured). Found
+  while implementing Slice 7.9 (2026-12-13). **Settled by** the row
+  taking the floor on phone, as `SwitchRow` does.

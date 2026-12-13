@@ -35,8 +35,8 @@ the active theme from the OS scheme (`prefers-color-scheme`),
 picking the first registry entry of the matching mode
 (`default-light` / `default-dark`). The OS preference **is** an
 expressed preference, so honoring it beats forcing light on
-dark-mode users; it is read once per launch — live mid-session
-following stays parked (see
+dark-mode users; it is read at boot and when the user picks `System`
+— live mid-session following stays parked (see
 [`parked.md → OS dark/light follow`](../../parked.md#os-darklight-follow)).
 A user-picked theme persists as a concrete id in
 `app_settings.appearance.themeId` per
@@ -129,7 +129,7 @@ monospace stack the locked line-heights were calibrated against.
 ## 1. Default Light
 
 `id: 'default-light'` · light · accent-overridable · Default
-family · `nameKey: 'foundations.themes.defaultLight'`
+family · `nameKey: 'settings:themes.defaultLight'`
 
 Neutral, lightweight. Off-white canvas (not pure-white — easier
 on the eye on prolonged sessions), near-black text, soft borders.
@@ -177,7 +177,7 @@ auto-flip.
 ## 2. Default Dark
 
 `id: 'default-dark'` · dark · accent-overridable · Default
-family · `nameKey: 'foundations.themes.defaultDark'`
+family · `nameKey: 'settings:themes.defaultDark'`
 
 Truly neutral charcoal canvas — barely-cool tint, no slate-blue
 cast. The accent override needs the canvas not to fight whatever
@@ -223,7 +223,7 @@ default-accent derivation pairs clear AA across the sample set.
 
 ## 3. Parchment
 
-`id: 'parchment'` · light · opinionated · `nameKey: 'foundations.themes.parchment'`
+`id: 'parchment'` · light · opinionated · `nameKey: 'settings:themes.parchment'`
 
 Warm cream paper canvas, deep ink-brown text, russet accent.
 Reads as hand-pressed paper + dip-pen ink. Pinned serif (Charter /
@@ -569,7 +569,7 @@ structurally-locked radii.
 ## 10. Aventuras
 
 `id: 'aventuras'` · dark · opinionated ·
-`nameKey: 'foundations.themes.aventuras'`
+`nameKey: 'settings:themes.aventuras'`
 
 The brand statement. Deep navy canvas keyed to the [app icon's](../../../assets/images/icon.png)
 background hue; warm cream foreground keyed to the icon's mark

@@ -246,9 +246,20 @@ Serializable props in (native → document):
   `unknown` cut-off notice's fix label, `Fix profile` or `Fix story
 override` by whether the story overrides narrative now, which the
   reader host always supplies; a `window` cut-off renders `Set window`
-  instead), theme id, `accentOverride` (so the inner `ThemeProvider`
-  applies derived `--selection-bg` and dark `--landed-tint-share`), and
-  token values, and other settings-derived flags.
+  instead), theme id, and the appearance the document can't read for
+  itself, which the host reads subscribed, from `appSettingsStore` and
+  `useDensity`, so a change re-emits without the document reopening:
+  - `accentOverride`, a hex or `null` (`null`, not an absent key, says
+    cleared in every emission), so the inner `ThemeProvider` applies
+    derived `--selection-bg` and dark `--landed-tint-share`;
+  - `density`, the host's resolved density (`compact`, `regular` or
+    `comfortable`), never the stored setting: `'default'` would
+    resolve against the WebView's own width and could disagree with
+    the host;
+  - `readerFontScale`, the stored step, which the document's
+    `useReaderFontScaleRoot` writes as `--reader-font-scale`
+    ([`typography.md → Scale cascade`](../foundations/typography.md#scale-cascade));
+  - and other settings-derived values and flags.
 - `syncNonce` — bumped by the host whenever it must force a full
   prop re-emission (see handshake).
 

@@ -32,7 +32,11 @@ Cross-cutting principles that govern this surface are in
 │                                                              │
 │   Language    [English ▾]                                    │
 │   Theme       [System ▾]                                     │
-│   Density     [Default ▾]                                    │
+│   Density     (•) Default — Compact on desktop,              │
+│                   Regular on phone and tablet                │
+│               ( ) Compact                                    │
+│               ( ) Regular                                    │
+│               ( ) Comfortable                                │
 │                                                              │
 │                                                              │
 │                                                              │
@@ -103,7 +107,8 @@ Three fields, all with defaults:
   visual identity pass. Same control as
   [App Settings · Appearance](../app-settings/app-settings.md#app--appearance).
   The list opens with a `System` entry, the default, which picks a
-  theme from the OS's light or dark scheme once per launch
+  theme from the OS's light or dark scheme at launch, and again when
+  the pick is written
   ([`theming.md → Persistence`](../../foundations/theming.md#persistence));
   following the OS live, mid-session, is parked
   ([`parked.md`](../../../parked.md#os-darklight-follow)).
@@ -112,11 +117,10 @@ Three fields, all with defaults:
   per [`spacing.md → Density toggle`](../../foundations/spacing.md#density-toggle)).
   Four options: `Default` (recommended, with subtitle "Compact on
   desktop, Regular on phone and tablet"), `Compact`, `Regular`,
-  `Comfortable`. Cascade picks dropdown render mode (4 options
-  with descriptions on `Default` triggers radio; the other three
-  flatten — final render mode resolves at impl per
-  [forms.md cascade](../../patterns/forms.md#auto-derivation-cascade)).
-  Same control surfaces in
+  `Comfortable`. A radio group on every tier: the description on
+  `Default` makes the
+  [forms.md cascade](../../patterns/forms.md#auto-derivation-cascade)
+  pick radio. Same control surfaces in
   [App Settings · Appearance](../app-settings/app-settings.md#app--appearance).
 
 `Next →` advances to Step 2 and writes the three values:

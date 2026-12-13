@@ -1051,8 +1051,13 @@ don't reflect changes here. Stories edit their own palette in
 
 ## APP · Appearance
 
-Theme picker, reader font size, conditional accent override. The
-visual identity contract that backs this surface lives in
+Five controls, in this order: Theme, Density, Reader font size, the
+conditional Accent override, and the jump-to-bottom switch. An
+instant tab ([Save session](#save-session)): each control writes
+through its setter at once, with no Save bar, and the app applies the
+value at once. A write that fails leaves the control on the stored
+value and toasts `Couldn't save that setting. Try again.` The visual
+identity contract that backs this surface lives in
 [`foundations/`](../../foundations/README.md) — this section
 describes the form-shaped affordance only.
 
@@ -1061,17 +1066,25 @@ gallery from the
 [theme registry](../../foundations/theming.md#theme-registry).
 Each entry is a palette, mode-declared (`light` / `dark`); pairing
 between modes is an authoring convention, not a system feature.
-Defaults to `'system'` alongside the curated gallery in
-[`theming.md`](../../foundations/theming.md#theme-registry).
+`System` is the first entry and the default (stored `'system'`): it
+applies the theme matching the OS scheme as read at boot and when the
+pick is made
+([`theming.md → Persistence`](../../foundations/theming.md#persistence)).
+The registry follows in its order. A stored id the registry doesn't
+hold shows `System`, which is how boot treats it. An entry's name
+comes through `t()` when its theme declares a `nameKey`
+([`theming.md → Translation of theme names`](../../foundations/theming.md#translation-of-theme-names)).
 Future user-authored themes (parked-until-signal per
 [`parked.md`](../../../parked.md#user-authored-themes)) extend the
 same gallery without changing the picker shape.
 
-**Reader font size** is a 4-state `S` / `M` / `L` / `XL` segment.
-Persists at
+**Reader font size** is a 4-state `S` / `M` / `L` / `XL` segment,
+set explicitly: Select's cascade alone would pick a dropdown at four
+options. Persists at
 [`app_settings.appearance.readerFontScale`](../../foundations/typography.md#reader-font-size-setting)
-and scales reader entry content only — prose body, entry titles,
-entry meta. Reader-side chrome (top-bar, action buttons, toolbar)
+and scales reader entry text only, at the sites
+[`typography.md → Scope`](../../foundations/typography.md#scope)
+lists. Reader-side chrome (top-bar, action buttons, toolbar)
 and the rest of the app (lore detail panes, peek drawer, wizard
 prose) stay at locked sizes. Live preview is the reader itself —
 no embedded sample paragraph here. Default `M` (multiplier `1.0`).
@@ -1113,6 +1126,15 @@ elsewhere. `Comfortable` density helps users with motor
 difficulties (larger tap targets) but isn't a substitute for
 proper a11y affordances; OS-level accessibility settings (text
 size, bold text, reduced motion) still apply on top.
+
+**Jump-to-bottom switch.** A
+[SwitchRow](../../patterns/forms.md#switchrow-pattern) labelled
+`Jump-to-bottom button`, with the hint "Show a button back to the
+newest entry while you're scrolled up", over
+`app_settings.appearance.showJumpToBottom` (default on). Off hides
+the reader's
+[jump-to-bottom button](../reader-composer/reader-composer.md#jump-buttons)
+entirely.
 
 ## APP · Language
 

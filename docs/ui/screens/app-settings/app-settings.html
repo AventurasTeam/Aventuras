@@ -1578,11 +1578,11 @@
         <!-- APPEARANCE -->
         <div class="tab-panel" data-panel="appearance">
           <div class="tab-title">Appearance</div>
-          <div class="tab-subtitle">Theme + density + reader font size + conditional accent. Backed by <code>docs/ui/foundations/</code>.</div>
+          <div class="tab-subtitle">Theme, density, reader font size, conditional accent and the jump-to-bottom button. Each control writes at once. Backed by <code>docs/ui/foundations/</code>.</div>
 
           <div class="field-row">
             <div class="field-label">theme
-              <span class="hint">dropdown &mdash; System (default, follows the OS scheme at launch) + curated gallery</span>
+              <span class="hint">dropdown &mdash; System first (default: the OS scheme's theme, read at launch and when picked), then the curated gallery</span>
             </div>
             <div class="input-select"><span>System</span><span style="color: var(--ink-faint);">&#9662;</span></div>
           </div>
@@ -1594,9 +1594,14 @@
           </div>
           <div class="field-row">
             <div class="field-label">reader font size
-              <span class="hint">scales reader entry content only &mdash; prose body, entry titles, meta</span>
+              <span class="hint">scales reader entry text only &mdash; prose, the world-time line, system entries; chrome stays locked</span>
             </div>
-            <div class="input-select" title="4 options &middot; cardinality &gt; 3 &rarr; dropdown per Select cascade"><span>M</span><span style="color: var(--ink-faint);">&#9662;</span></div>
+            <div class="segment" title="4 options &middot; segment set explicitly (the cascade alone would pick a dropdown)">
+              <span class="seg">S</span>
+              <span class="seg active">M</span>
+              <span class="seg">L</span>
+              <span class="seg">XL</span>
+            </div>
           </div>
           <div class="field-row">
             <div class="field-label">accent
@@ -1619,6 +1624,13 @@
             <div style="font-size: 11px; color: var(--ink-faint); padding-top: 0;">
               (custom opens Popover &middot; desktop / Sheet &middot; mobile: [cross-platform color picker library] + hex field + preview swatch + &#9888; contrast warning if derived `--accent-fg &times; --accent` &lt; 4.5:1 + [Cancel] [Apply]; warn-but-allow)
             </div>
+          </div>
+          <div class="switch-row" role="switch" aria-checked="true">
+            <div class="switch-row-text">
+              <div class="switch-row-label">jump-to-bottom button</div>
+              <div class="switch-row-hint">show a button back to the newest entry while you're scrolled up</div>
+            </div>
+            <span class="toggle on"></span>
           </div>
         </div>
 
