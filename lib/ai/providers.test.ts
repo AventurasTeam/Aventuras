@@ -636,22 +636,23 @@ describe('createProviderModel · custom JSON', () => {
   })
 
   // One model, `calls` generations on it: a log at build shows once, however many calls follow.
-  async function sentBodies(
-    type: WireType,
-    settings: ModelSettings,
-    calls = 1,
-  ): Promise<(Record<string, unknown> | undefined)[]> {
+  async function sentTexts(type: WireType, settings: ModelSettings, calls = 1): Promise<string[]> {
     const wire = captureWire(type)
+    const texts: string[] = []
     const model = createProviderModel(wireProvider(type), WIRE_MODEL_IDS[type], {
       settings,
       actionId: 'act_1',
-      fetch: wire.fetch,
+      fetch: async (input, init) => {
+        const request = new Request(input, init)
+        texts.push(await request.clone().text())
+        return wire.fetch(request)
+      },
     })
     for (let call = 0; call < calls; call++) {
       await generateText({ model, prompt: 'hi', maxOutputTokens: 500, maxRetries: 0 })
     }
-    expect(wire.requests).toHaveLength(calls)
-    return wire.requests.map((request) => request.body)
+    expect(texts).toHaveLength(calls)
+    return texts
   }
 
   const droppedLogs = () =>
@@ -662,12 +663,12 @@ describe('createProviderModel · custom JSON', () => {
     async (type) => {
       const { customJson, sent } = CUSTOM_KEY[type]
 
-      const [body] = await sentBodies(type, { customJson })
+      const [text] = await sentTexts(type, { customJson })
 
-      expect(body).toMatchObject(sent)
+      expect(JSON.parse(String(text))).toMatchObject(sent)
       const captured = getDiagnosticsSnapshot().httpCalls
       expect(captured).toHaveLength(1)
-      expect(JSON.parse(String(captured[0]?.requestBody))).toEqual(body)
+      expect(captured[0]?.requestBody).toBe(text)
       expect(droppedLogs()).toEqual([])
     },
   )
@@ -677,8 +678,8 @@ describe('createProviderModel · custom JSON', () => {
     async (type) => {
       const { customJson, dropped } = RESERVED_ONLY[type]
 
-      const [plain] = await sentBodies(type, {})
-      const merged = await sentBodies(type, { customJson }, 2)
+      const [plain] = await sentTexts(type, {})
+      const merged = await sentTexts(type, { customJson }, 2)
 
       expect(merged).toEqual([plain, plain])
       expect(droppedLogs()).toEqual(
