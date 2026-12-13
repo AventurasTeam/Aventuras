@@ -22,23 +22,27 @@ export type ProviderModelOptions = {
   /** The call's resolved settings: the story override's when one stands for the slot. */
   readonly settings: ModelSettings
   readonly actionId?: string
-  /** Replaces the platform fetch under the capture wrapper; absent, the stub's scenario fetch. */
+  /** Under the capture wrapper, replaces the platform fetch, or the stub's scenario fetch. */
   readonly fetch?: typeof fetch
 }
 
-type AdapterInput = {
-  readonly provider: ProviderInstanceWithStub
+type AdapterType = ProviderInstanceWithStub['type']
+
+type AdapterInput<T extends AdapterType> = {
+  readonly provider: ProviderInstanceWithStub & { readonly type: T }
   readonly modelId: string
   readonly options: ProviderModelOptions
   /** The capture wrapper over the call's injected fetch, else `fallback`, else the platform's. */
   readonly captureFetch: (fallback?: typeof fetch) => typeof fetch
 }
 
-type Adapter = (input: AdapterInput) => LanguageModel
+type Adapter<T extends AdapterType> = (input: AdapterInput<T>) => LanguageModel
 
-function baseOf(type: ProviderType, provider: ProviderInstanceWithStub): string {
-  const base = providerBase(type, provider.endpoint)
-  if (base === null) throw new Error(`Provider "${provider.id}" (${type}) requires an endpoint`)
+function baseOf(provider: ProviderInstanceWithStub & { readonly type: ProviderType }): string {
+  const base = providerBase(provider.type, provider.endpoint)
+  if (base === null) {
+    throw new Error(`Provider "${provider.id}" (${provider.type}) requires an endpoint`)
+  }
   return base
 }
 
@@ -48,14 +52,16 @@ const THINK_TAG_TYPES: ReadonlySet<ProviderType> = new Set<ProviderType>([
   'openai-compatible',
 ])
 
+type CompatibleType = 'nanogpt' | 'nvidia-nim' | 'openai-compatible'
+
 // The name keys the adapter's provider options, so it is fixed per type, never the display name.
-function compatible(type: ProviderType, name: string): Adapter {
+function compatible(name: string): Adapter<CompatibleType> {
   return ({ provider, modelId, options, captureFetch }) =>
     wrapLanguageModel({
       model: createOpenAICompatible({
         name,
         apiKey: provider.apiKey,
-        baseURL: baseOf(type, provider),
+        baseURL: baseOf(provider),
         headers: { ...provider.customHeaders },
         // Without stream_options most servers report no usage on a stream (architecture.md →
         // Truncation cross-check).
@@ -65,7 +71,9 @@ function compatible(type: ProviderType, name: string): Adapter {
         fetch: captureFetch(),
       })(modelId),
       middleware: [
-        ...(THINK_TAG_TYPES.has(type) ? [extractReasoningMiddleware({ tagName: 'think' })] : []),
+        ...(THINK_TAG_TYPES.has(provider.type)
+          ? [extractReasoningMiddleware({ tagName: 'think' })]
+          : []),
         // 3.x fails a stream that closes with no finish_reason; the app reads one as interrupted.
         noFinishSignalMiddleware(),
       ],
@@ -74,27 +82,27 @@ function compatible(type: ProviderType, name: string): Adapter {
 
 // Every adapter lowercases its headers, the later value winning: the user's, spread last, replace
 // a fixed or auth header of the same name in any case.
-const ADAPTERS: Readonly<Record<ProviderInstanceWithStub['type'], Adapter>> = {
+const ADAPTERS: { readonly [T in AdapterType]: Adapter<T> } = {
   anthropic: ({ provider, modelId, captureFetch }) => {
-    const baseURL = baseOf('anthropic', provider)
+    const baseURL = baseOf(provider)
     return createAnthropic({
       apiKey: provider.apiKey,
       baseURL,
-      headers: { ...browserAccessHeaders('anthropic', baseURL), ...provider.customHeaders },
+      headers: { ...browserAccessHeaders(provider.type, baseURL), ...provider.customHeaders },
       fetch: captureFetch(),
     })(modelId)
   },
   openai: ({ provider, modelId, captureFetch }) =>
     createOpenAI({
       apiKey: provider.apiKey,
-      baseURL: baseOf('openai', provider),
+      baseURL: baseOf(provider),
       headers: { ...provider.customHeaders },
       fetch: captureFetch(),
     })(modelId),
   google: ({ provider, modelId, captureFetch }) =>
     createGoogle({
       apiKey: provider.apiKey,
-      baseURL: baseOf('google', provider),
+      baseURL: baseOf(provider),
       headers: { ...provider.customHeaders },
       fetch: captureFetch(),
     })(modelId),
@@ -103,15 +111,15 @@ const ADAPTERS: Readonly<Record<ProviderInstanceWithStub['type'], Adapter>> = {
     createOpenRouter({
       compatibility: 'strict',
       apiKey: provider.apiKey,
-      baseURL: baseOf('openrouter', provider),
+      baseURL: baseOf(provider),
       appName: 'Aventuras',
       appUrl: APP_HOMEPAGE,
       headers: { ...provider.customHeaders },
       fetch: captureFetch(),
     }).chat(modelId),
-  nanogpt: compatible('nanogpt', 'nanogpt'),
-  'nvidia-nim': compatible('nvidia-nim', 'nvidiaNim'),
-  'openai-compatible': compatible('openai-compatible', 'openaiCompatible'),
+  nanogpt: compatible('nanogpt'),
+  'nvidia-nim': compatible('nvidiaNim'),
+  'openai-compatible': compatible('openaiCompatible'),
   stub: ({ provider, modelId, captureFetch }) => {
     if (typeof __DEV__ !== 'undefined' && !__DEV__) {
       throw new Error("Provider type 'stub' is not available in production builds")
@@ -121,6 +129,10 @@ const ADAPTERS: Readonly<Record<ProviderInstanceWithStub['type'], Adapter>> = {
       fetch: captureFetch(makeScenarioFetch(modelId as StubScenario)),
     })('claude-3-haiku-20240307')
   },
+}
+
+function adapterFor<T extends AdapterType>(type: T): Adapter<T> {
+  return ADAPTERS[type]
 }
 
 type BodyRewrite = (body: Record<string, unknown>) => Record<string, unknown>
@@ -150,7 +162,7 @@ export function createProviderModel(
 ): LanguageModel {
   registerProviderSecrets(provider)
   const rewriteBody = customJsonRewrite(provider, options)
-  return ADAPTERS[provider.type]({
+  return adapterFor(provider.type)({
     provider,
     modelId,
     options,
