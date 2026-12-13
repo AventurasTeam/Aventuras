@@ -72,8 +72,7 @@ module.exports = {
         ui: 'var(--font-ui)',
         mono: 'var(--font-mono)',
       },
-      // typography.md → Scale cascade: reader entry content opts in; chrome keeps the fixed steps. The
-      // leading is the pair's px ratio, unitless so text sized inline inherits it as a factor.
+      // typography.md → Scale cascade: reader entry text only; each leading is its px pair's ratio.
       fontSize: {
         'reader-xs': [
           'calc(var(--text-xs) * var(--reader-font-scale))',
