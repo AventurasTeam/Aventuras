@@ -829,4 +829,104 @@ change amends the scope above.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### The language proof
+
+The proof ran on worker slot 1, with a temporary pseudo-locale under
+`nl`, not the slice's default `de`. The unit and story tests register
+a `de` fixture through `__addTestUiLanguage` and drop it with
+`__resetUiLanguages`, which a bundled `de` would have collided with.
+Desktop dev's first two checks ran at `f564ff113`, each fix's recheck
+at its own commit; the other desktop checks, Android and the packaged
+app ran at `f98169429`. `scripts/pseudo-locale.ts` generated the
+locale and stays, so 7.13 can make its own:
+`pnpm exec tsx scripts/pseudo-locale.ts <code> <languageName>`.
+
+| Check                                                                                                            | Platform                                                   | Date                             | Result                                    |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------- | ----------------------------------------- |
+| Fresh database, OS `nl`: row seeded `nl`, first screen marked                                                    | desktop dev                                                | 2026-12-13                       | pass                                      |
+| Every top-level screen in `nl`                                                                                   | desktop dev                                                | 2026-12-13                       | pass after five fixes (Strings, below)    |
+| Language tab: pick `nl`, restart line, UI stays English; restart applies                                         | desktop dev                                                | 2026-12-13                       | pass                                      |
+| Recovery screen in `nl` (OS `nl`, corrupt row); Reset writes `nl`                                                | desktop dev                                                | 2026-12-13                       | pass                                      |
+| Rebuild from the dev page: strings at once, theme kept, no overlay left, sheet opens and closes, nothing written | desktop dev                                                | 2026-12-13                       | pass                                      |
+| Right-click menu in `nl`                                                                                         | desktop dev                                                | 2026-12-13                       | pass, captured                            |
+| Packaged, fresh `userData`, OS `nl`: menu marked, row seeded `nl`                                                | packaged (`linux-unpacked`)                                | 2026-12-14                       | pass                                      |
+| Packaged, stored `nl`, OS English: menu marked                                                                   | packaged                                                   | 2026-12-14                       | pass                                      |
+| Packaged boot dialog, unopenable database, OS `nl`                                                               | packaged                                                   | 2026-12-14                       | pass                                      |
+| Fresh install, emulator `nl-NL`: row seeded `nl`, story list marked                                              | Android dev client, slot AVD                               | 2026-12-14                       | pass (OS language set in Settings, below) |
+| Rebuild from the dev page                                                                                        | Android dev client                                         | 2026-12-14                       | pass                                      |
+| Reseeded `en` row stays `en` under `nl-NL` (the seed is one-time)                                                | Android dev client                                         | 2026-12-14                       | pass                                      |
+| Language tab: pick `nl`, `Language → nl` line, restart applies                                                   | Android dev client                                         | 2026-12-14                       | pass                                      |
+| Reader chrome in a story                                                                                         | Android dev client                                         | 2026-12-14                       | pass                                      |
+| About shows `1.0.0`                                                                                              | desktop dev, Android dev client, packaged (the web export) | 2026-12-13 (desktop), 2026-12-14 | pass                                      |
+
+**OS language tags.** Task 6's lists (2026-12-13): the Android slot
+AVD (Android 16, API 36) gave `en-US`. The Electron renderer's
+`getLocales()` and `navigator.languages` gave `en-US, en, en`; the
+duplicate is harmless, since resolution takes the first match. The
+web export in Chromium launched with `locale: 'de-DE'` gave
+`["de-DE"]`, reached the recovery screen and raised no
+`ExpoLocalization` error. This run: the desktop dev renderer under
+`LANGUAGE=nl` gave `["nl"]`, and Android `nl-NL, en-US`. The packaged
+app under `nl` gave main's `app.getPreferredSystemLanguages()`
+`["nl"]` and the renderer's `navigator.languages` `["nl"]`; under
+`en`, main `["en"]` and the renderer `["en-US", "en"]`. Each pair
+resolves to the same language, so main's and the renderer's sources
+agree and nothing was filed.
+
+**The rebuild.** The `Stack` didn't restart at its first route on
+either target: on desktop dev and Android the rebuild left it on the
+dev page with its back stack. No provider broke, so none moved above
+`UiLanguageRebuildRoot`. The theme held through the rebuild on both:
+`Tokyo Night`, set beforehand so a reset would show.
+
+**The web export in a browser.** It stops at the settings recovery
+screen because it has no preload and so no DB bridge
+([`testing.md → E2E target: desktop only`](../../../../testing.md#e2e-target-desktop-only)).
+Served by `expo serve` and loaded in headless Chromium, the screen
+was pseudo-marked under `locale: 'nl-NL'` and English under
+`'en-US'`, with no page error. The version check reads the export
+inside the packaged app instead.
+
+**Strings.** Keys added for chrome left in English:
+
+- `common:searchableList.clearSearch`, `common:tag.remove` and
+  `common:toast.dismiss`, the three primitives' `aria-label`s;
+- `common:searchableList.openPicker`, the picker trigger's fallback
+  label (`'Open picker'`) when a caller passes none;
+- `common:calendarPicker.typeBuiltIn` and `typeCustom`, the calendar
+  picker's type chip, which printed the stored enum;
+- `plot:fields.icons.<key>` for the sixteen plot icons, whose
+  dropdown named each option by its catalog key.
+
+Five option lists called `t()` once at module load, so they resolved
+in the language the bundle loaded under: they stayed English under a
+stored `nl` and across a rebuild. Their keys existed; they now
+resolve at render. They are the story list's sort, the wizard's frame
+mode and narration, the lore injection modes, and the cast status.
+Nothing yet stops a new module-scope `t()`.
+
+`components/shells/screen-shell.tsx`'s logo label stays `Aventuras`,
+the product name. The Android and packaged runs found nothing more.
+The shortcut hints' key names (`Ctrl+K`, `Ctrl+S`) stay as they are,
+filed below. Not chrome, though a reader could take them for it:
+calendar-authored names and dates, the theme registry's own names,
+the `Ok` button GTK draws in the boot dialog, and Android's
+`Omhoog navigeren` on the dev routes' native header.
+
+**Running it again.** `emulator -change-locale nl-NL` doesn't change
+the locale on the slot AVD's Play image: the emulator applies it with
+`su 0 setprop persist.sys.locale`, and the image has no `su`. The run
+set the language in Android's Settings → System → Languages instead
+(Nederlands, moved first; scroll the list, since typing in its search
+crashed Settings) and undid it the same way. In the packaged boot
+dialog check, SIGTERM doesn't stop the app while the error box is
+open: stop it with `kill -KILL` by PID. On desktop dev, editing a
+locale file while `pnpm desktop` runs hot-reloads `lib/i18n` back to
+English, and Metro keeps serving a regenerated locale's old files:
+restart `pnpm desktop` before a recheck.
+
+**Filed.** To [`triage.md`](../../../triage.md): the hub entry's
+`Diagnostics Hub` label against canon's `Open Diagnostics Hub`; the
+Diagnostics tab's uncaught writes; the unlocalized shortcut key
+names; the macOS `Edit` menu under a localized title, unchecked; and
+compounds missing from the component inventory.
