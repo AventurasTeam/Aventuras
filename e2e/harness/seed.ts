@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-import { SOURCE_TABLES } from '@/lib/db'
+import { SOURCE_TABLES, type ReasoningLevel } from '@/lib/db'
 
 const REPO_ROOT = join(__dirname, '..', '..')
 
@@ -228,7 +228,7 @@ function updateProfile(
   }
 }
 
-// A profile's custom JSON, merged over the body of every request it makes. Runs before launch.
+// A profile's custom JSON, merged over the body of every request it makes.
 export function setProfileCustomJson(
   dbPath: string,
   profileId: string,
@@ -239,9 +239,11 @@ export function setProfileCustomJson(
   })
 }
 
-// A profile's reasoning level; boot's settings parse refuses one outside the schema's levels.
-// Runs before launch.
-export function setProfileReasoning(dbPath: string, profileId: string, level: string): void {
+export function setProfileReasoning(
+  dbPath: string,
+  profileId: string,
+  level: ReasoningLevel,
+): void {
   updateProfile(dbPath, profileId, (profile) => {
     profile.reasoning = level
   })
