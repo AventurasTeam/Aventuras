@@ -29,6 +29,8 @@ const resources = {
   },
 } as const
 
+export const BUNDLED_UI_LANGUAGES: readonly string[] = Object.keys(resources)
+
 // Synchronous init: resources are bundled, no async backend. The instance is
 // usable (i18n.t) the moment this module is imported — before any boot logic —
 // so the pre-Router recovery screen can resolve copy without the React provider.
