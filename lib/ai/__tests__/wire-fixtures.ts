@@ -56,6 +56,8 @@ export type CapturedRequest = {
 export type WireReplyOptions = {
   /** Reply text; default 'ok'. */
   readonly text?: string
+  /** A chat-completions stream sends its text as these deltas, one frame each, in place of `text`. */
+  readonly textDeltas?: readonly string[]
   /** 'length' maps to each wire's own cut stop. Default 'stop'. */
   readonly finish?: 'stop' | 'length'
   /** Omit the usage block. Default false. Anthropic's schema requires usage, so its call fails. */
@@ -75,6 +77,7 @@ const COMPLETION_TOKENS = 2
 
 type Reply = {
   readonly text: string
+  readonly textDeltas?: readonly string[]
   readonly finish: 'stop' | 'length'
   readonly noUsage: boolean
 }
@@ -269,7 +272,7 @@ const geminiAnswer: Answerer = (_request, { text, finish, noUsage }, streamed) =
   }
 }
 
-const chatAnswer: Answerer = (request, { text, finish, noUsage }, streamed) => {
+const chatAnswer: Answerer = (request, { text, textDeltas, finish, noUsage }, streamed) => {
   const head = { id: 'chatcmpl-wire', created: 0, model: modelOf(request) }
   const finishReason = finish === 'length' ? 'length' : 'stop'
   const usage = {
@@ -295,10 +298,18 @@ const chatAnswer: Answerer = (request, { text, finish, noUsage }, streamed) => {
   const usageAsked = isRecord(streamOptions) && streamOptions.include_usage === true
   return {
     frames: [
-      frame({
-        ...chunk,
-        choices: [{ index: 0, delta: { role: 'assistant', content: text }, finish_reason: null }],
-      }),
+      ...(textDeltas ?? [text]).map((content, i) =>
+        frame({
+          ...chunk,
+          choices: [
+            {
+              index: 0,
+              delta: i === 0 ? { role: 'assistant', content } : { content },
+              finish_reason: null,
+            },
+          ],
+        }),
+      ),
       frame({ ...chunk, choices: [{ index: 0, delta: {}, finish_reason: finishReason }] }),
       ...(usageAsked && !noUsage ? [frame({ ...chunk, choices: [], usage })] : []),
       DONE_FRAME,
@@ -341,6 +352,7 @@ export function wireReply(
   if (options.toolCall !== undefined) return toolCallReply(type, request, options.toolCall, options)
   const reply: Reply = {
     text: options.text ?? 'ok',
+    ...(options.textDeltas !== undefined ? { textDeltas: options.textDeltas } : {}),
     finish: options.finish ?? 'stop',
     noUsage: options.noUsage ?? false,
   }

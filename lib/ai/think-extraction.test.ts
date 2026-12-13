@@ -26,10 +26,14 @@ const TAGGED = `<think>${THOUGHT}</think>${DOCUMENT}`
 const TAG_TYPES: readonly WireType[] = ['nvidia-nim', 'openai-compatible']
 const OTHER_TYPES = WIRE_TYPES.filter((type) => !TAG_TYPES.includes(type))
 
-function modelAnswering(type: WireType, text: string): Parameters<typeof generateText>[0]['model'] {
+function modelAnswering(
+  type: WireType,
+  text: string,
+  textDeltas?: readonly string[],
+): Parameters<typeof generateText>[0]['model'] {
   return createProviderModel(wireProvider(type), WIRE_MODEL_IDS[type], {
     settings: {},
-    fetch: captureWire(type, { text }).fetch,
+    fetch: captureWire(type, { text, ...(textDeltas !== undefined ? { textDeltas } : {}) }).fetch,
   })
 }
 
@@ -80,6 +84,22 @@ describe('<think> extraction', () => {
   it.each(TAG_TYPES)('streams a %s think block as reasoning parts, not text', async (type) => {
     const result = streamText({
       model: modelAnswering(type, `<think>${THOUGHT}</think>The bell rang.`),
+      prompt: 'go',
+      maxRetries: 0,
+    })
+
+    let text = ''
+    let reasoning = ''
+    for await (const part of result.stream) {
+      if (part.type === 'text-delta') text += part.text
+      if (part.type === 'reasoning-delta') reasoning += part.text
+    }
+    expect({ text, reasoning }).toEqual({ text: 'The bell rang.', reasoning: THOUGHT })
+  })
+
+  it.each(TAG_TYPES)('streams a %s closing delimiter split across deltas', async (type) => {
+    const result = streamText({
+      model: modelAnswering(type, '', ['<think>pl', 'an</thi', 'nk>The bell', ' rang.']),
       prompt: 'go',
       maxRetries: 0,
     })
