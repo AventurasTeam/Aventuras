@@ -924,6 +924,32 @@ describe('structured output per type', () => {
     }
   }
 
+  // A force-on stub over the real resolver; the stub speaks Anthropic's wire, so its fetch does too.
+  function useForcedStub(reply?: WireReplyOptions): ResolveModelConfig {
+    // ProviderInstance['type'] has no 'stub': a stub row reaches the config only through settings.
+    const provider = {
+      id: 'prov-stub',
+      type: 'stub',
+      displayName: 'Stub',
+      apiKey: 'stub-key',
+      favoriteModelIds: [],
+    } as unknown as ProviderInstance
+    const config: ResolveModelConfig = {
+      providers: [provider],
+      profiles: [
+        {
+          id: 'prof-classifier',
+          kind: 'agent',
+          name: 'Classifier',
+          modelRef: { providerId: provider.id, modelId: 'happy' },
+          structuredOutput: 'force-on',
+        },
+      ],
+      assignments: { classifier: 'prof-classifier' },
+    }
+    return useRealResolve(config, 'anthropic', reply)
+  }
+
   it.each(
     WIRE_TYPES.flatMap((type) =>
       PROMPT_MODES.map((mode): [WireType, StructuredMode] => [type, mode]),
@@ -966,6 +992,48 @@ describe('structured output per type', () => {
     expect(body.tools).toEqual([
       expect.objectContaining({ name: 'json', input_schema: ORIGINAL_SCHEMA }),
     ])
+  })
+
+  it("hands the stub's JSON tool the schema unconverted under force-on", async () => {
+    const body = await structuredBody(useForcedStub())
+
+    expect(body.tools).toEqual([
+      expect.objectContaining({ name: 'json', input_schema: ORIGINAL_SCHEMA }),
+    ])
+  })
+
+  async function forcedValue(config: ResolveModelConfig): Promise<unknown> {
+    const res = await generateStructured(
+      'classifier',
+      HALVES,
+      NATIVE_SCHEMA,
+      config,
+      new AbortController().signal,
+      { actionId: null },
+    )
+    if (res.status !== 'ok') throw new Error(`expected ok, got ${res.status}`)
+    return res.value
+  }
+  const WITH_NULL = '{"summary":"s","mood":null}'
+  const LEFT_OUT = '{"summary":"s"}'
+
+  // architecture.md → Structured output: the null goes on every type, the unconverted ones included.
+  it.each(['anthropic', 'google'] as const)(
+    'parses a force-on reply on %s holding null for an optional property as one leaving it out',
+    async (type) => {
+      const useReply = (text: string): ResolveModelConfig =>
+        useProvider(type, { structuredOutput: 'force-on' }, { reply: { text } })
+
+      const withNull = await forcedValue(useReply(WITH_NULL))
+      const leftOut = await forcedValue(useReply(LEFT_OUT))
+      expect(withNull).toStrictEqual(leftOut)
+    },
+  )
+
+  it('parses a force-on reply on the stub holding null for an optional property as one leaving it out', async () => {
+    const withNull = await forcedValue(useForcedStub({ text: WITH_NULL }))
+    const leftOut = await forcedValue(useForcedStub({ text: LEFT_OUT }))
+    expect(withNull).toStrictEqual(leftOut)
   })
 
   // The adapter sends a schema with more than ten optional properties through its JSON tool, a
