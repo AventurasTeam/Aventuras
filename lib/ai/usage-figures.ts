@@ -21,7 +21,6 @@ function present<K extends string>(key: K, value: number | undefined): Partial<R
   return value === undefined ? {} : ({ [key]: value } as Record<K, number>)
 }
 
-// The Chat Completions usage block: OpenAI-compatible servers, NanoGPT, NIM and OpenRouter.
 function chatCompletionsFigures(raw: unknown): Partial<Record<'reasoning' | 'cacheRead', number>> {
   return {
     ...present('reasoning', numberIn(raw, 'completion_tokens_details', 'reasoning_tokens')),
