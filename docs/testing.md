@@ -689,8 +689,10 @@ Block-matching keys on the **auto** (prompt-injection) path the fixture
 uses — the only path E2E relies on. A `force-on` (`Native`) profile
 takes the native path instead: on the OpenAI-compatible family it
 sends `response_format` of type `json_schema` with the schema on the
-wire, whatever the model's `structuredOutput` capability reads, and
-the `structured-force-on` spec pins that.
+wire, whatever the model's `structuredOutput` capability reads. The
+`structured-force-on` spec pins it on a model whose capability is
+unknown; `lib/ai/request-shape.test.ts` pins it where the capability
+reads `false`.
 
 Only the LLM is mocked — the pipeline, transport, entry writes, and
 delta log all run for real; the `turn` and `classifier` specs assert

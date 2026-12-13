@@ -311,13 +311,14 @@ fetch and by one manual turn each.
   OpenRouter and OpenAI-compatible adapters ask for by default, refuses
   a schema with an optional property. Before the Zod parse, a `null` the model sent for such a
   property is removed, so the parsed value and every stored report are
-  what the prompt path would produce, and data-model's "cannot emit
-  null" for `stateReport.currentLocation` stays true. The prompt path is
+  what the prompt path would produce, and data-model's
+  `stateReport.currentLocation` stays not nullable (a `null` sent for it
+  is read as omitted). The prompt path is
   untouched: its contract, the contract's count and its parse are what
   they are today, which is why the Zod schemas aren't converted (that
   would change what `auto` renders and accepts). The conversion and the
-  null removal live in a new `lib/ai/native-schema.ts`, exported from
-  the `lib/ai` barrel for the mock.
+  null removal live in a new `lib/ai/native-schema.ts`; the conversion
+  is exported from the `lib/ai` barrel for the mock.
 - **The Anthropic JSON tool refuses a cut.** Where Anthropic answers
   through its JSON tool, the adapter returns the tool's input
   re-serialised as the reply text, which always parses
@@ -942,7 +943,11 @@ other slice's tests pass after the rebase.
   as `interrupted`, as canon's Cut-off replies requires. When this slice
   rewrites the adapter switch, the wrap stays on that wire. Of the new
   wires, `@ai-sdk/openai` and `@ai-sdk/google` report `interrupted`
-  themselves; OpenRouter's no-finish stream is unchecked.
+  themselves. Settled at planning (2026-12-09): OpenRouter's no-finish
+  stream ends with an `other` finish and no error part, which
+  `replyStopOf` already reads as `interrupted`
+  (`lib/ai/reply-cut-off.ts`), so OpenRouter takes no wrap; the wrap
+  stays on the three types built on `@ai-sdk/openai-compatible`.
 - **Which levels each API accepts.** The adapters pass `none`, `xhigh`
   and `max` through, and only a call shows whether a service takes
   them. The manual turns record it (Tests); a per-type ceiling, if one
@@ -1144,8 +1149,9 @@ doc read as well; no upgrade moved them.
 - **Only the strict wires get the converted schema.** `strict` stays
   `true` on OpenAI, OpenRouter and the OpenAI-compatible family, and
   the conversion runs on those types alone; Anthropic and Google (and
-  the stub) get the schema as Zod writes it, against
-  [the nullable conversion](#native-structured-output-r2)'s every type.
+  the stub) get the schema as Zod writes it, where planning had
+  [the nullable conversion](#native-structured-output-r2) on every
+  type.
   Converted, a schema holds no optional property, so Anthropic's
   adapter, which sends a schema with more than ten optional properties
   through its JSON tool, would send every one through
@@ -1262,8 +1268,9 @@ new one.
   turn: no `CONTINUATION` follow-up seen.
 - **NanoGPT:** chat on `nano-gpt.com/api/v1` answered 200; the
   reserved `max_tokens` dropped, logged at debug.
-  `qwen/qwen3.6-35b-a3b:thinking` with `none`: 200, no reasoning (0
-  reasoning tokens), so the level going out as stored, never lifted to
+  `qwen/qwen3.6-35b-a3b:thinking` with `none`: 200 with 0 reasoning
+  tokens reported (whether NanoGPT reports them for this id is
+  unchecked), so the level going out as stored, never lifted to
   `medium`, stands.
 - **NVIDIA NIM in the packaged app** (`pnpm build:desktop:linux`,
   `app://bundle`): `nvidia/nemotron-3.5-lightning-30b-a3b`, 2026-12-13,
