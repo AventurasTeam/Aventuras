@@ -20,8 +20,6 @@ function overrideProperties(theme: Theme): [string, string][] {
   return properties
 }
 
-export type { ThemeProviderProps } from './theme-context'
-
 export function ThemeProvider({
   children,
   themeId,

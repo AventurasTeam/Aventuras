@@ -55,7 +55,7 @@ function AppearanceProviders({ children }: { children: ReactNode }): ReactElemen
   const readerFontScale = appSettingsStore.useAppSettings((s) => s.appearance.readerFontScale)
   useReaderFontScaleRoot(readerFontScale)
   return (
-    <ThemeProvider themeId={themeId} accentOverride={accentOverride ?? null}>
+    <ThemeProvider themeId={themeId} accentOverride={accentOverride}>
       <DensityProvider setting={density}>{children}</DensityProvider>
     </ThemeProvider>
   )

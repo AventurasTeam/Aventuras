@@ -7,8 +7,6 @@ import { ThemeContext, type ThemeContextValue, type ThemeProviderProps } from '.
 import { resolveThemeWithAccent } from '../core/derive-accent'
 import { themes as registryThemes } from '../core/registry'
 
-export type { ThemeProviderProps } from './theme-context'
-
 export function ThemeProvider({
   children,
   themeId,
