@@ -305,6 +305,23 @@
       "description": "Exports each of your stories as its own file. Not available yet. A single story is imported from the story list."
     }
   },
+  "about": {
+    "version": "Version",
+    "versionUnknown": "Unknown",
+    "os": "Operating system",
+    "osWithVersion": "{{name}} {{version}}",
+    "osName": {
+      "linux": "Linux",
+      "win32": "Windows",
+      "darwin": "macOS",
+      "android": "Android",
+      "ios": "iOS",
+      "web": "Web browser"
+    },
+    "licence": "License",
+    "licenceName": "GNU AGPL-3.0",
+    "repository": "Repository"
+  },
   "diagnostics": {
     "enableLabel": "Enable diagnostics capture",
     "enableHint": "Master gate for the diagnostics layer. Off by default.",

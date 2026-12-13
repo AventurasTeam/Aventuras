@@ -4,6 +4,7 @@
 // native-bridge-sync.test.ts fails if the two declarations drift apart.)
 export type NativeApi = {
   readonly platform: NodeJS.Platform
+  readonly osVersion: string
   revealDbFile(): Promise<void>
   /** Arm/disarm the window-close prompt. Disarmed windows close untouched. */
   setCloseGuard(active: boolean): void

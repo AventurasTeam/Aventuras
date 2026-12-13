@@ -29,6 +29,7 @@ function stubBridge() {
   const reloadListeners = new Set<Listener>()
   const bridge = {
     platform: 'linux' as NodeJS.Platform,
+    osVersion: '6.8.0',
     revealDbFile: vi.fn(() => Promise.resolve()),
     setCloseGuard: vi.fn(),
     confirmClose: vi.fn(),

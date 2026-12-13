@@ -19,6 +19,9 @@ vi.mock('./providers-panel', () => ({
 vi.mock('./panels/profiles-tab-panel', () => ({
   ProfilesTabPanel: () => <p data-testid="panel">profiles</p>,
 }))
+vi.mock('./panels/about-tab-panel', () => ({
+  AboutTabPanel: () => <p data-testid="panel">about</p>,
+}))
 vi.mock('./panels/appearance-tab-panel', () => ({
   AppearanceTabPanel: () => <p data-testid="panel">appearance</p>,
 }))
@@ -50,7 +53,7 @@ const BODY: Record<AppSettingsRailTabId, string> = {
   appearance: 'appearance',
   language: 'coming soon',
   data: 'data',
-  about: 'coming soon',
+  about: 'about',
   diagnostics: 'diagnostics',
 }
 
