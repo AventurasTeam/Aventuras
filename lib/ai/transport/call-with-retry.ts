@@ -44,6 +44,8 @@ type CallWithRetryOpts = {
   carried?: () => CarriedCapabilities
   /** The call ran on the story's override; set beside a hint (classifyProviderError). */
   fromOverride?: boolean
+  /** The call's model; its own name gives no hint (capabilityHintOf). */
+  modelId?: string
 }
 
 // Two-tier retry: provider (network/5xx/timeout) and parse/data-shape. Retried failures
@@ -70,7 +72,7 @@ export async function callWithRetry<T, R = string>(
       if (e instanceof ContextWindowError) {
         return { status: 'failed', error: { tier: 'context-window', ...e.failure }, recoverable }
       }
-      const classified = classifyProviderError(e, opts.carried?.(), opts.fromOverride)
+      const classified = classifyProviderError(e, opts.carried?.(), opts.fromOverride, opts.modelId)
       providerAttempt += 1
       if (!classified.retryable || providerAttempt >= opts.maxProviderAttempts) {
         return { status: 'failed', error: classified.error, recoverable }

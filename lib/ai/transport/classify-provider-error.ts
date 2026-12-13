@@ -284,18 +284,27 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
   return { detail: providerMessage(error, body) }
 }
 
+// A keyword inside the model's own id (a "...-Thinking-..." name in a not-found reply) is no
+// capability complaint, so the id is cut from the text before it is searched.
+function withoutModelId(text: string, modelId: string | undefined): string {
+  const id = modelId?.toLowerCase().replace(/`/g, '')
+  return id === undefined || id === '' ? text : text.split(id).join(' ')
+}
+
 /**
  * A 4xx body naming a capability the request carried; never on a body recognized as an overflow,
- * nor on a 401 or a 429, whose status already names the cause.
+ * nor on a 401 or a 429, whose status already names the cause. `modelId`: the call's own model,
+ * whose name carries no keyword.
  */
 export function capabilityHintOf(
   error: unknown,
   carried: CarriedCapabilities,
+  modelId?: string,
 ): CapabilityHint | undefined {
   if (!isRejection(error) || error.statusCode >= 500) return undefined
   if (error.statusCode === 401 || error.statusCode === 429) return undefined
   if (recognizeOverflow(error) !== null) return undefined
-  const text = searchableText(error)
+  const text = withoutModelId(searchableText(error), modelId)
   const hit = CAPABILITY_HINT_KEYWORDS.find(
     ({ matched, capability }) => carried[capability] && text.includes(matched),
   )
@@ -311,12 +320,14 @@ export function streamErrorReason(error: unknown): ProviderReason {
 
 /**
  * `carried`: what the failed request carried, for the hint; a caller that doesn't say gets none.
- * `fromOverride` rides beside a hint, naming whose setting the hint's copy points at.
+ * `fromOverride` rides beside a hint, naming whose setting the hint's copy points at; `modelId`
+ * is the call's model (capabilityHintOf).
  */
 export function classifyProviderError(
   error: unknown,
   carried: CarriedCapabilities = CARRIED_NOTHING,
   fromOverride?: boolean,
+  modelId?: string,
 ): {
   error: ProviderFailure
   retryable: boolean
@@ -328,7 +339,7 @@ export function classifyProviderError(
   if (APICallError.isInstance(error)) {
     const status = error.statusCode
     const retryAfterMs = parseRetryAfter(error.responseHeaders)
-    const hint = capabilityHintOf(error, carried)
+    const hint = capabilityHintOf(error, carried, modelId)
     const failure = (reason: ProviderFailure['reason']): ProviderFailure => ({
       tier: 'provider',
       reason,

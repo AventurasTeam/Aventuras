@@ -442,6 +442,34 @@ describe('the capability hint', () => {
     expect(await narrativeHint(useProvider('openai-compatible'))).toBeUndefined()
   })
 
+  describe('a missing model whose id names thinking, with reasoning carried', () => {
+    const modelId = 'Qwen3-30B-A3B-Thinking-2507'
+    const notFound = {
+      error: { code: 400, message: `model '${modelId}' not found`, type: 'invalid_request_error' },
+    }
+
+    it('gives a narrative no hint', async () => {
+      rejection = notFound
+
+      const config = useProvider('openai-compatible', { reasoning: 'medium' }, { modelId })
+
+      expect(await narrativeHint(config)).toBeUndefined()
+      expect(lastBody().reasoning_effort).toBe('medium')
+    })
+
+    it('gives a structured call no hint, its custom JSON naming reasoning_effort', async () => {
+      rejection = notFound
+
+      const error = await structuredFailure(
+        useProvider('openai-compatible', { customJson: { reasoning_effort: 'high' } }, { modelId }),
+      )
+
+      expect(lastBody().reasoning_effort).toBe('high')
+      expect(error).toMatchObject({ tier: 'provider' })
+      expect(error).not.toHaveProperty('possibleCapabilityMismatch')
+    })
+  })
+
   // carriedCapabilities reads toolCalling from the request's tools, which neither call sends.
   it.each(['tool_choice is not supported by this model', 'tools are not supported by this model'])(
     'gives no tool-calling hint for %j on a narrative or a structured call',

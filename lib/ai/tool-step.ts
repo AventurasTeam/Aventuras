@@ -234,6 +234,7 @@ export async function generateToolStep(
       signal,
       carried: sent.carried,
       fromOverride: resolved.fromOverride,
+      modelId,
     })
 
   const failedOutcome = (

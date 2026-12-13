@@ -337,7 +337,7 @@ export function streamText(target: ResolveTarget, opts: StreamTextOptions): Stre
     window: check.window,
     promptEstimate: check.estimate,
     contextWindowFailureOf: (error) => (error instanceof ContextWindowError ? error.failure : null),
-    capabilityHintOf: (error) => capabilityHintOf(error, sent.carried()),
+    capabilityHintOf: (error) => capabilityHintOf(error, sent.carried(), modelId),
     promptSections: () => sectionsAgainst(counted, check.estimate()),
     tokensOf: (usage) => tokenFiguresOf(usage, providerType),
   }
@@ -696,6 +696,7 @@ export async function generateStructured<T>(
       signal,
       carried: sent.carried,
       fromOverride: resolved.fromOverride,
+      modelId,
     },
   )
 

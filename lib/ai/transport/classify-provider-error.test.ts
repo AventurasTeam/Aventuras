@@ -771,6 +771,41 @@ describe('capabilityHintOf', () => {
     expect(capabilityHintOf(error, others)).toBeUndefined()
   })
 
+  describe('with the call own model id', () => {
+    const MODEL = 'Qwen3-30B-A3B-Thinking-2507'
+    const notFound = rejection(400, errorBody(`model '${MODEL}' not found`))
+
+    it('gives no hint for a keyword found only inside the model id', () => {
+      expect(capabilityHintOf(notFound, CARRIED_ALL, MODEL)).toBeUndefined()
+      expect(capabilityHintOf(notFound, CARRIED_ALL, MODEL.toUpperCase())).toBeUndefined()
+      expect(classifyProviderError(notFound, CARRIED_ALL, false, MODEL).error).not.toHaveProperty(
+        'possibleCapabilityMismatch',
+      )
+    })
+
+    it('still hints at a keyword the error names beside the model id', () => {
+      const error = rejection(400, errorBody(`model '${MODEL}' does not support reasoning_effort`))
+      expect(capabilityHintOf(error, CARRIED_ALL, MODEL)).toEqual({
+        capability: 'reasoning',
+        matched: 'reasoning',
+      })
+    })
+
+    it('hints on the keyword of a model id the error does not name', () => {
+      expect(capabilityHintOf(notFound, CARRIED_ALL, 'other-model')).toEqual({
+        capability: 'reasoning',
+        matched: 'thinking',
+      })
+    })
+
+    it('behaves as before for a caller with no model id', () => {
+      expect(capabilityHintOf(notFound, CARRIED_ALL)).toEqual({
+        capability: 'reasoning',
+        matched: 'thinking',
+      })
+    })
+  })
+
   it('skips the keywords of a capability the request did not carry', () => {
     const error = rejection(400, errorBody('json_schema not supported for reasoning models'))
     expect(capabilityHintOf(error, { ...CARRIED_NONE, reasoning: true })).toEqual({

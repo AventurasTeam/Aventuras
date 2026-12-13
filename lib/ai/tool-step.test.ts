@@ -211,6 +211,7 @@ function useRegistryProvider(
   type: WireType,
   params: ModelSettings = {},
   reply?: WireReplyOptions,
+  modelId: string = WIRE_MODEL_IDS[type],
 ): { config: ResolveModelConfig; requests: CapturedRequest[] } {
   const provider = wireProvider(type)
   const wire = captureWire(type, reply)
@@ -223,7 +224,7 @@ function useRegistryProvider(
       profiles: [
         {
           ...LORE_PROFILE,
-          modelRef: { providerId: provider.id, modelId: WIRE_MODEL_IDS[type] },
+          modelRef: { providerId: provider.id, modelId },
           ...params,
         },
       ],
@@ -613,6 +614,30 @@ describe('generateToolStep: on each type', () => {
 
 // tech-stack.md → Vercel AI SDK: the Responses API keeps nothing under store: false, so a replay
 // sends every item inline, the reasoning item with its encrypted content among them.
+describe('generateToolStep: a missing model whose id names thinking', () => {
+  it('gives its failure no reasoning hint when reasoning is carried', async () => {
+    const modelId = 'Qwen3-30B-A3B-Thinking-2507'
+    const { config } = useRegistryProvider(
+      'openai-compatible',
+      { customJson: { reasoning_effort: 'high' } },
+      {
+        reject: {
+          status: 400,
+          body: {
+            error: { message: `model '${modelId}' not found`, type: 'invalid_request_error' },
+          },
+        },
+      },
+      modelId,
+    )
+
+    const result = await step(config, { messages: [] })
+
+    expect(result).toMatchObject({ status: 'failed', error: { tier: 'provider' } })
+    expect(result).not.toHaveProperty('error.possibleCapabilityMismatch')
+  })
+})
+
 describe('generateToolStep: OpenAI', () => {
   it('sends the tools as Responses function tools, with store false', async () => {
     const { config, requests } = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })
