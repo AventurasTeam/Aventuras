@@ -6,16 +6,32 @@ import { migrate } from 'drizzle-orm/sqlite-proxy/migrator'
 import { getLoadablePath } from 'sqlite-vec'
 import { describe, expect, it, vi } from 'vitest'
 
-import { batchOn, migrateOn, queryOn } from './service'
+import { batchOn, migrateOn, queryOn, readStoredUiLanguageOn } from './service'
 import type { DbProxyMethod } from './types'
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => '/tmp' } }))
+
+const MIGRATIONS = 'lib/db/migrations'
 
 function db(): DatabaseSync {
   const sqlite = new DatabaseSync(':memory:')
   sqlite.exec(`CREATE TABLE a (id INTEGER, x TEXT); CREATE TABLE b (id INTEGER, a_id INTEGER);
     INSERT INTO a VALUES (1, 'ax'); INSERT INTO b VALUES (3, 1);`)
   return sqlite
+}
+
+function opened(): DatabaseSync {
+  const sqlite = new DatabaseSync(':memory:', { allowExtension: true })
+  sqlite.loadExtension(getLoadablePath())
+  sqlite.exec('PRAGMA foreign_keys = ON;')
+  return sqlite
+}
+
+async function boot(sqlite: DatabaseSync, exec = (q: string) => sqlite.exec(q)): Promise<void> {
+  const proxy = drizzle(async (s, p, m) => queryOn(sqlite, s, p, m as DbProxyMethod))
+  await migrate(proxy, (queries) => Promise.resolve(migrateOn({ exec }, queries)), {
+    migrationsFolder: MIGRATIONS,
+  })
 }
 
 describe('queryOn', () => {
@@ -73,22 +89,6 @@ describe('batchOn', () => {
 })
 
 describe('migrateOn', () => {
-  const MIGRATIONS = 'lib/db/migrations'
-
-  function opened(): DatabaseSync {
-    const sqlite = new DatabaseSync(':memory:', { allowExtension: true })
-    sqlite.loadExtension(getLoadablePath())
-    sqlite.exec('PRAGMA foreign_keys = ON;')
-    return sqlite
-  }
-
-  async function boot(sqlite: DatabaseSync, exec = (q: string) => sqlite.exec(q)): Promise<void> {
-    const proxy = drizzle(async (s, p, m) => queryOn(sqlite, s, p, m as DbProxyMethod))
-    await migrate(proxy, (queries) => Promise.resolve(migrateOn({ exec }, queries)), {
-      migrationsFolder: MIGRATIONS,
-    })
-  }
-
   function column(sqlite: DatabaseSync, sql: string): unknown[] {
     return (queryOn(sqlite, sql, [], 'all').rows as unknown[][]).map((row) => row[0])
   }
@@ -113,5 +113,48 @@ describe('migrateOn', () => {
     expect(column(sqlite, 'SELECT count(*) FROM __drizzle_migrations')).toEqual([
       journal.entries.length,
     ])
+  })
+})
+
+describe('readStoredUiLanguageOn', () => {
+  async function migrated(): Promise<DatabaseSync> {
+    const sqlite = opened()
+    await boot(sqlite)
+    return sqlite
+  }
+
+  it('reads null, with a warning, where the read throws', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(readStoredUiLanguageOn(new DatabaseSync(':memory:'))).toBeNull()
+      expect(warn).toHaveBeenCalledOnce()
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it("reads null after main's own migrate, which leaves the table with no row", async () => {
+    expect(readStoredUiLanguageOn(await migrated())).toBeNull()
+  })
+
+  it("reads the singleton's code", async () => {
+    const sqlite = await migrated()
+    sqlite.exec(`INSERT INTO app_settings (id, ui_language) VALUES ('singleton', 'de')`)
+    expect(readStoredUiLanguageOn(sqlite)).toBe('de')
+  })
+
+  it('reads null for a NULL or a non-text value', async () => {
+    const sqlite = await migrated()
+    sqlite.exec(`INSERT INTO app_settings (id) VALUES ('singleton')`)
+    expect(readStoredUiLanguageOn(sqlite)).toBeNull()
+
+    sqlite.exec(`UPDATE app_settings SET ui_language = X'6465' WHERE id = 'singleton'`)
+    expect(readStoredUiLanguageOn(sqlite)).toBeNull()
+  })
+
+  it('reads the singleton row alone', async () => {
+    const sqlite = await migrated()
+    sqlite.exec(`INSERT INTO app_settings (id, ui_language) VALUES ('other', 'de')`)
+    expect(readStoredUiLanguageOn(sqlite)).toBeNull()
   })
 })

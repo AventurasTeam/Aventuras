@@ -126,3 +126,23 @@ export async function initDb(): Promise<void> {
     migrationsFolder: resolveMigrationsDir(),
   })
 }
+
+/**
+ * The singleton's stored UI language, or null where there is none to read: no table, no row, a
+ * NULL or non-text value, or a read that throws.
+ */
+export function readStoredUiLanguageOn(db: DatabaseSync): string | null {
+  try {
+    const value = db
+      .prepare(`SELECT ui_language FROM app_settings WHERE id = 'singleton'`)
+      .get()?.ui_language
+    return typeof value === 'string' ? value : null
+  } catch (error) {
+    console.warn('Reading the stored UI language failed; using the OS languages:', error)
+    return null
+  }
+}
+
+export function readStoredUiLanguage(): string | null {
+  return readStoredUiLanguageOn(getDb())
+}
