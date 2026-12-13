@@ -92,10 +92,10 @@ this baseline.
 
 UI body uses `--text-base`. The visual hierarchy in the reader maps:
 
-- Entry title → `--text-xl` or `--text-2xl` (depends on density of
-  meta around the title).
 - Prose body → `--text-lg`.
-- Meta / timestamps / chrome around entries → `--text-sm`.
+- The entry's meta line, its world-time footer label → `--text-xs`.
+- Chrome around entries keeps its locked size (see [Scope](#scope)).
+  The reader renders no entry titles.
 
 Paired `--leading-*` tokens carry the line-height values:
 `--leading-xs` (16 px), `--leading-sm` (20 px), `--leading-base`
@@ -274,7 +274,7 @@ above:
 - System entries' text: the body (`--text-lg`) and the held-text
   quote's text (`--text-sm`), so an error notice stays readable at
   `XL`.
-- The world-time footer label, the entry meta line (`--text-xs`).
+- The world-time footer label, the entry's one meta line (`--text-xs`).
 
 Locked inside the reader, so tap targets don't move: the head row
 (badges, token count, reasoning toggle), the cut-off and content-edit

@@ -9,9 +9,10 @@ that consume these), [`lists.md`](./lists.md), and
 Used by:
 
 - [App Settings](../screens/app-settings/app-settings.md)
-  (Select primitive across providers / profiles / story defaults;
+  (Select primitive across providers / profiles / story defaults,
+  and on Appearance in dropdown, radio and segment modes;
   Input primitive for the API-key field with trailing show/hide
-  eye)
+  eye; SwitchRow pattern on Appearance and Diagnostics)
 - [Story Settings](../screens/story-settings/story-settings.md#generation-tab--definitional-fields--authoring-aids)
   (Select primitive across mode / narration / generation knobs;
   Autocomplete-with-create on the model field; Input + Textarea
