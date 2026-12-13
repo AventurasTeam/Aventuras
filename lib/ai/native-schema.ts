@@ -126,8 +126,8 @@ function stripObject(
   )
 }
 
-// The member whose constants and closed keys allow `value`, one holding every key it requires
-// first: a reply may leave out a key that has a default and still name its member.
+// The member whose constants, enums and closed keys allow `value`, one holding every key it
+// requires first: a reply may leave out a key that has a default and still name its member.
 function memberFor(
   value: object,
   members: readonly unknown[],
@@ -149,7 +149,9 @@ function couldBe(value: object, node: SchemaNode, root: SchemaNode): boolean {
     if (!Object.hasOwn(properties, key)) return node.additionalProperties !== false
     const prop = properties[key]
     const fixed = isJsonObject(prop) ? deref(prop, root, new Set()) : undefined
-    return fixed === undefined || !Object.hasOwn(fixed, 'const') || fixed.const === field
+    if (fixed === undefined) return true
+    if (Object.hasOwn(fixed, 'const') && fixed.const !== field) return false
+    return !Array.isArray(fixed.enum) || fixed.enum.includes(field)
   })
 }
 

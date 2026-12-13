@@ -406,6 +406,39 @@ describe('withoutAddedNulls', () => {
     })
   })
 
+  // zod writes z.enum and a many-valued z.literal as `enum`, not `const`.
+  it.each([
+    [
+      'a union of z.enum members',
+      z.union([
+        z.object({ kind: z.enum(['a']), note: z.string().optional() }),
+        z.object({ kind: z.enum(['b']), note: z.string().nullable() }),
+      ]),
+    ],
+    [
+      'a discriminated union on a z.enum',
+      z.discriminatedUnion('kind', [
+        z.object({ kind: z.enum(['a']), note: z.string().optional() }),
+        z.object({ kind: z.enum(['b']), note: z.string().nullable() }),
+      ]),
+    ],
+    [
+      'a many-valued literal member before a single-valued one',
+      z.union([
+        z.object({ kind: z.literal(['a', 'x']), note: z.string().optional() }),
+        z.object({ kind: z.literal('b'), note: z.string().nullable() }),
+      ]),
+    ],
+  ])('finds a union member by its enum in %s', (_label, schema: z.ZodType) => {
+    const json = toJson(schema)
+
+    expect(schema.parse(withoutAddedNulls({ kind: 'b', note: null }, json))).toStrictEqual({
+      kind: 'b',
+      note: null,
+    })
+    expect(withoutAddedNulls({ kind: 'a', note: null }, json)).toStrictEqual({ kind: 'a' })
+  })
+
   it('reads a $ref through the original schema', () => {
     expect(
       withoutAddedNulls({ home: { name: 'h', note: null }, away: null }, REF_SCHEMA),
