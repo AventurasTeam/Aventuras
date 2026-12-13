@@ -284,16 +284,16 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
   return { detail: providerMessage(error, body) }
 }
 
-// A keyword inside the model's own id (a "...-Thinking-..." name in a not-found reply) is no
-// capability complaint, so the id is cut from the text before it is searched. Only a whole
-// reference goes: an id of `think` must leave the `thinking` of "thinking is not supported", and a
-// sentence's own period after the id is not part of it.
+// A keyword inside the call's model id (a "...-Thinking-..." id in a not-found reply) is no
+// capability complaint, so the id, where it stands whole, is cut before the search: `think` leaves
+// "thinking" and `glm-5` leaves `glm-5:free`, while a namespace before it (Google's `models/`) and
+// a sentence's period or colon after it are no part of it.
 function withoutModelId(text: string, modelId: string | undefined): string {
   const id = modelId?.toLowerCase().replace(/`/g, '')
   if (id === undefined || id === '') return text
   const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return text.replace(
-    new RegExp(`(?<![a-z0-9_:/-]|[a-z0-9]\\.)${escaped}(?![a-z0-9_:/-]|\\.[a-z0-9])`, 'g'),
+    new RegExp(`(?<![a-z0-9_:-]|[a-z0-9]\\.)${escaped}(?![a-z0-9_/-]|[.:][a-z0-9])`, 'g'),
     ' ',
   )
 }

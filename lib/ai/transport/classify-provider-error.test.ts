@@ -798,10 +798,26 @@ describe('capabilityHintOf', () => {
       ['between commas', `unknown models a,${MODEL},b`],
       ['in double quotes', `model "${MODEL}" not found`],
       ['before a sentence period', `no such model ${MODEL}.`],
+      ['before a colon', `${MODEL}: model not found`],
+      ['after a namespace', `model org/${MODEL} not found`],
     ])('cuts the model id %s', (_where, message) => {
       expect(
         capabilityHintOf(rejection(400, errorBody(message)), CARRIED_ALL, MODEL),
       ).toBeUndefined()
+    })
+
+    // The catalog strips Google's `models/` prefix, so the call's id is the bare one.
+    it("cuts the id from Google's models/ resource name", () => {
+      const id = 'gemini-2.0-flash-thinking-exp-01-21'
+      const body = JSON.stringify({
+        error: {
+          code: 404,
+          message: `models/${id} is not found for API version v1beta, or is not supported for generateContent.`,
+          status: 'NOT_FOUND',
+        },
+      })
+      const carried = { ...CARRIED_NONE, reasoning: true }
+      expect(capabilityHintOf(rejection(404, body), carried, id)).toBeUndefined()
     })
 
     it('cuts an id with a namespace and a tag', () => {
@@ -818,8 +834,11 @@ describe('capabilityHintOf', () => {
       })
     })
 
-    it('does not cut an id that is only the start of a longer one', () => {
-      const error = rejection(400, errorBody(`model ${MODEL}-v2 not found`))
+    it.each([
+      ['a hyphenated suffix', `${MODEL}-v2`],
+      ['a tag', `${MODEL}:free`],
+    ])('does not cut an id that is only the start of a longer one, with %s', (_how, longer) => {
+      const error = rejection(400, errorBody(`model ${longer} not found`))
       expect(capabilityHintOf(error, CARRIED_ALL, MODEL)).toEqual({
         capability: 'reasoning',
         matched: 'thinking',
