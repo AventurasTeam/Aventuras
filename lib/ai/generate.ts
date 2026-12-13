@@ -87,7 +87,7 @@ export function profileTimeoutMs(seconds: number | undefined): number | undefine
 // which RN lacks. A model flagged off gets no level: the form hides the control but keeps it.
 export function buildCallSettings(
   params: ModelSettings,
-  providerType: ProviderInstance['type'] | undefined,
+  providerType: ProviderInstance['type'],
   reasoningCapability: boolean | undefined,
 ): CallSettings {
   const reasoning = reasoningCapability === false ? undefined : params.reasoning

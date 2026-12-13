@@ -25,7 +25,7 @@ export type CallProviderOptions = {
 
 /** The provider options a call of `type` carries for `sent`, the level going out (undefined: none). */
 export function providerOptionsOf(
-  type: ProviderInstance['type'] | undefined,
+  type: ProviderInstance['type'],
   sent: ReasoningLevel | undefined,
 ): CallProviderOptions | undefined {
   switch (type) {

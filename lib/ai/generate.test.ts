@@ -165,7 +165,7 @@ describe('buildCallSettings · provider options', () => {
     expect(buildCallSettings({ reasoning: 'max' }, 'openrouter', false)).toEqual({})
   })
 
-  it.each(['anthropic', 'nanogpt', 'nvidia-nim', 'openai-compatible', undefined] as const)(
+  it.each(['anthropic', 'nanogpt', 'nvidia-nim', 'openai-compatible'] as const)(
     'sends %s no provider options',
     (type) => {
       expect(buildCallSettings({ reasoning: 'high' }, type, undefined)).toEqual({
