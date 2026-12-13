@@ -1,5 +1,6 @@
 /**
  * Checks migrations, which `sqlx` checksums: once a database has applied one, its text can't change.
+ * A changed released migration needs a fixup shipped in the app, as migration_patch.rs is.
  *
  *   node scripts/check-migrations.ts [file…]               fail on CRLF line endings (all, or these)
  *   node scripts/check-migrations.ts --guard [--base <ref>] fail on a change to a migration in a
