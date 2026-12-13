@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
 
-import { HEX_COLOR, normalizeHexColor } from './hex-color'
+import { HEX_COLOR, normalizeHexColor, type HexColor } from './hex-color'
 
 describe('HEX_COLOR', () => {
   it.each(['#abc', '#aabbcc', '#ABC', '#A1b2C3'])('accepts %s', (value) => {
@@ -31,4 +31,9 @@ describe('normalizeHexColor', () => {
       expect(normalizeHexColor(input)).toBeNull()
     },
   )
+
+  it('returns a HexColor, which a plain string is not', () => {
+    expectTypeOf(normalizeHexColor).returns.toEqualTypeOf<HexColor | null>()
+    expectTypeOf<string>().not.toExtend<HexColor>()
+  })
 })

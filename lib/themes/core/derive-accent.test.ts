@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+
+import { normalizeHexColor, type HexColor } from '@/lib/hex-color'
 
 import { CURATED_ACCENT_PALETTE, NEUTRAL_ACCENT } from './accent-palette'
 import { contrastRatio } from './contrast'
@@ -20,6 +22,12 @@ const SWATCHES: [name: string, hex: string][] = [
 ]
 
 const OVERRIDABLE = themes.filter((t) => t.accentOverridable)
+
+function hexColor(value: string): HexColor {
+  const normalized = normalizeHexColor(value)
+  if (normalized === null) throw new Error(`${value} is not a hex colour`)
+  return normalized
+}
 
 function themeById(id: string): Theme {
   const theme = themes.find((t) => t.id === id)
@@ -55,43 +63,49 @@ describe('deriveAccent', () => {
   const light = surfaceOf(themeById('default-light'))
   const dark = surfaceOf(themeById('default-dark'))
 
+  it('takes only a hex normalizeHexColor minted', () => {
+    expectTypeOf(deriveAccent).parameter(0).toEqualTypeOf<HexColor>()
+    // @ts-expect-error a raw string skips the normalization the hex parsing relies on
+    expectTypeOf(deriveAccent).toBeCallableWith(' #aa33ee', light)
+  })
+
   it('puts white text on a dark accent and near-black text on a light one', () => {
-    expect(deriveAccent('#2563eb', light).accentFg).toBe('#ffffff')
-    expect(deriveAccent('#fbbf24', light).accentFg).toBe('#0a0a0a')
+    expect(deriveAccent(hexColor('#2563eb'), light).accentFg).toBe('#ffffff')
+    expect(deriveAccent(hexColor('#fbbf24'), light).accentFg).toBe('#0a0a0a')
   })
 
   it('moves the hover 10 HSL lightness points away from the text', () => {
-    const darkened = deriveAccent('#2563eb', light).accentHover
-    const lightened = deriveAccent('#fbbf24', light).accentHover
+    const darkened = deriveAccent(hexColor('#2563eb'), light).accentHover
+    const lightened = deriveAccent(hexColor('#fbbf24'), light).accentHover
     expect(hslLightness(darkened) - hslLightness('#2563eb')).toBeCloseTo(-10, 0)
     expect(hslLightness(lightened) - hslLightness('#fbbf24')).toBeCloseTo(10, 0)
   })
 
   it('clamps the hover at black and at white', () => {
-    expect(deriveAccent('#000000', dark).accentHover).toBe('#000000')
-    expect(deriveAccent('#ffffff', light).accentHover).toBe('#ffffff')
+    expect(deriveAccent(hexColor('#000000'), dark).accentHover).toBe('#000000')
+    expect(deriveAccent(hexColor('#ffffff'), light).accentHover).toBe('#ffffff')
   })
 
   it('passes the accent through as the focus ring', () => {
-    expect(deriveAccent('#16a34a', light).focusRing).toBe('#16a34a')
+    expect(deriveAccent(hexColor('#16a34a'), light).focusRing).toBe('#16a34a')
   })
 
   it('mixes the selection toward the canvas, a 20% accent share on light and 30% on dark', () => {
-    expect(deriveAccent('#2563eb', light).selectionBg).toBe('#d2def9')
-    expect(deriveAccent('#2563eb', dark).selectionBg).toBe('#152852')
+    expect(deriveAccent(hexColor('#2563eb'), light).selectionBg).toBe('#d2def9')
+    expect(deriveAccent(hexColor('#2563eb'), dark).selectionBg).toBe('#152852')
   })
 
   it('derives a landed share on dark only, from the rounded selection', () => {
-    expect(deriveAccent('#16a34a', light)).not.toHaveProperty('landedTintShare')
-    const derived = deriveAccent('#16a34a', dark)
+    expect(deriveAccent(hexColor('#16a34a'), light)).not.toHaveProperty('landedTintShare')
+    const derived = deriveAccent(hexColor('#16a34a'), dark)
     expect(derived.landedTintShare).toBe(
       deriveLandedTintShare(derived.selectionBg, dark.bgRaised, dark.bgSunken),
     )
   })
 
   it('on Default Dark, #000000 clamps the share to 1 and #ffffff derives one under 0.22', () => {
-    expect(deriveAccent('#000000', dark).landedTintShare).toBe(1)
-    expect(deriveAccent('#ffffff', dark).landedTintShare).toBeLessThan(0.22)
+    expect(deriveAccent(hexColor('#000000'), dark).landedTintShare).toBe(1)
+    expect(deriveAccent(hexColor('#ffffff'), dark).landedTintShare).toBeLessThan(0.22)
   })
 
   it('takes the share from whichever card is fainter, here the sunken one', () => {
@@ -101,7 +115,7 @@ describe('deriveAccent', () => {
       bgRaised: '#08090a',
       bgSunken: '#18191b',
     }
-    expect(deriveAccent('#16a34a', sunkenLimits).landedTintShare).toBe(0.38)
+    expect(deriveAccent(hexColor('#16a34a'), sunkenLimits).landedTintShare).toBe(0.38)
   })
 })
 
@@ -111,7 +125,7 @@ describe('resolveThemeWithAccent', () => {
 
   it('writes the five accent colors on a light theme and copies every other field', () => {
     const resolved = resolveThemeWithAccent(light, '#16a34a')
-    const derived = deriveAccent('#16a34a', surfaceOf(light))
+    const derived = deriveAccent(hexColor('#16a34a'), surfaceOf(light))
     expect(resolved).not.toBe(light)
     expect(resolved).toEqual({
       ...light,
@@ -129,7 +143,7 @@ describe('resolveThemeWithAccent', () => {
 
   it('writes the five accent colors and the derived landed share on a dark theme', () => {
     const resolved = resolveThemeWithAccent(dark, '#16a34a')
-    const derived = deriveAccent('#16a34a', surfaceOf(dark))
+    const derived = deriveAccent(hexColor('#16a34a'), surfaceOf(dark))
     expect(resolved).toEqual({
       ...dark,
       colors: {

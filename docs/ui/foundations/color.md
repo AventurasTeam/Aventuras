@@ -249,8 +249,11 @@ type DeriveAccentSurface = {
   bgSunken: string // active theme's --bg-sunken (dark landedTintShare)
 }
 
+// Lowercase #rrggbb; normalizeHexColor (lib/hex-color.ts) is its only source.
+type HexColor = string & { readonly __hexColor: unique symbol }
+
 function deriveAccent(
-  accent: string, // normalized 6-digit hex; e.g. "#7c3aed"
+  accent: HexColor, // e.g. "#7c3aed"
   surface: DeriveAccentSurface,
 ): {
   accentHover: string // → --accent-hover

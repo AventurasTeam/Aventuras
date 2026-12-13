@@ -1,4 +1,4 @@
-import { normalizeHexColor } from '@/lib/hex-color'
+import { normalizeHexColor, type HexColor } from '@/lib/hex-color'
 
 import { contrastRatio } from './contrast'
 import { deriveLandedTintShare, srgbChannels } from './oklab'
@@ -71,7 +71,7 @@ function hexToBytes(hex: string): [number, number, number] {
 }
 
 function deriveColors(
-  accent: string,
+  accent: HexColor,
   surface: DeriveAccentSurface,
 ): Omit<DerivedAccent, 'landedTintShare'> {
   const accentFg =
@@ -91,8 +91,8 @@ function landedShareOn(selectionBg: string, surface: DeriveAccentSurface): numbe
   return deriveLandedTintShare(selectionBg, surface.bgRaised, surface.bgSunken)
 }
 
-/** The accent group one normalized `#rrggbb` accent derives on a theme's surface (color.md). */
-export function deriveAccent(accent: string, surface: DeriveAccentSurface): DerivedAccent {
+/** The accent group one normalized accent derives on a theme's surface (color.md). */
+export function deriveAccent(accent: HexColor, surface: DeriveAccentSurface): DerivedAccent {
   const colors = deriveColors(accent, surface)
   if (surface.mode === 'light') return colors
   return {
