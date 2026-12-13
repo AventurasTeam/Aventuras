@@ -1,38 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import {
+  deriveLandedTintShare,
+  LANDED_TINT_FLOOR,
+  oklab,
+  oklabDistance,
+  srgbChannels,
+  srgbComposite,
+} from './oklab'
 import { themes } from './registry'
 import { COLOR_SLOT_KEYS } from '../types'
-
-function channels(hex: string): [number, number, number] {
-  const n = parseInt(hex.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => c / 255) as [number, number, number]
-}
-
-function composite(top: string, under: string, share: number): [number, number, number] {
-  const a = channels(top)
-  const b = channels(under)
-  return a.map((c, i) => share * c + (1 - share) * b[i]) as [number, number, number]
-}
-
-// Björn Ottosson's OKLab, in floating point, from gamma-encoded sRGB channels in 0-1.
-function oklab(rgb: readonly number[]): [number, number, number] {
-  const [r, g, b] = rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-  return [
-    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  ]
-}
-
-function oklabDistance(a: number[], b: number[]): number {
-  return 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-}
 
 describe('theme registry', () => {
   it('contains 10 themes', () => {
@@ -79,8 +59,8 @@ describe('theme registry', () => {
     const light = themes.find((t) => t.id === 'default-light')
     if (light === undefined) throw new Error('default-light is not in the registry')
     const floor = oklabDistance(
-      oklab(channels(light.colors['--selection-bg'])),
-      oklab(channels(light.colors['--bg-sunken'])),
+      oklab(srgbChannels(light.colors['--selection-bg'])),
+      oklab(srgbChannels(light.colors['--bg-sunken'])),
     )
     for (const theme of themes) {
       if (theme.mode !== 'dark') continue
@@ -88,8 +68,8 @@ describe('theme registry', () => {
         Math.min(
           ...(['--bg-raised', '--bg-sunken'] as const).map((card) =>
             oklabDistance(
-              oklab(composite(theme.colors['--selection-bg'], theme.colors[card], share)),
-              oklab(channels(theme.colors[card])),
+              oklab(srgbComposite(theme.colors['--selection-bg'], theme.colors[card], share)),
+              oklab(srgbChannels(theme.colors[card])),
             ),
           ),
         )
@@ -105,8 +85,8 @@ describe('theme registry', () => {
     if (light === undefined) throw new Error('default-light is not in the registry')
     const tint = (theme: (typeof themes)[number], card: '--bg-raised' | '--bg-sunken') =>
       oklabDistance(
-        oklab(channels(theme.colors['--selection-bg'])),
-        oklab(channels(theme.colors[card])),
+        oklab(srgbChannels(theme.colors['--selection-bg'])),
+        oklab(srgbChannels(theme.colors[card])),
       )
     const floor = tint(light, '--bg-sunken')
     for (const theme of themes) {
@@ -150,5 +130,48 @@ describe('theme registry', () => {
   it('parchment and fallen-down are the only themes with font overrides', () => {
     const withFonts = themes.filter((t) => t.fonts).map((t) => t.id)
     expect(withFonts).toEqual(['parchment', 'fallen-down'])
+  })
+})
+
+describe('oklab.ts', () => {
+  it("LANDED_TINT_FLOOR is default-light's tint distance from its --bg-sunken, about 4.68", () => {
+    const light = themes.find((t) => t.id === 'default-light')
+    if (light === undefined) throw new Error('default-light is not in the registry')
+    expect(LANDED_TINT_FLOOR).toBe(
+      oklabDistance(
+        oklab(srgbChannels(light.colors['--selection-bg'])),
+        oklab(srgbChannels(light.colors['--bg-sunken'])),
+      ),
+    )
+    expect(LANDED_TINT_FLOOR).toBeCloseTo(4.68, 1)
+  })
+
+  it('deriveLandedTintShare returns each dark theme its authored landedTintShare', () => {
+    for (const theme of themes) {
+      if (theme.mode !== 'dark') continue
+      expect(
+        deriveLandedTintShare(
+          theme.colors['--selection-bg'],
+          theme.colors['--bg-raised'],
+          theme.colors['--bg-sunken'],
+        ),
+        theme.id,
+      ).toBe(theme.landedTintShare)
+    }
+  })
+
+  it('deriveLandedTintShare clamps to 1 when no share reaches the floor', () => {
+    expect(deriveLandedTintShare('#18191b', '#18191b', '#18191b')).toBe(1)
+  })
+
+  it('refuses to load when default-light leaves the registry', async () => {
+    vi.resetModules()
+    vi.doMock('./registry', () => ({ themes: themes.filter((t) => t.id !== 'default-light') }))
+    try {
+      await expect(import('./oklab')).rejects.toThrow('default-light is not in the registry')
+    } finally {
+      vi.doUnmock('./registry')
+      vi.resetModules()
+    }
   })
 })
