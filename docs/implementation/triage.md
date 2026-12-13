@@ -974,3 +974,24 @@ slice-planning gate forces its resolution before that slice is planned.
   `:354`). Older than Slice 7.8. Found at Slice 7.8's review
   (2026-12-07). **Settled by** the same check in `embed` and
   `smokeTest`.
+
+- **A refusal sent as an event stream loses its status in the call
+  log.** `createFetchWithCapture` (`lib/ai/transport/fetch.ts:112-139`)
+  reads any `text/event-stream` reply's copy in the background and
+  records the status only when that read ends. A refused phase fails,
+  `abortRun` aborts the run's signal
+  (`lib/pipeline/runtime/orchestrator.ts:469`), and on desktop the abort
+  errors the still-unread copy, so the call is stored as `failed`,
+  `AbortError: The user aborted a request.`, with no status or body.
+  Seen on Slice 7.6's manual Google turn (`gemini-2.5-flash`, refused
+  with a 4xx), where OpenRouter's JSON refusals kept their 404 and 402;
+  the device stored no response headers, so Google's event-stream
+  content type is inferred from the code path, not read. A unit probe
+  (a 404 as `text/event-stream`, the capture's copy a task behind the
+  caller's, the signal aborted after the stream's error) stores
+  `failed` with no status on main for Anthropic and openai-compatible
+  and on 7.6 for Google too; as `application/json` it stores 404 on
+  both. Native is unaffected: it can't clone, so it records the status
+  at once. Found at Slice 7.6's manual turns (2026-12-13). **Settled
+  by** the capture reading a non-2xx reply's body before handing it
+  over, as it does a JSON one; the SDK reads a refusal whole anyway.
