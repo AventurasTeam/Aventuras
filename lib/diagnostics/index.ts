@@ -14,6 +14,7 @@ export { clearBuffers, getDiagnosticsSnapshot, useDiagnosticsStore } from './cor
 export {
   __resetDiagnosticsGate,
   configureDiagnosticsGate,
+  isDevDiagnosticsForced,
   isDiagnosticsDebugEnabled,
   isDiagnosticsEnabled,
 } from './core/gate'
