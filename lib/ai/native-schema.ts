@@ -145,8 +145,11 @@ function couldBe(value: object, node: SchemaNode, root: SchemaNode): boolean {
   if (Array.isArray(value)) return admitsKind(node, 'array')
   if (!admitsKind(node, 'object') || !isJsonObject(value)) return false
   const properties: SchemaNode = isJsonObject(node.properties) ? node.properties : {}
+  const required = requiredOf(node)
   return Object.entries(value).every(([key, field]) => {
     if (!Object.hasOwn(properties, key)) return node.additionalProperties !== false
+    // A null for an optional property may be the conversion's, which strip removes.
+    if (field === null && !required.has(key)) return true
     const prop = properties[key]
     const fixed = isJsonObject(prop) ? deref(prop, root, new Set()) : undefined
     if (fixed === undefined) return true

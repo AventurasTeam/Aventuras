@@ -435,6 +435,21 @@ describe('withoutAddedNulls', () => {
     expect(withoutAddedNulls({ kind: 'a', note: null }, json)).toStrictEqual({ kind: 'a' })
   })
 
+  it('finds the member when an optional enum or constant property holds an added null', () => {
+    const schema = z.union([
+      z.object({
+        kind: z.enum(['a']),
+        mood: z.enum(['calm', 'tense']).optional(),
+        tag: z.literal('t').optional(),
+      }),
+      z.object({ kind: z.enum(['b']), note: z.string().nullable() }),
+    ])
+    const json = toJson(schema)
+
+    expect(withoutAddedNulls({ kind: 'a', mood: null }, json)).toStrictEqual({ kind: 'a' })
+    expect(withoutAddedNulls({ kind: 'a', tag: null }, json)).toStrictEqual({ kind: 'a' })
+  })
+
   it('reads a $ref through the original schema', () => {
     expect(
       withoutAddedNulls({ home: { name: 'h', note: null }, away: null }, REF_SCHEMA),
