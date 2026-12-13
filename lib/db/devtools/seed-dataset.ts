@@ -2177,7 +2177,11 @@ const appSettingsRow: NewAppSettings = {
     adventure: [...DEFAULT_SUGGESTION_CATEGORIES.adventure],
     creative: [...DEFAULT_SUGGESTION_CATEGORIES.creative],
   },
-  appearance: appearanceSchema.parse({ themeId: 'system', readerFontScale: 1, density: 'default' }),
+  appearance: appearanceSchema.parse({
+    themeId: 'system',
+    readerFontScale: 'md',
+    density: 'default',
+  }),
   uiLanguage: 'en',
   onboardingCompletedAt: BASE,
   diagnostics: { enabled: false, debug_level_enabled: false },
