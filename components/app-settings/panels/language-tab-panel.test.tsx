@@ -73,6 +73,20 @@ describe('LanguageTabPanel', () => {
     expect(panel().getAttribute('data-value')).toBe('en')
   })
 
+  // The restart line shows once the write's re-read changes the stored code; the UI keeps its language.
+  it('follows the stored code as it changes while the language on screen stays', async () => {
+    await storeUiLanguage('en')
+    render(<LanguageTabPanel />)
+    expect(panel().getAttribute('data-value')).toBe('en')
+
+    await act(async () => {
+      await storeUiLanguage('de')
+    })
+
+    expect(panel().getAttribute('data-value')).toBe('de')
+    expect(panel().getAttribute('data-applied')).toBe('en')
+  })
+
   // R22: App Settings stores the pick and never applies or rebuilds.
   it('stores a pick on the app database and leaves the language on screen alone', async () => {
     await storeUiLanguage('en')
