@@ -35,8 +35,9 @@ migration has ever been written.
 - Good, because a migration can change the schema without keeping older builds working.
 - Good, because reviews have a written answer.
 - Bad, because every migration is one-way for the user's database: once a build applies it, no older
-  build opens that database again. An older build stops on the startup error screen with a raw
-  migration error. Installing a current build again fixes it, and no data is lost.
+  build opens that database again. An older build stops on the startup error screen with sqlx's
+  `VersionMissing` error, which sqlx raises before it applies anything. Installing a current build
+  again fixes it, and no data is lost.
 
 ## More Information
 
