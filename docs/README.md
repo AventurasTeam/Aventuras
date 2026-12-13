@@ -20,6 +20,8 @@ the `AGENTS.md` their `scope` generates or an `ADR(slug)` comment. New decisions
 - Hold sync_suspend for migrations and the app’s own writes, or sync sees every item they touch as
   changed on both devices.
   [automatic-writes-dont-count](decisions/2026-11-27-automatic-writes-dont-count.md)
+- Migrations only go up. Don’t design, test or review for an older build opening a newer database.
+  [no-downgrades](decisions/2026-12-04-no-downgrades.md)
 - Store each style review on the narration it ran after and read it from the current path, so
   reviews roll back and branch with entries and a failure never replaces guidance.
   [style-reviews-live-on-entries](decisions/2026-12-04-style-reviews-live-on-entries.md)
