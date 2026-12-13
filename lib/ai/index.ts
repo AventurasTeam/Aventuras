@@ -110,5 +110,5 @@ export {
   type ReasoningCapability,
   type ReasoningLevel,
 } from './reasoning'
-export { nativeJsonSchema, withoutAddedNulls } from './native-schema'
+export { nativeJsonSchema } from './native-schema'
 export { droppedCustomJsonPaths, RESERVED_CUSTOM_JSON_PATHS } from './custom-json'

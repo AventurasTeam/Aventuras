@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
-import {
-  nativeJsonSchema as nativeJsonSchemaFromBarrel,
-  withoutAddedNulls as withoutAddedNullsFromBarrel,
-} from '@/lib/ai'
+import { nativeJsonSchema as nativeJsonSchemaFromBarrel } from '@/lib/ai'
 import { classifierExtractionSchema, classifierExtractionWithPlacesSchema } from '@/lib/classifier'
 import {
   chapterBoundarySchema,
@@ -298,9 +295,8 @@ describe('nativeJsonSchema', () => {
     expect(nodesOf(sent).filter((node) => node.oneOf !== undefined)).toEqual([])
   })
 
-  it('is exported from the lib/ai barrel, with withoutAddedNulls', () => {
+  it('is exported from the lib/ai barrel', () => {
     expect(nativeJsonSchemaFromBarrel).toBe(nativeJsonSchema)
-    expect(withoutAddedNullsFromBarrel).toBe(withoutAddedNulls)
   })
 })
 

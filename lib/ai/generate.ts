@@ -359,13 +359,13 @@ export function parseStructured<T>(
   schema: z.ZodType<T>,
   opts: {
     repair?: boolean
-    /** The original schema of a `force-on` call: nulls its conversion allowed are removed first. */
-    removeAddedNullsOf?: JsonSchema
+    /** A `force-on` call's: each null the native schema's conversion allowed is removed first. */
+    removeAddedNulls?: boolean
   } = {},
 ): T {
-  const { removeAddedNullsOf } = opts
+  const original = opts.removeAddedNulls === true ? (z.toJSONSchema(schema) as JsonSchema) : null
   const read = (value: unknown): unknown =>
-    removeAddedNullsOf === undefined ? value : withoutAddedNulls(value, removeAddedNullsOf)
+    original === null ? value : withoutAddedNulls(value, original)
   if (opts.repair === false) return schema.parse(read(JSON.parse(raw)))
   const keys = schemaKeys(schema)
   let obj: unknown
@@ -568,9 +568,7 @@ export async function generateStructured<T>(
   const sent = carriedCapabilities({ providerType, customJson: resolved.params.customJson })
   const injected = resolved.params.structuredOutput !== 'force-on'
   // The strict wires' conversion invites a null for an optional property; every wire's parse drops it.
-  const parseOptions: { removeAddedNullsOf?: JsonSchema } = injected
-    ? {}
-    : { removeAddedNullsOf: jsonSchema }
+  const parseOptions = { removeAddedNulls: !injected }
   // The contract's texts count under `output`; the user text is primed as sent, closing included.
   const contract = injected ? promptContract(jsonSchema) : null
   const counted =
