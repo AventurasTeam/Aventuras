@@ -157,6 +157,22 @@ export function setAppEmbeddingModelId(dbPath: string, modelId: string): void {
   }
 }
 
+// Store a UI language as a removed locale or a hand-edited row would leave it. Runs before launch.
+export function setStoredUiLanguage(dbPath: string, code: string): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    const { changes } = db
+      .prepare(`UPDATE app_settings SET ui_language = ? WHERE id = 'singleton'`)
+      .run(code)
+    // Unwritten, the row keeps its seeded code and the spec boots a language every build bundles.
+    if (changes !== 1) {
+      throw new Error(`cannot set ui_language: expected 1 row, updated ${changes}`)
+    }
+  } finally {
+    db.close()
+  }
+}
+
 // Turn the diagnostics gate on. Off in the defaults, and the Actions menu drops
 // capability-gated entries rather than disabling them, so the Diagnostics Hub
 // row — the only route jump that menu owns — is absent without this.
