@@ -137,16 +137,26 @@ describe('AppearanceTabPanel', () => {
     expect(logger.error).not.toHaveBeenCalled()
   })
 
-  it('logs a failed write with its key and toasts', async () => {
-    writes.setReaderFontScale.mockRejectedValue(new Error('database is locked'))
-    await seed({})
-    mount()
-    fireEvent.click(screen.getByRole('button', { name: 'scale' }))
-    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
-    expect(toast.error).toHaveBeenCalledWith(t('settings:appearance.writeFailed'))
-    expect(logger.error).toHaveBeenCalledExactlyOnceWith('action_layer.appearance_write_failed', {
-      key: 'readerFontScale',
-      error: 'database is locked',
-    })
-  })
+  it.each([
+    ['theme', 'setAppearanceThemeId', 'themeId', 'default-dark'],
+    ['density', 'setAppearanceDensity', 'density', 'comfortable'],
+    ['scale', 'setReaderFontScale', 'readerFontScale', 'xl'],
+    ['accent', 'setAccentOverride', 'accentOverride', '#16a34a'],
+    ['jump', 'setShowJumpToBottom', 'showJumpToBottom', false],
+  ] as const)(
+    'logs a failed %s write with its key and value, and toasts',
+    async (button, setter, key, value) => {
+      writes[setter].mockRejectedValue(new Error('database is locked'))
+      await seed({})
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: button }))
+      await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+      expect(toast.error).toHaveBeenCalledWith(t('settings:appearance.writeFailed'))
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith('action_layer.appearance_write_failed', {
+        key,
+        value,
+        error: 'database is locked',
+      })
+    },
+  )
 })

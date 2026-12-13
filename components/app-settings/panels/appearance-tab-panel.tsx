@@ -2,6 +2,7 @@ import { type ReactElement } from 'react'
 
 import { AppearanceSettingsPanel } from '@/components/compounds/appearance-settings-panel'
 import {
+  type DbCtx,
   setAccentOverride,
   setAppearanceDensity,
   setAppearanceThemeId,
@@ -18,13 +19,32 @@ import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
 
-type AppearanceKey = Exclude<keyof Appearance, 'readerRailCollapsed'>
+type AppearanceWrites = Omit<Appearance, 'readerRailCollapsed' | 'accentOverride'> & {
+  accentOverride: string | null
+}
+type AppearanceKey = keyof AppearanceWrites
 
-// Controls read the store, so a failed write leaves each on its stored value; the toast says why.
-async function persist(key: AppearanceKey, write: () => Promise<void>): Promise<void> {
-  const outcome = await attempt(write)
+const writers: {
+  [K in AppearanceKey]: (value: AppearanceWrites[K], context: DbCtx) => Promise<void>
+} = {
+  themeId: setAppearanceThemeId,
+  density: setAppearanceDensity,
+  readerFontScale: setReaderFontScale,
+  accentOverride: setAccentOverride,
+  showJumpToBottom: setShowJumpToBottom,
+}
+
+// Controls read the store, so a failed write leaves each on its stored value; the toast
+// reports the failure.
+async function persist<K extends AppearanceKey>(key: K, value: AppearanceWrites[K]): Promise<void> {
+  const write = writers[key]
+  const outcome = await attempt(() => write(value, ctx))
   if (outcome.ok) return
-  logger.error('action_layer.appearance_write_failed', { key, error: messageOf(outcome.error) })
+  logger.error('action_layer.appearance_write_failed', {
+    key,
+    value,
+    error: messageOf(outcome.error),
+  })
   toast.error(t('settings:appearance.writeFailed'))
 }
 
@@ -39,17 +59,11 @@ export function AppearanceTabPanel(): ReactElement {
       readerFontScale={appearance.readerFontScale}
       accentOverride={appearance.accentOverride ?? null}
       showJumpToBottom={appearance.showJumpToBottom}
-      onThemeChange={(themeId) => void persist('themeId', () => setAppearanceThemeId(themeId, ctx))}
-      onDensityChange={(density) =>
-        void persist('density', () => setAppearanceDensity(density, ctx))
-      }
-      onReaderFontScaleChange={(scale) =>
-        void persist('readerFontScale', () => setReaderFontScale(scale, ctx))
-      }
-      onAccentChange={(hex) => void persist('accentOverride', () => setAccentOverride(hex, ctx))}
-      onShowJumpToBottomChange={(show) =>
-        void persist('showJumpToBottom', () => setShowJumpToBottom(show, ctx))
-      }
+      onThemeChange={(themeId) => void persist('themeId', themeId)}
+      onDensityChange={(density) => void persist('density', density)}
+      onReaderFontScaleChange={(scale) => void persist('readerFontScale', scale)}
+      onAccentChange={(hex) => void persist('accentOverride', hex)}
+      onShowJumpToBottomChange={(show) => void persist('showJumpToBottom', show)}
     />
   )
 }
