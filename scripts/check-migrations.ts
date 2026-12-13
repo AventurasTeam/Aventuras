@@ -58,6 +58,8 @@ export function guardMigrations(
         `${change}, but it shipped in ${tag}, so its checksum is in users' databases; restore it and add a new migration instead`,
       )
     } else {
+      // Only contributors and people who build master themselves have applied it: a small,
+      // skilled audience that can repair its own database if the migration turns out wrong.
       findings.warning(
         file,
         `${change}, but it is in ${base}, so master builds have already applied it; prefer restoring it and adding a new migration`,
