@@ -68,18 +68,28 @@ function convert(node: SchemaNode, root: SchemaNode): SchemaNode {
 
 /** Whether `node` accepts null; a `$ref` is read through `root`, and one it can't resolve as no. */
 function admitsNull(node: SchemaNode, root: SchemaNode, seen: ReadonlySet<SchemaNode>): boolean {
+  return admits(node, null, root, seen)
+}
+
+// Read as far as a field's own value goes: its constants, enums, types and union members, not the
+// shape inside an object or a list.
+function admits(
+  node: SchemaNode,
+  value: unknown,
+  root: SchemaNode,
+  seen: ReadonlySet<SchemaNode>,
+): boolean {
   if (seen.has(node)) return false
   const inner = new Set(seen).add(node)
   const memberAdmits = (member: unknown): boolean =>
-    member === true || (isJsonObject(member) && admitsNull(member, root, inner))
+    member === true || (isJsonObject(member) && admits(member, value, root, inner))
   if (typeof node.$ref === 'string') {
     const target = resolveRef(node.$ref, root)
-    if (target === undefined || !admitsNull(target, root, inner)) return false
+    if (target === undefined || !admits(target, value, root, inner)) return false
   }
-  if (Object.hasOwn(node, 'const') && node.const !== null) return false
-  if (Array.isArray(node.enum) && !node.enum.includes(null)) return false
-  const types = typesOf(node)
-  if (types.length > 0 && !types.includes('null')) return false
+  if (Object.hasOwn(node, 'const') && node.const !== value) return false
+  if (Array.isArray(node.enum) && !node.enum.includes(value)) return false
+  if (!fitsType(node, value)) return false
   if (Array.isArray(node.anyOf) && !node.anyOf.some(memberAdmits)) return false
   return !Array.isArray(node.oneOf) || node.oneOf.some(memberAdmits)
 }
@@ -126,9 +136,9 @@ function stripObject(
   )
 }
 
-// The member whose constants, enums, nulls and closed keys allow `value`. One holding every key it
-// requires comes first (a reply may leave out a key that has a default and still name its member),
-// and, of those, one taking each null as sent before one taking a null only as the conversion's.
+// The member whose properties and closed keys admit each of `value`'s fields. One holding every
+// key it requires comes first (a reply may leave out a key that has a default and still name its
+// member), and, of those, one taking each null as sent before one taking it as the conversion's.
 function memberFor(
   value: object,
   members: readonly unknown[],
@@ -162,23 +172,21 @@ function couldBe(value: object, node: SchemaNode, root: SchemaNode, addedNulls: 
   const properties: SchemaNode = isJsonObject(node.properties) ? node.properties : {}
   const required = requiredOf(node)
   return Object.entries(value).every(([key, field]) => {
-    if (!Object.hasOwn(properties, key)) return node.additionalProperties !== false
+    if (!Object.hasOwn(properties, key)) {
+      const rest = node.additionalProperties
+      return isJsonObject(rest) ? admits(rest, field, root, new Set()) : rest !== false
+    }
     // A null for an optional property may be the conversion's, which strip removes.
     if (addedNulls && field === null && !required.has(key)) return true
     const prop = properties[key]
-    const fixed = isJsonObject(prop) ? deref(prop, root, new Set()) : undefined
-    if (fixed === undefined) return true
-    if (field === null) return admitsNull(fixed, root, new Set())
-    if (!fitsType(fixed, field)) return false
-    if (Object.hasOwn(fixed, 'const') && fixed.const !== field) return false
-    return !Array.isArray(fixed.enum) || fixed.enum.includes(field)
+    return !isJsonObject(prop) || admits(prop, field, root, new Set())
   })
 }
 
 function fitsType(node: SchemaNode, value: unknown): boolean {
   const types = typesOf(node)
   if (types.length === 0) return true
-  const kind = Array.isArray(value) ? 'array' : typeof value
+  const kind = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
   return types.some((type) => type === kind || (type === 'integer' && Number.isInteger(value)))
 }
 

@@ -490,6 +490,41 @@ describe('withoutAddedNulls', () => {
     })
   })
 
+  it.each([
+    [
+      'a nullable number',
+      z.union([
+        z.object({ id: z.number().nullable(), note: z.string().nullable() }),
+        z.object({ id: z.string(), note: z.string().optional() }),
+      ]),
+      { id: 'x', note: null },
+      { id: 'x' },
+    ],
+    [
+      'a nullable enum',
+      z.union([
+        z.object({ kind: z.enum(['a']).nullable(), note: z.string().nullable() }),
+        z.object({ kind: z.enum(['b']), note: z.string().optional() }),
+      ]),
+      { kind: 'b', note: null },
+      { kind: 'b' },
+    ],
+  ])(
+    'reads a property typed as %s through its union members',
+    (_label, schema: z.ZodType, reply, parsed) => {
+      expect(schema.parse(withoutAddedNulls(reply, toJson(schema)))).toStrictEqual(parsed)
+    },
+  )
+
+  it("reads a key a member doesn't name through that member's value schema", () => {
+    const schema = z.union([
+      z.record(z.string(), z.number()),
+      z.object({ note: z.string().optional() }),
+    ])
+
+    expect(schema.parse(withoutAddedNulls({ note: null }, toJson(schema)))).toStrictEqual({})
+  })
+
   it('prefers a member the reply completes over one it leaves short', () => {
     const schema = z.union([
       z.object({ kind: z.enum(['a']).optional(), data: z.string() }),
