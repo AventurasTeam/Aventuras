@@ -1158,8 +1158,11 @@ doc read as well; no upgrade moved them.
   `output_config.format`, and the converted fallback classifier and
   periodic-pass schemas carry 18 to 39 union-typed properties, past the
   16 Anthropic's structured outputs document for a request (read from
-  the docs, no call made); Gemini takes optional properties as they
-  are. The null removal stays on every type, harmless on the
+  the docs, no call made). That Gemini takes the unconverted schema is
+  unverified: no Google `force-on` call has run, and the schemas it gets
+  carry `oneOf`, `default` and `pattern`; the settling calls are
+  [7.11's](./11-profiles-model-settings-form.md#open-questions). The
+  null removal stays on every type, harmless on the
   unconverted path (developer, 2026-12-13). Left open: an OpenRouter
   `anthropic/` id under `force-on` still gets the converted schema, and
   may meet Anthropic's union limit after OpenRouter's translation;

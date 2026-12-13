@@ -929,6 +929,24 @@ removes `setAssignments` and `quickWireModel` from it.
   both read `checkableModelIds`, so the dialog's line matches the seed.
   Found at Slice 7.3's review (2026-12-05).
 
+- **Google under `Native` is unproven.** Since 7.6's Q43, `force-on` on
+  Google sends the schema as Zod writes it: `@ai-sdk/google` 4.0.130
+  puts it in `generationConfig.responseJsonSchema`, rewriting only
+  `const` to `enum`, and no Google `force-on` call has run
+  ([Implementation notes](./06-provider-adapters.md#implementation-notes)).
+  Google documents a keyword it doesn't support as ignored, but schema
+  complexity as a cause of a 400, and the periodic pass with places is
+  95 properties nested 5 deep. It ignores `pattern`, so a blank chapter
+  title can come back and cost a parse retry. This slice's `Native`
+  control is the first UI route to Google `force-on`. **Settled by**
+  five `generateContent` calls on a current Gemini model, each with the
+  body the adapter captures for one schema: the periodic pass with
+  places, the wizard's cast (`oneOf`), the fallback classifier with
+  suggestions, chapter metadata (`pattern`) and the opening
+  (`enum: [0]`). A 200 whose reply parses settles it; a 400 calls for
+  converting the schema for Google too, or a fix to that schema. Routed
+  here at Slice 7.6's slice review (developer, 2026-12-13).
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._
