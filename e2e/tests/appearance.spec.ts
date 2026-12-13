@@ -8,8 +8,9 @@ import { home } from '../locators/home'
 import { appSettings } from '../locators/settings'
 
 // App Settings · Appearance at the seam only a running app reaches: each pick lands in
-// app_settings.appearance and the app root applies it at once, and again at boot. The panel's
-// rules live in its stories, the setters in appearance.test.ts (docs/testing.md → Coverage).
+// app_settings.appearance and the app root applies it at once. Boot re-applies density and the
+// reader font scale only, read after a relaunch. The panel's rules live in its stories, the
+// setters in appearance.test.ts (docs/testing.md → Coverage).
 
 // Literal, not the palette constant: the expectation isn't the value the picker renders.
 const GREEN = '#16a34a'

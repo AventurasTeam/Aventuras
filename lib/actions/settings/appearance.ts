@@ -18,6 +18,10 @@ type AppearancePatch = Partial<Omit<Appearance, 'accentOverride'>> & {
   accentOverride?: string | null
 }
 
+/**
+ * Rejects when the write fails, with the store unchanged; resolves with the store stale when the
+ * write lands but its re-hydrate reports config-corrupt.
+ */
 async function mergeAppearance(patch: AppearancePatch, ctx: DbCtx): Promise<void> {
   await ctx.runInTransaction([
     ctx.db
@@ -56,10 +60,6 @@ export async function setAccentOverride(hex: string | null, ctx: DbCtx): Promise
   await mergeAppearance({ accentOverride: normalized }, ctx)
 }
 
-/**
- * Rejects when the write fails, with the store unchanged; resolves with the store stale when the
- * write lands but its re-hydrate reports config-corrupt.
- */
 export async function setReaderRailCollapsed(collapsed: boolean, ctx: DbCtx): Promise<void> {
   await mergeAppearance({ readerRailCollapsed: collapsed }, ctx)
 }

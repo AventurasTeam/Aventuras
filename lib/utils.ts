@@ -35,6 +35,7 @@ const ROW_Y_VALUES = ['row-y-xs', 'row-y-sm', 'row-y-md', 'row-y-lg'] as const
 
 // Chrome bar height — `height` only (the bar isn't square, so no w / min-h).
 const BAR_HEIGHT_VALUES = ['bar-md'] as const
+
 // Reader-scaled sizes (tailwind.config.js `fontSize`). Unregistered, tailwind-merge reads
 // `text-reader-*` as a text color and drops the color class beside it.
 const READER_FONT_SIZE_VALUES = ['reader-xs', 'reader-sm', 'reader-lg'] as const
