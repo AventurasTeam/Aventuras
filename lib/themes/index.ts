@@ -9,6 +9,12 @@ export {
   type CuratedAccentSlot,
 } from './core/accent-palette'
 export { contrastRatio } from './core/contrast'
+export {
+  deriveAccent,
+  resolveThemeWithAccent,
+  type DeriveAccentSurface,
+  type DerivedAccent,
+} from './core/derive-accent'
 export { themes } from './core/registry'
 export { ThemeProvider } from './react/theme-provider'
 export { useTheme } from './react/use-theme'

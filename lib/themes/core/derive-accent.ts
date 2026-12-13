@@ -1,0 +1,136 @@
+import { normalizeHexColor } from '@/lib/hex-color'
+
+import { contrastRatio } from './contrast'
+import { deriveLandedTintShare, srgbChannels } from './oklab'
+import type { Theme, ThemeColorSlots } from '../types'
+
+export type DeriveAccentSurface = {
+  mode: 'light' | 'dark'
+  bgBase: string
+  bgRaised: string
+  bgSunken: string
+}
+
+export type DerivedAccent = {
+  accentHover: string
+  accentFg: string
+  focusRing: string
+  selectionBg: string
+  /** Dark surfaces only: the landed tint's share of `--selection-bg`, a fraction in (0, 1]. */
+  landedTintShare?: number
+}
+
+const WHITE = '#ffffff'
+const NEAR_BLACK = '#0a0a0a'
+const HOVER_LIGHTNESS_DELTA = 10
+const SELECTION_ACCENT_SHARE = { light: 0.2, dark: 0.3 } as const
+
+/** `h` in degrees 0–360; `s` and `l` in percent 0–100. */
+type Hsl = { h: number; s: number; l: number }
+
+function hexToHsl(hex: string): Hsl {
+  const [r, g, b] = srgbChannels(hex)
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  const chroma = max - min
+  if (chroma === 0) return { h: 0, s: 0, l: l * 100 }
+  const s = chroma / (1 - Math.abs(2 * l - 1))
+  const sector =
+    max === r
+      ? (g - b) / chroma + (g < b ? 6 : 0)
+      : max === g
+        ? (b - r) / chroma + 2
+        : (r - g) / chroma + 4
+  return { h: sector * 60, s: s * 100, l: l * 100 }
+}
+
+function bytesToHex(bytes: readonly number[]): string {
+  const pairs = bytes.map((c) =>
+    Math.min(255, Math.max(0, Math.round(c)))
+      .toString(16)
+      .padStart(2, '0'),
+  )
+  return `#${pairs.join('')}`
+}
+
+function hslToHex({ h, s, l }: Hsl): string {
+  const light = l / 100
+  const a = (s / 100) * Math.min(light, 1 - light)
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12
+    return light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+  }
+  return bytesToHex([channel(0), channel(8), channel(4)].map((c) => c * 255))
+}
+
+// Whole 0–255 channels, so the mix rounds as color-mix(in srgb) does, free of float noise at .5.
+function hexToBytes(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+
+function deriveColors(
+  accent: string,
+  surface: DeriveAccentSurface,
+): Omit<DerivedAccent, 'landedTintShare'> {
+  const accentFg =
+    contrastRatio(WHITE, accent) >= contrastRatio(NEAR_BLACK, accent) ? WHITE : NEAR_BLACK
+  // Away from the text, so a hover never lowers the button text's contrast.
+  const delta = accentFg === WHITE ? -HOVER_LIGHTNESS_DELTA : HOVER_LIGHTNESS_DELTA
+  const hsl = hexToHsl(accent)
+  const accentHover = hslToHex({ ...hsl, l: Math.min(100, Math.max(0, hsl.l + delta)) })
+  const share = SELECTION_ACCENT_SHARE[surface.mode]
+  const base = hexToBytes(surface.bgBase)
+  const top = hexToBytes(accent)
+  const selectionBg = bytesToHex(base.map((c, i) => c + (top[i] - c) * share))
+  return { accentHover, accentFg, focusRing: accent, selectionBg }
+}
+
+/** The accent group one normalized `#rrggbb` accent derives on a theme's surface (color.md). */
+export function deriveAccent(accent: string, surface: DeriveAccentSurface): DerivedAccent {
+  const colors = deriveColors(accent, surface)
+  if (surface.mode === 'light') return colors
+  return {
+    ...colors,
+    landedTintShare: deriveLandedTintShare(colors.selectionBg, surface.bgRaised, surface.bgSunken),
+  }
+}
+
+/**
+ * The theme with the override's accent group applied. The same object when the theme isn't
+ * accent-overridable or the override is absent or not a hex colour.
+ */
+export function resolveThemeWithAccent(
+  theme: Theme,
+  accentOverride: string | null | undefined,
+): Theme {
+  if (!theme.accentOverridable) return theme
+  const accent = normalizeHexColor(accentOverride)
+  if (accent === null) return theme
+  const authored = theme.colors
+  const derived = deriveColors(accent, {
+    mode: theme.mode,
+    bgBase: authored['--bg-base'],
+    bgRaised: authored['--bg-raised'],
+    bgSunken: authored['--bg-sunken'],
+  })
+  const colors: ThemeColorSlots = {
+    ...authored,
+    '--accent': accent,
+    '--accent-hover': derived.accentHover,
+    '--accent-fg': derived.accentFg,
+    '--focus-ring': derived.focusRing,
+    '--selection-bg': derived.selectionBg,
+  }
+  if (theme.mode === 'light') return { ...theme, colors }
+  return {
+    ...theme,
+    colors,
+    landedTintShare: deriveLandedTintShare(
+      derived.selectionBg,
+      authored['--bg-raised'],
+      authored['--bg-sunken'],
+    ),
+  }
+}

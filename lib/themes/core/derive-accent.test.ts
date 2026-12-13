@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest'
+
+import { CURATED_ACCENT_PALETTE, NEUTRAL_ACCENT } from './accent-palette'
+import { contrastRatio } from './contrast'
+import { deriveAccent, resolveThemeWithAccent, type DeriveAccentSurface } from './derive-accent'
+import {
+  deriveLandedTintShare,
+  LANDED_TINT_FLOOR,
+  oklab,
+  oklabDistance,
+  srgbChannels,
+  srgbComposite,
+} from './oklab'
+import { themes } from './registry'
+import type { Theme } from '../types'
+
+const SWATCHES: [name: string, hex: string][] = [
+  ...Object.entries(CURATED_ACCENT_PALETTE),
+  ['neutral', NEUTRAL_ACCENT],
+]
+
+const OVERRIDABLE = themes.filter((t) => t.accentOverridable)
+
+function themeById(id: string): Theme {
+  const theme = themes.find((t) => t.id === id)
+  if (theme === undefined) throw new Error(`${id} is not in the registry`)
+  return theme
+}
+
+function surfaceOf(theme: Theme): DeriveAccentSurface {
+  return {
+    mode: theme.mode,
+    bgBase: theme.colors['--bg-base'],
+    bgRaised: theme.colors['--bg-raised'],
+    bgSunken: theme.colors['--bg-sunken'],
+  }
+}
+
+// HSL lightness, 0–100: the mean of the largest and smallest channel.
+function hslLightness(hex: string): number {
+  const channels = srgbChannels(hex)
+  return ((Math.max(...channels) + Math.min(...channels)) / 2) * 100
+}
+
+// The landed card's tint as painted: full strength on light, the theme's share on dark.
+function landedTint(theme: Theme, card: '--bg-raised' | '--bg-sunken'): number {
+  const share = theme.mode === 'dark' ? theme.landedTintShare : 1
+  return oklabDistance(
+    oklab(srgbComposite(theme.colors['--selection-bg'], theme.colors[card], share)),
+    oklab(srgbChannels(theme.colors[card])),
+  )
+}
+
+describe('deriveAccent', () => {
+  const light = surfaceOf(themeById('default-light'))
+  const dark = surfaceOf(themeById('default-dark'))
+
+  it('puts white text on a dark accent and near-black text on a light one', () => {
+    expect(deriveAccent('#2563eb', light).accentFg).toBe('#ffffff')
+    expect(deriveAccent('#fbbf24', light).accentFg).toBe('#0a0a0a')
+  })
+
+  it('moves the hover 10 HSL lightness points away from the text', () => {
+    const darkened = deriveAccent('#2563eb', light).accentHover
+    const lightened = deriveAccent('#fbbf24', light).accentHover
+    expect(hslLightness(darkened) - hslLightness('#2563eb')).toBeCloseTo(-10, 0)
+    expect(hslLightness(lightened) - hslLightness('#fbbf24')).toBeCloseTo(10, 0)
+  })
+
+  it('clamps the hover at black and at white', () => {
+    expect(deriveAccent('#000000', dark).accentHover).toBe('#000000')
+    expect(deriveAccent('#ffffff', light).accentHover).toBe('#ffffff')
+  })
+
+  it('passes the accent through as the focus ring', () => {
+    expect(deriveAccent('#16a34a', light).focusRing).toBe('#16a34a')
+  })
+
+  it('mixes the selection toward the canvas, a 20% accent share on light and 30% on dark', () => {
+    expect(deriveAccent('#2563eb', light).selectionBg).toBe('#d2def9')
+    expect(deriveAccent('#2563eb', dark).selectionBg).toBe('#152852')
+  })
+
+  it('derives a landed share on dark only, from the rounded selection', () => {
+    expect(deriveAccent('#16a34a', light)).not.toHaveProperty('landedTintShare')
+    const derived = deriveAccent('#16a34a', dark)
+    expect(derived.landedTintShare).toBe(
+      deriveLandedTintShare(derived.selectionBg, dark.bgRaised, dark.bgSunken),
+    )
+  })
+
+  it('on Default Dark, #000000 clamps the share to 1 and #ffffff derives one under 0.22', () => {
+    expect(deriveAccent('#000000', dark).landedTintShare).toBe(1)
+    expect(deriveAccent('#ffffff', dark).landedTintShare).toBeLessThan(0.22)
+  })
+})
+
+describe('resolveThemeWithAccent', () => {
+  const light = themeById('default-light')
+  const dark = themeById('default-dark')
+
+  it('writes the five accent colors on a light theme and copies every other field', () => {
+    const resolved = resolveThemeWithAccent(light, '#16a34a')
+    const derived = deriveAccent('#16a34a', surfaceOf(light))
+    expect(resolved).not.toBe(light)
+    expect(resolved).toEqual({
+      ...light,
+      colors: {
+        ...light.colors,
+        '--accent': '#16a34a',
+        '--accent-hover': derived.accentHover,
+        '--accent-fg': derived.accentFg,
+        '--focus-ring': derived.focusRing,
+        '--selection-bg': derived.selectionBg,
+      },
+    })
+    expect(resolved).not.toHaveProperty('landedTintShare')
+  })
+
+  it('writes the five accent colors and the derived landed share on a dark theme', () => {
+    const resolved = resolveThemeWithAccent(dark, '#16a34a')
+    const derived = deriveAccent('#16a34a', surfaceOf(dark))
+    expect(resolved).toEqual({
+      ...dark,
+      colors: {
+        ...dark.colors,
+        '--accent': '#16a34a',
+        '--accent-hover': derived.accentHover,
+        '--accent-fg': derived.accentFg,
+        '--focus-ring': derived.focusRing,
+        '--selection-bg': derived.selectionBg,
+      },
+      landedTintShare: derived.landedTintShare,
+    })
+  })
+
+  it('leaves the registry entry as authored', () => {
+    resolveThemeWithAccent(light, '#16a34a')
+    expect(light.colors['--accent']).toBe('#2563eb')
+    expect(light.colors['--selection-bg']).toBe('#dbeafe')
+  })
+
+  it('expands #RGB to lowercase #rrggbb', () => {
+    const resolved = resolveThemeWithAccent(light, '#ABC')
+    expect(resolved.colors['--accent']).toBe('#aabbcc')
+    expect(resolved).toEqual(resolveThemeWithAccent(light, '#aabbcc'))
+  })
+
+  it.each([
+    ['an absent', undefined],
+    ['a null', null],
+    ['a color-name', 'red'],
+    ['a four-digit', '#abcd'],
+    ['an empty', ''],
+  ])('returns the same theme object for %s override', (_label, override) => {
+    expect(resolveThemeWithAccent(light, override)).toBe(light)
+    expect(resolveThemeWithAccent(dark, override)).toBe(dark)
+  })
+
+  it('returns the same theme object for any override on a theme that is not overridable', () => {
+    const locked = themes.filter((t) => !t.accentOverridable)
+    expect(locked.map((t) => t.id)).toContain('parchment')
+    for (const theme of locked) {
+      expect(resolveThemeWithAccent(theme, '#16a34a'), theme.id).toBe(theme)
+    }
+  })
+})
+
+describe('the curated palette and the neutral accent', () => {
+  it('sweeps at least one overridable theme', () => {
+    expect(OVERRIDABLE.length).toBeGreaterThan(0)
+  })
+
+  describe.each(OVERRIDABLE.map((theme): [string, Theme] => [theme.id, theme]))(
+    'on %s',
+    (_id, theme) => {
+      it.each(SWATCHES)(
+        '%s reads at 4.5:1 on its button, its hover and its selection',
+        (_name, hex) => {
+          const colors = resolveThemeWithAccent(theme, hex).colors
+          expect(contrastRatio(colors['--accent-fg'], colors['--accent'])).toBeGreaterThanOrEqual(
+            4.5,
+          )
+          expect(
+            contrastRatio(colors['--accent-fg'], colors['--accent-hover']),
+          ).toBeGreaterThanOrEqual(4.5)
+          expect(
+            contrastRatio(colors['--fg-primary'], colors['--selection-bg']),
+          ).toBeGreaterThanOrEqual(4.5)
+        },
+      )
+
+      it.each(SWATCHES)('%s lands a tint at the floor on both card kinds', (_name, hex) => {
+        const resolved = resolveThemeWithAccent(theme, hex)
+        for (const card of ['--bg-raised', '--bg-sunken'] as const) {
+          expect(landedTint(resolved, card), card).toBeGreaterThanOrEqual(LANDED_TINT_FLOOR)
+        }
+      })
+    },
+  )
+})
