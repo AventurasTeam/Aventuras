@@ -1,0 +1,26 @@
+diff --git a/dist/index.js b/dist/index.js
+index 00ced03ce48e0a77fff23e5969cf3b92c4e107f7..ea5579566484c3eb35341c27eeb17aad47e5db3f 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -3424,7 +3424,7 @@ function withStreamErrorHandling(source, onError) {
+       }
+     },
+     cancel(reason) {
+-      reader.cancel(reason);
++      reader.cancel(reason).catch(() => {});
+     }
+   });
+ }
+diff --git a/dist/internal/index.js b/dist/internal/index.js
+index 5598f8d295ea0d3759d1b3ce31c4e651fa01b08e..b17c71e2d6099dbef13f8f11143f145ab51022e4 100644
+--- a/dist/internal/index.js
++++ b/dist/internal/index.js
+@@ -3348,7 +3348,7 @@ function withStreamErrorHandling(source, onError) {
+       }
+     },
+     cancel(reason) {
+-      reader.cancel(reason);
++      reader.cancel(reason).catch(() => {});
+     }
+   });
+ }
