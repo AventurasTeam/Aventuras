@@ -261,6 +261,19 @@
       "endpoint-changed": "The provider's endpoint changed during the test. Test again."
     }
   },
+  "appearance": {
+    "theme": {
+      "label": "Theme"
+    },
+    "density": {
+      "label": "Density",
+      "default": "Default",
+      "defaultDescription": "Compact on desktop, Regular on phone and tablet",
+      "compact": "Compact",
+      "regular": "Regular",
+      "comfortable": "Comfortable"
+    }
+  },
   "diagnostics": {
     "enableLabel": "Enable diagnostics capture",
     "enableHint": "Master gate for the diagnostics layer. Off by default.",
