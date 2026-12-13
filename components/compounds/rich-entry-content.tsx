@@ -11,10 +11,9 @@ import type { RichEntryContentProps } from './rich-entry-content.types'
 // entry's z-index can't outrank app chrome.
 const HOST_STYLE: CSSProperties = { contain: 'layout paint' }
 
-// Mirrors global.css's .narrative-html baseline — document class selectors
-// don't reach into a shadow tree, only inherited properties do. Headings take a
-// ratio: :host's line-height is a fixed length, and preflight's heading reset
-// doesn't reach a shadow tree. Entry styles come after, so provider CSS wins ties.
+// Mirrors .narrative-html: only inherited properties cross into a shadow tree. Headings take a
+// ratio because :host's line-height is a fixed length and preflight's heading reset stops at the
+// shadow root. Entry styles follow, so provider CSS wins ties.
 const BASELINE_CSS =
   ':host{overflow-wrap:break-word;' +
   'font-size:calc(var(--text-lg) * var(--reader-font-scale));' +

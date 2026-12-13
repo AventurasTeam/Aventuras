@@ -3771,7 +3771,7 @@ export const ReaderFontScaleOptIn: StoryT = {
 const SCALE_HEADING =
   'The beacon on the northern headland flares twice before the whole harbour goes dark'
 
-// A fixed-length line-height inherited from the host would lay a wrapping heading's lines over each other.
+// A fixed line-height inherited from :host overlaps a wrapping heading's lines.
 function expectHeadingLeadingClearsItsSize(heading: Element) {
   const style = getComputedStyle(heading)
   const lineHeight = parseFloat(style.lineHeight)

@@ -25,7 +25,7 @@ type ThemeSource =
 
 export type ThemeProviderProps = ThemeSource & {
   children: ReactNode
-  /** Hex override of the accent group, honored on accentOverridable themes only; null or absent
-   *  keeps the authored accent. */
+  /** Hex override of the accent group, honored on accentOverridable themes only; null, absent or
+   *  malformed keeps the authored accent. */
   accentOverride?: string | null
 }
