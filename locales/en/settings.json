@@ -291,6 +291,11 @@
     },
     "writeFailed": "Couldn't save that setting. Try again."
   },
+  "language": {
+    "note": "This is the app's own language: its menus, buttons and labels. A story's content is translated separately, per story.",
+    "restartNotice": "The app switches to this language at its next start.",
+    "writeFailed": "Couldn't save the language. Try again."
+  },
   "data": {
     "backup": {
       "label": "Create backup…",

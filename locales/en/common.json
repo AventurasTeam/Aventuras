@@ -410,6 +410,10 @@
     "draft": "Draft",
     "archived": "Archived"
   },
+  "languagePicker": {
+    "label": "Language",
+    "option": "{{name}} ({{code}})"
+  },
   "picker": {
     "clear": "Clear selection",
     "open": "Open {{name}}",
