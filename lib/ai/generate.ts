@@ -471,20 +471,28 @@ type StructuredReply = {
 
 // Anthropic answers through its JSON tool on some models and schemas, re-serialising the tool's
 // input as the text, which always parses; the adapter picks the path per call, so the body tells.
-function answersThroughAnthropic(type: ProviderInstanceWithStub['type']): boolean {
-  return type === 'anthropic' || type === 'stub'
+const ANSWERS_THROUGH_ANTHROPIC: Readonly<Record<ProviderInstanceWithStub['type'], boolean>> = {
+  anthropic: true,
+  stub: true,
+  openai: false,
+  google: false,
+  openrouter: false,
+  nanogpt: false,
+  'nvidia-nim': false,
+  'openai-compatible': false,
 }
 
 // OpenAI's strict mode refuses an optional property; Anthropic picks its native format or its JSON
 // tool by counting optional properties, and Gemini takes them as they are.
-function sendsStrictSchema(type: ProviderInstanceWithStub['type']): boolean {
-  return (
-    type === 'openai' ||
-    type === 'openrouter' ||
-    type === 'nanogpt' ||
-    type === 'nvidia-nim' ||
-    type === 'openai-compatible'
-  )
+const SENDS_STRICT_SCHEMA: Readonly<Record<ProviderInstanceWithStub['type'], boolean>> = {
+  openai: true,
+  openrouter: true,
+  nanogpt: true,
+  'nvidia-nim': true,
+  'openai-compatible': true,
+  anthropic: false,
+  google: false,
+  stub: false,
 }
 
 type CutRefusal = 'json-tool' | 'request-body-missing'
@@ -593,7 +601,7 @@ export async function generateStructured<T>(
   // (architecture.md → The pre-send check).
   const model = withMiddleware(resolved.model, [
     jsonResponseFormatMiddleware(
-      injected || !sendsStrictSchema(providerType) ? jsonSchema : nativeJsonSchema(jsonSchema),
+      injected || !SENDS_STRICT_SCHEMA[providerType] ? jsonSchema : nativeJsonSchema(jsonSchema),
     ),
     ...(injected ? [promptSchemaMiddleware()] : []),
     ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType, modelId)
@@ -634,7 +642,7 @@ export async function generateStructured<T>(
       fromOverride: resolved.fromOverride,
     })
     const refusal =
-      injected || !answersThroughAnthropic(providerType) ? null : cutRefusalOf(reply.requestBody)
+      injected || !ANSWERS_THROUGH_ANTHROPIC[providerType] ? null : cutRefusalOf(reply.requestBody)
     if (refusal !== null) {
       logCutOff(failure, { outcome: 'refused', refusal })
       throw new ReplyCutOffError(failure)
