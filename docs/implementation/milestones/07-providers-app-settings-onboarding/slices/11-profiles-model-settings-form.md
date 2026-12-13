@@ -888,7 +888,10 @@ removes `setAssignments` and `quickWireModel` from it.
   model always reasons, without rewriting the stored value. 7.6's
   manual turn records what NanoGPT does with `none` on such an id
   ([Implementation notes](./06-provider-adapters.md#implementation-notes));
-  a refusal there reopens this. Settled at planning against 7.6 as
+  a refusal there reopens this. It wasn't refused, but it reported 0
+  reasoning tokens (`qwen/qwen3.6-35b-a3b:thinking`), so whether such an
+  id reasons under `none`, and so whether the note is true, is open;
+  routed here at Slice 7.6's slice review (2026-12-13). Settled at planning against 7.6 as
   shipped; the canon edit follows it.
 - **A new profile's model reference, against a session commit's.**
   7.3's `createProfile` stores a `modelRef` naming a provider the store

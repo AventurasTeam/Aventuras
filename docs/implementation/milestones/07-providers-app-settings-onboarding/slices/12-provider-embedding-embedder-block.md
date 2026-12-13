@@ -980,6 +980,16 @@ change amends the scope above.
   (2026-12-07) and moved here from triage. Default: `Heading` at the
   panel's section level.
 
+- **The embedding adapter names its provider by display name.**
+  `lib/ai/embedding.ts:43` passes `provider.displayName` as
+  `createOpenAICompatible`'s `name`, where the generation registry uses
+  a fixed name per type (`lib/ai/providers.ts`); the comment at
+  `:81-84` works around it with a literal `openaiCompatible` option key.
+  Found at Slice 7.6's final review (2026-12-13) and moved here from
+  triage at its slice review, since this slice reworks
+  `buildEmbeddingModel`. Default: the fixed name, the workaround
+  comment going with it.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._
