@@ -197,7 +197,7 @@ import { db, runInTransaction, type SystemFailureMeta } from '@/lib/db'
 import { useDensity } from '@/lib/density'
 import { logger } from '@/lib/diagnostics'
 import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
-import { t } from '@/lib/i18n'
+import { appliedUiLanguage, t } from '@/lib/i18n'
 import { createHtmlStreamBuffer, type HtmlStreamBuffer } from '@/lib/markdown'
 import {
   buildSuggestionSlots,
@@ -2164,6 +2164,7 @@ function ReaderComposerBody({
                   accentOverride={accentOverride}
                   density={density}
                   readerFontScale={readerFontScale}
+                  uiLanguage={appliedUiLanguage()}
                   syncNonce={syncNonce}
                   onReady={handleReady}
                   onFirstPaint={handleFirstPaint}

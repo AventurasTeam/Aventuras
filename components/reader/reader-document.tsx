@@ -10,6 +10,7 @@ import type {
   ReaderSurfaceHandle,
   ReaderSurfaceProps,
 } from '@/components/reader/reader-document-types'
+import { ReaderLanguageGate } from '@/components/reader/reader-language-gate'
 import { ReaderSurface } from '@/components/reader/reader-surface'
 import type { ReaderFontScale } from '@/lib/db'
 import { DensityProvider, type DensityValue } from '@/lib/density'
@@ -34,6 +35,8 @@ type ReaderDocumentProps = ReaderSurfaceProps & {
   /** The host's resolved density; 'default' would resolve against the WebView's own width. */
   density: DensityValue
   readerFontScale: ReaderFontScale
+  /** appliedUiLanguage() from the host; the document's own i18n instance starts at English. */
+  uiLanguage: string
   /** Bumped by the host after onReady — forces a full prop re-emission. */
   syncNonce: number
   onReady: () => Promise<void>
@@ -65,6 +68,7 @@ export default function ReaderDocument({
   accentOverride,
   density,
   readerFontScale,
+  uiLanguage,
   syncNonce: _syncNonce,
   onReady,
   onFirstPaint,
@@ -156,7 +160,9 @@ export default function ReaderDocument({
         <ThemeSync themeId={themeId} />
         <style>{RESET_CSS}</style>
         <div className="reader-doc-root bg-bg-base" onClickCapture={handleClickCapture}>
-          <ReaderSurface {...surfaceProps} ref={surfaceRef} />
+          <ReaderLanguageGate uiLanguage={uiLanguage}>
+            <ReaderSurface {...surfaceProps} ref={surfaceRef} />
+          </ReaderLanguageGate>
         </div>
       </DensityProvider>
     </ThemeProvider>
