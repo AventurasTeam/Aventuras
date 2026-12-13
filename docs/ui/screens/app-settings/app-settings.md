@@ -1056,7 +1056,10 @@ conditional Accent override, and the jump-to-bottom switch. An
 instant tab ([Save session](#save-session)): each control writes
 through its setter at once, with no Save bar, and the app applies the
 value at once. A write that fails leaves the control on the stored
-value and toasts `Couldn't save that setting. Try again.` The visual
+value and toasts `Couldn't save that setting. Try again.` A write that
+lands but can't be read back is saved, not failed: it warns `Saved, but
+the app's copy is stale. Restart the app to see it.`, and the control
+shows the old value until the app next reads the row. The visual
 identity contract that backs this surface lives in
 [`foundations/`](../../foundations/README.md) — this section
 describes the form-shaped affordance only.

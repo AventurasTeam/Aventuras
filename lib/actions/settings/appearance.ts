@@ -1,16 +1,9 @@
-import { eq } from 'drizzle-orm'
-
-import {
-  APP_SETTINGS_SINGLETON_ID,
-  appSettings,
-  type Appearance,
-  type ReaderFontScale,
-} from '@/lib/db'
+import { appSettings, type Appearance, type ReaderFontScale } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
 import { normalizeHexColor } from '@/lib/hex-color'
-import { rehydrateAppSettings } from '@/lib/stores'
 
 import { jsonMergeObject } from './json-write'
+import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import type { DbCtx } from '../types'
 
 // A null patch value makes json_patch delete the key, which is how the optional accent clears.
@@ -19,18 +12,14 @@ type AppearancePatch = Partial<Omit<Appearance, 'accentOverride'>> & {
 }
 
 /**
- * Rejects when the write fails, with the store unchanged; resolves with the store stale when the
- * write lands but its re-hydrate reports config-corrupt.
+ * Rejects when the write fails, with the store unchanged; throws `AppSettingsStaleStoreError` when
+ * the write lands but the re-read fails (C2).
  */
 async function mergeAppearance(patch: AppearancePatch, ctx: DbCtx): Promise<void> {
-  await ctx.runInTransaction([
-    ctx.db
-      .update(appSettings)
-      .set({ appearance: jsonMergeObject(appSettings.appearance, patch) })
-      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-      .toSQL(),
-  ])
-  await rehydrateAppSettings(ctx.db)
+  await persistAppSettingsOps(
+    [appSettingsUpdateOp(ctx.db, { appearance: jsonMergeObject(appSettings.appearance, patch) })],
+    ctx,
+  )
 }
 
 export async function setAppearanceThemeId(themeId: string, ctx: DbCtx): Promise<void> {

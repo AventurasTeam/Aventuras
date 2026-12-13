@@ -15,10 +15,11 @@ import {
 } from './appearance'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
+let sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite']
 let runInTransaction: Awaited<ReturnType<typeof createTestDb>>['runInTransaction']
 
 beforeEach(async () => {
-  ;({ db, runInTransaction } = await createTestDb())
+  ;({ db, sqlite, runInTransaction } = await createTestDb())
   await db.insert(appSettings).values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS })
   await rehydrateAppSettings(db)
 })
@@ -241,4 +242,50 @@ describe('setAccentOverride', () => {
     })
     expect(storedAppearance().accentOverride).toBe('#16a34a')
   })
+})
+
+describe('a write that lands but whose re-read fails', () => {
+  it.each([
+    [
+      'setAppearanceThemeId',
+      () => setAppearanceThemeId('tokyo-night', { db, runInTransaction }),
+      { themeId: 'tokyo-night' },
+    ],
+    [
+      'setAppearanceDensity',
+      () => setAppearanceDensity('comfortable', { db, runInTransaction }),
+      { density: 'comfortable' },
+    ],
+    [
+      'setReaderFontScale',
+      () => setReaderFontScale('xl', { db, runInTransaction }),
+      { readerFontScale: 'xl' },
+    ],
+    [
+      'setShowJumpToBottom',
+      () => setShowJumpToBottom(false, { db, runInTransaction }),
+      { showJumpToBottom: false },
+    ],
+    [
+      'setAccentOverride',
+      () => setAccentOverride('#16a34a', { db, runInTransaction }),
+      { accentOverride: '#16a34a' },
+    ],
+    [
+      'setReaderRailCollapsed',
+      () => setReaderRailCollapsed(true, { db, runInTransaction }),
+      { readerRailCollapsed: true },
+    ],
+  ] as const)(
+    '%s throws AppSettingsStaleStoreError, the value on disk and the store as it was',
+    async (_name, write, landed) => {
+      // A column the schema rejects, outside the appearance object the write merges into.
+      sqlite.exec(`UPDATE app_settings SET assignments = json('{"narrative":1}')`)
+
+      await expect(write()).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+
+      expect(await readAppearance()).toEqual({ ...APP_SETTINGS_DEFAULTS.appearance, ...landed })
+      expect(storedAppearance()).toEqual(APP_SETTINGS_DEFAULTS.appearance)
+    },
+  )
 })

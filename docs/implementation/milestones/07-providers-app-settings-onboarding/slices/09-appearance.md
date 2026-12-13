@@ -662,6 +662,15 @@ migration `0026_m7_reader_font_scale` alone (C11), then everything else.
     wraps each in `FormRow` and writes. Density renders as a radio
     group on every tier (`Default` carries a description), so
     onboarding's Step 1 text and both wireframes draw it that way.
+- **A write that lands stale (R7, slice review).** The appearance
+  setters follow C2: a write that lands but can't be re-read throws
+  `AppSettingsStaleStoreError`, through `rehydrateOrThrowStale`. The
+  Appearance tab shows `settings:save.stale` for it, never the failure
+  toast. The rail's collapse toggle shares the helper and treats it as
+  a landed write: the toggle stays shown and it logs
+  `rail_pref_write_stale` at warn, since the rail's canon says nothing
+  of a stale copy. 7.13's Step 1 inherits the error (its Open
+  questions).
 
 ### Provisional choices
 

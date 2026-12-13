@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AppearanceSettingsPanelProps } from '@/components/compounds/appearance-settings-panel'
+import { AppSettingsStaleStoreError } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type Appearance } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
@@ -23,7 +24,7 @@ vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   ...writes,
 }))
-vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn() } }))
+vi.mock('@/lib/toast', () => ({ toast: { error: vi.fn(), warning: vi.fn() } }))
 
 // The unit project can't load the panel's chrome (ColorPicker); the stub shows the props the tab
 // passes and fires each callback.
@@ -86,7 +87,9 @@ beforeEach(() => {
     write.mockResolvedValue(undefined)
   }
   vi.mocked(toast.error).mockClear()
+  vi.mocked(toast.warning).mockClear()
   vi.spyOn(logger, 'error').mockImplementation(() => {})
+  vi.spyOn(logger, 'warn').mockImplementation(() => {})
 })
 
 afterEach(() => {
@@ -134,7 +137,9 @@ describe('AppearanceTabPanel', () => {
     expect(writes.setAccentOverride).toHaveBeenNthCalledWith(2, null, CTX)
     expect(writes.setShowJumpToBottom).toHaveBeenCalledExactlyOnceWith(false, CTX)
     expect(toast.error).not.toHaveBeenCalled()
+    expect(toast.warning).not.toHaveBeenCalled()
     expect(logger.error).not.toHaveBeenCalled()
+    expect(logger.warn).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -157,6 +162,32 @@ describe('AppearanceTabPanel', () => {
         value,
         error: 'database is locked',
       })
+      expect(toast.warning).not.toHaveBeenCalled()
+    },
+  )
+
+  // The write landed (C2), so the tab says it saved, never that it failed.
+  it.each([
+    ['theme', 'setAppearanceThemeId', 'themeId', 'default-dark'],
+    ['density', 'setAppearanceDensity', 'density', 'comfortable'],
+    ['scale', 'setReaderFontScale', 'readerFontScale', 'xl'],
+    ['accent', 'setAccentOverride', 'accentOverride', '#16a34a'],
+    ['jump', 'setShowJumpToBottom', 'showJumpToBottom', false],
+  ] as const)(
+    'shows the stale warning when the %s write lands but the store is not re-read',
+    async (button, setter, key, value) => {
+      writes[setter].mockRejectedValue(new AppSettingsStaleStoreError())
+      await seed({})
+      mount()
+      fireEvent.click(screen.getByRole('button', { name: button }))
+      await waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+      expect(toast.warning).toHaveBeenCalledWith(t('settings:save.stale'))
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith('action_layer.appearance_write_stale', {
+        key,
+        value,
+      })
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(logger.error).not.toHaveBeenCalled()
     },
   )
 })
