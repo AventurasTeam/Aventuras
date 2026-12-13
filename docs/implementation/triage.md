@@ -1220,3 +1220,51 @@ slice-planning gate forces its resolution before that slice is planned.
   7.6's slice review (2026-12-13); older than the slice, so filed rather
   than fixed. **Settled by** carrying it in the same `carried` branch of
   the options type.
+
+- **The Actions menu's hub entry reads `Diagnostics Hub`.**
+  `locales/en/settings.json:342` (`diagnosticsHub.actionLabel`,
+  rendered at `components/compounds/app-actions-menu-pure.tsx:43`)
+  says `Diagnostics Hub`, while canon
+  ([app-settings.md](../ui/screens/app-settings/app-settings.md), the
+  Actions-menu entry in its pattern list) and Slice 7.10's acceptance
+  criteria name it `Open Diagnostics Hub`. Pre-existing; found by
+  Slice 7.10's review. Slice 7b.4 already plans the canon label
+  ([04-hub-shell-calls-logs.md → The Actions menu](milestones/07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md#the-actions-menu-c2)).
+  **Settled by** the value reading `Open Diagnostics Hub`, the key
+  unchanged.
+
+- **The Diagnostics tab's writes have no catch.**
+  `components/app-settings/panels/diagnostics-tab-panel.tsx:25-26`
+  call `void setDiagnosticsEnabled(next, ctx)` and
+  `void setDebugLevelEnabled(next, ctx)`, so a failed write is an
+  unhandled rejection with no toast and no log. The Appearance and
+  Language tabs catch theirs: a stale store warns, anything else
+  toasts an error, and both log. From M7.4; filed from Slice 7.10
+  (2026-12-14). **Settled by** the Appearance tab's `persist` shape
+  on both switches, with a write-failed key of the tab's own.
+
+- **Shortcut hints render unlocalized key names.**
+  `components/compounds/actions-menu.tsx:95` builds `Ctrl+K` into the
+  Actions trigger's label, and `components/compounds/save-bar.tsx:94`
+  shows `Ctrl+S`; keyboards in other languages name the key
+  differently (German ones say `Strg`). Found by Slice 7.10's
+  language proof (2026-12-13), whose scan passed them because the
+  rest of the label was marked. Whether key names are chrome is open.
+  **Settled by** routing the modifier name through `t()`, or recording
+  that key names stay as they are.
+
+- **A localized macOS `Edit` menu may lose AppKit's own items.**
+  `electron/app-menu.ts:52-53` gives the `editMenu` role a label from
+  main's string table. AppKit adds Start Dictation and Emoji & Symbols
+  to the menu it finds by title, and under a non-English title it may
+  not find it. Unchecked: there is no macOS machine here, and only
+  English ships. Filed from Slice 7.10 (2026-12-14). **Settled by** a
+  macOS check once a second UI language ships.
+
+- **The component inventory lacks rows for five shipped compounds.**
+  [`component-inventory.md`](../ui/component-inventory.md) has no row
+  for `EmbeddingModelsPanel`, `EmbedderDefaultCard`,
+  `ProviderSetupForm`, `RemoveLocalModelDialog` or `ExpandableRow`,
+  all in `components/compounds/` and all shipped before Slice 7.10.
+  Filed from Slice 7.10 (2026-12-14). **Settled by** a row for each
+  under Compounds — shipped.
