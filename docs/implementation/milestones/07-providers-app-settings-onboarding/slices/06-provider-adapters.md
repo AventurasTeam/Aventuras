@@ -1156,10 +1156,9 @@ call answered "This model models/gemini-2.5-flash is no longer available
 to new users", and so did `gemini-2.5-flash-lite`, the developer's first
 replacement (404 `NOT_FOUND`), though the catalog lists both. The Google
 row therefore ran on `gemini-3.5-flash-lite`, the developer's second
-choice (developer, 2026-12-13). It is a level model, so the small max
-output below says nothing of a budget model's `thinkingBudget`. The
-Anthropic key first read 401 (`invalid x-api-key`); the developer
-replaced it and the row ran on the new one.
+choice (developer, 2026-12-13). The Anthropic key first read 401
+(`invalid x-api-key`); the developer replaced it and the row ran on the
+new one.
 
 | Type       | Model id                                             | What the captured call showed                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `none`                              | `max`                                                                                                                                                                                   |
 | ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1188,11 +1187,12 @@ replaced it and the row ran on the new one.
   answered 200 with it in the body), so the five categories stay. With
   `maxOutput` 256 and `low`: `maxOutputTokens: 256` and
   `thinkingLevel: 'low'` with `includeThoughts: true` sent, finish
-  `MAX_TOKENS`, 252 output tokens and no thought tokens reported, and
-  the reply committed with its text as a cut-off block (a
-  `provider.reply_cut_off` log, outcome `in-block`), not as a failure.
-  This model reports no thought tokens against the cap, so M1 stays
-  unproven for a budget model's `thinkingBudget`. One
+  `MAX_TOKENS`, 252 output tokens, and the reply committed with its
+  text as a cut-off block (a `provider.reply_cut_off` log, outcome
+  `in-block`), not as a failure. No thoughts were spent on either call
+  (`totalTokenCount` equals prompt plus output), so whether Gemini
+  counts thoughts against `maxOutputTokens` went unexercised on this
+  level model as on budget ones: M1 stays unproven. One
   `streamGenerateContent` call per narrative reply on every Google
   turn: no `CONTINUATION` follow-up seen.
 - **NanoGPT:** chat on `nano-gpt.com/api/v1` answered 200; the
