@@ -45,16 +45,17 @@ export const APP_SETTINGS_DEFAULTS = {
   diagnostics: { enabled: false, debug_level_enabled: false },
 }
 
-// onConflictDoNothing() on the id PK makes this safe to call repeatedly.
+// onConflictDoNothing() on the id PK makes this safe to call repeatedly, and the seed one-time.
 export async function ensureAppSettingsSingleton<
   T extends BaseSQLiteDatabase<'sync' | 'async', unknown, Record<string, unknown>>,
->(db: T): Promise<void> {
+>(db: T, uiLanguage: string): Promise<void> {
   const now = Date.now()
   await db
     .insert(appSettings)
     .values({
       id: APP_SETTINGS_SINGLETON_ID,
       ...APP_SETTINGS_DEFAULTS,
+      uiLanguage,
       createdAt: now,
       updatedAt: now,
     })

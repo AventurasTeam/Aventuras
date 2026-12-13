@@ -7,18 +7,26 @@ import { createTestDb } from './test-db'
 describe('ensureAppSettingsSingleton', () => {
   it('creates the singleton with diagnostics flags false', async () => {
     const { db } = await createTestDb()
-    await ensureAppSettingsSingleton(db)
+    await ensureAppSettingsSingleton(db, 'en')
     const rows = await db.select().from(appSettings)
     expect(rows).toHaveLength(1)
     expect(rows[0].id).toBe('singleton')
     expect(rows[0].diagnostics).toEqual({ enabled: false, debug_level_enabled: false })
   })
 
-  it('is idempotent (second call does not duplicate or reset)', async () => {
+  it('writes the UI language it is given', async () => {
     const { db } = await createTestDb()
-    await ensureAppSettingsSingleton(db)
-    await ensureAppSettingsSingleton(db)
+    await ensureAppSettingsSingleton(db, 'de')
+    const [row] = await db.select({ uiLanguage: appSettings.uiLanguage }).from(appSettings)
+    expect(row.uiLanguage).toBe('de')
+  })
+
+  it('is idempotent: a second call neither duplicates the row nor rewrites its language', async () => {
+    const { db } = await createTestDb()
+    await ensureAppSettingsSingleton(db, 'de')
+    await ensureAppSettingsSingleton(db, 'fr')
     const rows = await db.select().from(appSettings)
     expect(rows).toHaveLength(1)
+    expect(rows[0].uiLanguage).toBe('de')
   })
 })

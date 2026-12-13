@@ -1,0 +1,68 @@
+import { eq } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+
+import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
+import { createTestDb } from '@/lib/db/__tests__/test-db'
+import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
+
+import { resetAppSettings } from './reset'
+
+let testDb: Awaited<ReturnType<typeof createTestDb>>
+const ctx = () => ({ db: testDb.db, runInTransaction: testDb.runInTransaction })
+
+beforeEach(async () => {
+  testDb = await createTestDb()
+  await testDb.db.insert(appSettings).values({
+    id: APP_SETTINGS_SINGLETON_ID,
+    ...APP_SETTINGS_DEFAULTS,
+    uiLanguage: 'de',
+    defaultProviderId: 'p9',
+    appearance: { ...APP_SETTINGS_DEFAULTS.appearance, density: 'comfortable' },
+    diagnostics: { enabled: true, debug_level_enabled: true },
+  })
+  expect(await rehydrateAppSettings(testDb.db)).toEqual({ status: 'ok' })
+})
+afterEach(() => {
+  resetAllStores()
+})
+
+// Named columns: APP_SETTINGS_DEFAULTS also holds a key with no column, which drizzle drops.
+async function storedRow() {
+  const [row] = await testDb.db
+    .select({
+      uiLanguage: appSettings.uiLanguage,
+      defaultProviderId: appSettings.defaultProviderId,
+      appearance: appSettings.appearance,
+      diagnostics: appSettings.diagnostics,
+    })
+    .from(appSettings)
+    .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
+  return row
+}
+
+describe('resetAppSettings', () => {
+  it('writes the defaults with the OS language it is given, and rehydrates', async () => {
+    expect(appSettingsStore.getAppSettings().uiLanguage).toBe('de')
+
+    expect(await resetAppSettings(ctx(), 'en')).toEqual({ status: 'ok' })
+
+    expect(await storedRow()).toEqual({
+      uiLanguage: 'en',
+      defaultProviderId: null,
+      appearance: APP_SETTINGS_DEFAULTS.appearance,
+      diagnostics: APP_SETTINGS_DEFAULTS.diagnostics,
+    })
+    const store = appSettingsStore.getAppSettings()
+    expect(store.uiLanguage).toBe('en')
+    expect(store.defaultProviderId).toBeNull()
+    expect(store.appearance.density).toBe('default')
+    expect(store.diagnostics).toEqual(APP_SETTINGS_DEFAULTS.diagnostics)
+  })
+
+  // The defaults hold English, so only another language shows the argument is written.
+  it('writes the language it is given, not the defaults’ English', async () => {
+    expect(await resetAppSettings(ctx(), 'xx')).toEqual({ status: 'ok' })
+    expect((await storedRow()).uiLanguage).toBe('xx')
+    expect(appSettingsStore.getAppSettings().uiLanguage).toBe('xx')
+  })
+})

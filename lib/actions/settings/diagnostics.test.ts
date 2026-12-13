@@ -80,7 +80,7 @@ describe('diagnostics toggle actions', () => {
       .update(appSettings)
       .set({ defaultProviderId: 'p9' })
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-    const r = await resetAppSettings({ db, runInTransaction })
+    const r = await resetAppSettings({ db, runInTransaction }, 'en')
     expect(r).toEqual({ status: 'ok' })
     expect(appSettingsStore.getAppSettings().defaultProviderId).toBeNull()
   })

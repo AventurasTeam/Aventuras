@@ -1,6 +1,7 @@
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import { PortalHost } from '@rn-primitives/portal'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { getLocales } from 'expo-localization'
 import { Stack } from 'expo-router'
 import { useEffect, type ReactElement, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
@@ -22,12 +23,15 @@ import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
 import { registerRejectionHandler, useBootstrap } from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
-import { DrizzleStudioDevTools, db, ensureAppSettingsSingleton, useDbMigrations } from '@/lib/db'
+import { DrizzleStudioDevTools, useDbMigrations } from '@/lib/db'
 import { DensityProvider } from '@/lib/density'
-import { i18n } from '@/lib/i18n'
+import { i18n, resolveOsUiLanguage } from '@/lib/i18n'
 import '@/lib/polyfills'
 import { appSettingsStore } from '@/lib/stores'
 import { ThemeProvider, useReaderFontScaleRoot } from '@/lib/themes'
+
+// Read here, never in lib/: no module the unit project loads may import expo-localization.
+const OS_UI_LANGUAGE = resolveOsUiLanguage(getLocales().map((locale) => locale.languageTag))
 
 // `KeyboardProvider` on its own is inert on Android: the library only switches
 // the window into its managed resize mode when a consumer hook asks for it, and
@@ -63,18 +67,13 @@ function AppearanceProviders({ children }: { children: ReactNode }): ReactElemen
 
 export default function RootLayout() {
   const { success, error } = useDbMigrations()
-  const { phase, resetSettings } = useBootstrap(success)
+  const { phase, resetSettings } = useBootstrap(success, OS_UI_LANGUAGE)
 
   // ALWAYS_RECORDED kinds bypass the diagnostics gate, so this doesn't depend
   // on app_settings being hydrated and can run before migrations finish.
   useEffect(() => registerRejectionHandler(), [])
   useEffect(() => registerKeyRepeatGuard(), [])
   useMouseHistoryButtons()
-
-  // Seed the app_settings singleton (idempotent) once migrations are applied.
-  useEffect(() => {
-    if (success) void ensureAppSettingsSingleton(db)
-  }, [success])
 
   if (error) throw error
   if (!success || phase === 'loading') return null
