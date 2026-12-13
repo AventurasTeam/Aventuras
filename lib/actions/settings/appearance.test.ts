@@ -1,11 +1,18 @@
 import { eq } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import { setAppearanceThemeId, setReaderRailCollapsed } from './appearance'
+import {
+  setAccentOverride,
+  setAppearanceDensity,
+  setAppearanceThemeId,
+  setReaderFontScale,
+  setReaderRailCollapsed,
+  setShowJumpToBottom,
+} from './appearance'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
 let runInTransaction: Awaited<ReturnType<typeof createTestDb>>['runInTransaction']
@@ -28,6 +35,7 @@ async function readAppearance() {
 }
 
 const storedRailCollapsed = () => appSettingsStore.getAppSettings().appearance.readerRailCollapsed
+const storedAppearance = () => appSettingsStore.getAppSettings().appearance
 
 describe('setAppearanceThemeId', () => {
   it('persists the id, preserves sibling appearance keys, and rehydrates the store', async () => {
@@ -120,5 +128,92 @@ describe('setReaderRailCollapsed', () => {
 
     expect(storedRailCollapsed()).toBe(false)
     expect((await readAppearance())?.readerRailCollapsed).toBe(false)
+  })
+})
+
+describe('setAppearanceDensity', () => {
+  it('persists the density, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setAppearanceDensity('compact', { db, runInTransaction })
+
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      density: 'compact',
+    })
+    expect(storedAppearance().density).toBe('compact')
+  })
+})
+
+describe('setReaderFontScale', () => {
+  it('persists the step, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setReaderFontScale('xl', { db, runInTransaction })
+
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      readerFontScale: 'xl',
+    })
+    expect(storedAppearance().readerFontScale).toBe('xl')
+  })
+})
+
+describe('setShowJumpToBottom', () => {
+  it('persists either value, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setShowJumpToBottom(false, { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      showJumpToBottom: false,
+    })
+    expect(storedAppearance().showJumpToBottom).toBe(false)
+
+    await setShowJumpToBottom(true, { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      showJumpToBottom: true,
+    })
+    expect(storedAppearance().showJumpToBottom).toBe(true)
+  })
+})
+
+describe('setAccentOverride', () => {
+  it('stores lowercase #rrggbb, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setAccentOverride('#16A34A', { db, runInTransaction })
+
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      accentOverride: '#16a34a',
+    })
+    expect(storedAppearance().accentOverride).toBe('#16a34a')
+  })
+
+  it('expands #RGB to #rrggbb', async () => {
+    await setAccentOverride('#ABC', { db, runInTransaction })
+
+    expect((await readAppearance())?.accentOverride).toBe('#aabbcc')
+    expect(storedAppearance().accentOverride).toBe('#aabbcc')
+  })
+
+  it('clears by removing the key, never by storing null', async () => {
+    await setAccentOverride('#16a34a', { db, runInTransaction })
+    await setAccentOverride(null, { db, runInTransaction })
+
+    const stored = await readAppearance()
+    expect(Object.keys(stored ?? {})).not.toContain('accentOverride')
+    expect(stored).toEqual(APP_SETTINGS_DEFAULTS.appearance)
+    expect(storedAppearance().accentOverride).toBeUndefined()
+  })
+
+  it('rejects a non-hex string before any statement, leaving the row and the store as they were', async () => {
+    await setAccentOverride('#16a34a', { db, runInTransaction })
+    const transaction = vi.fn(runInTransaction)
+
+    await expect(setAccentOverride('red', { db, runInTransaction: transaction })).rejects.toThrow(
+      'setAccentOverride: not a hex color: red',
+    )
+
+    expect(transaction).not.toHaveBeenCalled()
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      accentOverride: '#16a34a',
+    })
+    expect(storedAppearance().accentOverride).toBe('#16a34a')
   })
 })
