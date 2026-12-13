@@ -86,9 +86,10 @@ describe('App Settings tab registry', () => {
     ])
   })
 
-  it('gives Appearance alone a secondary line', () => {
+  it('gives Appearance and Language a secondary line, and no other tab', () => {
     expect(APP_SETTINGS_TABS.filter((tab) => tab.secondaryLine).map((tab) => tab.id)).toEqual([
       'appearance',
+      'language',
     ])
   })
 
@@ -145,7 +146,7 @@ describe('App Settings tab registry', () => {
     >()
     expectTypeOf<AppSettingsTabId>().toEqualTypeOf<AppSettingsRailTabId | 'composer'>()
     expectTypeOf<AppSettingsFormTabId>().toEqualTypeOf<'providers' | 'profiles'>()
-    expectTypeOf<AppSettingsSecondaryLineTabId>().toEqualTypeOf<'appearance'>()
+    expectTypeOf<AppSettingsSecondaryLineTabId>().toEqualTypeOf<'appearance' | 'language'>()
     expectTypeOf<AppSettingsGroupId>().toEqualTypeOf<'generation' | 'storyDefaults' | 'app'>()
     expectTypeOf<AppSettingsTabLabelKey>().toEqualTypeOf<
       | 'settings:tabs.providers'
