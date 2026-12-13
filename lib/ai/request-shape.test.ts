@@ -2,6 +2,8 @@ import { APICallError } from 'ai'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 
+import { fallbackClassifierSchema } from '@/lib/pipeline'
+
 import type { ModelProfile, ModelSettings, ProviderInstance } from '../db'
 import {
   captureWire,
@@ -775,8 +777,8 @@ describe('whose model and settings a call sends', () => {
 })
 
 // architecture.md → Structured output: auto and force-off put the schema in the prompt on every
-// type; force-on sends the type's native form, the schema converted, whatever the model's
-// structuredOutput capability reads; the call's own settings pick the path.
+// type; force-on sends the type's native form whatever the model's structuredOutput capability
+// reads, the schema converted on the strict wires; the call's own settings pick the path.
 describe('structured output per type', () => {
   type StructuredMode = NonNullable<ModelSettings['structuredOutput']>
 
@@ -785,7 +787,18 @@ describe('structured output per type', () => {
     mood: z.string().optional().describe('one word'),
   })
   const NATIVE_CONTRACT = promptContract(z.toJSONSchema(NATIVE_SCHEMA) as JsonSchema)
-  // NATIVE_SCHEMA as nativeJsonSchema sends it: every property required, the optional one nullable.
+  // NATIVE_SCHEMA as zod writes it, which anthropic and google receive.
+  const ORIGINAL_SCHEMA = {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    type: 'object',
+    properties: {
+      summary: { type: 'string' },
+      mood: { type: 'string', description: 'one word' },
+    },
+    required: ['summary'],
+    additionalProperties: false,
+  }
+  // NATIVE_SCHEMA as the strict wires receive it: every property required, the optional one nullable.
   const SENT_SCHEMA = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     type: 'object',
@@ -804,13 +817,13 @@ describe('structured output per type', () => {
   const NATIVE_FORMS: Record<WireType, { at: string[]; form: unknown }> = {
     anthropic: {
       at: ['output_config', 'format'],
-      form: { type: 'json_schema', schema: SENT_SCHEMA },
+      form: { type: 'json_schema', schema: ORIGINAL_SCHEMA },
     },
     openai: {
       at: ['text', 'format'],
       form: { type: 'json_schema', strict: true, name: 'response', schema: SENT_SCHEMA },
     },
-    google: { at: ['generationConfig', 'responseJsonSchema'], form: SENT_SCHEMA },
+    google: { at: ['generationConfig', 'responseJsonSchema'], form: ORIGINAL_SCHEMA },
     openrouter: { at: ['response_format'], form: CHAT_FORMAT },
     nanogpt: { at: ['response_format'], form: CHAT_FORMAT },
     'nvidia-nim': { at: ['response_format'], form: CHAT_FORMAT },
@@ -903,7 +916,7 @@ describe('structured output per type', () => {
     },
   )
 
-  it("hands anthropic's JSON tool the converted schema on a model its table marks non-native", async () => {
+  it("hands anthropic's JSON tool the schema unconverted on a model its table marks non-native", async () => {
     const body = await structuredBody(
       useProvider(
         'anthropic',
@@ -914,8 +927,54 @@ describe('structured output per type', () => {
 
     expect(body).not.toHaveProperty(['output_config', 'format'])
     expect(body.tools).toEqual([
-      expect.objectContaining({ name: 'json', input_schema: SENT_SCHEMA }),
+      expect.objectContaining({ name: 'json', input_schema: ORIGINAL_SCHEMA }),
     ])
+  })
+
+  // The adapter sends a schema with more than ten optional properties through its JSON tool, a
+  // count the conversion would zero.
+  it('sends anthropic the fallback classifier through its JSON tool on a model its table marks native', async () => {
+    const config = useProvider(
+      'anthropic',
+      { structuredOutput: 'force-on' },
+      { modelId: 'claude-sonnet-5-5' },
+    )
+
+    await generateStructured(
+      'classifier',
+      HALVES,
+      fallbackClassifierSchema,
+      config,
+      new AbortController().signal,
+      { actionId: null },
+    )
+
+    const body = lastBody()
+    expect(body).not.toHaveProperty(['output_config', 'format'])
+    expect(body.tools).toEqual([
+      expect.objectContaining({
+        name: 'json',
+        input_schema: expect.objectContaining({ required: ['sceneEntities', 'worldTimeDelta'] }),
+      }),
+    ])
+  })
+
+  it('sends google the fallback classifier with its optional properties left optional', async () => {
+    const config = useProvider('google', { structuredOutput: 'force-on' })
+
+    await generateStructured(
+      'classifier',
+      HALVES,
+      fallbackClassifierSchema,
+      config,
+      new AbortController().signal,
+      { actionId: null },
+    )
+
+    expect(lastBody()).toHaveProperty(
+      ['generationConfig', 'responseJsonSchema', 'required'],
+      ['sceneEntities', 'worldTimeDelta'],
+    )
   })
 
   it.each(WIRE_TYPES)(

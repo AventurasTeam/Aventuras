@@ -476,6 +476,18 @@ function answersThroughAnthropic(type: ProviderInstanceWithStub['type']): boolea
   return type === 'anthropic' || type === 'stub'
 }
 
+// OpenAI's strict mode refuses an optional property; Anthropic picks its native format or its JSON
+// tool by counting optional properties, and Gemini takes them as they are.
+function sendsStrictSchema(type: ProviderInstanceWithStub['type']): boolean {
+  return (
+    type === 'openai' ||
+    type === 'openrouter' ||
+    type === 'nanogpt' ||
+    type === 'nvidia-nim' ||
+    type === 'openai-compatible'
+  )
+}
+
 type CutRefusal = 'json-tool' | 'request-body-missing'
 
 function cutRefusalOf(body: unknown): CutRefusal | null {
@@ -556,7 +568,7 @@ export async function generateStructured<T>(
   const check = windowCheck(config.providers, providerId, modelId, attribution)
   const sent = carriedCapabilities({ providerType, customJson: resolved.params.customJson })
   const injected = resolved.params.structuredOutput !== 'force-on'
-  // The native form sends the converted schema, so its reply loses the nulls the conversion allowed.
+  // The strict wires' conversion invites a null for an optional property; every wire's parse drops it.
   const parseOptions: { removeAddedNullsOf?: JsonSchema } = injected
     ? {}
     : { removeAddedNullsOf: jsonSchema }
@@ -583,7 +595,9 @@ export async function generateStructured<T>(
   // Marker after the contract: on a blank system half, promptSchemaMiddleware makes the system
   // message. Window check last, to count the contract too (architecture.md → The pre-send check).
   const model = withMiddleware(resolved.model, [
-    jsonResponseFormatMiddleware(injected ? jsonSchema : nativeJsonSchema(jsonSchema)),
+    jsonResponseFormatMiddleware(
+      injected || !sendsStrictSchema(providerType) ? jsonSchema : nativeJsonSchema(jsonSchema),
+    ),
     ...(injected ? [promptSchemaMiddleware()] : []),
     ...(marksSystemPrefix(options.cacheSystemPrefix, resolved.providerType, modelId)
       ? [anthropicCacheMarkerMiddleware()]

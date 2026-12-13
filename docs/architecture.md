@@ -462,18 +462,23 @@ Google, and on Anthropic `output_config.format` where the adapter's
 table marks the model native and its `json` tool elsewhere, whose cut
 reply is refused outright
 ([`generation-pipeline.md → Cut-off replies`](./generation-pipeline.md#cut-off-replies)).
-The schema sent is a converted copy, never the Zod schema: every
+On the Chat Completions types and OpenAI, which ask for OpenAI's strict
+structured output (`strict: true`), the schema sent is a converted copy,
+since strict mode refuses a schema with an optional property: every
 property is listed as required, a property the schema leaves optional
 becomes nullable, at every depth (nested objects, array items, union
-members), each object closes with `additionalProperties: false`, and
-`default` keywords are dropped. OpenAI's strict structured output,
-which the Chat Completions types and OpenAI ask for (`strict: true`),
-refuses a schema with an optional property. Before the Zod parse, a
-`null` the model sent for a property the conversion made nullable is
-removed, so the parsed value is what the prompt path would produce,
-while a property the schema itself makes nullable keeps its `null`
-(`lib/ai/native-schema.ts`). The prompt path renders and parses the
-schema as it is.
+members), an object that sets no `additionalProperties` closes with
+`false` while a record's value schema stays, a `oneOf` becomes an
+`anyOf`, and `default` keywords are dropped. Anthropic and Google get
+the schema as Zod writes it: Anthropic's adapter picks its native format
+or its `json` tool by the schema's optional properties, and a converted
+schema, holding none, would always go native, past the union-typed
+parameters Anthropic's native format allows. Before the Zod parse, a
+`null` the model sent for a property the schema leaves optional is
+removed on every type, so the parsed value is what the prompt path would
+produce, while a property the schema itself makes nullable keeps its
+`null` (`lib/ai/native-schema.ts`). The prompt path renders and parses
+the schema as it is.
 
 The injected contract is split across the
 [two halves](#system-and-user-halves). Its lead-in and the interface

@@ -974,3 +974,16 @@ slice-planning gate forces its resolution before that slice is planned.
   `:354`). Older than Slice 7.8. Found at Slice 7.8's review
   (2026-12-07). **Settled by** the same check in `embed` and
   `smokeTest`.
+
+- **OpenRouter's `anthropic/` ids get the converted schema under
+  `force-on`.** `generateStructured` converts the sent schema on every
+  strict wire, OpenRouter included (`sendsStrictSchema`,
+  `lib/ai/generate.ts`), so a `force-on` call on an `anthropic/` model
+  sends every property required and each optional one as an `anyOf`
+  with `null`. The converted classifier schemas carry 16 to 39
+  union-typed properties, and Anthropic's structured outputs allow 16 a
+  request; whether OpenRouter's translation to Anthropic meets that
+  limit is unverified. Found at Slice 7.6's final review (2026-12-13).
+  **Settled by** a `force-on` classifier call on an OpenRouter
+  `anthropic/` model, then sending that id the unconverted schema if it
+  is refused.

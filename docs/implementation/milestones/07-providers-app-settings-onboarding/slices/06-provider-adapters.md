@@ -1135,6 +1135,26 @@ doc read as well; no upgrade moved them.
 - **OpenAI is unproven on the wire**: no key for the manual turn
   (developer, 2026-12-09); the unit tests over its real adapter stand.
 
+**Decisions during the run (2026-12-13).**
+
+- **Only the strict wires get the converted schema.** `strict` stays
+  `true` on OpenAI, OpenRouter and the OpenAI-compatible family, and
+  the conversion runs on those types alone; Anthropic and Google (and
+  the stub) get the schema as Zod writes it, against
+  [the nullable conversion](#native-structured-output-r2)'s every type.
+  Converted, a schema holds no optional property, so Anthropic's
+  adapter, which sends a schema with more than ten optional properties
+  through its JSON tool, would send every one through
+  `output_config.format`, and the converted classifier schemas carry 16
+  to 39 union-typed properties against the 16 Anthropic's structured
+  outputs allow a request; Gemini takes optional properties as they
+  are. The null removal stays on every type, harmless on the
+  unconverted path (developer, 2026-12-13). Left open: an OpenRouter
+  `anthropic/` id under `force-on` still gets the converted schema, and
+  may meet Anthropic's union limit after OpenRouter's translation;
+  unverified, filed to
+  [triage](../../../triage.md).
+
 ### Manual turns per hosted type
 
 Run on 2026-12-13 in the desktop dev app on dev slot 1 (Electron on
