@@ -214,8 +214,16 @@ function bodyText(error: APICallError): string {
 }
 
 // Backticks dropped: TGI writes "`max_new_tokens` must be".
-function searchableText(error: APICallError): string {
-  return bodyText(error).toLowerCase().replace(/`/g, '')
+function searchable(text: string): string {
+  return text.toLowerCase().replace(/`/g, '')
+}
+
+// .NET writes a quote as \u0027 and PHP a slash as \/, which would hide an id from its cut.
+function decodedJsonEscapes(text: string): string {
+  return text.replace(
+    /\\(?:u[0-9a-fA-F]{4}|["\\/bfnrt])/g,
+    (escape) => JSON.parse(`"${escape}"`) as string,
+  )
 }
 
 // JSON.parse never yields undefined, so undefined means the text is not JSON.
@@ -278,7 +286,7 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
     (code) => code !== undefined && (OVERFLOW_CODES as readonly string[]).includes(code),
   )
   if (!byCode) {
-    const text = searchableText(error)
+    const text = searchable(bodyText(error))
     if (!OVERFLOW_KEYWORDS.some((keyword) => text.includes(keyword))) return null
   }
   return { detail: providerMessage(error, body) }
@@ -311,7 +319,7 @@ export function capabilityHintOf(
   if (!isRejection(error) || error.statusCode >= 500) return undefined
   if (error.statusCode === 401 || error.statusCode === 429) return undefined
   if (recognizeOverflow(error) !== null) return undefined
-  const text = withoutModelId(searchableText(error), modelId)
+  const text = withoutModelId(searchable(decodedJsonEscapes(bodyText(error))), modelId)
   const hit = CAPABILITY_HINT_KEYWORDS.find(
     ({ matched, capability }) => carried[capability] && text.includes(matched),
   )

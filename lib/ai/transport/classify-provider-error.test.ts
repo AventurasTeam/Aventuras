@@ -820,6 +820,26 @@ describe('capabilityHintOf', () => {
       expect(capabilityHintOf(rejection(404, body), carried, id)).toBeUndefined()
     })
 
+    it.each([
+      [
+        'a .NET \\u0027 quote',
+        'qwen-thinking',
+        String.raw`{"error":"model \u0027qwen-thinking\u0027 not found"}`,
+      ],
+      [
+        'a PHP \\/ slash',
+        'org/qwen-thinking',
+        String.raw`{"error":{"message":"model org\/qwen-thinking not found"}}`,
+      ],
+      [
+        'an escaped line break',
+        'qwen-thinking',
+        String.raw`{"error":"no such model:\nqwen-thinking"}`,
+      ],
+    ])('cuts an id the body writes beside %s', (_escape, id, body) => {
+      expect(capabilityHintOf(rejection(400, body), CARRIED_ALL, id)).toBeUndefined()
+    })
+
     it('cuts an id with a namespace and a tag', () => {
       const id = 'qwen/qwen3.6-35b-a3b:thinking'
       const error = rejection(400, errorBody(`model '${id}' not found`))
