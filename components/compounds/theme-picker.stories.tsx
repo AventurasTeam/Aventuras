@@ -4,6 +4,7 @@ import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { i18n, t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
+import type { DbBridge, DbProxyQuery } from '@/types/db-bridge'
 
 import { ThemePicker } from './theme-picker'
 
@@ -82,8 +83,30 @@ export const NameKeyThroughT: Story = {
   },
 }
 
-/** A pick reaches `onChange` and nothing else: the settings store keeps its appearance. */
+// Storybook has no bridge, so a write whose rejection is caught would pass unseen; this one
+// records each call and resolves as the real one would.
+function recordingBridge() {
+  return {
+    query: fn(async () => ({ rows: [] })),
+    exec: fn(async () => {}),
+    transaction: fn(async () => ({ ok: true as const })),
+    batch: fn(async (queries: DbProxyQuery[]) => queries.map(() => ({ rows: [] }))),
+  } satisfies DbBridge
+}
+
+let bridge: ReturnType<typeof recordingBridge>
+
+/** A pick reaches `onChange` and nothing else: no database call, no store change. */
 export const PickReachesOnChangeOnly: Story = {
+  beforeEach: () => {
+    const previous = window.aventurasDb
+    bridge = recordingBridge()
+    window.aventurasDb = bridge
+    return () => {
+      if (previous) window.aventurasDb = previous
+      else delete window.aventurasDb
+    }
+  },
   play: async ({ args }) => {
     const before = appSettingsStore.getAppSettings().appearance
     await userEvent.click(trigger())
@@ -91,5 +114,9 @@ export const PickReachesOnChangeOnly: Story = {
     await waitFor(() => expect(args.onChange).toHaveBeenCalledWith('parchment'))
     expect(args.onChange).toHaveBeenCalledTimes(1)
     expect(appSettingsStore.getAppSettings().appearance).toBe(before)
+    expect(bridge.transaction).not.toHaveBeenCalled()
+    expect(bridge.batch).not.toHaveBeenCalled()
+    expect(bridge.query).not.toHaveBeenCalled()
+    expect(bridge.exec).not.toHaveBeenCalled()
   },
 }
