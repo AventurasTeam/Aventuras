@@ -191,9 +191,8 @@ export function windowCheck(
   return { window, estimate: () => estimate, middleware }
 }
 
-// After every middleware that changes the request, so it reads the request as sent; `carried()` is
-// the latest request's. A set level carries reasoning, `none` included, since each type then sends a
-// field; so does a custom JSON key the merge keeps whose name holds one of a capability's words.
+// After every request-changing middleware, so it reads the request as sent. A set level (`none`
+// included) carries reasoning, as does a kept custom JSON key whose name holds a capability's word.
 export function carriedCapabilities(call: {
   providerType: ProviderInstanceWithStub['type']
   customJson: ModelSettings['customJson']
@@ -591,9 +590,9 @@ export async function generateStructured<T>(
         counted.userTokens + countPromptText(contract.closing),
       )
   }
-  // 'auto' and 'force-off' put the schema in the prompt; 'force-on' sends its native form.
-  // Marker after the contract: on a blank system half, promptSchemaMiddleware makes the system
-  // message. Window check last, to count the contract too (architecture.md → The pre-send check).
+  // 'force-on' sends the native schema, the others put it in the prompt. Marker after the contract
+  // (a blank system half gets its message from promptSchemaMiddleware); window check last
+  // (architecture.md → The pre-send check).
   const model = withMiddleware(resolved.model, [
     jsonResponseFormatMiddleware(
       injected || !sendsStrictSchema(providerType) ? jsonSchema : nativeJsonSchema(jsonSchema),

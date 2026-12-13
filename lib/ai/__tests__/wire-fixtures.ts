@@ -12,11 +12,7 @@ export const WIRE_TYPES: readonly WireType[] = [
   'openai-compatible',
 ]
 
-/**
- * A model id per type that the adapters' own tables know: anthropic 'claude-sonnet-4-5', openai
- * 'gpt-5', google 'gemini-2.5-flash', openrouter 'z-ai/glm-5', nanogpt 'zai-org/glm-5', nvidia-nim
- * 'qwen/qwen3-235b-a22b', openai-compatible 'local-model'.
- */
+/** A model id per type that the adapters' own tables know; openai-compatible's is unlisted. */
 export const WIRE_MODEL_IDS: Readonly<Record<WireType, string>> = {
   anthropic: 'claude-sonnet-4-5',
   openai: 'gpt-5',
@@ -64,7 +60,7 @@ export type WireReplyOptions = {
   readonly finish?: 'stop' | 'length'
   /** Omit the usage block. Default false. Anthropic's schema requires usage, so its call fails. */
   readonly noUsage?: boolean
-  /** A non-2xx status with this JSON body instead of a reply, sent as `contentType` (default JSON). */
+  /** A non-2xx status with this JSON body instead of a reply; `contentType` defaults to JSON. */
   readonly reject?: {
     readonly status: number
     readonly body: unknown
@@ -333,8 +329,7 @@ function jsonResponse(body: unknown, status = 200, contentType = 'application/js
 
 /**
  * A complete reply in `type`'s wire shape: JSON, or SSE when the request asked to stream. On
- * `anthropic`, a request whose `tools` holds a tool named `json` (the adapter's JSON tool) is
- * answered with a `tool_use` block named `json` whose input is `JSON.parse(text)`.
+ * `anthropic`, a request carrying the adapter's `json` tool gets a `tool_use` of the parsed text.
  */
 export function wireReply(
   type: WireType,
@@ -375,9 +370,8 @@ function toolCallReply(
   })
 }
 
-// Ids fixed per tool name, so a test names what a replay carries: on `openai` a reasoning item
-// `rs-<name>` (encrypted content `enc-<name>`, summary `Calls <name>.`) when the request asks for
-// encrypted reasoning, as the Responses API does under `store: false`; on `google` `sig-<name>`.
+// Ids fixed per tool name so a test can name what a replay carries: openai `rs-<name>` reasoning
+// item (when encrypted reasoning is requested, as under `store: false`), google `sig-<name>`.
 function toolCallBody(
   type: WireType,
   request: CapturedRequest,
@@ -569,10 +563,7 @@ export function captureSlowWire(type: WireType): {
   return { fetch: slowFetch, requests: wire.requests, release }
 }
 
-/**
- * Wraps `inner` as a browser fetch behaves: a clone's copy of the body lands a task after the
- * original's, and the request's abort errors a copy not yet read. For complete, finite bodies.
- */
+/** Wraps `inner` as a browser fetch behaves: a clone's body lands a task late, abort errors it. */
 export function withLaggingCopy(inner: typeof fetch): typeof fetch {
   const encoder = new TextEncoder()
   return async (input, init) => {

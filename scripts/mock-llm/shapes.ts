@@ -45,7 +45,7 @@ export type StructuredShape = {
   group: ShapeGroup
   schema: z.ZodType
   block: string
-  /** The block the shape's schema renders to after `nativeJsonSchema`: how a force-on request is matched. */
+  /** The block the schema renders to after `nativeJsonSchema`; matches a force-on request. */
   readonly nativeBlock: string
   /** Prompt prefix separating call sites that share a block; consulted only then, '' if none. */
   marker: string

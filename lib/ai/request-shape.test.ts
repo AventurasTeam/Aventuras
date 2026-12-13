@@ -24,9 +24,8 @@ import { generateToolStep } from './tool-step'
 import type { CallRetryError } from './transport/call-with-retry'
 import type { CapabilityHint } from './transport/classify-provider-error'
 
-// Each type's real adapter, built through the registry over the fixture's capturing fetch. By
-// default every call answers a 400 (non-retryable, so each call sends exactly once), whose body
-// the capability hint tests set.
+// Real adapters via the registry over the capturing fetch. Default reply is a non-retryable 400
+// (one send per call) whose body the capability hint tests set.
 const actualResolveModel = (
   await vi.importActual<{ resolveModel: typeof resolveModel }>('./resolve-model')
 ).resolveModel
@@ -88,7 +87,7 @@ function useProvider(
   return { providers: [provider], profiles: [], assignments: {} }
 }
 
-/** The real resolveModel over `config`; getModel builds the provider it names through the registry. */
+/** The real resolveModel over `config`; getModel builds the named provider via the registry. */
 function useRealResolve(
   config: ResolveModelConfig,
   type: WireType,
@@ -787,9 +786,8 @@ describe('whose model and settings a call sends', () => {
   })
 })
 
-// architecture.md → Structured output: auto and force-off put the schema in the prompt on every
-// type; force-on sends the type's native form whatever the model's structuredOutput capability
-// reads, the schema converted on the strict wires; the call's own settings pick the path.
+// architecture.md → Structured output: auto/force-off put the schema in the prompt; force-on sends
+// the native form whatever the capability reads (schema converted on the strict wires).
 describe('structured output per type', () => {
   type StructuredMode = NonNullable<ModelSettings['structuredOutput']>
 
@@ -809,7 +807,7 @@ describe('structured output per type', () => {
     required: ['summary'],
     additionalProperties: false,
   }
-  // NATIVE_SCHEMA as the strict wires receive it: every property required, the optional one nullable.
+  // NATIVE_SCHEMA as the strict wires receive it: all properties required, optional ones nullable.
   const SENT_SCHEMA = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     type: 'object',

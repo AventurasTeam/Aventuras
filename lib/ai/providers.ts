@@ -22,10 +22,7 @@ export type ProviderModelOptions = {
   /** The call's resolved settings: the story override's when one stands for the slot. */
   readonly settings: ModelSettings
   readonly actionId?: string
-  /**
-   * Handed to the capture wrapper in place of the platform fetch; absent, the stub answers from
-   * its scenario fetch.
-   */
+  /** Replaces the platform fetch under the capture wrapper; absent, the stub's scenario fetch. */
   readonly fetch?: typeof fetch
 }
 

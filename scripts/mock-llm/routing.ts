@@ -110,9 +110,8 @@ export function extractBlockFromPrompt(text: string): string | null {
   return BLOCK_START.test(block) ? block : null
 }
 
-// The 'force-on' path sends its schema as JSON Schema, converted so every property is required.
-// A shape's converted form renders to its nativeBlock; the route keys on the shape's prompt
-// block, so both paths match one shape exactly. An unconverted schema renders to the block itself.
+// 'force-on' sends a converted JSON Schema: it renders to the shape's nativeBlock, an unconverted
+// one to the block itself, so both paths match one shape.
 function blockFromResponseFormat(body: Record<string, unknown>): string | null {
   const format = body.response_format as
     | { type?: string; json_schema?: { schema?: unknown } }

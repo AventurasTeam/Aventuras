@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 
 import { nativeJsonSchema, schemaToTypeScriptBlock, type JsonSchema } from '@/lib/ai'
-// Deep import: the middleware is internal to lib/ai and this test needs the
-// real one to prove the extractor tracks the template it renders.
+// Deep import: internal to lib/ai; the real middleware proves the extractor tracks the template.
 import { promptSchemaMiddleware } from '@/lib/ai/prompt-schema'
 import { fallbackClassifierSchema } from '@/lib/pipeline'
 import { renderTemplate, TEMPLATE_IDS, type TemplateId } from '@/lib/prompts'
@@ -65,10 +64,7 @@ function requestFrom(text: string, extra: Record<string, unknown> = {}): Record<
   return { model: 'seed/narrative', messages: [{ role: 'user', content: text }], ...extra }
 }
 
-/**
- * A force-on request as the openai-compatible adapter sends it: the schema nativeJsonSchema
- * converts, in a strict json_schema response_format, and no block in the prompt.
- */
+/** A force-on request as the openai-compatible adapter sends it: strict schema, no prompt block. */
 function forceOnRequest(
   schema: z.ZodType,
   user = 'Classify the turn.',

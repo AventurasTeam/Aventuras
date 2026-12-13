@@ -29,9 +29,8 @@ import { createProviderModel } from './providers'
 import { resolveModel, type ResolveModelConfig } from './resolve-model'
 import { generateToolStep, type ToolStepTool } from './tool-step'
 
-// React Native's global abort classes are abort-controller 3's (setUpXHR.js); each case swaps them
-// in. Model resolution is faked, and the model too outside the per-type cases: the app's entry
-// points and the real SDK run.
+// RN's global abort classes are abort-controller 3's (setUpXHR.js); each case swaps them in.
+// Model resolution is faked (the model too, outside per-type cases); the real SDK runs.
 vi.mock('./model', () => ({ getModel: vi.fn() }))
 vi.mock('./resolve-model', () => ({ resolveModel: vi.fn() }))
 

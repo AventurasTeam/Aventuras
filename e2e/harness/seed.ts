@@ -201,7 +201,7 @@ export function setProfileStructuredOutput(
   }
 }
 
-// Read, change and write back one profile in the profiles blob; runs before launch so boot reads it.
+// Runs before launch so boot reads the change.
 function updateProfile(
   dbPath: string,
   profileId: string,

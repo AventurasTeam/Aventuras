@@ -19,10 +19,8 @@ import {
 } from '../harness/seed'
 import { home } from '../locators/home'
 
-// Pins what force-on puts on the wire for an openai-compatible provider: a json_schema
-// response_format carrying the schema in its strict form (every property required, an optional
-// one nullable) and no prompt-injected block. The profile's custom JSON and reasoning level ride
-// the same request, the custom JSON merged in the renderer's capturing fetch. Veilstone has
+// Pins force-on's wire for an openai-compatible provider: a strict json_schema response_format,
+// no prompt-injected block, plus the profile's custom JSON and reasoning level. Veilstone has
 // suggestions on, so the classifier sends the suggestions schema. See docs/testing.md → Mock LLM.
 test.describe('force-on structured output', () => {
   let app: LaunchedApp

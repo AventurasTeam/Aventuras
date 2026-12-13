@@ -70,9 +70,9 @@ function isContainer(node: unknown): boolean {
 }
 
 /**
- * A reply `node` describes: an optional leaf left out, or sent as `null` under `nulls`; an optional
- * object or list filled in, so the leaves under it are reached; a list holds one entry per member
- * of its items' union. The reply schemas inline every subschema, so a `$ref` is refused.
+ * A reply `node` describes: optional leaves omitted or `null` under `nulls`, optional objects and
+ * lists filled in, one list entry per union member. Reply schemas inline subschemas, so `$ref`
+ * is refused.
  */
 function sampleOf(node: unknown, nulls: boolean): unknown {
   if (!isNode(node)) throw new Error('sampleOf reads object schemas only')
@@ -424,8 +424,7 @@ describe('withoutAddedNulls', () => {
 })
 
 // Every schema a structured call parses its reply with: generateStructured's callers in
-// lib/pipeline (the per-turn fallback and piggyback, the periodic pass, suggestion refresh, the
-// close's boundary and metadata calls) and the wizard's assist.
+// lib/pipeline and the wizard's assist.
 const REPLY_SCHEMAS: [string, z.ZodType][] = [
   ['fallback classifier', fallbackClassifierSchema],
   ['fallback classifier with suggestions', fallbackClassifierWithSuggestionsSchema],
