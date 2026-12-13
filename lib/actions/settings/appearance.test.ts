@@ -68,6 +68,19 @@ describe('setAppearanceThemeId', () => {
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
     expect(rows[0]?.appearance).toEqual({ ...staleFree, themeId: 'tokyo-night' })
   })
+
+  it('keeps a stored accent override', async () => {
+    await setAccentOverride('#16a34a', { db, runInTransaction })
+
+    await setAppearanceThemeId('parchment', { db, runInTransaction })
+
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      themeId: 'parchment',
+      accentOverride: '#16a34a',
+    })
+    expect(storedAppearance()).toMatchObject({ themeId: 'parchment', accentOverride: '#16a34a' })
+  })
 })
 
 describe('setReaderRailCollapsed', () => {
