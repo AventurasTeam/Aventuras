@@ -4,12 +4,16 @@
 // tailwind.config.js, and NativeWind's runtime evaluates the var
 // against the wrapping View's vars-based style.
 import { vars } from 'nativewind'
-import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { View } from 'react-native'
 
 import { useTier } from '@/hooks/use-tier'
 
-import { DensityContext, type DensityContextValue } from './density-context'
+import {
+  DensityContext,
+  type DensityContextValue,
+  type DensityProviderProps,
+} from './density-context'
 import { densityTokens } from '../core/registry'
 import { resolveDensity } from '../core/resolve'
 import type { DensitySetting } from '../types'
@@ -17,11 +21,7 @@ import type { DensitySetting } from '../types'
 export function DensityProvider({
   children,
   setting: followedSetting,
-}: {
-  children: ReactNode
-  /** Followed from the first commit. Absent: 'default', changed only through setSetting. */
-  setting?: DensitySetting
-}): ReactElement {
+}: DensityProviderProps): ReactElement {
   const tier = useTier()
   const [setting, setSetting] = useState<DensitySetting>(followedSetting ?? 'default')
   // Followed during render, not in an effect, so a change never paints a frame of the old density.

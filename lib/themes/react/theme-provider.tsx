@@ -1,15 +1,8 @@
-import {
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactElement } from 'react'
 import { useColorScheme } from 'react-native'
 
 import { resolveInitialTheme } from './seed'
-import { ThemeContext, type ThemeContextValue } from './theme-context'
+import { ThemeContext, type ThemeContextValue, type ThemeProviderProps } from './theme-context'
 import { ACCENT_OVERRIDE_SLOTS, resolveThemeWithAccent } from '../core/derive-accent'
 import { themes as registryThemes } from '../core/registry'
 import type { Theme } from '../types'
@@ -27,25 +20,7 @@ function overrideProperties(theme: Theme): [string, string][] {
   return properties
 }
 
-type ThemeSource =
-  | {
-      /** Followed: resolved at mount and on each change; 'system' or an id the registry lacks
-       *  takes the OS scheme's theme as read then. */
-      themeId: string
-      initialThemeId?: never
-    }
-  | {
-      /** Mount seed only; later changes go through setTheme. */
-      initialThemeId?: string
-      themeId?: never
-    }
-
-export type ThemeProviderProps = ThemeSource & {
-  children: ReactNode
-  /** Hex override of the accent group, honored on accentOverridable themes only; null or absent
-   *  keeps the authored accent. */
-  accentOverride?: string | null
-}
+export type { ThemeProviderProps } from './theme-context'
 
 export function ThemeProvider({
   children,

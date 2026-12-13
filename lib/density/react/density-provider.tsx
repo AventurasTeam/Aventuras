@@ -1,29 +1,22 @@
 // Web density provider. Sets `data-density` attribute on the
 // document body so CSS vars defined per `[data-density="X"]` block
 // in global.css resolve from any descendant.
-import {
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useState,
-  type ReactElement,
-  type ReactNode,
-} from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactElement } from 'react'
 
 import { useTier } from '@/hooks/use-tier'
 
-import { DensityContext, type DensityContextValue } from './density-context'
+import {
+  DensityContext,
+  type DensityContextValue,
+  type DensityProviderProps,
+} from './density-context'
 import { resolveDensity } from '../core/resolve'
 import type { DensitySetting } from '../types'
 
 export function DensityProvider({
   children,
   setting: followedSetting,
-}: {
-  children: ReactNode
-  /** Followed from the first commit. Absent: 'default', changed only through setSetting. */
-  setting?: DensitySetting
-}): ReactElement {
+}: DensityProviderProps): ReactElement {
   const tier = useTier()
   const [setting, setSetting] = useState<DensitySetting>(followedSetting ?? 'default')
   // Followed during render, not in an effect, so a change never paints a frame of the old density.
