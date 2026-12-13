@@ -2437,7 +2437,7 @@ doesn't mark native, an id that isn't a Claude id, or a schema the
 native format won't take), the adapter returns the tool's input
 re-serialised as the reply text, which always parses. So on that path
 a `'length'` stop fails `reply-cut-off` without the strict parse. The
-call tells the path from the body it sent, a `json` tool and no
+call tells the path from the body its adapter built, a `json` tool and no
 `output_config.format`, and refuses an Anthropic `force-on` reply
 stopped at `'length'` whose sent body it can't read the same way,
 logging the missing body: a wrong refusal costs one call, while a
@@ -2728,9 +2728,11 @@ reasoning gets a hint for a field that didn't go out.
 Structured output is carried when the JSON response format went out: a
 structured call under `force-on`, since under `auto` the schema rides
 the prompt. Tool calling is carried when a non-empty tool list went
-out, which only a close's tool step sends. So the narrative, which
-sends none of them on an OpenAI-compatible provider, gets no hint from
-a body such as
+out, which only a close's tool step sends. The call's own model id is
+cut from the body before the words are matched, case ignored, wherever
+it stands whole (Google's `models/` prefix and JSON's escapes read
+through), so a word inside the model's name names no capability: a
+narrative that carries reasoning gets no hint from a body such as
 `model 'Qwen3-30B-A3B-Thinking-2507' not found`. Matching runs after
 overflow recognition, so a body recognized as an overflow carries no
 hint. A 401 or a 429 carries none either: a status that names its own
