@@ -67,11 +67,11 @@ check everything that can be checked.
   - An `ADR(slug)` comment ties a decision to the code it governs. Anchors to a superseded, retired
     or missing ADR fail the check. Only anchors in source files count, not ones in `docs/` or in
     Markdown.
-    - A file that can't change once it's in master, like a migration, never carries an `ADR(slug)`
-      anchor or a `docs/` path. If it did, superseding that ADR or moving that doc would fail the
-      check on a file nobody can edit. The file explains itself in a short comment, and the ADR
-      links to it instead. The check rejects both in a migration the branch adds, and skips the ones
-      already in master.
+    - A file that can't change once it's in master, like a migration that master builds have already
+      applied, never carries an `ADR(slug)` anchor or a `docs/` path. If it did, superseding that
+      ADR or moving that doc would fail the check on a file nobody can edit. The file explains
+      itself in a short comment, and the ADR links to it instead. The check rejects both in a
+      migration the branch adds, and skips the ones already in master.
   - An active ADR with no tag, no scope and no anchor draws a warning, which `--strict` turns into a
     CI failure. Cross-cutting ADRs are exempt, because `AGENTS.md` lists them.
 - `docs/README.md`, the cross-cutting block in `AGENTS.md` and the scoped blocks are generated from
