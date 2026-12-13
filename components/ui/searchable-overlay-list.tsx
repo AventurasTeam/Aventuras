@@ -1255,7 +1255,7 @@ function Shape2Dialog<T>(props: SearchableOverlayListProps<T>) {
         onPress={triggerProps.onPress}
         disabled={props.disabled}
         accessibilityRole="button"
-        aria-label={ariaLabel ?? 'Open picker'}
+        aria-label={ariaLabel ?? t('searchableList.openPicker')}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={triggerProps['aria-controls']}

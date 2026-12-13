@@ -451,7 +451,8 @@
     "off": "[óff]"
   },
   "searchableList": {
-    "clearSearch": "[Çļéáŕ šéáŕçĥ]"
+    "clearSearch": "[Çļéáŕ šéáŕçĥ]",
+    "openPicker": "[Óþéñ þíçķéŕ]"
   },
   "tag": {
     "remove": "[Ŕémóvé]"

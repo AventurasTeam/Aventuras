@@ -451,7 +451,8 @@
     "off": "off"
   },
   "searchableList": {
-    "clearSearch": "Clear search"
+    "clearSearch": "Clear search",
+    "openPicker": "Open picker"
   },
   "tag": {
     "remove": "Remove"

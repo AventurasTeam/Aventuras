@@ -89,6 +89,7 @@ describe('lib/i18n', () => {
 
   it("resolves the primitives' accessibility labels", () => {
     expect(t('searchableList.clearSearch')).toBe('Clear search')
+    expect(t('searchableList.openPicker')).toBe('Open picker')
     expect(t('tag.remove')).toBe('Remove')
     expect(t('toast.dismiss')).toBe('Dismiss')
   })
