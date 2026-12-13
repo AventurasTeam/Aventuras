@@ -39,6 +39,18 @@ migration has ever been written.
   `VersionMissing` error, which sqlx raises before it applies anything. Installing a current build
   again fixes it, and no data is lost.
 
+## Pros and Cons of the Options
+
+### Write a down migration for every up migration
+
+- Bad, because nothing would run them. The Tauri SQL plugin accepts `MigrationKind::Down` but only
+  ever runs migrations up, so applying one takes code of our own.
+
+### Keep schema changes additive
+
+- Bad, because a bad table or column can never be removed, only worked around, and the schema keeps
+  every leftover instead of being cleaned up.
+
 ## More Information
 
 This covers the SQLite database only, not the files the app imports or sync between devices. Those
