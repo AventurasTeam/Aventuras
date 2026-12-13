@@ -609,32 +609,123 @@ size, Accent override, the jump-to-bottom switch.
 
 ## Open questions
 
-- **Which reader sites scale.** Canon scales prose, entry titles and
-  the entry meta line, and keeps chrome locked so tap targets don't
-  move. The reader has no entry titles. Default for planning: scale the
-  prose of every kind, the streaming card's included, and the
-  world-time footer label; keep the head row (the badges, the token
-  count, the reasoning toggle), notices, panels and the action cluster
-  locked. Open: the expanded reasoning block, and the edit-mode
-  textarea, where a size jump on entering edit argues for scaling it.
-- **`useDensity()` throws outside a provider**
-  (`lib/density/react/use-density.ts:5-8`). Once `Chip` and `IconAction`
-  read it, every path that renders them needs a provider above:
-  component tests, portal hosts (on native a portal's subtree mounts
-  under its `PortalHost`, per the portal lesson) and both dom documents.
-  Decide between a provider on every path and a read that falls back to
-  the regular table outside one.
-- **Size.** The slice sits at the cap. If planning passes 20 tasks, the
-  accent chain splits out as its own slice (`oklab.ts`, the derivation,
-  both providers' override, its document props and the picker row)
-  against density and font size, the split the milestone names under
-  [Open questions](../milestone.md#open-questions) (Sizes). The props
-  are pinned above, so a split doesn't move what 7.10 builds against.
+None open. The three planning questions are settled in Implementation
+notes: which reader sites scale and `useDensity()` outside a provider
+under [Developer decisions](#developer-decisions); the size held at 19
+tasks, with no split.
 
 ## Implementation notes
 
 Shipped as two stacked PRs: the `readerFontScale` retype with its data
 migration `0026_m7_reader_font_scale` alone (C11), then everything else.
+
+### Developer decisions
+
+- **Which reader sites scale (D1, Open question 1).** Prose of
+  `user_action`, `ai_reply`, `opening` and the streaming card, plain
+  (`.narrative-html`) and rich (the shadow host); the world-time footer
+  label; the expanded reasoning block; the edit-mode textarea (a
+  className from the entry card, never a `Textarea` change); and system
+  entries' text, the body and the held-text quote. Locked: the head row,
+  the cut-off and content-edit notices, the world-state, token and
+  prompt-section panels, the action cluster, and a system entry's
+  held-text label, copy action and fix, retry and dismiss buttons. This
+  overrides the recommendation to keep system entries locked: a reader
+  who set `XL` must be able to read an error notice in the stream.
+- **`useDensity()` outside a provider (I1, Open question 2).** It still
+  throws, and every path mounts a provider (the root, the recovery
+  screen, both reader documents, Storybook's preview). `Chip`,
+  `IconAction` and the three reader state chips now read it for their
+  density-aware hit slop, so a component test rendering one needs a
+  `DensityProvider` (none did at merge).
+- **The rest of the planning choices** (I2–I8) were accepted unchanged.
+  The ones a later slice builds on:
+  - The root `ThemeProvider` follows a `themeId` prop and re-reads the
+    OS scheme only at mount and when the id changes; `onThemeChange` is
+    gone. Storeless providers keep `initialThemeId` + `setTheme`. The
+    store subscriptions live in `AppearanceProviders` in
+    `app/_layout.tsx`; the recovery branch keeps bare providers.
+  - `:root` carries px `--leading-xs/sm/lg`, `--reader-font-scale` and
+    `--leading-reading-multiplier`; the unused unitless
+    `--leading-tight/base/loose` are deleted, so canon's 24 px
+    `--leading-base` can land later without a silent collision. Scaled
+    sites use the `text-reader-xs/sm/lg` utilities, registered with
+    tailwind-merge's `font-size` group (unregistered, `cn` drops the
+    color class beside them).
+  - Theme `nameKey`s are `settings:themes.<camelId>`, typed as the
+    closed `ThemeNameKey` union; themes.md and theming.md now say so.
+  - `setAccentOverride` normalizes to lowercase `#rrggbb` and throws on
+    anything else; `null` clears the key. The schema stays
+    `z.string().optional()` on read, so a malformed stored value falls
+    back to the authored accent instead of failing boot.
+  - `ThemePicker` and `DensityPicker` are bare and controlled: the host
+    wraps each in `FormRow` and writes. Density renders as a radio
+    group on every tier (`Default` carries a description), so
+    onboarding's Step 1 text and both wireframes draw it that way.
+- **A write that lands stale (R7, slice review).** The appearance
+  setters follow C2: a write that lands but can't be re-read throws
+  `AppSettingsStaleStoreError`, through `rehydrateOrThrowStale`. The
+  Appearance tab shows `settings:save.stale` for it, never the failure
+  toast. The rail's collapse toggle shares the helper and treats it as
+  a landed write: the toggle stays shown and it logs
+  `rail_pref_write_stale` at warn, since the rail's canon says nothing
+  of a stale copy. 7.13's Step 1 inherits the error (its Open
+  questions).
+- **The reading leading as a ratio (R8, slice review).** typography.md's
+  Scale cascade states the reading line height as its pair's unitless
+  ratio (`calc(28 / 18 * var(--leading-reading-multiplier))`), so text
+  a reply sizes up inline inherits it as a factor instead of the body's
+  28 px. The `text-reader-*` utilities, `.narrative-html` and the
+  rich-entry host follow; a unit test ties each restated ratio to its
+  px tokens. The rich-entry heading rule (`line-height: 1.25`) is gone,
+  its story kept as the pin.
+
+### Provisional choices
+
+The slice coordinator made this call; the developer confirms it at
+review.
+
+- **A `System` pick over an unregistered stored theme id.**
+  `ThemePicker` shows System for an id the registry lacks, and
+  `Select` drops a pick equal to the displayed value, so picking System
+  there writes nothing. Left as is: the root resolves an unknown id to
+  the OS scheme's theme, as it does `'system'`, so nothing visible
+  changes. Filed in triage with the fix shape: a repeat-detection value
+  on `Select`, or the picker writing `'system'`.
+
+### Device and desktop checks
+
+At the slice's head, on worker slot 2:
+
+| Check                                 | Result                                                                                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full local gates (one pipefail chain) | pass; `pnpm test:run` 1113 files, 22583 tests                                                                                                                             |
+| Full E2E                              | 278 passed, 2 skipped (opt-in specs), none flaky                                                                                                                          |
+| Desktop: `XL`, `#16a34a`, Compact     | scale `1.4`, prose 25.2 px, inline `--accent` `#16a34a`, share 38%; density is shown by the E2E's Comfortable-first check, since desktop's `'default'` also reads compact |
+| Desktop: jump button                  | shown scrolled up with the switch on, absent with it off                                                                                                                  |
+| Android: reader document              | scale `1.4`, prose 25.2 px, density `compact` (phone default reads `regular`), `--accent` `#16a34a`, `--selection-bg` `#103b21`, share 38%                                |
+| Android: landing tint                 | the landed card is tinted green                                                                                                                                           |
+| Android: jump button                  | present with the switch on, absent after turning it off over the open story, with the document's `performance.timeOrigin` unchanged (took the change as props, no reload) |
+| Android: model card links             | all 13 `rgb(22, 163, 74)`                                                                                                                                                 |
+
+Two notes for whoever reruns these. The model-card WebView mounts only
+for a `model-card` license (EmbeddingGemma); MiniLM's Apache card is a
+plain scroll view. The settings deep link onto the Appearance tab takes
+two Backs to return to the reader (tab, then the settings list).
+
+### Filed
+
+Findings from the run went to [`triage.md`](../../../triage.md). The
+scaled edit textarea's line cap and the `System` pick above follow from
+this slice's choices; the rest predate it: curated swatches announced by
+hex, accent selection criterion 2 failing seven pairs, a nested
+storeless provider's leftover `data-theme`, spacing.md's `data-density`
+target, the `--font-weight-*` name drift, the dev entry-card document
+ignoring the stored appearance, `min-h-touch` missing from
+tailwind-merge, forms.md's SwitchRow drift, and `Select`'s radio rows,
+segment and `md` trigger lacking a phone touch floor. A schema-rejected
+`readerFontScale` stopping boot joined the existing
+[followup](../../../../followups.md#ux) on a malformed appearance value.
 
 ### Migration boot check
 

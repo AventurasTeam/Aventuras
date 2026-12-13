@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { AppSettingsStaleStoreError } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { appSettingsStore, hydrateAppSettings, readerRailStore } from '@/lib/stores'
@@ -52,9 +53,11 @@ describe('useRailCollapse', () => {
     expect(result.current.collapsed).toBe(true)
   })
 
-  // A good write whose re-hydrate failed (config-corrupt) resolves with the store still stale.
-  it('keeps the toggle when the write resolves but the store still holds the old value', async () => {
-    writeRailPreference.mockResolvedValue(undefined)
+  // The write landed but the store couldn't be re-read (C2): not a failed write.
+  it('keeps the toggle and warns, without the failure log, when the write lands stale', async () => {
+    writeRailPreference.mockRejectedValue(new AppSettingsStaleStoreError())
+    const error = vi.spyOn(logger, 'error')
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
     const { result } = renderHook(() => useRailCollapse())
     expect(result.current.collapsed).toBe(false)
 
@@ -65,9 +68,12 @@ describe('useRailCollapse', () => {
       expect.objectContaining({ runInTransaction: expect.any(Function) }),
     )
 
-    await act(async () => {
-      await writeRailPreference.mock.results[0].value
-    })
+    await waitFor(() =>
+      expect(warn).toHaveBeenCalledExactlyOnceWith('reader.rail_pref_write_stale', {
+        collapsed: true,
+      }),
+    )
+    expect(error).not.toHaveBeenCalled()
     expect(readerRailStore.getDisplay().pendingCollapsed).toBe(true)
     expect(appSettingsStore.getAppSettings().appearance.readerRailCollapsed).toBe(false)
     expect(result.current.collapsed).toBe(true)

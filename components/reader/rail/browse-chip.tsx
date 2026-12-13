@@ -1,7 +1,8 @@
 import { Menu } from 'lucide-react-native'
 import { Platform, Pressable } from 'react-native'
 
-import { CHIP_HIT_SLOP, STATE_CHIP_CLASS } from '@/components/ui/chip'
+import { STATE_CHIP_CLASS } from '@/components/ui/chip'
+import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { t } from '@/lib/i18n'
@@ -19,6 +20,7 @@ export type BrowseChipProps = {
 
 export function BrowseChip({ tint, onPress, expanded = false }: BrowseChipProps) {
   const label = t('reader:rail.browse')
+  const hitSlop = useChipHitSlop()
   // As SheetTrigger: aria-haspopup is a web-only DOM attribute RN's prop types don't model.
   const webProps = Platform.OS === 'web' ? ({ 'aria-haspopup': 'dialog' } as object) : null
   return (
@@ -29,7 +31,7 @@ export function BrowseChip({ tint, onPress, expanded = false }: BrowseChipProps)
       aria-expanded={expanded}
       {...webProps}
       onPress={onPress}
-      hitSlop={CHIP_HIT_SLOP}
+      hitSlop={hitSlop}
       className={cn(STATE_CHIP_CLASS, 'relative overflow-hidden')}
     >
       <TintLayer tint={tint} testID="browse-chip-tint" />

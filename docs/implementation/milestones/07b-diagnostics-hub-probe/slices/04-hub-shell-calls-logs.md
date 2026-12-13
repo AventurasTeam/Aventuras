@@ -53,8 +53,8 @@
   - `lib/i18n/i18n.ts`: after 7.10's restructure.
   - `components/ui/chip.tsx`: with
     [Slice 7.9](../../07-providers-app-settings-onboarding/slices/09-appearance.md),
-    which turns `CHIP_HIT_SLOP` into a density-aware helper while this
-    slice adds the tone. No edge.
+    which replaced `CHIP_HIT_SLOP` with a density-aware helper in
+    `components/ui/hit-slop.ts` while this slice adds the tone. No edge.
   - `e2e/locators/chrome.ts` and `docs/ui/component-inventory.md`'s
     `AppActionsMenu` row: with 7.15.
   - `e2e/tests/main-process-log.spec.ts`: 7b.1 creates it, this slice
@@ -1246,9 +1246,10 @@ with `pnpm vitest run --project storybook <file>`.
     keep 7.15's edits beside this slice's.
 34. 7.10: `lib/i18n/i18n.ts` keeps its structure with `diagnostics`
     added to it.
-35. 7.9, in `components/ui/chip.tsx`: the density-aware hit-slop helper
-    stays, and the toned chips take it as every chip does; the chip
-    stories keep 7.9's cases beside the tone's.
+35. 7.9, in `components/ui/chip.tsx`: `Chip`'s `useChipHitSlop()` call
+    (the density-aware helper in `components/ui/hit-slop.ts`) stays, and
+    the toned chips take it as every chip does; the chip stories keep
+    7.9's cases beside the tone's.
 
 **Mutation checks**, each recorded in the PR (copy the file aside,
 mutate, run, restore with `cp`; never `git stash`):

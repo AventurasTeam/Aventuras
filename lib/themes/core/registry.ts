@@ -4,6 +4,7 @@ export const themes: readonly Theme[] = [
   {
     id: 'default-light',
     name: 'Default Light',
+    nameKey: 'settings:themes.defaultLight',
     mode: 'light',
     accentOverridable: true,
     colors: {
@@ -43,6 +44,7 @@ export const themes: readonly Theme[] = [
   {
     id: 'default-dark',
     name: 'Default Dark',
+    nameKey: 'settings:themes.defaultDark',
     mode: 'dark',
     landedTintShare: 0.22,
     accentOverridable: true,
@@ -83,6 +85,7 @@ export const themes: readonly Theme[] = [
   {
     id: 'parchment',
     name: 'Parchment',
+    nameKey: 'settings:themes.parchment',
     mode: 'light',
     accentOverridable: false,
     fonts: {
@@ -369,6 +372,7 @@ export const themes: readonly Theme[] = [
   {
     id: 'aventuras',
     name: 'Aventuras',
+    nameKey: 'settings:themes.aventuras',
     mode: 'dark',
     landedTintShare: 0.63,
     accentOverridable: false,

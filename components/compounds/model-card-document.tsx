@@ -91,6 +91,7 @@ function DocBody({
 export default function ModelCardDocument({
   markdown,
   themeId,
+  accentOverride,
   hostIsWebView,
   linkBase,
   onOpenLink,
@@ -98,6 +99,8 @@ export default function ModelCardDocument({
 }: {
   markdown: string
   themeId: string
+  /** null when cleared. WebView only: inline on web the root's override applies. */
+  accentOverride: string | null
   /** True when hosted in a native WebView; gates the html/body reset + theme seeding. */
   hostIsWebView: boolean
   /** Base URL relative hrefs resolve against (the model's source page). */
@@ -118,7 +121,7 @@ export default function ModelCardDocument({
     )
   }
   return (
-    <ThemeProvider initialThemeId={themeId}>
+    <ThemeProvider initialThemeId={themeId} accentOverride={accentOverride}>
       <ThemeSync themeId={themeId} />
       <style>{WEBVIEW_RESET_CSS}</style>
       <DocBody

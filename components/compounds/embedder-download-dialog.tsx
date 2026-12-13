@@ -39,6 +39,7 @@ import {
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
+import { appSettingsStore } from '@/lib/stores'
 import { useTheme } from '@/lib/themes'
 import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
@@ -338,6 +339,7 @@ function CardFetchBody({ source }: { source: string }) {
 // fixed height replaces the ScrollView's max-height.
 function ModelCardRegion({ markdown, sourceUrl }: { markdown: string; sourceUrl: string }) {
   const { theme } = useTheme()
+  const accentOverride = appSettingsStore.useAppSettings((s) => s.appearance.accentOverride ?? null)
   // Native WebView boot takes seconds; overlay a spinner until the document
   // reports its first paint (reader pattern). Web renders inline — no boot.
   const [painted, setPainted] = useState(Platform.OS === 'web')
@@ -364,6 +366,7 @@ function ModelCardRegion({ markdown, sourceUrl }: { markdown: string; sourceUrl:
       <ModelCardDocument
         markdown={markdown}
         themeId={theme.id}
+        accentOverride={accentOverride}
         hostIsWebView={Platform.OS !== 'web'}
         linkBase={sourceUrl.endsWith('/') ? sourceUrl : `${sourceUrl}/`}
         onOpenLink={openLink}

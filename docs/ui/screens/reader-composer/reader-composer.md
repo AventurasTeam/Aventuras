@@ -1716,8 +1716,9 @@ scroll; updates pause while a landing or bottom pin owns scroll and
 flush when it ends. Slides in / out on threshold cross.
 Hidden near the bottom of a slice at the tail.
 `app_settings.appearance.showJumpToBottom`
-(default true) hides the button entirely; DB-only until the M7.1
-appearance tab exposes the toggle.
+(default true) hides the button entirely; the switch on
+[App Settings · Appearance](../app-settings/app-settings.md#app--appearance)
+sets it.
 
 **Click behavior.** Smooth scroll (~150ms) to bottom while the slice
 ends at the tail. Short of the tail, it swaps the slice to the tail's

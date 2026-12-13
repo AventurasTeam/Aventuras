@@ -1,17 +1,25 @@
 import { eq } from 'drizzle-orm'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import { setAppearanceThemeId, setReaderRailCollapsed } from './appearance'
+import {
+  setAccentOverride,
+  setAppearanceDensity,
+  setAppearanceThemeId,
+  setReaderFontScale,
+  setReaderRailCollapsed,
+  setShowJumpToBottom,
+} from './appearance'
 
 let db: Awaited<ReturnType<typeof createTestDb>>['db']
+let sqlite: Awaited<ReturnType<typeof createTestDb>>['sqlite']
 let runInTransaction: Awaited<ReturnType<typeof createTestDb>>['runInTransaction']
 
 beforeEach(async () => {
-  ;({ db, runInTransaction } = await createTestDb())
+  ;({ db, sqlite, runInTransaction } = await createTestDb())
   await db.insert(appSettings).values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS })
   await rehydrateAppSettings(db)
 })
@@ -28,6 +36,7 @@ async function readAppearance() {
 }
 
 const storedRailCollapsed = () => appSettingsStore.getAppSettings().appearance.readerRailCollapsed
+const storedAppearance = () => appSettingsStore.getAppSettings().appearance
 
 describe('setAppearanceThemeId', () => {
   it('persists the id, preserves sibling appearance keys, and rehydrates the store', async () => {
@@ -59,6 +68,19 @@ describe('setAppearanceThemeId', () => {
       .from(appSettings)
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
     expect(rows[0]?.appearance).toEqual({ ...staleFree, themeId: 'tokyo-night' })
+  })
+
+  it('keeps a stored accent override', async () => {
+    await setAccentOverride('#16a34a', { db, runInTransaction })
+
+    await setAppearanceThemeId('parchment', { db, runInTransaction })
+
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      themeId: 'parchment',
+      accentOverride: '#16a34a',
+    })
+    expect(storedAppearance()).toMatchObject({ themeId: 'parchment', accentOverride: '#16a34a' })
   })
 })
 
@@ -121,4 +143,149 @@ describe('setReaderRailCollapsed', () => {
     expect(storedRailCollapsed()).toBe(false)
     expect((await readAppearance())?.readerRailCollapsed).toBe(false)
   })
+})
+
+describe('setAppearanceDensity', () => {
+  it('persists each density, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setAppearanceDensity('comfortable', { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      density: 'comfortable',
+    })
+    expect(storedAppearance().density).toBe('comfortable')
+
+    await setAppearanceDensity('compact', { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      density: 'compact',
+    })
+    expect(storedAppearance().density).toBe('compact')
+  })
+})
+
+describe('setReaderFontScale', () => {
+  it('persists each step, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setReaderFontScale('lg', { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      readerFontScale: 'lg',
+    })
+    expect(storedAppearance().readerFontScale).toBe('lg')
+
+    await setReaderFontScale('sm', { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      readerFontScale: 'sm',
+    })
+    expect(storedAppearance().readerFontScale).toBe('sm')
+  })
+})
+
+describe('setShowJumpToBottom', () => {
+  it('persists either value, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setShowJumpToBottom(false, { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      showJumpToBottom: false,
+    })
+    expect(storedAppearance().showJumpToBottom).toBe(false)
+
+    await setShowJumpToBottom(true, { db, runInTransaction })
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      showJumpToBottom: true,
+    })
+    expect(storedAppearance().showJumpToBottom).toBe(true)
+  })
+})
+
+describe('setAccentOverride', () => {
+  it('stores lowercase #rrggbb, preserves sibling appearance keys, and rehydrates the store', async () => {
+    await setAccentOverride('#16A34A', { db, runInTransaction })
+
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      accentOverride: '#16a34a',
+    })
+    expect(storedAppearance().accentOverride).toBe('#16a34a')
+  })
+
+  it('expands #RGB to #rrggbb', async () => {
+    await setAccentOverride('#ABC', { db, runInTransaction })
+
+    expect((await readAppearance())?.accentOverride).toBe('#aabbcc')
+    expect(storedAppearance().accentOverride).toBe('#aabbcc')
+  })
+
+  it('clears by removing the key, never by storing null', async () => {
+    await setAccentOverride('#16a34a', { db, runInTransaction })
+    await setAccentOverride(null, { db, runInTransaction })
+
+    const stored = await readAppearance()
+    expect(Object.keys(stored ?? {})).not.toContain('accentOverride')
+    expect(stored).toEqual(APP_SETTINGS_DEFAULTS.appearance)
+    expect(storedAppearance().accentOverride).toBeUndefined()
+  })
+
+  it('rejects a non-hex string before any statement, leaving the row and the store as they were', async () => {
+    await setAccentOverride('#16a34a', { db, runInTransaction })
+    const transaction = vi.fn(runInTransaction)
+
+    await expect(setAccentOverride('red', { db, runInTransaction: transaction })).rejects.toThrow(
+      'setAccentOverride: not a hex color: red',
+    )
+
+    expect(transaction).not.toHaveBeenCalled()
+    expect(await readAppearance()).toEqual({
+      ...APP_SETTINGS_DEFAULTS.appearance,
+      accentOverride: '#16a34a',
+    })
+    expect(storedAppearance().accentOverride).toBe('#16a34a')
+  })
+})
+
+describe('a write that lands but whose re-read fails', () => {
+  it.each([
+    [
+      'setAppearanceThemeId',
+      () => setAppearanceThemeId('tokyo-night', { db, runInTransaction }),
+      { themeId: 'tokyo-night' },
+    ],
+    [
+      'setAppearanceDensity',
+      () => setAppearanceDensity('comfortable', { db, runInTransaction }),
+      { density: 'comfortable' },
+    ],
+    [
+      'setReaderFontScale',
+      () => setReaderFontScale('xl', { db, runInTransaction }),
+      { readerFontScale: 'xl' },
+    ],
+    [
+      'setShowJumpToBottom',
+      () => setShowJumpToBottom(false, { db, runInTransaction }),
+      { showJumpToBottom: false },
+    ],
+    [
+      'setAccentOverride',
+      () => setAccentOverride('#16a34a', { db, runInTransaction }),
+      { accentOverride: '#16a34a' },
+    ],
+    [
+      'setReaderRailCollapsed',
+      () => setReaderRailCollapsed(true, { db, runInTransaction }),
+      { readerRailCollapsed: true },
+    ],
+  ] as const)(
+    '%s throws AppSettingsStaleStoreError, the value on disk and the store as it was',
+    async (_name, write, landed) => {
+      // A column the schema rejects, outside the appearance object the write merges into.
+      sqlite.exec(`UPDATE app_settings SET assignments = json('{"narrative":1}')`)
+
+      await expect(write()).rejects.toHaveProperty('name', 'AppSettingsStaleStoreError')
+
+      expect(await readAppearance()).toEqual({ ...APP_SETTINGS_DEFAULTS.appearance, ...landed })
+      expect(storedAppearance()).toEqual(APP_SETTINGS_DEFAULTS.appearance)
+    },
+  )
 })

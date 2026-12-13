@@ -10,8 +10,8 @@ export function pickInitialTheme(prefersDark: boolean): Theme {
 }
 
 /**
- * `'system'` (the schema default), absent, and unknown ids seed from the OS
- * scheme; a concrete registry id is a user pick and always wins over the OS.
+ * `'system'` (the schema default), absent, and unknown ids take the OS scheme's theme; a concrete
+ * registry id always wins over the OS.
  */
 export function resolveInitialTheme(
   initialThemeId: string | undefined,

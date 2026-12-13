@@ -798,6 +798,17 @@ change amends the scope above.
   shows; the plan then keeps that provider above the rebuilt tree, as
   long as what it hosts still remounts. Inferred from the layout
   (`app/_layout.tsx:93-134`), not tried.
+- **The rebuild and the root's appearance.** Since Slice 7.9,
+  `AppearanceProviders` in `app/_layout.tsx` holds the root
+  `ThemeProvider`, which re-reads the OS scheme for a stored `'system'`
+  at mount and when the stored id changes, never on a re-render
+  ([`theming.md → Persistence`](../../../../ui/foundations/theming.md#persistence)).
+  A rebuild that remounts it is a third read, which theming.md doesn't
+  list, so the theme can flip on a language pick if the OS scheme
+  changed since boot. Default: the rebuild remounts below
+  `AppearanceProviders`, so nothing re-reads; if it must sit above,
+  theming.md names the rebuild as a read point. Raised by Slice 7.9's
+  review (2026-12-13).
 - **Size.** Planned at 17, the rebuild and the Language row's
   secondary line added. If the plan passes 20, Language (wiring, the
   rebuild, main, reader, the proof) splits from the three tabs and the

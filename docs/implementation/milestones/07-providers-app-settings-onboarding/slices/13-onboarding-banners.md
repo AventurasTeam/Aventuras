@@ -866,6 +866,11 @@ exclusion.
   against the app's own origin, the key with it. Routed here at Slice
   7.4's review (2026-12-06), which settled the triage item for App
   Settings' card and add dialog.
+- **A Step 1 write that lands stale** (from Slice 7.9's review, R7).
+  `setAppearanceThemeId` and `setAppearanceDensity` throw
+  `AppSettingsStaleStoreError` when the write lands and the re-read
+  fails (C2), so Step 1's `Next` must not treat it as the failed write
+  that keeps Step 1 up. Default: C2's stale warning, then advance.
 
 ## Implementation notes
 

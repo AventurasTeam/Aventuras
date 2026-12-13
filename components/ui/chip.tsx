@@ -1,13 +1,10 @@
 import { type ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
+import { useChipHitSlop } from '@/components/ui/hit-slop'
 import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Text, TextClassContext } from '@/components/ui/text'
 import { cn } from '@/lib/utils'
-
-// h-control-xs is 36 at regular (the phone default): 36 + 2·4 reaches the 44px phone floor, and
-// 4 a side stays inside half of a gap-2 chip row, so neighbours' slop never overlaps.
-export const CHIP_HIT_SLOP = 4
 
 /** A reader state chip (branch, chapter, browse): it opens its own overlay rather than toggling. */
 export const STATE_CHIP_CLASS = cn(
@@ -35,6 +32,7 @@ export function Chip({
   className,
   children,
 }: ChipProps) {
+  const hitSlop = useChipHitSlop()
   const interactive = onPress != null
   const baseClass = cn(
     // `group` on a static View makes NativeWind upgrade it to a Pressable that eats the parent's tap.
@@ -85,7 +83,7 @@ export function Chip({
         accessibilityHint={disabled ? disabledReason : undefined}
         disabled={disabled}
         onPress={onPress}
-        hitSlop={CHIP_HIT_SLOP}
+        hitSlop={hitSlop}
         className={baseClass}
       >
         {content}

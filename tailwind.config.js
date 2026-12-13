@@ -72,6 +72,27 @@ module.exports = {
         ui: 'var(--font-ui)',
         mono: 'var(--font-mono)',
       },
+      // typography.md → Scale cascade: reader entry text only; each leading is its px pair's ratio.
+      fontSize: {
+        'reader-xs': [
+          'calc(var(--text-xs) * var(--reader-font-scale))',
+          {
+            lineHeight: 'calc(16 / 12 * var(--leading-reading-multiplier))',
+          },
+        ],
+        'reader-sm': [
+          'calc(var(--text-sm) * var(--reader-font-scale))',
+          {
+            lineHeight: 'calc(20 / 14 * var(--leading-reading-multiplier))',
+          },
+        ],
+        'reader-lg': [
+          'calc(var(--text-lg) * var(--reader-font-scale))',
+          {
+            lineHeight: 'calc(28 / 18 * var(--leading-reading-multiplier))',
+          },
+        ],
+      },
       borderRadius: {
         sm: 'var(--radius-sm)',
         md: 'var(--radius-md)',

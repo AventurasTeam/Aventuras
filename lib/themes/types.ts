@@ -47,9 +47,18 @@ export type ThemeFontOverrides = Partial<{
   '--font-mono': string
 }>
 
+/** i18n keys of the themes whose names translate; established names stay verbatim. */
+export type ThemeNameKey =
+  | 'settings:themes.defaultLight'
+  | 'settings:themes.defaultDark'
+  | 'settings:themes.parchment'
+  | 'settings:themes.aventuras'
+
 type ThemeBase = {
   id: string
   name: string
+  /** Translated display name; absent, `name` shows verbatim. */
+  nameKey?: ThemeNameKey
   colors: ThemeColorSlots
   fonts?: ThemeFontOverrides
   accentOverridable: boolean

@@ -648,9 +648,11 @@ convention, and the expectation that subsystems route through
   (error: a step threw that the others don't catch, with `branchId`,
   `entryId` and `error`; the hold ends, and the modal shows the failed
   line, or closes once the fork has committed). The
-  rail and the peek add two outside `runAction`:
+  rail and the peek add three outside `runAction`:
   `rail_pref_write_failed` (`components/reader/rail/use-rail-collapse.ts`
-  — a rail collapse-preference write that rejected) and
+  — a rail collapse-preference write that rejected),
+  `rail_pref_write_stale` (warn, the same hook: the write landed but the
+  settings store couldn't be read back; the toggle stays shown) and
   `peek_set_lead_failed` (`components/reader/peek/use-set-lead.ts` — a
   peek `Set as lead` whose `setBranchLead` threw rather than refused,
   or that was handed no branch id to write with; the user sees the

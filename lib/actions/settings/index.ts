@@ -1,4 +1,11 @@
-export { setAppearanceThemeId, setReaderRailCollapsed } from './appearance'
+export {
+  setAccentOverride,
+  setAppearanceDensity,
+  setAppearanceThemeId,
+  setReaderFontScale,
+  setReaderRailCollapsed,
+  setShowJumpToBottom,
+} from './appearance'
 export {
   refreshCatalogsAtLaunch,
   refreshProviderCatalog,

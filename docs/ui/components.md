@@ -304,7 +304,7 @@ Sections:
   themes correctly but the open content inherits Storybook's
   global theme. For these, theme verification falls to the
   Storybook toolbar's global theme switcher (one theme at a
-  time on web), or the dev page's `<ThemePicker />` on native
+  time on web), or the dev page's own theme picker (`components/foundations/sections/theme-picker.tsx`) on native
   (where `data-theme` is set globally and portals inherit
   correctly). Each story file carries an in-file comment
   documenting this.

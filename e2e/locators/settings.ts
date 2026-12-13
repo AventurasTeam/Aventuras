@@ -1,6 +1,9 @@
 import type { Locator, Page } from '@playwright/test'
 
 import type { ProviderType } from '@/lib/ai'
+import type { ReaderFontScale } from '@/lib/db'
+import type { DensitySetting } from '@/lib/density'
+import type { CuratedAccentSlot, ThemeNameKey } from '@/lib/themes'
 
 import { copyPattern, escapeRegExp, t } from '../harness/i18n'
 
@@ -14,8 +17,23 @@ function knownCopy(key: string): string {
   return text
 }
 
-// App Settings: rail, Providers cards + add step, Embedding models tab. Controls resolve through
-// the app's i18n keys (docs/testing.md → Selector strategy, Tier 2); card/row anchors are Tier 3.
+// The themes barrel loads react-native, which Playwright's Node can't parse, so the palette is
+// restated; a swatch's accessible name is its hex (color-picker.tsx).
+const ACCENT_SWATCH_HEX = {
+  red: '#dc2626',
+  orange: '#ea580c',
+  green: '#16a34a',
+  teal: '#0d9488',
+  blue: '#2563eb',
+  indigo: '#4f46e5',
+  pink: '#db2777',
+} as const satisfies Record<CuratedAccentSlot, string>
+
+// A theme option is named by its display name: System, or a theme's nameKey through t().
+type ThemeOptionKey = 'system' | (ThemeNameKey extends `settings:themes.${infer K}` ? K : never)
+
+// App Settings controls resolve through i18n keys (docs/testing.md → Selector strategy, Tier 2);
+// card/row anchors are Tier 3.
 export const appSettings = {
   // The gear in Home's top bar (ScreenShell's app-root variant).
   openFromHome: (page: Page): Locator =>
@@ -192,4 +210,54 @@ export const appSettings = {
   // In the expanded row; the collapsed line reads `<size> · dim <n>`, a different string.
   nativeDim: (row: Locator, dim: number): Locator =>
     row.getByText(t('settings:embedding.nativeDim', { dim }), { exact: true }),
+
+  appearanceTab: (page: Page): Locator =>
+    page.getByRole('tab', { name: t('settings:tabs.appearance'), exact: true }),
+
+  // A dropdown Select is named by its label whatever its value (select.tsx).
+  themeSelect: (page: Page): Locator =>
+    page.getByRole('button', { name: knownCopy('settings:appearance.theme.label'), exact: true }),
+
+  // The listbox portals out of the panel; only one Select is open at a time.
+  themeOption: (page: Page, theme: ThemeOptionKey): Locator =>
+    page.getByRole('option', { name: knownCopy(`settings:themes.${theme}`), exact: true }),
+
+  // Default's description makes Select render Density as a radio group, and a radio's name is its
+  // label then its description, so the match is anchored at the start.
+  densityOption: (page: Page, density: DensitySetting): Locator =>
+    page
+      .getByRole('radiogroup', {
+        name: knownCopy('settings:appearance.density.label'),
+        exact: true,
+      })
+      .getByRole('radio', {
+        name: new RegExp(`^${escapeRegExp(knownCopy(`settings:appearance.density.${density}`))}`),
+      }),
+
+  // Exact: `L` is inside `XL`.
+  fontSizeOption: (page: Page, scale: ReaderFontScale): Locator =>
+    page
+      .getByRole('radiogroup', {
+        name: knownCopy('settings:appearance.fontSize.label'),
+        exact: true,
+      })
+      .getByRole('radio', {
+        name: knownCopy(`settings:appearance.fontSize.${scale}`),
+        exact: true,
+      }),
+
+  accentSwatch: (page: Page, slot: CuratedAccentSlot): Locator =>
+    page.getByRole('button', { name: ACCENT_SWATCH_HEX[slot], exact: true }),
+
+  useThemeAccent: (page: Page): Locator =>
+    page.getByRole('button', {
+      name: knownCopy('settings:appearance.accent.useThemeAccent'),
+      exact: true,
+    }),
+
+  jumpToBottomSwitch: (page: Page): Locator =>
+    page.getByRole('switch', {
+      name: knownCopy('settings:appearance.jumpToBottom.label'),
+      exact: true,
+    }),
 }
