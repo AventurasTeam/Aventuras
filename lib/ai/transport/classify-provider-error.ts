@@ -133,10 +133,9 @@ const OVERFLOW_KEYWORDS = [
   'max_new_tokens must be',
 ] as const
 
-// Specific parameter names before generic words ("json_schema not supported for reasoning models"
-// is structured output), tool_choice before tools; `effort` last so `reasoning_effort` reads as
-// `reasoning`. The spaced pair is vLLM's and OpenRouter's wording for a model or server that takes
-// no tools.
+// Specific names before generic words ("json_schema not supported for reasoning models" is
+// structured output), tool_choice before tools, `effort` last so `reasoning_effort` reads as
+// reasoning; the spaced pair is vLLM's and OpenRouter's wording for a model or server without tools.
 const CAPABILITY_HINT_KEYWORDS = [
   { matched: 'response_format', capability: 'structuredOutput' },
   { matched: 'json_schema', capability: 'structuredOutput' },
@@ -289,10 +288,9 @@ export function recognizeOverflow(error: unknown): { detail: string } | null {
   return { detail: providerMessage(error, body) }
 }
 
-// A keyword inside the call's model id (a "...-Thinking-..." id in a not-found reply) is no
-// capability complaint, so the id, where it stands whole, is cut before the search: `think` leaves
-// "thinking" and `glm-5` leaves `glm-5:free`, while a namespace before it (Google's `models/`) and
-// a sentence's period or colon after it are no part of it.
+// A keyword inside the call's own model id is no capability complaint, so the id is cut where it
+// stands whole: `think` leaves "thinking", `glm-5` leaves `glm-5:free`; a `models/` prefix or a
+// sentence's period or colon is no part of it.
 function withoutModelId(text: string, modelId: string | undefined): string {
   const id = modelId?.toLowerCase().replace(/`/g, '')
   if (id === undefined || id === '') return text

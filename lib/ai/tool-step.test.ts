@@ -636,8 +636,7 @@ describe('generateToolStep: a missing model whose id names thinking', () => {
   })
 })
 
-// tech-stack.md → Vercel AI SDK: the Responses API keeps nothing under store: false, so a replay
-// sends every item inline, the reasoning item with its encrypted content among them.
+// tech-stack.md → Vercel AI SDK: under store: false a replay sends every item inline.
 describe('generateToolStep: OpenAI', () => {
   it('sends the tools as Responses function tools, with store false', async () => {
     const { config, requests } = useRegistryProvider('openai', {}, { toolCall: DOOR_CALL })

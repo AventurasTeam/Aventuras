@@ -7,9 +7,8 @@ import { buildCallSettings } from './generate'
 import { createProviderModel } from './providers'
 import { REASONING_LEVELS } from './reasoning'
 
-// The body the real adapter builds at each level. A regression below the app's own code (an
-// adapter that drops a level, or ignores the option it's handed) shows here at every level;
-// request-shape.test.ts pins each type's field at medium only.
+// The body each real adapter builds at every level, so an adapter dropping or ignoring a level
+// shows here; request-shape.test.ts pins each type's field at medium only.
 
 // carrier: the field isn't model-gated, so every level must show in the body.
 // native: the adapter maps the level per model, so only "the level changes the body" holds.

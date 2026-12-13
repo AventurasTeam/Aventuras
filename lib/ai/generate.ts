@@ -191,9 +191,8 @@ export function windowCheck(
   return { window, estimate: () => estimate, middleware }
 }
 
-// After every request-changing middleware. Carried reflects the call's options, not the body: a set
-// level (`none` included) carries reasoning even where the adapter sends no field for it, as does a
-// kept custom JSON key whose name holds a capability's word.
+// After every request-changing middleware. Carried reads the call's options, not the body: a set
+// level (`none` included) or a kept custom JSON key naming a capability's word carries it.
 export function carriedCapabilities(call: {
   providerType: ProviderInstanceWithStub['type']
   customJson: ModelSettings['customJson']
