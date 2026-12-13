@@ -633,4 +633,20 @@ size, Accent override, the jump-to-bottom switch.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as two stacked PRs: the `readerFontScale` retype with its data
+migration `0026_m7_reader_font_scale` alone (C11), then everything else.
+
+### Migration boot check
+
+A development database created on `main` (`6b552bcf9`, seeded on a
+worker slot) held `appearance.readerFontScale: 1` with 26 migrations
+applied. Desktop at the retype's head booted past migrations to the
+story list, not the settings recovery screen; afterwards the database
+held `readerFontScale: 'md'` with 27 migrations applied and every other
+appearance key unchanged.
+
+The step ships no `meta/0026_snapshot.json`: no hand-written step does
+(`0013`, `0014`, `0017`, `0022`, `0024`), and drizzle-kit diffs the next
+generation against the latest snapshot on disk. drizzle-kit's `--custom`
+run rewrote `migrations.js` without its header comment, which prettier
+doesn't restore; it was put back by hand.
