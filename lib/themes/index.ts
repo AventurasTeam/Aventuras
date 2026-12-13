@@ -16,8 +16,10 @@ export {
   type DerivedAccent,
 } from './core/derive-accent'
 export { themeDisplayName } from './core/display-name'
+export { READER_FONT_SCALE_MULTIPLIERS } from './core/reader-font-scale'
 export { themes } from './core/registry'
 export { ThemeProvider } from './react/theme-provider'
+export { useReaderFontScaleRoot } from './react/use-reader-font-scale-root'
 export { useTheme } from './react/use-theme'
 export { COLOR_SLOT_KEYS } from './types'
 export type { Theme } from './types'
