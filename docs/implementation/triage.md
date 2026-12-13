@@ -1088,3 +1088,18 @@ slice-planning gate forces its resolution before that slice is planned.
   tappable list row (computed from the classes, not measured). Found
   while implementing Slice 7.9 (2026-12-13). **Settled by** the row
   taking the floor on phone, as `SwitchRow` does.
+
+- **Picking System over an unregistered stored theme id writes
+  nothing.** `ThemePicker` shows System for a `themeId` the registry
+  lacks (`components/compounds/theme-picker.tsx`), and `Select` drops a
+  pick equal to the displayed value (`changesOnly`,
+  `components/ui/select-pick.ts`), so the unknown id stays stored.
+  Nothing visible changes today: the root provider resolves an unknown
+  id to the OS scheme's theme, as it does `'system'`
+  ([`theming.md → Persistence`](../ui/foundations/theming.md#persistence)).
+  The stored id matters only if a later build registers it, reachable
+  by a restore from a newer build or a theme removed from the registry.
+  Raised by review on Slice 7.9's PR (2026-12-13). **Settled by**
+  `Select` taking a separate repeat-detection value, which
+  `ThemePicker` sets to the stored id, or the picker writing `'system'`
+  when the stored id is unregistered (never a silent write on mount).
