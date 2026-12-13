@@ -5,6 +5,7 @@ import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 
 import { CalendarPicker, type CalendarOption, type CalendarSummaryData } from './calendar-picker'
 
@@ -314,5 +315,20 @@ export const VaultTailFires: Story = {
     const tail = await screen.findByRole('link', { name: /Manage calendars in Vault/ })
     await userEvent.click(tail)
     await waitFor(() => expect(args.onManageInVault).toHaveBeenCalled())
+  },
+}
+
+/** The calendar's type chip reads in the UI language, not as the stored enum value. */
+export const TypeChipInAppliedLanguage: Story = {
+  render: () => <CalendarPickerHarness />,
+  beforeEach: () => {
+    __addTestUiLanguage('de', { common: { calendarPicker: { typeBuiltIn: 'eingebaut' } } })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  play: async () => {
+    expect(await screen.findByRole('button', { name: /Earth.*eingebaut/ })).toBeInTheDocument()
   },
 }

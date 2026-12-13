@@ -34,7 +34,9 @@
     "tiers": "Tiers",
     "subdivisions": "Sub-divisions",
     "eras": "Eras",
-    "sampleRender": "Sample render"
+    "sampleRender": "Sample render",
+    "typeBuiltIn": "built-in",
+    "typeCustom": "custom"
   },
   "colorPicker": {
     "customColor": "Custom color",

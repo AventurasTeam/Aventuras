@@ -92,4 +92,9 @@ describe('lib/i18n', () => {
     expect(t('tag.remove')).toBe('Remove')
     expect(t('toast.dismiss')).toBe('Dismiss')
   })
+
+  it("resolves the calendar picker's calendar types", () => {
+    expect(t('calendarPicker.typeBuiltIn')).toBe('built-in')
+    expect(t('calendarPicker.typeCustom')).toBe('custom')
+  })
 })

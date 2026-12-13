@@ -34,7 +34,9 @@
     "tiers": "[Ţíéŕš]",
     "subdivisions": "[Šúb-ðívíšíóñš]",
     "eras": "[Éŕáš]",
-    "sampleRender": "[Šámþļé ŕéñðéŕ]"
+    "sampleRender": "[Šámþļé ŕéñðéŕ]",
+    "typeBuiltIn": "[búíļţ-íñ]",
+    "typeCustom": "[çúšţóm]"
   },
   "colorPicker": {
     "customColor": "[Çúšţóm çóļóŕ]",
