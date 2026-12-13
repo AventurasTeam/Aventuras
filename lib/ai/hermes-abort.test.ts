@@ -374,12 +374,13 @@ describe("with the shim, on React Native's abort classes", () => {
       const wire = captureWire(type)
       useModel(realModel(type, wire.fetch), {}, type)
 
-      const { parts, errors, thrown } = await readParts(
+      const { parts, errors, threw, thrown } = await readParts(
         narrative(new AbortController().signal).stream,
       )
       await settle()
 
       expect(errors).toEqual([])
+      expect(threw).toBe(false)
       expect(thrown).toBeUndefined()
       expect(wire.requests).toHaveLength(1)
       expect(parts).toContain('text-delta')
