@@ -1134,3 +1134,55 @@ doc read as well; no upgrade moved them.
   `reasoning.encrypted_content` a tool step's replay needs.
 - **OpenAI is unproven on the wire**: no key for the manual turn
   (developer, 2026-12-09); the unit tests over its real adapter stand.
+
+### Manual turns per hosted type
+
+Run on 2026-12-13 in the desktop dev app on dev slot 1 (Electron on
+`electron/dist/main.js` over `pnpm web`, with the arguments
+`pnpm desktop` gives a worker slot), on the seeded
+`The Veilstone Courier`. Each provider was added through the add step
+and wired through the interim picker. Its key, the custom header, the
+reasoning level and the custom JSON were set in the slot's database
+with the app closed, since the form is 7.11's; each key was read from
+its file and never recorded. Captured calls were read from the
+renderer's diagnostics store, since the Diagnostics Hub has no call log
+yet; every auth header in them read `***`. The account behind
+OpenRouter's key had under a dollar of credit, so its calls and
+NanoGPT's `max_tokens` figures below ran with a max output of 2,048
+(set in the database), except where a cell says none.
+
+| Type       | Model id                                             | What the captured call showed                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `none`                                                                                                                                          | `max`                                                                                                                                                                                   |
+| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic  | none wired                                           | Not run: the keyed catalog call to `api.anthropic.com/v1/models` answered 401 `invalid x-api-key` with `x-api-key: ***` and `x-aventuras-probe: ***` on it, so the key in `.anthropic` is rejected and no model was listed to wire.                                                                                                                                                                                                                                                  | not run                                                                                                                                         | not run                                                                                                                                                                                 |
+| Google     | `gemini-2.5-flash`                                   | `generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse`, `x-goog-api-key: ***`; `thinkingConfig.thinkingBudget: 0`, `topK: 40` inside `generationConfig`, `safetySettings` five entries at `BLOCK_NONE`, `HARM_CATEGORY_CIVIC_INTEGRITY` among them.                                                                                                                                                                                        | refused: "This model models/gemini-2.5-flash is no longer available to new users", the model and not the level; the captured call has no status | not run                                                                                                                                                                                 |
+| OpenRouter | `anthropic/claude-sonnet-4.5`                        | `openrouter.ai/api/v1/chat/completions`, `authorization: ***`, `http-referer: https://github.com/AventurasTeam`, `x-openrouter-title: Aventuras`; `reasoning.effort` `none`, then `max`; `stream_options.include_usage: true`; `user: aventuras-manual-7-6` sent. The `provider` pin `order: ["Anthropic"]` with `allow_fallbacks: false` (and again as `"anthropic"`) answered 404 on this account, so the turns below ran without it; the pin itself reached the wire in the body. | accepted (200), no reasoning tokens                                                                                                             | accepted (200), 454 reasoning tokens on the narrative call                                                                                                                              |
+| NanoGPT    | `tencent/hy4-flash`, `inception/mercury-2.5-preview` | `nano-gpt.com/api/v1/chat/completions`, `authorization: ***`; `reasoning_effort` `none`, then `max`; `seed: 7`; `stream_options.include_usage: true`; `max_tokens` the profile's 2,048 and never the custom JSON's 5.                                                                                                                                                                                                                                                                | accepted (200) on both                                                                                                                          | refused (400: "Tencent Hy4 Flash does not support reasoning_effort."; and on Mercury, "Invalid value for reasoning_effort ... \"max\". Supported values are: none, low, medium, high.") |
+| NVIDIA NIM | `nvidia/nemotron-3.5-lightning-30b-a3b`              | `integrate.api.nvidia.com/v1/chat/completions`, `authorization: ***`; `reasoning_effort` `none`, then `max`; `seed: 7`; `stream_options.include_usage: true`.                                                                                                                                                                                                                                                                                                                        | accepted (200), no reasoning tokens                                                                                                             | accepted (200), 532 reasoning tokens on the narrative call and 26,643 on the next classifier call                                                                                       |
+| OpenAI     | —                                                    | Not run: no key (developer, 2026-12-09), so this criterion stays open for it                                                                                                                                                                                                                                                                                                                                                                                                         | —                                                                                                                                               | —                                                                                                                                                                                       |
+
+- **The custom header** (Anthropic): not sent in a turn, since the key
+  was rejected. `x-aventuras-probe` was captured as `***` on the
+  catalog call, which answered 401.
+- **OpenRouter's cache read (D4):** `anthropic/claude-sonnet-4.5`,
+  system prefix 9,283 characters, the same on both calls and marked
+  with `cache_control`; the first call wrote 2,134 tokens, the second
+  read 2,134. Kept. The calls ran without the `provider` pin (it
+  answered 404), so the upstream wasn't confirmed as Anthropic's own,
+  and the seeded system prefix (1,530 characters, under Anthropic's
+  1,024-token minimum) was lengthened for this check by a 7,786
+  character setting in the story's definition, restored afterwards.
+- **Force-on through OpenRouter on `openai/gpt-5-mini`:**
+  `response_format` `json_schema` with `strict: true`, answered 200 on
+  both structured calls; the turn committed with no refusal of a schema
+  keyword.
+- **Google:** `HARM_CATEGORY_CIVIC_INTEGRITY` unproven: the model's
+  refusal came first. The small max output with a level and the
+  continuation check did not run for the same reason.
+- **NanoGPT:** chat on `nano-gpt.com/api/v1` answered 200; the
+  reserved `max_tokens` dropped, logged at debug.
+  `qwen/qwen3.6-35b-a3b:thinking` with `none`: 200, no reasoning (0
+  reasoning tokens), so D2 stands.
+- **NVIDIA NIM in the packaged app** (`pnpm build:desktop:linux`,
+  `app://bundle`): `nvidia/nemotron-3.5-lightning-30b-a3b`, 2026-12-13,
+  the turn committed with a new `ai_reply` and no `systemFailure`. No
+  prefilled think tag seen on either dev turn.
