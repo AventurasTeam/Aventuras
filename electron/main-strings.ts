@@ -1,5 +1,4 @@
 import { en } from './strings/en'
-import { nl } from './strings/nl'
 
 export type MainMenuStrings = {
   file: string
@@ -69,7 +68,7 @@ export type MainStrings = {
 export const MAIN_FALLBACK_LANGUAGE = 'en'
 
 /** One table per bundled UI language: main's tsconfig can't reach `locales/`. */
-export const MAIN_STRING_TABLES: Readonly<Record<string, MainStrings>> = { en, nl }
+export const MAIN_STRING_TABLES: Readonly<Record<string, MainStrings>> = { en }
 
 /**
  * The renderer's rule (lib/i18n), repeated because main can't import it. A stored code keeps its

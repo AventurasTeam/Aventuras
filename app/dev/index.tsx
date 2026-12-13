@@ -9,7 +9,6 @@ const ROUTES = [
   { href: '/dev/reseed', label: 'Reseed database (wipe + seed dataset)' },
   { href: '/dev/fork-cost', label: 'Fork cost (M6.3)' },
   { href: '/dev/probe-captures', label: 'Probe captures (M3.5 smoke)' },
-  { href: '/dev/ui-language', label: 'UI language (temporary)' },
   { href: '/dev/foundations', label: 'Foundations explorer' },
   { href: '/dev/button', label: 'Button' },
   { href: '/dev/text', label: 'Text' },
