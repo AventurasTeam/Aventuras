@@ -896,11 +896,14 @@ fail: `app_settings` (master config), `stories.definition`,
   _"Couldn't load settings. Open the corrupted file?"_ with two
   desktop actions: `Open file` (deep-links the SQLite file in the OS
   file manager) and `Reset settings` (writes a fresh default
-  `app_settings` row, preserving everything else; the fresh row has no
-  onboarding stamp, so the onboarding wizard opens next). Android omits
-  `Open file` and offers reset only; the mobile database-repair path
-  is not designed. No silent crash; no automatic reset because losing
-  user-configured providers + keys is destructive.
+  `app_settings` row, preserving everything else, with the UI language
+  seeded from the OS as on a fresh install; the fresh row has no
+  onboarding stamp, so the onboarding wizard opens next). The screen
+  renders in the OS language, since the stored one can't be read.
+  Android omits `Open file` and offers reset only; the mobile
+  database-repair path is not designed. No silent crash; no automatic
+  reset because losing user-configured providers + keys is
+  destructive.
 - **`stories.definition` parse failure.** The affected story fails to
   open; the story-list badge reads _"Couldn't open — story definition
   corrupted"_. Other stories are unaffected. Desktop provides the

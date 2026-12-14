@@ -1143,9 +1143,12 @@ entirely.
 ## APP · Language
 
 UI language dropdown — i18next-driven. Language tags ISO 639-1. The
-stored code is the language shown. It is seeded once, on first launch,
+stored code picks the language shown. It is seeded on first launch
 from the OS locale, English when the OS language isn't one the app
-ships; there is no stored `System` value that follows the OS later.
+ships, and seeded again by the settings recovery screen's reset, which
+writes it with the other defaults; there is no stored `System` value
+that follows the OS later. Until the stored code is read, the app runs
+in the OS language, so the recovery screen is in it.
 A change here is stored at once and shows at the next start, and the
 tab says so: rebuilding the app's tree to show it at once would reset
 navigation under an open story. Onboarding's Step 1 shows a pick at
@@ -1291,6 +1294,10 @@ on each story's Story Settings · Memory tab. App-level here is
 the gate above; per-story activation is the second half. Short
 explanatory copy plus an inline link to the most-recently-opened
 story's Story Settings (or a story picker if none).
+
+**Milestone phasing:** M7 ships the explanatory copy alone; the link
+and its story-picker fallback ship with the per-story Probe switch in
+Milestone 7b.
 
 ## Save session
 

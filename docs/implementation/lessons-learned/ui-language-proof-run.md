@@ -16,8 +16,9 @@ looked like product bugs or silently did nothing.
   boot-failure check leaves a process running.
 - **Editing a locale file under `pnpm desktop` drops the UI to
   English.** The hot reload re-evaluates `lib/i18n`, which initialises
-  i18next at English, and boot's apply of the stored code doesn't run
-  again (inferred from the code; observed as English after the edit).
+  a fresh i18next at English, and the screen stays English after the
+  edit (observed; why the stored language doesn't come back wasn't
+  traced).
 - **Metro keeps serving a regenerated locale's old files.** After the
   generator rewrote `locales/<code>/`, a running Metro served the
   previous strings until it restarted.
