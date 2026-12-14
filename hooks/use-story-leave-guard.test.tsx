@@ -146,6 +146,15 @@ describe('useStoryLeaveGuard', () => {
     expect(nav.preventRemove).toBe(false)
   })
 
+  // A cold-start deep link builds the stack with no story list under the story.
+  it('lets a back through that lands on an in-story route at the bottom of the stack', () => {
+    nav.routes = [READER, WORLD]
+    nav.routeKey = 'world'
+    generationStore.startRun(inFlightRun('story_1'))
+    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    expect(nav.preventRemove).toBe(false)
+  })
+
   // App Settings and the hub count as the story only when they sit on its stack
   // (principles.md → What's not gated): the pop steps past them to the route below.
   it.each(['settings/index', 'diagnostics/index'])(
