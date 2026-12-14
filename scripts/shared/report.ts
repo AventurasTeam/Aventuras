@@ -8,8 +8,7 @@ export interface Problem {
 export type Level = 'error' | 'warning' | 'notice'
 
 export function problemText({ file, line, message }: Problem): string {
-  if (!file) return message
-  return `${file}${line ? `:${line}` : ''}: ${message}`
+  return file ? `${file}${line ? `:${line}` : ''}: ${message}` : message
 }
 
 // Escaping as in @actions/core's escapeData and escapeProperty.
