@@ -23,6 +23,13 @@ vi.mock('@/lib/stores', async (importOriginal) => ({
   rehydrateStories: () => Promise.resolve(),
 }))
 vi.mock('./use-leave-failed-story-open', () => ({ useLeaveFailedStoryOpen: () => mocks.leave }))
+// Its own test covers the busy-story question; here it is the load, through `loadOpenStory`.
+const openRouteStory = vi.hoisted(
+  () => (branchId: string, isCurrent: () => boolean) => mocks.load(branchId, {}, isCurrent),
+)
+vi.mock('./use-open-route-story', () => ({
+  useOpenRouteStory: () => ({ openRouteStory, dialog: null }),
+}))
 
 function Probe({ branchId }: { branchId: string }) {
   useColdOpenStory(branchId, 'plot')
@@ -103,6 +110,15 @@ describe('useColdOpenStory', () => {
       branchId: 'br_1',
       error: 'bridge down',
     })
+  })
+
+  // The user chose to stay with the busy story, and the hook has gone back.
+  it('does not leave when the open was declined', async () => {
+    mocks.load.mockResolvedValue({ status: 'stayed' })
+    render(<Probe branchId="br_b" />)
+    await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce())
+    await Promise.resolve()
+    expect(mocks.leave).not.toHaveBeenCalled()
   })
 
   it('does not leave once the load is cancelled by an unmount', async () => {

@@ -58,6 +58,15 @@ export async function readStoryCurrentBranchId(
   return story?.currentBranchId ?? null
 }
 
+/** A branch's story, read from the DB; null when the branch is gone. Throws on a read failure. */
+export async function readBranchStoryId(db: DbCtx['db'], branchId: string): Promise<string | null> {
+  const [branch] = await db
+    .select({ storyId: branches.storyId })
+    .from(branches)
+    .where(eq(branches.id, branchId))
+  return branch?.storyId ?? null
+}
+
 function useBranches<T>(storyId: string | null, selector: (rows: readonly BranchRow[]) => T): T {
   return useStore(store, (s) => selector(rowsOf(s, storyId)))
 }

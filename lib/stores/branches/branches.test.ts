@@ -10,6 +10,7 @@ import { currentStoryStore, resetAllStores } from '@/lib/stores'
 
 import {
   branchesStore,
+  readBranchStoryId,
   readStoryBranches,
   readStoryCurrentBranchId,
   refreshBranches,
@@ -122,6 +123,15 @@ describe('readStoryCurrentBranchId', () => {
     expect(await readStoryCurrentBranchId(db, 's1')).toBe('br_a')
     expect(await readStoryCurrentBranchId(db, 's2')).toBeNull()
     expect(await readStoryCurrentBranchId(db, 's_gone')).toBeNull()
+  })
+})
+
+describe('readBranchStoryId', () => {
+  it("returns a branch's story, and null for a branch that is gone", async () => {
+    const db = await seed()
+    expect(await readBranchStoryId(db, 'br_c')).toBe('s1')
+    expect(await readBranchStoryId(db, 'br_x')).toBe('s2')
+    expect(await readBranchStoryId(db, 'br_gone')).toBeNull()
   })
 })
 

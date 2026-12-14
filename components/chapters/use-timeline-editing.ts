@@ -8,7 +8,7 @@ import { useChapterExpansion } from './chapter-expansion'
 import { useChapterRowSession, type ChapterRowSession } from './use-chapter-row-session'
 
 export type TimelineEditingOptions = {
-  /** `useColdOpenStory(...) != null`: chaptersStore is hydrated for the branch. */
+  /** `useColdOpenStory(...).open != null`: chaptersStore is hydrated for the branch. */
   ready: boolean
   /** The branch whose close, if one is running, holds its chapter back from the first judging. */
   branchId: string

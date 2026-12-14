@@ -7,7 +7,7 @@ export type ChapterExpansionState = Readonly<{
 }>
 
 export type ChapterExpansionInput = Readonly<{
-  /** `useColdOpenStory(...) != null`: chaptersStore is hydrated for the branch. */
+  /** `useColdOpenStory(...).open != null`: chaptersStore is hydrated for the branch. */
   ready: boolean
   /** The branch's rows only. */
   rows: readonly { id: string; sequenceNumber: number }[]
