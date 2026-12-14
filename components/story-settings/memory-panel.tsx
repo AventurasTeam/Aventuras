@@ -7,6 +7,7 @@ import { SwapDialog, type SwapCandidate } from '@/components/embedder/swap-dialo
 import { swapResumeDisabledReason } from '@/components/embedder/swap-preflight-copy'
 import { SwapPreflightNotice } from '@/components/embedder/swap-preflight-notice'
 import { Button } from '@/components/ui/button'
+import { Chip } from '@/components/ui/chip'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-installed-models'
@@ -370,11 +371,11 @@ export function MemoryPanel({
 
       <FormRow label={t('storySettings:memory.field.model')}>
         <View className="flex-row flex-wrap items-center gap-2">
-          <View className="rounded-sm border border-border px-1.5 py-0.5">
+          <Chip>
             <Text size="xs" className="font-mono">
               {display.backend}
             </Text>
-          </View>
+          </Chip>
           {display.identity.name != null ? (
             <Text
               size="sm"

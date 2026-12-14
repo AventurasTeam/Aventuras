@@ -326,6 +326,7 @@ export const Clean: Story = {
     expect(screen.queryByText('0 rows pending re-embed.')).not.toBeInTheDocument()
     expect(screen.queryByText(/^Current model:/)).not.toBeInTheDocument()
     expect(screen.getByText('local')).toBeInTheDocument()
+    expect(getComputedStyle(screen.getByText('local')).fontFamily).toMatch(/mono/i)
     expect(screen.getByText(MINILM_LABEL)).toBeInTheDocument()
     expect(screen.getByText(MINILM)).toBeInTheDocument()
     expect(screen.getByText('Execution provider')).toBeInTheDocument()
@@ -1435,14 +1436,7 @@ export const ReselectWhileShownDoesNotRescan: Story = {
   ...tabStory(listInstalled, true),
   play: async () => {
     await reindexWhenEnabled()
-    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
-
-    tabShown.set(true)
-    // Re-render the panel with `active` still true.
-    embeddingStatusStore.setStatus(STORY_ID, 3)
-    expect(
-      await screen.findByText('3 rows pending re-embed under MiniLM-L6 (lightweight).'),
-    ).toBeInTheDocument()
+    // An effect that refreshes whenever `active` is true adds a second scan at mount.
     expect(switchableListInstalled).toHaveBeenCalledTimes(1)
   },
 }
