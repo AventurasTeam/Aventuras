@@ -35,7 +35,7 @@ type ReaderDocumentProps = ReaderSurfaceProps & {
   /** The host's resolved density; 'default' would resolve against the WebView's own width. */
   density: DensityValue
   readerFontScale: ReaderFontScale
-  /** appliedUiLanguage() from the host; the document's own i18n instance starts at English. */
+  /** appliedUiLanguage() from the host; on native the WebView's own i18n starts at English. */
   uiLanguage: string
   /** Bumped by the host after onReady — forces a full prop re-emission. */
   syncNonce: number
