@@ -1343,3 +1343,14 @@ slice-planning gate forces its resolution before that slice is planned.
   each in-story route's `guardLeave` stay wired for it, and no entry
   calls them (2026-12-14). **Settled by** routing it to a milestone, or
   removing the prop until the entry is built.
+
+- **An open story outlives the trip back to the Library.**
+  `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
+  has no production caller, so a story stays open after the user leaves
+  it. Hosts mounted at the root and keyed on the open story, such as
+  `SwapResumeHost`'s `Resume`, can then push its routes over off-story
+  screens like App Settings opened from the Library. The pop check now
+  steps past App Settings and the hub, which covers the leave, but the
+  open story's lifetime itself is undecided (2026-12-14). **Settled by**
+  clearing it where the story is left, or recording that it stays open
+  by design and what keys root hosts on instead.
