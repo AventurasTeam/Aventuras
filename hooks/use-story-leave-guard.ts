@@ -7,28 +7,12 @@ import {
 } from '@react-navigation/native'
 import { createElement, useCallback, useEffect, useRef, useState, type JSX } from 'react'
 
-import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 import { StoryLeaveDialog } from '@/components/compounds/story-leave-dialog'
 import { logger } from '@/lib/diagnostics'
 import { cancelStoryRuns, generationStore, isStoryBusy, type TxState } from '@/lib/stores'
 
 import { isUnsavedPopArmed, registerStoryLeavePop } from './leave-guard-chain'
-
-// Root-stack route names (app/<name>.tsx) of the in-story surfaces.
-const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
-  'reader-composer/[branchId]',
-  'world/[branchId]',
-  'plot/[branchId]',
-  'chapter-timeline/[branchId]',
-  'story-settings/[storyId]',
-])
-
-// App Settings and the hub are part of the story only while on its stack (principles.md → What's
-// not gated), so a pop steps past them to the route below.
-const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set([
-  ...APP_SETTINGS_ROUTE_NAMES,
-  'diagnostics/index',
-])
+import { IN_STORY_ROUTES, routeBelow } from './story-stack'
 
 // No story or branch resolved: the story isn't the open one, so nothing on it can be in flight.
 function storyBusy(txState: TxState, storyId: string | null, branchId: string | null): boolean {
@@ -38,9 +22,11 @@ function storyBusy(txState: TxState, storyId: string | null, branchId: string | 
 // A pop leaves the story unless the first route under this one, past App Settings and the hub,
 // is in-story.
 function popLeavesStory(routes: readonly { key: string; name: string }[], routeKey: string) {
-  let index = routes.findIndex((route) => route.key === routeKey) - 1
-  while (index >= 0 && ABOVE_STORY_ROUTES.has(routes[index].name)) index--
-  return index < 0 || !IN_STORY_ROUTES.has(routes[index].name)
+  const below = routeBelow(
+    routes,
+    routes.findIndex((route) => route.key === routeKey),
+  )
+  return below == null || !IN_STORY_ROUTES.has(below.name)
 }
 
 /**

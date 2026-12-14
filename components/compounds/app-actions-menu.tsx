@@ -1,15 +1,18 @@
+import { NavigationContext } from '@react-navigation/native'
 import { useRouter } from 'expo-router'
+import { useContext } from 'react'
 
 import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 import type { ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenuPure } from '@/components/compounds/app-actions-menu-pure'
 import { buildGoToGroup, type InStoryContext } from '@/components/compounds/go-to-group'
 import { buildStoryToolsGroup } from '@/components/compounds/story-tools-group'
+import { appSettingsOnStoryStack } from '@/hooks/story-stack'
 import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useRouteName } from '@/hooks/use-route-name'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
-import { chapterOverlaysStore } from '@/lib/stores'
+import { branchesStore, chapterOverlaysStore } from '@/lib/stores'
 
 type AppActionsMenuProps = {
   contextual?: ActionGroup
@@ -60,6 +63,8 @@ export function AppActionsMenu({
 }: AppActionsMenuProps) {
   const router = useRouter()
   const surfaceNavigate = useSurfaceNavigate()
+  // useContext, not useNavigation: the latter throws outside a navigator (e.g. Storybook).
+  const navigation = useContext(NavigationContext)
   // Derived, not a prop: a route that forgets to gate its shortcut re-opens the
   // background-screen bug silently, and nothing would fail.
   const hotkeyEnabled = useIsRouteFocused()
@@ -72,6 +77,21 @@ export function AppActionsMenu({
     else go()
   }
   const navigateGoTo = (path: string) => jump(() => surfaceNavigate(path))
+  // Popping back to an App Settings off the story's stack would leave the story past both guards.
+  const openAppSettings = () => {
+    const routes = navigation?.getState()?.routes ?? []
+    if (
+      story == null ||
+      appSettingsOnStoryStack(
+        routes,
+        story.storyId,
+        story.branchId,
+        branchesStore.getBranches(story.storyId),
+      )
+    )
+      surfaceNavigate('/settings')
+    else router.push('/settings')
+  }
   // Not through beforeNavigate: openCloseModal runs the surface's registered guard itself (C7).
   const storyTools =
     story != null && closeChapter != null
@@ -84,9 +104,7 @@ export function AppActionsMenu({
     <AppActionsMenuPure
       diagnosticsEnabled={diagnosticsEnabled}
       onOpenDiagnosticsHub={() => jump(() => router.push('/diagnostics'))}
-      onOpenAppSettings={
-        onSettingsSurface ? undefined : () => jump(() => surfaceNavigate('/settings'))
-      }
+      onOpenAppSettings={onSettingsSurface ? undefined : () => jump(openAppSettings)}
       contextual={contextual}
       goTo={story != null ? buildGoToGroup(story, navigateGoTo) : undefined}
       storyTools={storyTools}

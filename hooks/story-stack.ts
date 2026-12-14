@@ -1,0 +1,62 @@
+import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
+
+type StackRoute = { key: string; name: string; params?: object }
+
+const STORY_SETTINGS_ROUTE = 'story-settings/[storyId]'
+
+// Root-stack route names (app/<name>.tsx) of the in-story surfaces.
+export const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
+  'reader-composer/[branchId]',
+  'world/[branchId]',
+  'plot/[branchId]',
+  'chapter-timeline/[branchId]',
+  STORY_SETTINGS_ROUTE,
+])
+
+// App Settings and the hub are part of the story only while on its stack (principles.md → What's
+// not gated), so a pop steps past them to the route below.
+const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set([
+  ...APP_SETTINGS_ROUTE_NAMES,
+  'diagnostics/index',
+])
+
+/** The route a pop from `routes[index]` lands on past App Settings and the hub, if any. */
+export function routeBelow<R extends StackRoute>(
+  routes: readonly R[],
+  index: number,
+): R | undefined {
+  let below = index - 1
+  while (below >= 0 && ABOVE_STORY_ROUTES.has(routes[below].name)) below--
+  return below < 0 ? undefined : routes[below]
+}
+
+/**
+ * Whether `route` is one of the story's in-story routes: Story Settings by its story, the rest by
+ * their branch, `branchId` or one of `storyBranches`. A branch neither names counts as another
+ * story's.
+ */
+export function isStoryRoute(
+  route: StackRoute | undefined,
+  storyId: string,
+  branchId: string | null,
+  storyBranches: readonly { id: string }[],
+): boolean {
+  if (route == null || !IN_STORY_ROUTES.has(route.name)) return false
+  const params: Record<string, unknown> = { ...route.params }
+  if (route.name === STORY_SETTINGS_ROUTE) return params.storyId === storyId
+  return params.branchId === branchId || storyBranches.some((row) => row.id === params.branchId)
+}
+
+/**
+ * Whether the last App Settings in `routes` sits on the story's stack, so popping back to it stays
+ * in the story; true with none in the stack.
+ */
+export function appSettingsOnStoryStack(
+  routes: readonly StackRoute[],
+  storyId: string,
+  branchId: string,
+  storyBranches: readonly { id: string }[],
+): boolean {
+  const index = routes.findLastIndex((route) => APP_SETTINGS_ROUTE_NAMES.has(route.name))
+  return index < 0 || isStoryRoute(routeBelow(routes, index), storyId, branchId, storyBranches)
+}
