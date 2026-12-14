@@ -1,5 +1,5 @@
 import { useIsFocused } from '@react-navigation/native'
-import { useRouter } from 'expo-router'
+import { useNavigationContainerRef, useRouter } from 'expo-router'
 import { createElement, useCallback, useState, type JSX } from 'react'
 
 import { StoryLeaveDialog } from '@/components/compounds/story-leave-dialog'
@@ -8,6 +8,7 @@ import { loadOpenStory, type LoadOpenStoryResult } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
+  branchesStore,
   cancelStoryRuns,
   currentStoryStore,
   generationStore,
@@ -15,6 +16,9 @@ import {
   readBranchStoryId,
   type OpenStory,
 } from '@/lib/stores'
+
+import { isInStoryRoute, isStoryRoute } from './story-stack'
+import { dropStackRoutes } from './use-replace-story-stack'
 
 const ctx = { db, runInTransaction }
 const alwaysCurrent = () => true
@@ -24,7 +28,8 @@ type Pending = { busy: OpenStory; proceed: () => void }
 /**
  * Opens an in-story route's branch. While the open story is busy, another story's branch waits
  * behind the story-leave dialog (principles.md → Affordance loci): Cancel & leave cancels its
- * runs, waits for idle, then loads; Stay goes back, and the promise never settles.
+ * runs, waits for idle, then loads; Stay goes back, and the promise never settles. Another story
+ * opened drops every other story's screens from the stack (principles.md → Stack-aware Return).
  */
 export function useOpenRouteStory(): {
   openRouteStory: (
@@ -34,6 +39,7 @@ export function useOpenRouteStory(): {
   dialog: JSX.Element | null
 } {
   const router = useRouter()
+  const container = useNavigationContainerRef()
   const isFocused = useIsFocused()
   const [pending, setPending] = useState<Pending | null>(null)
   const [leaving, setLeaving] = useState(false)
@@ -48,9 +54,20 @@ export function useOpenRouteStory(): {
         if (storyId !== open.storyId)
           await new Promise<void>((proceed) => setPending({ busy: open, proceed }))
       }
-      return loadOpenStory(branchId, ctx, isCurrentRequest)
+      const result = await loadOpenStory(branchId, ctx, isCurrentRequest)
+      if (result.status === 'ok' && result.storyId !== open?.storyId) {
+        const { storyId, branchId: openedBranchId } = result
+        const storyBranches = branchesStore.getBranches(storyId)
+        dropStackRoutes(
+          container,
+          (route) =>
+            isInStoryRoute(route.name) &&
+            !isStoryRoute(route, storyId, openedBranchId, storyBranches),
+        )
+      }
+      return result
     },
-    [],
+    [container],
   )
 
   const stay = useCallback(() => {

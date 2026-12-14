@@ -1,6 +1,6 @@
 import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 
-type StackRoute = { key: string; name: string; params?: object }
+type StackRoute = { key?: string; name: string; params?: object }
 
 const STORY_SETTINGS_ROUTE = 'story-settings/[storyId]'
 
@@ -19,6 +19,10 @@ const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set([
   ...APP_SETTINGS_ROUTE_NAMES,
   'diagnostics/index',
 ])
+
+export function isInStoryRoute(name: string): boolean {
+  return IN_STORY_ROUTES.has(name)
+}
 
 /** The route a pop from `routes[index]` lands on past App Settings and the hub, if any. */
 export function routeBelow<R extends StackRoute>(

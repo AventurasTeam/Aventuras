@@ -6,11 +6,19 @@ import type { LoadOpenStoryResult } from '@/lib/actions'
 import { STORY_DEFINITION } from '@/lib/actions/turns/__tests__/fixtures'
 import { STORY_SETTINGS_DEFAULTS } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { currentStoryStore, generationStore, type RunState } from '@/lib/stores'
+import {
+  branchesStore,
+  currentStoryStore,
+  generationStore,
+  type BranchRow,
+  type RunState,
+} from '@/lib/stores'
 
+import { armUnsavedPop } from './leave-guard-chain'
 import { useOpenRouteStory } from './use-open-route-story'
 
 type CancelStoryRuns = (storyId: string, branchId: string) => Promise<void>
+type Route = { key: string; name: string; params?: object }
 
 const mocks = vi.hoisted(() => ({
   load: vi.fn<(branchId: string, ctx: unknown, isCurrent: () => boolean) => Promise<unknown>>(),
@@ -24,8 +32,41 @@ const mocks = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('@react-navigation/native', () => ({ useIsFocused: () => mocks.focused }))
-vi.mock('expo-router', () => ({ useRouter: () => mocks.router }))
+// The app Stack under expo-router's `__root` slot; a reset replaces its routes.
+const nav = vi.hoisted(() => {
+  const state = { routes: [] as Route[] }
+  const dispatch = vi.fn((action: { type: string; payload: { routes: Route[] } }) => {
+    if (action.type === 'RESET') state.routes = action.payload.routes
+  })
+  const container = {
+    isReady: () => true,
+    getRootState: () => ({
+      index: 0,
+      routes: [
+        {
+          name: '__root',
+          state: {
+            key: 'stack-k',
+            stale: false,
+            index: state.routes.length - 1,
+            routes: state.routes,
+          },
+        },
+      ],
+    }),
+    dispatch,
+  }
+  return { state, dispatch, container }
+})
+
+vi.mock('@react-navigation/native', () => ({
+  useIsFocused: () => mocks.focused,
+  CommonActions: { reset: (payload: object) => ({ type: 'RESET', payload }) },
+}))
+vi.mock('expo-router', () => ({
+  useRouter: () => mocks.router,
+  useNavigationContainerRef: () => nav.container,
+}))
 // The real dialog renders rn-primitives chrome the unit project can't load; its props are what the
 // hook decides.
 vi.mock('@/components/compounds/story-leave-dialog', () => ({ StoryLeaveDialog: () => null }))
@@ -80,9 +121,43 @@ function inFlightRun(): RunState {
   }
 }
 
+const LIBRARY: Route = { key: 'library', name: 'index' }
+const SETTINGS: Route = { key: 'settings', name: 'settings/index' }
+const HUB: Route = { key: 'hub', name: 'diagnostics/index' }
+const READER_A: Route = {
+  key: 'reader-a',
+  name: 'reader-composer/[branchId]',
+  params: { branchId: 'br_a' },
+}
+const WORLD_A: Route = { key: 'world-a', name: 'world/[branchId]', params: { branchId: 'br_a' } }
+const SETTINGS_A: Route = {
+  key: 'settings-a',
+  name: 'story-settings/[storyId]',
+  params: { storyId: 'story_a' },
+}
+const SETTINGS_B: Route = {
+  key: 'settings-b',
+  name: 'story-settings/[storyId]',
+  params: { storyId: 'story_b' },
+}
+const READER_B: Route = {
+  key: 'reader-b',
+  name: 'reader-composer/[branchId]',
+  params: { branchId: 'br_b' },
+}
+
+const arms: (() => void)[] = []
+
+function branchRow(id: string): BranchRow {
+  return { id, name: id, parentBranchId: null, forkEntryId: null, createdAt: 0 }
+}
+
 beforeEach(() => {
   currentStoryStore.__reset()
   generationStore.__reset()
+  branchesStore.__reset()
+  nav.state.routes = []
+  nav.dispatch.mockClear()
   mocks.load.mockReset()
   mocks.load.mockResolvedValue(LOADED)
   mocks.storyOf.mockReset()
@@ -98,6 +173,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  for (const release of arms.splice(0)) release()
 })
 
 // Opens br_b, story B's branch, from the hook and lets the busy-story check settle.
@@ -277,5 +353,115 @@ describe('useOpenRouteStory', () => {
     rerender()
 
     expect(result.current.dialog?.props.open).toBe(true)
+  })
+})
+
+// principles.md → Stack-aware Return: one story's screens at a time.
+describe('useOpenRouteStory one story at a time', () => {
+  function openStoryB2() {
+    currentStoryStore.open({
+      storyId: 'story_b',
+      branchId: 'br_b',
+      definition: STORY_DEFINITION,
+      settings: STORY_SETTINGS_DEFAULTS,
+    })
+  }
+
+  // App Settings' Embedding models row opened B's Story Settings over A's reader, then its reader.
+  it("drops the idle story's screens when another story opens, with no prompt", async () => {
+    openStoryA()
+    nav.state.routes = [LIBRARY, READER_A, SETTINGS, SETTINGS_B, READER_B]
+    const { result, opened } = await openStoryB()
+
+    expect(await opened).toBe(LOADED)
+    expect(result.current.dialog?.props.open).toBe(false)
+    expect(nav.state.routes).toEqual([LIBRARY, SETTINGS, SETTINGS_B, READER_B])
+  })
+
+  it('keeps App Settings and the hub where they are, in order', async () => {
+    openStoryA()
+    nav.state.routes = [LIBRARY, READER_A, SETTINGS, WORLD_A, HUB, SETTINGS_A, SETTINGS_B, READER_B]
+    const { opened } = await openStoryB()
+    await opened
+
+    expect(nav.state.routes).toEqual([LIBRARY, SETTINGS, HUB, SETTINGS_B, READER_B])
+  })
+
+  // B opened over A, B runs a turn, then A's Story Settings is reached from a second App Settings and
+  // its GO TO pushes A's reader: A's reader is gone from under B, so nothing pops past B's screens.
+  it("leaves the busy story's screens in place until Cancel & leave, then drops them", async () => {
+    openStoryA()
+    nav.state.routes = [LIBRARY, READER_A, SETTINGS, SETTINGS_B, READER_B]
+    const first = await openStoryB()
+    await first.opened
+    first.unmount()
+    expect(nav.state.routes.some((route) => route.key === READER_A.key)).toBe(false)
+
+    openStoryB2()
+    generationStore.startRun({ ...inFlightRun(), storyId: 'story_b', branchId: 'br_b' })
+    const settings2 = { key: 'settings-2', name: 'settings/index' }
+    nav.state.routes = [...nav.state.routes, settings2, SETTINGS_A, READER_A]
+    mocks.storyOf.mockResolvedValue('story_a')
+    mocks.load.mockResolvedValue({ status: 'ok', storyId: 'story_a', branchId: 'br_a' })
+    const { result } = renderHook(() => useOpenRouteStory())
+    let opened: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      opened = result.current.openRouteStory('br_a', always)
+    })
+    expect(result.current.dialog?.props.open).toBe(true)
+    expect(nav.state.routes).toContain(READER_B)
+
+    await act(async () => {
+      result.current.dialog?.props.onConfirmLeave()
+    })
+    await opened
+
+    expect(mocks.cancel).toHaveBeenCalledWith('story_b', 'br_b')
+    expect(nav.state.routes).toEqual([LIBRARY, SETTINGS, settings2, SETTINGS_A, READER_A])
+  })
+
+  it("keeps the opened story's other branches the branch list names", async () => {
+    openStoryA()
+    branchesStore.hydrate('story_b', [branchRow('br_b'), branchRow('br_b2')])
+    const worldB2 = { key: 'world-b2', name: WORLD_A.name, params: { branchId: 'br_b2' } }
+    nav.state.routes = [LIBRARY, READER_A, worldB2, SETTINGS, READER_B]
+    const { opened } = await openStoryB()
+    await opened
+
+    expect(nav.state.routes).toEqual([LIBRARY, worldB2, SETTINGS, READER_B])
+  })
+
+  it('leaves the stack alone when a branch of the open story opens', async () => {
+    openStoryA()
+    generationStore.startRun(inFlightRun())
+    mocks.storyOf.mockResolvedValue('story_a')
+    mocks.load.mockResolvedValue({ status: 'ok', storyId: 'story_a', branchId: 'br_a2' })
+    const fork = { key: 'fork', name: READER_A.name, params: { branchId: 'br_a2' } }
+    nav.state.routes = [LIBRARY, READER_A, SETTINGS, SETTINGS_B, fork]
+    const { opened } = await openStoryB()
+    await opened
+
+    expect(nav.dispatch).not.toHaveBeenCalled()
+  })
+
+  it('leaves the stack alone when the open fails', async () => {
+    openStoryA()
+    mocks.load.mockResolvedValue({ status: 'no-story' })
+    nav.state.routes = [LIBRARY, READER_A, SETTINGS, READER_B]
+    const { opened } = await openStoryB()
+    await opened
+
+    expect(nav.dispatch).not.toHaveBeenCalled()
+  })
+
+  // Resetting past a dirty screen would raise its Save / Discard over the new story.
+  it('leaves the stack alone while a screen it would drop holds unsaved work', async () => {
+    openStoryA()
+    nav.state.routes = [LIBRARY, SETTINGS_A, SETTINGS, SETTINGS_B, READER_B]
+    arms.push(armUnsavedPop(SETTINGS_A.key))
+    const { opened } = await openStoryB()
+
+    expect(await opened).toBe(LOADED)
+    expect(nav.dispatch).not.toHaveBeenCalled()
   })
 })

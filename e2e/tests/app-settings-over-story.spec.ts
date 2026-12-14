@@ -101,7 +101,7 @@ test.describe('App Settings over a running story', () => {
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
   })
 
-  // principles.md → Affordance loci: another story's screen reached from App Settings asks before
+  // principles.md → Affordance loci: another story's reader reached from App Settings asks before
   // it opens that story over the running one; Stay goes back, Cancel & leave cancels then opens.
   test("asks before another story's reader opens over the running turn", async () => {
     test.setTimeout(120_000)
@@ -143,13 +143,22 @@ test.describe('App Settings over a running story', () => {
     await storyLeave.cancelAndLeave(page).click()
     await expect.poll(() => runColumn(turn, 'outcome'), { timeout: 30_000 }).toBe('aborted')
     await page.waitForURL(new RegExp(`/reader-composer/${otherBranch}`))
-    // Its rows render from the working set the open loaded; the hero's reader stays mounted below.
+    // Its rows render from the working set the open loaded.
     const [[otherEntry]] = await queryApp(
       page,
       `SELECT id FROM story_entries WHERE branch_id = ? ORDER BY position DESC LIMIT 1`,
       [otherBranch],
     )
     await expect(reader.row(page, otherEntry as string)).toBeVisible({ timeout: 20_000 })
+    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
+
+    // One story at a time: the hero's reader left the stack, so Back walks through App Settings.
+    await chrome.back(page).click()
+    await page.waitForURL(new RegExp(`/story-settings/${OTHER_STORY}`))
+    await chrome.back(page).click()
+    await page.waitForURL(/\/settings/)
+    await chrome.back(page).click()
+    await expect(home.openStory(page, 'The Veilstone Courier')).toBeVisible({ timeout: 20_000 })
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
   })
 })

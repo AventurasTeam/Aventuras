@@ -56,6 +56,26 @@ export function replaceStoryStack(container: StackContainer, branchId: string): 
   return top?.name === READER && params?.branchId === branchId && top.key !== replacedTop
 }
 
+/**
+ * One stack reset dropping the routes `drop` picks, the rest kept in order. Skipped while a route it
+ * would drop holds unsaved work, whose guard would swallow the reset and raise its prompt.
+ */
+export function dropStackRoutes(
+  container: StackContainer,
+  drop: (route: StackRoute) => boolean,
+): void {
+  if (!container.isReady()) return
+  const stack = appStackOf(container.getRootState())
+  if (stack == null) return
+  const dropped = stack.routes.filter(drop)
+  if (dropped.length === 0 || dropped.some((route) => isUnsavedPopArmed(route.key))) return
+  const routes = stack.routes.filter((route) => !drop(route))
+  container.dispatch({
+    ...CommonActions.reset({ ...stack, routes, index: routes.length - 1 }),
+    target: stack.key,
+  })
+}
+
 export function useReplaceStoryStack(): ReplaceStoryStack {
   // router.* queues its dispatch; the container ref resets the app Stack now, from any caller.
   const ref = useNavigationContainerRef()
