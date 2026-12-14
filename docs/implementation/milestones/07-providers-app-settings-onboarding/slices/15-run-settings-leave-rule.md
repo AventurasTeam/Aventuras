@@ -650,13 +650,15 @@ Shipped as one PR, about 60 non-docs files, under CodeRabbit's cap.
   `useColdOpenStory` (World, Plot, Chapter Timeline) call instead of
   `loadOpenStory`, so it covers the row, deep links and any other way
   in. It asks only when the open story is busy, by the leave guard's
-  rule, and the branch belongs to another story (`readBranchStoryId`);
-  with nothing open, an idle story or a branch of the same story it
-  loads at once, and the same-branch reloads (a Chapter Timeline
+  rule, and the branch belongs to another story or to none
+  (`readBranchStoryId`; a gone branch's failed open would leave for the
+  story list past the busy story's screens); with nothing open, an idle
+  story or a branch of the same story it loads at once, and the same-branch reloads (a Chapter Timeline
   delete's resync, a close re-run's) still call `loadOpenStory`. It
   reuses the story-leave dialog: `Cancel & leave` cancels A's runs,
   waits until A is idle, then loads B; `Stay` loads nothing and goes
-  back (provisional, as is blocking each entry point instead, which
+  back, and the hook never hands its caller a result for it
+  (provisional, as is blocking each entry point instead, which
   can't reach deep links). Canon's
   [Affordance loci](../../../../ui/principles.md#affordance-loci) gains
   the case. The developer took this with the pop check above, in this

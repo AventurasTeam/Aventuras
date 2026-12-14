@@ -1417,8 +1417,25 @@ slice-planning gate forces its resolution before that slice is planned.
   (`hooks/use-story-leave-guard.ts`) logs
   `app.story_leave_cancel_failed` and clears `leaving`, so the dialog
   stays up with nothing said and a second press retries. Pre-existing,
-  raised in review of Slice 7.15 (2026-12-14). **Settled by** an error
-  line in the dialog, or recording that a silent retry is enough.
+  raised in review of Slice 7.15 (2026-12-14). Slice 7.15's
+  `useOpenRouteStory` (`hooks/use-open-route-story.ts`), which asks
+  before another story opens over a busy one, copies the same cancel and
+  its silence (2026-12-15). **Settled by** an error line in the dialog,
+  in both, or recording that a silent retry is enough.
+
+- **Milestone 7b's hub entry plans a pop-back that can leave a busy
+  story.** Slice 7b.4 has the hub entry go through `useSurfaceNavigate`,
+  popping back to a hub already in the stack
+  ([its slice](./milestones/07b-diagnostics-hub-probe/slices/04-hub-shell-calls-logs.md)).
+  Since Slice 7.15, App Settings and the hub open over a busy story, and
+  a hub in the stack can sit on the Library or on another story's
+  screen; popping back to it removes the story's screens past both leave
+  guards, the hole Slice 7.15 closed for `Open App Settings` by pushing
+  when the App Settings below isn't on the story's stack
+  ([its notes](./milestones/07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md#developer-decisions)).
+  Raised in review of Slice 7.15's follow-up (2026-12-15). **Settled
+  by** Slice 7b.4 taking the same rule, or recording why the hub
+  differs.
 
 - **Two older comments misdescribe their code.**
   `lib/pipeline/types.ts`' `storyId` / `branchId` comment on
