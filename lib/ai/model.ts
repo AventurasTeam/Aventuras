@@ -1,23 +1,17 @@
 import type { LanguageModel } from 'ai'
 
-import { appSettingsStore } from '@/lib/stores'
-
 import { createProviderModel, type ProviderModelOptions } from './providers'
 import { findTestProvider } from './stub/test-provider-registry'
 import type { ProviderInstanceWithStub } from './types'
-
-function findConfiguredProvider(providerId: string): ProviderInstanceWithStub | undefined {
-  return appSettingsStore.getAppSettings().providers.find((p) => p.id === providerId)
-}
 
 export function getModel(
   providerId: string,
   modelId: string,
   options: Omit<ProviderModelOptions, 'fetch'>,
+  providers: readonly ProviderInstanceWithStub[],
 ): LanguageModel {
-  // Real configured providers resolve here; findTestProvider is the
-  // test-only injection seam (setTestProviders) and is empty in prod.
-  const provider = findConfiguredProvider(providerId) ?? findTestProvider(providerId)
+  // The call's resolved config, so a run keeps its own provider; then the test-only registry.
+  const provider = providers.find((p) => p.id === providerId) ?? findTestProvider(providerId)
 
   if (provider === undefined) {
     throw new Error(`Provider "${providerId}" is not configured`)

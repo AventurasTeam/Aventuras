@@ -585,7 +585,7 @@ async function main(): Promise<void> {
     throw new Error(`PROBE_STRUCTURED must be native, both or json`)
   if (STRUCTURED === 'both' || STRUCTURED === 'json') sendResponseSchema()
 
-  // getModel resolves providers through the app-settings store, so the probe's provider goes there.
+  // The probe's config is read from the app-settings store below, so its provider goes there.
   const hydrated = await hydrateAppSettings(async () => ({
     providers: [
       {

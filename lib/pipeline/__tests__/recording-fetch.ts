@@ -51,6 +51,20 @@ export function chatReply(content: string): Response {
   return completion({ role: 'assistant', content }, 'stop')
 }
 
+/** A non-streamed OpenAI-compatible completion whose message holds one tool call. */
+export function toolCallReply(call: { id: string; name: string; arguments: string }): Response {
+  return completion(
+    {
+      role: 'assistant',
+      content: null,
+      tool_calls: [
+        { id: call.id, type: 'function', function: { name: call.name, arguments: call.arguments } },
+      ],
+    },
+    'tool_calls',
+  )
+}
+
 // A zero usage reads as unreported, so the truncation cross-check stays quiet.
 function completion(message: Record<string, unknown>, finishReason: string): Response {
   return new Response(

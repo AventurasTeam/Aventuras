@@ -995,12 +995,15 @@ describe('generateToolStep: the chain', () => {
   it('checks the reported input of the reply against the estimate', async () => {
     answers = [openaiReply({ content: 'Done.', usage: { prompt_tokens: 1, completion_tokens: 2 } })]
 
-    okStep(await step(useProvider('openai-compatible'), {}, { actionId: 'act_1' }))
+    const config = useProvider('openai-compatible')
+
+    okStep(await step(config, {}, { actionId: 'act_1' }))
 
     expect(vi.mocked(getModel).mock.lastCall).toEqual([
       'prov',
       'm',
       { settings: {}, actionId: 'act_1' },
+      config.providers,
     ])
     expect(warnings('provider.prompt_truncation_suspected')).toEqual([
       [

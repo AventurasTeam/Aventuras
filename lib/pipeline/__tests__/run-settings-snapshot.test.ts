@@ -2,10 +2,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { submitTurn } from '@/lib/actions'
 import { openStory } from '@/lib/actions/turns/__tests__/fixtures'
+import type { ActionOutcome, GroupOutcome } from '@/lib/actions/types'
+import { __resetHttpCallKnownSecrets, getDiagnosticsSnapshot } from '@/lib/diagnostics'
 import {
+  CHAPTER_CLOSE_KIND,
+  CLOSE_TARGET,
   definePipeline,
+  ensureChapterClosePipelineRegistered,
+  getPipeline,
+  preflightSnapshot,
   runPipeline,
+  runPreflight,
   type PhaseContext,
+  type PhaseEmittedEvent,
   type PhaseFn,
   type PhaseResult,
   type PreflightSnapshot,
@@ -14,13 +23,32 @@ import {
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import {
   appSettingsStore,
+  currentStoryStore,
   entriesStore,
   hydrateAppSettings,
   type AppSettingsSnapshot,
 } from '@/lib/stores'
 
 import { expectRan, makeHarness, resetSingletons } from './harness'
-import { recordingFetch, sseReply } from './recording-fetch'
+import { phaseContextFor } from './phase-context'
+import {
+  chatReply,
+  recordingFetch,
+  sseReply,
+  toolCallReply,
+  type RecordedRequest,
+} from './recording-fetch'
+import {
+  METADATA_REPLY,
+  openCloseFixture,
+  type CloseFixture,
+} from '../definitions/__tests__/close-fixture'
+import { closeAgentPhase } from '../definitions/chapter-close-agent'
+import { closeMetadataPhase } from '../definitions/chapter-close-metadata'
+import { __setCloseAgentSlots, type CloseAgentSlots } from '../definitions/close-agent/slots'
+import type { CloseTaskDef } from '../definitions/close-agent/task'
+import { readToolSchema, type ReadTool } from '../definitions/close-agent/tool'
+import { setCloseRange } from '../definitions/close-intermediates'
 
 // The retrieval phase's own coverage lives in per-turn-retrieval.test.ts; here it only lets the
 // turn through, where its real pass would reach for a DB bridge the harness has no counterpart for.
@@ -142,6 +170,87 @@ function refused(): Response {
     status: 400,
     headers: { 'content-type': 'application/json' },
   })
+}
+
+const OLD_KEY = 'sk-close-old-0001'
+const NEW_KEY = 'sk-close-new-0002'
+
+// A read tool, so a step's call writes nothing and the task goes on to its next step.
+const ECHO: ReadTool = {
+  kind: 'read',
+  name: 'echo',
+  description: 'Answer with a fixed value.',
+  schema: readToolSchema({}),
+  ids: {},
+  read: async () => ({ output: { ok: true }, rows: [], read: [] }),
+}
+
+const ECHO_TASK: CloseTaskDef & { task: 'lore' } = {
+  task: 'lore',
+  tools: [ECHO],
+  readFields: {},
+  start: async () => ({ show: 'the chapter', seeds: [] }),
+  render: () => ({ system: 'The chapter.', user: 'Call echo once, then stop.' }),
+}
+
+const ECHO_ONLY: CloseAgentSlots = {
+  before: [],
+  perPart: [{ kind: 'task', def: ECHO_TASK }],
+  after: [],
+}
+
+// A close's calls as an OpenAI-compatible server answers them: the metadata reply, then one task
+// that calls echo once and stops. `atFirstStep` runs before step 1 is answered.
+function closeServer(atFirstStep?: () => Promise<void>) {
+  let steps = 0
+  return recordingFetch(async (request) => {
+    if (!Array.isArray(request.body.tools)) return chatReply(JSON.stringify(METADATA_REPLY))
+    steps += 1
+    if (steps > 1) return chatReply('Nothing more to record.')
+    await atFirstStep?.()
+    return toolCallReply({ id: 'call_echo', name: 'echo', arguments: '{}' })
+  })
+}
+
+const toolSteps = (requests: readonly RecordedRequest[]): RecordedRequest[] =>
+  requests.filter((request) => Array.isArray(request.body.tools))
+
+function closeContext(f: CloseFixture): PhaseContext {
+  const intermediates: Record<string, unknown> = {}
+  setCloseRange(intermediates, {
+    chapterId: 'chap_snapshot',
+    startEntryId: f.entries[0]!.id,
+    endEntryId: f.replyIds[2]!,
+  })
+  return phaseContextFor({
+    actionId: 'act_snapshot_close',
+    intermediates,
+    db: f.ctx.db,
+    runInTransaction: f.ctx.runInTransaction,
+    storyId: f.storyId,
+    branchId: f.branchId,
+  })
+}
+
+// Answers each group as landed without applying it, so the range stays open for the next close.
+async function drainUnapplied(
+  gen: AsyncGenerator<PhaseEmittedEvent, PhaseResult, GroupOutcome | undefined>,
+): Promise<PhaseResult> {
+  let reply: GroupOutcome | undefined
+  for (;;) {
+    const next = await gen.next(reply)
+    if (next.done) return next.value
+    const event = next.value
+    reply =
+      event.type === 'delta_group_emitted'
+        ? { status: 'ok', outcomes: event.actions.map((): ActionOutcome => ({ status: 'landed' })) }
+        : undefined
+  }
+}
+
+async function runClose(ctx: PhaseContext): Promise<void> {
+  expect(await drainUnapplied(closeMetadataPhase(ctx))).toEqual({ status: 'completed' })
+  expect(await drainUnapplied(closeAgentPhase(ctx))).toEqual({ status: 'completed' })
 }
 
 describe("a run's settings snapshot", () => {
@@ -290,5 +399,85 @@ describe('a classifier slot moved mid-turn', () => {
     const secondTurn = classifierModels().slice(firstTurn.length)
     expect(secondTurn.length).toBeGreaterThan(0)
     expect(new Set(secondTurn)).toEqual(new Set(['classifier-b']))
+  })
+})
+
+describe("a close's tool steps under a key replaced mid-close", () => {
+  let f: CloseFixture
+
+  beforeEach(async () => {
+    resetSingletons()
+    __resetHttpCallKnownSecrets()
+    __setCloseAgentSlots(ECHO_ONLY)
+    f = await openCloseFixture()
+    await rewrite(rekey(OLD_KEY))
+  })
+  afterEach(() => {
+    __setCloseAgentSlots(undefined)
+    vi.unstubAllGlobals()
+    resetSingletons()
+  })
+
+  it('sends the later step on the old key, and the next close on the new', async () => {
+    const first = closeServer(() => rewrite(rekey(NEW_KEY)))
+    vi.stubGlobal('fetch', first.fetch)
+
+    await runClose(closeContext(f))
+
+    expect(appSettingsStore.getAppSettings().providers.map((p) => p.apiKey)).toEqual([NEW_KEY])
+    const steps = toolSteps(first.requests)
+    expect(steps).toHaveLength(2)
+    expect(steps.map((step) => step.headers.authorization)).toEqual([
+      `Bearer ${OLD_KEY}`,
+      `Bearer ${OLD_KEY}`,
+    ])
+
+    const second = closeServer()
+    vi.stubGlobal('fetch', second.fetch)
+
+    await runClose(closeContext(f))
+
+    expect(toolSteps(second.requests)).toHaveLength(2)
+    expect(new Set(second.requests.map((request) => request.headers.authorization))).toEqual(
+      new Set([`Bearer ${NEW_KEY}`]),
+    )
+  })
+
+  it("hides the replaced key in the later step's captured call", async () => {
+    const server = closeServer(() => rewrite(rekey(NEW_KEY)))
+    vi.stubGlobal('fetch', server.fetch)
+
+    await runClose(closeContext(f))
+
+    expect(toolSteps(server.requests)[1]?.headers.authorization).toBe(`Bearer ${OLD_KEY}`)
+    const captured = getDiagnosticsSnapshot().httpCalls.filter(
+      (call) => typeof call.requestBody === 'string' && call.requestBody.includes('"tools"'),
+    )
+    expect(captured).toHaveLength(2)
+    const later = captured[1]!
+    expect(later.requestHeaders.authorization).toBe('***')
+    expect(JSON.stringify([later.url, later.requestHeaders, later.requestBody])).not.toContain(
+      OLD_KEY,
+    )
+  })
+
+  it('keeps sending to a provider removed between two steps, and the next pre-flight fails', async () => {
+    const server = closeServer(() => rewrite((settings) => ({ ...settings, providers: [] })))
+    vi.stubGlobal('fetch', server.fetch)
+
+    await runClose(closeContext(f))
+
+    expect(appSettingsStore.getAppSettings().providers).toEqual([])
+    const steps = toolSteps(server.requests)
+    expect(steps).toHaveLength(2)
+    expect(steps[1]!.url).toBe(steps[0]!.url)
+    expect(steps[1]!.headers.authorization).toBe(`Bearer ${OLD_KEY}`)
+    ensureChapterClosePipelineRegistered()
+    expect(
+      runPreflight(
+        getPipeline(CHAPTER_CLOSE_KIND),
+        preflightSnapshot(currentStoryStore.getCurrentStory()?.settings),
+      ),
+    ).toMatchObject({ kind: 'config-resolver', failure: 'provider-missing', target: CLOSE_TARGET })
   })
 })

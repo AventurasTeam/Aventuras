@@ -84,7 +84,7 @@ describe('stub provider', () => {
   it('happy scenario routes through the captured fetch and returns the canned reply', async () => {
     setTestProviders([stub])
     const { text } = await generateText({
-      model: getModel('stub-1', 'happy', { settings: {} }),
+      model: getModel('stub-1', 'happy', { settings: {} }, []),
       prompt: 'go',
     })
     expect(text).toBe('{"reply":"hi"}')
@@ -146,6 +146,6 @@ describe('stub provider', () => {
   it('rejects stub creation in production builds', () => {
     vi.stubGlobal('__DEV__', false)
     setTestProviders([stub])
-    expect(() => getModel('stub-1', 'happy', { settings: {} })).toThrow(/production/)
+    expect(() => getModel('stub-1', 'happy', { settings: {} }, [])).toThrow(/production/)
   })
 })

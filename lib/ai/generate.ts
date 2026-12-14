@@ -126,7 +126,12 @@ export function prepareGeneration(
   if (!resolved.ok) return resolved
   return {
     ok: true,
-    model: getModel(resolved.providerId, resolved.modelId, { settings: resolved.params, actionId }),
+    model: getModel(
+      resolved.providerId,
+      resolved.modelId,
+      { settings: resolved.params, actionId },
+      config.providers,
+    ),
     callSettings: buildCallSettings(
       resolved.params,
       resolved.providerType,

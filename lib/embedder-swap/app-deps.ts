@@ -382,6 +382,7 @@ export async function resolveStorySwapConfigLive(
   return resolveEmbedderConfigLive(input.story, input.app, input.opts, listInstalled)
 }
 
+// Live in a run too: snapshotting only in-run embeds would split one story's embeds by provider.
 function providerFor(config: EmbedderConfig): ProviderInstanceWithStub | undefined {
   if (config.backend !== 'provider') return undefined
   return appSettingsStore
