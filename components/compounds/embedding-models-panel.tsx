@@ -476,7 +476,7 @@ export function EmbeddingModelsPanel({
       <EmbeddingStatusList
         rows={statusRows}
         installed={installed}
-        installedFailed={installedState.status === 'error'}
+        installedFailed={listingFailed}
         readFailed={statusReadFailed}
         providers={providers}
         onOpenStory={openStorySettings}

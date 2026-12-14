@@ -87,10 +87,10 @@ function reasonLine(
 ): string | null {
   if (row.settings === null) return t('settings:embedding.status.settingsUnreadable')
   if (health === null) return null
-  if (health.kind === 'loading' && installedFailed) {
-    return t('settings:embedding.status.listingFailed')
-  }
-  return storyEmbedderReasonText(health, row.settings.embedding_swap_target != null)
+  return storyEmbedderReasonText(health, {
+    switchPending: row.settings.embedding_swap_target != null,
+    listingFailed: installedFailed,
+  })
 }
 
 function StatusRow({

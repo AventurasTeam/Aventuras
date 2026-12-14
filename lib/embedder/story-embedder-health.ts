@@ -97,14 +97,26 @@ const REASON_KEY = {
   'provider-missing-endpoint': 'providerMissingEndpoint',
 } as const satisfies Record<StoryEmbedderBrokenReason, string>
 
-/** The banner's reason line: healthy stale rows await the next turn or switch; loading has none. */
+export type StoryEmbedderReasonOpts = {
+  /** A switch marker is stored, or (Story Settings) a re-index is running. */
+  switchPending: boolean
+  /** The installed listing failed; read only while health is `loading`. */
+  listingFailed?: boolean
+}
+
+/**
+ * The banner's reason line: healthy stale rows await the next turn or switch; loading has none,
+ * unless the listing failed, which is never read as "not installed".
+ */
 export function storyEmbedderReasonText(
   health: StoryEmbedderHealth,
-  switchPending: boolean,
+  opts: StoryEmbedderReasonOpts,
 ): string | null {
-  if (health.kind === 'loading') return null
+  if (health.kind === 'loading') {
+    return opts.listingFailed === true ? t('storySettings:memory.reason.listingFailed') : null
+  }
   if (health.kind === 'healthy') {
-    return switchPending
+    return opts.switchPending
       ? t('storySettings:memory.reason.pendingSwitch')
       : t('storySettings:memory.reason.pendingNextTurn')
   }

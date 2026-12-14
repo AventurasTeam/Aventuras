@@ -79,6 +79,7 @@ export {
 export type {
   StoryEmbedderBrokenReason,
   StoryEmbedderHealth,
+  StoryEmbedderReasonOpts,
   StoryEmbedderSettings,
 } from './story-embedder-health'
 

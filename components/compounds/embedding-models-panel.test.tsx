@@ -1401,7 +1401,9 @@ describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
     })
 
     expect(await screen.findByText('Ash and Ember')).toBeTruthy()
-    expect(screen.getByText(t('settings:embedding.status.listingFailed'))).toBeTruthy()
+    expect(
+      screen.getByText("Couldn't check whether this embedding model is installed."),
+    ).toBeTruthy()
     expect(screen.queryByText(t('storySettings:memory.reason.modelNotInstalled'))).toBeNull()
   })
 })
