@@ -11,8 +11,8 @@ import {
 } from './main-strings'
 import { en } from './strings/en'
 
-// electron-context-menu is an ES module and main is CommonJS, so its Labels type is read as text,
-// as bridge-sync.test.ts reads NativeApi.
+// The checks below compare Labels' key names at run time, so the .d.ts is read as text, as
+// bridge-sync.test.ts reads NativeApi.
 function declaredContextMenuLabels(): string[] {
   const source = readFileSync('node_modules/electron-context-menu/index.d.ts', 'utf8')
   const start = source.indexOf('export type Labels = {')

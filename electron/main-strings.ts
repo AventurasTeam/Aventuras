@@ -84,7 +84,7 @@ export function resolveMainLanguage(
 ): string {
   if (stored !== null) return Object.hasOwn(tables, stored) ? stored : MAIN_FALLBACK_LANGUAGE
   for (const tag of osTags) {
-    // Linux lists POSIX names, which can carry a codeset or modifier: de.UTF-8, de@euro.
+    // Electron keeps a POSIX modifier on Linux tags: de-DE@euro, sr-RS@latin.
     const language = tag.split(/[-_.@]/)[0].toLowerCase()
     if (Object.hasOwn(tables, language)) return language
   }
