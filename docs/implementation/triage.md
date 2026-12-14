@@ -1304,3 +1304,12 @@ slice-planning gate forces its resolution before that slice is planned.
   lockfile, and CodeRabbit reviews it. Pre-existing; found by Slice
   7.10's review (2026-12-14). **Settled by** filtering `pnpm-lock.yaml`,
   or recording that the lockfile stays reviewed.
+
+- **The boot dialog's exit can still be skipped.**
+  `reportBootFailure` (`electron/boot-failure.ts`) calls
+  `sinks.exit(1)` after `showErrorBox`, so a throw from the dialog, or
+  from `String(error)` on a rejection value with no prototype, leaves
+  the windowless process holding the single-instance lock, the failure
+  the function exists to prevent. Older than Slice 7.10, whose review
+  guarded the title lookup alone (2026-12-14). **Settled by** exiting
+  in a `finally`.
