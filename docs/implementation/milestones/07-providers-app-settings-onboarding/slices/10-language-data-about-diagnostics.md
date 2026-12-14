@@ -319,7 +319,9 @@ instance, so it needs nothing.
 **Electron main.** Its `tsconfig` roots at `electron/`
 (`electron/tsconfig.json`), so main can't import `locales/`. Main gets
 its own strings under `electron/`, one table per bundled language with
-English the fallback, holding the packaged menu's labels and the boot
+English the fallback, holding the packaged menu's labels, the text
+right-click menu's (added at planning,
+[Implementation notes](#decisions-and-deviations)) and the boot
 dialog's title.
 
 - After `initDb()`, main reads `app_settings.ui_language` for the
@@ -344,8 +346,9 @@ dialog's title.
   for a change made in App Settings.
 
 **The proof.** A temporary second locale under a real ISO 639-1 code
-(default `de`), so the OS seed can be exercised by setting the OS or
-emulator language. Its values are a pseudo-localised copy of
+(`nl` as run, not the default `de`:
+[The language proof](#the-language-proof)), so the OS seed can be
+exercised by setting the OS or emulator language. Its values are a pseudo-localised copy of
 `locales/en`, each string visibly marked with its placeholders and
 plural keys intact, so an untranslated string stands out. It is
 registered in `lib/i18n` and in main's strings, and checked by hand
@@ -668,7 +671,10 @@ with `pnpm vitest run --project storybook <file>`.
   helper that sets `ui_language` before launch to `zz`: the story list
   renders (locators resolved through the English keys), `queryApp`
   still reads `zz`, and in the packaged project the application menu
-  holds its `close` and `quit` roles with non-empty labels. Run after
+  holds no `reload` role and labels its `close` and `quit` roles with
+  English's table. English's labels equal Electron's defaults, so the
+  missing `reload`, which Electron's default menu binds, is what tells
+  main's template from it. Run after
   `pnpm build:web && pnpm electron:compile` as
   `pnpm test:e2e -- ui-language` and
   `pnpm test:e2e:packaged -- ui-language`.
@@ -795,13 +801,20 @@ change amends the scope above.
   names, at the cost of a dev-client rebuild. `Intl`'s resolved locale
   needs no native module but isn't verified to follow the device
   language on Hermes.
+  **Resolved:** `expo-localization`, read in `app/_layout.tsx` alone
+  ([Implementation notes](#decisions-and-deviations)).
 - **The version's source.** Default: `app.json`'s `version` through
   `expo-constants`. `package.json` carries its own, which
   electron-builder labels the packaged app with; the two read `1.0.0`
   today and nothing ties them.
+  **Resolved:** `app.json` through `expo-constants`, and a test ties
+  the two `version`s
+  ([Implementation notes](#decisions-and-deviations)).
 - **The OS version on desktop.** Default: a new read-only member on
   the native bridge. If the plan finds the sandboxed preload can't
   read it, About shows the OS name alone on desktop.
+  **Resolved:** `osVersion` on the bridge, from
+  `process.getSystemVersion()` in the preload.
 - **The rebuild on Android.** No code remounts the root's providers
   today, and on Android they include gorhom's sheet provider, the
   keyboard controller's provider and the portal hosts. The proof's
@@ -809,6 +822,8 @@ change amends the scope above.
   shows; the plan then keeps that provider above the rebuilt tree, as
   long as what it hosts still remounts. Inferred from the layout
   (`app/_layout.tsx:93-134`), not tried.
+  **Resolved:** no provider had to move; the rebuild checks passed on
+  Android and desktop dev ([The language proof](#the-language-proof)).
 - **The rebuild and the root's appearance.** Since Slice 7.9,
   `AppearanceProviders` in `app/_layout.tsx` holds the root
   `ThemeProvider`, which re-reads the OS scheme for a stored `'system'`
@@ -820,14 +835,85 @@ change amends the scope above.
   `AppearanceProviders`, so nothing re-reads; if it must sit above,
   theming.md names the rebuild as a read point. Raised by Slice 7.9's
   review (2026-12-13).
+  **Resolved:** the rebuild remounts below `AppearanceProviders`, so
+  theming.md gains no read point
+  ([Implementation notes](#decisions-and-deviations)).
 - **Size.** Planned at 17, the rebuild and the Language row's
   secondary line added. If the plan passes 20, Language (wiring, the
   rebuild, main, reader, the proof) splits from the three tabs and the
   gate.
+  **Resolved (developer, Q49):** two stacked PRs on that line
+  ([Implementation notes](#decisions-and-deviations)).
 - **Unaudited.** The milestone's
   [list](../milestone.md#open-questions) names what no audit rechecked.
 
 ## Implementation notes
+
+### Decisions and deviations
+
+- **Credits (D1, developer).** None in this milestone; they move to
+  M9.6 with the third-party licence notices
+  ([Open questions](#open-questions)).
+- **The right-click menu is translated (D2, developer),** beyond the
+  brief's menu bar: main's tables carry nine `contextMenu` labels,
+  passed as `electron-context-menu`'s `labels`. One item stays
+  English: "No Guesses Found", the spelling menu's empty state, shares
+  the `dictionarySuggestions` id with the real suggestions, so
+  relabelling it would rename them too.
+- **English right-click labels keep their access keys.** `en`'s values
+  are the library's runtime defaults (`Cu&t`, `&Copy`), whose `&`
+  marks an access key on Windows and Linux, so an English build reads
+  as before. A translated table keeps one `&` per label and writes a
+  literal one as `&&`.
+- **Platform menu labels.** One `quit` and one `close` key would have
+  turned Windows' `Exit` and macOS's `Quit Aventuras` into Linux's
+  labels, so main's menu strings carry Electron's per-platform role
+  labels, with `{app}` filled from `app.name`. The macOS Edit menu
+  keeps Electron's Substitutions and Speech submenus, labelled, which
+  the plan had dropped for want of strings.
+- **What later slices build on.**
+  - The OS read happens in `app/_layout.tsx` alone: nothing under
+    `lib/` imports `expo-localization`, and boot takes the
+    OS-resolved language as an argument.
+  - `scripts/app-version.test.ts` fails when `app.json`'s and
+    `package.json`'s `version` differ: About reads the first,
+    electron-builder labels the packaged app from the second.
+  - `NativeApi` carries `osVersion`, from `process.getSystemVersion()`
+    in the preload; both copies stay in step.
+  - `UiLanguageRebuildRoot` sits directly inside
+    `AppearanceProviders`. A rebuild remounts the `I18nextProvider`
+    subtree (the sheet provider, both portal hosts, the `Stack` and
+    every host) and keeps the query client, the gesture root, safe
+    area, the keyboard provider, theme, density and the root layout's
+    registrations. What must survive a rebuild mounts above it.
+  - A failed singleton insert doesn't stop boot. It is logged after
+    the hydrate, as the normalize's failure is, since before the load
+    the gate reads the defaults and would drop it; a fresh install
+    then runs in English.
+  - The licence links to `blob/main/LICENSE.md`. The repository link
+    is the bare URL, which shows v1 while GitHub's default branch is
+    `master`.
+- **Module-scope `t()`.** The proof found five option lists resolved
+  at module load and moved them to render
+  ([The language proof](#the-language-proof)); a guard against new
+  ones is in [`triage.md`](../../../triage.md).
+- **The memory-probe copy ships without its link (R15).** Slice 7b.7
+  adds it with the Probe switch it points at; the copy's literal
+  labels are on its planning list
+  ([Milestone 7b → The probe's screen slices](../../07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
+- **What two tests prove.** `lib/i18n/rebuild.test.tsx`'s check that
+  a component above the rebuilt tree mounts once can't fail, since the
+  root can't remount its parent. It stays because the acceptance
+  criteria ask for it; the placement it stands for is proven by the
+  proof's rebuild checks (boot not re-run, theme kept, nothing
+  written). The E2E menu case asserts main's template by the
+  missing `reload` role (Acceptance criteria): non-empty labels alone
+  couldn't tell it from Electron's default menu.
+- **Two stacked PRs (developer, Q49).** Data, About, the gate and the
+  Diagnostics tab first; the language track and its canon second. The
+  proof's string fixes took one PR past CodeRabbit's 100-file cap.
+- **Step 1's focus after a rebuild** is 7.13's question
+  ([Slice 7.13 → Open questions](./13-onboarding-banners.md#open-questions)).
 
 ### The language proof
 
