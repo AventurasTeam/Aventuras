@@ -236,6 +236,10 @@ describe('resolveStoryEmbedderDisplay — effective dim', () => {
     expect(dimRow(viaProvider('prov-local', 'embed-512', 512))).toBe('512 dim (Matryoshka)')
   })
 
+  it('reads plain Matryoshka when a re-probe leaves the native dim below the effective dim', () => {
+    expect(dimRow(viaProvider('prov-local', 'embed-512', 1024))).toBe('1024 dim (Matryoshka)')
+  })
+
   it('has no row on a provider story without an effective dim', () => {
     expect(dimRow(viaProvider('prov-local', 'embed-1536'))).toBeNull()
   })

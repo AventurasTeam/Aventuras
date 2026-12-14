@@ -1430,6 +1430,7 @@ describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
       expect(newest).not.toBe(landed)
     })
     expect(screen.queryByText(failedLine)).toBeNull()
+    expect(screen.getByText('Ash and Ember')).toBeTruthy()
 
     failRetry(new Error('scan failed again'))
     expect(await screen.findByText(failedLine)).toBeTruthy()

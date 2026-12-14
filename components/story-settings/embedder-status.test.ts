@@ -195,6 +195,15 @@ describe('resolveEmbedderActionStates', () => {
       })
     })
 
+    it('generation over a running re-index', () => {
+      expect(
+        states({ generationBlocked: true, generationReason: GENERATING, reindexRunning: true }),
+      ).toEqual({
+        switchEmbedder: disabledWith(GENERATING),
+        reindexNow: disabledWith(GENERATING),
+      })
+    })
+
     it('a running re-index over a stored marker', () => {
       const busy = disabledWith('An embedder operation is already running for this story.')
       expect(states({ reindexRunning: true, swapMarkerStored: true })).toEqual({

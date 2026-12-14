@@ -21,8 +21,14 @@ export type EngineOp =
   | 'cancel_swap'
 
 // Start and resume resolve the switch's target; every other op the story's current model.
-const subjectOf = (op: EngineOp): EngineFailureSubject =>
-  op === 'swap_start' || op === 'resume' ? 'target' : 'current'
+const SUBJECT_OF_OP: Record<EngineOp, EngineFailureSubject> = {
+  reindex_now: 'current',
+  swap_start: 'target',
+  resume: 'target',
+  relabel: 'current',
+  decline_upgrade: 'current',
+  cancel_swap: 'current',
+}
 
 export type SwapResumeActions = {
   /** Exposed for the engine calls each surface keeps local (reindex, relabel). */
@@ -43,7 +49,7 @@ export type SwapResumeActions = {
 export function useSwapResumeActions(storyId: string | null): SwapResumeActions {
   const report = useCallback(
     (op: EngineOp, error: unknown) => {
-      const notice = engineFailureNotice(error, subjectOf(op))
+      const notice = engineFailureNotice(error, SUBJECT_OF_OP[op])
       if (notice.level === 'info') {
         toast.info(notice.message)
         return

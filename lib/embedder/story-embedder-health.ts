@@ -98,7 +98,7 @@ const REASON_KEY = {
 } as const satisfies Record<StoryEmbedderBrokenReason, string>
 
 export type StoryEmbedderReasonOpts = {
-  /** A switch marker is stored, or (Story Settings) a re-index is running. */
+  /** A switch marker is stored, or a re-index is running. */
   switchPending: boolean
   /** The installed listing failed; read only while health is `loading`. */
   listingFailed?: boolean
