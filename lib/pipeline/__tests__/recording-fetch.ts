@@ -21,7 +21,7 @@ export function recordingFetch(respond: Responder): {
 } {
   const requests: RecordedRequest[] = []
   const recorded = vi.fn<typeof fetch>(async (input, init) => {
-    const request = input instanceof Request ? input : new Request(input, init)
+    const request = new Request(input, init)
     const text = await request.clone().text()
     const entry: RecordedRequest = {
       url: request.url,

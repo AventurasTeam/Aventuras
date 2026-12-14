@@ -78,7 +78,7 @@ describe('AppActionsMenu navigation', () => {
   })
 
   // principles.md → Affordance loci: the hub opens above the story, so leaving isn't asked.
-  it('runs the hub through beforeNavigate alone, never through beforeLeaveStory', () => {
+  it('runs the hub entry and its GO TO jump through beforeNavigate alone, never beforeLeaveStory', () => {
     const held: (() => void)[] = []
     const beforeNavigate = vi.fn((proceed: () => void) => {
       held.push(proceed)

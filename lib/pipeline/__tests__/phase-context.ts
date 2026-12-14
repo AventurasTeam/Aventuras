@@ -1,9 +1,8 @@
 import type { DbCtx } from '@/lib/db'
 import { makeLogger } from '@/lib/diagnostics'
-import { currentStoryStore } from '@/lib/stores'
 
-import { preflightSnapshot } from '../runtime/preflight'
-import type { PhaseContext, PreflightSnapshot } from '../types'
+import { runPreflightSnapshot } from '../runtime/preflight'
+import type { PhaseContext } from '../types'
 
 export type PhaseContextOverrides = Partial<PhaseContext> &
   DbCtx &
@@ -27,13 +26,6 @@ export function phaseContextFor(overrides: PhaseContextOverrides): PhaseContext 
     runInTransaction: overrides.runInTransaction,
     storyId,
     branchId,
-    runSettings: overrides.runSettings ?? snapshotFor(storyId, branchId),
+    runSettings: overrides.runSettings ?? runPreflightSnapshot(storyId, branchId),
   }
-}
-
-// As driveRun takes it: the open story's settings only when it is this context's story.
-function snapshotFor(storyId: string | null, branchId: string): PreflightSnapshot {
-  const open = currentStoryStore.getCurrentStory()
-  const ownStory = open?.storyId === storyId && open.branchId === branchId
-  return preflightSnapshot(ownStory ? open.settings : undefined)
 }

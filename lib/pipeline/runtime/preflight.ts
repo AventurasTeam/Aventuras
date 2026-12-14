@@ -1,12 +1,20 @@
 import { modelConfigOf, resolveModel, resolveModelCapabilities } from '@/lib/ai'
 import type { StorySettings } from '@/lib/db'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, currentStoryStore } from '@/lib/stores'
 
 import type { ConfigResolverError, Pipeline, PreflightSnapshot } from '../types'
 
 // One snapshot for a run's pre-flight and a click's, so the two agree.
 export function preflightSnapshot(storySettings: StorySettings | undefined): PreflightSnapshot {
   return { appSettings: appSettingsStore.getAppSettings(), storySettings }
+}
+
+// A run's snapshot: the open story's overrides only when the run is on that story and branch,
+// since a story opened since has its own.
+export function runPreflightSnapshot(storyId: string | null, branchId: string): PreflightSnapshot {
+  const open = currentStoryStore.getCurrentStory()
+  const ownStory = open?.storyId === storyId && open.branchId === branchId
+  return preflightSnapshot(ownStory ? open.settings : undefined)
 }
 
 // Validates every resolver input against the snapshot, in phase order (declared order within a

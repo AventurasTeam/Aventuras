@@ -4,13 +4,7 @@ import type { GroupOutcome, MutationResult } from '@/lib/actions/types'
 import { pipelineRuns, type DbCtx } from '@/lib/db'
 import { logger, makeLogger, turnCaptureSink, type LogKind } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
-import {
-  currentStoryStore,
-  generationStore,
-  isBranchHeld,
-  RERUN_HELD,
-  type RunState,
-} from '@/lib/stores'
+import { generationStore, isBranchHeld, RERUN_HELD, type RunState } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 
 import { getPipeline, getPipelineSafe } from '../authoring/registry'
@@ -38,7 +32,7 @@ import {
 } from './action-port'
 import { checkConcurrencyContract } from './concurrency'
 import { pipelineEventBus } from './event-bus'
-import { preflightSnapshot, runPreflight } from './preflight'
+import { runPreflight, runPreflightSnapshot } from './preflight'
 
 class ActionLayerError extends Error {
   readonly detail: string
@@ -620,12 +614,10 @@ async function driveRun(
   // is an interrupt: a pre-flight failure would record a failed run instead of a deferred one.
   if (run.abortController.signal.aborted)
     return { tx: await abortRun(run, ctx, { reason: 'user-cancel' }) }
-  // Read past the begin and a predecessor's whole run: a story opened since has its own overrides.
-  const open = currentStoryStore.getCurrentStory()
-  const ownStory = open?.storyId === run.storyId && open.branchId === run.branchId
+  // Read past the begin and a predecessor's whole run.
   let preflight: Preflighted
   try {
-    const snapshot = preflightSnapshot(ownStory ? open.settings : undefined)
+    const snapshot = runPreflightSnapshot(run.storyId, run.branchId)
     const error = runPreflight(getPipeline(run.kind), snapshot)
     preflight = error === null ? { snapshot, error } : { error }
   } catch (e) {
