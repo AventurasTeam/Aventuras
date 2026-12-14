@@ -9,9 +9,9 @@ export type PhaseContextOverrides = Partial<PhaseContext> &
   Pick<PhaseContext, 'storyId' | 'branchId'>
 
 /**
- * A whole context for a phase a test drives itself. Each field is picked on its own, so a fixture
- * spread into `overrides` adds nothing; `runSettings` defaults to the snapshot pre-flight would
- * take now.
+ * A whole context for a phase a test drives itself. Each field is picked by name, so extra keys a
+ * fixture spreads into `overrides` stay out; `runSettings` defaults to the snapshot pre-flight
+ * would take now.
  */
 export function phaseContextFor(overrides: PhaseContextOverrides): PhaseContext {
   const { storyId, branchId } = overrides

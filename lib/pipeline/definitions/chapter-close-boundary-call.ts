@@ -23,7 +23,7 @@ export type BoundaryCallContext = Pick<
   'db' | 'branchId' | 'abortSignal' | 'actionId' | 'log'
 >
 
-/** What boundary's call reads from the stores, in one synchronous section. */
+/** What boundary's call reads from the stores and ctx.runSettings, in one synchronous section. */
 export type BoundaryCallInputs = {
   threshold: number
   activeThreads: readonly { title: string }[]

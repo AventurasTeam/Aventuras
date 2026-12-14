@@ -9,8 +9,8 @@ export function preflightSnapshot(storySettings: StorySettings | undefined): Pre
   return { appSettings: appSettingsStore.getAppSettings(), storySettings }
 }
 
-// A run's snapshot: the open story's overrides only when the run is on that story and branch,
-// since a story opened since has its own.
+// The open story's settings join only when the run is on that story and branch: a story opened
+// since its chain began has its own.
 export function runPreflightSnapshot(storyId: string | null, branchId: string): PreflightSnapshot {
   const open = currentStoryStore.getCurrentStory()
   const ownStory = open?.storyId === storyId && open.branchId === branchId

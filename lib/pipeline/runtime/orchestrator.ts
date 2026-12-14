@@ -614,7 +614,7 @@ async function driveRun(
   // is an interrupt: a pre-flight failure would record a failed run instead of a deferred one.
   if (run.abortController.signal.aborted)
     return { tx: await abortRun(run, ctx, { reason: 'user-cancel' }) }
-  // Read past the begin and a predecessor's whole run.
+  // Taken past the begin and a predecessor's whole run, so each run in a chain gets its own.
   let preflight: Preflighted
   try {
     const snapshot = runPreflightSnapshot(run.storyId, run.branchId)

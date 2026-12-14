@@ -72,7 +72,7 @@ export type MetadataCallOutcome =
   | { status: 'aborted' }
   | { status: 'failed'; error: PipelineError }
 
-/** What the metadata call reads from the stores, taken once before the phase's first await. */
+/** What the metadata call reads from the stores and ctx.runSettings, in one synchronous section. */
 export type MetadataCallInputs = {
   previousChapterSummary: string | null
   /** The branch's threads as the store holds them; the render keeps the open ones. */
