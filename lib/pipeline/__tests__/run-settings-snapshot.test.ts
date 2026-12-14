@@ -1,5 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { submitTurn } from '@/lib/actions'
+import { openStory } from '@/lib/actions/turns/__tests__/fixtures'
 import {
   definePipeline,
   runPipeline,
@@ -9,9 +11,34 @@ import {
   type PreflightSnapshot,
   type ResolverInput,
 } from '@/lib/pipeline'
-import { appSettingsStore, hydrateAppSettings, type AppSettingsSnapshot } from '@/lib/stores'
+import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
+import {
+  appSettingsStore,
+  entriesStore,
+  hydrateAppSettings,
+  type AppSettingsSnapshot,
+} from '@/lib/stores'
 
 import { expectRan, makeHarness, resetSingletons } from './harness'
+import { recordingFetch, sseReply } from './recording-fetch'
+
+// The retrieval phase's own coverage lives in per-turn-retrieval.test.ts; here it only lets the
+// turn through, where its real pass would reach for a DB bridge the harness has no counterpart for.
+vi.mock('@/lib/retrieval', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return { ...actual, runRetrieval: vi.fn(async () => OK_RETRIEVAL) }
+})
+
+// The retrieval phase resolves the story's embedder live; no bridge exists here to list through.
+vi.mock('@/lib/embedder/local/runtime', async (importOriginal) => {
+  const { installedModel } = await import('@/lib/embedder/__tests__/installed-fixtures')
+  return {
+    ...(await importOriginal<Record<string, unknown>>()),
+    listInstalledLocal: vi.fn(async () => [installedModel('Xenova/all-MiniLM-L6-v2')]),
+  }
+})
+
+const OK_RETRIEVAL = retrievalSuccess()
 
 const base = { affordance: 'invisible', gateBehavior: 'hard-gate', concurrencyPolicy: {} } as const
 
@@ -70,6 +97,51 @@ function recording(into: PreflightSnapshot[], then?: () => Promise<void>): Phase
     await then?.()
     return { status: 'completed' }
   }
+}
+
+// Two classifier profiles on one provider: the request's model id says which one a call ran on.
+const TURN_CONFIG = {
+  providers: [
+    {
+      id: 'prov-turn',
+      type: 'openai-compatible',
+      displayName: 'Local',
+      apiKey: 'sk-turn-0001',
+      endpoint: 'http://turn.example.test/v1',
+      favoriteModelIds: [],
+    },
+  ],
+  profiles: [
+    {
+      id: 'prof-narrative',
+      kind: 'narrative',
+      name: 'Narrative',
+      modelRef: { providerId: 'prov-turn', modelId: 'narrative-model' },
+    },
+    {
+      id: 'prof-classifier-a',
+      kind: 'agent',
+      name: 'Classifier A',
+      modelRef: { providerId: 'prov-turn', modelId: 'classifier-a' },
+    },
+    {
+      id: 'prof-classifier-b',
+      kind: 'agent',
+      name: 'Classifier B',
+      modelRef: { providerId: 'prov-turn', modelId: 'classifier-b' },
+    },
+  ],
+  assignments: { classifier: 'prof-classifier-a' },
+  defaultProviderId: 'prov-turn',
+  diagnostics: { enabled: false, debug_level_enabled: false },
+}
+
+// The fallback classifier's call: a 400 fails it at once, so the turn completes with no retry.
+function refused(): Response {
+  return new Response(JSON.stringify({ error: { message: 'refused' } }), {
+    status: 400,
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
 describe("a run's settings snapshot", () => {
@@ -163,5 +235,60 @@ describe("a run's settings snapshot", () => {
     expect(successor[0]).toBe(validated[1])
     expect(keyOf(origin[0])).toBe('sk-origin')
     expect(keyOf(successor[0])).toBe('sk-successor')
+  })
+})
+
+describe('a classifier slot moved mid-turn', () => {
+  beforeEach(() => resetSingletons())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetSingletons()
+  })
+
+  it("keeps the turn's fallback classifier on the old profile's model and moves the next turn's", async () => {
+    const { ctx, db } = await makeHarness()
+    await openStory(db, 's1', 'b1')
+    entriesStore.hydrate('b1', [])
+    expect(await hydrateAppSettings(async () => TURN_CONFIG)).toEqual({ status: 'ok' })
+    let moved = false
+    const server = recordingFetch(async (request) => {
+      if (request.body.stream !== true) return refused()
+      if (!moved) {
+        moved = true
+        await rewrite((settings) => ({
+          ...settings,
+          assignments: { ...settings.assignments, classifier: 'prof-classifier-b' },
+        }))
+      }
+      return sseReply(['The gate swings open.'])
+    })
+    vi.stubGlobal('fetch', server.fetch)
+    const classifierModels = (): unknown[] =>
+      server.requests
+        .filter((request) => request.body.stream !== true)
+        .map((request) => request.body.model)
+
+    const first = await submitTurn(
+      { storyId: 's1', branchId: 'b1' },
+      { content: 'I push the gate.', composerMode: 'do' },
+      ctx,
+    )
+
+    expect(expectRan(first).outcome).toBe('completed')
+    expect(moved).toBe(true)
+    const firstTurn = classifierModels()
+    expect(firstTurn.length).toBeGreaterThan(0)
+    expect(new Set(firstTurn)).toEqual(new Set(['classifier-a']))
+
+    const second = await submitTurn(
+      { storyId: 's1', branchId: 'b1' },
+      { content: 'I step through.', composerMode: 'do' },
+      ctx,
+    )
+
+    expect(expectRan(second).outcome).toBe('completed')
+    const secondTurn = classifierModels().slice(firstTurn.length)
+    expect(secondTurn.length).toBeGreaterThan(0)
+    expect(new Set(secondTurn)).toEqual(new Set(['classifier-b']))
   })
 })

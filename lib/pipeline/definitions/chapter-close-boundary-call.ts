@@ -5,7 +5,7 @@ import { closeCandidateWindow, type CloseCandidate } from '@/lib/chapters'
 import { storyEntries, type OpenRegionRow } from '@/lib/db'
 import { promptProse } from '@/lib/piggyback'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
-import { appSettingsStore, currentStoryStore, threadsStore } from '@/lib/stores'
+import { currentStoryStore, threadsStore } from '@/lib/stores'
 import { firstLastSentences, oneLine } from '@/lib/text'
 
 import { refineBoundaryReply } from './chapter-boundary-schema'
@@ -62,7 +62,7 @@ export function readBoundaryInputs(
       status: 'failed',
       error: { kind: 'orchestrator', detail: 'chapter-close: branch not loaded' },
     }
-  const settings = appSettingsStore.getAppSettings()
+  const settings = ctx.runSettings.appSettings
   return {
     threshold: open.settings.chapterTokenThreshold,
     activeThreads: [...threadsStore.getThreads(ctx.branchId).values()]

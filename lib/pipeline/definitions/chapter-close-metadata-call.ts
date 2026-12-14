@@ -11,13 +11,7 @@ import {
   type Thread,
 } from '@/lib/db'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
-import {
-  appSettingsStore,
-  chaptersStore,
-  currentStoryStore,
-  entitiesStore,
-  threadsStore,
-} from '@/lib/stores'
+import { chaptersStore, currentStoryStore, entitiesStore, threadsStore } from '@/lib/stores'
 import { oneLine } from '@/lib/text'
 import { resolveLeadLogged } from '@/lib/world'
 
@@ -103,7 +97,7 @@ export function readMetadataInputs(ctx: PhaseContext): MetadataCallInputs | Phas
       status: 'failed',
       error: { kind: 'orchestrator', detail: 'chapter-close: branch not loaded' },
     }
-  const settings = appSettingsStore.getAppSettings()
+  const settings = ctx.runSettings.appSettings
   const lead = resolveLeadLogged(
     entitiesStore.getEntities(ctx.branchId),
     ctx.branchId,
