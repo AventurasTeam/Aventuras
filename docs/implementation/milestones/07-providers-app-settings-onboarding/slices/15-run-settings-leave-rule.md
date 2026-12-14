@@ -626,13 +626,24 @@ Shipped as one PR, about 60 non-docs files, under CodeRabbit's cap.
   that records each request (`lib/pipeline/__tests__/recording-fetch.ts`),
   as `submit-turn.test.ts` runs real turns, not the mock-LLM server,
   which records no headers and is shared with E2E.
-- **Criterion 6 is a lint gate.** `eslint.config.js` bans
-  `appSettingsStore` under `lib/pipeline/definitions/**`, except
-  `per-turn-retrieval.ts` and tests: only the piggyback read has a
-  runtime test, and Milestone 7c edits the other read sites.
+- **Criterion 6 is also a lint gate.** `eslint.config.js` bans
+  importing `appSettingsStore` from the stores barrel, by its alias or
+  a relative path, and a dynamic import of the barrel, under
+  `lib/pipeline/definitions/**`, except `per-turn-retrieval.ts` and
+  tests: only the piggyback read has a runtime test, and Milestone 7c
+  edits the other read sites. `lib/ai/model.ts` stays on criterion 6's
+  grep and criterion 7's test.
+- **The field is typed `RunSettings`:** the snapshot's app settings
+  without `diagnostics`, and no story settings, so a phase can't read
+  what canon keeps live (the diagnostics gate, the open story's
+  settings). The orchestrator still hands every phase the one
+  `PreflightSnapshot` object pre-flight validated.
 - **App Settings is detected from the route name** through
   `hooks/use-route-name.ts` (`NavigationRouteContext`, which doesn't
-  throw outside a navigator). Only `Open App Settings` uses the surface
-  navigate; the reader's fixes and the hub keep `router.push`.
+  throw outside a navigator), against `APP_SETTINGS_ROUTE_NAMES`
+  (`components/app-settings/settings-links.ts`), which the pop check's
+  step-past set reads too. Of the ways into App Settings and the hub,
+  only the menu's `Open App Settings` uses the surface navigate; the
+  reader's fixes and the hub entry keep `router.push`.
 - **The kept `beforeLeaveStory` prop** has no scheduled consumer:
   `Return to Library` is in the [triage inbox](../../../triage.md).
