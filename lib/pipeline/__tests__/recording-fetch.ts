@@ -8,7 +8,7 @@ export type RecordedRequest = {
   body: Record<string, unknown>
 }
 
-/** Answers one request; `index` counts every request this fetch has seen. Awaited before answering. */
+/** Answers one request; `index` counts every request seen so far. Awaited before answering. */
 export type Responder = (request: RecordedRequest, index: number) => Response | Promise<Response>
 
 /**

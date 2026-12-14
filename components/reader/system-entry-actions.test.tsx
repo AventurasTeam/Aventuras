@@ -1266,7 +1266,7 @@ describe('useConfigFixAction', () => {
     expect(result.current?.label).toBe(t('reader:systemEntry.fixDefault'))
   })
 
-  // principles.md → Affordance loci: App Settings opens above the story, so a busy story asks nothing.
+  // principles.md → Affordance loci: App Settings opens above the story, so no busy-story prompt.
   it('pushes App Settings at once while a run on the story is in flight', () => {
     generationStore.startRun(inFlightRun('story_1'))
     const { result } = renderHook(() => useConfigFixAction('provider-missing', 'story_1'))
@@ -1340,8 +1340,7 @@ describe('useProfileFixAction', () => {
     expect(result.current).toBe(first)
   })
 
-  // generation-pipeline.md → Cut-off replies → Whose setting it was: the action follows where the
-  // slot's settings live now, inside the story.
+  // generation-pipeline.md → Cut-off replies → Whose setting it was.
   it('reads Fix story override and opens the Models tab when the story overrides the slot', () => {
     const { result } = renderHook(() => useProfileFixAction(true, true, 'story_1'))
     expect(result.current?.label).toBe('Fix story override')

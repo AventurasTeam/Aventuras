@@ -34,9 +34,8 @@ type AppActionsMenuProps = {
    */
   beforeNavigate?: (proceed: () => void) => void
   /**
-   * The story-leave guard, which no entry reads yet: App Settings and the Diagnostics Hub open
-   * above the story (principles.md → Affordance loci). Kept for canon's `Return to Library`, the
-   * exit that leaves the story's stack and guards itself through it, which no code builds yet.
+   * The story-leave guard, which no entry reads yet: App Settings and the Hub open above the story
+   * (principles.md → Affordance loci). Kept for the unbuilt `Return to Library` exit.
    * In-story surfaces pass `guardLeave`; off-story screens pass null, having no story to leave.
    */
   beforeLeaveStory: ((proceed: () => void) => void) | null

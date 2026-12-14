@@ -180,8 +180,7 @@ test.describe('periodic classifier — the gated pass', () => {
     await page.waitForURL(/\/world\//)
     await expect(memoryBanner.updating(page)).toBeVisible()
     await expect(storyLeave.dialog(page)).toHaveCount(0)
-    // The hub opens above the story: no leave dialog, and Back returns to World with the pass
-    // still running under the banner.
+    // The hub opens above the story: no leave dialog; Back returns with the pass still running.
     await chrome.actionsTrigger(page).click()
     await chrome.diagnosticsHubRow(page).click()
     await page.waitForURL(/\/diagnostics/)

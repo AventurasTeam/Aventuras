@@ -571,9 +571,8 @@ export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOve
 
 /**
  * `Fix profile` to App Settings, or `Fix story override` to the Models tab when the story
- * overrides the slot now, whoever's setting the failure named (generation-pipeline.md → Cut-off
- * replies → Whose setting it was). Memoized: the reader hands it to every row, so a fresh identity
- * would re-render each per chunk.
+ * overrides the slot now (generation-pipeline.md → Cut-off replies → Whose setting it was).
+ * Memoized: the reader hands it to every row, so a fresh identity re-renders each per chunk.
  */
 export function useProfileFixAction(
   enabled: boolean,

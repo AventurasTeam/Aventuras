@@ -362,9 +362,8 @@ module.exports = defineConfig([
     },
   },
 
-  // A phase reads the run's settings snapshot (PhaseContext.runSettings); a live read mid-run sees
-  // edits the run's pre-flight never did. Repeats the expo-sqlite path, since this entry replaces
-  // the one above.
+  // Phases read ctx.runSettings: a live read mid-run sees edits pre-flight never did.
+  // Repeats the expo-sqlite path, since this entry replaces the one above.
   {
     files: ['lib/pipeline/definitions/**/*.ts'],
     ignores: ['lib/pipeline/definitions/per-turn-retrieval.ts', '**/*.test.ts', '**/__tests__/**'],

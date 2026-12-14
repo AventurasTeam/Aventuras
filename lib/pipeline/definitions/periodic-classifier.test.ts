@@ -1208,8 +1208,7 @@ describe('periodicClassifierPhase', () => {
       }
     }
 
-    // After ctxWith, which resets the stores; the pass runs on a snapshot taken after the write, as
-    // its pre-flight would take it.
+    // After ctxWith (resets the stores); snapshot taken after the write, as pre-flight would.
     async function wireClassifier(h: Harness, timeout?: number): Promise<PhaseContext> {
       const [profile] = CLASSIFIER_WIRED_CONFIG.profiles
       await hydrateAppSettings(async () => ({

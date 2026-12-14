@@ -126,7 +126,7 @@ describe('getModel', () => {
     expect(model).toMatchObject({ modelId: 'my-model' })
   })
 
-  // generation-pipeline.md → A run's settings: the provider is the resolved config's, not the store's.
+  // generation-pipeline.md → A run's settings: the provider is the handed config's, not the store's.
   it("sends to the handed provider's endpoint with its key, whatever the live store holds under that id", async () => {
     appSettings.providers = [
       {
