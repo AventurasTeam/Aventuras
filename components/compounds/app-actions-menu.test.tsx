@@ -27,10 +27,15 @@ vi.mock('@/hooks/use-surface-navigate', () => ({ useSurfaceNavigate: () => surfa
 // Stubbed: the real hook pulls in react-native's Flow source, which the unit bundler can't parse.
 vi.mock('@/hooks/use-is-route-focused', () => ({ useIsRouteFocused: () => true }))
 
+// Stubbed for the same reason; each case sets the route the menu renders in.
+const routeName = vi.hoisted(() => ({ current: undefined as string | undefined }))
+vi.mock('@/hooks/use-route-name', () => ({ useRouteName: () => routeName.current }))
+
 const STORY = { storyId: 'story_1', branchId: 'br_1', surface: 'world' as const }
 
 beforeEach(() => {
   captured.props = null
+  routeName.current = undefined
   router.push.mockReset()
   surfaceNavigate.mockReset()
 })
@@ -108,6 +113,58 @@ describe('AppActionsMenu navigation', () => {
     expect(captured.props?.goTo).toBeUndefined()
     captured.props?.onOpenDiagnosticsHub()
     expect(router.push).toHaveBeenCalledWith('/diagnostics')
+  })
+})
+
+describe('AppActionsMenu Open App Settings', () => {
+  it('offers it on an in-story surface', () => {
+    routeName.current = 'world/[branchId]'
+    render(<AppActionsMenu story={STORY} beforeLeaveStory={leaveAtOnce} />)
+    expect(captured.props?.onOpenAppSettings).toBeTypeOf('function')
+  })
+
+  it('offers it on the story list', () => {
+    routeName.current = 'index'
+    render(<AppActionsMenu beforeLeaveStory={null} />)
+    expect(captured.props?.onOpenAppSettings).toBeTypeOf('function')
+  })
+
+  // actions-menu.md → Curated core: an APP entry self-omits on its own surface.
+  it('omits it on App Settings itself', () => {
+    routeName.current = 'settings/index'
+    render(<AppActionsMenu beforeLeaveStory={null} />)
+    expect(captured.props).not.toBeNull()
+    expect(captured.props?.onOpenAppSettings).toBeUndefined()
+  })
+
+  // principles.md → Affordance loci: only the surface's unsaved-changes guard runs, and the surface
+  // navigate pops back to an App Settings already in the stack rather than pushing a second one.
+  it('runs beforeNavigate first, and surface-navigates to /settings only once it proceeds', () => {
+    routeName.current = 'world/[branchId]'
+    const held: (() => void)[] = []
+    const beforeNavigate = vi.fn((proceed: () => void) => {
+      held.push(proceed)
+    })
+    const beforeLeaveStory = vi.fn((proceed: () => void) => proceed())
+    render(
+      <AppActionsMenu
+        story={STORY}
+        beforeNavigate={beforeNavigate}
+        beforeLeaveStory={beforeLeaveStory}
+      />,
+    )
+
+    captured.props?.onOpenAppSettings?.()
+    expect(beforeNavigate).toHaveBeenCalledTimes(1)
+    // Held by a dirty surface: a user who stays never navigates.
+    expect(surfaceNavigate).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
+
+    held.forEach((proceed) => proceed())
+    expect(surfaceNavigate).toHaveBeenCalledTimes(1)
+    expect(surfaceNavigate).toHaveBeenCalledWith('/settings')
+    expect(router.push).not.toHaveBeenCalled()
+    expect(beforeLeaveStory).not.toHaveBeenCalled()
   })
 })
 

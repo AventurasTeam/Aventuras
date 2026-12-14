@@ -38,6 +38,42 @@ export const DiagnosticsOff: Story = {
   },
 }
 
+// actions-menu.md → Curated core: `APP` runs Open App Settings, then the hub.
+export const OpenAppSettingsListedFirst: Story = {
+  args: { diagnosticsEnabled: true, onOpenDiagnosticsHub: fn(), onOpenAppSettings: fn() },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
+    const appSettings = await screen.findByRole('option', { name: 'Open App Settings' })
+    const hub = screen.getByRole('option', { name: 'Diagnostics Hub' })
+    expect(appSettings.compareDocumentPosition(hub) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await userEvent.click(appSettings)
+    await waitFor(() => expect(args.onOpenAppSettings).toHaveBeenCalledTimes(1))
+    expect(args.onOpenDiagnosticsHub).not.toHaveBeenCalled()
+  },
+}
+
+// No handler (App Settings itself) → entry absent, not disabled.
+export const OpenAppSettingsAbsentWithoutHandler: Story = {
+  args: { diagnosticsEnabled: true, onOpenDiagnosticsHub: fn() },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
+    // The hub row proves the overlay rendered its APP group before asserting absence.
+    await screen.findByRole('option', { name: 'Diagnostics Hub' })
+    expect(screen.queryByRole('option', { name: 'Open App Settings' })).toBeNull()
+  },
+}
+
+// Not gated on diagnostics: the entry stays when the hub entry goes.
+export const OpenAppSettingsWithDiagnosticsOff: Story = {
+  args: { diagnosticsEnabled: false, onOpenDiagnosticsHub: fn(), onOpenAppSettings: fn() },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: /Actions/ }))
+    expect(await screen.findByRole('option', { name: 'Open App Settings' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Diagnostics Hub' })).toBeNull()
+  },
+}
+
 // `blocked` gates the trigger as well as the shortcut; `hotkeyEnabled` gates only
 // the shortcut (actions-menu.md → Inert under a blocking overlay).
 export const BlockedIgnoresShortcutAndTrigger: Story = {

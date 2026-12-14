@@ -6,8 +6,12 @@ import { buildGoToGroup, type InStoryContext } from '@/components/compounds/go-t
 import { buildStoryToolsGroup } from '@/components/compounds/story-tools-group'
 import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
+import { useRouteName } from '@/hooks/use-route-name'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { chapterOverlaysStore } from '@/lib/stores'
+
+// actions-menu.md → Curated core: an `APP` entry self-omits on its own surface.
+const APP_SETTINGS_ROUTE = 'settings/index'
 
 type AppActionsMenuProps = {
   contextual?: ActionGroup
@@ -63,6 +67,7 @@ export function AppActionsMenu({
   // background-screen bug silently, and nothing would fail.
   const hotkeyEnabled = useIsRouteFocused()
   const diagnosticsEnabled = useDiagnosticsGate().effectiveEnabled
+  const onSettingsSurface = useRouteName() === APP_SETTINGS_ROUTE
   const jump = (go: () => void) => {
     if (beforeNavigate) beforeNavigate(go)
     else go()
@@ -80,6 +85,9 @@ export function AppActionsMenu({
     <AppActionsMenuPure
       diagnosticsEnabled={diagnosticsEnabled}
       onOpenDiagnosticsHub={() => jump(() => router.push('/diagnostics'))}
+      onOpenAppSettings={
+        onSettingsSurface ? undefined : () => jump(() => surfaceNavigate('/settings'))
+      }
       contextual={contextual}
       goTo={story != null ? buildGoToGroup(story, navigateGoTo) : undefined}
       storyTools={storyTools}
