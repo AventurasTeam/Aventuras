@@ -224,6 +224,12 @@ describe('appMenuTemplate', () => {
     expect(labelOf('darwin', 'hide')).toBe('L:hideApp TestApp')
   })
 
+  it('puts the app name in for every {app} a label holds', () => {
+    const strings: MainMenuStrings = { ...STUB, aboutApp: '{app} L:aboutApp {app}' }
+    const items = flatten(appMenuTemplate('darwin', strings, APP_NAME))
+    expect(items.find((item) => item.role === 'about')?.label).toBe('TestApp L:aboutApp TestApp')
+  })
+
   it('puts an app name holding $ patterns in literally', () => {
     const items = flatten(appMenuTemplate('darwin', STUB, 'A$&B$1'))
     expect(items.find((item) => item.role === 'about')?.label).toBe('L:aboutApp A$&B$1')
