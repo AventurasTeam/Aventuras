@@ -1,16 +1,16 @@
 import type { LanguageModel } from 'ai'
 
+import type { ProviderInstance } from '../db'
 import { createProviderModel, type ProviderModelOptions } from './providers'
 import { findTestProvider } from './stub/test-provider-registry'
-import type { ProviderInstanceWithStub } from './types'
 
 export function getModel(
   providerId: string,
   modelId: string,
   options: Omit<ProviderModelOptions, 'fetch'>,
-  providers: readonly ProviderInstanceWithStub[],
+  providers: readonly ProviderInstance[],
 ): LanguageModel {
-  // The call's resolved config, so a run keeps its own provider; then the test-only registry.
+  // The providers the call resolved against, so a run keeps its own; then the test-only registry.
   const provider = providers.find((p) => p.id === providerId) ?? findTestProvider(providerId)
 
   if (provider === undefined) {
