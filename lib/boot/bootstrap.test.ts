@@ -94,7 +94,7 @@ describe('runBootstrap', () => {
     expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('p1')
   })
 
-  it('absent row → ok with defaults', async () => {
+  it('a fresh database boots ok on the inserted defaults', async () => {
     const r = await runBootstrap(ctx, BOOT)
     expect(r).toEqual({ status: 'ok' })
     expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
