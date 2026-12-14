@@ -131,19 +131,30 @@ describe('useStoryLeaveGuard', () => {
     })
   })
 
-  // In-story moves never ask: a pop onto any in-story screen keeps the story open.
+  // A pop onto an in-story screen, or onto App Settings or the hub opened above the story, keeps
+  // the story open (principles.md → Affordance loci).
   it.each([
     'reader-composer/[branchId]',
     'world/[branchId]',
     'plot/[branchId]',
     'chapter-timeline/[branchId]',
     'story-settings/[storyId]',
+    'settings/index',
+    'diagnostics/index',
   ])('lets a back that lands on %s through', (below) => {
     nav.routes = [HOME, { key: 'below', name: below }, WORLD]
     nav.routeKey = 'world'
     generationStore.startRun(inFlightRun('story_1'))
     renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
     expect(nav.preventRemove).toBe(false)
+  })
+
+  it('holds a back from World that lands on the story list while a run is in flight', () => {
+    nav.routes = [HOME, WORLD]
+    nav.routeKey = 'world'
+    generationStore.startRun(inFlightRun('story_1'))
+    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    expect(nav.preventRemove).toBe(true)
   })
 
   it('holds nothing while the story is idle', () => {

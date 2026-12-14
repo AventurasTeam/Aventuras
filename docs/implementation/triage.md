@@ -1331,3 +1331,15 @@ slice-planning gate forces its resolution before that slice is planned.
   walk must own the whole `app.evaluate` call, since Playwright
   serialises the function into main. **Settled by** the shared helpers,
   or recording that the copies stay.
+
+- **`Return to Library` has no milestone.** Canon lists it first in the
+  Actions menu's `APP` group
+  ([actions-menu.md → Curated core](../ui/patterns/actions-menu.md#curated-core)),
+  and the story-leave modal names it as the exit from App Settings or
+  the hub that guards itself
+  ([principles.md → Affordance loci](../ui/principles.md#affordance-loci)).
+  No milestone or slice builds it: Milestone 7b's Slice 7b.4 lists it as
+  out of scope. Since Slice 7.15 the menu's `beforeLeaveStory` prop and
+  each in-story route's `guardLeave` stay wired for it, and no entry
+  calls them (2026-12-14). **Settled by** routing it to a milestone, or
+  removing the prop until the entry is built.

@@ -72,17 +72,13 @@ describe('AppActionsMenu navigation', () => {
     expect(router.push).toHaveBeenCalledWith('/diagnostics')
   })
 
-  it('wraps only the jump that leaves the story in beforeLeaveStory, inside beforeNavigate', () => {
-    const order: string[] = []
-    const beforeNavigate = vi.fn((proceed: () => void) => {
-      order.push('dirty-guard')
-      proceed()
-    })
+  // principles.md → Affordance loci: the hub opens above the story, so leaving isn't asked.
+  it('runs the hub through beforeNavigate alone, never through beforeLeaveStory', () => {
     const held: (() => void)[] = []
-    const beforeLeaveStory = vi.fn((proceed: () => void) => {
-      order.push('story-leave')
+    const beforeNavigate = vi.fn((proceed: () => void) => {
       held.push(proceed)
     })
+    const beforeLeaveStory = vi.fn((proceed: () => void) => proceed())
     render(
       <AppActionsMenu
         story={STORY}
@@ -91,15 +87,19 @@ describe('AppActionsMenu navigation', () => {
       />,
     )
 
-    entry('open-reader')?.onActivate()
-    expect(surfaceNavigate).toHaveBeenCalledWith('/reader-composer/br_1')
+    captured.props?.onOpenDiagnosticsHub()
+    expect(beforeNavigate).toHaveBeenCalledTimes(1)
+    expect(router.push).not.toHaveBeenCalled()
+
+    held.forEach((proceed) => proceed())
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledWith('/diagnostics')
     expect(beforeLeaveStory).not.toHaveBeenCalled()
 
-    captured.props?.onOpenDiagnosticsHub()
-    expect(order).toEqual(['dirty-guard', 'dirty-guard', 'story-leave'])
-    expect(router.push).not.toHaveBeenCalled()
-    held.forEach((proceed) => proceed())
-    expect(router.push).toHaveBeenCalledWith('/diagnostics')
+    entry('open-reader')?.onActivate()
+    held.at(-1)?.()
+    expect(surfaceNavigate).toHaveBeenCalledWith('/reader-composer/br_1')
+    expect(beforeLeaveStory).not.toHaveBeenCalled()
   })
 
   it('omits GO TO off-story, where Diagnostics pushes with no story to leave', () => {

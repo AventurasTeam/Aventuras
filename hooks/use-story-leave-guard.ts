@@ -13,13 +13,16 @@ import { cancelStoryRuns, generationStore, isStoryBusy, type TxState } from '@/l
 
 import { isUnsavedPopArmed, registerStoryLeavePop } from './leave-guard-chain'
 
-// Root-stack route names of the in-story surfaces (app/<name>.tsx).
+// Root-stack route names (app/<name>.tsx) a pop can land on without leaving the story: the
+// in-story surfaces, and App Settings and the hub, which open above the story.
 const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
   'reader-composer/[branchId]',
   'world/[branchId]',
   'plot/[branchId]',
   'chapter-timeline/[branchId]',
   'story-settings/[storyId]',
+  'settings/index',
+  'diagnostics/index',
 ])
 
 // No story or branch resolved: the story isn't the open one, so nothing on it can be in flight.

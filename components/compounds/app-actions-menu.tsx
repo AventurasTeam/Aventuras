@@ -30,7 +30,9 @@ type AppActionsMenuProps = {
    */
   beforeNavigate?: (proceed: () => void) => void
   /**
-   * Wraps story-leaving jumps (the Diagnostics Hub) inside `beforeNavigate`; `GO TO` skips it.
+   * The story-leave guard, which no entry reads yet: App Settings and the Diagnostics Hub open
+   * above the story (principles.md → Affordance loci). Kept for canon's `Return to Library`, the
+   * exit that leaves the story's stack and guards itself through it, which no code builds yet.
    * In-story surfaces pass `guardLeave`; off-story screens pass null, having no story to leave.
    */
   beforeLeaveStory: ((proceed: () => void) => void) | null
@@ -52,7 +54,6 @@ export function AppActionsMenu({
   story,
   closeChapter,
   beforeNavigate,
-  beforeLeaveStory,
   blocked,
   onOpenChange,
 }: AppActionsMenuProps) {
@@ -64,10 +65,6 @@ export function AppActionsMenu({
   const diagnosticsEnabled = useDiagnosticsGate().effectiveEnabled
   const jump = (go: () => void) => {
     if (beforeNavigate) beforeNavigate(go)
-    else go()
-  }
-  const leaveStory = (go: () => void) => {
-    if (beforeLeaveStory) beforeLeaveStory(go)
     else go()
   }
   const navigateGoTo = (path: string) => jump(() => surfaceNavigate(path))
@@ -82,7 +79,7 @@ export function AppActionsMenu({
   return (
     <AppActionsMenuPure
       diagnosticsEnabled={diagnosticsEnabled}
-      onOpenDiagnosticsHub={() => jump(() => leaveStory(() => router.push('/diagnostics')))}
+      onOpenDiagnosticsHub={() => jump(() => router.push('/diagnostics'))}
       contextual={contextual}
       goTo={story != null ? buildGoToGroup(story, navigateGoTo) : undefined}
       storyTools={storyTools}
