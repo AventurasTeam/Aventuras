@@ -251,6 +251,17 @@ to a fixed parent.
   screen instead of pushing a second one, and hands it the link's
   selection (row, tab), which the screen then shows. A surface with a
   dirty save session raises its navigate-away guard first.
+- **One story at a time**: the stack holds one story's screens. When a
+  screen opens another story (the reader, World, Plot or Chapter
+  Timeline loading it), every screen of any other story leaves the
+  stack, its Story Settings included, and App Settings and the
+  Diagnostics Hub stay where they are, in order, so Return from the new
+  story walks back through them to the story list. Viewing another
+  story's Story Settings without opening it, as App Settings' Embedding
+  models rows do, changes nothing. While the active story is busy the
+  opening asks first
+  ([Affordance loci](#affordance-loci)); another branch of the same
+  story is the same story and opens as usual.
 - **One-shot return targets**: certain entry paths may register an
   override consumed by the next Return. **None is registered today.**
   `Edit info` on a story-list card — the case this provision was
@@ -559,8 +570,11 @@ World, Plot, Chapter Timeline), not on each link, and comes up over
 that screen before it shows anything; another story's Story Settings
 opens no story and doesn't ask. `Stay` goes back to the screen the
 user came from without opening the other story; `Cancel & leave` opens
-it once the active story is idle. Another branch of the active story
-is the same story and opens without it.
+it once the active story is idle, and the active story's screens leave
+the stack
+([Stack-aware Return → One story at a time](#stack-aware-return)).
+Another branch of the active story is the same story and opens without
+it.
 
 ### Background pipelines
 

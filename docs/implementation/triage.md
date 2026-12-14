@@ -1362,7 +1362,8 @@ slice-planning gate forces its resolution before that slice is planned.
   hub onto a route of the same story only, `Open App Settings` pushes
   rather than pop back to an App Settings off the story's stack, and a
   screen that opens another story asks first while the open one is
-  busy. An idle story is still replaced unasked.
+  busy, then drops every other story's screens from the stack (one
+  story at a time).
   Slice 7.8's drain kick also targets the story left open
   ([its notes](./milestones/07-providers-app-settings-onboarding/slices/08-local-embedder-install.md#deviations-from-the-brief)).
   The open story's lifetime itself is undecided (2026-12-14). **Settled by**

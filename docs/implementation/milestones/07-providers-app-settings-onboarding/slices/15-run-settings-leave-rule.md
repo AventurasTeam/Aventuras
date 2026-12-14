@@ -377,9 +377,8 @@ the rest:
 - `Return to Library`: no code builds it, and it guards itself when built
   (C4).
 - The open story's lifetime: a story stays open after the user leaves
-  it, and an idle one is replaced unasked by the next story opened (the
-  [triage inbox](../../../triage.md)). This slice asks only before a
-  busy story is replaced.
+  it for the Library (the [triage inbox](../../../triage.md)). This
+  slice covers only another story opening over it.
 - Moving a run's provider embeds onto the snapshot (decided against,
   C4), and Story Settings' run gate, which stays (R5).
 - The live reads before a run starts, which a run's own pre-flight
@@ -663,6 +662,26 @@ Shipped as one PR, about 60 non-docs files, under CodeRabbit's cap.
   [Affordance loci](../../../../ui/principles.md#affordance-loci) gains
   the case. The developer took this with the pop check above, in this
   PR.
+- **One story at a time in the stack (Q53).** The follow-up's own review
+  found the surface navigate could still leave a busy story unasked: with
+  B opened over A's screens and running, a second App Settings, A's
+  Embedding models row, then A's Story Settings' `GO TO` Reader found
+  A's reader still in the stack and dismissed down to it, past B's
+  screens and both guards, while that reader, still mounted, never
+  opened A. The developer chose one story's screens at a time over
+  making the pop-back conditional: when `useOpenRouteStory` opens a
+  story other than the open one, it drops every other story's screens
+  from the stack in one reset (`dropStackRoutes`,
+  `hooks/use-replace-story-stack.ts`), Story Settings included, and
+  keeps App Settings and the hub in place, in order, so Back from the
+  new story walks back through them to the Library. Viewing another
+  story's Story Settings doesn't trigger it, and neither does a branch
+  of the same story; while the open story is busy it runs after
+  `Cancel & leave`. A screen it would drop that holds unsaved work
+  skips the reset, as `replaceStoryStack` does, since its guard would
+  swallow it. The pop check's story test stays as a backstop.
+  [Stack-aware Return](../../../../ui/principles.md#stack-aware-return)
+  gains the rule.
 
 ### Implementer choices
 

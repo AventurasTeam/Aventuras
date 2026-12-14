@@ -637,7 +637,9 @@ Consumers: 7.7, 7.14, and Milestone 7b.
   no code builds yet, guards itself. Another story reached from it (its
   Embedding models story row, then that story's reader) asks before its
   screen opens it while this one is busy, as any screen opening a story
-  does; its Story Settings opens no story and doesn't ask.
+  does; its Story Settings opens no story and doesn't ask. Once it
+  opens, this story's screens leave the stack: it holds one story at a
+  time, with App Settings and the hub kept in place.
 - **A way in.** The Actions menu's APP group holds only the hub entry
   (`components/compounds/app-actions-menu-pure.tsx:36-48`), though
   canon lists `Open App Settings` there. 7.15 adds it, absent on App
