@@ -106,7 +106,7 @@ export const PickReachesOnChangeOnly: Story = {
 }
 
 // Reads the applied language at its own render, so the remount hands it the new one, as
-// onboarding's Step 1 will (7.13).
+// onboarding's Step 1 will (M7.13).
 function PickerOnApplied() {
   return <LanguagePicker value={appliedUiLanguage()} onChange={rebuildInUiLanguage} />
 }
@@ -150,5 +150,6 @@ export const RebuildFromOpenPicker: Story = {
     expect(await optionNames()).toHaveLength(bundledUiLanguages().length)
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument())
+    await waitFor(() => expect(overlayMarks()).toEqual(before))
   },
 }
