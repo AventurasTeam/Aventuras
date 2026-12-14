@@ -628,6 +628,15 @@ describe('swap entry points resolve their target live', () => {
 
     await expect(started).rejects.toBeInstanceOf(SwapConfigError)
     await expect(started).rejects.toMatchObject({ reason: 'model-files-missing' })
+    await expect(started).rejects.toMatchObject({
+      failure: {
+        ok: false,
+        reason: 'model-files-missing',
+        modelId: GEMMA,
+        missingFiles: ['model_quantized.onnx_data'],
+        corruptMeta: false,
+      },
+    })
     expect(startSwap).not.toHaveBeenCalled()
   })
 
