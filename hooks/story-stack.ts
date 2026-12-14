@@ -5,7 +5,7 @@ type StackRoute = { key: string; name: string; params?: object }
 const STORY_SETTINGS_ROUTE = 'story-settings/[storyId]'
 
 // Root-stack route names (app/<name>.tsx) of the in-story surfaces.
-export const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
+const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
   'reader-composer/[branchId]',
   'world/[branchId]',
   'plot/[branchId]',
