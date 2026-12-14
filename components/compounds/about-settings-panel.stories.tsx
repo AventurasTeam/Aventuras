@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n'
 
 import { AboutSettingsPanel } from './about-settings-panel'
 
-// Literals, not the module's constants: the expectation isn't the value the panel renders.
+// Literals, not the module's constants, so a wrong URL in the module fails here.
 const REPOSITORY = 'https://github.com/AventurasTeam/Aventuras'
 const LICENCE = 'https://github.com/AventurasTeam/Aventuras/blob/main/LICENSE.md'
 
@@ -49,6 +49,20 @@ export const DesktopWithOsVersion: Story = {
     await userEvent.click(screen.getByRole('link', { name: REPOSITORY }))
     await waitFor(() => expect(args.onOpenUrl).toHaveBeenCalledWith(REPOSITORY))
     await userEvent.click(screen.getByRole('link', { name: t('settings:about.licenceName') }))
+    await waitFor(() => expect(args.onOpenUrl).toHaveBeenLastCalledWith(LICENCE))
+    expect(args.onOpenUrl).toHaveBeenCalledTimes(2)
+  },
+}
+
+/** Enter on a focused link opens its URL, as a click does. */
+export const EnterOpensALink: Story = {
+  args: { version: '1.0.0', osName: 'Linux', osVersion: null, onOpenUrl: fn() },
+  play: async ({ args }) => {
+    ;(await screen.findByRole('link', { name: REPOSITORY })).focus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(args.onOpenUrl).toHaveBeenCalledWith(REPOSITORY))
+    screen.getByRole('link', { name: t('settings:about.licenceName') }).focus()
+    await userEvent.keyboard('{Enter}')
     await waitFor(() => expect(args.onOpenUrl).toHaveBeenLastCalledWith(LICENCE))
     expect(args.onOpenUrl).toHaveBeenCalledTimes(2)
   },
