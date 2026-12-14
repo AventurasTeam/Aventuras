@@ -28,7 +28,7 @@ export function useColdOpenStory(
     let current = true
     void openRouteStory(branchId, () => current)
       .then((result) => {
-        if (!current || result.status === 'ok' || result.status === 'stayed') return
+        if (!current || result.status === 'ok') return
         // `failed` is logged where it's detected; `no-story` is logged nowhere else.
         if (result.status === 'no-story')
           logger.warn(`app.${surface}_story_not_found`, { branchId })

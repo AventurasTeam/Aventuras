@@ -19,20 +19,18 @@ import {
 const ctx = { db, runInTransaction }
 const alwaysCurrent = () => true
 
-export type OpenRouteStoryResult = LoadOpenStoryResult | { status: 'stayed' }
-
-type Pending = { busy: OpenStory; answer: (leave: boolean) => void }
+type Pending = { busy: OpenStory; proceed: () => void }
 
 /**
  * Opens an in-story route's branch. While the open story is busy, another story's branch waits
  * behind the story-leave dialog (principles.md → Affordance loci): Cancel & leave cancels its
- * runs, waits for idle, then loads; Stay loads nothing and goes back.
+ * runs, waits for idle, then loads; Stay goes back, and the promise never settles.
  */
 export function useOpenRouteStory(): {
   openRouteStory: (
     branchId: string,
     isCurrentRequest?: () => boolean,
-  ) => Promise<OpenRouteStoryResult>
+  ) => Promise<LoadOpenStoryResult>
   dialog: JSX.Element | null
 } {
   const router = useRouter()
@@ -41,16 +39,14 @@ export function useOpenRouteStory(): {
   const [leaving, setLeaving] = useState(false)
 
   const openRouteStory = useCallback(
-    async (branchId: string, isCurrentRequest = alwaysCurrent): Promise<OpenRouteStoryResult> => {
+    async (branchId: string, isCurrentRequest = alwaysCurrent): Promise<LoadOpenStoryResult> => {
       const open = currentStoryStore.getCurrentStory()
       if (open != null && isStoryBusy(generationStore.getTxState(), open.storyId, open.branchId)) {
         const storyId = await readBranchStoryId(db, branchId)
         if (!isCurrentRequest()) return { status: 'cancelled' }
-        if (storyId != null && storyId !== open.storyId) {
-          const leave = await new Promise<boolean>((answer) => setPending({ busy: open, answer }))
-          if (!leave) return { status: 'stayed' }
-          if (!isCurrentRequest()) return { status: 'cancelled' }
-        }
+        // A gone branch asks too: its failed open leaves for the story list past the busy story.
+        if (storyId !== open.storyId)
+          await new Promise<void>((proceed) => setPending({ busy: open, proceed }))
       }
       return loadOpenStory(branchId, ctx, isCurrentRequest)
     },
@@ -60,20 +56,19 @@ export function useOpenRouteStory(): {
   const stay = useCallback(() => {
     if (pending == null) return
     setPending(null)
-    pending.answer(false)
     if (router.canGoBack()) router.back()
     else router.replace(readerHref(pending.busy.branchId))
   }, [pending, router])
 
   const confirmLeave = useCallback(() => {
     if (pending == null || leaving) return
-    const { busy, answer } = pending
+    const { busy, proceed } = pending
     setLeaving(true)
     cancelStoryRuns(busy.storyId, busy.branchId).then(
       () => {
         setLeaving(false)
         setPending(null)
-        answer(true)
+        proceed()
       },
       (error: unknown) => {
         setLeaving(false)

@@ -163,14 +163,19 @@ describe('useOpenRouteStory', () => {
     expect(await opened).toBe(LOADED)
   })
 
-  it('Stay loads nothing and goes back to the screen it came from', async () => {
+  // The route is leaving, so nothing is handed back for its open to act on.
+  it('Stay loads nothing, goes back to the screen it came from, and never settles', async () => {
     openStoryA()
     generationStore.startRun(inFlightRun())
     const { result, opened } = await openStoryB()
+    let settled = false
+    void opened.then(() => (settled = true))
 
-    act(() => result.current.dialog?.props.onStay())
+    await act(async () => {
+      result.current.dialog?.props.onStay()
+    })
 
-    expect(await opened).toEqual({ status: 'stayed' })
+    expect(settled).toBe(false)
     expect(mocks.router.back).toHaveBeenCalledOnce()
     expect(mocks.load).not.toHaveBeenCalled()
     expect(mocks.cancel).not.toHaveBeenCalled()
@@ -214,14 +219,14 @@ describe('useOpenRouteStory', () => {
     expect(await opened).toBe(LOADED)
   })
 
-  // loadOpenStory answers a missing branch itself, and the route leaves as it does today.
-  it('loads a branch with no story at once', async () => {
+  // Its failed open would leave for the story list, past the busy story's screens.
+  it('asks before opening a branch with no story', async () => {
     openStoryA()
     generationStore.startRun(inFlightRun())
     mocks.storyOf.mockResolvedValue(null)
-    const { result, opened } = await openStoryB()
-    expect(result.current.dialog?.props.open).toBe(false)
-    expect(await opened).toBe(LOADED)
+    const { result } = await openStoryB()
+    expect(result.current.dialog?.props.open).toBe(true)
+    expect(mocks.load).not.toHaveBeenCalled()
   })
 
   it('drops a request the route abandoned while it read the branch', async () => {

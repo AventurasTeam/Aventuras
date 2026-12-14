@@ -14,21 +14,21 @@ vi.mock('@/lib/db', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   db: {},
 }))
+// The open goes through useOpenRouteStory, whose busy-story question loading directly would skip.
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  loadOpenStory: mocks.load,
+  loadOpenStory: () => {
+    throw new Error('useColdOpenStory opens through useOpenRouteStory')
+  },
 }))
 vi.mock('@/lib/stores', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   rehydrateStories: () => Promise.resolve(),
 }))
 vi.mock('./use-leave-failed-story-open', () => ({ useLeaveFailedStoryOpen: () => mocks.leave }))
-// Its own test covers the busy-story question; here it is the load, through `loadOpenStory`.
-const openRouteStory = vi.hoisted(
-  () => (branchId: string, isCurrent: () => boolean) => mocks.load(branchId, {}, isCurrent),
-)
+// Its own test covers the busy-story question; here it is the open.
 vi.mock('./use-open-route-story', () => ({
-  useOpenRouteStory: () => ({ openRouteStory, dialog: null }),
+  useOpenRouteStory: () => ({ openRouteStory: mocks.load, dialog: null }),
 }))
 
 function Probe({ branchId }: { branchId: string }) {
@@ -110,15 +110,6 @@ describe('useColdOpenStory', () => {
       branchId: 'br_1',
       error: 'bridge down',
     })
-  })
-
-  // The user chose to stay with the busy story, and the hook has gone back.
-  it('does not leave when the open was declined', async () => {
-    mocks.load.mockResolvedValue({ status: 'stayed' })
-    render(<Probe branchId="br_b" />)
-    await waitFor(() => expect(mocks.load).toHaveBeenCalledOnce())
-    await Promise.resolve()
-    expect(mocks.leave).not.toHaveBeenCalled()
   })
 
   it('does not leave once the load is cancelled by an unmount', async () => {
