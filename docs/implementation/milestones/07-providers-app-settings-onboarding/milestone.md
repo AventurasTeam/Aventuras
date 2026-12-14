@@ -630,8 +630,8 @@ Consumers: 7.7, 7.14, and Milestone 7b.
   (`components/compounds/app-actions-menu.tsx:84`), and the reader's
   fix actions push without `guardLeave`. The pop check also steps past
   the App Settings and Diagnostics routes to the route below them
-  (`hooks/use-story-leave-guard.ts`), so they count as the story only
-  on its stack. Nothing on a pushed App Settings leaves the stack
+  (`hooks/use-story-leave-guard.ts`) and asks that it is one of this
+  story's, so they count as the story only on its stack. Nothing on a pushed App Settings leaves the stack
   today: Back returns to the story. An entry that later does, such as
   canon's `Return to Library`, which no code builds yet, guards itself.
 - **A way in.** The Actions menu's APP group holds only the hub entry

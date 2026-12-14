@@ -1357,11 +1357,10 @@ slice-planning gate forces its resolution before that slice is planned.
   has no production caller, so a story stays open after the user leaves
   it. Hosts mounted at the root and keyed on the open story, such as
   `SwapResumeHost`'s `Resume`, can then push its routes over off-story
-  screens like App Settings opened from the Library. The pop check now
-  steps past App Settings and the hub, which covers a back of one route,
-  but not a pop past several (`Open App Settings` dismissing to an App
-  Settings opened from the Library) or another story's route below (the
-  next entry); both are decisions in Slice 7.15's review (PR #879).
+  screens like App Settings opened from the Library. Slice 7.15 covers
+  the leaves this opens: the pop check steps past App Settings and the
+  hub onto a route of the same story only, and `Open App Settings`
+  pushes rather than pop back to an App Settings off the story's stack.
   Slice 7.8's drain kick also targets the story left open
   ([its notes](./milestones/07-providers-app-settings-onboarding/slices/08-local-embedder-install.md#deviations-from-the-brief)).
   The open story's lifetime itself is undecided (2026-12-14). **Settled by**
@@ -1375,20 +1374,6 @@ slice-planning gate forces its resolution before that slice is planned.
   It makes a failure's triage harder (2026-12-14). **Settled by** pointing
   the failure snapshot at the app page, or recording that dev-mode
   failures are read from the trace.
-
-- **The story-leave pop check doesn't test that the route below is the same
-  story's.** `popLeavesStory` (`hooks/use-story-leave-guard.ts`) asks only
-  that the route under App Settings and the hub is an in-story route, not
-  that it belongs to this story. Slice 7.15's step-past made it
-  reachable: App Settings opened over story A's reader can push story
-  B's Story Settings (App Settings' Embedding Models story row), and
-  once B's reader has opened B and a turn is running, a back from B's
-  Story Settings steps past App Settings onto A's reader with no
-  prompt, where the one-route check held it. A decision in Slice 7.15's
-  review (PR #879); also tied to the open story's lifetime above
-  (2026-12-14). **Settled by** that decision, deciding the open story's
-  lifetime with that entry, or recording that the check stays
-  route-name-only.
 
 - **A Story Settings save can publish after a run's pre-flight.**
   `saveStorySettingsSession` (`lib/actions/stories/update-story-settings.ts`,

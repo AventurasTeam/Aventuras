@@ -625,6 +625,18 @@ Shipped as one PR, about 60 non-docs files, under CodeRabbit's cap.
   in the stack. The slice review found it; the developer chose this
   over holding the pop with `Cancel & leave`, which reaching App
   Settings must not do.
+- **The pop check compares stories (R11 A).** Stepping past App Settings
+  and the hub made another story's route reachable below them: App
+  Settings opened over story A's reader pushes story B's Story Settings
+  from its Embedding models story row, and once B's reader has opened B
+  and a turn runs, a back from B's Story Settings stepped past App
+  Settings onto A's reader with no prompt, where the one-route check
+  held it. The check now lets a busy back through only onto one of this
+  story's in-story routes: Story Settings by its story id, the others by
+  their branch, the guard's own or one `branchesStore` holds for the
+  story (branch routes carry no story id). A branch neither names counts
+  as another story's, so the back is held (provisional; the alternative
+  lets it through). The slice review found it.
 
 ### Implementer choices
 
