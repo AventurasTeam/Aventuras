@@ -20,7 +20,7 @@ import { __resetCrashRecoveryGuard, type BootOptions, runBootstrap } from './boo
 // spied at its own module: bootstrap reaches it through the actions barrel's re-export of it.
 vi.mock('@/lib/actions/settings/normalize', { spy: true })
 // The barrel, not the defaults module: vitest.setup.ts loads the barrel first, so a mock of the
-// module never reaches its binding. Wrapped by hand, so the constants stay the objects the store reads.
+// module never reaches its binding. Wrapped by hand: the constants stay the objects the store reads.
 vi.mock('@/lib/db', async (importOriginal) => {
   const actual = await importOriginal<{
     ensureAppSettingsSingleton: typeof ensureAppSettingsSingleton

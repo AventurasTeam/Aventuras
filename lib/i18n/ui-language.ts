@@ -12,7 +12,7 @@ function primarySubtag(tag: string): string {
   return tag.split(/[-_]/)[0].toLowerCase()
 }
 
-/** The first tag whose primary subtag a bundle has, matched without case; English when none does. */
+/** The first tag whose primary subtag a bundle has, case-insensitive; English when none does. */
 export function resolveOsUiLanguage(
   tags: readonly string[],
   bundled: readonly string[] = currentBundled,
@@ -25,7 +25,7 @@ export function resolveOsUiLanguage(
   return FALLBACK_UI_LANGUAGE
 }
 
-/** A bundled code stays itself; anything else, a removed locale or a hand-edited row, is English. */
+/** A bundled code stays itself; anything else (removed locale, hand-edited row) is English. */
 export function resolveStoredUiLanguage(
   code: string,
   bundled: readonly string[] = currentBundled,
@@ -33,7 +33,7 @@ export function resolveStoredUiLanguage(
   return bundled.includes(code) ? code : FALLBACK_UI_LANGUAGE
 }
 
-/** The bundled list as it stands, test registrations included; BUNDLED_UI_LANGUAGES is the shipped set. */
+/** The bundled list with test registrations; BUNDLED_UI_LANGUAGES is the shipped set. */
 export function bundledUiLanguages(): readonly string[] {
   return currentBundled
 }

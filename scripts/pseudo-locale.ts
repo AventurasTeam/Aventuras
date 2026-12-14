@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const SOURCE_LANGUAGE = 'en'
 const LOCALES_DIR = fileURLToPath(new URL('../locales', import.meta.url).href)
 
-// Letters with no Latin-1 or Latin Extended-A accented form stay plain; the brackets mark every value.
+// Letters with no Latin-1 / Latin Extended-A accented form stay plain; brackets mark every value.
 const ACCENTED: Readonly<Record<string, string>> = {
   a: 'á',
   c: 'ç',
@@ -56,7 +56,7 @@ function accent(text: string): string {
   return Array.from(text, (char) => ACCENTED[char] ?? char).join('')
 }
 
-/** Brackets and accents a translation value; `{{…}}` placeholders and `$t(…)` references pass through. */
+/** Brackets and accents a value; `{{…}}` placeholders and `$t(…)` references pass through. */
 export function pseudoLocalize(value: string): string {
   const parts = value.split(PROTECTED)
   return `[${parts.map((part, index) => (index % 2 === 1 ? part : accent(part))).join('')}]`
