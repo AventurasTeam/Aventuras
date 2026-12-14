@@ -22,7 +22,12 @@ import {
   storyEntries,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { __resetDiagnosticsGate, clearBuffers, getDiagnosticsSnapshot } from '@/lib/diagnostics'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  getDiagnosticsSnapshot,
+  isDiagnosticsEnabled,
+} from '@/lib/diagnostics'
 import { embedClassifierDescriptions } from '@/lib/embedder-swap'
 import {
   __resetRegistry as __resetPipelineRegistry,
@@ -749,5 +754,26 @@ describe('ensureTruncationNotice', () => {
     await runBootstrap(ctx)
     checkInputTokens(CALL)
     expect(shownToasts().map((item) => item.message)).toEqual([WARNING])
+  })
+})
+
+describe('the diagnostics gate runBootstrap configures', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('reads off with the stored flag off outside a dev build', async () => {
+    await seedRow()
+    await runBootstrap(ctx)
+    expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
+    expect(isDiagnosticsEnabled()).toBe(false)
+  })
+
+  it('a dev build forces it on with the stored flag off', async () => {
+    vi.stubGlobal('__DEV__', true)
+    await seedRow()
+    await runBootstrap(ctx)
+    expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
+    expect(isDiagnosticsEnabled()).toBe(true)
   })
 })

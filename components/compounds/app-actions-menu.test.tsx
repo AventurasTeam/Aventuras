@@ -2,7 +2,8 @@
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { chapterOverlaysStore } from '@/lib/stores'
+import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
+import { appSettingsStore, chapterOverlaysStore, hydrateAppSettings } from '@/lib/stores'
 
 import { AppActionsMenu } from './app-actions-menu'
 import type { AppActionsMenuPureProps } from './app-actions-menu-pure'
@@ -175,5 +176,39 @@ describe('AppActionsMenu STORY TOOLS', () => {
     )
     expect(rendered()).not.toBeNull()
     expect(rendered()?.storyTools).toBeUndefined()
+  })
+})
+
+describe('AppActionsMenu diagnostics gate', () => {
+  beforeEach(() => {
+    appSettingsStore.__reset()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    appSettingsStore.__reset()
+  })
+
+  it('passes the hub entry off with the stored flag off outside a dev build', () => {
+    render(<AppActionsMenu beforeLeaveStory={null} />)
+    expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
+    expect(captured.props?.diagnosticsEnabled).toBe(false)
+  })
+
+  it('passes it on in a dev build with the stored flag off', () => {
+    vi.stubGlobal('__DEV__', true)
+    render(<AppActionsMenu beforeLeaveStory={null} />)
+    expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
+    expect(captured.props?.diagnosticsEnabled).toBe(true)
+  })
+
+  it('passes it on with the stored flag on', async () => {
+    expect(
+      await hydrateAppSettings(async () => ({
+        ...APP_SETTINGS_DEFAULTS,
+        diagnostics: { enabled: true, debug_level_enabled: false },
+      })),
+    ).toEqual({ status: 'ok' })
+    render(<AppActionsMenu beforeLeaveStory={null} />)
+    expect(captured.props?.diagnosticsEnabled).toBe(true)
   })
 })

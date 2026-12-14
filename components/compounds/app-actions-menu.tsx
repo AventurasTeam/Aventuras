@@ -4,9 +4,10 @@ import type { ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenuPure } from '@/components/compounds/app-actions-menu-pure'
 import { buildGoToGroup, type InStoryContext } from '@/components/compounds/go-to-group'
 import { buildStoryToolsGroup } from '@/components/compounds/story-tools-group'
+import { useDiagnosticsGate } from '@/hooks/use-diagnostics-gate'
 import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
-import { appSettingsStore, chapterOverlaysStore } from '@/lib/stores'
+import { chapterOverlaysStore } from '@/lib/stores'
 
 type AppActionsMenuProps = {
   contextual?: ActionGroup
@@ -60,7 +61,7 @@ export function AppActionsMenu({
   // Derived, not a prop: a route that forgets to gate its shortcut re-opens the
   // background-screen bug silently, and nothing would fail.
   const hotkeyEnabled = useIsRouteFocused()
-  const diagnosticsEnabled = appSettingsStore.useAppSettings((s) => s.diagnostics.enabled)
+  const diagnosticsEnabled = useDiagnosticsGate().effectiveEnabled
   const jump = (go: () => void) => {
     if (beforeNavigate) beforeNavigate(go)
     else go()

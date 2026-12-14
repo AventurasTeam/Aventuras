@@ -8,7 +8,7 @@ import {
 } from '@/lib/actions'
 import { configureTruncationNotice, displayEstimate } from '@/lib/ai'
 import type { DbCtx } from '@/lib/db'
-import { configureDiagnosticsGate, logger } from '@/lib/diagnostics'
+import { configureDiagnosticsGate, isDevDiagnosticsForced, logger } from '@/lib/diagnostics'
 import {
   buildDrainController,
   embedClassifierDescriptions,
@@ -39,8 +39,7 @@ import { toast } from '@/lib/toast'
 export function ensureDiagnosticsGate(): void {
   configureDiagnosticsGate({
     isEnabled: () =>
-      (typeof __DEV__ !== 'undefined' && __DEV__) ||
-      appSettingsStore.getAppSettings().diagnostics.enabled,
+      isDevDiagnosticsForced() || appSettingsStore.getAppSettings().diagnostics.enabled,
     isDebugEnabled: () => appSettingsStore.getAppSettings().diagnostics.debug_level_enabled,
   })
 }

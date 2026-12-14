@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { t } from '@/lib/i18n'
 
 import { DiagnosticsSettingsPanel } from './diagnostics-settings-panel'
 
@@ -21,26 +23,74 @@ const meta: Meta<typeof DiagnosticsSettingsPanel> = {
 export default meta
 type Story = StoryObj<typeof DiagnosticsSettingsPanel>
 
+const masterSwitch = () =>
+  screen.getByRole('switch', { name: t('settings:diagnostics.enableLabel') })
+const debugSwitch = () => screen.getByRole('switch', { name: t('settings:diagnostics.debugLabel') })
+
+// Copy only: no link until Milestone 7b builds the per-story toggle it would open.
+async function expectProbeCopyWithoutLink(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  await expect(
+    canvas.getByRole('heading', { name: t('settings:diagnostics.probeTitle') }),
+  ).toBeVisible()
+  await expect(canvas.getByText(t('settings:diagnostics.probeBody'))).toBeVisible()
+  expect(canvas.queryByRole('link')).toBeNull()
+}
+
 // Master off → debug row disabled; toggling master fires the handler with `true`.
 export const MasterOff: Story = {
   args: { enabled: false, debugEnabled: false, onToggleEnabled: fn(), onToggleDebug: fn() },
-  play: async ({ args }) => {
-    const master = screen.getByRole('switch', { name: 'Enable diagnostics capture' })
-    const debug = screen.getByRole('switch', { name: 'Include debug-level emissions' })
-    await expect(debug).toHaveAttribute('aria-disabled', 'true')
+  play: async ({ args, canvasElement }) => {
+    const master = masterSwitch()
+    await expect(master).toHaveAttribute('aria-checked', 'false')
+    await expect(master).not.toHaveAttribute('aria-disabled', 'true')
+    await expect(screen.getByText(t('settings:diagnostics.enableHint'))).toBeVisible()
+    await expect(debugSwitch()).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(master)
     await waitFor(() => expect(args.onToggleEnabled).toHaveBeenCalledWith(true))
+    await expectProbeCopyWithoutLink(canvasElement)
   },
 }
 
 // Master on → debug row enabled; toggling it fires the handler with `true`.
 export const MasterOn: Story = {
   args: { enabled: true, debugEnabled: false, onToggleEnabled: fn(), onToggleDebug: fn() },
-  play: async ({ args }) => {
-    const debug = screen.getByRole('switch', { name: 'Include debug-level emissions' })
-    expect(debug).not.toHaveAttribute('aria-disabled', 'true')
+  play: async ({ args, canvasElement }) => {
+    const debug = debugSwitch()
+    await expect(debug).not.toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(debug)
     await waitFor(() => expect(args.onToggleDebug).toHaveBeenCalledWith(true))
+    await expectProbeCopyWithoutLink(canvasElement)
+  },
+}
+
+// A dev build with the stored flag off: master checked and locked, debug unlocked.
+export const DevForced: Story = {
+  args: {
+    enabled: false,
+    debugEnabled: false,
+    forcedOn: true,
+    onToggleEnabled: fn(),
+    onToggleDebug: fn(),
+  },
+  play: async ({ args, canvasElement }) => {
+    const forcedHint = t('settings:diagnostics.forcedHint')
+    const master = masterSwitch()
+    await expect(master).toHaveAttribute('aria-checked', 'true')
+    await expect(master).toHaveAttribute('aria-disabled', 'true')
+    await expect(screen.getByText(forcedHint)).toBeVisible()
+    expect(screen.queryByText(t('settings:diagnostics.enableHint'))).toBeNull()
+    await expect(screen.getByTitle(forcedHint)).toContainElement(master)
+
+    const debug = debugSwitch()
+    await expect(debug).not.toHaveAttribute('aria-disabled', 'true')
+    // Past user-event's pointer-events check, so only the disabled wiring stops the press.
+    await userEvent.click(master, { pointerEventsCheck: 0 })
+    await userEvent.click(debug)
+    await waitFor(() => expect(args.onToggleDebug).toHaveBeenCalledWith(true))
+    expect(args.onToggleEnabled).not.toHaveBeenCalled()
+
+    await expectProbeCopyWithoutLink(canvasElement)
   },
 }
 

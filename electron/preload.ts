@@ -7,6 +7,7 @@ import type { NativeApi } from './native/types'
 
 const api: NativeApi = {
   platform: process.platform,
+  osVersion: process.getSystemVersion(),
   revealDbFile: (): Promise<void> => ipcRenderer.invoke(NATIVE_CHANNELS.revealDbFile),
   setCloseGuard: (active: boolean): void => {
     ipcRenderer.send(NATIVE_CHANNELS.setCloseGuard, active)

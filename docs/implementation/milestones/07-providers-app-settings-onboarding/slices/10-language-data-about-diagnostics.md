@@ -402,12 +402,13 @@ An instant tab, read-only:
   `electron/native/bridge-sync.test.ts` keeps in step.
 - **Licence**: the AGPL-3.0's name (`LICENSE.md`), linking to its text
   in the repository.
-- **Open-source credits**: the list
-  [Open questions](#open-questions) settles; by default a generated list
-  of the direct production dependencies and their licences.
 - **Repository**: `https://github.com/AventurasTeam/Aventuras`. Links
   open through `Linking.openURL`, which desktop hands to the OS browser
   (`electron/main.ts:211-214`).
+
+About carries no open-source credits in this milestone: they ship with
+the third-party licence notices in M9.6 (ruled at slice planning,
+2026-12-13; see [Open questions](#open-questions)).
 
 ### Diagnostics (R15)
 
@@ -482,7 +483,12 @@ makes:
   "M7.1 ships" names this milestone; the wireframe's
   (`app-settings.html`) "M7.1 phasing" note the same.
 - [`APP · About`](../../../../ui/screens/app-settings/app-settings.md#app--about):
-  what the credits list holds, as settled.
+  the phasing note "**Milestone phasing:** M7 ships the version, OS,
+  licence and repository link; the open-source credits ship with
+  M9.6's distribution packaging, beside the third-party licence
+  notices." The wireframe's About pane (`app-settings.html`, which
+  shows an `Open-source credits` link) gets the matching note, styled
+  like the Data pane's phasing note.
 - [`reader-document.md → Bridge contract`](../../../../ui/patterns/reader-document.md#bridge-contract):
   the UI language prop.
 - The wireframe's Diagnostics pane, if R15's pass left it: the
@@ -514,6 +520,8 @@ makes:
 - Performance stats and the raw-settings export: dropped (R15).
 - Backup and restore (with the key-leak dialog): M9.3. Export all
   stories: M9.4. Per-story import stays on the story list.
+- Open-source credits and the third-party licence notices the packaged
+  app owes: M9.6.
 - A second shipped UI locale: nothing schedules one. A date format
   independent of the UI language:
   [`parked.md`](../../../../parked.md).
@@ -628,9 +636,6 @@ with `pnpm vitest run --project storybook <file>`.
   fixed inputs: the version, the OS line, the licence name and the
   repository link render, and pressing the repository link calls the
   open handler with the repository URL.
-- The credits list per [Open questions](#open-questions); by default
-  `scripts/credits.test.ts` fails when `package.json`'s `dependencies`
-  and the list's names differ.
 
 **Diagnostics.**
 
@@ -735,8 +740,7 @@ exports beside `setUiLanguage`.
 - **Unit, `--project unit`.** `lib/i18n`'s resolution, bundle and
   rebuild tests, `bootstrap`, the singleton insert, `reset`,
   `language`, the gate and its hook, the connected Actions menu, 7.4's
-  registry test, main's strings, menu and boot dialog, and the credits
-  check. Tests that need
+  registry test, and main's strings, menu and boot dialog. Tests that need
   `__DEV__` stub it with `vi.stubGlobal` and restore it; vitest runs
   with it undefined.
 - **Storybook, browser project.** `LanguagePicker`, the Language, Data
@@ -778,7 +782,14 @@ change amends the scope above.
   regeneration. The full transitive list is the alternative, which wants
   a virtualised list. Whether shipping third-party licence notices is
   owed at all (the bundle carries code from all 873) is a packaging
-  question, likelier M9.3's than a settings tab's.
+  question, M9.6's distribution packaging rather than M9.3's backup
+  packaging or a settings tab's.
+  **Resolved (developer, 2026-12-13, at slice planning):** no credits
+  in this milestone. About shows the version, OS, licence and
+  repository; the credits move to M9.6 with the third-party licence
+  notices. A direct-dependency list meets no notice obligation either
+  way, and the packaging work would likely replace a generator and
+  test written now, so neither is built.
 - **The OS read.** Default: `expo-localization`, as
   [`tech-stack.md`](../../../../tech-stack.md#11-i18n-i18next--react-i18next)
   names, at the cost of a dev-client rebuild. `Intl`'s resolved locale

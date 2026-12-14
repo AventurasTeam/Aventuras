@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   __resetDiagnosticsGate,
   configureDiagnosticsGate,
+  isDevDiagnosticsForced,
   isDiagnosticsDebugEnabled,
   isDiagnosticsEnabled,
 } from './gate'
@@ -26,5 +27,26 @@ describe('diagnostics gate', () => {
   it('debug thunk is independent of the enabled thunk', () => {
     configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
     expect(isDiagnosticsDebugEnabled()).toBe(true)
+  })
+})
+
+describe('isDevDiagnosticsForced', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is false where __DEV__ is undefined, as under vitest', () => {
+    expect(typeof __DEV__).toBe('undefined')
+    expect(isDevDiagnosticsForced()).toBe(false)
+  })
+
+  it('is true in a dev build, read at call time after the module loaded', () => {
+    vi.stubGlobal('__DEV__', true)
+    expect(isDevDiagnosticsForced()).toBe(true)
+  })
+
+  it('is false in a release build, where __DEV__ is false', () => {
+    vi.stubGlobal('__DEV__', false)
+    expect(isDevDiagnosticsForced()).toBe(false)
   })
 })
