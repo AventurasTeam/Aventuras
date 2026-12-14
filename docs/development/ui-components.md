@@ -1,8 +1,8 @@
 # UI components
 
-`components/ui/` holds primitives: a `Button`, a `Dialog`, a `Textarea`. They say nothing about
-what a delete button or a confirmation looks like, so every call site used to decide that again.
-This catalog lists the patterns built on top of them. Before building one of these by hand, use the
+`components/ui/` holds primitives: a `Button`, a `Dialog`, a `Textarea`. They say nothing about what
+a delete button or a confirmation looks like, so every call site used to decide that again. This
+catalog lists the patterns built on top of them. Before building one of these by hand, use the
 component named here; if a new pattern repeats, add it.
 
 Nothing enforces the catalog. It is the place to look, and the place to point at in a review.
@@ -14,10 +14,10 @@ repo has no `components.json`, and the shadcn-svelte generator is not used.
 
 - **Write a new primitive on bits-ui**, by hand, next to the existing ones in `components/ui/`.
 - **Do not run `shadcn-svelte init` or `add` in this repo.** The generator's Tailwind 3 registry
-  can't be reached from a Tailwind 4 project, and current registry output fails `check` and
-  `lint` here and doesn't match the existing components.
-- **To take something from the current registry**, generate it in a scratch SvelteKit project,
-  diff it against `components/ui/`, and port the changes by hand.
+  can't be reached from a Tailwind 4 project, and current registry output fails `check` and `lint`
+  here and doesn't match the existing components.
+- **To take something from the current registry**, generate it in a scratch SvelteKit project, diff
+  it against `components/ui/`, and port the changes by hand.
 - **Markup**: the native element over a `div` with ARIA, and a bits-ui component where one exists
   for the job ([modern-code.md](modern-code.md#per-layer)).
 - **Run the app.** No test renders a component, so a markup or behaviour change only shows up when
@@ -31,23 +31,23 @@ back would take: [shadcn-svelte.md](shadcn-svelte.md).
 Use `shared/ActionModal.svelte`. A caller passes what the modal says and does; the shell owns the
 rest:
 
-- **Layout.** A header with the centred title alone and no close button: Cancel is the way out.
-  The description opens the body.
-  The header and the buttons' panel are tinted (`bg-muted/40`) with a rule each, so they frame the
-  body. The header stays pinned. On desktop the buttons are pinned under the body too, and only the
-  body scrolls; on a phone the body and the buttons scroll together, leaving the small screen to the
-  content. Nothing inside scrolls on its own: an autosizing `Textarea` in the body drops its height
-  cap and lets the modal scroll.
-- **Phone.** Below 768px an action modal is a dialog inset from the screen's edges: centred, or
-  held near the top when it has a text field. It is never a sheet (see below).
+- **Layout.** A header with the centred title alone and no close button: Cancel is the way out. The
+  description opens the body. The header and the buttons' panel are tinted (`bg-muted/40`) with a
+  rule each, so they frame the body. The header stays pinned. On desktop the buttons are pinned
+  under the body too, and only the body scrolls; on a phone the body and the buttons scroll
+  together, leaving the small screen to the content. Nothing inside scrolls on its own: an
+  autosizing `Textarea` in the body drops its height cap and lets the modal scroll.
+- **Phone.** Below 768px an action modal is a dialog inset from the screen's edges: centred, or held
+  near the top when it has a text field. It is never a sheet (see below).
 - **Buttons.** An outlined Cancel and the action, side by side on a phone and at the trailing edge
   on desktop. From 640px up (`shared/buttonPair.ts`) both share one width: the same on every modal,
-  and wider for both only when a label needs it. The discard question is only as wide as its pair, which fills its footer. On a
-  phone each takes half the width, and when a label does not fit they stack in reading order,
-  Cancel above the action. The action's icon turns into a spinner while it runs.
+  and wider for both only when a label needs it. The discard question is only as wide as its pair,
+  which fills its footer. On a phone each takes half the width, and when a label does not fit they
+  stack in reading order, Cancel above the action. The action's icon turns into a spinner while it
+  runs.
 - **Ways out.** Cancel, Escape, Android's back press (claimed by the open modal through
-  `utils/backPress.ts`, and decided as Escape) and a click outside all go
-  through one decision, `shared/actionModalClose.ts`, which has its own tests.
+  `utils/backPress.ts`, and decided as Escape) and a click outside all go through one decision,
+  `shared/actionModalClose.ts`, which has its own tests.
 - **The busy lock.** While `busy`, no way out closes the modal or asks anything, unless
   `cancelWhileBusy` says Cancel stops the running action.
 
@@ -80,8 +80,8 @@ to `2xl`; the wider surfaces are hand-built and set their own `max-w-*`. On desk
 | `3xl`–`4xl` | a multi-step surface or an image viewer          | the wizards, the reconciliation, the gallery, Debug log                                |
 | `6xl`–`7xl` | a workspace                                      | Settings, the lorebook editor, Discovery                                               |
 
-A list of results a command shows does not make it wider: Create a checkpoint and Refresh
-templates list a lot, but stay `md`.
+A list of results a command shows does not make it wider: Create a checkpoint and Refresh templates
+list a lot, but stay `md`.
 
 An editor of existing values passes `requireChange`, so Save stays inactive until something was
 changed. The discard and removal question preselects neither answer.
@@ -94,9 +94,9 @@ A modal asks before it is closed when it holds something that would be lost:
 - more than one field to fill in,
 - values that already existed and have been edited, or
 - a result that is costly to produce again, such as a read import file.
-- an AI run in progress that Cancel would stop, such as Manual chapter's summary: it spends
-  tokens, so Cancel asks "Stop creating the chapter?" and only then aborts it. Pass
-  `dirty={running}` with `cancelWhileBusy`, and abort the run in `onCancel`.
+- an AI run in progress that Cancel would stop, such as Manual chapter's summary: it spends tokens,
+  so Cancel asks "Stop creating the chapter?" and only then aborts it. Pass `dirty={running}` with
+  `cancelWhileBusy`, and abort the run in `onCancel`.
 
 A field is something the user fills in: text, or a choice the action saves. A toggle that only
 shapes what the action does is not a field. So the only modal that never asks is one whose single
@@ -116,27 +116,28 @@ question when there is something to lose, or by the busy lock while the action r
 ### Removing the thing the modal edits
 
 `removal` puts a small outlined button in the `delete` red after the body, before Cancel and the
-action, so it scrolls with the content and is read after what it would remove. It asks inside the modal before
-running. Use it only to remove the thing the modal edits, never as a general third action.
+action, so it scrolls with the content and is read after what it would remove. It asks inside the
+modal before running. Use it only to remove the thing the modal edits, never as a general third
+action.
 
 ### A plain confirmation
 
 A confirmation that is its question alone — a title, a sentence or two, Cancel and the action, with
 no field, list, switch or long text — is a `shared/ConfirmModal.svelte`. It is the action modal in
 the discard question's shape: as wide as its buttons, which sit centred, with the title and
-description wrapping to that width. Its props are the action modal's minus the body and the
-editing ones, with a string `description`. Everything else about the shell holds, the ways out and
-the busy lock included. A confirmation that grows a body becomes an `ActionModal`.
+description wrapping to that width. Its props are the action modal's minus the body and the editing
+ones, with a string `description`. Everything else about the shell holds, the ways out and the busy
+lock included. A confirmation that grows a body becomes an `ActionModal`.
 
-The one exception is the question that keeps an imported theme. It asks while that theme is
-already applied, and a broken stylesheet can hide or unstyle any modal drawn in the app, so it is
-the native `ask` from `@tauri-apps/plugin-dialog`.
+The one exception is the question that keeps an imported theme. It asks while that theme is already
+applied, and a broken stylesheet can hide or unstyle any modal drawn in the app, so it is the native
+`ask` from `@tauri-apps/plugin-dialog`.
 
-A deletion is the usual case: the title names the object, the description says what is lost, and
-the action is "Delete" with the trash icon in the `delete` tone. The lorebook's "Delete all entries"
-and the prompt pack's deletion in `PromptPackList` are the models. When something already known
-prevents it, such as stories still using a pack, the action is disabled and the description says
-what to do first, rather than refusing after the click.
+A deletion is the usual case: the title names the object, the description says what is lost, and the
+action is "Delete" with the trash icon in the `delete` tone. The lorebook's "Delete all entries" and
+the prompt pack's deletion in `PromptPackList` are the models. When something already known prevents
+it, such as stories still using a pack, the action is disabled and the description says what to do
+first, rather than refusing after the click.
 
 ### Sheet or dialog
 
@@ -148,11 +149,11 @@ and one action, make a dialog.
 A bottom sheet reads as more of the page it rises from, so it suits controls tied to that content,
 and it is dismissed casually. But an editor in a sheet moves with the keyboard: the sheet sits on
 the bottom edge, so it rises when the keyboard opens and drops when the keyboard closes, and a tap
-outside the field closes the keyboard before the discard question can open, in a sheet that has
-just fallen. A dialog with a text field is held near the top of the screen instead, where the
-keyboard only takes height from its bottom edge, and the question opens where the fields were. A
-sheet also cannot be guarded: `vaul` closes it on a handle tap or a swipe with no way to veto, so
-anything with something to lose is a dialog.
+outside the field closes the keyboard before the discard question can open, in a sheet that has just
+fallen. A dialog with a text field is held near the top of the screen instead, where the keyboard
+only takes height from its bottom edge, and the question opens where the fields were. A sheet also
+cannot be guarded: `vaul` closes it on a handle tap or a swipe with no way to veto, so anything with
+something to lose is a dialog.
 
 **Sheets stack only within one tool.** A confirmation opened from inside another modal, such as one
 in Settings or the pack question during a sync, is an action modal and so a dialog. A tool's own
@@ -163,23 +164,23 @@ continues the sheet's work and holds nothing to lose.
 
 A modal that interrupts a flow to resolve an exception, like the prompt-pack question during an
 import, is not a step of the control that started the flow. Its title asks its own question, its
-buttons say what they do to the larger flow ("Cancel import", "Import"), and its action
-carries no glyph of that control.
+buttons say what they do to the larger flow ("Cancel import", "Import"), and its action carries no
+glyph of that control.
 
 ### Focus and Enter
 
 Mark a field `data-autofocus` when it is the first control that decides the action and it is a
 single-line text field: a name to create, a model to add, a time to set. The shell focuses it on
-opening, so a phone raises its keyboard. The dialog it sits in is already held near the top, so
-the keyboard only takes height from its bottom edge, and the content scrolls. Mark nothing when the
+opening, so a phone raises its keyboard. The dialog it sits in is already held near the top, so the
+keyboard only takes height from its bottom edge, and the content scrolls. Mark nothing when the
 first such control is a toggle, or when the modal edits a whole record whose fields the user may
 each want or not: Edit story opens with no keyboard. An unmarked text field is never focused on
 opening, even when it comes first, where bits-ui would focus it; the modal takes the focus itself.
 iOS raises no keyboard for this focus, so there it waits for a tap.
 
-Enter in a single-line field moves to the next text field, with `enterkeyhint="next"`. In the
-last one, a modal that creates or adds performs its action (`enterkeyhint="go"`). A modal that
-edits existing values only drops the keyboard (`enterkeyhint="done"`): an edit is saved through the
+Enter in a single-line field moves to the next text field, with `enterkeyhint="next"`. In the last
+one, a modal that creates or adds performs its action (`enterkeyhint="go"`). A modal that edits
+existing values only drops the keyboard (`enterkeyhint="done"`): an edit is saved through the
 on-screen button, never by a key under the thumb. The shell does what the attribute says, so a
 caller sets only `enterkeyhint`; a field without one, such as a multi-line note, keeps its Enter.
 
@@ -212,15 +213,15 @@ The body never repeats the title: "Entry 47 will be deleted" under "Delete entry
 - **A command's title is a statement:** a verb, its object with an article, and the target when
   there is one: "Delete entry 47", "Create a checkpoint at entry 12". An anomaly handler's title is
   its question: "Which prompt pack should this story use?"
-- **The description says what the title cannot,** a consequence or context, and never repeats it.
-  No deletion says "This cannot be undone": none can be, and each says what is lost instead.
+- **The description says what the title cannot,** a consequence or context, and never repeats it. No
+  deletion says "This cannot be undone": none can be, and each says what is lost instead.
 - **The action is one word, the title's verb:** "Create", "Save", "Delete"; the title already names
   the object. It is never "OK". More words are for what the title and the verb cannot carry:
-  "Restore & Close App" warns of what else happens, and "Continue" on the backup warning leads on
-  to the step that was asked for.
+  "Restore & Close App" warns of what else happens, and "Continue" on the backup warning leads on to
+  the step that was asked for.
 - **The discard and removal questions name both outcomes:** "Keep editing" or "Discard", "Keep
-  anchor" or "Delete anchor". The question has the shell's frame, a centred title band, a body and
-  a footer band, and the footer's pair: Outline to stay, and the `feature` variant in the `delete`
+  anchor" or "Delete anchor". The question has the shell's frame, a centred title band, a body and a
+  footer band, and the footer's pair: Outline to stay, and the `feature` variant in the `delete`
   tone to go.
 
 - **A warning icon only where a confirmation warns of a risk beyond the action itself,** like a
@@ -245,10 +246,9 @@ cannot live in the shell's one scroller.
 ### Not migrated yet
 
 These end in Cancel plus an action but are still assembled by hand: `LorebookExportModal`,
-`LorebookImportModal`, `LorebookVaultImportModal`, `ResummarizeModal`,
-`VaultExportModal`, `STChatImportModal`, and in `vault/prompts/` `CreatePackDialog`,
-`ImportPreviewDialog` and `TestVariablesModal`. Move one onto the shell when you
-are in it anyway.
+`LorebookImportModal`, `LorebookVaultImportModal`, `ResummarizeModal`, `VaultExportModal`,
+`STChatImportModal`, and in `vault/prompts/` `CreatePackDialog`, `ImportPreviewDialog` and
+`TestVariablesModal`. Move one onto the shell when you are in it anyway.
 
 These are not Cancel plus one action, and stay as they are: `TimelineAnomaliesModal` (a list with
 Close), `TimelineReconciliationModal` (a multi-step wizard), the unsaved-changes question in
@@ -256,65 +256,63 @@ Close), `TimelineReconciliationModal` (a multi-step wizard), the unsaved-changes
 tool, a sheet on a phone, built on the frame).
 
 Every modal and sheet sits at `z-50`, so which is on top is only render order. A screen that must
-stay above whatever is open sets its own z-index on both the content and the overlay
-(`overlayClass` on `Dialog.Content`): `RestoreCompleteDialog` uses `z-(--z-blocking)`, below the toast, and
-is up from the moment a restore starts so nothing behind it can be touched while the database is
-replaced.
+stay above whatever is open sets its own z-index on both the content and the overlay (`overlayClass`
+on `Dialog.Content`): `RestoreCompleteDialog` uses `z-(--z-blocking)`, below the toast, and is up
+from the moment a restore starts so nothing behind it can be touched while the database is replaced.
 
 A screen like these that asks before discarding still asks the shell's way: `shared/DiscardConfirm`
 inside its own content, over an `inert` body, never the native `ask()` of
-`@tauri-apps/plugin-dialog`. The question is a `PendingQuestion` (`shared/pendingQuestion.svelte.ts`):
-`await question.ask({ title, description })` is true when the reader discards, and an attempt made
-while one is up gets false. The action modal, both wizards and `TimelineReconciliationModal` use
-it. While the question is up, each answers Escape with "keep"; the action modal and
-`TimelineReconciliationModal` answer an outside click the same way, and the wizards leave the
-question open. Every
-caller names what is lost: the overlay has no wording of its own beyond "Keep editing" and
-"Discard".
+`@tauri-apps/plugin-dialog`. The question is a `PendingQuestion`
+(`shared/pendingQuestion.svelte.ts`): `await question.ask({ title, description })` is true when the
+reader discards, and an attempt made while one is up gets false. The action modal, both wizards and
+`TimelineReconciliationModal` use it. While the question is up, each answers Escape with "keep"; the
+action modal and `TimelineReconciliationModal` answer an outside click the same way, and the wizards
+leave the question open. Every caller names what is lost: the overlay has no wording of its own
+beyond "Keep editing" and "Discard".
 
 ## Folding explanations
 
 An explanation of how something works, which a reader needs once and then knows, is a
 `shared/ExplanationFold`: a muted summary line ("How past checkpoints work", "What an anchor does")
 that unfolds the text below it, built on the bits-ui Collapsible, so it slides open and shut. It
-starts open, and whether the reader folded it is saved per explanation, across stories and
-sessions, under the `id` it is given, which no other explanation may share. A search for
-`ExplanationFold` finds them all.
+starts open, and whether the reader folded it is saved per explanation, across stories and sessions,
+under the `id` it is given, which no other explanation may share. A search for `ExplanationFold`
+finds them all.
 
-In an action modal it goes in the body, above the fields, not in the description: an explanation
-the reader has read should not keep its height there. A description is for what the reader needs
-every time.
+In an action modal it goes in the body, above the fields, not in the description: an explanation the
+reader has read should not keep its height there. A description is for what the reader needs every
+time.
 
 Not every fold is one. A notice about this particular item, like the time edit's "This entry is a
 fork point", opens again each time, since what it says changes with the item. It is the same
-component without an `id`, its state bound by the caller through `open`, as is the past
-checkpoint's "Advanced".
+component without an `id`, its state bound by the caller through `open`, as is the past checkpoint's
+"Advanced".
 
 ## Story-time fields
 
 A field that takes a story time is a `shared/StoryTimeField`: its label above and the input, with
 the error under it, example spellings included, when the text is not a time. Times are stored
-carried over, so when what was typed overflows (D400 is Y2 D35), an (i) beside the input opens
-what it is stored as (`convertedStoryTime` in `services/storyTime`). Otherwise the field shows
-nothing more: a reading of every time repeated the input and, beside it, widened the form. The
-caller's own help text goes below the field. The input is sized for `Y999999 D9999 23:59`;
-longer text scrolls inside it.
+carried over, so when what was typed overflows (D400 is Y2 D35), an (i) beside the input opens what
+it is stored as (`convertedStoryTime` in `services/storyTime`). Otherwise the field shows nothing
+more: a reading of every time repeated the input and, beside it, widened the form. The caller's own
+help text goes below the field. The input is sized for `Y999999 D9999 23:59`; longer text scrolls
+inside it.
 
 ## Feature colours
 
 Some features have a colour: Branch and Regenerate are amber, Checkpoint is blue, Delete is red.
-`shared/featureColors.ts` holds one colour per feature for light themes and one for dark themes,
-the same in every theme of a mode. Both the control that opens a feature's modal and the modal's
-action read it, so they cannot drift apart.
+`shared/featureColors.ts` holds one colour per feature for light themes and one for dark themes, the
+same in every theme of a mode. Both the control that opens a feature's modal and the modal's action
+read it, so they cannot drift apart.
 
-- **A trigger** in the colour uses `text` and darkens one shade on hover with `hoverText`. A
-  trigger muted until hovered, like an entry's delete button, uses `revealText`.
+- **A trigger** in the colour uses `text` and darkens one shade on hover with `hoverText`. A trigger
+  muted until hovered, like an entry's delete button, uses `revealText`.
 - **A modal's action** takes the trigger's tone, as `action.tone`. It is drawn by the `Button`
   variant `feature`: the label in the colour, on a 16% wash of it over the theme's background, with
   Cancel's border.
-- **A trigger with no colour** gives its action the primary button, unless the action does
-  something the user should see coming. Then the modal picks a tone named for what the action does,
-  like `overwrite` for restoring a backup over the database.
+- **A trigger with no colour** gives its action the primary button, unless the action does something
+  the user should see coming. Then the modal picks a tone named for what the action does, like
+  `overwrite` for restoring a backup over the database.
 
 Recognising the trigger's colour comes before the label's contrast against its wash. Some labels
 fall below 4.5:1, light-theme amber and red most of all. Do not deepen a shade to fix that in one

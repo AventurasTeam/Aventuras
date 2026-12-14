@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { zodSchema } from '@ai-sdk/provider-utils'
+import { zodSchema } from 'ai'
 import {
   replyFailure,
   salvageStyleReview,

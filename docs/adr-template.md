@@ -4,14 +4,18 @@
 # across docs/decisions/, and never changed after merge.
 #
 # Write an ADR for intent the code can't express when it spans more than one site or won't fit in
-# a short comment; a reason that fits in a short comment at one site stays a comment. A refinement
-# amends the ADR it refines.
+# a short comment; a reason that fits in a short comment at one site stays a comment. A refinement,
+# or a new choice that falls under an existing ADR, amends that ADR.
+#
+# Include the status quo among the Considered Options, and make the Chosen option one of them. List
+# every commitment that can't be undone, such as a dropped column, under Consequences.
 #
 # Required. The ruling in one or two imperative sentences, readable without opening the file.
-# Aim for under 118 characters, one line; over 236 draws a notice, and 512 is the limit. It
+# Give a short reason only when the rule looks arbitrary without one, and don't point to this
+# file. Aim for under 118 characters, one line; over 236 draws a notice, and 512 is the limit. It
 # becomes this ADR's line in docs/README.md and scoped AGENTS.md files. After merge it never
 # changes: to change the ruling, supersede this ADR.
-summary: '{Do X; Y would break Z.}'
+summary: '{Do X.}'
 # Optional, default []. Concerns that cut across areas, from docs/decision-tags.yml. Only tagged
 # ADRs are listed in docs/README.md. An untagged ADR is local and needs a scope or an ADR(slug)
 # anchor, or nothing leads to it.
@@ -21,7 +25,7 @@ tags: []
 # below that directory.
 scope: []
 # Optional, default false. true copies the summary into AGENTS.md, which every agent loads.
-# Only for rules every change must follow; the block has a line budget.
+# Only for rules every change must follow; the block holds at most 40 of them.
 cross-cutting: false
 # Optional. The slug of the ADR that replaces this one.
 # superseded-by: other-slug
@@ -41,8 +45,8 @@ cross-cutting: false
 
 ## Considered Options
 
-* {Option 1}
-* {Option 2}
+- {Option 1}
+- {Option 2}
 
 ## Decision Outcome
 
@@ -50,8 +54,8 @@ Chosen option: "{Option 1}", because {justification}.
 
 ### Consequences
 
-* Good, because {positive consequence}
-* Bad, because {negative consequence or accepted downside}
+- Good, because {positive consequence}
+- Bad, because {negative consequence or accepted downside}
 
 <!-- Optional:
 

@@ -1,29 +1,30 @@
 # Testing
 
-Vitest (`vitest.config.ts`), covering targeted units, mostly under `src/lib/` with a few under `scripts/` — not a
-full-coverage suite. Run with `npm test`.
+Vitest (`vitest.config.ts`), covering targeted units, mostly under `src/lib/` with a few under
+`scripts/` — not a full-coverage suite. Run with `npm test`.
 
-**Rune modules cannot be imported by tests.** `vitest.config.ts` deliberately omits the SvelteKit plugin
-to keep the suite fast, so any `*.svelte.ts` file fails at import with `$state is not defined`.
-Services reach the stores through `vi.mock('#lib/stores/….svelte.ts')`, a path TypeScript does not check
-but `local/lib-import-exists` does ([why](../architecture/overview.md#importing-srclib)); logic that needs
-testing on its own is extracted into a plain `.ts` module instead (`settingsMigrations.ts`, `advancedPanelView.ts`,
+**Rune modules cannot be imported by tests.** `vitest.config.ts` deliberately omits the SvelteKit
+plugin to keep the suite fast, so any `*.svelte.ts` file fails at import with
+`$state is not defined`. Services reach the stores through `vi.mock('#lib/stores/….svelte.ts')`, a
+path TypeScript does not check but `local/lib-import-exists` does
+([why](../architecture/overview.md#importing-srclib)); logic that needs testing on its own is
+extracted into a plain `.ts` module instead (`settingsMigrations.ts`, `advancedPanelView.ts`,
 `stickiness.ts`, `recentTail.ts` are all this pattern). Those modules are production code with real
 callers, not test scaffolding.
 
-The default environment is `node`, with no DOM, and no test renders a component. A Svelte-level mistake —
-a `bind:` to an undefined value, for instance — passes `check`, `lint` and the whole suite, and only
-fails when the app runs.
+The default environment is `node`, with no DOM, and no test renders a component. A Svelte-level
+mistake — a `bind:` to an undefined value, for instance — passes `check`, `lint` and the whole
+suite, and only fails when the app runs.
 
 A test that reaches code parsing HTML with the DOM (`utils/narrationClean.ts`) opts in per file with
-`// @vitest-environment jsdom` as its first line. `jsdom` is a devDependency only, and every other file
-stays on `node`.
+`// @vitest-environment jsdom` as its first line. `jsdom` is a devDependency only, and every other
+file stays on `node`.
 
 ## Discovery provider tests
 
-The discovery provider unit tests mock `corsFetch` with representative upstream payloads. They are the
-CI contract for request construction, result mapping, and card downloads; they do not depend on remote
-services remaining available or preserving their current catalog.
+The discovery provider unit tests mock `corsFetch` with representative upstream payloads. They are
+the CI contract for request construction, result mapping, and card downloads; they do not depend on
+remote services remaining available or preserving their current catalog.
 
 An opt-in smoke suite exercises public search and download paths against every registered character
 discovery provider:
@@ -32,18 +33,18 @@ discovery provider:
 $env:AVENTURAS_LIVE_DISCOVERY='1'; npx vitest run src/lib/services/discovery/providers/providers.live.test.ts
 ```
 
-It is skipped unless `AVENTURAS_LIVE_DISCOVERY=1` and must not be enabled in required CI. The suite is
-intentionally comprehensive: failures from Cloudflare, volatile application protocols, upstream
+It is skipped unless `AVENTURAS_LIVE_DISCOVERY=1` and must not be enabled in required CI. The suite
+is intentionally comprehensive: failures from Cloudflare, volatile application protocols, upstream
 catalog changes, or provider outages are useful signals during an explicit live run, but would make
 required CI flaky.
 
 ## Fake provider
 
-`scripts/fake-provider.mjs` stands in for a provider, so the running app can be driven into
-failures by hand: rate limits, server errors, hangs, empty and malformed answers, cut streams. It
-answers as an OpenAI-compatible chat API and as the OpenAI image API, with no dependencies, and logs
-one line per request. What each request does is chosen by the model name it asks for, so every
-service can be pointed at its own failure from one profile.
+`scripts/fake-provider.mjs` stands in for a provider, so the running app can be driven into failures
+by hand: rate limits, server errors, hangs, empty and malformed answers, cut streams. It answers as
+an OpenAI-compatible chat API and as the OpenAI image API, with no dependencies, and logs one line
+per request. What each request does is chosen by the model name it asks for, so every service can be
+pointed at its own failure from one profile.
 
 ```bash
 npm run fake-provider
@@ -53,13 +54,13 @@ It listens on `http://localhost:4010/v1`; `npm run fake-provider -- 4020` picks 
 
 **Setup in the app**
 
-1. Settings → API: add a profile, provider _OpenAI Compatible_, base URL
-   `http://localhost:4010/v1`, any API key. Make it the main narrative profile, model `ok`.
-2. Settings → Generation → Agent Profiles: profiles on that API profile, all with **Structured Output
-   on** — the fake builds structured answers from the request's JSON schema, which it cannot see when
-   the schema travels inside the prompt. One on `ok` for every task; one on `ok-fill` for **Image
-   Gen** and **BG Image generation analyzer**, so scenes are found and the background is judged
-   changed; one whose model is set to the failure under test, to move a single task onto.
+1. Settings → API: add a profile, provider _OpenAI Compatible_, base URL `http://localhost:4010/v1`,
+   any API key. Make it the main narrative profile, model `ok`.
+2. Settings → Generation → Agent Profiles: profiles on that API profile, all with **Structured
+   Output on** — the fake builds structured answers from the request's JSON schema, which it cannot
+   see when the schema travels inside the prompt. One on `ok` for every task; one on `ok-fill` for
+   **Image Gen** and **BG Image generation analyzer**, so scenes are found and the background is
+   judged changed; one whose model is set to the failure under test, to move a single task onto.
 3. Settings → Images: a profile with provider _OpenAI Compatible_, the same base URL and model
    `img-ok`. No API key is needed; without a profile every story's image settings stay on Text Only.
 

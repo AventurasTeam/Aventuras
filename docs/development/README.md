@@ -1,28 +1,28 @@
 # Development rules
 
-The rules for changing this codebase, one line each. Each links to the document that states the
-rule in full: where it applies, what to do, and the short reason. That document links the
-measurements and sources behind it.
+The rules for changing this codebase, one line each. Each links to the document that states the rule
+in full: where it applies, what to do, and the short reason. That document links the measurements
+and sources behind it.
 
-[AGENTS.md](../../AGENTS.md) repeats the rules under [Every change](#every-change). The
-architecture of each area is in [ARCHITECTURE.md](../ARCHITECTURE.md). The decisions that span
-areas are indexed in [docs/README.md](../README.md); local ones are reached from the code they
-govern.
+[AGENTS.md](../../AGENTS.md) repeats the rules under [Every change](#every-change). The architecture
+of each area is in [ARCHITECTURE.md](../ARCHITECTURE.md). The decisions that span areas are indexed
+in [docs/README.md](../README.md); local ones are reached from the code they govern.
 
 ## Every change
 
-- Run `check`, `test` and `lint` before calling a change done. None of them renders a component,
-  so run the app for anything the UI shows. [testing.md](testing.md)
+- Run `check`, `test` and `lint` before calling a change done. None of them renders a component, so
+  run the app for anything the UI shows. [testing.md](testing.md)
 - Comment only what the code cannot say: an invariant, a non-obvious constraint, a reason. No
   history, measurements, self-referential prose or restatements. [comments.md](comments.md)
 - Match the surrounding code, unless that means a dated idiom. [code-style.md](code-style.md)
-- Write new code, and code you are already changing, in the current idiom of the installed
-  versions, keeping the modernizations out of the commit message. [modern-code.md](modern-code.md)
+- Write new code, and code you are already changing, in the current idiom of the installed versions,
+  keeping the modernizations out of the commit message. [modern-code.md](modern-code.md)
 - Use no JS, CSS or Web API newer than Chrome 111 / Safari 16.4 unless MDN says it works there.
   [platform-support.md](platform-support.md)
 - Read an area's decisions and architecture doc before changing it. Record a decision as an ADR in
   the PR that makes it, and update an area doc in the same commit when the behaviour it describes
-  changes. [ARCHITECTURE.md](../ARCHITECTURE.md), [docs/README.md](../README.md)
+  changes. A new decision adds only a one-line pointer to an area doc, never a description.
+  [ARCHITECTURE.md](../ARCHITECTURE.md), [docs/README.md](../README.md)
 
 ## TypeScript and Svelte
 
@@ -42,12 +42,13 @@ govern.
 ## Prompt templates
 
 - A template change that an edited or custom pack will not pick up gets an
-  `## Updating your prompt pack` section in its PR. [prompt-template-changes.md](prompt-template-changes.md)
+  `## Updating your prompt pack` section in its PR.
+  [prompt-template-changes.md](prompt-template-changes.md)
 
 ## Tests
 
-- Put logic that needs a test in a plain `.ts` module; a `*.svelte.ts` module cannot be imported
-  by a test. [testing.md](testing.md)
+- Put logic that needs a test in a plain `.ts` module; a `*.svelte.ts` module cannot be imported by
+  a test. [testing.md](testing.md)
 - Opt a test into the DOM per file with `// @vitest-environment jsdom`; every other file stays on
   `node`. [testing.md](testing.md)
 - Keep live provider tests out of required CI. [testing.md](testing.md#discovery-provider-tests)
@@ -58,22 +59,23 @@ govern.
   [network-requests.md](network-requests.md)
 - After an abort without a request guard, check `signal.aborted`; the plugin never throws an
   `AbortError`. [network-requests.md](network-requests.md#aborts-and-timeouts)
-- Bring in no second TLS provider on the Rust side. [network-requests.md](network-requests.md#rust-side)
+- Bring in no second TLS provider on the Rust side.
+  [network-requests.md](network-requests.md#rust-side)
 
 ## Database
 
-- Never edit a migration that has shipped; add a new one, with LF line endings.
+- Never edit, rename or delete a migration that's in master; add a new one, with LF line endings.
   [persistence.md](../architecture/persistence.md#database-and-migrations)
 - Never `BEGIN` from the frontend; send statements that must land together through
   `database.transaction()`. [persistence.md](../architecture/persistence.md#database-and-migrations)
 
 ## Builds and releases
 
-- Read how a generation survives the background on iOS before changing the `generation` plugin;
-  it needs iOS 26 and a real device. [ios-background-generation.md](ios-background-generation.md)
+- Read how a generation survives the background on iOS before changing the `generation` plugin; it
+  needs iOS 26 and a real device. [ios-background-generation.md](ios-background-generation.md)
 - Never run `tauri android init` over the tracked `src-tauri/gen/android/`. Generate
-  `src-tauri/gen/apple/` only with the bootstrap workflow. [release.md](release.md#building-android),
-  [release.md](release.md#building-ios)
+  `src-tauri/gen/apple/` only with the bootstrap workflow.
+  [release.md](release.md#building-android), [release.md](release.md#building-ios)
 - Never hand-edit the generated `RustWebView.kt`; inject Kotlin through `.cargo/config.toml`.
   [release.md](release.md#building-android)
 - Write the release notes before publishing the draft; publishing is what ships the release.
@@ -86,5 +88,5 @@ govern.
   [release.md](release.md#runner-pinning)
 - Bump the `android-v2` key suffix to change what Android's Rust cache stores.
   [release.md](release.md#build-caching-and-speed)
-- When upgrading Tailwind or Vite, check whether the platform floor moved, and keep the
-  repository README's install table in step. [platform-support.md](platform-support.md#what-sets-the-floor)
+- When upgrading Tailwind or Vite, check whether the platform floor moved, and keep the repository
+  README's install table in step. [platform-support.md](platform-support.md#what-sets-the-floor)

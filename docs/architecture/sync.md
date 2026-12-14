@@ -10,8 +10,8 @@ transfers) and `components/sync/`.
 ## Why items carry a version vector
 
 Every import assigns new local IDs, so the same item has different IDs on each device, and a title
-tells nothing once something is renamed. Each item therefore gets a **sync ID** the first time it
-is sent or received, kept by every device that holds it (`sync_identity`).
+tells nothing once something is renamed. Each item therefore gets a **sync ID** the first time it is
+sent or received, kept by every device that holds it (`sync_identity`).
 
 Knowing two copies are the same item is half the problem. The other half is the question the sync
 screen answers: which side moved on since they last agreed? Each item holds a **version vector**
@@ -32,13 +32,13 @@ The alternatives each fail on a real case:
   and a number used before then returns attached to different content, which reads as in sync.
 - **A random token per version, with a last-seen token per pair.** No value repeats, but a token
   cannot say whether one version descends from another. If A sends an item to B and C and B edits
-  it, C and B have no shared record, so C reads as changed on both when it is simply behind.
-  Worse, a conflict resolved in favour of an older version reads as newer on a third device, which
-  would pull a regression without asking.
+  it, C and B have no shared record, so C reads as changed on both when it is simply behind. Worse,
+  a conflict resolved in favour of an older version reads as newer on a third device, which would
+  pull a regression without asking.
 
-A vector answers ancestry with no shared history, so status works between devices that never met.
-It stays small: one row per device that ever touched the item. Counters go through JS numbers, and
-at 10^7 increments a day 2^53 lasts millions of years.
+A vector answers ancestry with no shared history, so status works between devices that never met. It
+stays small: one row per device that ever touched the item. Counters go through JS numbers, and at
+10^7 increments a day 2^53 lasts millions of years.
 
 Identities are lazy: an item that never synced has no rows, and a trigger's lookup finds nothing.
 Duplicating an item, keeping both sides of a conflict, and file exports never pass a sync ID on, and
@@ -60,12 +60,13 @@ Favourites, branch switches, retry and generation state, and a story's pack do n
 describe how the item is used on that device. Tables holding a story's content count on every
 insert, update and delete, except `world_state_changes` (always written beside something counted),
 `world_state_snapshots` (not exported), `background_images`, `kept_separate` and `style_reviews`
-(written by the app after a counted narration). A pack's
-`pack_runtime_variables` do not count either: its export does not carry them, so a transfer could
-not deliver the edit the status would promise.
+(written by the app after a counted narration). A pack's `pack_runtime_variables` do not count
+either: its export does not carry them, so a transfer could not deliver the edit the status would
+promise.
 
-The same child-table triggers set `stories.updated_at`, for every story, and `preset_packs.updated_at`.
-Setting either is not an edit: neither column is in a root trigger's list.
+The same child-table triggers set `stories.updated_at`, for every story, and
+`preset_packs.updated_at`. Setting either is not an edit: neither column is in a root trigger's
+list.
 
 A new table with a `story_id` or `pack_id` column must get the triggers or join the exclusion list
 in `sync/device.rs`. A test there reads the schema and fails on anything else, because a missing
@@ -92,17 +93,18 @@ is many statements plus image streaming in Rust, and the frontend cannot `BEGIN`
   nothing, and only then delete the original, so a failed import leaves it in place. One batch then
   writes the identity, the vector with its old timestamps, and the sender's `updated_at`.
 - **Vault item, pack:** one `database.transaction()` batch writes the content, then the vector. The
-  vector write overrides what the batch counted, which is why the device's own row is always written.
-  Favourite state is left alone: it belongs to the device, and an item new here arrives
+  vector write overrides what the batch counted, which is why the device's own row is always
+  written. Favourite state is left alone: it belongs to the device, and an item new here arrives
   unfavourited. Only the portable metadata keys are replaced; what this device recorded, such as
   where the item was first imported from, stays. A pack is updated in place because
   `stories.pack_id` is `ON DELETE RESTRICT`.
 
 `sync_suspend` is for migrations and for a write the app makes on its own that every device makes
 alike, such as the template backfill in `packs/pack-service.ts`. Migrations are held for from
-`lib.rs` and migration 048, and released by `DatabaseService.init`; everything else goes through `database.withoutSyncCounting`,
-which holds the row inside one transaction. See [the decision](../decisions/2026-11-27-automatic-writes-dont-count.md)
-and [persistence.md](persistence.md).
+`lib.rs` and migration 048, and released by `DatabaseService.init`; everything else goes through
+`database.withoutSyncCounting`, which holds the row inside one transaction. See
+[the decision](../decisions/2026-11-27-automatic-writes-dont-count.md) and
+[persistence.md](persistence.md).
 
 ## Resolving a conflict
 
@@ -111,13 +113,12 @@ the resolving device. The result outranks both, so a discarded version on a thir
 older.
 
 A send records no vector change locally, resolved or not; a first send only gives the item its
-identity. The receiver can refuse a push, so a resolved
-vector kept at send time would outrank edits this device has never seen: the row would read as newer
-here, and a plain Send would overwrite them without asking. The client remembers what it sent, in
-memory for the app's lifetime so closing the sync screen does not forget it, and when a listing
-shows the other device holding that vector, it adopts it and stamps the last sync. Until then the
-row keeps its status. If the item was edited here since it went, the send is dropped instead:
-adopting would erase that edit's count.
+identity. The receiver can refuse a push, so a resolved vector kept at send time would outrank edits
+this device has never seen: the row would read as newer here, and a plain Send would overwrite them
+without asking. The client remembers what it sent, in memory for the app's lifetime so closing the
+sync screen does not forget it, and when a listing shows the other device holding that vector, it
+adopts it and stamps the last sync. Until then the row keeps its status. If the item was edited here
+since it went, the send is dropped instead: adopting would erase that edit's count.
 
 The push request stays open until the receiver applies the item (`applied`) or declines it
 (`declined`), so the sender re-reads the section once, when there is something to see, and nothing
@@ -144,8 +145,8 @@ modal polls, because the receiver may need to ask its user something. It takes t
 push arriving between a read and a clear cannot be lost. Each queued item carries its request ID,
 and the answer comes back through `sync_respond` the same way.
 
-Items travel in a `SyncEnvelope` (`types/sync.ts`) whose `document` is the item's existing export
-as text: exchange documents for vault items, `PackExport` for packs (the directory format is desktop
+Items travel in a `SyncEnvelope` (`types/sync.ts`) whose `document` is the item's existing export as
+text: exchange documents for vault items, `PackExport` for packs (the directory format is desktop
 only), and the story JSON from `exportStoryToJson`. The exchange format is unchanged; identity
 travels beside it. On the wire the header is one JSON line and the document follows verbatim,
 because nesting JSON text in JSON escapes every quote again at each level.
@@ -160,8 +161,8 @@ title matching alive.
 ## Pairing
 
 A QR code and a connection code hold the same `QrCodeData` (`sync/types.rs`), including the token
-and protocol version. The connection code is that JSON as one line of text, `av1-` plus URL-safe base64, for a
-device with no camera. A camera that cannot start opens the code screen.
+and protocol version. The connection code is that JSON as one line of text, `av1-` plus URL-safe
+base64, for a device with no camera. A camera that cannot start opens the code screen.
 
 The token is what authorises requests, and it is a fresh UUID each time a server starts, so a code
 stops working with its session. It is encoded, not encrypted: treat it as a temporary password.

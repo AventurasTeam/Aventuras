@@ -1,5 +1,7 @@
 ---
-summary: 'Store each style review on the narration it ran after and read it from the current path, so reviews roll back and branch with entries and a failure never replaces guidance.'
+summary:
+  'Store each style review on the narration it ran after and read it from the current path, so
+  reviews roll back and branch with entries and a failure never replaces guidance.'
 tags: [persistence]
 scope: [src/lib/services/ai/generation, src/lib/services/generation]
 ---
@@ -30,12 +32,12 @@ because the entry already carries everything a review must follow: branches inhe
 regenerate, revert and range deletion remove it.
 
 - **Storage.** `style_reviews` (migration 049) is shaped like `time_anchors`: one row per entry
-  (`UNIQUE entry_id`), `ON DELETE CASCADE` on the entry and the story, owned by the story. The
-  entry is the newest narration on the path when the review starts. A failed review is a row with
-  no phrases and a failure message. Every row is kept until its entry goes.
-- **Selection** (`styleReviewSelection.ts`). The narrator gets the newest review on the path that did
-  not fail, unless more than `max(triggerInterval, recentEntriesCount / 2)` narrations follow it.
-  The `max` keeps a long trigger interval from expiring guidance before the next review is due.
+  (`UNIQUE entry_id`), `ON DELETE CASCADE` on the entry and the story, owned by the story. The entry
+  is the newest narration on the path when the review starts. A failed review is a row with no
+  phrases and a failure message. Every row is kept until its entry goes.
+- **Selection** (`styleReviewSelection.ts`). The narrator gets the newest review on the path that
+  did not fail, unless more than `max(triggerInterval, recentEntriesCount / 2)` narrations follow
+  it. The `max` keeps a long trigger interval from expiring guidance before the next review is due.
 - **Scheduling.** A review is due when the narrations on the path since its newest review, failed or
   not, reach the trigger interval. Only a new turn starts one: regenerate, retry and a branch switch
   never do, and one never starts while another for the same story is running.
@@ -49,10 +51,10 @@ regenerate, revert and range deletion remove it.
   `alternatives` and `overallAssessment` may be empty; the block leaves either out when empty.
 - **Strict out, lenient in.** Strict structured output requires every key, so the schema sent keeps
   them all required, and the descriptions say where an empty value is a valid answer. On the way
-  back, a preprocess on those fields reads `null` or a missing key as empty and a count in quotes
-  as the number, and rounds a count to a whole number of at least 1, since the narrator is shown
-  it. It changes nothing in the JSON Schema sent, so it never weakens the request.
-  `phrase` gets none: empty, it means nothing.
+  back, a preprocess on those fields reads `null` or a missing key as empty and a count in quotes as
+  the number, and rounds a count to a whole number of at least 1, since the narrator is shown it. It
+  changes nothing in the JSON Schema sent, so it never weakens the request. `phrase` gets none:
+  empty, it means nothing.
 - **Failures are named for what went wrong**: the reply was empty, could not be read as JSON, did
   not match the review format (with the first field at fault), or was cut off at the output token
   limit.
@@ -75,21 +77,20 @@ regenerate, revert and range deletion remove it.
   can still reach a row, since an older review on a parent is the fallback for every child.
 - Bad, because migration 049 drops `stories.style_review_state` without carrying the stored review
   over: each story goes without guidance until its next scheduled review.
-- Bad, because a review that finishes after its story was synced does not mark the story changed,
-  so it reaches the other device only with the next counted edit. Counting it would make every
-  review a sync edit on both devices. The gap closes by itself: the next narration on the first
-  device is counted, and the other device, lacking the review, runs its own when its next turn is
-  due.
+- Bad, because a review that finishes after its story was synced does not mark the story changed, so
+  it reaches the other device only with the next counted edit. Counting it would make every review a
+  sync edit on both devices. The gap closes by itself: the next narration on the first device is
+  counted, and the other device, lacking the review, runs its own when its next turn is due.
 
 ## More Information
 
 Rejected options:
 
-- **One review per story, anchored on one entry**: regenerating the anchored narration lost the newest
-  review and, with a count read from the path, started a full review of `recentEntriesCount`
+- **One review per story, anchored on one entry**: regenerating the anchored narration lost the
+  newest review and, with a count read from the path, started a full review of `recentEntriesCount`
   narrations that would not reuse the prompt cache.
-- **Keeping every reviewed narration's id**: overlapping windows (32 entries every 6 turns) store each
-  id about five times, for a fallback the previous review already gives.
+- **Keeping every reviewed narration's id**: overlapping windows (32 entries every 6 turns) store
+  each id about five times, for a fallback the previous review already gives.
 - **`world_state_changes`**: it is gated on State Tracking, which is off by default and writes
   nothing while off, and its rows are world edits a revert replays.
 - **Plain text**: it loses the formatter's control over what the narrator reads and the schema check
