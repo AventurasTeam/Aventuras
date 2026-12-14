@@ -123,10 +123,13 @@ describe('AppActionsMenu Open App Settings', () => {
     expect(captured.props?.onOpenAppSettings).toBeTypeOf('function')
   })
 
-  it('offers it on the story list', () => {
+  it('offers it on the story list, where it surface-navigates to /settings at once', () => {
     routeName.current = 'index'
     render(<AppActionsMenu beforeLeaveStory={null} />)
-    expect(captured.props?.onOpenAppSettings).toBeTypeOf('function')
+    captured.props?.onOpenAppSettings?.()
+    expect(surfaceNavigate).toHaveBeenCalledTimes(1)
+    expect(surfaceNavigate).toHaveBeenCalledWith('/settings')
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   // actions-menu.md → Curated core: an APP entry self-omits on its own surface.
