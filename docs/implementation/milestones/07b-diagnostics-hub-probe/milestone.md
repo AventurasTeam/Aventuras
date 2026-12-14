@@ -292,8 +292,9 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
 - **One route.** The hub stays at `app/diagnostics/index.tsx`. Tabs are
   state inside it, not routes, and so is a detail a tab pushes on
   phone. Nothing in the hub pushes a route of its own, which keeps the
-  route directly below the hub a story's or the library's, as Milestone
-  7's pop check assumes.
+  route directly below the hub a story's or the library's: a route the
+  hub pushed would sit between the story and the hub, and Milestone 7's
+  pop check would need it in its step-past set.
 - **Back.** Back leaves the hub unless the active tab holds a pushed
   detail, and then it steps that detail back first. Canon's phone flow
   for the inspector needs this (detail, then tree, then out). The repo's

@@ -266,7 +266,7 @@ ruling stands.
   under a story's route still is. The widening is needed because
   `SwapResumeHost`'s `Resume` navigates to the open story's Story
   Settings from any screen, App Settings opened from the Library
-  included. `IN_STORY_ROUTES` holds only the in-story surfaces again.
+  included. `IN_STORY_ROUTES` holds only the in-story surfaces.
 - **The hub.** `Open Diagnostics Hub` stops routing through `leaveStory`
   (`app-actions-menu.tsx:84`) and keeps going through `beforeNavigate`,
   the surface's unsaved-changes guard.
@@ -315,7 +315,9 @@ ruling stands.
   cases from `:1218`) and `components/reader/resolver-failure-copy.test.tsx:88`:
   the leave parameter goes; the guard cases assert a push with no guard.
 - `hooks/use-story-leave-guard.test.tsx`: the in-story pop case (`:134-147`)
-  gains the two route names.
+  keeps its five names; App Settings and the hub get stack fixtures with a
+  reader below them (a back goes through), plus held cases for a stack
+  with no story under them.
 - `lib/ai/model.test.ts`, `lib/ai/tool-step.test.ts:774`,
   `lib/ai/generate.test.ts:446`: `getModel`'s provider source and
   arguments.

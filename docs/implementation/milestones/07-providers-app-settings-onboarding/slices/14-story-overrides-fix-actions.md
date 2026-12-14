@@ -637,7 +637,7 @@ the draft, and another card's draft is never touched.
   `tab=profiles` ([Slice 7.4](./04-app-settings-shell-session.md), C3);
   this slice adds the slot.
 - Removing the story-leave guard from today's fix actions, the
-  `IN_STORY_ROUTES` change, the run's settings snapshot and
+  pop check's step-past set, the run's settings snapshot and
   `Open App Settings` in the Actions menu
   ([Slice 7.15](./15-run-settings-leave-rule.md), C4).
 - The story list's banner and its links
