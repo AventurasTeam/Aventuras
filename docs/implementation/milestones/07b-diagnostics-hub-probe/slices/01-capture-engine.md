@@ -995,6 +995,14 @@ mutate, run, restore with `cp`; never `git stash`):
   validating, so the call is logged there. Whether the capture logs such
   a call as failed is this slice's, beside `failCall`'s error name.
   Found at Slice 7.2's review (2026-12-04).
+- **Main's stored-language read keeps a `console.warn`.**
+  `readStoredUiLanguageOn` (`electron/db/service.ts:130-143`, Slice
+  7.10) warns through `console` when the read throws and boot falls
+  back to the OS languages. A packaged build shows no stdout, and the
+  renderer never hears of it. Scope: in → What keeps `console` predates
+  it: does main's log take it (its pre-attach buffer would carry it to
+  the renderer), or does it stay on `console`? Found at Slice 7.10's
+  review (2026-12-14).
 
 ## Implementation notes
 

@@ -4170,6 +4170,51 @@ in English. When a second locale ships, switch Zod's locale with the app
 language in `lib/i18n` (`z.config(z.locales.<lang>())`) rather than
 schema by schema. Only `locales/en` ships today.
 
+#### Main's English error sentences inside translated copy
+
+Electron main's embedder refusals (`electron/embedder/imports.ts:166,170`,
+"… is inside the embedders folder; pick files from elsewhere" and "…
+is not a regular file"; `electron/embedder/service.ts:410`, "… is
+running an embedder call. Try again in a moment.") reach the user as the
+`{error}` of translated copy (`settings:embedding.pickFailed`,
+`settings:embedding.remove.failed`), not as technical detail, so a
+translated sentence would carry an English explanation. Main can't
+reach `locales/`; a code that the renderer maps to a key would fix it.
+Only `locales/en` ships.
+
+Parked 2026-12-14 from Slice 7.10's review; the signal is the first
+non-English locale.
+
+#### A blank draft title is stored as English
+
+`lib/actions/wizard/session.ts:61` saves a draft with no title as the
+literal `'Untitled story'`, and the story card renders `story.title`
+as stored (`components/story/story-card.tsx:164`), so the title stays
+English under any UI language, and it isn't muted as
+[`story-list.md → Draft visual treatment`](./ui/screens/story-list/story-list.md#draft-visual-treatment)
+describes. Storing an empty title and rendering a translated, muted
+placeholder fixes both. Only `locales/en` ships.
+
+Parked 2026-12-14 from Slice 7.10's review; the signal is the first
+non-English locale.
+
+#### Seeded names in English
+
+Data the app seeds is English: the profile names `Narrative` and
+`Agent tasks` (`lib/db/app-settings/app-settings-defaults.ts:19`,
+`lib/actions/settings/providers.ts:131,137`), the default suggestion
+categories (`lib/db/stories/default-suggestion-categories.ts`), the
+wizard presets' names and taglines (`lib/wizard/presets.ts`) and the
+built-in calendar's names (`lib/calendar/builtins/earth-gregorian.ts`).
+Some show inside translated copy (`components/story-settings/models-panel.tsx:51`).
+Whether each is chrome (translated at render from a key) or content
+(the user's to rename) is a product call; the calendar's tier names are
+already treated as content (`components/wizard/step-calendar.tsx:35`).
+Only `locales/en` ships.
+
+Parked 2026-12-14 from Slice 7.10's review; the signal is the first
+non-English locale.
+
 #### The context window's source as a translated fragment
 
 `common:contextWindowSource.*` is a translated fragment slotted into

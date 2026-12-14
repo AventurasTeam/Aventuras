@@ -363,10 +363,14 @@ slice-planning gate forces its resolution before that slice is planned.
   re-read after a write logs as `bootstrap.app_settings_hydrate_failed`
   (`:92,106`), and a missing singleton row applies the defaults
   (`:96-99`), so an `UPDATE` that matched no row resolves as success
-  with nothing written. The second is unreachable while boot inserts
-  the row. Both are pre-existing. Found at Slice 7.3's review
-  (2026-12-05). **Settled by** a re-read that throws on a missing row
-  and logs under its own key.
+  with nothing written. The second is reachable when boot's singleton
+  insert fails: boot carries on past it by design
+  (`lib/boot/bootstrap.ts:182-196`), and Slice 7.10's review probed a
+  fresh install whose insert was refused: `setDiagnosticsEnabled(true)`
+  and `setUiLanguage` both resolved and changed nothing (2026-12-14).
+  Both are pre-existing. Found at Slice 7.3's review (2026-12-05).
+  **Settled by** a re-read that throws on a missing row and logs under
+  its own key.
 
 - **The interim provider form's custom add skips the listed-id
   guard.** `components/compounds/provider-setup-form.tsx` (:30-32, :71-79)
@@ -1287,3 +1291,16 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7.10. Found by that slice's review (2026-12-14). **Settled
   by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
   then reports, or recording why tables stay unchecked.
+
+- **`types/native.d.ts` names a test file that doesn't exist.** Its
+  comment (`types/native.d.ts:4`) says the `NativeApi` copy is kept in
+  step by `native-bridge-sync.test.ts`; the file is
+  `electron/native/bridge-sync.test.ts`. Pre-existing; found by Slice
+  7.10's review (2026-12-14). **Settled by** naming the file.
+
+- **CodeRabbit counts the lockfile.** `.coderabbit.yaml:36` filters
+  `!**pnpm-lock.json`, which doesn't match `pnpm-lock.yaml`, so a PR
+  that changes dependencies spends one of CodeRabbit's 100 files on the
+  lockfile, and CodeRabbit reviews it. Pre-existing; found by Slice
+  7.10's review (2026-12-14). **Settled by** filtering `pnpm-lock.yaml`,
+  or recording that the lockfile stays reviewed.
