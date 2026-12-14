@@ -8,9 +8,9 @@ import { useLeaveFailedStoryOpen } from './use-leave-failed-story-open'
 import { useOpenRouteStory } from './use-open-route-story'
 
 /**
- * A story-scoped surface's cold mount (reload, deep link) hydrates the working set the way the
- * reader does, and leaves for the story list when the branch can't open. Returns the open story
- * once it is this branch's, and the dialog to render that asks before it replaces a busy story.
+ * Cold mount (reload, deep link) of a story-scoped surface: hydrates like the reader, leaves for
+ * the story list when the branch can't open. Returns the open story once it is this branch's, and
+ * the dialog that asks before replacing a busy story.
  */
 export function useColdOpenStory(
   branchId: string,

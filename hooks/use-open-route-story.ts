@@ -24,10 +24,9 @@ export type OpenRouteStoryResult = LoadOpenStoryResult | { status: 'stayed' }
 type Pending = { busy: OpenStory; answer: (leave: boolean) => void }
 
 /**
- * Opens an in-story route's branch, the reader's and the cold-mounted surfaces' one way in. While
- * the open story is busy (the leave guard's rule), another story's branch waits behind the
- * story-leave dialog (principles.md → Affordance loci): Cancel & leave cancels the open story's
- * runs, waits until it is idle, then loads; Stay loads nothing and goes back.
+ * Opens an in-story route's branch. While the open story is busy, another story's branch waits
+ * behind the story-leave dialog (principles.md → Affordance loci): Cancel & leave cancels its
+ * runs, waits for idle, then loads; Stay loads nothing and goes back.
  */
 export function useOpenRouteStory(): {
   openRouteStory: (

@@ -31,9 +31,8 @@ export function routeBelow<R extends StackRoute>(
 }
 
 /**
- * Whether `route` is one of the story's in-story routes: Story Settings by its story, the rest by
- * their branch, `branchId` or one of `storyBranches`. A branch neither names counts as another
- * story's.
+ * Whether `route` is one of the story's in-story routes: Story Settings by story, the rest by
+ * branch (`branchId` or `storyBranches`); a branch matching neither is another story's.
  */
 export function isStoryRoute(
   route: StackRoute | undefined,
@@ -48,8 +47,8 @@ export function isStoryRoute(
 }
 
 /**
- * Whether the last App Settings in `routes` sits on the story's stack, so popping back to it stays
- * in the story; true with none in the stack.
+ * Whether the last App Settings in `routes` sits on the story's stack (popping back stays in the
+ * story); true with none.
  */
 export function appSettingsOnStoryStack(
   routes: readonly StackRoute[],
