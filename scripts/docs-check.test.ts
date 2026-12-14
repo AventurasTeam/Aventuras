@@ -867,6 +867,13 @@ describe('new migrations', () => {
     expect(result.errors).toEqual([banned(1, 'docs/guide.md'), banned(2, 'ADR(live)')])
   })
 
+  it('rejects a doc path that is not Markdown', async () => {
+    const result = await against(decisions, (root) =>
+      write(root, migration, '-- See docs/decision-tags.yml.\n'),
+    )
+    expect(result.errors).toEqual([banned(1, 'docs/decision-tags.yml')])
+  })
+
   it('checks a migration committed on the branch', async () => {
     const root = repo(decisions)
     await docsCheck(root, { write: true })

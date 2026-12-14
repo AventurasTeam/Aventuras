@@ -10,6 +10,7 @@ import { markdownLinks } from './markdown.ts'
 
 const ANCHOR = /\bADR\(([^)\n]*)\)/g
 const DOC_PATH = /(?<![\w./-])docs\/[\w./-]*?\.md(?![\w-])(?:#[\w-]+)?/g
+const ANY_DOC_PATH = /(?<![\w./-])docs\/[\w./-]*[\w-]/g
 
 // docs-check's own code and tests name anchors and doc paths as examples, which exist only in
 // the repos the tests build.
@@ -72,7 +73,7 @@ export function scanSource(
 
 function checkNewMigration(file: string, lines: string[], base: string, found: Findings): void {
   lines.forEach((line, i) => {
-    for (const [ref] of [...line.matchAll(ANCHOR), ...line.matchAll(DOC_PATH)]) {
+    for (const [ref] of [...line.matchAll(ANCHOR), ...line.matchAll(ANY_DOC_PATH)]) {
       found.error(
         file,
         `${ref}: a migration can't change once it's in master, so it can't name an ADR or a doc that may move; explain it in a short comment and link to the migration from the ADR (if this migration is already in master, fetch ${base})`,
