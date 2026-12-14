@@ -42,12 +42,16 @@ export function isBundledUiLanguage(code: string): boolean {
   return currentBundled.includes(code)
 }
 
-/** Sets i18next to the code's resolution and records it as applied. Rebuilds nothing. */
+/**
+ * Sets i18next, and the document's lang where one exists, to the code's resolution and records it
+ * as applied. Rebuilds nothing.
+ */
 export function applyUiLanguage(code: string): void {
   const next = resolveStoredUiLanguage(code)
   // Bundled resources and no backend: i18next has switched by the time changeLanguage returns.
   void i18n.changeLanguage(next)
   applied = next
+  if (typeof document !== 'undefined') document.documentElement.lang = next
 }
 
 /** The language the app runs in. */

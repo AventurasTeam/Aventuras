@@ -1,7 +1,7 @@
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import commonEn from '@/locales/en/common.json'
 
@@ -66,6 +66,24 @@ describe('applyUiLanguage', () => {
     applyUiLanguage('zz')
     expect(i18n.language).toBe('en')
     expect(appliedUiLanguage()).toBe('en')
+  })
+})
+
+describe('the document language', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  // A stub, so the rest of the file keeps native's missing document.
+  it('follows the applied language where a document exists', () => {
+    vi.stubGlobal('document', { documentElement: { lang: '' } })
+    __addTestUiLanguage('de', { common: { languageName: 'Deutsch' } })
+
+    applyUiLanguage('de')
+    expect(document.documentElement.lang).toBe('de')
+
+    applyUiLanguage('zz')
+    expect(document.documentElement.lang).toBe('en')
   })
 })
 
