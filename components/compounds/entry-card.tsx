@@ -970,7 +970,7 @@ function NarrativeContent({
   return <RichEntryContent markedHtml={marked} />
 }
 
-// Not gated by `disabled`: a fix only navigates, and navigation is never gated.
+// Not gated by `disabled`: a fix never leaves the story; the host wraps it in its edit guard.
 function CutOffNoticeLine({ text, action, tier }: CutOffNoticeContent & { tier: Tier }) {
   return (
     <View className="mt-2 flex-row items-start gap-1.5">
