@@ -67,6 +67,14 @@ const EMBEDDING_STATUS_FORGET = [
   },
 ]
 
+// A second expo-sqlite handle beside expoDb could interleave with the native chain read.
+const EXPO_SQLITE_IMPORT = {
+  name: 'expo-sqlite',
+  allowTypeImports: true,
+  message:
+    'Only lib/db/runtime/client.native.ts opens expo-sqlite: a second handle beside expoDb breaks the native chain read. Type imports are fine. See docs/architecture.md#walk-algorithm.',
+}
+
 // The fences and the bans match a binding's written name, so an alias or a copy slips past them.
 const aliasMessage = (name, fence) =>
   `Use ${name} under its own name: ${fence} matches that name, so an alias or a copy slips past it.`
@@ -350,15 +358,27 @@ module.exports = defineConfig([
     files: ['**/*.{ts,tsx}'],
     ignores: ['lib/db/runtime/client.native.ts'],
     rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: [EXPO_SQLITE_IMPORT] }],
+    },
+  },
+
+  // A phase reads the run's settings snapshot (PhaseContext.runSettings); a live read mid-run sees
+  // edits the run's pre-flight never did. Repeats the expo-sqlite path, since this entry replaces
+  // the one above.
+  {
+    files: ['lib/pipeline/definitions/**/*.ts'],
+    ignores: ['lib/pipeline/definitions/per-turn-retrieval.ts', '**/*.test.ts', '**/__tests__/**'],
+    rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
         {
           paths: [
+            EXPO_SQLITE_IMPORT,
             {
-              name: 'expo-sqlite',
-              allowTypeImports: true,
+              name: '@/lib/stores',
+              importNames: ['appSettingsStore'],
               message:
-                'Only lib/db/runtime/client.native.ts opens expo-sqlite: a second handle beside expoDb breaks the native chain read. Type imports are fine. See docs/architecture.md#walk-algorithm.',
+                "A phase reads the run's settings from ctx.runSettings: appSettingsStore is live, and mid-run edits would reach a run whose pre-flight never saw them. Only per-turn-retrieval.ts reads it live, for the diagnostics gate.",
             },
           ],
         },
