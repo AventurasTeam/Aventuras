@@ -132,6 +132,12 @@ export const appSettings = {
       exact: true,
     }),
 
+  // Tier 3, repeated-row scope anchor: every story's status row repeats the same link.
+  storyStatusOpenSettings: (page: Page, storyId: string): Locator =>
+    page.getByTestId(`embedding-status-row-${storyId}`).getByRole('button', {
+      name: copyPattern('settings:embedding.status.openStorySettingsA11y', { texts: ['title'] }),
+    }),
+
   // Tier 3, repeated-row scope anchor: every installed row repeats the same control names.
   modelRow: (page: Page, modelId: string): Locator =>
     page.getByTestId(`embedding-model-row-${modelId}`),

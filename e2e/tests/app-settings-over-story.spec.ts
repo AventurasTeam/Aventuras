@@ -10,12 +10,16 @@ import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
 import { reader } from '../locators/reader'
 import { appSettings } from '../locators/settings'
+import { storyLeave } from '../locators/story-leave'
 
 // principles.md → Affordance loci: App Settings opens above the story, so the reader's Actions
 // menu reaches it mid-turn with no dialog, the turn commits under it, and Back returns to the
 // reader. The mock holds the narrative stream open, so the turn is provably in flight.
 const ACTION = 'E2E-APPSET-U1 I fold the map and listen for the bell.'
 const REPLY = 'E2E-APPSET-R1 a bell rings twice from the harbour.'
+const ACTION_2 = 'E2E-APPSET-U2 I count the lamps along the quay.'
+// Its lead is seeded stale, so App Settings' Embedding models tab lists it.
+const OTHER_STORY = 'story_active2'
 
 test.describe('App Settings over a running story', () => {
   let app: LaunchedApp
@@ -94,6 +98,58 @@ test.describe('App Settings over a running story', () => {
     await chrome.back(page).click()
     await page.waitForURL(/\/reader-composer\//)
     await expect(reader.row(page, replyId)).toContainText('E2E-APPSET-R1')
+    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
+  })
+
+  // principles.md → Affordance loci: another story's screen reached from App Settings asks before
+  // it opens that story over the running one; Stay goes back, Cancel & leave cancels then opens.
+  test("asks before another story's reader opens over the running turn", async () => {
+    test.setTimeout(120_000)
+    const page = app.window
+    // The prior test ended on the hero's reader with its turn committed.
+    await expect(reader.composer(page)).toBeVisible()
+    const otherBranch = await currentBranchId(page, OTHER_STORY)
+
+    mock.holdNextNarrative()
+    const streamedCalls = () => mock.requests.filter((r) => r.streamed).length
+    const streamedBefore = streamedCalls()
+    await reader.composer(page).fill(ACTION_2)
+    await reader.send(page).click()
+    const turn = await heldRun(
+      page,
+      { kind: 'per-turn', storyId: 'story_hero', calls: streamedCalls },
+      streamedBefore,
+    )
+
+    await chrome.actionsTrigger(page).click()
+    await chrome.openAppSettingsRow(page).click()
+    await page.waitForURL(/\/settings/)
+    await appSettings.embeddingModelsTab(page).click()
+    await appSettings.storyStatusOpenSettings(page, OTHER_STORY).click()
+    // Story Settings opens no story; the reader does.
+    await page.waitForURL(new RegExp(`/story-settings/${OTHER_STORY}`))
+    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
+
+    await chrome.actionsTrigger(page).click()
+    await chrome.goToReaderRow(page).click()
+    await expect(storyLeave.dialog(page)).toBeVisible()
+    await storyLeave.stay(page).click()
+    await expect(storyLeave.dialog(page)).toBeHidden()
+    await page.waitForURL(new RegExp(`/story-settings/${OTHER_STORY}`))
+    expect(await runColumn(turn, 'finished_at')).toBeNull()
+
+    await chrome.actionsTrigger(page).click()
+    await chrome.goToReaderRow(page).click()
+    await storyLeave.cancelAndLeave(page).click()
+    await expect.poll(() => runColumn(turn, 'outcome'), { timeout: 30_000 }).toBe('aborted')
+    await page.waitForURL(new RegExp(`/reader-composer/${otherBranch}`))
+    // Its rows render from the working set the open loaded; the hero's reader stays mounted below.
+    const [[otherEntry]] = await queryApp(
+      page,
+      `SELECT id FROM story_entries WHERE branch_id = ? ORDER BY position DESC LIMIT 1`,
+      [otherBranch],
+    )
+    await expect(reader.row(page, otherEntry as string)).toBeVisible({ timeout: 20_000 })
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
   })
 })
