@@ -13,28 +13,30 @@ import { cancelStoryRuns, generationStore, isStoryBusy, type TxState } from '@/l
 
 import { isUnsavedPopArmed, registerStoryLeavePop } from './leave-guard-chain'
 
-// Root-stack route names (app/<name>.tsx) a pop can land on without leaving the story: the
-// in-story surfaces, and App Settings and the hub, which open above the story.
+// Root-stack route names (app/<name>.tsx) of the in-story surfaces.
 const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
   'reader-composer/[branchId]',
   'world/[branchId]',
   'plot/[branchId]',
   'chapter-timeline/[branchId]',
   'story-settings/[storyId]',
-  'settings/index',
-  'diagnostics/index',
 ])
+
+// Part of the story only when it sits on the story's stack (principles.md → What's not gated), so
+// a pop steps past these to the route below.
+const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set(['settings/index', 'diagnostics/index'])
 
 // No story or branch resolved: the story isn't the open one, so nothing on it can be in flight.
 function storyBusy(txState: TxState, storyId: string | null, branchId: string | null): boolean {
   return storyId != null && branchId != null && isStoryBusy(txState, storyId, branchId)
 }
 
-// A pop lands on the route under this one; with none under it, back leaves the app.
+// A pop lands on the first route under this one that isn't App Settings or the hub; with none
+// under it, back leaves the app.
 function popLeavesStory(routes: readonly { key: string; name: string }[], routeKey: string) {
-  const index = routes.findIndex((route) => route.key === routeKey)
-  const below = index > 0 ? routes[index - 1] : undefined
-  return below == null || !IN_STORY_ROUTES.has(below.name)
+  let index = routes.findIndex((route) => route.key === routeKey) - 1
+  while (index >= 0 && ABOVE_STORY_ROUTES.has(routes[index].name)) index--
+  return index < 0 || !IN_STORY_ROUTES.has(routes[index].name)
 }
 
 /**

@@ -131,22 +131,51 @@ describe('useStoryLeaveGuard', () => {
     })
   })
 
-  // A pop onto an in-story screen, or onto App Settings or the hub opened above the story, keeps
-  // the story open (principles.md → Affordance loci).
+  // A pop onto an in-story screen keeps the story open.
   it.each([
     'reader-composer/[branchId]',
     'world/[branchId]',
     'plot/[branchId]',
     'chapter-timeline/[branchId]',
     'story-settings/[storyId]',
-    'settings/index',
-    'diagnostics/index',
   ])('lets a back that lands on %s through', (below) => {
     nav.routes = [HOME, { key: 'below', name: below }, WORLD]
     nav.routeKey = 'world'
     generationStore.startRun(inFlightRun('story_1'))
     renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
     expect(nav.preventRemove).toBe(false)
+  })
+
+  // App Settings and the hub count as the story only when they sit on its stack
+  // (principles.md → What's not gated): the pop steps past them to the route below.
+  it.each(['settings/index', 'diagnostics/index'])(
+    'lets a back that lands on %s above the story through',
+    (above) => {
+      nav.routes = [HOME, READER, { key: 'above', name: above }, WORLD]
+      nav.routeKey = 'world'
+      generationStore.startRun(inFlightRun('story_1'))
+      renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+      expect(nav.preventRemove).toBe(false)
+    },
+  )
+
+  it.each(['settings/index', 'diagnostics/index'])(
+    'holds a back that lands on %s opened from the story list while a run is in flight',
+    (above) => {
+      nav.routes = [HOME, { key: 'above', name: above }, WORLD]
+      nav.routeKey = 'world'
+      generationStore.startRun(inFlightRun('story_1'))
+      renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+      expect(nav.preventRemove).toBe(true)
+    },
+  )
+
+  it('holds a back that has only App Settings below it, so leaves the app, while a run is in flight', () => {
+    nav.routes = [{ key: 'above', name: 'settings/index' }, WORLD]
+    nav.routeKey = 'world'
+    generationStore.startRun(inFlightRun('story_1'))
+    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    expect(nav.preventRemove).toBe(true)
   })
 
   it('holds a back from World that lands on the story list while a run is in flight', () => {

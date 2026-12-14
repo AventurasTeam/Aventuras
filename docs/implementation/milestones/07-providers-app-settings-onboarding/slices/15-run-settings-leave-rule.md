@@ -258,12 +258,15 @@ ruling stands.
 
 ### Leaving a story (C4)
 
-- **The pop check.** The App Settings and Diagnostics route names,
-  `settings/index` and `diagnostics/index`, join `IN_STORY_ROUTES`
-  (`hooks/use-story-leave-guard.ts:17-23`), so a back from an in-story
-  route that lands on either isn't leaving. The constant's comment
-  (`:16`) says what the set now holds: the routes a pop can land on
-  without leaving the story.
+- **The pop check.** A back steps past App Settings and Diagnostics
+  routes (`settings/index`, `diagnostics/index`) to the first route
+  below them and tests that one against `IN_STORY_ROUTES`
+  (`hooks/use-story-leave-guard.ts`), so a back that lands on either
+  from a story's stack isn't leaving, and one opened from the Library
+  under a story's route still is. The widening is needed because
+  `SwapResumeHost`'s `Resume` navigates to the open story's Story
+  Settings from any screen, App Settings opened from the Library
+  included. `IN_STORY_ROUTES` holds only the in-story surfaces again.
 - **The hub.** `Open Diagnostics Hub` stops routing through `leaveStory`
   (`app-actions-menu.tsx:84`) and keeps going through `beforeNavigate`,
   the surface's unsaved-changes guard.
@@ -371,10 +374,6 @@ the rest:
   menu (Milestone 7b).
 - `Return to Library`: no code builds it, and it guards itself when built
   (C4).
-- A story's route pushed above App Settings or the hub, which the pop
-  check, reading only the route directly below, would let leave
-  unguarded. Nothing does that today; a hub jump to a story entry guards
-  itself or widens the check (C4's last bullet, Milestone 7b).
 - Moving a run's provider embeds onto the snapshot (decided against,
   C4), and Story Settings' run gate, which stays (R5).
 - The live reads before a run starts, which a run's own pre-flight
