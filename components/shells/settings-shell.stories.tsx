@@ -487,7 +487,6 @@ export const AppSettingsPhoneRowTranslatedTheme: Story = {
   },
 }
 
-// Hydrates the store with a stored code for one story; the cleanup puts the defaults back.
 const storedUiLanguage = (code: string) => async () => {
   await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, uiLanguage: code }))
   return () => {

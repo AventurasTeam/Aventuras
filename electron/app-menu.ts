@@ -107,7 +107,6 @@ export function appMenuTemplate(
   ]
 }
 
-/** electron-context-menu's options: today's flags plus the table's labels. */
 export function contextMenuOptions(
   strings: MainContextMenuStrings,
   isDev: boolean,

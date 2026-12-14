@@ -73,7 +73,7 @@ describe('LanguageTabPanel', () => {
     expect(panel().getAttribute('data-value')).toBe('en')
   })
 
-  // The restart line shows once the write's re-read changes the stored code; the UI keeps its language.
+  // The write's re-read changes the stored code and shows the restart line; the UI language stays.
   it('follows the stored code as it changes while the language on screen stays', async () => {
     await storeUiLanguage('en')
     render(<LanguageTabPanel />)

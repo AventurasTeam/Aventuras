@@ -104,7 +104,8 @@ export const PickReachesOnChangeOnly: Story = {
   },
 }
 
-// Reads the applied language at its own render, so the remount hands it the new one, as Step 1 will.
+// Reads the applied language at its own render, so the remount hands it the new one, as
+// onboarding's Step 1 will (7.13).
 function PickerOnApplied() {
   return <LanguagePicker value={appliedUiLanguage()} onChange={rebuildInUiLanguage} />
 }

@@ -96,7 +96,10 @@ export type AppSettingsTabEntry = {
   group: AppSettingsGroupId
   kind: AppSettingsTabKind
   labelKey: AppSettingsTabLabelKey
-  /** Its phone row shows a second line (Appearance: the theme in effect; Language: the stored code). */
+  /**
+   * Its phone row shows a second line (Appearance: the theme in effect; Language: the stored
+   * code's resolution).
+   */
   secondaryLine: boolean
 }
 
