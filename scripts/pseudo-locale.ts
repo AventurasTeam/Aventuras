@@ -92,10 +92,11 @@ export function writePseudoLocale(
   const targetDir = join(localesDir, code)
   rmSync(targetDir, { recursive: true, force: true })
   mkdirSync(targetDir, { recursive: true })
-  const written: string[] = []
-  for (const file of readdirSync(sourceDir)
+  const files = readdirSync(sourceDir)
     .filter((name) => name.endsWith('.json'))
-    .sort()) {
+    .sort()
+  const written: string[] = []
+  for (const file of files) {
     const tree = pseudoLocalizeTree(
       JSON.parse(readFileSync(join(sourceDir, file), 'utf8')),
     ) as Record<string, unknown>
@@ -114,8 +115,9 @@ function main(): void {
     process.exitCode = 1
     return
   }
-  for (const file of writePseudoLocale(LOCALES_DIR, code, languageName))
+  for (const file of writePseudoLocale(LOCALES_DIR, code, languageName)) {
     console.log(`wrote ${file}`)
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main()

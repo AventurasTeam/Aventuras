@@ -23,12 +23,13 @@ export function DiagnosticsSettingsPanel({
   onToggleDebug,
 }: DiagnosticsSettingsPanelProps) {
   const forcedHint = t('settings:diagnostics.forcedHint')
+  const effectiveEnabled = forcedOn || enabled
   return (
     <View className="gap-1">
       <SwitchRow
         label={t('settings:diagnostics.enableLabel')}
         hint={forcedOn ? forcedHint : t('settings:diagnostics.enableHint')}
-        checked={forcedOn || enabled}
+        checked={effectiveEnabled}
         onCheckedChange={onToggleEnabled}
         disabled={forcedOn}
         disabledReason={forcedHint}
@@ -38,7 +39,7 @@ export function DiagnosticsSettingsPanel({
         hint={t('settings:diagnostics.debugHint')}
         checked={debugEnabled}
         onCheckedChange={onToggleDebug}
-        disabled={!(forcedOn || enabled)}
+        disabled={!effectiveEnabled}
       />
       <View className="mt-3 gap-1 px-row-x-md">
         <Heading level={2} size="sm">

@@ -7,7 +7,6 @@ export {
   appliedUiLanguage,
   applyUiLanguage,
   bundledUiLanguages,
-  FALLBACK_UI_LANGUAGE,
   isBundledUiLanguage,
   resolveOsUiLanguage,
   resolveStoredUiLanguage,
