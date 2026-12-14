@@ -12,7 +12,7 @@ import { DiagnosticsTabPanel } from './diagnostics-tab-panel'
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
-// The unit project can't load the panel's or the button's chrome; the stubs show what the tab passes.
+// The unit project can't load the panel's or button's chrome; stubs show what the tab passes.
 vi.mock('@/components/compounds/diagnostics-settings-panel', () => ({
   DiagnosticsSettingsPanel: (props: DiagnosticsSettingsPanelProps) => (
     <div
