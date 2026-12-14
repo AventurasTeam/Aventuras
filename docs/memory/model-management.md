@@ -821,7 +821,7 @@ unresolvable (missing/damaged local model or removed/unconfigured
 provider, even at 0 stale rows):
 
 > 12 rows pending re-embed under MiniLM-L6 (lightweight).
-> Reason: model is not installed on this device.
+> The current embedding model isn't installed on this device.
 
 At zero stale rows with a broken config, the headline reads
 `Current embedder unavailable.` with the same specific reason. The
@@ -839,9 +839,15 @@ where each row's `Open story settings` action navigates here.
 If the blocking reason is recoverable on its own (provider network
 blip, embedder mid-init), the user may not need to take action —
 the worker drains pending rows automatically once the embedder
-becomes available again. The panel still shows the state so the
-user knows why retrieval is degraded; the action is offered for
-the cases where the user wants to actively switch rather than wait.
+becomes available again. Rows on a healthy embedder need no action
+either: they wait for their branch's next sync, since the background
+drain warms only the open branch of the open story, or, while the
+story's switch is pending, for the switch to finish or be cancelled.
+The banner says which (`They embed before their branch's next turn.`
+or `They embed once the switch finishes or is cancelled.`). The
+panel still shows the state so the user knows why retrieval is
+degraded; the action is offered for the cases where the user wants
+to actively switch rather than wait.
 
 ### Top-bar status pill — discovery surface in the affected story
 

@@ -634,27 +634,36 @@ and
   - `local`, non-catalog (`hf-id` / `custom-import`) or unrecognized
     id: monospace `embedding_model_id` alone.
   - `provider`: provider's `displayName` (or muted `"Removed provider"`
-    when absent from `app_settings.providers`) paired with monospace
+    when absent from `app_settings.providers`, or muted
+    `"No provider configured"` when `embedding_provider_id` is blank or
+    absent, which the schema allows) paired with monospace
     `embedding_model_id` — see
     [`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)
     for the `embedding_provider_id` schema.
-  - Blank / missing model id: muted `"No model configured"`.
+  - Blank / missing model id, on either backend: muted
+    `"No model configured"`.
 - **Resolved execution provider** (`local` backend only; read-only —
   per-story EP override stays parked, and editing lives in App
-  Settings · Embedding models). Resolved from `InstalledModelInfo.runtimeEp`
-  (read from `<model-dir>/runtime.json` during `listInstalled`),
-  falling back to the catalog's `default_ep[platform]` (platform from
-  `Platform.OS` on mobile / `window.native.platform` on desktop):
-  - `runtimeEp` present with `source === 'user'`: `<ep> (override)`
-    for curated models, or `<ep> (selected at import)` for custom/HF
-    models.
-  - `runtimeEp` present with `source === 'catalog'`, or catalog
+  Settings · Embedding models). The line shows the EP a session runs
+  under: `InstalledModelInfo.runtimeEp` (read from
+  `<model-dir>/runtime.json` during `listInstalled`) when the
+  platform's table holds it, else the catalog's `default_ep[platform]`,
+  else CPU, the filter
+  [`model-management.md → Execution providers per platform`](../../../memory/model-management.md#execution-providers-per-platform)
+  sets, so a `runtime.json` copied from another device reads as the
+  default it runs. The platform comes from `embedderPlatformKey`
+  (`Platform.OS` on mobile, `window.native.platform` on desktop), the
+  key App Settings · Embedding models' picker reads too:
+  - `runtimeEp` kept, with `source === 'user'`: `<ep> (override)` for
+    curated models, `<ep> (set by you)` for any other (a Hugging Face
+    or custom import, whose EP the import or the picker set).
+  - `runtimeEp` kept, with `source === 'catalog'`, or the catalog
     fallback: `<ep> (catalog default)`.
-  - Installed non-catalog model with absent/unreadable `runtime.json`:
-    `cpu (default)`.
-  - Omitted while local inventory is still loading or for an
-    uninstalled non-catalog model, and hidden completely for
-    `provider` stories.
+  - An installed non-catalog model whose `runtime.json` is absent,
+    unreadable or names an EP the platform lacks: `cpu (default)`.
+  - Omitted while local inventory is still loading, for an
+    uninstalled non-catalog model and when the platform key is
+    unknown; hidden completely for `provider` stories.
 - **Effective dim** — conditional read-only row, only rendered when
   `stories.settings.embeddingBackend === 'provider'` and
   `stories.settings.effectiveDim` is non-null (local models never
@@ -671,6 +680,14 @@ and
 **Conditional status banner** (inline between the display fields and
 the action row):
 
+- **Health** comes from `resolveStoryEmbedderHealth`
+  (`lib/embedder/story-embedder-health.ts`), which App Settings'
+  [cross-story aggregate](../app-settings/app-settings.md#embedding-status--across-stories)
+  shares, with its model label (`storyEmbedderModelLabel`) and reason
+  text (`storyEmbedderReasonText`), so both surfaces read the same
+  words. It is `loading`, `healthy`, or `broken` with one of the
+  reasons below; a blank model id is `no-model` at once, since no
+  listing changes that.
 - **Hidden when healthy:** renders nothing when the story has zero
   stale rows (`staleTotal === 0`) and its embedder config resolves
   cleanly (no `"0 rows pending re-embed."` noise). While a local
@@ -694,22 +711,41 @@ the action row):
     story's switch is pending); the reason is omitted briefly while
     `loading`. Rows on a healthy config wait for their branch's next
     sync, since the background drain warms only the open branch of
-    the open story.
+    the open story. `<modelLabel>` is a local catalog model's display
+    name and any other id raw (a non-catalog local model, and every
+    provider model, even one whose id is in the catalog); a blank id
+    has none, so the headline drops `under <modelLabel>`. The re-index
+    confirm and the swap candidates name models by the same rule.
   - When `staleTotal === 0` and broken: `Current embedder unavailable.`
     plus the specific reason, surfacing a removed model or deleted
     provider immediately even before new turns create stale rows.
   - Carries no duplicate `Switch embedder` button inside the banner;
     the action row sits directly beneath it.
+- **A failed listing:** if the installed-models listing fails, a local
+  story's health stays `loading`; a failure never reads as not
+  installed. With stale rows the banner's reason line reads
+  `Couldn't check whether this embedding model is installed.`, and
+  `Re-index this story now` is disabled with the listing-failed reason
+  below; at zero stale rows no banner shows, and that reason is the
+  only signal. There is no retry button: showing the Memory tab again
+  rescans the installed models (the settings shell keeps every tab
+  mounted, so the first scan never reruns on its own), which retries a
+  failed listing and picks up a model folder changed outside the app.
+  A retry in flight reads as loading, not failed.
 
 **Actions and live swap states:**
 
 - **`Switch embedder`** (primary action): opens the
   [Model swap UX](../../../memory/retrieval.md#model-swap-ux) dialog
   (`SwapDialog`, listing only **ready** installed local models plus
-  the usable app-default provider embedder). Disabled during
-  in-flight generation, an active swap/re-index, or an interrupted
-  pending swap marker; stays **enabled** when the current embedder
-  is broken.
+  the usable app-default provider embedder, each labelled by
+  `modelLabel`'s rule with where it is served from as its source).
+  Disabled during in-flight generation, an active swap/re-index, or
+  an interrupted pending swap marker, each with its `disabledReason`
+  (the generation gate's,
+  `An embedder operation is already running for this story.`, or
+  `A switch is already pending for this story.`); stays **enabled**
+  when the current embedder is broken.
 - **`Re-index this story now`** (secondary action, confirm-gated per
   [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux)):
   opens `ReindexConfirmDialog` (fetching story-wide
@@ -718,8 +754,14 @@ the action row):
   runs the stage-then-flip flow with `target = current model`
   (keeping any locked `effectiveDim`). Disabled during in-flight
   generation, active swap/re-index, pending swap marker, **or when
-  the current embedder is broken or still loading** (with
-  `disabledReason` steering to `Switch embedder`).
+  the current embedder is broken or still loading**. Its reasons
+  apply in the order generation, running re-index, stored marker,
+  broken (`Current embedder unavailable — use Switch embedder.`),
+  listing failed
+  (`Couldn't check the installed models. Select this tab again to retry.`),
+  loading (`Checking the current embedder…`). The confirm's
+  `Re-index` button takes the same disable, so a confirm left open
+  while the embedder turns broken can't start a re-index.
 - **Active progress (`progress != null`):** inline
   `Re-indexing <done> / <total>` row with a `Cancel` button below the
   action row.
