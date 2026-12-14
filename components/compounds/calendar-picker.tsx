@@ -119,7 +119,7 @@ export function CalendarPicker({
   showVaultTail = true,
   onManageInVault,
   showEditAction = true,
-  editActionLabel = 'Edit in Vault →',
+  editActionLabel,
   onEditInVault,
   disabled,
   disabledReason,
@@ -237,7 +237,7 @@ export function CalendarPicker({
         <CalendarSummary
           summary={summary}
           showEditAction={showEditAction}
-          editActionLabel={editActionLabel}
+          editActionLabel={editActionLabel ?? t('common:calendarPicker.editInVault')}
           onEditInVault={onEditInVault}
           editDisabled={disabled === true}
           editDisabledReason={disabledReason}

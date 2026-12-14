@@ -104,6 +104,10 @@ describe('lib/i18n', () => {
     expect(t('calendarPicker.typeCustom')).toBe('custom')
   })
 
+  it("resolves the calendar picker's default edit label", () => {
+    expect(t('calendarPicker.editInVault')).toBe('Edit in Vault →')
+  })
+
   it("resolves the plot icon catalog's names", () => {
     expect(t('plot:fields.icons.sparkles')).toBe('Sparkles')
     expect(t('plot:fields.icons.eye')).toBe('Eye')

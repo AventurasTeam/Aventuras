@@ -332,3 +332,20 @@ export const TypeChipInAppliedLanguage: Story = {
     expect(await screen.findByRole('button', { name: /Earth.*eingebaut/ })).toBeInTheDocument()
   },
 }
+
+/** The summary's Edit action, left on its default label, reads in the UI language. */
+export const EditActionInAppliedLanguage: Story = {
+  render: () => <CalendarPickerHarness />,
+  beforeEach: () => {
+    __addTestUiLanguage('de', {
+      common: { calendarPicker: { editInVault: 'Im Vault bearbeiten →' } },
+    })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  play: async () => {
+    expect(await screen.findByRole('link', { name: 'Im Vault bearbeiten →' })).toBeInTheDocument()
+  },
+}
