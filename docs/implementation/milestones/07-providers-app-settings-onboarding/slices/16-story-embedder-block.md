@@ -698,20 +698,20 @@ Each check copied the file aside, mutated it, ran the tests and
 restored it with `cp`. The named test failed while mutated and passed
 once restored.
 
-| Mutation                                                                    | File                                            | Failed |
-| --------------------------------------------------------------------------- | ----------------------------------------------- | ------ | ------------------------------------------------------------------------------ |
-| The banner's hidden-when-healthy condition                                  | `components/story-settings/embedder-status.ts`  |        | `on a healthy embedder at zero stale rows`                                     |
-| A `null` listing no longer reads `loading`                                  | `lib/embedder/story-embedder-health.ts`         |        | `waits for the listing when a model id is set`                                 |
-| The blank-id check moved after the listing check                            | `lib/embedder/story-embedder-health.ts`         |        | `reads a blank model id "" as no-model without the listing`                    |
-| The `broken` clause of the re-index disable removed                         | `components/story-settings/embedder-status.ts`  |        | `keeps Switch embedder enabled on a broken embedder and steers re-index to it` |
-| The `loading` clause of the re-index disable removed                        | `components/story-settings/embedder-status.ts`  |        | `disables re-index while the embedder is checked`                              |
-| The catalog check that picks `(override)` over `(set by you)`               | `components/story-settings/embedder-display.ts` |        | `reads a user-set EP on a catalog model as an override`                        |
-| `>` as `>=` in the effective-dim comparison                                 | `components/story-settings/embedder-display.ts` |        | `reads plain Matryoshka when the native dim equals the effective dim`          |
-| The `darwin` → `macos` mapping                                              | `lib/embedder/platform-key.ts`                  |        | `maps the desktop bridge platform darwin to macos`                             |
-| `storyEmbedderModelLabel` returns the raw id for every model (criterion 20) | `lib/embedder/story-embedder-health.ts`         |        | story `Candidates Read The Model Label`                                        |
-| `listingFailed` without the in-flight rule                                  | `hooks/use-installed-models.ts`                 |        | `reads a failed listing as failed only while no newer scan is in flight`       |
-| The reselect effect refreshes whenever `active` is true                     | `components/story-settings/memory-panel.tsx`    |        | story `Reselect While Shown Does Not Rescan`                                   |
-| The reselect effect never refreshes                                         | `components/story-settings/memory-panel.tsx`    |        | story `Reselecting The Tab Rescans`                                            |
+| Mutation                                                                    | File                                            | Failed                                                                         |
+| --------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| The banner's hidden-when-healthy condition                                  | `components/story-settings/embedder-status.ts`  | `on a healthy embedder at zero stale rows`                                     |
+| A `null` listing no longer reads `loading`                                  | `lib/embedder/story-embedder-health.ts`         | `waits for the listing when a model id is set`                                 |
+| The blank-id check moved after the listing check                            | `lib/embedder/story-embedder-health.ts`         | `reads a blank model id "" as no-model without the listing`                    |
+| The `broken` clause of the re-index disable removed                         | `components/story-settings/embedder-status.ts`  | `keeps Switch embedder enabled on a broken embedder and steers re-index to it` |
+| The `loading` clause of the re-index disable removed                        | `components/story-settings/embedder-status.ts`  | `disables re-index while the embedder is checked`                              |
+| The catalog check that picks `(override)` over `(set by you)`               | `components/story-settings/embedder-display.ts` | `reads a user-set EP on a catalog model as an override`                        |
+| `>` as `>=` in the effective-dim comparison                                 | `components/story-settings/embedder-display.ts` | `reads plain Matryoshka when the native dim equals the effective dim`          |
+| The `darwin` → `macos` mapping                                              | `lib/embedder/platform-key.ts`                  | `maps the desktop bridge platform darwin to macos`                             |
+| `storyEmbedderModelLabel` returns the raw id for every model (criterion 20) | `lib/embedder/story-embedder-health.ts`         | story `Candidates Read The Model Label`                                        |
+| `listingFailed` without the in-flight rule                                  | `hooks/use-installed-models.ts`                 | `reads a failed listing as failed only while no newer scan is in flight`       |
+| The reselect effect refreshes whenever `active` is true                     | `components/story-settings/memory-panel.tsx`    | story `Reselect While Shown Does Not Rescan`                                   |
+| The reselect effect never refreshes                                         | `components/story-settings/memory-panel.tsx`    | story `Reselecting The Tab Rescans`                                            |
 
 ### Records
 
