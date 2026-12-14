@@ -259,6 +259,16 @@
       "truncated": "{{dim}} dim (truncated from {{native}} dim, Matryoshka)",
       "plain": "{{dim}} dim (Matryoshka)"
     },
+    "banner": {
+      "pending_one": "{{count}} row pending re-embed under {{model}}.",
+      "pending_other": "{{count}} rows pending re-embed under {{model}}.",
+      "pendingNoModel_one": "{{count}} row pending re-embed.",
+      "pendingNoModel_other": "{{count}} rows pending re-embed.",
+      "unavailable": "Current embedder unavailable."
+    },
+    "reindexBroken": "Current embedder unavailable — use Switch embedder.",
+    "reindexListingFailed": "Couldn't check the installed models. Select this tab again to retry.",
+    "reindexChecking": "Checking the current embedder…",
     "knobs": {
       "chapterClose": "Chapter close",
       "threshold": "Chapter threshold",
