@@ -107,7 +107,7 @@ describe('AppActionsMenu navigation', () => {
     expect(beforeLeaveStory).not.toHaveBeenCalled()
   })
 
-  it('omits GO TO off-story, where Diagnostics pushes with no story to leave', () => {
+  it('omits GO TO off-story, where Diagnostics still pushes', () => {
     render(<AppActionsMenu beforeLeaveStory={null} />)
     expect(captured.props).not.toBeNull()
     expect(captured.props?.goTo).toBeUndefined()
@@ -140,8 +140,8 @@ describe('AppActionsMenu Open App Settings', () => {
     expect(captured.props?.onOpenAppSettings).toBeUndefined()
   })
 
-  // principles.md → Affordance loci: only the surface's unsaved-changes guard runs, and the surface
-  // navigate pops back to an App Settings already in the stack rather than pushing a second one.
+  // Only the unsaved-changes guard runs (principles.md → Affordance loci), and the navigate pops
+  // back to an App Settings already in the stack (principles.md → Stack-aware Return).
   it('runs beforeNavigate first, and surface-navigates to /settings only once it proceeds', () => {
     routeName.current = 'world/[branchId]'
     const held: (() => void)[] = []

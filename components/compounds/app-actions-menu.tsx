@@ -32,7 +32,7 @@ type AppActionsMenuProps = {
    */
   beforeNavigate?: (proceed: () => void) => void
   /**
-   * The story-leave guard, which no entry reads yet: App Settings and the Hub open above the story
+   * The story-leave guard, which no entry reads yet: App Settings and the hub open above the story
    * (principles.md → Affordance loci). Kept for the unbuilt `Return to Library` exit.
    * In-story surfaces pass `guardLeave`; off-story screens pass null, having no story to leave.
    */

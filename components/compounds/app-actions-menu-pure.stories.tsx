@@ -38,8 +38,8 @@ export const DiagnosticsOff: Story = {
   },
 }
 
-// actions-menu.md → Curated core: `APP` runs Open App Settings, then the hub.
-export const OpenAppSettingsListedFirst: Story = {
+// actions-menu.md → Curated core: `APP` lists Open App Settings, then the hub.
+export const OpenAppSettingsAheadOfHub: Story = {
   args: { diagnosticsEnabled: true, onOpenDiagnosticsHub: fn(), onOpenAppSettings: fn() },
   play: async ({ args }) => {
     await userEvent.click(screen.getByRole('button', { name: /Actions/ }))

@@ -136,7 +136,6 @@ const FIX_LABEL = {
 // (principles.md → Affordance loci).
 const PROFILE_SETTINGS_ROUTE = settingsTabHref('profiles')
 
-// The story's Models tab, where an override and its settings live.
 function storyOverrideRoute(storyId: string): `/story-settings/${string}?tab=models` {
   return `/story-settings/${storyId}?tab=models`
 }
@@ -572,7 +571,7 @@ export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOve
 /**
  * `Fix profile` to App Settings, or `Fix story override` to the Models tab when the story
  * overrides the slot now (generation-pipeline.md → Cut-off replies → Whose setting it was).
- * Memoized: the reader hands it to every row, so a fresh identity re-renders each per chunk.
+ * Memoized: the reader hands it to every row, so a fresh identity would re-render each per chunk.
  */
 export function useProfileFixAction(
   enabled: boolean,

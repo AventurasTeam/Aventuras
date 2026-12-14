@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import { t } from '../harness/i18n'
 
 // ScreenShell's chrome (components/shells/screen-shell.tsx) and the app Actions menu it opens:
-// the same controls on every in-story screen and on App Settings, so no surface file owns them.
+// shared by the screens on the shell, App Settings and the hub too, so no surface file owns them.
 export const chrome = {
   // Exact: "Back to categories" and "Back to Browse" (the phone rail Sheet's) also contain "Back".
   back: (page: Page): Locator => page.getByRole('button', { name: t('chrome.back'), exact: true }),
@@ -33,7 +33,7 @@ export const chrome = {
   goToStorySettingsRow: (page: Page): Locator =>
     page.getByRole('option', { name: t('chrome.goTo.openStorySettings'), exact: true }),
 
-  // `APP`'s first row, absent on App Settings itself.
+  // `APP`'s App Settings row, absent on App Settings itself.
   openAppSettingsRow: (page: Page): Locator =>
     page.getByRole('option', { name: t('settings:actions.openAppSettings'), exact: true }),
 

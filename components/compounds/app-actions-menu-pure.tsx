@@ -8,7 +8,7 @@ import { t } from '@/lib/i18n'
 type AppActionsMenuPureProps = {
   diagnosticsEnabled: boolean
   onOpenDiagnosticsHub: () => void
-  /** Given: `APP` lists `Open App Settings` ahead of the hub entry; omitted: absent. */
+  /** Given: `APP` lists `Open App Settings`; omitted: absent. */
   onOpenAppSettings?: () => void
   /** Screen-contributed "ON THIS SCREEN" group; omitted → zone hidden. */
   contextual?: ActionGroup

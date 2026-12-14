@@ -23,10 +23,10 @@ test.describe('App Settings over a running story', () => {
   let userDataDir: string | undefined
 
   test.beforeAll(async () => {
-    // Retrieval blocks ahead of narrative, so without an installed embedder no stream opens.
     test.setTimeout(180_000)
     const seeded = createSeededUserDataDir()
     userDataDir = seeded.userDataDir
+    // Retrieval blocks ahead of narrative, so without an installed embedder no stream opens.
     await installEmbedderModel(userDataDir)
     mock = await startMockLlm()
     setProviderEndpoint(seeded.dbPath, mock.url)
