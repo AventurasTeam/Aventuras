@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -30,6 +31,7 @@ import {
 } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
+import { externalCell } from './external-cell'
 import { MemoryPanel, type MemoryPanelProps } from './memory-panel'
 
 const STORY_ID = 'story-1'
@@ -266,6 +268,29 @@ function Harness(props: MemoryPanelProps) {
     </>
   )
 }
+
+// Stands in for the settings shell, which keeps every tab mounted and hides the inactive ones.
+const tabShown = externalCell(true)
+const HIDDEN = { display: 'none' } as const
+
+function TabHarness(props: MemoryPanelProps) {
+  const active = useSyncExternalStore(tabShown.subscribe, tabShown.get)
+  return (
+    <View style={active ? undefined : HIDDEN}>
+      <Harness {...props} active={active} />
+    </View>
+  )
+}
+
+// One reference for the whole story: a new listInstalled identity reruns the hook's mount scan.
+let currentListing: () => Promise<InstalledModelInfo[]> = listInstalled
+const switchableListInstalled = fn(() => currentListing())
+
+let releaseHeld: ((models: InstalledModelInfo[]) => void) | null = null
+const heldListing = () =>
+  new Promise<InstalledModelInfo[]>((resolve) => {
+    releaseHeld = resolve
+  })
 
 // MemoryPanel reads module-global Zustand stores; each story resets and re-seeds them so a
 // prior story's picks never leak forward.
@@ -1318,5 +1343,105 @@ export const ReindexPlainErrorToastsActionFailed: Story = {
     expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
     expect(screen.queryByText(COPY.initFailed)).not.toBeInTheDocument()
     expect(screen.queryByText(COPY.notInstalled)).not.toBeInTheDocument()
+  },
+}
+
+function tabStory(
+  listing: () => Promise<InstalledModelInfo[]>,
+  shownAtMount: boolean,
+  staleRows = 0,
+): Pick<Story, 'args' | 'beforeEach' | 'render'> {
+  return {
+    args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: switchableListInstalled },
+    render: (args) => <TabHarness {...args} />,
+    beforeEach: () => {
+      resetStores()
+      embeddingStatusStore.setStatus(STORY_ID, staleRows)
+      currentListing = listing
+      releaseHeld = null
+      tabShown.set(shownAtMount)
+    },
+  }
+}
+
+async function hideTab(): Promise<void> {
+  tabShown.set(false)
+  await waitFor(() => expect(screen.getByTestId('memory-panel')).not.toBeVisible())
+}
+
+async function showTab(): Promise<void> {
+  tabShown.set(true)
+  await waitFor(() => expect(screen.getByTestId('memory-panel')).toBeVisible())
+}
+
+export const ReselectingTheTabRescans: Story = {
+  ...tabStory(listInstalled, true),
+  play: async () => {
+    await reindexWhenEnabled()
+    // The mount scan only: being shown at mount is no reselect.
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    await hideTab()
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    await showTab()
+    await waitFor(() => expect(switchableListInstalled).toHaveBeenCalledTimes(2))
+  },
+}
+
+export const FirstShowAfterAHiddenMountRescans: Story = {
+  ...tabStory(listInstalled, false),
+  play: async () => {
+    await reindexWhenEnabled()
+    expect(screen.getByTestId('memory-panel')).not.toBeVisible()
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    await showTab()
+    await waitFor(() => expect(switchableListInstalled).toHaveBeenCalledTimes(2))
+  },
+}
+
+export const RetryAfterAFailedListingReadsAsChecking: Story = {
+  ...tabStory(failingListInstalled, true, 12),
+  play: async () => {
+    await waitFor(() =>
+      expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexListingFailed),
+    )
+    expect(
+      within(screen.getByTestId('embedder-status')).getByText(COPY.listingFailedLine),
+    ).toBeInTheDocument()
+
+    currentListing = heldListing
+    await hideTab()
+    await showTab()
+
+    await waitFor(() =>
+      expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexChecking),
+    )
+    expect(screen.getByTestId('embedder-status')).toHaveTextContent(
+      /^12 rows pending re-embed under MiniLM-L6 \(lightweight\)\.$/,
+    )
+
+    await waitFor(() => expect(releaseHeld).not.toBeNull())
+    releaseHeld?.(INSTALLED)
+
+    expect(await reindexWhenEnabled()).not.toBeDisabled()
+    expect(await screen.findByText(COPY.nextTurn)).toBeInTheDocument()
+  },
+}
+
+export const ReselectWhileShownDoesNotRescan: Story = {
+  ...tabStory(listInstalled, true),
+  play: async () => {
+    await reindexWhenEnabled()
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    tabShown.set(true)
+    // Re-render the panel with `active` still true.
+    embeddingStatusStore.setStatus(STORY_ID, 3)
+    expect(
+      await screen.findByText('3 rows pending re-embed under MiniLM-L6 (lightweight).'),
+    ).toBeInTheDocument()
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
   },
 }

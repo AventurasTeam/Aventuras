@@ -297,6 +297,7 @@ function StorySettingsSurface({ storyId }: { storyId: string | undefined }) {
                 <MemoryPanel
                   storyId={storyId}
                   settings={data.settings}
+                  active={activeTab === 'memory'}
                   disabled={editBlocked}
                   disabledReason={disabledReason}
                 />

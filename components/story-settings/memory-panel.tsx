@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { FormRow } from '@/components/compounds/form-row'
@@ -75,6 +75,8 @@ type MemoryPanelProps = {
   reindexNow?: (storyId: string) => Promise<unknown>
   /** The catalog's platform key; defaults to `embedderPlatformKey()`. Stories pass one. */
   platformKey?: EmbedderPlatformKey | null
+  /** Whether the Memory tab is the one shown; each false→true change rescans the installed models. */
+  active?: boolean
   disabled?: boolean
   disabledReason?: string
 }
@@ -92,6 +94,7 @@ export function MemoryPanel({
   declineUpgrade = declineStoryUpgrade,
   reindexNow = reindexStoryNow,
   platformKey = embedderPlatformKey(),
+  active = true,
   disabled = false,
   disabledReason,
 }: MemoryPanelProps) {
@@ -111,7 +114,13 @@ export function MemoryPanel({
   const preflight = useSwapPreflight(settings, resumeOpen, preflightCheck)
   const lastError = embedderSwapStore.useSwap((s) => embedderSwapStore.lastErrorFor(s, storyId))
 
-  const { installed, listingFailed } = useInstalledModels(listInstalled)
+  const { installed, listingFailed, refresh: rescanInstalled } = useInstalledModels(listInstalled)
+  // The shell keeps every tab mounted, so being shown again is the only cue to rescan.
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) rescanInstalled()
+    wasActive.current = active
+  }, [active, rescanInstalled])
   const appEmbeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
   const appEmbeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   const appEmbeddingBackend = appSettingsStore.useAppSettings(
