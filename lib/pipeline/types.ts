@@ -139,7 +139,7 @@ export type PhaseContext = {
   // without the generationStore self-lookup the interim narrative phase used.
   storyId: string | null
   branchId: string
-  // The app settings pre-flight validated, minus the live diagnostics gate (generation-pipeline.md → A run's settings).
+  // The app settings pre-flight validated (generation-pipeline.md → A run's settings).
   runSettings: RunSettings
 }
 
