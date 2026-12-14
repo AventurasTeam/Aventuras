@@ -464,13 +464,13 @@ As canon's Main-process emit draws it:
   `lib/diagnostics/kinds.ts`, from which `LogSubsystem` (`:1-14`)
   derives.
 - **`ingestMainLog(record)`** in `lib/diagnostics/core/logger.ts`,
-  sharing `emit` (`:27-60`) through an optional `emittedAt`. In canon's
+  sharing `emit` (`:29-62`) through an optional `emittedAt`. In canon's
   order: validate `level` (else `error`) and the kind's subsystem prefix
   (else `app.main_log_invalid_kind` with `rawKind`, and a warning in
   dev); apply the renderer's gate before reading `fields`; scrub every
   string leaf through `redactSecretsInText`, each guarded; stamp
   `process: 'main'` last, keep a finite `emittedAt`, mint the id, push,
-  mirror. No `actionId`. It reuses `ALWAYS_RECORDED` (`:20-25`) and adds
+  mirror. No `actionId`. It reuses `ALWAYS_RECORDED` (`:20-27`) and adds
   no kind to it.
 - **`lib/boot/main-log-bridge.ts`**: `subscribeMainProcessLogs()`, a
   no-op returning a no-op where `window.native?.onMainLog` is absent

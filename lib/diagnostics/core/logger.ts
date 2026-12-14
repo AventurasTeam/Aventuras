@@ -22,6 +22,8 @@ const ALWAYS_RECORDED: ReadonlySet<LogKind> = new Set([
   'app.uncaught_error',
   'app.rejection_handled_late',
   'app.rejection_tracker_unavailable',
+  // With no row, no settings write sticks, the capture toggle included.
+  'bootstrap.app_settings_insert_failed',
 ])
 
 function emit(

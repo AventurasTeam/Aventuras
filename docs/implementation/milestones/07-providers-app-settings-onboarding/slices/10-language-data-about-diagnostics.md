@@ -887,9 +887,10 @@ change amends the scope above.
     area, the keyboard provider, theme, density and the root layout's
     registrations. What must survive a rebuild mounts above it.
   - A failed singleton insert doesn't stop boot. It is logged after
-    the hydrate, as the normalize's failure is, since before the load
-    the gate reads the defaults and would drop it; a fresh install
-    then runs in English.
+    the hydrate, as the normalize's failure is, and its kind is always
+    recorded (the slice review's decision), since with no row no
+    settings write sticks and capture can't be switched on to catch
+    it; a fresh install then runs in English.
   - The licence links to `blob/main/LICENSE.md`. The repository link
     is the bare URL, which shows v1 while GitHub's default branch is
     `master`.

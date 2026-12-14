@@ -419,8 +419,9 @@ slice-planning gate forces its resolution before that slice is planned.
   expression line saying App Settings shows none.
 
 - **Boot-recovery failures leave no record.** `logger` drops every kind
-  outside its four `app.*` always-recorded ones while diagnostics are
-  off (`lib/diagnostics/core/logger.ts`), and they are effectively off
+  outside its always-recorded set (four `app.*` kinds and the failed
+  settings insert) while diagnostics are off
+  (`lib/diagnostics/core/logger.ts`), and they are effectively off
   on the pre-Router recovery screen, so its
   `bootstrap.settings_reset_failed` and the other `bootstrap.*` logs on
   that path are never kept. Making them reliable adds the kinds to the

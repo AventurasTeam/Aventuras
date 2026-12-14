@@ -812,24 +812,38 @@ describe('the settings row at boot', () => {
     expect(appSettingsStore.getAppSettings().uiLanguage).toBe('en')
   })
 
-  // Logged before the load, the entry would meet the defaults' capture-off gate and be dropped.
-  it('boots on when the insert throws, and logs a failed insert once the stored toggle is loaded', async () => {
-    clearBuffers()
-    await seedRow({ diagnostics: { enabled: true, debug_level_enabled: false } })
-    // A BEFORE INSERT trigger fires even on a conflicting ON CONFLICT DO NOTHING insert.
+  // A BEFORE INSERT trigger fires even on a conflicting ON CONFLICT DO NOTHING insert.
+  const refuseInsert = () =>
     ctx.sqlite.exec(
       `CREATE TRIGGER refuse_settings_insert BEFORE INSERT ON app_settings
        BEGIN SELECT RAISE(ABORT, 'insert refused'); END`,
     )
+  const insertFailures = () =>
+    getDiagnosticsSnapshot()
+      .logEntries.filter((entry) => entry.kind === 'bootstrap.app_settings_insert_failed')
+      .map(({ level, fields }) => ({ level, fields }))
+
+  it('boots on when the insert throws over a stored row, and logs the failure once', async () => {
+    clearBuffers()
+    await seedRow({ diagnostics: { enabled: true, debug_level_enabled: false } })
+    refuseInsert()
 
     expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
     expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(true)
-    expect(
-      getDiagnosticsSnapshot()
-        .logEntries.filter((entry) => entry.kind === 'bootstrap.app_settings_insert_failed')
-        .map((entry) => entry.fields),
-    ).toEqual([{ error: expect.any(String) }])
+    expect(insertFailures()).toEqual([{ level: 'error', fields: { error: expect.any(String) } }])
+  })
+
+  // With no row, no settings write sticks, so capture can't be switched on to catch it later.
+  it('records a failed insert on a fresh database with capture off', async () => {
+    clearBuffers()
+    refuseInsert()
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(await ctx.db.select().from(appSettings)).toHaveLength(0)
+    expect(isDiagnosticsEnabled()).toBe(false)
+    expect(insertFailures()).toEqual([{ level: 'error', fields: { error: expect.any(String) } }])
   })
 })
 
