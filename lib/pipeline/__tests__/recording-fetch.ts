@@ -20,7 +20,7 @@ export type Responder = (request: RecordedRequest, index: number) => Response | 
  */
 export function recordingFetch(respond: Responder): {
   fetch: typeof fetch
-  requests: RecordedRequest[]
+  requests: readonly RecordedRequest[]
 } {
   const requests: RecordedRequest[] = []
   const recorded = vi.fn<typeof fetch>(async (input, init) => {

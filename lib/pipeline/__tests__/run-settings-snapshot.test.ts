@@ -10,7 +10,6 @@ import {
   definePipeline,
   ensureChapterClosePipelineRegistered,
   getPipeline,
-  preflightSnapshot,
   runPipeline,
   runPreflight,
   type PhaseContext,
@@ -23,7 +22,6 @@ import {
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import {
   appSettingsStore,
-  currentStoryStore,
   entriesStore,
   hydrateAppSettings,
   type AppSettingsSnapshot,
@@ -49,6 +47,7 @@ import { __setCloseAgentSlots, type CloseAgentSlots } from '../definitions/close
 import type { CloseTaskDef } from '../definitions/close-agent/task'
 import { readToolSchema, type ReadTool } from '../definitions/close-agent/tool'
 import { setCloseRange } from '../definitions/close-intermediates'
+import { runPreflightSnapshot } from '../runtime/preflight'
 import type { RunSettings } from '../types'
 
 // The retrieval phase's own coverage lives in per-turn-retrieval.test.ts; here it only lets the
@@ -475,10 +474,7 @@ describe("a close's tool steps under a key replaced mid-close", () => {
     expect(steps[1]!.headers.authorization).toBe(`Bearer ${OLD_KEY}`)
     ensureChapterClosePipelineRegistered()
     expect(
-      runPreflight(
-        getPipeline(CHAPTER_CLOSE_KIND),
-        preflightSnapshot(currentStoryStore.getCurrentStory()?.settings),
-      ),
+      runPreflight(getPipeline(CHAPTER_CLOSE_KIND), runPreflightSnapshot(f.storyId, f.branchId)),
     ).toMatchObject({ kind: 'config-resolver', failure: 'provider-missing', target: CLOSE_TARGET })
   })
 })
