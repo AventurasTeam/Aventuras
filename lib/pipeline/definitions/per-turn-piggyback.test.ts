@@ -17,7 +17,7 @@ import {
   type StoryEntry,
   type StorySettings,
 } from '@/lib/db'
-import { logger, makeLogger, type Logger } from '@/lib/diagnostics'
+import { logger, type Logger } from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import { IdBiMap } from '@/lib/ids'
 import { phaseContextFor } from '@/lib/pipeline/__tests__/phase-context'
@@ -143,9 +143,7 @@ describe('per-turn-piggyback', () => {
 
   describe('piggybackFallbackClassifierPhase', () => {
     it('returns failed status if no story is open', async () => {
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const res = await gen.next()
@@ -194,9 +192,7 @@ describe('per-turn-piggyback', () => {
       hydrateEntries(phaseDb, loaded, [])
 
       const gen = piggybackFallbackClassifierPhase(
-        fallbackCtx({
-          intermediates: { idMap: new IdBiMap() },
-        }),
+        fallbackCtx({ intermediates: { idMap: new IdBiMap() } }),
       )
       const res = await gen.next()
 
@@ -219,9 +215,7 @@ describe('per-turn-piggyback', () => {
       hydrateEntries(phaseDb, 'b1', [])
 
       const gen = piggybackFallbackClassifierPhase(
-        fallbackCtx({
-          intermediates: { idMap: new IdBiMap() },
-        }),
+        fallbackCtx({ intermediates: { idMap: new IdBiMap() } }),
       )
       const res = await gen.next()
 
@@ -259,9 +253,7 @@ describe('per-turn-piggyback', () => {
       hydrateEntries(phaseDb, 'b1', [])
       entitiesStore.hydrate('b1', [])
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const res = await gen.next()
@@ -294,9 +286,7 @@ describe('per-turn-piggyback', () => {
         error: { tier: 'provider', reason: 'unknown', detail: 'LLM error' },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -360,9 +350,7 @@ describe('per-turn-piggyback', () => {
       })
 
       const gen = piggybackFallbackClassifierPhase(
-        fallbackCtx({
-          intermediates: { idMap: new IdBiMap() },
-        }),
+        fallbackCtx({ intermediates: { idMap: new IdBiMap() } }),
       )
       const events = []
       let next = await gen.next()
@@ -422,10 +410,7 @@ describe('per-turn-piggyback', () => {
       const log = spyLogger()
 
       const gen = piggybackFallbackClassifierPhase(
-        fallbackCtx({
-          intermediates: { idMap: new IdBiMap() },
-          log,
-        }),
+        fallbackCtx({ intermediates: { idMap: new IdBiMap() }, log }),
       )
       const events = []
       let next = await gen.next()
@@ -490,10 +475,7 @@ describe('per-turn-piggyback', () => {
       const log = spyLogger()
 
       const gen = piggybackFallbackClassifierPhase(
-        fallbackCtx({
-          intermediates: { idMap: new IdBiMap() },
-          log,
-        }),
+        fallbackCtx({ intermediates: { idMap: new IdBiMap() }, log }),
       )
       const events = []
       let next = await gen.next()
@@ -561,9 +543,7 @@ describe('per-turn-piggyback', () => {
       })
 
       const gen = piggybackFallbackClassifierPhase(
-        fallbackCtx({
-          intermediates: { idMap: new IdBiMap() },
-        }),
+        fallbackCtx({ intermediates: { idMap: new IdBiMap() } }),
       )
       const events = []
       let next = await gen.next()
@@ -616,9 +596,7 @@ describe('per-turn-piggyback', () => {
       generateStructuredMock.mockResolvedValueOnce({ status: 'aborted', recoverable: [] })
 
       const gen = piggybackFallbackClassifierPhase(
-        fallbackCtx({
-          intermediates: { idMap: new IdBiMap() },
-        }),
+        fallbackCtx({ intermediates: { idMap: new IdBiMap() } }),
       )
       const events = []
       let next = await gen.next()
@@ -668,9 +646,7 @@ describe('per-turn-piggyback', () => {
         error: { tier: 'provider', reason: 'unknown', detail: 'LLM error' },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       await piggybackFallbackClassifierPhase(ctx).next()
 
@@ -723,9 +699,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const first = await gen.next()
@@ -784,9 +758,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -854,9 +826,7 @@ describe('per-turn-piggyback', () => {
       })
       generateStructuredMock.mockResolvedValueOnce({ status: 'ok', recoverable: [], value })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -932,9 +902,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1009,9 +977,7 @@ describe('per-turn-piggyback', () => {
           transfers: { items: [], stackables: [] },
         },
       })
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1084,9 +1050,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1160,9 +1124,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1225,9 +1187,7 @@ describe('per-turn-piggyback', () => {
           },
         })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1286,9 +1246,7 @@ describe('per-turn-piggyback', () => {
           error: { tier: 'provider', reason: 'timeout', detail: 'provider timeout on reroll' },
         })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1350,7 +1308,7 @@ describe('per-turn-piggyback', () => {
 
       async function drainPhase(
         outcome?: PiggybackOutcome,
-        log: Logger = makeLogger('act_1'),
+        log?: Logger,
       ): Promise<PhaseEmittedEvent[]> {
         const gen = piggybackFallbackClassifierPhase(
           fallbackCtx({
@@ -1682,11 +1640,7 @@ describe('per-turn-piggyback', () => {
           recoverable: [],
           error: { tier: 'provider', reason: 'unknown', detail: 'LLM error' },
         })
-        await piggybackFallbackClassifierPhase(
-          fallbackCtx({
-            intermediates,
-          }),
-        ).next()
+        await piggybackFallbackClassifierPhase(fallbackCtx({ intermediates })).next()
 
         // A phase that grew a yield before the render would otherwise surface as a
         // TypeError inside toContain rather than as a failed expectation.
@@ -1779,9 +1733,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2242,9 +2194,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2310,9 +2260,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       let result = await gen.next()
@@ -2359,9 +2307,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2415,9 +2361,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() } })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2474,10 +2418,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-        log: logger,
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() }, log: logger })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       let result = await gen.next()
@@ -2522,10 +2463,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-        log: logger,
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() }, log: logger })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       let result = await gen.next()
@@ -2561,10 +2499,7 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = fallbackCtx({
-        intermediates: { idMap: new IdBiMap() },
-        log: logger,
-      })
+      const ctx = fallbackCtx({ intermediates: { idMap: new IdBiMap() }, log: logger })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       let result = await gen.next()

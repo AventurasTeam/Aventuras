@@ -4,7 +4,7 @@ import { makeLogger } from '@/lib/diagnostics'
 import { runPreflightSnapshot } from '../runtime/preflight'
 import type { PhaseContext } from '../types'
 
-export type PhaseContextOverrides = Partial<PhaseContext> &
+type PhaseContextOverrides = Partial<PhaseContext> &
   DbCtx &
   Pick<PhaseContext, 'storyId' | 'branchId'>
 

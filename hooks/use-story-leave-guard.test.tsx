@@ -74,6 +74,14 @@ function inFlightRun(storyId: string, branchId = 'br_1'): RunState {
   }
 }
 
+function holdsBackFromWorld(routes: Route[]): boolean {
+  nav.routes = routes
+  nav.routeKey = 'world'
+  generationStore.startRun(inFlightRun('story_1'))
+  renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+  return nav.preventRemove
+}
+
 beforeEach(() => {
   generationStore.__reset()
   nav.preventRemove = false
@@ -139,20 +147,12 @@ describe('useStoryLeaveGuard', () => {
     'chapter-timeline/[branchId]',
     'story-settings/[storyId]',
   ])('lets a back that lands on %s through', (below) => {
-    nav.routes = [HOME, { key: 'below', name: below }, WORLD]
-    nav.routeKey = 'world'
-    generationStore.startRun(inFlightRun('story_1'))
-    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
-    expect(nav.preventRemove).toBe(false)
+    expect(holdsBackFromWorld([HOME, { key: 'below', name: below }, WORLD])).toBe(false)
   })
 
   // A cold-start deep link builds the stack with no story list under the story.
   it('lets a back through that lands on an in-story route at the bottom of the stack', () => {
-    nav.routes = [READER, WORLD]
-    nav.routeKey = 'world'
-    generationStore.startRun(inFlightRun('story_1'))
-    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
-    expect(nav.preventRemove).toBe(false)
+    expect(holdsBackFromWorld([READER, WORLD])).toBe(false)
   })
 
   // App Settings and the hub count as the story only when they sit on its stack
@@ -160,54 +160,36 @@ describe('useStoryLeaveGuard', () => {
   it.each(['settings/index', 'diagnostics/index'])(
     'lets a back that lands on %s above the story through',
     (above) => {
-      nav.routes = [HOME, READER, { key: 'above', name: above }, WORLD]
-      nav.routeKey = 'world'
-      generationStore.startRun(inFlightRun('story_1'))
-      renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
-      expect(nav.preventRemove).toBe(false)
+      expect(holdsBackFromWorld([HOME, READER, { key: 'above', name: above }, WORLD])).toBe(false)
     },
   )
 
   // The hub opens from App Settings' menu, and Resume then navigates to Story Settings.
   it('lets a back through that steps past the hub and App Settings to the story', () => {
-    nav.routes = [
-      HOME,
-      READER,
-      { key: 'settings', name: 'settings/index' },
-      { key: 'hub', name: 'diagnostics/index' },
-      WORLD,
-    ]
-    nav.routeKey = 'world'
-    generationStore.startRun(inFlightRun('story_1'))
-    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
-    expect(nav.preventRemove).toBe(false)
+    expect(
+      holdsBackFromWorld([
+        HOME,
+        READER,
+        { key: 'settings', name: 'settings/index' },
+        { key: 'hub', name: 'diagnostics/index' },
+        WORLD,
+      ]),
+    ).toBe(false)
   })
 
   it.each(['settings/index', 'diagnostics/index'])(
     'holds a back that lands on %s opened from the story list while a run is in flight',
     (above) => {
-      nav.routes = [HOME, { key: 'above', name: above }, WORLD]
-      nav.routeKey = 'world'
-      generationStore.startRun(inFlightRun('story_1'))
-      renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
-      expect(nav.preventRemove).toBe(true)
+      expect(holdsBackFromWorld([HOME, { key: 'above', name: above }, WORLD])).toBe(true)
     },
   )
 
   it('holds a back that has only App Settings below it, with no story under it, while a run is in flight', () => {
-    nav.routes = [{ key: 'above', name: 'settings/index' }, WORLD]
-    nav.routeKey = 'world'
-    generationStore.startRun(inFlightRun('story_1'))
-    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
-    expect(nav.preventRemove).toBe(true)
+    expect(holdsBackFromWorld([{ key: 'above', name: 'settings/index' }, WORLD])).toBe(true)
   })
 
   it('holds a back from World that lands on the story list while a run is in flight', () => {
-    nav.routes = [HOME, WORLD]
-    nav.routeKey = 'world'
-    generationStore.startRun(inFlightRun('story_1'))
-    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
-    expect(nav.preventRemove).toBe(true)
+    expect(holdsBackFromWorld([HOME, WORLD])).toBe(true)
   })
 
   it('holds nothing while the story is idle', () => {

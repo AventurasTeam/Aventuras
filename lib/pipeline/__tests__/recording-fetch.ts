@@ -12,7 +12,7 @@ export type RecordedRequest = {
  * Answers one request; `index` is its zero-based position among all this fetch has seen. The
  * fetch awaits it before answering.
  */
-export type Responder = (request: RecordedRequest, index: number) => Response | Promise<Response>
+type Responder = (request: RecordedRequest, index: number) => Response | Promise<Response>
 
 /**
  * Stands in for the global fetch, which the provider path reads at call time: each request is
