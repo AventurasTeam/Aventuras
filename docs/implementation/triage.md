@@ -1372,3 +1372,22 @@ slice-planning gate forces its resolution before that slice is planned.
   story's lifetime above (`currentStoryStore.clear()` has no production
   caller) (2026-12-14). **Settled by** deciding the open story's lifetime
   with that entry, or recording that the check stays route-name-only.
+
+- **A Story Settings save can publish after a run's pre-flight.**
+  `updateStorySettings` (`lib/actions/stories/update-story-settings.ts`)
+  checks `generationStore.isUserEditBlocked()`, then awaits its
+  transaction, a re-read and `rehydrateStories` before
+  `currentStoryStore.set`. A run can register in that window, and the
+  orchestrator's `settleUserWrites()` before pre-flight waits only for
+  delta writes `trackUserWrite` tracks
+  (`lib/actions/delta/apply-delta-action.ts`), not settings saves. So a
+  save that overlaps a run's start can publish overrides after pre-flight
+  read them, and a phase, which reads story settings from the open story,
+  resolves ones pre-flight never validated: it fails after pre-flight
+  passed, or runs on the just-saved model; no data is damaged. It breaks
+  the premise of
+  [generation-pipeline.md → A run's settings](../generation-pipeline.md#a-runs-settings),
+  "nothing changes them while the run is in flight". Pre-existing, raised
+  in review of Slice 7.15 (2026-12-14). **Settled by** settling in-flight
+  Story Settings saves at the gate before pre-flight, or having the phases
+  read `ctx.runSettings.storySettings`.
