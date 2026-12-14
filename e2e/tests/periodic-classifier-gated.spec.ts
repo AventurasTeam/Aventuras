@@ -71,7 +71,7 @@ test.describe('periodic classifier — the gated pass', () => {
     // A turn writes two entries, so with the watermark at the last reply each turn owes one pass.
     setClassifierCadence(seeded.dbPath, 'story_hero', 2)
     parkClassifierWatermarkAtLastReply(seeded.dbPath, 'br_hero_main')
-    // The Actions menu's Diagnostics row, a jump out of the story from any in-story screen.
+    // The Actions menu's Diagnostics row: the hub opens above the story from any in-story screen.
     enableDiagnostics(seeded.dbPath)
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
@@ -180,14 +180,16 @@ test.describe('periodic classifier — the gated pass', () => {
     await page.waitForURL(/\/world\//)
     await expect(memoryBanner.updating(page)).toBeVisible()
     await expect(storyLeave.dialog(page)).toHaveCount(0)
-    // World's own guard: a jump out of the story asks, and Stay keeps the screen and the pass.
+    // The hub opens above the story: no leave dialog, and Back returns to World with the pass
+    // still running under the banner.
     await chrome.actionsTrigger(page).click()
     await chrome.diagnosticsHubRow(page).click()
-    await expect(storyLeave.dialog(page)).toBeVisible()
-    await storyLeave.stay(page).click()
-    await expect(storyLeave.dialog(page)).toBeHidden()
-    expect(page.url()).toMatch(/\/world\//)
+    await page.waitForURL(/\/diagnostics/)
+    await expect(storyLeave.dialog(page)).toHaveCount(0)
+    await chrome.back(page).click()
+    await page.waitForURL(/\/world\//)
     expect(await runOutcome(pass)).toBeNull()
+    await expect(memoryBanner.updating(page)).toBeVisible()
     await goToReader(page)
 
     mock.releaseStructured()
