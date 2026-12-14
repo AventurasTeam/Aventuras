@@ -145,7 +145,7 @@ export const RebuildFromOpenPicker: Story = {
     await waitFor(() => expect(overlayMarks()).toEqual(before))
 
     await userEvent.click(trigger())
-    expect(await optionNames()).toHaveLength(2)
+    expect(await optionNames()).toHaveLength(bundledUiLanguages().length)
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument())
   },

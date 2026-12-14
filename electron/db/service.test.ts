@@ -133,8 +133,15 @@ describe('readStoredUiLanguageOn', () => {
     }
   })
 
-  it("reads null after main's own migrate, which leaves the table with no row", async () => {
-    expect(readStoredUiLanguageOn(await migrated())).toBeNull()
+  it("reads null, silently, after main's own migrate, which leaves the table with no row", async () => {
+    const sqlite = await migrated()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(readStoredUiLanguageOn(sqlite)).toBeNull()
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it("reads the singleton's code", async () => {
@@ -152,9 +159,15 @@ describe('readStoredUiLanguageOn', () => {
     expect(readStoredUiLanguageOn(sqlite)).toBeNull()
   })
 
-  it('reads the singleton row alone', async () => {
+  it('reads the singleton row alone, silently', async () => {
     const sqlite = await migrated()
     sqlite.exec(`INSERT INTO app_settings (id, ui_language) VALUES ('other', 'de')`)
-    expect(readStoredUiLanguageOn(sqlite)).toBeNull()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(readStoredUiLanguageOn(sqlite)).toBeNull()
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
