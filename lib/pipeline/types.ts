@@ -139,8 +139,8 @@ export type PhaseContext = {
   // without the generationStore self-lookup the interim narrative phase used.
   storyId: string | null
   branchId: string
-  // The app settings the run took at pre-flight (generation-pipeline.md → A run's settings).
-  runSettings: PreflightSnapshot
+  // The app settings pre-flight validated, minus the live diagnostics gate (generation-pipeline.md → A run's settings).
+  runSettings: RunSettings
 }
 
 /** What a phase's `yield` evaluates to: a `delta_group_emitted`'s outcome, else undefined. */
@@ -152,6 +152,8 @@ export type PreflightSnapshot = {
   appSettings: AppSettingsSnapshot
   storySettings?: StorySettings
 }
+
+export type RunSettings = { readonly appSettings: Omit<AppSettingsSnapshot, 'diagnostics'> }
 
 export type ResolverInput = {
   target: ResolveTarget

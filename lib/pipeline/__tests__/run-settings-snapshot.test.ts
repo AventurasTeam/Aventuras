@@ -49,6 +49,7 @@ import { __setCloseAgentSlots, type CloseAgentSlots } from '../definitions/close
 import type { CloseTaskDef } from '../definitions/close-agent/task'
 import { readToolSchema, type ReadTool } from '../definitions/close-agent/tool'
 import { setCloseRange } from '../definitions/close-intermediates'
+import type { RunSettings } from '../types'
 
 // The retrieval phase's own coverage lives in per-turn-retrieval.test.ts; here it only lets the
 // turn through, where its real pass would reach for a DB bridge the harness has no counterpart for.
@@ -105,7 +106,7 @@ const rekey =
     providers: settings.providers.map((provider) => ({ ...provider, apiKey })),
   })
 
-const keyOf = (snapshot: PreflightSnapshot | undefined): string | undefined =>
+const keyOf = (snapshot: RunSettings | undefined): string | undefined =>
   snapshot?.appSettings.providers[0]?.apiKey
 
 // Pre-flight hands a `when` predicate the very snapshot it validates; false skips the resolve.
@@ -119,7 +120,7 @@ function preflightProbe(into: PreflightSnapshot[]): ResolverInput {
   }
 }
 
-function recording(into: PreflightSnapshot[], then?: () => Promise<void>): PhaseFn {
+function recording(into: RunSettings[], then?: () => Promise<void>): PhaseFn {
   return async function* (phase: PhaseContext): AsyncGenerator<never, PhaseResult> {
     into.push(phase.runSettings)
     await then?.()
@@ -260,7 +261,7 @@ describe("a run's settings snapshot", () => {
   it('hands every phase, both branches of a parallel node included, the object pre-flight validated', async () => {
     const { ctx } = await makeHarness()
     const validated: PreflightSnapshot[] = []
-    const seen: PreflightSnapshot[] = []
+    const seen: RunSettings[] = []
     definePipeline({
       kind: 'snapshot-shared',
       phases: [
@@ -287,7 +288,7 @@ describe("a run's settings snapshot", () => {
   it("keeps a write made during the first phase out of the second phase's snapshot", async () => {
     const { ctx } = await makeHarness()
     expect(await hydrateAppSettings(async () => keyed('sk-before'))).toEqual({ status: 'ok' })
-    const seen: PreflightSnapshot[] = []
+    const seen: RunSettings[] = []
     definePipeline({
       kind: 'snapshot-mid-run-write',
       phases: [
@@ -309,8 +310,8 @@ describe("a run's settings snapshot", () => {
     const { ctx } = await makeHarness()
     expect(await hydrateAppSettings(async () => keyed('sk-origin'))).toEqual({ status: 'ok' })
     const validated: PreflightSnapshot[] = []
-    const origin: PreflightSnapshot[] = []
-    const successor: PreflightSnapshot[] = []
+    const origin: RunSettings[] = []
+    const successor: RunSettings[] = []
     definePipeline({
       kind: 'snapshot-successor',
       phases: [
