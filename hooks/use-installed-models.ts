@@ -17,9 +17,12 @@ const LOADING: InstalledModelsState = { status: 'loading' }
 export function useInstalledModels(listInstalled?: () => Promise<InstalledModelInfo[]>): {
   installed: readonly InstalledModelInfo[] | null
   state: InstalledModelsState
+  /** The newest scan failed and none is in flight. */
+  listingFailed: boolean
   refresh: () => void
 } {
   const state = installedModelsStore.useInstalledModels((s) => s)
+  const { newest, landed } = installedModelsStore.useRefreshes()
 
   useEffect(() => {
     void refreshInstalledModels(listInstalled, { coalesce: true })
@@ -29,7 +32,12 @@ export function useInstalledModels(listInstalled?: () => Promise<InstalledModelI
     void refreshInstalledModels(listInstalled)
   }, [listInstalled])
 
-  return { installed: state.status === 'ready' ? state.models : null, state, refresh }
+  return {
+    installed: state.status === 'ready' ? state.models : null,
+    state,
+    listingFailed: state.status === 'error' && newest === landed,
+    refresh,
+  }
 }
 
 /**
