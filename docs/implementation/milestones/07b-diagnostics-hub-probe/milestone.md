@@ -135,7 +135,11 @@ its own audit. What is settled now, so that pass starts from it:
   7's C4 warns about. The Probe section lives in
   `components/story-settings/memory-panel.tsx`, which Milestone 7's
   Slices 7.5, 7.12 and 7.16 also edit. The link lands in Slice 7.10's
-  Diagnostics panel, whose story shows no link today. And C2's `probe`
+  Diagnostics panel, whose story shows no link today. That panel's
+  probe copy (`settings:diagnostics.probeBody`) names the story's
+  "Probe switch" and "Story Settings · Memory" as literal text, not
+  through those labels' own keys: does 7b.7 reword it to the labels it
+  ships, or compose it from their keys? And C2's `probe`
   tab entry and first-tab rule hold only if the session keeps the probe
   in the hub.
 

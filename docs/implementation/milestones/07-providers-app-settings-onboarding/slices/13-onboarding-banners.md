@@ -871,6 +871,14 @@ exclusion.
   `AppSettingsStaleStoreError` when the write lands and the re-read
   fails (C2), so Step 1's `Next` must not treat it as the failed write
   that keeps Step 1 up. Default: C2's stale warning, then advance.
+- **Focus after Step 1's rebuild** (from Slice 7.10's Implementation
+  notes). A pick in the language picker calls `rebuildInUiLanguage`,
+  which remounts the tree, picker included, so keyboard focus lands on
+  `<body>` and not on the new picker's trigger, where canon returns it
+  when its dropdown closes
+  ([`overlays.md → Popover — ARIA contract`](../../../../ui/patterns/overlays.md#popover--aria-contract)).
+  Should Step 1 refocus the picker after its rebuild? 7.10's rebuild
+  story doesn't check focus.
 
 ## Implementation notes
 

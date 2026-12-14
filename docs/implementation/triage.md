@@ -1256,3 +1256,34 @@ slice-planning gate forces its resolution before that slice is planned.
   all in `components/compounds/` and all shipped before Slice 7.10.
   Filed from Slice 7.10 (2026-12-14). **Settled by** a row for each
   under Compounds — shipped.
+
+- **Nothing stops a new module-scope `t()`.** A `t()` call evaluated
+  at module load (an option list, a label table) resolves once, in the
+  language the bundle loaded under, so it stays English under a stored
+  language and across a rebuild. Slice 7.10's proof found five such
+  lists and moved them to render; nothing catches the next one, since
+  i18n discipline is convention-only
+  ([code-conventions.md → i18n discipline](../code-conventions.md#i18n-discipline)).
+  Slice 7.10's final review found every case on its base with a
+  ~20-line AST check. Filed from Slice 7.10 (2026-12-14). **Settled
+  by** a lint rule or a unit test that fails on a `t()` call outside any
+  function body in `app/`, `components/`, `hooks/` and `lib/`, and the
+  convention doc naming it.
+
+- **Observability canon says the composition root configures the
+  gate.** `docs/observability.md:1252-1254` says `app/_layout.tsx`
+  calls `configureDiagnosticsGate`. The call is in
+  `ensureDiagnosticsGate` (`lib/boot/bootstrap.ts:40-46`), which
+  `runBootstrap` calls, reached from `app/_layout.tsx` through
+  `useBootstrap`. Pre-existing; found by Slice 7.10's final review
+  (2026-12-14). **Settled by** the sentence naming `runBootstrap`
+  (through `useBootstrap`) as the caller.
+
+- **Remark doesn't parse tables, so a broken one passes both
+  pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
+  plugin, so remark reads a table as a paragraph, and prettier pads
+  mismatched rows without complaint. A table whose cell holds a `|`
+  (which splits the cell even inside a code span) reached a commit in
+  Slice 7.10. Found by that slice's review (2026-12-14). **Settled
+  by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
+  then reports, or recording why tables stay unchecked.

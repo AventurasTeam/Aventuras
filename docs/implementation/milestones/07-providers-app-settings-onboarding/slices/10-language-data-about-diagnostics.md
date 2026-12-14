@@ -835,9 +835,9 @@ The proof ran on worker slot 1, with a temporary pseudo-locale under
 `nl`, not the slice's default `de`. The unit and story tests register
 a `de` fixture through `__addTestUiLanguage` and drop it with
 `__resetUiLanguages`, which a bundled `de` would have collided with.
-Desktop dev's first two checks ran at `f564ff113`, each fix's recheck
-at its own commit; the other desktop checks, Android and the packaged
-app ran at `f98169429`. `scripts/pseudo-locale.ts` generated the
+Desktop dev's first two checks ran before the string fixes, each
+fix's recheck after its own fix; the other desktop checks, Android and
+the packaged app ran after the last fix. `scripts/pseudo-locale.ts` generated the
 locale and stays, so 7.13 can make its own:
 `pnpm exec tsx scripts/pseudo-locale.ts <code> <languageName>`.
 
@@ -903,7 +903,7 @@ in the language the bundle loaded under: they stayed English under a
 stored `nl` and across a rebuild. Their keys existed; they now
 resolve at render. They are the story list's sort, the wizard's frame
 mode and narration, the lore injection modes, and the cast status.
-Nothing yet stops a new module-scope `t()`.
+Nothing yet stops a new module-scope `t()`; a guard is filed below.
 
 `components/shells/screen-shell.tsx`'s logo label stays `Aventuras`,
 the product name. The Android and packaged runs found nothing more.
@@ -913,19 +913,11 @@ calendar-authored names and dates, the theme registry's own names,
 the `Ok` button GTK draws in the boot dialog, and Android's
 `Omhoog navigeren` on the dev routes' native header.
 
-**Running it again.** `emulator -change-locale nl-NL` doesn't change
-the locale on the slot AVD's Play image: the emulator applies it with
-`su 0 setprop persist.sys.locale`, and the image has no `su`. The run
-set the language in Android's Settings → System → Languages instead
-(Nederlands, moved first; scroll the list, since typing in its search
-crashed Settings) and undid it the same way. In the packaged boot
-dialog check, SIGTERM doesn't stop the app while the error box is
-open: stop it with `kill -KILL` by PID. On desktop dev, editing a
-locale file while `pnpm desktop` runs hot-reloads `lib/i18n` back to
-English, and Metro keeps serving a regenerated locale's old files:
-restart `pnpm desktop` before a recheck.
+**Running it again:** see
+[the UI-language proof lesson](../../../lessons-learned/ui-language-proof-run.md).
 
 **Filed.** To [`triage.md`](../../../triage.md): the
 Diagnostics tab's uncaught writes; the unlocalized shortcut key
-names; the macOS `Edit` menu under a localized title, unchecked; and
-compounds missing from the component inventory.
+names; the macOS `Edit` menu under a localized title, unchecked;
+compounds missing from the component inventory; and a guard against
+module-scope `t()`.
