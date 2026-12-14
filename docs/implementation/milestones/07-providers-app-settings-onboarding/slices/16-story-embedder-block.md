@@ -276,8 +276,8 @@ reads the installed listing from 7.5's shared state.
   says so: the banner's reason line, when it shows, is the shared
   reason text's listing-failed line, and `Re-index this story now`'s
   reason says the listing failed in place of the loading one. The
-  helper still never reads a failure as "not installed". Selecting the
-  Memory tab again rescans, and so retries (Open questions).
+  helper still never reads a failure as "not installed". Leaving the
+  Memory tab and coming back rescans, and so retries (Open questions).
 - **`Switch embedder`.** Disabled during in-flight generation (the
   `disabled` prop the route passes), while a re-index runs
   (`progress != null`) and while a switch marker is stored; enabled when
@@ -604,13 +604,13 @@ change amends the scope above.
   provider in the label too, at the cost of the swap candidates, which
   already carry it as their source.
 - **The listing-failed state.** Settled at planning: a reason line and
-  a disabled reason, no retry button, since selecting the tab again
-  retries (the next question). The listing has failed when the store
+  a disabled reason, no retry button, since leaving the tab and coming
+  back retries (the next question). The listing has failed when the store
   reads an error and no newer scan is in flight, Slice 7.8's rule. The
   banner's line is the shared reason text's, under
   `storySettings:memory.reason.listingFailed` with Slice 7.8's words,
   and the aggregate moves onto it; `Re-index this story now` has its
-  own reason, which says to select the tab again. Local stories only.
+  own reason, which says to leave the tab and come back. Local stories only.
   At zero stale rows a failed listing shows no banner, and the re-index
   reason is the only signal. Canon has no copy for it; the canon edit
   adds it.
@@ -676,7 +676,10 @@ landed, so this slice extends its helpers rather than adding them.
 - **Rescan on reselect (IC3, Open question 5).** The route passes
   `active` to `MemoryPanel`. Each change from hidden to shown after
   mount calls `useInstalledModels`' non-coalesced `refresh`, which is
-  also the failed listing's retry.
+  also the failed listing's retry. The re-index reason's wording is the
+  coordinator's provisional answer (A), since this wording holds on every
+  layout; the open alternative (B) lets a press on the already-selected
+  row rescan, through a selection nonce from the route.
 - **`SwapConfigError` carries the resolver failure (IC4).** It holds
   `failure` beside `reason`, so `report`'s toast for
   `model-files-missing` names the files through the shared reason
