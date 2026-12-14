@@ -173,7 +173,7 @@ describe('resolveEmbedderActionStates', () => {
     expect(states({ health: LOADING, listingFailed: true })).toEqual({
       switchEmbedder: ENABLED,
       reindexNow: disabledWith(
-        "Couldn't check the installed models. Select this tab again to retry.",
+        "Couldn't check the installed models. Leave this tab and come back to retry.",
       ),
     })
   })

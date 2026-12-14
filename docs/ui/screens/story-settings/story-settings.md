@@ -727,10 +727,11 @@ the action row):
   `Couldn't check whether this embedding model is installed.`, and
   `Re-index this story now` is disabled with the listing-failed reason
   below; at zero stale rows no banner shows, and that reason is the
-  only signal. There is no retry button: showing the Memory tab again
-  rescans the installed models (the settings shell keeps every tab
-  mounted, so the first scan never reruns on its own), which retries a
-  failed listing and picks up a model folder changed outside the app.
+  only signal. There is no retry button: leaving the Memory tab and
+  coming back rescans the installed models (the settings shell keeps
+  every tab mounted, so the first scan never reruns on its own; a press
+  on the tab already shown rescans nothing), which retries a failed
+  listing and picks up a model folder changed outside the app.
   A retry in flight reads as loading, not failed.
 
 **Actions and live swap states:**
@@ -758,7 +759,7 @@ the action row):
   apply in the order generation, running re-index, stored marker,
   broken (`Current embedder unavailable — use Switch embedder.`),
   listing failed
-  (`Couldn't check the installed models. Select this tab again to retry.`),
+  (`Couldn't check the installed models. Leave this tab and come back to retry.`),
   loading (`Checking the current embedder…`). The confirm's
   `Re-index` button takes the same disable, so a confirm left open
   while the embedder turns broken can't start a re-index.

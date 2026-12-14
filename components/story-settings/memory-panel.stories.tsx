@@ -51,7 +51,8 @@ const COPY = {
   noModel: 'No embedding model is configured for this story.',
   listingFailedLine: "Couldn't check whether this embedding model is installed.",
   reindexBroken: 'Current embedder unavailable — use Switch embedder.',
-  reindexListingFailed: "Couldn't check the installed models. Select this tab again to retry.",
+  reindexListingFailed:
+    "Couldn't check the installed models. Leave this tab and come back to retry.",
   reindexChecking: 'Checking the current embedder…',
   swapPending: 'A switch is already pending for this story.',
   busy: 'An embedder operation is already running for this story.',

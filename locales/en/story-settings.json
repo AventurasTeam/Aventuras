@@ -270,7 +270,7 @@
       "unavailable": "Current embedder unavailable."
     },
     "reindexBroken": "Current embedder unavailable — use Switch embedder.",
-    "reindexListingFailed": "Couldn't check the installed models. Select this tab again to retry.",
+    "reindexListingFailed": "Couldn't check the installed models. Leave this tab and come back to retry.",
     "reindexChecking": "Checking the current embedder…",
     "knobs": {
       "chapterClose": "Chapter close",
