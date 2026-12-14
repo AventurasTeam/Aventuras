@@ -40,30 +40,24 @@ export function AppActionsMenuPure({
 }: AppActionsMenuPureProps) {
   // Capability-gated entries are absent from the array, not disabled — the menu
   // doesn't surface dead commands (per actions-menu spec).
-  const appSettingsEntries: ActionEntry[] =
-    onOpenAppSettings != null
-      ? [
-          {
-            id: 'app-settings',
-            label: t('settings:actions.openAppSettings'),
-            onActivate: onOpenAppSettings,
-          },
-        ]
-      : []
-  const hubEntries: ActionEntry[] = diagnosticsEnabled
-    ? [
-        {
-          id: 'diagnostics-hub',
-          label: t('settings:diagnosticsHub.actionLabel'),
-          onActivate: onOpenDiagnosticsHub,
-        },
-      ]
-    : []
+  const appEntries: ActionEntry[] = []
+  // actions-menu.md → Curated core: Open App Settings, then the hub.
+  if (onOpenAppSettings != null)
+    appEntries.push({
+      id: 'app-settings',
+      label: t('settings:actions.openAppSettings'),
+      onActivate: onOpenAppSettings,
+    })
+  if (diagnosticsEnabled)
+    appEntries.push({
+      id: 'diagnostics-hub',
+      label: t('settings:diagnosticsHub.actionLabel'),
+      onActivate: onOpenDiagnosticsHub,
+    })
   const appGroup: ActionGroup = {
     id: 'app',
     header: t('settings:actions.appGroup'),
-    // actions-menu.md → Curated core: Open App Settings, then the hub.
-    entries: [...appSettingsEntries, ...hubEntries],
+    entries: appEntries,
   }
   // actions-menu.md → Anatomy: GO TO, STORY TOOLS, APP.
   const coreGroups = [goTo, storyTools, appGroup].filter(
