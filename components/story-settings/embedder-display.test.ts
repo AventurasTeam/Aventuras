@@ -16,7 +16,7 @@ const MINILM = 'Xenova/all-MiniLM-L6-v2'
 const CUSTOM = 'acme/tiny-embed'
 const CURATED_ID = 'acme/curated-embed'
 
-// The shipped entries default to cpu on every platform, which a wrong platform key would still pass.
+// Shipped entries default to cpu everywhere, which a wrong platform key would still pass.
 const CURATED: CatalogModelEntry = {
   ...getDefaultCatalogEntry(),
   id: CURATED_ID,

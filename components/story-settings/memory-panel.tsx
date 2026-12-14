@@ -76,7 +76,7 @@ type MemoryPanelProps = {
   reindexNow?: (storyId: string) => Promise<unknown>
   /** The catalog's platform key; defaults to `embedderPlatformKey()`. Stories pass one. */
   platformKey?: EmbedderPlatformKey | null
-  /** Whether the Memory tab is the one shown; each false→true change rescans the installed models. */
+  /** Whether the Memory tab is shown; each false→true change rescans the installed models. */
   active?: boolean
   disabled?: boolean
   disabledReason?: string

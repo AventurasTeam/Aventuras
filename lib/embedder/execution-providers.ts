@@ -40,7 +40,7 @@ export function isExecutionProviderFor(
   return executionProvidersFor(key).some((candidate) => candidate === ep)
 }
 
-/** The EP a session runs under and its origin; a runtime.json EP the table lacks reads as absent. */
+/** The EP a session runs under and its origin; a runtime.json EP the table lacks is ignored. */
 export function resolveExecutionProvider(
   runtimeEp: RuntimeEp | undefined,
   catalogEntry: CatalogModelEntry | undefined,
