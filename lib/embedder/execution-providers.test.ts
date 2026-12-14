@@ -11,6 +11,7 @@ import {
   executionProvidersFor,
   isExecutionProviderFor,
   PLATFORM_EXECUTION_PROVIDERS,
+  resolveExecutionProvider,
   type EmbedderPlatformKey,
   type ExecutionProviderName,
 } from './execution-providers'
@@ -94,5 +95,63 @@ describe('effectiveExecutionProvider', () => {
 
   it('runs CPU on an unknown platform, whatever is stored', () => {
     expect(effectiveExecutionProvider({ ep: 'nnapi', source: 'user' }, CURATED, null)).toBe('cpu')
+  })
+})
+
+describe('resolveExecutionProvider', () => {
+  it("names runtime.json's EP and its source when the table holds it", () => {
+    expect(resolveExecutionProvider({ ep: 'cpu', source: 'user' }, CURATED, 'android')).toEqual({
+      ep: 'cpu',
+      source: 'user',
+    })
+    expect(resolveExecutionProvider({ ep: 'cpu', source: 'catalog' }, CURATED, 'android')).toEqual({
+      ep: 'cpu',
+      source: 'catalog',
+    })
+  })
+
+  it("names a curated model's platform default as the catalog's when there is no runtime.json", () => {
+    expect(resolveExecutionProvider(undefined, CURATED, 'windows')).toEqual({
+      ep: 'dml',
+      source: 'catalog',
+    })
+  })
+
+  it('names CPU as the default for a non-catalog model with no runtime.json', () => {
+    expect(resolveExecutionProvider(undefined, undefined, 'macos')).toEqual({
+      ep: 'cpu',
+      source: 'default',
+    })
+  })
+
+  it('keeps a user-set CPU apart from the default CPU', () => {
+    expect(resolveExecutionProvider({ ep: 'cpu', source: 'user' }, undefined, 'linux')).toEqual({
+      ep: 'cpu',
+      source: 'user',
+    })
+  })
+
+  it('reads an EP the table lacks as absent: a curated model runs its catalog default', () => {
+    expect(resolveExecutionProvider({ ep: 'dml', source: 'user' }, CURATED, 'android')).toEqual({
+      ep: 'nnapi',
+      source: 'catalog',
+    })
+  })
+
+  it('reads an EP the table lacks as absent: a non-catalog model runs the default', () => {
+    expect(
+      resolveExecutionProvider({ ep: 'coreml', source: 'user' }, undefined, 'android'),
+    ).toEqual({ ep: 'cpu', source: 'default' })
+  })
+
+  it('skips a catalog default the table lacks for the default', () => {
+    const cudaOnLinux: CatalogModelEntry = {
+      ...CURATED,
+      default_ep: { ...CURATED.default_ep, linux: 'cuda' },
+    }
+    expect(resolveExecutionProvider(undefined, cudaOnLinux, 'linux')).toEqual({
+      ep: 'cpu',
+      source: 'default',
+    })
   })
 })

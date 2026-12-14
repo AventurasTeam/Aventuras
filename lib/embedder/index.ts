@@ -13,8 +13,14 @@ export {
   effectiveExecutionProvider,
   executionProvidersFor,
   isExecutionProviderFor,
+  resolveExecutionProvider,
 } from './execution-providers'
-export type { EmbedderPlatformKey, ExecutionProviderName } from './execution-providers'
+export type {
+  EmbedderPlatformKey,
+  ExecutionProviderName,
+  ExecutionProviderSource,
+  ResolvedExecutionProvider,
+} from './execution-providers'
 
 export { embedderPlatformKey } from './platform-key'
 
