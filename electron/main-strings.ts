@@ -3,7 +3,7 @@ import { en } from './strings/en'
 /** macOS app menu; `{app}` becomes the app name. */
 type AppNameLabel = `${string}{app}${string}`
 
-export type MainMenuStrings = {
+export type MainMenuStrings = Readonly<{
   file: string
   edit: string
   view: string
@@ -45,10 +45,10 @@ export type MainMenuStrings = {
   minimize: string
   zoom: string
   front: string
-}
+}>
 
 /** The labels `electron-context-menu` shows under main's options (assignable to its `Labels`). */
-export type MainContextMenuStrings = {
+export type MainContextMenuStrings = Readonly<{
   cut: string
   copy: string
   paste: string
@@ -59,13 +59,13 @@ export type MainContextMenuStrings = {
   lookUpSelection: `${string}{selection}${string}`
   learnSpelling: string
   inspect: string
-}
+}>
 
-export type MainStrings = {
+export type MainStrings = Readonly<{
   menu: MainMenuStrings
   contextMenu: MainContextMenuStrings
   bootFailureTitle: string
-}
+}>
 
 export const MAIN_FALLBACK_LANGUAGE = 'en'
 
