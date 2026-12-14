@@ -1343,8 +1343,14 @@ slice-planning gate forces its resolution before that slice is planned.
   each in-story route's `guardLeave` stay wired for it, and no entry
   calls them (2026-12-14). App Settings, canon's named case, passes
   `beforeLeaveStory={null}` (`app/settings/index.tsx:113`), so the kept
-  wiring doesn't reach that case at all. **Settled by** routing it to a milestone, or removing the
-  prop until the entry is built.
+  wiring doesn't reach that case at all. Until it's built, App Settings
+  with diagnostics off opens an empty Actions menu: `Open App Settings`
+  is absent on its own surface and the hub entry with the gate off,
+  where
+  [actions-menu.md → Surface coverage](../ui/patterns/actions-menu.md#surface-coverage)
+  has `Return to Library` as that menu's one entry. **Settled by**
+  routing it to a milestone, or removing the prop until the entry is
+  built.
 
 - **An open story outlives the trip back to the Library.**
   `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
@@ -1352,8 +1358,13 @@ slice-planning gate forces its resolution before that slice is planned.
   it. Hosts mounted at the root and keyed on the open story, such as
   `SwapResumeHost`'s `Resume`, can then push its routes over off-story
   screens like App Settings opened from the Library. The pop check now
-  steps past App Settings and the hub, which covers the leave, but the
-  open story's lifetime itself is undecided (2026-12-14). **Settled by**
+  steps past App Settings and the hub, which covers a back of one route,
+  but not a pop past several (`Open App Settings` dismissing to an App
+  Settings opened from the Library) or another story's route below (the
+  next entry); both are decisions in Slice 7.15's review (PR #879).
+  Slice 7.8's drain kick also targets the story left open
+  ([its notes](./milestones/07-providers-app-settings-onboarding/slices/08-local-embedder-install.md#deviations-from-the-brief)).
+  The open story's lifetime itself is undecided (2026-12-14). **Settled by**
   clearing it where the story is left, or recording that it stays open
   by design and what keys root hosts on instead.
 
@@ -1368,14 +1379,20 @@ slice-planning gate forces its resolution before that slice is planned.
 - **The story-leave pop check doesn't test that the route below is the same
   story's.** `popLeavesStory` (`hooks/use-story-leave-guard.ts`) asks only
   that the route under App Settings and the hub is an in-story route, not
-  that it belongs to this story. Pre-existing, and tied to the open
-  story's lifetime above (`currentStoryStore.clear()` has no production
-  caller) (2026-12-14). **Settled by** deciding the open story's lifetime
-  with that entry, or recording that the check stays route-name-only.
+  that it belongs to this story. Slice 7.15's step-past made it
+  reachable: App Settings opened over story A's reader can push story
+  B's Story Settings (App Settings' Embedding Models story row), and
+  once B's reader has opened B and a turn is running, a back from B's
+  Story Settings steps past App Settings onto A's reader with no
+  prompt, where the one-route check held it. A decision in Slice 7.15's
+  review (PR #879); also tied to the open story's lifetime above
+  (2026-12-14). **Settled by** that decision, deciding the open story's
+  lifetime with that entry, or recording that the check stays
+  route-name-only.
 
 - **A Story Settings save can publish after a run's pre-flight.**
-  `updateStorySettings` (`lib/actions/stories/update-story-settings.ts`)
-  checks `generationStore.isUserEditBlocked()`, then awaits its
+  `saveStorySettingsSession` (`lib/actions/stories/update-story-settings.ts`,
+  Story Settings' save, which `updateStorySettings` wraps) checks `generationStore.isUserEditBlocked()`, then awaits its
   transaction, a re-read and `rehydrateStories` before
   `currentStoryStore.set`. A run can register in that window, and the
   orchestrator's `settleUserWrites()` before pre-flight waits only for
@@ -1387,7 +1404,41 @@ slice-planning gate forces its resolution before that slice is planned.
   passed, or runs on the just-saved model; no data is damaged. It breaks
   the premise of
   [generation-pipeline.md → A run's settings](../generation-pipeline.md#a-runs-settings),
-  "nothing changes them while the run is in flight". Pre-existing, raised
+  "nothing changes them while the run is in flight", and of
+  [Action rejection — defense in depth](../generation-pipeline.md#action-rejection--defense-in-depth),
+  where a run settles "every dispatched user write". Pre-existing, raised
   in review of Slice 7.15 (2026-12-14). **Settled by** settling in-flight
   Story Settings saves at the gate before pre-flight, or having the phases
   read `ctx.runSettings.storySettings`.
+
+- **The app-settings snapshot is readonly only at its top level.**
+  `getAppSettings()` hands out the store's live collections, and
+  `ReadonlyConfig` (`lib/stores/app-settings/app-settings.ts`) makes a
+  `push` or an index assignment on them a type error, but a nested
+  write such as `providers[0].apiKey = …`, `diagnostics.enabled = …` or
+  `defaultStorySettings.chapterTokenThreshold = …` compiles. Since
+  Slice 7.15 a run's snapshot holds those objects by reference for the
+  whole run, so such a write would reach a running run's later phases.
+  No writer does it today: each persists, then rehydrates through a Zod
+  parse. Slice 7.15's "No copy" bullet calls an in-place mutation a type
+  error. Pre-existing type, raised in review of Slice 7.15 (2026-12-14).
+  **Settled by** a deep-readonly snapshot type, or recording that
+  writers stay copy-and-rehydrate by convention.
+
+- **A failed `Cancel & leave` leaves the dialog open with no message.**
+  When `cancelStoryRuns` rejects, `useStoryLeaveGuard`'s `confirmLeave`
+  (`hooks/use-story-leave-guard.ts`) logs
+  `app.story_leave_cancel_failed` and clears `leaving`, so the dialog
+  stays up with nothing said and a second press retries. Pre-existing,
+  raised in review of Slice 7.15 (2026-12-14). **Settled by** an error
+  line in the dialog, or recording that a silent retry is enough.
+
+- **Two older comments misdescribe their code.**
+  `lib/pipeline/types.ts`' `storyId` / `branchId` comment on
+  `PhaseContext` compares to a prior approach ("the generationStore
+  self-lookup the interim narrative phase used"), which
+  [`.claude/rules/code.md`](../../.claude/rules/code.md) bans, and
+  `lib/ai/request-shape.test.ts`' `useRealResolve` says `getModel`
+  "builds the named provider via the registry", while its mock builds
+  it from the config the test holds. Both predate Slice 7.15, raised in
+  its review (2026-12-14). **Settled by** rewording both.

@@ -662,8 +662,9 @@ Consumers: 7.7, 7.14, and Milestone 7b.
   navigates to the open story's Story Settings from any screen, App
   Settings opened from the Library included. The pop check therefore
   steps past App Settings and the hub to the route below them, so a back
-  from the story over App Settings on the Library still asks, and a hub
-  jump to a story entry (Milestone 7b) is covered the same way.
+  from the story over App Settings on the Library still asks. Milestone
+  7b's entry link dismisses to a reader already beneath the hub and
+  pushes no story route.
 
 ### C5 — Model settings on the wire
 
