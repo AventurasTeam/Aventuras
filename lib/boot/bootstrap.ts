@@ -222,7 +222,7 @@ export async function runBootstrap(ctx: DbCtx, options: BootOptions): Promise<Bo
   logInsert(inserted)
   logNormalize(normalized)
   if (result.status === 'ok') {
-    // Here only: a later rehydrate (every settings write) leaves a change for the next start.
+    // Not in rehydrateAppSettings (every settings write runs it): a pick waits for the next start.
     applyUiLanguage(appSettingsStore.getAppSettings().uiLanguage)
     // Unawaited: boot never waits on a provider, and the refresh never rejects.
     catalogRefresh ??= refreshCatalogsAtLaunch(ctx)
