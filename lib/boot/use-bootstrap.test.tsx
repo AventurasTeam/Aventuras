@@ -1,10 +1,21 @@
 // @vitest-environment jsdom
-import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
-import { __addTestUiLanguage, __resetUiLanguages, appliedUiLanguage, i18n } from '@/lib/i18n'
-import { type BootHydrateResult, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import {
+  __addTestUiLanguage,
+  __resetUiLanguages,
+  appliedUiLanguage,
+  applyUiLanguage,
+  i18n,
+} from '@/lib/i18n'
+import {
+  appSettingsStore,
+  type BootHydrateResult,
+  hydrateAppSettings,
+  resetAllStores,
+} from '@/lib/stores'
 
 import { useBootstrap, type SettingsResetOutcome } from './use-bootstrap'
 
@@ -75,27 +86,46 @@ describe('useBootstrap — resetSettings', () => {
     expect(reset).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'de')
   })
 
-  // The routed app's first render after the recovery screen must already be in that language.
-  it('applies the stored language before the phase turns ready', async () => {
+  it("renders the routed app's first frame after a reset in the stored language", async () => {
     __addTestUiLanguage('de', { common: { languageName: 'Deutsch' } })
     reset.mockImplementation(() =>
       hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, uiLanguage: 'de' })),
     )
-    const languageWhenReady: string[] = []
-    const hook = renderHook(() => {
-      const bootstrap = useBootstrap(true, 'en')
-      if (bootstrap.phase === 'ready') languageWhenReady.push(appliedUiLanguage())
-      return bootstrap
-    })
-    await waitFor(() => expect(hook.result.current.phase).toBe('config-corrupt'))
+    let firstRoutedFrame: { applied: string; language: string } | undefined
+    function Routed() {
+      firstRoutedFrame ??= { applied: appliedUiLanguage(), language: i18n.language }
+      return null
+    }
+    let bootstrap: ReturnType<typeof useBootstrap> | undefined
+    function Root() {
+      bootstrap = useBootstrap(true, 'en')
+      return bootstrap.phase === 'ready' ? <Routed /> : null
+    }
+    render(<Root />)
+    await waitFor(() => expect(bootstrap?.phase).toBe('config-corrupt'))
 
+    // Outside act, which would hold the phase's render until the whole reset resolved.
+    const outcome = bootstrap?.resetSettings()
+    await waitFor(() => expect(firstRoutedFrame).toBeDefined())
+
+    expect(firstRoutedFrame).toEqual({ applied: 'de', language: 'de' })
+    expect(await outcome).toBe('ready')
+  })
+
+  it('keeps the OS language on screen when the reset still reads back unreadable', async () => {
+    __addTestUiLanguage('de', { common: { languageName: 'Deutsch' } })
+    applyUiLanguage('de')
+    reset.mockResolvedValue({ status: 'config-corrupt', error: 'still unreadable' })
+    const { result } = await mountOnRecovery('de')
+    expect(appSettingsStore.getAppSettings().uiLanguage).toBe('en')
+
+    let outcome: SettingsResetOutcome | undefined
     await act(async () => {
-      expect(await hook.result.current.resetSettings()).toBe('ready')
+      outcome = await result.current.resetSettings()
     })
 
-    expect(languageWhenReady[0]).toBe('de')
+    expect(outcome).toBe('still-unreadable')
     expect(appliedUiLanguage()).toBe('de')
-    expect(i18n.language).toBe('de')
   })
 
   it('resolves still-unreadable and stays on recovery when the defaults fail their parse', async () => {
