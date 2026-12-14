@@ -400,7 +400,9 @@ whose edit gate holds (see
   Story Settings, Chapter Timeline, Branch Navigator inside the
   active story, and to App Settings or the Diagnostics Hub opened
   from it, which sit on the story's stack. The transaction continues;
-  affordances follow the user.
+  affordances follow the user. Another story's screen reached from
+  them is not in-story: opening it asks first
+  ([Affordance loci](#affordance-loci)).
 
 ### Affordance loci
 
@@ -549,6 +551,14 @@ above the story, so reaching them — the Actions menu, a failure's fix
 link, a toast's `Set window` — never prompts, and Back returns to the
 story. An exit from them that does leave the stack, such as
 `Return to Library`, guards itself.
+
+Opening another story's screen asks the same, however it is reached:
+a story's row on App Settings' Embedding models tab, a deep link. The
+prompt sits where a screen opens its story, not on each link, and
+comes up over the new screen before it shows anything. `Stay` goes
+back to the screen the user came from without opening the other story;
+`Cancel & leave` opens it once the active story is idle. Another
+branch of the active story is the same story and opens without it.
 
 ### Background pipelines
 

@@ -632,7 +632,9 @@ Consumers: 7.7, 7.14, and Milestone 7b.
   the App Settings and Diagnostics routes to the route below them
   (`hooks/use-story-leave-guard.ts`) and asks that it is one of this
   story's, so they count as the story only on its stack. Nothing on a pushed App Settings leaves the stack
-  today: Back returns to the story. An entry that later does, such as
+  today: Back returns to the story. Another story's screen reached from
+  it (its Embedding models story row) asks before it opens that story
+  while this one is busy, as any screen opening another story does. An entry that later does, such as
   canon's `Return to Library`, which no code builds yet, guards itself.
 - **A way in.** The Actions menu's APP group holds only the hub entry
   (`components/compounds/app-actions-menu-pure.tsx:36-48`), though

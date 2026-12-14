@@ -1359,8 +1359,10 @@ slice-planning gate forces its resolution before that slice is planned.
   `SwapResumeHost`'s `Resume`, can then push its routes over off-story
   screens like App Settings opened from the Library. Slice 7.15 covers
   the leaves this opens: the pop check steps past App Settings and the
-  hub onto a route of the same story only, and `Open App Settings`
-  pushes rather than pop back to an App Settings off the story's stack.
+  hub onto a route of the same story only, `Open App Settings` pushes
+  rather than pop back to an App Settings off the story's stack, and a
+  screen that opens another story asks first while the open one is
+  busy. An idle story is still replaced unasked.
   Slice 7.8's drain kick also targets the story left open
   ([its notes](./milestones/07-providers-app-settings-onboarding/slices/08-local-embedder-install.md#deviations-from-the-brief)).
   The open story's lifetime itself is undecided (2026-12-14). **Settled by**

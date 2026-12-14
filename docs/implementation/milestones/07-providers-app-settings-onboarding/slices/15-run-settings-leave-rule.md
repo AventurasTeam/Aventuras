@@ -376,6 +376,10 @@ the rest:
   menu (Milestone 7b).
 - `Return to Library`: no code builds it, and it guards itself when built
   (C4).
+- The open story's lifetime: a story stays open after the user leaves
+  it, and an idle one is replaced unasked by the next story opened (the
+  [triage inbox](../../../triage.md)). This slice asks only before a
+  busy story is replaced.
 - Moving a run's provider embeds onto the snapshot (decided against,
   C4), and Story Settings' run gate, which stays (R5).
 - The live reads before a run starts, which a run's own pre-flight
@@ -637,6 +641,26 @@ Shipped as one PR, about 60 non-docs files, under CodeRabbit's cap.
   story (branch routes carry no story id). A branch neither names counts
   as another story's, so the back is held (provisional; the alternative
   lets it through). The slice review found it.
+- **Opening another story asks first (R11 C).** From App Settings over
+  a busy story A, the Embedding models story row pushes story B's Story
+  Settings, and opening B's reader there replaced A's working set
+  unasked, so A's later phases failed. The ask lives where an in-story
+  route opens its story, `useOpenRouteStory`
+  (`hooks/use-open-route-story.ts`), which the reader's hydration and
+  `useColdOpenStory` (World, Plot, Chapter Timeline) call instead of
+  `loadOpenStory`, so it covers the row, deep links and any other way
+  in. It asks only when the open story is busy, by the leave guard's
+  rule, and the branch belongs to another story (`readBranchStoryId`);
+  with nothing open, an idle story or a branch of the same story it
+  loads at once, and the same-branch reloads (a Chapter Timeline
+  delete's resync, a close re-run's) still call `loadOpenStory`. It
+  reuses the story-leave dialog: `Cancel & leave` cancels A's runs,
+  waits until A is idle, then loads B; `Stay` loads nothing and goes
+  back (provisional, as is blocking each entry point instead, which
+  can't reach deep links). Canon's
+  [Affordance loci](../../../../ui/principles.md#affordance-loci) gains
+  the case. The developer took this with the pop check above, in this
+  PR.
 
 ### Implementer choices
 
