@@ -1,21 +1,32 @@
 import { useCallback } from 'react'
 
+import {
+  engineFailureNotice,
+  type EngineFailureSubject,
+} from '@/components/embedder/engine-failure-copy'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import {
-  cancelStorySwap,
-  refreshEmbeddingStatus,
-  resumeStorySwap,
-  SwapBusyError,
-} from '@/lib/embedder-swap'
+import { cancelStorySwap, refreshEmbeddingStatus, resumeStorySwap } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
 
+export type EngineOp =
+  | 'reindex_now'
+  | 'swap_start'
+  | 'resume'
+  | 'relabel'
+  | 'decline_upgrade'
+  | 'cancel_swap'
+
+// Start and resume resolve the switch's target; every other op the story's current model.
+const subjectOf = (op: EngineOp): EngineFailureSubject =>
+  op === 'swap_start' || op === 'resume' ? 'target' : 'current'
+
 export type SwapResumeActions = {
   /** Exposed for the engine calls each surface keeps local (reindex, relabel). */
-  report: (op: string, error: unknown) => void
+  report: (op: EngineOp, error: unknown) => void
   resume: () => void
   cancelSwap: () => void
 }
@@ -31,16 +42,17 @@ export type SwapResumeActions = {
  */
 export function useSwapResumeActions(storyId: string | null): SwapResumeActions {
   const report = useCallback(
-    (op: string, error: unknown) => {
-      if (error instanceof SwapBusyError) {
-        toast.info(t('storySettings:memory.busy'))
+    (op: EngineOp, error: unknown) => {
+      const notice = engineFailureNotice(error, subjectOf(op))
+      if (notice.level === 'info') {
+        toast.info(notice.message)
         return
       }
       logger.error(`embedder.${op}_failed`, {
         storyId,
         error: error instanceof Error ? error.message : String(error),
       })
-      toast.error(t('storySettings:memory.actionFailed'))
+      toast.error(notice.message)
     },
     [storyId],
   )
