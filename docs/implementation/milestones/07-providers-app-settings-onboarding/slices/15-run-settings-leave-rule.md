@@ -570,20 +570,69 @@ Docs and gates:
 
 ## Open questions
 
-- **The builder's default snapshot.** Reading the store when the builder
-  is called keeps the existing store spies working. A test that builds
-  its context before seeding the store reads the defaults instead and
-  fails loudly, which is the signal to pass `runSettings`. If many
-  tests do that, planning may prefer an explicit snapshot everywhere.
-- **The review cap.** The builder move touches about 25 test files on top
-  of about 20 source and test files for the rest. If the plan's diff
-  nears CodeRabbit's file cap, the snapshot (the first four tasks) is the
-  lower stacked PR and the leave rule the upper, never the reverse (C4's
-  Order bullet).
-- **The kept `beforeLeaveStory` prop.** C4 keeps it for
-  `Return to Library`, so the menu accepts a prop no entry calls until
-  then. A reviewer may flag it; the doc comment answers that.
+None open. The builder's default snapshot, the review cap and the kept
+`beforeLeaveStory` prop are settled under
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as one PR, about 60 non-docs files, under CodeRabbit's cap.
+
+### Developer decisions
+
+- **Criterion 5's fourth mutation (D1).** Since
+  [Slice 7.6](./06-provider-adapters.md), `createProviderModel`
+  registers its provider's secrets on every model build, and the close
+  agent builds a model for every tool step, so a rehydrate that empties
+  the redaction set is undone before the next request goes out. The
+  amended criterion: criterion 8 fails with both protections removed
+  together, the rehydrate replacing the set wholesale (empty it, then
+  register the stored keys) and `createProviderModel` no longer calling
+  `registerProviderSecrets`. Each half alone survives, as the PR's
+  mutation record shows: the two layers back each other up, so neither
+  can go on the belief that it was the only protection.
+- **The pop check steps past App Settings and the hub.** The brief had
+  the two route names join `IN_STORY_ROUTES`, with the check reading
+  only the route directly below, and put a story's route pushed above
+  App Settings or the hub out of scope because nothing did that. Something
+  does: `SwapResumeHost`'s `Resume` navigates to the open story's Story
+  Settings from any screen, and `currentStoryStore.clear()` has no
+  production caller, so an App Settings opened from the Library can sit
+  under a story's routes, and a busy story's back onto it would leave
+  unguarded. The developer chose to widen the check here: `popLeavesStory`
+  steps past `settings/index` and `diagnostics/index`
+  (`ABOVE_STORY_ROUTES`) and tests the first route below them against
+  the in-story set. Criterion 10 changes with it: a back onto App
+  Settings or the hub goes through only when a reader or another
+  in-story route sits below them, one deep or two (the hub above App
+  Settings), and one onto an App Settings that sits on the Library is
+  held. The Scope: out bullet is gone, and
+  [C4](../milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story)
+  says the same. The open story's lifetime is in the
+  [triage inbox](../../../triage.md).
+
+### Implementer choices
+
+- **The builder's default snapshot.** `phaseContextFor` reads the store
+  when it is called. Only `periodic-classifier.test.ts`' per-attempt
+  tests wrote settings after building their context; they now take
+  `runSettings` after the write, as the pass's pre-flight would. The
+  builder and `driveRun` share `runPreflightSnapshot`, so the open-story
+  rule lives once.
+- **`getModel(providerId, modelId, options, providers)`**, with
+  `providers` required, so no caller can quietly read another provider
+  source. The test registry stays the fallback.
+- **The transport for criteria 3, 4 and 8** is a stubbed global `fetch`
+  that records each request (`lib/pipeline/__tests__/recording-fetch.ts`),
+  as `submit-turn.test.ts` runs real turns, not the mock-LLM server,
+  which records no headers and is shared with E2E.
+- **Criterion 6 is a lint gate.** `eslint.config.js` bans
+  `appSettingsStore` under `lib/pipeline/definitions/**`, except
+  `per-turn-retrieval.ts` and tests: only the piggyback read has a
+  runtime test, and Milestone 7c edits the other read sites.
+- **App Settings is detected from the route name** through
+  `hooks/use-route-name.ts` (`NavigationRouteContext`, which doesn't
+  throw outside a navigator). Only `Open App Settings` uses the surface
+  navigate; the reader's fixes and the hub keep `router.push`.
+- **The kept `beforeLeaveStory` prop** has no scheduled consumer:
+  `Return to Library` is in the [triage inbox](../../../triage.md).
