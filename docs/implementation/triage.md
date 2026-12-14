@@ -1341,8 +1341,10 @@ slice-planning gate forces its resolution before that slice is planned.
   No milestone or slice builds it: Milestone 7b's Slice 7b.4 lists it as
   out of scope. Since Slice 7.15 the menu's `beforeLeaveStory` prop and
   each in-story route's `guardLeave` stay wired for it, and no entry
-  calls them (2026-12-14). **Settled by** routing it to a milestone, or
-  removing the prop until the entry is built.
+  calls them (2026-12-14). App Settings, canon's named case, passes
+  `beforeLeaveStory={null}` (`app/settings/index.tsx:113`), so the kept
+  wiring doesn't reach that case at all. **Settled by** routing it to a milestone, or removing the
+  prop until the entry is built.
 
 - **An open story outlives the trip back to the Library.**
   `currentStoryStore.clear()` (`lib/stores/current-story/current-story.ts:29`)
@@ -1354,3 +1356,19 @@ slice-planning gate forces its resolution before that slice is planned.
   open story's lifetime itself is undecided (2026-12-14). **Settled by**
   clearing it where the story is left, or recording that it stays open
   by design and what keys root hosts on instead.
+
+- **A failed dev-mode E2E's `error-context.md` snapshots DevTools.** The
+  "Page snapshot" Playwright writes on failure captures the DevTools
+  window ("Select an element in the page to inspect it"), not the app
+  window; seen in `test-results/app-settings-over-story-…-dev/error-context.md`.
+  It makes a failure's triage harder (2026-12-14). **Settled by** pointing
+  the failure snapshot at the app page, or recording that dev-mode
+  failures are read from the trace.
+
+- **The story-leave pop check doesn't test that the route below is the same
+  story's.** `popLeavesStory` (`hooks/use-story-leave-guard.ts`) asks only
+  that the route under App Settings and the hub is an in-story route, not
+  that it belongs to this story. Pre-existing, and tied to the open
+  story's lifetime above (`currentStoryStore.clear()` has no production
+  caller) (2026-12-14). **Settled by** deciding the open story's lifetime
+  with that entry, or recording that the check stays route-name-only.
