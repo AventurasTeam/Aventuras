@@ -94,6 +94,11 @@ describe('lib/i18n', () => {
     expect(t('toast.dismiss')).toBe('Dismiss')
   })
 
+  it("resolves the searchable list's default empty state", () => {
+    expect(t('searchableList.noMatches', { query: 'zz' })).toBe('No matches for "zz".')
+    expect(t('searchableList.noItems')).toBe('No items.')
+  })
+
   it("resolves the calendar picker's calendar types", () => {
     expect(t('calendarPicker.typeBuiltIn')).toBe('built-in')
     expect(t('calendarPicker.typeCustom')).toBe('custom')

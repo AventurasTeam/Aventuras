@@ -452,7 +452,9 @@
   },
   "searchableList": {
     "clearSearch": "Clear search",
-    "openPicker": "Open picker"
+    "openPicker": "Open picker",
+    "noMatches": "No matches for \"{{query}}\".",
+    "noItems": "No items."
   },
   "tag": {
     "remove": "Remove"

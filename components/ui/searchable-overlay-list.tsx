@@ -982,7 +982,7 @@ function DefaultEmpty({ query }: { query: string }) {
   return (
     <View className="items-center px-row-x-md py-6">
       <Text variant="muted" size="sm">
-        {query ? `No matches for "${query}".` : 'No items.'}
+        {query ? t('searchableList.noMatches', { query }) : t('searchableList.noItems')}
       </Text>
     </View>
   )
