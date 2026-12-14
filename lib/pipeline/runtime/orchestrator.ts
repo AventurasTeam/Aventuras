@@ -23,6 +23,7 @@ import type {
   PhaseResult,
   PipelineError,
   PipelineInputMap,
+  PreflightSnapshot,
   RejectedStart,
   TxResult,
 } from '../types'
@@ -289,7 +290,7 @@ async function consumePhase(
   }
 }
 
-function phaseContextOf(run: RunState, ctx: RunCtx): PhaseContext {
+function phaseContextOf(run: RunState, ctx: RunCtx, runSettings: PreflightSnapshot): PhaseContext {
   return {
     actionId: run.actionId,
     abortSignal: run.abortController.signal,
@@ -300,6 +301,7 @@ function phaseContextOf(run: RunState, ctx: RunCtx): PhaseContext {
     runInTransaction: ctx.runInTransaction,
     storyId: run.storyId,
     branchId: run.branchId,
+    runSettings,
   }
 }
 
@@ -307,11 +309,12 @@ async function runParallelGroup(
   branches: readonly { name: string; run: PhaseFn }[],
   run: RunState,
   ctx: RunCtx,
+  runSettings: PreflightSnapshot,
 ): Promise<PhaseResult> {
   const results = await Promise.all(
     branches.map(async (b) => {
       pipelineEventBus.emit({ type: 'phase_start', runId: run.runId, name: b.name })
-      const result = await consumePhase(b.run(phaseContextOf(run, ctx)), run, ctx)
+      const result = await consumePhase(b.run(phaseContextOf(run, ctx, runSettings)), run, ctx)
       pipelineEventBus.emit({ type: 'phase_complete', runId: run.runId, name: b.name, result })
       if (result.status === 'failed') run.abortController.abort() // wind down siblings that poll
       return result
@@ -323,7 +326,12 @@ async function runParallelGroup(
   )
 }
 
-async function runNode(node: PhaseNode, run: RunState, ctx: RunCtx): Promise<PhaseResult> {
+async function runNode(
+  node: PhaseNode,
+  run: RunState,
+  ctx: RunCtx,
+  runSettings: PreflightSnapshot,
+): Promise<PhaseResult> {
   generationStore.setCurrentPhase(run.runId, node.name)
   turnCaptureSink.appendPhaseEvent(run.actionId, {
     phase: node.name,
@@ -333,8 +341,8 @@ async function runNode(node: PhaseNode, run: RunState, ctx: RunCtx): Promise<Pha
   pipelineEventBus.emit({ type: 'phase_start', runId: run.runId, name: node.name })
   const result =
     'parallel' in node
-      ? await runParallelGroup(node.parallel, run, ctx)
-      : await consumePhase(node.run(phaseContextOf(run, ctx)), run, ctx)
+      ? await runParallelGroup(node.parallel, run, ctx, runSettings)
+      : await consumePhase(node.run(phaseContextOf(run, ctx, runSettings)), run, ctx)
   turnCaptureSink.appendPhaseEvent(run.actionId, { phase: node.name, kind: 'exit', at: Date.now() })
   generationStore.recordPhaseResult(run.runId, node.name, result)
   pipelineEventBus.emit({ type: 'phase_complete', runId: run.runId, name: node.name, result })
@@ -552,7 +560,11 @@ async function abortRun(run: RunState, ctx: RunCtx, cause: AbortCause): Promise<
 
 type PhaseOutcome = { kind: 'completed' } | { kind: 'aborted'; cause: AbortCause }
 
-async function runPhases(run: RunState, ctx: RunCtx): Promise<PhaseOutcome> {
+async function runPhases(
+  run: RunState,
+  ctx: RunCtx,
+  runSettings: PreflightSnapshot,
+): Promise<PhaseOutcome> {
   const pipeline = getPipeline(run.kind)
   try {
     for (const [index, node] of pipeline.phases.entries()) {
@@ -560,7 +572,7 @@ async function runPhases(run: RunState, ctx: RunCtx): Promise<PhaseOutcome> {
       // nothing on. After the last phase the run commits (commitRun), chaining nothing.
       if (index > 0 && run.abortController.signal.aborted)
         return { kind: 'aborted', cause: { reason: 'user-cancel' } }
-      const result = await runNode(node, run, ctx)
+      const result = await runNode(node, run, ctx, runSettings)
       if (result.status === 'failed') {
         logger.error(
           'pipeline.phase_failed',
@@ -594,6 +606,10 @@ async function runPhases(run: RunState, ctx: RunCtx): Promise<PhaseOutcome> {
   return { kind: 'completed' }
 }
 
+type Preflighted =
+  | { snapshot: PreflightSnapshot; error: null }
+  | { snapshot?: never; error: PipelineError }
+
 // A throwing resolver predicate (or any pre-flight error) takes the normal abort path: rejecting
 // would orphan the registered run and its terminal, blocking edits and deadlocking awaitRunTerminal.
 async function driveRun(
@@ -607,16 +623,16 @@ async function driveRun(
   // Read past the begin and a predecessor's whole run: a story opened since has its own overrides.
   const open = currentStoryStore.getCurrentStory()
   const ownStory = open?.storyId === run.storyId && open.branchId === run.branchId
-  let preflightError: PipelineError | null
+  let preflight: Preflighted
   try {
-    preflightError = runPreflight(
-      getPipeline(run.kind),
-      preflightSnapshot(ownStory ? open.settings : undefined),
-    )
+    const snapshot = preflightSnapshot(ownStory ? open.settings : undefined)
+    const error = runPreflight(getPipeline(run.kind), snapshot)
+    preflight = error === null ? { snapshot, error } : { error }
   } catch (e) {
-    preflightError = { kind: 'orchestrator', detail: messageOf(e) }
+    preflight = { error: { kind: 'orchestrator', detail: messageOf(e) } }
   }
-  if (preflightError) {
+  if (preflight.error !== null) {
+    const preflightError = preflight.error
     logger.error(
       'pipeline.preflight_failed',
       {
@@ -637,7 +653,7 @@ async function driveRun(
       )
     return { tx: await abortRun(run, ctx, { reason: 'preflight-failure', error: preflightError }) }
   }
-  const outcome = await runPhases(run, ctx)
+  const outcome = await runPhases(run, ctx, preflight.snapshot)
   if (outcome.kind === 'aborted') return { tx: await abortRun(run, ctx, outcome.cause) }
   return commitRun(run, ctx)
 }

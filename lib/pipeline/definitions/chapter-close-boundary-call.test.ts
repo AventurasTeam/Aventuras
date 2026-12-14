@@ -32,6 +32,7 @@ import {
   type BoundaryCallOutcome,
   type BoundaryCandidates,
 } from './chapter-close-boundary-call'
+import { phaseContextFor } from '../__tests__/phase-context'
 import type { PhaseContext, PhaseEmittedEvent } from '../types'
 
 const { generateStructuredMock } = vi.hoisted(() => ({
@@ -166,16 +167,15 @@ function phaseCtx(
   abortSignal: AbortSignal = new AbortController().signal,
   log: Logger = spyLogger(),
 ): PhaseContext {
-  return {
+  return phaseContextFor({
     actionId: 'act_close',
     abortSignal,
-    intermediates: {},
     log,
     db: phaseDb.db,
     runInTransaction: async () => undefined,
     storyId: 's1',
     branchId: 'b1',
-  }
+  })
 }
 
 function inputs(): BoundaryCallInputs {

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { generateToolStep, type ResolveModelConfig } from '@/lib/ai'
 import { branches, entities, lore, type StoryMode } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { resetAllStores } from '@/lib/stores'
 
 import { IDENTITY_READ_FIELDS, identityTask } from './identity'
@@ -21,6 +20,7 @@ import {
 } from '../__tests__/close-fixture'
 import { closeLedgerOf } from '../close-intermediates'
 import { closePhaseContext, drainApplying, stepWith } from './__tests__/agent-loop'
+import { phaseContextFor } from '../../__tests__/phase-context'
 
 vi.mock('@/lib/ai', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -85,16 +85,13 @@ function promptContextFor(
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: opts.landedCalls ?? (() => 0),
-    phase: {
+    phase: phaseContextFor({
       actionId,
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log: makeLogger(actionId),
       db: fx.ctx.db,
       runInTransaction: fx.ctx.runInTransaction,
       storyId: fx.storyId,
       branchId: fx.branchId,
-    },
+    }),
     taskEntryIds: opts.taskEntryIds ?? fx.entries.map((entry) => entry.id),
     config: START_CONFIG,
   }

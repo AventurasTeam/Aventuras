@@ -11,12 +11,13 @@ import type { GroupOutcome, PipelineAction } from '@/lib/actions/types'
 import type { ResolveModelConfig } from '@/lib/ai'
 import type { ChapterPartCut } from '@/lib/chapters'
 import { branches, deltas, emptyEntityState, entities, type EntityState } from '@/lib/db'
-import { logger, makeLogger } from '@/lib/diagnostics'
+import { logger } from '@/lib/diagnostics'
 import { resetAllStores } from '@/lib/stores'
 
 import { normalizeStackablesStep } from './close-stackables'
 import { CloseIds } from './ids'
 import { __setCloseAgentSlots, type CodeStepContext } from './slots'
+import { phaseContextFor } from '../../__tests__/phase-context'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../../types'
 import { openCloseFixture, storeModelConfig, type CloseFixture } from '../__tests__/close-fixture'
 import { closeAgentPhase } from '../chapter-close-agent'
@@ -129,16 +130,15 @@ function phaseFor(fx: CloseFixture, abortSignal = new AbortController().signal):
   }
   setCloseParts(intermediates, [cut])
   setCloseModelConfig(intermediates, storeModelConfig())
-  return {
+  return phaseContextFor({
     actionId: ACTION_ID,
     abortSignal,
     intermediates,
-    log: makeLogger(ACTION_ID),
     db: fx.ctx.db,
     runInTransaction: fx.ctx.runInTransaction,
     storyId: fx.storyId,
     branchId: fx.branchId,
-  }
+  })
 }
 
 type GroupEvent = Extract<PhaseEmittedEvent, { type: 'delta_group_emitted' }>

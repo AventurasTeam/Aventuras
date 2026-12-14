@@ -44,7 +44,6 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  makeLogger,
 } from '@/lib/diagnostics'
 import {
   characterRelationshipsStore,
@@ -71,6 +70,7 @@ import {
   periodicClassifierPhase,
 } from './periodic-classifier'
 import { realDeltaActionPort } from '../__tests__/harness'
+import { phaseContextFor } from '../__tests__/phase-context'
 import { definePipeline } from '../authoring/define'
 import { __resetRegistry, getPipeline } from '../authoring/registry'
 import { configureDeltaActionPort, type DeltaActionPort } from '../runtime/action-port'
@@ -221,16 +221,13 @@ async function ctxWith(opts: {
   })
 
   return {
-    ctx: {
+    ctx: phaseContextFor({
       actionId: 'a1',
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log: makeLogger('a1'),
       runInTransaction: async () => undefined,
       db: observed as PhaseContext['db'],
       storyId: 's1',
       branchId: 'b1',
-    },
+    }),
     watermarks,
     status,
     clamp,

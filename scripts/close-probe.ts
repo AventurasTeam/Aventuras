@@ -46,6 +46,7 @@ import {
   ensureChapterClosePipelineRegistered,
   pipelineErrorDetail,
   pipelineEventBus,
+  preflightSnapshot,
   readClassifierStatus,
   recoverInFlightRuns,
   unprocessedEntryCount,
@@ -825,6 +826,7 @@ function boundaryContext(ctx: DbCtx): PhaseContext {
     runInTransaction: ctx.runInTransaction,
     storyId: open.storyId,
     branchId: BRANCH_ID,
+    runSettings: preflightSnapshot(open.settings),
   }
 }
 

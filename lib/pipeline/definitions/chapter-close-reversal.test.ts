@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { withBranchWriteShared } from '@/lib/actions/delta/branch-write-lock'
-import { makeLogger } from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
 
 import { closeReversalPhase } from './chapter-close-reversal'
 import { closeFloorOf, setCloseRange } from './close-intermediates'
 import type { CloseRange } from './intermediates'
 import { realDeltaActionPort, resetSingletons, within } from '../__tests__/harness'
+import { phaseContextFor } from '../__tests__/phase-context'
 import {
   configureDeltaActionPort,
   holdBranchWriteExclusive,
@@ -25,16 +25,15 @@ const RANGE: CloseRange = {
 function phaseCtx(abortSignal: AbortSignal = new AbortController().signal): PhaseContext {
   const intermediates: Record<string, unknown> = {}
   setCloseRange(intermediates, RANGE)
-  return {
+  return phaseContextFor({
     actionId: 'act_rerun',
     abortSignal,
     intermediates,
-    log: makeLogger('act_rerun'),
     db: {} as PhaseContext['db'],
     runInTransaction: async () => undefined,
     storyId: 's1',
     branchId: 'b1',
-  }
+  })
 }
 
 async function drain(ctx: PhaseContext): Promise<{ events: unknown[]; result: PhaseResult }> {

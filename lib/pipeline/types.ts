@@ -139,6 +139,8 @@ export type PhaseContext = {
   // without the generationStore self-lookup the interim narrative phase used.
   storyId: string | null
   branchId: string
+  // The app settings the run took at pre-flight (generation-pipeline.md → A run's settings).
+  runSettings: PreflightSnapshot
 }
 
 /** What a phase's `yield` evaluates to: a `delta_group_emitted`'s outcome, else undefined. */

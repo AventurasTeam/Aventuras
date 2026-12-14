@@ -54,7 +54,7 @@ export function hasCandidates(
  * holds. An open publishing during a later await replaces the stores with another branch's rows.
  */
 export function readBoundaryInputs(
-  ctx: Pick<PhaseContext, 'storyId' | 'branchId'>,
+  ctx: Pick<PhaseContext, 'storyId' | 'branchId' | 'runSettings'>,
 ): BoundaryCallInputs | PhaseFailure {
   const open = currentStoryStore.getCurrentStory()
   if (!storesHoldBranch(open, ctx))

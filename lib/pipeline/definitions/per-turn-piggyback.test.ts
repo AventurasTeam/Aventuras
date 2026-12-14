@@ -20,8 +20,14 @@ import {
 import { logger, makeLogger, type Logger } from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import { IdBiMap } from '@/lib/ids'
+import { phaseContextFor } from '@/lib/pipeline/__tests__/phase-context'
 import { runPreflight } from '@/lib/pipeline/runtime/preflight'
-import type { PhaseEmittedEvent, Pipeline, PreflightSnapshot } from '@/lib/pipeline/types'
+import type {
+  PhaseContext,
+  PhaseEmittedEvent,
+  Pipeline,
+  PreflightSnapshot,
+} from '@/lib/pipeline/types'
 import { bundledPack, MACRO_IDS } from '@/lib/prompts'
 import type { EntityRow, LoreRow, RetrievalSuccess } from '@/lib/retrieval'
 import { retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
@@ -91,6 +97,17 @@ beforeAll(async () => {
   phaseDb = await createPhaseDb()
 })
 
+function fallbackCtx(over: Partial<PhaseContext> = {}): PhaseContext {
+  return phaseContextFor({
+    actionId: 'act_1',
+    db: phaseDb.db,
+    runInTransaction: async () => undefined,
+    storyId: 's1',
+    branchId: 'b1',
+    ...over,
+  })
+}
+
 describe('per-turn-piggyback', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -126,16 +143,9 @@ describe('per-turn-piggyback', () => {
 
   describe('piggybackFallbackClassifierPhase', () => {
     it('returns failed status if no story is open', async () => {
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const res = await gen.next()
@@ -183,16 +193,11 @@ describe('per-turn-piggyback', () => {
       })
       hydrateEntries(phaseDb, loaded, [])
 
-      const gen = piggybackFallbackClassifierPhase({
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
-        intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      })
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          intermediates: { idMap: new IdBiMap() },
+        }),
+      )
       const res = await gen.next()
 
       expect(res).toEqual({
@@ -213,16 +218,11 @@ describe('per-turn-piggyback', () => {
       })
       hydrateEntries(phaseDb, 'b1', [])
 
-      const gen = piggybackFallbackClassifierPhase({
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
-        intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      })
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          intermediates: { idMap: new IdBiMap() },
+        }),
+      )
       const res = await gen.next()
 
       expect(res).toEqual({ done: true, value: { status: 'completed' } })
@@ -236,18 +236,11 @@ describe('per-turn-piggyback', () => {
         settings: baseSettings({ piggybackMode: 'on' }),
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: {
           piggybackOutcome: { attempted: true, succeeded: true } satisfies PiggybackOutcome,
         },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const res = await gen.next()
@@ -266,16 +259,9 @@ describe('per-turn-piggyback', () => {
       hydrateEntries(phaseDb, 'b1', [])
       entitiesStore.hydrate('b1', [])
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const res = await gen.next()
@@ -308,16 +294,9 @@ describe('per-turn-piggyback', () => {
         error: { tier: 'provider', reason: 'unknown', detail: 'LLM error' },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -380,16 +359,11 @@ describe('per-turn-piggyback', () => {
         kind: 'profile-missing',
       })
 
-      const gen = piggybackFallbackClassifierPhase({
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
-        intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      })
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          intermediates: { idMap: new IdBiMap() },
+        }),
+      )
       const events = []
       let next = await gen.next()
       while (!next.done) {
@@ -447,16 +421,12 @@ describe('per-turn-piggyback', () => {
       })
       const log = spyLogger()
 
-      const gen = piggybackFallbackClassifierPhase({
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
-        intermediates: { idMap: new IdBiMap() },
-        log,
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      })
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          intermediates: { idMap: new IdBiMap() },
+          log,
+        }),
+      )
       const events = []
       let next = await gen.next()
       while (!next.done) {
@@ -519,16 +489,12 @@ describe('per-turn-piggyback', () => {
       })
       const log = spyLogger()
 
-      const gen = piggybackFallbackClassifierPhase({
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
-        intermediates: { idMap: new IdBiMap() },
-        log,
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      })
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          intermediates: { idMap: new IdBiMap() },
+          log,
+        }),
+      )
       const events = []
       let next = await gen.next()
       while (!next.done) {
@@ -594,16 +560,11 @@ describe('per-turn-piggyback', () => {
         error: { tier: 'provider', reason: 'unknown', detail: 'LLM error' },
       })
 
-      const gen = piggybackFallbackClassifierPhase({
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
-        intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      })
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          intermediates: { idMap: new IdBiMap() },
+        }),
+      )
       const events = []
       let next = await gen.next()
       while (!next.done) {
@@ -654,16 +615,11 @@ describe('per-turn-piggyback', () => {
 
       generateStructuredMock.mockResolvedValueOnce({ status: 'aborted', recoverable: [] })
 
-      const gen = piggybackFallbackClassifierPhase({
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
-        intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      })
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          intermediates: { idMap: new IdBiMap() },
+        }),
+      )
       const events = []
       let next = await gen.next()
       while (!next.done) {
@@ -712,16 +668,9 @@ describe('per-turn-piggyback', () => {
         error: { tier: 'provider', reason: 'unknown', detail: 'LLM error' },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       await piggybackFallbackClassifierPhase(ctx).next()
 
@@ -774,16 +723,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const first = await gen.next()
@@ -842,16 +784,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -919,16 +854,9 @@ describe('per-turn-piggyback', () => {
       })
       generateStructuredMock.mockResolvedValueOnce({ status: 'ok', recoverable: [], value })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1004,16 +932,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1088,16 +1009,9 @@ describe('per-turn-piggyback', () => {
           transfers: { items: [], stackables: [] },
         },
       })
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1170,16 +1084,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1253,16 +1160,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1325,16 +1225,9 @@ describe('per-turn-piggyback', () => {
           },
         })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1393,16 +1286,9 @@ describe('per-turn-piggyback', () => {
           error: { tier: 'provider', reason: 'timeout', detail: 'provider timeout on reroll' },
         })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1466,19 +1352,15 @@ describe('per-turn-piggyback', () => {
         outcome?: PiggybackOutcome,
         log: Logger = makeLogger('act_1'),
       ): Promise<PhaseEmittedEvent[]> {
-        const gen = piggybackFallbackClassifierPhase({
-          actionId: 'act_1',
-          abortSignal: new AbortController().signal,
-          intermediates: {
-            idMap: new IdBiMap(),
-            ...(outcome ? { piggybackOutcome: outcome } : {}),
-          },
-          log,
-          db: phaseDb.db,
-          runInTransaction: async () => undefined,
-          storyId: 's1',
-          branchId: 'b1',
-        })
+        const gen = piggybackFallbackClassifierPhase(
+          fallbackCtx({
+            intermediates: {
+              idMap: new IdBiMap(),
+              ...(outcome ? { piggybackOutcome: outcome } : {}),
+            },
+            log,
+          }),
+        )
         const events: PhaseEmittedEvent[] = []
         let result = await gen.next()
         while (!result.done) {
@@ -1800,16 +1682,11 @@ describe('per-turn-piggyback', () => {
           recoverable: [],
           error: { tier: 'provider', reason: 'unknown', detail: 'LLM error' },
         })
-        await piggybackFallbackClassifierPhase({
-          actionId: 'act_1',
-          abortSignal: new AbortController().signal,
-          intermediates,
-          log: makeLogger('act_1'),
-          db: phaseDb.db,
-          runInTransaction: async () => undefined,
-          storyId: 's1',
-          branchId: 'b1',
-        }).next()
+        await piggybackFallbackClassifierPhase(
+          fallbackCtx({
+            intermediates,
+          }),
+        ).next()
 
         // A phase that grew a yield before the render would otherwise surface as a
         // TypeError inside toContain rather than as a failed expectation.
@@ -1902,16 +1779,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -1979,20 +1849,13 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: {
           idMap: new IdBiMap(),
           piggybackOutcome: { attempted: true, succeeded: false } satisfies PiggybackOutcome,
           suggestionsCaptured: true,
         },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2061,19 +1924,12 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: {
           idMap: new IdBiMap(),
           piggybackOutcome: { attempted: true, succeeded: false } satisfies PiggybackOutcome,
         },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2138,19 +1994,12 @@ describe('per-turn-piggyback', () => {
         value: { sceneEntities: [], currentLocation: undefined, worldTimeDelta: 60 },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: {
           idMap: new IdBiMap(),
           piggybackOutcome: { attempted: true, succeeded: false } satisfies PiggybackOutcome,
         },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2228,19 +2077,12 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: {
           idMap,
           piggybackOutcome: { attempted: true, succeeded: false } satisfies PiggybackOutcome,
         },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2310,20 +2152,13 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: {
           idMap: new IdBiMap(),
           piggybackOutcome: { attempted: true, succeeded: false } satisfies PiggybackOutcome,
           suggestionsCaptured: true,
         },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2365,9 +2200,7 @@ describe('per-turn-piggyback', () => {
       })
       runningEntries()
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: {
           idMap: new IdBiMap(),
           piggybackOutcome: { attempted: true, succeeded: true } satisfies PiggybackOutcome,
@@ -2375,12 +2208,7 @@ describe('per-turn-piggyback', () => {
           // fine — shouldFallbackFire must not fire just to chase chips.
           suggestionsCaptured: false,
         },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const res = await gen.next()
@@ -2414,16 +2242,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2489,16 +2310,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       let result = await gen.next()
@@ -2545,16 +2359,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2608,16 +2415,9 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
-        log: makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       const events = []
@@ -2674,16 +2474,10 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
         log: logger,
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       let result = await gen.next()
@@ -2728,16 +2522,10 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
         log: logger,
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       let result = await gen.next()
@@ -2773,16 +2561,10 @@ describe('per-turn-piggyback', () => {
         },
       })
 
-      const ctx = {
-        actionId: 'act_1',
-        abortSignal: new AbortController().signal,
+      const ctx = fallbackCtx({
         intermediates: { idMap: new IdBiMap() },
         log: logger,
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      }
+      })
 
       const gen = piggybackFallbackClassifierPhase(ctx)
       let result = await gen.next()
@@ -2919,16 +2701,13 @@ describe('per-turn-piggyback', () => {
       generateStructuredMock.mockResolvedValueOnce({ status: 'ok', recoverable: [], value })
       const idMap = new IdBiMap()
       for (const id of [HERO, TOWN, MARKET]) idMap.allocate(id)
-      const gen = piggybackFallbackClassifierPhase({
-        actionId: 'act_1',
-        abortSignal: over.signal ?? new AbortController().signal,
-        intermediates: { idMap, ...over.intermediates },
-        log: over.log ?? makeLogger('act_1'),
-        db: phaseDb.db,
-        runInTransaction: async () => undefined,
-        storyId: 's1',
-        branchId: 'b1',
-      })
+      const gen = piggybackFallbackClassifierPhase(
+        fallbackCtx({
+          abortSignal: over.signal,
+          intermediates: { idMap, ...over.intermediates },
+          log: over.log,
+        }),
+      )
       const events: PhaseEmittedEvent[] = []
       let next = await gen.next()
       while (!next.done) {
