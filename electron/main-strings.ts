@@ -1,5 +1,8 @@
 import { en } from './strings/en'
 
+/** macOS app menu; `{app}` becomes the app name. */
+type AppNameLabel = `${string}{app}${string}`
+
 export type MainMenuStrings = {
   file: string
   edit: string
@@ -13,10 +16,9 @@ export type MainMenuStrings = {
   quit: string
   /** Windows (Electron's win32 default). */
   exit: string
-  /** macOS app menu; `{app}` becomes the app name. */
-  quitApp: string
-  aboutApp: string
-  hideApp: string
+  quitApp: AppNameLabel
+  aboutApp: AppNameLabel
+  hideApp: AppNameLabel
   undo: string
   redo: string
   cut: string
@@ -54,7 +56,7 @@ export type MainContextMenuStrings = {
   copyLink: string
   copyImage: string
   /** `{selection}` is the library's placeholder for the selected text. */
-  lookUpSelection: string
+  lookUpSelection: `${string}{selection}${string}`
   learnSpelling: string
   inspect: string
 }
