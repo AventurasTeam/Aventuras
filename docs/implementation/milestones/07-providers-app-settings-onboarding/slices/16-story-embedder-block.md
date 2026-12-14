@@ -632,4 +632,105 @@ change amends the scope above.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as one PR. Planning found 7.8's half of the pair already
+landed, so this slice extends its helpers rather than adding them.
+
+### Developer decisions
+
+- **The one provider check (D1).** 7.5's `providerEmbeddingBlock` in
+  `lib/embedder/provider-support.ts` is the check: the gate,
+  `checkSwapTarget`, the health helper and the swap candidates'
+  filter already called it, so no `checkEmbeddingProvider` was added.
+  Criterion 5 keeps the caller grep, and criterion 8's grep excludes
+  the About tab's OS display names. Criteria 1–4 and 21 were met by
+  7.8's helpers and tests and were verified, not rebuilt.
+- **An EP from another device (D2, Open question 2).** The line shows
+  what runs. `resolveExecutionProvider` in
+  `lib/embedder/execution-providers.ts` filters `runtimeEp` through
+  the platform's table and returns where the EP came from, and
+  `effectiveExecutionProvider` delegates to it. A foreign or
+  sourceless `runtimeEp` reads as absent: a catalog model shows its
+  `default_ep[platform]` with `(catalog default)`, and any other
+  installed model `cpu (default)`.
+- **A refused switch's toast (D3).** Only a re-index resolves the
+  story's current model; starting or resuming a switch resolves its
+  target (`lib/embedder-swap/app-deps.ts`). So a `SwapConfigError`
+  from a re-index toasts the story's reason line, and one from a
+  switch start or Resume toasts
+  `The model you picked can't be used right now. Check it in App Settings · Embedding models.`
+  `report` maps its typed op to the subject.
+
+### Implementer choices
+
+- **The failed listing (IC2, Open question 4).** "Failed" is the
+  store's `error` with no newer refresh in flight
+  (`useInstalledModels().listingFailed`, 7.8's rule); a retry in
+  flight reads as checking. The banner's line folds into
+  `storyEmbedderReasonText` as `listingFailed`, read only while health
+  is `loading`, under `storySettings:memory.reason.listingFailed`.
+  App Settings' aggregate reads it too, with the same in-flight rule
+  (IC10: it had read any `error` as failed), and
+  `settings:embedding.status.listingFailed` is gone. At zero stale
+  rows a failed listing shows no banner, and the re-index reason is
+  the only signal.
+- **Rescan on reselect (IC3, Open question 5).** The route passes
+  `active` to `MemoryPanel`. Each change from hidden to shown after
+  mount calls `useInstalledModels`' non-coalesced `refresh`, which is
+  also the failed listing's retry.
+- **`SwapConfigError` carries the resolver failure (IC4).** It holds
+  `failure` beside `reason`, so `report`'s toast for
+  `model-files-missing` names the files through the shared reason
+  text. `engineFailureNotice` in
+  `components/embedder/engine-failure-copy.ts` maps engine failures
+  for `report`, which the story-open resume prompt shares.
+- **Criterion 16's accessible description.** RN-Web drops
+  `accessibilityHint`, so on web a disabled button's reason is the
+  `title` of `Button`'s tooltip wrapper; the plays read that, as
+  `button.stories.tsx` does.
+- **Panel seams (IC9).** `MemoryPanel` takes `platformKey` (default
+  `embedderPlatformKey()`) and `reindexNow` (default
+  `reindexStoryNow`), so stories render the EP line on web and inject
+  engine failures.
+
+### Mutation checks
+
+Each check copied the file aside, mutated it, ran the tests and
+restored it with `cp`. The named test failed while mutated and passed
+once restored.
+
+| Mutation                                                                    | File                                            | Failed |
+| --------------------------------------------------------------------------- | ----------------------------------------------- | ------ | ------------------------------------------------------------------------------ |
+| The banner's hidden-when-healthy condition                                  | `components/story-settings/embedder-status.ts`  |        | `on a healthy embedder at zero stale rows`                                     |
+| A `null` listing no longer reads `loading`                                  | `lib/embedder/story-embedder-health.ts`         |        | `waits for the listing when a model id is set`                                 |
+| The blank-id check moved after the listing check                            | `lib/embedder/story-embedder-health.ts`         |        | `reads a blank model id "" as no-model without the listing`                    |
+| The `broken` clause of the re-index disable removed                         | `components/story-settings/embedder-status.ts`  |        | `keeps Switch embedder enabled on a broken embedder and steers re-index to it` |
+| The `loading` clause of the re-index disable removed                        | `components/story-settings/embedder-status.ts`  |        | `disables re-index while the embedder is checked`                              |
+| The catalog check that picks `(override)` over `(set by you)`               | `components/story-settings/embedder-display.ts` |        | `reads a user-set EP on a catalog model as an override`                        |
+| `>` as `>=` in the effective-dim comparison                                 | `components/story-settings/embedder-display.ts` |        | `reads plain Matryoshka when the native dim equals the effective dim`          |
+| The `darwin` → `macos` mapping                                              | `lib/embedder/platform-key.ts`                  |        | `maps the desktop bridge platform darwin to macos`                             |
+| `storyEmbedderModelLabel` returns the raw id for every model (criterion 20) | `lib/embedder/story-embedder-health.ts`         |        | story `Candidates Read The Model Label`                                        |
+| `listingFailed` without the in-flight rule                                  | `hooks/use-installed-models.ts`                 |        | `reads a failed listing as failed only while no newer scan is in flight`       |
+| The reselect effect refreshes whenever `active` is true                     | `components/story-settings/memory-panel.tsx`    |        | story `Reselect While Shown Does Not Rescan`                                   |
+| The reselect effect never refreshes                                         | `components/story-settings/memory-panel.tsx`    |        | story `Reselecting The Tab Rescans`                                            |
+
+### Records
+
+- **Desktop check (criterion 26).** On dev slot 2, after
+  `pnpm db:seed`, the hero story's Memory tab first showed
+  `27 rows pending re-embed under MiniLM-L6 (lightweight).` with the
+  next-turn line, `cpu (catalog default)` and both actions enabled:
+  the seed marks every row stale, and opening the story drained only
+  its main branch. After `br_hero_fork` was opened and drained, the tab
+  showed no banner, `cpu (catalog default)` and re-index enabled. With
+  the MiniLM folder's `tokenizer.json` deleted and the app relaunched,
+  the banner read `Current embedder unavailable.` with
+  `The current embedding model is missing files: tokenizer.json.`, and
+  `Re-index this story now` was disabled. The reselect step ran
+  without a relaunch: with the file restored, Generation then Memory
+  removed the banner and enabled re-index, and with it deleted again
+  the same reselect brought the banner back naming `tokenizer.json`.
+  The Android check was not run (optional).
+- **E2E regression (criterion 23).** The five specs passed, 15 tests:
+  `embedder-swap` 1, `embedder-drain` 4, `retrieval-embed-failure` 2,
+  `embedding-upgrade-prompt` 3, `embedder-health` 5.
+- **Criterion 22.** 7.12 had not landed, so it did not apply.
