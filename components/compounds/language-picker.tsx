@@ -1,11 +1,10 @@
 import type { ReactElement } from 'react'
 
 import { Select, type SelectOption } from '@/components/ui/select'
-import { bundledUiLanguages, t } from '@/lib/i18n'
+import { bundledUiLanguages, t, type UiLanguage } from '@/lib/i18n'
 
 export type LanguagePickerProps = {
-  /** A bundled code. */
-  value: string
+  value: UiLanguage
   onChange: (code: string) => void
   disabled?: boolean
 }

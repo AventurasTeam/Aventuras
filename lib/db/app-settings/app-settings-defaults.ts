@@ -1,5 +1,6 @@
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core'
 
+import type { UiLanguage } from '@/lib/i18n'
 import { BUNDLED_PACK_ID } from '@/lib/prompts'
 
 import type { Appearance, ModelProfile, ProviderInstance } from './app-settings-schema'
@@ -48,7 +49,7 @@ export const APP_SETTINGS_DEFAULTS = {
 // onConflictDoNothing() on the id PK makes this safe to call repeatedly, and the seed one-time.
 export async function ensureAppSettingsSingleton<
   T extends BaseSQLiteDatabase<'sync' | 'async', unknown, Record<string, unknown>>,
->(db: T, uiLanguage: string): Promise<void> {
+>(db: T, uiLanguage: UiLanguage): Promise<void> {
   const now = Date.now()
   await db
     .insert(appSettings)

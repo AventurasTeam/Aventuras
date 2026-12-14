@@ -9,6 +9,7 @@ import {
   bundledUiLanguages,
   rebuildInUiLanguage,
   t,
+  type UiLanguage,
   UiLanguageRebuildRoot,
 } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
@@ -26,7 +27,7 @@ const meta: Meta<typeof LanguagePicker> = {
   parameters: { layout: 'padded' },
   tags: ['autodocs'],
   // On `de`, so picking English is a change `Select` reports.
-  args: { value: 'de', onChange: fn() },
+  args: { value: 'de' as UiLanguage, onChange: fn() },
   // A second language through the test seam: only `en` ships.
   beforeEach: () => {
     __addTestUiLanguage('de', { common: { languageName: 'Deutsch' } })

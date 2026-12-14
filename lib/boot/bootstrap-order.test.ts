@@ -10,7 +10,7 @@ import {
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { __resetDiagnosticsGate, clearBuffers, getDiagnosticsSnapshot } from '@/lib/diagnostics'
-import { __resetUiLanguages } from '@/lib/i18n'
+import { __resetUiLanguages, type UiLanguage } from '@/lib/i18n'
 import { recoverInFlightRuns } from '@/lib/pipeline'
 import { rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
@@ -30,7 +30,7 @@ vi.mock('@/lib/db', async (importOriginal) => {
 vi.mock('@/lib/pipeline', { spy: true })
 vi.mock('@/lib/stores', { spy: true })
 
-const BOOT: BootOptions = { osLanguage: 'en' }
+const BOOT: BootOptions = { osLanguage: 'en' as UiLanguage }
 
 const firstCall = (mock: { mock: { invocationCallOrder: number[] } }) =>
   mock.mock.invocationCallOrder[0]

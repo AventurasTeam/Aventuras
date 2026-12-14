@@ -14,7 +14,7 @@ import {
   embedClassifierDescriptions,
   setDrainKickSink,
 } from '@/lib/embedder-swap'
-import { applyUiLanguage, t } from '@/lib/i18n'
+import { applyUiLanguage, t, type UiLanguage } from '@/lib/i18n'
 import {
   configureClassifierEmbedder,
   configureDeltaActionPort,
@@ -174,13 +174,13 @@ function logNormalize(outcome: NormalizeOutcome): void {
 /** What boot takes from the composition root. */
 export type BootOptions = {
   /** The UI language resolved from the OS's tags: the seed, and the language before the hydrate. */
-  osLanguage: string
+  osLanguage: UiLanguage
 }
 
 type InsertOutcome = { status: 'ok' } | { status: 'failed'; error: string }
 
 // A failure never blocks boot: thrown, it would send a first launch to the recovery screen.
-async function insertSingleton(ctx: DbCtx, uiLanguage: string): Promise<InsertOutcome> {
+async function insertSingleton(ctx: DbCtx, uiLanguage: UiLanguage): Promise<InsertOutcome> {
   try {
     await ensureAppSettingsSingleton(ctx.db, uiLanguage)
     return { status: 'ok' }

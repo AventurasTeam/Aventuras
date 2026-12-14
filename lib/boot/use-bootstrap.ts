@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { resetAppSettings } from '@/lib/actions'
 import { db, runInTransaction } from '@/lib/db'
-import { applyUiLanguage } from '@/lib/i18n'
+import { applyUiLanguage, type UiLanguage } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 
 import { runBootstrap } from './bootstrap'
@@ -14,7 +14,7 @@ export type SettingsResetOutcome = 'ready' | 'still-unreadable'
 
 export function useBootstrap(
   ready: boolean,
-  osLanguage: string,
+  osLanguage: UiLanguage,
 ): {
   phase: BootPhase
   resetSettings: () => Promise<SettingsResetOutcome>

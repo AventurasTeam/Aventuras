@@ -1,11 +1,16 @@
 import { BUNDLED_UI_LANGUAGES, i18n } from './i18n'
 
-export const FALLBACK_UI_LANGUAGE = 'en'
+/** A code a bundle has: only this module's resolvers, guard and getters produce one. */
+export type UiLanguage = string & { readonly __brand: 'UiLanguage' }
+
+const SHIPPED = BUNDLED_UI_LANGUAGES as readonly UiLanguage[]
+
+export const FALLBACK_UI_LANGUAGE = 'en' as UiLanguage
 
 type TestRegistration = { code: string; namespace: string; shipped: unknown }
 
-let currentBundled: readonly string[] = BUNDLED_UI_LANGUAGES
-let applied: string = FALLBACK_UI_LANGUAGE
+let currentBundled: readonly UiLanguage[] = SHIPPED
+let applied: UiLanguage = FALLBACK_UI_LANGUAGE
 const testRegistrations: TestRegistration[] = []
 
 function primarySubtag(tag: string): string {
@@ -15,8 +20,8 @@ function primarySubtag(tag: string): string {
 /** The first tag whose primary subtag a bundle has, case-insensitive; English when none does. */
 export function resolveOsUiLanguage(
   tags: readonly string[],
-  bundled: readonly string[] = currentBundled,
-): string {
+  bundled: readonly UiLanguage[] = currentBundled,
+): UiLanguage {
   for (const tag of tags) {
     const primary = primarySubtag(tag)
     const match = bundled.find((code) => code.toLowerCase() === primary)
@@ -28,18 +33,18 @@ export function resolveOsUiLanguage(
 /** A bundled code stays itself; anything else (removed locale, hand-edited row) is English. */
 export function resolveStoredUiLanguage(
   code: string,
-  bundled: readonly string[] = currentBundled,
-): string {
-  return bundled.includes(code) ? code : FALLBACK_UI_LANGUAGE
+  bundled: readonly UiLanguage[] = currentBundled,
+): UiLanguage {
+  return bundled.find((known) => known === code) ?? FALLBACK_UI_LANGUAGE
 }
 
 /** The bundled list with test registrations; BUNDLED_UI_LANGUAGES is the shipped set. */
-export function bundledUiLanguages(): readonly string[] {
+export function bundledUiLanguages(): readonly UiLanguage[] {
   return currentBundled
 }
 
-export function isBundledUiLanguage(code: string): boolean {
-  return currentBundled.includes(code)
+export function isBundledUiLanguage(code: string): code is UiLanguage {
+  return currentBundled.some((known) => known === code)
 }
 
 /**
@@ -55,7 +60,7 @@ export function applyUiLanguage(code: string): void {
 }
 
 /** The language the app runs in. */
-export function appliedUiLanguage(): string {
+export function appliedUiLanguage(): UiLanguage {
   return applied
 }
 
@@ -74,7 +79,7 @@ export function __addTestUiLanguage(
     }
     i18n.addResourceBundle(code, namespace, resources, true, true)
   }
-  if (!currentBundled.includes(code)) currentBundled = [...currentBundled, code]
+  if (!isBundledUiLanguage(code)) currentBundled = [...currentBundled, code as UiLanguage]
 }
 
 /** Tests only: drops test languages and applies 'en'. */
@@ -86,6 +91,6 @@ export function __resetUiLanguages(): void {
   testRegistrations.length = 0
   // removeResourceBundle drops the namespace for every language; the shipped bundles still use it.
   void i18n.loadNamespaces(Object.keys(i18n.getDataByLanguage(FALLBACK_UI_LANGUAGE) ?? {}))
-  currentBundled = BUNDLED_UI_LANGUAGES
+  currentBundled = SHIPPED
   applyUiLanguage(FALLBACK_UI_LANGUAGE)
 }

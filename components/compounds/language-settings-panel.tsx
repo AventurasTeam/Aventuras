@@ -4,13 +4,13 @@ import { View } from 'react-native'
 import { FormRow } from '@/components/compounds/form-row'
 import { LanguagePicker } from '@/components/compounds/language-picker'
 import { Text } from '@/components/ui/text'
-import { t } from '@/lib/i18n'
+import { t, type UiLanguage } from '@/lib/i18n'
 
 export type LanguageSettingsPanelProps = {
   /** The stored code's resolution. */
-  value: string
+  value: UiLanguage
   /** appliedUiLanguage(): the language on screen. */
-  appliedLanguage: string
+  appliedLanguage: UiLanguage
   onChange: (code: string) => void
 }
 

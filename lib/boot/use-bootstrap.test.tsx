@@ -9,6 +9,7 @@ import {
   appliedUiLanguage,
   applyUiLanguage,
   i18n,
+  type UiLanguage,
 } from '@/lib/i18n'
 import {
   appSettingsStore,
@@ -43,7 +44,7 @@ afterEach(() => {
   __resetUiLanguages()
 })
 
-async function mountOnRecovery(osLanguage = 'en') {
+async function mountOnRecovery(osLanguage = 'en' as UiLanguage) {
   const hook = renderHook(() => useBootstrap(true, osLanguage))
   await waitFor(() => expect(hook.result.current.phase).toBe('config-corrupt'))
   return hook
@@ -52,7 +53,7 @@ async function mountOnRecovery(osLanguage = 'en') {
 describe('useBootstrap — boot', () => {
   it('boots with the OS language it is given', async () => {
     boot.mockResolvedValue({ status: 'ok' })
-    const { result } = renderHook(() => useBootstrap(true, 'de'))
+    const { result } = renderHook(() => useBootstrap(true, 'de' as UiLanguage))
 
     await waitFor(() => expect(result.current.phase).toBe('ready'))
 
@@ -77,7 +78,7 @@ describe('useBootstrap — resetSettings', () => {
 
   it('reseeds with the OS language it was given', async () => {
     reset.mockResolvedValue({ status: 'ok' })
-    const { result } = await mountOnRecovery('de')
+    const { result } = await mountOnRecovery('de' as UiLanguage)
 
     await act(async () => {
       await result.current.resetSettings()
@@ -98,7 +99,7 @@ describe('useBootstrap — resetSettings', () => {
     }
     let bootstrap: ReturnType<typeof useBootstrap> | undefined
     function Root() {
-      bootstrap = useBootstrap(true, 'en')
+      bootstrap = useBootstrap(true, 'en' as UiLanguage)
       return bootstrap.phase === 'ready' ? <Routed /> : null
     }
     render(<Root />)
@@ -116,7 +117,7 @@ describe('useBootstrap — resetSettings', () => {
     __addTestUiLanguage('de', { common: { languageName: 'Deutsch' } })
     applyUiLanguage('de')
     reset.mockResolvedValue({ status: 'config-corrupt', error: 'still unreadable' })
-    const { result } = await mountOnRecovery('de')
+    const { result } = await mountOnRecovery('de' as UiLanguage)
     expect(appSettingsStore.getAppSettings().uiLanguage).toBe('en')
 
     let outcome: SettingsResetOutcome | undefined

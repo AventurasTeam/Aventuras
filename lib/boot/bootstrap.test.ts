@@ -29,7 +29,13 @@ import {
   isDiagnosticsEnabled,
 } from '@/lib/diagnostics'
 import { embedClassifierDescriptions } from '@/lib/embedder-swap'
-import { __addTestUiLanguage, __resetUiLanguages, appliedUiLanguage, i18n } from '@/lib/i18n'
+import {
+  __addTestUiLanguage,
+  __resetUiLanguages,
+  appliedUiLanguage,
+  i18n,
+  type UiLanguage,
+} from '@/lib/i18n'
 import {
   __resetRegistry as __resetPipelineRegistry,
   CHAPTER_CLOSE_KIND,
@@ -84,7 +90,7 @@ const seedRow = (overrides: Record<string, unknown> = {}) =>
     .insert(appSettings)
     .values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS, ...overrides })
 
-const BOOT: BootOptions = { osLanguage: 'en' }
+const BOOT: BootOptions = { osLanguage: 'en' as UiLanguage }
 
 describe('runBootstrap', () => {
   it('happy path → ok and the store hydrates', async () => {
@@ -791,7 +797,7 @@ describe('the settings row at boot', () => {
 
   // `xx` is no bundle's code: it reads back only if the insert landed before the first load.
   it('inserts a missing row with the OS language, which the first load reads', async () => {
-    expect(await runBootstrap(ctx, { osLanguage: 'xx' })).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, { osLanguage: 'xx' as UiLanguage })).toEqual({ status: 'ok' })
 
     expect(await storedLanguage()).toBe('xx')
     expect(appSettingsStore.getAppSettings().uiLanguage).toBe('xx')
@@ -800,7 +806,7 @@ describe('the settings row at boot', () => {
   it('leaves the language of a row that exists', async () => {
     await seedRow()
 
-    expect(await runBootstrap(ctx, { osLanguage: 'xx' })).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, { osLanguage: 'xx' as UiLanguage })).toEqual({ status: 'ok' })
 
     expect(await storedLanguage()).toBe('en')
     expect(appSettingsStore.getAppSettings().uiLanguage).toBe('en')
@@ -835,7 +841,7 @@ describe('the UI language boot applies', () => {
   it('runs in the stored language after a clean boot', async () => {
     await seedRow({ uiLanguage: 'de' })
 
-    expect(await runBootstrap(ctx, { osLanguage: 'en' })).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, { osLanguage: 'en' as UiLanguage })).toEqual({ status: 'ok' })
 
     expect(i18n.language).toBe('de')
     expect(appliedUiLanguage()).toBe('de')
@@ -844,7 +850,7 @@ describe('the UI language boot applies', () => {
   it('prefers the stored language to the OS one', async () => {
     await seedRow({ uiLanguage: 'en' })
 
-    await runBootstrap(ctx, { osLanguage: 'de' })
+    await runBootstrap(ctx, { osLanguage: 'de' as UiLanguage })
 
     expect(i18n.language).toBe('en')
   })
@@ -852,7 +858,7 @@ describe('the UI language boot applies', () => {
   it('runs a stored code no bundle has in English, not in the OS language', async () => {
     await seedRow({ uiLanguage: 'zz' })
 
-    await runBootstrap(ctx, { osLanguage: 'de' })
+    await runBootstrap(ctx, { osLanguage: 'de' as UiLanguage })
 
     expect(i18n.language).toBe('en')
     expect(appSettingsStore.getAppSettings().uiLanguage).toBe('zz')
@@ -874,7 +880,8 @@ describe('the UI language boot applies', () => {
   it("stays in the OS language when the row can't be read", async () => {
     await seedRow({ providers: 'not-an-array' as unknown as [] })
 
-    expect((await runBootstrap(ctx, { osLanguage: 'de' })).status).toBe('config-corrupt')
+    const { status } = await runBootstrap(ctx, { osLanguage: 'de' as UiLanguage })
+    expect(status).toBe('config-corrupt')
 
     expect(i18n.language).toBe('de')
     expect(appliedUiLanguage()).toBe('de')

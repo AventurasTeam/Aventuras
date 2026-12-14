@@ -11,4 +11,5 @@ export {
   isBundledUiLanguage,
   resolveOsUiLanguage,
   resolveStoredUiLanguage,
+  type UiLanguage,
 } from './ui-language'

@@ -16,10 +16,11 @@ import {
   isBundledUiLanguage,
   resolveOsUiLanguage,
   resolveStoredUiLanguage,
+  type UiLanguage,
 } from './ui-language'
 
 const LOCALES_DIR = fileURLToPath(new URL('../../locales', import.meta.url).href)
-const INJECTED = ['en', 'de'] as const
+const INJECTED: readonly UiLanguage[] = ['en' as UiLanguage, 'de' as UiLanguage]
 
 afterEach(() => {
   __resetUiLanguages()

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
+import type { UiLanguage } from '@/lib/i18n'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { resetAppSettings } from './reset'
@@ -44,7 +45,7 @@ describe('resetAppSettings', () => {
   it('writes the defaults with the OS language it is given, and rehydrates', async () => {
     expect(appSettingsStore.getAppSettings().uiLanguage).toBe('de')
 
-    expect(await resetAppSettings(ctx(), 'en')).toEqual({ status: 'ok' })
+    expect(await resetAppSettings(ctx(), 'en' as UiLanguage)).toEqual({ status: 'ok' })
 
     expect(await storedRow()).toEqual({
       uiLanguage: 'en',
@@ -61,7 +62,7 @@ describe('resetAppSettings', () => {
 
   // The defaults hold English, so only another language shows the argument is written.
   it('writes the language it is given, not the defaults’ English', async () => {
-    expect(await resetAppSettings(ctx(), 'xx')).toEqual({ status: 'ok' })
+    expect(await resetAppSettings(ctx(), 'xx' as UiLanguage)).toEqual({ status: 'ok' })
     expect((await storedRow()).uiLanguage).toBe('xx')
     expect(appSettingsStore.getAppSettings().uiLanguage).toBe('xx')
   })
