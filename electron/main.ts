@@ -468,7 +468,7 @@ app
   .then(boot)
   .catch((error: unknown) => {
     console.error('Boot failed:', error)
-    const strings =
+    const strings = () =>
       mainStrings ?? mainStringsFor(resolveMainLanguage(null, app.getPreferredSystemLanguages()))
     reportBootFailure(error, strings, {
       showErrorBox: (title, content) => dialog.showErrorBox(title, content),
