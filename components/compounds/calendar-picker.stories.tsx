@@ -329,7 +329,9 @@ export const TypeChipInAppliedLanguage: Story = {
     }
   },
   play: async () => {
-    expect(await screen.findByRole('button', { name: /Earth.*eingebaut/ })).toBeInTheDocument()
+    const trigger = await screen.findByRole('button', { name: /Earth.*eingebaut/ })
+    await userEvent.click(trigger)
+    expect(await screen.findByRole('option', { name: /Stardate.*eingebaut/ })).toBeInTheDocument()
   },
 }
 

@@ -521,5 +521,24 @@ export const DefaultEmptyInAppliedLanguage: Story = {
   },
 }
 
+/** The search's clear button is named in the UI language. */
+export const ClearSearchInAppliedLanguage: Story = {
+  render: () => <InOverlayDemo />,
+  beforeEach: () => {
+    __addTestUiLanguage('de', { common: { searchableList: { clearSearch: 'Suche leeren' } } })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a country' }))
+    const search = await screen.findByRole('combobox')
+    await userEvent.type(search, 'fr')
+    await userEvent.click(await screen.findByRole('button', { name: 'Suche leeren' }))
+    await waitFor(() => expect(search).toHaveValue(''))
+  },
+}
+
 // No ThemeMatrix story — content portals to document body / Sheet, escaping per-row
 // `dataSet={{theme}}` scope. Use the Storybook toolbar's global theme switcher.
