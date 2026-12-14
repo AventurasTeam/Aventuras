@@ -159,6 +159,21 @@ describe('useStoryLeaveGuard', () => {
     },
   )
 
+  // The hub opens from App Settings' menu, and Resume then navigates to Story Settings.
+  it('lets a back through that steps past the hub and App Settings to the story', () => {
+    nav.routes = [
+      HOME,
+      READER,
+      { key: 'settings', name: 'settings/index' },
+      { key: 'hub', name: 'diagnostics/index' },
+      WORLD,
+    ]
+    nav.routeKey = 'world'
+    generationStore.startRun(inFlightRun('story_1'))
+    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+    expect(nav.preventRemove).toBe(false)
+  })
+
   it.each(['settings/index', 'diagnostics/index'])(
     'holds a back that lands on %s opened from the story list while a run is in flight',
     (above) => {
@@ -170,7 +185,7 @@ describe('useStoryLeaveGuard', () => {
     },
   )
 
-  it('holds a back that has only App Settings below it, so leaves the app, while a run is in flight', () => {
+  it('holds a back that has only App Settings below it, with no story under it, while a run is in flight', () => {
     nav.routes = [{ key: 'above', name: 'settings/index' }, WORLD]
     nav.routeKey = 'world'
     generationStore.startRun(inFlightRun('story_1'))

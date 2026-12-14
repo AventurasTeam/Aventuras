@@ -31,8 +31,8 @@ function storyBusy(txState: TxState, storyId: string | null, branchId: string | 
   return storyId != null && branchId != null && isStoryBusy(txState, storyId, branchId)
 }
 
-// A pop lands on the first route under this one that isn't App Settings or the hub; with none
-// under it, back leaves the app.
+// A pop leaves the story unless the first route under this one, past App Settings and the hub,
+// is in-story.
 function popLeavesStory(routes: readonly { key: string; name: string }[], routeKey: string) {
   let index = routes.findIndex((route) => route.key === routeKey) - 1
   while (index >= 0 && ABOVE_STORY_ROUTES.has(routes[index].name)) index--
