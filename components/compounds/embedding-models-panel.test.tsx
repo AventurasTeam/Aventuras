@@ -1406,6 +1406,34 @@ describe('EmbeddingModelsPanel — the cross-story aggregate', () => {
     ).toBeTruthy()
     expect(screen.queryByText(t('storySettings:memory.reason.modelNotInstalled'))).toBeNull()
   })
+
+  it('reads a retry in flight as waiting, not as a failed listing', async () => {
+    await seed({ embeddingModelId: LIGHTWEIGHT.id, embeddingBackend: 'local' })
+    const failedLine = "Couldn't check whether this embedding model is installed."
+    const listInstalled = vi.fn(async (): Promise<InstalledModelInfo[]> => {
+      throw new Error('scan failed')
+    })
+    renderPanel({ listInstalled, listStoryStatus: vi.fn(async () => [ASH_ROW]) })
+    expect(await screen.findByText(failedLine)).toBeTruthy()
+
+    let failRetry: (error: Error) => void = () => {}
+    listInstalled.mockImplementation(
+      () =>
+        new Promise<InstalledModelInfo[]>((_resolve, reject) => {
+          failRetry = reject
+        }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: t('settings:embedding.listRetry') }))
+
+    await waitFor(() => {
+      const { newest, landed } = installedModelsStore.getRefreshes()
+      expect(newest).not.toBe(landed)
+    })
+    expect(screen.queryByText(failedLine)).toBeNull()
+
+    failRetry(new Error('scan failed again'))
+    expect(await screen.findByText(failedLine)).toBeTruthy()
+  })
 })
 
 const epOption = (ep: ExecutionProviderName) =>
