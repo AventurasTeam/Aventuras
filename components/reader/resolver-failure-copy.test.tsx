@@ -93,8 +93,7 @@ function resolve(kind: ConfigFailureKind, set: WordingSet): string | undefined {
   if (set === 'pass') return describePassFailure({ held: false, error }).content
   if (set === 'close') return describeCloseFailure(error).content
   if (set === 'suggestion') return describeSuggestionFailure(error)
-  return renderHook(() => useConfigFixAction(kind, 'story_1', (proceed) => proceed())).result
-    .current?.label
+  return renderHook(() => useConfigFixAction(kind, 'story_1')).result.current?.label
 }
 
 describe('resolver failure copy', () => {

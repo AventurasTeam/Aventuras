@@ -17,7 +17,7 @@ import {
   type RejectedStart,
   type TxResult,
 } from '@/lib/pipeline'
-import { embedderSwapStore } from '@/lib/stores'
+import { embedderSwapStore, generationStore, type RunState } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import type { PassRefusal } from './send-run'
@@ -50,13 +50,31 @@ vi.mock('expo-router', () => ({ useRouter: () => router }))
 
 beforeEach(() => {
   embedderSwapStore.__reset()
+  generationStore.__reset()
   router.navigate.mockReset()
   router.push.mockReset()
 })
 
 afterEach(cleanup)
 
-const leaveAtOnce = (proceed: () => void) => proceed()
+// A run in flight on the story: the state in which a story-leave guard would hold a push.
+function inFlightRun(storyId: string): RunState {
+  return {
+    runId: `run_${storyId}`,
+    kind: 'per-turn',
+    gateBehavior: 'hard-gate',
+    actionId: 'act_1',
+    storyId,
+    branchId: 'br_1',
+    abortController: new AbortController(),
+    currentPhase: 'narrative',
+    intermediates: {},
+    terminal: new Promise<void>(() => {}),
+    resolveTerminal: () => {},
+    interruptible: null,
+    beforeTurn: false,
+  }
+}
 
 const EMBEDDER_INIT: PipelineError = {
   kind: 'embedder',
@@ -1217,9 +1235,7 @@ describe('useEmbedderFixAction', () => {
 
 describe('useConfigFixAction', () => {
   it("sends a broken override to that story's Models tab, where the row can be cleared", () => {
-    const { result } = renderHook(() =>
-      useConfigFixAction('override-provider-missing', 'story_1', leaveAtOnce),
-    )
+    const { result } = renderHook(() => useConfigFixAction('override-provider-missing', 'story_1'))
     expect(result.current?.label).toBe(t('reader:systemEntry.fixOverride'))
 
     act(() => result.current?.onPress())
@@ -1229,9 +1245,7 @@ describe('useConfigFixAction', () => {
   })
 
   it('still sends an app-chain provider failure to App Settings', () => {
-    const { result } = renderHook(() =>
-      useConfigFixAction('provider-missing', 'story_1', leaveAtOnce),
-    )
+    const { result } = renderHook(() => useConfigFixAction('provider-missing', 'story_1'))
     expect(result.current?.label).toBe(t('reader:systemEntry.fixDefault'))
 
     act(() => result.current?.onPress())
@@ -1241,59 +1255,43 @@ describe('useConfigFixAction', () => {
   })
 
   it('drops the override action when no story is resolved', () => {
-    const { result } = renderHook(() =>
-      useConfigFixAction('override-provider-missing', null, leaveAtOnce),
-    )
+    const { result } = renderHook(() => useConfigFixAction('override-provider-missing', null))
     expect(result.current).toBeUndefined()
   })
 
   // The bubble reads a persisted open string, so a kind written by a newer build
   // must keep an affordance rather than lose one.
   it('lands an unrecognised persisted failure on the generic default fix', () => {
-    const { result } = renderHook(() =>
-      useConfigFixAction('from-a-newer-build', 'story_1', leaveAtOnce),
-    )
+    const { result } = renderHook(() => useConfigFixAction('from-a-newer-build', 'story_1'))
     expect(result.current?.label).toBe(t('reader:systemEntry.fixDefault'))
   })
 
-  // App Settings is outside the story, so the push waits on the story-leave guard.
-  it('routes the App Settings fix through the story-leave guard', () => {
-    const held: (() => void)[] = []
-    const leaveStory = vi.fn((proceed: () => void) => {
-      held.push(proceed)
-    })
-    const { result } = renderHook(() =>
-      useConfigFixAction('provider-missing', 'story_1', leaveStory),
-    )
+  // principles.md → Affordance loci: App Settings opens above the story, so a busy story asks nothing.
+  it('pushes App Settings at once while a run on the story is in flight', () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useConfigFixAction('provider-missing', 'story_1'))
 
     act(() => result.current?.onPress())
-    expect(leaveStory).toHaveBeenCalledTimes(1)
-    expect(router.push).not.toHaveBeenCalled()
 
-    act(() => held.forEach((proceed) => proceed()))
+    expect(router.push).toHaveBeenCalledTimes(1)
     expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
-  it('keeps the in-story override fix off the story-leave guard', () => {
-    const leaveStory = vi.fn()
-    const { result } = renderHook(() =>
-      useConfigFixAction('override-provider-missing', 'story_1', leaveStory),
-    )
+  it('keeps the override fix in the story while a run on it is in flight', () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useConfigFixAction('override-provider-missing', 'story_1'))
     act(() => result.current?.onPress())
     expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
-    expect(leaveStory).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   // generation-pipeline.md → Cut-off replies → Whose setting it was: every `Fix profile`.
   it("follows the story's override for its slot to the Models tab", () => {
-    const leaveStory = vi.fn()
-    const { result } = renderHook(() =>
-      useConfigFixAction('profile-missing', 'story_1', leaveStory, true),
-    )
+    const { result } = renderHook(() => useConfigFixAction('profile-missing', 'story_1', true))
     expect(result.current?.label).toBe('Fix story override')
     act(() => result.current?.onPress())
     expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
-    expect(leaveStory).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
   })
 
   it('keeps Fix profile with no override, or no story to route to', () => {
@@ -1302,7 +1300,7 @@ describe('useConfigFixAction', () => {
       [true, null],
     ] as const) {
       const { result } = renderHook(() =>
-        useConfigFixAction('profile-missing', storyId, leaveAtOnce, overridden),
+        useConfigFixAction('profile-missing', storyId, overridden),
       )
       expect(result.current?.label).toBe('Fix profile')
     }
@@ -1311,7 +1309,7 @@ describe('useConfigFixAction', () => {
   // Canon moves `Fix profile` only; the other config fixes keep their own rows.
   it('leaves Assign profile and Fix default as they are under an override', () => {
     for (const failure of ['no-profile-assigned', 'provider-missing', 'from-a-newer-build']) {
-      const { result } = renderHook(() => useConfigFixAction(failure, 'story_1', leaveAtOnce, true))
+      const { result } = renderHook(() => useConfigFixAction(failure, 'story_1', true))
       expect(result.current?.label).not.toBe('Fix story override')
     }
   })
@@ -1319,72 +1317,48 @@ describe('useConfigFixAction', () => {
 
 describe('useProfileFixAction', () => {
   it('offers nothing when disabled', () => {
-    const { result } = renderHook(() => useProfileFixAction(false, false, 'story_1', leaveAtOnce))
+    const { result } = renderHook(() => useProfileFixAction(false, false, 'story_1'))
     expect(result.current).toBeUndefined()
   })
 
-  it('sends the user to App Settings through the story-leave guard', () => {
-    const held: (() => void)[] = []
-    const leaveStory = vi.fn((proceed: () => void) => {
-      held.push(proceed)
-    })
-    const { result } = renderHook(() => useProfileFixAction(true, false, 'story_1', leaveStory))
+  it('sends the user straight to App Settings while a run on the story is in flight', () => {
+    generationStore.startRun(inFlightRun('story_1'))
+    const { result } = renderHook(() => useProfileFixAction(true, false, 'story_1'))
     expect(result.current?.label).toBe('Fix profile')
 
     act(() => result.current?.onPress())
-    expect(leaveStory).toHaveBeenCalledTimes(1)
-    expect(router.push).not.toHaveBeenCalled()
 
-    act(() => held.forEach((proceed) => proceed()))
+    expect(router.push).toHaveBeenCalledTimes(1)
     expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
   // Every reader row takes this action: a fresh identity per render re-renders them all per chunk.
   it('keeps its identity across renders with unchanged inputs', () => {
-    const { result, rerender } = renderHook(() =>
-      useProfileFixAction(true, false, 'story_1', leaveAtOnce),
-    )
+    const { result, rerender } = renderHook(() => useProfileFixAction(true, false, 'story_1'))
     const first = result.current
     rerender()
     expect(result.current).toBe(first)
   })
 
-  it('follows a new story-leave guard', () => {
-    const firstGuard = vi.fn()
-    const secondGuard = vi.fn()
-    const { result, rerender } = renderHook(
-      ({ guard }: { guard: (proceed: () => void) => void }) =>
-        useProfileFixAction(true, false, 'story_1', guard),
-      { initialProps: { guard: firstGuard } },
-    )
-    rerender({ guard: secondGuard })
-    act(() => result.current?.onPress())
-    expect(secondGuard).toHaveBeenCalledTimes(1)
-    expect(firstGuard).not.toHaveBeenCalled()
-  })
-
   // generation-pipeline.md → Cut-off replies → Whose setting it was: the action follows where the
-  // slot's settings live now, inside the story, so no story-leave guard.
+  // slot's settings live now, inside the story.
   it('reads Fix story override and opens the Models tab when the story overrides the slot', () => {
-    const leaveStory = vi.fn()
-    const { result } = renderHook(() => useProfileFixAction(true, true, 'story_1', leaveStory))
+    const { result } = renderHook(() => useProfileFixAction(true, true, 'story_1'))
     expect(result.current?.label).toBe('Fix story override')
 
     act(() => result.current?.onPress())
     expect(router.navigate).toHaveBeenCalledWith('/story-settings/story_1?tab=models')
-    expect(leaveStory).not.toHaveBeenCalled()
     expect(router.push).not.toHaveBeenCalled()
   })
 
   it('stays Fix profile when no story is resolved to route to', () => {
-    const { result } = renderHook(() => useProfileFixAction(true, true, null, leaveAtOnce))
+    const { result } = renderHook(() => useProfileFixAction(true, true, null))
     expect(result.current?.label).toBe('Fix profile')
   })
 
   it('keeps its identity while the override stays, and changes when it comes or goes', () => {
     const { result, rerender } = renderHook(
-      ({ overridden }: { overridden: boolean }) =>
-        useProfileFixAction(true, overridden, 'story_1', leaveAtOnce),
+      ({ overridden }: { overridden: boolean }) => useProfileFixAction(true, overridden, 'story_1'),
       { initialProps: { overridden: true } },
     )
     const first = result.current
@@ -1446,8 +1420,7 @@ describe('useSystemEntryActions', () => {
     storyId: string | null = 'story_1',
     models: StorySettings['models'] = {},
   ) {
-    return renderHook(() => useSystemEntryActions(failure, onRetry, storyId, leaveAtOnce, models))
-      .result.current
+    return renderHook(() => useSystemEntryActions(failure, onRetry, storyId, models)).result.current
   }
 
   it('offers Switch embedder for an embedder failure', () => {
@@ -1573,20 +1546,19 @@ describe('useSystemEntryActions', () => {
     ).toBeUndefined()
   })
 
-  it('threads the story-leave guard to the config fix', () => {
-    const leaveStory = vi.fn()
+  it('pushes the config fix to App Settings while a run on the story is in flight', () => {
+    generationStore.startRun(inFlightRun('story_1'))
     const { result } = renderHook(() =>
       useSystemEntryActions(
         { kind: 'config-resolver', failure: 'profile-missing' },
         onRetry,
         'story_1',
-        leaveStory,
         {},
       ),
     )
     act(() => result.current.fixAction?.onPress())
-    expect(leaveStory).toHaveBeenCalledTimes(1)
-    expect(router.push).not.toHaveBeenCalled()
+    expect(router.push).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
   it.each(['max-output', 'unknown'])(
@@ -1611,19 +1583,13 @@ describe('useSystemEntryActions', () => {
     expect(actions.onRetry).toBe(onRetry)
   })
 
-  it("routes a cut-off's Fix profile through the story-leave guard to App Settings", () => {
-    const leaveStory = vi.fn((proceed: () => void) => proceed())
+  it("pushes a cut-off's Fix profile to App Settings while a run on the story is in flight", () => {
+    generationStore.startRun(inFlightRun('story_1'))
     const { result } = renderHook(() =>
-      useSystemEntryActions(
-        { kind: 'reply-cut-off', failure: 'unknown' },
-        onRetry,
-        'story_1',
-        leaveStory,
-        {},
-      ),
+      useSystemEntryActions({ kind: 'reply-cut-off', failure: 'unknown' }, onRetry, 'story_1', {}),
     )
     act(() => result.current.fixAction?.onPress())
-    expect(leaveStory).toHaveBeenCalledTimes(1)
+    expect(router.push).toHaveBeenCalledTimes(1)
     expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
   })
 
@@ -1761,8 +1727,8 @@ describe('window and capability-hint entries', () => {
     "Memory update failed, so your turn didn't start. The provider rejected the update's request. Its message mentions `json_schema`. That can mean this model doesn't support structured output: check the profile's structured-output setting and the model's badge. The provider may also have rejected the request for another reason."
 
   function actionsFor(failure: SystemFailureMeta, models: StorySettings['models'] = {}) {
-    return renderHook(() => useSystemEntryActions(failure, onRetry, 'story_1', leaveAtOnce, models))
-      .result.current
+    return renderHook(() => useSystemEntryActions(failure, onRetry, 'story_1', models)).result
+      .current
   }
 
   describe('describeTurnFailure', () => {
@@ -1861,19 +1827,12 @@ describe('window and capability-hint entries', () => {
       expect(actions.onRetry).toBe(onRetry)
     })
 
-    it("routes a hint's Fix profile through the story-leave guard to App Settings", () => {
-      const leaveStory = vi.fn((proceed: () => void) => proceed())
+    it("pushes a hint's Fix profile straight to App Settings", () => {
       const { result } = renderHook(() =>
-        useSystemEntryActions(
-          toSystemFailureMeta(TURN_HINTED, undefined),
-          onRetry,
-          'story_1',
-          leaveStory,
-          {},
-        ),
+        useSystemEntryActions(toSystemFailureMeta(TURN_HINTED, undefined), onRetry, 'story_1', {}),
       )
       act(() => result.current.fixAction?.onPress())
-      expect(leaveStory).toHaveBeenCalledTimes(1)
+      expect(router.push).toHaveBeenCalledTimes(1)
       expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
     })
 
@@ -1949,8 +1908,7 @@ describe('a profile with no model selected', () => {
   })
 
   const fixOf = (meta: SystemFailureMeta) =>
-    renderHook(() => useSystemEntryActions(meta, () => {}, 'story_1', leaveAtOnce, {})).result
-      .current.fixAction
+    renderHook(() => useSystemEntryActions(meta, () => {}, 'story_1', {})).result.current.fixAction
 
   it("words a turn's entry and offers Fix profile, which opens App Settings", () => {
     const error = unset('narrative', 'narrative')

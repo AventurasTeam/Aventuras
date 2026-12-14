@@ -508,7 +508,6 @@ function ReaderComposerBody({
   const stripErrorFix = useConfigFixAction(
     stripError?.kind === 'config-resolver' ? stripError.failure : undefined,
     storyId,
-    guardLeave,
     openForBranch?.settings.models.suggestion != null,
   )
 
@@ -1411,7 +1410,6 @@ function ReaderComposerBody({
         })
     },
     storyId,
-    guardLeave,
     openForBranch?.settings.models,
   )
 
@@ -1897,7 +1895,6 @@ function ReaderComposerBody({
     true,
     openForBranch?.settings.models.narrative != null,
     storyId,
-    guardLeave,
   )
   const handleFixCutOff = useCallback(
     async () => guardEdit(() => cutOffFix?.onPress()),
