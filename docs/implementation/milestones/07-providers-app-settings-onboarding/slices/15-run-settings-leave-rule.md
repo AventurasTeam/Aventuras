@@ -610,6 +610,21 @@ Shipped as one PR, about 60 non-docs files, under CodeRabbit's cap.
   [C4](../milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story)
   says the same. The open story's lifetime is in the
   [triage inbox](../../../triage.md).
+- **`Open App Settings` pushes when popping back would leave the story
+  (R10).** [`Open App Settings`](#open-app-settings-c4) pops back to an
+  App Settings already in the stack rather than pushing a second one
+  only when that App Settings is on the story's stack: the route below
+  it, past App Settings and the hub, is one of this story's in-story
+  routes. One opened from the Library or over another story's screen can
+  sit under the story's screens (App Settings' Embedding models story
+  row, `Resume`), and popping back to it would remove them in one step
+  past both leave guards: the screen on top finds an in-story route
+  below it, and the screens under it aren't focused. There the entry
+  pushes a fresh App Settings over the current screen instead, so it
+  never prompts and Back returns to the story; two App Settings then sit
+  in the stack. The slice review found it; the developer chose this
+  over holding the pop with `Cancel & leave`, which reaching App
+  Settings must not do.
 
 ### Implementer choices
 
