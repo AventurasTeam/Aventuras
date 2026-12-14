@@ -1655,7 +1655,7 @@
             </div>
             <div>
               <div class="input-select"><span>English (en)</span><span style="color: var(--ink-faint);">&#9662;</span></div>
-              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">A change shows the next time the app starts.</div>
+              <div style="font-size: 10px; color: var(--ink-faint); margin-top: 4px;">The app switches to this language at its next start. <i>(Shown only while the picked language differs from the one on screen.)</i></div>
             </div>
           </div>
           <div class="panel-note">
@@ -1668,7 +1668,7 @@
           <div class="tab-title">Data</div>
           <div class="tab-subtitle">Backups, restores, imports, exports. Each operation has a confirmation step, and each disables while a story under App Settings is generating.</div>
           <div class="panel-note" style="margin-bottom: 14px;">
-            <b>M7.1 phasing:</b> these three actions ship disabled/stubbed with muted availability copy (and no placeholder <code>Latest:</code> timestamp) until M9.3 wires full backup + restore (including the key-leak AlertDialog) and M9.4 wires bulk export-all. Layout below depicts the target M9 end state.
+            <b>M7 phasing:</b> these three actions ship disabled/stubbed with muted availability copy (and no placeholder <code>Latest:</code> timestamp) until M9.3 wires full backup + restore (including the key-leak AlertDialog) and M9.4 wires bulk export-all. Layout below depicts the target M9 end state.
           </div>
 
           <div class="field-row">
@@ -1704,22 +1704,25 @@
         <div class="tab-panel" data-panel="about">
           <div class="tab-title">About</div>
           <div class="tab-subtitle">Version + system info + project links.</div>
+          <div class="panel-note" style="margin-bottom: 14px;">
+            <b>M7 phasing:</b> the version, OS, licence and repository link ship; the open-source credits ship with M9.6's distribution packaging, beside the third-party licence notices. Layout below depicts the target end state.
+          </div>
 
           <div class="field-row">
             <div class="field-label">version</div>
             <div class="input-text readonly" style="max-width: 200px;">2.0.0-alpha</div>
           </div>
           <div class="field-row">
-            <div class="field-label">platform</div>
-            <div class="input-text readonly" style="max-width: 360px;">Linux x86_64 &middot; Electron 41 &middot; Node 24</div>
+            <div class="field-label">os</div>
+            <div class="input-text readonly" style="max-width: 360px;">Linux 6.12.10-arch1-1</div>
           </div>
           <div class="field-row">
             <div class="field-label">license</div>
-            <div style="font-size: 12px;"><a href="#" style="color: var(--info);">View license</a> &middot; <a href="#" style="color: var(--info);">Open-source credits</a></div>
+            <div style="font-size: 12px;"><a href="#" style="color: var(--info);">GNU AGPL-3.0</a> &middot; <a href="#" style="color: var(--info);">Open-source credits</a></div>
           </div>
           <div class="field-row">
             <div class="field-label">project</div>
-            <div style="font-size: 12px;"><a href="#" style="color: var(--info);">github.com/AventurasTeam</a></div>
+            <div style="font-size: 12px;"><a href="#" style="color: var(--info);">github.com/AventurasTeam/Aventuras</a></div>
           </div>
         </div>
 
@@ -1755,6 +1758,9 @@
           </div>
           <div class="tab-section">
             <div class="tab-section-title">Memory probe</div>
+          </div>
+          <div class="panel-note" style="margin-bottom: 8px;">
+            <b>M7 phasing:</b> the explanatory copy ships alone; the link and its story-picker fallback ship with the per-story Probe switch in Milestone 7b. Layout below depicts the target end state.
           </div>
           <div style="font-size: 12px; color: var(--ink-muted); line-height: 1.6;">
             The probe captures per-turn retrieval state for a story whose Probe toggle is on, while the master gate above is on. The toggle lives in each story's <a href="#" style="color: var(--ink-muted);">Story Settings &middot; Memory</a>. The Diagnostics Hub opens from the Actions menu (&#x2932;).

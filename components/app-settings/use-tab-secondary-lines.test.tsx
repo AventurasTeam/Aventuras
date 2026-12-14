@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
+import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
+import { __addTestUiLanguage, __resetUiLanguages } from '@/lib/i18n'
+import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 import { ThemeProvider, themes } from '@/lib/themes'
 
 import { useAppSettingsSecondaryLines } from './use-tab-secondary-lines'
@@ -12,6 +15,21 @@ function underTheme(initialThemeId: string) {
     return <ThemeProvider initialThemeId={initialThemeId}>{children}</ThemeProvider>
   }
 }
+
+async function storeUiLanguage(uiLanguage: string) {
+  expect(await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, uiLanguage }))).toEqual({
+    status: 'ok',
+  })
+}
+
+const lines = () =>
+  renderHook(() => useAppSettingsSecondaryLines(), { wrapper: underTheme('parchment') })
+
+afterEach(() => {
+  cleanup()
+  appSettingsStore.__reset()
+  __resetUiLanguages()
+})
 
 describe('useAppSettingsSecondaryLines', () => {
   it("names the theme in effect for the stored 'system', never 'system'", () => {
@@ -31,10 +49,32 @@ describe('useAppSettingsSecondaryLines', () => {
     expect(result.current.appearance).toBe('Catppuccin Mocha')
   })
 
-  it('gives Appearance alone a line', () => {
-    const { result } = renderHook(() => useAppSettingsSecondaryLines(), {
-      wrapper: underTheme('parchment'),
+  it('gives Appearance and Language a line', () => {
+    const { result } = lines()
+    expect(Object.keys(result.current)).toEqual(['appearance', 'language'])
+  })
+
+  it('reads a stored en as en', async () => {
+    await storeUiLanguage('en')
+    expect(lines().result.current.language).toBe('en')
+  })
+
+  it('reads a stored code no bundle has as en, the language the app runs it in', async () => {
+    await storeUiLanguage('zz')
+    expect(lines().result.current.language).toBe('en')
+  })
+
+  // A pick in the Language tab shows here at once, while the UI waits for the next start.
+  it('follows the stored code as it changes', async () => {
+    __addTestUiLanguage('de', { common: { languageName: 'Deutsch' } })
+    await storeUiLanguage('zz')
+    const { result } = lines()
+    expect(result.current.language).toBe('en')
+
+    await act(async () => {
+      await storeUiLanguage('de')
     })
-    expect(Object.keys(result.current)).toEqual(['appearance'])
+
+    expect(result.current.language).toBe('de')
   })
 })

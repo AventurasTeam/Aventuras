@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect } from 'react'
 import { View } from 'react-native'
-import { expect, screen, waitFor } from 'storybook/test'
+import { expect, screen, userEvent, waitFor } from 'storybook/test'
 
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 import { toast, toastStore, type ToastItem } from '@/lib/toast'
 
@@ -80,6 +81,30 @@ export const RendersEnqueuedToast: Story = {
     toast.success('Smoke toast rendered.')
     const status = await screen.findByRole('status')
     await expect(status).toHaveTextContent('Smoke toast rendered.')
+  },
+}
+
+/** The dismiss button is named in the UI language. */
+export const DismissInAppliedLanguage: Story = {
+  parameters: { layout: 'fullscreen' },
+  beforeEach: () => {
+    toastStore.__reset()
+    __addTestUiLanguage('de', { common: { toast: { dismiss: 'Ausblenden' } } })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  render: () => (
+    <View className="min-h-screen p-6">
+      <Toaster />
+    </View>
+  ),
+  play: async () => {
+    toast.info('Update available.')
+    await screen.findByRole('status')
+    await userEvent.click(screen.getByRole('button', { name: 'Ausblenden' }))
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
   },
 }
 

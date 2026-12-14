@@ -107,6 +107,7 @@
     "expo-haptics": "~55.0.14",
     "expo-image": "~55.0.9",
     "expo-linking": "~55.0.14",
+    "expo-localization": "~55.0.13",
     "expo-router": "~55.0.13",
     "expo-sharing": "~55.0.18",
     "expo-splash-screen": "~55.0.19",

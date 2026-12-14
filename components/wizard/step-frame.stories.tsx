@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
 import { expect, screen } from 'storybook/test'
 
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 import { wizardStore } from '@/lib/stores'
 
 import { StepFrame } from './step-frame'
@@ -51,5 +52,28 @@ export const AdventureFirst: Story = {
     expect(
       await screen.findByText('This combination will require a lead character in Cast.'),
     ).toBeInTheDocument()
+  },
+}
+
+/** The option labels resolve in the applied language, not the one the module loaded under. */
+export const OptionsInAppliedLanguage: Story = {
+  beforeEach: () => {
+    wizardStore.reset()
+    __addTestUiLanguage('de', {
+      wizard: {
+        frame: {
+          mode: { adventure: { label: 'Abenteuer' } },
+          narration: { first: { label: 'Ich-Erzähler' } },
+        },
+      },
+    })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  play: async () => {
+    expect(await screen.findByRole('radio', { name: /Abenteuer/ })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Ich-Erzähler/ })).toBeInTheDocument()
   },
 }

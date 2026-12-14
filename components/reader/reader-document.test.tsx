@@ -5,12 +5,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReaderSurfaceProps } from '@/components/reader/reader-document-types'
 import type { ReaderFontScale } from '@/lib/db'
 import type { DensityValue } from '@/lib/density'
+import { __addTestUiLanguage, __resetUiLanguages } from '@/lib/i18n'
 
 import ReaderDocument from './reader-document'
 
+const surfaceLanguages = vi.hoisted((): string[] => [])
+
 vi.mock('expo/dom', () => ({ useDOMImperativeHandle: () => {} }))
 // The surface has its own stories; this file pins what the document applies around it.
-vi.mock('@/components/reader/reader-surface', () => ({ ReaderSurface: () => null }))
+vi.mock('@/components/reader/reader-surface', async () => {
+  const { i18n } = await import('@/lib/i18n')
+  return {
+    ReaderSurface: () => {
+      surfaceLanguages.push(i18n.language)
+      return null
+    },
+  }
+})
 
 // Outside the mocked surface the document reads only `rows`.
 const SURFACE = { rows: [] } as unknown as ReaderSurfaceProps
@@ -21,11 +32,18 @@ type Settings = {
   readerFontScale: ReaderFontScale
 }
 
-function readerDocument(settings: Settings) {
+const DEFAULT_SETTINGS: Settings = {
+  accentOverride: null,
+  density: 'regular',
+  readerFontScale: 'md',
+}
+
+function readerDocument(settings: Settings, uiLanguage = 'en') {
   return (
     <ReaderDocument
       {...SURFACE}
       {...settings}
+      uiLanguage={uiLanguage}
       themeId="default-dark"
       syncNonce={0}
       onReady={async () => {}}
@@ -47,6 +65,8 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
   document.body.removeAttribute('data-density')
+  surfaceLanguages.length = 0
+  __resetUiLanguages()
 })
 
 describe('ReaderDocument settings props', () => {
@@ -67,5 +87,15 @@ describe('ReaderDocument settings props', () => {
     expect(rootStyle().getPropertyValue('--accent')).toBe('')
     expect(document.body.getAttribute('data-density')).toBe('compact')
     expect(rootStyle().getPropertyValue('--reader-font-scale')).toBe('0.85')
+  })
+})
+
+describe('ReaderDocument UI language', () => {
+  it("renders the surface in the host's language from its first render", () => {
+    __addTestUiLanguage('de', {})
+
+    render(readerDocument(DEFAULT_SETTINGS, 'de'))
+
+    expect(surfaceLanguages[0]).toBe('de')
   })
 })

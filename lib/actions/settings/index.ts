@@ -29,6 +29,7 @@ export {
 } from './embedder'
 export type { ProfilePatch, ProviderPatch } from './element-patch'
 export { AppSettingsStaleReferenceError, AppSettingsStaleStoreError } from './errors'
+export { setUiLanguage } from './language'
 export {
   addCustomModelId,
   addFavoriteModel,

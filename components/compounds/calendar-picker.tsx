@@ -12,6 +12,12 @@ import { cn } from '@/lib/utils'
 
 type CalendarType = 'built-in' | 'custom'
 
+function calendarTypeLabel(type: CalendarType): string {
+  return type === 'built-in'
+    ? t('common:calendarPicker.typeBuiltIn')
+    : t('common:calendarPicker.typeCustom')
+}
+
 type CalendarOption = {
   id: string
   name: string
@@ -113,7 +119,7 @@ export function CalendarPicker({
   showVaultTail = true,
   onManageInVault,
   showEditAction = true,
-  editActionLabel = 'Edit in Vault →',
+  editActionLabel,
   onEditInVault,
   disabled,
   disabledReason,
@@ -231,7 +237,7 @@ export function CalendarPicker({
         <CalendarSummary
           summary={summary}
           showEditAction={showEditAction}
-          editActionLabel={editActionLabel}
+          editActionLabel={editActionLabel ?? t('common:calendarPicker.editInVault')}
           onEditInVault={onEditInVault}
           editDisabled={disabled === true}
           editDisabledReason={disabledReason}
@@ -253,7 +259,7 @@ function CalendarTriggerContent({
       <Text size="sm" numberOfLines={1} className="shrink">
         {option != null ? option.name : placeholder}
       </Text>
-      {option != null ? <Chip>{option.type}</Chip> : null}
+      {option != null ? <Chip>{calendarTypeLabel(option.type)}</Chip> : null}
     </View>
   )
 }
@@ -265,7 +271,7 @@ function CalendarRowContent({ option }: { option: CalendarOption }) {
         <Text size="sm" numberOfLines={1} className="shrink font-medium">
           {option.name}
         </Text>
-        <Chip>{option.type}</Chip>
+        <Chip>{calendarTypeLabel(option.type)}</Chip>
       </View>
       <Text size="xs" variant="muted" numberOfLines={1}>
         {option.tierPath}

@@ -387,7 +387,9 @@ convention, and the expectation that subsystems route through
   Changes leaves out, with the distinct `tables`, under the close's
   `actionId`)
 - `bootstrap.*` — boot-time hydration failures (e.g.
-  `app_settings_hydrate_failed`)
+  `app_settings_hydrate_failed`). `app_settings_insert_failed` (the
+  settings row couldn't be created) is always recorded regardless of
+  the master gate — see [Console mirroring](#console-mirroring)
 - `calendar.*` — `format_miss` (a `displayFormat` that fails or
   renders empty, which silently drops every world-time footer in the
   window), `pad_width_invalid`
@@ -705,11 +707,11 @@ Build-time launch config may override the stored default to ON in
 session; this is launch-config-detail, not contract. Production
 builds always default OFF at the stored level.
 
-**Four kinds bypass the master gate**, all from
-`lib/boot/rejection-handler.ts`'s backstop, all in `ALWAYS_RECORDED`
+**Five kinds bypass the master gate**, all in `ALWAYS_RECORDED`
 (`lib/diagnostics/core/logger.ts`) for the same reason: each is
-either the one signal a user cannot be asked to reproduce, or a
-signal that corrects or explains one that already bypassed.
+either a signal a user cannot be asked to reproduce, or a signal
+that corrects or explains one that already bypassed. Four come from
+`lib/boot/rejection-handler.ts`'s backstop, and one from boot.
 
 - `app.unhandled_rejection` — the backstop itself. Carries `error`
   (the rejection's stack or message) and `id` — supplied by the
@@ -741,6 +743,12 @@ signal that corrects or explains one that already bypassed.
   ends the process (or raises Electron's default fatal error dialog
   before exiting), and main owns SQLite so continuing in an undefined
   state risks database corruption.
+- `bootstrap.app_settings_insert_failed` — boot couldn't create the
+  settings row (`lib/boot/bootstrap.ts`). Carries `error`, logged after
+  the hydrate; boot goes on. A user can't reproduce it or switch
+  capture on to catch it: on a fresh install there is then no row, so
+  every settings write afterwards updates nothing, the diagnostics
+  toggle included.
 
 The bypass covers **both surfaces**: a bypassing kind writes its
 store entry and mirrors to `console.<level>`, exactly as it would
@@ -1255,14 +1263,18 @@ The gate is **injected, not imported**. At boot the composition root
 thunks that read `appSettingsStore.getAppSettings().diagnostics.*` live;
 `lib/diagnostics` holds the thunks (default `() => false` until
 configured) and checks them at each sink / `logger.*` entry, never
-importing `lib/stores`. The `__DEV__` force-on
-(`typeof __DEV__ !== 'undefined' && __DEV__`) lives inside the
-`isEnabled` thunk, and every UI/runtime consumer of the master gate
+importing `lib/stores`. The guarded `__DEV__` force-on is
+`isDevDiagnosticsForced()` (`lib/diagnostics/core/gate.ts`, exported
+from the barrel), which the `isEnabled` thunk calls. Every UI/runtime
+consumer of the master gate
 (App Settings · Diagnostics, the global Actions menu's `Open Diagnostics Hub`
 entry, Story Settings · Memory → Probe, and `captureProbe()`) reads the
 same **effective gate** (`__DEV__ || app_settings.diagnostics.enabled`)
 rather than the raw stored column, so dev builds never show capture off
-or hide the hub while sinks are running. `isDebugEnabled` is never
+or hide the hub while sinks are running. React UI reads it through
+`useDiagnosticsGate()` (`hooks/use-diagnostics-gate.ts`), which returns
+`{ effectiveEnabled, storedEnabled, forcedOn }`; it lives in `hooks/`
+because `lib/diagnostics` must not import `lib/stores`. `isDebugEnabled` is never
 `__DEV__`-forced: it stays bound to `debug_level_enabled` and unlocks
 whenever the effective master gate is on.
 

@@ -8,8 +8,8 @@ import { t } from '@/lib/i18n'
 import { webEnterProps } from '@/lib/keyboard'
 import { cn } from '@/lib/utils'
 
-export const REPOSITORY_URL = 'https://github.com/AventurasTeam/Aventuras'
-export const LICENCE_URL = 'https://github.com/AventurasTeam/Aventuras/blob/main/LICENSE.md'
+const REPOSITORY_URL = 'https://github.com/AventurasTeam/Aventuras'
+const LICENCE_URL = 'https://github.com/AventurasTeam/Aventuras/blob/main/LICENSE.md'
 
 export type AboutSettingsPanelProps = {
   version: string

@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, session, shell } from 'electron'
 import type { WebContents } from 'electron'
 
-import { appMenuTemplate } from './app-menu'
+import { appMenuTemplate, contextMenuOptions } from './app-menu'
 import { reportBootFailure } from './boot-failure'
 import { resolveBundlePath } from './bundle-path'
 import {
@@ -14,6 +14,7 @@ import {
   transaction as dbTransaction,
   getDbFilePath,
   initDb,
+  readStoredUiLanguage,
 } from './db/service'
 import type { DbProxyMethod, DbProxyQuery } from './db/types'
 import { createDownloadAborts } from './embedder/download-aborts'
@@ -30,6 +31,7 @@ import {
 } from './embedder/paths'
 import { evictPipeline, listInstalled, removeInstalledModel } from './embedder/service'
 import type { EmbedderPersistInstallArgs } from './embedder/types'
+import { mainStringsFor, resolveMainLanguage, type MainStrings } from './main-strings'
 import { NATIVE_CHANNELS } from './native/channels'
 import { appResponseHeaders } from './response-headers'
 
@@ -294,10 +296,22 @@ function createWindow(): void {
   }
 }
 
+// Read once the database opens; until then the boot dialog takes the OS's languages.
+let mainStrings: MainStrings | null = null
+
 async function boot(): Promise<void> {
   if (!isPrimaryInstance) return
-  if (!isDev) Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(process.platform)))
   await initDb()
+  const strings = mainStringsFor(
+    resolveMainLanguage(readStoredUiLanguage(), app.getPreferredSystemLanguages()),
+  )
+  mainStrings = strings
+  // Until createWindow below, the default menu's Reload and DevTools have no window to act on.
+  if (!isDev) {
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate(appMenuTemplate(process.platform, strings.menu, app.name)),
+    )
+  }
   applyResponseHeaders()
   registerBundleProtocol()
 
@@ -305,10 +319,7 @@ async function boot(): Promise<void> {
   // this CJS main. Attaches to all current + future windows: standard text
   // editing, copy-on-selection, and Chromium spellcheck suggestions.
   const { default: contextMenu } = await import('electron-context-menu')
-  contextMenu({
-    showSearchWithGoogle: false,
-    showInspectElement: isDev,
-  })
+  contextMenu(contextMenuOptions(strings.contextMenu, isDev))
   ipcMain.handle(NATIVE_CHANNELS.revealDbFile, () => {
     shell.showItemInFolder(getDbFilePath())
   })
@@ -457,7 +468,9 @@ app
   .then(boot)
   .catch((error: unknown) => {
     console.error('Boot failed:', error)
-    reportBootFailure(error, {
+    const strings = () =>
+      mainStrings ?? mainStringsFor(resolveMainLanguage(null, app.getPreferredSystemLanguages()))
+    reportBootFailure(error, strings, {
       showErrorBox: (title, content) => dialog.showErrorBox(title, content),
       exit: (code) => app.exit(code),
     })

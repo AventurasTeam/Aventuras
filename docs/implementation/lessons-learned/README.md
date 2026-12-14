@@ -315,6 +315,11 @@ slice plans when relevant.
   — while gated, its accessible name is the disabled reason, so a
   role-and-name query for the enabled label finds nothing; wait for the
   global `isUserEditBlocked` gate to clear before driving it.
+- [A UI-language proof sets the OS language by hand and restarts the dev server after a locale edit](./ui-language-proof-run.md)
+  — `emulator -change-locale` needs `su`, which Play images lack; a
+  packaged boot dialog ignores SIGTERM; a locale edit under
+  `pnpm desktop` drops the UI to English, and Metro serves a
+  regenerated locale's old files until restarted.
 
 ### Native deps / install ritual
 

@@ -871,6 +871,26 @@ exclusion.
   `AppSettingsStaleStoreError` when the write lands and the re-read
   fails (C2), so Step 1's `Next` must not treat it as the failed write
   that keeps Step 1 up. Default: C2's stale warning, then advance.
+- **Focus after Step 1's rebuild** (from Slice 7.10's Implementation
+  notes). A pick in the language picker calls `rebuildInUiLanguage`,
+  which remounts the tree, picker included, so keyboard focus lands on
+  `<body>` and not on the new picker's trigger, where canon returns it
+  when its dropdown closes
+  ([`overlays.md → Popover — ARIA contract`](../../../../ui/patterns/overlays.md#popover--aria-contract)).
+  Should Step 1 refocus the picker after its rebuild? 7.10's rebuild
+  story doesn't check focus.
+- **Navigating across Step 1's rebuild** (from Slice 7.10's review).
+  The rebuild remounts expo-router's `Stack`, and while the old one
+  unmounts the navigation container isn't ready: a `navigate` from a
+  remounted screen's mount effect fails, and one from a layout effect
+  is dropped with no error (probed in jsdom on
+  `@react-navigation/core` 7.17.2, 2026-12-14). `<Redirect>` and
+  expo-router's `useFocusEffect` wait a render and are safe. If the
+  wizard's steps are routes, the mount that reads the hand-off shouldn't
+  navigate from an effect. Not checked on a device: Android back
+  straight after a rebuild, and the keyboard's resize mode with a
+  `KeyboardInsetColumn` screen mounted; Step 1's own check can cover
+  both.
 
 ## Implementation notes
 

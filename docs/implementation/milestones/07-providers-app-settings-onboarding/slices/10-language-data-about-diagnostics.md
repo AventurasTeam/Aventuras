@@ -319,7 +319,9 @@ instance, so it needs nothing.
 **Electron main.** Its `tsconfig` roots at `electron/`
 (`electron/tsconfig.json`), so main can't import `locales/`. Main gets
 its own strings under `electron/`, one table per bundled language with
-English the fallback, holding the packaged menu's labels and the boot
+English the fallback, holding the packaged menu's labels, the text
+right-click menu's (added at planning,
+[Implementation notes](#decisions-and-deviations)) and the boot
 dialog's title.
 
 - After `initDb()`, main reads `app_settings.ui_language` for the
@@ -344,8 +346,9 @@ dialog's title.
   for a change made in App Settings.
 
 **The proof.** A temporary second locale under a real ISO 639-1 code
-(default `de`), so the OS seed can be exercised by setting the OS or
-emulator language. Its values are a pseudo-localised copy of
+(`nl` as run, not the default `de`:
+[The language proof](#the-language-proof)), so the OS seed can be
+exercised by setting the OS or emulator language. Its values are a pseudo-localised copy of
 `locales/en`, each string visibly marked with its placeholders and
 plural keys intact, so an untranslated string stands out. It is
 registered in `lib/i18n` and in main's strings, and checked by hand
@@ -668,7 +671,10 @@ with `pnpm vitest run --project storybook <file>`.
   helper that sets `ui_language` before launch to `zz`: the story list
   renders (locators resolved through the English keys), `queryApp`
   still reads `zz`, and in the packaged project the application menu
-  holds its `close` and `quit` roles with non-empty labels. Run after
+  holds no `reload` role and labels its `close` and `quit` roles with
+  English's table. English's labels equal Electron's defaults, so the
+  missing `reload`, which Electron's default menu binds, is what tells
+  main's template from it. Run after
   `pnpm build:web && pnpm electron:compile` as
   `pnpm test:e2e -- ui-language` and
   `pnpm test:e2e:packaged -- ui-language`.
@@ -795,13 +801,20 @@ change amends the scope above.
   names, at the cost of a dev-client rebuild. `Intl`'s resolved locale
   needs no native module but isn't verified to follow the device
   language on Hermes.
+  **Resolved:** `expo-localization`, read in `app/_layout.tsx` alone
+  ([Implementation notes](#decisions-and-deviations)).
 - **The version's source.** Default: `app.json`'s `version` through
   `expo-constants`. `package.json` carries its own, which
   electron-builder labels the packaged app with; the two read `1.0.0`
   today and nothing ties them.
+  **Resolved:** `app.json` through `expo-constants`, and a test ties
+  the two `version`s
+  ([Implementation notes](#decisions-and-deviations)).
 - **The OS version on desktop.** Default: a new read-only member on
   the native bridge. If the plan finds the sandboxed preload can't
   read it, About shows the OS name alone on desktop.
+  **Resolved:** `osVersion` on the bridge, from
+  `process.getSystemVersion()` in the preload.
 - **The rebuild on Android.** No code remounts the root's providers
   today, and on Android they include gorhom's sheet provider, the
   keyboard controller's provider and the portal hosts. The proof's
@@ -809,6 +822,8 @@ change amends the scope above.
   shows; the plan then keeps that provider above the rebuilt tree, as
   long as what it hosts still remounts. Inferred from the layout
   (`app/_layout.tsx:93-134`), not tried.
+  **Resolved:** no provider had to move; the rebuild checks passed on
+  Android and desktop dev ([The language proof](#the-language-proof)).
 - **The rebuild and the root's appearance.** Since Slice 7.9,
   `AppearanceProviders` in `app/_layout.tsx` holds the root
   `ThemeProvider`, which re-reads the OS scheme for a stored `'system'`
@@ -820,13 +835,176 @@ change amends the scope above.
   `AppearanceProviders`, so nothing re-reads; if it must sit above,
   theming.md names the rebuild as a read point. Raised by Slice 7.9's
   review (2026-12-13).
+  **Resolved:** the rebuild remounts below `AppearanceProviders`, so
+  theming.md gains no read point
+  ([Implementation notes](#decisions-and-deviations)).
 - **Size.** Planned at 17, the rebuild and the Language row's
   secondary line added. If the plan passes 20, Language (wiring, the
   rebuild, main, reader, the proof) splits from the three tabs and the
   gate.
+  **Resolved (developer, Q49):** two stacked PRs on that line
+  ([Implementation notes](#decisions-and-deviations)).
 - **Unaudited.** The milestone's
   [list](../milestone.md#open-questions) names what no audit rechecked.
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+### Decisions and deviations
+
+- **Credits (D1, developer).** None in this milestone; they move to
+  M9.6 with the third-party licence notices
+  ([Open questions](#open-questions)).
+- **The right-click menu is translated (D2, developer),** beyond the
+  brief's menu bar: main's tables carry nine `contextMenu` labels,
+  passed as `electron-context-menu`'s `labels`. One item stays
+  English: "No Guesses Found", the spelling menu's empty state, shares
+  the `dictionarySuggestions` id with the real suggestions, so
+  relabelling it would rename them too.
+- **English right-click labels keep their access keys.** `en`'s values
+  are the library's runtime defaults (`Cu&t`, `&Copy`), whose `&`
+  marks an access key on Windows and Linux, so an English build reads
+  as before. A translated table keeps one `&` per label and writes a
+  literal one as `&&`.
+- **Platform menu labels.** One `quit` and one `close` key would have
+  turned Windows' `Exit` and macOS's `Quit Aventuras` into Linux's
+  labels, so main's menu strings carry Electron's per-platform role
+  labels, with `{app}` filled from `app.name`. The macOS Edit menu
+  keeps Electron's Substitutions and Speech submenus, labelled, which
+  the plan had dropped for want of strings.
+- **What later slices build on.**
+  - The OS read happens in `app/_layout.tsx` alone: nothing under
+    `lib/` imports `expo-localization`, and boot takes the
+    OS-resolved language as an argument.
+  - `scripts/app-version.test.ts` fails when `app.json`'s and
+    `package.json`'s `version` differ: About reads the first,
+    electron-builder labels the packaged app from the second.
+  - `NativeApi` carries `osVersion`, from `process.getSystemVersion()`
+    in the preload; both copies stay in step.
+  - `UiLanguageRebuildRoot` sits directly inside
+    `AppearanceProviders`. A rebuild remounts the `I18nextProvider`
+    subtree (the sheet provider, both portal hosts, the `Stack` and
+    every host) and keeps the query client, the gesture root, safe
+    area, the keyboard provider, theme, density and the root layout's
+    registrations. What must survive a rebuild mounts above it.
+  - A failed singleton insert doesn't stop boot. It is logged after
+    the hydrate, as the normalize's failure is, and its kind is always
+    recorded (the slice review's decision), since with no row no
+    settings write sticks and capture can't be switched on to catch
+    it; a fresh install then runs in English.
+  - The licence links to `blob/main/LICENSE.md`. The repository link
+    is the bare URL, which shows v1 while GitHub's default branch is
+    `master`.
+- **Module-scope `t()`.** The proof found five option lists resolved
+  at module load and moved them to render
+  ([The language proof](#the-language-proof)); a guard against new
+  ones is in [`triage.md`](../../../triage.md).
+- **The memory-probe copy ships without its link (R15).** Slice 7b.7
+  adds it with the Probe switch it points at; the copy's literal
+  labels are on its planning list
+  ([Milestone 7b → The probe's screen slices](../../07b-diagnostics-hub-probe/milestone.md#the-probes-screen-slices)).
+- **What two tests prove.** `lib/i18n/rebuild.test.tsx`'s check that
+  a component above the rebuilt tree mounts once can't fail, since the
+  root can't remount its parent. It stays because the acceptance
+  criteria ask for it; the placement it stands for is proven by the
+  proof's rebuild checks (boot not re-run, theme kept, nothing
+  written). The E2E menu case asserts main's template by the
+  missing `reload` role (Acceptance criteria): non-empty labels alone
+  couldn't tell it from Electron's default menu.
+- **Two stacked PRs (developer, Q49).** Data, About, the gate and the
+  Diagnostics tab first; the language track and its canon second. The
+  proof's string fixes took one PR past CodeRabbit's 100-file cap.
+- **Step 1's focus after a rebuild** is 7.13's question
+  ([Slice 7.13 → Open questions](./13-onboarding-banners.md#open-questions)).
+
+### The language proof
+
+The proof ran on worker slot 1, with a temporary pseudo-locale under
+`nl`, not the slice's default `de`. The unit and story tests register
+a `de` fixture through `__addTestUiLanguage` and drop it with
+`__resetUiLanguages`, which a bundled `de` would have collided with.
+Desktop dev's first two checks ran before the string fixes, each
+fix's recheck after its own fix; the other desktop checks, Android and
+the packaged app ran after the last fix. `scripts/pseudo-locale.ts` generated the
+locale and stays, so 7.13 can make its own:
+`pnpm exec tsx scripts/pseudo-locale.ts <code> <languageName>`.
+
+| Check                                                                                                            | Platform                                                   | Date                             | Result                                    |
+| ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------- | ----------------------------------------- |
+| Fresh database, OS `nl`: row seeded `nl`, first screen marked                                                    | desktop dev                                                | 2026-12-13                       | pass                                      |
+| Every top-level screen in `nl`                                                                                   | desktop dev                                                | 2026-12-13                       | pass after five fixes (Strings, below)    |
+| Language tab: pick `nl`, restart line, UI stays English; restart applies                                         | desktop dev                                                | 2026-12-13                       | pass                                      |
+| Recovery screen in `nl` (OS `nl`, corrupt row); Reset writes `nl`                                                | desktop dev                                                | 2026-12-13                       | pass                                      |
+| Rebuild from the dev page: strings at once, theme kept, no overlay left, sheet opens and closes, nothing written | desktop dev                                                | 2026-12-13                       | pass                                      |
+| Right-click menu in `nl`                                                                                         | desktop dev                                                | 2026-12-13                       | pass, captured                            |
+| Packaged, fresh `userData`, OS `nl`: menu marked, row seeded `nl`                                                | packaged (`linux-unpacked`)                                | 2026-12-14                       | pass                                      |
+| Packaged, stored `nl`, OS English: menu marked                                                                   | packaged                                                   | 2026-12-14                       | pass                                      |
+| Packaged boot dialog, unopenable database, OS `nl`                                                               | packaged                                                   | 2026-12-14                       | pass                                      |
+| Fresh install, emulator `nl-NL`: row seeded `nl`, story list marked                                              | Android dev client, slot AVD                               | 2026-12-14                       | pass (OS language set in Settings, below) |
+| Rebuild from the dev page                                                                                        | Android dev client                                         | 2026-12-14                       | pass                                      |
+| Reseeded `en` row stays `en` under `nl-NL` (the seed is one-time)                                                | Android dev client                                         | 2026-12-14                       | pass                                      |
+| Language tab: pick `nl`, `Language → nl` line, restart applies                                                   | Android dev client                                         | 2026-12-14                       | pass                                      |
+| Reader chrome in a story                                                                                         | Android dev client                                         | 2026-12-14                       | pass                                      |
+| About shows `1.0.0`                                                                                              | desktop dev, Android dev client, packaged (the web export) | 2026-12-13 (desktop), 2026-12-14 | pass                                      |
+
+**OS language tags.** Task 6's lists (2026-12-13): the Android slot
+AVD (Android 16, API 36) gave `en-US`. The Electron renderer's
+`getLocales()` and `navigator.languages` gave `en-US, en, en`; the
+duplicate is harmless, since resolution takes the first match. The
+web export in Chromium launched with `locale: 'de-DE'` gave
+`["de-DE"]`, reached the recovery screen and raised no
+`ExpoLocalization` error. This run: the desktop dev renderer under
+`LANGUAGE=nl` gave `["nl"]`, and Android `nl-NL, en-US`. The packaged
+app under `nl` gave main's `app.getPreferredSystemLanguages()`
+`["nl"]` and the renderer's `navigator.languages` `["nl"]`; under
+`en`, main `["en"]` and the renderer `["en-US", "en"]`. Each pair
+resolves to the same language, so main's and the renderer's sources
+agree and nothing was filed.
+
+**The rebuild.** The `Stack` didn't restart at its first route on
+either target: on desktop dev and Android the rebuild left it on the
+dev page with its back stack. No provider broke, so none moved above
+`UiLanguageRebuildRoot`. The theme held through the rebuild on both:
+`Tokyo Night`, set beforehand so a reset would show.
+
+**The web export in a browser.** It stops at the settings recovery
+screen because it has no preload and so no DB bridge
+([`testing.md → E2E target: desktop only`](../../../../testing.md#e2e-target-desktop-only)).
+Served by `expo serve` and loaded in headless Chromium, the screen
+was pseudo-marked under `locale: 'nl-NL'` and English under
+`'en-US'`, with no page error. The version check reads the export
+inside the packaged app instead.
+
+**Strings.** Keys added for chrome left in English:
+
+- `common:searchableList.clearSearch`, `common:tag.remove` and
+  `common:toast.dismiss`, the three primitives' `aria-label`s;
+- `common:searchableList.openPicker`, the picker trigger's fallback
+  label (`'Open picker'`) when a caller passes none;
+- `common:calendarPicker.typeBuiltIn` and `typeCustom`, the calendar
+  picker's type chip, which printed the stored enum;
+- `plot:fields.icons.<key>` for the sixteen plot icons, whose
+  dropdown named each option by its catalog key.
+
+Five option lists called `t()` once at module load, so they resolved
+in the language the bundle loaded under: they stayed English under a
+stored `nl` and across a rebuild. Their keys existed; they now
+resolve at render. They are the story list's sort, the wizard's frame
+mode and narration, the lore injection modes, and the cast status.
+Nothing yet stops a new module-scope `t()`; a guard is filed below.
+
+`components/shells/screen-shell.tsx`'s logo label stays `Aventuras`,
+the product name. The Android and packaged runs found nothing more.
+The shortcut hints' key names (`Ctrl+K`, `Ctrl+S`) stay as they are,
+filed below. Not chrome, though a reader could take them for it:
+calendar-authored names and dates, the theme registry's own names,
+the `Ok` button GTK draws in the boot dialog, and Android's
+`Omhoog navigeren` on the dev routes' native header.
+
+**Running it again:** see
+[the UI-language proof lesson](../../../lessons-learned/ui-language-proof-run.md).
+
+**Filed.** To [`triage.md`](../../../triage.md): the
+Diagnostics tab's uncaught writes; the unlocalized shortcut key
+names; the macOS `Edit` menu under a localized title, unchecked;
+compounds missing from the component inventory; and a guard against
+module-scope `t()`.

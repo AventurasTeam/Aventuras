@@ -13,6 +13,7 @@ import {
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { __resetHttpCallKnownSecrets, redactHeaderValue } from '@/lib/diagnostics'
+import { __addTestUiLanguage, __resetUiLanguages } from '@/lib/i18n'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import {
@@ -47,6 +48,7 @@ import {
   setReaderFontScale,
   setReaderRailCollapsed,
   setShowJumpToBottom,
+  setUiLanguage,
   storeModelCatalog,
   updateProvider,
 } from './index'
@@ -103,6 +105,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   resetAllStores()
   __resetHttpCallKnownSecrets()
+  __resetUiLanguages()
 })
 
 // The store's whole snapshot as a fresh parse of the row gives it.
@@ -284,6 +287,11 @@ const CASES = {
   },
   setShowJumpToBottom: async (c) => {
     await setShowJumpToBottom(false, c)
+  },
+  setUiLanguage: async (c) => {
+    // The seeded row holds 'en'; only a second bundled language makes a change the store must show.
+    __addTestUiLanguage('de', {})
+    await setUiLanguage('de', c)
   },
   storeModelCatalog: async (c) => {
     expect(

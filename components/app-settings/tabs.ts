@@ -49,7 +49,7 @@ const TABS = [
     group: 'app',
     kind: 'instant',
     labelKey: 'settings:tabs.language',
-    secondaryLine: false,
+    secondaryLine: true,
   },
   {
     id: 'data',
@@ -96,7 +96,7 @@ export type AppSettingsTabEntry = {
   group: AppSettingsGroupId
   kind: AppSettingsTabKind
   labelKey: AppSettingsTabLabelKey
-  /** Its phone row shows a second line under the label (Appearance: the theme in effect). */
+  /** Phone row shows a second line (Appearance: theme in effect; Language: resolved code). */
   secondaryLine: boolean
 }
 

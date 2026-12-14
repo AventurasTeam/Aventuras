@@ -2,7 +2,7 @@ import type { LanguageModelUsage } from 'ai'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { __resetRegistrationGuard, __resetRegistry } from '@/lib/actions'
+import { __resetRegistrationGuard, __resetRegistry, setUiLanguage } from '@/lib/actions'
 import {
   __resetBranchWriteLocks,
   withBranchWriteShared,
@@ -30,6 +30,13 @@ import {
 } from '@/lib/diagnostics'
 import { embedClassifierDescriptions } from '@/lib/embedder-swap'
 import {
+  __addTestUiLanguage,
+  __resetUiLanguages,
+  appliedUiLanguage,
+  i18n,
+  type UiLanguage,
+} from '@/lib/i18n'
+import {
   __resetRegistry as __resetPipelineRegistry,
   CHAPTER_CLOSE_KIND,
   getPipeline,
@@ -54,6 +61,7 @@ import { toastStore, type ToastItem } from '@/lib/toast'
 import {
   __resetCatalogRefreshGuard,
   __resetCrashRecoveryGuard,
+  type BootOptions,
   ensureDeltaActionPort,
   ensureTruncationNotice,
   runBootstrap,
@@ -72,37 +80,42 @@ beforeEach(async () => {
   __resetCrashRecoveryGuard()
   __resetCatalogRefreshGuard()
 })
-afterEach(() => resetAllStores())
+afterEach(() => {
+  resetAllStores()
+  __resetUiLanguages()
+})
 
 const seedRow = (overrides: Record<string, unknown> = {}) =>
   ctx.db
     .insert(appSettings)
     .values({ id: APP_SETTINGS_SINGLETON_ID, ...APP_SETTINGS_DEFAULTS, ...overrides })
 
+const BOOT: BootOptions = { osLanguage: 'en' as UiLanguage }
+
 describe('runBootstrap', () => {
   it('happy path → ok and the store hydrates', async () => {
     await seedRow({ defaultProviderId: 'p1' })
-    const r = await runBootstrap(ctx)
+    const r = await runBootstrap(ctx, BOOT)
     expect(r).toEqual({ status: 'ok' })
     expect(appSettingsStore.getAppSettings().defaultProviderId).toBe('p1')
   })
 
-  it('absent row → ok with defaults', async () => {
-    const r = await runBootstrap(ctx)
+  it('a fresh database boots ok on the inserted defaults', async () => {
+    const r = await runBootstrap(ctx, BOOT)
     expect(r).toEqual({ status: 'ok' })
     expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
   })
 
   it('config-corrupt row → config-corrupt', async () => {
     await seedRow({ providers: 'not-an-array' as unknown as [] })
-    const r = await runBootstrap(ctx)
+    const r = await runBootstrap(ctx, BOOT)
     expect(r.status).toBe('config-corrupt')
   })
 
   it('boots a row with no narrative profile to a store holding the unset one', async () => {
     await seedRow({ profiles: [] })
 
-    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
     const unsetNarrative = {
       id: DEFAULT_NARRATIVE_PROFILE_ID,
@@ -122,7 +135,7 @@ describe('runBootstrap', () => {
         .get(APP_SETTINGS_SINGLETON_ID)
     const before = storedProfiles()
 
-    const r = await runBootstrap(ctx)
+    const r = await runBootstrap(ctx, BOOT)
 
     expect(r.status).toBe('config-corrupt')
     expect(storedProfiles()).toEqual(before)
@@ -132,7 +145,7 @@ describe('runBootstrap', () => {
     await seedRow({
       diagnostics: { enabled: 'yes' } as unknown as typeof APP_SETTINGS_DEFAULTS.diagnostics,
     })
-    const r = await runBootstrap(ctx)
+    const r = await runBootstrap(ctx, BOOT)
     expect(r).toEqual({ status: 'ok' })
     expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
   })
@@ -148,7 +161,7 @@ describe('runBootstrap', () => {
       finishedAt: null,
       outcome: null,
     })
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
     const rows = await ctx.db.select().from(pipelineRuns).where(eq(pipelineRuns.runId, 'r1'))
     expect(rows).toHaveLength(0)
     expect(recoveryReportStore.getSnapshot().pendingRecoveryReport).toBeNull()
@@ -169,10 +182,10 @@ describe('runBootstrap', () => {
 
     it('leaves a run this process started unfinished alone', async () => {
       await seedRow()
-      await runBootstrap(ctx)
+      await runBootstrap(ctx, BOOT)
       await orphan('live')
 
-      expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+      expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
       expect(await markers()).toEqual(['live'])
     })
@@ -181,8 +194,8 @@ describe('runBootstrap', () => {
       await seedRow()
       await orphan('crashed')
 
-      const first = runBootstrap(ctx)
-      await runBootstrap(ctx)
+      const first = runBootstrap(ctx, BOOT)
+      await runBootstrap(ctx, BOOT)
 
       expect(await markers()).toEqual([])
       await first
@@ -192,7 +205,7 @@ describe('runBootstrap', () => {
   it('recovery failure does not block boot (still hydrates)', async () => {
     await seedRow()
     ctx.sqlite.exec('DROP TABLE pipeline_runs')
-    const r = await runBootstrap(ctx)
+    const r = await runBootstrap(ctx, BOOT)
     expect(r).toEqual({ status: 'ok' })
     // No orphan was read, so the report can't say none exist.
     expect(recoveryReportStore.getSnapshot().pendingRecoveryReport).toEqual({
@@ -231,7 +244,7 @@ describe('runBootstrap', () => {
       createdAt: 1,
     })
 
-    const r = await runBootstrap(ctx)
+    const r = await runBootstrap(ctx, BOOT)
 
     expect(r).toEqual({ status: 'ok' })
     // The orphan's writes are still on disk, so the user is told rather than left
@@ -288,7 +301,7 @@ describe('runBootstrap', () => {
       })
     }
 
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
 
     const status = async (branchId: string) =>
       (
@@ -338,7 +351,7 @@ describe('runBootstrap', () => {
       createdAt: 1,
     })
 
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
 
     const published = recoveryReportStore.getSnapshot().pendingRecoveryReport
     expect(published?.failures).toMatchObject([{ kind: PERIODIC_CLASSIFIER_KIND, storyId: 's1' }])
@@ -363,7 +376,7 @@ describe('runBootstrap', () => {
     })
     ctx.sqlite.exec('DROP TABLE pipeline_runs')
 
-    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
     expect(recoveryReportStore.getSnapshot().pendingRecoveryReport).toEqual({
       reversed: [],
@@ -405,7 +418,7 @@ describe('runBootstrap', () => {
       createdAt: 1,
     })
 
-    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
     const published = recoveryReportStore.getSnapshot().pendingRecoveryReport
     expect(published?.failures).toMatchObject([{ runId: 'r-failed', storyId: 's1' }])
@@ -455,7 +468,7 @@ describe('runBootstrap', () => {
       createdAt: 1,
     })
 
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
 
     expect((await ctx.db.select().from(storyEntries).where(eq(storyEntries.id, 'e1'))).length).toBe(
       0,
@@ -472,7 +485,7 @@ describe('runBootstrap', () => {
     __resetPipelineRegistry()
     await seedRow()
 
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
 
     expect(classifierEmbedder()).toBe(embedClassifierDescriptions)
     expect(getPipeline(PERIODIC_CLASSIFIER_KIND).kind).toBe(PERIODIC_CLASSIFIER_KIND)
@@ -482,7 +495,7 @@ describe('runBootstrap', () => {
     __resetPipelineRegistry()
     await seedRow()
 
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
 
     expect(getPipeline(CHAPTER_CLOSE_KIND).kind).toBe('chapter-close')
   })
@@ -534,7 +547,7 @@ describe('runBootstrap', () => {
       createdAt: 1,
     })
 
-    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
     expect(await ctx.db.select().from(happenings)).toEqual([])
     const [marker] = await ctx.db
@@ -601,7 +614,7 @@ describe('the launch catalog refresh', () => {
     await seedRow({ providers: [PROVIDER] })
     const pending = deferFetch()
 
-    const boot = runBootstrap(ctx)
+    const boot = runBootstrap(ctx, BOOT)
     await vi.waitFor(() => expect(pending).toHaveLength(1))
     expect(await Promise.race([boot, settle().then(() => 'still booting')])).toEqual({
       status: 'ok',
@@ -621,7 +634,7 @@ describe('the launch catalog refresh', () => {
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
     const fetchMock = stubFetch(async () => json({ data: [] }))
 
-    expect((await runBootstrap(ctx)).status).toBe('config-corrupt')
+    expect((await runBootstrap(ctx, BOOT)).status).toBe('config-corrupt')
     await settle()
 
     expect(appSettingsStore.getAppSettings().providers.map((p) => p.id)).toEqual([PROVIDER.id])
@@ -632,9 +645,9 @@ describe('the launch catalog refresh', () => {
     await seedRow({ providers: [PROVIDER] })
     const fetchMock = stubFetch(async () => json({ data: [{ id: 'm-1' }] }))
 
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
     await vi.waitFor(() => expect(storedModels()).toEqual([{ id: 'm-1', listed: true }]))
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
     await settle()
 
     expect(fetchMock).toHaveBeenCalledOnce()
@@ -649,7 +662,7 @@ describe('the launch catalog refresh', () => {
     })
     stubFetch(() => Promise.reject(new TypeError('Failed to fetch')))
 
-    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
     await vi.waitFor(() =>
       expect(
@@ -751,7 +764,7 @@ describe('ensureTruncationNotice', () => {
 
   it('is wired by runBootstrap', async () => {
     await seedRow()
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
     checkInputTokens(CALL)
     expect(shownToasts().map((item) => item.message)).toEqual([WARNING])
   })
@@ -764,7 +777,7 @@ describe('the diagnostics gate runBootstrap configures', () => {
 
   it('reads off with the stored flag off outside a dev build', async () => {
     await seedRow()
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
     expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
     expect(isDiagnosticsEnabled()).toBe(false)
   })
@@ -772,8 +785,119 @@ describe('the diagnostics gate runBootstrap configures', () => {
   it('a dev build forces it on with the stored flag off', async () => {
     vi.stubGlobal('__DEV__', true)
     await seedRow()
-    await runBootstrap(ctx)
+    await runBootstrap(ctx, BOOT)
     expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(false)
     expect(isDiagnosticsEnabled()).toBe(true)
+  })
+})
+
+describe('the settings row at boot', () => {
+  const storedLanguage = async () =>
+    (await ctx.db.select({ uiLanguage: appSettings.uiLanguage }).from(appSettings))[0]?.uiLanguage
+
+  // `xx` is no bundle's code: it reads back only if the insert landed before the first load.
+  it('inserts a missing row with the OS language, which the first load reads', async () => {
+    expect(await runBootstrap(ctx, { osLanguage: 'xx' as UiLanguage })).toEqual({ status: 'ok' })
+
+    expect(await storedLanguage()).toBe('xx')
+    expect(appSettingsStore.getAppSettings().uiLanguage).toBe('xx')
+  })
+
+  it('leaves the language of a row that exists', async () => {
+    await seedRow()
+
+    expect(await runBootstrap(ctx, { osLanguage: 'xx' as UiLanguage })).toEqual({ status: 'ok' })
+
+    expect(await storedLanguage()).toBe('en')
+    expect(appSettingsStore.getAppSettings().uiLanguage).toBe('en')
+  })
+
+  // A BEFORE INSERT trigger fires even on a conflicting ON CONFLICT DO NOTHING insert.
+  const refuseInsert = () =>
+    ctx.sqlite.exec(
+      `CREATE TRIGGER refuse_settings_insert BEFORE INSERT ON app_settings
+       BEGIN SELECT RAISE(ABORT, 'insert refused'); END`,
+    )
+  const insertFailures = () =>
+    getDiagnosticsSnapshot()
+      .logEntries.filter((entry) => entry.kind === 'bootstrap.app_settings_insert_failed')
+      .map(({ level, fields }) => ({ level, fields }))
+
+  it('boots on when the insert throws over a stored row, and logs the failure once', async () => {
+    clearBuffers()
+    await seedRow({ diagnostics: { enabled: true, debug_level_enabled: false } })
+    refuseInsert()
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(appSettingsStore.getAppSettings().diagnostics.enabled).toBe(true)
+    expect(insertFailures()).toEqual([{ level: 'error', fields: { error: expect.any(String) } }])
+  })
+
+  // With no row, no settings write sticks, so capture can't be switched on to catch it later.
+  it('records a failed insert on a fresh database with capture off', async () => {
+    clearBuffers()
+    refuseInsert()
+
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    expect(await ctx.db.select().from(appSettings)).toHaveLength(0)
+    expect(isDiagnosticsEnabled()).toBe(false)
+    expect(insertFailures()).toEqual([{ level: 'error', fields: { error: expect.any(String) } }])
+  })
+})
+
+describe('the UI language boot applies', () => {
+  beforeEach(() => {
+    __addTestUiLanguage('de', { common: { languageName: 'Deutsch' } })
+  })
+
+  it('runs in the stored language after a clean boot', async () => {
+    await seedRow({ uiLanguage: 'de' })
+
+    expect(await runBootstrap(ctx, { osLanguage: 'en' as UiLanguage })).toEqual({ status: 'ok' })
+
+    expect(i18n.language).toBe('de')
+    expect(appliedUiLanguage()).toBe('de')
+  })
+
+  it('prefers the stored language to the OS one', async () => {
+    await seedRow({ uiLanguage: 'en' })
+
+    await runBootstrap(ctx, { osLanguage: 'de' as UiLanguage })
+
+    expect(i18n.language).toBe('en')
+  })
+
+  it('runs a stored code no bundle has in English, not in the OS language', async () => {
+    await seedRow({ uiLanguage: 'zz' })
+
+    await runBootstrap(ctx, { osLanguage: 'de' as UiLanguage })
+
+    expect(i18n.language).toBe('en')
+    expect(appSettingsStore.getAppSettings().uiLanguage).toBe('zz')
+  })
+
+  // R22: a change made in App Settings shows at the next start.
+  it('leaves the language as boot applied it when a setting is written after', async () => {
+    await seedRow({ uiLanguage: 'de' })
+    await runBootstrap(ctx, BOOT)
+
+    await setUiLanguage('en', { db: ctx.db, runInTransaction: ctx.runInTransaction })
+
+    expect(appSettingsStore.getAppSettings().uiLanguage).toBe('en')
+    expect(i18n.language).toBe('de')
+    expect(appliedUiLanguage()).toBe('de')
+  })
+
+  // The settings recovery screen renders on config-corrupt, so it must already be in this language.
+  it("stays in the OS language when the row can't be read", async () => {
+    await seedRow({ providers: 'not-an-array' as unknown as [] })
+
+    const { status } = await runBootstrap(ctx, { osLanguage: 'de' as UiLanguage })
+    expect(status).toBe('config-corrupt')
+
+    expect(i18n.language).toBe('de')
+    expect(appliedUiLanguage()).toBe('de')
   })
 })

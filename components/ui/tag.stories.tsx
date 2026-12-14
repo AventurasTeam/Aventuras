@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { expect, screen } from 'storybook/test'
+import { expect, fn, screen, userEvent } from 'storybook/test'
 
 import { Spinner } from '@/components/ui/spinner'
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 import { themes } from '@/lib/themes'
 
 import { Tag } from './tag'
@@ -202,4 +203,27 @@ export const TonesInThemeMatrix: Story = {
       ))}
     </View>
   ),
+}
+
+const removeTag = fn()
+
+/** The remove button is named in the UI language. */
+export const RemoveInAppliedLanguage: Story = {
+  render: () => (
+    <Tag removable onRemove={removeTag}>
+      fantasy
+    </Tag>
+  ),
+  beforeEach: () => {
+    removeTag.mockClear()
+    __addTestUiLanguage('de', { common: { tag: { remove: 'Entfernen' } } })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Entfernen' }))
+    expect(removeTag).toHaveBeenCalledTimes(1)
+  },
 }

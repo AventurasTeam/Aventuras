@@ -22,7 +22,9 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { APP_SETTINGS_DEFAULTS } from '@/lib/db'
 import { i18n, t } from '@/lib/i18n'
+import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
 import { ThemeProvider } from '@/lib/themes'
 
 import { SettingsShell, type RailGroup } from './settings-shell'
@@ -482,6 +484,42 @@ export const AppSettingsPhoneRowTranslatedTheme: Story = {
     const appearance = screen.getByRole('tab', { name: new RegExp(`^${appTab('appearance')}`) })
     expect(within(appearance).getByText(TRANSLATED_THEME_NAME)).toBeVisible()
     expect(screen.queryByText(STORY_THEME_NAME)).toBeNull()
+  },
+}
+
+const storedUiLanguage = (code: string) => async () => {
+  await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, uiLanguage: code }))
+  return () => {
+    appSettingsStore.__reset()
+  }
+}
+
+async function expectLanguageLine(line: string) {
+  await expectPhoneRows(APP_SETTINGS_RAIL_TAB_IDS.length, t('settings:sections.generation'))
+  const language = screen.getByRole('tab', { name: new RegExp(`^${appTab('language')}`) })
+  expect(within(language).getByText(line)).toBeVisible()
+}
+
+/** Phone list: Language's line is the stored code. */
+export const AppSettingsPhoneRowLanguage: Story = {
+  globals: PHONE_COMPACT,
+  decorators: withStoryTheme,
+  beforeEach: storedUiLanguage('en'),
+  render: () => <AppSettingsHarness initialTab={null} />,
+  play: async () => {
+    await expectLanguageLine('en')
+  },
+}
+
+/** Phone list: a stored code no bundle has reads as English, the language the app runs it in. */
+export const AppSettingsPhoneRowUnbundledLanguage: Story = {
+  globals: PHONE_COMPACT,
+  decorators: withStoryTheme,
+  beforeEach: storedUiLanguage('zz'),
+  render: () => <AppSettingsHarness initialTab={null} />,
+  play: async () => {
+    await expectLanguageLine('en')
+    expect(screen.queryByText('zz')).toBeNull()
   },
 }
 

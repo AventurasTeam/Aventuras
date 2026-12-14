@@ -2,19 +2,38 @@ import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { normalizeAppSettingsRow } from '@/lib/actions/settings/normalize'
-import { APP_SETTINGS_DEFAULTS, APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  APP_SETTINGS_SINGLETON_ID,
+  appSettings,
+  ensureAppSettingsSingleton,
+} from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
 import { __resetDiagnosticsGate, clearBuffers, getDiagnosticsSnapshot } from '@/lib/diagnostics'
+import { __resetUiLanguages, type UiLanguage } from '@/lib/i18n'
 import { recoverInFlightRuns } from '@/lib/pipeline'
 import { rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
-import { __resetCrashRecoveryGuard, runBootstrap } from './bootstrap'
+import { __resetCrashRecoveryGuard, type BootOptions, runBootstrap } from './bootstrap'
 
 // Auto-spy (call-through) so ordering assertions see the real invocation sequence. The normalize is
 // spied at its own module: bootstrap reaches it through the actions barrel's re-export of it.
 vi.mock('@/lib/actions/settings/normalize', { spy: true })
+// The barrel, not the defaults module: vitest.setup.ts loads the barrel first, so a mock of the
+// module never reaches its binding. Wrapped by hand: the constants stay the objects the store reads.
+vi.mock('@/lib/db', async (importOriginal) => {
+  const actual = await importOriginal<{
+    ensureAppSettingsSingleton: typeof ensureAppSettingsSingleton
+  }>()
+  return { ...actual, ensureAppSettingsSingleton: vi.fn(actual.ensureAppSettingsSingleton) }
+})
 vi.mock('@/lib/pipeline', { spy: true })
 vi.mock('@/lib/stores', { spy: true })
+
+const BOOT: BootOptions = { osLanguage: 'en' as UiLanguage }
+
+const firstCall = (mock: { mock: { invocationCallOrder: number[] } }) =>
+  mock.mock.invocationCallOrder[0]
 
 let ctx: Awaited<ReturnType<typeof createTestDb>>
 
@@ -28,26 +47,38 @@ beforeEach(async () => {
 })
 afterEach(() => {
   resetAllStores()
+  __resetUiLanguages()
   vi.clearAllMocks()
 })
 
 describe('runBootstrap phase ordering', () => {
   it('invokes-and-awaits crash recovery before settings hydration starts', async () => {
-    const r = await runBootstrap(ctx)
+    const r = await runBootstrap(ctx, BOOT)
     expect(r).toEqual({ status: 'ok' })
 
-    const recoverOrder = vi.mocked(recoverInFlightRuns).mock.invocationCallOrder[0]
-    const hydrateOrder = vi.mocked(rehydrateAppSettings).mock.invocationCallOrder[0]
+    const recoverOrder = firstCall(vi.mocked(recoverInFlightRuns))
+    const hydrateOrder = firstCall(vi.mocked(rehydrateAppSettings))
     expect(recoverOrder).toBeGreaterThan(0)
     expect(hydrateOrder).toBeGreaterThan(recoverOrder)
   })
 
-  it('normalizes the row after crash recovery and before the first settings load', async () => {
-    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+  it('inserts the singleton before crash recovery, the normalize and the first load', async () => {
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
-    const recoverOrder = vi.mocked(recoverInFlightRuns).mock.invocationCallOrder[0]
-    const normalizeOrder = vi.mocked(normalizeAppSettingsRow).mock.invocationCallOrder[0]
-    const hydrateOrder = vi.mocked(rehydrateAppSettings).mock.invocationCallOrder[0]
+    expect(ensureAppSettingsSingleton).toHaveBeenCalledExactlyOnceWith(ctx.db, 'en')
+    const insertOrder = firstCall(vi.mocked(ensureAppSettingsSingleton))
+    expect(insertOrder).toBeGreaterThan(0)
+    expect(firstCall(vi.mocked(recoverInFlightRuns))).toBeGreaterThan(insertOrder)
+    expect(firstCall(vi.mocked(normalizeAppSettingsRow))).toBeGreaterThan(insertOrder)
+    expect(firstCall(vi.mocked(rehydrateAppSettings))).toBeGreaterThan(insertOrder)
+  })
+
+  it('normalizes the row after crash recovery and before the first settings load', async () => {
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
+
+    const recoverOrder = firstCall(vi.mocked(recoverInFlightRuns))
+    const normalizeOrder = firstCall(vi.mocked(normalizeAppSettingsRow))
+    const hydrateOrder = firstCall(vi.mocked(rehydrateAppSettings))
     expect(normalizeOrder).toBeGreaterThan(recoverOrder)
     expect(hydrateOrder).toBeGreaterThan(normalizeOrder)
   })
@@ -61,7 +92,7 @@ describe('runBootstrap phase ordering', () => {
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
     vi.mocked(normalizeAppSettingsRow).mockRejectedValueOnce(new Error('disk I/O error'))
 
-    expect(await runBootstrap(ctx)).toEqual({ status: 'ok' })
+    expect(await runBootstrap(ctx, BOOT)).toEqual({ status: 'ok' })
 
     expect(rehydrateAppSettings).toHaveBeenCalledOnce()
     expect(

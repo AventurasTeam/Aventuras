@@ -363,10 +363,14 @@ slice-planning gate forces its resolution before that slice is planned.
   re-read after a write logs as `bootstrap.app_settings_hydrate_failed`
   (`:92,106`), and a missing singleton row applies the defaults
   (`:96-99`), so an `UPDATE` that matched no row resolves as success
-  with nothing written. The second is unreachable while boot inserts
-  the row. Both are pre-existing. Found at Slice 7.3's review
-  (2026-12-05). **Settled by** a re-read that throws on a missing row
-  and logs under its own key.
+  with nothing written. The second is reachable when boot's singleton
+  insert fails: boot carries on past it by design
+  (`lib/boot/bootstrap.ts:182-196`), and Slice 7.10's review probed a
+  fresh install whose insert was refused: `setDiagnosticsEnabled(true)`
+  and `setUiLanguage` both resolved and changed nothing (2026-12-14).
+  Both are pre-existing. Found at Slice 7.3's review (2026-12-05).
+  **Settled by** a re-read that throws on a missing row and logs under
+  its own key.
 
 - **The interim provider form's custom add skips the listed-id
   guard.** `components/compounds/provider-setup-form.tsx` (:30-32, :71-79)
@@ -415,8 +419,9 @@ slice-planning gate forces its resolution before that slice is planned.
   expression line saying App Settings shows none.
 
 - **Boot-recovery failures leave no record.** `logger` drops every kind
-  outside its four `app.*` always-recorded ones while diagnostics are
-  off (`lib/diagnostics/core/logger.ts`), and they are effectively off
+  outside its always-recorded set (four `app.*` kinds and the failed
+  settings insert) while diagnostics are off
+  (`lib/diagnostics/core/logger.ts`), and they are effectively off
   on the pre-Router recovery screen, so its
   `bootstrap.settings_reset_failed` and the other `bootstrap.*` logs on
   that path are never kept. Making them reliable adds the kinds to the
@@ -1220,3 +1225,109 @@ slice-planning gate forces its resolution before that slice is planned.
   7.6's slice review (2026-12-13); older than the slice, so filed rather
   than fixed. **Settled by** carrying it in the same `carried` branch of
   the options type.
+
+- **The Diagnostics tab's writes have no catch.**
+  `components/app-settings/panels/diagnostics-tab-panel.tsx:25-26`
+  call `void setDiagnosticsEnabled(next, ctx)` and
+  `void setDebugLevelEnabled(next, ctx)`, so a failed write is an
+  unhandled rejection with no toast and no log. The Appearance and
+  Language tabs catch theirs: a stale store warns, anything else
+  toasts an error, and both log. From M7.4; filed from Slice 7.10
+  (2026-12-14). **Settled by** the Appearance tab's `persist` shape
+  on both switches, with a write-failed key of the tab's own.
+
+- **Shortcut hints render unlocalized key names.**
+  `components/compounds/actions-menu.tsx:95` builds `Ctrl+K` into the
+  Actions trigger's label, and `components/compounds/save-bar.tsx:94`
+  shows `Ctrl+S`; keyboards in other languages name the key
+  differently (German ones say `Strg`). Found by Slice 7.10's
+  language proof (2026-12-13), whose scan passed them because the
+  rest of the label was marked. Whether key names are chrome is open.
+  **Settled by** routing the modifier name through `t()`, or recording
+  that key names stay as they are.
+
+- **A localized macOS `Edit` menu may lose AppKit's own items.**
+  `electron/app-menu.ts:52-53` gives the `editMenu` role a label from
+  main's string table. AppKit adds Start Dictation and Emoji & Symbols
+  to the menu it finds by title, and under a non-English title it may
+  not find it. Unchecked: there is no macOS machine here, and only
+  English ships. Filed from Slice 7.10 (2026-12-14). **Settled by** a
+  macOS check once a second UI language ships.
+
+- **The component inventory lacks rows for five shipped compounds.**
+  [`component-inventory.md`](../ui/component-inventory.md) has no row
+  for `EmbeddingModelsPanel`, `EmbedderDefaultCard`,
+  `ProviderSetupForm`, `RemoveLocalModelDialog` or `ExpandableRow`,
+  all in `components/compounds/` and all shipped before Slice 7.10.
+  Filed from Slice 7.10 (2026-12-14). **Settled by** a row for each
+  under Compounds — shipped.
+
+- **Nothing stops a new module-scope `t()`.** A `t()` call evaluated
+  at module load (an option list, a label table) resolves once, in the
+  language the bundle loaded under, so it stays English under a stored
+  language and across a rebuild. Slice 7.10's proof found five such
+  lists and moved them to render; nothing catches the next one, since
+  i18n discipline is convention-only
+  ([code-conventions.md → i18n discipline](../code-conventions.md#i18n-discipline)).
+  Slice 7.10's final review found every case on its base with a
+  ~20-line AST check. Filed from Slice 7.10 (2026-12-14). **Settled
+  by** a lint rule or a unit test that fails on a `t()` call outside any
+  function body in `app/`, `components/`, `hooks/` and `lib/`, and the
+  convention doc naming it.
+
+- **Observability canon says the composition root configures the
+  gate.** `docs/observability.md:1252-1254` says `app/_layout.tsx`
+  calls `configureDiagnosticsGate`. The call is in
+  `ensureDiagnosticsGate` (`lib/boot/bootstrap.ts:40-46`), which
+  `runBootstrap` calls, reached from `app/_layout.tsx` through
+  `useBootstrap`. Pre-existing; found by Slice 7.10's final review
+  (2026-12-14). **Settled by** the sentence naming `runBootstrap`
+  (through `useBootstrap`) as the caller.
+
+- **Remark doesn't parse tables, so a broken one passes both
+  pre-commit hooks.** `package.json`'s `remarkConfig` loads no GFM
+  plugin, so remark reads a table as a paragraph, and prettier pads
+  mismatched rows without complaint. A table whose cell holds a `|`
+  (which splits the cell even inside a code span) reached a commit in
+  Slice 7.10. Found by that slice's review (2026-12-14). **Settled
+  by** adding `remark-gfm` to `remarkConfig` and fixing whatever it
+  then reports, or recording why tables stay unchecked.
+
+- **`types/native.d.ts` names a test file that doesn't exist.** Its
+  comment (`types/native.d.ts:4`) says the `NativeApi` copy is kept in
+  step by `native-bridge-sync.test.ts`; the file is
+  `electron/native/bridge-sync.test.ts`. Pre-existing; found by Slice
+  7.10's review (2026-12-14). **Settled by** naming the file.
+
+- **CodeRabbit counts the lockfile.** `.coderabbit.yaml:36` filters
+  `!**pnpm-lock.json`, which doesn't match `pnpm-lock.yaml`, so a PR
+  that changes dependencies spends one of CodeRabbit's 100 files on the
+  lockfile, and CodeRabbit reviews it. Pre-existing; found by Slice
+  7.10's review (2026-12-14). **Settled by** filtering `pnpm-lock.yaml`,
+  or recording that the lockfile stays reviewed.
+
+- **The boot dialog's exit can still be skipped.**
+  `reportBootFailure` (`electron/boot-failure.ts`) calls
+  `sinks.exit(1)` after `showErrorBox`, so a throw from the dialog, or
+  from `String(error)` on a rejection value with no prototype, leaves
+  the windowless process holding the single-instance lock, the failure
+  the function exists to prevent. Older than Slice 7.10, whose review
+  guarded the title lookup alone (2026-12-14). **Settled by** exiting
+  in a `finally`.
+
+- **The language stories and specs repeat their fixtures.** Nine story
+  files repeat the injected-language setup (register a test language,
+  apply it, reset on cleanup), among them
+  `components/compounds/calendar-picker.stories.tsx`,
+  `components/ui/tag.stories.tsx` and `components/wizard/step-frame.stories.tsx`;
+  `language-picker.stories.tsx` and `theme-picker.stories.tsx` share a
+  recording-bridge `beforeEach` and its four assertions verbatim;
+  `language-tab-panel.test.tsx` and `use-tab-secondary-lines.test.tsx`
+  each define the same `storeUiLanguage()`; and
+  `e2e/tests/ui-language.spec.ts` and `app-menu.spec.ts` each declare
+  the same `MenuLike` type. Each wants a new shared home (a story
+  fixture beside `__addTestUiLanguage`, an E2E harness type), which
+  Slice 7.10's review left out of its range (2026-12-14). A shared E2E
+  walk must own the whole `app.evaluate` call, since Playwright
+  serialises the function into main. **Settled by** the shared helpers,
+  or recording that the copies stay.

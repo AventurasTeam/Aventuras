@@ -418,7 +418,9 @@ export const UnknownIconKey: Story = {
     await waitFor(() => expect(icon()).toHaveTextContent('lantern'), WAIT)
 
     await userEvent.click(icon())
-    await userEvent.click(await screen.findByRole('option', { name: /eye/ }, WAIT))
+    await userEvent.click(
+      await screen.findByRole('option', { name: t('plot:fields.icons.eye') }, WAIT),
+    )
     await waitFor(() => expect(saveBar()).toHaveTextContent('Icon'), WAIT)
 
     await userEvent.click(icon())

@@ -1,4 +1,5 @@
 {
+  "languageName": "English",
   "cancel": "Cancel",
   "close": "Close",
   "save": "Save",
@@ -30,10 +31,13 @@
     "searchPlaceholder": "Search calendars",
     "triggerPlaceholder": "Select a calendar…",
     "manageInVault": "Manage calendars in Vault →",
+    "editInVault": "Edit in Vault →",
     "tiers": "Tiers",
     "subdivisions": "Sub-divisions",
     "eras": "Eras",
-    "sampleRender": "Sample render"
+    "sampleRender": "Sample render",
+    "typeBuiltIn": "built-in",
+    "typeCustom": "custom"
   },
   "colorPicker": {
     "customColor": "Custom color",
@@ -409,6 +413,10 @@
     "draft": "Draft",
     "archived": "Archived"
   },
+  "languagePicker": {
+    "label": "Language",
+    "option": "{{name}} ({{code}})"
+  },
   "picker": {
     "clear": "Clear selection",
     "open": "Open {{name}}",
@@ -442,5 +450,17 @@
     "dragHandleDisabled": "Drag handle (disabled)",
     "unnamed": "Unnamed category",
     "off": "off"
+  },
+  "searchableList": {
+    "clearSearch": "Clear search",
+    "openPicker": "Open picker",
+    "noMatches": "No matches for \"{{query}}\".",
+    "noItems": "No items."
+  },
+  "tag": {
+    "remove": "Remove"
+  },
+  "toast": {
+    "dismiss": "Dismiss"
   }
 }

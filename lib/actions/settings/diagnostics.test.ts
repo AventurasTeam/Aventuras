@@ -10,6 +10,7 @@ import {
   getDiagnosticsSnapshot,
   logger,
 } from '@/lib/diagnostics'
+import type { UiLanguage } from '@/lib/i18n'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
@@ -80,7 +81,7 @@ describe('diagnostics toggle actions', () => {
       .update(appSettings)
       .set({ defaultProviderId: 'p9' })
       .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-    const r = await resetAppSettings({ db, runInTransaction })
+    const r = await resetAppSettings({ db, runInTransaction }, 'en' as UiLanguage)
     expect(r).toEqual({ status: 'ok' })
     expect(appSettingsStore.getAppSettings().defaultProviderId).toBeNull()
   })

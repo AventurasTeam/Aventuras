@@ -4,7 +4,7 @@ const OFF: GateThunks = { isEnabled: () => false, isDebugEnabled: () => false }
 
 let gate: GateThunks = OFF
 
-/** True in a dev build. `__DEV__` is undefined outside Metro (vitest, node scripts): false. */
+/** True in a dev build. `__DEV__` is undefined in the unit project and node scripts: false. */
 export function isDevDiagnosticsForced(): boolean {
   return typeof __DEV__ !== 'undefined' && __DEV__
 }

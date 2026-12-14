@@ -86,4 +86,44 @@ describe('lib/i18n', () => {
     expect(t('generationGate.inFlight')).toBe('Generation is in flight. Cancel to edit.')
     expect(t('generationGate.chapterClose')).toBe('Chapter close in progress. Cancel to edit.')
   })
+
+  it("resolves the primitives' accessibility labels", () => {
+    expect(t('searchableList.clearSearch')).toBe('Clear search')
+    expect(t('searchableList.openPicker')).toBe('Open picker')
+    expect(t('tag.remove')).toBe('Remove')
+    expect(t('toast.dismiss')).toBe('Dismiss')
+  })
+
+  it("resolves the searchable list's default empty state", () => {
+    expect(t('searchableList.noMatches', { query: 'zz' })).toBe('No matches for "zz".')
+    expect(t('searchableList.noItems')).toBe('No items.')
+  })
+
+  it("resolves the calendar picker's calendar types", () => {
+    expect(t('calendarPicker.typeBuiltIn')).toBe('built-in')
+    expect(t('calendarPicker.typeCustom')).toBe('custom')
+  })
+
+  it("resolves the calendar picker's default edit label", () => {
+    expect(t('calendarPicker.editInVault')).toBe('Edit in Vault →')
+  })
+
+  it("resolves the plot icon catalog's names", () => {
+    expect(t('plot:fields.icons.sparkles')).toBe('Sparkles')
+    expect(t('plot:fields.icons.eye')).toBe('Eye')
+    expect(t('plot:fields.icons.handshake')).toBe('Handshake')
+    expect(t('plot:fields.icons.door')).toBe('Door')
+    expect(t('plot:fields.icons.swords')).toBe('Swords')
+    expect(t('plot:fields.icons.flame')).toBe('Flame')
+    expect(t('plot:fields.icons.mask')).toBe('Mask')
+    expect(t('plot:fields.icons.scroll')).toBe('Scroll')
+    expect(t('plot:fields.icons.key')).toBe('Key')
+    expect(t('plot:fields.icons.skull')).toBe('Skull')
+    expect(t('plot:fields.icons.crown')).toBe('Crown')
+    expect(t('plot:fields.icons.map')).toBe('Map')
+    expect(t('plot:fields.icons.heart')).toBe('Heart')
+    expect(t('plot:fields.icons.shield')).toBe('Shield')
+    expect(t('plot:fields.icons.coins')).toBe('Coins')
+    expect(t('plot:fields.icons.book')).toBe('Book')
+  })
 })

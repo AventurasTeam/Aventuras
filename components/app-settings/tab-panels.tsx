@@ -4,9 +4,9 @@ import { EmbeddingModelsPanel } from '@/components/compounds/embedding-models-pa
 
 import { AboutTabPanel } from './panels/about-tab-panel'
 import { AppearanceTabPanel } from './panels/appearance-tab-panel'
-import { ComingSoonPanel } from './panels/coming-soon-panel'
 import { DataTabPanel } from './panels/data-tab-panel'
 import { DiagnosticsTabPanel } from './panels/diagnostics-tab-panel'
+import { LanguageTabPanel } from './panels/language-tab-panel'
 import { MemoryTabPanel } from './panels/memory-tab-panel'
 import { ProfilesTabPanel } from './panels/profiles-tab-panel'
 import { ProvidersPanel } from './providers-panel'
@@ -36,7 +36,7 @@ export const APP_SETTINGS_PANELS: {
   'embedding-models': EmbeddingModelsTabPanel,
   memory: MemoryTabPanel,
   appearance: AppearanceTabPanel,
-  language: ComingSoonPanel,
+  language: LanguageTabPanel,
   data: DataTabPanel,
   about: AboutTabPanel,
   diagnostics: DiagnosticsTabPanel,

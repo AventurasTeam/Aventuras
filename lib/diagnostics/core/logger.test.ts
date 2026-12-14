@@ -53,6 +53,7 @@ describe('logger', () => {
     ['app.unhandled_rejection', 'error'],
     ['app.rejection_handled_late', 'warn'],
     ['app.rejection_tracker_unavailable', 'error'],
+    ['bootstrap.app_settings_insert_failed', 'error'],
   ] as const)('mirrors %s to console when master is OFF', (kind, level) => {
     const spy = vi.spyOn(console, level).mockImplementation(() => {})
     logger[level](kind, { error: 'boom' })

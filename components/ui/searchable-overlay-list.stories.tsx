@@ -5,6 +5,7 @@ import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { waitForTier } from '@/hooks/tier-probe'
 import { useTier } from '@/hooks/use-tier'
+import { __addTestUiLanguage, __resetUiLanguages, applyUiLanguage } from '@/lib/i18n'
 
 import { Button } from './button'
 import { SearchableOverlayList, type Section } from './searchable-overlay-list'
@@ -70,10 +71,16 @@ const meta: Meta<typeof SearchableOverlayList> = {
 export default meta
 type Story = StoryObj<typeof SearchableOverlayList>
 
-function InOverlayDemo({ withFooter = false }: { withFooter?: boolean }) {
+function InOverlayDemo({
+  withFooter = false,
+  empty = false,
+}: {
+  withFooter?: boolean
+  empty?: boolean
+}) {
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Country | null>(null)
-  const sections = useMemo(() => filterSections(query), [query])
+  const sections = useMemo(() => (empty ? [] : filterSections(query)), [empty, query])
 
   return (
     <View className="w-80 flex-col items-stretch gap-3 p-8">
@@ -489,6 +496,47 @@ export const TabSkipsRows: Story = {
     await screen.findByRole('option', { name: /France/ })
     await userEvent.tab()
     expect(document.activeElement?.closest('[role="option"]')).toBeNull()
+  },
+}
+
+/** With no `renderEmpty`, the list's own empty state reads in the UI language. */
+export const DefaultEmptyInAppliedLanguage: Story = {
+  render: () => <InOverlayDemo empty />,
+  beforeEach: () => {
+    __addTestUiLanguage('de', {
+      common: {
+        searchableList: { noItems: 'Keine Einträge.', noMatches: 'Nichts für „{{query}}“.' },
+      },
+    })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a country' }))
+    expect(await screen.findByText('Keine Einträge.')).toBeInTheDocument()
+    await userEvent.type(await screen.findByRole('combobox'), 'zz')
+    expect(await screen.findByText('Nichts für „zz“.')).toBeInTheDocument()
+  },
+}
+
+/** The search's clear button is named in the UI language. */
+export const ClearSearchInAppliedLanguage: Story = {
+  render: () => <InOverlayDemo />,
+  beforeEach: () => {
+    __addTestUiLanguage('de', { common: { searchableList: { clearSearch: 'Suche leeren' } } })
+    applyUiLanguage('de')
+    return () => {
+      __resetUiLanguages()
+    }
+  },
+  play: async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a country' }))
+    const search = await screen.findByRole('combobox')
+    await userEvent.type(search, 'fr')
+    await userEvent.click(await screen.findByRole('button', { name: 'Suche leeren' }))
+    await waitFor(() => expect(search).toHaveValue(''))
   },
 }
 

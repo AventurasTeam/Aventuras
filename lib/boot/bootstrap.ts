@@ -7,14 +7,14 @@ import {
   resetStuckClassifierRunState,
 } from '@/lib/actions'
 import { configureTruncationNotice, displayEstimate } from '@/lib/ai'
-import type { DbCtx } from '@/lib/db'
+import { type DbCtx, ensureAppSettingsSingleton } from '@/lib/db'
 import { configureDiagnosticsGate, isDevDiagnosticsForced, logger } from '@/lib/diagnostics'
 import {
   buildDrainController,
   embedClassifierDescriptions,
   setDrainKickSink,
 } from '@/lib/embedder-swap'
-import { t } from '@/lib/i18n'
+import { applyUiLanguage, t, type UiLanguage } from '@/lib/i18n'
 import {
   configureClassifierEmbedder,
   configureDeltaActionPort,
@@ -32,6 +32,7 @@ import {
   recoveryReportStore,
   rehydrateAppSettings,
 } from '@/lib/stores'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 // __DEV__ force-on folds into isEnabled so dev captures the recovery pass; both
@@ -170,7 +171,33 @@ function logNormalize(outcome: NormalizeOutcome): void {
   }
 }
 
-export async function runBootstrap(ctx: DbCtx): Promise<BootHydrateResult> {
+/** What boot takes from the composition root. */
+export type BootOptions = {
+  /** The UI language resolved from the OS's tags: the seed, and the language before the hydrate. */
+  osLanguage: UiLanguage
+}
+
+type InsertOutcome = { status: 'ok' } | { status: 'failed'; error: string }
+
+// A failure never blocks boot: thrown, it would send a first launch to the recovery screen.
+async function insertSingleton(ctx: DbCtx, uiLanguage: UiLanguage): Promise<InsertOutcome> {
+  try {
+    await ensureAppSettingsSingleton(ctx.db, uiLanguage)
+    return { status: 'ok' }
+  } catch (err) {
+    return { status: 'failed', error: messageOf(err) }
+  }
+}
+
+function logInsert(outcome: InsertOutcome): void {
+  if (outcome.status === 'failed') {
+    logger.error('bootstrap.app_settings_insert_failed', { error: outcome.error })
+  }
+}
+
+export async function runBootstrap(ctx: DbCtx, options: BootOptions): Promise<BootHydrateResult> {
+  // Before anything renders: the recovery screen, shown when the row can't be read, is in it.
+  applyUiLanguage(options.osLanguage)
   // Registry must be populated before recovery drives reverse-replay (resolves by target_table).
   registerAllDomains()
   ensureDiagnosticsGate()
@@ -181,6 +208,8 @@ export async function runBootstrap(ctx: DbCtx): Promise<BootHydrateResult> {
   // A chain names its successor's kind at commit, and an unregistered kind chains nothing.
   ensurePeriodicClassifierPipelineRegistered()
   ensureChapterClosePipelineRegistered()
+  // Before boot first reads the row: a hydrate that finds none loads the defaults, not the seed.
+  const inserted = await insertSingleton(ctx, options.osLanguage)
   crashRecovery ??= runCrashRecovery(ctx)
   await crashRecovery
   // Before the first load, so unless the normalize itself fails the store never holds a row without
@@ -190,8 +219,11 @@ export async function runBootstrap(ctx: DbCtx): Promise<BootHydrateResult> {
   // same instance.
   const result = await rehydrateAppSettings(ctx.db)
   // After the load: until then the diagnostics gate reads the defaults, not the stored toggles.
+  logInsert(inserted)
   logNormalize(normalized)
   if (result.status === 'ok') {
+    // Not in rehydrateAppSettings (every settings write runs it): a pick waits for the next start.
+    applyUiLanguage(appSettingsStore.getAppSettings().uiLanguage)
     // Unawaited: boot never waits on a provider, and the refresh never rejects.
     catalogRefresh ??= refreshCatalogsAtLaunch(ctx)
   }

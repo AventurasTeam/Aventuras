@@ -464,13 +464,13 @@ As canon's Main-process emit draws it:
   `lib/diagnostics/kinds.ts`, from which `LogSubsystem` (`:1-14`)
   derives.
 - **`ingestMainLog(record)`** in `lib/diagnostics/core/logger.ts`,
-  sharing `emit` (`:27-60`) through an optional `emittedAt`. In canon's
+  sharing `emit` (`:29-62`) through an optional `emittedAt`. In canon's
   order: validate `level` (else `error`) and the kind's subsystem prefix
   (else `app.main_log_invalid_kind` with `rawKind`, and a warning in
   dev); apply the renderer's gate before reading `fields`; scrub every
   string leaf through `redactSecretsInText`, each guarded; stamp
   `process: 'main'` last, keep a finite `emittedAt`, mint the id, push,
-  mirror. No `actionId`. It reuses `ALWAYS_RECORDED` (`:20-25`) and adds
+  mirror. No `actionId`. It reuses `ALWAYS_RECORDED` (`:20-27`) and adds
   no kind to it.
 - **`lib/boot/main-log-bridge.ts`**: `subscribeMainProcessLogs()`, a
   no-op returning a no-op where `window.native?.onMainLog` is absent
@@ -995,6 +995,14 @@ mutate, run, restore with `cp`; never `git stash`):
   validating, so the call is logged there. Whether the capture logs such
   a call as failed is this slice's, beside `failCall`'s error name.
   Found at Slice 7.2's review (2026-12-04).
+- **Main's stored-language read keeps a `console.warn`.**
+  `readStoredUiLanguageOn` (`electron/db/service.ts:130-143`, Slice
+  7.10) warns through `console` when the read throws and boot falls
+  back to the OS languages. A packaged build shows no stdout, and the
+  renderer never hears of it. Scope: in → What keeps `console` predates
+  it: does main's log take it (its pre-attach buffer would carry it to
+  the renderer), or does it stay on `console`? Found at Slice 7.10's
+  review (2026-12-14).
 
 ## Implementation notes
 

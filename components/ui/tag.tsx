@@ -4,6 +4,7 @@ import { Platform, Pressable, View } from 'react-native'
 
 import { Icon } from '@/components/ui/icon'
 import { Text, TextClassContext } from '@/components/ui/text'
+import { t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 type TagTone =
@@ -156,7 +157,7 @@ export function Tag({
     <Pressable
       role="button"
       accessibilityRole="button"
-      aria-label="Remove"
+      aria-label={t('tag.remove')}
       onPress={onRemove}
       disabled={disabled}
       hitSlop={8}
