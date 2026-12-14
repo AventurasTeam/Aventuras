@@ -16,7 +16,10 @@ function readRebuildKey(): number {
   return rebuildKey
 }
 
-/** Applies the code's resolution and remounts everything under UiLanguageRebuildRoot; writes nothing. */
+/**
+ * Applies the code's resolution and remounts everything under UiLanguageRebuildRoot; a no-op when
+ * that is the applied language. Writes nothing.
+ */
 export function rebuildInUiLanguage(code: string): void {
   const next = resolveStoredUiLanguage(code)
   if (next === appliedUiLanguage()) return

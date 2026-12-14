@@ -122,4 +122,15 @@ describe('rebuildInUiLanguage', () => {
     expect(childMounts).toBe(1)
     expect(shown()).toBe(EN)
   })
+
+  it('remounts nothing for a code no bundle has while English is applied', () => {
+    mount()
+
+    act(() => {
+      rebuildInUiLanguage('zz')
+    })
+
+    expect(childMounts).toBe(1)
+    expect(appliedUiLanguage()).toBe('en')
+  })
 })
