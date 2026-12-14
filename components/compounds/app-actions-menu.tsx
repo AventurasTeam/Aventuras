@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router'
 
+import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 import type { ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenuPure } from '@/components/compounds/app-actions-menu-pure'
 import { buildGoToGroup, type InStoryContext } from '@/components/compounds/go-to-group'
@@ -9,9 +10,6 @@ import { useIsRouteFocused } from '@/hooks/use-is-route-focused'
 import { useRouteName } from '@/hooks/use-route-name'
 import { useSurfaceNavigate } from '@/hooks/use-surface-navigate'
 import { chapterOverlaysStore } from '@/lib/stores'
-
-// actions-menu.md → Curated core: an `APP` entry self-omits on its own surface.
-const APP_SETTINGS_ROUTE = 'settings/index'
 
 type AppActionsMenuProps = {
   contextual?: ActionGroup
@@ -66,7 +64,9 @@ export function AppActionsMenu({
   // background-screen bug silently, and nothing would fail.
   const hotkeyEnabled = useIsRouteFocused()
   const diagnosticsEnabled = useDiagnosticsGate().effectiveEnabled
-  const onSettingsSurface = useRouteName() === APP_SETTINGS_ROUTE
+  const routeName = useRouteName()
+  // actions-menu.md → Curated core: an `APP` entry self-omits on its own surface.
+  const onSettingsSurface = routeName != null && APP_SETTINGS_ROUTE_NAMES.has(routeName)
   const jump = (go: () => void) => {
     if (beforeNavigate) beforeNavigate(go)
     else go()

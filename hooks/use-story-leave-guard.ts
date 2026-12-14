@@ -7,6 +7,7 @@ import {
 } from '@react-navigation/native'
 import { createElement, useCallback, useEffect, useRef, useState, type JSX } from 'react'
 
+import { APP_SETTINGS_ROUTE_NAMES } from '@/components/app-settings/settings-links'
 import { StoryLeaveDialog } from '@/components/compounds/story-leave-dialog'
 import { logger } from '@/lib/diagnostics'
 import { cancelStoryRuns, generationStore, isStoryBusy, type TxState } from '@/lib/stores'
@@ -24,7 +25,10 @@ const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
 
 // Part of the story only when it sits on the story's stack (principles.md → What's not gated), so
 // a pop steps past these to the route below.
-const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set(['settings/index', 'diagnostics/index'])
+const ABOVE_STORY_ROUTES: ReadonlySet<string> = new Set([
+  ...APP_SETTINGS_ROUTE_NAMES,
+  'diagnostics/index',
+])
 
 // No story or branch resolved: the story isn't the open one, so nothing on it can be in flight.
 function storyBusy(txState: TxState, storyId: string | null, branchId: string | null): boolean {
