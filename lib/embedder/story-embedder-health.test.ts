@@ -143,6 +143,8 @@ describe('resolveStoryEmbedderHealth — provider (never loading: every case pas
 })
 
 describe('storyEmbedderReasonText', () => {
+  const NO_FLAGS = { switchPending: false, listingFailed: false }
+
   it.each([
     ['no-model', 'No embedding model is configured for this story.'],
     ['no-provider', "The embedding provider isn't configured."],
@@ -158,12 +160,7 @@ describe('storyEmbedderReasonText', () => {
     ],
     ['provider-missing-endpoint', 'The embedding provider has no endpoint URL.'],
   ] satisfies [StoryEmbedderBrokenReason, string][])('gives %s its own line', (reason, line) => {
-    expect(
-      storyEmbedderReasonText(
-        { kind: 'broken', reason },
-        { switchPending: false, listingFailed: false },
-      ),
-    ).toBe(line)
+    expect(storyEmbedderReasonText({ kind: 'broken', reason }, NO_FLAGS)).toBe(line)
   })
 
   it('names the files an install lacks', () => {
@@ -175,7 +172,7 @@ describe('storyEmbedderReasonText', () => {
           missingFiles: ['tokenizer.json', 'config.json'],
           corruptMeta: false,
         },
-        { switchPending: false, listingFailed: false },
+        NO_FLAGS,
       ),
     ).toBe('The current embedding model is missing files: tokenizer.json, config.json.')
   })
@@ -184,15 +181,15 @@ describe('storyEmbedderReasonText', () => {
     expect(
       storyEmbedderReasonText(
         { kind: 'broken', reason: 'model-files-missing', missingFiles: [], corruptMeta: true },
-        { switchPending: false, listingFailed: false },
+        NO_FLAGS,
       ),
     ).toBe("The current embedding model's install is damaged.")
   })
 
   it('gives a healthy story the next-turn line', () => {
-    expect(
-      storyEmbedderReasonText({ kind: 'healthy' }, { switchPending: false, listingFailed: false }),
-    ).toBe("They embed before their branch's next turn.")
+    expect(storyEmbedderReasonText({ kind: 'healthy' }, NO_FLAGS)).toBe(
+      "They embed before their branch's next turn.",
+    )
   })
 
   it('gives a healthy story with a switch pending the switch line', () => {

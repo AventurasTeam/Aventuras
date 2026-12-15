@@ -291,12 +291,6 @@ function TabHarness(props: MemoryPanelProps) {
 let currentListing: () => Promise<InstalledModelInfo[]> = listInstalled
 const switchableListInstalled = fn(() => currentListing())
 
-let releaseHeld: ((models: InstalledModelInfo[]) => void) | null = null
-const heldListing = () =>
-  new Promise<InstalledModelInfo[]>((resolve) => {
-    releaseHeld = resolve
-  })
-
 // MemoryPanel reads module-global Zustand stores; each story resets and re-seeds them so a
 // prior story's picks never leak forward.
 const meta: Meta<typeof Harness> = {
@@ -556,11 +550,7 @@ export const ReasonFilesMissing: Story = {
   },
   play: async () => {
     const banner = await screen.findByTestId('embedder-status')
-    expect(
-      await within(banner).findByText(
-        'The current embedding model is missing files: tokenizer.json.',
-      ),
-    ).toBeInTheDocument()
+    expect(await within(banner).findByText(COPY.filesMissing)).toBeInTheDocument()
     expect(
       within(banner).getByText('2 rows pending re-embed under acme/broken-embedder.'),
     ).toBeInTheDocument()
@@ -1469,7 +1459,7 @@ function tabStory(
       resetStores()
       embeddingStatusStore.setStatus(STORY_ID, staleRows)
       currentListing = listing
-      releaseHeld = null
+      releaseInstalled = null
       tabShown.set(shownAtMount)
     },
   }
@@ -1522,7 +1512,7 @@ export const RetryAfterAFailedListingReadsAsChecking: Story = {
       within(screen.getByTestId('embedder-status')).getByText(COPY.listingFailedLine),
     ).toBeInTheDocument()
 
-    currentListing = heldListing
+    currentListing = lateListInstalled
     await hideTab()
     await showTab()
 
@@ -1533,8 +1523,8 @@ export const RetryAfterAFailedListingReadsAsChecking: Story = {
       /^12 rows pending re-embed under MiniLM-L6 \(lightweight\)\.$/,
     )
 
-    await waitFor(() => expect(releaseHeld).not.toBeNull())
-    releaseHeld?.(INSTALLED)
+    await waitFor(() => expect(releaseInstalled).not.toBeNull())
+    releaseInstalled?.()
 
     expect(await reindexWhenEnabled()).not.toBeDisabled()
     expect(await screen.findByText(COPY.nextTurn)).toBeInTheDocument()
