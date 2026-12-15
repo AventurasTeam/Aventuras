@@ -240,7 +240,7 @@
     "cancel": "Cancel",
     "busy": "An embedder operation is already running for this story.",
     "actionFailed": "That didn't work. Please try again.",
-    "embedderInitFailed": "The embedder couldn't start. Check it with Test embedder in App Settings · Embedding models.",
+    "embedderInitFailed": "The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers.",
     "switchTargetUnavailable": "The model you picked can't be used right now. Check it in App Settings · Embedding models.",
     "relabelBlocked": "Can't relabel while a switch is in progress.",
     "swapPendingTitle": "Embedder switch paused",

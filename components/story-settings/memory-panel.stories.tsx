@@ -57,7 +57,7 @@ const COPY = {
   swapPending: 'A switch is already pending for this story.',
   busy: 'An embedder operation is already running for this story.',
   initFailed:
-    "The embedder couldn't start. Check it with Test embedder in App Settings · Embedding models.",
+    "The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers.",
   actionFailed: "That didn't work. Please try again.",
 }
 

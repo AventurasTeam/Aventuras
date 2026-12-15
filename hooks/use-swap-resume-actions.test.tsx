@@ -17,7 +17,7 @@ vi.mock('@/lib/embedder-swap', async (importOriginal) => ({
 
 const MINILM = 'Xenova/all-MiniLM-L6-v2'
 const INIT_FAILED =
-  "The embedder couldn't start. Check it with Test embedder in App Settings · Embedding models."
+  "The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers."
 const TARGET_UNAVAILABLE =
   "The model you picked can't be used right now. Check it in App Settings · Embedding models."
 

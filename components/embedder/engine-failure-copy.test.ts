@@ -96,7 +96,7 @@ describe('engineFailureNotice', () => {
     expect(engineFailureNotice(error, 'target')).toEqual({
       level: 'error',
       message:
-        "The embedder couldn't start. Check it with Test embedder in App Settings · Embedding models.",
+        "The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers.",
     })
   })
 
