@@ -946,9 +946,11 @@ past the lock.
   [`data-model.md`](../data-model.md#app-settings-storage) —
   `embedding_provider_id` is FK into `app_settings.providers[].id`,
   required when `embeddingBackend === 'provider'`. UI surfaces in
-  App Settings · Memory and Story Settings · Memory (provider
-  dropdown grouped by configured providers, model dropdown filtered
-  to that provider's embedding-capable models).
+  App Settings · Memory (provider dropdown grouped by configured
+  providers, model dropdown filtered to that provider's
+  embedding-capable models). Story Settings · Memory shows the
+  story's provider read-only and changes it only through
+  `Switch embedder`.
 - **Per-story EP override.** Parked. The app-level `Execution
 provider` picker covers the v1 use case; per-story override
   could revisit if real signal shows users wanting a different EP

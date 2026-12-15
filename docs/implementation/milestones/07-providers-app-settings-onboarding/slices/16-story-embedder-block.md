@@ -697,9 +697,9 @@ landed, so this slice extends its helpers rather than adding them.
   `title` of `Button`'s tooltip wrapper; the plays read that, as
   `button.stories.tsx` does.
 - **Panel seams (IC9).** `MemoryPanel` takes `platformKey` (default
-  `embedderPlatformKey()`) and `reindexNow` (default
-  `reindexStoryNow`), so stories render the EP line on web and inject
-  engine failures.
+  `embedderPlatformKey()`), `reindexNow` (default `reindexStoryNow`)
+  and `startSwap` (default `startStorySwap`), so stories render the EP
+  line on web and inject engine failures.
 
 ### Mutation checks
 
