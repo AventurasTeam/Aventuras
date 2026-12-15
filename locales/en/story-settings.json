@@ -213,10 +213,13 @@
   },
   "memory": {
     "heading": "Embedder",
-    "staleCount_one": "{{count}} row pending re-embed.",
-    "staleCount_other": "{{count}} rows pending re-embed.",
+    "field": {
+      "model": "Model",
+      "executionProvider": "Execution provider",
+      "effectiveDim": "Effective dim"
+    },
+    "effectiveDimHint": "Matryoshka truncation, locked at story creation.",
     "reason": {
-      "modelMissing": "The current embedding model is missing or was removed.",
       "modelNotInstalled": "The current embedding model isn't installed on this device.",
       "filesMissing": "The current embedding model is missing files: {{files}}.",
       "damaged": "The current embedding model's install is damaged.",
@@ -228,9 +231,8 @@
       "providerMissingEndpoint": "The embedding provider has no endpoint URL.",
       "pendingNextTurn": "They embed before their branch's next turn.",
       "pendingSwitch": "They embed once the switch finishes or is cancelled.",
-      "retrying": "Embed failures — retrying automatically."
+      "listingFailed": "Couldn't check whether this embedding model is installed."
     },
-    "currentModel": "Current model: {{model}}",
     "switchEmbedder": "Switch embedder",
     "swapPending": "A switch is already pending for this story.",
     "reindexNow": "Re-index this story now",
@@ -238,11 +240,38 @@
     "cancel": "Cancel",
     "busy": "An embedder operation is already running for this story.",
     "actionFailed": "That didn't work. Please try again.",
+    "embedderInitFailed": "The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers.",
+    "switchTargetUnavailable": "The model you picked can't be used right now. Check it in App Settings · Embedding models.",
     "relabelBlocked": "Can't relabel while a switch is in progress.",
     "swapPendingTitle": "Embedder switch paused",
     "swapPendingBody": "Switching this story to {{model}} was interrupted. Nothing is being embedded until you resume or cancel.",
     "cancelTooLate": "The switch finished before it could be cancelled.",
     "relabelDimMismatch": "These vectors are stored at a different size than that model reads. Re-index this story instead — relabelling would leave every embedding unreadable.",
+    "identity": {
+      "removedProvider": "Removed provider",
+      "noProvider": "No provider configured",
+      "noModel": "No model configured"
+    },
+    "ep": {
+      "override": "{{ep}} (override)",
+      "setByYou": "{{ep}} (set by you)",
+      "catalogDefault": "{{ep}} (catalog default)",
+      "default": "{{ep}} (default)"
+    },
+    "effectiveDim": {
+      "truncated": "{{dim}} dim (truncated from {{native}} dim, Matryoshka)",
+      "plain": "{{dim}} dim (Matryoshka)"
+    },
+    "banner": {
+      "pending_one": "{{count}} row pending re-embed under {{model}}.",
+      "pending_other": "{{count}} rows pending re-embed under {{model}}.",
+      "pendingNoModel_one": "{{count}} row pending re-embed.",
+      "pendingNoModel_other": "{{count}} rows pending re-embed.",
+      "unavailable": "Current embedder unavailable."
+    },
+    "reindexBroken": "Current embedder unavailable — use Switch embedder.",
+    "reindexListingFailed": "Couldn't check the installed models. Leave this tab and come back to retry.",
+    "reindexChecking": "Checking the current embedder…",
     "knobs": {
       "chapterClose": "Chapter close",
       "threshold": "Chapter threshold",

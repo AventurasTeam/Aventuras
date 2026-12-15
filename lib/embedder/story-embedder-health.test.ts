@@ -143,6 +143,8 @@ describe('resolveStoryEmbedderHealth — provider (never loading: every case pas
 })
 
 describe('storyEmbedderReasonText', () => {
+  const NO_FLAGS = { switchPending: false, listingFailed: false }
+
   it.each([
     ['no-model', 'No embedding model is configured for this story.'],
     ['no-provider', "The embedding provider isn't configured."],
@@ -158,7 +160,7 @@ describe('storyEmbedderReasonText', () => {
     ],
     ['provider-missing-endpoint', 'The embedding provider has no endpoint URL.'],
   ] satisfies [StoryEmbedderBrokenReason, string][])('gives %s its own line', (reason, line) => {
-    expect(storyEmbedderReasonText({ kind: 'broken', reason }, false)).toBe(line)
+    expect(storyEmbedderReasonText({ kind: 'broken', reason }, NO_FLAGS)).toBe(line)
   })
 
   it('names the files an install lacks', () => {
@@ -170,7 +172,7 @@ describe('storyEmbedderReasonText', () => {
           missingFiles: ['tokenizer.json', 'config.json'],
           corruptMeta: false,
         },
-        false,
+        NO_FLAGS,
       ),
     ).toBe('The current embedding model is missing files: tokenizer.json, config.json.')
   })
@@ -179,25 +181,48 @@ describe('storyEmbedderReasonText', () => {
     expect(
       storyEmbedderReasonText(
         { kind: 'broken', reason: 'model-files-missing', missingFiles: [], corruptMeta: true },
-        false,
+        NO_FLAGS,
       ),
     ).toBe("The current embedding model's install is damaged.")
   })
 
   it('gives a healthy story the next-turn line', () => {
-    expect(storyEmbedderReasonText({ kind: 'healthy' }, false)).toBe(
+    expect(storyEmbedderReasonText({ kind: 'healthy' }, NO_FLAGS)).toBe(
       "They embed before their branch's next turn.",
     )
   })
 
   it('gives a healthy story with a switch pending the switch line', () => {
-    expect(storyEmbedderReasonText({ kind: 'healthy' }, true)).toBe(
-      'They embed once the switch finishes or is cancelled.',
-    )
+    expect(
+      storyEmbedderReasonText({ kind: 'healthy' }, { switchPending: true, listingFailed: false }),
+    ).toBe('They embed once the switch finishes or is cancelled.')
   })
 
   it.each([false, true])('gives loading no line (switch pending: %s)', (switchPending) => {
-    expect(storyEmbedderReasonText({ kind: 'loading' }, switchPending)).toBeNull()
+    expect(
+      storyEmbedderReasonText({ kind: 'loading' }, { switchPending, listingFailed: false }),
+    ).toBeNull()
+  })
+
+  it.each([false, true])(
+    "says a failed listing couldn't check the install while loading (switch pending: %s)",
+    (switchPending) => {
+      expect(
+        storyEmbedderReasonText({ kind: 'loading' }, { switchPending, listingFailed: true }),
+      ).toBe("Couldn't check whether this embedding model is installed.")
+    },
+  )
+
+  it("keeps a judged health's own line when the listing failed", () => {
+    expect(
+      storyEmbedderReasonText({ kind: 'healthy' }, { switchPending: false, listingFailed: true }),
+    ).toBe("They embed before their branch's next turn.")
+    expect(
+      storyEmbedderReasonText(
+        { kind: 'broken', reason: 'provider-missing' },
+        { switchPending: false, listingFailed: true },
+      ),
+    ).toBe('The embedding provider was removed.')
   })
 })
 

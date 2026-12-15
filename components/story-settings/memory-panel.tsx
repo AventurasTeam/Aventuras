@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { ReindexConfirmDialog } from '@/components/embedder/reindex-confirm-dialog'
@@ -28,10 +28,12 @@ import {
 } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
-  getCatalogEntry,
+  embedderPlatformKey,
   isInstalledModelReady,
   providerEmbeddingBlock,
-  resolveEmbedderConfig,
+  resolveStoryEmbedderHealth,
+  storyEmbedderModelLabel,
+  type EmbedderPlatformKey,
 } from '@/lib/embedder'
 import {
   checkSwapTarget,
@@ -42,6 +44,7 @@ import {
   RelabelBlockedError,
   RelabelDimMismatchError,
   startStorySwap,
+  SwapConfigError,
 } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 import {
@@ -52,13 +55,19 @@ import {
 } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
+import { cn } from '@/lib/utils'
 
-import { memoryReasonText } from './memory-reason'
+import { resolveStoryEmbedderDisplay } from './embedder-display'
+import { EmbedderDisplayFields } from './embedder-display-fields'
+import { resolveEmbedderActionStates, resolveEmbedderBanner } from './embedder-status'
 
 const ctx = { db, runInTransaction }
 
 const declineStoryUpgrade: DeclineEmbeddingUpgradeFn = (storyId, modelId) =>
   declineEmbeddingUpgrade(storyId, modelId, ctx)
+
+const startStorySwapNow = (storyId: string, target: EmbeddingTarget) =>
+  startStorySwap(storyId, target, ctx)
 
 type MemoryPanelProps = {
   storyId: string
@@ -67,6 +76,14 @@ type MemoryPanelProps = {
   listInstalled?: () => Promise<InstalledModelInfo[]>
   /** Injectable seam for stories/tests — defaults to lib/actions' declineEmbeddingUpgrade. */
   declineUpgrade?: DeclineEmbeddingUpgradeFn
+  /** Injectable seam for stories/tests — defaults to lib/embedder-swap's reindexStoryNow. */
+  reindexNow?: (storyId: string) => Promise<unknown>
+  /** Injectable seam for stories/tests — defaults to lib/embedder-swap's startStorySwap. */
+  startSwap?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
+  /** Defaults to `embedderPlatformKey()`; null (an unknown platform) hides the EP line. */
+  platformKey?: EmbedderPlatformKey | null
+  /** Whether the Memory tab is shown; each false→true change rescans the installed models. */
+  active: boolean
   disabled?: boolean
   disabledReason?: string
 }
@@ -82,6 +99,10 @@ export function MemoryPanel({
   settings,
   listInstalled,
   declineUpgrade = declineStoryUpgrade,
+  reindexNow = reindexStoryNow,
+  startSwap = startStorySwapNow,
+  platformKey = embedderPlatformKey(),
+  active,
   disabled = false,
   disabledReason,
 }: MemoryPanelProps) {
@@ -92,7 +113,9 @@ export function MemoryPanel({
   const [reindexRowCount, setReindexRowCount] = useState<number | null>(null)
   const dialogOpen = embedderSwapStore.useSwap((s) => s.dialog?.storyId === storyId)
   const progress = embedderSwapStore.useSwap((s) => embedderSwapStore.progressFor(s, storyId))
-  const resumeOpen = settings.embedding_swap_target != null && progress == null
+  const swapMarkerStored = settings.embedding_swap_target != null
+  const reindexRunning = progress != null
+  const resumeOpen = swapMarkerStored && !reindexRunning
   // The story seam reaches the pre-flight too, so a story controls what the card's check lists.
   const preflightCheck = useCallback(
     (current: StorySettings) => checkSwapTarget(current, listInstalled),
@@ -101,13 +124,39 @@ export function MemoryPanel({
   const preflight = useSwapPreflight(settings, resumeOpen, preflightCheck)
   const lastError = embedderSwapStore.useSwap((s) => embedderSwapStore.lastErrorFor(s, storyId))
 
-  const { installed } = useInstalledModels(listInstalled)
+  const { installed, listingFailed, refresh: rescanInstalled } = useInstalledModels(listInstalled)
+  // The shell keeps every tab mounted, so being shown again is the only cue to rescan.
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) rescanInstalled()
+    wasActive.current = active
+  }, [active, rescanInstalled])
   const appEmbeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
   const appEmbeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   const appEmbeddingBackend = appSettingsStore.useAppSettings(
     (s) => s.defaultStorySettings.embeddingBackend,
   )
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
+
+  const health = resolveStoryEmbedderHealth(settings, installed, providers)
+  const display = resolveStoryEmbedderDisplay(settings, installed, providers, platformKey)
+  const banner = resolveEmbedderBanner({
+    staleTotal,
+    health,
+    modelLabel: display.modelLabel,
+    swapMarkerStored,
+    reindexRunning,
+    listingFailed,
+  })
+  const { switchEmbedder: switchState, reindexNow: reindexState } = resolveEmbedderActionStates({
+    generationBlocked: disabled,
+    generationReason: disabledReason,
+    reindexRunning,
+    swapMarkerStored,
+    health,
+    listingFailed,
+  })
+  const reindexBlocked = reindexState.disabled
 
   useEffect(() => {
     void refreshEmbeddingStatus(storyId)
@@ -138,7 +187,8 @@ export function MemoryPanel({
       .map((model) =>
         candidate(
           { modelId: model.id, backend: 'local' },
-          getCatalogEntry(model.id)?.displayName ?? model.id,
+          storyEmbedderModelLabel({ embeddingBackend: 'local', embedding_model_id: model.id }) ??
+            model.id,
           t('storySettings:swap.sourceLocal'),
         ),
       )
@@ -158,7 +208,10 @@ export function MemoryPanel({
       ...local,
       candidate(
         { modelId: appEmbeddingModelId, backend: 'provider', providerId: appEmbeddingProviderId },
-        appEmbeddingModelId,
+        storyEmbedderModelLabel({
+          embeddingBackend: 'provider',
+          embedding_model_id: appEmbeddingModelId,
+        }) ?? appEmbeddingModelId,
         provider.displayName,
       ),
     ]
@@ -191,25 +244,6 @@ export function MemoryPanel({
     appEmbeddingProviderId,
   ])
 
-  const reasonLine = useMemo(() => {
-    // A listing that hasn't landed (loading or failed) isn't empty: no false "not installed".
-    if (settings.embeddingBackend === 'local' && installed === null) return null
-    // resolveEmbedderConfig reads `settings` (the panel's own prop) directly rather
-    // than storiesStore, so this reflects exactly what the panel is showing — no
-    // dependency on a second, possibly-unsynced global read.
-    const resolution = resolveEmbedderConfig(
-      settings,
-      {
-        embeddingModelId: appEmbeddingModelId,
-        embeddingProviderId: appEmbeddingProviderId,
-        defaultStorySettings: {},
-      },
-      { installedLocal: installed ?? [] },
-    )
-    if (!resolution.ok) return memoryReasonText(resolution)
-    return staleTotal > 0 ? t('storySettings:memory.reason.retrying') : null
-  }, [settings, installed, appEmbeddingModelId, appEmbeddingProviderId, staleTotal])
-
   const {
     report: reportEngineFailure,
     resume: handleResume,
@@ -240,26 +274,36 @@ export function MemoryPanel({
   )
 
   const openReindexConfirm = useCallback(() => {
-    if (disabled) return
+    if (reindexBlocked) return
     setReindexRowCount(null)
     setReindexConfirmOpen(true)
-    // Fetched on open rather than on mount: the panel renders on every Memory
-    // tab visit, and the count only matters once the user reaches for the button.
+    // Fetched on open, not on mount: the shell mounts this panel with every tab, and the count
+    // only matters once the user reaches for the button.
     void countStoryEmbeddableRows(storyId, ctx).then(setReindexRowCount)
-  }, [storyId, disabled])
+  }, [storyId, reindexBlocked])
 
   const handleReindexNow = useCallback(async () => {
-    if (disabled) return
+    if (reindexBlocked) return
     setReindexConfirmOpen(false)
     try {
       await ensureTargetDimension(storyTarget)
-      await reindexStoryNow(storyId, ctx)
+      await reindexNow(storyId)
     } catch (error) {
       reportEngineFailure('reindex_now', error)
+      // The engine's live check read the disk, so the listing the banner reads may be behind it.
+      if (error instanceof SwapConfigError) rescanInstalled()
     } finally {
       void refreshEmbeddingStatus(storyId)
     }
-  }, [storyId, storyTarget, reportEngineFailure, ensureTargetDimension, disabled])
+  }, [
+    storyId,
+    storyTarget,
+    reportEngineFailure,
+    ensureTargetDimension,
+    reindexBlocked,
+    reindexNow,
+    rescanInstalled,
+  ])
 
   const handleCancelProgress = useCallback(() => {
     embedderSwapStore.requestCancel(storyId)
@@ -271,14 +315,15 @@ export function MemoryPanel({
       embedderSwapStore.closeDialog()
       try {
         await ensureTargetDimension(target)
-        await startStorySwap(storyId, target, ctx)
+        await startSwap(storyId, target)
       } catch (error) {
         reportEngineFailure('swap_start', error)
+        if (error instanceof SwapConfigError) rescanInstalled()
       } finally {
         void refreshEmbeddingStatus(storyId)
       }
     },
-    [storyId, reportEngineFailure, ensureTargetDimension, disabled],
+    [storyId, reportEngineFailure, ensureTargetDimension, disabled, startSwap, rescanInstalled],
   )
 
   const handleKeep = useCallback(() => {
@@ -341,50 +386,59 @@ export function MemoryPanel({
   return (
     <View testID="memory-panel" className="gap-4">
       <Heading level={3}>{t('storySettings:memory.heading')}</Heading>
-      <Text>{t('storySettings:memory.staleCount', { count: staleTotal })}</Text>
-      {reasonLine != null ? (
-        <Text size="sm" variant="muted">
-          {reasonLine}
-        </Text>
-      ) : null}
-      <Text size="sm" variant="muted">
-        {t('storySettings:memory.currentModel', { model: settings.embedding_model_id })}
-      </Text>
 
-      <View className="gap-1">
+      <EmbedderDisplayFields display={display} />
+
+      {/* Mounted before a banner shows, so its lines are announced. Empty, it cancels the gap. */}
+      <View
+        role="status"
+        aria-live="polite"
+        // Android may flatten a layout-only view away, and its live region with it.
+        collapsable={false}
+        className={cn(banner == null && '-mt-4')}
+      >
+        {banner != null ? (
+          <View testID="embedder-status" className="gap-1 rounded-md border border-warning p-3">
+            <Text size="sm" className="font-medium">
+              {banner.headline}
+            </Text>
+            {banner.reason != null ? (
+              <Text size="sm" variant="secondary">
+                {banner.reason}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+
+      <View className="flex-row flex-wrap gap-2">
         <Button
-          disabled={disabled || settings.embedding_swap_target != null || progress != null}
-          disabledReason={disabled ? disabledReason : undefined}
+          disabled={switchState.disabled}
+          disabledReason={switchState.disabledReason}
           onPress={() => {
-            if (!disabled) openEmbedderSwapDialog(storyId)
+            if (!switchState.disabled) openEmbedderSwapDialog(storyId)
           }}
         >
           <Text>{t('storySettings:memory.switchEmbedder')}</Text>
         </Button>
-        {settings.embedding_swap_target != null ? (
-          <Text size="xs" variant="muted">
-            {t('storySettings:memory.swapPending')}
-          </Text>
-        ) : null}
+        <Button
+          testID="reindex-now"
+          variant="secondary"
+          disabled={reindexState.disabled}
+          disabledReason={reindexState.disabledReason}
+          onPress={openReindexConfirm}
+        >
+          <Text>{t('storySettings:memory.reindexNow')}</Text>
+        </Button>
       </View>
-
-      <Button
-        testID="reindex-now"
-        variant="secondary"
-        disabled={disabled || settings.embedding_swap_target != null || progress != null}
-        disabledReason={disabled ? disabledReason : undefined}
-        onPress={openReindexConfirm}
-      >
-        <Text>{t('storySettings:memory.reindexNow')}</Text>
-      </Button>
 
       <ReindexConfirmDialog
         open={reindexConfirmOpen}
         onOpenChange={setReindexConfirmOpen}
         rowCount={reindexRowCount}
-        modelLabel={settings.embedding_model_id}
-        disabled={disabled}
-        disabledReason={disabledReason}
+        modelLabel={display.modelLabel ?? settings.embedding_model_id}
+        disabled={reindexState.disabled}
+        disabledReason={reindexState.disabledReason}
         onConfirm={() => void handleReindexNow()}
       />
 

@@ -13,8 +13,13 @@ export {
   effectiveExecutionProvider,
   executionProvidersFor,
   isExecutionProviderFor,
+  resolveExecutionProvider,
 } from './execution-providers'
-export type { EmbedderPlatformKey, ExecutionProviderName } from './execution-providers'
+export type {
+  EmbedderPlatformKey,
+  ExecutionProviderName,
+  ResolvedExecutionProvider,
+} from './execution-providers'
 
 export { embedderPlatformKey } from './platform-key'
 
@@ -66,13 +71,17 @@ export {
 export type { ProviderEmbeddingBlock } from './provider-support'
 
 export {
+  brokenHealthOf,
   resolveStoryEmbedderHealth,
+  storyEmbedderBrokenText,
   storyEmbedderModelLabel,
   storyEmbedderReasonText,
 } from './story-embedder-health'
 export type {
+  StoryEmbedderBrokenHealth,
   StoryEmbedderBrokenReason,
   StoryEmbedderHealth,
+  StoryEmbedderReasonOpts,
   StoryEmbedderSettings,
 } from './story-embedder-health'
 

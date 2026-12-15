@@ -1,21 +1,44 @@
 import { useCallback } from 'react'
 
+import {
+  engineFailureNotice,
+  type EngineFailureSubject,
+} from '@/components/embedder/engine-failure-copy'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
   cancelStorySwap,
   refreshEmbeddingStatus,
   resumeStorySwap,
-  SwapBusyError,
+  SwapConfigError,
 } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
 
+export type EngineOp =
+  | 'reindex_now'
+  | 'swap_start'
+  | 'resume'
+  | 'relabel'
+  | 'decline_upgrade'
+  | 'cancel_swap'
+
+// Only start/resume (the switch's target) and re-index (the current model) throw SwapConfigError.
+const SUBJECT_OF_OP: Record<EngineOp, EngineFailureSubject> = {
+  reindex_now: 'current',
+  swap_start: 'target',
+  resume: 'target',
+  relabel: 'current',
+  decline_upgrade: 'current',
+  cancel_swap: 'current',
+}
+
 export type SwapResumeActions = {
-  /** Exposed for the engine calls each surface keeps local (reindex, relabel). */
-  report: (op: string, error: unknown) => void
+  /** Exposed for the engine calls each surface keeps local. */
+  report: (op: EngineOp, error: unknown) => void
   resume: () => void
   cancelSwap: () => void
 }
@@ -31,16 +54,18 @@ export type SwapResumeActions = {
  */
 export function useSwapResumeActions(storyId: string | null): SwapResumeActions {
   const report = useCallback(
-    (op: string, error: unknown) => {
-      if (error instanceof SwapBusyError) {
-        toast.info(t('storySettings:memory.busy'))
+    (op: EngineOp, error: unknown) => {
+      const notice = engineFailureNotice(error, SUBJECT_OF_OP[op])
+      if (notice.level === 'info') {
+        toast.info(notice.message)
         return
       }
       logger.error(`embedder.${op}_failed`, {
         storyId,
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
+        ...(error instanceof SwapConfigError ? { failure: error.failure } : {}),
       })
-      toast.error(t('storySettings:memory.actionFailed'))
+      toast.error(notice.message)
     },
     [storyId],
   )

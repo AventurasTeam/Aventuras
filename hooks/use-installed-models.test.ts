@@ -125,6 +125,31 @@ describe('useInstalledModels', () => {
     await waitFor(() => expect(ids(result.current.installed)).toEqual(['acme/a']))
   })
 
+  it('reads a failed listing as failed only while no newer scan is in flight', async () => {
+    const retry = deferred<InstalledModelInfo[]>()
+    const listInstalled = vi
+      .fn<() => Promise<InstalledModelInfo[]>>()
+      .mockRejectedValueOnce(new Error('bridge gone'))
+      .mockReturnValueOnce(retry.promise)
+    const { result } = renderHook(() => useInstalledModels(listInstalled))
+    expect(result.current.listingFailed).toBe(false)
+
+    await waitFor(() => expect(result.current.listingFailed).toBe(true))
+
+    await act(async () => {
+      result.current.refresh()
+    })
+    expect(result.current.state.status).toBe('error')
+    expect(result.current.listingFailed).toBe(false)
+
+    await act(async () => {
+      retry.resolve([ready('acme/a')])
+      await retry.promise
+    })
+    expect(result.current.listingFailed).toBe(false)
+    expect(ids(result.current.installed)).toEqual(['acme/a'])
+  })
+
   it('lets every consumer mounting during one default scan share it', async () => {
     const scan = deferred<InstalledModelInfo[]>()
     embedder.listInstalledLocal.mockReturnValue(scan.promise)

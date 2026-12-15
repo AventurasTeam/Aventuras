@@ -21,7 +21,7 @@ export const storySettings = {
 
   memoryPanel: (page: Page): Locator => page.getByTestId('memory-panel'),
 
-  // The Memory tab's reason line, under the stale count (memory-panel.tsx).
+  // The banner's reason line on the Memory tab (memory-panel.tsx).
   memoryReason: (page: Page, reason: string, params?: Record<string, unknown>): Locator =>
     page.getByText(t(`storySettings:memory.reason.${reason}`, params)),
 

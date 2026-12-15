@@ -1447,3 +1447,42 @@ slice-planning gate forces its resolution before that slice is planned.
   "builds the named provider via the registry", while its mock builds
   it from the config the test holds. Both predate Slice 7.15, raised in
   its review (2026-12-14). **Settled by** rewording both.
+
+- **The Memory panel says nothing when the engine refuses an action.**
+  `reindexStoryNow`, `startStorySwap`, `resumeStorySwap` and
+  `relabelStory` resolve
+  `{ status: 'rejected', reason: 'generation in flight' }` when a turn
+  starts between the click and the call
+  (`lib/embedder-swap/app-deps.test.ts`'s user-origin hard gate pins
+  all four), and their callers ignore the result: no toast, no log.
+  Those are `handleReindexNow`, `handleReindexTarget` and
+  `handleRelabel` in `components/story-settings/memory-panel.tsx`, and
+  `resume` in `hooks/use-swap-resume-actions.ts`, which the story-open
+  resume prompt shares. Older than Slice 7.16; found by its review
+  (2026-12-15). **Settled by** toasting the refusal (`memory.busy`'s
+  kind of line), or recording that the generation gate's disabled state
+  makes it rare enough.
+
+- **A failed listing opens an empty Switch embedder picker.**
+  `MemoryPanel` builds its local candidates from `installed ?? []`
+  (`components/story-settings/memory-panel.tsx`), and
+  `Switch embedder` stays enabled while the listing has failed, so a
+  local story's picker lists no local model, not even the current one
+  (only a usable app-default provider embedder, if any), and the
+  upgrade prompt's preselect of a local default waits for a row that
+  never lands. Older than Slice 7.16; found by its review (2026-12-15).
+  **Settled by** an empty or failed state in the pick list, or
+  recording that the re-index reason's retry covers it.
+
+- **`StoryEmbedderHealth`'s files-missing variant drops
+  `ModelFilesMissing`'s link.** `lib/embedder/story-embedder-health.ts`
+  types `model-files-missing` with independent
+  `missingFiles: readonly string[]` and `corruptMeta: boolean` fields,
+  where `ModelFilesMissing` (`lib/embedder/resolve-config.ts`) pairs
+  `corruptMeta: true` with no files and `false` with at least one, so
+  `{ corruptMeta: false, missingFiles: [] }` is representable and would
+  read as files missing with none named. Older than Slice 7.16
+  (Slice 7.8's type); found by its review (2026-12-15). **Settled by**
+  `{ kind: 'broken' } & ModelFilesMissing`, whose one production
+  constructor is now `brokenHealthOf`, through which every resolver
+  failure maps.

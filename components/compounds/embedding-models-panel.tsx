@@ -168,7 +168,12 @@ export function EmbeddingModelsPanel({
   platformKey = embedderPlatformKey(),
   setModelEp = setStoredModelEp,
 }: EmbeddingModelsPanelProps) {
-  const { installed, state: installedState, refresh } = useInstalledModels(listInstalled)
+  const {
+    installed,
+    state: installedState,
+    listingFailed,
+    refresh,
+  } = useInstalledModels(listInstalled)
   const executionProviders = executionProvidersFor(platformKey)
   const backend = appSettingsStore.useAppSettings(
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
@@ -349,7 +354,6 @@ export function EmbeddingModelsPanel({
   const [curatedHandoff, setCuratedHandoff] = useState<string | null>(null)
   const [curatedNotStarted, setCuratedNotStarted] = useState(false)
   if (curatedNotStarted && installReady) setCuratedNotStarted(false)
-  const listingFailed = installedState.status === 'error' && newest === landed
   useEffect(() => {
     if (curatedHandoff === null) return
     // Live, not from render: an earlier effect in this commit (useInstalledModels') may begin one.
@@ -476,7 +480,7 @@ export function EmbeddingModelsPanel({
       <EmbeddingStatusList
         rows={statusRows}
         installed={installed}
-        installedFailed={installedState.status === 'error'}
+        installedFailed={listingFailed}
         readFailed={statusReadFailed}
         providers={providers}
         onOpenStory={openStorySettings}

@@ -42,6 +42,7 @@ import {
   sanitizeModelDirName,
   type EmbedderAppDefaults,
   type EmbedderConfig,
+  type EmbedderConfigFailure,
   type EmbedderConfigResolution,
   type EmbedderResolveOpts,
   type InstalledModelInfo,
@@ -70,8 +71,6 @@ import {
   type SwapParams,
 } from './engine'
 
-type SwapConfigReason = Extract<EmbedderConfigResolution, { ok: false }>['reason']
-
 /**
  * A second embedder operation was requested for a story while one is already
  * running. The UI disables its buttons; this typed rejection is the belt-and-
@@ -85,12 +84,14 @@ export class SwapBusyError extends Error {
 }
 
 export class SwapConfigError extends Error {
-  readonly reason: SwapConfigReason
+  readonly reason: EmbedderConfigFailure['reason']
+  readonly failure: Readonly<EmbedderConfigFailure>
 
-  constructor(storyId: string, reason: SwapConfigReason) {
-    super(`Cannot resolve an embedder config for story ${storyId}: ${reason}`)
+  constructor(storyId: string, failure: EmbedderConfigFailure) {
+    super(`Cannot resolve an embedder config for story ${storyId}: ${failure.reason}`)
     this.name = 'SwapConfigError'
-    this.reason = reason
+    this.reason = failure.reason
+    this.failure = failure
   }
 }
 
@@ -655,7 +656,7 @@ async function runStagingSwap(
         const { settings, branchIds } = await loadSwapContext(storyId, ctx)
         const target = resolveTarget(settings)
         const resolution = await resolveStorySwapConfigLive(storyId, target)
-        if (!resolution.ok) throw new SwapConfigError(storyId, resolution.reason)
+        if (!resolution.ok) throw new SwapConfigError(storyId, resolution)
         const deps = composeSwapDeps(storyId, ctx)
         embedderSwapStore.beginProgress(storyId)
         try {

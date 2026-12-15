@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -15,7 +16,8 @@ import {
   storySettingsSchema,
   type StorySettings,
 } from '@/lib/db'
-import { CORE_LOCAL_FILES } from '@/lib/embedder'
+import { CORE_LOCAL_FILES, EmbedderInitError } from '@/lib/embedder'
+import { refreshInstalledModels, SwapConfigError } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 import {
   appSettingsStore,
@@ -28,7 +30,9 @@ import {
   openEmbedderSwapDialog,
 } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
+import type { NativeApi } from '@/types/native'
 
+import { externalCell } from './external-cell'
 import { MemoryPanel, type MemoryPanelProps } from './memory-panel'
 
 const STORY_ID = 'story-1'
@@ -36,6 +40,30 @@ const MINILM = 'Xenova/all-MiniLM-L6-v2'
 const GEMMA = 'onnx-community/embeddinggemma-300m-ONNX'
 const GEMMA_LABEL = 'EmbeddingGemma 300m (multilingual)'
 const APP_DEFAULT = 'text-embedding-3-small'
+const PROVIDER_MODEL = 'text-embedding-3-large'
+const MINILM_LABEL = 'MiniLM-L6 (lightweight)'
+
+// The block's copy as the user reads it: literal, so a key or wording change fails here.
+const COPY = {
+  unavailable: 'Current embedder unavailable.',
+  nextTurn: "They embed before their branch's next turn.",
+  switchLine: 'They embed once the switch finishes or is cancelled.',
+  notInstalled: "The current embedding model isn't installed on this device.",
+  noModel: 'No embedding model is configured for this story.',
+  listingFailedLine: "Couldn't check whether this embedding model is installed.",
+  reindexBroken: 'Current embedder unavailable — use Switch embedder.',
+  reindexListingFailed:
+    "Couldn't check the installed models. Leave this tab and come back to retry.",
+  reindexChecking: 'Checking the current embedder…',
+  swapPending: 'A switch is already pending for this story.',
+  busy: 'An embedder operation is already running for this story.',
+  initFailed:
+    "The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers.",
+  actionFailed: "That didn't work. Please try again.",
+  filesMissing: 'The current embedding model is missing files: tokenizer.json.',
+  switchTargetUnavailable:
+    "The model you picked can't be used right now. Check it in App Settings · Embedding models.",
+}
 
 function buildSettings(overrides: Partial<StorySettings> = {}): StorySettings {
   return storySettingsSchema.parse({
@@ -178,6 +206,7 @@ const pendingListInstalled = () => new Promise<InstalledModelInfo[]>(() => {})
 async function seedEmbeddingDefault(
   embeddingModelId: string | null,
   embeddingBackend: 'local' | 'provider' = 'provider',
+  embeddingDim = 384,
 ) {
   const result = await hydrateAppSettings(async () => ({
     ...APP_SETTINGS_DEFAULTS,
@@ -194,7 +223,7 @@ async function seedEmbeddingDefault(
         cachedModels:
           embeddingModelId == null
             ? []
-            : [{ id: embeddingModelId, capabilities: { embeddingDim: 384 } }],
+            : [{ id: embeddingModelId, capabilities: { embeddingDim } }],
       },
     ],
     embeddingProviderId: 'prov_local',
@@ -216,6 +245,21 @@ function resetStores() {
   toastStore.__reset()
 }
 
+function switchEmbedderButton(): HTMLElement {
+  return screen.getByRole('button', { name: t('storySettings:memory.switchEmbedder') })
+}
+
+async function reindexWhenEnabled(): Promise<HTMLElement> {
+  await waitFor(() => expect(screen.getByTestId('reindex-now')).not.toBeDisabled())
+  return screen.getByTestId('reindex-now')
+}
+
+// RN-Web drops accessibilityHint, so a disabled Button's reason reaches the page as its tooltip.
+function expectDisabledWithReason(control: HTMLElement, reason: string): void {
+  expect(control).toBeDisabled()
+  expect(control.closest('[title]')).toHaveAttribute('title', reason)
+}
+
 function Harness(props: MemoryPanelProps) {
   const disabled = generationStore.useGeneration((state) => isUserEditBlocked(state.txState))
   return (
@@ -230,12 +274,31 @@ function Harness(props: MemoryPanelProps) {
   )
 }
 
+// Stands in for the settings shell, which keeps every tab mounted and hides the inactive ones.
+const tabShown = externalCell(true)
+const HIDDEN = { display: 'none' } as const
+
+function TabHarness(props: MemoryPanelProps) {
+  const active = useSyncExternalStore(tabShown.subscribe, tabShown.get)
+  return (
+    <View style={active ? undefined : HIDDEN}>
+      <Harness {...props} active={active} />
+    </View>
+  )
+}
+
+// One reference for the whole story: a new listInstalled identity reruns the hook's mount scan.
+let currentListing: () => Promise<InstalledModelInfo[]> = listInstalled
+const switchableListInstalled = fn(() => currentListing())
+
 // MemoryPanel reads module-global Zustand stores; each story resets and re-seeds them so a
 // prior story's picks never leak forward.
 const meta: Meta<typeof Harness> = {
   title: 'Compounds/StorySettings/MemoryPanel',
   component: Harness,
   parameters: { layout: 'centered' },
+  // Storybook runs on web with no desktop bridge, where the derived key is null.
+  args: { platformKey: 'linux', active: true },
   decorators: [
     (Story) => (
       <View className="w-[520px] gap-4 rounded-md bg-bg-base p-6">
@@ -249,21 +312,56 @@ export default meta
 type Story = StoryObj<typeof MemoryPanel>
 
 export const Clean: Story = {
-  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled },
+  // Truncation is provider-only, so a dim stored on a local story still shows no row.
+  args: { storyId: STORY_ID, settings: buildSettings({ effectiveDim: 512 }), listInstalled },
   beforeEach: () => {
     resetStores()
     embeddingStatusStore.setStatus(STORY_ID, 0)
   },
   play: async () => {
     expect(await screen.findByTestId('memory-panel')).toBeInTheDocument()
-    expect(screen.getByText('0 rows pending re-embed.')).toBeInTheDocument()
-    expect(screen.queryByText(t('storySettings:memory.reason.retrying'))).not.toBeInTheDocument()
-    expect(
-      screen.queryByText(t('storySettings:memory.reason.providerUnconfigured')),
-    ).not.toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: t('storySettings:memory.switchEmbedder') }),
-    ).not.toBeDisabled()
+    await reindexWhenEnabled()
+    expect(screen.queryByTestId('embedder-status')).not.toBeInTheDocument()
+    // The live region waits mounted and empty: one mounted with its banner announces nothing.
+    expect(within(screen.getByTestId('memory-panel')).getByRole('status')).toBeEmptyDOMElement()
+    expect(screen.queryByText('0 rows pending re-embed.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Current model:/)).not.toBeInTheDocument()
+    expect(screen.getByText('local')).toBeInTheDocument()
+    expect(getComputedStyle(screen.getByText('local')).fontFamily).toMatch(/mono/i)
+    expect(screen.getByText(MINILM_LABEL)).toBeInTheDocument()
+    expect(screen.getByText(MINILM)).toBeInTheDocument()
+    expect(screen.getByText('Execution provider')).toBeInTheDocument()
+    expect(screen.getByText('cpu (catalog default)')).toBeInTheDocument()
+    expect(screen.queryByText('Effective dim')).not.toBeInTheDocument()
+    expect(switchEmbedderButton()).not.toBeDisabled()
+  },
+}
+
+export const ProviderRemovedAtZeroRows: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({
+      embeddingBackend: 'provider',
+      embedding_provider_id: 'prov_gone',
+      embedding_model_id: MINILM,
+    }),
+    listInstalled,
+  },
+  beforeEach: async () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    // Landed before mount, with MiniLM installed locally: only the backend keeps its EP line off.
+    await refreshInstalledModels(listInstalled)
+  },
+  play: async () => {
+    const banner = await screen.findByTestId('embedder-status')
+    expect(within(banner).getByText(COPY.unavailable)).toBeInTheDocument()
+    expect(within(banner).getByText('The embedding provider was removed.')).toBeInTheDocument()
+    expect(screen.getByText('Removed provider')).toBeInTheDocument()
+    expect(screen.getByText(MINILM)).toBeInTheDocument()
+    expect(screen.queryByText('Execution provider')).not.toBeInTheDocument()
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexBroken)
+    expect(switchEmbedderButton()).not.toBeDisabled()
   },
 }
 
@@ -278,10 +376,15 @@ export const StaleWithReason: Story = {
     embeddingStatusStore.setStatus(STORY_ID, 12)
   },
   play: async () => {
-    expect(await screen.findByText('12 rows pending re-embed.')).toBeInTheDocument()
+    const banner = await screen.findByTestId('embedder-status')
+    // A catalog id on the provider backend is labelled raw, not with the local display name.
     expect(
-      screen.getByText(t('storySettings:memory.reason.providerUnconfigured')),
+      within(banner).getByText('12 rows pending re-embed under Xenova/all-MiniLM-L6-v2.'),
     ).toBeInTheDocument()
+    expect(within(banner).getByText("The embedding provider isn't configured.")).toBeInTheDocument()
+    expect(screen.getByText('No provider configured')).toBeInTheDocument()
+    expect(screen.getByText('provider')).toBeInTheDocument()
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexBroken)
   },
 }
 
@@ -296,28 +399,142 @@ export const ReasonModelNotInstalled: Story = {
     embeddingStatusStore.setStatus(STORY_ID, 7)
   },
   play: async () => {
-    expect(await screen.findByText('7 rows pending re-embed.')).toBeInTheDocument()
+    const banner = await screen.findByTestId('embedder-status')
+    expect(await within(banner).findByText(COPY.notInstalled)).toBeInTheDocument()
     expect(
-      await screen.findByText(t('storySettings:memory.reason.modelNotInstalled')),
+      within(banner).getByText('7 rows pending re-embed under not-a-catalog-model.'),
     ).toBeInTheDocument()
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexBroken)
+    expect(switchEmbedderButton()).not.toBeDisabled()
+    expect(screen.queryByText('Execution provider')).not.toBeInTheDocument()
   },
 }
 
-export const ReasonRetrying: Story = {
+export const StaleOnAHealthyEmbedder: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 12)
+  },
+  play: async () => {
+    const banner = await screen.findByTestId('embedder-status')
+    expect(within(screen.getByTestId('memory-panel')).getByRole('status')).toContainElement(banner)
+    expect(
+      within(banner).getByText('12 rows pending re-embed under MiniLM-L6 (lightweight).'),
+    ).toBeInTheDocument()
+    expect(await within(banner).findByText(COPY.nextTurn)).toBeInTheDocument()
+    expect(await reindexWhenEnabled()).not.toBeDisabled()
+    expect(switchEmbedderButton()).not.toBeDisabled()
+  },
+}
+
+export const HeldListingThenReleased: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: lateListInstalled },
+  beforeEach: () => {
+    resetStores()
+    releaseInstalled = null
+    embeddingStatusStore.setStatus(STORY_ID, 12)
+  },
+  play: async () => {
+    const banner = await screen.findByTestId('embedder-status')
+    expect(banner).toHaveTextContent(/^12 rows pending re-embed under MiniLM-L6 \(lightweight\)\.$/)
+    expect(screen.queryByText(COPY.notInstalled)).not.toBeInTheDocument()
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexChecking)
+
+    await waitFor(() => expect(releaseInstalled).not.toBeNull())
+    releaseInstalled?.()
+
+    expect(await within(banner).findByText(COPY.nextTurn)).toBeInTheDocument()
+    expect(await reindexWhenEnabled()).not.toBeDisabled()
+  },
+}
+
+export const ListingFailedWithStaleRows: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: failingListInstalled },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 12)
+  },
+  play: async () => {
+    await waitFor(() =>
+      expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexListingFailed),
+    )
+    const banner = screen.getByTestId('embedder-status')
+    expect(
+      within(banner).getByText('12 rows pending re-embed under MiniLM-L6 (lightweight).'),
+    ).toBeInTheDocument()
+    expect(within(banner).getByText(COPY.listingFailedLine)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.notInstalled)).not.toBeInTheDocument()
+    expect(switchEmbedderButton()).not.toBeDisabled()
+  },
+}
+
+export const ListingFailedAtZeroRows: Story = {
+  // Health is loading, not broken, so the re-index reason is the only signal.
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: failingListInstalled },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+  },
+  play: async () => {
+    await waitFor(() =>
+      expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexListingFailed),
+    )
+    expect(screen.queryByTestId('embedder-status')).not.toBeInTheDocument()
+    expect(screen.queryByText(COPY.listingFailedLine)).not.toBeInTheDocument()
+    expect(switchEmbedderButton()).not.toBeDisabled()
+  },
+}
+
+export const BlankModelIdReadsNoModelAtOnce: Story = {
+  // The listing never lands: a blank id needs none to read as unconfigured.
   args: {
     storyId: STORY_ID,
-    settings: buildSettings(),
-    listInstalled,
+    settings: buildSettings({ embedding_model_id: '' }),
+    listInstalled: pendingListInstalled,
   },
   beforeEach: () => {
     resetStores()
-    embeddingStatusStore.setStatus(STORY_ID, 3)
+    embeddingStatusStore.setStatus(STORY_ID, 0)
   },
   play: async () => {
-    // Config resolves fine (valid local model) — a non-zero stale count with
-    // no config error means transient embed failures, not a blocked config.
-    expect(await screen.findByText('3 rows pending re-embed.')).toBeInTheDocument()
-    expect(await screen.findByText(t('storySettings:memory.reason.retrying'))).toBeInTheDocument()
+    const banner = await screen.findByTestId('embedder-status')
+    expect(within(banner).getByText(COPY.unavailable)).toBeInTheDocument()
+    expect(within(banner).getByText(COPY.noModel)).toBeInTheDocument()
+    expect(screen.getByText('No model configured')).toBeInTheDocument()
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexBroken)
+    expect(switchEmbedderButton()).not.toBeDisabled()
+  },
+}
+
+export const UnknownPlatformHidesTheExecutionProvider: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled, platformKey: null },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+  },
+  play: async () => {
+    await reindexWhenEnabled()
+    expect(screen.getByText(MINILM_LABEL)).toBeInTheDocument()
+    expect(screen.queryByText('Execution provider')).not.toBeInTheDocument()
+    expect(screen.queryByText('cpu (catalog default)')).not.toBeInTheDocument()
+  },
+}
+
+export const DefaultPlatformKeyReadsTheDesktopBridge: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled, platformKey: undefined },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    const previous = window.native
+    window.native = { platform: 'linux' } as NativeApi
+    return () => {
+      window.native = previous
+    }
+  },
+  play: async () => {
+    await reindexWhenEnabled()
+    expect(screen.getByText('cpu (catalog default)')).toBeInTheDocument()
   },
 }
 
@@ -332,11 +549,14 @@ export const ReasonFilesMissing: Story = {
     embeddingStatusStore.setStatus(STORY_ID, 2)
   },
   play: async () => {
+    const banner = await screen.findByTestId('embedder-status')
+    expect(await within(banner).findByText(COPY.filesMissing)).toBeInTheDocument()
     expect(
-      await screen.findByText(
-        t('storySettings:memory.reason.filesMissing', { files: 'tokenizer.json' }),
-      ),
+      within(banner).getByText('2 rows pending re-embed under acme/broken-embedder.'),
     ).toBeInTheDocument()
+    // An installed non-catalog model without runtime.json runs CPU.
+    expect(screen.getByText('cpu (default)')).toBeInTheDocument()
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexBroken)
   },
 }
 
@@ -348,10 +568,14 @@ export const ReasonDamagedInstall: Story = {
   },
   beforeEach: () => {
     resetStores()
-    embeddingStatusStore.setStatus(STORY_ID, 2)
+    embeddingStatusStore.setStatus(STORY_ID, 0)
   },
   play: async () => {
-    expect(await screen.findByText(t('storySettings:memory.reason.damaged'))).toBeInTheDocument()
+    const banner = await screen.findByTestId('embedder-status')
+    expect(
+      await within(banner).findByText("The current embedding model's install is damaged."),
+    ).toBeInTheDocument()
+    expect(within(banner).getByText(COPY.unavailable)).toBeInTheDocument()
   },
 }
 
@@ -367,10 +591,12 @@ export const ReasonHiddenWhileInventoryLoads: Story = {
     embeddingStatusStore.setStatus(STORY_ID, 4)
   },
   play: async () => {
-    expect(await screen.findByText('4 rows pending re-embed.')).toBeInTheDocument()
-    for (const key of ['modelNotInstalled', 'modelMissing', 'retrying'] as const) {
-      expect(screen.queryByText(t(`storySettings:memory.reason.${key}`))).not.toBeInTheDocument()
+    const banner = await screen.findByTestId('embedder-status')
+    expect(banner).toHaveTextContent(/^4 rows pending re-embed under not-a-catalog-model\.$/)
+    for (const line of [COPY.notInstalled, COPY.noModel, COPY.nextTurn]) {
+      expect(screen.queryByText(line)).not.toBeInTheDocument()
     }
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexChecking)
   },
 }
 
@@ -391,6 +617,26 @@ export const CandidatesListReadyInstallsOnly: Story = {
   },
 }
 
+export const CandidatesReadTheModelLabel: Story = {
+  // GEMMA is installed locally and is the provider default: one id, two labels.
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled },
+  beforeEach: async () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    await seedEmbeddingDefault(GEMMA)
+    openEmbedderSwapDialog(STORY_ID)
+  },
+  play: async () => {
+    const localRow = await screen.findByTestId(`swap-candidate-local:${GEMMA}`)
+    expect(within(localRow).getByText(GEMMA_LABEL)).toBeInTheDocument()
+
+    const providerRow = screen.getByTestId(`swap-candidate-provider:prov_local:${GEMMA}`)
+    expect(within(providerRow).getByText(GEMMA)).toBeInTheDocument()
+    expect(within(providerRow).getByText('Local')).toBeInTheDocument()
+    expect(within(providerRow).queryByText(GEMMA_LABEL)).not.toBeInTheDocument()
+  },
+}
+
 export const ReindexConfirmGate: Story = {
   args: {
     storyId: STORY_ID,
@@ -402,7 +648,7 @@ export const ReindexConfirmGate: Story = {
     embeddingStatusStore.setStatus(STORY_ID, 0)
   },
   play: async () => {
-    await userEvent.click(await screen.findByTestId('reindex-now'))
+    await userEvent.click(await reindexWhenEnabled())
 
     // Pressing the button must open the gate rather than start embedding.
     const dialog = await screen.findByTestId('reindex-confirm')
@@ -410,12 +656,41 @@ export const ReindexConfirmGate: Story = {
     // to the countless variant instead of claiming the story has zero entries.
     expect(
       within(dialog).getByText(
-        t('storySettings:reindexConfirm.bodyUnknownCount', { model: MINILM }),
+        t('storySettings:reindexConfirm.bodyUnknownCount', { model: MINILM_LABEL }),
       ),
     ).toBeInTheDocument()
+    expect(
+      within(dialog).queryByText(
+        t('storySettings:reindexConfirm.bodyUnknownCount', { model: MINILM }),
+      ),
+    ).not.toBeInTheDocument()
 
     await userEvent.click(within(dialog).getByRole('button', { name: t('cancel') }))
     await waitFor(() => expect(screen.queryByTestId('reindex-confirm')).not.toBeInTheDocument())
+  },
+}
+
+export const ConfirmLeftOpenDisablesWhenBroken: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+  },
+  play: async () => {
+    await userEvent.click(await reindexWhenEnabled())
+    const dialog = await screen.findByTestId('reindex-confirm')
+    expect(within(dialog).getByTestId('reindex-confirm-start')).not.toBeDisabled()
+
+    // A store refresh, not a new listInstalled arg, whose change would rerun the mount scan.
+    await refreshInstalledModels(async () => INSTALLED.filter((model) => model.id !== MINILM))
+
+    await waitFor(() =>
+      expectDisabledWithReason(
+        within(dialog).getByTestId('reindex-confirm-start'),
+        COPY.reindexBroken,
+      ),
+    )
+    expect(within(dialog).getByRole('button', { name: t('cancel') })).not.toBeDisabled()
   },
 }
 
@@ -430,7 +705,7 @@ export const HardGateDisablesAnOpenReindexConfirmation: Story = {
     embeddingStatusStore.setStatus(STORY_ID, 0)
   },
   play: async () => {
-    await userEvent.click(await screen.findByTestId('reindex-now'))
+    await userEvent.click(await reindexWhenEnabled())
     const dialog = await screen.findByTestId('reindex-confirm')
 
     generationStore.startRun({
@@ -554,10 +829,12 @@ export const SwapInProgress: Story = {
     // No resume prompt while a loop is live for this story, even though the
     // swap-target marker is set.
     expect(screen.queryByTestId('memory-swap-pending-resume')).not.toBeInTheDocument()
-    expect(
+    // Live progress outranks the stored marker in both buttons' reasons.
+    expectDisabledWithReason(
       screen.getByRole('button', { name: t('storySettings:memory.switchEmbedder'), hidden: true }),
-    ).toBeDisabled()
-    expect(screen.getByTestId('reindex-now')).toBeDisabled()
+      COPY.busy,
+    )
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.busy)
     await userEvent.click(cancel)
     await waitFor(() => expect(embedderSwapStore.isCancelRequested(STORY_ID)).toBe(true))
   },
@@ -575,17 +852,20 @@ export const SwapInProgressBeforeRehydrate: Story = {
   },
   beforeEach: () => {
     resetStores()
-    embeddingStatusStore.setStatus(STORY_ID, 0)
+    embeddingStatusStore.setStatus(STORY_ID, 4)
     embedderSwapStore.setProgress({ storyId: STORY_ID, done: 2, total: 10 })
   },
   play: async () => {
     expect(
       await screen.findByText(t('storySettings:memory.reindexing', { done: 2, total: 10 })),
     ).toBeInTheDocument()
+    const banner = screen.getByTestId('embedder-status')
     expect(
-      screen.getByRole('button', { name: t('storySettings:memory.switchEmbedder') }),
-    ).toBeDisabled()
-    expect(screen.getByTestId('reindex-now')).toBeDisabled()
+      within(banner).getByText('4 rows pending re-embed under MiniLM-L6 (lightweight).'),
+    ).toBeInTheDocument()
+    expect(await within(banner).findByText(COPY.switchLine)).toBeInTheDocument()
+    expectDisabledWithReason(switchEmbedderButton(), COPY.busy)
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.busy)
   },
 }
 
@@ -597,13 +877,17 @@ export const SwapPendingMarker: Story = {
   },
   beforeEach: () => {
     resetStores()
-    embeddingStatusStore.setStatus(STORY_ID, 5)
+    embeddingStatusStore.setStatus(STORY_ID, 4)
   },
   play: async () => {
+    const banner = await screen.findByTestId('embedder-status')
     expect(
-      await screen.findByRole('button', { name: t('storySettings:memory.switchEmbedder') }),
-    ).toBeDisabled()
-    expect(screen.getByText(t('storySettings:memory.swapPending'))).toBeInTheDocument()
+      within(banner).getByText('4 rows pending re-embed under MiniLM-L6 (lightweight).'),
+    ).toBeInTheDocument()
+    expect(await within(banner).findByText(COPY.switchLine)).toBeInTheDocument()
+    expectDisabledWithReason(switchEmbedderButton(), COPY.swapPending)
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.swapPending)
+    expect(screen.queryByText(COPY.swapPending)).not.toBeInTheDocument()
     // Inline, not modal: the app-level SwapResumeHost owns the dialog, so this
     // surface stays reachable when Story Settings is opened by a cold reload.
     // It surfaces the raw swap_target marker value, not a catalog-resolved label.
@@ -613,6 +897,34 @@ export const SwapPendingMarker: Story = {
     expect(
       screen.getByText(t('storySettings:memory.swapPendingBody', { model: GEMMA })),
     ).toBeInTheDocument()
+  },
+}
+
+export const ProviderEffectiveDimTruncated: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings({
+      embeddingBackend: 'provider',
+      embedding_provider_id: 'prov_local',
+      embedding_model_id: PROVIDER_MODEL,
+      effectiveDim: 512,
+    }),
+    listInstalled,
+  },
+  beforeEach: async () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    await seedEmbeddingDefault(PROVIDER_MODEL, 'provider', 1536)
+  },
+  play: async () => {
+    expect(
+      await screen.findByText('512 dim (truncated from 1536 dim, Matryoshka)'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Effective dim')).toBeInTheDocument()
+    expect(screen.getByText('Matryoshka truncation, locked at story creation.')).toBeInTheDocument()
+    expect(screen.getByText('Local')).toBeInTheDocument()
+    expect(screen.getByText(PROVIDER_MODEL)).toBeInTheDocument()
+    expect(screen.queryByTestId('embedder-status')).not.toBeInTheDocument()
   },
 }
 
@@ -993,5 +1305,228 @@ export const KeepStaleStoreIsNotAFailure: Story = {
     await keepAfterPickingGemma()
     expect(await screen.findByText(t('storySettings:save.stale'))).toBeInTheDocument()
     expect(screen.queryByText(t('storySettings:memory.actionFailed'))).not.toBeInTheDocument()
+  },
+}
+
+function engineFailureStory(error: Error): Pick<Story, 'args' | 'beforeEach'> {
+  return {
+    args: {
+      storyId: STORY_ID,
+      settings: buildSettings(),
+      listInstalled,
+      reindexNow: fn(async (): Promise<unknown> => {
+        throw error
+      }),
+    },
+    beforeEach: () => {
+      resetStores()
+      embeddingStatusStore.setStatus(STORY_ID, 0)
+    },
+  }
+}
+
+async function confirmReindex(): Promise<void> {
+  await userEvent.click(await reindexWhenEnabled())
+  const dialog = await screen.findByTestId('reindex-confirm')
+  await userEvent.click(within(dialog).getByTestId('reindex-confirm-start'))
+}
+
+export const ReindexConfigErrorToastsItsReason: Story = {
+  ...engineFailureStory(
+    new SwapConfigError(STORY_ID, { ok: false, reason: 'model-not-installed', modelId: MINILM }),
+  ),
+  play: async ({ args }) => {
+    await confirmReindex()
+    expect(await screen.findByText(COPY.notInstalled)).toBeInTheDocument()
+    expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
+    expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+  },
+}
+
+export const ReindexInitErrorToastsCouldNotStart: Story = {
+  ...engineFailureStory(new EmbedderInitError('boom')),
+  play: async ({ args }) => {
+    await confirmReindex()
+    expect(await screen.findByText(COPY.initFailed)).toBeInTheDocument()
+    expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
+    expect(screen.queryByText(COPY.actionFailed)).not.toBeInTheDocument()
+  },
+}
+
+export const ReindexPlainErrorToastsActionFailed: Story = {
+  ...engineFailureStory(new Error('boom')),
+  play: async ({ args }) => {
+    await confirmReindex()
+    expect(await screen.findByText(COPY.actionFailed)).toBeInTheDocument()
+    expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
+    expect(screen.queryByText(COPY.initFailed)).not.toBeInTheDocument()
+    expect(screen.queryByText(COPY.notInstalled)).not.toBeInTheDocument()
+  },
+}
+
+const listMiniLmMissingTokenizer = async (): Promise<InstalledModelInfo[]> =>
+  INSTALLED.map((model) =>
+    model.id === MINILM && !model.corruptMeta
+      ? { ...model, missingFiles: ['tokenizer.json'] }
+      : model,
+  )
+
+// The engine's live check reads the disk; the listing the banner reads changes only by a rescan.
+export const RefusedReindexRescansTheListing: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings(),
+    listInstalled: switchableListInstalled,
+    reindexNow: fn(async (): Promise<unknown> => {
+      throw new SwapConfigError(STORY_ID, {
+        ok: false,
+        reason: 'model-files-missing',
+        modelId: MINILM,
+        corruptMeta: false,
+        missingFiles: ['tokenizer.json'],
+      })
+    }),
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    currentListing = listInstalled
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await reindexWhenEnabled())
+    const dialog = await screen.findByTestId('reindex-confirm')
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    currentListing = listMiniLmMissingTokenizer
+    await userEvent.click(within(dialog).getByTestId('reindex-confirm-start'))
+
+    await waitFor(() =>
+      expect(currentToasts().map((item) => item.message)).toEqual([COPY.filesMissing]),
+    )
+    expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
+    expect(switchableListInstalled).toHaveBeenCalledTimes(2)
+    const banner = await screen.findByTestId('embedder-status')
+    expect(within(banner).getByText(COPY.unavailable)).toBeInTheDocument()
+    expect(within(banner).getByText(COPY.filesMissing)).toBeInTheDocument()
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexBroken)
+  },
+}
+
+export const RefusedSwitchStartToastsTheTargetLine: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings(),
+    listInstalled: switchableListInstalled,
+    startSwap: fn(async (): Promise<unknown> => {
+      throw new SwapConfigError(STORY_ID, {
+        ok: false,
+        reason: 'model-not-installed',
+        modelId: GEMMA,
+      })
+    }),
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    currentListing = listInstalled
+  },
+  play: async ({ args }) => {
+    await reindexWhenEnabled()
+    await userEvent.click(switchEmbedderButton())
+    await userEvent.click(await screen.findByTestId(`swap-candidate-local:${GEMMA}`))
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.next') }))
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    currentListing = async () => INSTALLED.filter((model) => model.id !== GEMMA)
+    await userEvent.click(await screen.findByTestId('swap-reindex'))
+
+    expect(await screen.findByText(COPY.switchTargetUnavailable)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.notInstalled)).not.toBeInTheDocument()
+    expect(args.startSwap).toHaveBeenCalledWith(STORY_ID, { modelId: GEMMA, backend: 'local' })
+    expect(switchableListInstalled).toHaveBeenCalledTimes(2)
+  },
+}
+
+function tabStory(
+  listing: () => Promise<InstalledModelInfo[]>,
+  shownAtMount: boolean,
+  staleRows = 0,
+): Pick<Story, 'args' | 'beforeEach' | 'render'> {
+  return {
+    args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: switchableListInstalled },
+    render: (args) => <TabHarness {...args} />,
+    beforeEach: () => {
+      resetStores()
+      embeddingStatusStore.setStatus(STORY_ID, staleRows)
+      currentListing = listing
+      releaseInstalled = null
+      tabShown.set(shownAtMount)
+    },
+  }
+}
+
+async function hideTab(): Promise<void> {
+  tabShown.set(false)
+  await waitFor(() => expect(screen.getByTestId('memory-panel')).not.toBeVisible())
+}
+
+async function showTab(): Promise<void> {
+  tabShown.set(true)
+  await waitFor(() => expect(screen.getByTestId('memory-panel')).toBeVisible())
+}
+
+export const ReselectingTheTabRescans: Story = {
+  ...tabStory(listInstalled, true),
+  play: async () => {
+    await reindexWhenEnabled()
+    // The mount scan only: being shown at mount is no reselect.
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    await hideTab()
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    await showTab()
+    await waitFor(() => expect(switchableListInstalled).toHaveBeenCalledTimes(2))
+  },
+}
+
+export const FirstShowAfterAHiddenMountRescans: Story = {
+  ...tabStory(listInstalled, false),
+  play: async () => {
+    await reindexWhenEnabled()
+    expect(screen.getByTestId('memory-panel')).not.toBeVisible()
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    await showTab()
+    await waitFor(() => expect(switchableListInstalled).toHaveBeenCalledTimes(2))
+  },
+}
+
+export const RetryAfterAFailedListingReadsAsChecking: Story = {
+  ...tabStory(failingListInstalled, true, 12),
+  play: async () => {
+    await waitFor(() =>
+      expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexListingFailed),
+    )
+    expect(
+      within(screen.getByTestId('embedder-status')).getByText(COPY.listingFailedLine),
+    ).toBeInTheDocument()
+
+    currentListing = lateListInstalled
+    await hideTab()
+    await showTab()
+
+    await waitFor(() =>
+      expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexChecking),
+    )
+    expect(screen.getByTestId('embedder-status')).toHaveTextContent(
+      /^12 rows pending re-embed under MiniLM-L6 \(lightweight\)\.$/,
+    )
+
+    await waitFor(() => expect(releaseInstalled).not.toBeNull())
+    releaseInstalled?.()
+
+    expect(await reindexWhenEnabled()).not.toBeDisabled()
+    expect(await screen.findByText(COPY.nextTurn)).toBeInTheDocument()
   },
 }

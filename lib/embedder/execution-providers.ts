@@ -6,6 +6,10 @@ export type EmbedderPlatformKey = 'android' | 'ios' | 'linux' | 'macos' | 'windo
 
 export type ExecutionProviderName = 'cpu' | 'xnnpack' | 'nnapi' | 'coreml' | 'dml'
 
+export type ResolvedExecutionProvider =
+  | { ep: ExecutionProviderName; source: RuntimeEp['source'] }
+  | { ep: 'cpu'; source: 'default' }
+
 // electron/embedder/execution-providers.ts keeps a copy for main, which can't import lib/; a test
 // pins the two.
 export const PLATFORM_EXECUTION_PROVIDERS: Readonly<
@@ -34,19 +38,29 @@ export function isExecutionProviderFor(
 }
 
 /**
- * The EP a session runs under: `runtime.json`'s, else a curated model's platform `default_ep`, else
- * CPU; each only if the platform's table holds it (a folder from another device may name another).
+ * The EP a session runs under, and its origin: `runtime.json`'s, else a curated model's platform
+ * `default_ep`, else CPU; each only if the platform's table holds it (folders move across devices).
  */
+export function resolveExecutionProvider(
+  runtimeEp: RuntimeEp | undefined,
+  catalogEntry: CatalogModelEntry | undefined,
+  key: EmbedderPlatformKey,
+): ResolvedExecutionProvider {
+  if (runtimeEp !== undefined && isExecutionProviderFor(key, runtimeEp.ep)) {
+    return { ep: runtimeEp.ep, source: runtimeEp.source }
+  }
+  const catalogDefault = catalogEntry?.default_ep[key]
+  if (catalogDefault !== undefined && isExecutionProviderFor(key, catalogDefault)) {
+    return { ep: catalogDefault, source: 'catalog' }
+  }
+  return { ep: 'cpu', source: 'default' }
+}
+
+/** `resolveExecutionProvider`'s EP; CPU on an unknown platform. */
 export function effectiveExecutionProvider(
   runtimeEp: RuntimeEp | undefined,
   catalogEntry: CatalogModelEntry | undefined,
   key: EmbedderPlatformKey | null,
 ): ExecutionProviderName {
-  if (key === null) return 'cpu'
-  if (runtimeEp !== undefined && isExecutionProviderFor(key, runtimeEp.ep)) return runtimeEp.ep
-  const catalogDefault = catalogEntry?.default_ep[key]
-  if (catalogDefault !== undefined && isExecutionProviderFor(key, catalogDefault)) {
-    return catalogDefault
-  }
-  return 'cpu'
+  return key === null ? 'cpu' : resolveExecutionProvider(runtimeEp, catalogEntry, key).ep
 }

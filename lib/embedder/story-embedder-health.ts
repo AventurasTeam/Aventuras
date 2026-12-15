@@ -1,10 +1,14 @@
 import type { ProviderInstance, StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
-import { getCatalogEntry } from './catalog'
+import { getCatalogEntry, type CatalogModelEntry } from './catalog'
 import type { InstalledModelInfo } from './installed'
 import { providerEmbeddingBlock } from './provider-support'
-import { resolveEmbedderConfig, type EmbedderAppDefaults } from './resolve-config'
+import {
+  resolveEmbedderConfig,
+  type EmbedderAppDefaults,
+  type EmbedderConfigFailure,
+} from './resolve-config'
 
 export type StoryEmbedderSettings = Pick<
   StorySettings,
@@ -32,6 +36,8 @@ export type StoryEmbedderHealth =
       corruptMeta: boolean
     }
 
+export type StoryEmbedderBrokenHealth = Extract<StoryEmbedderHealth, { kind: 'broken' }>
+
 type ProviderFields = Pick<ProviderInstance, 'id' | 'type' | 'endpoint'>
 
 // A story's own settings are always passed, so the resolver never falls back to these.
@@ -44,8 +50,8 @@ const UNUSED_APP_DEFAULTS: EmbedderAppDefaults = {
 const isBlank = (value: string | undefined): boolean => value === undefined || value.trim() === ''
 
 /**
- * Whether the story can embed now. Local is `loading` until the listing lands, never reading as
- * not installed before the scan; a blank id needs no listing.
+ * Whether the story can embed now. Local stays `loading` with no ready listing (in flight or
+ * failed), never reading as not installed; a blank id needs no listing.
  */
 export function resolveStoryEmbedderHealth(
   settings: StoryEmbedderSettings,
@@ -59,16 +65,7 @@ export function resolveStoryEmbedderHealth(
   const resolved = resolveEmbedderConfig(settings, UNUSED_APP_DEFAULTS, {
     installedLocal: installed ?? [],
   })
-  if (!resolved.ok) {
-    return resolved.reason === 'model-files-missing'
-      ? {
-          kind: 'broken',
-          reason: 'model-files-missing',
-          missingFiles: resolved.missingFiles,
-          corruptMeta: resolved.corruptMeta,
-        }
-      : { kind: 'broken', reason: resolved.reason }
-  }
+  if (!resolved.ok) return brokenHealthOf(resolved)
   if (resolved.config.backend === 'local') return { kind: 'healthy' }
   const { providerId } = resolved.config
   const provider = providers.find((candidate) => candidate.id === providerId)
@@ -77,14 +74,26 @@ export function resolveStoryEmbedderHealth(
   return block === null ? { kind: 'healthy' } : { kind: 'broken', reason: block }
 }
 
+export function brokenHealthOf(failure: EmbedderConfigFailure): StoryEmbedderBrokenHealth {
+  return failure.reason === 'model-files-missing'
+    ? {
+        kind: 'broken',
+        reason: 'model-files-missing',
+        missingFiles: failure.missingFiles,
+        corruptMeta: failure.corruptMeta,
+      }
+    : { kind: 'broken', reason: failure.reason }
+}
+
 /** A local catalog model's display name; any other id raw, a provider's catalog-id copy too. */
 export function storyEmbedderModelLabel(
   settings: Pick<StorySettings, 'embeddingBackend' | 'embedding_model_id'>,
+  catalogEntryFor: (modelId: string) => CatalogModelEntry | undefined = getCatalogEntry,
 ): string | null {
   const id = settings.embedding_model_id
   if (isBlank(id)) return null
   if (settings.embeddingBackend !== 'local') return id
-  return getCatalogEntry(id)?.displayName ?? id
+  return catalogEntryFor(id)?.displayName ?? id
 }
 
 const REASON_KEY = {
@@ -97,17 +106,33 @@ const REASON_KEY = {
   'provider-missing-endpoint': 'providerMissingEndpoint',
 } as const satisfies Record<StoryEmbedderBrokenReason, string>
 
-/** The banner's reason line: healthy stale rows await the next turn or switch; loading has none. */
+export type StoryEmbedderReasonOpts = {
+  /** Healthy stale rows read as awaiting the switch, not the next turn. */
+  switchPending: boolean
+  /** The installed listing failed; read only while health is `loading`. */
+  listingFailed: boolean
+}
+
+/**
+ * A story's reason line: healthy stale rows await the next turn or switch; loading has none,
+ * unless the listing failed, which is never read as "not installed".
+ */
 export function storyEmbedderReasonText(
   health: StoryEmbedderHealth,
-  switchPending: boolean,
+  opts: StoryEmbedderReasonOpts,
 ): string | null {
-  if (health.kind === 'loading') return null
+  if (health.kind === 'loading') {
+    return opts.listingFailed ? t('storySettings:memory.reason.listingFailed') : null
+  }
   if (health.kind === 'healthy') {
-    return switchPending
+    return opts.switchPending
       ? t('storySettings:memory.reason.pendingSwitch')
       : t('storySettings:memory.reason.pendingNextTurn')
   }
+  return storyEmbedderBrokenText(health)
+}
+
+export function storyEmbedderBrokenText(health: StoryEmbedderBrokenHealth): string {
   if (health.reason === 'model-files-missing') {
     return health.corruptMeta
       ? t('storySettings:memory.reason.damaged')

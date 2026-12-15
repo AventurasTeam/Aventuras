@@ -990,6 +990,34 @@ change amends the scope above.
   `buildEmbeddingModel`. Default: the fixed name, the workaround
   comment going with it.
 
+- **The standalone re-index drops the probe's failure kind.**
+  `MemoryPanel`'s `ensureTargetDimension`
+  (`components/story-settings/memory-panel.tsx`) rethrows a failed
+  `ensureProviderEmbeddingDim` result as a plain `Error`, dropping its
+  `kind` (`init`, `call`, `endpoint-changed`), so the toast reads
+  `memory.actionFailed`. This slice's probe gate stops the swap
+  dialog's `Re-index this story` and `Relabel` before their commit, but
+  `Re-index this story now` probes the story's own model at its commit,
+  ungated. Found at Slice 7.16's review (2026-12-15). Default: map
+  `kind: 'init'` to `EmbedderInitError`, so the toast names the
+  embedder.
+
+- **A re-probe below a story's effective dim.** A provider model
+  re-probed at a smaller native dimension under the same id leaves a
+  story's `effectiveDim` above it: `Test embedder` on the default card
+  overwrites the stored dimension (`recordProviderEmbeddingDim`'s
+  `json_patch`, `lib/actions/settings/providers.ts`), and so does a
+  model-list refresh that reports one
+  (`lib/actions/settings/catalog-store.ts`).
+  [The swap rule](#the-swap-rule) keeps `effectiveDim` for a target
+  naming the story's own model, as `storySwapResolveInput`
+  (`lib/embedder-swap/app-deps.ts`) keeps it for every target today, so
+  a re-index stores vectors at the smaller dimension while the story
+  declares the larger one, and Story Settings reads
+  `<N> dim (Matryoshka)`. Found at Slice 7.16's review
+  (2026-12-15). Default: the probe's write, or the next re-index, drops
+  an `effectiveDim` the new native dimension can't serve.
+
 ## Implementation notes
 
 _Populated at finish: notable deviations from the plan and resolved developer decisions._

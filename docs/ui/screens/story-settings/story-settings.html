@@ -933,7 +933,7 @@
             <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 4px;">
               <code style="font-size: 11px;">Xenova/all-MiniLM-L6-v2</code>
             </div>
-            <div style="font-size: 10px; color: var(--ink-faint);">execution provider: <code>cpu</code> (catalog default)</div>
+            <div id="embedder-ep-line" style="font-size: 10px; color: var(--ink-faint);">execution provider: <code>cpu</code> (catalog default)</div>
           </div>
         </div>
 
@@ -945,11 +945,11 @@
         -->
         <div class="field-row">
           <div class="field-label">effective dim
-            <span class="hint">Matryoshka truncation, locked at creation</span>
+            <span class="hint">Matryoshka truncation, locked at story creation</span>
           </div>
           <div style="font-size: 12px;">
             <code style="font-size: 11px;">1024 dim</code>
-            <span style="color: var(--ink-faint); font-size: 11px;">&middot; truncated from 3072 native</span>
+            <span style="color: var(--ink-faint); font-size: 11px;">(truncated from 3072 dim, Matryoshka)</span>
           </div>
         </div>
 
@@ -961,7 +961,7 @@
         <div id="staleness-preview" style="display: none; margin: 8px 0;">
           <div class="warn-box" style="background: #fdf6e7; border-color: #d8c79b; border-left-color: #b89540; color: #6b5520;">
             <div id="staleness-headline" style="font-size: 12px; margin-bottom: 4px;"><b>12 rows pending re-embed</b> under MiniLM-L6 (lightweight).</div>
-            <div id="staleness-reason" style="font-size: 11px; color: var(--ink-muted);">Reason: model is not installed on this device.</div>
+            <div id="staleness-reason" style="font-size: 11px; color: var(--ink-muted);">The current embedding model isn't installed on this device.</div>
           </div>
         </div>
 
@@ -1495,29 +1495,39 @@
   const stalenessHeadline = document.getElementById('staleness-headline');
   const stalenessReason = document.getElementById('staleness-reason');
   const reindexNowBtn = document.getElementById('reindex-now-btn');
-  if (stalenessToggle && stalenessPreview && stalenessHeadline && stalenessReason && reindexNowBtn) {
+  const embedderEpLine = document.getElementById('embedder-ep-line');
+  if (stalenessToggle && stalenessPreview && stalenessHeadline && stalenessReason && reindexNowBtn && embedderEpLine) {
+    const brokenReason = 'Current embedder unavailable — use Switch embedder.';
     const embedderStates = [
-      { label: 'healthy', show: false, reindexDisabled: false },
+      { label: 'healthy', show: false, reindexReason: null },
       {
         label: 'stale (model removed)',
         show: true,
         headline: '<b>12 rows pending re-embed</b> under MiniLM-L6 (lightweight).',
-        reason: 'Reason: model is not installed on this device.',
-        reindexDisabled: true
+        reason: "The current embedding model isn't installed on this device.",
+        reindexReason: brokenReason
       },
       {
         label: 'unavailable (0 stale)',
         show: true,
         headline: '<b>Current embedder unavailable.</b>',
-        reason: 'Reason: configured provider was removed.',
-        reindexDisabled: true
+        reason: "The current embedding model's install is damaged.",
+        reindexReason: brokenReason
       },
       {
         label: 'stale (healthy config)',
         show: true,
         headline: '<b>4 rows pending re-embed</b> under MiniLM-L6 (lightweight).',
         reason: "They embed before their branch's next turn.",
-        reindexDisabled: false
+        reindexReason: null
+      },
+      {
+        label: 'listing failed (12 stale)',
+        show: true,
+        headline: '<b>12 rows pending re-embed</b> under MiniLM-L6 (lightweight).',
+        reason: "Couldn't check whether this embedding model is installed.",
+        reindexReason: "Couldn't check the installed models. Leave this tab and come back to retry.",
+        hideEp: true
       }
     ];
     let embedderIdx = 0;
@@ -1531,8 +1541,9 @@
         stalenessHeadline.innerHTML = st.headline;
         stalenessReason.textContent = st.reason;
       }
-      reindexNowBtn.style.opacity = st.reindexDisabled ? '0.45' : '1';
-      reindexNowBtn.title = st.reindexDisabled ? 'Current embedder unavailable — use Switch embedder' : '';
+      reindexNowBtn.style.opacity = st.reindexReason ? '0.45' : '1';
+      reindexNowBtn.title = st.reindexReason || '';
+      embedderEpLine.style.display = st.hideEp ? 'none' : '';
     });
   }
 
