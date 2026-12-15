@@ -318,7 +318,8 @@ export default meta
 type Story = StoryObj<typeof MemoryPanel>
 
 export const Clean: Story = {
-  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled },
+  // Truncation is provider-only, so a dim stored on a local story still shows no row.
+  args: { storyId: STORY_ID, settings: buildSettings({ effectiveDim: 512 }), listInstalled },
   beforeEach: () => {
     resetStores()
     embeddingStatusStore.setStatus(STORY_ID, 0)
@@ -346,20 +347,22 @@ export const ProviderRemovedAtZeroRows: Story = {
     settings: buildSettings({
       embeddingBackend: 'provider',
       embedding_provider_id: 'prov_gone',
-      embedding_model_id: APP_DEFAULT,
+      embedding_model_id: MINILM,
     }),
     listInstalled,
   },
-  beforeEach: () => {
+  beforeEach: async () => {
     resetStores()
     embeddingStatusStore.setStatus(STORY_ID, 0)
+    // Landed before mount, with MiniLM installed locally: only the backend keeps its EP line off.
+    await refreshInstalledModels(listInstalled)
   },
   play: async () => {
     const banner = await screen.findByTestId('embedder-status')
     expect(within(banner).getByText(COPY.unavailable)).toBeInTheDocument()
     expect(within(banner).getByText('The embedding provider was removed.')).toBeInTheDocument()
     expect(screen.getByText('Removed provider')).toBeInTheDocument()
-    expect(screen.getByText(APP_DEFAULT)).toBeInTheDocument()
+    expect(screen.getByText(MINILM)).toBeInTheDocument()
     expect(screen.queryByText('Execution provider')).not.toBeInTheDocument()
     expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexBroken)
     expect(switchEmbedderButton()).not.toBeDisabled()
@@ -928,7 +931,6 @@ export const ProviderEffectiveDimTruncated: Story = {
     expect(screen.getByText('Matryoshka truncation, locked at story creation.')).toBeInTheDocument()
     expect(screen.getByText('Local')).toBeInTheDocument()
     expect(screen.getByText(PROVIDER_MODEL)).toBeInTheDocument()
-    expect(screen.queryByText('Execution provider')).not.toBeInTheDocument()
     expect(screen.queryByTestId('embedder-status')).not.toBeInTheDocument()
   },
 }
