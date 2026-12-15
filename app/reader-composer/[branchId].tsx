@@ -668,7 +668,7 @@ function ReaderComposerBody({
     }
 
     setHydration({ branchId, status: 'loading' })
-    void openRouteStory(branchId)
+    void openRouteStory(branchId, () => !cancelled)
       .then((result) => {
         if (cancelled) return
         if (result.status === 'ok' && result.branchId === branchId) {
