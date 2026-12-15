@@ -159,7 +159,7 @@ listing.
   aggregate read the same words. The aggregate passes the stored marker;
   this block passes the marker or a running re-index, since a staging
   run's marker reaches the stores only after the engine settles
-  (`lib/embedder-swap/app-deps.ts:744-746`).
+  (`lib/embedder-swap/app-deps.ts:672-675`).
   Each of the eight reasons has its own line; `model-files-missing`
   names the files, or reads as a damaged install when `corruptMeta`.
   `loading` has none, unless the listing failed: then it reads that the
@@ -169,7 +169,7 @@ listing.
   Story Settings shows today,
   which is wrong for most such rows: a stale flag before a sync is the
   normal dirty state (retrieval.md), the drain warms only the open branch
-  of the open story (`lib/embedder-swap/app-deps.ts:763-781`), and turns
+  of the open story (`lib/embedder-swap/app-deps.ts:908-914`), and turns
   are refused while a switch is pending (`lib/actions/turns/submit-turn.ts:123`,
   `lib/actions/turns/regenerate-turn.ts:151`). Settled at Slice 7.8's
   planning (its D2), whose PR made the canon edit:
@@ -270,14 +270,16 @@ reads the installed listing from 7.5's shared state.
   zero, so the banner may appear after the tab opens but never shows a
   count that isn't this story's.
 - **A failed listing.** A listing that fails gives the helper `null` too
-  (`hooks/use-installed-models.ts:60`), which would hold a local story at
+  (`hooks/use-installed-models.ts:36`), which would hold a local story at
   `loading`, and `Re-index this story now` disabled, for good. When the
   installed state is an error and no newer scan is in flight, the block
   says so: the banner's reason line, when it shows, is the shared
   reason text's listing-failed line, and `Re-index this story now`'s
   reason says the listing failed in place of the loading one. The
   helper still never reads a failure as "not installed". Leaving the
-  Memory tab and coming back rescans, and so retries (Open questions).
+  Memory tab and coming back rescans, and so retries
+  ([Open questions](#open-questions) → **Reselecting Story Settings ·
+  Memory doesn't rescan the installed models**).
 - **`Switch embedder`.** Disabled during in-flight generation (the
   `disabled` prop the route passes), while a re-index runs
   (`progress != null`) and while a switch marker is stored; enabled when
@@ -644,8 +646,9 @@ landed, so this slice extends its helpers rather than adding them.
   Criterion 5 keeps the caller grep, and criterion 8's grep excludes
   the About tab's OS display names. Criteria 1–4 and 21 were met by
   7.8's helpers and tests and were verified, not rebuilt.
-- **An EP from another device (D2, Open question 2).** The line shows
-  what runs. `resolveExecutionProvider` in
+- **An EP from another device (D2).** Settled at planning under
+  [Open questions](#open-questions) → **An EP from another device**.
+  The line shows what runs. `resolveExecutionProvider` in
   `lib/embedder/execution-providers.ts` filters `runtimeEp` through
   the platform's table and returns where the EP came from, and
   `effectiveExecutionProvider` delegates to it. A foreign or
@@ -662,8 +665,9 @@ landed, so this slice extends its helpers rather than adding them.
 
 ### Implementer choices
 
-- **The failed listing (IC2, Open question 4).** "Failed" is the
-  store's `error` with no newer refresh in flight
+- **The failed listing (IC2).** Settled at planning under
+  [Open questions](#open-questions) → **The listing-failed state**.
+  "Failed" is the store's `error` with no newer refresh in flight
   (`useInstalledModels().listingFailed`, 7.8's rule); a retry in
   flight reads as checking. The banner's line folds into
   `storyEmbedderReasonText` as `listingFailed`, read only while health
@@ -673,7 +677,9 @@ landed, so this slice extends its helpers rather than adding them.
   `settings:embedding.status.listingFailed` is gone. At zero stale
   rows a failed listing shows no banner, and the re-index reason is
   the only signal.
-- **Rescan on reselect (IC3, Open question 5).** The route passes
+- **Rescan on reselect (IC3).** Settled at planning under
+  [Open questions](#open-questions) → **Reselecting Story Settings ·
+  Memory doesn't rescan the installed models**. The route passes
   `active` to `MemoryPanel`. Each change from hidden to shown after
   mount calls `useInstalledModels`' non-coalesced `refresh`, which is
   also the failed listing's retry. The re-index reason's wording is the
@@ -713,7 +719,7 @@ once restored.
 | The `darwin` → `macos` mapping                                              | `lib/embedder/platform-key.ts`                  | `maps the desktop bridge platform darwin to macos`                             |
 | `storyEmbedderModelLabel` returns the raw id for every model (criterion 20) | `lib/embedder/story-embedder-health.ts`         | story `Candidates Read The Model Label`                                        |
 | `listingFailed` without the in-flight rule                                  | `hooks/use-installed-models.ts`                 | `reads a failed listing as failed only while no newer scan is in flight`       |
-| The reselect effect refreshes whenever `active` is true                     | `components/story-settings/memory-panel.tsx`    | story `Reselect While Shown Does Not Rescan`                                   |
+| The reselect effect refreshes whenever `active` is true                     | `components/story-settings/memory-panel.tsx`    | story `Reselecting The Tab Rescans`                                            |
 | The reselect effect never refreshes                                         | `components/story-settings/memory-panel.tsx`    | story `Reselecting The Tab Rescans`                                            |
 
 ### Records
