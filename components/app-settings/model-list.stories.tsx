@@ -102,6 +102,7 @@ const ADD = {
   open: t('settings:providers.models.sections.addCustom.open'),
   input: t('settings:providers.models.sections.addCustom.inputLabel'),
   empty: t('settings:providers.models.sections.addCustom.empty'),
+  submit: t('settings:providers.models.sections.addCustom.submit'),
 }
 const SEARCH = t('settings:providers.models.sections.searchLabel')
 const REVEAL = 'Reveal the deep row'
@@ -500,6 +501,70 @@ export const AddCustomKeepsTheTextWhenItFails: Story = {
     await waitFor(() => expect(args.handlers.addCustomId).toHaveBeenCalledTimes(1), WAIT)
     await settle()
     expect(input).toHaveValue('new-model')
+  },
+}
+
+let rejectedAdd = Promise.withResolvers<boolean>()
+
+/** A handler that rejects reads as a failed add: the text stays and `Add` takes a press again. */
+export const AddCustomKeepsTheTextWhenItRejects: Story = {
+  args: { handlers: handlers({ addCustomId: fn(() => rejectedAdd.promise) }) },
+  beforeEach: async () => {
+    rejectedAdd = Promise.withResolvers<boolean>()
+    await seed([SMALL])()
+  },
+  play: async ({ args }) => {
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await userEvent.type(input, 'new-model{Enter}')
+    await waitFor(() => expect(args.handlers.addCustomId).toHaveBeenCalledTimes(1), WAIT)
+    const submit = screen.getByRole('button', { name: ADD.submit })
+    expect(submit).toHaveAttribute('aria-disabled', 'true')
+    const escaped: unknown[] = []
+    const onEscape = (event: PromiseRejectionEvent) => {
+      escaped.push(event.reason)
+      event.preventDefault()
+    }
+    window.addEventListener('unhandledrejection', onEscape)
+    try {
+      rejectedAdd.reject(new Error('The write threw'))
+      await waitFor(() => expect(submit).not.toHaveAttribute('aria-disabled'), WAIT)
+      expect(input).toHaveValue('new-model')
+      await settle()
+      expect(escaped).toEqual([])
+    } finally {
+      window.removeEventListener('unhandledrejection', onEscape)
+    }
+  },
+}
+
+let heldAdd = Promise.withResolvers<boolean>()
+
+/** Text typed while an add runs is the next id: the add landing leaves it in place. */
+export const AddCustomKeepsTextTypedWhileItRuns: Story = {
+  args: { handlers: handlers({ addCustomId: fn(() => heldAdd.promise) }) },
+  beforeEach: async () => {
+    heldAdd = Promise.withResolvers<boolean>()
+    await seed([SMALL])()
+  },
+  play: async ({ args }) => {
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await userEvent.type(input, 'new-model{Enter}')
+    await waitFor(() => expect(args.handlers.addCustomId).toHaveBeenCalledTimes(1), WAIT)
+    await userEvent.type(input, '-2')
+    expect(input).toHaveValue('new-model-2')
+    heldAdd.resolve(true)
+    await waitFor(
+      () =>
+        expect(screen.getByRole('button', { name: ADD.submit })).not.toHaveAttribute(
+          'aria-disabled',
+        ),
+      WAIT,
+    )
+    expect(input).toHaveValue('new-model-2')
   },
 }
 
