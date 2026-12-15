@@ -546,18 +546,18 @@ describe('the fetched-list predicate through the writers', () => {
     expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(true)
   })
 
-  it('reads false once a custom id an empty fetch kept is removed, its entry left behind', async () => {
+  it('reads false once a custom id an empty fetch kept is removed, its entry dropped', async () => {
     await storeProviders([{ ...P1, customModelIds: ['c2'], cachedModels: [{ id: 'c2' }] }])
     expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', []), ctx())).toBe('landed')
 
     await removeCustomModelId('p1', 'c2', ctx())
 
     expect(rowProvider('p1')?.customModelIds).toStrictEqual([])
-    expect(rowProvider('p1')?.cachedModels).toStrictEqual([{ id: 'c2' }])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([])
     expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(false)
   })
 
-  it('reads false once a custom id probed after an empty fetch is removed, its entry left behind', async () => {
+  it('reads false once a custom id probed after an empty fetch is removed, its entry dropped', async () => {
     await storeProviders([{ ...P1, customModelIds: ['c3'] }])
     expect(await storeModelCatalog('p1', fetchedFrom('http://x/v1', []), ctx())).toBe('landed')
     expect(
@@ -569,9 +569,7 @@ describe('the fetched-list predicate through the writers', () => {
 
     await removeCustomModelId('p1', 'c3', ctx())
 
-    expect(rowProvider('p1')?.cachedModels).toStrictEqual([
-      { id: 'c3', capabilities: { embedding: true, embeddingDim: 384 } },
-    ])
+    expect(rowProvider('p1')?.cachedModels).toStrictEqual([])
     expect(hasFetchedModelList(rowProvider('p1') ?? {})).toBe(false)
   })
 })

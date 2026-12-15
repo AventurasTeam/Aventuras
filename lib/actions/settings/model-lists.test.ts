@@ -172,12 +172,16 @@ describe('addCustomModelId / removeCustomModelId', () => {
     expect('customModelIds' in s.provider('p2')).toBe(false)
   })
 
-  it('removes the id from customModelIds alone, keeping its favourite, overrides and cache', async () => {
+  it('drops the id’s cached entry when no fetch listed it, keeping its favourite and overrides', async () => {
     const seeded: ProviderInstance = {
       ...P1,
       favoriteModelIds: ['c'],
       customModelIds: ['c', 'd'],
-      cachedModels: [{ id: 'c', capabilities: { embedding: true, embeddingDim: 768 } }],
+      cachedModels: [
+        { id: 'listed', capabilities: { embedding: false }, listed: true },
+        { id: 'c', capabilities: { embedding: true, embeddingDim: 768 } },
+      ],
+      cachedAt: 1000,
       capabilityOverrides: { c: { embedding: true } },
       contextWindowOverrides: { c: 4096 },
     }
@@ -185,7 +189,55 @@ describe('addCustomModelId / removeCustomModelId', () => {
 
     await removeCustomModelId('p1', 'c', s.ctx)
 
-    expect(s.provider('p1')).toEqual({ ...seeded, customModelIds: ['d'] })
+    expect(s.runInTransaction).toHaveBeenCalledTimes(1)
+    expect(s.provider('p1')).toEqual({
+      ...seeded,
+      customModelIds: ['d'],
+      cachedModels: [{ id: 'listed', capabilities: { embedding: false }, listed: true }],
+    })
+  })
+
+  it('keeps the id’s cached entry when the last fetch listed it', async () => {
+    const seeded: ProviderInstance = {
+      ...P1,
+      favoriteModelIds: ['c'],
+      customModelIds: ['c'],
+      cachedModels: [{ id: 'c', capabilities: { contextWindow: 8192 }, listed: true }],
+      cachedAt: 1000,
+      capabilityOverrides: { c: { reasoning: true } },
+    }
+    const s = await seed(seeded)
+
+    await removeCustomModelId('p1', 'c', s.ctx)
+
+    expect(s.provider('p1')).toEqual({ ...seeded, customModelIds: [] })
+  })
+
+  it('changes nothing for an id that is not custom, its unlisted cached entry included', async () => {
+    const s = await seed({
+      ...P1,
+      customModelIds: ['c'],
+      cachedModels: [
+        { id: 'listed', capabilities: { embedding: false }, listed: true },
+        { id: 'probed', capabilities: { embedding: true, embeddingDim: 384 } },
+      ],
+    })
+    const before = s.row().providers
+
+    await removeCustomModelId('p1', 'probed', s.ctx)
+
+    expect(s.runInTransaction).toHaveBeenCalledTimes(1)
+    expect(s.row().providers).toBe(before)
+  })
+
+  it('leaves a provider with no cache without one', async () => {
+    const { cachedModels: _cache, ...uncached } = P1
+    const s = await seed({ ...uncached, customModelIds: ['c'] })
+
+    await removeCustomModelId('p1', 'c', s.ctx)
+
+    expect(s.provider('p1').customModelIds).toEqual([])
+    expect('cachedModels' in s.provider('p1')).toBe(false)
   })
 })
 
