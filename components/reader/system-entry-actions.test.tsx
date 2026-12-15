@@ -5,7 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MANUAL_CLOSE_REFUSAL, type OwedCloseRun } from '@/lib/actions'
 import { describeContextWindow, describeReplyCutOff } from '@/lib/ai'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
-import { entryMetadataSchema, type StorySettings, type SystemFailureMeta } from '@/lib/db'
+import {
+  APP_SETTINGS_DEFAULTS,
+  entryMetadataSchema,
+  type StorySettings,
+  type SystemFailureMeta,
+} from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
@@ -17,7 +22,13 @@ import {
   type RejectedStart,
   type TxResult,
 } from '@/lib/pipeline'
-import { embedderSwapStore, generationStore, type RunState } from '@/lib/stores'
+import {
+  appSettingsStore,
+  embedderSwapStore,
+  generationStore,
+  hydrateAppSettings,
+  type RunState,
+} from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import type { PassRefusal } from './send-run'
@@ -49,6 +60,7 @@ const router = vi.hoisted(() => ({
 vi.mock('expo-router', () => ({ useRouter: () => router }))
 
 beforeEach(() => {
+  appSettingsStore.__reset()
   embedderSwapStore.__reset()
   generationStore.__reset()
   router.navigate.mockReset()
@@ -74,6 +86,40 @@ function inFlightRun(storyId: string): RunState {
     interruptible: null,
     beforeTurn: false,
   }
+}
+
+// App Settings' chain as `Set window`'s fallback reads it at the press: a model per slot.
+async function storeModelChain(): Promise<void> {
+  const model = (modelId: string) => ({ providerId: 'prov_local', modelId })
+  const result = await hydrateAppSettings(async () => ({
+    ...APP_SETTINGS_DEFAULTS,
+    providers: [
+      {
+        id: 'prov_local',
+        type: 'openai-compatible',
+        displayName: 'Local',
+        apiKey: '',
+        favoriteModelIds: [],
+      },
+    ],
+    profiles: [
+      {
+        id: 'prof_narrative',
+        kind: 'narrative',
+        name: 'Narrative',
+        modelRef: model('seed/narrative'),
+      },
+      {
+        id: 'prof_classifier',
+        kind: 'agent',
+        name: 'Classifier',
+        modelRef: model('seed/classifier'),
+      },
+      { id: 'prof_lore', kind: 'agent', name: 'Lore', modelRef: model('seed/lore') },
+    ],
+    assignments: { classifier: 'prof_classifier', 'lore-mgmt': 'prof_lore' },
+  }))
+  expect(result).toEqual({ status: 'ok' })
 }
 
 const EMBEDDER_INIT: PipelineError = {
@@ -1576,10 +1622,9 @@ describe('useSystemEntryActions', () => {
     expect(actions.onRetry).toBe(onRetry)
   })
 
-  // `Set window` is the window's remedy, hidden until App Settings has its editor (M7.1).
-  it('offers Retry and no fix action on a close window entry', () => {
+  it('offers Set window beside Retry on a close window entry', () => {
     const actions = actionsFor(toCloseFailureMeta(CLOSE_OVERFLOW, undefined))
-    expect(actions.fixAction).toBeUndefined()
+    expect(actions.fixAction?.label).toBe(t('reader:systemEntry.setWindow'))
     expect(actions.onRetry).toBe(onRetry)
   })
 
@@ -1621,10 +1666,9 @@ describe('useSystemEntryActions', () => {
     },
   )
 
-  // The window's remedy is `Set window`, not the profile.
-  it('offers no fix action for a cut-off at the window', () => {
+  it('offers Set window beside Retry for a cut-off at the window', () => {
     const actions = actionsFor({ kind: 'reply-cut-off', failure: 'window' })
-    expect(actions.fixAction).toBeUndefined()
+    expect(actions.fixAction?.label).toBe(t('reader:systemEntry.setWindow'))
     expect(actions.onRetry).toBe(onRetry)
   })
 
@@ -1718,9 +1762,150 @@ describe('useSystemEntryActions', () => {
       ).toBe('Fix story override')
     })
 
-    it('offers no fix for a window cut-off under an override either', () => {
-      const failure = { kind: 'reply-cut-off', failure: 'window' }
-      expect(actionsFor(failure, 'story_1', { narrative: MODEL }).fixAction).toBeUndefined()
+    // The window's remedy names a model, not whose settings the call ran on.
+    it('offers Set window, never Fix story override, for a window cut-off under an override', async () => {
+      await storeModelChain()
+      const legacy = actionsFor({ kind: 'reply-cut-off', failure: 'window' }, 'story_1', {
+        narrative: MODEL,
+      })
+      expect(legacy.fixAction?.label).toBe(t('reader:systemEntry.setWindow'))
+      act(() => legacy.fixAction?.onPress())
+      expect(router.push).toHaveBeenLastCalledWith(
+        '/settings?tab=providers&providerId=prov_local&modelId=qwen3-32b&edit=window',
+      )
+      const persisted = actionsFor(
+        {
+          kind: 'reply-cut-off',
+          failure: 'window',
+          modelRef: { providerId: 'prov_local', modelId: 'llama3.1:70b' },
+        },
+        'story_1',
+        { narrative: MODEL },
+      )
+      act(() => persisted.fixAction?.onPress())
+      expect(router.push).toHaveBeenLastCalledWith(
+        '/settings?tab=providers&providerId=prov_local&modelId=llama3.1%3A70b&edit=window',
+      )
+      expect(router.navigate).not.toHaveBeenCalled()
+    })
+  })
+
+  // reader-composer.md → Transient pipeline failures: `Set window` opens the failing model's window
+  // editor, from the model the entry persisted, else its slot's model as it stands at the press.
+  describe('Set window', () => {
+    const SET_WINDOW = t('reader:systemEntry.setWindow')
+    const LLAMA = { modelId: 'llama3.1:70b' } as const
+    const windowHref = (encodedModelId: string) =>
+      `/settings?tab=providers&providerId=prov_local&modelId=${encodedModelId}&edit=window`
+
+    beforeEach(async () => {
+      await storeModelChain()
+    })
+
+    it.each([
+      [
+        "a turn's window entry",
+        toSystemFailureMeta({ ...CLOSE_OVERFLOW, target: 'narrative' }, undefined),
+      ],
+      [
+        "a pass's window entry",
+        toPassFailureMeta(
+          { held: false, error: { ...CLOSE_OVERFLOW, target: 'classifier' } },
+          undefined,
+        ),
+      ],
+      ["a close's window entry", toCloseFailureMeta(CLOSE_OVERFLOW, undefined)],
+      [
+        "a turn's window cut",
+        toSystemFailureMeta({ ...TURN_CUT, ...LLAMA, cause: 'window', window: 65_536 }, undefined),
+      ],
+      [
+        "a pass's window cut",
+        toPassFailureMeta(
+          { held: false, error: { ...PASS_CUT, ...LLAMA, cause: 'window', window: 65_536 } },
+          undefined,
+        ),
+      ],
+      [
+        "a close's window cut",
+        toCloseFailureMeta({ ...CLOSE_CUT, ...LLAMA, cause: 'window', window: 65_536 }, undefined),
+      ],
+    ] as const)(
+      'offers Set window beside Retry on %s, to the model it names',
+      (_label, failure) => {
+        const actions = actionsFor(failure)
+        expect(actions.fixAction?.label).toBe(SET_WINDOW)
+        expect(actions.onRetry).toBe(onRetry)
+        act(() => actions.fixAction?.onPress())
+        expect(router.push).toHaveBeenCalledTimes(1)
+        expect(router.push).toHaveBeenCalledWith(windowHref('llama3.1%3A70b'))
+      },
+    )
+
+    // The gate is the cause, not the stored model: every cut-off now carries one.
+    it('keeps Fix profile on a max-output cut, though it names its model', () => {
+      const failure = toSystemFailureMeta(TURN_CUT, undefined)
+      expect(failure.modelRef).toEqual({ providerId: 'prov_local', modelId: 'qwen3-32b' })
+      expect(actionsFor(failure).fixAction?.label).toBe('Fix profile')
+    })
+
+    it.each([
+      [
+        'a turn entry',
+        { kind: 'context-window', failure: 'check', target: 'narrative' },
+        'seed%2Fnarrative',
+      ],
+      [
+        'a pass entry',
+        { kind: 'context-window', failure: 'provider', target: 'classifier', pass: 'failed' },
+        'seed%2Fclassifier',
+      ],
+      [
+        'a close entry that named no target',
+        { kind: 'reply-cut-off', failure: 'window', close: 'failed' },
+        'seed%2Flore',
+      ],
+    ] as const)("pushes the slot's current model for %s written without one", (_l, failure, id) => {
+      const actions = actionsFor(failure)
+      act(() => actions.fixAction?.onPress())
+      expect(router.push).toHaveBeenCalledWith(windowHref(id))
+    })
+
+    it("follows the story's override of the slot", () => {
+      const actions = actionsFor(
+        { kind: 'context-window', failure: 'check', target: 'narrative' },
+        'story_1',
+        { narrative: { providerId: 'prov_local', modelId: 'story/override' } },
+      )
+      expect(actions.fixAction?.label).toBe(SET_WINDOW)
+      act(() => actions.fixAction?.onPress())
+      expect(router.push).toHaveBeenCalledWith(windowHref('story%2Foverride'))
+      expect(router.navigate).not.toHaveBeenCalled()
+    })
+
+    it('opens the Providers tab when the slot resolves to nothing', () => {
+      appSettingsStore.__reset()
+      const failure = { kind: 'context-window', failure: 'check', target: 'narrative' }
+      const actions = actionsFor(failure)
+      act(() => actions.fixAction?.onPress())
+      expect(router.push).toHaveBeenCalledWith('/settings?tab=providers')
+    })
+
+    // The slot's model as it stands when pressed, not when the entry rendered.
+    it('reads the slot at the press', async () => {
+      appSettingsStore.__reset()
+      const actions = actionsFor({ kind: 'context-window', failure: 'check', target: 'narrative' })
+      await storeModelChain()
+      act(() => actions.fixAction?.onPress())
+      expect(router.push).toHaveBeenCalledWith(windowHref('seed%2Fnarrative'))
+    })
+
+    it('pushes with no story-leave guard while a run on the story is in flight', () => {
+      generationStore.startRun(inFlightRun('story_1'))
+      const actions = actionsFor(toCloseFailureMeta(CLOSE_OVERFLOW, undefined))
+      act(() => actions.fixAction?.onPress())
+      expect(router.push).toHaveBeenCalledTimes(1)
+      expect(router.push).toHaveBeenCalledWith(windowHref('llama3.1%3A70b'))
     })
   })
 })
@@ -1889,13 +2074,12 @@ describe('window and capability-hint entries', () => {
       expect(router.push).toHaveBeenCalledWith('/settings?tab=profiles')
     })
 
-    // `Set window` is the window's remedy, hidden until App Settings has its editor.
-    it('offers Retry and no fix action on a window entry, turn or pass', () => {
+    it('offers Set window beside Retry on a window entry, turn or pass', () => {
       const turn = actionsFor(toSystemFailureMeta(TURN_WINDOW, SUBMISSION))
-      expect(turn.fixAction).toBeUndefined()
+      expect(turn.fixAction?.label).toBe(t('reader:systemEntry.setWindow'))
       expect(turn.onRetry).toBe(onRetry)
       const pass = actionsFor(toPassFailureMeta({ held: false, error: PASS_OVERFLOW }, undefined))
-      expect(pass.fixAction).toBeUndefined()
+      expect(pass.fixAction?.label).toBe(t('reader:systemEntry.setWindow'))
       expect(pass.onRetry).toBe(onRetry)
     })
 

@@ -9,6 +9,7 @@ import {
   type ContextWindowFailure,
   type ReplyCutOffFailure,
   type ResolveFailureKind,
+  type ResolveModelConfig,
   type StoryOverrideTarget,
 } from '@/lib/ai'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
@@ -29,7 +30,7 @@ import {
   type RejectedStart,
   type TxResult,
 } from '@/lib/pipeline'
-import { openEmbedderSwapDialog } from '@/lib/stores'
+import { appSettingsStore, openEmbedderSwapDialog } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
 import { keptSubmissionText } from './composer-draft'
@@ -46,6 +47,7 @@ import {
   turnCutOffContent,
 } from './cut-off-copy'
 import type { PassRefusal } from './send-run'
+import { setWindowHref, setWindowLabel } from './set-window'
 
 export type SystemEntryFixAction = { label: string; onPress: () => void } | undefined
 
@@ -602,6 +604,37 @@ export function useProfileFixAction(
   }, [enabled, overridden, storyId, router])
 }
 
+// A window failure's remedy, on any entry (reader-composer.md → Transient pipeline failures).
+function offersSetWindowFix(failure: SystemFailureMeta): boolean {
+  return (
+    failure.kind === 'context-window' ||
+    (failure.kind === 'reply-cut-off' && failure.failure === 'window')
+  )
+}
+
+// Read at the press, so an entry written before C9 follows the slot as it stands then.
+function modelConfigNow(storyModels: StorySettings['models'] | undefined): ResolveModelConfig {
+  const { providers, profiles, assignments } = appSettingsStore.getAppSettings()
+  return { providers, profiles, assignments, storyModels }
+}
+
+/** `Set window` to the failing model's window editor; App Settings opens above the story. */
+function useSetWindowFixAction(
+  failure: SystemFailureMeta | undefined,
+  storyModels: StorySettings['models'] | undefined,
+): SystemEntryFixAction {
+  const router = useRouter()
+  return useMemo(() => {
+    if (failure === undefined || !offersSetWindowFix(failure)) return undefined
+    const { modelRef } = failure
+    const slot = profileFixSlot(failure)
+    return {
+      label: setWindowLabel(),
+      onPress: () => router.push(setWindowHref(modelRef, slot, modelConfigNow(storyModels))),
+    }
+  }, [failure, storyModels, router])
+}
+
 export function useSystemEntryActions(
   failure: SystemFailureMeta | undefined,
   onRetry: () => void,
@@ -616,19 +649,19 @@ export function useSystemEntryActions(
     overridden,
   )
   const embedderFix = useEmbedderFixAction(failure?.kind === 'embedder' ? storyId : null)
-  // None for context-window: `Set window` needs App Settings' window editor and a model target.
   const profileFix = useProfileFixAction(
     (failure?.kind === 'reply-cut-off' && offersProfileFix(failure.failure)) ||
       (failure?.kind === 'provider' && isCapabilityHintTag(failure.failure)),
     overridden,
     storyId,
   )
+  const windowFix = useSetWindowFixAction(failure, storyModels)
   // A held branch can't run a pass, and a resolved entry has nothing left to retry, so either
   // offers Dismiss alone. The fix gates are kind-exclusive, so the `??` order carries no meaning.
   const retryWithheld =
     failure?.pass === 'held' || failure?.pass === 'resolved' || failure?.close === 'resolved'
   return {
     onRetry: retryWithheld ? undefined : onRetry,
-    fixAction: embedderFix ?? configFix ?? profileFix,
+    fixAction: embedderFix ?? configFix ?? profileFix ?? windowFix,
   }
 }

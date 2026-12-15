@@ -257,6 +257,7 @@
     "fixDefault": "Fix default",
     "fixOverride": "Fix story override",
     "switchEmbedder": "Switch embedder",
+    "setWindow": "Set window",
     "failureMessage": "Generation failed. Retry to try again.",
     "blockedDetail": "blocked by another operation ({{reason}})",
     "passRetryBlocked": "Memory update couldn't start.",
