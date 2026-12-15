@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import type { ProviderInstance } from '@/lib/db'
 
+import { gatedPassReply, passProbe } from '../flows/classifier-pass'
 import { waitForTurnTerminal } from '../flows/turn'
 import { currentBranchId, entryIdOf, pollEntryIdOf, queryApp } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
@@ -10,6 +11,7 @@ import { launchApp, type LaunchedApp } from '../harness/launch'
 import { startMockLlm, type MockLlm } from '../harness/mock-llm'
 import {
   createSeededUserDataDir,
+  parkClassifierWatermarkAtLastReply,
   removeUserDataDir,
   setClassifierCadence,
   setContextWindowOverride,
@@ -17,6 +19,7 @@ import {
 } from '../harness/seed'
 import { chrome } from '../locators/chrome'
 import { home } from '../locators/home'
+import { memoryBanner } from '../locators/memory-banner'
 import { reader } from '../locators/reader'
 import { appSettings } from '../locators/settings'
 import { toast } from '../locators/toast'
@@ -190,7 +193,8 @@ test.describe('context window — a turn over a configured window', () => {
     expect(await storedWindow(page, SEED_MODEL)).toBe(WINDOW)
 
     await reader.setWindow(entry).click()
-    // A guard would hold the push, so the URL moving with no dialog up is the proof nothing asked.
+    // The story is idle here, so no leave dialog is expected either way: the busy case is pinned
+    // in components/reader/system-entry-actions.test.tsx, and the toast's below.
     await page.waitForURL(/\/settings/)
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
     await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
@@ -230,8 +234,10 @@ test.describe('context window — a provider overflow, then the truncation cross
     await installEmbedderModel(userDataDir)
     mock = await startMockLlm()
     setProviderEndpoint(seeded.dbPath, mock.url)
-    // No pass chains under these turns, so each test reads only its narrative's effects.
-    setClassifierCadence(seeded.dbPath, 'story_hero', 100)
+    // A turn writes two entries: with the watermark at the last reply, the first three turns
+    // (retried overflow, usage, under-reported) owe one pass, after the third.
+    setClassifierCadence(seeded.dbPath, 'story_hero', 6)
+    parkClassifierWatermarkAtLastReply(seeded.dbPath, 'br_hero_main')
     app = await launchApp({ userDataDir, cleanupUserData: true })
   })
 
@@ -240,6 +246,11 @@ test.describe('context window — a provider overflow, then the truncation cross
     await mock?.close()
     removeUserDataDir(userDataDir)
   })
+
+  const { passCalls, heldPass, runOutcome } = passProbe(
+    () => app.window,
+    () => mock,
+  )
 
   async function send(action: string, reply: string): Promise<void> {
     mock.setNarrative(reply)
@@ -333,15 +344,21 @@ test.describe('context window — a provider overflow, then the truncation cross
     const page = app.window
     const branchId = await currentBranchId(page, 'story_hero')
 
+    // The turn's pass is held, so the story is busy when the toast's action is pressed: a leave
+    // guard on that push would ask.
+    mock.setStructured('periodic-classifier', gatedPassReply('E2E-WINDOW-HELD'))
+    mock.holdNextStructured('periodic-classifier')
+    const calls = passCalls()
     mock.underReportNextUsage()
     await send('E2E-USAGE-U2 I look back at the river.', 'E2E-USAGE-R2 the ferry is already gone.')
 
-    // The toast dismisses itself after 5 s: read its text and press its action before any DB
-    // round trip.
+    // The toast dismisses itself after 5 s: read its text and wait only on the banner before
+    // pressing its action.
     await expect(truncationToast()).toBeVisible({ timeout: 10_000 })
     const toastText = (await truncationToast().textContent())?.trim() ?? ''
+    await expect(memoryBanner.updating(page)).toBeVisible()
     await toast.action(page, toastText, t('common:truncationSetWindow')).click()
-    // App Settings opens above the story, past no guard, while the turn may still be committing.
+    // App Settings opens above the story, past no leave dialog, with the pass still in flight.
     await page.waitForURL(/\/settings/)
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
     const editor = appSettings.windowEditor(page, SEED_MODEL)
@@ -351,6 +368,13 @@ test.describe('context window — a provider overflow, then the truncation cross
     await expect(editor).toBeHidden()
     await chrome.back(page).click()
     await page.waitForURL(/\/reader-composer\//)
+    const pass = await heldPass(calls)
+    expect(await runOutcome(pass)).toBeNull()
+    await expect(memoryBanner.updating(page)).toBeVisible()
+
+    mock.releaseStructured()
+    await expect.poll(() => runOutcome(pass), { timeout: 20_000 }).toBe('completed')
+    await expect(memoryBanner.updating(page)).toBeHidden()
 
     const replyId = await pollEntryIdOf(page, branchId, 'E2E-USAGE-R2')
     const reported = await promptTotal(page, replyId)
