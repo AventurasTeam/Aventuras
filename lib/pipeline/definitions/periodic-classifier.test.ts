@@ -44,7 +44,6 @@ import {
   clearBuffers,
   configureDiagnosticsGate,
   getDiagnosticsSnapshot,
-  makeLogger,
 } from '@/lib/diagnostics'
 import {
   characterRelationshipsStore,
@@ -71,11 +70,13 @@ import {
   periodicClassifierPhase,
 } from './periodic-classifier'
 import { realDeltaActionPort } from '../__tests__/harness'
+import { phaseContextFor } from '../__tests__/phase-context'
 import { definePipeline } from '../authoring/define'
 import { __resetRegistry, getPipeline } from '../authoring/registry'
 import { configureDeltaActionPort, type DeltaActionPort } from '../runtime/action-port'
 import { pipelineEventBus } from '../runtime/event-bus'
 import { runPipeline, startPipeline, type RunCtx } from '../runtime/orchestrator'
+import { preflightSnapshot } from '../runtime/preflight'
 import type { PhaseContext, PhaseResult, Pipeline, TxResult } from '../types'
 
 vi.mock('@/lib/ai', async (importOriginal) => ({
@@ -221,16 +222,13 @@ async function ctxWith(opts: {
   })
 
   return {
-    ctx: {
+    ctx: phaseContextFor({
       actionId: 'a1',
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log: makeLogger('a1'),
       runInTransaction: async () => undefined,
       db: observed as PhaseContext['db'],
       storyId: 's1',
       branchId: 'b1',
-    },
+    }),
     watermarks,
     status,
     clamp,
@@ -1198,10 +1196,10 @@ describe('periodicClassifierPhase', () => {
       vi.mocked(generateStructured).mockImplementation(realGenerateStructured)
     })
 
-    async function runOnFakeClock(h: Harness) {
+    async function runOnFakeClock(ctx: PhaseContext) {
       vi.useFakeTimers()
       try {
-        const pass = drain(h.ctx)
+        const pass = drain(ctx)
         // Past the longest case: two 900 s attempts and the backoff between them.
         await vi.advanceTimersByTimeAsync(2_000_000)
         return await pass
@@ -1210,21 +1208,25 @@ describe('periodicClassifierPhase', () => {
       }
     }
 
-    // After ctxWith, which resets the stores.
-    async function wireClassifier(timeout?: number): Promise<void> {
+    // After ctxWith (resets the stores); snapshot taken after the write, as pre-flight would.
+    async function wireClassifier(h: Harness, timeout?: number): Promise<PhaseContext> {
       const [profile] = CLASSIFIER_WIRED_CONFIG.profiles
       await hydrateAppSettings(async () => ({
         ...CLASSIFIER_WIRED_CONFIG,
         profiles: [{ ...profile, ...(timeout !== undefined ? { timeout } : {}) }],
       }))
+      return {
+        ...h.ctx,
+        runSettings: preflightSnapshot(currentStoryStore.getCurrentStory()?.settings),
+      }
     }
 
     it('fails the pass after its second attempt at the profile timeout, each attempt bounded', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
-      await wireClassifier(30)
+      const ctx = await wireClassifier(h, 30)
       vi.mocked(runProviderCall).mockImplementation(stall)
 
-      const { events, result } = await runOnFakeClock(h)
+      const { events, result } = await runOnFakeClock(ctx)
 
       const failure = timedOut('classifier: timeout after 30000ms')
       expect(timeline()).toEqual([
@@ -1244,12 +1246,12 @@ describe('periodicClassifierPhase', () => {
     // A cancel after a bound has already fired must not surface that earlier timeout as a failure.
     it('does not reclassify a late-cancel as a timeout once the outer signal aborts', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
-      await wireClassifier()
+      const ctx = await wireClassifier(h)
       vi.mocked(runProviderCall).mockImplementation(stall)
       const controller = new AbortController()
       vi.useFakeTimers()
       try {
-        const pass = drain({ ...h.ctx, abortSignal: controller.signal })
+        const pass = drain({ ...ctx, abortSignal: controller.signal })
         // The first attempt's 300 s bound expires; the retry starts after the 500 ms backoff.
         await vi.advanceTimersByTimeAsync(300_000 + 500)
         expect(timeline()).toEqual([
@@ -1272,10 +1274,10 @@ describe('periodicClassifierPhase', () => {
 
     it('lets a profile timeout run each attempt longer than five minutes', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
-      await wireClassifier(900)
+      const ctx = await wireClassifier(h, 900)
       vi.mocked(runProviderCall).mockImplementation(stall)
 
-      await runOnFakeClock(h)
+      await runOnFakeClock(ctx)
 
       expect(timeline()).toEqual([
         [0, 900_000],
@@ -1286,10 +1288,10 @@ describe('periodicClassifierPhase', () => {
     // classifier.md → Status block: the status keeps the bare cause, the run's error the prefix.
     it('bounds each attempt at 300000 ms when the profile sets no timeout, keeping the two causes apart', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
-      await wireClassifier()
+      const ctx = await wireClassifier(h)
       vi.mocked(runProviderCall).mockImplementation(stall)
 
-      const { result } = await runOnFakeClock(h)
+      const { result } = await runOnFakeClock(ctx)
 
       expect(timeline()).toEqual([
         [0, 300_000],
@@ -1305,7 +1307,7 @@ describe('periodicClassifierPhase', () => {
     // A story override names a model, not a profile, so no profile timeout reaches it.
     it("bounds a story override's attempts at 300000 ms, whatever the agent's profile says", async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
-      await wireClassifier(30)
+      const ctx = await wireClassifier(h, 30)
       currentStoryStore.set({
         storyId: 's1',
         branchId: 'b1',
@@ -1317,7 +1319,7 @@ describe('periodicClassifierPhase', () => {
       })
       vi.mocked(runProviderCall).mockImplementation(stall)
 
-      await runOnFakeClock(h)
+      await runOnFakeClock(ctx)
 
       expect(timeline()).toEqual([
         [0, 300_000],
@@ -1327,7 +1329,7 @@ describe('periodicClassifierPhase', () => {
 
     it('lands its writes when the first attempt times out and the second returns', async () => {
       const h = await ctxWith({ processedThrough: 0, headPosition: 2 })
-      await wireClassifier()
+      const ctx = await wireClassifier(h)
       const reply = extraction({
         happenings: [{ title: 'A', sourceTurn: 't1', involvements: [], awareness: [] }],
       })
@@ -1335,7 +1337,7 @@ describe('periodicClassifierPhase', () => {
         .mockImplementationOnce(stall)
         .mockResolvedValueOnce(providerReply(reply))
 
-      const { events, result } = await runOnFakeClock(h)
+      const { events, result } = await runOnFakeClock(ctx)
 
       expect(timeline()).toEqual([[0, 300_000]])
       expect(result).toEqual({ status: 'completed' })

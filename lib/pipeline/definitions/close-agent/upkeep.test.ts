@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyDeltaAction } from '@/lib/actions/delta/apply-delta-action'
 import { generateToolStep, type ResolveModelConfig } from '@/lib/ai'
 import { branches, emptyEntityState, entities, type StoryMode } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { resetAllStores } from '@/lib/stores'
 
 import { IDENTITY_READ_FIELDS, identityTask } from './identity'
@@ -24,6 +23,7 @@ import {
 import { closeLedgerOf } from '../close-intermediates'
 import { closePhaseContext, drainApplying, stepWith } from './__tests__/agent-loop'
 import { putHappening } from './__tests__/close-awareness-fixture'
+import { phaseContextFor } from '../../__tests__/phase-context'
 
 vi.mock('@/lib/ai', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -218,16 +218,13 @@ function promptContextFor(
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
-    phase: {
+    phase: phaseContextFor({
       actionId,
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log: makeLogger(actionId),
       db: fx.ctx.db,
       runInTransaction: fx.ctx.runInTransaction,
       storyId: fx.storyId,
       branchId: fx.branchId,
-    },
+    }),
     taskEntryIds,
     config: START_CONFIG,
   }

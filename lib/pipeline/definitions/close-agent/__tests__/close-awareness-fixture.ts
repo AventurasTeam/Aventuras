@@ -3,10 +3,10 @@ import { and, eq } from 'drizzle-orm'
 import { applyDeltaAction } from '@/lib/actions/delta/apply-delta-action'
 import type { ResolveModelConfig } from '@/lib/ai'
 import { chapters, emptyEntityState, entities, happeningAwareness, happenings } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 
 import { closePhaseContext } from './agent-loop'
+import { phaseContextFor } from '../../../__tests__/phase-context'
 import type { PhaseContext } from '../../../types'
 import type { CloseFixture } from '../../__tests__/close-fixture'
 import { setCloseRange } from '../../close-intermediates'
@@ -307,16 +307,15 @@ export function promptContextFor(
     survivorOf: () => undefined,
     landedCalls: () => 0,
     clusterOf: () => undefined,
-    phase: {
+    phase: phaseContextFor({
       actionId,
       abortSignal,
       intermediates,
-      log: makeLogger(actionId),
       db: fx.ctx.db,
       runInTransaction: fx.ctx.runInTransaction,
       storyId: fx.storyId,
       branchId: fx.branchId,
-    },
+    }),
     taskEntryIds: chapterOf(fx),
     config: START_CONFIG,
   }

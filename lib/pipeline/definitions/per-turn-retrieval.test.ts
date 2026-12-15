@@ -52,6 +52,7 @@ import { createPhaseDb, hydrateEntries, resetPhaseDb, type PhaseDb } from './__t
 import { RETRIEVAL_INTERMEDIATE_KEY } from './intermediates'
 import { ensurePerTurnPipelineRegistered, PER_TURN_KIND } from './per-turn'
 import { RETRIEVAL_PHASE_NAME } from './per-turn-retrieval'
+import { phaseContextFor } from '../__tests__/phase-context'
 import { getPipeline } from '../authoring/registry'
 import type { PhaseEmittedEvent, PhaseResult } from '../types'
 
@@ -241,16 +242,18 @@ async function runRetrievalPhase(
   if (!node || !('run' in node)) throw new Error('expected a single-run retrieval phase node')
   const intermediates: Record<string, unknown> = {}
   const log = spyLogger()
-  const gen = node.run({
-    actionId: 'act_1',
-    abortSignal,
-    intermediates,
-    log,
-    db: phaseDb.db,
-    runInTransaction,
-    storyId: 's1',
-    branchId: 'b1',
-  })
+  const gen = node.run(
+    phaseContextFor({
+      actionId: 'act_1',
+      abortSignal,
+      intermediates,
+      log,
+      db: phaseDb.db,
+      runInTransaction,
+      storyId: 's1',
+      branchId: 'b1',
+    }),
+  )
   const events: PhaseEmittedEvent[] = []
   let next = await gen.next()
   while (!next.done) {

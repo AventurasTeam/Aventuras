@@ -9,8 +9,8 @@
   [Slice 7.10](../../07-providers-app-settings-onboarding/slices/10-language-data-about-diagnostics.md)
   (the gate hook, and `lib/i18n/i18n.ts` restructured) and
   [Slice 7.15](../../07-providers-app-settings-onboarding/slices/15-run-settings-leave-rule.md)
-  (the hub push off the leave guard, `diagnostics/index` in the in-story
-  routes, `Open App Settings`). 7.10 itself lands after
+  (the hub push off the leave guard, `diagnostics/index` in the pop
+  check's step-past set, `Open App Settings`). 7.10 itself lands after
   [Slice 7.4](../../07-providers-app-settings-onboarding/slices/04-app-settings-shell-session.md),
   whose `components/app-settings/settings-links.ts` the master-off link
   uses ([Dependency graph](../milestone.md#dependency-graph)).

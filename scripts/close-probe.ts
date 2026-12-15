@@ -46,6 +46,7 @@ import {
   ensureChapterClosePipelineRegistered,
   pipelineErrorDetail,
   pipelineEventBus,
+  preflightSnapshot,
   readClassifierStatus,
   recoverInFlightRuns,
   unprocessedEntryCount,
@@ -428,7 +429,7 @@ function printTokens(k: number): void {
   )
 }
 
-// The agent phase builds its model config from appSettingsStore, so the probe's provider goes there.
+// Pre-flight snapshots the app-settings store, so the probe's provider goes there.
 async function hydrateProbeSettings(server: Server): Promise<void> {
   const hydrated = await hydrateAppSettings(async () => ({
     providers: [
@@ -825,6 +826,7 @@ function boundaryContext(ctx: DbCtx): PhaseContext {
     runInTransaction: ctx.runInTransaction,
     storyId: open.storyId,
     branchId: BRANCH_ID,
+    runSettings: preflightSnapshot(open.settings),
   }
 }
 

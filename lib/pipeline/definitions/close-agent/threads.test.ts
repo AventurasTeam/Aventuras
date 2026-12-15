@@ -15,7 +15,6 @@ import {
   type Thread,
   type ThreadStatus,
 } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { buildStructuralFloor } from '@/lib/retrieval'
 import { resetAllStores } from '@/lib/stores'
 
@@ -29,6 +28,7 @@ import { mergeThreadsTool, updateThreadTool } from './thread-tools'
 import { THREADS_READ_FIELDS, threadsTask } from './threads'
 import { assertReplaySafe, DELETE_PATH, type CloseTool } from './tool'
 import { CLOSE_REASON } from './verdict'
+import { phaseContextFor } from '../../__tests__/phase-context'
 import { __resetRegistry } from '../../authoring/registry'
 import { __resetBus } from '../../runtime/event-bus'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult, PipelineEvent } from '../../types'
@@ -1868,16 +1868,13 @@ function threadsPromptContext(fx: CloseFixture, ids: CloseIds): TaskPromptContex
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
-    phase: {
+    phase: phaseContextFor({
       actionId,
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log: makeLogger(actionId),
       db: fx.ctx.db,
       runInTransaction: fx.ctx.runInTransaction,
       storyId: fx.storyId,
       branchId: fx.branchId,
-    },
+    }),
     taskEntryIds: fx.entries.map((entry) => entry.id),
     config: THREADS_START_CONFIG,
   }
@@ -2260,16 +2257,14 @@ function threadsClosePhase(fx: CloseFixture): PhaseContext {
     { part: 1, startEntryId: range.startEntryId, endEntryId: range.endEntryId, tokens: 0 },
   ])
   setCloseModelConfig(intermediates, storeModelConfig())
-  return {
+  return phaseContextFor({
     actionId,
-    abortSignal: new AbortController().signal,
     intermediates,
-    log: makeLogger(actionId),
     db: fx.ctx.db,
     runInTransaction: fx.ctx.runInTransaction,
     storyId: fx.storyId,
     branchId: fx.branchId,
-  }
+  })
 }
 
 async function drainThreadsAgent(

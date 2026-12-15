@@ -100,7 +100,7 @@ export default function PlotRoute() {
   const [addOpen, setAddOpen] = useState(false)
   const listRef = useRef<PlotListPaneHandle>(null)
 
-  const open = useColdOpenStory(branchId, 'plot')
+  const { open, dialog: storyOpenDialog } = useColdOpenStory(branchId, 'plot')
   const storyId = open?.storyId ?? null
   const { guardLeave, dialog: storyLeaveDialog } = useStoryLeaveGuard(storyId, branchId)
   const storyTitle = storiesStore.useStories((s) => s.rows.find((r) => r.id === storyId)?.title)
@@ -536,6 +536,7 @@ export default function PlotRoute() {
         />
       )}
       {storyLeaveDialog}
+      {storyOpenDialog}
     </ScreenShell>
   )
 }

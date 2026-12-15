@@ -94,7 +94,10 @@ export function metadataReplyResult(): GenerateStructuredResult<ChapterMetadata>
   return { status: 'ok', value: METADATA_REPLY, recoverable: [] }
 }
 
-/** lore-mgmt's config as the stores hold it: what the metadata phase parks for the agent. */
+/**
+ * lore-mgmt's config from the stores as they stand: what the metadata phase parks for a context
+ * snapshotted now.
+ */
 export function storeModelConfig(): ResolveModelConfig {
   return modelConfigOf(
     appSettingsStore.getAppSettings(),

@@ -4,7 +4,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { getModel } from '@/lib/ai/model'
 import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { appSettingsStore, currentStoryStore, entitiesStore, resetAllStores } from '@/lib/stores'
 
 import { getPipeline } from '../authoring/registry'
@@ -16,6 +15,7 @@ import {
 } from '../definitions/__tests__/phase-db'
 import { ensurePerTurnPipelineRegistered, PER_TURN_KIND } from '../definitions/per-turn'
 import type { PhaseEmittedEvent, PhaseResult } from '../types'
+import { phaseContextFor } from './phase-context'
 
 // The provider is the only fake: the real facade, bound and SDK stream run between it and the phase.
 vi.mock('@/lib/ai/model', () => ({ getModel: vi.fn() }))
@@ -77,16 +77,15 @@ async function runNarrativePhase(): Promise<{ events: PhaseEmittedEvent[]; resul
   ensurePerTurnPipelineRegistered()
   const phase = getPipeline(PER_TURN_KIND).phases[2]
   if (!phase || !('run' in phase)) throw new Error('expected a single-run narrative phase node')
-  const gen = phase.run({
-    actionId: 'act_1',
-    abortSignal: new AbortController().signal,
-    intermediates: {},
-    log: makeLogger('act_1'),
-    db: phaseDb.db,
-    runInTransaction: async () => undefined,
-    storyId: 's1',
-    branchId: 'b1',
-  })
+  const gen = phase.run(
+    phaseContextFor({
+      actionId: 'act_1',
+      db: phaseDb.db,
+      runInTransaction: async () => undefined,
+      storyId: 's1',
+      branchId: 'b1',
+    }),
+  )
   const events: PhaseEmittedEvent[] = []
   let next = await gen.next()
   while (!next.done) {

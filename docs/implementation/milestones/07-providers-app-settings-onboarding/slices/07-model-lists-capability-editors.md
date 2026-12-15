@@ -474,7 +474,7 @@ If the batch has missed one when this slice starts, the PR makes it.
   the deletion half of the Definition of done's "One tab, one save"
   E2E: [Slice 7.14](./14-story-overrides-fix-actions.md).
 - The run's settings snapshot, the leave rule (the routes joining
-  `IN_STORY_ROUTES`, the guard taken off the existing fix actions) and
+  the pop check's step-past set, the guard taken off the existing fix actions) and
   `Open App Settings`: [Slice 7.15](./15-run-settings-leave-rule.md).
   This slice's pushes rely on the rule and add no guard plumbing.
 - A remove on listed rows, and a writer that drops one cached entry:

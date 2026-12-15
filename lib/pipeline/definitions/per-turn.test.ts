@@ -29,7 +29,7 @@ import {
   type StoryEntry,
   type StorySettings,
 } from '@/lib/db'
-import { logger, makeLogger, type Logger } from '@/lib/diagnostics'
+import { logger, type Logger } from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import { IdBiMap } from '@/lib/ids'
 import { TEMPLATE_IDS, type RenderedPrompt, type TemplateId } from '@/lib/prompts'
@@ -49,6 +49,7 @@ import {
   shouldFallbackFire,
   type PiggybackOutcome,
 } from './per-turn-piggyback'
+import { phaseContextFor } from '../__tests__/phase-context'
 import { getPipeline } from '../authoring/registry'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../types'
 
@@ -158,20 +159,22 @@ function failingStreamCall() {
   })
 }
 
-async function runNarrativePhase(abortSignal = new AbortController().signal) {
-  ensurePerTurnPipelineRegistered()
-  const phase = getPipeline(PER_TURN_KIND).phases[2]
-  if (!phase || !('run' in phase)) throw new Error('expected a single-run narrative phase node')
-  const gen = phase.run({
+function perTurnCtx(over: Partial<PhaseContext> = {}): PhaseContext {
+  return phaseContextFor({
     actionId: 'act_1',
-    abortSignal,
-    intermediates: {},
-    log: makeLogger('act_1'),
     db: phaseDb.db,
     runInTransaction: async () => undefined,
     storyId: 's1',
     branchId: 'b1',
+    ...over,
   })
+}
+
+async function runNarrativePhase(abortSignal = new AbortController().signal) {
+  ensurePerTurnPipelineRegistered()
+  const phase = getPipeline(PER_TURN_KIND).phases[2]
+  if (!phase || !('run' in phase)) throw new Error('expected a single-run narrative phase node')
+  const gen = phase.run(perTurnCtx({ abortSignal }))
   let next = await gen.next()
   while (!next.done) next = await gen.next()
   return next.value
@@ -217,17 +220,7 @@ describe('per-turn pipeline declaration', () => {
     ensurePerTurnPipelineRegistered()
     const phase0 = getPipeline(PER_TURN_KIND).phases[0]
     if (!phase0 || !('run' in phase0)) throw new Error('expected a single-run phase node')
-    const ctx = {
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log: makeLogger('act_1'),
-      db: phaseDb.db,
-      runInTransaction: async () => undefined,
-      storyId: 's1',
-      branchId: 'b1',
-    }
-    const gen = phase0.run(ctx)
+    const gen = phase0.run(perTurnCtx())
     const result = await gen.next()
     // done:true on the FIRST next() proves it yielded no events (no delta / no
     // translation row) and returned completed — the same-language short-circuit.
@@ -529,16 +522,7 @@ describe('per-turn pipeline declaration', () => {
     const phase = getPipeline(PER_TURN_KIND).phases[2]
     if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
 
-    const gen = phase.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: makeLogger('act_1'),
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = phase.run(perTurnCtx({ intermediates }))
 
     const events = []
     let next = await gen.next()
@@ -647,16 +631,7 @@ describe('per-turn pipeline declaration', () => {
     const phase = getPipeline(PER_TURN_KIND).phases[2]
     if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
 
-    const gen = phase.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: makeLogger('act_1'),
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = phase.run(perTurnCtx({ intermediates }))
     const events = []
     let next = await gen.next()
     while (!next.done) {
@@ -723,16 +698,7 @@ describe('per-turn pipeline declaration', () => {
     const phase = getPipeline(PER_TURN_KIND).phases[2]
     if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
 
-    const gen = phase.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: makeLogger('act_1'),
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = phase.run(perTurnCtx({ intermediates }))
     const events = []
     let next = await gen.next()
     while (!next.done) {
@@ -795,16 +761,7 @@ describe('per-turn pipeline declaration', () => {
     const phase = getPipeline(PER_TURN_KIND).phases[2]
     if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
 
-    const gen = phase.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: makeLogger('act_1'),
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = phase.run(perTurnCtx({ intermediates }))
 
     const events = []
     let next = await gen.next()
@@ -878,16 +835,7 @@ describe('per-turn pipeline declaration', () => {
     const phase = getPipeline(PER_TURN_KIND).phases[2]
     if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
 
-    const gen = phase.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: logger,
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = phase.run(perTurnCtx({ intermediates, log: logger }))
 
     let result = await gen.next()
     while (!result.done) {
@@ -953,16 +901,7 @@ describe('per-turn pipeline declaration', () => {
     if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
 
     const intermediates: Record<string, unknown> = {}
-    const gen = phase.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log,
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = phase.run(perTurnCtx({ intermediates, log }))
 
     let next = await gen.next()
     while (!next.done) {
@@ -1029,16 +968,7 @@ describe('per-turn pipeline declaration', () => {
     if (!narrativeNode || !('run' in narrativeNode)) throw new Error('expected narrative phase')
 
     const intermediates: Record<string, unknown> = {}
-    const gen = narrativeNode.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: makeLogger('act_1'),
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = narrativeNode.run(perTurnCtx({ intermediates }))
 
     let next = await gen.next()
     while (!next.done) {
@@ -1052,16 +982,7 @@ describe('per-turn pipeline declaration', () => {
     if (!fallbackNode || !('run' in fallbackNode)) throw new Error('expected fallback phase')
 
     // Branch has no entries so fallback phase returns completed cleanly without throws
-    const fallbackGen = fallbackNode.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: makeLogger('act_1'),
-      db: phaseDb.db,
-      runInTransaction: async () => undefined,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const fallbackGen = fallbackNode.run(perTurnCtx({ intermediates }))
 
     const fallbackResult = await fallbackGen.next()
     expect(fallbackResult).toEqual({ done: true, value: { status: 'completed' } })
@@ -1112,16 +1033,7 @@ describe('per-turn pipeline declaration', () => {
     if (!narrativeNode || !('run' in narrativeNode)) throw new Error('expected narrative phase')
 
     const intermediates: Record<string, unknown> = {}
-    const gen = narrativeNode.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: makeLogger('act_1'),
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = narrativeNode.run(perTurnCtx({ intermediates }))
     const events = []
     let next = await gen.next()
     while (!next.done) {
@@ -1191,16 +1103,7 @@ describe('per-turn pipeline declaration', () => {
     if (!narrativeNode || !('run' in narrativeNode)) throw new Error('expected narrative phase')
 
     const intermediates: Record<string, unknown> = {}
-    const gen = narrativeNode.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log: makeLogger('act_1'),
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = narrativeNode.run(perTurnCtx({ intermediates }))
     const events = []
     let next = await gen.next()
     while (!next.done) {
@@ -1372,16 +1275,7 @@ async function runNarrativeWith(opts: {
   const phase = getPipeline(PER_TURN_KIND).phases[2]
   if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
   const intermediates: Record<string, unknown> = { ...opts.intermediates }
-  const gen = phase.run({
-    actionId: 'act_1',
-    abortSignal: new AbortController().signal,
-    intermediates,
-    log: opts.log ?? makeLogger('act_1'),
-    runInTransaction: async () => undefined,
-    db: phaseDb.db,
-    storyId: 's1',
-    branchId: 'b1',
-  })
+  const gen = phase.run(perTurnCtx({ intermediates, log: opts.log }))
   const events = []
   let next = await gen.next()
   while (!next.done) {
@@ -1865,16 +1759,16 @@ describe('narrative fold — creates', () => {
     intermediates: Record<string, unknown>,
     over: { signal?: AbortSignal; log?: Logger } = {},
   ): PhaseContext {
-    return {
+    return phaseContextFor({
       actionId: TURN_ACTION,
-      abortSignal: over.signal ?? new AbortController().signal,
+      abortSignal: over.signal,
       intermediates,
-      log: over.log ?? makeLogger(TURN_ACTION),
+      log: over.log,
       db: turnDb.db,
       runInTransaction: turnDb.runInTransaction,
       storyId: 's1',
       branchId: 'b1',
-    }
+    })
   }
 
   function phaseAt(index: 2 | 3) {
@@ -3195,16 +3089,7 @@ describe('narrative — how the reply ended', () => {
     ensurePerTurnPipelineRegistered()
     const phase = getPipeline(PER_TURN_KIND).phases[2]
     if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
-    const gen = phase.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates,
-      log,
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = phase.run(perTurnCtx({ intermediates, log }))
     const events: PhaseEmittedEvent[] = []
     let next = await gen.next()
     while (!next.done) {
@@ -3824,16 +3709,7 @@ describe('narrative — a stream error', () => {
     ensurePerTurnPipelineRegistered()
     const phase = getPipeline(PER_TURN_KIND).phases[2]
     if (!phase || !('run' in phase)) throw new Error('expected narrative phase')
-    const gen = phase.run({
-      actionId: 'act_1',
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log,
-      runInTransaction: async () => undefined,
-      db: phaseDb.db,
-      storyId: 's1',
-      branchId: 'b1',
-    })
+    const gen = phase.run(perTurnCtx({ log }))
     const events: PhaseEmittedEvent[] = []
     let next = await gen.next()
     while (!next.done) {

@@ -131,8 +131,8 @@ its own audit. What is settled now, so that pass starts from it:
   `Save snapshot`. It removes `app/dev/probe-captures.tsx`. It follows
   7b.7.
 - **What that pass must not miss.** The activation link pushes Story
-  Settings above App Settings, which is the stacked-route case Milestone
-  7's C4 warns about. The Probe section lives in
+  Settings above App Settings, the stacked-route case Milestone 7's C4
+  names: its pop check steps past App Settings to the route below it. The Probe section lives in
   `components/story-settings/memory-panel.tsx`, which Milestone 7's
   Slices 7.5, 7.12 and 7.16 also edit. The link lands in Slice 7.10's
   Diagnostics panel, whose story shows no link today. That panel's
@@ -291,9 +291,11 @@ Provider: [Slice 7b.4](./slices/04-hub-shell-calls-logs.md). Consumers:
 
 - **One route.** The hub stays at `app/diagnostics/index.tsx`. Tabs are
   state inside it, not routes, and so is a detail a tab pushes on
-  phone. Nothing in the hub pushes a route of its own, which keeps the
-  route directly below the hub a story's or the library's, as Milestone
-  7's pop check assumes.
+  phone. Nothing in the hub pushes a route of its own. A route it
+  pushed would sit between the hub and a story's route pushed later
+  above it (`SwapResumeHost`'s `Resume`), and Milestone 7's pop check,
+  which steps past `diagnostics/index` only, would need it in its
+  step-past set.
 - **Back.** Back leaves the hub unless the active tab holds a pushed
   detail, and then it steps that detail back first. Canon's phone flow
   for the inspector needs this (detail, then tree, then out). The repo's
@@ -607,9 +609,10 @@ Provider: [Slice 7b.5](./slices/05-delta-log.md). Consumer: 7b.6.
   then out at the audit: opening a story from the hub needs the
   library's own failure handling and a rule for unsaved settings
   beneath, and a replace leaves a second reader over the first or one
-  story's reader under another's with an unguarded Back, the case
-  Milestone 7's C4 leaves to this milestone. The hub mounts no leave
-  guard of its own. The inspector's Deltas rows get the same link from
+  story's reader under another's with an unguarded Back, which
+  Milestone 7's pop check, testing route names alone, doesn't catch
+  ([triage inbox](../../triage.md)). The hub mounts no leave guard of
+  its own. The inspector's Deltas rows get the same link from
   the same host.
 
 - **The exported row host** takes the same three props as 7b.4's rows

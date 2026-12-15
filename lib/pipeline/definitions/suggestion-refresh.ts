@@ -8,7 +8,7 @@ import {
   suggestionRefSchema,
 } from '@/lib/piggyback'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
-import { appSettingsStore, currentStoryStore, entriesStore } from '@/lib/stores'
+import { currentStoryStore, entriesStore } from '@/lib/stores'
 
 import { buildGenerationContext } from './generation-context'
 import { PER_TURN_KIND } from './per-turn'
@@ -116,7 +116,7 @@ async function* suggestionEmissionPhase(
   }
 
   const guidance = input.refreshGuidance.trim()
-  const cfg = appSettingsStore.getAppSettings()
+  const cfg = ctx.runSettings.appSettings
   const config = modelConfigOf(cfg, open.settings)
   const load = await buildGenerationContext(ctx, {
     phaseName: SUGGESTION_EMISSION_PHASE,

@@ -40,7 +40,7 @@ import {
   upsertVecOps,
   type CloseTask,
 } from '@/lib/db'
-import { logger, makeLogger } from '@/lib/diagnostics'
+import { logger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { appSettingsStore, currentStoryStore, entitiesStore, resetAllStores } from '@/lib/stores'
 
@@ -89,6 +89,7 @@ import {
 } from '../close-intermediates'
 import type { CloseLedger } from '../intermediates'
 import { closePhaseContext, drainApplying } from './__tests__/agent-loop'
+import { phaseContextFor } from '../../__tests__/phase-context'
 
 vi.mock('@/lib/ai', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -313,16 +314,14 @@ function taskDef(over: Partial<CloseTaskDef> = {}): CloseTaskDef {
 }
 
 function phaseContext(controller = new AbortController()): PhaseContext {
-  return {
+  return phaseContextFor({
     actionId: ACTION_ID,
     abortSignal: controller.signal,
-    intermediates: {},
-    log: makeLogger(ACTION_ID),
     db: f.ctx.db,
     runInTransaction: f.ctx.runInTransaction,
     storyId: f.storyId,
     branchId: f.branchId,
-  }
+  })
 }
 
 function runContext(phase: PhaseContext): TaskRunArgs {

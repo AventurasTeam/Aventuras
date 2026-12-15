@@ -16,7 +16,6 @@ import {
   type EmbeddedFieldRow,
   type SqlOp,
 } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import {
   EmbedderCallError,
   EmbedderCancelledError,
@@ -29,6 +28,7 @@ import { __setCloseEmbedDepsForTest, embedRangeStep, type CloseEmbedDeps } from 
 import { CloseIds } from './ids'
 import { __setCloseAgentSlots, type CodeStepContext } from './slots'
 import type { CloseTaskDef } from './task'
+import { phaseContextFor } from '../../__tests__/phase-context'
 import type { PhaseContext, PhaseResult } from '../../types'
 import {
   openCloseFixture,
@@ -239,17 +239,14 @@ function script(
 }
 
 function phaseOf(over: Partial<PhaseContext> = {}): PhaseContext {
-  return {
+  return phaseContextFor({
     actionId: ACTION_ID,
-    abortSignal: new AbortController().signal,
-    intermediates: {},
-    log: makeLogger(ACTION_ID),
     db: fx.ctx.db,
     runInTransaction: fx.ctx.runInTransaction,
     storyId: fx.storyId,
     branchId: fx.branchId,
     ...over,
-  }
+  })
 }
 
 // What closeAgentPhase hands a `before` step: part 0, the chapter's non-system entries.

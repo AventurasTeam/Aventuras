@@ -493,8 +493,8 @@ and Android back from a dirty tab raising the guard.
 
 ## Scope: out
 
-- A run's settings snapshot, the leave rule (`IN_STORY_ROUTES`, the
-  hub entry, the story-leave guard taken off the reader's fix pushes),
+- A run's settings snapshot, the leave rule (the pop check's
+  step-past set, the hub entry, the story-leave guard taken off the reader's fix pushes),
   `Open App Settings` in the Actions menu, the decision that a run's
   embeds stay on live settings, the E2E opening App Settings over a
   running turn and the `periodic-classifier-gated.spec.ts` flip

@@ -10,7 +10,7 @@ import {
   type Thread,
   type ThreadStatus,
 } from '@/lib/db'
-import { logger, makeLogger } from '@/lib/diagnostics'
+import { logger } from '@/lib/diagnostics'
 import {
   appSettingsStore,
   chaptersStore,
@@ -40,6 +40,7 @@ import {
   type ChapterMetadata,
 } from './chapter-metadata-schema'
 import type { CloseRange } from './intermediates'
+import { phaseContextFor } from '../__tests__/phase-context'
 import type { PhaseContext, PhaseEmittedEvent, PipelineError } from '../types'
 
 const { generateStructuredMock } = vi.hoisted(() => ({
@@ -296,16 +297,14 @@ function openBranch(): void {
 }
 
 function phaseCtx(abortSignal: AbortSignal = new AbortController().signal): PhaseContext {
-  return {
+  return phaseContextFor({
     actionId: 'act_close',
     abortSignal,
-    intermediates: {},
-    log: makeLogger('act_close'),
     db: phaseDb.db,
     runInTransaction: async () => undefined,
     storyId: 's1',
     branchId: 'b1',
-  }
+  })
 }
 
 // As the phase does: the store inputs first, before the call's own range read.

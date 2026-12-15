@@ -628,12 +628,18 @@ Consumers: 7.7, 7.14, and Milestone 7b.
   longer passing through the guard: the Actions menu's hub entry stops
   routing through `leaveStory`
   (`components/compounds/app-actions-menu.tsx:84`), and the reader's
-  fix actions push without `guardLeave`. The App Settings and
-  Diagnostics routes also join `IN_STORY_ROUTES`
-  (`hooks/use-story-leave-guard.ts:17-23`), which is what the pop check
-  reads. Nothing on a pushed App Settings leaves the stack today: Back
-  returns to the story. An entry that later does, such as canon's
-  `Return to Library`, which no code builds yet, guards itself.
+  fix actions push without `guardLeave`. The pop check also steps past
+  the App Settings and Diagnostics routes to the route below them
+  (`hooks/use-story-leave-guard.ts`) and asks that it is one of this
+  story's, so they count as the story only on its stack. Nothing on a
+  pushed App Settings leaves the stack today: Back returns to the story.
+  An entry that later does, such as canon's `Return to Library`, which
+  no code builds yet, guards itself. Another story reached from it (its
+  Embedding models story row, then that story's reader) asks before its
+  screen opens it while this one is busy, as any screen opening a story
+  does; its Story Settings opens no story and doesn't ask. Once it
+  opens, this story's screens leave the stack: it holds one story at a
+  time, with App Settings and the hub kept in place.
 - **A way in.** The Actions menu's APP group holds only the hub entry
   (`components/compounds/app-actions-menu-pure.tsx:36-48`), though
   canon lists `Open App Settings` there. 7.15 adds it, absent on App
@@ -657,12 +663,14 @@ Consumers: 7.7, 7.14, and Milestone 7b.
   gives them one shared builder to move to. The snapshot is passed
   down from `driveRun`, not stored on the run's state, which some
   fifty more test files build by hand.
-- **A route pushed above the pushed screens.** The pop check looks only
-  at the route directly below. If a story's route were ever pushed
-  above App Settings or the hub, a back would land on them unprompted
-  and the next back would leave unguarded. Nothing does that today; a
-  hub jump to a story entry (Milestone 7b) would, and guards itself or
-  widens the check.
+- **A route pushed above the pushed screens.** A story's route can be
+  pushed above App Settings or the hub: `SwapResumeHost`'s `Resume`
+  navigates to the open story's Story Settings from any screen, App
+  Settings opened from the Library included. The pop check therefore
+  steps past App Settings and the hub to the route below them, so a back
+  from the story over App Settings on the Library still asks. Milestone
+  7b's entry link dismisses to a reader already beneath the hub and
+  pushes no story route.
 
 ### C5 — Model settings on the wire
 

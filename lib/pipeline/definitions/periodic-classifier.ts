@@ -38,7 +38,6 @@ import { logger } from '@/lib/diagnostics'
 import { generateId, IdBiMap } from '@/lib/ids'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
 import {
-  appSettingsStore,
   characterRelationshipsStore,
   currentStoryStore,
   entitiesStore,
@@ -190,7 +189,7 @@ export async function* periodicClassifierPhase(
   const leadId =
     resolveLeadLogged(entitiesStore.getEntities(ctx.branchId), ctx.branchId, 'periodic-classifier')
       ?.id ?? null
-  const cfg = appSettingsStore.getAppSettings()
+  const cfg = ctx.runSettings.appSettings
   const status = await readStatus(ctx)
   ctx.intermediates[PRE_RUN_STATUS] = status
   const entries = await readWindowEntries(

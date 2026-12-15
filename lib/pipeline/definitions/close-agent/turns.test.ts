@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PromptHalves, ResolveModelConfig } from '@/lib/ai'
 import { __clearPromptCountCache, countPromptTokens } from '@/lib/ai/context-window'
 import { entities, storyEntries, threads } from '@/lib/db'
-import { logger, makeLogger } from '@/lib/diagnostics'
+import { logger } from '@/lib/diagnostics'
 import { TEMPLATE_IDS } from '@/lib/prompts'
 import { resetAllStores } from '@/lib/stores'
 import { countTokens } from '@/lib/tokens'
@@ -26,6 +26,7 @@ import type { CloseTaskDef, TaskPromptContext } from './task'
 import { threadsTask } from './threads'
 import { blankTurns, hasTurns, readTaskTurns, renderClosePrompt } from './turns'
 import { upkeepTask } from './upkeep'
+import { phaseContextFor } from '../../__tests__/phase-context'
 import {
   flagLead,
   openCloseFixture,
@@ -99,16 +100,13 @@ function taskContextFor(
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
-    phase: {
+    phase: phaseContextFor({
       actionId,
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log: makeLogger(actionId),
       db: fx.ctx.db,
       runInTransaction: fx.ctx.runInTransaction,
       storyId: fx.storyId,
       branchId: fx.branchId,
-    },
+    }),
     taskEntryIds,
     config: NO_MODELS,
   }

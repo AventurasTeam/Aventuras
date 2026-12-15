@@ -5,7 +5,7 @@ import { closeCandidateWindow, type CloseCandidate } from '@/lib/chapters'
 import { storyEntries, type OpenRegionRow } from '@/lib/db'
 import { promptProse } from '@/lib/piggyback'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
-import { appSettingsStore, currentStoryStore, threadsStore } from '@/lib/stores'
+import { currentStoryStore, threadsStore } from '@/lib/stores'
 import { firstLastSentences, oneLine } from '@/lib/text'
 
 import { refineBoundaryReply } from './chapter-boundary-schema'
@@ -23,7 +23,7 @@ export type BoundaryCallContext = Pick<
   'db' | 'branchId' | 'abortSignal' | 'actionId' | 'log'
 >
 
-/** What boundary's call reads from the stores, in one synchronous section. */
+/** What boundary's call reads from the stores and ctx.runSettings, in one synchronous section. */
 export type BoundaryCallInputs = {
   threshold: number
   activeThreads: readonly { title: string }[]
@@ -54,7 +54,7 @@ export function hasCandidates(
  * holds. An open publishing during a later await replaces the stores with another branch's rows.
  */
 export function readBoundaryInputs(
-  ctx: Pick<PhaseContext, 'storyId' | 'branchId'>,
+  ctx: Pick<PhaseContext, 'storyId' | 'branchId' | 'runSettings'>,
 ): BoundaryCallInputs | PhaseFailure {
   const open = currentStoryStore.getCurrentStory()
   if (!storesHoldBranch(open, ctx))
@@ -62,7 +62,7 @@ export function readBoundaryInputs(
       status: 'failed',
       error: { kind: 'orchestrator', detail: 'chapter-close: branch not loaded' },
     }
-  const settings = appSettingsStore.getAppSettings()
+  const settings = ctx.runSettings.appSettings
   return {
     threshold: open.settings.chapterTokenThreshold,
     activeThreads: [...threadsStore.getThreads(ctx.branchId).values()]

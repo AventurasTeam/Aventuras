@@ -67,6 +67,16 @@ const EMBEDDING_STATUS_FORGET = [
   },
 ]
 
+const EXPO_SQLITE_IMPORT = {
+  name: 'expo-sqlite',
+  allowTypeImports: true,
+  message:
+    'Only lib/db/runtime/client.native.ts opens expo-sqlite: a second handle beside expoDb breaks the native chain read. Type imports are fine. See docs/architecture.md#walk-algorithm.',
+}
+
+// The stores barrel by its alias or by any relative path from a phase file.
+const STORES_BARREL = '^(@/lib/|(\\.\\./)+(lib/)?)stores(/index)?$'
+
 // The fences and the bans match a binding's written name, so an alias or a copy slips past them.
 const aliasMessage = (name, fence) =>
   `Use ${name} under its own name: ${fence} matches that name, so an alias or a copy slips past it.`
@@ -350,17 +360,39 @@ module.exports = defineConfig([
     files: ['**/*.{ts,tsx}'],
     ignores: ['lib/db/runtime/client.native.ts'],
     rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: [EXPO_SQLITE_IMPORT] }],
+    },
+  },
+
+  // Phases read ctx.runSettings: a live read mid-run sees edits pre-flight never did.
+  // Repeats the expo-sqlite path and the base syntax bans, since this entry replaces both.
+  {
+    files: ['lib/pipeline/definitions/**/*.ts'],
+    ignores: ['lib/pipeline/definitions/per-turn-retrieval.ts', '**/*.test.ts', '**/__tests__/**'],
+    rules: {
       '@typescript-eslint/no-restricted-imports': [
         'error',
         {
-          paths: [
+          paths: [EXPO_SQLITE_IMPORT],
+          patterns: [
             {
-              name: 'expo-sqlite',
-              allowTypeImports: true,
+              regex: STORES_BARREL,
+              importNames: ['appSettingsStore'],
               message:
-                'Only lib/db/runtime/client.native.ts opens expo-sqlite: a second handle beside expoDb breaks the native chain read. Type imports are fine. See docs/architecture.md#walk-algorithm.',
+                "A phase reads the run's settings from ctx.runSettings: appSettingsStore is live, and mid-run edits would reach a run whose pre-flight never saw them. Only per-turn-retrieval.ts reads it live, for the diagnostics gate.",
             },
           ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        ...SYNTAX_BANS,
+        ...HERMES_BUILTIN_BANS,
+        ...DB_BATCH_BANS,
+        {
+          selector: `ImportExpression[source.value=/${STORES_BARREL.replaceAll('/', '\\/')}/]`,
+          message:
+            "Import the stores statically: the appSettingsStore fence matches an import's names, which a dynamic import doesn't have.",
         },
       ],
     },

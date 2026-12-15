@@ -137,7 +137,7 @@ export default function WorldRoute() {
   const [addOpen, setAddOpen] = useState(false)
   const listRef = useRef<WorldListPaneHandle>(null)
 
-  const open = useColdOpenStory(branchId, 'world')
+  const { open, dialog: storyOpenDialog } = useColdOpenStory(branchId, 'world')
   const storyId = open?.storyId ?? null
   const { guardLeave, dialog: storyLeaveDialog } = useStoryLeaveGuard(storyId, branchId)
   const storyTitle = storiesStore.useStories((s) => s.rows.find((r) => r.id === storyId)?.title)
@@ -711,6 +711,7 @@ export default function WorldRoute() {
         />
       )}
       {storyLeaveDialog}
+      {storyOpenDialog}
     </ScreenShell>
   )
 }

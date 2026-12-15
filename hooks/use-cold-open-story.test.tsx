@@ -14,15 +14,22 @@ vi.mock('@/lib/db', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   db: {},
 }))
+// The open goes through useOpenRouteStory, whose busy-story question loading directly would skip.
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  loadOpenStory: mocks.load,
+  loadOpenStory: () => {
+    throw new Error('useColdOpenStory opens through useOpenRouteStory')
+  },
 }))
 vi.mock('@/lib/stores', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   rehydrateStories: () => Promise.resolve(),
 }))
 vi.mock('./use-leave-failed-story-open', () => ({ useLeaveFailedStoryOpen: () => mocks.leave }))
+// Its own test covers the busy-story question; here it is the open.
+vi.mock('./use-open-route-story', () => ({
+  useOpenRouteStory: () => ({ openRouteStory: mocks.load, dialog: null }),
+}))
 
 function Probe({ branchId }: { branchId: string }) {
   useColdOpenStory(branchId, 'plot')

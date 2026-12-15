@@ -11,13 +11,7 @@ import {
   type Thread,
 } from '@/lib/db'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
-import {
-  appSettingsStore,
-  chaptersStore,
-  currentStoryStore,
-  entitiesStore,
-  threadsStore,
-} from '@/lib/stores'
+import { chaptersStore, currentStoryStore, entitiesStore, threadsStore } from '@/lib/stores'
 import { oneLine } from '@/lib/text'
 import { resolveLeadLogged } from '@/lib/world'
 
@@ -78,7 +72,7 @@ export type MetadataCallOutcome =
   | { status: 'aborted' }
   | { status: 'failed'; error: PipelineError }
 
-/** What the metadata call reads from the stores, taken once before the phase's first await. */
+/** What the metadata call reads from the stores and ctx.runSettings, in one synchronous section. */
 export type MetadataCallInputs = {
   previousChapterSummary: string | null
   /** The branch's threads as the store holds them; the render keeps the open ones. */
@@ -103,7 +97,7 @@ export function readMetadataInputs(ctx: PhaseContext): MetadataCallInputs | Phas
       status: 'failed',
       error: { kind: 'orchestrator', detail: 'chapter-close: branch not loaded' },
     }
-  const settings = appSettingsStore.getAppSettings()
+  const settings = ctx.runSettings.appSettings
   const lead = resolveLeadLogged(
     entitiesStore.getEntities(ctx.branchId),
     ctx.branchId,

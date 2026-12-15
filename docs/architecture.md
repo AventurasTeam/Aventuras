@@ -956,9 +956,11 @@ setting read is a direct property access off the parsed story
 settings.
 
 The context builder doesn't own settings storage — the phase reads
-the app-settings store and the loaded story's settings slice, and the
-builder surfaces them through `userSettings` as a clean, flat, typed
-shape for templates to consume.
+its run's app settings from the snapshot on its context
+([`generation-pipeline.md → A run's settings`](./generation-pipeline.md#a-runs-settings))
+and the loaded story's settings slice, and the builder surfaces them
+through `userSettings` as a clean, flat, typed shape for templates to
+consume.
 
 ---
 

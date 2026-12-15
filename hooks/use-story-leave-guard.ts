@@ -9,29 +9,20 @@ import { createElement, useCallback, useEffect, useRef, useState, type JSX } fro
 
 import { StoryLeaveDialog } from '@/components/compounds/story-leave-dialog'
 import { logger } from '@/lib/diagnostics'
-import { cancelStoryRuns, generationStore, isStoryBusy, type TxState } from '@/lib/stores'
+import {
+  branchesStore,
+  cancelStoryRuns,
+  generationStore,
+  isStoryBusy,
+  type TxState,
+} from '@/lib/stores'
 
 import { isUnsavedPopArmed, registerStoryLeavePop } from './leave-guard-chain'
-
-// Root-stack route names of the in-story surfaces (app/<name>.tsx).
-const IN_STORY_ROUTES: ReadonlySet<string> = new Set([
-  'reader-composer/[branchId]',
-  'world/[branchId]',
-  'plot/[branchId]',
-  'chapter-timeline/[branchId]',
-  'story-settings/[storyId]',
-])
+import { isStoryRoute, routeBelow } from './story-stack'
 
 // No story or branch resolved: the story isn't the open one, so nothing on it can be in flight.
 function storyBusy(txState: TxState, storyId: string | null, branchId: string | null): boolean {
   return storyId != null && branchId != null && isStoryBusy(txState, storyId, branchId)
-}
-
-// A pop lands on the route under this one; with none under it, back leaves the app.
-function popLeavesStory(routes: readonly { key: string; name: string }[], routeKey: string) {
-  const index = routes.findIndex((route) => route.key === routeKey)
-  const below = index > 0 ? routes[index - 1] : undefined
-  return below == null || !IN_STORY_ROUTES.has(below.name)
 }
 
 /**
@@ -52,7 +43,15 @@ export function useStoryLeaveGuard(
   const navigation = useNavigation()
   const isFocused = useIsFocused()
   const { key: routeKey } = useRoute()
-  const popLeaves = useNavigationState((state) => popLeavesStory(state.routes, routeKey))
+  const below = useNavigationState((state) =>
+    routeBelow(
+      state.routes,
+      state.routes.findIndex((route) => route.key === routeKey),
+    ),
+  )
+  const storyBranches = branchesStore.useBranches(storyId, (rows) => rows)
+  // A pop leaves unless it lands, past App Settings and the hub, on one of this story's routes.
+  const popLeaves = storyId == null || !isStoryRoute(below, storyId, branchId, storyBranches)
   const inFlight = generationStore.useGeneration((s) => storyBusy(s.txState, storyId, branchId))
   const [pending, setPending] = useState<{ proceed: () => void } | null>(null)
   const [leaving, setLeaving] = useState(false)

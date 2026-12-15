@@ -348,6 +348,7 @@
     "aventuras": "Aventuras"
   },
   "actions": {
-    "appGroup": "App"
+    "appGroup": "App",
+    "openAppSettings": "Open App Settings"
   }
 }

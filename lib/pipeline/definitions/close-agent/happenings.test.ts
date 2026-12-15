@@ -12,7 +12,6 @@ import {
   storyEntries,
   type StoryMode,
 } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { generateId } from '@/lib/ids'
 import { resetAllStores } from '@/lib/stores'
 
@@ -23,6 +22,7 @@ import type { TaskPromptContext } from './task'
 import { openCloseFixture, setStoryMode, type CloseFixture } from '../__tests__/close-fixture'
 import { setCloseClusters } from '../close-intermediates'
 import { apply, seedHappening } from './__tests__/happening-tools-fixture'
+import { phaseContextFor } from '../../__tests__/phase-context'
 
 // Real `prefix_<uuid>` ids: CloseIds.show allocates handles for those only.
 const WREN = 'char_00000000-0000-4000-8000-00000000e001'
@@ -130,16 +130,14 @@ function promptContextFor(
     survivorOf: () => undefined,
     landedCalls: () => 0,
     clusterOf: () => undefined,
-    phase: {
+    phase: phaseContextFor({
       actionId,
-      abortSignal: new AbortController().signal,
       intermediates,
-      log: makeLogger(actionId),
       db: fx.ctx.db,
       runInTransaction: fx.ctx.runInTransaction,
       storyId: fx.storyId,
       branchId: fx.branchId,
-    },
+    }),
     taskEntryIds: fx.entries.slice(0, 7).map(({ id }) => id),
     config: START_CONFIG,
   }

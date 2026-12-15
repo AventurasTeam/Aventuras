@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { closeReportSchema } from '@/lib/db/story-entries/close-report'
-import { makeLogger } from '@/lib/diagnostics'
 
 import { closeReportOf, closeReportPhase } from './chapter-close-report'
 import { seedCloseLedger, setCloseFloor, setCloseRange } from './close-intermediates'
 import type { CloseLedger, CloseRange } from './intermediates'
+import { phaseContextFor } from '../__tests__/phase-context'
 import type { PhaseContext } from '../types'
 
 const RANGE: CloseRange = {
@@ -48,16 +48,15 @@ function phaseCtx(
   intermediates: Record<string, unknown>,
   abortSignal: AbortSignal = new AbortController().signal,
 ): PhaseContext {
-  return {
+  return phaseContextFor({
     actionId: 'act_close',
     abortSignal,
     intermediates,
-    log: makeLogger('act_close'),
     db: {} as PhaseContext['db'],
     runInTransaction: async () => undefined,
     storyId: 's1',
     branchId: 'b1',
-  }
+  })
 }
 
 async function drain(ctx: PhaseContext) {
