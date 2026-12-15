@@ -15,6 +15,7 @@ import { storyLeave } from '../locators/story-leave'
 // principles.md → Affordance loci: App Settings opens above the story, so the reader's Actions
 // menu reaches it mid-turn with no dialog, the turn commits under it, and Back returns to the
 // reader. The mock holds the narrative stream open, so the turn is provably in flight.
+const HERO_TITLE = 'The Veilstone Courier'
 const ACTION = 'E2E-APPSET-U1 I fold the map and listen for the bell.'
 const REPLY = 'E2E-APPSET-R1 a bell rings twice from the harbour.'
 const ACTION_2 = 'E2E-APPSET-U2 I count the lamps along the quay.'
@@ -56,7 +57,7 @@ test.describe('App Settings over a running story', () => {
   test('opens over a running turn with no dialog, the turn commits under it, and Back shows the reply', async () => {
     test.setTimeout(120_000)
     const page = app.window
-    await home.openStory(page, 'The Veilstone Courier').click()
+    await home.openStory(page, HERO_TITLE).click()
     await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
     const branch = await currentBranchId(page, 'story_hero')
 
@@ -99,6 +100,10 @@ test.describe('App Settings over a running story', () => {
     await page.waitForURL(/\/reader-composer\//)
     await expect(reader.row(page, replyId)).toContainText('E2E-APPSET-R1')
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
+
+    // Known screen for the next test, which a retry starts on a fresh launch.
+    await chrome.back(page).click()
+    await expect(home.openStory(page, HERO_TITLE)).toBeVisible({ timeout: 20_000 })
   })
 
   // principles.md → Affordance loci: another story's reader reached from App Settings asks before
@@ -106,8 +111,8 @@ test.describe('App Settings over a running story', () => {
   test("asks before another story's reader opens over the running turn", async () => {
     test.setTimeout(120_000)
     const page = app.window
-    // The prior test ended on the hero's reader with its turn committed.
-    await expect(reader.composer(page)).toBeVisible()
+    await home.openStory(page, HERO_TITLE).click()
+    await expect(reader.composer(page)).toBeVisible({ timeout: 20_000 })
     const otherBranch = await currentBranchId(page, OTHER_STORY)
 
     mock.holdNextNarrative()
@@ -158,7 +163,7 @@ test.describe('App Settings over a running story', () => {
     await chrome.back(page).click()
     await page.waitForURL(/\/settings/)
     await chrome.back(page).click()
-    await expect(home.openStory(page, 'The Veilstone Courier')).toBeVisible({ timeout: 20_000 })
+    await expect(home.openStory(page, HERO_TITLE)).toBeVisible({ timeout: 20_000 })
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
   })
 })
