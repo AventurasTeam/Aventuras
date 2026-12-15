@@ -58,7 +58,7 @@ export function resolveStoryEmbedderDisplay(
     identity: identityOf(settings, providers, entry),
     executionProvider: local ? executionProviderOf(modelId, installed, platformKey, entry) : null,
     effectiveDim: effectiveDimOf(settings, providers),
-    modelLabel: storyEmbedderModelLabel(settings),
+    modelLabel: storyEmbedderModelLabel(settings, catalogEntryFor),
   }
 }
 

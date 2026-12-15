@@ -1,10 +1,14 @@
 import type { ProviderInstance, StorySettings } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
-import { getCatalogEntry } from './catalog'
+import { getCatalogEntry, type CatalogModelEntry } from './catalog'
 import type { InstalledModelInfo } from './installed'
 import { providerEmbeddingBlock } from './provider-support'
-import { resolveEmbedderConfig, type EmbedderAppDefaults } from './resolve-config'
+import {
+  resolveEmbedderConfig,
+  type EmbedderAppDefaults,
+  type EmbedderConfigFailure,
+} from './resolve-config'
 
 export type StoryEmbedderSettings = Pick<
   StorySettings,
@@ -31,6 +35,8 @@ export type StoryEmbedderHealth =
       missingFiles: readonly string[]
       corruptMeta: boolean
     }
+
+export type StoryEmbedderBrokenHealth = Extract<StoryEmbedderHealth, { kind: 'broken' }>
 
 type ProviderFields = Pick<ProviderInstance, 'id' | 'type' | 'endpoint'>
 
@@ -59,16 +65,7 @@ export function resolveStoryEmbedderHealth(
   const resolved = resolveEmbedderConfig(settings, UNUSED_APP_DEFAULTS, {
     installedLocal: installed ?? [],
   })
-  if (!resolved.ok) {
-    return resolved.reason === 'model-files-missing'
-      ? {
-          kind: 'broken',
-          reason: 'model-files-missing',
-          missingFiles: resolved.missingFiles,
-          corruptMeta: resolved.corruptMeta,
-        }
-      : { kind: 'broken', reason: resolved.reason }
-  }
+  if (!resolved.ok) return brokenHealthOf(resolved)
   if (resolved.config.backend === 'local') return { kind: 'healthy' }
   const { providerId } = resolved.config
   const provider = providers.find((candidate) => candidate.id === providerId)
@@ -77,14 +74,26 @@ export function resolveStoryEmbedderHealth(
   return block === null ? { kind: 'healthy' } : { kind: 'broken', reason: block }
 }
 
+export function brokenHealthOf(failure: EmbedderConfigFailure): StoryEmbedderBrokenHealth {
+  return failure.reason === 'model-files-missing'
+    ? {
+        kind: 'broken',
+        reason: 'model-files-missing',
+        missingFiles: failure.missingFiles,
+        corruptMeta: failure.corruptMeta,
+      }
+    : { kind: 'broken', reason: failure.reason }
+}
+
 /** A local catalog model's display name; any other id raw, a provider's catalog-id copy too. */
 export function storyEmbedderModelLabel(
   settings: Pick<StorySettings, 'embeddingBackend' | 'embedding_model_id'>,
+  catalogEntryFor: (modelId: string) => CatalogModelEntry | undefined = getCatalogEntry,
 ): string | null {
   const id = settings.embedding_model_id
   if (isBlank(id)) return null
   if (settings.embeddingBackend !== 'local') return id
-  return getCatalogEntry(id)?.displayName ?? id
+  return catalogEntryFor(id)?.displayName ?? id
 }
 
 const REASON_KEY = {
@@ -101,7 +110,7 @@ export type StoryEmbedderReasonOpts = {
   /** A switch marker is stored, or a re-index is running. */
   switchPending: boolean
   /** The installed listing failed; read only while health is `loading`. */
-  listingFailed?: boolean
+  listingFailed: boolean
 }
 
 /**
@@ -113,13 +122,17 @@ export function storyEmbedderReasonText(
   opts: StoryEmbedderReasonOpts,
 ): string | null {
   if (health.kind === 'loading') {
-    return opts.listingFailed === true ? t('storySettings:memory.reason.listingFailed') : null
+    return opts.listingFailed ? t('storySettings:memory.reason.listingFailed') : null
   }
   if (health.kind === 'healthy') {
     return opts.switchPending
       ? t('storySettings:memory.reason.pendingSwitch')
       : t('storySettings:memory.reason.pendingNextTurn')
   }
+  return storyEmbedderBrokenText(health)
+}
+
+export function storyEmbedderBrokenText(health: StoryEmbedderBrokenHealth): string {
   if (health.reason === 'model-files-missing') {
     return health.corruptMeta
       ? t('storySettings:memory.reason.damaged')

@@ -72,11 +72,14 @@ export {
 export type { ProviderEmbeddingBlock } from './provider-support'
 
 export {
+  brokenHealthOf,
   resolveStoryEmbedderHealth,
+  storyEmbedderBrokenText,
   storyEmbedderModelLabel,
   storyEmbedderReasonText,
 } from './story-embedder-health'
 export type {
+  StoryEmbedderBrokenHealth,
   StoryEmbedderBrokenReason,
   StoryEmbedderHealth,
   StoryEmbedderReasonOpts,

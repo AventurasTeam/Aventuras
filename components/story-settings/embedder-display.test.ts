@@ -260,4 +260,10 @@ describe('resolveStoryEmbedderDisplay — backend and label', () => {
     ).toMatchObject({ backend: 'provider', modelLabel: 'Xenova/all-MiniLM-L6-v2' })
     expect(resolveStoryEmbedderDisplay(local(''), null, [], 'linux').modelLabel).toBeNull()
   })
+
+  it('reads the model label from the injected catalog', () => {
+    expect(
+      resolveStoryEmbedderDisplay(local(CURATED_ID), null, [], 'linux', curatedCatalog).modelLabel,
+    ).toBe('Acme Curated')
+  })
 })
