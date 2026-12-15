@@ -11,16 +11,20 @@ import { MemoryTabPanel } from './panels/memory-tab-panel'
 import { ProfilesTabPanel } from './panels/profiles-tab-panel'
 import { ProvidersPanel } from './providers-panel'
 import type { AppSettingsRailTabId } from './tabs'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
 
 /** What the route hands every panel; each takes the part it needs. */
 export type AppSettingsPanelData = {
   /** The guarded tab switch, for a panel that leads to another tab. */
   requestTab: (id: AppSettingsRailTabId) => void
-  addProviderRequest: number
+  /** The shown tab: a hidden panel stays mounted, so it reads here whether it is shown. */
+  activeTab: AppSettingsRailTabId | null
+  /** The last link the shell applied. */
+  linkRequest: SettingsLinkRequest
 }
 
-function ProvidersTabPanel({ addProviderRequest }: AppSettingsPanelData): ReactElement {
-  return <ProvidersPanel addProviderRequest={addProviderRequest} />
+function ProvidersTabPanel({ activeTab, linkRequest }: AppSettingsPanelData): ReactElement {
+  return <ProvidersPanel linkRequest={linkRequest} active={activeTab === 'providers'} />
 }
 
 function EmbeddingModelsTabPanel(): ReactElement {

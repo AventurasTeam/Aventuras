@@ -24,11 +24,14 @@ import { AddProviderControl } from './add-provider'
 import { runImmediateWrite } from './immediate-write'
 import { ProviderCard, type ProviderCardRefreshOutcome } from './provider-card'
 import { ProviderDraftSection } from './provider-draft-section'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
 import { useProviderDrafts } from './use-provider-drafts'
 
 export type ProvidersPanelProps = {
-  /** Bumped by an `add=1` link; each new non-zero value opens the type picker. */
-  addProviderRequest: number
+  /** The shell's last applied link; a new `seq` whose link carries `addProvider` opens the type picker. */
+  linkRequest: SettingsLinkRequest
+  /** Whether the Providers tab is the shown one. */
+  active: boolean
   ctx?: DbCtx
 }
 
@@ -36,7 +39,7 @@ const DEFAULT_CTX: DbCtx = { db, runInTransaction }
 
 /** The Providers tab: the add step, one card per stored provider, and their save sections. */
 export function ProvidersPanel({
-  addProviderRequest,
+  linkRequest,
   ctx = DEFAULT_CTX,
 }: ProvidersPanelProps): ReactElement {
   const stored = appSettingsStore.useAppSettings((s) => s.providers)
@@ -46,12 +49,12 @@ export function ProvidersPanel({
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
   const [pickerOpen, setPickerOpen] = useState(false)
 
-  const seenRequest = useRef(addProviderRequest)
+  const seenSeq = useRef(linkRequest.seq)
   useEffect(() => {
-    if (addProviderRequest === seenRequest.current) return
-    seenRequest.current = addProviderRequest
-    if (addProviderRequest !== 0) setPickerOpen(true)
-  }, [addProviderRequest])
+    if (linkRequest.seq === seenSeq.current) return
+    seenSeq.current = linkRequest.seq
+    if (linkRequest.link.addProvider) setPickerOpen(true)
+  }, [linkRequest])
 
   // Keyed by provider id: a provider that leaves the store takes its keys with it.
   useEffect(() => {

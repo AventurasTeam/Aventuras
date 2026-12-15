@@ -15,6 +15,8 @@ import type { ProviderCardProps, ProviderCardRefreshOutcome } from './provider-c
 import { providerFaultReason, providerFieldLabel } from './provider-card-reasons'
 import { ProvidersPanel } from './providers-panel'
 import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
+import type { SettingsLink } from './settings-links'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
 
 const writes = vi.hoisted(() => ({
   addProvider: vi.fn(),
@@ -135,6 +137,15 @@ const LOCAL: ProviderInstance = {
 }
 const CTX: DbCtx = { db, runInTransaction }
 
+const NO_LINK: SettingsLink = { tab: null, addProvider: false, landing: null }
+const ADD_LINK: SettingsLink = { tab: 'providers', addProvider: true, landing: null }
+// A link to another tab still moves `seq`; Providers has nothing to do for it.
+const OTHER_TAB_LINK: SettingsLink = { tab: 'profiles', addProvider: false, landing: null }
+
+function linkRequest(seq: number, link: SettingsLink = ADD_LINK): SettingsLinkRequest {
+  return { seq, link }
+}
+
 async function seed(providers: ProviderInstance[], defaultProviderId: string | null = null) {
   expect(
     await hydrateAppSettings(async () => ({
@@ -163,18 +174,20 @@ function SessionProbe() {
   )
 }
 
-function Host({ request }: { request: number }) {
+function Host({ request }: { request: SettingsLinkRequest }) {
   return (
     <AppSettingsSaveSessionProvider onCommit={async () => {}}>
-      <ProvidersPanel addProviderRequest={request} ctx={CTX} />
+      <ProvidersPanel linkRequest={request} active ctx={CTX} />
       <SessionProbe />
     </AppSettingsSaveSessionProvider>
   )
 }
 
-function mount(request = 0) {
+function mount(request: SettingsLinkRequest = linkRequest(0, NO_LINK)) {
   const view = render(<Host request={request} />)
-  return { rerender: (next: number) => view.rerender(<Host request={next} />) }
+  return {
+    rerender: (next: SettingsLinkRequest) => view.rerender(<Host request={next} />),
+  }
 }
 
 async function press(name: string) {
@@ -351,18 +364,25 @@ describe('ProvidersPanel', () => {
     await waitFor(() => expect(refreshOutcomes).toEqual([{ ok: false, kind: 'toasted' }]))
   })
 
-  it('opens the picker when the add request moves to a new count, not for the one it mounted with', async () => {
+  it('opens the picker for an add link with a new seq, not for the one it mounted with', async () => {
     await seed([LOCAL])
-    const view = mount(1)
+    const view = mount(linkRequest(1))
     expect(attr('add', 'data-open')).toBe('false')
-    view.rerender(2)
+    view.rerender(linkRequest(2))
     await waitFor(() => expect(attr('add', 'data-open')).toBe('true'))
     await press('close picker')
     expect(attr('add', 'data-open')).toBe('false')
-    view.rerender(2)
+    view.rerender(linkRequest(2))
     expect(attr('add', 'data-open')).toBe('false')
-    view.rerender(3)
+    view.rerender(linkRequest(3))
     await waitFor(() => expect(attr('add', 'data-open')).toBe('true'))
+  })
+
+  it('opens no picker for a new seq whose link carries no add', async () => {
+    await seed([LOCAL])
+    const view = mount()
+    view.rerender(linkRequest(1, OTHER_TAB_LINK))
+    expect(attr('add', 'data-open')).toBe('false')
   })
 
   it('Rename expands the card and asks it to focus the name, each time', async () => {

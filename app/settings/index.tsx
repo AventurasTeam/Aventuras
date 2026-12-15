@@ -71,7 +71,7 @@ function AppSettingsSurface() {
     },
     [navigation],
   )
-  const { activeTab, selectedTab, requestTab, addProviderRequest } = useAppSettingsTabs({
+  const { activeTab, selectedTab, requestTab, linkRequest } = useAppSettingsTabs({
     params,
     clearParams,
     isPhone,
@@ -100,7 +100,7 @@ function AppSettingsSurface() {
       secondary: tab.secondaryLine ? secondaryLines[tab.id] : undefined,
     })),
   }))
-  const panelData: AppSettingsPanelData = { requestTab, addProviderRequest }
+  const panelData: AppSettingsPanelData = { requestTab, activeTab, linkRequest }
 
   return (
     <ScreenShell
