@@ -1,10 +1,12 @@
 import {
   useIsFocused,
   useNavigation,
+  useRoute,
   type NavigationProp,
   type ParamListBase,
+  type RouteProp,
 } from '@react-navigation/native'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useRouter } from 'expo-router'
 import { useCallback, type ReactElement } from 'react'
 
 import {
@@ -62,7 +64,9 @@ function AppSettingsSurface() {
   const isDirty = snapshot.dirtyFields.length > 0
   useUnsavedChangesGuard(isDirty, requestLeave)
 
-  const params = useLocalSearchParams<SettingsLinkParams>()
+  // The route's own params, decoded once by the path parser: `useLocalSearchParams` decodes again,
+  // so a model id holding `%20` would land as a different id.
+  const params = useRoute<RouteProp<Record<string, SettingsLinkParams | undefined>>>().params ?? {}
   // `navigation.setParams`, not `router.setParams`: this handle is bound to this route, where the
   // global router targets whichever one is focused.
   const clearParams = useCallback(

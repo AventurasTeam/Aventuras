@@ -11,7 +11,7 @@ import {
 } from './settings-links'
 import { APP_SETTINGS_RAIL_TAB_IDS } from './tabs'
 
-/** A built link's query as a router reads it: parsed as a URL, so a raw `#` or `?` would cut it. */
+/** A built link's query as the route's params hold it: parsed once as a URL, so a raw `#` or `?` would cut it. */
 function paramsOf(href: string): SettingsLinkParams {
   return Object.fromEntries(new URL(href, 'http://localhost').searchParams)
 }
@@ -215,23 +215,29 @@ describe('settings link builders', () => {
     )
   })
 
-  it('round-trips a model id holding / : ? & # % + and a space through the window-editor link', () => {
-    const href = settingsWindowEditHref(AWKWARD_PROVIDER_ID, AWKWARD_MODEL_ID)
-    expect(readSettingsLink(paramsOf(href))).toEqual({
-      tab: 'providers',
-      addProvider: false,
-      landing: { kind: 'edit-window', providerId: AWKWARD_PROVIDER_ID, modelId: AWKWARD_MODEL_ID },
-    })
-  })
+  it.each([AWKWARD_MODEL_ID, 'org/model%20x', 'quant%41', 'a%2Fb%3Fc%26d%23e%25f'])(
+    'round-trips the model id %s through the window-editor link',
+    (modelId) => {
+      const href = settingsWindowEditHref(AWKWARD_PROVIDER_ID, modelId)
+      expect(readSettingsLink(paramsOf(href))).toEqual({
+        tab: 'providers',
+        addProvider: false,
+        landing: { kind: 'edit-window', providerId: AWKWARD_PROVIDER_ID, modelId },
+      })
+    },
+  )
 
-  it('round-trips a provider id through the custom-id link', () => {
-    const href = settingsCustomIdHref(AWKWARD_PROVIDER_ID)
-    expect(readSettingsLink(paramsOf(href))).toEqual({
-      tab: 'providers',
-      addProvider: false,
-      landing: { kind: 'highlight-custom-id', providerId: AWKWARD_PROVIDER_ID },
-    })
-  })
+  it.each([AWKWARD_PROVIDER_ID, 'prov%20a', 'prov%41'])(
+    'round-trips the provider id %s through the custom-id link',
+    (providerId) => {
+      const href = settingsCustomIdHref(providerId)
+      expect(readSettingsLink(paramsOf(href))).toEqual({
+        tab: 'providers',
+        addProvider: false,
+        landing: { kind: 'highlight-custom-id', providerId },
+      })
+    },
+  )
 
   it('names the parameters the reader consumes, for the route to clear', () => {
     expect(SETTINGS_LINK_PARAM_KEYS).toEqual([
