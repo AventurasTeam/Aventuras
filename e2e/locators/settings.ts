@@ -7,6 +7,9 @@ import type { CuratedAccentSlot, ThemeNameKey } from '@/lib/themes'
 
 import { copyPattern, escapeRegExp, t } from '../harness/i18n'
 
+type ModelSectionKind = 'text' | 'embedding'
+type BadgeCapability = 'reasoning' | 'structuredOutput' | 'toolCalling'
+
 // A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
 // product bug; the provider card's and the add step's keys fail here instead.
 function knownCopy(key: string): string {
@@ -106,6 +109,97 @@ export const appSettings = {
 
   modelsNotFetched: (card: Locator): Locator =>
     card.getByText(knownCopy('settings:providers.card.models.notFetched')),
+
+  // Tier 3, section scope: both sections repeat `+ Add custom model id` and its input.
+  modelSection: (card: Locator, section: ModelSectionKind): Locator =>
+    card.getByTestId(`model-section-${section}`),
+
+  // The toggle's name carries the count (`Text models · 3`), so its test id finds it.
+  modelSectionHead: (card: Locator, section: ModelSectionKind): Locator =>
+    card.getByTestId(`model-section-${section}-head`),
+
+  // Tier 3, virtualized-row anchor; the id is part of the test id.
+  providerModelRow: (card: Locator, section: ModelSectionKind, modelId: string): Locator =>
+    card.getByTestId(`model-row-${section}-${modelId}`),
+
+  // A badge's name follows its state, so its test id finds it in any.
+  badge: (row: Locator, capability: BadgeCapability): Locator =>
+    row.getByTestId(`model-badge-${capability}`),
+
+  // The star is named for what a press does; either name finds it.
+  favoriteStar: (row: Locator, modelId: string): Locator => {
+    knownCopy('settings:providers.models.row.favorite')
+    knownCopy('settings:providers.models.row.unfavorite')
+    return row
+      .getByRole('button', {
+        name: t('settings:providers.models.row.favorite', { model: modelId }),
+        exact: true,
+      })
+      .or(
+        row.getByRole('button', {
+          name: t('settings:providers.models.row.unfavorite', { model: modelId }),
+          exact: true,
+        }),
+      )
+  },
+
+  // The chip's name carries its figure and state, so its test id finds it in any.
+  windowChip: (row: Locator): Locator => row.getByTestId('model-window-chip'),
+
+  // A Popover on desktop, named for its model; it portals out of the row, so it is page-scoped.
+  windowEditor: (page: Page, modelId: string): Locator => {
+    knownCopy('settings:providers.models.window.title')
+    return page.getByRole('dialog', {
+      name: t('settings:providers.models.window.title', { model: modelId }),
+      exact: true,
+    })
+  },
+
+  windowInput: (editor: Locator): Locator =>
+    editor.getByRole('textbox', {
+      name: knownCopy('settings:providers.models.window.inputLabel'),
+      exact: true,
+    }),
+
+  windowSave: (editor: Locator): Locator =>
+    editor.getByRole('button', {
+      name: knownCopy('settings:providers.models.window.save'),
+      exact: true,
+    }),
+
+  windowClear: (editor: Locator): Locator =>
+    editor.getByRole('button', {
+      name: knownCopy('settings:providers.models.window.clear'),
+      exact: true,
+    }),
+
+  addCustomModel: (section: Locator): Locator =>
+    section.getByRole('button', {
+      name: knownCopy('settings:providers.models.sections.addCustom.open'),
+      exact: true,
+    }),
+
+  addCustomModelInput: (section: Locator): Locator =>
+    section.getByRole('textbox', {
+      name: knownCopy('settings:providers.models.sections.addCustom.inputLabel'),
+      exact: true,
+    }),
+
+  // Exact: a row's star is named `Add <id> to favorites`.
+  addCustomModelSubmit: (section: Locator): Locator =>
+    section.getByRole('button', {
+      name: knownCopy('settings:providers.models.sections.addCustom.submit'),
+      exact: true,
+    }),
+
+  // Exact: `Remove a/b` is inside `Remove a/b:v2`.
+  removeCustomModel: (row: Locator, modelId: string): Locator => {
+    knownCopy('settings:providers.models.row.remove')
+    return row.getByRole('button', {
+      name: t('settings:providers.models.row.remove', { model: modelId }),
+      exact: true,
+    })
+  },
 
   addProvider: (page: Page): Locator =>
     page.getByRole('button', { name: knownCopy('settings:providers.add.button') }),
