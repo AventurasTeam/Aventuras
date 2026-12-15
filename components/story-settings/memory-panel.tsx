@@ -77,7 +77,7 @@ type MemoryPanelProps = {
   /** The catalog's platform key; defaults to `embedderPlatformKey()`. Stories pass one. */
   platformKey?: EmbedderPlatformKey | null
   /** Whether the Memory tab is shown; each false→true change rescans the installed models. */
-  active?: boolean
+  active: boolean
   disabled?: boolean
   disabledReason?: string
 }
@@ -95,7 +95,7 @@ export function MemoryPanel({
   declineUpgrade = declineStoryUpgrade,
   reindexNow = reindexStoryNow,
   platformKey = embedderPlatformKey(),
-  active = true,
+  active,
   disabled = false,
   disabledReason,
 }: MemoryPanelProps) {

@@ -300,7 +300,7 @@ const meta: Meta<typeof Harness> = {
   component: Harness,
   parameters: { layout: 'centered' },
   // Storybook runs on web with no desktop bridge, where the derived key is null.
-  args: { platformKey: 'linux' },
+  args: { platformKey: 'linux', active: true },
   decorators: [
     (Story) => (
       <View className="w-[520px] gap-4 rounded-md bg-bg-base p-6">
