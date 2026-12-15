@@ -30,6 +30,7 @@ import {
   openEmbedderSwapDialog,
 } from '@/lib/stores'
 import { toastStore, type ToastItem } from '@/lib/toast'
+import type { NativeApi } from '@/types/native'
 
 import { externalCell } from './external-cell'
 import { MemoryPanel, type MemoryPanelProps } from './memory-panel'
@@ -517,6 +518,23 @@ export const UnknownPlatformHidesTheExecutionProvider: Story = {
     expect(screen.getByText(MINILM_LABEL)).toBeInTheDocument()
     expect(screen.queryByText('Execution provider')).not.toBeInTheDocument()
     expect(screen.queryByText('cpu (catalog default)')).not.toBeInTheDocument()
+  },
+}
+
+export const DefaultPlatformKeyReadsTheDesktopBridge: Story = {
+  args: { storyId: STORY_ID, settings: buildSettings(), listInstalled, platformKey: undefined },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    const previous = window.native
+    window.native = { platform: 'linux' } as NativeApi
+    return () => {
+      window.native = previous
+    }
+  },
+  play: async () => {
+    await reindexWhenEnabled()
+    expect(screen.getByText('cpu (catalog default)')).toBeInTheDocument()
   },
 }
 
