@@ -100,7 +100,6 @@ export const ErrorNeedsProfile: Story = {
     await userEvent.click(screen.getByRole('button', { name: 'Assign profile' }))
     await waitFor(() => expect(args.errorFix?.onPress).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('button', { name: RETRY })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: SET_WINDOW })).not.toBeInTheDocument()
   },
 }
 

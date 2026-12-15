@@ -110,7 +110,10 @@ import {
   withChunk,
   type StreamingTokens,
 } from '@/components/reader/streaming-tokens'
-import { describeSuggestionFailure } from '@/components/reader/suggestion-failure'
+import {
+  describeSuggestionFailure,
+  suggestionWindowTargetOf,
+} from '@/components/reader/suggestion-failure'
 import {
   suggestionRefreshBlocked,
   suggestionRefreshHoldReason,
@@ -514,13 +517,9 @@ function ReaderComposerBody({
     openForBranch?.settings.models.suggestion != null,
   )
   // A window failure keeps Retry and gains `Set window` beside it, on the model the error names.
-  const stripWindowError =
-    stripError?.kind === 'context-window' ||
-    (stripError?.kind === 'reply-cut-off' && stripError.cause === 'window')
-      ? stripError
-      : null
-  const stripWindowProviderId = stripWindowError?.providerId
-  const stripWindowModelId = stripWindowError?.modelId
+  const stripWindowTarget = suggestionWindowTargetOf(stripError)
+  const stripWindowProviderId = stripWindowTarget?.providerId
+  const stripWindowModelId = stripWindowTarget?.modelId
 
   // The failure belongs to the entry it was fired on; a turn or a rollback replaces the strip's
   // contents, so the error must not ride along. branchId backstops the per-branch remount.

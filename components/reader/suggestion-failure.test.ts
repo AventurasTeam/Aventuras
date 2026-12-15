@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
 import { SUGGESTIONS_UNUSABLE, type PipelineError } from '@/lib/pipeline'
 
-import { describeSuggestionFailure } from './suggestion-failure'
+import { describeSuggestionFailure, suggestionWindowTargetOf } from './suggestion-failure'
 
 function resolverError(failure: string): PipelineError {
   return {
@@ -194,5 +194,60 @@ describe('describeSuggestionFailure for a prompt over the context window', () =>
       t('reader:suggestions.errorBody'),
     )
     expect(hasCopy('reader:suggestions.errorBody')).toBe(true)
+  })
+})
+
+describe('suggestionWindowTargetOf', () => {
+  const NAMED = { providerId: 'prov_local', modelId: 'llama3.1:70b' }
+
+  const refused = {
+    kind: 'context-window',
+    target: 'suggestion',
+    detectedBy: 'check',
+    estimate: 71_234,
+    window: 65_536,
+    windowSource: 'configured',
+    ...NAMED,
+  } satisfies PipelineError
+
+  const cut = {
+    kind: 'reply-cut-off',
+    target: 'suggestion',
+    cause: 'window',
+    outputTokens: 1030,
+    reasoningTokens: null,
+    maxOutput: null,
+    window: 65_536,
+    ...NAMED,
+    fromOverride: false,
+  } satisfies PipelineError
+
+  it('names the model a refused prompt was sent to', () => {
+    expect(suggestionWindowTargetOf(refused)).toEqual(NAMED)
+  })
+
+  it('names the model of a reply the window cut off', () => {
+    expect(suggestionWindowTargetOf(cut)).toEqual(NAMED)
+  })
+
+  it.each(['max-output', 'unknown'] as const)(
+    'names nothing for a reply cut off by cause %s',
+    (cause) => {
+      expect(suggestionWindowTargetOf({ ...cut, cause, maxOutput: 1024 })).toBeNull()
+    },
+  )
+
+  it.each([
+    ['config-resolver', resolverError('no-profile-assigned')],
+    ['provider', { kind: 'provider', reason: 'auth' } as PipelineError],
+    ['phase-logic', { kind: 'phase-logic', subsystem: SUGGESTIONS_UNUSABLE } as PipelineError],
+    ['orchestrator', { kind: 'orchestrator', detail: 'x' } as PipelineError],
+  ])('names nothing for a %s failure', (_kind, error) => {
+    expect(suggestionWindowTargetOf(error)).toBeNull()
+  })
+
+  it('names nothing with no error', () => {
+    expect(suggestionWindowTargetOf(null)).toBeNull()
+    expect(suggestionWindowTargetOf(undefined)).toBeNull()
   })
 })
