@@ -59,6 +59,8 @@ const COPY = {
   initFailed:
     "The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers.",
   actionFailed: "That didn't work. Please try again.",
+  switchTargetUnavailable:
+    "The model you picked can't be used right now. Check it in App Settings · Embedding models.",
 }
 
 function buildSettings(overrides: Partial<StorySettings> = {}): StorySettings {
@@ -1345,6 +1347,37 @@ export const ReindexPlainErrorToastsActionFailed: Story = {
     expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
     expect(screen.queryByText(COPY.initFailed)).not.toBeInTheDocument()
     expect(screen.queryByText(COPY.notInstalled)).not.toBeInTheDocument()
+  },
+}
+
+export const RefusedSwitchStartToastsTheTargetLine: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings(),
+    listInstalled: switchableListInstalled,
+    startSwap: fn(async (): Promise<unknown> => {
+      throw new SwapConfigError(STORY_ID, {
+        ok: false,
+        reason: 'model-not-installed',
+        modelId: GEMMA,
+      })
+    }),
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    currentListing = listInstalled
+  },
+  play: async ({ args }) => {
+    await reindexWhenEnabled()
+    await userEvent.click(switchEmbedderButton())
+    await userEvent.click(await screen.findByTestId(`swap-candidate-local:${GEMMA}`))
+    await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.next') }))
+    await userEvent.click(await screen.findByTestId('swap-reindex'))
+
+    expect(await screen.findByText(COPY.switchTargetUnavailable)).toBeInTheDocument()
+    expect(screen.queryByText(COPY.notInstalled)).not.toBeInTheDocument()
+    expect(args.startSwap).toHaveBeenCalledWith(STORY_ID, { modelId: GEMMA, backend: 'local' })
   },
 }
 

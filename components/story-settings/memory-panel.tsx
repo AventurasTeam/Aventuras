@@ -65,6 +65,9 @@ const ctx = { db, runInTransaction }
 const declineStoryUpgrade: DeclineEmbeddingUpgradeFn = (storyId, modelId) =>
   declineEmbeddingUpgrade(storyId, modelId, ctx)
 
+const startStorySwapNow = (storyId: string, target: EmbeddingTarget) =>
+  startStorySwap(storyId, target, ctx)
+
 type MemoryPanelProps = {
   storyId: string
   settings: StorySettings
@@ -74,6 +77,8 @@ type MemoryPanelProps = {
   declineUpgrade?: DeclineEmbeddingUpgradeFn
   /** Injectable seam for stories/tests — defaults to lib/embedder-swap's reindexStoryNow. */
   reindexNow?: (storyId: string) => Promise<unknown>
+  /** Injectable seam for stories/tests — defaults to lib/embedder-swap's startStorySwap. */
+  startSwap?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
   /** The catalog's platform key; defaults to `embedderPlatformKey()`. Stories pass one. */
   platformKey?: EmbedderPlatformKey | null
   /** Whether the Memory tab is shown; each false→true change rescans the installed models. */
@@ -94,6 +99,7 @@ export function MemoryPanel({
   listInstalled,
   declineUpgrade = declineStoryUpgrade,
   reindexNow = reindexStoryNow,
+  startSwap = startStorySwapNow,
   platformKey = embedderPlatformKey(),
   active,
   disabled = false,
@@ -298,14 +304,14 @@ export function MemoryPanel({
       embedderSwapStore.closeDialog()
       try {
         await ensureTargetDimension(target)
-        await startStorySwap(storyId, target, ctx)
+        await startSwap(storyId, target)
       } catch (error) {
         reportEngineFailure('swap_start', error)
       } finally {
         void refreshEmbeddingStatus(storyId)
       }
     },
-    [storyId, reportEngineFailure, ensureTargetDimension, disabled],
+    [storyId, reportEngineFailure, ensureTargetDimension, disabled, startSwap],
   )
 
   const handleKeep = useCallback(() => {
