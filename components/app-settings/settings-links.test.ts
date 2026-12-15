@@ -4,54 +4,70 @@ import {
   readSettingsLink,
   SETTINGS_LINK_PARAM_KEYS,
   settingsAddProviderHref,
+  settingsCustomIdHref,
   settingsTabHref,
+  settingsWindowEditHref,
   type SettingsLinkParams,
 } from './settings-links'
 import { APP_SETTINGS_RAIL_TAB_IDS } from './tabs'
 
-/** The query of a built link, as the route would hand it to the reader. */
+/** A built link's query as a router reads it: parsed as a URL, so a raw `#` or `?` would cut it. */
 function paramsOf(href: string): SettingsLinkParams {
-  return Object.fromEntries(new URLSearchParams(href.slice(href.indexOf('?') + 1)))
+  return Object.fromEntries(new URL(href, 'http://localhost').searchParams)
 }
 
+// Every character the builders must encode; a query reads a raw `+` as a space.
+const AWKWARD_MODEL_ID = 'org/model:v1.5?q=a&b#tag 50%+'
+const AWKWARD_PROVIDER_ID = 'prov/a b&c#d?e%f'
+
 describe('readSettingsLink', () => {
-  it.each(['memory', 'embedding-models', 'providers'] as const)(
+  it.each(['memory', 'embedding-models'] as const)(
     'lands the %s tab that links already push',
     (tab) => {
-      expect(readSettingsLink({ tab })).toEqual({ tab, addProvider: false })
+      expect(readSettingsLink({ tab })).toEqual({ tab, addProvider: false, landing: null })
     },
   )
+
+  it('lands the providers tab with nothing else', () => {
+    expect(readSettingsLink({ tab: 'providers' })).toEqual({
+      tab: 'providers',
+      addProvider: false,
+      landing: null,
+    })
+  })
 
   it.each(['nope', 'composer', 'translation', 'Providers', ''])(
     'reads the tab %j as no tab, without throwing',
     (tab) => {
-      expect(readSettingsLink({ tab })).toEqual({ tab: null, addProvider: false })
+      expect(readSettingsLink({ tab })).toEqual({ tab: null, addProvider: false, landing: null })
     },
   )
 
   it('reads no tab when none is given', () => {
-    expect(readSettingsLink({})).toEqual({ tab: null, addProvider: false })
+    expect(readSettingsLink({})).toEqual({ tab: null, addProvider: false, landing: null })
   })
 
   it('ignores a parameter it does not know, without throwing', () => {
     const withTab: Record<string, string> = { tab: 'memory', foo: '1' }
     const alone: Record<string, string> = { foo: '1' }
-    expect(readSettingsLink(withTab)).toEqual({ tab: 'memory', addProvider: false })
-    expect(readSettingsLink(alone)).toEqual({ tab: null, addProvider: false })
+    expect(readSettingsLink(withTab)).toEqual({ tab: 'memory', addProvider: false, landing: null })
+    expect(readSettingsLink(alone)).toEqual({ tab: null, addProvider: false, landing: null })
   })
 
   it('opens the add picker for add=1 on Providers', () => {
     expect(readSettingsLink({ tab: 'providers', add: '1' })).toEqual({
       tab: 'providers',
       addProvider: true,
+      landing: null,
     })
   })
 
   it('ignores add=1 alone or on another tab', () => {
-    expect(readSettingsLink({ add: '1' })).toEqual({ tab: null, addProvider: false })
+    expect(readSettingsLink({ add: '1' })).toEqual({ tab: null, addProvider: false, landing: null })
     expect(readSettingsLink({ tab: 'profiles', add: '1' })).toEqual({
       tab: 'profiles',
       addProvider: false,
+      landing: null,
     })
   })
 
@@ -59,6 +75,7 @@ describe('readSettingsLink', () => {
     expect(readSettingsLink({ tab: 'providers', add })).toEqual({
       tab: 'providers',
       addProvider: false,
+      landing: null,
     })
   })
 
@@ -66,12 +83,98 @@ describe('readSettingsLink', () => {
     expect(readSettingsLink({ tab: ['profiles', 'memory'] })).toEqual({
       tab: 'profiles',
       addProvider: false,
+      landing: null,
     })
     expect(readSettingsLink({ tab: ['providers'], add: ['1', '0'] })).toEqual({
       tab: 'providers',
       addProvider: true,
+      landing: null,
     })
-    expect(readSettingsLink({ tab: [] })).toEqual({ tab: null, addProvider: false })
+    expect(readSettingsLink({ tab: [] })).toEqual({ tab: null, addProvider: false, landing: null })
+    expect(
+      readSettingsLink({
+        tab: 'providers',
+        providerId: ['prov_a', 'prov_b'],
+        modelId: ['m-1', 'm-2'],
+        edit: ['window', 'other'],
+      }).landing,
+    ).toEqual({ kind: 'edit-window', providerId: 'prov_a', modelId: 'm-1' })
+  })
+
+  it('reads edit=window as the window editor landing', () => {
+    expect(
+      readSettingsLink({ tab: 'providers', providerId: 'prov_a', modelId: 'm-1', edit: 'window' }),
+    ).toEqual({
+      tab: 'providers',
+      addProvider: false,
+      landing: { kind: 'edit-window', providerId: 'prov_a', modelId: 'm-1' },
+    })
+  })
+
+  it('reads highlight=custom-id as the highlight landing', () => {
+    expect(
+      readSettingsLink({ tab: 'providers', providerId: 'prov_a', highlight: 'custom-id' }),
+    ).toEqual({
+      tab: 'providers',
+      addProvider: false,
+      landing: { kind: 'highlight-custom-id', providerId: 'prov_a' },
+    })
+  })
+
+  it.each([
+    ['edit=window without modelId', { providerId: 'prov_a', edit: 'window' }],
+    ['edit=window with an empty modelId', { providerId: 'prov_a', modelId: '', edit: 'window' }],
+    ['an edit value it does not know', { providerId: 'prov_a', modelId: 'm-1', edit: 'max' }],
+    ['a highlight value it does not know', { providerId: 'prov_a', highlight: 'favorites' }],
+    ['edit=window without providerId', { modelId: 'm-1', edit: 'window' }],
+    ['highlight=custom-id with an empty providerId', { providerId: '', highlight: 'custom-id' }],
+    ['a providerId alone', { providerId: 'prov_a' }],
+  ] as [string, SettingsLinkParams][])(
+    'lands on Providers with nothing else for %s',
+    (_label, params) => {
+      expect(readSettingsLink({ tab: 'providers', ...params })).toEqual({
+        tab: 'providers',
+        addProvider: false,
+        landing: null,
+      })
+    },
+  )
+
+  it('reads no landing on another tab or with no tab', () => {
+    const landing = { providerId: 'prov_a', modelId: 'm-1', edit: 'window' }
+    expect(readSettingsLink({ tab: 'profiles', ...landing })).toEqual({
+      tab: 'profiles',
+      addProvider: false,
+      landing: null,
+    })
+    expect(readSettingsLink(landing)).toEqual({ tab: null, addProvider: false, landing: null })
+  })
+
+  it('reads add=1 beside a landing', () => {
+    expect(
+      readSettingsLink({
+        tab: 'providers',
+        add: '1',
+        providerId: 'prov_a',
+        highlight: 'custom-id',
+      }),
+    ).toEqual({
+      tab: 'providers',
+      addProvider: true,
+      landing: { kind: 'highlight-custom-id', providerId: 'prov_a' },
+    })
+  })
+
+  it('reads edit=window over highlight=custom-id when a link names both', () => {
+    expect(
+      readSettingsLink({
+        tab: 'providers',
+        providerId: 'prov_a',
+        modelId: 'm-1',
+        edit: 'window',
+        highlight: 'custom-id',
+      }).landing,
+    ).toEqual({ kind: 'edit-window', providerId: 'prov_a', modelId: 'm-1' })
   })
 })
 
@@ -79,20 +182,65 @@ describe('settings link builders', () => {
   it('builds the add-provider link, which reads back as Providers with the picker', () => {
     const href = settingsAddProviderHref()
     expect(href).toBe('/settings?tab=providers&add=1')
-    expect(readSettingsLink(paramsOf(href))).toEqual({ tab: 'providers', addProvider: true })
+    expect(readSettingsLink(paramsOf(href))).toEqual({
+      tab: 'providers',
+      addProvider: true,
+      landing: null,
+    })
   })
 
   it('builds a tab link, which reads back as that tab', () => {
     const href = settingsTabHref('profiles')
     expect(href).toBe('/settings?tab=profiles')
-    expect(readSettingsLink(paramsOf(href))).toEqual({ tab: 'profiles', addProvider: false })
+    expect(readSettingsLink(paramsOf(href))).toEqual({
+      tab: 'profiles',
+      addProvider: false,
+      landing: null,
+    })
   })
 
   it.each(APP_SETTINGS_RAIL_TAB_IDS)('round-trips the %s tab through its link', (tab) => {
     expect(readSettingsLink(paramsOf(settingsTabHref(tab))).tab).toBe(tab)
   })
 
+  it('builds the window-editor link with each id encoded', () => {
+    expect(settingsWindowEditHref('prov_a', 'org/model:v1')).toBe(
+      '/settings?tab=providers&providerId=prov_a&modelId=org%2Fmodel%3Av1&edit=window',
+    )
+  })
+
+  it('builds the custom-id link with the provider id encoded', () => {
+    expect(settingsCustomIdHref('prov a')).toBe(
+      '/settings?tab=providers&providerId=prov%20a&highlight=custom-id',
+    )
+  })
+
+  it('round-trips a model id holding / : ? & # % + and a space through the window-editor link', () => {
+    const href = settingsWindowEditHref(AWKWARD_PROVIDER_ID, AWKWARD_MODEL_ID)
+    expect(readSettingsLink(paramsOf(href))).toEqual({
+      tab: 'providers',
+      addProvider: false,
+      landing: { kind: 'edit-window', providerId: AWKWARD_PROVIDER_ID, modelId: AWKWARD_MODEL_ID },
+    })
+  })
+
+  it('round-trips a provider id through the custom-id link', () => {
+    const href = settingsCustomIdHref(AWKWARD_PROVIDER_ID)
+    expect(readSettingsLink(paramsOf(href))).toEqual({
+      tab: 'providers',
+      addProvider: false,
+      landing: { kind: 'highlight-custom-id', providerId: AWKWARD_PROVIDER_ID },
+    })
+  })
+
   it('names the parameters the reader consumes, for the route to clear', () => {
-    expect(SETTINGS_LINK_PARAM_KEYS).toEqual(['tab', 'add'])
+    expect(SETTINGS_LINK_PARAM_KEYS).toEqual([
+      'tab',
+      'add',
+      'providerId',
+      'modelId',
+      'edit',
+      'highlight',
+    ])
   })
 })
