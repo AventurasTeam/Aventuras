@@ -7,7 +7,7 @@ specifics that compose with these), [`forms.md`](./forms.md), and
 
 Used by:
 
-- [App Settings · Profiles · "View all" model list](../screens/app-settings/app-settings.md#generation--profiles)
+- [App Settings · Providers · "View all" model list](../screens/app-settings/app-settings.md#provider-list)
   (virtual list — OpenRouter 340+ entries)
 - [Vault calendars](../screens/vault/calendars/calendars.md)
   (search bar scope + empty list state)
@@ -49,7 +49,7 @@ full set, list size is the bottleneck.
 
 Where it applies in v1:
 
-- [App Settings · Profiles · "View all" model list](../screens/app-settings/app-settings.md#generation--providers)
+- [App Settings · Providers · "View all" model list](../screens/app-settings/app-settings.md#provider-list)
   — OpenRouter 340+ entries
 - Model picker dropdowns app-wide — popover-rendered, virtualized
   in flight

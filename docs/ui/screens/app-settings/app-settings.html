@@ -537,42 +537,49 @@
                 </div>
               </details>
 
-              <!-- MODELS — split by capability: Text models + Embedding models. Both default-collapsed. -->
+              <!-- MODELS — one fetch fills both sections, so one Refresh per card. Both sections default-collapsed. -->
+              <div class="model-list-head">
+                <h4>Models</h4>
+                <span class="meta">12 cached &middot; 2h ago</span>
+                <span class="refresh">&#8635; Refresh</span>
+              </div>
               <div class="model-section" data-mcap-section="anthropic-text">
                 <div class="model-list-head" data-mcap-toggle="anthropic-text" style="cursor: pointer;">
                   <span class="chevron" style="font-size: 11px;">&#9656;</span>
                   <h4 style="margin-left: 4px;">Text models</h4>
-                  <span class="meta">12 cached &middot; 2h ago</span>
-                  <span class="refresh" data-no-toggle>&#8635; Refresh</span>
+                  <span class="meta">12</span>
                 </div>
                 <div class="model-section-body" hidden>
-                  <div style="font-size: 10px; color: var(--ink-faint); margin: 4px 0;">PINNED &middot; quick access in pickers</div>
-                  <div class="model-list">
-                    <div class="model-row">
-                      <span class="pin on" title="pinned &mdash; floats to top of pickers">&#9733;</span>
-                      <span class="m-name">claude-sonnet-4-7</span>
-                      <span class="m-caps">
-                        <span class="cap-badge on" title="reasoning">&#129504;</span>
-                        <span class="cap-badge on" title="structured output">&#9881;</span>
-                        <span class="cap-badge on" title="tool calling">&#128295;</span>
-                      </span>
-                      <span class="win-chip" data-win="sonnet" title="context window &middot; detected">200k</span>
-                    </div>
-                    <div class="win-popover" data-win-popover="sonnet" hidden>
-                      <div class="win-title">Context window &middot; claude-sonnet-4-7</div>
-                      <input class="win-input" placeholder="200000" /> tokens
-                      <div class="win-note">Server reports 200,000. A lower figure caps every role on this model: narrative calls past it are refused, not shortened. A small window also splits a chapter close into parts and trims periodic classifier passes, which can lower their quality.</div>
-                      <div class="win-actions"><span>Clear detected</span></div>
-                    </div>
-                    <div class="model-row">
-                      <span class="pin on" title="pinned">&#9733;</span>
-                      <span class="m-name">claude-opus-4-7</span>
-                      <span class="m-caps">
-                        <span class="cap-badge on" title="reasoning">&#129504;</span>
-                        <span class="cap-badge on" title="structured output">&#9881;</span>
-                        <span class="cap-badge on" title="tool calling">&#128295;</span>
-                      </span>
-                      <span class="win-chip" title="context window &middot; detected">200k</span>
+                  <!-- Pinned favourites show while View all is closed; opening it puts the full list, favourites first, in their place. -->
+                  <div data-pinned-block="anthropic-text">
+                    <div style="font-size: 10px; color: var(--ink-faint); margin: 4px 0;">PINNED &middot; quick access in pickers</div>
+                    <div class="model-list">
+                      <div class="model-row">
+                        <span class="pin on" title="pinned &mdash; floats to top of pickers">&#9733;</span>
+                        <span class="m-name">claude-sonnet-4-7</span>
+                        <span class="m-caps">
+                          <span class="cap-badge on" title="reasoning">&#129504;</span>
+                          <span class="cap-badge on" title="structured output">&#9881;</span>
+                          <span class="cap-badge on" title="tool calling">&#128295;</span>
+                        </span>
+                        <span class="win-chip" data-win="sonnet" title="context window &middot; detected">200k</span>
+                      </div>
+                      <div class="win-popover" data-win-popover="sonnet" hidden>
+                        <div class="win-title">Context window &middot; claude-sonnet-4-7</div>
+                        <input class="win-input" placeholder="200000" /> tokens
+                        <div class="win-note">Server reports 200,000. A lower figure caps every role on this model: narrative calls past it are refused, not shortened. A small window also splits a chapter close into parts and trims periodic classifier passes, which can lower their quality.</div>
+                        <div class="win-actions"><span>Clear detected</span></div>
+                      </div>
+                      <div class="model-row">
+                        <span class="pin on" title="pinned">&#9733;</span>
+                        <span class="m-name">claude-opus-4-7</span>
+                        <span class="m-caps">
+                          <span class="cap-badge on" title="reasoning">&#129504;</span>
+                          <span class="cap-badge on" title="structured output">&#9881;</span>
+                          <span class="cap-badge on" title="tool calling">&#128295;</span>
+                        </span>
+                        <span class="win-chip" title="context window &middot; detected">200k</span>
+                      </div>
                     </div>
                   </div>
                   <div class="model-actions">
@@ -626,7 +633,6 @@
                   <span class="chevron" style="font-size: 11px;">&#9656;</span>
                   <h4 style="margin-left: 4px;">Embedding models</h4>
                   <span class="meta" style="color: var(--ink-faint);">none</span>
-                  <span class="refresh" data-no-toggle>&#8635; Refresh</span>
                 </div>
                 <div class="model-section-body" hidden>
                   <div style="font-size: 11px; color: var(--ink-muted); padding: 10px 4px; font-style: italic;">Anthropic providers don't embed in this version: only an OpenAI-compatible provider does.</div>
@@ -714,13 +720,17 @@
                 </div>
               </details>
 
-              <!-- MODEL LIST — split by capability, manual entry emphasized -->
+              <!-- MODELS — one Refresh per card; manual entry emphasized -->
+              <div class="model-list-head">
+                <h4>Models</h4>
+                <span class="meta">4 cached &middot; 5m ago &middot; auto-discovery limited &mdash; add custom ids as needed</span>
+                <span class="refresh">&#8635; Refresh</span>
+              </div>
               <div class="model-section" data-mcap-section="ollama-text">
                 <div class="model-list-head" data-mcap-toggle="ollama-text" style="cursor: pointer;">
                   <span class="chevron" style="font-size: 11px;">&#9656;</span>
                   <h4 style="margin-left: 4px;">Text models</h4>
-                  <span class="meta">3 cached &middot; auto-discovery limited &mdash; add custom ids as needed</span>
-                  <span class="refresh" data-no-toggle>&#8635; Refresh</span>
+                  <span class="meta">3</span>
                 </div>
                 <div class="model-section-body" hidden>
                   <div class="model-list">
@@ -782,8 +792,7 @@
                 <div class="model-list-head" data-mcap-toggle="ollama-embed" style="cursor: pointer;">
                   <span class="chevron" style="font-size: 11px;">&#9656;</span>
                   <h4 style="margin-left: 4px;">Embedding models</h4>
-                  <span class="meta">2 cached &middot; locally-served</span>
-                  <span class="refresh" data-no-toggle>&#8635; Refresh</span>
+                  <span class="meta">2</span>
                 </div>
                 <div class="model-section-body" hidden>
                   <div class="model-list">
@@ -1891,14 +1900,14 @@
             const target = t.dataset.toggleModels;
             const section = document.querySelector('[data-models-section="' + target + '"]');
             if (section) section.classList.toggle('open');
+            const pinned = document.querySelector('[data-pinned-block="' + target + '"]');
+            if (pinned && section) pinned.hidden = section.classList.contains('open');
           });
         });
 
         // Per-capability model section toggle (Text models / Embedding models within a provider)
         document.querySelectorAll('[data-mcap-toggle]').forEach((head) => {
-          head.addEventListener('click', (e) => {
-            // Don't toggle when clicking the inner Refresh button
-            if (e.target.closest('[data-no-toggle]')) return;
+          head.addEventListener('click', () => {
             const id = head.dataset.mcapToggle;
             const section = document.querySelector('[data-mcap-section="' + id + '"]');
             if (!section) return;

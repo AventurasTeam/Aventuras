@@ -188,8 +188,10 @@ Each provider carries:
 models →` toggle that expands to a search + filter view of the
   full catalog. Necessary for gateway providers like OpenRouter
   where 300+ models would be unusable as a flat list.
-  - **Favorites section** — always visible. Short by design; this is
-    the user's quick-access set.
+  - **Favorites section** — visible while `View all` is closed. Short
+    by design; this is the user's quick-access set. Opening `View all`
+    puts the full list, favorites first, in its place, so no model
+    shows twice.
   - **View all expanded** — search input (filter by name) + capability
     filter chips (`🧠 reasoning`, `⚙ structured`, `★ favorites only`) +
     scrollable list. Virtualized for large catalogs per
@@ -197,12 +199,17 @@ models →` toggle that expands to a search + filter view of the
     (OpenRouter ships 340+ models). Favorites float to the top of the
     unified list.
   - **Per-row actions** — favorite star (☆ / ★), capability badges
-    (🧠 reasoning, ⚙ structured output where capability data is
-    available), the [context-window chip](#context-window) on text
-    models, and `×` on custom ids alone, whether or not the catalog
-    also lists the id. A row whose id isn't a custom id has no `×`: the
-    next refresh would list it again. Removing a custom id keeps its
-    favorite and overrides, which are keyed by model id.
+    (🧠 reasoning, ⚙ structured output, 🔧 tool calling; every text row
+    carries all three, in the on, off and unknown states of
+    [the badge table](#models--split-by-capability)), the
+    [context-window chip](#context-window) on text models, and `×` on
+    custom ids alone, whether or not the catalog also lists the id. A
+    row whose id isn't a custom id has no `×`: the next refresh would
+    list it again. Removing a custom id keeps its favorite and
+    overrides, which are keyed by model id. It also drops the id's
+    cached entry when no fetch listed it (one a dimension probe
+    appended), so the row goes at once; an entry the catalog listed
+    stays, and its row with it, now without `×`.
   - **Threshold for showing "View all"** — providers with very few
     models (e.g., a local Ollama instance with 3 models) skip the
     favorites/all distinction and just show the full list inline. The
@@ -246,11 +253,13 @@ within its card:
   downstream by the Embedder default selector in Memory tab.
 
 Both sections **default collapsed** showing only their head row
-(name + count + `Refresh`). The user expands a section to see
-the model list, favorites/full/search affordances, and add-custom-id
-(not under a native card's empty Embedding section).
-Refetch is per-section: clicking `Refresh` on the head row
-refreshes only that capability category.
+(name + count). The user expands a section to see the model list,
+favorites/full/search affordances, and add-custom-id (not under a
+native card's empty Embedding section). One `/models` call returns
+both categories, so refresh is one control per provider, not per
+section: the card's `Models` row above the two heads carries the
+cache age (or that no list is fetched yet) and `Refresh`, which
+fetches both categories at once and shows a failure on that row.
 
 Only an OpenAI-compatible provider embeds in v1. On every other type
 the Embedding models head shows `Embedding models · none` and the
@@ -273,6 +282,18 @@ identically to `customModelIds`. Capabilities are detected from the
 provider but always user-overridable (per the global pattern; some
 providers report inconsistently, custom endpoints may run models the
 provider's metadata doesn't recognize).
+
+**A custom id lands in the section it was added in.** Under
+**Embedding models**, `+ Add custom model id` stores the id with
+`capabilityOverrides[id].embedding = true` in the same write, whatever
+detection says. Under **Text models** the id is stored alone when it
+resolves as text. When it resolves as embedding (detected, or through
+an override left from an earlier add), the `embedding` override is
+first changed so it resolves as text (the key deleted where detection
+says text, `false` stored where detection says embedding), and the id
+is added after it, so a failed second write leaves no row in the
+wrong section. This is also how a listed model that detection files
+under Embedding moves into Text.
 
 **Capability badges per category.** Each model row shows the
 capability badges relevant to its category as small clickable
@@ -409,8 +430,8 @@ pushes `/settings?tab=providers&providerId=<id>&modelId=<id>&edit=window`
 (or `/settings?tab=providers` when a legacy pre-M7.1 entry has no
 `modelRef` and its fallback slot is unconfigured). Providers consumes
 the params once on landing: if the provider exists and `modelId` is in
-**Text models** (`cachedModels` not classified as embedding, or
-`customModelIds`), it expands the provider card and **Text models**
+**Text models** (a `cachedModels` entry or a custom id not
+classified as embedding), it expands the provider card and **Text models**
 (and `View all` if not pinned), scrolls to `modelId`, and opens its
 window Popover/Sheet; if the provider exists but `modelId` is not in
 **Text models**, it expands the provider card and shows an
@@ -459,8 +480,9 @@ override's instead
   starting once the last has settled. A provider with no key whose
   catalog needs one (Anthropic, OpenAI, Google) is skipped, as is an
   OpenAI-compatible provider with no endpoint.
-- **Manual refresh** per provider, per capability section via the
-  `↻` button on the section head row.
+- **Manual refresh** per provider, via `Refresh` on the card's
+  `Models` row: one fetch fills both the Text and the Embedding
+  section.
 - **Cached results persisted** in SQLite alongside provider config;
   survive restarts even when offline.
 
