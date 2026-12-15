@@ -178,6 +178,35 @@
         "off": "{{capability}}: off",
         "user-off": "{{capability}}: off, set by you",
         "unknown": "{{capability}}: unknown"
+      },
+      "sections": {
+        "text": "Text models",
+        "embedding": "Embedding models",
+        "count": "{{count}}",
+        "none": "none",
+        "headLabel": "{{name}} · {{count}}",
+        "embeddingUnavailable": "{{type}} providers don't embed in this version: only an OpenAI-compatible provider does.",
+        "empty": "No models listed yet: refresh the list above, or add a model id.",
+        "viewAll": "View all {{count}} models →",
+        "collapse": "↑ Collapse",
+        "showing": "Showing {{shown}} of {{total}}",
+        "searchLabel": "Search models",
+        "searchPlaceholder": "Search by model id…",
+        "chips": {
+          "reasoning": "🧠 reasoning",
+          "structured": "⚙ structured",
+          "favoritesOnly": "★ favorites only"
+        },
+        "noResults": "No results. Try clearing the search or a filter.",
+        "addCustom": {
+          "open": "+ Add custom model id",
+          "inputLabel": "Custom model id",
+          "inputPlaceholder": "e.g. my-org/fine-tune-v2",
+          "submit": "Add",
+          "cancel": "Cancel adding a model id",
+          "empty": "Enter a model id.",
+          "duplicate": "{{model}} is already in this list."
+        }
       }
     }
   },

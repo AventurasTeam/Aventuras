@@ -1,0 +1,565 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useMemo, useRef, useState } from 'react'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
+import { t } from '@/lib/i18n'
+import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
+
+import { TEXT_BADGES, type BadgeCapability, type BadgeVisual } from './capability-badge'
+import { LONGEST_FIXTURE_ID, providerWithModels } from './model-fixtures'
+import { ModelSection, type ModelListHandlers, type ModelSectionHandle } from './model-section'
+import {
+  buildModelSections,
+  planCustomIdAdd,
+  type ModelRowData,
+  type ModelSectionKind,
+} from './model-sections'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+const PHONE_360 = { viewport: { value: 'phone360' }, density: 'compact' }
+
+function idAt(rows: readonly ModelRowData[], index: number): string {
+  const row = rows[index]
+  if (row === undefined) throw new Error(`The fixture has no row ${index}`)
+  return row.id
+}
+
+const SMALL: ProviderInstance = {
+  id: 'prov_small',
+  type: 'openai-compatible',
+  displayName: 'Small box',
+  apiKey: '',
+  endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+  cachedModels: [
+    { id: 'alpha', listed: true, capabilities: { contextWindow: 32768 } },
+    { id: 'beta', listed: true, capabilities: { reasoning: true } },
+    { id: 'gamma', listed: true },
+  ],
+  cachedAt: Date.UTC(2026, 11, 1),
+  customModelIds: ['my-finetune'],
+}
+// What an endpoint change leaves: the cache wiped, the custom id kept.
+const SMALL_WIPED: ProviderInstance = {
+  id: SMALL.id,
+  type: SMALL.type,
+  displayName: SMALL.displayName,
+  apiKey: '',
+  endpoint: 'http://localhost:9999/v1',
+  favoriteModelIds: [],
+  customModelIds: ['my-finetune'],
+}
+// A refresh that lists one more model ahead of the others, moving every row down one.
+const SMALL_REFRESHED: ProviderInstance = {
+  ...SMALL,
+  cachedModels: [{ id: 'aardvark', listed: true }, ...(SMALL.cachedModels ?? [])],
+}
+// A write that moves no row: an override on another model.
+const SMALL_OVERRIDDEN: ProviderInstance = {
+  ...SMALL,
+  capabilityOverrides: { beta: { reasoning: false } },
+}
+const NARROW: ProviderInstance = {
+  ...SMALL,
+  id: 'prov_narrow',
+  customModelIds: [LONGEST_FIXTURE_ID],
+}
+const NATIVE: ProviderInstance = {
+  id: 'prov_anthropic',
+  type: 'anthropic',
+  displayName: 'Anthropic',
+  apiKey: 'sk-ant-api03-0001',
+  favoriteModelIds: [],
+  cachedModels: [
+    { id: 'claude-sonnet-4-7', listed: true },
+    { id: 'voyage-3', listed: true, capabilities: { embedding: true } },
+  ],
+  cachedAt: Date.UTC(2026, 11, 1),
+}
+const CATALOG = providerWithModels(340, { id: 'prov_catalog', displayName: 'Catalog' })
+const CATALOG_TEXT = buildModelSections(CATALOG).text.rows
+const TOP_ID = idAt(CATALOG_TEXT, 0)
+// Far below the first window, and not a favourite, so only `View all` shows it.
+const DEEP_ID = idAt(
+  CATALOG_TEXT.filter((row) => !row.favorite),
+  250,
+)
+const TOP_MATCHES = CATALOG_TEXT.filter((row) =>
+  row.id.toLowerCase().includes(TOP_ID.toLowerCase()),
+).length
+
+const SECTION_NAME: Readonly<Record<ModelSectionKind, string>> = {
+  text: t('settings:providers.models.sections.text'),
+  embedding: t('settings:providers.models.sections.embedding'),
+}
+const ADD = {
+  open: t('settings:providers.models.sections.addCustom.open'),
+  input: t('settings:providers.models.sections.addCustom.inputLabel'),
+  empty: t('settings:providers.models.sections.addCustom.empty'),
+}
+const SEARCH = t('settings:providers.models.sections.searchLabel')
+const REVEAL = 'Reveal the deep row'
+const HIGHLIGHT = 'Highlight the add control'
+
+function headLabel(kind: ModelSectionKind, count: number | null): string {
+  return t('settings:providers.models.sections.headLabel', {
+    name: SECTION_NAME[kind],
+    count:
+      count === null
+        ? t('settings:providers.models.sections.none')
+        : t('settings:providers.models.sections.count', { count }),
+  })
+}
+const viewAll = (count: number) => t('settings:providers.models.sections.viewAll', { count })
+const duplicate = (model: string) =>
+  t('settings:providers.models.sections.addCustom.duplicate', { model })
+const windowTitle = (model: string) => t('settings:providers.models.window.title', { model })
+const favoriteLabel = (model: string) => t('settings:providers.models.row.favorite', { model })
+const removeLabel = (model: string) => t('settings:providers.models.row.remove', { model })
+
+function badgeName(capability: BadgeCapability, visual: BadgeVisual): string {
+  return t(`settings:providers.models.badgeState.${visual}`, {
+    capability: t(`settings:providers.models.badges.${capability}`),
+  })
+}
+
+function handlers(overrides: Partial<ModelListHandlers> = {}): ModelListHandlers {
+  return {
+    toggleFavorite: fn(async () => {}),
+    changeCapability: fn(async () => {}),
+    saveWindow: fn(async () => 'ok' as const),
+    windowSecondary: fn(async () => 'ok' as const),
+    addCustomId: fn(async () => true),
+    removeCustomId: fn(async () => {}),
+    ...overrides,
+  }
+}
+
+const seed = (providers: ProviderInstance[]) => async () => {
+  await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, providers }))
+}
+
+function sectionOf(provider: ProviderInstance, kind: ModelSectionKind) {
+  const sections = buildModelSections(provider)
+  return kind === 'text' ? sections.text : sections.embedding
+}
+
+type HarnessProps = {
+  providerId: string
+  kind: ModelSectionKind
+  handlers: ModelListHandlers
+  /** A row the story's button reveals through the section's handle. */
+  revealId?: string
+  /** Shows a button that highlights the add control through the handle. */
+  highlight?: boolean
+}
+
+/** The section as a provider card holds it: built from the stored provider, re-read on each write. */
+function SectionHarness({
+  providerId,
+  kind,
+  handlers: bound,
+  revealId,
+  highlight = false,
+}: HarnessProps) {
+  const provider = appSettingsStore.useAppSettings((s) =>
+    s.providers.find((candidate) => candidate.id === providerId),
+  )
+  const sectionData = useMemo(
+    () => (provider === undefined ? undefined : sectionOf(provider, kind)),
+    [provider, kind],
+  )
+  const section = useRef<ModelSectionHandle>(null)
+  const [revealed, setRevealed] = useState('')
+  const reveal = () => {
+    if (revealId === undefined) return
+    void section.current
+      ?.revealRow(revealId)
+      .then((view) => setRevealed(view === null ? 'none' : 'row'))
+  }
+  const highlightAdd = () => {
+    void section.current
+      ?.highlightAddControl()
+      .then((view) => setRevealed(view === null ? 'none' : 'add'))
+  }
+  return (
+    <View className="gap-3 p-4">
+      <TierMark />
+      {revealId !== undefined ? (
+        <Button variant="ghost" size="sm" onPress={reveal}>
+          <Text>{REVEAL}</Text>
+        </Button>
+      ) : null}
+      {highlight ? (
+        <Button variant="ghost" size="sm" onPress={highlightAdd}>
+          <Text>{HIGHLIGHT}</Text>
+        </Button>
+      ) : null}
+      <Text testID="revealed">{revealed}</Text>
+      {provider === undefined || sectionData === undefined ? null : (
+        <View className="rounded-md border border-border px-3">
+          <ModelSection
+            ref={section}
+            provider={provider}
+            section={sectionData}
+            handlers={bound}
+            testID={`model-section-${kind}`}
+          />
+        </View>
+      )}
+    </View>
+  )
+}
+
+const meta: Meta<typeof SectionHarness> = {
+  title: 'Compounds/AppSettings/ModelList',
+  component: SectionHarness,
+  parameters: {
+    layout: 'fullscreen',
+    // No built-in key is 360 px wide, and an unknown key silently falls back to desktop.
+    viewport: {
+      options: {
+        phone360: {
+          name: 'Phone 360',
+          styles: { width: '360px', height: '800px' },
+          type: 'mobile',
+        },
+      },
+    },
+  },
+  args: { providerId: SMALL.id, kind: 'text', handlers: handlers() },
+}
+export default meta
+type Story = StoryObj<typeof SectionHarness>
+
+async function expandSection(kind: ModelSectionKind): Promise<void> {
+  const head = await screen.findByTestId(`model-section-${kind}-head`, {}, WAIT)
+  await userEvent.click(head)
+  await waitFor(() => expect(head).toHaveAttribute('aria-expanded', 'true'), WAIT)
+}
+
+const findRow = (kind: ModelSectionKind, modelId: string) =>
+  screen.findByTestId(`model-row-${kind}-${modelId}`, {}, WAIT)
+
+async function openViewAll(count: number): Promise<void> {
+  await userEvent.click(await screen.findByRole('button', { name: viewAll(count) }, WAIT))
+}
+
+async function openEditorOf(modelId: string): Promise<HTMLElement> {
+  await userEvent.click(within(await findRow('text', modelId)).getByTestId('model-window-chip'))
+  const dialog = await screen.findByRole('dialog', { name: windowTitle(modelId) }, WAIT)
+  // The Popover fades in once it has measured its anchor.
+  await waitFor(() => expect(dialog).toBeVisible(), WAIT)
+  return dialog
+}
+
+const mountedTextRows = () => document.querySelectorAll('[data-testid^="model-row-text-"]').length
+
+// Long enough for a press the section should have dropped to have reached its handler.
+const settle = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function scrollParent(element: HTMLElement): HTMLElement {
+  for (let node = element.parentElement; node !== null; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) {
+      return node
+    }
+  }
+  throw new Error('No scrolling ancestor')
+}
+
+function expectInside(element: Element, frame: Element): void {
+  const inner = element.getBoundingClientRect()
+  const outer = frame.getBoundingClientRect()
+  expect(inner.top).toBeGreaterThanOrEqual(outer.top - 1)
+  expect(inner.bottom).toBeLessThanOrEqual(outer.bottom + 1)
+}
+
+// ── Sections and rows ──────────────────────────────────────────────────────
+
+/** A Text row's badges: exactly 🧠 ⚙ 🔧, in that order, each named by its state. */
+export const TextRowShowsThreeBadges: Story = {
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    await expandSection('text')
+    const badges = within(await findRow('text', 'beta')).getAllByTestId(/^model-badge-/)
+    expect(badges.map((badge) => badge.getAttribute('data-testid'))).toEqual(
+      TEXT_BADGES.map((capability) => `model-badge-${capability}`),
+    )
+    expect(badges.map((badge) => badge.getAttribute('aria-label'))).toEqual([
+      badgeName('reasoning', 'detected-on'),
+      badgeName('structuredOutput', 'off'),
+      badgeName('toolCalling', 'unknown'),
+    ])
+  },
+}
+
+let badgeWrite = Promise.withResolvers<void>()
+
+/** A second press while the first write runs is dropped; once it settles, a press writes again. */
+export const BadgeIgnoresASecondPressWhileItsWriteRuns: Story = {
+  args: { handlers: handlers({ changeCapability: fn(() => badgeWrite.promise) }) },
+  beforeEach: async () => {
+    badgeWrite = Promise.withResolvers<void>()
+    await seed([SMALL])()
+  },
+  play: async ({ args }) => {
+    // Presses even a control that disables itself mid-write, so a drop is the section's doing.
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    await expandSection('text')
+    const badge = within(await findRow('text', 'gamma')).getByTestId('model-badge-reasoning')
+    await user.click(badge)
+    await waitFor(() => expect(args.handlers.changeCapability).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.handlers.changeCapability).toHaveBeenCalledWith('gamma', {
+      set: { reasoning: true },
+    })
+    await user.click(badge)
+    await settle()
+    expect(args.handlers.changeCapability).toHaveBeenCalledTimes(1)
+    badgeWrite.resolve()
+    await settle()
+    await user.click(badge)
+    await waitFor(() => expect(args.handlers.changeCapability).toHaveBeenCalledTimes(2), WAIT)
+  },
+}
+
+/** lists.md → Virtual list: 340 models mount a window of rows, not all of them. */
+export const ViewAllMountsAWindowOfRows: Story = {
+  args: { providerId: CATALOG.id },
+  beforeEach: seed([CATALOG]),
+  play: async () => {
+    expect(CATALOG_TEXT.length).toBeGreaterThan(100)
+    await expandSection('text')
+    await openViewAll(CATALOG_TEXT.length)
+    await findRow('text', TOP_ID)
+    expect(mountedTextRows()).toBeGreaterThan(0)
+    expect(mountedTextRows()).toBeLessThan(60)
+  },
+}
+
+/** touch.md: at 360 px the id gives way, and every control stays whole and on screen. */
+export const NarrowPhoneRowKeepsItsControls: Story = {
+  globals: PHONE_360,
+  args: { providerId: NARROW.id },
+  beforeEach: seed([NARROW]),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
+    await expandSection('text')
+    const row = await findRow('text', LONGEST_FIXTURE_ID)
+    const id = within(row).getByText(LONGEST_FIXTURE_ID)
+    await waitFor(() => expect(id.scrollWidth).toBeGreaterThan(id.clientWidth), WAIT)
+    const controls = [
+      within(row).getByRole('button', { name: favoriteLabel(LONGEST_FIXTURE_ID) }),
+      ...within(row).getAllByTestId(/^model-badge-/),
+      within(row).getByTestId('model-window-chip'),
+      within(row).getByRole('button', { name: removeLabel(LONGEST_FIXTURE_ID) }),
+    ]
+    expect(controls).toHaveLength(6)
+    for (const control of controls) {
+      await expect(control).toBeVisible()
+      const box = control.getBoundingClientRect()
+      expect(box.width).toBeGreaterThan(0)
+      expect(box.right).toBeLessThanOrEqual(window.innerWidth)
+    }
+  },
+}
+
+/** A native card's Embedding section reads `none`: an empty state, no rows, no add. */
+export const NativeEmbeddingSectionReadsNone: Story = {
+  args: { providerId: NATIVE.id, kind: 'embedding' },
+  beforeEach: seed([NATIVE]),
+  play: async () => {
+    const head = await screen.findByTestId('model-section-embedding-head', {}, WAIT)
+    expect(head).toHaveAttribute('aria-label', headLabel('embedding', null))
+    await userEvent.click(head)
+    await expect(
+      await screen.findByText(
+        t('settings:providers.models.sections.embeddingUnavailable', {
+          type: t('settings:providers.types.anthropic'),
+        }),
+        {},
+        WAIT,
+      ),
+    ).toBeVisible()
+    expect(screen.queryByRole('button', { name: ADD.open })).toBeNull()
+    expect(screen.queryByTestId('model-row-embedding-voyage-3')).toBeNull()
+  },
+}
+
+// ── The editor under a changing store (Review Focus 4) and a scrolling list (I5) ──
+
+export const EditorClosesWhenAWipeDropsItsRow: Story = {
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('text')
+    await expect(await openEditorOf('alpha')).toBeVisible()
+    await seed([SMALL_WIPED])()
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: windowTitle('alpha') })).toBeNull(),
+      WAIT,
+    )
+    expect(screen.queryByTestId('model-row-text-alpha')).toBeNull()
+    await expect(screen.getByTestId('model-row-text-my-finetune')).toBeVisible()
+  },
+}
+
+export const EditorClosesWhenARefreshMovesItsRow: Story = {
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('text')
+    await expect(await openEditorOf('gamma')).toBeVisible()
+    await seed([SMALL_REFRESHED])()
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: windowTitle('gamma') })).toBeNull(),
+      WAIT,
+    )
+    await expect(screen.getByTestId('model-row-text-gamma')).toBeVisible()
+    await expect(screen.getByTestId('model-row-text-aardvark')).toBeVisible()
+  },
+}
+
+/** A store change that moves no row (another model's override) leaves the editor open. */
+export const EditorStaysWhenItsRowStays: Story = {
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('text')
+    const editor = await openEditorOf('gamma')
+    await seed([SMALL_OVERRIDDEN])()
+    await settle()
+    await expect(editor).toBeVisible()
+  },
+}
+
+export const UserScrollClosesTheEditor: Story = {
+  args: { providerId: CATALOG.id },
+  beforeEach: seed([CATALOG]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    await expandSection('text')
+    await openViewAll(CATALOG_TEXT.length)
+    const row = await findRow('text', TOP_ID)
+    await expect(await openEditorOf(TOP_ID)).toBeVisible()
+    const list = scrollParent(row)
+    // Short of the overscan, so the row stays mounted and only the section can close its editor.
+    row.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true }))
+    list.scrollTop += 40
+    await waitFor(
+      () => expect(screen.queryByRole('dialog', { name: windowTitle(TOP_ID) })).toBeNull(),
+      WAIT,
+    )
+    expect(row).toBeInTheDocument()
+  },
+}
+
+// ── Custom ids (Review Focus 5) ─────────────────────────────────────────────
+
+let customAdd = Promise.withResolvers<boolean>()
+
+export const AddCustomIgnoresASecondSubmit: Story = {
+  args: { handlers: handlers({ addCustomId: fn(() => customAdd.promise) }) },
+  beforeEach: async () => {
+    customAdd = Promise.withResolvers<boolean>()
+    await seed([SMALL])()
+  },
+  play: async ({ args }) => {
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await waitFor(() => expect(input).toHaveFocus(), WAIT)
+    await userEvent.type(input, 'new-model')
+    await userEvent.keyboard('{Enter}{Enter}')
+    await waitFor(() => expect(args.handlers.addCustomId).toHaveBeenCalledTimes(1), WAIT)
+    expect(args.handlers.addCustomId).toHaveBeenCalledWith(
+      planCustomIdAdd(SMALL, 'text', 'new-model'),
+    )
+    await settle()
+    expect(args.handlers.addCustomId).toHaveBeenCalledTimes(1)
+    customAdd.resolve(true)
+    await waitFor(() => expect(input).toHaveValue(''), WAIT)
+  },
+}
+
+export const AddCustomKeepsTheTextWhenItFails: Story = {
+  args: { handlers: handlers({ addCustomId: fn(async () => false) }) },
+  beforeEach: seed([SMALL]),
+  play: async ({ args }) => {
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await userEvent.type(input, 'new-model{Enter}')
+    await waitFor(() => expect(args.handlers.addCustomId).toHaveBeenCalledTimes(1), WAIT)
+    await settle()
+    expect(input).toHaveValue('new-model')
+  },
+}
+
+export const AddCustomRefusesEmptyAndShownIds: Story = {
+  args: { handlers: handlers() },
+  beforeEach: seed([SMALL]),
+  play: async ({ args }) => {
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await userEvent.type(input, '{Enter}')
+    await expect(await screen.findByText(ADD.empty, {}, WAIT)).toBeVisible()
+    await userEvent.type(input, ' alpha ')
+    expect(screen.queryByText(ADD.empty)).toBeNull()
+    await userEvent.type(input, '{Enter}')
+    await expect(await screen.findByText(duplicate('alpha'), {}, WAIT)).toBeVisible()
+    expect(args.handlers.addCustomId).not.toHaveBeenCalled()
+  },
+}
+
+// ── The handle ──────────────────────────────────────────────────────────────
+
+/** A filter left open would hide the landing's row: the reveal clears it and finds the row. */
+export const RevealClearsAFilterThatHidesTheRow: Story = {
+  args: { providerId: CATALOG.id, revealId: DEEP_ID },
+  beforeEach: seed([CATALOG]),
+  play: async () => {
+    await expandSection('text')
+    await openViewAll(CATALOG_TEXT.length)
+    const search = await screen.findByRole('textbox', { name: SEARCH }, WAIT)
+    await userEvent.type(search, TOP_ID)
+    await waitFor(() => expect(mountedTextRows()).toBe(TOP_MATCHES), WAIT)
+    await userEvent.click(screen.getByRole('button', { name: REVEAL }))
+    await waitFor(() => expect(screen.getByTestId('revealed')).toHaveTextContent('row'), WAIT)
+    expect(search).toHaveValue('')
+    const row = screen.getByTestId(`model-row-text-${DEEP_ID}`)
+    await expect(row).toBeVisible()
+    expectInside(row, scrollParent(row))
+  },
+}
+
+/** The landing's highlight expands the section and marks the add control until its input focuses. */
+export const HighlightLastsUntilTheInputTakesFocus: Story = {
+  args: { highlight: true },
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    await userEvent.click(await screen.findByRole('button', { name: HIGHLIGHT }, WAIT))
+    await waitFor(() => expect(screen.getByTestId('revealed')).toHaveTextContent('add'), WAIT)
+    expect(screen.getByTestId('model-section-text-head')).toHaveAttribute('aria-expanded', 'true')
+    const add = screen.getByTestId('model-section-text-add')
+    expect(add).toHaveAttribute('data-highlighted', 'true')
+    await userEvent.click(within(add).getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await waitFor(() => expect(input).toHaveFocus(), WAIT)
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('model-section-text-add')).not.toHaveAttribute(
+          'data-highlighted',
+        ),
+      WAIT,
+    )
+  },
+}
