@@ -25,7 +25,7 @@ export type EngineOp =
   | 'decline_upgrade'
   | 'cancel_swap'
 
-// Start and resume resolve the switch's target; every other op the story's current model.
+// Only start/resume (the switch's target) and re-index (the current model) throw SwapConfigError.
 const SUBJECT_OF_OP: Record<EngineOp, EngineFailureSubject> = {
   reindex_now: 'current',
   swap_start: 'target',
@@ -36,7 +36,7 @@ const SUBJECT_OF_OP: Record<EngineOp, EngineFailureSubject> = {
 }
 
 export type SwapResumeActions = {
-  /** Exposed for the engine calls each surface keeps local (reindex, relabel). */
+  /** Exposed for the engine calls each surface keeps local. */
   report: (op: EngineOp, error: unknown) => void
   resume: () => void
   cancelSwap: () => void

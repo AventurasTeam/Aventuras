@@ -31,8 +31,8 @@ export type StoryEmbedderDisplay = { identity: EmbedderIdentity; modelLabel: str
   | {
       backend: 'local'
       /**
-       * e.g. `cpu (catalog default)`; null on a blank id, a listing not yet landed, an unknown
-       * platform, or a non-catalog model that isn't installed.
+       * e.g. `cpu (catalog default)`; null on a blank id, no ready listing (loading or failed), an
+       * unknown platform, or a non-catalog model that isn't installed.
        */
       executionProvider: string | null
       effectiveDim: null
@@ -40,7 +40,7 @@ export type StoryEmbedderDisplay = { identity: EmbedderIdentity; modelLabel: str
   | {
       backend: 'provider'
       executionProvider: null
-      /** e.g. `512 dim (truncated from 1536 dim, Matryoshka)`; null when the row is absent. */
+      /** e.g. `512 dim (Matryoshka)`; null with no stored `effectiveDim`. */
       effectiveDim: string | null
     }
 )

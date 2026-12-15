@@ -50,8 +50,8 @@ const UNUSED_APP_DEFAULTS: EmbedderAppDefaults = {
 const isBlank = (value: string | undefined): boolean => value === undefined || value.trim() === ''
 
 /**
- * Whether the story can embed now. Local is `loading` until the listing lands, never reading as
- * not installed before the scan; a blank id needs no listing.
+ * Whether the story can embed now. Local stays `loading` with no ready listing (in flight or
+ * failed), never reading as not installed; a blank id needs no listing.
  */
 export function resolveStoryEmbedderHealth(
   settings: StoryEmbedderSettings,
@@ -107,14 +107,14 @@ const REASON_KEY = {
 } as const satisfies Record<StoryEmbedderBrokenReason, string>
 
 export type StoryEmbedderReasonOpts = {
-  /** A switch marker is stored, or a re-index is running. */
+  /** Healthy stale rows read as awaiting the switch, not the next turn. */
   switchPending: boolean
   /** The installed listing failed; read only while health is `loading`. */
   listingFailed: boolean
 }
 
 /**
- * The banner's reason line: healthy stale rows await the next turn or switch; loading has none,
+ * A story's reason line: healthy stale rows await the next turn or switch; loading has none,
  * unless the listing failed, which is never read as "not installed".
  */
 export function storyEmbedderReasonText(

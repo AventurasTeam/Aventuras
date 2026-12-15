@@ -43,7 +43,7 @@ const disabledBy = (reason: string | undefined): EmbedderActionState => ({
 
 /**
  * The first reason wins: generation, a running re-index, a stored switch marker; re-index also
- * stops on a broken embedder, a failed listing, then a loading one.
+ * stops on a broken embedder, then a loading one (failed-listing copy when the listing failed).
  */
 export function resolveEmbedderActionStates(input: {
   generationBlocked: boolean
