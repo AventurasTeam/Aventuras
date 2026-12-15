@@ -19,7 +19,7 @@ import type { WindowWriteOutcome } from './window-editor'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
-const PHONE_360 = { viewport: { value: 'phone360' } }
+const PHONE_360 = { viewport: { value: 'phone360' }, density: 'compact' }
 const SETTLE = 'Settle writes'
 const OPEN_EDITOR = 'Open the window editor'
 
@@ -383,6 +383,7 @@ export const NarrowPhoneKeepsEveryControl: Story = {
   },
   play: async () => {
     await waitForTier('phone', WAIT)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
     const row = rowOf('text', LONGEST_FIXTURE_ID)
     const id = within(row).getByText(LONGEST_FIXTURE_ID)
     await waitFor(() => expect(id.scrollWidth).toBeGreaterThan(id.clientWidth), WAIT)
