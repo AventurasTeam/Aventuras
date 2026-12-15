@@ -59,13 +59,10 @@ export function ModelVirtualList<T>({
       testID={testID}
       data={items}
       keyExtractor={keyOf}
-      renderItem={({ item, index }) =>
-        index === 0 ? (
-          <View onLayout={onFirstRowLayout}>{renderItem(item, index)}</View>
-        ) : (
-          renderItem(item, index)
-        )
-      }
+      // Every row gets the same wrapper, so a row moving into or out of index 0 keeps its state.
+      renderItem={({ item, index }) => (
+        <View onLayout={index === 0 ? onFirstRowLayout : undefined}>{renderItem(item, index)}</View>
+      )}
       getItemLayout={getItemLayout}
       style={[styles.list, { height }]}
       nestedScrollEnabled

@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react'
-import { createRef, useImperativeHandle, type ReactElement, type Ref } from 'react'
+import {
+  createRef,
+  Fragment,
+  useEffect,
+  useImperativeHandle,
+  type ReactElement,
+  type Ref,
+} from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
 import { ModelVirtualList } from './model-virtual-list.native'
 
 type CapturedProps = {
+  data: readonly string[]
+  keyExtractor: (item: string) => string
   getItemLayout?: (data: unknown, index: number) => unknown
   renderItem: (info: { item: string; index: number }) => ReactElement<{
     onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void
@@ -18,7 +27,8 @@ const flatList = vi.hoisted(() => ({
   scrollToIndex: vi.fn(),
 }))
 
-// The list's own behaviour is under test, not FlatList's: a stand-in captures the props it gets.
+// The list's own behaviour is under test, not FlatList's: a stand-in captures the props it gets and
+// renders every row in a cell keyed as FlatList keys its cells.
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<Record<string, unknown>>()
   return {
@@ -29,7 +39,9 @@ vi.mock('react-native', async (importOriginal) => {
         scrollToIndex: flatList.scrollToIndex,
         scrollToOffset: vi.fn(),
       }))
-      return null
+      return props.data.map((item, index) => (
+        <Fragment key={props.keyExtractor(item)}>{props.renderItem({ item, index })}</Fragment>
+      ))
     },
   }
 })
@@ -108,6 +120,30 @@ describe('the native model list', () => {
     layOutFirstRow(38.5)
     layOutFirstRow(0)
     expect(captured().getItemLayout?.(ITEMS, 10)).toEqual({ length: 38.5, offset: 385, index: 10 })
+  })
+
+  it('keeps a row mounted when it moves into or out of the first place', () => {
+    const mounts = new Map<string, number>()
+    function Row({ id }: { id: string }) {
+      useEffect(() => {
+        mounts.set(id, (mounts.get(id) ?? 0) + 1)
+      }, [id])
+      return null
+    }
+    const list = (items: readonly string[]) => (
+      <ModelVirtualList
+        items={items}
+        keyOf={(item) => item}
+        renderItem={(item) => <Row id={item} />}
+        height={420}
+        estimatedRowHeight={44}
+      />
+    )
+
+    const { rerender } = render(list(['a', 'b', 'c']))
+    rerender(list(['b', 'a', 'c']))
+
+    expect(Object.fromEntries(mounts)).toEqual({ a: 1, b: 1, c: 1 })
   })
 
   it('centres a row without animation, and ignores an index out of range', () => {
