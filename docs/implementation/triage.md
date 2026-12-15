@@ -1333,52 +1333,40 @@ slice-planning gate forces its resolution before that slice is planned.
   or recording that the copies stay.
 
 - **The Memory panel says nothing when the engine refuses an action.**
-  `reindexStoryNow` and `startStorySwap` resolve
+  `reindexStoryNow`, `startStorySwap`, `resumeStorySwap` and
+  `relabelStory` resolve
   `{ status: 'rejected', reason: 'generation in flight' }` when a turn
-  starts between the click and the call, and `MemoryPanel`'s handlers
-  (`components/story-settings/memory-panel.tsx`, `handleReindexNow` and
-  the switch start) ignore the result: no toast, no log. The
-  `reindexNow` seam's `Promise<unknown>` type now hides the case from
-  the compiler. Older than Slice 7.16; found by its review
+  starts between the click and the call
+  (`lib/embedder-swap/app-deps.test.ts`'s user-origin hard gate pins
+  all four), and their callers ignore the result: no toast, no log.
+  Those are `handleReindexNow`, `handleReindexTarget` and
+  `handleRelabel` in `components/story-settings/memory-panel.tsx`, and
+  `resume` in `hooks/use-swap-resume-actions.ts`, which the story-open
+  resume prompt shares. Older than Slice 7.16; found by its review
   (2026-12-15). **Settled by** toasting the refusal (`memory.busy`'s
   kind of line), or recording that the generation gate's disabled state
   makes it rare enough.
 
-- **A failed provider dimension probe toasts the generic error.**
-  `MemoryPanel`'s `ensureTargetDimension` rethrows
-  `ensureProviderEmbeddingDim`'s failure as a plain `Error`, so a
-  re-index or switch on a provider story whose probe fails toasts
-  `memory.actionFailed` rather than an embedder line through
-  `engineFailureNotice`. Older than Slice 7.16; found by its review
-  (2026-12-15). **Settled by** a typed probe error that
-  `engineFailureNotice` maps, or recording that the probe's own
-  message in the log is enough.
+- **A failed listing opens an empty Switch embedder picker.**
+  `MemoryPanel` builds its local candidates from `installed ?? []`
+  (`components/story-settings/memory-panel.tsx`), and
+  `Switch embedder` stays enabled while the listing has failed, so a
+  local story's picker lists no local model, not even the current one
+  (only a usable app-default provider embedder, if any), and the
+  upgrade prompt's preselect of a local default waits for a row that
+  never lands. Older than Slice 7.16; found by its review (2026-12-15).
+  **Settled by** an empty or failed state in the pick list, or
+  recording that the re-index reason's retry covers it.
 
-- **A provider's auth failure reads as "the embedder couldn't start".**
-  `lib/ai/embedding.ts:93` wraps provider failures in
-  `EmbedderInitError`, which Slice 7.16's `report` now toasts as
-  `memory.embedderInitFailed`; a rejected key is a provider problem, not
-  a start-up one. The wrap predates the slice; found by its review
-  (2026-12-15). **Settled by** a distinct error kind for provider
-  responses, or recording that the copy's pointer to Test embedder
-  covers it.
-
-- **A disabled button's reason isn't its accessible description on
-  web.** RN-Web drops `accessibilityHint`, so `Button`
-  (`components/ui/button.tsx:99-106`) carries a disabled reason as its
-  tooltip wrapper's `title`, which assistive tech doesn't read as the
-  button's description. Slice 7.16's plays assert the `title`, as
-  `button.stories.tsx` does. Pre-existing; found by Slice 7.16's review
-  (2026-12-15). **Settled by** an `aria-describedby` on web, or
-  recording that the tooltip is the web surface.
-
-- **A plain re-index shows the switch line.** While "Re-index this
-  story now" runs on the current model, Story Settings' banner reads
-  stale rows with
-  `They embed once the switch finishes or is cancelled.`, because the
-  block passes `switchPending` as the stored marker or a running
-  re-index (Slice 7.16's M2: a staging run's marker
-  reaches the stores only after the engine settles). The user started
-  no switch. Found by Slice 7.16's review (2026-12-15). **Settled by**
-  a re-index variant of the line, or recording that the wording covers
-  both.
+- **`StoryEmbedderHealth`'s files-missing variant drops
+  `ModelFilesMissing`'s link.** `lib/embedder/story-embedder-health.ts`
+  types `model-files-missing` with independent
+  `missingFiles: readonly string[]` and `corruptMeta: boolean` fields,
+  where `ModelFilesMissing` (`lib/embedder/resolve-config.ts`) pairs
+  `corruptMeta: true` with no files and `false` with at least one, so
+  `{ corruptMeta: false, missingFiles: [] }` is representable and would
+  read as files missing with none named. Older than Slice 7.16
+  (Slice 7.8's type); found by its review (2026-12-15). **Settled by**
+  `{ kind: 'broken' } & ModelFilesMissing`, whose one production
+  constructor is now `brokenHealthOf`, through which every resolver
+  failure maps.

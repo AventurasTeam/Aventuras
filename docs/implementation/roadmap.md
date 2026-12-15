@@ -739,7 +739,13 @@ own.
   RN Web, so the entry card's reasons reach neither a hint nor a line
   there, and `ReasonButton`, which draws its line only off web, can't
   help. Widened from triage 2026-11-22, raised by Slice 5.13's
-  reviews.
+  reviews. Story Settings · Memory's embedder actions (Slice 7.16) rely
+  on their disabled reasons, and with a failed listing at zero stale
+  rows the re-index reason is canon's only signal, so on native nothing
+  visible says why `Re-index this story now` is disabled (only a
+  screen reader's hint), and on web only the tooltip; its plays assert
+  the tooltip `title`, as `button.stories.tsx` does. Widened from
+  Slice 7.16's review (2026-12-15).
 - **M9.2 — Emoji stand in for icons across the app; sweep and replace.**
   User-facing chrome carries literal emoji and glyphs where the
   design system has an icon primitive — `✨` prefixes every AI-assist
