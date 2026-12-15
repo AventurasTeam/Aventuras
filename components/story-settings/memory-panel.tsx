@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 
-import { FormRow } from '@/components/compounds/form-row'
 import { ReindexConfirmDialog } from '@/components/embedder/reindex-confirm-dialog'
 import { SwapDialog, type SwapCandidate } from '@/components/embedder/swap-dialog'
 import { swapResumeDisabledReason } from '@/components/embedder/swap-preflight-copy'
 import { SwapPreflightNotice } from '@/components/embedder/swap-preflight-notice'
 import { Button } from '@/components/ui/button'
-import { Chip } from '@/components/ui/chip'
 import { Heading } from '@/components/ui/heading'
 import { Text } from '@/components/ui/text'
 import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-installed-models'
@@ -60,6 +58,7 @@ import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 import { resolveStoryEmbedderDisplay } from './embedder-display'
+import { EmbedderDisplayFields } from './embedder-display-fields'
 import { resolveEmbedderActionStates, resolveEmbedderBanner } from './embedder-status'
 
 const ctx = { db, runInTransaction }
@@ -388,44 +387,7 @@ export function MemoryPanel({
     <View testID="memory-panel" className="gap-4">
       <Heading level={3}>{t('storySettings:memory.heading')}</Heading>
 
-      <FormRow label={t('storySettings:memory.field.model')}>
-        <View className="flex-row flex-wrap items-center gap-2">
-          <Chip>
-            <Text size="xs" className="font-mono">
-              {display.backend}
-            </Text>
-          </Chip>
-          {display.identity.name != null ? (
-            <Text
-              size="sm"
-              variant={display.identity.nameMuted ? 'muted' : 'default'}
-              className={display.identity.nameMuted ? undefined : 'font-medium'}
-            >
-              {display.identity.name}
-            </Text>
-          ) : null}
-        </View>
-        {display.identity.rawId != null ? (
-          <Text size="xs" variant="secondary" className="font-mono">
-            {display.identity.rawId}
-          </Text>
-        ) : null}
-      </FormRow>
-
-      {display.executionProvider != null ? (
-        <FormRow label={t('storySettings:memory.field.executionProvider')}>
-          <Text size="sm">{display.executionProvider}</Text>
-        </FormRow>
-      ) : null}
-
-      {display.effectiveDim != null ? (
-        <FormRow
-          label={t('storySettings:memory.field.effectiveDim')}
-          hint={t('storySettings:memory.effectiveDimHint')}
-        >
-          <Text size="sm">{display.effectiveDim}</Text>
-        </FormRow>
-      ) : null}
+      <EmbedderDisplayFields display={display} />
 
       {/* Mounted before a banner shows, so its lines are announced. Empty, it cancels the gap. */}
       <View
