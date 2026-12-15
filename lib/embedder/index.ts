@@ -18,7 +18,6 @@ export {
 export type {
   EmbedderPlatformKey,
   ExecutionProviderName,
-  ExecutionProviderSource,
   ResolvedExecutionProvider,
 } from './execution-providers'
 

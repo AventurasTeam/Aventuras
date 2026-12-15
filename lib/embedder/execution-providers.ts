@@ -6,8 +6,6 @@ export type EmbedderPlatformKey = 'android' | 'ios' | 'linux' | 'macos' | 'windo
 
 export type ExecutionProviderName = 'cpu' | 'xnnpack' | 'nnapi' | 'coreml' | 'dml'
 
-export type ExecutionProviderSource = RuntimeEp['source'] | 'default'
-
 export type ResolvedExecutionProvider =
   | { ep: ExecutionProviderName; source: RuntimeEp['source'] }
   | { ep: 'cpu'; source: 'default' }
