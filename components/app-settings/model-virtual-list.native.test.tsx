@@ -157,4 +157,46 @@ describe('the native model list', () => {
       [{ index: 300, viewPosition: 0.5, animated: false }],
     ])
   })
+
+  it('scrolls again once the first row measures, laid out at the measured height', () => {
+    const offsets: unknown[] = []
+    flatList.scrollToIndex.mockImplementation(({ index }: { index: number }) => {
+      offsets.push(captured().getItemLayout?.(ITEMS, index))
+    })
+    const handle = renderList()
+
+    handle.current?.scrollToIndex(300)
+    layOutFirstRow(38.5)
+
+    expect(flatList.scrollToIndex.mock.calls).toEqual([
+      [{ index: 300, viewPosition: 0.5, animated: false }],
+      [{ index: 300, viewPosition: 0.5, animated: false }],
+    ])
+    expect(offsets).toEqual([
+      { length: 44, offset: 13200, index: 300 },
+      { length: 38.5, offset: 11550, index: 300 },
+    ])
+  })
+
+  it('scrolls once when the first row has measured, and not again when it changes', () => {
+    const handle = renderList()
+    layOutFirstRow(38.5)
+
+    handle.current?.scrollToIndex(300)
+    layOutFirstRow(50)
+
+    expect(flatList.scrollToIndex.mock.calls).toEqual([
+      [{ index: 300, viewPosition: 0.5, animated: false }],
+    ])
+  })
+
+  it('scrolls again to the last index asked for before the first row measured', () => {
+    const handle = renderList()
+
+    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToIndex(120)
+    layOutFirstRow(38.5)
+
+    expect(flatList.scrollToIndex.mock.calls.map(([call]) => call.index)).toEqual([300, 120, 120])
+  })
 })

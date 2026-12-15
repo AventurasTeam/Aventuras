@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type ReactElement } from 'react'
 import { FlatList, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 
 import type { ModelVirtualListProps } from './model-virtual-list-types'
@@ -30,17 +30,31 @@ export function ModelVirtualList<T>({
   const listRef = useRef<FlatList<T>>(null)
   const [measuredRowHeight, setMeasuredRowHeight] = useState<number | null>(null)
   const rowHeight = measuredRowHeight ?? estimatedRowHeight
+  // A scroll asked for before the first row measured lands at the estimate's offset.
+  const pendingIndex = useRef<number | null>(null)
+  const measured = measuredRowHeight !== null
 
   useImperativeHandle(
     ref,
     () => ({
       scrollToIndex: (index) => {
         if (!Number.isInteger(index) || index < 0 || index >= items.length) return
+        if (!measured) pendingIndex.current = index
         listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false })
       },
     }),
-    [items.length],
+    [items.length, measured],
   )
+
+  // After the render that hands FlatList the measured layout, so the offset reads it.
+  useEffect(() => {
+    const index = pendingIndex.current
+    if (!measured || index === null) return
+    pendingIndex.current = null
+    if (index < items.length) {
+      listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false })
+    }
+  }, [measured, items.length])
 
   const getItemLayout = (_data: ArrayLike<T> | null | undefined, index: number) => ({
     length: rowHeight,
