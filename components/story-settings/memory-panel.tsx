@@ -114,7 +114,9 @@ export function MemoryPanel({
   const [reindexRowCount, setReindexRowCount] = useState<number | null>(null)
   const dialogOpen = embedderSwapStore.useSwap((s) => s.dialog?.storyId === storyId)
   const progress = embedderSwapStore.useSwap((s) => embedderSwapStore.progressFor(s, storyId))
-  const resumeOpen = settings.embedding_swap_target != null && progress == null
+  const swapMarkerStored = settings.embedding_swap_target != null
+  const reindexRunning = progress != null
+  const resumeOpen = swapMarkerStored && !reindexRunning
   // The story seam reaches the pre-flight too, so a story controls what the card's check lists.
   const preflightCheck = useCallback(
     (current: StorySettings) => checkSwapTarget(current, listInstalled),
@@ -139,8 +141,6 @@ export function MemoryPanel({
 
   const health = resolveStoryEmbedderHealth(settings, installed, providers)
   const display = resolveStoryEmbedderDisplay(settings, installed, providers, platformKey)
-  const swapMarkerStored = settings.embedding_swap_target != null
-  const reindexRunning = progress != null
   const banner = resolveEmbedderBanner({
     staleTotal,
     health,

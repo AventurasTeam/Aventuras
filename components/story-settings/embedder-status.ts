@@ -12,9 +12,9 @@ export function resolveEmbedderBanner(input: {
   reindexRunning: boolean
   listingFailed: boolean
 }): EmbedderBanner | null {
-  const { staleTotal, health, modelLabel, listingFailed } = input
+  const { staleTotal, health, modelLabel, swapMarkerStored, reindexRunning, listingFailed } = input
   // A staging run's marker reaches the stores only after the engine settles.
-  const switchPending = input.swapMarkerStored || input.reindexRunning
+  const switchPending = swapMarkerStored || reindexRunning
   const stale = staleTotal > 0
   if (!stale && health.kind !== 'broken') return null
   const reason = storyEmbedderReasonText(health, { switchPending, listingFailed })
@@ -41,18 +41,20 @@ const disabledBy = (reason: string | undefined): EmbedderActionState => ({
   disabledReason: reason,
 })
 
-/**
- * The first reason wins: generation, a running re-index, a stored switch marker; re-index also
- * stops on a broken embedder, then a loading one (failed-listing copy when the listing failed).
- */
-export function resolveEmbedderActionStates(input: {
+type EmbedderActionInput = {
   generationBlocked: boolean
   generationReason: string | undefined
   reindexRunning: boolean
   swapMarkerStored: boolean
   health: StoryEmbedderHealth
   listingFailed: boolean
-}): EmbedderActionStates {
+}
+
+/**
+ * The first reason wins: generation, a running re-index, a stored switch marker; re-index also
+ * stops on a broken embedder, then a loading one (failed-listing copy when the listing failed).
+ */
+export function resolveEmbedderActionStates(input: EmbedderActionInput): EmbedderActionStates {
   const shared = sharedBlock(input)
   return {
     switchEmbedder: shared ?? ENABLED,
@@ -60,12 +62,7 @@ export function resolveEmbedderActionStates(input: {
   }
 }
 
-function sharedBlock(input: {
-  generationBlocked: boolean
-  generationReason: string | undefined
-  reindexRunning: boolean
-  swapMarkerStored: boolean
-}): EmbedderActionState | null {
+function sharedBlock(input: EmbedderActionInput): EmbedderActionState | null {
   if (input.generationBlocked) return disabledBy(input.generationReason)
   if (input.reindexRunning) return disabledBy(t('storySettings:memory.busy'))
   if (input.swapMarkerStored) return disabledBy(t('storySettings:memory.swapPending'))
