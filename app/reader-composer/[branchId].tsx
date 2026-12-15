@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { Platform, View } from 'react-native'
 
+import { settingsWindowEditHref } from '@/components/app-settings/settings-links'
 import { type ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { StoryStatusPill } from '@/components/compounds/story-status-pill'
@@ -103,7 +104,7 @@ import {
   settleLeadRefusal,
   type PassRefusal,
 } from '@/components/reader/send-run'
-import { setWindowHref } from '@/components/reader/set-window'
+import { setWindowHref, setWindowLabel } from '@/components/reader/set-window'
 import {
   NO_STREAMING_TOKENS,
   withChunk,
@@ -512,6 +513,14 @@ function ReaderComposerBody({
     storyId,
     openForBranch?.settings.models.suggestion != null,
   )
+  // A window failure keeps Retry and gains `Set window` beside it, on the model the error names.
+  const stripWindowError =
+    stripError?.kind === 'context-window' ||
+    (stripError?.kind === 'reply-cut-off' && stripError.cause === 'window')
+      ? stripError
+      : null
+  const stripWindowProviderId = stripWindowError?.providerId
+  const stripWindowModelId = stripWindowError?.modelId
 
   // The failure belongs to the entry it was fired on; a turn or a rollback replaces the strip's
   // contents, so the error must not ride along. branchId backstops the per-branch remount.
@@ -948,6 +957,19 @@ function ReaderComposerBody({
         ? undefined
         : { ...stripErrorFix, onPress: () => guardEdit(stripErrorFix.onPress) },
     [stripErrorFix, guardEdit],
+  )
+  const stripSetWindow = useMemo(
+    () =>
+      stripWindowProviderId == null || stripWindowModelId == null
+        ? undefined
+        : {
+            label: setWindowLabel(),
+            onPress: () =>
+              guardEdit(() =>
+                router.push(settingsWindowEditHref(stripWindowProviderId, stripWindowModelId)),
+              ),
+          },
+    [stripWindowProviderId, stripWindowModelId, guardEdit, router],
   )
   const handleEditAnswer = useCallback(
     async (requestId: string, answer: EditBridgeAnswer) => editRequests.answer(requestId, answer),
@@ -2217,6 +2239,7 @@ function ReaderComposerBody({
               categories={suggestionCategories}
               errorMessage={stripErrorMessage}
               errorFix={guardedStripFix}
+              errorAside={stripSetWindow}
               canRefresh={canRefreshSuggestions && refreshHoldReason == null}
               refreshDisabledReason={refreshHoldReason}
               onTapChip={handleTapChip}
