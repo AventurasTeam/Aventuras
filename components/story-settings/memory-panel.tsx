@@ -57,6 +57,7 @@ import {
 } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
+import { cn } from '@/lib/utils'
 
 import { resolveStoryEmbedderDisplay } from './embedder-display'
 import { resolveEmbedderActionStates, resolveEmbedderBanner } from './embedder-status'
@@ -426,18 +427,27 @@ export function MemoryPanel({
         </FormRow>
       ) : null}
 
-      {banner != null ? (
-        <View testID="embedder-status" className="gap-1 rounded-md border border-warning p-3">
-          <Text size="sm" className="font-medium">
-            {banner.headline}
-          </Text>
-          {banner.reason != null ? (
-            <Text size="sm" variant="secondary">
-              {banner.reason}
+      {/* Mounted before a banner shows, so its lines are announced. Empty, it cancels the gap. */}
+      <View
+        role="status"
+        aria-live="polite"
+        // Android may flatten a layout-only view away, and its live region with it.
+        collapsable={false}
+        className={cn(banner == null && '-mt-4')}
+      >
+        {banner != null ? (
+          <View testID="embedder-status" className="gap-1 rounded-md border border-warning p-3">
+            <Text size="sm" className="font-medium">
+              {banner.headline}
             </Text>
-          ) : null}
-        </View>
-      ) : null}
+            {banner.reason != null ? (
+              <Text size="sm" variant="secondary">
+                {banner.reason}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
 
       <View className="flex-row flex-wrap gap-2">
         <Button

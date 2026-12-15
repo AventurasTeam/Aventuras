@@ -328,6 +328,8 @@ export const Clean: Story = {
     expect(await screen.findByTestId('memory-panel')).toBeInTheDocument()
     await reindexWhenEnabled()
     expect(screen.queryByTestId('embedder-status')).not.toBeInTheDocument()
+    // The live region waits mounted and empty: one mounted with its banner announces nothing.
+    expect(within(screen.getByTestId('memory-panel')).getByRole('status')).toBeEmptyDOMElement()
     expect(screen.queryByText('0 rows pending re-embed.')).not.toBeInTheDocument()
     expect(screen.queryByText(/^Current model:/)).not.toBeInTheDocument()
     expect(screen.getByText('local')).toBeInTheDocument()
@@ -422,6 +424,7 @@ export const StaleOnAHealthyEmbedder: Story = {
   },
   play: async () => {
     const banner = await screen.findByTestId('embedder-status')
+    expect(within(screen.getByTestId('memory-panel')).getByRole('status')).toContainElement(banner)
     expect(
       within(banner).getByText('12 rows pending re-embed under MiniLM-L6 (lightweight).'),
     ).toBeInTheDocument()
