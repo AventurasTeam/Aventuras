@@ -85,7 +85,7 @@ export class SwapBusyError extends Error {
 
 export class SwapConfigError extends Error {
   readonly reason: EmbedderConfigFailure['reason']
-  readonly failure: EmbedderConfigFailure
+  readonly failure: Readonly<EmbedderConfigFailure>
 
   constructor(storyId: string, failure: EmbedderConfigFailure) {
     super(`Cannot resolve an embedder config for story ${storyId}: ${failure.reason}`)

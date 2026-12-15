@@ -8,10 +8,13 @@ export function resolveEmbedderBanner(input: {
   staleTotal: number
   health: StoryEmbedderHealth
   modelLabel: string | null
-  switchPending: boolean
+  swapMarkerStored: boolean
+  reindexRunning: boolean
   listingFailed: boolean
 }): EmbedderBanner | null {
-  const { staleTotal, health, modelLabel, switchPending, listingFailed } = input
+  const { staleTotal, health, modelLabel, listingFailed } = input
+  // A staging run's marker reaches the stores only after the engine settles.
+  const switchPending = input.swapMarkerStored || input.reindexRunning
   const stale = staleTotal > 0
   if (!stale && health.kind !== 'broken') return null
   const reason = storyEmbedderReasonText(health, { switchPending, listingFailed })
@@ -23,7 +26,9 @@ export function resolveEmbedderBanner(input: {
   return { headline, reason }
 }
 
-export type EmbedderActionState = { disabled: boolean; disabledReason: string | undefined }
+export type EmbedderActionState =
+  | { disabled: false; disabledReason: undefined }
+  | { disabled: true; disabledReason: string | undefined }
 export type EmbedderActionStates = {
   switchEmbedder: EmbedderActionState
   reindexNow: EmbedderActionState

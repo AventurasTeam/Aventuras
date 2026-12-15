@@ -137,8 +137,8 @@ export function MemoryPanel({
     staleTotal,
     health,
     modelLabel: display.modelLabel,
-    // A staging run's marker reaches the stores only after the engine settles.
-    switchPending: swapMarkerStored || reindexRunning,
+    swapMarkerStored,
+    reindexRunning,
     listingFailed,
   })
   const { switchEmbedder: switchState, reindexNow: reindexState } = resolveEmbedderActionStates({

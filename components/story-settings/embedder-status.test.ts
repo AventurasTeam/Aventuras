@@ -23,7 +23,8 @@ const banner = (overrides: Partial<Parameters<typeof resolveEmbedderBanner>[0]>)
     staleTotal: 0,
     health: HEALTHY,
     modelLabel: 'MiniLM-L6 (lightweight)',
-    switchPending: false,
+    swapMarkerStored: false,
+    reindexRunning: false,
     listingFailed: false,
     ...overrides,
   })
@@ -70,8 +71,15 @@ describe('resolveEmbedderBanner', () => {
     )
   })
 
-  it('gives the switch line while a switch is pending', () => {
-    expect(banner({ staleTotal: 4, switchPending: true })).toEqual({
+  it('gives the switch line while a switch marker is stored', () => {
+    expect(banner({ staleTotal: 4, swapMarkerStored: true })).toEqual({
+      headline: '4 rows pending re-embed under MiniLM-L6 (lightweight).',
+      reason: 'They embed once the switch finishes or is cancelled.',
+    })
+  })
+
+  it('gives the switch line while a re-index runs before its marker reaches the stores', () => {
+    expect(banner({ staleTotal: 4, reindexRunning: true, swapMarkerStored: false })).toEqual({
       headline: '4 rows pending re-embed under MiniLM-L6 (lightweight).',
       reason: 'They embed once the switch finishes or is cancelled.',
     })

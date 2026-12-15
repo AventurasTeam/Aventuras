@@ -6,33 +6,44 @@ import {
   resolveExecutionProvider,
   storyEmbedderModelLabel,
   type CatalogModelEntry,
-  type EmbedderBackend,
   type EmbedderPlatformKey,
   type InstalledModelInfo,
   type StoryEmbedderSettings,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
 
-export type EmbedderIdentity = {
-  /** Display name or a muted placeholder; null shows the raw id alone. */
-  name: string | null
-  nameMuted: boolean
-  /** Monospace raw id; null when blank, or a local catalog model whose display name equals it. */
-  rawId: string | null
-}
+export type EmbedderIdentity =
+  | {
+      /** Display name or a muted placeholder. */
+      name: string
+      nameMuted: boolean
+      /** Monospace raw id; null when blank, or a local catalog model whose display name equals it. */
+      rawId: string | null
+    }
+  | {
+      /** No name: the raw id shows alone. */
+      name: null
+      nameMuted: false
+      rawId: string
+    }
 
-export type StoryEmbedderDisplay = {
-  backend: EmbedderBackend
-  identity: EmbedderIdentity
-  /**
-   * e.g. `cpu (catalog default)`; null on a provider story, a blank id, a listing not yet landed,
-   * an unknown platform, or a non-catalog model that isn't installed.
-   */
-  executionProvider: string | null
-  /** e.g. `512 dim (truncated from 1536 dim, Matryoshka)`; null when the row is absent. */
-  effectiveDim: string | null
-  modelLabel: string | null
-}
+export type StoryEmbedderDisplay = { identity: EmbedderIdentity; modelLabel: string | null } & (
+  | {
+      backend: 'local'
+      /**
+       * e.g. `cpu (catalog default)`; null on a blank id, a listing not yet landed, an unknown
+       * platform, or a non-catalog model that isn't installed.
+       */
+      executionProvider: string | null
+      effectiveDim: null
+    }
+  | {
+      backend: 'provider'
+      executionProvider: null
+      /** e.g. `512 dim (truncated from 1536 dim, Matryoshka)`; null when the row is absent. */
+      effectiveDim: string | null
+    }
+)
 
 const isBlank = (value: string | undefined): boolean => value === undefined || value.trim() === ''
 
@@ -53,12 +64,23 @@ export function resolveStoryEmbedderDisplay(
   const modelId = settings.embedding_model_id
   const local = settings.embeddingBackend === 'local'
   const entry = local && !isBlank(modelId) ? catalogEntryFor(modelId) : undefined
-  return {
-    backend: settings.embeddingBackend,
+  const shared = {
     identity: identityOf(settings, providers, entry),
-    executionProvider: local ? executionProviderOf(modelId, installed, platformKey, entry) : null,
-    effectiveDim: effectiveDimOf(settings, providers),
     modelLabel: storyEmbedderModelLabel(settings, catalogEntryFor),
+  }
+  if (!local) {
+    return {
+      ...shared,
+      backend: 'provider',
+      executionProvider: null,
+      effectiveDim: effectiveDimOf(settings, providers),
+    }
+  }
+  return {
+    ...shared,
+    backend: 'local',
+    executionProvider: executionProviderOf(modelId, installed, platformKey, entry),
+    effectiveDim: null,
   }
 }
 
@@ -93,11 +115,16 @@ function executionProviderOf(
   const install = findInstalledModel(installed, modelId)
   if (entry === undefined && install === undefined) return null
   const { ep, source } = resolveExecutionProvider(install?.runtimeEp, entry, platformKey)
-  if (source === 'catalog') return t('storySettings:memory.ep.catalogDefault', { ep })
-  if (source === 'default') return t('storySettings:memory.ep.default', { ep })
-  return entry === undefined
-    ? t('storySettings:memory.ep.setByYou', { ep })
-    : t('storySettings:memory.ep.override', { ep })
+  switch (source) {
+    case 'catalog':
+      return t('storySettings:memory.ep.catalogDefault', { ep })
+    case 'default':
+      return t('storySettings:memory.ep.default', { ep })
+    case 'user':
+      return entry === undefined
+        ? t('storySettings:memory.ep.setByYou', { ep })
+        : t('storySettings:memory.ep.override', { ep })
+  }
 }
 
 function effectiveDimOf(
@@ -105,7 +132,7 @@ function effectiveDimOf(
   providers: readonly ProviderInstance[],
 ): string | null {
   const dim = settings.effectiveDim
-  if (settings.embeddingBackend !== 'provider' || dim === undefined) return null
+  if (dim === undefined) return null
   const native = resolveModelCapabilities(
     settings.embedding_provider_id ?? '',
     settings.embedding_model_id,
