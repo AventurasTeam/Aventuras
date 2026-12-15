@@ -9,20 +9,30 @@ import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } fr
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import { toastStore, type ToastItem } from '@/lib/toast'
 
 import type { AddProviderControlProps } from './add-provider'
+import type { CustomIdAddPlan } from './model-sections'
 import type { ProviderCardProps, ProviderCardRefreshOutcome } from './provider-card'
 import { providerFaultReason, providerFieldLabel } from './provider-card-reasons'
 import { ProvidersPanel } from './providers-panel'
 import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
 import type { SettingsLink } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import type { WindowWriteOutcome } from './window-editor'
 
 const writes = vi.hoisted(() => ({
   addProvider: vi.fn(),
   setDefaultProvider: vi.fn(),
   clearModelCache: vi.fn(),
   refreshProviderCatalog: vi.fn(),
+  addFavoriteModel: vi.fn(),
+  removeFavoriteModel: vi.fn(),
+  setCapabilityOverride: vi.fn(),
+  setContextWindowOverride: vi.fn(),
+  clearDetectedContextWindow: vi.fn(),
+  addCustomModelId: vi.fn(),
+  removeCustomModelId: vi.fn(),
 }))
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -38,54 +48,122 @@ vi.mock('@/lib/ai', async (importOriginal) => ({
 const refreshOutcomes = vi.hoisted(() => [] as ProviderCardRefreshOutcome[])
 const compatibleAdds = vi.hoisted(() => [] as boolean[])
 const testAbort = vi.hoisted(() => new AbortController())
+const windowOutcomes = vi.hoisted(() => [] as string[])
+const customAdds = vi.hoisted(() => [] as boolean[])
 
 // The unit project can't load the cards' and the picker's chrome; each stub exposes the props the
 // panel passes and fires the callbacks it wires.
-vi.mock('./provider-card', () => ({
-  ProviderCard: (props: ProviderCardProps) => (
-    <div
-      data-testid={`card-${props.provider.id}`}
-      data-default={String(props.isDefault)}
-      data-focus={String(props.focusNameRequest)}
-    >
-      <button type="button" onClick={props.onSetDefault}>{`default ${props.provider.id}`}</button>
-      <button type="button" onClick={props.onClearModelCache}>
-        {`clear ${props.provider.id}`}
-      </button>
-      <button type="button" onClick={props.onRename}>{`rename ${props.provider.id}`}</button>
-      <button
-        type="button"
-        onClick={() => props.onDraftChange({ ...props.draft, displayName: 'Edited' })}
+vi.mock('./provider-card', () => {
+  const TEXT_MOVE: Extract<CustomIdAddPlan, { ok: true }> = {
+    ok: true,
+    modelId: 'm2',
+    writes: [{ kind: 'override', change: { set: { embedding: false } } }, { kind: 'add-custom' }],
+  }
+  const EMBEDDING_ADD: Extract<CustomIdAddPlan, { ok: true }> = {
+    ok: true,
+    modelId: 'e1',
+    writes: [{ kind: 'add-custom', override: { embedding: true } }],
+  }
+
+  function StubProviderCard(props: ProviderCardProps) {
+    const id = props.provider.id
+    const models = props.modelHandlers
+    const recordWindow = (outcome: Promise<WindowWriteOutcome>) => {
+      void outcome.then((value) => {
+        windowOutcomes.push(value)
+      })
+    }
+    const recordAdd = (landed: Promise<boolean>) => {
+      void landed.then((value) => {
+        customAdds.push(value)
+      })
+    }
+    return (
+      <div
+        data-testid={`card-${id}`}
+        data-default={String(props.isDefault)}
+        data-focus={String(props.focusNameRequest)}
       >
-        {`edit ${props.provider.id}`}
-      </button>
-      <button
-        type="button"
-        onClick={() => props.onDraftChange({ ...props.draft, displayName: '' })}
-      >
-        {`blank ${props.provider.id}`}
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          void props.onRefresh().then((outcome) => {
-            refreshOutcomes.push(outcome)
-          })
-        }}
-      >
-        {`refresh ${props.provider.id}`}
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          void props.onTest(props.provider, testAbort.signal)
-        }}
-      >
-        {`test ${props.provider.id}`}
-      </button>
-    </div>
-  ),
-}))
+        <button type="button" onClick={props.onSetDefault}>{`default ${id}`}</button>
+        <button type="button" onClick={props.onClearModelCache}>
+          {`clear ${id}`}
+        </button>
+        <button type="button" onClick={props.onRename}>{`rename ${id}`}</button>
+        <button
+          type="button"
+          onClick={() => props.onDraftChange({ ...props.draft, displayName: 'Edited' })}
+        >
+          {`edit ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => props.onDraftChange({ ...props.draft, displayName: '' })}
+        >
+          {`blank ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            void props.onRefresh().then((outcome) => {
+              refreshOutcomes.push(outcome)
+            })
+          }}
+        >
+          {`refresh ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            void props.onTest(props.provider, testAbort.signal)
+          }}
+        >
+          {`test ${id}`}
+        </button>
+        <button type="button" onClick={() => void models.toggleFavorite('m1', true)}>
+          {`favorite ${id}`}
+        </button>
+        <button type="button" onClick={() => void models.toggleFavorite('m1', false)}>
+          {`unfavorite ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => void models.changeCapability('m1', { set: { toolCalling: true } })}
+        >
+          {`badge ${id}`}
+        </button>
+        <button type="button" onClick={() => recordWindow(models.saveWindow('m1', 32768))}>
+          {`save window ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => recordWindow(models.windowSecondary('m1', 'reset-to-detected'))}
+        >
+          {`reset window ${id}`}
+        </button>
+        <button type="button" onClick={() => recordWindow(models.windowSecondary('m1', 'clear'))}>
+          {`clear window ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => recordWindow(models.windowSecondary('m1', 'clear-detected'))}
+        >
+          {`clear detected ${id}`}
+        </button>
+        <button type="button" onClick={() => recordAdd(models.addCustomId(TEXT_MOVE))}>
+          {`add text ${id}`}
+        </button>
+        <button type="button" onClick={() => recordAdd(models.addCustomId(EMBEDDING_ADD))}>
+          {`add embedding ${id}`}
+        </button>
+        <button type="button" onClick={() => void models.removeCustomId('m1')}>
+          {`remove ${id}`}
+        </button>
+      </div>
+    )
+  }
+
+  return { ProviderCard: StubProviderCard }
+})
 vi.mock('./add-provider', () => ({
   AddProviderControl: (props: AddProviderControlProps) => (
     <div data-testid="add" data-open={String(props.open)} data-types={props.types.join(',')}>
@@ -214,6 +292,8 @@ function addedProvider(): ProviderInstance {
 beforeEach(() => {
   refreshOutcomes.length = 0
   compatibleAdds.length = 0
+  windowOutcomes.length = 0
+  customAdds.length = 0
   for (const write of Object.values(writes)) write.mockReset()
   ai.testProvider.mockReset()
   ai.testProvider.mockResolvedValue({ ok: true })
@@ -223,6 +303,13 @@ beforeEach(() => {
   writes.setDefaultProvider.mockResolvedValue(undefined)
   writes.clearModelCache.mockResolvedValue(undefined)
   writes.refreshProviderCatalog.mockResolvedValue({ ok: true, count: 3 })
+  writes.addFavoriteModel.mockResolvedValue(undefined)
+  writes.removeFavoriteModel.mockResolvedValue(undefined)
+  writes.setCapabilityOverride.mockResolvedValue(undefined)
+  writes.setContextWindowOverride.mockResolvedValue(undefined)
+  writes.clearDetectedContextWindow.mockResolvedValue(undefined)
+  writes.addCustomModelId.mockResolvedValue(undefined)
+  writes.removeCustomModelId.mockResolvedValue(undefined)
 })
 afterEach(() => {
   cleanup()
@@ -485,5 +572,122 @@ describe('ProvidersPanel', () => {
     await press('test prov_local')
     await waitFor(() => expect(ai.testProvider).toHaveBeenCalledTimes(1))
     expect(ai.testProvider).toHaveBeenCalledWith(LOCAL, { signal: testAbort.signal })
+  })
+})
+
+describe('ProvidersPanel — model list writes', () => {
+  let toasts: ToastItem[] = []
+  const shownToasts = () => toasts.map(({ severity, message }) => ({ severity, message }))
+
+  beforeEach(() => {
+    toastStore.__reset()
+    toasts = []
+    toastStore.subscribe((next) => {
+      toasts = next
+    })
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    vi.spyOn(logger, 'warn').mockImplementation(() => {})
+  })
+
+  it.each([
+    ['favorite', 'addFavoriteModel', ['prov_local', 'm1', CTX]],
+    ['unfavorite', 'removeFavoriteModel', ['prov_local', 'm1', CTX]],
+    ['badge', 'setCapabilityOverride', ['prov_local', 'm1', { set: { toolCalling: true } }, CTX]],
+    ['save window', 'setContextWindowOverride', ['prov_local', 'm1', 32768, CTX]],
+    ['reset window', 'setContextWindowOverride', ['prov_local', 'm1', null, CTX]],
+    ['clear window', 'setContextWindowOverride', ['prov_local', 'm1', null, CTX]],
+    ['clear detected', 'clearDetectedContextWindow', ['prov_local', 'm1', CTX]],
+    ['remove', 'removeCustomModelId', ['prov_local', 'm1', CTX]],
+  ] as [string, keyof typeof writes, unknown[]][])(
+    '%s writes through %s with the provider and model ids',
+    async (control, writer, args) => {
+      await seed([LOCAL])
+      mount()
+      await press(`${control} prov_local`)
+      await waitFor(() => expect(writes[writer]).toHaveBeenCalledExactlyOnceWith(...args))
+    },
+  )
+
+  it.each([
+    ['lands', 'ok', [], () => undefined],
+    [
+      'leaves the store stale',
+      'stale',
+      [{ severity: 'warning', message: t('settings:save.stale') }],
+      () => new AppSettingsStaleStoreError(),
+    ],
+    ['fails', 'failed', [], () => new Error('disk I/O error')],
+  ] as [string, WindowWriteOutcome, unknown[], () => Error | undefined][])(
+    'a window save that %s resolves %s for the editor, with no failure toast',
+    async (_label, outcome, toasted, error) => {
+      await seed([LOCAL])
+      const thrown = error()
+      if (thrown !== undefined) writes.setContextWindowOverride.mockRejectedValue(thrown)
+      mount()
+      await press('save window prov_local')
+      await waitFor(() => expect(windowOutcomes).toEqual([outcome]))
+      expect(shownToasts()).toEqual(toasted)
+    },
+  )
+
+  it('runs a Text add’s override before its id, and resolves landed', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('add text prov_local')
+    await waitFor(() => expect(customAdds).toEqual([true]))
+    expect(writes.setCapabilityOverride).toHaveBeenCalledExactlyOnceWith(
+      'prov_local',
+      'm2',
+      { set: { embedding: false } },
+      CTX,
+    )
+    expect(writes.addCustomModelId).toHaveBeenCalledExactlyOnceWith('prov_local', 'm2', CTX)
+    expect(writes.setCapabilityOverride.mock.invocationCallOrder[0]).toBeLessThan(
+      writes.addCustomModelId.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('stops a Text add whose override fails before its id, toasting the add', async () => {
+    await seed([LOCAL])
+    writes.setCapabilityOverride.mockRejectedValue(new Error('disk I/O error'))
+    mount()
+    await press('add text prov_local')
+    await waitFor(() => expect(customAdds).toEqual([false]))
+    expect(writes.addCustomModelId).not.toHaveBeenCalled()
+    expect(shownToasts()).toEqual([
+      { severity: 'error', message: t('settings:immediate.failed.addCustomModel') },
+    ])
+  })
+
+  it('goes on to the id after a stale override, which landed', async () => {
+    await seed([LOCAL])
+    writes.setCapabilityOverride.mockRejectedValue(new AppSettingsStaleStoreError())
+    mount()
+    await press('add text prov_local')
+    await waitFor(() => expect(customAdds).toEqual([true]))
+    expect(writes.addCustomModelId).toHaveBeenCalledExactlyOnceWith('prov_local', 'm2', CTX)
+  })
+
+  it('adds an Embedding id and its override in one write', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('add embedding prov_local')
+    await waitFor(() => expect(customAdds).toEqual([true]))
+    expect(writes.addCustomModelId).toHaveBeenCalledExactlyOnceWith('prov_local', 'e1', CTX, {
+      override: { embedding: true },
+    })
+    expect(writes.setCapabilityOverride).not.toHaveBeenCalled()
+  })
+
+  it('toasts a failed favourite write', async () => {
+    await seed([LOCAL])
+    writes.addFavoriteModel.mockRejectedValue(new Error('disk I/O error'))
+    mount()
+    await press('favorite prov_local')
+    await waitFor(() =>
+      expect(shownToasts()).toEqual([
+        { severity: 'error', message: t('settings:immediate.failed.toggleFavorite') },
+      ]),
+    )
   })
 })

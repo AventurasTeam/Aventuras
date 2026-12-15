@@ -4,9 +4,16 @@ import { View } from 'react-native'
 import { Accordion } from '@/components/ui/accordion'
 import { EmptyState } from '@/components/ui/empty-state'
 import {
+  addCustomModelId,
+  addFavoriteModel,
   addProvider,
+  clearDetectedContextWindow,
   clearModelCache,
   refreshProviderCatalog,
+  removeCustomModelId,
+  removeFavoriteModel,
+  setCapabilityOverride,
+  setContextWindowOverride,
   setDefaultProvider,
 } from '@/lib/actions'
 import {
@@ -22,10 +29,13 @@ import { appSettingsStore } from '@/lib/stores'
 
 import { AddProviderControl } from './add-provider'
 import { runImmediateWrite } from './immediate-write'
+import type { ModelListHandlers } from './model-section'
+import type { CustomIdWrite } from './model-sections'
 import { ProviderCard, type ProviderCardRefreshOutcome } from './provider-card'
 import { ProviderDraftSection } from './provider-draft-section'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
 import { useProviderDrafts } from './use-provider-drafts'
+import type { WindowWriteOutcome } from './window-editor'
 
 export type ProvidersPanelProps = {
   /** The shell's last applied link; a new `seq` whose link carries `addProvider` opens the type picker. */
@@ -36,6 +46,77 @@ export type ProvidersPanelProps = {
 }
 
 const DEFAULT_CTX: DbCtx = { db, runInTransaction }
+
+// The window editor shows its own failure, so its writes toast none, and it reads only the status.
+function windowWrite(
+  kind: 'set-window' | 'clear-detected-window',
+  providerId: string,
+  write: () => Promise<void>,
+): Promise<WindowWriteOutcome> {
+  return runImmediateWrite(kind, write, { providerId, toastFailure: false }).then(
+    (result) => result.status,
+  )
+}
+
+function customIdWrite(
+  step: CustomIdWrite,
+  providerId: string,
+  modelId: string,
+  ctx: DbCtx,
+): Promise<void> {
+  if (step.kind === 'override') return setCapabilityOverride(providerId, modelId, step.change, ctx)
+  if (step.override === undefined) return addCustomModelId(providerId, modelId, ctx)
+  return addCustomModelId(providerId, modelId, ctx, { override: step.override })
+}
+
+/** One card's model controls, each a write at once through the settings writers. */
+function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
+  const detail = { providerId }
+  return {
+    toggleFavorite: async (modelId, favorite) => {
+      const write = favorite ? addFavoriteModel : removeFavoriteModel
+      await runImmediateWrite('toggle-favorite', () => write(providerId, modelId, ctx), detail)
+    },
+    changeCapability: async (modelId, change) => {
+      await runImmediateWrite(
+        'set-capability',
+        () => setCapabilityOverride(providerId, modelId, change, ctx),
+        detail,
+      )
+    },
+    saveWindow: (modelId, tokens) =>
+      windowWrite('set-window', providerId, () =>
+        setContextWindowOverride(providerId, modelId, tokens, ctx),
+      ),
+    windowSecondary: (modelId, action) =>
+      action === 'clear-detected'
+        ? windowWrite('clear-detected-window', providerId, () =>
+            clearDetectedContextWindow(providerId, modelId, ctx),
+          )
+        : windowWrite('set-window', providerId, () =>
+            setContextWindowOverride(providerId, modelId, null, ctx),
+          ),
+    // In order, so a failed override leaves no row in the wrong section.
+    addCustomId: async (plan) => {
+      for (const step of plan.writes) {
+        const result = await runImmediateWrite(
+          'add-custom-model',
+          () => customIdWrite(step, providerId, plan.modelId, ctx),
+          detail,
+        )
+        if (result.status === 'failed') return false
+      }
+      return true
+    },
+    removeCustomId: async (modelId) => {
+      await runImmediateWrite(
+        'remove-custom-model',
+        () => removeCustomModelId(providerId, modelId, ctx),
+        detail,
+      )
+    },
+  }
+}
 
 /** The Providers tab: the add step, one card per stored provider, and their save sections. */
 export function ProvidersPanel({
@@ -149,6 +230,7 @@ export function ProvidersPanel({
               }
               onRefresh={() => refresh(provider.id)}
               onTest={(value, signal) => testProvider(value, { signal })}
+              modelHandlers={modelHandlersFor(provider.id, ctx)}
             />
           ))}
         </Accordion>

@@ -215,7 +215,13 @@
       "addProvider": "Couldn't add the provider.",
       "setDefaultProvider": "Couldn't set the default provider.",
       "clearModelCache": "Couldn't clear the model cache.",
-      "refreshCatalog": "Couldn't refresh the model list."
+      "refreshCatalog": "Couldn't refresh the model list.",
+      "toggleFavorite": "Couldn't update the favorites.",
+      "setCapability": "Couldn't change the model's capability.",
+      "setWindow": "Couldn't save the context window.",
+      "clearDetectedWindow": "Couldn't clear the detected context window.",
+      "addCustomModel": "Couldn't add the model id.",
+      "removeCustomModel": "Couldn't remove the model id."
     }
   },
   "embedding": {

@@ -9,11 +9,19 @@ export type ImmediateWriteKind =
   | 'set-default-provider'
   | 'clear-model-cache'
   | 'refresh-catalog'
+  | 'toggle-favorite'
+  | 'set-capability'
+  | 'set-window'
+  | 'clear-detected-window'
+  | 'add-custom-model'
+  | 'remove-custom-model'
 
 export type ImmediateWriteDetail<T> = {
   providerId: string
   /** Names a resolved write's outcome in its log, for a write that can resolve writing nothing. */
   outcomeOf?: (value: T) => string
+  /** Default true; false for a surface that shows its own inline error. */
+  toastFailure?: boolean
 }
 
 export type ImmediateWriteResult<T> =
@@ -26,6 +34,12 @@ const FAILED_COPY = {
   'set-default-provider': 'settings:immediate.failed.setDefaultProvider',
   'clear-model-cache': 'settings:immediate.failed.clearModelCache',
   'refresh-catalog': 'settings:immediate.failed.refreshCatalog',
+  'toggle-favorite': 'settings:immediate.failed.toggleFavorite',
+  'set-capability': 'settings:immediate.failed.setCapability',
+  'set-window': 'settings:immediate.failed.setWindow',
+  'clear-detected-window': 'settings:immediate.failed.clearDetectedWindow',
+  'add-custom-model': 'settings:immediate.failed.addCustomModel',
+  'remove-custom-model': 'settings:immediate.failed.removeCustomModel',
 } as const satisfies Record<ImmediateWriteKind, string>
 
 /**
@@ -36,7 +50,7 @@ const FAILED_COPY = {
 export async function runImmediateWrite<T>(
   kind: ImmediateWriteKind,
   write: () => Promise<T>,
-  { providerId, outcomeOf }: ImmediateWriteDetail<T>,
+  { providerId, outcomeOf, toastFailure = true }: ImmediateWriteDetail<T>,
 ): Promise<ImmediateWriteResult<T>> {
   const fields = { kind, providerId }
   const outcome = await attempt(write)
@@ -53,7 +67,7 @@ export async function runImmediateWrite<T>(
     logger.warn('action_layer.app_settings_write_stale', fields)
     return { status: 'stale' }
   }
-  toast.error(t(FAILED_COPY[kind]))
+  if (toastFailure) toast.error(t(FAILED_COPY[kind]))
   logger.error('action_layer.app_settings_write_failed', {
     ...fields,
     error: redactSecretsInText(messageOf(error)),
