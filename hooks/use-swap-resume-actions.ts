@@ -6,7 +6,12 @@ import {
 } from '@/components/embedder/engine-failure-copy'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
-import { cancelStorySwap, refreshEmbeddingStatus, resumeStorySwap } from '@/lib/embedder-swap'
+import {
+  cancelStorySwap,
+  refreshEmbeddingStatus,
+  resumeStorySwap,
+  SwapConfigError,
+} from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
 
@@ -57,6 +62,7 @@ export function useSwapResumeActions(storyId: string | null): SwapResumeActions 
       logger.error(`embedder.${op}_failed`, {
         storyId,
         error: error instanceof Error ? error.message : String(error),
+        ...(error instanceof SwapConfigError ? { failure: error.failure } : {}),
       })
       toast.error(notice.message)
     },

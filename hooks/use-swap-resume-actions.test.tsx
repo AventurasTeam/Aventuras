@@ -46,7 +46,7 @@ describe('useSwapResumeActions — report', () => {
     expect(log).not.toHaveBeenCalled()
   })
 
-  it("toasts a config failure's reason line and logs the error's message", () => {
+  it("toasts a config failure's reason line and logs its message and failure", () => {
     const { error, log } = spyOnSurfaces()
     const { result } = renderHook(() => useSwapResumeActions('s1'))
 
@@ -61,6 +61,36 @@ describe('useSwapResumeActions — report', () => {
     expect(log).toHaveBeenCalledWith('embedder.reindex_now_failed', {
       storyId: 's1',
       error: 'Cannot resolve an embedder config for story s1: model-not-installed',
+      failure: { ok: false, reason: 'model-not-installed', modelId: 'Xenova/all-MiniLM-L6-v2' },
+    })
+  })
+
+  it("logs a refused switch start's failure, which its generic toast doesn't name", () => {
+    const { error, log } = spyOnSurfaces()
+    const { result } = renderHook(() => useSwapResumeActions('s1'))
+
+    result.current.report(
+      'swap_start',
+      new SwapConfigError('s1', {
+        ok: false,
+        reason: 'model-files-missing',
+        modelId: MINILM,
+        missingFiles: ['tokenizer.json'],
+        corruptMeta: false,
+      }),
+    )
+
+    expect(error).toHaveBeenCalledWith(TARGET_UNAVAILABLE)
+    expect(log).toHaveBeenCalledWith('embedder.swap_start_failed', {
+      storyId: 's1',
+      error: 'Cannot resolve an embedder config for story s1: model-files-missing',
+      failure: {
+        ok: false,
+        reason: 'model-files-missing',
+        modelId: 'Xenova/all-MiniLM-L6-v2',
+        missingFiles: ['tokenizer.json'],
+        corruptMeta: false,
+      },
     })
   })
 
