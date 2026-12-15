@@ -190,6 +190,29 @@ describe('the native model list', () => {
     ])
   })
 
+  it('holds no scroll asked for after the first row measured, so a new item count moves nothing', () => {
+    const handle = createRef<ModelVirtualListHandle>()
+    const list = (items: readonly string[]) => (
+      <ModelVirtualList
+        ref={handle}
+        items={items}
+        keyOf={(item) => item}
+        renderItem={() => <></>}
+        height={420}
+        estimatedRowHeight={44}
+      />
+    )
+    const { rerender } = render(list(ITEMS))
+    layOutFirstRow(38.5)
+
+    handle.current?.scrollToIndex(300)
+    rerender(list(ITEMS.slice(0, 400)))
+
+    expect(flatList.scrollToIndex.mock.calls).toEqual([
+      [{ index: 300, viewPosition: 0.5, animated: false }],
+    ])
+  })
+
   it('scrolls again to the last index asked for before the first row measured', () => {
     const handle = renderList()
 
