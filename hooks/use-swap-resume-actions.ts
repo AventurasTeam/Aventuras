@@ -13,6 +13,7 @@ import {
   SwapConfigError,
 } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
+import { messageOf } from '@/lib/thrown'
 import { toast } from '@/lib/toast'
 
 const ctx = { db, runInTransaction }
@@ -61,7 +62,7 @@ export function useSwapResumeActions(storyId: string | null): SwapResumeActions 
       }
       logger.error(`embedder.${op}_failed`, {
         storyId,
-        error: error instanceof Error ? error.message : String(error),
+        error: messageOf(error),
         ...(error instanceof SwapConfigError ? { failure: error.failure } : {}),
       })
       toast.error(notice.message)
