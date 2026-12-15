@@ -1,5 +1,5 @@
-import { useImperativeHandle, useRef, type ReactElement } from 'react'
-import { FlatList, StyleSheet } from 'react-native'
+import { useImperativeHandle, useRef, useState, type ReactElement } from 'react'
+import { FlatList, StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 
 import type { ModelVirtualListProps } from './model-virtual-list-types'
 
@@ -9,15 +9,14 @@ export { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE } from './model-virtual-list-type
 // good, so a 420 px list of 44 px rows stays near 40 rows; its default of 21 viewports would mount
 // most catalogs whole.
 const WINDOW_SIZE = 3
-// A row past the rendered window has no frame to scroll to until the list renders around it.
-const SCROLL_RETRY_LIMIT = 5
-const SCROLL_RETRY_DELAY_MS = 50
 
 const styles = StyleSheet.create({ list: { flexGrow: 0, flexShrink: 0 } })
 
-type ScrollToIndexFailure = { index: number; averageItemLength: number }
-
-/** A list of bounded height with its own scroll that mounts only the rows around the view. */
+/**
+ * A list of bounded height with its own scroll that mounts only the rows around the view. Rows are
+ * single-line, so every row takes the first row's measured height: without `getItemLayout`, FlatList
+ * can't scroll past the rows it has measured.
+ */
 export function ModelVirtualList<T>({
   items,
   keyOf,
@@ -29,31 +28,29 @@ export function ModelVirtualList<T>({
   ref,
 }: ModelVirtualListProps<T>): ReactElement {
   const listRef = useRef<FlatList<T>>(null)
-  const retries = useRef(0)
+  const [measuredRowHeight, setMeasuredRowHeight] = useState<number | null>(null)
+  const rowHeight = measuredRowHeight ?? estimatedRowHeight
 
   useImperativeHandle(
     ref,
     () => ({
       scrollToIndex: (index) => {
         if (!Number.isInteger(index) || index < 0 || index >= items.length) return
-        retries.current = 0
         listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false })
       },
     }),
     [items.length],
   )
 
-  const onScrollToIndexFailed = ({ index, averageItemLength }: ScrollToIndexFailure) => {
-    const rowHeight = averageItemLength > 0 ? averageItemLength : estimatedRowHeight
-    listRef.current?.scrollToOffset({
-      offset: Math.max(0, rowHeight * index - height / 2),
-      animated: false,
-    })
-    if (retries.current >= SCROLL_RETRY_LIMIT) return
-    retries.current += 1
-    setTimeout(() => {
-      listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false })
-    }, SCROLL_RETRY_DELAY_MS)
+  const getItemLayout = (_data: ArrayLike<T> | null | undefined, index: number) => ({
+    length: rowHeight,
+    offset: rowHeight * index,
+    index,
+  })
+
+  const onFirstRowLayout = (event: LayoutChangeEvent) => {
+    const measured = event.nativeEvent.layout.height
+    if (measured > 0) setMeasuredRowHeight(measured)
   }
 
   return (
@@ -62,7 +59,14 @@ export function ModelVirtualList<T>({
       testID={testID}
       data={items}
       keyExtractor={keyOf}
-      renderItem={({ item, index }) => renderItem(item, index)}
+      renderItem={({ item, index }) =>
+        index === 0 ? (
+          <View onLayout={onFirstRowLayout}>{renderItem(item, index)}</View>
+        ) : (
+          renderItem(item, index)
+        )
+      }
+      getItemLayout={getItemLayout}
       style={[styles.list, { height }]}
       nestedScrollEnabled
       // As the pane does: a row's first tap must not go to closing the keyboard.
@@ -70,7 +74,6 @@ export function ModelVirtualList<T>({
       initialNumToRender={Math.ceil(height / estimatedRowHeight)}
       windowSize={WINDOW_SIZE}
       onScrollBeginDrag={onUserScroll}
-      onScrollToIndexFailed={onScrollToIndexFailed}
     />
   )
 }

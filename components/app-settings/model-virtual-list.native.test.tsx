@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { act, cleanup, render } from '@testing-library/react'
+import { createRef, useImperativeHandle, type ReactElement, type Ref } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { ModelVirtualListHandle } from './model-virtual-list-types'
+import { ModelVirtualList } from './model-virtual-list.native'
+
+type CapturedProps = {
+  getItemLayout?: (data: unknown, index: number) => unknown
+  renderItem: (info: { item: string; index: number }) => ReactElement<{
+    onLayout?: (event: { nativeEvent: { layout: { height: number } } }) => void
+  }>
+}
+
+const flatList = vi.hoisted(() => ({
+  props: null as CapturedProps | null,
+  scrollToIndex: vi.fn(),
+}))
+
+// The list's own behaviour is under test, not FlatList's: a stand-in captures the props it gets.
+vi.mock('react-native', async (importOriginal) => {
+  const rn = await importOriginal<Record<string, unknown>>()
+  return {
+    ...rn,
+    FlatList: (props: CapturedProps & { ref?: Ref<unknown> }) => {
+      flatList.props = props
+      useImperativeHandle(props.ref, () => ({
+        scrollToIndex: flatList.scrollToIndex,
+        scrollToOffset: vi.fn(),
+      }))
+      return null
+    },
+  }
+})
+
+const ITEMS = Array.from({ length: 469 }, (_, index) => `model-${index}`)
+
+function renderList(handle = createRef<ModelVirtualListHandle>()) {
+  render(
+    <ModelVirtualList
+      ref={handle}
+      items={ITEMS}
+      keyOf={(item) => item}
+      renderItem={() => <></>}
+      height={420}
+      estimatedRowHeight={44}
+    />,
+  )
+  return handle
+}
+
+function captured(): CapturedProps {
+  if (flatList.props === null) throw new Error('FlatList was not rendered')
+  return flatList.props
+}
+
+function layOutFirstRow(height: number) {
+  const firstRow = captured().renderItem({ item: ITEMS[0]!, index: 0 })
+  act(() => firstRow.props.onLayout?.({ nativeEvent: { layout: { height } } }))
+}
+
+beforeEach(() => {
+  flatList.props = null
+  flatList.scrollToIndex.mockReset()
+})
+
+afterEach(cleanup)
+
+describe('the native model list', () => {
+  it('lays every row out at the estimate until a row has laid out', () => {
+    renderList()
+
+    expect(captured().getItemLayout?.(ITEMS, 300)).toEqual({
+      length: 44,
+      offset: 13200,
+      index: 300,
+    })
+  })
+
+  it("lays every row out at the first row's measured height", () => {
+    renderList()
+
+    layOutFirstRow(38.5)
+
+    expect(captured().getItemLayout?.(ITEMS, 300)).toEqual({
+      length: 38.5,
+      offset: 11550,
+      index: 300,
+    })
+  })
+
+  it('follows the first row when its height changes', () => {
+    renderList()
+
+    layOutFirstRow(38.5)
+    layOutFirstRow(50)
+
+    expect(captured().getItemLayout?.(ITEMS, 10)).toEqual({ length: 50, offset: 500, index: 10 })
+  })
+
+  it('ignores a zero height', () => {
+    renderList()
+
+    layOutFirstRow(0)
+    expect(captured().getItemLayout?.(ITEMS, 10)).toEqual({ length: 44, offset: 440, index: 10 })
+
+    layOutFirstRow(38.5)
+    layOutFirstRow(0)
+    expect(captured().getItemLayout?.(ITEMS, 10)).toEqual({ length: 38.5, offset: 385, index: 10 })
+  })
+
+  it('centres a row without animation, and ignores an index out of range', () => {
+    const handle = renderList()
+
+    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToIndex(469)
+    handle.current?.scrollToIndex(-1)
+
+    expect(flatList.scrollToIndex.mock.calls).toEqual([
+      [{ index: 300, viewPosition: 0.5, animated: false }],
+    ])
+  })
+})
