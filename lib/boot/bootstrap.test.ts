@@ -18,6 +18,7 @@ import {
   deltas,
   happenings,
   pipelineRuns,
+  type ProviderInstance,
   stories,
   storyEntries,
 } from '@/lib/db'
@@ -65,6 +66,8 @@ import {
   ensureDeltaActionPort,
   ensureTruncationNotice,
   runBootstrap,
+  setTruncationSetWindowHandler,
+  type TruncationSetWindowHandler,
 } from './bootstrap'
 
 let ctx: {
@@ -725,7 +728,17 @@ describe('ensureTruncationNotice', () => {
     modelId: 'qwen2.5-coder:32b',
     providerType: 'openai-compatible' as const,
   }
-  const WARNING =
+  // No endpoint: runBootstrap's launch refresh skips it rather than fetching.
+  const PROVIDER: ProviderInstance = {
+    id: 'prov_local',
+    type: 'openai-compatible',
+    displayName: 'Local (test)',
+    apiKey: '',
+    favoriteModelIds: [],
+  }
+  const WARNING_ON_PROVIDER =
+    'qwen2.5-coder:32b on Local (test) may have dropped part of the prompt: it counted 1,234 tokens where about 12,400 were sent. Set its context window.'
+  const WARNING_MODEL_ALONE =
     'qwen2.5-coder:32b may have dropped part of the prompt: it counted 1,234 tokens where about 12,400 were sent. Set its context window.'
 
   function shownToasts(): ToastItem[] {
@@ -737,21 +750,72 @@ describe('ensureTruncationNotice', () => {
     return shown
   }
 
+  async function storeProviders(providers: ProviderInstance[]): Promise<void> {
+    await seedRow({ providers })
+    expect(await rehydrateAppSettings(ctx.db)).toEqual({ status: 'ok' })
+  }
+
   beforeEach(() => {
     __resetTruncationCheck()
     toastStore.__reset()
+    setTruncationSetWindowHandler(null)
   })
   afterEach(() => {
     __resetTruncationCheck()
     toastStore.__reset()
+    setTruncationSetWindowHandler(null)
   })
 
-  // Canon's `Set window` action waits on App Settings' window editor, so the toast has none.
-  it('raises one warning toast naming both counts, with no action', () => {
+  it('names the provider as the store holds it when the notice fires, with no action and no handler', async () => {
+    ensureTruncationNotice()
+    await storeProviders([PROVIDER])
+    checkInputTokens(CALL)
+    expect(shownToasts()).toEqual([
+      { id: expect.any(String), severity: 'warning', message: WARNING_ON_PROVIDER },
+    ])
+  })
+
+  it.each<[string, ProviderInstance[]]>([
+    ['a provider the settings no longer hold', []],
+    ['a blank display name', [{ ...PROVIDER, displayName: '   ' }]],
+  ])('names the model alone for %s', async (_, providers) => {
+    await storeProviders(providers)
     ensureTruncationNotice()
     checkInputTokens(CALL)
     expect(shownToasts()).toEqual([
-      { id: expect.any(String), severity: 'warning', message: WARNING },
+      { id: expect.any(String), severity: 'warning', message: WARNING_MODEL_ALONE },
+    ])
+  })
+
+  it('carries Set window, which calls the registered handler with the provider and model', async () => {
+    const handler = vi.fn<TruncationSetWindowHandler>()
+    setTruncationSetWindowHandler(handler)
+    await storeProviders([PROVIDER])
+    ensureTruncationNotice()
+    checkInputTokens(CALL)
+
+    const [shown] = shownToasts()
+    expect(shown).toEqual({
+      id: expect.any(String),
+      severity: 'warning',
+      message: WARNING_ON_PROVIDER,
+      action: { label: 'Set window', onPress: expect.any(Function) },
+    })
+    expect(handler).not.toHaveBeenCalled()
+    shown.action?.onPress()
+    expect(handler).toHaveBeenCalledExactlyOnceWith({
+      providerId: 'prov_local',
+      modelId: 'qwen2.5-coder:32b',
+    })
+  })
+
+  it('carries no action once the handler is cleared', () => {
+    setTruncationSetWindowHandler(vi.fn<TruncationSetWindowHandler>())
+    setTruncationSetWindowHandler(null)
+    ensureTruncationNotice()
+    checkInputTokens(CALL)
+    expect(shownToasts()).toEqual([
+      { id: expect.any(String), severity: 'warning', message: WARNING_MODEL_ALONE },
     ])
   })
 
@@ -762,11 +826,11 @@ describe('ensureTruncationNotice', () => {
     expect(shownToasts()).toHaveLength(1)
   })
 
-  it('is wired by runBootstrap', async () => {
-    await seedRow()
+  it('is wired by runBootstrap, naming the provider the boot loaded', async () => {
+    await seedRow({ providers: [PROVIDER] })
     await runBootstrap(ctx, BOOT)
     checkInputTokens(CALL)
-    expect(shownToasts().map((item) => item.message)).toEqual([WARNING])
+    expect(shownToasts().map((item) => item.message)).toEqual([WARNING_ON_PROVIDER])
   })
 })
 

@@ -45,16 +45,42 @@ export function ensureDiagnosticsGate(): void {
   })
 }
 
-// lib/ai can't raise UI, so the truncation cross-check signals through this sink. Canon's
-// `Set window` action waits on App Settings' window editor, so the toast has none yet.
+/** The truncation toast's `Set window`; lib/boot has no router, so the app root supplies it. */
+export type TruncationSetWindowHandler = (target: { providerId: string; modelId: string }) => void
+
+let truncationSetWindow: TruncationSetWindowHandler | null = null
+
+/** With none registered, the truncation toast carries no action. */
+export function setTruncationSetWindowHandler(handler: TruncationSetWindowHandler | null): void {
+  truncationSetWindow = handler
+}
+
+// Null for a provider the settings no longer hold or a blank name: the toast never prints a raw id.
+function providerNameOf(providerId: string): string | null {
+  const name = appSettingsStore
+    .getAppSettings()
+    .providers.find((provider) => provider.id === providerId)?.displayName
+  return name === undefined || name.trim() === '' ? null : name
+}
+
+// lib/ai can't raise UI, so the truncation cross-check signals through this sink.
 export function ensureTruncationNotice(): void {
-  configureTruncationNotice(({ modelId, reported, estimate }) => {
+  configureTruncationNotice(({ providerId, modelId, reported, estimate }) => {
+    const counts = { model: modelId, reported, estimate: displayEstimate(estimate) }
+    const provider = providerNameOf(providerId)
+    const handler = truncationSetWindow
     toast.warning(
-      t('common:truncationWarning', {
-        model: modelId,
-        reported,
-        estimate: displayEstimate(estimate),
-      }),
+      provider === null
+        ? t('common:truncationWarning', counts)
+        : t('common:truncationWarningOnProvider', { ...counts, provider }),
+      handler === null
+        ? undefined
+        : {
+            action: {
+              label: t('common:truncationSetWindow'),
+              onPress: () => handler({ providerId, modelId }),
+            },
+          },
     )
   })
 }

@@ -2,13 +2,14 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import { PortalHost } from '@rn-primitives/portal'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { getLocales } from 'expo-localization'
-import { Stack } from 'expo-router'
+import { Stack, useRouter } from 'expo-router'
 import { useEffect, type ReactElement, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider, useResizeMode } from 'react-native-keyboard-controller'
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context'
 
+import { settingsWindowEditHref } from '@/components/app-settings/settings-links'
 import { ChapterOverlaysHost } from '@/components/chapters/chapter-overlays-host'
 import { EmbeddingUpgradeHost } from '@/components/embedder/embedding-upgrade-host'
 import { SwapResumeHost } from '@/components/embedder/swap-resume-host'
@@ -21,13 +22,13 @@ import { Toaster } from '@/components/ui/toast'
 import '@/global.css'
 import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
-import { registerRejectionHandler, useBootstrap } from '@/lib/boot'
+import { registerRejectionHandler, setTruncationSetWindowHandler, useBootstrap } from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
 import { DrizzleStudioDevTools, useDbMigrations } from '@/lib/db'
 import { DensityProvider } from '@/lib/density'
 import { i18n, resolveOsUiLanguage, UiLanguageRebuildRoot } from '@/lib/i18n'
 import '@/lib/polyfills'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, chapterOverlaysStore } from '@/lib/stores'
 import { ThemeProvider, useReaderFontScaleRoot } from '@/lib/themes'
 
 // Read here, never in lib/: no module the unit project loads may import expo-localization.
@@ -68,11 +69,22 @@ function AppearanceProviders({ children }: { children: ReactNode }): ReactElemen
 export default function RootLayout() {
   const { success, error } = useDbMigrations()
   const { phase, resetSettings } = useBootstrap(success, OS_UI_LANGUAGE)
+  const router = useRouter()
 
   // ALWAYS_RECORDED kinds bypass the diagnostics gate, so this doesn't depend
   // on app_settings being hydrated and can run before migrations finish.
   useEffect(() => registerRejectionHandler(), [])
   useEffect(() => registerKeyRepeatGuard(), [])
+  // The truncation toast's `Set window` runs the focused route's unsaved-edit guard when it has one.
+  useEffect(() => {
+    setTruncationSetWindowHandler(({ providerId, modelId }) => {
+      const href = settingsWindowEditHref(providerId, modelId)
+      const surface = chapterOverlaysStore.currentSurface()
+      if (surface == null) router.push(href)
+      else surface.guard(() => surface.navigate(href))
+    })
+    return () => setTruncationSetWindowHandler(null)
+  }, [router])
   useMouseHistoryButtons()
 
   if (error) throw error
