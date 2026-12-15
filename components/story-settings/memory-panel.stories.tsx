@@ -1376,7 +1376,9 @@ export const ReindexPlainErrorToastsActionFailed: Story = {
 
 const listMiniLmMissingTokenizer = async (): Promise<InstalledModelInfo[]> =>
   INSTALLED.map((model) =>
-    model.id === MINILM ? { ...model, missingFiles: ['tokenizer.json'] } : model,
+    model.id === MINILM && !model.corruptMeta
+      ? { ...model, missingFiles: ['tokenizer.json'] }
+      : model,
   )
 
 // The engine's live check reads the disk; the listing the banner reads changes only by a rescan.
