@@ -9,16 +9,17 @@ code is [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the decisions that span ar
 
 ```bash
 npm run check      # svelte-check — the type check that counts (plain tsc is not configured for .svelte)
-npm test           # vitest, once
+npm test           # vitest, once, on src/ (test:scripts runs scripts/, test:all runs both)
 npm run lint       # eslint + prettier, then rustfmt + clippy (lint:ts / lint:rust run one side)
 npm run docs:gen   # format docs/ and AGENTS.md, and regenerate the index and blocks from decision frontmatter
 npm run docs:check # validate decisions and their formatting, anchors, doc links and generated output
 npx tauri dev      # run the app
 ```
 
-Run `check`, `test` and `lint` before calling a change done. `pre-push` runs `lint:ts`, `lint:rust`
-and `check`, each only when the push touches its files, and `docs:check` on every push. None of them
-renders a component, so a Svelte-level mistake passes all of them and only fails when the app runs.
+Run `check`, `test` and `lint` before calling a change done, and `test:scripts` when it touches
+`scripts/`. `pre-push` runs `lint:ts`, `lint:rust` and `check`, each only when the push touches its
+files, and `docs:check` on every push. None of them renders a component, so a Svelte-level mistake
+passes all of them and only fails when the app runs.
 
 Never push or commit with `--no-verify`. When a hook fails, fix the cause; CI runs the same checks.
 

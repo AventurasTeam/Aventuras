@@ -5,6 +5,11 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.{js,ts}'],
+    // `npm test` runs only `app`: the scripts' tests start git hundreds of times, which takes over
+    // a minute on Windows. CI runs both.
+    projects: [
+      { test: { name: 'app', include: ['src/**/*.test.ts'] } },
+      { test: { name: 'scripts', include: ['scripts/**/*.test.{js,ts}'] } },
+    ],
   },
 })
