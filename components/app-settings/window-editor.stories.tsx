@@ -1,0 +1,609 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useEffect, useRef, useState } from 'react'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { Text } from '@/components/ui/text'
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { useTier } from '@/hooks/use-tier'
+import type { ProviderInstance } from '@/lib/db'
+import { t } from '@/lib/i18n'
+
+import { LONGEST_FIXTURE_ID } from './model-fixtures'
+import type { RowEditorHandle } from './row-editor'
+import { rowWindow } from './window-chip'
+import { WindowEditor, type WindowEditorProps, type WindowWriteOutcome } from './window-editor'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+const PHONE = { viewport: { value: 'phone390' } }
+
+const MODEL = 'qwen2.5-coder:32b'
+
+const LOCAL: ProviderInstance = {
+  id: 'prov_local',
+  type: 'openai-compatible',
+  displayName: 'Local',
+  apiKey: '',
+  endpoint: 'http://localhost:11434/v1',
+  favoriteModelIds: [],
+}
+
+function detectedProvider(modelId: string, contextWindow: number): ProviderInstance {
+  return {
+    ...LOCAL,
+    cachedModels: [{ id: modelId, capabilities: { contextWindow }, listed: true }],
+  }
+}
+
+const DETECTED = detectedProvider(MODEL, 65_536)
+const OVERRIDE_OVER_DETECTED: ProviderInstance = {
+  ...DETECTED,
+  contextWindowOverrides: { [MODEL]: 32_768 },
+}
+const OVERRIDE_ONLY: ProviderInstance = {
+  ...LOCAL,
+  customModelIds: [MODEL],
+  contextWindowOverrides: { [MODEL]: 32_768 },
+}
+const UNKNOWN: ProviderInstance = { ...LOCAL, customModelIds: [MODEL] }
+
+const COPY = {
+  input: t('settings:providers.models.window.inputLabel'),
+  save: t('settings:providers.models.window.save'),
+  resetToDetected: t('settings:providers.models.window.resetToDetected'),
+  clear: t('settings:providers.models.window.clear'),
+  clearDetected: t('settings:providers.models.window.clearDetected'),
+  invalid: t('settings:providers.models.window.invalid'),
+  writeFailed: t('settings:providers.models.window.writeFailed'),
+}
+const title = (modelId: string = MODEL) =>
+  t('settings:providers.models.window.title', { model: modelId })
+const CHIP = {
+  configured: t('settings:providers.models.window.chip.configured', { tokens: 32_768 }),
+  detected: t('settings:providers.models.window.chip.detected', { tokens: 65_536 }),
+  unknown: t('settings:providers.models.window.chip.unknown'),
+}
+
+const isDisabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true'
+const inPopover = (element: Element) =>
+  element.closest('[data-radix-popper-content-wrapper]') !== null
+
+// Plays drive the handle's close and the editor's unmount through window events: a press on a
+// harness button would land outside an open Popover, which closes it before the handle can.
+const CLOSE_THROUGH_HANDLE = 'story:window-editor-close'
+const UNMOUNT_EDITOR = 'story:window-editor-unmount'
+
+type CloseRecord = {
+  /** Which `close()` call this is, from 1; the plays read `<call> <state>`. */
+  call: number
+  status: 'idle' | 'pending' | 'resolved'
+  /** Whether `close()` had resolved when the task that called it ended. */
+  afterOneTask: 'pending' | 'resolved' | null
+  /** The editor dialog's top when `close()` resolved; null when it had left the document. */
+  dialogTop: number | null
+}
+
+function dialogTop(name: string): number | null {
+  const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).find(
+    (element) => element.getAttribute('aria-label') === name,
+  )
+  return dialog?.getBoundingClientRect().top ?? null
+}
+
+type HarnessProps = Omit<WindowEditorProps, 'rowWindow' | 'ref'> & {
+  provider: ProviderInstance
+  /** Opens the editor through its handle, with no press; again if a tier change swaps its arm. */
+  openThroughHandle?: boolean
+}
+
+/** One row's chip at the row's height and right edge, as a model row places it. */
+function EditorHarness({ provider, openThroughHandle = false, ...props }: HarnessProps) {
+  const editor = useRef<RowEditorHandle>(null)
+  const calls = useRef(0)
+  const tier = useTier()
+  const [mounted, setMounted] = useState(true)
+  const [record, setRecord] = useState<CloseRecord>({
+    call: 0,
+    status: 'idle',
+    afterOneTask: null,
+    dialogTop: null,
+  })
+  const { modelId } = props
+  useEffect(() => {
+    if (openThroughHandle) editor.current?.open()
+  }, [openThroughHandle, tier])
+  useEffect(() => {
+    const name = t('settings:providers.models.window.title', { model: modelId })
+    const close = () => {
+      const handle = editor.current
+      if (handle === null) return
+      calls.current += 1
+      const call = calls.current
+      let resolved = false
+      setRecord({ call, status: 'pending', afterOneTask: null, dialogTop: null })
+      void handle.close().then(() => {
+        resolved = true
+        const top = dialogTop(name)
+        setRecord((current) =>
+          current.call === call ? { ...current, status: 'resolved', dialogTop: top } : current,
+        )
+      })
+      setTimeout(() => {
+        const afterOneTask = resolved ? 'resolved' : 'pending'
+        setRecord((current) => (current.call === call ? { ...current, afterOneTask } : current))
+      }, 0)
+    }
+    const unmount = () => setMounted(false)
+    window.addEventListener(CLOSE_THROUGH_HANDLE, close)
+    window.addEventListener(UNMOUNT_EDITOR, unmount)
+    return () => {
+      window.removeEventListener(CLOSE_THROUGH_HANDLE, close)
+      window.removeEventListener(UNMOUNT_EDITOR, unmount)
+    }
+  }, [modelId])
+  return (
+    <View className="min-h-[480px] w-full gap-2">
+      <Text testID="close-status">{`${record.call} ${record.status}`}</Text>
+      <Text testID="close-after-one-task">
+        {`${record.call} ${record.afterOneTask ?? 'unset'}`}
+      </Text>
+      <Text testID="close-dialog-top">
+        {record.dialogTop === null ? 'none' : String(record.dialogTop)}
+      </Text>
+      <View className="min-h-touch w-full flex-row items-center justify-end">
+        {mounted ? (
+          <WindowEditor {...props} ref={editor} rowWindow={rowWindow(provider, modelId)} />
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
+const meta: Meta<typeof EditorHarness> = {
+  title: 'Compounds/AppSettings/WindowEditor',
+  component: EditorHarness,
+  parameters: { layout: 'padded' },
+  decorators: [
+    (Story) => (
+      <View className="w-full gap-3">
+        <TierMark />
+        <Story />
+      </View>
+    ),
+  ],
+  args: {
+    provider: DETECTED,
+    modelId: MODEL,
+    onSave: fn(async (): Promise<WindowWriteOutcome> => 'ok'),
+    onSecondary: fn(async (): Promise<WindowWriteOutcome> => 'ok'),
+    onOpenChange: fn(),
+  },
+}
+export default meta
+type Story = StoryObj<typeof EditorHarness>
+
+async function openFromChip(chipName: string, modelId = MODEL): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole('button', { name: chipName }))
+  const dialog = await screen.findByRole('dialog', { name: title(modelId) }, WAIT)
+  await waitFor(() => expect(dialog).toBeVisible(), WAIT)
+  return dialog
+}
+
+async function expectClosed(modelId = MODEL) {
+  await waitFor(
+    () => expect(screen.queryByRole('dialog', { name: title(modelId) })).toBeNull(),
+    WAIT,
+  )
+}
+
+// gorhom's content keeps rising after it turns visible; typing into a field still moving can
+// scroll the container.
+async function waitForSheetSettled(dialog: HTMLElement) {
+  let last = Number.NaN
+  let still = 0
+  await waitFor(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const top = dialog.getBoundingClientRect().top
+    still = Math.abs(top - last) < 0.5 ? still + 1 : 0
+    last = top
+    expect(still).toBeGreaterThanOrEqual(5)
+  }, WAIT)
+}
+
+/** Save writes the typed figure and closes; the field starts empty with the detected placeholder. */
+export const SavesTheTypedFigure: Story = {
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expect(screen.getByRole('button', { name: CHIP.detected })).toHaveTextContent('64k')
+    const dialog = await openFromChip(CHIP.detected)
+    expect(inPopover(dialog)).toBe(true)
+    await expect(within(dialog).getByText('Context window · qwen2.5-coder:32b')).toBeVisible()
+    await expect(within(dialog).getByText('Server reports 65,536')).toBeVisible()
+    const field = within(dialog).getByLabelText(COPY.input)
+    await expect(field).toHaveValue('')
+    await expect(field).toHaveAttribute('placeholder', '65536')
+    const save = within(dialog).getByRole('button', { name: COPY.save })
+    expect(isDisabled(save)).toBe(true)
+
+    await userEvent.type(field, '131072')
+    expect(isDisabled(save)).toBe(false)
+    await userEvent.click(save)
+
+    await expectClosed()
+    await expect(args.onSave).toHaveBeenCalledTimes(1)
+    await expect(args.onSave).toHaveBeenCalledWith(131_072)
+    await expect(args.onSecondary).not.toHaveBeenCalled()
+    await expect(args.onOpenChange).toHaveBeenNthCalledWith(1, true)
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(false)
+  },
+}
+
+/** Enter in the field saves too, once. */
+export const SavesOnEnter: Story = {
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await userEvent.type(within(dialog).getByLabelText(COPY.input), '8192{Enter}')
+    await expectClosed()
+    await expect(args.onSave).toHaveBeenCalledTimes(1)
+    await expect(args.onSave).toHaveBeenCalledWith(8_192)
+  },
+}
+
+/** An override over a detected figure: the field holds it, Save waits for a change, Reset drops it. */
+export const ResetsToDetected: Story = {
+  args: { provider: OVERRIDE_OVER_DETECTED },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expect(
+      screen.getByRole('button', { name: 'Context window: 32,768 tokens, set by you' }),
+    ).toHaveTextContent('32k')
+    const dialog = await openFromChip(CHIP.configured)
+    await expect(within(dialog).getByLabelText(COPY.input)).toHaveValue('32768')
+    expect(isDisabled(within(dialog).getByRole('button', { name: COPY.save }))).toBe(true)
+    expect(within(dialog).queryByRole('button', { name: COPY.clear })).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: COPY.clearDetected })).toBeNull()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.resetToDetected }))
+    await expectClosed()
+    await expect(args.onSecondary).toHaveBeenCalledTimes(1)
+    await expect(args.onSecondary).toHaveBeenCalledWith('reset-to-detected')
+    await expect(args.onSave).not.toHaveBeenCalled()
+  },
+}
+
+/** An override with nothing detected: `Clear`, and no `Server reports` line. */
+export const ClearsTheOverride: Story = {
+  args: { provider: OVERRIDE_ONLY },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.configured)
+    expect(within(dialog).queryByText(/^Server reports/)).toBeNull()
+    expect(within(dialog).queryByRole('button', { name: COPY.resetToDetected })).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.clear }))
+    await expectClosed()
+    await expect(args.onSecondary).toHaveBeenCalledTimes(1)
+    await expect(args.onSecondary).toHaveBeenCalledWith('clear')
+  },
+}
+
+/** A detected figure alone: `Clear detected`. */
+export const ClearsTheDetectedFigure: Story = {
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    expect(within(dialog).queryByRole('button', { name: COPY.clear })).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.clearDetected }))
+    await expectClosed()
+    await expect(args.onSecondary).toHaveBeenCalledTimes(1)
+    await expect(args.onSecondary).toHaveBeenCalledWith('clear-detected')
+  },
+}
+
+/** Unknown: `ctx ?`, no placeholder, no secondary action; a typed figure saves. */
+export const AnUnknownWindowOffersNoSecondary: Story = {
+  args: { provider: UNKNOWN },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await expect(screen.getByRole('button', { name: 'Context window: unknown' })).toHaveTextContent(
+      'ctx ?',
+    )
+    const dialog = await openFromChip(CHIP.unknown)
+    const field = within(dialog).getByLabelText(COPY.input)
+    expect(field.getAttribute('placeholder') ?? '').toBe('')
+    for (const name of [COPY.resetToDetected, COPY.clear, COPY.clearDetected]) {
+      expect(within(dialog).queryByRole('button', { name })).toBeNull()
+    }
+    const save = within(dialog).getByRole('button', { name: COPY.save })
+    expect(isDisabled(save)).toBe(true)
+    await userEvent.type(field, '8192')
+    await userEvent.click(save)
+    await expectClosed()
+    await expect(args.onSave).toHaveBeenCalledWith(8_192)
+  },
+}
+
+/** Review Focus 1: a separator, a suffix or an exponent is refused with a reason, never cut short. */
+export const RefusesAMalformedFigure: Story = {
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    const field = within(dialog).getByLabelText(COPY.input)
+    const save = within(dialog).getByRole('button', { name: COPY.save })
+    for (const typed of ['32,768', '128k', '1e5', '-1', '0']) {
+      await userEvent.clear(field)
+      await userEvent.type(field, typed)
+      expect(isDisabled(save)).toBe(true)
+      await expect(within(dialog).getByText(COPY.invalid)).toBeVisible()
+    }
+    await expect(
+      within(dialog).getByText('Enter a whole number of tokens, digits only.'),
+    ).toBeVisible()
+
+    await userEvent.clear(field)
+    await userEvent.type(field, ' 32768 ')
+    expect(isDisabled(save)).toBe(false)
+    expect(within(dialog).queryByText(COPY.invalid)).toBeNull()
+    await userEvent.click(save)
+    await expect(args.onSave).toHaveBeenCalledTimes(1)
+    await expect(args.onSave).toHaveBeenCalledWith(32_768)
+  },
+}
+
+/** A failed Save keeps the editor and the typed figure, with the error; the next open starts over. */
+export const AFailedSaveKeepsItOpen: Story = {
+  args: { onSave: fn(async (): Promise<WindowWriteOutcome> => 'failed') },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    const field = within(dialog).getByLabelText(COPY.input)
+    await userEvent.type(field, '4096')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+
+    await expect(await within(dialog).findByText(COPY.writeFailed, {}, WAIT)).toBeVisible()
+    await expect(field).toHaveValue('4096')
+    expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
+    await expect(args.onOpenChange).not.toHaveBeenCalledWith(false)
+
+    await userEvent.keyboard('{Escape}')
+    await expectClosed()
+    const reopened = await openFromChip(CHIP.detected)
+    await expect(within(reopened).getByLabelText(COPY.input)).toHaveValue('')
+    expect(within(reopened).queryByText(COPY.writeFailed)).toBeNull()
+  },
+}
+
+/** A writer that rejects is a failed write: the editor stays open with the error. */
+export const ARejectingWriterKeepsItOpen: Story = {
+  args: {
+    onSave: fn(async (): Promise<WindowWriteOutcome> => {
+      throw new Error('disk full')
+    }),
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await userEvent.type(within(dialog).getByLabelText(COPY.input), '4096')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await expect(await within(dialog).findByText(COPY.writeFailed, {}, WAIT)).toBeVisible()
+    await expect(args.onSave).toHaveBeenCalledWith(4_096)
+    expect(isDisabled(within(dialog).getByRole('button', { name: COPY.save }))).toBe(false)
+    expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
+  },
+}
+
+/** A failed secondary action keeps the editor open with the same error. */
+export const AFailedClearKeepsItOpen: Story = {
+  args: {
+    provider: OVERRIDE_ONLY,
+    onSecondary: fn(async (): Promise<WindowWriteOutcome> => 'failed'),
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.configured)
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.clear }))
+    await expect(await within(dialog).findByText(COPY.writeFailed, {}, WAIT)).toBeVisible()
+    await expect(args.onSecondary).toHaveBeenCalledWith('clear')
+    expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
+  },
+}
+
+/** A stale store means the write landed (C2): the editor closes as it does on `ok`. */
+export const AStaleStoreClosesItAsSaved: Story = {
+  args: { onSave: fn(async (): Promise<WindowWriteOutcome> => 'stale') },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await userEvent.type(within(dialog).getByLabelText(COPY.input), '4096')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await expectClosed()
+    await expect(args.onSave).toHaveBeenCalledWith(4_096)
+    expect(screen.queryByText(COPY.writeFailed)).toBeNull()
+  },
+}
+
+/** The three chip states: the label, the accessible name, and the mark on the user's figure. */
+export const ChipStates: Story = {
+  render: (args) => (
+    <View className="w-full gap-2">
+      <EditorHarness {...args} provider={OVERRIDE_OVER_DETECTED} />
+      <EditorHarness {...args} provider={DETECTED} />
+      <EditorHarness {...args} provider={UNKNOWN} />
+    </View>
+  ),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const configured = screen.getByRole('button', { name: CHIP.configured })
+    const detected = screen.getByRole('button', { name: CHIP.detected })
+    const unknown = screen.getByRole('button', { name: CHIP.unknown })
+    await expect(configured).toHaveTextContent('32k')
+    await expect(detected).toHaveTextContent('64k')
+    await expect(unknown).toHaveTextContent('ctx ?')
+    expect(within(configured).queryByTestId('window-chip-mark')).not.toBeNull()
+    expect(within(detected).queryByTestId('window-chip-mark')).toBeNull()
+    expect(within(unknown).queryByTestId('window-chip-mark')).toBeNull()
+    await expect(unknown).toHaveClass('border-dashed')
+    await expect(detected).not.toHaveClass('border-dashed')
+  },
+}
+
+/** The handle opens the Popover with no press, as a landing does. */
+export const OpensThroughTheHandle: Story = {
+  args: { openThroughHandle: true },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await screen.findByRole('dialog', { name: title() }, WAIT)
+    await waitFor(() => expect(dialog).toBeVisible(), WAIT)
+    expect(inPopover(dialog)).toBe(true)
+    await expect(args.onOpenChange).toHaveBeenCalledWith(true)
+  },
+}
+
+/** Phone: the chip opens a bottom Sheet, which saves and closes the same way. */
+export const PhoneOpensASheet: Story = {
+  globals: PHONE,
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    expect(inPopover(dialog)).toBe(false)
+    await waitForSheetSettled(dialog)
+    await userEvent.type(within(dialog).getByLabelText(COPY.input), '16384')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(16_384), WAIT)
+    await waitFor(() => expect(args.onOpenChange).toHaveBeenLastCalledWith(false), WAIT)
+    await waitFor(
+      () =>
+        expect(screen.getByRole('button', { name: CHIP.detected })).toHaveAttribute(
+          'aria-expanded',
+          'false',
+        ),
+      WAIT,
+    )
+  },
+}
+
+/** Phone: the handle opens the Sheet with no press. */
+export const PhoneOpensThroughTheHandle: Story = {
+  globals: PHONE,
+  args: { openThroughHandle: true },
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    const dialog = await screen.findByRole('dialog', { name: title() }, WAIT)
+    await waitFor(() => expect(dialog).toBeVisible(), WAIT)
+    expect(inPopover(dialog)).toBe(false)
+    await expect(args.onOpenChange).toHaveBeenCalledWith(true)
+  },
+}
+
+/** The longest fixture id wraps in the title, and the Popover stays inside the window. */
+export const ALongModelIdWraps: Story = {
+  args: {
+    modelId: LONGEST_FIXTURE_ID,
+    provider: detectedProvider(LONGEST_FIXTURE_ID, 131_072),
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const chipName = t('settings:providers.models.window.chip.detected', { tokens: 131_072 })
+    const dialog = await openFromChip(chipName, LONGEST_FIXTURE_ID)
+    const heading = within(dialog).getByText(title(LONGEST_FIXTURE_ID))
+    await expect(heading).toBeVisible()
+    expect(heading.scrollWidth).toBeLessThanOrEqual(heading.clientWidth)
+    expect(dialog.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+  },
+}
+
+const closeStatus = () => screen.getByTestId('close-status')
+const closeAfterOneTask = () => screen.getByTestId('close-after-one-task')
+
+function closeThroughHandle() {
+  window.dispatchEvent(new Event(CLOSE_THROUGH_HANDLE))
+}
+
+async function withWindowWidth(width: number, play: () => Promise<void>) {
+  const browser = await import('vitest/browser').catch(() => null)
+  if (browser == null) return
+  const original = { width: window.innerWidth, height: window.innerHeight }
+  await browser.page.viewport(width, original.height)
+  try {
+    await play()
+  } finally {
+    await browser.page.viewport(original.width, original.height)
+  }
+}
+
+/** Desktop: the handle's `close()` closes the Popover and resolves within the task that called it. */
+export const DesktopCloseResolvesAtOnce: Story = {
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    await openFromChip(CHIP.detected)
+    closeThroughHandle()
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('1 resolved'), WAIT)
+    await expect(closeStatus()).toHaveTextContent('1 resolved')
+    await expectClosed()
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(false)
+
+    // Already closed: at once too.
+    closeThroughHandle()
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('2 resolved'), WAIT)
+  },
+}
+
+/**
+ * Phone: `close()` is still pending a task later, and resolves once the Sheet has left the place it
+ * rested, never while it still shows. A closed editor's `close()` resolves at once.
+ */
+export const PhoneCloseWaitsForTheSheetsExit: Story = {
+  globals: PHONE,
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await waitForSheetSettled(dialog)
+    const rested = dialog.getBoundingClientRect()
+
+    closeThroughHandle()
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('1 pending'), WAIT)
+    await waitFor(() => expect(closeStatus()).toHaveTextContent('1 resolved'), WAIT)
+    // Resolved after the exit: the Sheet sat at or below where its bottom rested, or had gone.
+    const top = screen.getByTestId('close-dialog-top').textContent
+    if (top !== 'none') expect(Number(top)).toBeGreaterThanOrEqual(rested.bottom - 1)
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(false)
+
+    closeThroughHandle()
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('2 resolved'), WAIT)
+  },
+}
+
+/** Phone: an editor unmounted while its close waits settles the close; the Sheet reports no exit. */
+export const PhoneCloseResolvesWhenTheEditorUnmounts: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await waitForSheetSettled(dialog)
+    closeThroughHandle()
+    window.dispatchEvent(new Event(UNMOUNT_EDITOR))
+    await waitFor(() => expect(closeStatus()).toHaveTextContent('1 resolved'), WAIT)
+    expect(screen.queryByRole('button', { name: CHIP.detected })).toBeNull()
+  },
+}
+
+/**
+ * Phone: a tier change mid-exit swaps the Sheet for the Popover arm, which skips `onDismissed`; the
+ * close still resolves. The resize normally lands well inside the 0.7 s exit; were it slower, the
+ * exit's own `onDismissed` would resolve it and the play would pass without reaching the cut.
+ */
+export const PhoneCloseResolvesWhenATierChangeCutsTheExitShort: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await waitForSheetSettled(dialog)
+    closeThroughHandle()
+    await withWindowWidth(1200, async () => {
+      await waitForTier('desktop', WAIT)
+      await waitFor(() => expect(closeStatus()).toHaveTextContent('1 resolved'), WAIT)
+    })
+  },
+}

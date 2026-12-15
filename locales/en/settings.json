@@ -142,6 +142,26 @@
       "emptyBody": "Connect one with Add provider above.",
       "gone": "{{name}} was removed, so its unsaved edits can't be saved. Discard them.",
       "fault": "{{name}}: {{reason}}"
+    },
+    "models": {
+      "window": {
+        "title": "Context window · {{model}}",
+        "inputLabel": "Window, in tokens",
+        "serverReports": "Server reports {{tokens, number}}",
+        "note": "A lower figure caps every role on this model: narrative calls past it are refused, not shortened. A small window also splits a chapter close into parts and trims periodic classifier passes, which can lower their quality.",
+        "save": "Save",
+        "resetToDetected": "Reset to detected",
+        "clear": "Clear",
+        "clearDetected": "Clear detected",
+        "invalid": "Enter a whole number of tokens, digits only.",
+        "writeFailed": "Couldn't update the window. Try again.",
+        "chip": {
+          "configured": "Context window: {{tokens, number}} tokens, set by you",
+          "detected": "Context window: {{tokens, number}} tokens, detected",
+          "unknown": "Context window: unknown",
+          "unknownLabel": "ctx ?"
+        }
+      }
     }
   },
   "immediate": {

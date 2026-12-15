@@ -1,0 +1,170 @@
+import type { TriggerRef } from '@rn-primitives/popover'
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from 'react'
+import { View, type ViewStyle } from 'react-native'
+
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
+import { Text } from '@/components/ui/text'
+import { useHeldUntilDismissed } from '@/hooks/use-held-until-dismissed'
+import { useReportedOpen } from '@/hooks/use-reported-open'
+import { useTier } from '@/hooks/use-tier'
+
+export type RowEditorHandle = {
+  open: () => void
+  /** Resolves once the editor is gone: at once for the Popover or a closed editor; after the phone Sheet's exit (`onDismissed`); and when a tier change cuts the exit short (`useHeldUntilDismissed`). */
+  close: () => Promise<void>
+}
+
+export type RowEditorProps = {
+  title: string
+  /** A pressable; rendered `asChild` under the Popover trigger. */
+  trigger: ReactElement
+  children: ReactNode
+  actions: ReactNode
+  onOpenChange?: (open: boolean) => void
+  ref?: Ref<RowEditorHandle>
+}
+
+// Both primitives wrap the trigger in a View, and Android clips a hitSlop to its parent's bounds:
+// stretched to the row's height, the wrapper leaves the trigger its phone slop.
+const ROOT_STYLE: ViewStyle = {
+  alignSelf: 'stretch',
+  alignItems: 'flex-start',
+  justifyContent: 'center',
+}
+
+/**
+ * A model row's editor, opened by its trigger or the handle: a Popover on the trigger at desktop
+ * and tablet, an auto-height bottom Sheet on phone. The caller's body and actions do the writing.
+ */
+export function RowEditor(props: RowEditorProps): ReactElement {
+  const isPhone = useTier() === 'phone'
+  // Above the arm swap: a tier change unmounts the Sheet mid-exit, which skips its `onDismissed`.
+  const afterDismiss = useHeldUntilDismissed(isPhone)
+  const exits = useRef<(() => void)[]>([])
+  const settleExits = () => {
+    for (const resolve of exits.current.splice(0)) resolve()
+  }
+  // An unmounted Sheet reports no exit, so a close still waiting would never settle.
+  useEffect(() => {
+    const waiting = exits.current
+    return () => {
+      for (const resolve of waiting.splice(0)) resolve()
+    }
+  }, [])
+  const awaitExit = () =>
+    new Promise<void>((resolve) => {
+      exits.current.push(resolve)
+      afterDismiss.hold(settleExits)
+    })
+  return isPhone ? (
+    <SheetArm {...props} awaitExit={awaitExit} onDismissed={afterDismiss.runHeld} />
+  ) : (
+    <PopoverArm {...props} />
+  )
+}
+
+function EditorBody({
+  title,
+  actions,
+  children,
+}: Pick<RowEditorProps, 'title' | 'actions' | 'children'>) {
+  return (
+    <View className="gap-3">
+      <Text size="sm" className="font-medium">
+        {title}
+      </Text>
+      {children}
+      <View className="flex-row flex-wrap items-center justify-end gap-2">{actions}</View>
+    </View>
+  )
+}
+
+function PopoverArm({ title, trigger, children, actions, onOpenChange, ref }: RowEditorProps) {
+  const triggerRef = useRef<TriggerRef>(null)
+  const [, changeOpen] = useReportedOpen(onOpenChange)
+  // The Root has no controlled `open`: the trigger's handle measures the anchor, then opens.
+  useImperativeHandle(ref, () => ({
+    open: () => triggerRef.current?.open(),
+    close: () => {
+      triggerRef.current?.close()
+      return Promise.resolve()
+    },
+  }))
+  return (
+    <Popover ariaLabel={title} onOpenChange={changeOpen} style={ROOT_STYLE}>
+      <PopoverTrigger ref={triggerRef} asChild>
+        {trigger}
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72">
+        <EditorBody title={title} actions={actions}>
+          {children}
+        </EditorBody>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+type SheetArmProps = RowEditorProps & {
+  /** Resolves once the Sheet's exit ends, or the editor goes without one. */
+  awaitExit: () => Promise<void>
+  onDismissed: () => void
+}
+
+function SheetArm({
+  title,
+  trigger,
+  children,
+  actions,
+  onOpenChange,
+  ref,
+  awaitExit,
+  onDismissed,
+}: SheetArmProps) {
+  const [open, changeOpen] = useReportedOpen(onOpenChange)
+  // gorhom renders the content only while its modal is presented: a Sheet closed before it
+  // presented never shows, and no `onDismissed` follows.
+  const presented = useRef(false)
+  useImperativeHandle(ref, () => ({
+    open: () => changeOpen(true),
+    close: () => {
+      if (open) changeOpen(false)
+      return presented.current ? awaitExit() : Promise.resolve()
+    },
+  }))
+  const dismissed = () => {
+    presented.current = false
+    onDismissed()
+  }
+  return (
+    <Sheet open={open} onOpenChange={changeOpen} ariaLabel={title} style={ROOT_STYLE}>
+      <SheetTrigger asChild>{trigger}</SheetTrigger>
+      <SheetContent size="auto" onDismissed={dismissed}>
+        <PresenceMark
+          onChange={(mounted) => {
+            presented.current = mounted
+          }}
+        />
+        <EditorBody title={title} actions={actions}>
+          {children}
+        </EditorBody>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** Reports its own mount; inside a Sheet's content, that is the modal being presented. */
+function PresenceMark({ onChange }: { onChange: (mounted: boolean) => void }) {
+  useEffect(() => {
+    onChange(true)
+    return () => onChange(false)
+  }, [onChange])
+  return null
+}
