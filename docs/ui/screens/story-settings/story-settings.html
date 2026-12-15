@@ -933,7 +933,7 @@
             <div style="font-size: 11px; color: var(--ink-muted); margin-bottom: 4px;">
               <code style="font-size: 11px;">Xenova/all-MiniLM-L6-v2</code>
             </div>
-            <div style="font-size: 10px; color: var(--ink-faint);">execution provider: <code>cpu</code> (catalog default)</div>
+            <div id="embedder-ep-line" style="font-size: 10px; color: var(--ink-faint);">execution provider: <code>cpu</code> (catalog default)</div>
           </div>
         </div>
 
@@ -1495,7 +1495,8 @@
   const stalenessHeadline = document.getElementById('staleness-headline');
   const stalenessReason = document.getElementById('staleness-reason');
   const reindexNowBtn = document.getElementById('reindex-now-btn');
-  if (stalenessToggle && stalenessPreview && stalenessHeadline && stalenessReason && reindexNowBtn) {
+  const embedderEpLine = document.getElementById('embedder-ep-line');
+  if (stalenessToggle && stalenessPreview && stalenessHeadline && stalenessReason && reindexNowBtn && embedderEpLine) {
     const brokenReason = 'Current embedder unavailable — use Switch embedder.';
     const embedderStates = [
       { label: 'healthy', show: false, reindexReason: null },
@@ -1510,7 +1511,7 @@
         label: 'unavailable (0 stale)',
         show: true,
         headline: '<b>Current embedder unavailable.</b>',
-        reason: 'The embedding provider was removed.',
+        reason: "The current embedding model's install is damaged.",
         reindexReason: brokenReason
       },
       {
@@ -1525,7 +1526,8 @@
         show: true,
         headline: '<b>12 rows pending re-embed</b> under MiniLM-L6 (lightweight).',
         reason: "Couldn't check whether this embedding model is installed.",
-        reindexReason: "Couldn't check the installed models. Leave this tab and come back to retry."
+        reindexReason: "Couldn't check the installed models. Leave this tab and come back to retry.",
+        hideEp: true
       }
     ];
     let embedderIdx = 0;
@@ -1541,6 +1543,7 @@
       }
       reindexNowBtn.style.opacity = st.reindexReason ? '0.45' : '1';
       reindexNowBtn.title = st.reindexReason || '';
+      embedderEpLine.style.display = st.hideEp ? 'none' : '';
     });
   }
 

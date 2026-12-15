@@ -842,7 +842,8 @@ the worker drains pending rows automatically once the embedder
 becomes available again. Rows on a healthy embedder need no action
 either: they wait for their branch's next sync, since the background
 drain warms only the open branch of the open story, or, while the
-story's switch is pending, for the switch to finish or be cancelled.
+story's switch is pending or a re-index runs (a re-index runs as a
+same-model switch), for the switch to finish or be cancelled.
 The banner says which (`They embed before their branch's next turn.`
 or `They embed once the switch finishes or is cancelled.`). The
 panel still shows the state so the user knows why retrieval is
@@ -928,12 +929,14 @@ the default embedder: the Embedding models rows carry no
   [`retrieval.md → Per-type retrieval budgets`](./retrieval.md#per-type-retrieval-budgets)
   — already in scope).
 
-**Story Settings · Memory tab** — per-story override of the default
-selection. Same fields except the EP picker (per-story EP override
-is parked — limited divergence data justifies one surface in v1).
-Locked once the story has any embedded content (i.e. once any vec0
-rows exist for that story's branches), unless the user explicitly
-triggers the model-swap re-index path.
+**Story Settings · Memory tab** — the story's own embedder,
+read-only, with the EP a local model runs under (per-story EP override
+is parked — limited divergence data justifies one surface in v1). The
+model changes only through `Switch embedder`'s
+[model swap](./retrieval.md#model-swap-ux): the selection is locked
+once the story has any embedded content (any vec0 rows for its
+branches), and the swap's re-index or relabel is the explicit path
+past the lock.
 
 ---
 

@@ -636,8 +636,11 @@ and
   - `provider`: provider's `displayName` (or muted `"Removed provider"`
     when absent from `app_settings.providers`, or muted
     `"No provider configured"` when `embedding_provider_id` is blank or
-    absent, which the schema allows) paired with monospace
-    `embedding_model_id` — see
+    absent) paired with monospace `embedding_model_id`.
+    [`data-model.md → Story settings shape`](../../../data-model.md#story-settings-shape)
+    requires the id on a provider story, but the stored settings'
+    schema (`lib/db/stories/story-config-schema.ts`) doesn't enforce
+    it, so a stored story can lack one. See
     [`data-model.md → app_settings storage`](../../../data-model.md#app-settings-storage)
     for the `embedding_provider_id` schema.
   - Blank / missing model id, on either backend: muted
@@ -661,9 +664,10 @@ and
     fallback: `<ep> (catalog default)`.
   - An installed non-catalog model whose `runtime.json` is absent,
     unreadable or names an EP the platform lacks: `cpu (default)`.
-  - Omitted while local inventory is still loading, for an
-    uninstalled non-catalog model and when the platform key is
-    unknown; hidden completely for `provider` stories.
+  - Omitted while local inventory is still loading or its listing has
+    failed, for a blank model id, for an uninstalled non-catalog model
+    and when the platform key is unknown; hidden completely for
+    `provider` stories.
 - **Effective dim** — conditional read-only row, only rendered when
   `stories.settings.embeddingBackend === 'provider'` and
   `stories.settings.effectiveDim` is non-null (local models never
@@ -686,8 +690,9 @@ the action row):
   shares, with its model label (`storyEmbedderModelLabel`) and reason
   text (`storyEmbedderReasonText`), so both surfaces read the same
   words. It is `loading`, `healthy`, or `broken` with one of the
-  reasons below; a blank model id is `no-model` at once, since no
-  listing changes that.
+  reasons below; a local story's blank model id is `no-model` at once,
+  since no listing changes that (a provider story checks its provider
+  id first).
 - **Hidden when healthy:** renders nothing when the story has zero
   stale rows (`staleTotal === 0`) and its embedder config resolves
   cleanly (no `"0 rows pending re-embed."` noise). While a local
@@ -708,7 +713,8 @@ the action row):
     plus the blocking reason, or, when the config is healthy,
     `They embed before their branch's next turn.` (or
     `They embed once the switch finishes or is cancelled.` while the
-    story's switch is pending); the reason is omitted briefly while
+    story's switch is pending or a re-index runs: a re-index runs as a
+    same-model switch); the reason is omitted briefly while
     `loading`. Rows on a healthy config wait for their branch's next
     sync, since the background drain warms only the open branch of
     the open story. `<modelLabel>` is a local catalog model's display
@@ -773,6 +779,19 @@ the action row):
   [`retrieval.md → Model swap UX`](../../../memory/retrieval.md#model-swap-ux).
   Pending-swap status is carried by the buttons' `disabledReason` and
   this card rather than a duplicate helper line.
+- **A failed action's toast** (`engineFailureNotice`, which the
+  story-open resume prompt shares): a busy story reads
+  `An embedder operation is already running for this story.` (info); a
+  re-index whose current model no longer resolves reads that reason's
+  banner line, and the block rescans the installed models so the
+  banner agrees; a switch start or `Resume` whose target doesn't
+  resolve reads
+  `The model you picked can't be used right now. Check it in App Settings · Embedding models.`,
+  since the reason lines describe the story's current embedder, and a
+  refused switch start rescans too; an embedder that fails to start
+  reads
+  `The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers.`;
+  anything else reads `That didn't work. Please try again.`
 
 ### Retrieval budgets
 

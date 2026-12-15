@@ -477,7 +477,7 @@ app default doesn't disturb any existing story.
 
 **Where the dialog fires.** Per-story, when the user explicitly
 moves a story to a different model — either via Story Settings
-("Change embedding model for this story") or by choosing Upgrade on
+(`Switch embedder`) or by choosing Upgrade on
 the [story-open upgrade prompt](#the-story-open-upgrade-prompt).
 AlertDialog surfaces three options:
 
@@ -597,8 +597,8 @@ AlertDialog surfaces three options:
   foreground job, so the in-app flow naturally prevents a second
   initiation — but the invariant is spec-pinned: while
   `embedding_swap_target` is non-null, the UI surfaces the
-  resume / cancel prompt on next picker-open and disables "Change
-  embedding model for this story" until resolved.
+  resume / cancel prompt on next picker-open and disables
+  `Switch embedder` until resolved.
   Belt-and-braces against any future surface (Diagnostics
   override, MCP, scripted migration) that might try to start a
   parallel swap.
