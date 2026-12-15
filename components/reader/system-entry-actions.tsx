@@ -49,8 +49,6 @@ import type { PassRefusal } from './send-run'
 
 export type SystemEntryFixAction = { label: string; onPress: () => void } | undefined
 
-type LeaveStory = (proceed: () => void) => void
-
 type DismissDeps = {
   branchId: string
   submission: SystemFailureMeta['submission']
@@ -134,10 +132,10 @@ const FIX_LABEL = {
   'tool-calling-off': FIX_PROFILE,
 } as const satisfies Record<ConfigFailureKind, string>
 
+// App Settings opens above the story, so a fix reaches it with no leave prompt
+// (principles.md → Affordance loci).
 const PROFILE_SETTINGS_ROUTE = settingsTabHref('profiles')
 
-// The story's Models tab, where an override and its settings live. It's inside the story, so it
-// takes no story-leave guard.
 function storyOverrideRoute(storyId: string): `/story-settings/${string}?tab=models` {
   return `/story-settings/${storyId}?tab=models`
 }
@@ -509,8 +507,6 @@ export async function retryCloseEntry(deps: {
 export function useConfigFixAction(
   failure: ConfigFailureKind | (string & {}) | undefined,
   storyId: string | null,
-  /** App Settings is outside the story, so the push waits on the host's story-leave guard. */
-  leaveStory: LeaveStory,
   /** The story overrides the failure's slot now: a `Fix profile` follows it to the Models tab. */
   overridden = false,
 ): SystemEntryFixAction {
@@ -535,7 +531,7 @@ export function useConfigFixAction(
     return toOverride(storyId)
   return {
     label: t(isConfigFailureKind(failure) ? FIX_LABEL[failure] : 'reader:systemEntry.fixDefault'),
-    onPress: () => leaveStory(() => router.push(PROFILE_SETTINGS_ROUTE)),
+    onPress: () => router.push(PROFILE_SETTINGS_ROUTE),
   }
 }
 
@@ -573,16 +569,14 @@ export function profileFixSlot(failure: SystemFailureMeta | undefined): StoryOve
 }
 
 /**
- * `Fix profile` via the story-leave guard, or `Fix story override` to the Models tab when the story
- * overrides the slot now, whoever's setting the failure named (generation-pipeline.md → Cut-off
- * replies → Whose setting it was). Memoized: the reader hands it to every row, so a fresh identity
- * would re-render each per chunk.
+ * `Fix profile` to App Settings, or `Fix story override` to the Models tab when the story
+ * overrides the slot now (generation-pipeline.md → Cut-off replies → Whose setting it was).
+ * Memoized: the reader hands it to every row, so a fresh identity would re-render each per chunk.
  */
 export function useProfileFixAction(
   enabled: boolean,
   overridden: boolean,
   storyId: string | null,
-  leaveStory: LeaveStory,
 ): SystemEntryFixAction {
   const router = useRouter()
   return useMemo(() => {
@@ -594,16 +588,15 @@ export function useProfileFixAction(
       }
     return {
       label: t('reader:systemEntry.fixProfile'),
-      onPress: () => leaveStory(() => router.push(PROFILE_SETTINGS_ROUTE)),
+      onPress: () => router.push(PROFILE_SETTINGS_ROUTE),
     }
-  }, [enabled, overridden, storyId, leaveStory, router])
+  }, [enabled, overridden, storyId, router])
 }
 
 export function useSystemEntryActions(
   failure: SystemFailureMeta | undefined,
   onRetry: () => void,
   storyId: string | null,
-  leaveStory: LeaveStory,
   /** The open story's overrides as they stand now, which a profile fix follows. */
   storyModels: StorySettings['models'] | undefined,
 ): { onRetry: (() => void) | undefined; fixAction: SystemEntryFixAction } {
@@ -611,7 +604,6 @@ export function useSystemEntryActions(
   const configFix = useConfigFixAction(
     failure?.kind === 'config-resolver' ? failure.failure : undefined,
     storyId,
-    leaveStory,
     overridden,
   )
   const embedderFix = useEmbedderFixAction(failure?.kind === 'embedder' ? storyId : null)
@@ -621,7 +613,6 @@ export function useSystemEntryActions(
       (failure?.kind === 'provider' && isCapabilityHintTag(failure.failure)),
     overridden,
     storyId,
-    leaveStory,
   )
   // A held branch can't run a pass, and a resolved entry has nothing left to retry, so either
   // offers Dismiss alone. The fix gates are kind-exclusive, so the `??` order carries no meaning.

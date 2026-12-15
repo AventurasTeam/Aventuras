@@ -2,8 +2,8 @@ import { applyDeltaActionGroupWithOutcomes } from '@/lib/actions/delta/apply-del
 import type { GroupOutcome } from '@/lib/actions/types'
 import type { ResolveModelConfig, ToolStepCall, ToolStepResult } from '@/lib/ai'
 import type { ChapterPartCut } from '@/lib/chapters'
-import { makeLogger } from '@/lib/diagnostics'
 
+import { phaseContextFor } from '../../../__tests__/phase-context'
 import type { PhaseContext, PhaseEmittedEvent, PhaseResult } from '../../../types'
 import { storeModelConfig, type CloseFixture } from '../../__tests__/close-fixture'
 import { closeAgentPhase } from '../../chapter-close-agent'
@@ -74,16 +74,15 @@ export function closePhaseContext(
   setCloseRange(intermediates, range)
   if (cuts !== null) setCloseParts(intermediates, cuts)
   if (modelConfig !== null) setCloseModelConfig(intermediates, modelConfig)
-  return {
+  return phaseContextFor({
     actionId,
     abortSignal,
     intermediates,
-    log: makeLogger(actionId),
     db: fixture.ctx.db,
     runInTransaction: fixture.ctx.runInTransaction,
     storyId: fixture.storyId,
     branchId: fixture.branchId,
-  }
+  })
 }
 
 // Stands in for the orchestrator over a whole phase: each group lands in `fixture` and its outcome

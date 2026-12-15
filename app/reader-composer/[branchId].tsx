@@ -162,6 +162,7 @@ import { useGlobalHotkey } from '@/hooks/use-global-hotkey'
 import { useInlineEditGuard } from '@/hooks/use-inline-edit-guard'
 import { useLeaveFailedStoryOpen } from '@/hooks/use-leave-failed-story-open'
 import { useSwapState } from '@/hooks/use-memory-health'
+import { useOpenRouteStory } from '@/hooks/use-open-route-story'
 import { useOverlaySurface } from '@/hooks/use-overlay-surface'
 import { useReplaceStoryStack } from '@/hooks/use-replace-story-stack'
 import { useRouteLink } from '@/hooks/use-route-link'
@@ -173,7 +174,6 @@ import {
   deleteBranch,
   ENTRIES_WINDOW_SIZE,
   getRollbackCounts,
-  loadOpenStory,
   readRecentEntries,
   refreshSuggestions,
   regenerateTurn,
@@ -413,6 +413,7 @@ function ReaderComposerBody({
   // From the hydration rather than a read of its own, which could fail and leave Send inert.
   const storyId = hydrated?.storyId ?? null
   const { guardLeave, dialog: storyLeaveDialog } = useStoryLeaveGuard(storyId, branchId)
+  const { openRouteStory, dialog: storyOpenDialog } = useOpenRouteStory()
   const openForBranch = hydrationSucceeded && open?.branchId === branchId ? open : null
   const leadName = entitiesStore.useEntities(
     branchId,
@@ -508,7 +509,6 @@ function ReaderComposerBody({
   const stripErrorFix = useConfigFixAction(
     stripError?.kind === 'config-resolver' ? stripError.failure : undefined,
     storyId,
-    guardLeave,
     openForBranch?.settings.models.suggestion != null,
   )
 
@@ -668,7 +668,7 @@ function ReaderComposerBody({
     }
 
     setHydration({ branchId, status: 'loading' })
-    void loadOpenStory(branchId, ctx)
+    void openRouteStory(branchId, () => !cancelled)
       .then((result) => {
         if (cancelled) return
         if (result.status === 'ok' && result.branchId === branchId) {
@@ -683,7 +683,7 @@ function ReaderComposerBody({
     return () => {
       cancelled = true
     }
-  }, [branchId, leaveFailedOpen])
+  }, [branchId, leaveFailedOpen, openRouteStory])
 
   const storyRows = storiesStore.useStories((s) => s.rows)
   useEffect(() => {
@@ -1411,7 +1411,6 @@ function ReaderComposerBody({
         })
     },
     storyId,
-    guardLeave,
     openForBranch?.settings.models,
   )
 
@@ -1897,7 +1896,6 @@ function ReaderComposerBody({
     true,
     openForBranch?.settings.models.narrative != null,
     storyId,
-    guardLeave,
   )
   const handleFixCutOff = useCallback(
     async () => guardEdit(() => cutOffFix?.onPress()),
@@ -2310,6 +2308,7 @@ function ReaderComposerBody({
       {undoConfirm}
       {editGuardDialog}
       {storyLeaveDialog}
+      {storyOpenDialog}
     </ScreenShell>
   )
 }

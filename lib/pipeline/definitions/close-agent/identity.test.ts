@@ -15,7 +15,6 @@ import {
   type EntityState,
   type NewEntity,
 } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { resetAllStores } from '@/lib/stores'
 
 import { storedValue } from './entity-write'
@@ -46,6 +45,7 @@ import {
 } from '../__tests__/close-fixture'
 import { closeLedgerOf } from '../close-intermediates'
 import { closePhaseContext, drainApplying, stepWith } from './__tests__/agent-loop'
+import { phaseContextFor } from '../../__tests__/phase-context'
 
 vi.mock('@/lib/ai', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -1281,16 +1281,13 @@ function promptContextFor(
     survivorOf: () => undefined,
     clusterOf: () => undefined,
     landedCalls: () => 0,
-    phase: {
+    phase: phaseContextFor({
       actionId,
-      abortSignal: new AbortController().signal,
-      intermediates: {},
-      log: makeLogger(actionId),
       db: fx.ctx.db,
       runInTransaction: fx.ctx.runInTransaction,
       storyId: fx.storyId,
       branchId: fx.branchId,
-    },
+    }),
     taskEntryIds,
     config: START_CONFIG,
   }

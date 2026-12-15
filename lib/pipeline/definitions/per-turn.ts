@@ -30,7 +30,7 @@ import {
   type SubstitutedStateBlock,
 } from '@/lib/piggyback'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
-import { appSettingsStore, currentStoryStore } from '@/lib/stores'
+import { currentStoryStore } from '@/lib/stores'
 import { countTokens } from '@/lib/tokens'
 
 import { classifierEmbedder } from './description-embedder'
@@ -146,7 +146,7 @@ async function* narrativePhase(ctx: PhaseContext): AsyncGenerator<PhaseEmittedEv
   if (!working.ok) return working.result
   const { open, entries, entities } = working.set
 
-  const cfg = appSettingsStore.getAppSettings()
+  const cfg = ctx.runSettings.appSettings
 
   const modelConfig = modelConfigOf(cfg, open.settings)
   // The story's switch alone (docs/memory/piggyback.md → When piggyback fires). Read before the

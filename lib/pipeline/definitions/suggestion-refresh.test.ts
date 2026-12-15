@@ -2,7 +2,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { generateStructured } from '@/lib/ai'
 import { APP_SETTINGS_DEFAULTS, STORY_SETTINGS_DEFAULTS, type StorySettings } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { runPreflight } from '@/lib/pipeline/runtime/preflight'
 import type {
   PhaseContext,
@@ -33,6 +32,7 @@ import {
   SUGGESTIONS_UNUSABLE,
   type SuggestionRefreshInput,
 } from './suggestion-refresh'
+import { phaseContextFor } from '../__tests__/phase-context'
 import { __resetRegistry, getPipeline } from '../authoring/registry'
 import { checkConcurrencyContract } from '../runtime/concurrency'
 
@@ -149,17 +149,15 @@ function wireAppSettings() {
 }
 
 function phaseCtx(inputs: unknown, abortSignal = new AbortController().signal): PhaseContext {
-  return {
+  return phaseContextFor({
     actionId: 'act_1',
     abortSignal,
-    intermediates: {},
     inputs,
-    log: makeLogger('act_1'),
     db: phaseDb.db,
     runInTransaction: async () => undefined,
     storyId: 's1',
     branchId: 'b1',
-  }
+  })
 }
 
 async function drain(gen: AsyncGenerator<PhaseEmittedEvent, PhaseResult>) {

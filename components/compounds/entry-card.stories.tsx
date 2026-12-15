@@ -455,7 +455,7 @@ export const CutOffNoticeWhileEditing: StoryT = {
   },
 }
 
-/** `Fix profile` is navigation (the story-leave guard confirms mid-run); the card never gates. */
+/** `Fix profile` only navigates, which a run never gates (principles.md → What's not gated). */
 export const CutOffNoticeActionWhileDisabled: StoryT = {
   ...wrap,
   args: {

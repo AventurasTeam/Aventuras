@@ -1,9 +1,15 @@
-import { ActionsMenu, type ActionGroup } from '@/components/compounds/actions-menu'
+import {
+  ActionsMenu,
+  type ActionEntry,
+  type ActionGroup,
+} from '@/components/compounds/actions-menu'
 import { t } from '@/lib/i18n'
 
 type AppActionsMenuPureProps = {
   diagnosticsEnabled: boolean
   onOpenDiagnosticsHub: () => void
+  /** Given: `APP` lists `Open App Settings`; omitted: absent. */
+  onOpenAppSettings?: () => void
   /** Screen-contributed "ON THIS SCREEN" group; omitted → zone hidden. */
   contextual?: ActionGroup
   /** The in-story `GO TO` group (go-to-group.ts); omitted off-story. */
@@ -24,6 +30,7 @@ type AppActionsMenuPureProps = {
 export function AppActionsMenuPure({
   diagnosticsEnabled,
   onOpenDiagnosticsHub,
+  onOpenAppSettings,
   contextual,
   goTo,
   storyTools,
@@ -33,18 +40,24 @@ export function AppActionsMenuPure({
 }: AppActionsMenuPureProps) {
   // Capability-gated entries are absent from the array, not disabled — the menu
   // doesn't surface dead commands (per actions-menu spec).
+  const appEntries: ActionEntry[] = []
+  // actions-menu.md → Curated core: Open App Settings, then the hub.
+  if (onOpenAppSettings != null)
+    appEntries.push({
+      id: 'app-settings',
+      label: t('settings:actions.openAppSettings'),
+      onActivate: onOpenAppSettings,
+    })
+  if (diagnosticsEnabled)
+    appEntries.push({
+      id: 'diagnostics-hub',
+      label: t('settings:diagnosticsHub.actionLabel'),
+      onActivate: onOpenDiagnosticsHub,
+    })
   const appGroup: ActionGroup = {
     id: 'app',
     header: t('settings:actions.appGroup'),
-    entries: diagnosticsEnabled
-      ? [
-          {
-            id: 'diagnostics-hub',
-            label: t('settings:diagnosticsHub.actionLabel'),
-            onActivate: onOpenDiagnosticsHub,
-          },
-        ]
-      : [],
+    entries: appEntries,
   }
   // actions-menu.md → Anatomy: GO TO, STORY TOOLS, APP.
   const coreGroups = [goTo, storyTools, appGroup].filter(

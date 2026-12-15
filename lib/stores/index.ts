@@ -114,6 +114,7 @@ export { closeReportFields } from './chapters/chapter-store-projection'
 export { createWorkingSetStore } from './factory/working-set-store'
 export {
   branchesStore,
+  readBranchStoryId,
   readStoryBranches,
   readStoryCurrentBranchId,
   refreshBranches,

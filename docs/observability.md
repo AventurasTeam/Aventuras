@@ -517,8 +517,8 @@ convention, and the expectation that subsystems route through
   (`components/history/use-history-chunks.ts` — a chunk load or a
   load-more rejected; a failed load-more keeps the rows already
   shown and toasts), `world_story_load_failed` / `plot_story_load_failed` /
-  `chapter_timeline_story_load_failed` (a cold mount's `loadOpenStory`
-  rejection, `hooks/use-cold-open-story.ts`), `world_story_not_found` /
+  `chapter_timeline_story_load_failed` (a cold mount's story open
+  rejecting, `hooks/use-cold-open-story.ts`), `world_story_not_found` /
   `plot_story_not_found` / `chapter_timeline_story_not_found` (warn: the
   same cold mount on a branch with no story, which leaves for the story
   list), `row_save_failed` (`hooks/use-row-save-session.ts` — a Save
@@ -1194,7 +1194,7 @@ job, via the capture's `anchorEntryId` grouping key (see
 The orchestrator builds a run-bound logger from the run's `actionId`
 (`makeLogger(actionId)`) and hands it to each phase as `PhaseContext.log`,
 so phase logs are attributed with no ceremony. For HTTP it threads
-`actionId` into the provider (`getModel(providerId, modelId, actionId)`)
+`actionId` into the provider (`getModel(providerId, modelId, { actionId, … }, providers)`)
 and provider embedding calls (`embedViaProvider(..., actionId)`),
 which the captured fetch stamps onto each `httpCallSink` call. The default
 module-level `logger` attributes **nothing** — attribution is opt-in, via

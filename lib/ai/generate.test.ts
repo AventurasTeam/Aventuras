@@ -547,6 +547,9 @@ describe('generateStructured', () => {
       { settings: params, actionId: 'act_1' },
       { settings: params, actionId: undefined },
     ])
+    const handed = vi.mocked(getModel).mock.calls.map((call) => call[3])
+    expect(handed).toHaveLength(2)
+    for (const providers of handed) expect(providers).toBe(STRUCTURED_CFG.providers)
   })
 
   // generation-pipeline.md → Two retry tiers: every arm carries the attempts it retried.

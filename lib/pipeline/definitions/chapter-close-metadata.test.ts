@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActionOutcome, GroupOutcome, PipelineAction } from '@/lib/actions/types'
 import type { ResolveModelConfig } from '@/lib/ai'
 import type { ModelProfile, OpenRegionRow, ProviderInstance, StoryEntry } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { generationStore } from '@/lib/stores'
 
 import { createPhaseDb, type PhaseDb } from './__tests__/phase-db'
@@ -17,6 +16,7 @@ import type {
 import { normalizeChapterMetadata } from './chapter-metadata-schema'
 import { closePartsOf, requireCloseModelConfig, setCloseRange } from './close-intermediates'
 import type { CloseRange } from './intermediates'
+import { phaseContextFor } from '../__tests__/phase-context'
 import type { PhaseContext, PhaseEmittedEvent, PipelineError } from '../types'
 
 const { readInputsMock, requestMock } = vi.hoisted(() => ({
@@ -163,16 +163,15 @@ function phaseCtx(opts: { range?: CloseRange | null; signal?: AbortSignal } = {}
   const range = opts.range === undefined ? RANGE : opts.range
   const intermediates: Record<string, unknown> = {}
   if (range) setCloseRange(intermediates, range)
-  return {
+  return phaseContextFor({
     actionId: 'act_close',
-    abortSignal: opts.signal ?? new AbortController().signal,
+    abortSignal: opts.signal,
     intermediates,
-    log: makeLogger('act_close'),
     db: phaseDb.db,
     runInTransaction: phaseDb.runInTransaction,
     storyId: 's1',
     branchId: 'b1',
-  }
+  })
 }
 
 function callReturns(

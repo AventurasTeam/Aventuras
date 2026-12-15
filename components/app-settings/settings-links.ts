@@ -3,6 +3,9 @@ import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
 // C6: every settings link is built here, so an emitter imports a builder and never writes one by
 // hand, and a registry id change fails typecheck at the emitter.
 
+/** Root-stack route names (app/<name>.tsx) of every App Settings screen. */
+export const APP_SETTINGS_ROUTE_NAMES: ReadonlySet<string> = new Set(['settings/index'])
+
 /** The parameters App Settings consumes from its route. */
 export const SETTINGS_LINK_PARAM_KEYS = ['tab', 'add'] as const
 export type SettingsLinkParamKey = (typeof SETTINGS_LINK_PARAM_KEYS)[number]

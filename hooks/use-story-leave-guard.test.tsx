@@ -3,11 +3,11 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { logger } from '@/lib/diagnostics'
-import { generationStore, type RunState } from '@/lib/stores'
+import { branchesStore, generationStore, type BranchRow, type RunState } from '@/lib/stores'
 
 import { useStoryLeaveGuard } from './use-story-leave-guard'
 
-type Route = { key: string; name: string }
+type Route = { key: string; name: string; params?: object }
 type Prevented = (event: { data: { action: unknown } }) => void
 type CancelStoryRuns = (storyId: string, branchId: string) => Promise<void>
 
@@ -16,7 +16,7 @@ const nav = vi.hoisted(() => ({
   onPrevented: null as null | ((event: { data: { action: unknown } }) => void),
   dispatch: vi.fn<(action: unknown) => void>(),
   focused: true,
-  routes: [] as { key: string; name: string }[],
+  routes: [] as { key: string; name: string; params?: object }[],
   routeKey: '',
 }))
 const cancelStoryRuns = vi.hoisted(() =>
@@ -52,8 +52,13 @@ beforeAll(async () => {
 })
 
 const HOME: Route = { key: 'home', name: 'index' }
-const READER: Route = { key: 'reader', name: 'reader-composer/[branchId]' }
-const WORLD: Route = { key: 'world', name: 'world/[branchId]' }
+const READER: Route = {
+  key: 'reader',
+  name: 'reader-composer/[branchId]',
+  params: { branchId: 'br_1' },
+}
+const WORLD: Route = { key: 'world', name: 'world/[branchId]', params: { branchId: 'br_1' } }
+const SETTINGS: Route = { key: 'settings', name: 'settings/index' }
 const BACK = { type: 'GO_BACK' }
 
 function inFlightRun(storyId: string, branchId = 'br_1'): RunState {
@@ -74,8 +79,21 @@ function inFlightRun(storyId: string, branchId = 'br_1'): RunState {
   }
 }
 
+function holdsBackFromWorld(routes: Route[]): boolean {
+  nav.routes = routes
+  nav.routeKey = 'world'
+  generationStore.startRun(inFlightRun('story_1'))
+  renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
+  return nav.preventRemove
+}
+
+function branchRow(id: string): BranchRow {
+  return { id, name: id, parentBranchId: null, forkEntryId: null, createdAt: 0 }
+}
+
 beforeEach(() => {
   generationStore.__reset()
+  branchesStore.__reset()
   nav.preventRemove = false
   nav.onPrevented = null
   nav.dispatch.mockReset()
@@ -131,19 +149,91 @@ describe('useStoryLeaveGuard', () => {
     })
   })
 
-  // In-story moves never ask: a pop onto any in-story screen keeps the story open.
+  // A pop onto an in-story screen keeps the story open.
   it.each([
-    'reader-composer/[branchId]',
-    'world/[branchId]',
-    'plot/[branchId]',
-    'chapter-timeline/[branchId]',
-    'story-settings/[storyId]',
-  ])('lets a back that lands on %s through', (below) => {
-    nav.routes = [HOME, { key: 'below', name: below }, WORLD]
-    nav.routeKey = 'world'
-    generationStore.startRun(inFlightRun('story_1'))
-    renderHook(() => useStoryLeaveGuard('story_1', 'br_1'))
-    expect(nav.preventRemove).toBe(false)
+    ['reader-composer/[branchId]', { branchId: 'br_1' }],
+    ['world/[branchId]', { branchId: 'br_1' }],
+    ['plot/[branchId]', { branchId: 'br_1' }],
+    ['chapter-timeline/[branchId]', { branchId: 'br_1' }],
+    ['story-settings/[storyId]', { storyId: 'story_1' }],
+  ])('lets a back that lands on %s through', (below, params) => {
+    expect(holdsBackFromWorld([HOME, { key: 'below', name: below, params }, WORLD])).toBe(false)
+  })
+
+  // Branch routes carry no story id; the branch list names the story's other branches.
+  it("lets a back through onto another of the story's branches", () => {
+    branchesStore.hydrate('story_1', [branchRow('br_1'), branchRow('br_2')])
+    const fork = { key: 'fork', name: READER.name, params: { branchId: 'br_2' } }
+    expect(holdsBackFromWorld([HOME, fork, SETTINGS, WORLD])).toBe(false)
+  })
+
+  // App Settings' Embedding models row pushes another story's Story Settings over it.
+  it("holds a back from a busy story's screens past App Settings onto another story's reader", () => {
+    branchesStore.hydrate('story_2', [branchRow('br_2')])
+    nav.routes = [
+      HOME,
+      { key: 'other', name: READER.name, params: { branchId: 'br_other' } },
+      SETTINGS,
+      { key: 'story-settings', name: 'story-settings/[storyId]', params: { storyId: 'story_2' } },
+    ]
+    nav.routeKey = 'story-settings'
+    generationStore.startRun(inFlightRun('story_2', 'br_2'))
+    renderHook(() => useStoryLeaveGuard('story_2', 'br_2'))
+    expect(nav.preventRemove).toBe(true)
+  })
+
+  it("holds a back past App Settings onto another story's Story Settings", () => {
+    const other = { key: 'other', name: 'story-settings/[storyId]', params: { storyId: 'story_2' } }
+    expect(holdsBackFromWorld([HOME, other, SETTINGS, WORLD])).toBe(true)
+  })
+
+  // The branch list holds one story's rows, read when its reader mounts: a branch it doesn't name
+  // can't be placed in the story.
+  it('holds a back onto a branch the branch list does not name', () => {
+    const unplaced = { key: 'unplaced', name: READER.name, params: { branchId: 'br_2' } }
+    expect(holdsBackFromWorld([HOME, unplaced, SETTINGS, WORLD])).toBe(true)
+  })
+
+  // A cold-start deep link builds the stack with no story list under the story.
+  it('lets a back through that lands on an in-story route at the bottom of the stack', () => {
+    expect(holdsBackFromWorld([READER, WORLD])).toBe(false)
+  })
+
+  // App Settings and the hub count as the story only when they sit on its stack
+  // (principles.md → What's not gated): the pop steps past them to the route below.
+  it.each(['settings/index', 'diagnostics/index'])(
+    'lets a back that lands on %s above the story through',
+    (above) => {
+      expect(holdsBackFromWorld([HOME, READER, { key: 'above', name: above }, WORLD])).toBe(false)
+    },
+  )
+
+  // The hub opens from App Settings' menu, and Resume then navigates to Story Settings.
+  it('lets a back through that steps past the hub and App Settings to the story', () => {
+    expect(
+      holdsBackFromWorld([
+        HOME,
+        READER,
+        { key: 'settings', name: 'settings/index' },
+        { key: 'hub', name: 'diagnostics/index' },
+        WORLD,
+      ]),
+    ).toBe(false)
+  })
+
+  it.each(['settings/index', 'diagnostics/index'])(
+    'holds a back that lands on %s opened from the story list while a run is in flight',
+    (above) => {
+      expect(holdsBackFromWorld([HOME, { key: 'above', name: above }, WORLD])).toBe(true)
+    },
+  )
+
+  it('holds a back that has only App Settings below it, with no story under it, while a run is in flight', () => {
+    expect(holdsBackFromWorld([{ key: 'above', name: 'settings/index' }, WORLD])).toBe(true)
+  })
+
+  it('holds a back from World that lands on the story list while a run is in flight', () => {
+    expect(holdsBackFromWorld([HOME, WORLD])).toBe(true)
   })
 
   it('holds nothing while the story is idle', () => {

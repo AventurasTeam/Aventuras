@@ -48,7 +48,7 @@ export default function ChapterTimelineRoute(): ReactElement {
   const params = useLocalSearchParams<{ branchId?: string | string[] }>()
   const branchId = singleParam(params.branchId) ?? ''
 
-  const open = useColdOpenStory(branchId, 'chapter_timeline')
+  const { open, dialog: storyOpenDialog } = useColdOpenStory(branchId, 'chapter_timeline')
   const storyId = open?.storyId ?? null
   const { guardLeave, dialog: storyLeaveDialog } = useStoryLeaveGuard(storyId, branchId)
   const storyTitle = storiesStore.useStories((s) => s.rows.find((r) => r.id === storyId)?.title)
@@ -228,6 +228,7 @@ export default function ChapterTimelineRoute(): ReactElement {
         />
       ) : null}
       {storyLeaveDialog}
+      {storyOpenDialog}
     </ScreenShell>
   )
 }

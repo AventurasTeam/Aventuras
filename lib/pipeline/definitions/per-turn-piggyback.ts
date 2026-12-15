@@ -35,7 +35,6 @@ import type {
   ResolverInput,
 } from '@/lib/pipeline/types'
 import { renderTemplate, TEMPLATE_IDS } from '@/lib/prompts'
-import { appSettingsStore } from '@/lib/stores'
 
 import { retriedAttemptEvents } from '../call-error'
 import { classifierEmbedder } from './description-embedder'
@@ -499,7 +498,7 @@ export async function* piggybackFallbackClassifierPhase(
     { sections: true },
   )
 
-  const appSettings = appSettingsStore.getAppSettings()
+  const appSettings = ctx.runSettings.appSettings
   const classifierConfig = modelConfigOf(appSettings, open.settings)
   // Only the turn's regular classifier recurs per turn, so only it caches the system prefix;
   // a failed-piggyback recovery doesn't (piggyback.md → Fallback classifier context).

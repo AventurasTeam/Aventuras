@@ -258,12 +258,15 @@ ruling stands.
 
 ### Leaving a story (C4)
 
-- **The pop check.** The App Settings and Diagnostics route names,
-  `settings/index` and `diagnostics/index`, join `IN_STORY_ROUTES`
-  (`hooks/use-story-leave-guard.ts:17-23`), so a back from an in-story
-  route that lands on either isn't leaving. The constant's comment
-  (`:16`) says what the set now holds: the routes a pop can land on
-  without leaving the story.
+- **The pop check.** A back steps past App Settings and Diagnostics
+  routes (`settings/index`, `diagnostics/index`) to the first route
+  below them and tests that one against `IN_STORY_ROUTES`
+  (`hooks/use-story-leave-guard.ts`), so a back that lands on either
+  from a story's stack isn't leaving, and one opened from the Library
+  under a story's route still is. The widening is needed because
+  `SwapResumeHost`'s `Resume` navigates to the open story's Story
+  Settings from any screen, App Settings opened from the Library
+  included. `IN_STORY_ROUTES` holds only the in-story surfaces.
 - **The hub.** `Open Diagnostics Hub` stops routing through `leaveStory`
   (`app-actions-menu.tsx:84`) and keeps going through `beforeNavigate`,
   the surface's unsaved-changes guard.
@@ -312,7 +315,9 @@ ruling stands.
   cases from `:1218`) and `components/reader/resolver-failure-copy.test.tsx:88`:
   the leave parameter goes; the guard cases assert a push with no guard.
 - `hooks/use-story-leave-guard.test.tsx`: the in-story pop case (`:134-147`)
-  gains the two route names.
+  keeps its five names; App Settings and the hub get stack fixtures with a
+  reader below them (a back goes through), plus held cases for a stack
+  with no story under them.
 - `lib/ai/model.test.ts`, `lib/ai/tool-step.test.ts:774`,
   `lib/ai/generate.test.ts:446`: `getModel`'s provider source and
   arguments.
@@ -371,10 +376,9 @@ the rest:
   menu (Milestone 7b).
 - `Return to Library`: no code builds it, and it guards itself when built
   (C4).
-- A story's route pushed above App Settings or the hub, which the pop
-  check, reading only the route directly below, would let leave
-  unguarded. Nothing does that today; a hub jump to a story entry guards
-  itself or widens the check (C4's last bullet, Milestone 7b).
+- The open story's lifetime: a story stays open after the user leaves
+  it for the Library (the [triage inbox](../../../triage.md)). This
+  slice covers only another story opening over it.
 - Moving a run's provider embeds onto the snapshot (decided against,
   C4), and Story Settings' run gate, which stays (R5).
 - The live reads before a run starts, which a run's own pre-flight
@@ -569,20 +573,149 @@ Docs and gates:
 
 ## Open questions
 
-- **The builder's default snapshot.** Reading the store when the builder
-  is called keeps the existing store spies working. A test that builds
-  its context before seeding the store reads the defaults instead and
-  fails loudly, which is the signal to pass `runSettings`. If many
-  tests do that, planning may prefer an explicit snapshot everywhere.
-- **The review cap.** The builder move touches about 25 test files on top
-  of about 20 source and test files for the rest. If the plan's diff
-  nears CodeRabbit's file cap, the snapshot (the first four tasks) is the
-  lower stacked PR and the leave rule the upper, never the reverse (C4's
-  Order bullet).
-- **The kept `beforeLeaveStory` prop.** C4 keeps it for
-  `Return to Library`, so the menu accepts a prop no entry calls until
-  then. A reviewer may flag it; the doc comment answers that.
+None open. The builder's default snapshot, the review cap and the kept
+`beforeLeaveStory` prop are settled under
+[Implementation notes](#implementation-notes).
 
 ## Implementation notes
 
-_Populated at finish: notable deviations from the plan and resolved developer decisions._
+Shipped as one PR, about 60 non-docs files, under CodeRabbit's cap.
+
+### Developer decisions
+
+- **Criterion 5's fourth mutation (D1).** Since
+  [Slice 7.6](./06-provider-adapters.md), `createProviderModel`
+  registers its provider's secrets on every model build, and the close
+  agent builds a model for every tool step, so a rehydrate that empties
+  the redaction set is undone before the next request goes out. The
+  amended criterion: criterion 8 fails with both protections removed
+  together, the rehydrate replacing the set wholesale (empty it, then
+  register the stored keys) and `createProviderModel` no longer calling
+  `registerProviderSecrets`. Each half alone survives, as the PR's
+  mutation record shows: the two layers back each other up, so neither
+  can go on the belief that it was the only protection.
+- **The pop check steps past App Settings and the hub.** The brief had
+  the two route names join `IN_STORY_ROUTES`, with the check reading
+  only the route directly below, and put a story's route pushed above
+  App Settings or the hub out of scope because nothing did that. Something
+  does: `SwapResumeHost`'s `Resume` navigates to the open story's Story
+  Settings from any screen, and `currentStoryStore.clear()` has no
+  production caller, so an App Settings opened from the Library can sit
+  under a story's routes, and a busy story's back onto it would leave
+  unguarded. The developer chose to widen the check here: `popLeavesStory`
+  steps past `settings/index` and `diagnostics/index`
+  (`ABOVE_STORY_ROUTES`) and tests the first route below them against
+  the in-story set. Criterion 10 changes with it: a back onto App
+  Settings or the hub goes through only when a reader or another
+  in-story route sits below them, one deep or two (the hub above App
+  Settings), and one onto an App Settings that sits on the Library is
+  held. The Scope: out bullet is gone, and
+  [C4](../milestone.md#c4--a-runs-settings-and-what-counts-as-leaving-a-story)
+  says the same. The open story's lifetime is in the
+  [triage inbox](../../../triage.md).
+- **`Open App Settings` pushes when popping back would leave the story
+  (R10).** [`Open App Settings`](#open-app-settings-c4) pops back to an
+  App Settings already in the stack rather than pushing a second one
+  only when that App Settings is on the story's stack: the route below
+  it, past App Settings and the hub, is one of this story's in-story
+  routes. One opened from the Library or over another story's screen can
+  sit under the story's screens (App Settings' Embedding models story
+  row, `Resume`), and popping back to it would remove them in one step
+  past both leave guards: the screen on top finds an in-story route
+  below it, and the screens under it aren't focused. There the entry
+  pushes a fresh App Settings over the current screen instead, so it
+  never prompts and Back returns to the story; two App Settings then sit
+  in the stack. The slice review found it; the developer chose this
+  over holding the pop with `Cancel & leave`, which reaching App
+  Settings must not do.
+- **The pop check compares stories (R11 A).** Stepping past App Settings
+  and the hub made another story's route reachable below them: App
+  Settings opened over story A's reader pushes story B's Story Settings
+  from its Embedding models story row, and once B's reader has opened B
+  and a turn runs, a back from B's Story Settings stepped past App
+  Settings onto A's reader with no prompt, where the one-route check
+  held it. The check now lets a busy back through only onto one of this
+  story's in-story routes: Story Settings by its story id, the others by
+  their branch, the guard's own or one `branchesStore` holds for the
+  story (branch routes carry no story id). A branch neither names counts
+  as another story's, so the back is held (provisional; the alternative
+  lets it through). The slice review found it.
+- **Opening another story asks first (R11 C).** From App Settings over
+  a busy story A, the Embedding models story row pushes story B's Story
+  Settings, and opening B's reader there replaced A's working set
+  unasked, so A's later phases failed. The ask lives where an in-story
+  route opens its story, `useOpenRouteStory`
+  (`hooks/use-open-route-story.ts`), which the reader's hydration and
+  `useColdOpenStory` (World, Plot, Chapter Timeline) call instead of
+  `loadOpenStory`, so it covers the row, deep links and any other way
+  in. It asks only when the open story is busy, by the leave guard's
+  rule, and the branch belongs to another story or to none
+  (`readBranchStoryId`; a gone branch's failed open would leave for the
+  story list past the busy story's screens); with nothing open, an idle
+  story or a branch of the same story it loads at once, and the same-branch reloads (a Chapter Timeline
+  delete's resync, a close re-run's) still call `loadOpenStory`. It
+  reuses the story-leave dialog: `Cancel & leave` cancels A's runs,
+  waits until A is idle, then loads B; `Stay` loads nothing and goes
+  back, and the hook never hands its caller a result for it
+  (provisional, as is blocking each entry point instead, which
+  can't reach deep links). Canon's
+  [Affordance loci](../../../../ui/principles.md#affordance-loci) gains
+  the case. The developer took this with the pop check above, in this
+  PR.
+- **One story at a time in the stack (Q53).** The follow-up's own review
+  found the surface navigate could still leave a busy story unasked: with
+  B opened over A's screens and running, a second App Settings, A's
+  Embedding models row, then A's Story Settings' `GO TO` Reader found
+  A's reader still in the stack and dismissed down to it, past B's
+  screens and both guards, while that reader, still mounted, never
+  opened A. The developer chose one story's screens at a time over
+  making the pop-back conditional: when `useOpenRouteStory` opens a
+  story other than the open one, it drops every other story's screens
+  from the stack in one reset (`dropStackRoutes`,
+  `hooks/use-replace-story-stack.ts`), Story Settings included, and
+  keeps App Settings and the hub in place, in order, so Back from the
+  new story walks back through them to the Library. Viewing another
+  story's Story Settings doesn't trigger it, and neither does a branch
+  of the same story; while the open story is busy it runs after
+  `Cancel & leave`. A screen it would drop that holds unsaved work
+  skips the reset, as `replaceStoryStack` does, since its guard would
+  swallow it. The pop check's story test stays as a backstop.
+  [Stack-aware Return](../../../../ui/principles.md#stack-aware-return)
+  gains the rule.
+
+### Implementer choices
+
+- **The builder's default snapshot.** `phaseContextFor` reads the store
+  when it is called. Only `periodic-classifier.test.ts`' per-attempt
+  tests wrote settings after building their context; they now take
+  `runSettings` after the write, as the pass's pre-flight would. The
+  builder and `driveRun` share `runPreflightSnapshot`, so the open-story
+  rule lives once.
+- **`getModel(providerId, modelId, options, providers)`**, with
+  `providers` required, so no caller can quietly read another provider
+  source. The test registry stays the fallback.
+- **The transport for criteria 3, 4 and 8** is a stubbed global `fetch`
+  that records each request (`lib/pipeline/__tests__/recording-fetch.ts`),
+  as `submit-turn.test.ts` runs real turns, not the mock-LLM server,
+  which records no headers and is shared with E2E.
+- **Criterion 6 is also a lint gate.** `eslint.config.js` bans
+  importing `appSettingsStore` from the stores barrel, by its alias or
+  a relative path, and a dynamic import of the barrel, under
+  `lib/pipeline/definitions/**`, except `per-turn-retrieval.ts` and
+  tests: only the piggyback read has a runtime test, and Milestone 7c
+  edits the other read sites. `lib/ai/model.ts` stays on criterion 6's
+  grep and criterion 7's test.
+- **The field is typed `RunSettings`:** the snapshot's app settings
+  without `diagnostics`, and no story settings, so a phase can't read
+  what canon keeps live (the diagnostics gate, the open story's
+  settings). The orchestrator still hands every phase the one
+  `PreflightSnapshot` object pre-flight validated.
+- **App Settings is detected from the route name** through
+  `hooks/use-route-name.ts` (`NavigationRouteContext`, which doesn't
+  throw outside a navigator), against `APP_SETTINGS_ROUTE_NAMES`
+  (`components/app-settings/settings-links.ts`), which the pop check's
+  step-past set reads too. Of the ways into App Settings and the hub,
+  only the menu's `Open App Settings` uses the surface navigate; the
+  reader's fixes and the hub entry keep `router.push`.
+- **The kept `beforeLeaveStory` prop** has no scheduled consumer:
+  `Return to Library` is in the [triage inbox](../../../triage.md).

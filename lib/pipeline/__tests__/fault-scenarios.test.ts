@@ -35,7 +35,7 @@ function stubPhase(scenario: StubScenario): PhaseFn {
     actionId,
     abortSignal,
   }: PhaseContext): AsyncGenerator<PhaseEmittedEvent, PhaseResult> {
-    const model = getModel('stub-1', scenario, { settings: {}, actionId })
+    const model = getModel('stub-1', scenario, { settings: {}, actionId }, [])
     const treatRejectionAsTimeout = scenario === 'mid-stream-timeout'
 
     const callFn = async (signal: AbortSignal): Promise<string> => {

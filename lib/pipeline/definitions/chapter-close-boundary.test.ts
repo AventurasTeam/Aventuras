@@ -6,7 +6,6 @@ import { z } from 'zod'
 import { getModel } from '@/lib/ai/model'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
 import { STORY_SETTINGS_DEFAULTS, type StoryEntry, type StorySettings } from '@/lib/db'
-import { makeLogger } from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import {
   currentStoryStore,
@@ -24,6 +23,7 @@ import { chapterBoundarySchema, refineBoundaryReply } from './chapter-boundary-s
 import { closeBoundaryPhase } from './chapter-close-boundary'
 import { closeRangeOf } from './close-intermediates'
 import { CLOSE_PHASE } from './intermediates'
+import { phaseContextFor } from '../__tests__/phase-context'
 import type { PhaseContext } from '../types'
 
 // The provider is the only fake: the real call, bound, retry and parse run between it and phase.
@@ -141,17 +141,14 @@ const AFTER_A_CHAPTER = [
 const NO_REPLY = [row('e1', 1, 'opening'), row('e2', 2, 'user_action')]
 
 function phaseCtx(over: Partial<PhaseContext> = {}): PhaseContext {
-  return {
+  return phaseContextFor({
     actionId: 'act_close',
-    abortSignal: new AbortController().signal,
-    intermediates: {},
-    log: makeLogger('act_close'),
     db: phaseDb.db,
     runInTransaction: async () => undefined,
     storyId: 's1',
     branchId: 'b1',
     ...over,
-  }
+  })
 }
 
 async function drain(ctx: PhaseContext) {
