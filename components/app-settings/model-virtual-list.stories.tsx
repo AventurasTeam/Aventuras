@@ -1,0 +1,124 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useRef } from 'react'
+import { View } from 'react-native'
+import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
+
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+
+import { providerWithModels } from './model-fixtures'
+import { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE, ModelVirtualList } from './model-virtual-list'
+import type { ModelVirtualListHandle } from './model-virtual-list-types'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+const MODELS = providerWithModels(340).cachedModels ?? []
+const TARGET = 300
+const LIST_ID = 'model-virtual-list'
+const SCROLL_TO_TARGET = `Scroll to row ${TARGET}`
+const MOUNTED_CEILING = 60
+
+const rowId = (index: number) => `virtual-row-${index}`
+
+function Harness({ onUserScroll }: { onUserScroll: () => void }) {
+  const list = useRef<ModelVirtualListHandle>(null)
+  return (
+    <View className="gap-3 p-4">
+      <Button variant="secondary" size="sm" onPress={() => list.current?.scrollToIndex(TARGET)}>
+        <Text>{SCROLL_TO_TARGET}</Text>
+      </Button>
+      <ModelVirtualList
+        ref={list}
+        testID={LIST_ID}
+        items={MODELS}
+        keyOf={(model) => model.id}
+        height={MODEL_LIST_HEIGHT}
+        estimatedRowHeight={MODEL_ROW_ESTIMATE}
+        onUserScroll={onUserScroll}
+        renderItem={(model, index) => (
+          <View testID={rowId(index)} className="h-11 justify-center border-b border-border px-3">
+            <Text size="sm" numberOfLines={1}>
+              {model.id}
+            </Text>
+          </View>
+        )}
+      />
+    </View>
+  )
+}
+
+const meta: Meta<typeof Harness> = {
+  title: 'Compounds/AppSettings/ModelVirtualList',
+  component: Harness,
+  parameters: { layout: 'fullscreen' },
+}
+
+export default meta
+type Story = StoryObj<typeof Harness>
+
+function mountedRows(): HTMLElement[] {
+  return screen.queryAllByTestId(/^virtual-row-/)
+}
+
+// Retried: react-virtual re-targets over several frames while rows measure.
+async function expectRowCentered(index: number) {
+  await waitFor(async () => {
+    const box = screen.getByTestId(LIST_ID).getBoundingClientRect()
+    const rect = screen.getByTestId(rowId(index)).getBoundingClientRect()
+    const center = (rect.top + rect.bottom) / 2
+    await expect(center).toBeGreaterThan(box.top + box.height / 3)
+    await expect(center).toBeLessThan(box.top + (2 * box.height) / 3)
+  }, WAIT)
+}
+
+/** 340 rows mount only the window around the view. */
+export const MountsOnlyTheWindow: Story = {
+  args: { onUserScroll: fn() },
+  play: async () => {
+    await screen.findByTestId(rowId(0), {}, WAIT)
+    const mounted = mountedRows().length
+    await expect(mounted).toBeGreaterThan(0)
+    await expect(mounted).toBeLessThan(MOUNTED_CEILING)
+    await expect(screen.queryByTestId(rowId(MODELS.length - 1))).toBeNull()
+  },
+}
+
+/** The handle centers row 300, still windowed, and reports no user scroll. */
+export const ScrollToIndexShowsTheRow: Story = {
+  args: { onUserScroll: fn() },
+  play: async ({ args }) => {
+    await screen.findByTestId(rowId(0), {}, WAIT)
+
+    await userEvent.click(screen.getByRole('button', { name: SCROLL_TO_TARGET }))
+
+    await expectRowCentered(TARGET)
+    await expect(mountedRows().length).toBeLessThan(MOUNTED_CEILING)
+    // react-virtual keeps scrolling for frames after the call: a negative check needs a settle window.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(args.onUserScroll).not.toHaveBeenCalled()
+  },
+}
+
+/** The user's wheel, touch, scroll keys and scrollbar press count; a press on a row doesn't. */
+export const UserInputReportsAScroll: Story = {
+  args: { onUserScroll: fn() },
+  play: async ({ args }) => {
+    const row = await screen.findByTestId(rowId(0), {}, WAIT)
+    const list = screen.getByTestId(LIST_ID)
+
+    fireEvent.pointerDown(row)
+    fireEvent.keyDown(row, { key: ' ' })
+    await expect(args.onUserScroll).not.toHaveBeenCalled()
+
+    fireEvent.wheel(list, { deltaY: 120 })
+    await expect(args.onUserScroll).toHaveBeenCalledTimes(1)
+    // RN Web's responder reads the first changed touch, so the event must carry one.
+    const touch = new Touch({ identifier: 0, target: list, clientX: 10, clientY: 10 })
+    fireEvent.touchMove(list, { touches: [touch], changedTouches: [touch] })
+    await expect(args.onUserScroll).toHaveBeenCalledTimes(2)
+    fireEvent.keyDown(row, { key: 'ArrowDown' })
+    await expect(args.onUserScroll).toHaveBeenCalledTimes(3)
+    fireEvent.pointerDown(list)
+    await expect(args.onUserScroll).toHaveBeenCalledTimes(4)
+  },
+}

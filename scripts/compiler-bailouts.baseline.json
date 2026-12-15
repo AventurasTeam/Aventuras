@@ -1,6 +1,7 @@
 [
   "app/dev/probe-captures.tsx",
   "app/reader-composer/[branchId].tsx",
+  "components/app-settings/model-virtual-list.tsx",
   "components/compounds/actions-menu.tsx",
   "components/compounds/collision-resolve-dialog.tsx",
   "components/compounds/embedder-default-card.tsx",
