@@ -203,6 +203,9 @@ export const reader = {
   // `Fix profile` is both a system entry's fix and a cut-off notice's link: scope it to a row.
   fixProfile: (page: Page): Locator =>
     page.getByRole('button', { name: t('reader:systemEntry.fixProfile') }),
+  // A window failure's fix; a window cut-off notice's link shares the name, so it takes a row.
+  setWindow: (entry: Locator): Locator =>
+    entry.getByRole('button', { name: t('reader:systemEntry.setWindow'), exact: true }),
   // An ai_reply row's cut-off notice (entry-card.tsx); `limit` fills causes whose copy names it.
   cutOffNotice: (
     page: Page,
