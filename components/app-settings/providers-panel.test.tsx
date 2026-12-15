@@ -947,4 +947,32 @@ describe('ProvidersPanel — landings', () => {
     await waitFor(() => expect(sectionLog.calls).toContain('prov_local text clear'))
     expect(expanded('prov_local')).toBe('false')
   })
+
+  it('clears a landing’s highlight when another landing arrives', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'highlight-custom-id', providerId: 'prov_local' })
+    await waitFor(() => expect(steps()).toContain('prov_local text highlight'))
+    sectionLog.calls.length = 0
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
+    expect(sectionLog.calls).toContain('prov_local text clear')
+  })
+
+  it('drops a landing that a newer one superseded while it waited', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    const closing = Promise.withResolvers<void>()
+    sectionLog.closeGate = closing.promise
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'alpha' })
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    closing.resolve()
+    await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
+    await settle()
+    expect(steps()).toEqual([
+      'prov_local text reveal beta',
+      'pane row',
+      'prov_local text open beta',
+    ])
+  })
 })
