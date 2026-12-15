@@ -1,6 +1,7 @@
 import type { TriggerRef } from '@rn-primitives/popover'
 import {
   useEffect,
+  useId,
   useImperativeHandle,
   useRef,
   type ReactElement,
@@ -46,6 +47,7 @@ const ROOT_STYLE: ViewStyle = {
  */
 export function RowEditor(props: RowEditorProps): ReactElement {
   const isPhone = useTier() === 'phone'
+  const headingId = useId()
   // Above the arm swap: a tier change unmounts the Sheet mid-exit, which skips its `onDismissed`.
   const afterDismiss = useHeldUntilDismissed(isPhone)
   const exits = useRef<(() => void)[]>([])
@@ -65,20 +67,28 @@ export function RowEditor(props: RowEditorProps): ReactElement {
       afterDismiss.hold(settleExits)
     })
   return isPhone ? (
-    <SheetArm {...props} awaitExit={awaitExit} onDismissed={afterDismiss.runHeld} />
+    <SheetArm
+      {...props}
+      headingId={headingId}
+      awaitExit={awaitExit}
+      onDismissed={afterDismiss.runHeld}
+    />
   ) : (
-    <PopoverArm {...props} />
+    <PopoverArm {...props} headingId={headingId} />
   )
 }
+
+type HeadingProps = { headingId: string }
 
 function EditorBody({
   title,
   actions,
   children,
-}: Pick<RowEditorProps, 'title' | 'actions' | 'children'>) {
+  headingId,
+}: Pick<RowEditorProps, 'title' | 'actions' | 'children'> & HeadingProps) {
   return (
     <View className="gap-3">
-      <Text size="sm" className="font-medium">
+      <Text nativeID={headingId} size="sm" className="font-medium">
         {title}
       </Text>
       {children}
@@ -87,7 +97,15 @@ function EditorBody({
   )
 }
 
-function PopoverArm({ title, trigger, children, actions, onOpenChange, ref }: RowEditorProps) {
+function PopoverArm({
+  title,
+  trigger,
+  children,
+  actions,
+  onOpenChange,
+  ref,
+  headingId,
+}: RowEditorProps & HeadingProps) {
   const triggerRef = useRef<TriggerRef>(null)
   const [, changeOpen] = useReportedOpen(onOpenChange)
   // The Root has no controlled `open`: the trigger's handle measures the anchor, then opens.
@@ -99,12 +117,12 @@ function PopoverArm({ title, trigger, children, actions, onOpenChange, ref }: Ro
     },
   }))
   return (
-    <Popover ariaLabel={title} onOpenChange={changeOpen} style={ROOT_STYLE}>
+    <Popover ariaLabelledBy={headingId} onOpenChange={changeOpen} style={ROOT_STYLE}>
       <PopoverTrigger ref={triggerRef} asChild>
         {trigger}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
-        <EditorBody title={title} actions={actions}>
+        <EditorBody title={title} actions={actions} headingId={headingId}>
           {children}
         </EditorBody>
       </PopoverContent>
@@ -113,6 +131,7 @@ function PopoverArm({ title, trigger, children, actions, onOpenChange, ref }: Ro
 }
 
 type SheetArmProps = RowEditorProps & {
+  headingId: string
   /** Resolves once the Sheet's exit ends, or the editor goes without one. */
   awaitExit: () => Promise<void>
   onDismissed: () => void
@@ -125,6 +144,7 @@ function SheetArm({
   actions,
   onOpenChange,
   ref,
+  headingId,
   awaitExit,
   onDismissed,
 }: SheetArmProps) {
@@ -144,7 +164,7 @@ function SheetArm({
     onDismissed()
   }
   return (
-    <Sheet open={open} onOpenChange={changeOpen} ariaLabel={title} style={ROOT_STYLE}>
+    <Sheet open={open} onOpenChange={changeOpen} ariaLabelledBy={headingId} style={ROOT_STYLE}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
       <SheetContent size="auto" onDismissed={dismissed}>
         <PresenceMark
@@ -152,7 +172,7 @@ function SheetArm({
             presented.current = mounted
           }}
         />
-        <EditorBody title={title} actions={actions}>
+        <EditorBody title={title} actions={actions} headingId={headingId}>
           {children}
         </EditorBody>
       </SheetContent>

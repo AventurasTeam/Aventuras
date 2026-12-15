@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { pressSheetScrim } from '@/components/ui/sheet-scrim-probe'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { useTier } from '@/hooks/use-tier'
@@ -85,9 +86,10 @@ type CloseRecord = {
 }
 
 function dialogTop(name: string): number | null {
-  const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).find(
-    (element) => element.getAttribute('aria-label') === name,
-  )
+  const dialog = Array.from(document.querySelectorAll('[role="dialog"]')).find((element) => {
+    const labelledBy = element.getAttribute('aria-labelledby')
+    return labelledBy !== null && document.getElementById(labelledBy)?.textContent === name
+  })
   return dialog?.getBoundingClientRect().top ?? null
 }
 
@@ -363,6 +365,7 @@ export const AFailedSaveKeepsItOpen: Story = {
 
     await expect(await within(dialog).findByText(COPY.writeFailed, {}, WAIT)).toBeVisible()
     await expect(field).toHaveValue('4096')
+    await expect(field).toHaveFocus()
     expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
     await expect(args.onOpenChange).not.toHaveBeenCalledWith(false)
 
@@ -406,6 +409,7 @@ export const AFailedClearKeepsItOpen: Story = {
     await expect(await within(dialog).findByText(COPY.writeFailed, {}, WAIT)).toBeVisible()
     await expect(args.onSecondary).toHaveBeenCalledWith('clear')
     expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
+    await expect(within(dialog).getByLabelText(COPY.input)).toHaveFocus()
   },
 }
 
@@ -605,5 +609,56 @@ export const PhoneCloseResolvesWhenATierChangeCutsTheExitShort: Story = {
       await waitForTier('desktop', WAIT)
       await waitFor(() => expect(closeStatus()).toHaveTextContent('1 resolved'), WAIT)
     })
+  },
+}
+
+/**
+ * Phone: a second `close()` while the first Sheet exit runs: the Sheet is no longer open but is
+ * still presented, so it waits too.
+ */
+export const PhoneASecondCloseWaitsForTheSameExit: Story = {
+  globals: PHONE,
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await waitForSheetSettled(dialog)
+    closeThroughHandle()
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('1 pending'), WAIT)
+    closeThroughHandle()
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('2 pending'), WAIT)
+    await waitFor(() => expect(closeStatus()).toHaveTextContent('2 resolved'), WAIT)
+  },
+}
+
+/**
+ * Phone: a scrim press starts the exit, and a `close()` sent at once still waits for it; the
+ * Sheet is no longer open but is still presented.
+ */
+export const PhoneCloseWaitsForAnExitAlreadyUnderWay: Story = {
+  globals: PHONE,
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await waitForSheetSettled(dialog)
+    await pressSheetScrim(screen.getByTestId('close-status'))
+    closeThroughHandle()
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('1 pending'), WAIT)
+    await waitFor(() => expect(closeStatus()).toHaveTextContent('1 resolved'), WAIT)
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(false)
+  },
+}
+
+/** Phone: a Sheet closed before gorhom presented it has no exit coming, so `close()` settles. */
+export const PhoneCloseBeforeThePresentSettlesAtOnce: Story = {
+  globals: PHONE,
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    screen.getByRole('button', { name: CHIP.detected }).click()
+    await Promise.resolve()
+    closeThroughHandle()
+    await waitFor(() => expect(closeStatus()).toHaveTextContent('1 resolved'), WAIT)
+    await expect(args.onOpenChange).toHaveBeenNthCalledWith(1, true)
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(false)
+    expect(screen.queryByRole('dialog', { name: title() })).toBeNull()
   },
 }

@@ -1,4 +1,4 @@
-import { useImperativeHandle, useRef, useState, type ReactElement, type Ref } from 'react'
+import { useId, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from 'react'
 import {
   Platform,
   Pressable,
@@ -123,6 +123,7 @@ export function WindowEditor({
   const actionSize = useTier() === 'phone' ? 'md' : 'sm'
   const editor = useRef<RowEditorHandle>(null)
   const running = useRef(false)
+  const fieldId = useId()
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState<WindowWrite | null>(null)
   const [failed, setFailed] = useState(false)
@@ -151,6 +152,8 @@ export function WindowEditor({
   const write = async (kind: WindowWrite, run: () => Promise<WindowWriteOutcome>) => {
     if (running.current) return
     running.current = true
+    // Chromium blurs a button the moment it disables; the field outlives the write.
+    if (Platform.OS === 'web') document.getElementById(fieldId)?.focus()
     setBusy(kind)
     setFailed(false)
     let outcome: WindowWriteOutcome
@@ -215,6 +218,7 @@ export function WindowEditor({
         error={invalid ? invalidReason : undefined}
       >
         <Input
+          nativeID={fieldId}
           aria-label={t('settings:providers.models.window.inputLabel')}
           value={draft}
           onChangeText={setDraft}
