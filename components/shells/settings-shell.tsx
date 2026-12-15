@@ -1,6 +1,13 @@
 import { ChevronRight } from 'lucide-react-native'
-import { type ReactElement, type ReactNode } from 'react'
-import { Platform, Pressable, ScrollView, View } from 'react-native'
+import { useMemo, useRef, type ReactElement, type ReactNode } from 'react'
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native'
 
 import { MasterDetailLayout } from '@/components/shells/master-detail-layout'
 import { Icon } from '@/components/ui/icon'
@@ -8,6 +15,8 @@ import { KeyboardInsetColumn } from '@/components/ui/keyboard-inset-column'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { cn } from '@/lib/utils'
+
+import { SettingsPaneScrollContext, type SettingsPaneScroll } from './settings-pane-scroll'
 
 const SETTINGS_RAIL_WIDTH = 240
 
@@ -95,13 +104,7 @@ export function SettingsShell<TId extends string, TPanelData>({
     <View testID="settings-detail-pane" className="min-h-0 flex-1">
       {tabIds.map((id) => (
         <View key={id} className={cn('min-h-0 flex-1', id !== activeTab && 'hidden')}>
-          <ScrollView
-            className="flex-1"
-            contentContainerClassName="gap-4 p-4"
-            keyboardShouldPersistTaps="handled"
-          >
-            {renderPanel(id, panelData)}
-          </ScrollView>
+          <PaneScroller>{renderPanel(id, panelData)}</PaneScroller>
         </View>
       ))}
       {/* Outside the scroller — see docs/ui/patterns/save-sessions.md#visual. */}
@@ -121,6 +124,49 @@ export function SettingsShell<TId extends string, TPanelData>({
       />
       {barBelow ? saveBar : null}
     </KeyboardInsetColumn>
+  )
+}
+
+/** A tab's scroller, with the handle a panel's landing scrolls a row into view through. */
+function PaneScroller({ children }: { children: ReactNode }) {
+  const scrollRef = useRef<ScrollView>(null)
+  const offset = useRef(0)
+  const paneScroll = useMemo<SettingsPaneScroll>(
+    () => ({
+      scrollIntoView: (view) => {
+        if (Platform.OS === 'web') {
+          ;(view as unknown as Element).scrollIntoView({ block: 'center', behavior: 'instant' })
+          return
+        }
+        // Window coordinates hold every scroller's offset, a nested list's included.
+        const pane = scrollRef.current?.getNativeScrollRef()
+        if (pane == null) return
+        pane.measureInWindow((_paneX, paneY, _paneWidth, paneHeight) => {
+          view.measureInWindow((_x, y, _width, height) => {
+            const target = offset.current + y + height / 2 - (paneY + paneHeight / 2)
+            scrollRef.current?.scrollTo({ y: Math.max(0, target), animated: false })
+          })
+        })
+      },
+    }),
+    [],
+  )
+  const trackOffset = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = event.nativeEvent.contentOffset.y
+  }
+  return (
+    <SettingsPaneScrollContext.Provider value={paneScroll}>
+      <ScrollView
+        ref={scrollRef}
+        className="flex-1"
+        contentContainerClassName="gap-4 p-4"
+        keyboardShouldPersistTaps="handled"
+        onScroll={Platform.OS === 'web' ? undefined : trackOffset}
+        scrollEventThrottle={16}
+      >
+        {children}
+      </ScrollView>
+    </SettingsPaneScrollContext.Provider>
   )
 }
 
