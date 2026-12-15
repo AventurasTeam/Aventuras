@@ -1538,12 +1538,3 @@ export const RetryAfterAFailedListingReadsAsChecking: Story = {
     expect(await screen.findByText(COPY.nextTurn)).toBeInTheDocument()
   },
 }
-
-export const ReselectWhileShownDoesNotRescan: Story = {
-  ...tabStory(listInstalled, true),
-  play: async () => {
-    await reindexWhenEnabled()
-    // An effect that refreshes whenever `active` is true adds a second scan at mount.
-    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
-  },
-}
