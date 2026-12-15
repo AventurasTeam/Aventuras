@@ -59,6 +59,7 @@ const COPY = {
   initFailed:
     "The embedder couldn't start. Check its model in App Settings · Embedding models, or its provider in App Settings · Providers.",
   actionFailed: "That didn't work. Please try again.",
+  filesMissing: 'The current embedding model is missing files: tokenizer.json.',
   switchTargetUnavailable:
     "The model you picked can't be used right now. Check it in App Settings · Embedding models.",
 }
@@ -1350,6 +1351,52 @@ export const ReindexPlainErrorToastsActionFailed: Story = {
   },
 }
 
+const listMiniLmMissingTokenizer = async (): Promise<InstalledModelInfo[]> =>
+  INSTALLED.map((model) =>
+    model.id === MINILM ? { ...model, missingFiles: ['tokenizer.json'] } : model,
+  )
+
+// The engine's live check reads the disk; the listing the banner reads changes only by a rescan.
+export const RefusedReindexRescansTheListing: Story = {
+  args: {
+    storyId: STORY_ID,
+    settings: buildSettings(),
+    listInstalled: switchableListInstalled,
+    reindexNow: fn(async (): Promise<unknown> => {
+      throw new SwapConfigError(STORY_ID, {
+        ok: false,
+        reason: 'model-files-missing',
+        modelId: MINILM,
+        corruptMeta: false,
+        missingFiles: ['tokenizer.json'],
+      })
+    }),
+  },
+  beforeEach: () => {
+    resetStores()
+    embeddingStatusStore.setStatus(STORY_ID, 0)
+    currentListing = listInstalled
+  },
+  play: async ({ args }) => {
+    await userEvent.click(await reindexWhenEnabled())
+    const dialog = await screen.findByTestId('reindex-confirm')
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    currentListing = listMiniLmMissingTokenizer
+    await userEvent.click(within(dialog).getByTestId('reindex-confirm-start'))
+
+    await waitFor(() =>
+      expect(currentToasts().map((item) => item.message)).toEqual([COPY.filesMissing]),
+    )
+    expect(args.reindexNow).toHaveBeenCalledWith(STORY_ID)
+    expect(switchableListInstalled).toHaveBeenCalledTimes(2)
+    const banner = await screen.findByTestId('embedder-status')
+    expect(within(banner).getByText(COPY.unavailable)).toBeInTheDocument()
+    expect(within(banner).getByText(COPY.filesMissing)).toBeInTheDocument()
+    expectDisabledWithReason(screen.getByTestId('reindex-now'), COPY.reindexBroken)
+  },
+}
+
 export const RefusedSwitchStartToastsTheTargetLine: Story = {
   args: {
     storyId: STORY_ID,
@@ -1373,11 +1420,15 @@ export const RefusedSwitchStartToastsTheTargetLine: Story = {
     await userEvent.click(switchEmbedderButton())
     await userEvent.click(await screen.findByTestId(`swap-candidate-local:${GEMMA}`))
     await userEvent.click(screen.getByRole('button', { name: t('storySettings:swap.next') }))
+    expect(switchableListInstalled).toHaveBeenCalledTimes(1)
+
+    currentListing = async () => INSTALLED.filter((model) => model.id !== GEMMA)
     await userEvent.click(await screen.findByTestId('swap-reindex'))
 
     expect(await screen.findByText(COPY.switchTargetUnavailable)).toBeInTheDocument()
     expect(screen.queryByText(COPY.notInstalled)).not.toBeInTheDocument()
     expect(args.startSwap).toHaveBeenCalledWith(STORY_ID, { modelId: GEMMA, backend: 'local' })
+    expect(switchableListInstalled).toHaveBeenCalledTimes(2)
   },
 }
 

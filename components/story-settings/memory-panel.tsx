@@ -46,6 +46,7 @@ import {
   RelabelBlockedError,
   RelabelDimMismatchError,
   startStorySwap,
+  SwapConfigError,
 } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
 import {
@@ -289,10 +290,20 @@ export function MemoryPanel({
       await reindexNow(storyId)
     } catch (error) {
       reportEngineFailure('reindex_now', error)
+      // The engine's live check read the disk, so the listing the banner reads may be behind it.
+      if (error instanceof SwapConfigError) rescanInstalled()
     } finally {
       void refreshEmbeddingStatus(storyId)
     }
-  }, [storyId, storyTarget, reportEngineFailure, ensureTargetDimension, reindexBlocked, reindexNow])
+  }, [
+    storyId,
+    storyTarget,
+    reportEngineFailure,
+    ensureTargetDimension,
+    reindexBlocked,
+    reindexNow,
+    rescanInstalled,
+  ])
 
   const handleCancelProgress = useCallback(() => {
     embedderSwapStore.requestCancel(storyId)
@@ -307,11 +318,12 @@ export function MemoryPanel({
         await startSwap(storyId, target)
       } catch (error) {
         reportEngineFailure('swap_start', error)
+        if (error instanceof SwapConfigError) rescanInstalled()
       } finally {
         void refreshEmbeddingStatus(storyId)
       }
     },
-    [storyId, reportEngineFailure, ensureTargetDimension, disabled, startSwap],
+    [storyId, reportEngineFailure, ensureTargetDimension, disabled, startSwap, rescanInstalled],
   )
 
   const handleKeep = useCallback(() => {
