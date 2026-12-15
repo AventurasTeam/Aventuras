@@ -102,3 +102,8 @@ const NO_PROFILE_FIX: readonly string[] = [
 export function offersProfileFix(cause: CutOffMark['cause'] | (string & {}) | undefined): boolean {
   return cause === undefined || !NO_PROFILE_FIX.includes(cause)
 }
+
+/** Widened as `offersProfileFix` is; a window cut's remedy is its model's window. */
+export function offersSetWindow(cause: CutOffMark['cause'] | (string & {}) | undefined): boolean {
+  return cause === 'window'
+}

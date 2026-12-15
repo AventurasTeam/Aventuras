@@ -103,6 +103,7 @@ import {
   settleLeadRefusal,
   type PassRefusal,
 } from '@/components/reader/send-run'
+import { setWindowHref } from '@/components/reader/set-window'
 import {
   NO_STREAMING_TOKENS,
   withChunk,
@@ -193,7 +194,7 @@ import {
 } from '@/lib/actions'
 import { copyText } from '@/lib/clipboard'
 import { wrapComposerText, type ComposerMode } from '@/lib/composer-wrap'
-import { db, runInTransaction, type SystemFailureMeta } from '@/lib/db'
+import { db, runInTransaction, type FailureModelRef, type SystemFailureMeta } from '@/lib/db'
 import { useDensity } from '@/lib/density'
 import { logger } from '@/lib/diagnostics'
 import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
@@ -1901,6 +1902,29 @@ function ReaderComposerBody({
     async () => guardEdit(() => cutOffFix?.onPress()),
     [cutOffFix, guardEdit],
   )
+  const storyModels = openForBranch?.settings.models
+  // The mark's model, else the narrative's as the story stands at the press. The bridge sends an
+  // absent model as null. Settles: a rejection would re-reject inside the WebView, unlogged.
+  const handleSetWindow = useCallback(
+    async (modelRef: FailureModelRef | null | undefined) => {
+      try {
+        const { providers, profiles, assignments } = appSettingsStore.getAppSettings()
+        const href = setWindowHref(modelRef ?? undefined, 'narrative', {
+          providers,
+          profiles,
+          assignments,
+          storyModels,
+        })
+        guardEdit(() => router.push(href))
+      } catch (error: unknown) {
+        logger.error('reader.set_window_failed', {
+          branchId,
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+    },
+    [branchId, storyModels, guardEdit, router],
+  )
   // Editable-target exclusion keeps End moving the caret inside the composer.
   useGlobalHotkey(matchesJumpToBottomShortcut, jumpToBottom, {
     ignoreEditableTargets: true,
@@ -2052,6 +2076,7 @@ function ReaderComposerBody({
     onCopySystemText: copyText,
     onFixSystemEntry: handleFixSystemEntry,
     onFixCutOff: handleFixCutOff,
+    onSetWindow: handleSetWindow,
     onEntryLanded: handleEntryLanded,
     onEditSession: handleEditSession,
   }

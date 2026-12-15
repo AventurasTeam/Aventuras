@@ -122,6 +122,7 @@ const noopHandlers = {
   onCopySystemText: async () => {},
   onFixSystemEntry: async () => {},
   onFixCutOff: async () => {},
+  onSetWindow: async () => {},
   onEntryLanded: async () => {},
   onEditSession: async () => {},
 }
@@ -1984,20 +1985,44 @@ function cutOffRows(cutOff: CutOffMark): StoryEntry[] {
   ]
 }
 
+const SET_WINDOW = t('reader:systemEntry.setWindow')
+const WINDOW_NOTICE = "Cut off where the prompt and reply filled the model's 65,536-token window."
+const WINDOW_MODEL_REF = { providerId: 'prov_local', modelId: 'seed/narrative' }
+const WINDOW_MARK: CutOffMark = {
+  cause: 'window',
+  outputTokens: 1200,
+  limit: 65536,
+  modelRef: WINDOW_MODEL_REF,
+}
+// A window row written before marks kept their model: the notice reads the same.
+const LEGACY_WINDOW_MARK: CutOffMark = { cause: 'window', outputTokens: 900, limit: 65536 }
+
+// e6 carries its model, e3 is a row from before: each notice hands the host its own mark's.
+function windowCutRows(): StoryEntry[] {
+  return cutOffRows(WINDOW_MARK).map((row) =>
+    row.id === 'e3' && row.metadata != null
+      ? { ...row, metadata: { ...row.metadata, cutOff: LEGACY_WINDOW_MARK } }
+      : row,
+  )
+}
+
 /** The row builds the notice from the stored mark, and `Fix profile` reaches the host. */
 export const CutOffNoticeFixProfile: Story = {
   args: {
     rows: cutOffRows({ cause: 'max-output', outputTokens: 4096, limit: 4096 }),
     cutOffFixLabel: t('reader:systemEntry.fixProfile'),
     onFixCutOff: fn(async () => {}),
+    onSetWindow: fn(async () => {}),
   },
   play: async ({ args }) => {
     const row = entryRow('e6')
     await expect(
       within(row).getByText("Cut off at the narrative profile's 4,096-token max output."),
     ).toBeVisible()
+    expect(within(row).queryByRole('button', { name: SET_WINDOW })).not.toBeInTheDocument()
     await userEvent.click(within(row).getByRole('button', { name: 'Fix profile' }))
     await waitFor(() => expect(args.onFixCutOff).toHaveBeenCalledTimes(1))
+    expect(args.onSetWindow).not.toHaveBeenCalled()
   },
 }
 
@@ -2039,20 +2064,25 @@ export const CutOffNoticeShortOfMaxOutput: Story = {
   },
 }
 
-/** A window cut-off is fixed via `Set window`: no `Fix profile`, even with a label. */
-export const CutOffNoticeWindowHasNoFix: Story = {
+/** A window cut-off offers `Set window` with its own mark's model, never `Fix profile`. */
+export const CutOffNoticeWindowSetWindow: Story = {
   args: {
-    rows: cutOffRows({ cause: 'window', outputTokens: 1200, limit: 65536 }),
+    rows: windowCutRows(),
     cutOffFixLabel: t('reader:systemEntry.fixProfile'),
+    onSetWindow: fn(async () => {}),
+    onFixCutOff: fn(async () => {}),
   },
-  play: async () => {
+  play: async ({ args }) => {
     const row = entryRow('e6')
-    await expect(
-      within(row).getByText(
-        "Cut off where the prompt and reply filled the model's 65,536-token window.",
-      ),
-    ).toBeVisible()
+    await expect(within(row).getByText(WINDOW_NOTICE)).toBeVisible()
     expect(within(row).queryByRole('button', { name: 'Fix profile' })).not.toBeInTheDocument()
+    await userEvent.click(within(row).getByRole('button', { name: SET_WINDOW }))
+    await waitFor(() => expect(args.onSetWindow).toHaveBeenCalledTimes(1))
+    expect(args.onSetWindow).toHaveBeenLastCalledWith(WINDOW_MODEL_REF)
+    await userEvent.click(within(entryRow('e3')).getByRole('button', { name: SET_WINDOW }))
+    await waitFor(() => expect(args.onSetWindow).toHaveBeenCalledTimes(2))
+    expect(args.onSetWindow).toHaveBeenLastCalledWith(undefined)
+    expect(args.onFixCutOff).not.toHaveBeenCalled()
   },
 }
 

@@ -6,6 +6,7 @@ import {
   closeCutOffContent,
   cutOffNoticeText,
   offersProfileFix,
+  offersSetWindow,
   passCutOffContent,
   turnCutOffContent,
 } from './cut-off-copy'
@@ -208,6 +209,19 @@ describe('offersProfileFix', () => {
   it.each(['window', 'interrupted', 'content-filter'])('offers no profile for %s', (cause) => {
     expect(offersProfileFix(cause)).toBe(false)
   })
+})
+
+describe('offersSetWindow', () => {
+  it('offers the window for a cut at the window', () => {
+    expect(offersSetWindow('window')).toBe(true)
+  })
+
+  it.each(['max-output', 'unknown', 'interrupted', 'content-filter', undefined])(
+    'offers no window for cause %s',
+    (cause) => {
+      expect(offersSetWindow(cause)).toBe(false)
+    },
+  )
 })
 
 // generation-pipeline.md → Cut-off replies → Whose setting it was: a call on the story's override
