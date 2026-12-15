@@ -180,6 +180,7 @@ describe('addCustomModelId / removeCustomModelId', () => {
       cachedModels: [
         { id: 'listed', capabilities: { embedding: false }, listed: true },
         { id: 'c', capabilities: { embedding: true, embeddingDim: 768 } },
+        { id: 'd', capabilities: { embedding: true, embeddingDim: 384 } },
       ],
       cachedAt: 1000,
       capabilityOverrides: { c: { embedding: true } },
@@ -193,7 +194,10 @@ describe('addCustomModelId / removeCustomModelId', () => {
     expect(s.provider('p1')).toEqual({
       ...seeded,
       customModelIds: ['d'],
-      cachedModels: [{ id: 'listed', capabilities: { embedding: false }, listed: true }],
+      cachedModels: [
+        { id: 'listed', capabilities: { embedding: false }, listed: true },
+        { id: 'd', capabilities: { embedding: true, embeddingDim: 384 } },
+      ],
     })
   })
 
