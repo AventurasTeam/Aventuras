@@ -3200,6 +3200,7 @@ describe('narrative — how the reply ended', () => {
       cause: 'window',
       outputTokens: 100,
       limit: 1000,
+      modelRef: { providerId: 'prov-1', modelId: 'model-1' },
     })
     expect(log.warn).toHaveBeenCalledWith(
       'provider.reply_cut_off',
@@ -3212,6 +3213,27 @@ describe('narrative — how the reply ended', () => {
         outcome: 'marked',
       }),
     )
+  })
+
+  // data-model.md → Cut-off mark: a window mark names the model whose window it reached, never
+  // whose settings the call ran on.
+  it("marks a window cut under the story's override with its model and no fromOverride", async () => {
+    const { entry } = await runReply({
+      text: PROSE,
+      finishReason: 'length',
+      usage: { outputTokens: 100 },
+      window: { tokens: 1000, source: 'configured' },
+      promptEstimate: 900,
+      fromOverride: true,
+      call: { providerId: 'prov-story', modelId: 'story/override' },
+    })
+
+    expect(entry?.metadata?.cutOff).toStrictEqual({
+      cause: 'window',
+      outputTokens: 100,
+      limit: 1000,
+      modelRef: { providerId: 'prov-story', modelId: 'story/override' },
+    })
   })
 
   // piggyback.md → Parse strategy: a cut block holding no create or drop parses clean.

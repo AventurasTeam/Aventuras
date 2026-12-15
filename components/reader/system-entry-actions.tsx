@@ -12,7 +12,7 @@ import {
   type StoryOverrideTarget,
 } from '@/lib/ai'
 import { PERIODIC_CLASSIFIER_KIND } from '@/lib/classifier'
-import type { StorySettings, SystemFailureMeta } from '@/lib/db'
+import type { FailureModelRef, StorySettings, SystemFailureMeta } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { EMBEDDER_SWAP_REFUSAL } from '@/lib/embedder-swap'
 import { t } from '@/lib/i18n'
@@ -179,6 +179,13 @@ function failureTargetOf(error: PipelineError | undefined): string | undefined {
   return undefined
 }
 
+// The model a window or cut-off failure ran on, so `Set window` lands on it after a restart (C9).
+function failureModelRefOf(error: PipelineError | undefined): FailureModelRef | undefined {
+  if (error?.kind === 'context-window' || error?.kind === 'reply-cut-off')
+    return { providerId: error.providerId, modelId: error.modelId }
+  return undefined
+}
+
 function failureMetaOf(
   error: PipelineError | undefined,
   detail: string | undefined,
@@ -186,6 +193,7 @@ function failureMetaOf(
 ): SystemFailureMeta {
   const failure = failureTagOf(error)
   const target = failureTargetOf(error)
+  const modelRef = failureModelRefOf(error)
   // A turn refused over its window keeps the refused prompt by section for its Details.
   const promptSections = error?.kind === 'context-window' ? error.promptSections : undefined
   return {
@@ -193,6 +201,7 @@ function failureMetaOf(
     ...(failure != null ? { failure } : {}),
     ...(detail != null ? { detail } : {}),
     ...(target != null ? { target } : {}),
+    ...(modelRef != null ? { modelRef } : {}),
     ...(submission != null ? { submission } : {}),
     ...(promptSections != null ? { promptSections } : {}),
   }

@@ -293,6 +293,7 @@ describe('toSystemFailureMeta', () => {
       failure: 'max-output',
       detail: describeReplyCutOff(TURN_CUT),
       target: 'narrative',
+      modelRef: { providerId: 'prov_local', modelId: 'qwen3-32b' },
       submission,
     })
     const parsed = entryMetadataSchema.parse({
@@ -516,6 +517,7 @@ describe('toPassFailureMeta', () => {
       failure: 'unknown',
       detail: describeReplyCutOff(PASS_CUT),
       target: 'classifier',
+      modelRef: { providerId: 'prov_local', modelId: 'qwen3-32b' },
       pass: 'failed',
     })
   })
@@ -658,6 +660,7 @@ describe('toCloseFailureMeta', () => {
       failure: 'max-output',
       detail: describeReplyCutOff(CLOSE_CUT),
       target: 'lore-mgmt',
+      modelRef: { providerId: 'prov_local', modelId: 'qwen3-32b' },
       submission: SUBMISSION,
       close: 'failed',
     })
@@ -668,6 +671,55 @@ describe('toCloseFailureMeta', () => {
       systemFailure: meta,
     })
     expect(parsed.systemFailure).toEqual(meta)
+  })
+})
+
+// data-model.md → Entry metadata shape: a window or cut-off failure keeps the model that failed,
+// so `Set window` lands on it after a restart or a reassignment (C9).
+describe('the model a failure names', () => {
+  const QWEN = { providerId: 'prov_local', modelId: 'qwen3-32b' }
+  const LLAMA = { providerId: 'prov_local', modelId: 'llama3.1:70b' }
+
+  // Every builder behind a failure entry: the turn's, the pass's and the close's.
+  function metasOf(error: PipelineError): SystemFailureMeta[] {
+    return [
+      toSystemFailureMeta(error, undefined),
+      toPassFailureMeta({ held: false, error }, undefined),
+      toCloseFailureMeta(error, undefined),
+    ]
+  }
+
+  it.each(['max-output', 'window', 'unknown', 'interrupted', 'content-filter'] as const)(
+    'writes modelRef on a %s cut-off, on turn, pass and close entries',
+    (cause) => {
+      for (const meta of metasOf({ ...TURN_CUT, cause })) expect(meta.modelRef).toEqual(QWEN)
+    },
+  )
+
+  it('writes modelRef on a context-window failure, on turn, pass and close entries', () => {
+    for (const meta of metasOf(CLOSE_OVERFLOW)) expect(meta.modelRef).toEqual(LLAMA)
+  })
+
+  // A resolver failure can name a model (`tool-calling-off`), but no window routes from it.
+  it.each([
+    ['provider', CLOSE_HINTED],
+    ['config-resolver', CLOSE_UNASSIGNED],
+    ['config-resolver naming a model', CLOSE_TOOLS_OFF],
+    ['embedder', EMBEDDER_INIT],
+  ] as const)('writes none on a %s failure', (_kind, error) => {
+    for (const meta of metasOf(error)) expect(meta).not.toHaveProperty('modelRef')
+  })
+
+  it('round-trips modelRef through the persisted metadata schema', () => {
+    for (const meta of metasOf(CLOSE_OVERFLOW)) {
+      const parsed = entryMetadataSchema.parse({
+        sceneEntities: [],
+        currentLocationId: null,
+        worldTime: 0,
+        systemFailure: meta,
+      })
+      expect(parsed.systemFailure).toEqual(meta)
+    }
   })
 })
 
@@ -1770,6 +1822,7 @@ describe('window and capability-hint entries', () => {
         failure: 'check',
         detail: describeContextWindow(TURN_WINDOW),
         target: 'narrative',
+        modelRef: { providerId: 'prov_local', modelId: 'llama3.1:70b' },
         submission: SUBMISSION,
       })
       const parsed = entryMetadataSchema.parse({
@@ -1787,6 +1840,7 @@ describe('window and capability-hint entries', () => {
         failure: 'provider',
         detail: describeContextWindow(PASS_OVERFLOW),
         target: 'classifier',
+        modelRef: { providerId: 'prov_local', modelId: 'llama3.1:70b' },
         pass: 'failed',
       })
     })

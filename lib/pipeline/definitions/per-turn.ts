@@ -118,20 +118,22 @@ function logCutOff(
 }
 
 // data-model.md → Entry metadata shape: a cause without the limit it names reads as `unknown`.
-// `fromOverride` is written only as true: absent is the profile's, and a stop names no setting.
+// `fromOverride` is written only as true, and only where the copy names whose max output it was; a
+// window mark names the model whose window it reached instead (C9).
 function cutOffMark(failure: ReplyCutOffFailure): CutOffMark {
   const outputTokens = failure.outputTokens !== null ? { outputTokens: failure.outputTokens } : {}
   if (failure.cause === 'interrupted' || failure.cause === 'content-filter')
     return { cause: failure.cause, ...outputTokens }
+  if (failure.cause === 'window' && failure.window !== null)
+    return {
+      cause: 'window',
+      ...outputTokens,
+      limit: failure.window,
+      modelRef: { providerId: failure.providerId, modelId: failure.modelId },
+    }
   const whose = failure.fromOverride ? { fromOverride: true as const } : {}
-  const limit =
-    failure.cause === 'max-output'
-      ? failure.maxOutput
-      : failure.cause === 'window'
-        ? failure.window
-        : null
-  if (failure.cause !== 'unknown' && limit !== null)
-    return { cause: failure.cause, ...outputTokens, limit, ...whose }
+  if (failure.cause === 'max-output' && failure.maxOutput !== null)
+    return { cause: 'max-output', ...outputTokens, limit: failure.maxOutput, ...whose }
   return {
     cause: 'unknown',
     ...outputTokens,
