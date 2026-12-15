@@ -161,6 +161,23 @@
           "unknown": "Context window: unknown",
           "unknownLabel": "ctx ?"
         }
+      },
+      "row": {
+        "favorite": "Add {{model}} to favorites",
+        "unfavorite": "Take {{model}} out of favorites",
+        "remove": "Remove {{model}}"
+      },
+      "badges": {
+        "reasoning": "Reasoning",
+        "structuredOutput": "Structured output",
+        "toolCalling": "Tool calling"
+      },
+      "badgeState": {
+        "detected-on": "{{capability}}: detected",
+        "user-on": "{{capability}}: on, set by you",
+        "off": "{{capability}}: off",
+        "user-off": "{{capability}}: off, set by you",
+        "unknown": "{{capability}}: unknown"
       }
     }
   },
