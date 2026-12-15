@@ -1486,3 +1486,16 @@ slice-planning gate forces its resolution before that slice is planned.
   `{ kind: 'broken' } & ModelFilesMissing`, whose one production
   constructor is now `brokenHealthOf`, through which every resolver
   failure maps.
+
+- **An external `aventuras://` deep link decodes its query values a
+  third time.** `extractExactPathFromURL` in expo-router's
+  `build/fork/extractPathFromURL.js:99` decodes each `searchParams`
+  value (already decoded once by `URLSearchParams`) and re-joins the
+  pairs unencoded, so a value holding `&`, `=`, `#` or `%XX` splits the
+  query or lands as a different value. In-app `router.push` links don't
+  take that path; the App Settings route reads its link keys from the
+  route's own params to avoid the hook's second decode, but an external
+  link to a model id with those characters still arrives mangled. Found
+  at Slice 7.7's Task 3 review (2026-12-15). **Settled by** a deep-link
+  entry that re-encodes values before the path is extracted, a patch,
+  or recording that no external link carries such an id.
