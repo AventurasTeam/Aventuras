@@ -476,7 +476,7 @@ export const ListingFailedWithStaleRows: Story = {
 }
 
 export const ListingFailedAtZeroRows: Story = {
-  // The accepted gap: health is loading, not broken, so the re-index reason is the only signal.
+  // Health is loading, not broken, so the re-index reason is the only signal.
   args: { storyId: STORY_ID, settings: buildSettings(), listInstalled: failingListInstalled },
   beforeEach: () => {
     resetStores()
@@ -839,7 +839,7 @@ export const SwapInProgress: Story = {
     // No resume prompt while a loop is live for this story, even though the
     // swap-target marker is set.
     expect(screen.queryByTestId('memory-swap-pending-resume')).not.toBeInTheDocument()
-    // A running re-index outranks the stored marker in both buttons' reasons.
+    // Live progress outranks the stored marker in both buttons' reasons.
     expectDisabledWithReason(
       screen.getByRole('button', { name: t('storySettings:memory.switchEmbedder'), hidden: true }),
       COPY.busy,

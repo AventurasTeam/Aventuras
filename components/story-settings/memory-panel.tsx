@@ -81,7 +81,7 @@ type MemoryPanelProps = {
   reindexNow?: (storyId: string) => Promise<unknown>
   /** Injectable seam for stories/tests — defaults to lib/embedder-swap's startStorySwap. */
   startSwap?: (storyId: string, target: EmbeddingTarget) => Promise<unknown>
-  /** The catalog's platform key; defaults to `embedderPlatformKey()`. Stories pass one. */
+  /** Defaults to `embedderPlatformKey()`; null (an unknown platform) hides the EP line. */
   platformKey?: EmbedderPlatformKey | null
   /** Whether the Memory tab is shown; each false→true change rescans the installed models. */
   active: boolean
@@ -278,8 +278,8 @@ export function MemoryPanel({
     if (reindexBlocked) return
     setReindexRowCount(null)
     setReindexConfirmOpen(true)
-    // Fetched on open rather than on mount: the panel renders on every Memory
-    // tab visit, and the count only matters once the user reaches for the button.
+    // Fetched on open, not on mount: the shell mounts this panel with every tab, and the count
+    // only matters once the user reaches for the button.
     void countStoryEmbeddableRows(storyId, ctx).then(setReindexRowCount)
   }, [storyId, reindexBlocked])
 
