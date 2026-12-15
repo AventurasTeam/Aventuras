@@ -1496,6 +1496,59 @@ slice-planning gate forces its resolution before that slice is planned.
   take that path; the App Settings route reads its link keys from the
   route's own params to avoid the hook's second decode, but an external
   link to a model id with those characters still arrives mangled. Found
-  at Slice 7.7's Task 3 review (2026-12-15). **Settled by** a deep-link
-  entry that re-encodes values before the path is extracted, a patch,
-  or recording that no external link carries such an id.
+  at Slice 7.7's Task 3 review (2026-12-15). Dev builds only:
+  `lib/external-link.ts:6-12` drops external links in release, and for
+  the initial URL that redirect runs before path extraction
+  (`getLinkingConfig.js:68-72`). The decode has no try/catch, so a value
+  whose once-decoded form holds a lone `%` throws `URIError` instead of
+  arriving mangled. **Settled by** a deep-link entry that re-encodes
+  values before the path is extracted, a patch, or recording that no
+  external link carries such an id.
+
+- **`P1`'s cached entry misleads in `model-lists.test.ts`.**
+  `lib/actions/settings/model-lists.test.ts:37` gives the fixture's
+  cached entry the id `'listed'` but no `listed: true`, which misleads
+  now that the flag decides what the remove writer drops. Predates
+  Slice 7.7's Task 20; found by its reviews (2026-12-16). **Settled by**
+  renaming the id or setting the flag, whichever the tests that read it
+  mean.
+
+- **`useReportedOpen` loses a second change in the same task.**
+  `hooks/use-reported-open.ts:12` compares the next value against the
+  last render's `open`, so a second change before a render is dropped:
+  a `RowEditor` handle's `open()` then `close()` in one task on phone
+  loses the close. Found at Slice 7.7's review (2026-12-16). **Settled
+  by** comparing against a ref that the call updates, or recording that
+  no caller changes twice in a task.
+
+- **A short story's phone Sheet exits less than its height.**
+  `.storybook/preview.tsx:67`'s `GestureHandlerRootView { flex: 1 }`
+  sizes gorhom's container to the story's own height, so the Sheet in a
+  short story slides out over less than its full height. Found at Slice
+  7.7's review (2026-12-16). **Settled by** a root that fills the
+  viewport, or recording that no story asserts the exit's distance.
+
+- **The "RN-Web blurs after Enter" submit shim is copied four times.**
+  `components/reader/branch-create-modal.tsx:59`,
+  `components/app-settings/add-provider.tsx:278`,
+  `components/reader/branch-rename-input.tsx:108` and now
+  `components/app-settings/window-editor.tsx` each guard Enter on web,
+  skip IME composition and `preventDefault` by hand. Found at Slice
+  7.7's review (2026-12-16). **Settled by** a shared helper (a hook or
+  an `Input` prop), or recording that four copies are the right cost.
+
+- **`touch.md` says horizontal hit slop never overlaps in `gap-2`
+  rows; `IconAction` can.** `docs/ui/foundations/mobile/touch.md:199-201`
+  says horizontal slop stays bounded so adjacent controls in `gap-2`
+  rows never overlap, but `components/ui/hit-slop.ts:17-35` gives
+  `IconAction` sm and md 10 and 8 px of horizontal slop, more than half
+  of `gap-2` (8 px). Found at Slice 7.7's review (2026-12-16).
+  **Settled by** shrinking the slop, widening the gaps, or rewording
+  the doc to what the code does.
+
+- **A reader-surface story comment misstates `useSystemEntryActions`.**
+  `components/reader/reader-surface.stories.tsx:1674` says the hook
+  yields a fix "only for config-resolver and embedder failures", which
+  was false before Slice 7.7 and is more so with `Set window`. Found at
+  its review (2026-12-16). **Settled by** rewording or deleting the
+  comment.
