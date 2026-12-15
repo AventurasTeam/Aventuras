@@ -38,9 +38,8 @@ export function isExecutionProviderFor(
 }
 
 /**
- * The EP a session runs under and its origin: `runtime.json`'s, else a curated model's platform
- * `default_ep`, else CPU; each only if the platform's table holds it (a folder from another device
- * may name another).
+ * The EP a session runs under, and its origin: `runtime.json`'s, else a curated model's platform
+ * `default_ep`, else CPU; each only if the platform's table holds it (folders move across devices).
  */
 export function resolveExecutionProvider(
   runtimeEp: RuntimeEp | undefined,

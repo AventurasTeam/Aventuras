@@ -17,7 +17,7 @@ export type EmbedderIdentity =
       /** Display name or a muted placeholder. */
       name: string
       nameMuted: boolean
-      /** Monospace raw id; null when blank, or a local catalog model whose display name equals it. */
+      /** Monospace raw id; null when blank, or a local catalog model whose name equals it. */
       rawId: string | null
     }
   | {
