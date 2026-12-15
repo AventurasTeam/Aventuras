@@ -208,6 +208,10 @@
           "duplicate": "{{model}} is already in this list."
         }
       }
+    },
+    "landing": {
+      "modelNotInText": "{{model}} isn't a text model on {{provider}}.",
+      "providerGone": "The provider that link named no longer exists."
     }
   },
   "immediate": {

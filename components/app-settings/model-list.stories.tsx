@@ -1,14 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
+import { SettingsShell, type RailGroup } from '@/components/shells/settings-shell'
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import { Toaster } from '@/components/ui/toast'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
+import { toastStore } from '@/lib/toast'
 
 import { TEXT_BADGES, type BadgeCapability, type BadgeVisual } from './capability-badge'
 import { LONGEST_FIXTURE_ID, providerWithModels } from './model-fixtures'
@@ -19,6 +22,10 @@ import {
   type ModelRowData,
   type ModelSectionKind,
 } from './model-sections'
+import { ProvidersPanel } from './providers-panel'
+import { AppSettingsSaveSessionProvider } from './save-session'
+import type { ProvidersLanding } from './settings-links'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -625,6 +632,197 @@ export const HighlightLastsUntilTheInputTakesFocus: Story = {
           'data-highlighted',
         ),
       WAIT,
+    )
+  },
+}
+
+// ── The Providers landings ──────────────────────────────────────────────────
+
+const PHONE = { viewport: { value: 'phone390' } }
+const NO_LINK: SettingsLinkRequest = {
+  seq: 0,
+  link: { tab: null, addProvider: false, landing: null },
+}
+const LANDING_GROUPS: readonly RailGroup<'providers'>[] = [
+  {
+    id: 'generation',
+    header: 'Generation',
+    tabs: [{ id: 'providers', label: t('settings:tabs.providers') }],
+  },
+]
+const COLLAPSE = t('settings:providers.models.sections.collapse')
+
+// The play hands the host a landing as the shell's consumed link would, with no press on the page,
+// so an outside press can't be what closes an open editor.
+const landingDriver: { land: ((landing: ProvidersLanding) => void) | null } = { land: null }
+
+function land(landing: ProvidersLanding): void {
+  if (landingDriver.land === null) throw new Error('LandingHost is not mounted')
+  landingDriver.land(landing)
+}
+
+function renderLandingPanel(_id: 'providers', request: SettingsLinkRequest) {
+  return <ProvidersPanel linkRequest={request} active />
+}
+
+/** The Providers tab as the route hosts it: one session, the shell's pane, a toaster. */
+function LandingHost() {
+  const [linkRequest, setLinkRequest] = useState<SettingsLinkRequest>(NO_LINK)
+  useEffect(() => {
+    landingDriver.land = (landing) =>
+      setLinkRequest((current) => ({
+        seq: current.seq + 1,
+        link: { tab: 'providers', addProvider: false, landing },
+      }))
+    return () => {
+      landingDriver.land = null
+    }
+  }, [])
+  return (
+    <AppSettingsSaveSessionProvider onCommit={async () => {}}>
+      <View style={{ height: 720 }}>
+        <TierMark />
+        <SettingsShell<'providers', SettingsLinkRequest>
+          groups={LANDING_GROUPS}
+          activeTab="providers"
+          onSelectTab={() => {}}
+          panelData={linkRequest}
+          renderPanel={renderLandingPanel}
+        />
+      </View>
+      <Toaster />
+    </AppSettingsSaveSessionProvider>
+  )
+}
+
+const landingSeed = (providers: ProviderInstance[]) => async () => {
+  // Before mount: __reset drops listeners, and a leftover toast would satisfy a later play.
+  toastStore.__reset()
+  await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, providers }))
+}
+
+function cardHeader(provider: ProviderInstance): string {
+  return t('settings:providers.card.headerLabel', {
+    name: provider.displayName,
+    type: t(`settings:providers.types.${provider.type}`),
+  })
+}
+
+const cardOf = (provider: ProviderInstance) =>
+  screen.findByTestId(`provider-card-${provider.id}`, {}, WAIT)
+
+/** The landing's editor once shown: the Popover fades in after it has measured its anchor. */
+async function findShownEditor(modelId: string): Promise<HTMLElement> {
+  const dialog = await screen.findByRole('dialog', { name: windowTitle(modelId) }, WAIT)
+  await waitFor(() => expect(dialog).toBeVisible(), WAIT)
+  return dialog
+}
+
+/** `edit=window` on a non-favourite of 340: card, Text, View all, the row in view, its editor. */
+export const EditWindowLandingOpensViewAllAndTheEditor: Story = {
+  render: () => <LandingHost />,
+  beforeEach: landingSeed([CATALOG]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const card = await cardOf(CATALOG)
+    const header = within(card).getByRole('button', { name: cardHeader(CATALOG) })
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+
+    land({ kind: 'edit-window', providerId: CATALOG.id, modelId: DEEP_ID })
+
+    await findShownEditor(DEEP_ID)
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(within(card).getByTestId('model-section-text-head')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    await expect(within(card).getByRole('button', { name: COLLAPSE })).toBeVisible()
+    const row = within(card).getByTestId(`model-row-text-${DEEP_ID}`)
+    await expect(row).toBeVisible()
+    expectInside(row, scrollParent(row))
+    expectInside(row, screen.getByTestId('settings-detail-pane'))
+  },
+}
+
+/** `highlight=custom-id`: the add control is marked and in view until its input takes focus. */
+export const HighlightLandingMarksTheAddControlUntilFocus: Story = {
+  render: () => <LandingHost />,
+  beforeEach: landingSeed([SMALL]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    land({ kind: 'highlight-custom-id', providerId: SMALL.id })
+    const card = await cardOf(SMALL)
+    const control = await within(card).findByTestId('model-section-text-add', {}, WAIT)
+    await waitFor(() => expect(control).toHaveAttribute('data-highlighted', 'true'), WAIT)
+    expectInside(control, screen.getByTestId('settings-detail-pane'))
+
+    await userEvent.click(within(control).getByRole('button', { name: ADD.open }))
+    const input = await within(control).findByRole('textbox', { name: ADD.input }, WAIT)
+    await waitFor(() => expect(input).toHaveFocus(), WAIT)
+    expect(control).not.toHaveAttribute('data-highlighted')
+  },
+}
+
+/** C3's link while open: the second landing closes the first editor and opens its own. */
+export const SecondLandingReplacesTheOpenEditor: Story = {
+  render: () => <LandingHost />,
+  beforeEach: landingSeed([SMALL]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    land({ kind: 'edit-window', providerId: SMALL.id, modelId: 'alpha' })
+    await findShownEditor('alpha')
+
+    land({ kind: 'edit-window', providerId: SMALL.id, modelId: 'gamma' })
+
+    await findShownEditor('gamma')
+    expect(screen.queryByRole('dialog', { name: windowTitle('alpha') })).toBeNull()
+  },
+}
+
+/**
+ * The same on phone, two rows' bottom Sheets: the second presents only once the first's exit has
+ * ended, and closing it doesn't bring the first back (gorhom restores a Sheet a later one covered).
+ */
+export const SecondLandingOnPhoneWaitsForTheFirstSheet: Story = {
+  globals: PHONE,
+  render: () => <LandingHost />,
+  beforeEach: landingSeed([SMALL]),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const first = { name: windowTitle('alpha') }
+    const second = { name: windowTitle('gamma') }
+    land({ kind: 'edit-window', providerId: SMALL.id, modelId: 'alpha' })
+    await expect(await screen.findByRole('dialog', first, WAIT)).toBeVisible()
+
+    land({ kind: 'edit-window', providerId: SMALL.id, modelId: 'gamma' })
+
+    // Each poll checks the two never share the screen, until the second is up.
+    await waitFor(() => {
+      const shown = screen.queryByRole('dialog', second)
+      if (shown !== null) expect(screen.queryByRole('dialog', first)).toBeNull()
+      expect(shown).not.toBeNull()
+    }, WAIT)
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', second)).toBeNull(), WAIT)
+    await settle(1000)
+    expect(screen.queryByRole('dialog', first)).toBeNull()
+  },
+}
+
+export const LandingOnAGoneProviderToasts: Story = {
+  render: () => <LandingHost />,
+  beforeEach: landingSeed([SMALL]),
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const card = await cardOf(SMALL)
+    land({ kind: 'edit-window', providerId: 'prov_gone', modelId: 'alpha' })
+    await expect(
+      await screen.findByText(t('settings:providers.landing.providerGone'), {}, WAIT),
+    ).toBeVisible()
+    expect(within(card).getByRole('button', { name: cardHeader(SMALL) })).toHaveAttribute(
+      'aria-expanded',
+      'false',
     )
   },
 }
