@@ -5,6 +5,7 @@ export type RunTimeEmbeddingProbe = (
   provider: ProviderInstanceWithStub,
   modelId: string,
   signal: AbortSignal,
+  actionId: string,
 ) => Promise<EmbedderTestResult>
 
 // Until boot wires the probe, an unprobed provider fails the run as an unconfigured embedder.

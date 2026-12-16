@@ -7,7 +7,7 @@ import {
   type ProviderInstanceWithStub,
 } from '@/lib/ai'
 import { appSettings, type SqlOp } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { makeLogger } from '@/lib/diagnostics'
 import { testEmbedder, type EmbedderTestResult } from '@/lib/embedder'
 import { appSettingsStore } from '@/lib/stores'
 import { messageOf } from '@/lib/thrown'
@@ -95,13 +95,14 @@ export async function setDefaultEffectiveDim(dim: number | null, ctx: DbCtx): Pr
 export async function probeEmbeddingDimForProvider(
   provider: ProviderInstanceWithStub,
   modelId: string,
-  opts: { signal?: AbortSignal; runTest?: RunEmbedderProbe } = {},
+  opts: { signal?: AbortSignal; runTest?: RunEmbedderProbe; actionId?: string } = {},
 ): Promise<EmbedderTestResult> {
   const runTest = opts.runTest ?? testEmbedder
   const result = await runTest(
     { backend: 'provider', providerId: provider.id, modelId, dim: null, truncation: null },
     provider,
     opts.signal,
+    opts.actionId,
   )
   if (result.ok && !(Number.isInteger(result.dim) && result.dim > 0)) {
     return {
@@ -221,23 +222,33 @@ export async function commitProviderEmbedderDefault(
  * embeds check their vectors against it.
  */
 export async function probeEmbeddingDimAtRunTime(
-  input: { provider: ProviderInstanceWithStub; modelId: string; signal: AbortSignal },
+  input: {
+    provider: ProviderInstanceWithStub
+    modelId: string
+    signal: AbortSignal
+    actionId: string
+  },
   ctx: DbCtx,
   runTest: RunEmbedderProbe = testEmbedder,
 ): Promise<EmbedderTestResult> {
-  const { provider, modelId, signal } = input
-  const result = await probeEmbeddingDimForProvider(provider, modelId, { signal, runTest })
+  const { provider, modelId, signal, actionId } = input
+  const result = await probeEmbeddingDimForProvider(provider, modelId, {
+    signal,
+    runTest,
+    actionId,
+  })
   if (!result.ok) return result
+  const log = makeLogger(actionId)
   try {
     const stored = await recordProviderEmbeddingDim(
       { providerId: provider.id, modelId, embeddingDim: result.dim, endpoint: provider.endpoint },
       ctx,
     )
     if (stored === 'endpoint-changed') {
-      logger.warn('embedder.run_probe_record_refused', { providerId: provider.id, modelId })
+      log.warn('embedder.run_probe_record_refused', { providerId: provider.id, modelId })
     }
   } catch (error) {
-    logger.warn('embedder.run_probe_record_failed', {
+    log.warn('embedder.run_probe_record_failed', {
       providerId: provider.id,
       modelId,
       error: messageOf(error),

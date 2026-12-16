@@ -74,7 +74,7 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
     configureRunTimeEmbeddingProbe(probe)
     const signal = new AbortController().signal
 
-    const resolved = await resolveStoryEmbedder('s1', settings, signal)
+    const resolved = await resolveStoryEmbedder('s1', settings, signal, 'act_1')
 
     expect(resolved).toEqual({
       config: {
@@ -90,6 +90,7 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
     expect(probe.mock.calls[0]?.[0]).toBe(appSettingsStore.getAppSettings().providers[0])
     expect(probe.mock.calls[0]?.[1]).toBe(MODEL)
     expect(probe.mock.calls[0]?.[2]).toBe(signal)
+    expect(probe.mock.calls[0]?.[3]).toBe('act_1')
   })
 
   it('fails the run as init with the probe message after one call when the probe fails', async () => {
@@ -102,7 +103,7 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
     configureRunTimeEmbeddingProbe(probe)
 
     await expect(
-      resolveStoryEmbedder('s1', settings, new AbortController().signal),
+      resolveStoryEmbedder('s1', settings, new AbortController().signal, 'act_1'),
     ).resolves.toEqual({
       status: 'failed',
       error: {
@@ -120,7 +121,7 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
     const settings = await seedStory([provider([{ id: MODEL, capabilities: { embedding: true } }])])
 
     await expect(
-      resolveStoryEmbedder('s1', settings, new AbortController().signal),
+      resolveStoryEmbedder('s1', settings, new AbortController().signal, 'act_1'),
     ).resolves.toEqual({
       status: 'failed',
       error: {
@@ -139,7 +140,7 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
     configureRunTimeEmbeddingProbe(probe)
 
     await expect(
-      resolveStoryEmbedder('s1', settings, new AbortController().signal),
+      resolveStoryEmbedder('s1', settings, new AbortController().signal, 'act_1'),
     ).resolves.toEqual({
       status: 'failed',
       error: {
@@ -161,7 +162,7 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
     configureRunTimeEmbeddingProbe(probe)
 
     await expect(
-      resolveStoryEmbedder('s1', settings, new AbortController().signal),
+      resolveStoryEmbedder('s1', settings, new AbortController().signal, 'act_1'),
     ).resolves.toEqual({
       config: {
         backend: 'provider',
@@ -183,7 +184,7 @@ describe('resolveStoryEmbedder on a provider model with no known dim (R17)', () 
     configureRunTimeEmbeddingProbe(probe)
 
     await expect(
-      resolveStoryEmbedder('s1', settings, new AbortController().signal),
+      resolveStoryEmbedder('s1', settings, new AbortController().signal, 'act_1'),
     ).resolves.toEqual({
       config: {
         backend: 'provider',

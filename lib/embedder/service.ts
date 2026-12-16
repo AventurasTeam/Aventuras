@@ -209,18 +209,21 @@ export async function embedRowsToVecOps(
 /**
  * Probe the configured embedder with one short string, catching typed failures
  * into a result union — never throws. `provider` is required for provider
- * configs (see embedTexts); `signal` ends the embed it runs.
+ * configs (see embedTexts); `signal` ends the embed it runs; `actionId` is the run's, absent
+ * outside a run.
  */
 export async function testEmbedder(
   config: EmbedderConfig,
   provider?: ProviderInstanceWithStub,
   signal?: AbortSignal,
+  actionId?: string,
 ): Promise<EmbedderTestResult> {
   const start = Date.now()
   try {
     const { dim } = await embedTexts(config, ['embedder health check'], 'document', {
       provider,
       abortSignal: signal,
+      actionId,
     })
     return { ok: true, dim, ms: Date.now() - start }
   } catch (error) {

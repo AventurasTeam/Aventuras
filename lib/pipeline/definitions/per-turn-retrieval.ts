@@ -56,7 +56,7 @@ async function* boundedRetrieval(
 
   let embedder: Awaited<ReturnType<typeof resolveStoryEmbedder>>
   try {
-    embedder = await resolveStoryEmbedder(open.storyId, open.settings, bounded.signal)
+    embedder = await resolveStoryEmbedder(open.storyId, open.settings, bounded.signal, ctx.actionId)
   } catch (error) {
     // A cancelled turn must end aborted, not failed, whatever the listing raised.
     if (ctx.abortSignal.aborted) return { status: 'aborted' }

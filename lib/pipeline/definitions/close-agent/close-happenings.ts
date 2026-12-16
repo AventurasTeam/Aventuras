@@ -57,7 +57,7 @@ async function resolveCloseEmbedDeps(
   const settings = storiesStore.getStories().rows.find((row) => row.id === storyId)?.settings
   if (settings == null)
     return embedderInitFailure(`embedder not configured: story ${storyId} isn't loaded`)
-  const embedder = await resolveStoryEmbedder(storyId, settings, signal)
+  const embedder = await resolveStoryEmbedder(storyId, settings, signal, phase.actionId)
   if ('status' in embedder) return embedder
   const { embedRows, revalidateRows } = composeRetrievalEmbedDeps(embedder.config, phase.actionId)
   return {

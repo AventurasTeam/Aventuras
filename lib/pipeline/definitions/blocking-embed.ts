@@ -15,13 +15,14 @@ export function embedderInitFailure(detail: string): PhaseFailure {
 
 /**
  * The story's embedder and the dim it reads at, or the init failure that ends the run. A provider
- * model with no known dim is probed once under `signal`. A failed read of the installed models
+ * model with no known dim is probed once under `signal`, attributed to the run's `actionId`. A failed read of the installed models
  * rejects: it says nothing about whether the model is there.
  */
 export async function resolveStoryEmbedder(
   storyId: string,
   settings: StorySettings,
   signal: AbortSignal,
+  actionId: string,
 ): Promise<{ config: EmbedderConfig; dim: number } | PhaseFailure> {
   const resolution = await resolveStorySwapConfigLive(storyId, {
     modelId: settings.embedding_model_id,
@@ -40,7 +41,7 @@ export async function resolveStoryEmbedder(
   if (provider === undefined) {
     return embedderInitFailure(`embedder not configured: provider ${config.providerId} not found`)
   }
-  const probed = await runTimeEmbeddingProbe()(provider, config.modelId, signal)
+  const probed = await runTimeEmbeddingProbe()(provider, config.modelId, signal, actionId)
   if (!probed.ok) {
     return embedderInitFailure(
       `embedder dim probe failed for model ${config.modelId}: ${probed.message}`,

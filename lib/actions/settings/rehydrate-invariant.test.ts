@@ -231,7 +231,7 @@ const CASES = {
     const provider = appSettingsStore.getAppSettings().providers[0]
     expect(
       await probeEmbeddingDimAtRunTime(
-        { provider, modelId: 'embed-a', signal: new AbortController().signal },
+        { provider, modelId: 'embed-a', signal: new AbortController().signal, actionId: 'act_inv' },
         c,
         probe,
       ),

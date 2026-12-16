@@ -657,6 +657,7 @@ describe('retrieval phase — the run-time dim probe', () => {
     expect(probe).toHaveBeenCalledTimes(1)
     expect(probe.mock.calls[0]?.[0]).toBe(appSettingsStore.getAppSettings().providers[0])
     expect(probe.mock.calls[0]?.[1]).toBe('text-embedding-3-small')
+    expect(probe.mock.calls[0]?.[3]).toBe('act_1')
     const deps = runRetrievalMock.mock.calls.at(-1)?.[0] as { abortSignal?: AbortSignal }
     // One bound: the signal the probe ran under is the one the pass runs under.
     expect(deps.abortSignal).toBe(probe.mock.calls[0]?.[2])

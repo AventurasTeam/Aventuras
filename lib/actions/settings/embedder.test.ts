@@ -9,7 +9,12 @@ import {
   type StorySettings,
 } from '@/lib/db'
 import { createTestDb } from '@/lib/db/__tests__/test-db'
-import { logger } from '@/lib/diagnostics'
+import {
+  __resetDiagnosticsGate,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+} from '@/lib/diagnostics'
 import { appSettingsStore, rehydrateAppSettings, resetAllStores } from '@/lib/stores'
 
 import {
@@ -195,6 +200,7 @@ describe('probeEmbeddingDimForProvider (the value form)', () => {
       },
       unsaved,
       signal,
+      undefined,
     )
     const [rowAfter] = await db.select().from(appSettings)
     expect(rowAfter).toEqual(rowBefore)
@@ -251,6 +257,8 @@ describe('probeProviderEmbeddingDim', () => {
       },
       expect.objectContaining({ id: 'prov-1' }),
       expect.any(AbortSignal),
+      // Outside a run: no action id to stamp on the probe's call.
+      undefined,
     )
     expect((await storedProviders())[0].cachedModels).toEqual([
       { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
@@ -767,7 +775,19 @@ describe('probeEmbeddingDimAtRunTime (R17)', () => {
 
   beforeEach(async () => {
     await addProvider(provider, ctx())
+    clearBuffers()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => true })
   })
+  afterEach(() => {
+    __resetDiagnosticsGate()
+    clearBuffers()
+  })
+
+  /** The run-time probe's record warns, as [level, kind, actionId, fields]. */
+  const recordWarns = () =>
+    getDiagnosticsSnapshot()
+      .logEntries.filter((entry) => entry.kind.startsWith('embedder.run_probe_record_'))
+      .map((entry) => [entry.level, entry.kind, entry.actionId, entry.fields])
 
   it('probes once under the run signal, stores the dimension and returns it', async () => {
     const stored = appSettingsStore.getAppSettings().providers[0]
@@ -775,18 +795,21 @@ describe('probeEmbeddingDimAtRunTime (R17)', () => {
     const runTest = vi.fn<RunEmbedderProbe>(async () => ({ ok: true, dim: 1536, ms: 12 }))
 
     await expect(
-      probeEmbeddingDimAtRunTime({ provider: stored, modelId: 'embed-1', signal }, ctx(), runTest),
+      probeEmbeddingDimAtRunTime(
+        { provider: stored, modelId: 'embed-1', signal, actionId: 'act_run' },
+        ctx(),
+        runTest,
+      ),
     ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
 
     expect(runTest).toHaveBeenCalledTimes(1)
-    expect(runTest).toHaveBeenCalledWith(NATIVE_UNTRUNCATED, stored, signal)
+    expect(runTest).toHaveBeenCalledWith(NATIVE_UNTRUNCATED, stored, signal, 'act_run')
     expect((await storedProviders())[0].cachedModels).toEqual([
       { id: 'embed-1', capabilities: { embedding: true, embeddingDim: 1536 } },
     ])
   })
 
   it('returns the probed dimension, stores none and logs the refusal when the endpoint moves meanwhile', async () => {
-    const warn = vi.spyOn(logger, 'warn')
     const stored = appSettingsStore.getAppSettings().providers[0]
     const runTest = vi.fn<RunEmbedderProbe>(async () => {
       await storeProviders([{ ...provider, endpoint: 'http://moved.test/v1', cachedModels: [] }], {
@@ -797,21 +820,29 @@ describe('probeEmbeddingDimAtRunTime (R17)', () => {
 
     await expect(
       probeEmbeddingDimAtRunTime(
-        { provider: stored, modelId: 'embed-1', signal: new AbortController().signal },
+        {
+          provider: stored,
+          modelId: 'embed-1',
+          signal: new AbortController().signal,
+          actionId: 'act_run',
+        },
         ctx(),
         runTest,
       ),
     ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
 
     expect((await storedProviders())[0].cachedModels).toEqual([])
-    expect(warn).toHaveBeenCalledWith('embedder.run_probe_record_refused', {
-      providerId: 'prov-1',
-      modelId: 'embed-1',
-    })
+    expect(recordWarns()).toEqual([
+      [
+        'warn',
+        'embedder.run_probe_record_refused',
+        'act_run',
+        { providerId: 'prov-1', modelId: 'embed-1' },
+      ],
+    ])
   })
 
   it('returns the probed dimension, stores none and logs the failure when the provider is removed meanwhile', async () => {
-    const warn = vi.spyOn(logger, 'warn')
     const stored = appSettingsStore.getAppSettings().providers[0]
     const runTest = vi.fn<RunEmbedderProbe>(async () => {
       await storeProviders([], { rehydrate: true })
@@ -820,22 +851,33 @@ describe('probeEmbeddingDimAtRunTime (R17)', () => {
 
     await expect(
       probeEmbeddingDimAtRunTime(
-        { provider: stored, modelId: 'embed-1', signal: new AbortController().signal },
+        {
+          provider: stored,
+          modelId: 'embed-1',
+          signal: new AbortController().signal,
+          actionId: 'act_run',
+        },
         ctx(),
         runTest,
       ),
     ).resolves.toEqual({ ok: true, dim: 1536, ms: 12 })
 
     expect(await storedProviders()).toEqual([])
-    expect(warn).toHaveBeenCalledWith('embedder.run_probe_record_failed', {
-      providerId: 'prov-1',
-      modelId: 'embed-1',
-      error: 'App settings no longer hold provider prov-1',
-    })
+    expect(recordWarns()).toEqual([
+      [
+        'warn',
+        'embedder.run_probe_record_failed',
+        'act_run',
+        {
+          providerId: 'prov-1',
+          modelId: 'embed-1',
+          error: 'App settings no longer hold provider prov-1',
+        },
+      ],
+    ])
   })
 
   it('returns a failed probe as it came and records nothing', async () => {
-    const warn = vi.spyOn(logger, 'warn')
     const stored = appSettingsStore.getAppSettings().providers[0]
     const runTest = vi.fn<RunEmbedderProbe>(async () => ({
       ok: false,
@@ -845,7 +887,12 @@ describe('probeEmbeddingDimAtRunTime (R17)', () => {
 
     await expect(
       probeEmbeddingDimAtRunTime(
-        { provider: stored, modelId: 'embed-1', signal: new AbortController().signal },
+        {
+          provider: stored,
+          modelId: 'embed-1',
+          signal: new AbortController().signal,
+          actionId: 'act_run',
+        },
         ctx(),
         runTest,
       ),
@@ -854,9 +901,6 @@ describe('probeEmbeddingDimAtRunTime (R17)', () => {
     expect((await storedProviders())[0].cachedModels).toEqual([
       { id: 'embed-1', capabilities: { embedding: true } },
     ])
-    expect(warn).not.toHaveBeenCalledWith(
-      expect.stringMatching(/^embedder\.run_probe_record_/),
-      expect.anything(),
-    )
+    expect(recordWarns()).toEqual([])
   })
 })

@@ -918,6 +918,7 @@ describe('the run-time dim probe in the range embed', () => {
       },
     })
     expect(probe).toHaveBeenCalledTimes(1)
+    expect(probe.mock.calls[0]?.[3]).toBe(ACTION_ID)
   })
 
   it('disposes the bound when a failed probe ends the step before the sync stage', async () => {

@@ -234,8 +234,8 @@ export async function runBootstrap(ctx: DbCtx, options: BootOptions): Promise<Bo
   ensureDeltaActionPort()
   wireDrainWorker(ctx)
   configureClassifierEmbedder(embedClassifierDescriptions)
-  configureRunTimeEmbeddingProbe((provider, modelId, signal) =>
-    probeEmbeddingDimAtRunTime({ provider, modelId, signal }, ctx),
+  configureRunTimeEmbeddingProbe((provider, modelId, signal, actionId) =>
+    probeEmbeddingDimAtRunTime({ provider, modelId, signal, actionId }, ctx),
   )
   // A chain names its successor's kind at commit, and an unregistered kind chains nothing.
   ensurePeriodicClassifierPipelineRegistered()

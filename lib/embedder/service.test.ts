@@ -566,6 +566,25 @@ describe('testEmbedder', () => {
 
     expect(embedLocal).toHaveBeenCalledWith(MINILM, ['embedder health check'], controller.signal)
   })
+
+  it("stamps the run's action id on the provider embed it runs", async () => {
+    vi.mocked(embedViaProvider).mockResolvedValue({ vectors: [new Float32Array([3, 4])], dim: 2 })
+    const config: EmbedderConfig = {
+      backend: 'provider',
+      providerId: 'prov-1',
+      modelId: 'm1',
+      dim: null,
+      truncation: null,
+    }
+
+    await testEmbedder(config, provider, undefined, 'act_run')
+
+    expect(embedViaProvider).toHaveBeenCalledWith(provider, 'm1', ['embedder health check'], {
+      actionId: 'act_run',
+      dimensions: undefined,
+      abortSignal: undefined,
+    })
+  })
 })
 
 describe('embedAndBuildVecOps — vector/row alignment', () => {
