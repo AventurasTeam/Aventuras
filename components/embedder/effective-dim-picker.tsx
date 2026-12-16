@@ -1,0 +1,214 @@
+import { useEffect, useState, type ReactElement } from 'react'
+import { Pressable, View } from 'react-native'
+
+import { Input } from '@/components/ui/input'
+import { Text } from '@/components/ui/text'
+import type { ProviderCapabilities } from '@/lib/db'
+import {
+  PROJECTED_CHAPTERS,
+  dimLadder,
+  storagePreviewBytes,
+  validateCustomDim,
+  type CustomDimResult,
+} from '@/lib/embedder'
+import { t } from '@/lib/i18n'
+import { cn } from '@/lib/utils'
+
+export type EffectiveDimPickerProps = {
+  /** Visible per `disclosureVisible`: Matryoshka, `embeddingDim` known, a non-empty ladder. */
+  capabilities: ProviderCapabilities
+  /** null = native. */
+  value: number | null
+  suggestion: number | null
+  /** Receives only valid dims (or null); an unparseable custom draft calls nothing. */
+  onChange: (dim: number | null) => void
+  /** Whether the `Custom…` draft is unparseable while it is the active choice. */
+  onCustomInvalidChange?: (invalid: boolean) => void
+  testID?: string
+}
+
+function formatStorage(bytes: number): string {
+  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`
+  return `${Math.round(bytes / 1_000_000)} MB`
+}
+
+function previewLabel(dim: number): string {
+  return t('wizard:memoryCost.storagePreview', {
+    size: formatStorage(storagePreviewBytes(dim)),
+    chapters: PROJECTED_CHAPTERS,
+  })
+}
+
+function customErrorText(
+  failure: Extract<CustomDimResult, { ok: false }>,
+  nativeDim: number | undefined,
+): string {
+  return failure.reason === 'not-below-native' && nativeDim != null
+    ? t('wizard:memoryCost.customErrorTooLarge', { native: nativeDim })
+    : t('wizard:memoryCost.customError')
+}
+
+type RadioRowProps = {
+  label: string
+  selected: boolean
+  suggested: boolean
+  preview?: string
+  onSelect: () => void
+}
+
+function RadioRow({ label, selected, suggested, preview, onSelect }: RadioRowProps) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ checked: selected }}
+      // RN-Web drops accessibilityState from the DOM; aria-checked is what web reads.
+      aria-checked={selected}
+      onPress={onSelect}
+      className="flex-row items-center gap-3 py-row-y-sm"
+    >
+      <View
+        className={cn(
+          'h-4 w-4 items-center justify-center rounded-full border',
+          selected ? 'border-accent' : 'border-border-strong',
+        )}
+      >
+        {selected ? <View className="h-2 w-2 rounded-full bg-accent" /> : null}
+      </View>
+      <Text className="flex-1 text-sm text-fg-primary">{label}</Text>
+      {preview != null ? (
+        <Text size="xs" variant="muted">
+          {preview}
+        </Text>
+      ) : null}
+      {suggested ? (
+        <Text size="xs" className="text-accent">
+          {t('wizard:memoryCost.suggested')}
+        </Text>
+      ) : null}
+    </Pressable>
+  )
+}
+
+export function EffectiveDimPicker({
+  capabilities,
+  value,
+  suggestion,
+  onChange,
+  onCustomInvalidChange,
+  testID,
+}: EffectiveDimPickerProps): ReactElement {
+  const ladder = dimLadder(capabilities)
+  const nativeDim = capabilities.embeddingDim
+  const isOffLadder = (dim: number | null): dim is number => dim != null && !ladder.includes(dim)
+
+  const [customOpen, setCustomOpen] = useState(false)
+  const [customRaw, setCustomRaw] = useState(() => (isOffLadder(value) ? String(value) : ''))
+  // Picks handed to onChange whose `value` hasn't come back yet: a host may write asynchronously.
+  const [pending, setPending] = useState<readonly (number | null)[]>([])
+  // Synced during render, as NumberInput does. A `value` that isn't a pending pick landing came
+  // from the host (a pre-selection, a model change), so the draft follows it instead of going stale.
+  const [syncedValue, setSyncedValue] = useState(value)
+  if (value !== syncedValue) {
+    setSyncedValue(value)
+    const landed = pending.indexOf(value)
+    if (landed >= 0) {
+      setPending(pending.slice(landed + 1))
+    } else {
+      setPending([])
+      setCustomOpen(false)
+      setCustomRaw(isOffLadder(value) ? String(value) : '')
+    }
+  }
+
+  const customActive = customOpen || isOffLadder(value)
+  const draft = validateCustomDim(customRaw, nativeDim)
+  const customInvalid = customActive && !draft.ok
+
+  useEffect(() => {
+    onCustomInvalidChange?.(customInvalid)
+  }, [customInvalid, onCustomInvalidChange])
+  useEffect(() => () => onCustomInvalidChange?.(false), [onCustomInvalidChange])
+
+  const intended = pending.length > 0 ? pending[pending.length - 1] : value
+  const emit = (dim: number | null) => {
+    if (dim === intended) return
+    setPending((prev) => [...prev, dim])
+    onChange(dim)
+  }
+
+  const selectDim = (dim: number | null) => {
+    setCustomOpen(false)
+    emit(dim)
+  }
+
+  const applyDraft = (raw: string) => {
+    const result = validateCustomDim(raw, nativeDim)
+    if (result.ok) emit(result.dim)
+  }
+
+  const openCustom = () => {
+    setCustomOpen(true)
+    applyDraft(customRaw)
+  }
+
+  const onCustomChange = (raw: string) => {
+    setCustomRaw(raw)
+    applyDraft(raw)
+  }
+
+  const customError = customActive && !draft.ok ? customErrorText(draft, nativeDim) : null
+
+  return (
+    <View testID={testID} className="gap-3">
+      <View accessibilityRole="radiogroup" aria-label={t('wizard:memoryCost.effectiveDimLabel')}>
+        {ladder.map((dim) => (
+          <RadioRow
+            key={dim}
+            label={t('wizard:memoryCost.dimOption', { dim })}
+            selected={!customActive && value === dim}
+            suggested={suggestion === dim}
+            preview={previewLabel(dim)}
+            onSelect={() => selectDim(dim)}
+          />
+        ))}
+        <RadioRow
+          label={t('wizard:memoryCost.nativeOption', { dim: nativeDim })}
+          selected={!customActive && value == null}
+          suggested={suggestion == null}
+          preview={nativeDim != null ? previewLabel(nativeDim) : undefined}
+          onSelect={() => selectDim(null)}
+        />
+        <RadioRow
+          label={t('wizard:memoryCost.customOption')}
+          selected={customActive}
+          suggested={false}
+          preview={customActive && draft.ok ? previewLabel(draft.dim) : undefined}
+          onSelect={openCustom}
+        />
+      </View>
+
+      {customActive ? (
+        <View className="gap-1">
+          <Input
+            testID="memory-cost-custom"
+            value={customRaw}
+            onChangeText={onCustomChange}
+            onFocus={openCustom}
+            keyboardType="number-pad"
+            placeholder={t('wizard:memoryCost.customPlaceholder')}
+            aria-label={t('wizard:memoryCost.customOption')}
+            aria-invalid={customError != null}
+          />
+          {customError != null ? (
+            <Text size="xs" className="text-danger">
+              {customError}
+            </Text>
+          ) : null}
+          <Text size="xs" variant="muted">
+            {t('wizard:memoryCost.customCaveat')}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  )
+}

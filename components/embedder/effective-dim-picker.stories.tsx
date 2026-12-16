@@ -1,0 +1,127 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { useState } from 'react'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
+
+import { Button } from '@/components/ui/button'
+import { Text } from '@/components/ui/text'
+
+import { EffectiveDimPicker } from './effective-dim-picker'
+
+const CAPS = { matryoshkaSupported: true, matryoshkaDims: [512, 1024], embeddingDim: 1536 }
+
+type HarnessProps = {
+  initial: number | null
+  /** What `Set from outside` writes. */
+  outside: number | null
+  /** Hold each write until `Land next write`, oldest first. */
+  queued?: boolean
+  onChange: (dim: number | null) => void
+  onCustomInvalidChange: (invalid: boolean) => void
+}
+
+function Harness({
+  initial,
+  outside,
+  queued = false,
+  onChange,
+  onCustomInvalidChange,
+}: HarnessProps) {
+  const [value, setValue] = useState(initial)
+  const [queue, setQueue] = useState<(number | null)[]>([])
+  return (
+    <View className="w-[480px] gap-4 rounded-md bg-bg-base p-6">
+      <EffectiveDimPicker
+        capabilities={CAPS}
+        value={value}
+        suggestion={null}
+        onChange={(dim) => {
+          onChange(dim)
+          if (queued) setQueue((prev) => [...prev, dim])
+          else setValue(dim)
+        }}
+        onCustomInvalidChange={onCustomInvalidChange}
+      />
+      <Button testID="set-from-outside" onPress={() => setValue(outside)}>
+        <Text>Set from outside</Text>
+      </Button>
+      <Button
+        testID="land-next-write"
+        onPress={() => {
+          if (queue.length === 0) return
+          setValue(queue[0])
+          setQueue(queue.slice(1))
+        }}
+      >
+        <Text>Land next write</Text>
+      </Button>
+    </View>
+  )
+}
+
+const meta: Meta<typeof Harness> = {
+  title: 'Compounds/Embedder/EffectiveDimPicker',
+  component: Harness,
+  parameters: { layout: 'centered' },
+  args: { initial: null, outside: null, onChange: fn(), onCustomInvalidChange: fn() },
+}
+
+export default meta
+type Story = StoryObj<typeof Harness>
+
+export const OutsideOffLadderValueFillsTheDraft: Story = {
+  args: { initial: null, outside: 768 },
+  play: async ({ args }) => {
+    expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('set-from-outside'))
+    expect(await screen.findByTestId('memory-cost-custom')).toHaveValue('768')
+    expect(screen.queryByText('Enter a positive whole number.')).not.toBeInTheDocument()
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+export const OutsideChangeClearsAStaleDraft: Story = {
+  args: { initial: 512, outside: 1024 },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), 'abc')
+    expect(await screen.findByText('Enter a positive whole number.')).toBeInTheDocument()
+    await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(true))
+
+    await userEvent.click(screen.getByTestId('set-from-outside'))
+    await waitFor(() => expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument())
+    expect(screen.queryByText('Enter a positive whole number.')).not.toBeInTheDocument()
+    await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(false))
+
+    await userEvent.click(screen.getByText('Custom…'))
+    expect(await screen.findByTestId('memory-cost-custom')).toHaveValue('')
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+export const RepickingTheCurrentValueCallsNothing: Story = {
+  args: { initial: 512 },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('512 dim'))
+    await userEvent.click(screen.getByText('1024 dim'))
+    expect(args.onChange).toHaveBeenCalledTimes(1)
+    expect(args.onChange).toHaveBeenCalledWith(1024)
+  },
+}
+
+export const QueuedWritesKeepTheTypedDraft: Story = {
+  args: { initial: 512, queued: true },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '768')
+    expect(args.onChange).toHaveBeenNthCalledWith(1, 7)
+    expect(args.onChange).toHaveBeenNthCalledWith(2, 76)
+    expect(args.onChange).toHaveBeenNthCalledWith(3, 768)
+
+    for (let landed = 1; landed <= 3; landed++) {
+      await userEvent.click(screen.getByTestId('land-next-write'))
+      expect(screen.getByTestId('memory-cost-custom')).toHaveValue('768')
+    }
+    expect(screen.queryByText('Enter a positive whole number.')).not.toBeInTheDocument()
+  },
+}

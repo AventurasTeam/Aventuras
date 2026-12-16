@@ -1,24 +1,30 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { View } from 'react-native'
-import { expect, screen, userEvent } from 'storybook/test'
+import { expect, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { wizardStore } from '@/lib/stores'
 
 import { MemoryCostDisclosure } from './memory-cost-disclosure'
 
-// Probed at 3072, so all three rungs sit below native and the disclosure shows.
-const MATRYOSHKA_CAPS = {
-  matryoshkaSupported: true,
-  matryoshkaDims: [512, 1024, 2048],
-  embeddingDim: 3072,
+// Native 1536 with two rungs below it. `embeddingDim` lands only once a probe has
+// run; without it the disclosure stays hidden.
+const CAPS = { matryoshkaSupported: true, matryoshkaDims: [512, 1024], embeddingDim: 1536 }
+
+const PHONE = { viewport: { value: 'phone390' } }
+const DESKTOP = { viewport: { value: 'desktop' } }
+
+const header = (selection: string) => `Memory cost (advanced) — ${selection}`
+
+// The header is the disclosure's only button, expanded or collapsed.
+async function toggle() {
+  await userEvent.click(screen.getByRole('button'))
 }
-// Probed lower: 2048 drops off the ladder and is the ceiling a custom dim must stay under.
-const PROBED_CAPS = { ...MATRYOSHKA_CAPS, embeddingDim: 2048 }
 
 const meta: Meta<typeof MemoryCostDisclosure> = {
   title: 'Compounds/Wizard/MemoryCostDisclosure',
   component: MemoryCostDisclosure,
   parameters: { layout: 'centered' },
+  args: { embeddingBackend: 'provider', capabilities: CAPS, defaultEffectiveDim: undefined },
   decorators: [
     (Story) => (
       <View className="w-[560px] rounded-md bg-bg-base p-6">
@@ -34,94 +40,159 @@ const meta: Meta<typeof MemoryCostDisclosure> = {
 export default meta
 type Story = StoryObj<typeof MemoryCostDisclosure>
 
-// Local backend hides the lever entirely (bundled small model isn't worth
-// truncating), so nothing renders.
 export const HiddenForLocalBackend: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="local" capabilities={MATRYOSHKA_CAPS} />,
+  args: { embeddingBackend: 'local' },
   play: async () => {
     expect(screen.queryByTestId('memory-cost-disclosure')).not.toBeInTheDocument()
   },
 }
 
-// A non-Matryoshka provider model also hides it.
 export const HiddenWithoutMatryoshka: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={undefined} />,
+  args: { capabilities: undefined },
+  play: async () => {
+    expect(screen.queryByTestId('memory-cost-disclosure')).not.toBeInTheDocument()
+  },
+}
+
+export const HiddenWithoutEmbeddingDim: Story = {
+  args: { capabilities: { matryoshkaSupported: true, matryoshkaDims: [512, 1024] } },
+  play: async () => {
+    expect(screen.queryByTestId('memory-cost-disclosure')).not.toBeInTheDocument()
+  },
+}
+
+export const HiddenWithNoRungBelowNative: Story = {
+  args: {
+    capabilities: { matryoshkaSupported: true, matryoshkaDims: [1536, 2048], embeddingDim: 1536 },
+  },
   play: async () => {
     expect(screen.queryByTestId('memory-cost-disclosure')).not.toBeInTheDocument()
   },
 }
 
 export const CollapsedByDefault: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={MATRYOSHKA_CAPS} />,
   play: async () => {
     expect(await screen.findByTestId('memory-cost-disclosure')).toBeInTheDocument()
-    expect(screen.getByText(/Memory cost \(advanced\)/)).toBeInTheDocument()
-    // Body copy stays hidden until the header is toggled open.
-    expect(screen.queryByText(/Provider model supports Matryoshka/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Provider model supports Matryoshka/)).not.toBeVisible()
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
   },
 }
 
 export const ExpandedWithLadder: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={MATRYOSHKA_CAPS} />,
+  globals: DESKTOP,
   play: async () => {
-    await userEvent.click(screen.getByRole('button'))
-    expect(await screen.findByText(/Provider model supports Matryoshka/)).toBeInTheDocument()
+    await toggle()
+    expect(await screen.findByText(/Provider model supports Matryoshka/)).toBeVisible()
     expect(screen.getByText('512 dim')).toBeInTheDocument()
     expect(screen.getByText('1024 dim')).toBeInTheDocument()
-    expect(screen.getByText('2048 dim')).toBeInTheDocument()
-    expect(screen.getByText('Native dim')).toBeInTheDocument()
-    // The platform suggestion annotates exactly one row (native on desktop,
-    // a curated dim on mobile) — either way the tag renders once.
-    expect(screen.getByText('← suggested')).toBeInTheDocument()
-    // Per-row storage preview quotes the projected story length
-    // (512 dim × 4 bytes × 2250 rows ≈ 5 MB).
+    // A rung at native never gets its own row beside the native one.
+    expect(screen.queryByText('1536 dim')).not.toBeInTheDocument()
+    // Desktop suggests native: one marker, on the native row, which reads the probed dim.
+    const native = screen.getByRole('radio', { name: /^1536 dim \(native\)/ })
+    expect(within(native).getByText('1536 dim (native)')).toBeInTheDocument()
+    expect(within(native).getByText('← suggested')).toBeInTheDocument()
+    expect(screen.getAllByText('← suggested')).toHaveLength(1)
+    // dim × 4 bytes × 2250 rows: 512 → ~5 MB, 1024 → ~9 MB, 1536 → ~14 MB.
     expect(screen.getByText('~5 MB over 30 chapters')).toBeInTheDocument()
+    expect(screen.getByText('~9 MB over 30 chapters')).toBeInTheDocument()
+    expect(within(native).getByText('~14 MB over 30 chapters')).toBeInTheDocument()
   },
 }
 
-// Regression: a dim already chosen this session (touched) must not be stomped
-// by the platform pre-selection when the disclosure (re)mounts on step nav.
+export const AppDefaultPreselectedOnPhone: Story = {
+  globals: PHONE,
+  args: { defaultEffectiveDim: 512 },
+  play: async () => {
+    await waitFor(() => expect(wizardStore.getWizard().state.effectiveDim).toBe(512))
+    expect(await screen.findByText(header('512 dim'))).toBeInTheDocument()
+  },
+}
+
+export const AppDefaultPreselectedOnDesktop: Story = {
+  globals: DESKTOP,
+  args: { defaultEffectiveDim: 512 },
+  play: async () => {
+    await waitFor(() => expect(wizardStore.getWizard().state.effectiveDim).toBe(512))
+    expect(await screen.findByText(header('512 dim'))).toBeInTheDocument()
+  },
+}
+
+export const AppDefaultOutranksThePhoneSuggestion: Story = {
+  globals: PHONE,
+  args: { defaultEffectiveDim: 1024 },
+  play: async () => {
+    await waitFor(() => expect(wizardStore.getWizard().state.effectiveDim).toBe(1024))
+    expect(await screen.findByText(header('1024 dim'))).toBeInTheDocument()
+  },
+}
+
+export const AppDefaultAtNativeFallsBackOnPhone: Story = {
+  globals: PHONE,
+  args: { defaultEffectiveDim: 1536 },
+  play: async () => {
+    await waitFor(() => expect(wizardStore.getWizard().state.effectiveDim).toBe(512))
+    expect(await screen.findByText(header('512 dim'))).toBeInTheDocument()
+  },
+}
+
+export const AppDefaultAtNativeFallsBackOnDesktop: Story = {
+  globals: DESKTOP,
+  args: { defaultEffectiveDim: 1536 },
+  play: async () => {
+    await waitFor(() => expect(wizardStore.getWizard().state.effectiveDimTouched).toBe(true))
+    expect(wizardStore.getWizard().state.effectiveDim).toBeNull()
+    expect(await screen.findByText(header('using model native dim'))).toBeInTheDocument()
+  },
+}
+
+// The pre-selection lands after the picker mounted, so the draft resyncs to it.
+export const AppDefaultOffLadderShowsAsCustom: Story = {
+  globals: DESKTOP,
+  args: { defaultEffectiveDim: 768 },
+  play: async () => {
+    await waitFor(() => expect(wizardStore.getWizard().state.effectiveDim).toBe(768))
+    await toggle()
+    expect(await screen.findByTestId('memory-cost-custom')).toHaveValue('768')
+    expect(screen.queryByText('Enter a positive whole number.')).not.toBeInTheDocument()
+    expect(wizardStore.getWizard().customDimInvalid).toBe(false)
+  },
+}
+
+// A dim already chosen this session (touched) outranks both the app default and the
+// platform suggestion when the disclosure (re)mounts on step nav.
 export const RespectsTouchedSelection: Story = {
   beforeEach: () => {
     wizardStore.reset()
-    // Simulate an explicit earlier pick that differs from the platform
-    // suggestion the effect would otherwise apply.
-    wizardStore.setEffectiveDim(512)
+    wizardStore.setEffectiveDim(1024)
   },
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={MATRYOSHKA_CAPS} />,
+  args: { defaultEffectiveDim: 512 },
   play: async () => {
-    await screen.findByTestId('memory-cost-disclosure')
-    // Mount ran the pre-selection effect; the touched gate kept the pick intact.
-    expect(wizardStore.getWizard().state.effectiveDim).toBe(512)
-    expect(await screen.findByText(/512 dim/)).toBeInTheDocument()
+    // The click flushes the mount's effects before it renders.
+    await toggle()
+    expect(wizardStore.getWizard().state.effectiveDim).toBe(1024)
+    expect(screen.getByText(header('1024 dim'))).toBeInTheDocument()
   },
 }
 
-// Emptying the custom field leaves an unparseable draft while the store keeps the
-// last valid dim. If that dim is on the ladder, a step-nav remount renders the
-// ladder pick and no custom input — so the flag must not survive to block Finish
-// over an error message that is nowhere on screen.
+// A flag left set by an earlier mount must not block Finish once its field is gone.
 export const InvalidDraftClearedOnRemount: Story = {
   beforeEach: () => {
     wizardStore.reset()
     wizardStore.setEffectiveDim(512)
     wizardStore.setCustomDimInvalid(true)
   },
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={MATRYOSHKA_CAPS} />,
   play: async () => {
     await screen.findByTestId('memory-cost-disclosure')
+    await waitFor(() => expect(wizardStore.getWizard().customDimInvalid).toBe(false))
     expect(wizardStore.getWizard().state.effectiveDim).toBe(512)
     expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
-    expect(wizardStore.getWizard().customDimInvalid).toBe(false)
   },
 }
 
 export const CustomInputError: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={MATRYOSHKA_CAPS} />,
   play: async () => {
-    await userEvent.click(screen.getByRole('button'))
+    await toggle()
     await userEvent.click(await screen.findByText('Custom…'))
-    // Canon quality-cliff caveat rides alongside the custom input.
     expect(
       await screen.findByText(/Custom dims not on the model's curated ladder/),
     ).toBeInTheDocument()
@@ -133,37 +204,35 @@ export const CustomInputError: Story = {
   },
 }
 
-// Once a probe has answered the native dim, a custom pick above it is rejected:
-// truncation only shortens, so the service would clamp it and the stored setting
-// would misdescribe the vectors it produced.
-export const CustomAboveNativeDimIsRejected: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={PROBED_CAPS} />,
+export const CustomAtNativeIsRejected: Story = {
   play: async () => {
-    await userEvent.click(screen.getByRole('button'))
+    await toggle()
     await userEvent.click(await screen.findByText('Custom…'))
-    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '4096')
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '1536')
 
-    expect(await screen.findByText(/no larger than 2048/)).toBeInTheDocument()
-    expect(wizardStore.getWizard().customDimInvalid).toBe(true)
-    expect(wizardStore.getWizard().state.effectiveDim).not.toBe(4096)
+    expect(
+      await screen.findByText(
+        "Enter a whole number below 1536, the model's native dim; for 1536 itself, pick native.",
+      ),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(wizardStore.getWizard().customDimInvalid).toBe(true))
+    expect(wizardStore.getWizard().state.effectiveDim).not.toBe(1536)
   },
 }
 
 export const BlankCustomSelectionIsInvalid: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={MATRYOSHKA_CAPS} />,
   play: async () => {
-    await userEvent.click(screen.getByRole('button'))
+    await toggle()
     await userEvent.click(await screen.findByText('Custom…'))
 
-    expect(wizardStore.getWizard().customDimInvalid).toBe(true)
+    await waitFor(() => expect(wizardStore.getWizard().customDimInvalid).toBe(true))
     expect(await screen.findByText('Enter a positive whole number.')).toBeInTheDocument()
   },
 }
 
 export const ReselectingCustomRestoresItsValidDraft: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={MATRYOSHKA_CAPS} />,
   play: async () => {
-    await userEvent.click(screen.getByRole('button'))
+    await toggle()
     await userEvent.click(await screen.findByText('Custom…'))
     await userEvent.type(await screen.findByTestId('memory-cost-custom'), '768')
     expect(wizardStore.getWizard().state.effectiveDim).toBe(768)
@@ -173,6 +242,26 @@ export const ReselectingCustomRestoresItsValidDraft: Story = {
 
     await userEvent.click(screen.getByText('Custom…'))
     expect(wizardStore.getWizard().state.effectiveDim).toBe(768)
-    expect(wizardStore.getWizard().customDimInvalid).toBe(false)
+    await waitFor(() => expect(wizardStore.getWizard().customDimInvalid).toBe(false))
+  },
+}
+
+// wizard.md → Validation gate on Finish: the draft keeps blocking Finish while the
+// section is collapsed, and is still there when it reopens.
+export const CollapsingKeepsAnInvalidDraftBlocking: Story = {
+  globals: DESKTOP,
+  play: async () => {
+    await toggle()
+    await userEvent.click(await screen.findByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), 'abc')
+    await waitFor(() => expect(wizardStore.getWizard().customDimInvalid).toBe(true))
+
+    await toggle()
+    expect(screen.getByText(/Provider model supports Matryoshka/)).not.toBeVisible()
+    expect(wizardStore.getWizard().customDimInvalid).toBe(true)
+
+    await toggle()
+    expect(screen.getByTestId('memory-cost-custom')).toHaveValue('abc')
+    expect(screen.getByText('Enter a positive whole number.')).toBeVisible()
   },
 }

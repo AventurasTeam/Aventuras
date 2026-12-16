@@ -830,7 +830,7 @@ slice-planning gate forces its resolution before that slice is planned.
   a pick among its copies: the model-size formatter
   (`components/compounds/curated-model-picker.tsx:10` copies
   `embedding-models-panel.tsx:102`, and
-  `components/wizard/memory-cost-disclosure.tsx`'s `formatStorage` is a
+  `components/embedder/effective-dim-picker.tsx`'s `formatStorage` is a
   third; the panel imports the picker, so neither can host it);
   `resolveBridge` (`lib/embedder/download/import-pick.ts:6` copies
   `lib/embedder/download/driver.ts:22`, and `lib/embedder/local/runtime.ts:21`
