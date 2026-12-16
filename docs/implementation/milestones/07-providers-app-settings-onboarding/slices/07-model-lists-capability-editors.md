@@ -820,6 +820,14 @@ window` with its own `t()`; no label prop. The Acceptance criterion's
   "calls the entry-scoped handler with its entry id" became "with the
   entry's `modelRef`". On native an absent `modelRef` crosses expo-dom's
   bridge as `null`, which `setWindowHref` accepts.
+- **A double press as the rows move (R12).** For the developer's
+  200 ms after one of a section's own row writes (`×`, the star, a
+  badge) changes its shown rows' ids or order, those controls in that
+  section drop presses, so a double-click's second click can't act on
+  the row that moved under it. A refresh or probe landing alone opens
+  no window; the window chip and the add control stay out of it. The
+  window covers a native double tap, which ignoring a web
+  double-click's second click would not.
 - **The toast's leave check holds the story busy (Q3, provisional).**
   The E2E presses the truncation toast's `Set window` while a held
   classifier pass keeps the story busy, so its "no leave dialog" check

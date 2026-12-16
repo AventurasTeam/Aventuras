@@ -212,7 +212,11 @@ models →` toggle that expands to a search + filter view of the
     cached entry when the last fetch didn't list it (a dimension probe
     appended it, or a refresh kept it only because the id is custom),
     so the row goes at once; an entry the last fetch listed stays, and
-    its row with it, now without `×`.
+    its row with it, now without `×`. For 200 ms after the star, a
+    badge or `×` changes which rows the section shows or their order,
+    those controls in that section ignore presses, so a double-click's
+    second click can't act on the row that moved under it; rows a
+    refresh or probe moves on its own start no such pause.
   - **Threshold for showing "View all"** — a section of at most 10
     models (e.g., a local Ollama instance with 3 models) skips the
     favorites/all distinction and shows its full list inline; each
