@@ -510,3 +510,28 @@ export const AWriteFailingAfterTheEditorClosedToasts: Story = {
     }
   },
 }
+
+/** With no field to take it, focus lands on the switch when `Probe now` disables under it. */
+export const FocusStaysInTheEditorWhenProbeNowDisables: Story = {
+  args: { initialNativeDim: undefined, onProbe: fn(() => heldProbe.promise) },
+  beforeEach: () => {
+    heldProbe = deferred()
+  },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    expect(within(dialog).queryByLabelText(COPY.dims)).toBeNull()
+    const toggle = within(dialog).getByRole('switch', { name: COPY.enable })
+    const probe = within(dialog).getByRole('button', { name: COPY.probeNow })
+    probe.focus()
+    await expect(probe).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await expect(await within(dialog).findByText(COPY.probing, {}, WAIT)).toBeVisible()
+    await waitFor(() => expect(isDisabled(probe)).toBe(true), WAIT)
+    await expect(toggle).toHaveFocus()
+
+    heldProbe.resolve({ ok: false, kind: 'call', message: 'HTTP 500 from /embeddings' })
+    await expect(await within(dialog).findByText(COPY.callFailed, {}, WAIT)).toBeVisible()
+    await expect(toggle).toHaveFocus()
+  },
+}

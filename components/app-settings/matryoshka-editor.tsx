@@ -230,6 +230,7 @@ export function MatryoshkaEditor({
   // Counts opens: a write acts on the editor only if no close and reopen came between.
   const session = useRef(0)
   const fieldId = useId()
+  const switchBoxId = useId()
   const badge = matryoshkaBadge(detected, override, nativeDim)
   const storedOn = (override?.matryoshkaSupported ?? detected?.matryoshkaSupported) === true
   const [enabled, setEnabled] = useState(storedOn)
@@ -265,9 +266,14 @@ export function MatryoshkaEditor({
     onEditorOpenChange?.(open)
   }
 
-  // Chromium blurs a button the moment it disables; the field outlives the write or the probe.
+  // Chromium blurs a button the moment it disables: the field takes focus, or with the switch off
+  // and no field shown, the switch, which is always mounted.
   const keepFocus = () => {
-    if (Platform.OS === 'web') document.getElementById(fieldId)?.focus()
+    if (Platform.OS !== 'web') return
+    const target =
+      document.getElementById(fieldId) ??
+      document.getElementById(switchBoxId)?.querySelector<HTMLElement>('[role="switch"]')
+    target?.focus()
   }
 
   const write = async (kind: MatryoshkaWrite, change: MatryoshkaOverrideWrite) => {
@@ -380,12 +386,14 @@ export function MatryoshkaEditor({
             {probe.status === 'failed' ? <ProbeFailureText failure={probe.failure} /> : null}
           </View>
         </View>
-        <SwitchRow
-          label={t('settings:providers.matryoshka.enable')}
-          hint={t('settings:providers.matryoshka.disclaimer')}
-          checked={enabled}
-          onCheckedChange={setEnabled}
-        />
+        <View nativeID={switchBoxId}>
+          <SwitchRow
+            label={t('settings:providers.matryoshka.enable')}
+            hint={t('settings:providers.matryoshka.disclaimer')}
+            checked={enabled}
+            onCheckedChange={setEnabled}
+          />
+        </View>
         {enabled ? (
           <View className="gap-1">
             <FormRow
