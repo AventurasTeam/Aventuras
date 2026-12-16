@@ -99,6 +99,22 @@ async function hydrateProviderDefaults(): Promise<void> {
   }))
 }
 
+// A provider template holding a default effectiveDim, as App Settings · Memory stores one.
+async function hydrateProviderDefaultsWithDim(): Promise<void> {
+  await hydrateAppSettings(async () => ({
+    ...APP_SETTINGS_DEFAULTS,
+    embeddingModelId: 'app-embed',
+    embeddingProviderId: 'prov_app',
+    defaultStorySettings: {
+      ...APP_SETTINGS_DEFAULTS.defaultStorySettings,
+      classifierCadence: 11,
+      embeddingBackend: 'provider',
+      effectiveDim: 512,
+    },
+    defaultSuggestionCategories: CURRENT_SUGGESTION_CATEGORIES,
+  }))
+}
+
 // Mirrors what hydrateCurrentDefaults() puts in the app-settings store, so the
 // "rebuilds current defaults" assertions can reconstruct resetStorySettings'
 // expected output byte-for-byte.
@@ -413,6 +429,52 @@ describe('resetStorySettings', () => {
     expect(recovered.settings?.embedding_provider_id).toBe('prov_1')
     expect(recovered.settings?.effectiveDim).toBe(512)
     expect(recovered.settings?.classifierCadence).toBe(11)
+  })
+
+  it("keeps a repaired story's own effectiveDim over the template's", async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await db.insert(stories).values({
+      id: 'story_1',
+      title: 'Broken',
+      status: 'active',
+      definition: STORY_DEFINITION,
+      settings: seedSettings('adventure', 2, 'old-embed'),
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    sqlite.exec(
+      `UPDATE stories SET settings = '{"classifierCadence":"broken","embeddingBackend":"provider","embedding_model_id":"text-embedding-3-small","embedding_provider_id":"prov_1","effectiveDim":1024}' WHERE id = 'story_1'`,
+    )
+    await hydrateProviderDefaultsWithDim()
+
+    await resetStorySettings('story_1', { db, runInTransaction }, 99)
+
+    const [recovered] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(recovered.settings?.effectiveDim).toBe(1024)
+  })
+
+  // Its vectors are native: rebuilding it at the template's 512 would misdescribe every one.
+  it('repairs a story on native vectors to no effectiveDim over a template holding one', async () => {
+    const { db, sqlite, runInTransaction } = await createTestDb()
+    await db.insert(stories).values({
+      id: 'story_1',
+      title: 'Broken',
+      status: 'active',
+      definition: STORY_DEFINITION,
+      settings: seedSettings('adventure', 2, 'old-embed'),
+      createdAt: 1,
+      updatedAt: 1,
+    })
+    sqlite.exec(
+      `UPDATE stories SET settings = '{"classifierCadence":"broken","embeddingBackend":"provider","embedding_model_id":"text-embedding-3-small","embedding_provider_id":"prov_1"}' WHERE id = 'story_1'`,
+    )
+    await hydrateProviderDefaultsWithDim()
+
+    await resetStorySettings('story_1', { db, runInTransaction }, 99)
+
+    const [recovered] = await db.select().from(stories).where(eq(stories.id, 'story_1'))
+    expect(recovered.settings?.embedding_model_id).toBe('text-embedding-3-small')
+    expect(Object.hasOwn(recovered.settings!, 'effectiveDim')).toBe(false)
   })
 
   // Mirrors setEmbeddingTargetOp's flip: truncation is provider-only, so on local

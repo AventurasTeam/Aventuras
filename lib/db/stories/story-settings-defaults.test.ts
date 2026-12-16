@@ -140,6 +140,20 @@ describe('buildStorySettings', () => {
     expect(buildStorySettings('adventure', app(), null).effectiveDim).toBeUndefined()
     expect(buildStorySettings('adventure', app()).effectiveDim).toBeUndefined()
   })
+
+  // The template is App Settings' default dim; a story resolving to native must not inherit it.
+  it('drops a stored default effectiveDim when the story resolves to native', () => {
+    const template = app({ defaultStorySettings: { effectiveDim: 512 } })
+    expect(Object.hasOwn(buildStorySettings('adventure', template, null), 'effectiveDim')).toBe(
+      false,
+    )
+    expect(Object.hasOwn(buildStorySettings('adventure', template), 'effectiveDim')).toBe(false)
+  })
+
+  it("stores the story's own effectiveDim over a stored default", () => {
+    const template = app({ defaultStorySettings: { effectiveDim: 512 } })
+    expect(buildStorySettings('adventure', template, 1024).effectiveDim).toBe(1024)
+  })
 })
 
 describe('buildStorySettings — suggestion palette', () => {

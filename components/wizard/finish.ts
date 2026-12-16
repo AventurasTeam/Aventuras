@@ -30,6 +30,7 @@ import {
   EmbedderCallError,
   EmbedderInitError,
   clampEffectiveDim,
+  disclosureVisible,
   getCatalogEntry,
   resolveEmbedderConfig,
   resolveEmbedderGate,
@@ -256,10 +257,8 @@ export async function finishWizard(
   if (invalidCastRowIds(s.cast).length > 0) reasons.push('cast')
   if (invalidLoreRowIds(s.lore).length > 0) reasons.push('lore')
 
-  // effectiveDim only means something for a provider-backed Matryoshka model; if
-  // the app default swapped to a non-Matryoshka model/backend mid-session, the
-  // hidden disclosure can't clear the stale pick, so drop it to native (canon:
-  // the flag governs new-story creation) rather than committing/validating it.
+  // A dim commits only where the disclosure would show it, below a probed native dim: a default
+  // model swapped mid-session hides the disclosure, which can't clear the stale pick itself.
   const embeddingCapabilities =
     appDefaults.defaultStorySettings.embeddingBackend === 'provider' &&
     appDefaults.embeddingProviderId != null &&
@@ -270,13 +269,16 @@ export async function finishWizard(
           appDefaults.providers,
         )
       : undefined
-  const matryoshkaApplicable = embeddingCapabilities?.matryoshkaSupported === true
+  const visible = disclosureVisible(
+    { embeddingBackend: appDefaults.defaultStorySettings.embeddingBackend ?? 'local' },
+    embeddingCapabilities,
+  )
   // Clamped, not rejected: the disclosure is hidden on a non-applicable model and
   // collapsed by default, so a working state carrying a dim above the CURRENT
   // model's native ceiling would fail an invisible field. Degrading to native
   // matches what the embed service produces either way.
   const effectiveDim = clampEffectiveDim(
-    matryoshkaApplicable ? s.effectiveDim : null,
+    visible ? s.effectiveDim : null,
     embeddingCapabilities?.embeddingDim,
   )
   // Backstop: the disclosure keeps only valid dims (or null), but a corrupt
@@ -372,7 +374,7 @@ export async function finishWizard(
     {
       installedLocal: appDefaults.installedLocal,
       providerDim: embeddingCapabilities?.embeddingDim,
-      matryoshkaSupported: matryoshkaApplicable,
+      matryoshkaSupported: embeddingCapabilities?.matryoshkaSupported === true,
     },
   )
   if (!embedResolution.ok) {
