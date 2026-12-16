@@ -858,6 +858,35 @@ export const SecondLandingOnPhoneWaitsForTheFirstSheet: Story = {
   },
 }
 
+// A third landing during the first Sheet's exit finds no editor open, and still waits for that exit.
+export const ThirdLandingOnPhoneWaitsForTheFirstSheet: Story = {
+  globals: PHONE,
+  render: () => <LandingHost />,
+  beforeEach: landingSeed([SMALL]),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    const first = { name: windowTitle('alpha') }
+    const third = { name: windowTitle('beta') }
+    land({ kind: 'edit-window', providerId: SMALL.id, modelId: 'alpha' })
+    await expect(await screen.findByRole('dialog', first, WAIT)).toBeVisible()
+
+    land({ kind: 'edit-window', providerId: SMALL.id, modelId: 'gamma' })
+    await settle(50)
+    land({ kind: 'edit-window', providerId: SMALL.id, modelId: 'beta' })
+
+    await waitFor(() => {
+      const shown = screen.queryByRole('dialog', third)
+      if (shown !== null) expect(screen.queryByRole('dialog', first)).toBeNull()
+      expect(shown).not.toBeNull()
+    }, WAIT)
+
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog', third)).toBeNull(), WAIT)
+    await settle(1000)
+    expect(screen.queryByRole('dialog', first)).toBeNull()
+  },
+}
+
 export const LandingOnAGoneProviderToasts: Story = {
   render: () => <LandingHost />,
   beforeEach: landingSeed([SMALL]),

@@ -61,7 +61,10 @@ export type ModelSectionHandle = {
    */
   revealRow: (modelId: string) => Promise<View | null>
   openEditor: (modelId: string) => void
-  /** Closes the open editor; resolves once it is gone, a phone Sheet's exit included. */
+  /**
+   * Closes the open editor; resolves once it is gone, a phone Sheet's exit included, and so does
+   * a call that finds the editor an earlier one closed still exiting.
+   */
   closeEditor: () => Promise<void>
   /** Expands and resolves the add control's View; it shows highlighted until `clearHighlight` or the input takes focus. */
   highlightAddControl: () => Promise<View | null>
@@ -150,15 +153,29 @@ function useMountRegistry<T>() {
   return { refFor, get, waitFor }
 }
 
-/** Closes the tracked open editor; resolves once it is gone, or after MOUNT_WAIT_MS at most. */
+type EditorTracking = { openId: string | null; closing: Promise<void> | null }
+
+/**
+ * Closes the tracked open editor; resolves once it, and any editor a previous call closed, is gone,
+ * or after MOUNT_WAIT_MS at most.
+ */
 function closeTracked(
-  open: RefObject<string | null>,
+  tracking: RefObject<EditorTracking>,
   editorFor: (id: string) => RowEditorHandle | undefined,
 ): Promise<void> {
-  const id = open.current
-  open.current = null
-  const closing = id === null ? undefined : editorFor(id)?.close()
-  return closing === undefined ? Promise.resolve() : Promise.race([closing, wait(MOUNT_WAIT_MS)])
+  const state = tracking.current
+  const id = state.openId
+  state.openId = null
+  const exit = id === null ? undefined : editorFor(id)?.close()
+  if (exit === undefined) return state.closing ?? Promise.resolve()
+  const bounded = Promise.race([exit, wait(MOUNT_WAIT_MS)])
+  const closing =
+    state.closing === null ? bounded : Promise.all([state.closing, bounded]).then(() => {})
+  state.closing = closing
+  void closing.then(() => {
+    if (state.closing === closing) state.closing = null
+  })
+  return closing
 }
 
 function refusalLine(refusal: Refusal, modelId: string, typeName: string): string {
@@ -196,7 +213,7 @@ export function ModelSection({
   const [reveal, setReveal] = useState<{ modelId: string } | null>(null)
   const addInFlight = useRef(false)
   const listRef = useRef<ModelVirtualListHandle>(null)
-  const openEditorId = useRef<string | null>(null)
+  const editors = useRef<EditorTracking>({ openId: null, closing: null })
   const pendingReveal = useRef<PendingReveal | null>(null)
   const { refFor: rowRef, waitFor: waitForRow } = useMountRegistry<View>()
   const { refFor: anchorRef, waitFor: waitForAnchor } = useMountRegistry<View>()
@@ -219,7 +236,7 @@ export function ModelSection({
   useLayoutEffect(() => {
     if (seenShownKey.current === shownKey) return
     seenShownKey.current = shownKey
-    void closeTracked(openEditorId, editorFor)
+    void closeTracked(editors, editorFor)
   }, [shownKey, editorFor])
 
   // Runs after the commit that expanded the section and opened its list, so the list is mounted.
@@ -254,7 +271,7 @@ export function ModelSection({
         setReveal(request)
       }),
     openEditor: (modelId) => editorFor(modelId)?.open(),
-    closeEditor: () => closeTracked(openEditorId, editorFor),
+    closeEditor: () => closeTracked(editors, editorFor),
     highlightAddControl: () => {
       if (!section.available) return Promise.resolve(null)
       setExpanded(true)
@@ -265,8 +282,8 @@ export function ModelSection({
   }))
 
   const editorOpenChanged = (modelId: string, open: boolean) => {
-    if (open) openEditorId.current = modelId
-    else if (openEditorId.current === modelId) openEditorId.current = null
+    if (open) editors.current.openId = modelId
+    else if (editors.current.openId === modelId) editors.current.openId = null
   }
 
   const toggle = () => {
@@ -464,7 +481,7 @@ export function ModelSection({
           renderItem={renderRow}
           maxHeight={MODEL_LIST_HEIGHT}
           estimatedRowHeight={MODEL_ROW_ESTIMATE}
-          onUserScroll={() => void closeTracked(openEditorId, editorFor)}
+          onUserScroll={() => void closeTracked(editors, editorFor)}
           testID={sub('list')}
         />
       ) : (
