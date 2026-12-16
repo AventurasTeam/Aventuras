@@ -119,7 +119,8 @@ function WindowChip({ figure, className, ...slotProps }: WindowChipProps): React
 
 /**
  * The window chip and its editor (app-settings.md → Context window). Writes are the caller's and
- * hold the editor open; `failed` shows an inline error, or toasts if the editor already closed.
+ * hold the editor open; `failed` shows an inline error, or toasts if the editor already closed,
+ * reopened or not.
  */
 export function WindowEditor({
   modelId,
@@ -133,6 +134,8 @@ export function WindowEditor({
   const editor = useRef<RowEditorHandle>(null)
   const running = useRef(false)
   const isOpen = useRef(false)
+  // Counts opens: a write acts on the editor only if no close and reopen came between.
+  const session = useRef(0)
   const fieldId = useId()
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState<WindowWrite | null>(null)
@@ -154,6 +157,7 @@ export function WindowEditor({
   const changeOpen = (open: boolean) => {
     isOpen.current = open
     if (open) {
+      session.current += 1
       setDraft(configured === undefined ? '' : String(configured))
       setFailed(false)
     }
@@ -163,6 +167,7 @@ export function WindowEditor({
   const write = async (kind: WindowWrite, run: () => Promise<WindowWriteOutcome>) => {
     if (running.current) return
     running.current = true
+    const started = session.current
     // Chromium blurs a button the moment it disables; the field outlives the write.
     if (Platform.OS === 'web') document.getElementById(fieldId)?.focus()
     setBusy(kind)
@@ -175,8 +180,10 @@ export function WindowEditor({
     }
     running.current = false
     setBusy(null)
-    if (outcome !== 'failed') void editor.current?.close()
-    else if (isOpen.current) setFailed(true)
+    const sameSession = isOpen.current && session.current === started
+    if (outcome !== 'failed') {
+      if (sameSession) void editor.current?.close()
+    } else if (sameSession) setFailed(true)
     else toast.error(t(FAILED_AFTER_CLOSE[kind]))
   }
 

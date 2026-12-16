@@ -771,3 +771,51 @@ export const AClearDetectedFailingAfterTheEditorClosedToasts: Story = {
     }
   },
 }
+
+/** A write that lands after the editor closed and reopened leaves the new session open. */
+export const ASaveLandingAfterAReopenLeavesTheNewEditorOpen: Story = {
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const first = await openFromChip(CHIP.detected)
+    await userEvent.type(within(first).getByLabelText(COPY.input), '4096')
+    await userEvent.click(within(first).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(4_096), WAIT)
+    closeThroughHandle()
+    await expectClosed()
+    const reopened = await openFromChip(CHIP.detected)
+
+    held.resolve('ok')
+    await settle()
+
+    expect(screen.getByRole('dialog', { name: title() })).toBe(reopened)
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(true)
+  },
+}
+
+/** Its failure toasts, as one after a close does, and shows no line in the new session. */
+export const ASaveFailingAfterAReopenToasts: Story = {
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    const toasts = watchToasts()
+    try {
+      await waitForTier('desktop', WAIT)
+      const first = await openFromChip(CHIP.detected)
+      await userEvent.type(within(first).getByLabelText(COPY.input), '4096')
+      await userEvent.click(within(first).getByRole('button', { name: COPY.save }))
+      await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(4_096), WAIT)
+      closeThroughHandle()
+      await expectClosed()
+      const reopened = await openFromChip(CHIP.detected)
+
+      held.resolve('failed')
+
+      await waitFor(() => expect(toasts.read()).toEqual([['error', COPY.setWindowFailed]]), WAIT)
+      expect(within(reopened).queryByText(COPY.writeFailed)).toBeNull()
+    } finally {
+      toasts.stop()
+    }
+  },
+}
