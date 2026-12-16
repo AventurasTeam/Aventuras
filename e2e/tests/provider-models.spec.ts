@@ -202,7 +202,7 @@ test.describe.serial("App Settings · a provider card's model lists", () => {
     await appSettings.addCustomModel(embedding).click()
     await appSettings.addCustomModelInput(embedding).fill(CUSTOM_EMBEDDING_ID)
     await appSettings.addCustomModelSubmit(embedding).click()
-    // One write: the id and its override together.
+    // Both land: the id, and the override that files it under Embedding.
     await expect
       .poll(async () => {
         const provider = await readProvider(app)

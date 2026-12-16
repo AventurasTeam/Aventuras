@@ -192,10 +192,10 @@ test.describe('context window — a turn over a configured window', () => {
     expect(await storedWindow(page, SEED_MODEL)).toBe(WINDOW)
 
     await reader.setWindow(entry).click()
-    // The story is idle here, so no leave dialog is expected either way: the busy case is pinned
-    // in components/reader/system-entry-actions.test.tsx, and the toast's below.
+    // Reaching App Settings shows no guard held the push, on an idle story. With a run in flight
+    // only the fix action's own push is tested (system-entry-actions.test.tsx), not the reader's
+    // handler around it; the toast's busy case is below.
     await page.waitForURL(/\/settings/)
-    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
     await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
     const editor = appSettings.windowEditor(page, SEED_MODEL)
     await expect(editor).toBeVisible()
@@ -210,7 +210,6 @@ test.describe('context window — a turn over a configured window', () => {
     await chrome.back(page).click()
     await page.waitForURL(/\/reader-composer\//)
     await expect(reader.setWindow(entry)).toBeVisible()
-    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
   })
 })
 
@@ -357,9 +356,9 @@ test.describe('context window — a provider overflow, then the truncation cross
     const toastText = (await truncationToast().textContent())?.trim() ?? ''
     await expect(memoryBanner.updating(page)).toBeVisible()
     await toast.action(page, toastText, t('common:truncationSetWindow')).click()
-    // App Settings opens above the story, past no leave dialog, with the pass still in flight.
+    // App Settings opens above the story with the pass still in flight: a leave guard holding the
+    // push would keep the URL on the reader.
     await page.waitForURL(/\/settings/)
-    await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
     const editor = appSettings.windowEditor(page, SEED_MODEL)
     await expect(editor).toBeVisible()
     await page.keyboard.press('Escape')

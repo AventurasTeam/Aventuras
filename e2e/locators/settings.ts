@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 
+import type { BadgeCapability, BadgeVisual } from '@/components/app-settings/capability-badge'
 import type { ProviderType } from '@/lib/ai'
 import type { ReaderFontScale } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
@@ -8,7 +9,6 @@ import type { CuratedAccentSlot, ThemeNameKey } from '@/lib/themes'
 import { copyPattern, escapeRegExp, t } from '../harness/i18n'
 
 type ModelSectionKind = 'text' | 'embedding'
-type BadgeCapability = 'reasoning' | 'structuredOutput' | 'toolCalling'
 
 // A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
 // product bug; the provider card's and the add step's keys fail here instead.
@@ -19,6 +19,19 @@ function knownCopy(key: string): string {
   }
   return text
 }
+
+// Keyed so a state the badge gains fails the typecheck here.
+const BADGE_STATES = {
+  'detected-on': true,
+  'user-on': true,
+  off: true,
+  'user-off': true,
+  unknown: true,
+} as const satisfies Record<BadgeVisual, true>
+
+// Tier 3, section scope: both sections repeat `+ Add custom model id` and its input.
+const modelSectionOf = (card: Locator, section: ModelSectionKind): Locator =>
+  card.getByTestId(`model-section-${section}`)
 
 // The themes barrel loads react-native, which Playwright's Node can't parse, so the palette is
 // restated; a swatch's accessible name is its hex (color-picker.tsx).
@@ -110,21 +123,31 @@ export const appSettings = {
   modelsNotFetched: (card: Locator): Locator =>
     card.getByText(knownCopy('settings:providers.card.models.notFetched')),
 
-  // Tier 3, section scope: both sections repeat `+ Add custom model id` and its input.
-  modelSection: (card: Locator, section: ModelSectionKind): Locator =>
-    card.getByTestId(`model-section-${section}`),
+  modelSection: modelSectionOf,
 
-  // The toggle's name carries the count (`Text models · 3`), so its test id finds it.
+  // The toggle's name carries the count (`Text models · 3`), which the pattern leaves open.
   modelSectionHead: (card: Locator, section: ModelSectionKind): Locator =>
-    card.getByTestId(`model-section-${section}-head`),
+    modelSectionOf(card, section).getByRole('button', {
+      name: copyPattern('settings:providers.models.sections.headLabel', {
+        fixed: { name: knownCopy(`settings:providers.models.sections.${section}`) },
+        texts: ['count'],
+      }),
+    }),
 
   // Tier 3, virtualized-row anchor; the id is part of the test id.
   providerModelRow: (card: Locator, section: ModelSectionKind, modelId: string): Locator =>
     card.getByTestId(`model-row-${section}-${modelId}`),
 
-  // A badge's name follows its state, so its test id finds it in any.
-  badge: (row: Locator, capability: BadgeCapability): Locator =>
-    row.getByTestId(`model-badge-${capability}`),
+  // A badge's name follows its state, so any state's name for its capability finds it.
+  badge: (row: Locator, capability: BadgeCapability): Locator => {
+    const label = knownCopy(`settings:providers.models.badges.${capability}`)
+    const names = Object.keys(BADGE_STATES).map((visual) => {
+      const key = `settings:providers.models.badgeState.${visual}`
+      knownCopy(key)
+      return escapeRegExp(t(key, { capability: label }))
+    })
+    return row.getByRole('button', { name: new RegExp(`^(?:${names.join('|')})$`) })
+  },
 
   // The star is named for what a press does; either name finds it.
   favoriteStar: (row: Locator, modelId: string): Locator => {
@@ -143,8 +166,17 @@ export const appSettings = {
       )
   },
 
-  // The chip's name carries its figure and state, so its test id finds it in any.
-  windowChip: (row: Locator): Locator => row.getByTestId('model-window-chip'),
+  // The chip's name carries its figure and state, so each state's pattern finds it.
+  windowChip: (row: Locator): Locator => {
+    const chip = (key: string, numbers: string[] = []) =>
+      row.getByRole('button', {
+        name: copyPattern(`settings:providers.models.window.chip.${key}`, { numbers }),
+      })
+    knownCopy('settings:providers.models.window.chip.unknown')
+    return chip('configured', ['tokens'])
+      .or(chip('detected', ['tokens']))
+      .or(chip('unknown'))
+  },
 
   // A Popover on desktop, named for its model; it portals out of the row, so it is page-scoped.
   windowEditor: (page: Page, modelId: string): Locator => {
