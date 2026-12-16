@@ -224,7 +224,7 @@ describe('profileDraftToPatch', () => {
   })
 
   it('leaves a stored value outside the bounds alone when another field changes', () => {
-    const stale: ModelProfile = { ...FAST, timeout: 900, maxOutput: 100000 }
+    const stale: ModelProfile = { ...FAST, timeout: 1.5 }
     const draft = withSettings(profileCardDraftOf(stale), {
       ...profileCardDraftOf(stale).form.settings,
       temperature: 0.4,
@@ -298,6 +298,23 @@ describe('profileDraftFault', () => {
       kind: 'provider-gone',
       providerId: 'prov_gone',
     })
+  })
+
+  it('takes a changed model on a provider still stored', () => {
+    const draft = withModel(profileCardDraftOf(FAST), {
+      providerId: 'prov_local',
+      modelId: 'qwen-c',
+    })
+    expect(profileDraftFault(FAST, draft, CTX)).toBeNull()
+  })
+
+  it('judges only what changed: a stored value outside the bounds does not block another edit', () => {
+    const stale: ModelProfile = { ...FAST, timeout: 1.5 }
+    const draft = withSettings(profileCardDraftOf(stale), {
+      ...profileCardDraftOf(stale).form.settings,
+      temperature: 0.4,
+    })
+    expect(profileDraftFault(stale, draft, { profiles: [stale], providers: [LOCAL] })).toBeNull()
   })
 
   it('leaves an unchanged model on a gone provider to the card’s error state', () => {
