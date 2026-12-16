@@ -120,6 +120,20 @@ describe('resolveProvidersLanding — edit=window', () => {
     })
   })
 
+  it('names the model and the provider for a custom id filed under Embedding', () => {
+    const withEmbed: ProviderInstance = {
+      ...LOCAL,
+      customModelIds: ['my-finetune', 'my-embed'],
+      capabilityOverrides: { 'my-embed': { embedding: true } },
+    }
+    expect(resolveProvidersLanding(editWindow('prov_local', 'my-embed'), [withEmbed])).toEqual({
+      kind: 'model-not-in-text',
+      providerId: 'prov_local',
+      providerName: 'Local llama.cpp',
+      modelId: 'my-embed',
+    })
+  })
+
   it('opens an id an override of embedding false moved into Text', () => {
     const moved: ProviderInstance = {
       ...LOCAL,
