@@ -31,9 +31,10 @@ so an `undefined` argument arrives at the host as `null`.
   catch it host-side, log and toast there.
   `dismissSystemEntry` in `components/reader/system-entry-actions.tsx`
   is the worked example.
-- A host handler taking an optional argument normalizes `null` to
-  `undefined`, as `handleSetWindow` in
-  `app/reader-composer/[branchId].tsx` does.
+- A host handler taking an optional argument reads `null` as absent:
+  `handleSetWindow` in `app/reader-composer/[branchId].tsx` hands the
+  bridge's value to `setWindowHref`
+  (`components/reader/set-window.ts`), which tests `modelRef != null`.
 - This was read from the expo source. What the identity loss costs on a
   grown window was then measured on a device
   ([Slice 5.3's measure](../milestones/05-chapters-chapter-close/slices/03-reader-chapters.md#android-measure)),

@@ -104,7 +104,7 @@ import {
   settleLeadRefusal,
   type PassRefusal,
 } from '@/components/reader/send-run'
-import { setWindowHref, setWindowLabel } from '@/components/reader/set-window'
+import { pushSetWindow, setWindowLabel } from '@/components/reader/set-window'
 import {
   NO_STREAMING_TOKENS,
   withChunk,
@@ -1925,25 +1925,18 @@ function ReaderComposerBody({
   )
   const storyModels = openForBranch?.settings.models
   // The mark's model, else the narrative's as the story stands at the press. The bridge sends an
-  // absent model as null. Settles: a rejection would re-reject inside the WebView, unlogged.
+  // absent model as null.
   const handleSetWindow = useCallback(
-    async (modelRef: FailureModelRef | null | undefined) => {
-      try {
-        const { providers, profiles, assignments } = appSettingsStore.getAppSettings()
-        const href = setWindowHref(modelRef ?? undefined, 'narrative', {
-          providers,
-          profiles,
-          assignments,
-          storyModels,
-        })
-        guardEdit(() => router.push(href))
-      } catch (error: unknown) {
-        logger.error('reader.set_window_failed', {
-          branchId,
-          error: error instanceof Error ? error.message : String(error),
-        })
-      }
-    },
+    async (modelRef: FailureModelRef | null | undefined) =>
+      pushSetWindow({
+        modelRef,
+        readConfig: () => {
+          const { providers, profiles, assignments } = appSettingsStore.getAppSettings()
+          return { providers, profiles, assignments, storyModels }
+        },
+        push: (href) => guardEdit(() => router.push(href)),
+        branchId,
+      }),
     [branchId, storyModels, guardEdit, router],
   )
   // Editable-target exclusion keeps End moving the caret inside the composer.
