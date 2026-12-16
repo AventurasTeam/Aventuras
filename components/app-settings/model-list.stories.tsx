@@ -1095,14 +1095,13 @@ async function pressTwiceAsTheRowsMove(
   return under
 }
 
-/** The id of the Text row a control sits in. */
 const textRowOf = (control: HTMLElement) =>
   control
     .closest('[data-testid^="model-row-text-"]')
     ?.getAttribute('data-testid')
     ?.replace('model-row-text-', '')
 
-/** R12: the second click of a double-click on `×` lands on the next row's `×`, and is dropped. */
+/** The second click of a double-click on `×` lands on the next row's `×`, and is dropped. */
 export const DoubleClickOnRemoveTakesOneRow: Story = {
   args: { providerId: CUSTOMS.id, handlers: writingHandlers(CUSTOMS.id) },
   beforeEach: seed([CUSTOMS]),
@@ -1131,7 +1130,7 @@ export const DoubleClickOnRemoveTakesOneRow: Story = {
   },
 }
 
-/** R12: starring floats the row to the top; the second click lands on the next row's `☆`. */
+/** Starring floats the row to the top; the second click lands on the next row's `☆`. */
 export const DoubleClickOnTheStarStarsOneModel: Story = {
   args: { providerId: CUSTOMS.id, handlers: writingHandlers(CUSTOMS.id) },
   beforeEach: seed([CUSTOMS]),
@@ -1154,7 +1153,7 @@ export const DoubleClickOnTheStarStarsOneModel: Story = {
   },
 }
 
-/** R12: under `🧠`, turning a row's reasoning off filters it out; the next row's `🧠` slides in. */
+/** Under `🧠`, turning a row's reasoning off filters it out; the next row's `🧠` slides in. */
 export const DoubleClickOnABadgeUnderAChipFlipsOneRow: Story = {
   args: { providerId: FILTERS.id, handlers: writingHandlers(FILTERS.id) },
   beforeEach: seed([FILTERS]),
@@ -1182,7 +1181,7 @@ export const DoubleClickOnABadgeUnderAChipFlipsOneRow: Story = {
   },
 }
 
-/** R12: rows a refresh moves, with no write of the section's own behind it, keep every control. */
+/** Rows a refresh moves, with no write of the section's own behind it, keep every control. */
 export const PressAsARefreshLandsActs: Story = {
   args: { providerId: CUSTOMS.id },
   beforeEach: seed([CUSTOMS]),
