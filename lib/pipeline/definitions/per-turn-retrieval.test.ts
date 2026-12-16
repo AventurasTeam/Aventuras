@@ -746,18 +746,6 @@ describe('retrieval phase — success', () => {
     )
   })
 
-  it("composes the embed deps under the run's action id", async () => {
-    seedOpenStory()
-
-    await runRetrievalPhase()
-
-    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledTimes(1)
-    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledWith(
-      expect.objectContaining({ backend: 'local' }),
-      'act_1',
-    )
-  })
-
   it('hands the pass the full dep surface, not just the query embedder', async () => {
     seedOpenStory()
 
@@ -787,6 +775,18 @@ describe('retrieval phase — success', () => {
       'runInTransaction',
     ])
       expect(typeof deps[key]).toBe('function')
+  })
+
+  it("composes the embed deps under the run's action id", async () => {
+    seedOpenStory()
+
+    await runRetrievalPhase()
+
+    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledTimes(1)
+    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ backend: 'local' }),
+      'act_1',
+    )
   })
 })
 
