@@ -124,4 +124,48 @@ describe('providerListsModel', () => {
   it('tolerates a provider with no catalog and no custom ids', () => {
     expect(providerListsModel(BARE, 'm-narr')).toBe(false)
   })
+
+  it('lets a custom add through for an unflagged entry once a list is stored', () => {
+    const provider: ProviderInstance = {
+      ...BARE,
+      cachedAt: FETCHED_AT,
+      cachedModels: [{ id: 'm-listed', listed: true }, { id: 'm-left-over' }],
+    }
+    expect(providerListsModel(provider, 'm-listed')).toBe(true)
+    expect(providerListsModel(provider, 'm-left-over')).toBe(false)
+    expect(providerListsModel({ ...provider, cachedAt: undefined }, 'm-left-over')).toBe(true)
+  })
+})
+
+// With a fetched list the picker offers what the card checks (checkableModelIds): flagged entries
+// and custom ids, so a card and its trigger never disagree.
+describe('providerSources → the listed ids', () => {
+  it('drops a cached entry no fetch flagged once a list is stored', () => {
+    const provider: ProviderInstance = {
+      ...BARE,
+      cachedAt: FETCHED_AT,
+      cachedModels: [
+        { id: 'm-listed', listed: true, capabilities: { reasoning: true } },
+        { id: 'm-left-over' },
+        { id: 'm-custom' },
+      ],
+      customModelIds: ['m-custom'],
+    }
+    expect(providerSources([provider])[0]?.models).toEqual([
+      { id: 'm-listed', capabilities: { reasoning: true } },
+      { id: 'm-custom', capabilities: undefined },
+    ])
+  })
+
+  it('keeps every cached entry while no list is stored', () => {
+    const provider: ProviderInstance = {
+      ...BARE,
+      cachedModels: [{ id: 'm-probed' }],
+      customModelIds: ['m-custom'],
+    }
+    expect(providerSources([provider])[0]?.models).toEqual([
+      { id: 'm-probed', capabilities: undefined },
+      { id: 'm-custom', capabilities: undefined },
+    ])
+  })
 })
