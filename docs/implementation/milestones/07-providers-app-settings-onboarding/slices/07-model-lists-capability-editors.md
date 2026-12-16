@@ -842,12 +842,12 @@ window` with its own `t()`; no label prop. The Acceptance criterion's
   run keeps the story busy, and neither asks to leave. The refusal
   entry's is disabled then: every run on a story holds the edit gate,
   which gates the entry's fix, so no busy press reaches a leave guard.
-- **The closing Android pass (Q4).** The live refusal and the streamed
-  reply after `Retry` were not run on the AVD: the seeded story's local
-  embedder isn't installed there, and installing it needs the
-  developer's licence acceptance. `Set window` on the seeded refusal
-  opened the editor Sheet with no leave prompt, a raised figure saved
-  and Back returned to the entry; the desktop E2E covers the full flow.
+- **The closing Android pass (Q4).** The slot AVD gets the local
+  embedder by
+  [dev-environment.md](../../../../dev-environment.md#measuring-on-a-release-build)'s
+  `run-as` copy into the app's `files/embedders/`, never the in-app
+  install, whose licence acceptance is the developer's; Step 12.3 runs
+  in full that way.
 
 ### Implementer choices
 
