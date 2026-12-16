@@ -335,7 +335,12 @@ named by its heading has that heading read in place there.
 element when one exists. Radix has no fallback for a sheet opened
 without a trigger child (Select drives Sheet via `open` prop
 directly): focus falls to `<body>`, which is why the peek drawer
-restores what held focus as it opened itself. Override via
+restores what held focus as it opened itself. On native nothing holds
+focus after a close and the soft keyboard is down: React Native can't
+focus the trigger, and a focused field that unmounts with the content
+blurs rather than handing its focus to another field
+([lessons-learned](../../implementation/lessons-learned/rn-textinput-unmount-keeps-focus.md)).
+Override via
 `onCloseAutoFocus?: (event) => void`:
 
 ```tsx
