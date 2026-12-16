@@ -9,8 +9,7 @@ type ProviderTypeWithStub = ProviderInstanceWithStub['type']
  */
 export type TemperatureSend = 'sent' | 'dropped' | 'dropped-while-reasoning'
 
-// @ai-sdk/anthropic's family rules, first match wins; each listed id resolves as its family.
-// `false`: the row's sampling is `false` or "unknown", so the adapter drops temperature on every
+// @ai-sdk/anthropic's family rules, first match wins; `false` = adapter drops temperature on every
 // call. temperature.parity.test.ts holds this table to the adapter's.
 const ANTHROPIC_FAMILIES: readonly (readonly [match: string | RegExp, samples: boolean])[] = [
   ['claude-sonnet-5-5', false],
