@@ -217,6 +217,58 @@
       "providerGone": "The provider that link named no longer exists."
     }
   },
+  "profiles": {
+    "title": "Profiles",
+    "narrative": {
+      "title": "Narrative profile"
+    },
+    "agents": {
+      "heading": "Agent profiles · {{count}}",
+      "empty": "No agent profiles yet."
+    },
+    "card": {
+      "headerLabel": "{{name}} profile",
+      "menuLabel": "More actions for {{name}}",
+      "name": "Name",
+      "description": "Description",
+      "descriptionPlaceholder": "What this profile is for",
+      "fault": "{{name}}: {{reason}}",
+      "faults": {
+        "nameEmpty": "The name is empty.",
+        "nameTaken": "Another profile already has this name.",
+        "providerGone": "The model's provider was removed. Pick another model.",
+        "customJsonUnparseable": "The custom JSON isn't valid JSON.",
+        "customJsonNotObject": "The custom JSON must be an object.",
+        "outOfBounds": {
+          "temperature": "Temperature must be between 0 and 2.",
+          "maxOutput": "Max output must be a positive whole number.",
+          "timeout": "Timeout must be a positive whole number of seconds."
+        }
+      }
+    },
+    "problem": {
+      "noModel": "No model selected",
+      "providerMissing": "Provider missing",
+      "keyMissing": "Provider key missing —",
+      "openProviders": "open Providers",
+      "modelNotInCatalog": "Model {{model}} no longer in provider's catalog"
+    },
+    "dirty": {
+      "field": "{{name}} {{field}}",
+      "fields": {
+        "name": "name",
+        "description": "description",
+        "model": "model",
+        "temperature": "temperature",
+        "maxOutput": "max output",
+        "reasoning": "reasoning",
+        "timeout": "timeout",
+        "structuredOutput": "structured output",
+        "customJson": "custom JSON"
+      },
+      "gone": "{{name}} was deleted, so its unsaved edits can't be saved. Discard them."
+    }
+  },
   "immediate": {
     "failed": {
       "addProvider": "Couldn't add the provider.",
