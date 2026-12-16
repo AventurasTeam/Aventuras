@@ -465,9 +465,18 @@ export const HeldProbeDisablesTheCard: Story = {
   args: { listInstalled: noneInstalled, commitProvider: fn(() => commitPending.promise) },
   beforeEach: () => {
     commitPending = deferred<ProviderEmbeddingDimResult>()
-    return seed({ providers: [COMPAT_A], defaultStorySettings: { embeddingBackend: 'provider' } })()
+    return seed({
+      providers: [COMPAT_A],
+      embeddingProviderId: 'prov-compat-a',
+      embeddingModelId: 'text-embedding-3-small',
+      defaultStorySettings: { embeddingBackend: 'provider' },
+    })()
   },
   play: async ({ args }) => {
+    // A stored pair enables Test, so only the held probe can disable it below.
+    expect(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    ).not.toBeDisabled()
     await pickProviderModel('Home llama.cpp', 'text-embedding-3-large')
 
     expect(await screen.findByText(t('settings:embedderDefault.probing'))).toBeInTheDocument()
