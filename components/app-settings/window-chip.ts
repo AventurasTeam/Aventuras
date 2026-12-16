@@ -26,13 +26,14 @@ function oneDecimal(value: number): number {
 
 /**
  * `k` and `M`, at most one decimal: binary thousands for a whole multiple of 1,024 that isn't one
- * of 1,000, decimal otherwise. The editor shows the exact figure.
+ * of 1,000, decimal otherwise; `M` once the thousands would take four digits. The editor shows the
+ * exact figure.
  */
 export function windowChipLabel(tokens: number): string {
   // 128,000 is a whole multiple of both: a catalog publishing it means 128k, not 125k.
   const base = tokens % 1000 !== 0 && tokens % 1024 === 0 ? 1024 : 1000
   const thousands = oneDecimal(tokens / base)
-  if (tokens >= base * base || thousands >= base) return `${oneDecimal(tokens / (base * base))}M`
+  if (thousands >= 1000) return `${oneDecimal(tokens / (base * base))}M`
   if (tokens >= base) return `${thousands}k`
   return String(tokens)
 }

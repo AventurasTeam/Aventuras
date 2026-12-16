@@ -140,6 +140,16 @@ describe('windowChipLabel', () => {
   })
 
   it.each<[number, string]>([
+    [1_022_976, '999k'],
+    [1_025_024, '1M'],
+    [1_035_264, '1M'],
+    [1_047_552, '1M'],
+    [2_048_000, '2M'],
+  ])('reads %i in millions only once its thousands would take four digits: %s', (tokens, label) => {
+    expect(windowChipLabel(tokens)).toBe(label)
+  })
+
+  it.each<[number, string]>([
     [1_000, '1k'],
     [1_500, '1.5k'],
     [1_234, '1.2k'],
