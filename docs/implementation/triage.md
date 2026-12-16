@@ -1560,6 +1560,23 @@ slice-planning gate forces its resolution before that slice is planned.
   its review (2026-12-16). **Settled by** rewording or deleting the
   comment.
 
+- **Four E2E specs read the stored providers each their own way.**
+  `e2e/tests/provider-models.spec.ts:24` (Slice 7.7),
+  `app-settings-providers.spec.ts:44-56`, `catalog-cors.spec.ts:87`
+  and `settings-corrupt.spec.ts:43` each query
+  `app_settings.providers` and parse it by hand. Found at Slice 7.7's
+  review (2026-12-16). **Settled by** one reader in
+  `e2e/harness/db.ts` that the four specs share.
+
+- **The Providers landing's card settle is a copied timing.**
+  `components/app-settings/providers-panel.tsx:64` waits a local 250 ms
+  for `AccordionItem`'s native 200 ms transition, and its web wait
+  matches the `accordion-` keyframe names that `tailwind.config.js`
+  defines, so a change to either moves the landing's scroll without a
+  failing test. Found at Slice 7.7's review (2026-12-16). **Settled
+  by** a timing and name the accordion exports and the landing reads,
+  or a settle signal from the accordion itself.
+
 - **A reader entry's fix can reject across the document's bridge.**
   `handleFixSystemEntry` and `handleFixCutOff`
   (`app/reader-composer/[branchId].tsx:1911-1923`) run the fix inside
