@@ -1605,9 +1605,15 @@ slice-planning gate forces its resolution before that slice is planned.
   and `recordProviderEmbeddingDim` compares endpoints, not headers. A
   gateway that picks its upstream by a custom header keeps the old
   upstream's dimension after a header save, so every embed fails the
-  size check loudly until `Clear model cache`. Found at Slice 7.12's
-  review (2026-12-16). **Settled by** a ruling on whether a header
-  change joins the endpoint wipe and the probe record's guard.
+  size check loudly until `Clear model cache`. When the new upstream
+  serves a model of the same dimension, the size check passes and
+  vectors from an incompatible space are stored silently. That silent
+  case belongs to a broader gap: the app can't tell that a different
+  model now sits behind an unchanged model id and endpoint, header or
+  not. Found at Slice 7.12's review (2026-12-16). **Settled by** a
+  ruling on whether a header change joins the endpoint wipe and the
+  probe record's guard, and on detecting a swapped upstream model at
+  all.
 
 - **A resumed swap counts staged rows whatever their dimension.** The
   swap engine treats a row staged for the target model as done by
