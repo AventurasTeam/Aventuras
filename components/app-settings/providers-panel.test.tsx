@@ -937,6 +937,29 @@ describe('ProvidersPanel — landings', () => {
     await waitFor(() => expect(sectionLog.calls).toContain('prov_local text clear'))
   })
 
+  it.each([
+    ['edit=window', { kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' }],
+    ['highlight=custom-id', { kind: 'highlight-custom-id', providerId: 'prov_local' }],
+  ] as [string, ProvidersLanding][])(
+    'drops a landing (%s) still waiting when the Providers tab stops showing',
+    async (_label, landing) => {
+      await seed([LANDING_LOCAL])
+      const h = mountLanding()
+      const closing = Promise.withResolvers<void>()
+      sectionLog.closeGate = closing.promise
+      h.land(landing)
+      await waitFor(() => expect(sectionLog.calls).toContain('prov_local text close'))
+
+      h.setActive(false)
+      closing.resolve()
+      await settle()
+      h.setActive(true)
+      await settle()
+
+      expect(steps()).toEqual([])
+    },
+  )
+
   it('clears a landing’s highlight when its card collapses', async () => {
     await seed([LANDING_LOCAL])
     const h = mountLanding()

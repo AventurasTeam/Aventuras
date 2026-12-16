@@ -332,8 +332,10 @@ export function ProvidersPanel({
     })
   }, [pendingLanding, active, openCards, paneScroll, waitForSection, mountedSections])
 
+  // Leaving the tab ends a landing still on its way as well as the highlight one left.
   useEffect(() => {
     if (active) return
+    landingRun.current++
     for (const { handle } of mountedSections()) handle.clearHighlight()
   }, [active, mountedSections])
 
