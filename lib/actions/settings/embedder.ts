@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 
 import { boundedSignal } from '@/lib/abort'
 import {
@@ -6,13 +6,14 @@ import {
   resolveModelCapabilities,
   type ProviderInstanceWithStub,
 } from '@/lib/ai'
-import { APP_SETTINGS_SINGLETON_ID, appSettings } from '@/lib/db'
+import { appSettings, type SqlOp } from '@/lib/db'
 import { testEmbedder, type EmbedderTestResult } from '@/lib/embedder'
-import { appSettingsStore, rehydrateAppSettings } from '@/lib/stores'
+import { appSettingsStore } from '@/lib/stores'
 
 import type { GuardedWriteResult } from './catalog-store'
 import { AppSettingsStaleReferenceError } from './errors'
-import { jsonMergeObject } from './json-write'
+import { jsonArg, jsonMergeObject } from './json-write'
+import { appSettingsUpdateOp, persistAppSettingsOps } from './persist'
 import { recordProviderEmbeddingDim } from './providers'
 import type { DbCtx } from '../types'
 
@@ -24,6 +25,12 @@ export type ProviderEmbeddingDimResult =
   | EmbedderTestResult
   | { ok: false; kind: 'endpoint-changed'; message: string }
 export type RunEmbedderProbe = typeof testEmbedder
+
+export type EmbedderDefaultsInput = {
+  backend: 'local' | 'provider'
+  modelId: string | null
+  providerId: string | null
+}
 
 const PROVIDER_REMOVED: ProviderEmbeddingDimResult = {
   ok: false,
@@ -38,28 +45,48 @@ const PROVIDER_CHANGED: ProviderEmbeddingDimResult = {
 
 const pendingDimensionProbes = new Map<string, Promise<ProviderEmbeddingDimResult>>()
 
-export async function setEmbedderDefaults(
-  input: { backend: 'local' | 'provider'; modelId: string | null; providerId: string | null },
-  ctx: DbCtx,
-): Promise<void> {
-  await ctx.runInTransaction([
-    ctx.db
-      .update(appSettings)
-      .set({
-        embeddingModelId: input.modelId,
-        embeddingProviderId: input.backend === 'provider' ? input.providerId : null,
-        defaultStorySettings: jsonMergeObject(appSettings.defaultStorySettings, {
-          embeddingBackend: input.backend,
-        }),
-      })
-      .where(eq(appSettings.id, APP_SETTINGS_SINGLETON_ID))
-      .toSQL(),
-  ])
+/**
+ * The defaults' one `UPDATE`, unrun, so onboarding's exit can compose it into its own transaction.
+ * A backend, provider id or model id other than the row's drops the default `effectiveDim`,
+ * compared in SQL, where `SET` reads the row as it was.
+ */
+export function setEmbedderDefaultsOps(input: EmbedderDefaultsInput, db: DbCtx['db']): SqlOp[] {
+  const providerId = input.backend === 'provider' ? input.providerId : null
+  // IS NOT, not <>: both id columns are nullable, and <> against a NULL is never true.
+  const changed = sql`(COALESCE(json_extract(${appSettings.defaultStorySettings}, '$.embeddingBackend'), 'local') IS NOT ${input.backend}
+    OR ${appSettings.embeddingProviderId} IS NOT ${providerId}
+    OR ${appSettings.embeddingModelId} IS NOT ${input.modelId})`
+  const template = sql`CASE WHEN ${changed}
+    THEN json_remove(${appSettings.defaultStorySettings}, '$.effectiveDim')
+    ELSE ${appSettings.defaultStorySettings} END`
+  return [
+    appSettingsUpdateOp(db, {
+      embeddingModelId: input.modelId,
+      embeddingProviderId: providerId,
+      defaultStorySettings: sql`json_patch(${template}, ${jsonArg({ embeddingBackend: input.backend })})`,
+    }),
+  ]
+}
 
-  const result = await rehydrateAppSettings(ctx.db)
-  if (result.status !== 'ok') {
-    throw new Error(`Failed to rehydrate app settings: ${result.error}`)
+export async function setEmbedderDefaults(input: EmbedderDefaultsInput, ctx: DbCtx): Promise<void> {
+  await persistAppSettingsOps(setEmbedderDefaultsOps(input, ctx.db), ctx)
+}
+
+/** The effective dim the wizard pre-selects; `null` removes it, leaving the platform suggestion. */
+export async function setDefaultEffectiveDim(dim: number | null, ctx: DbCtx): Promise<void> {
+  if (dim !== null && !(Number.isInteger(dim) && dim > 0)) {
+    throw new Error(`Invalid effective dimension: ${dim}`)
   }
+  await persistAppSettingsOps(
+    [
+      appSettingsUpdateOp(ctx.db, {
+        defaultStorySettings: jsonMergeObject(appSettings.defaultStorySettings, {
+          effectiveDim: dim,
+        }),
+      }),
+    ],
+    ctx,
+  )
 }
 
 /** C7's value form: native, untruncated, writes nothing. */
@@ -169,4 +196,19 @@ export async function ensureProviderEmbeddingDim(
   })
   pendingDimensionProbes.set(key, probe)
   return probe
+}
+
+/** C7's probe before commit: the default moves only once its dimension is stored. */
+export async function commitProviderEmbedderDefault(
+  input: ProviderEmbeddingDimInput,
+  ctx: DbCtx,
+  runTest: RunEmbedderProbe = testEmbedder,
+): Promise<ProviderEmbeddingDimResult> {
+  const result = await ensureProviderEmbeddingDim(input, ctx, runTest)
+  if (!result.ok) return result
+  await setEmbedderDefaults(
+    { backend: 'provider', providerId: input.providerId, modelId: input.modelId },
+    ctx,
+  )
+  return result
 }

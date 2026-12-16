@@ -20,10 +20,14 @@ export {
 } from './catalog-store'
 export { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 export {
+  commitProviderEmbedderDefault,
   ensureProviderEmbeddingDim,
   probeEmbeddingDimForProvider,
   probeProviderEmbeddingDim,
+  setDefaultEffectiveDim,
   setEmbedderDefaults,
+  setEmbedderDefaultsOps,
+  type EmbedderDefaultsInput,
   type ProviderEmbeddingDimInput,
   type ProviderEmbeddingDimResult,
   type RunEmbedderProbe,

@@ -23,6 +23,7 @@ import {
   clearDetectedContextWindow,
   clearModelCache,
   commitAppSettingsOps,
+  commitProviderEmbedderDefault,
   createProfile,
   deleteProfile,
   duplicateProfile,
@@ -42,6 +43,7 @@ import {
   setCapabilityOverride,
   setContextWindowOverride,
   setDebugLevelEnabled,
+  setDefaultEffectiveDim,
   setDefaultProvider,
   setDiagnosticsEnabled,
   setEmbedderDefaults,
@@ -189,6 +191,18 @@ const CASES = {
       c,
     )
   },
+  commitProviderEmbedderDefault: async (c) => {
+    // embed-a has no cached dimension, so the commit probes, records it, then moves the default.
+    const probe = stubProbe()
+    expect(
+      await commitProviderEmbedderDefault(
+        { providerId: PROVIDER.id, modelId: 'embed-a' },
+        c,
+        probe,
+      ),
+    ).toEqual({ ok: true, dim: 384, ms: 1 })
+    expect(probe).toHaveBeenCalledOnce()
+  },
   createProfile: async (c) => {
     expect(await createProfile({ name: 'Fresh' }, c)).toMatch(/^prof_/)
   },
@@ -267,6 +281,9 @@ const CASES = {
   setDebugLevelEnabled: async (c) => {
     await setDebugLevelEnabled(true, c)
   },
+  setDefaultEffectiveDim: async (c) => {
+    await setDefaultEffectiveDim(512, c)
+  },
   setDefaultProvider: async (c) => {
     await setDefaultProvider(null, c)
   },
@@ -318,6 +335,7 @@ const EXCLUDED = [
   'normalizeAppSettingsRow',
   'probeEmbeddingDimForProvider',
   'resetAppSettings',
+  'setEmbedderDefaultsOps',
 ]
 
 describe('every settings writer re-reads the store', () => {
