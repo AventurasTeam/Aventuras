@@ -1639,30 +1639,15 @@ the iframe … Received URL: unknown due to CORS`
   (2026-12-16). **Settled by** a fix to the session count or a retry for
   the refused burst, and the lesson revisited against it.
 
-- **The provider model picker departs from canon in three places.**
-  `components/compounds/provider-model-picker.tsx:575` sets
-  `initialScrollRowId` to `rowId('provider', value)` even for a
-  `model-not-in-catalog` value, a row that doesn't exist, where
+- **The provider model picker's broken favourite has no accessible name
+  and no warning Tag.** A broken favourite row
+  (`components/compounds/provider-model-picker.tsx:161-164`) shows only
+  a warning icon, where
   [`provider-model-picker.md`](../ui/patterns/provider-model-picker.md)
-  (→ the broken-trigger states, line 440) anchors on that provider's
-  first model row. A broken favourite row (`:161-164`) shows only a
-  warning icon with no accessible name, where canon (line 264) asks for
-  the trigger's warning Tag. The `offered: false` rule (canon line 41
-  and lines 231-243: embedding models aren't offered) isn't read
-  anywhere in `components/`, and nothing under `docs/implementation`
-  schedules it. Pre-existing. Found at Slice 7.11's implementation
-  (2026-12-16). **Settled by** one fix per gap, or canon reworded to
-  what the picker does.
-
-- **Story Settings' models panel reads a stale store as a failed
-  favourite or custom-id write.** `components/story-settings/models-panel.tsx:56-66`
-  and its two callers (`:108-127`) log and toast every rejection as a
-  failure, including `AppSettingsStaleStoreError`, which means the write
-  landed (C2). The new `useModelListWrites`
-  (`components/compounds/model-list-writes.ts`) already applies that
-  rule and could replace this code. Pre-existing. Found at Slice 7.11's
-  implementation (2026-12-16). **Settled by** the panel calling
-  `useModelListWrites`.
+  (line 264) asks for the trigger's warning Tag. Slice 7.14 owns the
+  picker's other two departures but not this row. Pre-existing. Found at
+  Slice 7.11's implementation (2026-12-16). **Settled by** the row
+  gaining the Tag, or canon reworded to what the row shows.
 
 - **CI's comment on skipped fonts is no longer true.**
   `.github/workflows/ci.yml:15-17` skips `playwright install-deps`
