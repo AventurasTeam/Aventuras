@@ -2,13 +2,11 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-// patches/react-native.patch backports facebook/react-native#57584 (in RN 0.88): unregistered
-// first, a focused TextInput's unmount blur is a no-op, and Android hands its focus and open
-// keyboard to another field. Android-only, and CI has no Android lane; see
-// lessons-learned/rn-textinput-unmount-keeps-focus.md.
+// Guards patches/react-native.patch (facebook/react-native#57584, in RN 0.88): the bug is
+// Android-only and CI has no Android lane. lessons-learned/rn-textinput-unmount-keeps-focus.md.
 const TEXT_INPUT = 'node_modules/react-native/Libraries/Components/TextInput/TextInput.js'
 
-/** Whether the cleanup of the effect that registers the input blurs before it unregisters. */
+/** undefined when the registering effect's cleanup lacks either call. */
 function blursBeforeUnregistering(src: string): boolean | undefined {
   const cleanup =
     /TextInputState\.registerInput\(inputRefValue\);\s*return \(\) => \{([\s\S]*?)\n\s*\};/.exec(
