@@ -580,10 +580,7 @@ export const DesktopCloseResolvesAtOnce: Story = {
   },
 }
 
-/**
- * Phone: `close()` is still pending a task later, and resolves once the Sheet has left the place it
- * rested, never while it still shows. A closed editor's `close()` resolves at once.
- */
+/** Phone: `close()` stays pending a task later; resolves once the Sheet has left its rest. */
 export const PhoneCloseWaitsForTheSheetsExit: Story = {
   globals: PHONE,
   play: async ({ args }) => {
@@ -620,9 +617,8 @@ export const PhoneCloseResolvesWhenTheEditorUnmounts: Story = {
 }
 
 /**
- * Phone: a tier change mid-exit swaps the Sheet for the Popover arm, which skips `onDismissed`; the
- * close still resolves. The resize normally lands well inside the 0.7 s exit; were it slower, the
- * exit's own `onDismissed` would resolve it and the play would pass without reaching the cut.
+ * Phone: a tier change mid-exit swaps in the Popover arm (no `onDismissed`); close still resolves.
+ * The resize must land inside the 0.7 s exit, else `onDismissed` resolves it, skipping the cut.
  */
 export const PhoneCloseResolvesWhenATierChangeCutsTheExitShort: Story = {
   globals: PHONE,
@@ -638,10 +634,7 @@ export const PhoneCloseResolvesWhenATierChangeCutsTheExitShort: Story = {
   },
 }
 
-/**
- * Phone: a second `close()` while the first Sheet exit runs: the Sheet is no longer open but is
- * still presented, so it waits too.
- */
+/** Phone: a second `close()` during the first Sheet exit waits too; the Sheet is still presented. */
 export const PhoneASecondCloseWaitsForTheSameExit: Story = {
   globals: PHONE,
   play: async () => {
@@ -656,10 +649,7 @@ export const PhoneASecondCloseWaitsForTheSameExit: Story = {
   },
 }
 
-/**
- * Phone: a scrim press starts the exit, and a `close()` sent at once still waits for it; the
- * Sheet is no longer open but is still presented.
- */
+/** Phone: a scrim press starts the exit; a `close()` sent at once still waits for it. */
 export const PhoneCloseWaitsForAnExitAlreadyUnderWay: Story = {
   globals: PHONE,
   play: async ({ args }) => {

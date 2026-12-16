@@ -126,9 +126,8 @@ export type CustomIdAddPlan =
   | { ok: true; modelId: string; writes: readonly CustomIdWrite[] }
 
 /**
- * The writes, in order, that add a typed id as a custom row of `section`. Under Text, an id that
- * resolves as embedding first gets the override that makes it text, so a failed second write
- * leaves no row in the wrong section.
+ * The writes, in order, that add a typed id as a custom row of `section`. Under Text, an embedding
+ * id gets its text override first, so a failed second write leaves no row in the wrong section.
  */
 export function planCustomIdAdd(
   provider: ProviderInstance,

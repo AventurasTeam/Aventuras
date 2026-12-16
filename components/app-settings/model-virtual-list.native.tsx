@@ -5,17 +5,15 @@ import type { ModelVirtualListProps } from './model-virtual-list-types'
 
 export { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE } from './model-virtual-list-types'
 
-// One viewport either side of the visible one. FlatList also keeps its first screenful mounted for
-// good, so a 420 px list of 44 px rows stays near 40 rows; its default of 21 viewports would mount
-// most catalogs whole.
+// One viewport either side; FlatList also pins its first screenful (~40 rows here), and its default
+// of 21 viewports would mount most catalogs whole.
 const WINDOW_SIZE = 3
 
 const styles = StyleSheet.create({ list: { flexGrow: 0, flexShrink: 0 } })
 
 /**
- * A list of bounded height with its own scroll that mounts only the rows around the view. Rows are
- * single-line, so every row takes the first row's measured height: without `getItemLayout`, FlatList
- * can't scroll past the rows it has measured.
+ * A bounded-height list that mounts only the rows around the view. Rows share the first row's
+ * measured height: without `getItemLayout`, FlatList can't scroll past measured rows.
  */
 export function ModelVirtualList<T>({
   items,

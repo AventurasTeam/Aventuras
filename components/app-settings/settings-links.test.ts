@@ -11,10 +11,7 @@ import {
 } from './settings-links'
 import { APP_SETTINGS_RAIL_TAB_IDS } from './tabs'
 
-/**
- * A built link's query as the route's params hold it: parsed once as a URL, so a raw `#` or `?`
- * would cut it.
- */
+// A built link's query as the route's params hold it (URL-parsed, so a raw `#` or `?` cuts it).
 function paramsOf(href: string): SettingsLinkParams {
   return Object.fromEntries(new URL(href, 'http://localhost').searchParams)
 }

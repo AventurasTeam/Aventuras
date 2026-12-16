@@ -25,8 +25,7 @@ import { appSettings } from '../locators/settings'
 import { toast } from '../locators/toast'
 
 // architecture.md → Model context window, at the seams unit tests miss (testing.md → Coverage):
-// window read from settings at boot, real SSE transport, the reader's entry, boot-wired toast,
-// and Set window from both into App Settings above the story.
+// boot-read window, real SSE transport, the reader's entry, boot-wired toast, Set window.
 
 // Seeded narrative model, which the classifier profile shares (lib/db/devtools/seed-dataset.ts).
 const SEED_MODEL = 'seed/narrative'
@@ -363,7 +362,6 @@ test.describe('context window — a provider overflow, then the truncation cross
     await expect(chrome.anyAlertDialog(page)).toHaveCount(0)
     const editor = appSettings.windowEditor(page, SEED_MODEL)
     await expect(editor).toBeVisible()
-    // Back to the reader, where the rest of this test and the next one read the turn.
     await page.keyboard.press('Escape')
     await expect(editor).toBeHidden()
     await chrome.back(page).click()

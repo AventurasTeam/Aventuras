@@ -1042,7 +1042,10 @@ function textHead(count: number): string {
   })
 }
 
-/** A save that changes the endpoint wipes the cache mid-refresh: `superseded` shows nothing, the sections the store. */
+/**
+ * An endpoint-changing save wipes the cache mid-refresh: `superseded` shows nothing, the
+ * sections show the store.
+ */
 export const SupersededAfterAnEndpointWipeShowsTheStore: Story = {
   beforeEach: () => {
     refreshGate = Promise.withResolvers<ProviderCardRefreshOutcome>()

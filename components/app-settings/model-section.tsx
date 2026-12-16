@@ -56,9 +56,8 @@ export type ModelListHandlers = {
 export type ModelSectionHandle = {
   expand: () => void
   /**
-   * Expands, opens `View all` when the row isn't inline, resets the search and chips to
-   * NO_MODEL_FILTER (so a filter left open can't hide the row), scrolls it into view in the list
-   * without animation, and resolves the row's View once mounted (null if absent).
+   * Expands, opens `View all` if the row isn't inline, clears search and chips (NO_MODEL_FILTER),
+   * scrolls it in without animation; resolves its View once mounted, or null.
    */
   revealRow: (modelId: string) => Promise<View | null>
   openEditor: (modelId: string) => void

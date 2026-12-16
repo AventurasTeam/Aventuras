@@ -576,10 +576,8 @@ export const AddCustomKeepsTextTypedWhileItRuns: Story = {
   },
 }
 
-/**
- * hit-slop.ts: the cancel `×`'s side slop of 10 stops short of `Add`, which has none. NativeWind's
- * native rem is 14 px where the web's is 16, so native's 10 dp is over 11 here.
- */
+// hit-slop.ts: the cancel `×`'s side slop of 10 stops short of `Add`, which has none. Native rem
+// is 14 px, not 16, so native's 10 dp is over 11 here.
 export const AddRowCancelSlopStaysClearOfAdd: Story = {
   globals: PHONE_360,
   beforeEach: seed([SMALL]),
@@ -831,10 +829,8 @@ export const SecondLandingReplacesTheOpenEditor: Story = {
   },
 }
 
-/**
- * The same on phone, two rows' bottom Sheets: the second presents only once the first's exit has
- * ended, and closing it doesn't bring the first back (gorhom restores a Sheet a later one covered).
- */
+// The same on phone: the second Sheet presents only once the first's exit ends, and closing it
+// doesn't bring the first back (gorhom restores a Sheet a later one covered).
 export const SecondLandingOnPhoneWaitsForTheFirstSheet: Story = {
   globals: PHONE,
   render: () => <LandingHost />,

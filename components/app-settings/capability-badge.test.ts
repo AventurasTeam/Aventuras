@@ -13,7 +13,6 @@ import {
 
 type Flag = boolean | undefined
 type Write = 'set true' | 'set false' | 'delete'
-/** [title, detected, stored override, the write the click makes] */
 type CycleRow = [title: string, detected: Flag, override: Flag, write: Write]
 
 function writeOf(capability: BadgeCapability, write: Write) {
@@ -79,7 +78,6 @@ describe('nextBadgeChange: toolCalling, three states', () => {
   })
 })
 
-/** [detected, stored override, the two-state badges' visual, toolCalling's] */
 type VisualRow = [detected: Flag, override: Flag, twoState: BadgeVisual, toolCalling: BadgeVisual]
 
 const VISUALS: VisualRow[] = [

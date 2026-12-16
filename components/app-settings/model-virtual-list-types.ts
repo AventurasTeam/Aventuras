@@ -9,10 +9,8 @@ export type ModelVirtualListProps<T> = {
   items: readonly T[]
   keyOf: (item: T) => string
   renderItem: (item: T, index: number) => ReactElement
-  /**
-   * The most height the list's own scroll area takes, in px. Web sizes to the measured rows; native
-   * FlatList needs a fixed height, so it takes the rows at `estimatedRowHeight`, up to this.
-   */
+  /** Max scroll-area height in px. Web fits the measured rows; native FlatList needs a fixed height,
+   * so it takes `estimatedRowHeight` rows, up to this. */
   maxHeight: number
   estimatedRowHeight: number
   /** A user-initiated scroll of the list; never fired by `scrollToIndex`. */

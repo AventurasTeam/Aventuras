@@ -162,8 +162,8 @@ function FavoriteStar({
 }
 
 /**
- * One model on a provider card (app-settings.md → Provider list): its writes are the caller's and
- * commit at once. The id truncates first, so every control stays reachable on a narrow phone.
+ * One model on a provider card (app-settings.md → Provider list); writes are the caller's. The id
+ * truncates first, keeping every control reachable on a narrow phone.
  */
 export function ModelRow({
   row,

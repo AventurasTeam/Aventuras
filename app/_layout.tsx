@@ -75,7 +75,7 @@ export default function RootLayout() {
   // on app_settings being hydrated and can run before migrations finish.
   useEffect(() => registerRejectionHandler(), [])
   useEffect(() => registerKeyRepeatGuard(), [])
-  // The truncation toast's `Set window` runs the focused route's unsaved-edit guard when it has one.
+  // The truncation toast's `Set window` goes through the focused route's unsaved-edit guard.
   useEffect(() => {
     setTruncationSetWindowHandler(({ providerId, modelId }) => {
       const href = settingsWindowEditHref(providerId, modelId)

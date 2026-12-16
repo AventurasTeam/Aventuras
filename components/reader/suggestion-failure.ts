@@ -42,7 +42,7 @@ export function describeSuggestionFailure(error: PipelineError | null | undefine
   return t('reader:suggestions.errorBody')
 }
 
-/** The model a window failure names, for `Set window`; null for every failure a window can't mend. */
+/** The model a window failure names, for `Set window`; null for failures a window can't mend. */
 export function suggestionWindowTargetOf(
   error: PipelineError | null | undefined,
 ): FailureModelRef | null {
