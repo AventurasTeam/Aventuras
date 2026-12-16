@@ -836,10 +836,12 @@ window` with its own `t()`; no label prop. The Acceptance criterion's
   no window; the window chip and the add control stay out of it. The
   window covers a native double tap, which ignoring a web
   double-click's second click would not.
-- **The toast's leave check holds the story busy (Q3, provisional).**
-  The E2E presses the truncation toast's `Set window` while a held
-  classifier pass keeps the story busy, so its "no leave dialog" check
-  can fail; the reader entry's busy case is pinned by a unit test.
+- **`Set window` over a busy story (Q3, Q58, Q61).** The developer
+  had every path pinned with a run in flight. The truncation toast's
+  `Set window` and a window cut-off notice's are pressed while a held
+  run keeps the story busy, and neither asks to leave. The refusal
+  entry's is disabled then: every run on a story holds the edit gate,
+  which gates the entry's fix, so no busy press reaches a leave guard.
 - **The closing Android pass (Q4).** The live refusal and the streamed
   reply after `Retry` were not run on the AVD: the seeded story's local
   embedder isn't installed there, and installing it needs the
