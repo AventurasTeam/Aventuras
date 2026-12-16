@@ -63,7 +63,8 @@ function makeEmbedRows(
     opts.beforeBatch?.(n, rows)
     calls.push(rows)
     if (opts.throwOnCall === n) throw new Error(`embed failed on batch ${n}`)
-    const dim = config.dim ?? DIM
+    const truncation = config.backend === 'provider' ? config.truncation : null
+    const dim = truncation?.effectiveDim ?? config.dim ?? DIM
     await ensureVecTables(dim, async (sql) => {
       sqlite.exec(sql)
     })
@@ -1160,6 +1161,11 @@ describe('embedder-swap engine', () => {
     const s = storySettings(sqlite)
     expect(s?.embedding_model_id).toBe(NEW)
     expect(s?.effectiveDim).toBe(512)
+    expect(idsForModel(sqlite, 'entities_vec_512', NEW)).toEqual(['e1', 'e2', 'e3'])
+    expect(idsForModel(sqlite, 'lore_vec_512', NEW)).toEqual(['l1'])
+    expect(
+      sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name = 'entities_vec_768'").get(),
+    ).toBe(undefined)
   })
 
   it('11c. a same-model re-index the target now serves natively drops effectiveDim (D2)', async () => {
