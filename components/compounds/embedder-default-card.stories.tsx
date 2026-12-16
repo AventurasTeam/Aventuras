@@ -183,6 +183,7 @@ export const ProviderProbeDeclaresUnknownDim: Story = {
       expect.objectContaining({ backend: 'provider', dim: null }),
       expect.anything(),
       expect.anything(),
+      undefined,
     )
   },
 }
