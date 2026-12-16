@@ -319,12 +319,18 @@ export const TestResultForAnOldDefaultIsDropped: Story = {
   },
 }
 
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+function deferred<T>(): {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason: Error) => void
+} {
   let resolve: (value: T) => void = () => {}
-  const promise = new Promise<T>((settle) => {
+  let reject: (reason: Error) => void = () => {}
+  const promise = new Promise<T>((settle, fail) => {
     resolve = settle
+    reject = fail
   })
-  return { promise, resolve }
+  return { promise, resolve, reject }
 }
 
 let localTestPending = deferred<EmbedderTestResult>()
@@ -826,6 +832,15 @@ const MATRYOSHKA_PROVIDER = {
       },
     },
     {
+      id: 'nomic-embed-v3',
+      capabilities: {
+        embedding: true,
+        matryoshkaSupported: true,
+        embeddingDim: 1536,
+        matryoshkaDims: [512, 1024],
+      },
+    },
+    {
       id: 'unprobed-embed',
       capabilities: { embedding: true, matryoshkaSupported: true, matryoshkaDims: [512, 1024] },
     },
@@ -997,20 +1012,36 @@ export const InvalidCustomDraftWritesNothing: Story = {
   },
 }
 
+let dimWriteHeld = deferred<void>()
+
 export const EffectiveDimWriteFailureShowsInline: Story = {
   args: {
     listInstalled: noneInstalled,
-    setEffectiveDim: fn(async (): Promise<void> => {
-      throw new Error('database is locked')
-    }),
+    setEffectiveDim: fn(() => dimWriteHeld.promise),
   },
-  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  beforeEach: () => {
+    dimWriteHeld = deferred<void>()
+    return seedMatryoshka('nomic-embed-v2', {})()
+  },
   play: async ({ args }) => {
     await screen.findByTestId(DIM_ROW)
     await userEvent.click(dimOption(DIM_1024()))
-    expect(await screen.findByText(t('settings:save.failed'))).toBeInTheDocument()
+    // The pick shows while its write is in flight; nothing has landed in the store.
+    await waitFor(() => expect(dimOption(DIM_1024())).toBeChecked())
+    expect(dimOption(NATIVE_1536())).not.toBeChecked()
+    expect(args.setEffectiveDim).toHaveBeenCalledTimes(1)
     expect(args.setEffectiveDim).toHaveBeenCalledWith(1024)
+
+    dimWriteHeld.reject(new Error('database is locked'))
+    expect(await screen.findByText(t('settings:save.failed'))).toBeInTheDocument()
     await waitFor(() => expect(dimOption(NATIVE_1536())).toBeChecked())
+    expect(dimOption(DIM_1024())).not.toBeChecked()
+
+    // The failed pick reverted, so choosing it again is a new pick.
+    dimWriteHeld = deferred<void>()
+    await userEvent.click(dimOption(DIM_1024()))
+    await waitFor(() => expect(args.setEffectiveDim).toHaveBeenCalledTimes(2))
+    expect(args.setEffectiveDim).toHaveBeenLastCalledWith(1024)
   },
 }
 
@@ -1138,5 +1169,116 @@ export const InFlightTestDoesNotFollowTheToggle: Story = {
       screen.getByRole('radio', { name: t('settings:embedderDefault.backendLocal') }),
     )
     expect(screen.queryByText(ok)).not.toBeInTheDocument()
+  },
+}
+
+let heldDimWrite = deferred<void>()
+
+export const ModelChangeDropsAHeldDimWrite: Story = {
+  args: { listInstalled: noneInstalled, setEffectiveDim: fn(() => heldDimWrite.promise) },
+  beforeEach: () => {
+    heldDimWrite = deferred<void>()
+    return seedMatryoshka('nomic-embed-v2', {})()
+  },
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(dimOption(DIM_1024()))
+    await waitFor(() => expect(dimOption(DIM_1024())).toBeChecked())
+
+    await storeProviderDefault({ providerId: 'prov-matryoshka', modelId: 'nomic-embed-v3' })
+    // The held 1024 was picked for the old model, so the new one reads its own default.
+    await waitFor(() => expect(dimOption(NATIVE_1536())).toBeChecked())
+    expect(dimOption(DIM_1024())).not.toBeChecked()
+
+    heldDimWrite.reject(new Error('database is locked'))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(args.setEffectiveDim).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument()
+    expect(dimOption(NATIVE_1536())).toBeChecked()
+  },
+}
+
+export const ModelChangeClearsADimWriteNotice: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    setEffectiveDim: fn(async (): Promise<void> => {
+      throw new Error('database is locked')
+    }),
+  },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(dimOption(DIM_1024()))
+    expect(await screen.findByText(t('settings:save.failed'))).toBeInTheDocument()
+
+    await storeProviderDefault({ providerId: 'prov-matryoshka', modelId: 'nomic-embed-v3' })
+    await waitFor(() =>
+      expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument(),
+    )
+    expect(screen.getByTestId(DIM_ROW)).toBeInTheDocument()
+  },
+}
+
+const testButton = () =>
+  screen.getByRole('button', { name: t('settings:embedderDefault.testButton') })
+
+let commitsSeen = 0
+
+export const FailedPickDisablesTestUntilItSettles: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(async (pick: ProviderModelPick): Promise<ProviderEmbeddingDimResult> => {
+      commitsSeen += 1
+      if (commitsSeen === 1)
+        return { ok: false, kind: 'call', message: 'HTTP 404 from /embeddings' }
+      await storeProviderDefault(pick)
+      return OK_PROBE
+    }),
+  },
+  beforeEach: () => {
+    commitsSeen = 0
+    return seedMatryoshka('nomic-embed-v2', {})()
+  },
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    expect(testButton()).not.toBeDisabled()
+
+    await pickProviderModel('Matryoshka server', 'nomic-embed-v3')
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.call')),
+    ).toBeInTheDocument()
+    // The picker shows the failed pick, so a Test of the stored model would read as its result.
+    expect(testButton()).toBeDisabled()
+
+    await userEvent.click(screen.getByRole('button', { name: t('settings:embedderDefault.retry') }))
+    await waitFor(() => expect(args.commitProvider).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(testButton()).not.toBeDisabled())
+    expect(providerPicker()).toHaveTextContent('nomic-embed-v3')
+  },
+}
+
+export const StalePickDisablesTestUntilTheStoredModelIsPickedAgain: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      commitsSeen += 1
+      if (commitsSeen === 1) throw new AppSettingsStaleStoreError()
+      return OK_PROBE
+    }),
+  },
+  beforeEach: () => {
+    commitsSeen = 0
+    return seedMatryoshka('nomic-embed-v2', {})()
+  },
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    await pickProviderModel('Matryoshka server', 'nomic-embed-v3')
+    expect(await screen.findByText(t('settings:save.stale'))).toBeInTheDocument()
+    expect(testButton()).toBeDisabled()
+
+    await pickProviderModel('Matryoshka server', 'nomic-embed-v2')
+    await waitFor(() => expect(args.commitProvider).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(testButton()).not.toBeDisabled())
+    expect(screen.getByTestId(DIM_ROW)).toBeInTheDocument()
   },
 }

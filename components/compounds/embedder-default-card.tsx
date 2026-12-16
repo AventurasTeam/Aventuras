@@ -524,7 +524,9 @@ export function EmbedderDefaultCard({
             ) : null}
           </View>
           <TestRow
-            disabled={testState.status === 'running' || committing || !storedListed}
+            disabled={
+              testState.status === 'running' || providerPick.status !== 'idle' || !storedListed
+            }
             onPress={() => void onTest()}
             testState={testState}
           />
