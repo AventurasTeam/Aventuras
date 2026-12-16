@@ -120,7 +120,7 @@ function WindowChip({ figure, className, ...slotProps }: WindowChipProps): React
 /**
  * The window chip and its editor (app-settings.md → Context window). Each write is the caller's
  * and commits at once, holding the editor open while it runs; `failed` keeps the editor open with
- * an inline error, or toasts when a programmatic close took the editor first.
+ * an inline error, or toasts when the editor closed before it failed.
  */
 export function WindowEditor({
   modelId,
