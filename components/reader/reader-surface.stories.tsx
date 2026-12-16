@@ -2086,6 +2086,21 @@ export const CutOffNoticeWindowSetWindow: Story = {
   },
 }
 
+/** `Set window` needs no label from the host: the document reads its own. */
+export const CutOffNoticeWindowWithoutFixLabel: Story = {
+  args: {
+    rows: cutOffRows(WINDOW_MARK),
+    onSetWindow: fn(async () => {}),
+  },
+  play: async ({ args }) => {
+    const row = entryRow('e6')
+    await expect(within(row).getByText(WINDOW_NOTICE)).toBeVisible()
+    await userEvent.click(within(row).getByRole('button', { name: SET_WINDOW }))
+    await waitFor(() => expect(args.onSetWindow).toHaveBeenCalledTimes(1))
+    expect(args.onSetWindow).toHaveBeenLastCalledWith(WINDOW_MODEL_REF)
+  },
+}
+
 /** No label from the host, no action: the text alone. */
 export const CutOffNoticeWithoutFixLabel: Story = {
   args: {

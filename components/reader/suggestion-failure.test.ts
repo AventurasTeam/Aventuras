@@ -230,7 +230,7 @@ describe('suggestionWindowTargetOf', () => {
     expect(suggestionWindowTargetOf(cut)).toEqual(NAMED)
   })
 
-  it.each(['max-output', 'unknown'] as const)(
+  it.each(['max-output', 'unknown', 'interrupted', 'content-filter'] as const)(
     'names nothing for a reply cut off by cause %s',
     (cause) => {
       expect(suggestionWindowTargetOf({ ...cut, cause, maxOutput: 1024 })).toBeNull()

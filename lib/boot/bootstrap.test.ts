@@ -818,6 +818,48 @@ describe('ensureTruncationNotice', () => {
     })
   })
 
+  // The app root can register its handler after a boot re-run set the sink up.
+  it('reads the handler when the notice fires, so one registered after its setup still acts', () => {
+    ensureTruncationNotice()
+    const handler = vi.fn<TruncationSetWindowHandler>()
+    setTruncationSetWindowHandler(handler)
+    checkInputTokens(CALL)
+
+    const [shown] = shownToasts()
+    expect(shown).toEqual({
+      id: expect.any(String),
+      severity: 'warning',
+      message: WARNING_MODEL_ALONE,
+      action: { label: 'Set window', onPress: expect.any(Function) },
+    })
+    shown.action?.onPress()
+    expect(handler).toHaveBeenCalledExactlyOnceWith({
+      providerId: 'prov_local',
+      modelId: 'qwen2.5-coder:32b',
+    })
+  })
+
+  it('keeps Set window for a provider the settings no longer hold, naming the model alone', async () => {
+    const handler = vi.fn<TruncationSetWindowHandler>()
+    setTruncationSetWindowHandler(handler)
+    await storeProviders([])
+    ensureTruncationNotice()
+    checkInputTokens(CALL)
+
+    const [shown] = shownToasts()
+    expect(shown).toEqual({
+      id: expect.any(String),
+      severity: 'warning',
+      message: WARNING_MODEL_ALONE,
+      action: { label: 'Set window', onPress: expect.any(Function) },
+    })
+    shown.action?.onPress()
+    expect(handler).toHaveBeenCalledExactlyOnceWith({
+      providerId: 'prov_local',
+      modelId: 'qwen2.5-coder:32b',
+    })
+  })
+
   it('carries no action once the handler is cleared', () => {
     setTruncationSetWindowHandler(vi.fn<TruncationSetWindowHandler>())
     setTruncationSetWindowHandler(null)
