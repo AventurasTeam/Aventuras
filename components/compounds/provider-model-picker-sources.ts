@@ -16,7 +16,7 @@ function uniqueById(models: ModelEntry[]): ModelEntry[] {
 export function providerSources(providers: readonly ProviderInstance[]): ProviderSource[] {
   return providers.map((provider) => {
     const hasFetchedList = hasFetchedModelList(provider)
-    // A stored list counts only what the card checks (C10, I12); without one, every entry stays.
+    // A stored list counts only what the card checks (C10); without one, every entry stays.
     const checkable = hasFetchedList ? new Set(checkableModelIds(provider)) : null
     return {
       id: provider.id,
