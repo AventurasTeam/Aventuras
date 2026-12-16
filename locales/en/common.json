@@ -366,6 +366,37 @@
     "noProviders": "No providers configured. Add one in App Settings → Providers.",
     "noMatch": "No models match \"{{query}}\"."
   },
+  "modelSettings": {
+    "model": {
+      "label": "Model",
+      "placeholder": "No model selected"
+    },
+    "temperature": {
+      "label": "Temperature",
+      "placeholder": "default",
+      "capHint": "This provider caps temperature at {{max}}, so {{value}} is sent as {{max}}.",
+      "notSent": "This model takes no temperature, so none is sent.",
+      "notSentWhileReasoning": "Not sent while the model reasons. Set reasoning to None to send it."
+    },
+    "maxOutput": {
+      "label": "Max output",
+      "placeholder": "default",
+      "hint": "Tokens per reply"
+    },
+    "window": {
+      "known": "Context window {{tokens, number}} · {{source}}",
+      "unknown": "Context window unknown · set it in Providers",
+      "setWindow": "Set window"
+    },
+    "timeout": {
+      "label": "Timeout",
+      "hint": "Seconds per attempt",
+      "placeholderNarrative": "no limit",
+      "placeholderAgent": "300 s"
+    },
+    "staleWrite": "Saved, but the app's copy is stale. Restart the app to see it.",
+    "writeFailed": "Couldn't update the provider's model list."
+  },
   "toolbar": {
     "searchScope": "Search scope",
     "searchScopeFields": "Searches: {{fields}}"
