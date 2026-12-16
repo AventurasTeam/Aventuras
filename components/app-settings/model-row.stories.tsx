@@ -189,7 +189,7 @@ const favoriteName = (model: string) => t('settings:providers.models.row.favorit
 const unfavoriteName = (model: string) => t('settings:providers.models.row.unfavorite', { model })
 const removeName = (model: string) => t('settings:providers.models.row.remove', { model })
 
-/** A Text row: three badges by name in order, the window chip, the star, and no `×` on a listed id. */
+/** A Text row: three badges by name in order, the window chip, the star; a listed id has no `×`. */
 export const ShowsThreeBadgesInOrder: Story = {
   play: async () => {
     await waitForTier('desktop', WAIT)

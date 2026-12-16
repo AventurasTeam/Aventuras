@@ -156,7 +156,7 @@ export function planCustomIdAdd(
   return { ok: true, modelId, writes: [{ kind: 'override', change }, { kind: 'add-custom' }] }
 }
 
-/** The custom-id removal alone (R23): the id's favourite and overrides stay. Null when not custom. */
+/** The custom-id removal alone (R23): the id's favourite and overrides stay. Null if not custom. */
 export function planCustomIdRemove(
   provider: ProviderInstance,
   modelId: string,

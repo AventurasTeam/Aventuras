@@ -35,7 +35,7 @@ export type ModelRowProps = {
   onWindowSecondary: (action: WindowSecondaryAction) => Promise<WindowWriteOutcome>
   /** Custom rows only (R23). */
   onRemove?: () => Promise<void>
-  /** After the id on Embedding rows (7.12's `🪆` and input-window chip). */
+  /** After the id on Embedding rows: the Matryoshka badge and input-window chip (M7). */
   embeddingSlot?: ReactNode
   editorRef?: Ref<RowEditorHandle>
   onEditorOpenChange?: (open: boolean) => void
