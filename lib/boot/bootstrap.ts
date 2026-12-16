@@ -1,6 +1,7 @@
 import {
   deltaActionPort,
   normalizeAppSettingsRow,
+  probeEmbeddingDimAtRunTime,
   readHeldClassifierStoryIds,
   refreshCatalogsAtLaunch,
   registerAllDomains,
@@ -18,6 +19,7 @@ import { applyUiLanguage, t, type UiLanguage } from '@/lib/i18n'
 import {
   configureClassifierEmbedder,
   configureDeltaActionPort,
+  configureRunTimeEmbeddingProbe,
   ensureChapterClosePipelineRegistered,
   ensurePeriodicClassifierPipelineRegistered,
   pipelineEventBus,
@@ -232,6 +234,9 @@ export async function runBootstrap(ctx: DbCtx, options: BootOptions): Promise<Bo
   ensureDeltaActionPort()
   wireDrainWorker(ctx)
   configureClassifierEmbedder(embedClassifierDescriptions)
+  configureRunTimeEmbeddingProbe((provider, modelId, signal) =>
+    probeEmbeddingDimAtRunTime({ provider, modelId, signal }, ctx),
+  )
   // A chain names its successor's kind at commit, and an unregistered kind chains nothing.
   ensurePeriodicClassifierPipelineRegistered()
   ensureChapterClosePipelineRegistered()

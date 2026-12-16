@@ -39,8 +39,10 @@ import {
 } from '@/lib/i18n'
 import {
   __resetRegistry as __resetPipelineRegistry,
+  __resetRunTimeEmbeddingProbe,
   CHAPTER_CLOSE_KIND,
   getPipeline,
+  runTimeEmbeddingProbeConfigured,
 } from '@/lib/pipeline'
 import {
   __resetClassifierEmbedder,
@@ -492,6 +494,15 @@ describe('runBootstrap', () => {
 
     expect(classifierEmbedder()).toBe(embedClassifierDescriptions)
     expect(getPipeline(PERIODIC_CLASSIFIER_KIND).kind).toBe(PERIODIC_CLASSIFIER_KIND)
+  })
+
+  it('wires the run-time embedding probe', async () => {
+    __resetRunTimeEmbeddingProbe()
+    await seedRow()
+
+    await runBootstrap(ctx, BOOT)
+
+    expect(runTimeEmbeddingProbeConfigured()).toBe(true)
   })
 
   it('registers the chapter close', async () => {

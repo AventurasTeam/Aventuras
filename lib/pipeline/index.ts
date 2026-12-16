@@ -15,6 +15,12 @@ export {
   __resetClassifierEmbedder,
   configureClassifierEmbedder,
 } from './definitions/description-embedder'
+export {
+  __resetRunTimeEmbeddingProbe,
+  configureRunTimeEmbeddingProbe,
+  runTimeEmbeddingProbeConfigured,
+  type RunTimeEmbeddingProbe,
+} from './definitions/run-time-embedding-probe'
 export { readSceneSource } from './definitions/entry-reads'
 export { ensurePeriodicClassifierPipelineRegistered } from './definitions/periodic-classifier'
 export {

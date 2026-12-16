@@ -13,6 +13,7 @@ import {
   type Entity,
   type EntryMetadata,
   type ProbeCapturePayload,
+  type ProviderInstance,
   type Story,
   type StoryDefinition,
   type StoryEntry,
@@ -41,8 +42,10 @@ import {
 } from '@/lib/retrieval'
 import { retrievalFailure, retrievalSuccess } from '@/lib/retrieval/__tests__/outcome'
 import {
+  appSettingsStore,
   currentStoryStore,
   entitiesStore,
+  hydrateAppSettings,
   rehydrateAppSettings,
   resetAllStores,
   storiesStore,
@@ -53,6 +56,11 @@ import { createPhaseDb, hydrateEntries, resetPhaseDb, type PhaseDb } from './__t
 import { RETRIEVAL_INTERMEDIATE_KEY } from './intermediates'
 import { ensurePerTurnPipelineRegistered, PER_TURN_KIND } from './per-turn'
 import { RETRIEVAL_PHASE_NAME } from './per-turn-retrieval'
+import {
+  __resetRunTimeEmbeddingProbe,
+  configureRunTimeEmbeddingProbe,
+  type RunTimeEmbeddingProbe,
+} from './run-time-embedding-probe'
 import { phaseContextFor } from '../__tests__/phase-context'
 import { getPipeline } from '../authoring/registry'
 import type { PhaseEmittedEvent, PhaseResult } from '../types'
@@ -105,6 +113,30 @@ const definition = {
   setting: 'A keep on a hill.',
   calendarSystemId: 'gregorian',
   worldTimeOrigin: { year: 0 },
+}
+
+const UNPROBED_PROVIDER: ProviderInstance = {
+  id: 'prov-1',
+  type: 'openai-compatible',
+  displayName: 'Local',
+  apiKey: 'k',
+  endpoint: 'http://localhost:1234/v1',
+  favoriteModelIds: [],
+}
+
+/** A provider-backed story whose model has no cached dimension. */
+async function seedUnprobedProviderStory(): Promise<void> {
+  await hydrateAppSettings(async () => ({
+    ...APP_SETTINGS_DEFAULTS,
+    providers: [UNPROBED_PROVIDER],
+  }))
+  seedOpenStory({
+    settings: {
+      embeddingBackend: 'provider',
+      embedding_provider_id: 'prov-1',
+      embedding_model_id: 'text-embedding-3-small',
+    },
+  })
 }
 
 // Non-zero defaults for the three fields this phase forwards, so a test that
@@ -414,6 +446,7 @@ beforeEach(() => {
 // unrelated ones. No-op when the test never installed them.
 afterEach(() => {
   vi.useRealTimers()
+  __resetRunTimeEmbeddingProbe()
 })
 
 describe('per-turn phase order (C6)', () => {
@@ -512,26 +545,20 @@ describe('retrieval phase — embedder config', () => {
     expect(runRetrievalMock).not.toHaveBeenCalled()
   })
 
-  it('fails blocking when the config resolves but its read dim is still unknown', async () => {
-    seedOpenStory({
-      settings: {
-        embeddingBackend: 'provider',
-        embedding_provider_id: 'prov-1',
-        embedding_model_id: 'text-embedding-3-small',
-      },
-    })
+  it('fails blocking when the read dim is unknown and boot wired no run-time probe', async () => {
+    await seedUnprobedProviderStory()
 
     const { result } = await runRetrievalPhase()
 
-    // toEqual, not toMatchObject: only `detail` separates this from the
-    // config-resolution failure above, so dropping it would let a config
-    // resolver that rejects the unknown provider id pass as this guard.
+    // toEqual, not toMatchObject: only `detail` separates this from the config-resolution
+    // failure above.
     expect(result).toEqual({
       status: 'failed',
       error: {
         kind: 'embedder',
         reason: 'init',
-        detail: 'embedder dim unknown for model text-embedding-3-small',
+        detail:
+          'embedder dim probe failed for model text-embedding-3-small: run-time embedding probe not configured',
         staleCount: null,
       },
     })
@@ -614,6 +641,39 @@ describe('retrieval phase — embedder config', () => {
     vi.mocked(listInstalledLocal).mockRejectedValueOnce(new EmbedderInitError('listing failed'))
 
     await expect(runRetrievalPhase()).rejects.toThrow('listing failed')
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('retrieval phase — the run-time dim probe', () => {
+  it('probes once under the bound the pass then runs under, and reads at the probed dim', async () => {
+    await seedUnprobedProviderStory()
+    const probe = vi.fn<RunTimeEmbeddingProbe>(async () => ({ ok: true, dim: 1536, ms: 3 }))
+    configureRunTimeEmbeddingProbe(probe)
+
+    const { result } = await runRetrievalPhase()
+
+    expect(result).toEqual({ status: 'completed' })
+    expect(probe).toHaveBeenCalledTimes(1)
+    expect(probe.mock.calls[0]?.[0]).toBe(appSettingsStore.getAppSettings().providers[0])
+    expect(probe.mock.calls[0]?.[1]).toBe('text-embedding-3-small')
+    const deps = runRetrievalMock.mock.calls.at(-1)?.[0] as { abortSignal?: AbortSignal }
+    // One bound: the signal the probe ran under is the one the pass runs under.
+    expect(deps.abortSignal).toBe(probe.mock.calls[0]?.[2])
+    expect(lastParams().dim).toBe(1536)
+  })
+
+  it('reports a cancel that lands during the probe as aborted, running no pass', async () => {
+    await seedUnprobedProviderStory()
+    const controller = new AbortController()
+    configureRunTimeEmbeddingProbe(async () => {
+      controller.abort()
+      return { ok: false, kind: 'call', message: 'This operation was aborted' }
+    })
+
+    const { result } = await runRetrievalPhase(controller.signal)
+
+    expect(result).toEqual({ status: 'aborted' })
     expect(runRetrievalMock).not.toHaveBeenCalled()
   })
 })

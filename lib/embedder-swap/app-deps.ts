@@ -383,8 +383,11 @@ export async function resolveStorySwapConfigLive(
   return resolveEmbedderConfigLive(input.story, input.app, input.opts, listInstalled)
 }
 
-// Live in a run too: snapshotting only in-run embeds would split one story's embeds by provider.
-function providerFor(config: EmbedderConfig): ProviderInstanceWithStub | undefined {
+/**
+ * The live provider a config's embeds go through; live in a run too, since snapshotting only
+ * in-run embeds would split one story's embeds by provider.
+ */
+export function embeddingProviderFor(config: EmbedderConfig): ProviderInstanceWithStub | undefined {
   if (config.backend !== 'provider') return undefined
   return appSettingsStore
     .getAppSettings()
@@ -396,10 +399,10 @@ function providerFor(config: EmbedderConfig): ProviderInstanceWithStub | undefin
 // from the config's own providerId. Only a swap's phase-2 sweep needs the dim its
 // staging landed on; the other two take the ops alone.
 const swapEmbedRows: SwapDeps['embedRows'] = (config, rows) =>
-  embedRowsToVecOps(config, rows, execRaw, { provider: providerFor(config) })
+  embedRowsToVecOps(config, rows, execRaw, { provider: embeddingProviderFor(config) })
 
 const drainEmbedRows: DrainDeps['embedRows'] = async (config, rows) =>
-  (await embedRowsToVecOps(config, rows, execRaw, { provider: providerFor(config) })).ops
+  (await embedRowsToVecOps(config, rows, execRaw, { provider: embeddingProviderFor(config) })).ops
 
 /**
  * Narrowed to the dim retrieval reads: a match in another dim family would clear the
@@ -459,11 +462,15 @@ export function composeRetrievalEmbedDeps(
     // 'query' intent, not 'document': the local model's query prefix is what
     // puts the query vectors in the same space as the stored rows.
     embedTexts: (texts, abortSignal) =>
-      embedTexts(config, texts, 'query', { provider: providerFor(config), abortSignal, actionId }),
+      embedTexts(config, texts, 'query', {
+        provider: embeddingProviderFor(config),
+        abortSignal,
+        actionId,
+      }),
     embedRows: async (rows, abortSignal) =>
       (
         await embedRowsToVecOps(config, rows, execRaw, {
-          provider: providerFor(config),
+          provider: embeddingProviderFor(config),
           abortSignal,
           actionId,
         })
@@ -495,7 +502,7 @@ export async function embedClassifierDescriptions(
   // Re-read past the listing's await: a swap admitted while it ran owns the story now.
   if (!resolution.ok || isStorySwapPending(storyId)) return { vectors: [], dim: 0 }
   return embedTexts(resolution.config, texts, 'document', {
-    provider: providerFor(resolution.config),
+    provider: embeddingProviderFor(resolution.config),
     abortSignal: signal,
   })
 }

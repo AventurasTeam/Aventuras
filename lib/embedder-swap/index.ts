@@ -17,6 +17,7 @@ export {
   kickStoryDrain,
   countStoryEmbeddableRows,
   embedClassifierDescriptions,
+  embeddingProviderFor,
   forgetEmbeddingStatus,
   EMBEDDER_SWAP_REFUSAL,
   isStorySwapPending,

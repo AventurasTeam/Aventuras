@@ -11,6 +11,8 @@ import {
   lore,
   packFloat32,
   sourceHash,
+  stories,
+  STORY_SETTINGS_DEFAULTS,
   upsertVecOps,
   vecTableName,
   type EmbeddedFieldRow,
@@ -44,6 +46,11 @@ import {
   setCloseParts,
   setCloseRange,
 } from '../close-intermediates'
+import {
+  __resetRunTimeEmbeddingProbe,
+  configureRunTimeEmbeddingProbe,
+  type RunTimeEmbeddingProbe,
+} from '../run-time-embedding-probe'
 
 const { refreshEmbeddingStatusMock, composeRetrievalEmbedDepsMock } = vi.hoisted(() => ({
   refreshEmbeddingStatusMock: vi.fn(),
@@ -323,6 +330,7 @@ afterEach(() => {
   vi.mocked(listInstalledLocal).mockReset()
   __setCloseEmbedDepsForTest(undefined)
   __setCloseAgentSlots(undefined)
+  __resetRunTimeEmbeddingProbe()
   vectors.clear()
   resetAllStores()
 })
@@ -869,6 +877,42 @@ describe('the range embed bound', () => {
     expect(await runStep(phaseOf())).toEqual({ status: 'completed' })
 
     expect(armed).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('the run-time dim probe in the range embed', () => {
+  it('probes an unprobed provider embedder under the range bound, and disposes the bound on its failure', async () => {
+    await seedPair()
+    await fx.ctx.db
+      .update(stories)
+      .set({
+        settings: {
+          ...STORY_SETTINGS_DEFAULTS,
+          embeddingBackend: 'provider',
+          embedding_provider_id: 'prov_close',
+          embedding_model_id: 'embed-close',
+        },
+      })
+      .where(eq(stories.id, fx.storyId))
+    await rehydrateStories(fx.ctx.db)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const probe = vi.fn<RunTimeEmbeddingProbe>(async (_provider, _modelId, signal) => {
+      vi.advanceTimersByTime(300_000)
+      return { ok: false, kind: 'call', message: signal.aborted ? 'bounded' : 'unbounded' }
+    })
+    configureRunTimeEmbeddingProbe(probe)
+
+    expect(await runStep(phaseOf())).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'init',
+        detail: 'embedder dim probe failed for model embed-close: bounded',
+        staleCount: null,
+      },
+    })
+    expect(probe).toHaveBeenCalledTimes(1)
     expect(vi.getTimerCount()).toBe(0)
   })
 })
