@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import {
+  __resetDiagnosticsGate,
+  __resetHttpCallKnownSecrets,
+  clearBuffers,
+  configureDiagnosticsGate,
+  getDiagnosticsSnapshot,
+} from '@/lib/diagnostics'
 import { EmbedderCallError, EmbedderInitError } from '@/lib/embedder'
 
 import {
@@ -222,9 +229,7 @@ describe('embedViaProvider', () => {
       return embeddingsResponse([[0.1, 0.2, 0.3, 0.4]])
     })
 
-    // The SDK derives its providerOptions key by cutting the provider string at
-    // the first dot, so keying the option by display name drops it for any host
-    // -shaped name — silently losing the server-side saving.
+    // The adapter's name is fixed, so a host-shaped display name can't move the option's key.
     await embedViaProvider(
       { ...provider, displayName: 'api.openai.com' },
       'text-embedding-3-small',
@@ -245,6 +250,21 @@ describe('embedViaProvider', () => {
     await embedViaProvider(provider, 'text-embedding-3-small', ['a'])
 
     expect(requestBody).not.toHaveProperty('dimensions')
+  })
+
+  it("sends the provider's custom headers on every request", async () => {
+    const network = stubNetwork(indexedResponse)
+
+    await embedViaProvider(
+      { ...provider, customHeaders: { 'X-Proxy-Auth': 'tok-77' } },
+      'm',
+      texts(192),
+    )
+
+    expect(network.wires.map((wire) => wire.request.headers.get('x-proxy-auth'))).toEqual([
+      'tok-77',
+      'tok-77',
+    ])
   })
 
   it('rejects anthropic providers with an init error (no embedding endpoint)', async () => {
@@ -555,5 +575,49 @@ describe('embedViaProvider under a runtime with no AbortSignal.any', () => {
 
     await expect(call).rejects.toBeInstanceOf(EmbedderCallError)
     expect(held.map((wire) => wire.request.signal.aborted)).toEqual([true, true])
+  })
+})
+
+describe('embed call capture', () => {
+  const KEY = 'sk-embed-redaction-probe-0007'
+  // At the 20-character floor, so the value joins the matched set as well as hiding by name.
+  const PROXY_VALUE = 'proxy-token-20-chars'
+
+  beforeEach(() => {
+    clearBuffers()
+    __resetHttpCallKnownSecrets()
+    configureDiagnosticsGate({ isEnabled: () => true, isDebugEnabled: () => false })
+  })
+
+  afterEach(() => {
+    __resetDiagnosticsGate()
+    __resetHttpCallKnownSecrets()
+    clearBuffers()
+  })
+
+  // Never stored: the known-secret set starts empty, so only the call's own registration hides them.
+  it('sends the key and the custom header, and the call log holds neither', async () => {
+    expect(PROXY_VALUE).toHaveLength(20)
+    const network = stubNetwork(indexedResponse)
+    const unsaved: ProviderInstanceWithStub = {
+      ...provider,
+      id: 'unsaved-embed',
+      apiKey: KEY,
+      customHeaders: { 'X-Proxy-Auth': PROXY_VALUE },
+    }
+
+    await embedViaProvider(unsaved, 'm', texts(2))
+
+    const sent = network.wires.find(
+      (wire) => wire.request.headers.get('x-proxy-auth') === PROXY_VALUE,
+    )
+    expect(sent?.request.headers.get('authorization')).toBe(`Bearer ${KEY}`)
+    const calls = getDiagnosticsSnapshot().httpCalls
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.source).toBe('provider:unsaved-embed')
+    expect(calls[0]?.requestHeaders['x-proxy-auth']).toBe('***')
+    expect(calls[0]?.requestHeaders.authorization).toBe('***')
+    expect(JSON.stringify(calls)).not.toContain(KEY)
+    expect(JSON.stringify(calls)).not.toContain(PROXY_VALUE)
   })
 })

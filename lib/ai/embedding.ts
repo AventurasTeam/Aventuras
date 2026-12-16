@@ -2,6 +2,7 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
 import { embedMany, type EmbeddingModel } from 'ai'
 
 import { linkedAbort } from '@/lib/abort'
+import { registerProviderSecrets } from '@/lib/diagnostics'
 import {
   EmbedderCallError,
   EmbedderInitError,
@@ -55,9 +56,11 @@ function buildEmbeddingModel(
   })
 
   const openaiCompatible = createOpenAICompatible({
-    name: provider.displayName,
+    // The generation adapter's fixed name: the SDK reads `providerOptions` under it.
+    name: 'openaiCompatible',
     apiKey: provider.apiKey,
     baseURL: requireEndpoint(provider),
+    headers: { ...provider.customHeaders },
     fetch: fetchImpl,
   })
   return openaiCompatible.embeddingModel(modelId)
@@ -105,13 +108,9 @@ function embedFailure(err: unknown): EmbedderInitError | EmbedderCallError {
 }
 
 /**
- * Embed `texts` through `provider`'s configured embedding endpoint. Returns
- * raw vectors at the model's native dim — prefixing and Matryoshka
- * truncation are still the caller's job, not this transport. `dimensions` is
- * only a server-side hint (sent as `providerOptions.openaiCompatible.dimensions`
- * when the model honors OpenAI's Matryoshka `dimensions` param); client-side
- * truncation runs regardless, so correctness never depends on the server
- * honoring it.
+ * Embeds `texts` at the model's native dim (prefixing and Matryoshka truncation stay the caller's;
+ * `dimensions` is a server-side hint only). Texts go out in token- and row-bounded chunks, two at
+ * most in flight, and the first failing chunk aborts the rest.
  */
 export async function embedViaProvider(
   provider: ProviderInstanceWithStub,
@@ -119,6 +118,7 @@ export async function embedViaProvider(
   texts: string[],
   opts: EmbedViaProviderOptions = {},
 ): Promise<{ vectors: Float32Array[]; dim: number }> {
+  registerProviderSecrets(provider)
   const model = buildEmbeddingModel(provider, modelId, opts.actionId)
   const batches = packEmbedBatches(
     texts,
@@ -126,10 +126,6 @@ export async function embedViaProvider(
     countTokens,
   )
   const { dimensions } = opts
-  // Literal key, not the provider's display name: the SDK resolves its
-  // lookup as `provider.split('.')[0].trim()` over `<displayName>.embedding`,
-  // so any display name carrying a dot or padding (`api.openai.com`) would
-  // silently drop the option. `openaiCompatible` is checked unconditionally.
   const providerOptions =
     dimensions != null ? { providerOptions: { openaiCompatible: { dimensions } } } : {}
 
