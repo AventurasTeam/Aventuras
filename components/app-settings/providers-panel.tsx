@@ -48,7 +48,10 @@ import { resolveProvidersLanding, type ProvidersLandingOutcome } from './window-
 export type ProvidersPanelProps = {
   /** Each new `seq` applies its link's request once: the type picker opens, or a landing lands. */
   linkRequest: SettingsLinkRequest
-  /** Whether the Providers tab is the shown one: a landing waits for it, a highlight ends without it. */
+  /**
+   * Whether Providers is the shown tab: a landing waits for it, and leaving the tab ends a landing
+   * under way and the highlight one left.
+   */
   active: boolean
   ctx?: DbCtx
 }
@@ -180,7 +183,7 @@ function useSectionHandles() {
   const refs = useRef(new Map<string, (handle: ModelSectionHandle) => () => void>())
   const waiters = useRef(new Map<string, SectionWaiter>())
 
-  // One cached callback per section: a fresh one each render would detach and reattach it.
+  // Stable per section while attached, so a handle with deps re-attaches only when they change.
   const refFor = useCallback((providerId: string, kind: ModelSectionKind) => {
     const key = `${kind}:${providerId}`
     const cached = refs.current.get(key)

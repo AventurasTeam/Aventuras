@@ -83,7 +83,7 @@ export function settingsAddProviderHref(): '/settings?tab=providers&add=1' {
   return `${settingsTabHref('providers')}&add=1`
 }
 
-/** The model's window editor on Providers; ids are URI-encoded, since model ids hold `/` and `:`. */
+/** The model's window editor on Providers; ids are URI-encoded, as model ids hold `/` and `:`. */
 export function settingsWindowEditHref(
   providerId: string,
   modelId: string,
