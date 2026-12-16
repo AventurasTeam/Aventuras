@@ -212,6 +212,35 @@
         }
       }
     },
+    "matryoshka": {
+      "detected": "Matryoshka · {{rungs}} (detected)",
+      "setByYou": "Matryoshka · {{rungs}} (set by you)",
+      "unconfigured": "Matryoshka — click to configure",
+      "disabledByYou": "Matryoshka disabled by you — click to configure",
+      "mismatch": "Matryoshka · {{rungs}}: every dimension is at or above the native {{native}}, so none applies — click to configure",
+      "noDims": "no dimensions",
+      "title": "Matryoshka · {{model}}",
+      "nativeProbed": "Native dim: {{dim}} (probed)",
+      "nativeUnprobed": "Native dim: not probed",
+      "probeNow": "Probe now",
+      "probing": "Probing…",
+      "saveFirst": "Save provider changes before probing",
+      "enable": "Supports Matryoshka truncation",
+      "disclaimer": "Only enable if this model was trained for Matryoshka representation learning. Truncating a non-Matryoshka model silently degrades retrieval quality.",
+      "dimsLabel": "Supported dimensions",
+      "dimsPlaceholder": "e.g. 256, 512, 1024",
+      "unprobedHint": "The native dimension isn't probed yet: any dimension at or above it will be ignored once it is.",
+      "reasons": {
+        "empty": "Enter at least one dimension.",
+        "notInteger": "\"{{token}}\" isn't a whole number.",
+        "notPositive": "Dimensions start at 1, so \"{{token}}\" can't be one.",
+        "notBelowNative": "Dimensions must be below the native {{native}}; remove {{offending}}. Native is included automatically."
+      },
+      "save": "Save",
+      "resetToDetected": "Reset to detected",
+      "clear": "Clear",
+      "writeFailed": "Couldn't update Matryoshka. Try again."
+    },
     "landing": {
       "modelNotInText": "{{model}} isn't a text model on {{provider}}.",
       "providerGone": "The provider that link named no longer exists."
@@ -228,7 +257,8 @@
       "setWindow": "Couldn't save the context window.",
       "clearDetectedWindow": "Couldn't clear the detected context window.",
       "addCustomModel": "Couldn't add the model id.",
-      "removeCustomModel": "Couldn't remove the model id."
+      "removeCustomModel": "Couldn't remove the model id.",
+      "setMatryoshka": "Couldn't save the Matryoshka settings."
     }
   },
   "embedding": {
