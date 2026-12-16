@@ -93,7 +93,7 @@ const FILTERS: ProviderInstance = {
     { id: 'm-03', listed: true, capabilities: { reasoning: true, structuredOutput: true } },
     ...['m-04', 'm-05', 'm-06', 'm-07', 'm-08', 'm-09', 'm-10', 'm-11', 'm-12'].map((id) => ({
       id,
-      listed: true,
+      listed: true as const,
     })),
   ],
   cachedAt: Date.UTC(2026, 11, 1),
