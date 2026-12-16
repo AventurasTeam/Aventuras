@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
+  type SyntheticEvent,
 } from 'react'
 
 import type { ModelVirtualListProps } from './model-virtual-list-types'
@@ -31,6 +32,12 @@ function isEditable(target: EventTarget): boolean {
     target instanceof HTMLElement &&
     (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
   )
+}
+
+// React bubbles a portal's events (a row's popover) through the list's handlers; the DOM doesn't
+// scroll the list for them.
+function fromScroller(event: SyntheticEvent<HTMLElement>): boolean {
+  return event.target instanceof Node && event.currentTarget.contains(event.target)
 }
 
 function trackStyle(totalSize: number): CSSProperties {
@@ -81,15 +88,17 @@ export function ModelVirtualList<T>({
 
   // Read from input, not `scroll` events: react-virtual keeps scrolling for frames after its own
   // scrollToIndex, which must not read as the user's.
-  const reportUserScroll = () => onUserScroll?.()
+  const reportUserScroll = (event: SyntheticEvent<HTMLDivElement>) => {
+    if (fromScroller(event)) onUserScroll?.()
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (isEditable(event.target)) return
     const onScroller = event.target === event.currentTarget
-    if (SCROLL_KEYS.has(event.key) || (event.key === ' ' && onScroller)) reportUserScroll()
+    if (SCROLL_KEYS.has(event.key) || (event.key === ' ' && onScroller)) reportUserScroll(event)
   }
   // A press on the scroller itself, not on a row, is a press on its scrollbar.
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.target === event.currentTarget) reportUserScroll()
+    if (event.target === event.currentTarget) reportUserScroll(event)
   }
 
   return (

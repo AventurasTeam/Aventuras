@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useRef } from 'react'
+// @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
+import { createPortal } from 'react-dom'
 import { View } from 'react-native'
 import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
 
@@ -18,9 +20,17 @@ const LIST_ID = 'model-virtual-list'
 const SCROLL_TO_TARGET = `Scroll to row ${TARGET}`
 const MOUNTED_CEILING = 60
 
+const PORTALED_ID = 'portaled-from-row'
+
 const rowId = (index: number) => `virtual-row-${index}`
 
-function Harness({ onUserScroll }: { onUserScroll: () => void }) {
+type HarnessProps = {
+  onUserScroll: () => void
+  /** A row that renders a control into `document.body`, as a row's popover does. */
+  portalFromRow?: number
+}
+
+function Harness({ onUserScroll, portalFromRow }: HarnessProps) {
   const list = useRef<ModelVirtualListHandle>(null)
   return (
     <View className="gap-3 p-4">
@@ -40,6 +50,9 @@ function Harness({ onUserScroll }: { onUserScroll: () => void }) {
             <Text size="sm" numberOfLines={1}>
               {model.id}
             </Text>
+            {index === portalFromRow
+              ? createPortal(<button type="button" data-testid={PORTALED_ID} />, document.body)
+              : null}
           </View>
         )}
       />
@@ -120,5 +133,26 @@ export const UserInputReportsAScroll: Story = {
     await expect(args.onUserScroll).toHaveBeenCalledTimes(3)
     fireEvent.pointerDown(list)
     await expect(args.onUserScroll).toHaveBeenCalledTimes(4)
+  },
+}
+
+/** React bubbles a portal's events to the list, but input outside the scroller isn't its scroll. */
+export const InputOutsideTheScrollerReportsNoScroll: Story = {
+  args: { onUserScroll: fn(), portalFromRow: 0 },
+  play: async ({ args }) => {
+    const row = await screen.findByTestId(rowId(0), {}, WAIT)
+    const portaled = screen.getByTestId(PORTALED_ID)
+    const list = screen.getByTestId(LIST_ID)
+    await expect(list.contains(portaled)).toBe(false)
+
+    fireEvent.wheel(portaled, { deltaY: 120 })
+    fireEvent.keyDown(portaled, { key: 'ArrowDown' })
+    const touch = new Touch({ identifier: 0, target: portaled, clientX: 10, clientY: 10 })
+    fireEvent.touchMove(portaled, { touches: [touch], changedTouches: [touch] })
+    await expect(args.onUserScroll).not.toHaveBeenCalled()
+
+    fireEvent.wheel(list, { deltaY: 120 })
+    fireEvent.keyDown(row, { key: 'ArrowDown' })
+    await expect(args.onUserScroll).toHaveBeenCalledTimes(2)
   },
 }
