@@ -782,14 +782,21 @@ chose a uniform row height (below).
   input-window chip included; [Slice
   7.12](./12-provider-embedding-embedder-block.md) says so. A scroll
   asked for before the first row has measured is held, by row key, and
-  re-issued once it has.
+  re-issued once it has. The list holds model rows alone, with no
+  header or footer rows inside it: `getItemLayout` gives every item
+  that one height.
 - **One refresh per provider (D1).** One `/models` call returns both
   categories and C2 stores a whole fetch, so 7.4's
   `Models · <age> · ⟳` row stays the card's one refresh and the section
   heads show name and count. The Acceptance criterion "a head's refresh
   disables both heads" is 7.4's shared-row plays plus one play that a
   `superseded` refresh after an endpoint wipe leaves the sections
-  reading the store. Canon and the wireframe say so.
+  reading the store. The two other head criteria, the head reading
+  `not fetched` or the age and the head's result mapper, are 7.4's
+  row as well: `provider-card.stories.tsx`'s
+  `ProbedEntryReadsNotFetched` and its refresh-line plays
+  (`RefreshFailureNamesItsKind`, `RefreshSupersededShowsNoLine`).
+  Canon and the wireframe say so.
 - **Moving a model into Text (D2).** Kept: a Text add of an id that
   resolves as embedding first writes the override that makes it
   resolve as text, then adds the id.
@@ -814,7 +821,8 @@ chose a uniform row height (below).
   D4's, for that one purpose. External `aventuras://` links decode a
   third time, which is in the [triage inbox](../../../triage.md).
 - **The cut-off notice's bridge shape (D5).** Canon's
-  (`reader-document.md → Bridge contract`), not this doc's: the
+  ([reader-document.md → Bridge contract](../../../../ui/patterns/reader-document.md#bridge-contract)),
+  not this doc's: the
   document calls `onSetWindow(cutOff.modelRef)` and renders `Set
 window` with its own `t()`; no label prop. The Acceptance criterion's
   "calls the entry-scoped handler with its entry id" became "with the
@@ -861,6 +869,5 @@ window` with its own `t()`; no label prop. The Acceptance criterion's
   outside dismissal; a write that fails after the editor closed anyway
   toasts. 7.12's editors mount in `RowEditor` and can reuse it.
 - **The row's `×` keeps its hit slop off the window chip.** NativeWind's
-  rem is 14 px on native, so the `×` sits `ml-2` past `gap-2`; on the
-  AVD a tap just inside the chip's right edge removed the row before
-  the fix and opens the editor after it.
+  rem is 14 px on native, so the `×` sits `ml-2` past `gap-2`, clear of
+  the chip's slop.
