@@ -1,9 +1,12 @@
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import {
   useCallback,
   useImperativeHandle,
+  useMemo,
   useRef,
+  useState,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type PointerEvent,
   type ReactElement,
@@ -40,6 +43,11 @@ function fromScroller(event: SyntheticEvent<HTMLElement>): boolean {
   return event.target instanceof Node && event.currentTarget.contains(event.target)
 }
 
+function rowIndexOf({ target, currentTarget }: FocusEvent<HTMLDivElement>): number | null {
+  const row = target instanceof Element ? target.closest('[data-index]') : null
+  return row !== null && currentTarget.contains(row) ? Number(row.getAttribute('data-index')) : null
+}
+
 function trackStyle(totalSize: number): CSSProperties {
   return { position: 'relative', width: '100%', height: totalSize }
 }
@@ -67,12 +75,27 @@ export function ModelVirtualList<T>({
 }: ModelVirtualListProps<T>): ReactElement {
   const scrollRef = useRef<HTMLDivElement>(null)
   const getItemKey = useCallback((index: number) => keyOf(items[index]!), [items, keyOf])
+  const [focusedKey, setFocusedKey] = useState<string | null>(null)
+  const focusedIndex = useMemo(
+    () => (focusedKey === null ? -1 : items.findIndex((item) => keyOf(item) === focusedKey)),
+    [items, keyOf, focusedKey],
+  )
+  // The row holding focus stays mounted when it scrolls away, or focus would drop to `body`.
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const indexes = defaultRangeExtractor(range)
+      if (focusedIndex < 0 || indexes.includes(focusedIndex)) return indexes
+      return [...indexes, focusedIndex].sort((a, b) => a - b)
+    },
+    [focusedIndex],
+  )
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => estimatedRowHeight,
     getItemKey,
     overscan: OVERSCAN,
+    rangeExtractor,
   })
 
   useImperativeHandle(
@@ -101,6 +124,17 @@ export function ModelVirtualList<T>({
     if (event.target === event.currentTarget) reportUserScroll(event)
   }
 
+  const onFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const index = rowIndexOf(event)
+    const item = index === null ? undefined : items[index]
+    if (item !== undefined) setFocusedKey(keyOf(item))
+  }
+  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+    const next = event.relatedTarget
+    // No next target when the window loses focus: the element keeps it, so its row stays.
+    if (next instanceof Node && !event.currentTarget.contains(next)) setFocusedKey(null)
+  }
+
   return (
     <div
       ref={scrollRef}
@@ -113,6 +147,8 @@ export function ModelVirtualList<T>({
       onTouchMove={reportUserScroll}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
+      onFocus={onFocus}
+      onBlur={onBlur}
     >
       <div role="list" style={trackStyle(virtualizer.getTotalSize())}>
         {virtualizer.getVirtualItems().map((row) => (

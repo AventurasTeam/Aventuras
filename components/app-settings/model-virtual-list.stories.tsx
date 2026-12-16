@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useRef } from 'react'
 // @ts-expect-error react-dom ships no types here and @types/react-dom is not installed
 import { createPortal } from 'react-dom'
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { expect, fireEvent, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
@@ -21,8 +21,10 @@ const SCROLL_TO_TARGET = `Scroll to row ${TARGET}`
 const MOUNTED_CEILING = 60
 
 const PORTALED_ID = 'portaled-from-row'
+const FOCUSED_ROW = 3
 
 const rowId = (index: number) => `virtual-row-${index}`
+const starId = (index: number) => `virtual-star-${index}`
 
 type HarnessProps = {
   onUserScroll: () => void
@@ -46,7 +48,13 @@ function Harness({ onUserScroll, portalFromRow }: HarnessProps) {
         estimatedRowHeight={MODEL_ROW_ESTIMATE}
         onUserScroll={onUserScroll}
         renderItem={(model, index) => (
-          <View testID={rowId(index)} className="h-11 justify-center border-b border-border px-3">
+          <View
+            testID={rowId(index)}
+            className="h-11 flex-row items-center gap-2 border-b border-border px-3"
+          >
+            <Pressable testID={starId(index)} role="button" aria-label={`Star ${model.id}`}>
+              <Text size="sm">☆</Text>
+            </Pressable>
             <Text size="sm" numberOfLines={1}>
               {model.id}
             </Text>
@@ -154,5 +162,30 @@ export const InputOutsideTheScrollerReportsNoScroll: Story = {
     fireEvent.wheel(list, { deltaY: 120 })
     fireEvent.keyDown(row, { key: 'ArrowDown' })
     await expect(args.onUserScroll).toHaveBeenCalledTimes(2)
+  },
+}
+
+/** A row that holds focus stays mounted, in index order, while the list scrolls it far away. */
+export const FocusedRowStaysMounted: Story = {
+  args: { onUserScroll: fn() },
+  play: async () => {
+    const star = await screen.findByTestId(starId(FOCUSED_ROW), {}, WAIT)
+    const list = screen.getByTestId(LIST_ID)
+    star.focus()
+
+    list.scrollTop = 1500
+    await waitFor(() => expect(screen.queryByTestId(rowId(FOCUSED_ROW + 1))).toBeNull(), WAIT)
+    await expect(star).toBeInTheDocument()
+    await expect(star).toHaveFocus()
+
+    await userEvent.tab()
+    const next = document.activeElement
+    await expect(next?.getAttribute('data-testid')).toMatch(/^virtual-star-/)
+    await expect(next).not.toBe(star)
+    await waitFor(() => expect(star).not.toBeInTheDocument(), WAIT)
+
+    screen.getByRole('button', { name: SCROLL_TO_TARGET }).focus()
+    list.scrollTop = 6000
+    await waitFor(() => expect(next).not.toBeInTheDocument(), WAIT)
   },
 }
