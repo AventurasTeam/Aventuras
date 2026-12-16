@@ -3,6 +3,7 @@ import { Platform, Pressable, View } from 'react-native'
 
 import { Slider } from '@/components/ui/slider'
 import { Text } from '@/components/ui/text'
+import { useTier } from '@/hooks/use-tier'
 import {
   generationWindow,
   ownerFieldsOf,
@@ -97,6 +98,7 @@ function WindowLine({
   onSetWindow?: (ref: ModelRef) => void
   testID?: string
 }): ReactElement {
+  const isPhone = useTier() === 'phone'
   const figure = generationWindow(providers, model.providerId, model.modelId)
   const text =
     figure.source === 'unknown'
@@ -116,6 +118,7 @@ function WindowLine({
           onPress={() => onSetWindow(model)}
           hitSlop={8}
           className={cn(
+            isPhone && 'min-h-touch justify-center',
             Platform.select({
               web: 'cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
             }),

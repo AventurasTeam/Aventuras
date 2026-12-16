@@ -396,6 +396,17 @@ export const WindowWithoutLink: Story = {
   },
 }
 
+/** touch.md → Touch-target floor on phone: the link is a 44 px target, not its text's height. */
+export const WindowLinkPhone: Story = {
+  globals: PHONE,
+  args: { initial: draft(LOCAL_A), width: 340 },
+  play: async () => {
+    const line = await fieldOf('window')
+    const link = within(line).getByRole('button', { name: COPY.setWindow })
+    expect(link.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  },
+}
+
 // ── Wrapper ───────────────────────────────────────────────────────────────
 
 export const SettingsWrapper: Story = {
