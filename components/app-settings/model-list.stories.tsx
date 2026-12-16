@@ -79,6 +79,25 @@ const NARROW: ProviderInstance = {
   id: 'prov_narrow',
   customModelIds: [LONGEST_FIXTURE_ID],
 }
+// Twelve Text rows, past the inline ten, so the inline list is the two favourites.
+const FILTERS: ProviderInstance = {
+  id: 'prov_filters',
+  type: 'openai-compatible',
+  displayName: 'Filters',
+  apiKey: '',
+  endpoint: 'http://localhost:4000/v1',
+  favoriteModelIds: ['m-02', 'm-07'],
+  cachedModels: [
+    { id: 'm-01', listed: true, capabilities: { reasoning: true } },
+    { id: 'm-02', listed: true, capabilities: { structuredOutput: true } },
+    { id: 'm-03', listed: true, capabilities: { reasoning: true, structuredOutput: true } },
+    ...['m-04', 'm-05', 'm-06', 'm-07', 'm-08', 'm-09', 'm-10', 'm-11', 'm-12'].map((id) => ({
+      id,
+      listed: true,
+    })),
+  ],
+  cachedAt: Date.UTC(2026, 11, 1),
+}
 const NATIVE: ProviderInstance = {
   id: 'prov_anthropic',
   type: 'anthropic',
@@ -115,6 +134,7 @@ const ADD = {
   cancel: t('settings:providers.models.sections.addCustom.cancel'),
 }
 const SEARCH = t('settings:providers.models.sections.searchLabel')
+const COLLAPSE = t('settings:providers.models.sections.collapse')
 const REVEAL = 'Reveal the deep row'
 const HIGHLIGHT = 'Highlight the add control'
 
@@ -820,6 +840,36 @@ function listFitsItsRows(density: 'compact' | 'comfortable'): Story {
 export const ViewAllFitsAFewComfortableRows: Story = listFitsItsRows('comfortable')
 export const ViewAllFitsAFewCompactRows: Story = listFitsItsRows('compact')
 
+// ── View all ────────────────────────────────────────────────────────────────
+
+/** Switching to and from `View all` keeps the add row's input: no remount, no refocus. */
+export const ViewAllKeepsTheOpenAddRow: Story = {
+  args: { providerId: FILTERS.id },
+  beforeEach: seed([FILTERS]),
+  play: async () => {
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await userEvent.type(input, 'draft-id')
+    await userEvent.click(screen.getByTestId('revealed'))
+    await waitFor(() => expect(input).not.toHaveFocus(), WAIT)
+
+    await openViewAll(12)
+    await screen.findByRole('textbox', { name: SEARCH }, WAIT)
+    expect(screen.getByRole('textbox', { name: ADD.input })).toBe(input)
+    await settle()
+    expect(input).not.toHaveFocus()
+    expect(input).toHaveValue('draft-id')
+
+    await userEvent.click(screen.getByRole('button', { name: COLLAPSE }))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: SEARCH })).toBeNull(), WAIT)
+    expect(screen.getByRole('textbox', { name: ADD.input })).toBe(input)
+    await settle()
+    expect(input).not.toHaveFocus()
+    expect(input).toHaveValue('draft-id')
+  },
+}
+
 // ── The handle ──────────────────────────────────────────────────────────────
 
 /** A filter left open would hide the landing's row: the reveal clears it and finds the row. */
@@ -877,7 +927,6 @@ const LANDING_GROUPS: readonly RailGroup<'providers'>[] = [
     tabs: [{ id: 'providers', label: t('settings:tabs.providers') }],
   },
 ]
-const COLLAPSE = t('settings:providers.models.sections.collapse')
 
 // The play hands the host a landing as the shell's consumed link would, with no press on the page,
 // so an outside press can't be what closes an open editor.

@@ -388,8 +388,10 @@ export function ModelSection({
       )
     }
 
+    // One key in both bodies: by position it would remount, and its input would take focus again.
     const addBlock = (
       <View
+        key={ADD_CONTROL}
         ref={anchorRef(ADD_CONTROL)}
         testID={sub('add')}
         className={cn(
