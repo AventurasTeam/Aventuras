@@ -288,7 +288,9 @@ export function ProvidersPanel({
   useEffect(() => {
     if (linkRequest.seq === seenSeq.current) return
     seenSeq.current = linkRequest.seq
-    const { request } = linkRequest.link
+    const { link } = linkRequest
+    if (link.tab !== 'providers') return
+    const { request } = link
     if (request === null) return
     if (request.kind === 'add-provider') setPickerOpen(true)
     else setPendingLanding({ seq: linkRequest.seq, landing: request })

@@ -1,3 +1,5 @@
+import type { AgentId } from '@/lib/ai'
+
 import { isAppSettingsRailTabId, type AppSettingsRailTabId } from './tabs'
 
 // C6: every settings link is built here, so an emitter imports a builder and never writes one by
@@ -14,6 +16,8 @@ export const SETTINGS_LINK_PARAM_KEYS = [
   'modelId',
   'edit',
   'highlight',
+  'slot',
+  'profileId',
 ] as const
 export type SettingsLinkParamKey = (typeof SETTINGS_LINK_PARAM_KEYS)[number]
 
@@ -28,19 +32,28 @@ export type ProvidersLanding =
 /** The one thing a Providers link asks for: `add=1` opens the add-provider picker. */
 export type ProvidersLinkRequest = { kind: 'add-provider' } | ProvidersLanding
 
+/** What a Profiles link asks for: a profile's card, or a slot's profile or Assignments row (C6). */
+export type ProfilesLinkRequest =
+  | { kind: 'profile'; profileId: string }
+  | { kind: 'slot'; slot: string }
+
 /**
  * `tab` is a rail tab, else null. On `tab=providers`, `request` is the landing, else `add=1`'s
  * picker, else null; a link missing `providerId` or an `edit=window`'s `modelId`, or with an
- * unknown `edit` or `highlight`, names no landing (C6).
+ * unknown `edit` or `highlight`, names no landing. On `tab=profiles`, `request` is a non-empty
+ * `profileId`, else a non-empty `slot`, any string the panel then resolves, else null (C6).
  */
 export type SettingsLink =
-  | { tab: Exclude<AppSettingsRailTabId, 'providers'> | null; request: null }
+  | { tab: Exclude<AppSettingsRailTabId, 'providers' | 'profiles'> | null; request: null }
   | { tab: 'providers'; request: ProvidersLinkRequest | null }
+  | { tab: 'profiles'; request: ProfilesLinkRequest | null }
 
 export type SettingsWindowEditHref =
   `/settings?tab=providers&providerId=${string}&modelId=${string}&edit=window`
 export type SettingsCustomIdHref =
   `/settings?tab=providers&providerId=${string}&highlight=custom-id`
+export type SettingsProfileHref = `/settings?tab=profiles&profileId=${string}`
+export type SettingsSlotHref = `/settings?tab=profiles&slot=${string}`
 
 function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value
@@ -64,10 +77,18 @@ function readProvidersLanding(params: SettingsLinkParams): ProvidersLanding | nu
     : null
 }
 
+function readProfilesRequest(params: SettingsLinkParams): ProfilesLinkRequest | null {
+  const profileId = nonEmptyValue(params.profileId)
+  if (profileId !== undefined) return { kind: 'profile', profileId }
+  const slot = nonEmptyValue(params.slot)
+  return slot === undefined ? null : { kind: 'slot', slot }
+}
+
 /** Never throws: an unknown tab or parameter reads as absent. */
 export function readSettingsLink(params: SettingsLinkParams): SettingsLink {
   const raw = firstValue(params.tab)
   const tab = isAppSettingsRailTabId(raw) ? raw : null
+  if (tab === 'profiles') return { tab, request: readProfilesRequest(params) }
   if (tab !== 'providers') return { tab, request: null }
   const landing = readProvidersLanding(params)
   if (landing !== null) return { tab, request: landing }
@@ -93,4 +114,14 @@ export function settingsWindowEditHref(
 /** The provider's `+ Add custom model id`, highlighted on Providers. */
 export function settingsCustomIdHref(providerId: string): SettingsCustomIdHref {
   return `${settingsTabHref('providers')}&providerId=${encodeURIComponent(providerId)}&highlight=custom-id`
+}
+
+/** A profile's card on Profiles, the narrative profile's included. */
+export function settingsProfileHref(profileId: string): SettingsProfileHref {
+  return `${settingsTabHref('profiles')}&profileId=${encodeURIComponent(profileId)}`
+}
+
+/** A slot's assigned profile, else its Assignments row; `narrative` lands on the narrative card. */
+export function settingsSlotHref(slot: AgentId | 'narrative'): SettingsSlotHref {
+  return `${settingsTabHref('profiles')}&slot=${encodeURIComponent(slot)}`
 }
