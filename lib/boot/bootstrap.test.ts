@@ -775,6 +775,15 @@ describe('ensureTruncationNotice', () => {
     ])
   })
 
+  it('names the provider without the padding its stored name carries', async () => {
+    ensureTruncationNotice()
+    await storeProviders([{ ...PROVIDER, displayName: '  Local (test) ' }])
+    checkInputTokens(CALL)
+    expect(shownToasts()).toEqual([
+      { id: expect.any(String), severity: 'warning', message: WARNING_ON_PROVIDER },
+    ])
+  })
+
   it.each<[string, ProviderInstance[]]>([
     ['a provider the settings no longer hold', []],
     ['a blank display name', [{ ...PROVIDER, displayName: '   ' }]],

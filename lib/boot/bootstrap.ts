@@ -59,8 +59,9 @@ export function setTruncationSetWindowHandler(handler: TruncationSetWindowHandle
 function providerNameOf(providerId: string): string | null {
   const name = appSettingsStore
     .getAppSettings()
-    .providers.find((provider) => provider.id === providerId)?.displayName
-  return name === undefined || name.trim() === '' ? null : name
+    .providers.find((provider) => provider.id === providerId)
+    ?.displayName.trim()
+  return name === undefined || name === '' ? null : name
 }
 
 // lib/ai can't raise UI, so the truncation cross-check signals through this sink.
