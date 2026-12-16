@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
@@ -192,11 +192,6 @@ const seed = (providers: ProviderInstance[]) => async () => {
   await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, providers }))
 }
 
-function sectionOf(provider: ProviderInstance, kind: ModelSectionKind) {
-  const sections = buildModelSections(provider)
-  return kind === 'text' ? sections.text : sections.embedding
-}
-
 // Plays call the section's `closeEditor()` through a window event: a press on a harness button
 // would land on an open Sheet's scrim.
 const CLOSE_EDITOR = 'story:model-section-close-editor'
@@ -229,10 +224,6 @@ function SectionHarness({
 }: HarnessProps) {
   const provider = appSettingsStore.useAppSettings((s) =>
     s.providers.find((candidate) => candidate.id === providerId),
-  )
-  const sectionData = useMemo(
-    () => (provider === undefined ? undefined : sectionOf(provider, kind)),
-    [provider, kind],
   )
   const section = useRef<ModelSectionHandle>(null)
   const [revealed, setRevealed] = useState('')
@@ -294,12 +285,12 @@ function SectionHarness({
       <Text testID="close-dialog-top">
         {closeRecord.dialogTop === null ? 'none' : String(closeRecord.dialogTop)}
       </Text>
-      {provider === undefined || sectionData === undefined ? null : (
+      {provider === undefined ? null : (
         <View className="rounded-md border border-border px-3">
           <ModelSection
             ref={section}
             provider={provider}
-            section={sectionData}
+            kind={kind}
             handlers={bound}
             testID={`model-section-${kind}`}
           />

@@ -3,7 +3,6 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -32,7 +31,6 @@ import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
 import { ModelSection, type ModelListHandlers, type ModelSectionHandle } from './model-section'
-import { buildModelSections } from './model-sections'
 import {
   effectiveApiKey,
   maskApiKey,
@@ -394,7 +392,6 @@ export function ProviderCard({
   const line = testLine(testState)
 
   const refreshReason = refreshDisabledReason(refresh, provider, draft)
-  const sections = useMemo(() => buildModelSections(provider), [provider])
   const modelsMeta =
     hasFetchedModelList(provider) && provider.cachedAt !== undefined
       ? t('settings:providers.card.models.cached', {
@@ -694,14 +691,14 @@ export function ProviderCard({
           <View className="gap-1 pt-1">
             <ModelSection
               provider={provider}
-              section={sections.text}
+              kind="text"
               handlers={modelHandlers}
               testID="model-section-text"
               ref={sectionRefs?.text}
             />
             <ModelSection
               provider={provider}
-              section={sections.embedding}
+              kind="embedding"
               handlers={modelHandlers}
               testID="model-section-embedding"
               ref={sectionRefs?.embedding}

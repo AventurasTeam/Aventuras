@@ -4,6 +4,7 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -27,6 +28,7 @@ import { cn } from '@/lib/utils'
 
 import { ModelRow } from './model-row'
 import {
+  buildModelSections,
   filterModelRows,
   inlineRows,
   NO_MODEL_FILTER,
@@ -34,7 +36,7 @@ import {
   type CustomIdAddPlan,
   type ModelFilter,
   type ModelRowData,
-  type ModelSectionData,
+  type ModelSectionKind,
 } from './model-sections'
 import { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE, ModelVirtualList } from './model-virtual-list'
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
@@ -77,7 +79,7 @@ export type ModelSectionHandle = {
 
 export type ModelSectionProps = {
   provider: ProviderInstance
-  section: ModelSectionData
+  kind: ModelSectionKind
   handlers: ModelListHandlers
   testID?: string
   ref?: Ref<ModelSectionHandle>
@@ -201,12 +203,13 @@ function refusalLine(refusal: Refusal, modelId: string, typeName: string): strin
  */
 export function ModelSection({
   provider,
-  section,
+  kind,
   handlers,
   testID,
   ref,
 }: ModelSectionProps): ReactElement {
   const isPhone = useTier() === 'phone'
+  const section = useMemo(() => buildModelSections(provider)[kind], [provider, kind])
   const [expanded, setExpanded] = useState(false)
   const [viewAll, setViewAll] = useState(false)
   const [filter, setFilter] = useState<ModelFilter>(NO_MODEL_FILTER)
@@ -326,7 +329,7 @@ export function ModelSection({
   // A Text add can be two writes; a second submit while they run would plan from the old store.
   const submit = () => {
     if (addInFlight.current) return
-    const plan = planCustomIdAdd(provider, section.kind, customId)
+    const plan = planCustomIdAdd(provider, kind, customId)
     if (!plan.ok) {
       setRefusal(plan.reason)
       return
@@ -362,7 +365,7 @@ export function ModelSection({
     }
     return (
       <View key={row.id} ref={rowRef(row.id)}>
-        {section.kind === 'text' ? (
+        {kind === 'text' ? (
           <ModelRow
             {...shared}
             section="text"
@@ -381,7 +384,7 @@ export function ModelSection({
   }
 
   const name = t(
-    section.kind === 'text'
+    kind === 'text'
       ? 'settings:providers.models.sections.text'
       : 'settings:providers.models.sections.embedding',
   )
@@ -523,7 +526,7 @@ export function ModelSection({
           autoCorrect={false}
         />
         <View className="flex-row flex-wrap gap-2">
-          {section.kind === 'text' ? (
+          {kind === 'text' ? (
             <>
               <Chip
                 selected={filter.reasoning}
