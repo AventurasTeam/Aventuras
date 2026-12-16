@@ -24,7 +24,7 @@ import '@/global.css'
 import { reusesAppSettings } from '@/hooks/story-stack'
 import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
-import type { StackContainer } from '@/hooks/use-replace-story-stack'
+import { appStackOf, type StackContainer } from '@/hooks/use-replace-story-stack'
 import { registerRejectionHandler, setTruncationSetWindowHandler, useBootstrap } from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
 import { DrizzleStudioDevTools, useDbMigrations } from '@/lib/db'
@@ -56,12 +56,10 @@ function AndroidResizeMode() {
 
 const PROCEED_AT_ONCE = (proceed: () => void) => proceed()
 
-// The app Stack sits under expo-router's `__root` slot, not at the container's root.
 function reusesStackAppSettings(container: Omit<StackContainer, 'dispatch'>): boolean {
   if (!container.isReady()) return false
-  const root = container.getRootState()
-  const stack = root?.routes[root.index]?.state
-  if (stack == null || stack.stale !== false) return false
+  const stack = appStackOf(container.getRootState())
+  if (stack == null) return false
   const open = currentStoryStore.getCurrentStory()
   return reusesAppSettings(
     stack.routes,

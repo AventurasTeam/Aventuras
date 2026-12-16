@@ -1,14 +1,13 @@
 import type { Locator, Page } from '@playwright/test'
 
 import type { BadgeCapability, BadgeVisual } from '@/components/app-settings/capability-badge'
+import type { ModelSectionKind } from '@/components/app-settings/model-sections'
 import type { ProviderType } from '@/lib/ai'
 import type { ReaderFontScale } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
 import type { CuratedAccentSlot, ThemeNameKey } from '@/lib/themes'
 
 import { copyPattern, escapeRegExp, t } from '../harness/i18n'
-
-type ModelSectionKind = 'text' | 'embedding'
 
 // A key the locale lacks resolves to itself, so a locator built on it would time out reading as a
 // product bug; the provider card's and the add step's keys fail here instead.

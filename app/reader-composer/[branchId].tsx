@@ -126,6 +126,7 @@ import {
   describePassFailure,
   describeTurnFailure,
   dismissSystemEntry,
+  modelConfigNow,
   passResolvedEntry,
   retryCloseEntry,
   retryPassEntry,
@@ -1930,10 +1931,7 @@ function ReaderComposerBody({
     async (modelRef: FailureModelRef | null | undefined) =>
       pushSetWindow({
         modelRef,
-        readConfig: () => {
-          const { providers, profiles, assignments } = appSettingsStore.getAppSettings()
-          return { providers, profiles, assignments, storyModels }
-        },
+        readConfig: () => modelConfigNow(storyModels),
         push: (href) => router.push(href),
         guard: guardEdit,
         branchId,

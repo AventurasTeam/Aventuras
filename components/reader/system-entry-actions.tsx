@@ -612,8 +612,13 @@ function offersSetWindowFix(failure: SystemFailureMeta): boolean {
   )
 }
 
-// Read at the press, so an entry written before C9 follows the slot as it stands then.
-function modelConfigNow(storyModels: StorySettings['models'] | undefined): ResolveModelConfig {
+/**
+ * App Settings' model chain as it stands now, under `storyModels`. Read at the press, so an entry
+ * written before C9 follows the slot as it stands then.
+ */
+export function modelConfigNow(
+  storyModels: StorySettings['models'] | undefined,
+): ResolveModelConfig {
   const { providers, profiles, assignments } = appSettingsStore.getAppSettings()
   return { providers, profiles, assignments, storyModels }
 }

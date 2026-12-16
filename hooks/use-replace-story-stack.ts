@@ -23,7 +23,7 @@ export function storyStackRoutes(routes: readonly StackRoute[], branchId: string
 }
 
 // The app Stack sits under expo-router's `__root` slot, not at the container's root.
-function appStackOf(root: NavigationState | undefined): NavigationState | null {
+export function appStackOf(root: NavigationState | undefined): NavigationState | null {
   const state = root?.routes[root.index]?.state
   if (state == null || state.stale !== false) return null
   return state
