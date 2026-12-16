@@ -120,7 +120,7 @@ describe('parseDraft', () => {
     })
   })
 
-  it('passes a stored reasoning level through while the form hides it', () => {
+  it('passes a stored reasoning level through when another field changes', () => {
     const stored: ModelSettings = { reasoning: 'high' }
     expect(parsedSettings(changed(stored, { maxOutput: 2048 }), AGENT, stored)).toStrictEqual({
       maxOutput: 2048,
@@ -128,7 +128,7 @@ describe('parseDraft', () => {
     })
   })
 
-  it('saves around a stored timeout and max output outside the bounds', () => {
+  it('saves around a stored timeout below the bounds and a max output of 100000', () => {
     const stored: ModelSettings = { timeout: 0.5, maxOutput: 100000 }
     expect(parseDraft(changed(stored, { temperature: 0.7 }), AGENT, stored)).toStrictEqual({
       ok: true,
@@ -146,10 +146,19 @@ describe('parseDraft', () => {
     })
   })
 
-  it.each([0, -256, 1000.5])('refuses a changed max output of %s', (maxOutput) => {
-    expect(parseDraft(changed({}, { maxOutput }), AGENT, {})).toStrictEqual({
-      ok: false,
-      reason: { kind: 'out-of-bounds', field: 'maxOutput' },
+  it.each([0, -256, 1000.5, 1e20, 9007199254740992])(
+    'refuses a changed max output of %s',
+    (maxOutput) => {
+      expect(parseDraft(changed({}, { maxOutput }), AGENT, {})).toStrictEqual({
+        ok: false,
+        reason: { kind: 'out-of-bounds', field: 'maxOutput' },
+      })
+    },
+  )
+
+  it('takes a changed max output at the largest safe integer', () => {
+    expect(parsedSettings(changed({}, { maxOutput: 9007199254740991 }), AGENT, {})).toStrictEqual({
+      maxOutput: 9007199254740991,
     })
   })
 
@@ -208,6 +217,14 @@ describe('settingsPatch', () => {
     const draft = { ...draftOf(MODEL, STORED), customJsonText: '{"top_k": 50, "seed": 1}' }
     expect(patchOf(draft)).toStrictEqual({
       set: { customJson: { top_k: 50, seed: 1 } },
+      remove: [],
+    })
+  })
+
+  it('sets custom JSON whole when a stored key is deleted', () => {
+    const draft = { ...draftOf(MODEL, STORED), customJsonText: '{"top_k": 40}' }
+    expect(patchOf(draft)).toStrictEqual({
+      set: { customJson: { top_k: 40 } },
       remove: [],
     })
   })

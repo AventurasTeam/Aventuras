@@ -35,7 +35,7 @@ const BOUNDED_FIELDS: readonly BoundedField[] = ['temperature', 'maxOutput', 'ti
 // number of seconds is a positive whole number, with no upper bound (the slider's custom mark).
 const IN_BOUNDS: Readonly<Record<BoundedField, (value: number) => boolean>> = {
   temperature: (value) => value >= 0 && value <= 2,
-  maxOutput: (value) => Number.isInteger(value) && value > 0,
+  maxOutput: (value) => Number.isSafeInteger(value) && value > 0,
   timeout: (value) => Number.isInteger(value) && value > 0,
 }
 
