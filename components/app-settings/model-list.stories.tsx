@@ -402,7 +402,7 @@ export const NativeEmbeddingSectionReadsNone: Story = {
   },
 }
 
-// ── The editor under a changing store (Review Focus 4) and a scrolling list (I5) ──
+// ── The editor under a changing store and a scrolling list ──────────────────
 
 export const EditorClosesWhenAWipeDropsItsRow: Story = {
   beforeEach: seed([SMALL]),
@@ -470,7 +470,7 @@ export const UserScrollClosesTheEditor: Story = {
   },
 }
 
-// ── Custom ids (Review Focus 5) ─────────────────────────────────────────────
+// ── Custom ids ──────────────────────────────────────────────────────────────
 
 let customAdd = Promise.withResolvers<boolean>()
 
