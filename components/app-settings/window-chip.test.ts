@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, expectTypeOf, it } from 'vitest'
 
 import type { ProviderInstance } from '@/lib/db'
 import { i18n } from '@/lib/i18n'
@@ -9,6 +9,7 @@ import {
   windowChipLabel,
   windowSaveEnabled,
   windowSecondaryAction,
+  type RowWindow,
   type WindowSecondaryAction,
 } from './window-chip'
 
@@ -28,13 +29,16 @@ const DETECTED: ProviderInstance = {
   cachedModels: [{ id: MODEL, capabilities: { contextWindow: 65_536 }, listed: true }],
 }
 
-const UNKNOWN_WINDOW = {
-  window: { tokens: null, source: 'unknown' },
-  configured: undefined,
-  detected: undefined,
-}
+const UNKNOWN_WINDOW = { configured: undefined, detected: undefined }
 
 describe('rowWindow', () => {
+  it('holds the two stored figures alone, so no figure derived from them can disagree', () => {
+    expectTypeOf<RowWindow>().toEqualTypeOf<{
+      configured: number | undefined
+      detected: number | undefined
+    }>()
+  })
+
   it('reads unknown for a model with neither figure', () => {
     const provider: ProviderInstance = { ...LOCAL, customModelIds: [MODEL] }
     expect(rowWindow(provider, MODEL)).toStrictEqual(UNKNOWN_WINDOW)
@@ -42,7 +46,6 @@ describe('rowWindow', () => {
 
   it('reads the detected figure from the cached entry', () => {
     expect(rowWindow(DETECTED, MODEL)).toStrictEqual({
-      window: { tokens: 65_536, source: 'detected' },
       configured: undefined,
       detected: 65_536,
     })
@@ -51,7 +54,6 @@ describe('rowWindow', () => {
   it("reads the user's figure over a detected one, and reports both", () => {
     const provider: ProviderInstance = { ...DETECTED, contextWindowOverrides: { [MODEL]: 32_768 } }
     expect(rowWindow(provider, MODEL)).toStrictEqual({
-      window: { tokens: 32_768, source: 'configured' },
       configured: 32_768,
       detected: 65_536,
     })
@@ -64,7 +66,6 @@ describe('rowWindow', () => {
       contextWindowOverrides: { 'my-finetune': 8_192 },
     }
     expect(rowWindow(provider, 'my-finetune')).toStrictEqual({
-      window: { tokens: 8_192, source: 'configured' },
       configured: 8_192,
       detected: undefined,
     })
@@ -102,7 +103,6 @@ describe('rowWindow', () => {
       contextWindowOverrides: { constructor: 4_096 },
     }
     expect(rowWindow(provider, 'constructor')).toStrictEqual({
-      window: { tokens: 4_096, source: 'configured' },
       configured: 4_096,
       detected: undefined,
     })

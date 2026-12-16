@@ -14,9 +14,11 @@ export {
   describeContextWindow,
   displayEstimate,
   generationWindow,
+  generationWindowOf,
   primePromptCount,
   type ContextWindowFailure,
   type GenerationWindow,
+  type WindowFigures,
 } from './context-window'
 export type { PromptSectionsInput } from './prompt-sections'
 export { tokenFiguresOf, type TokenFigures } from './usage-figures'

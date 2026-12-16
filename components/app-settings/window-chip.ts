@@ -1,20 +1,14 @@
-import { generationWindow, resolveModelCapabilities, type GenerationWindow } from '@/lib/ai'
+import { resolveModelCapabilities, type WindowFigures } from '@/lib/ai'
 import type { ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
-export type RowWindow = {
-  window: GenerationWindow
-  /** The user's figure, `contextWindowOverrides[modelId]`. */
-  configured: number | undefined
-  /** The detected figure, `cachedModels[].capabilities.contextWindow`. */
-  detected: number | undefined
-}
+/** The chip's figure is derived from these where it is read (generationWindowOf). */
+export type RowWindow = WindowFigures
 
 /** The chip's state for one model; an id such as `constructor` reads only its own keys. */
 export function rowWindow(provider: ProviderInstance, modelId: string): RowWindow {
   const overrides = provider.contextWindowOverrides
   return {
-    window: generationWindow([provider], provider.id, modelId),
     configured:
       overrides !== undefined && Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined,
     detected: resolveModelCapabilities(provider.id, modelId, [provider])?.contextWindow,

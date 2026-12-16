@@ -26,16 +26,8 @@ const OPEN_EDITOR = 'Open the window editor'
 const MODEL = 'qwen2.5-coder:32b'
 const CUSTOM_MODEL = 'my-finetune:7b'
 
-const DETECTED_WINDOW: RowWindow = {
-  window: { tokens: 65_536, source: 'detected' },
-  configured: undefined,
-  detected: 65_536,
-}
-const CONFIGURED_WINDOW: RowWindow = {
-  window: { tokens: 32_768, source: 'configured' },
-  configured: 32_768,
-  detected: undefined,
-}
+const DETECTED_WINDOW: RowWindow = { configured: undefined, detected: 65_536 }
+const CONFIGURED_WINDOW: RowWindow = { configured: 32_768, detected: undefined }
 
 function rowData(
   id: string,

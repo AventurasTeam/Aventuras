@@ -38,20 +38,34 @@ function failureWindow(window: GenerationWindow): FailureWindow {
     : { window: window.tokens, windowSource: window.source }
 }
 
+/** A model's two stored window figures, the only inputs its window has. */
+export type WindowFigures = {
+  /** The user's figure, `contextWindowOverrides[modelId]`. */
+  configured: number | undefined
+  /** The detected figure, `cachedModels[].capabilities.contextWindow`. */
+  detected: number | undefined
+}
+
 /** architecture.md → The window figure: configured, else detected, else unknown; never assumed. */
+export function generationWindowOf({ configured, detected }: WindowFigures): GenerationWindow {
+  if (configured !== undefined) return { tokens: configured, source: 'configured' }
+  if (detected !== undefined) return { tokens: detected, source: 'detected' }
+  return { tokens: null, source: 'unknown' }
+}
+
+/** The window of `modelId` on `providerId`, from its stored figures (generationWindowOf). */
 export function generationWindow(
   providers: readonly ProviderInstance[],
   providerId: string,
   modelId: string,
 ): GenerationWindow {
   const overrides = providers.find((p) => p.id === providerId)?.contextWindowOverrides
-  // hasOwn: a model id such as `constructor` must not read Object.prototype.
-  if (overrides !== undefined && Object.hasOwn(overrides, modelId)) {
-    return { tokens: overrides[modelId], source: 'configured' }
-  }
-  const detected = resolveModelCapabilities(providerId, modelId, providers)?.contextWindow
-  if (detected !== undefined) return { tokens: detected, source: 'detected' }
-  return { tokens: null, source: 'unknown' }
+  return generationWindowOf({
+    // hasOwn: a model id such as `constructor` must not read Object.prototype.
+    configured:
+      overrides !== undefined && Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined,
+    detected: resolveModelCapabilities(providerId, modelId, providers)?.contextWindow,
+  })
 }
 
 /** The check's refusal, or a recognized overflow; callWithRetry returns its failure at once. */

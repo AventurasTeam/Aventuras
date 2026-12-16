@@ -14,7 +14,7 @@ import { isComposing } from '@/components/ui/ime'
 import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
-import type { GenerationWindow } from '@/lib/ai'
+import { generationWindowOf, type GenerationWindow } from '@/lib/ai'
 import { t } from '@/lib/i18n'
 import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -204,7 +204,7 @@ export function WindowEditor({
     <RowEditor
       ref={editor}
       title={t('settings:providers.models.window.title', { model: modelId })}
-      trigger={<WindowChip figure={rowWindow.window} />}
+      trigger={<WindowChip figure={generationWindowOf(rowWindow)} />}
       onOpenChange={changeOpen}
       holdOpen={busy !== null}
       actions={
