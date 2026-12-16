@@ -146,6 +146,21 @@ _None active._
 - **`Theme` has no line-height multiplier.** Canon's reading-size calc
   names `--leading-reading-multiplier`, and `lib/themes/types.ts` has
   no `leadingMultiplier`. Harmless while every theme ships 1.0.
+- **A general dependency upgrade.** The app is on Expo SDK 55 with
+  React Native 0.83.6. Checked on npm on 2026-12-16: SDK 56 ships RN
+  0.85.3, SDK 57 RN 0.86.3, SDK 58 (the latest, 58.1.3) RN 0.88.2, and
+  SDK 59 (next) RN 0.89.1. Reaching RN 0.88 drops
+  `patches/react-native.patch`, since RN 0.88.2's `TextInput.js`
+  carries its fix
+  ([lessons-learned](./implementation/lessons-learned/rn-textinput-unmount-keeps-focus.md)).
+  The upgrade also redoes or drops the other local patches (`expo`,
+  `@gorhom/bottom-sheet`, `@huggingface/transformers`, `js-tiktoken`,
+  `onnxruntime-react-native`, `@openrouter/ai-sdk-provider`,
+  `react-native-reanimated-dnd`), rebuilds the dev clients, and
+  re-checks expo-router's double decode of link params, which the
+  Settings route works around by reading `useRoute().params`
+  ([Slice 7.7's Q57](./implementation/milestones/07-providers-app-settings-onboarding/slices/07-model-lists-capability-editors.md#developer-decisions)).
+  Raised 2026-12-16 with the React Native patch.
 
 ## Tuning and play testing
 
