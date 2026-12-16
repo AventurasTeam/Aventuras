@@ -558,6 +558,30 @@ describe('setEmbedderDefaultsOps, its statement run on its own', () => {
         defaults: { embeddingBackend: 'local', effectiveDim: 512 },
       },
     ],
+    [
+      'a stored provider backend switched to local alone removes it',
+      {
+        modelId: 'embed-1',
+        providerId: null,
+        defaults: { embeddingBackend: 'provider', effectiveDim: 512 },
+      },
+      { backend: 'local', providerId: null, modelId: 'embed-1' },
+      { modelId: 'embed-1', providerId: null, defaults: { embeddingBackend: 'local' } },
+    ],
+    [
+      'a provider id passed with the local backend is stored as null, so the same local model keeps it',
+      {
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
+      },
+      { backend: 'local', providerId: 'prov-1', modelId: LOCAL_MODEL },
+      {
+        modelId: LOCAL_MODEL,
+        providerId: null,
+        defaults: { embeddingBackend: 'local', effectiveDim: 512 },
+      },
+    ],
   ])('%s', async (_label, stored, input, expected) => {
     await storeDefaults(stored)
 
