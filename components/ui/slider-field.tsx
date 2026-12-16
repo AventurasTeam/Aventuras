@@ -69,8 +69,10 @@ export function SliderField({
   renderTrack,
 }: SliderProps & { renderTrack: (track: SliderTrackProps) => ReactNode }): ReactElement {
   const wide = useTier() === 'desktop'
-  // The text typed since the last commit; null shows the value.
-  const [typed, setTyped] = useState<string | null>(null)
+  // The text typed since the last commit and the value it reported. A host that moves the value
+  // elsewhere (a native Discard tap leaves the input focused) makes it stale: the value shows.
+  const [draft, setDraft] = useState<{ text: string; value: number | undefined } | null>(null)
+  const typed = draft !== null && draft.value === value ? draft.text : null
   const bounds = { min, max, allowPastRange }
   const showMark = allowPastRange && isPastRange(value, bounds)
 
@@ -78,17 +80,18 @@ export function SliderField({
     if (next !== value) onValueChange(next)
   }
   const handleChangeText = (text: string) => {
-    setTyped(text)
-    report(commitSliderText(text, value, bounds))
+    const next = commitSliderText(text, value, bounds)
+    setDraft({ text, value: next })
+    report(next)
   }
   // A focus that types nothing commits nothing: a stored value past the range stays as stored.
   const commitTyped = () => {
+    setDraft(null)
     if (typed === null) return
-    setTyped(null)
     report(commitSliderText(typed, value, bounds))
   }
   const handleTrackChange = (raw: number) => {
-    setTyped(null)
+    setDraft(null)
     report(snapToStep(raw, { min, step }))
   }
 

@@ -6,11 +6,14 @@ import { expect, fireEvent, fn, userEvent, waitFor } from 'storybook/test'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { t } from '@/lib/i18n'
 
+import { Button } from './button'
 import { Slider, type SliderProps } from './slider'
+import { Text } from './text'
 
 const TEMPERATURE = 'Temperature'
 const MAX_OUTPUT = 'Max output'
 const DEFAULT_HINT = 'Provider default'
+const RESET = 'Reset'
 const REASON = 'Not sent to this model'
 
 const TEMPERATURE_ARGS = {
@@ -43,6 +46,26 @@ function Controlled(props: SliderProps) {
           props.onValueChange(next)
         }}
       />
+    </View>
+  )
+}
+
+// A host that puts its value back while the input keeps focus, as a native Discard tap does.
+function ControlledWithReset(props: SliderProps) {
+  const [value, setValue] = useState(props.value)
+  return (
+    <View className="w-full max-w-xl gap-2">
+      <Slider
+        {...props}
+        value={value}
+        onValueChange={(next) => {
+          setValue(next)
+          props.onValueChange(next)
+        }}
+      />
+      <Button variant="secondary" onPress={() => setValue(props.value)}>
+        <Text>{RESET}</Text>
+      </Button>
     </View>
   )
 }
@@ -236,6 +259,26 @@ export const FocusWithoutTypingKeepsAValuePastMax: Story = {
     input.focus()
     input.blur()
     await expect(input).toHaveValue('1.5')
+    await expect(args.onValueChange).not.toHaveBeenCalled()
+  },
+}
+
+/** The host's value replaces typed text the input still holds, and a later blur reports nothing. */
+export const HostResetReplacesTypedText: Story = {
+  args: { ...MAX_OUTPUT_ARGS, value: 4096 },
+  render: (args) => <ControlledWithReset {...args} />,
+  play: async ({ canvas, args }) => {
+    const input = textbox(canvas, MAX_OUTPUT)
+    await userEvent.clear(input)
+    await userEvent.type(input, '40000')
+    await waitFor(() => expect(canvas.getByText(markText())).toBeVisible())
+    fireEvent.click(canvas.getByRole('button', { name: RESET }))
+    await waitFor(() => expect(input).toHaveValue('4096'))
+    await expect(document.activeElement).toBe(input)
+    await expect(canvas.getByText(markText())).not.toBeVisible()
+    ;(args.onValueChange as ReturnType<typeof fn>).mockClear()
+    input.blur()
+    await expect(input).toHaveValue('4096')
     await expect(args.onValueChange).not.toHaveBeenCalled()
   },
 }
