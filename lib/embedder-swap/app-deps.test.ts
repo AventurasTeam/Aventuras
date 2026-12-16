@@ -1843,7 +1843,7 @@ describe('composeRetrievalEmbedDeps', () => {
     })
   })
 
-  it("attributes both embeds' provider calls to the run's action id", async () => {
+  it("hands both embeds' provider calls the provider, the caller's signal and the run's action id", async () => {
     await seedStores(storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1'), [
       cachedProvider('prov1', [{ id: PROVIDER_MODEL }]),
     ])
@@ -1861,16 +1861,22 @@ describe('composeRetrievalEmbedDeps', () => {
       truncation: null,
     }
     const deps = composeRetrievalEmbedDeps(config, 'act_1')
+    const { signal } = new AbortController()
 
-    await deps.embedTexts(['q1'])
-    await deps.embedRows([
-      { kind: 'entity', id: 'ent_1', branchId: 'b1', fields: ['Kael', 'A knight.'] },
-    ])
+    await deps.embedTexts(['q1'], signal)
+    await deps.embedRows(
+      [{ kind: 'entity', id: 'ent_1', branchId: 'b1', fields: ['Kael', 'A knight.'] }],
+      signal,
+    )
 
-    expect(vi.mocked(embedViaProvider).mock.calls.map((call) => call[3]?.actionId)).toEqual([
-      'act_1',
-      'act_1',
-    ])
+    const [queryCall, rowCall] = vi.mocked(embedViaProvider).mock.calls
+    const [queryOpts, rowOpts] = [queryCall[3], rowCall[3]]
+    expect(queryCall[0]).toEqual(expect.objectContaining({ id: 'prov1' }))
+    expect(rowCall[0]).toEqual(expect.objectContaining({ id: 'prov1' }))
+    expect(queryOpts?.abortSignal).toBe(signal)
+    expect(rowOpts?.abortSignal).toBe(signal)
+    expect(queryOpts?.actionId).toBe('act_1')
+    expect(rowOpts?.actionId).toBe('act_1')
   })
 
   it('loads the dirty set across every vec family for the branches it is given', async () => {
