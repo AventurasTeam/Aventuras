@@ -402,7 +402,8 @@ export function ModelSection({
       >
         {adding ? (
           <>
-            <View className="flex-row items-center gap-2">
+            {/* Android clips the `×`'s hitSlop to this row: the phone floor keeps it at 44. */}
+            <View className={cn('flex-row items-center gap-2', isPhone && 'min-h-touch')}>
               <View className="min-w-0 flex-1">
                 <Input
                   value={customId}

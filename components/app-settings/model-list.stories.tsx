@@ -754,6 +754,24 @@ export const AddRowCancelSlopStaysClearOfAdd: Story = {
   },
 }
 
+// touch.md: Android clips a hitSlop to its parent's bounds, so the cancel `×`'s row keeps 44 px.
+export const AddRowKeepsThePhoneTouchFloorAtCompact: Story = {
+  globals: PHONE_360,
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    const cancel = screen.getByRole('button', { name: ADD.cancel })
+    let row = cancel.parentElement
+    while (row !== null && !row.contains(input)) row = row.parentElement
+    if (row === null) throw new Error('No row holds both the input and the cancel')
+    expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  },
+}
+
 export const AddCustomRefusesEmptyAndShownIds: Story = {
   args: { handlers: handlers() },
   beforeEach: seed([SMALL]),
