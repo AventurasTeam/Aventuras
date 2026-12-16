@@ -22,6 +22,7 @@ import { createTestDb } from '@/lib/db/__tests__/test-db'
 import type { Logger } from '@/lib/diagnostics'
 import { spyLogger } from '@/lib/diagnostics/__tests__/spy-logger'
 import { EmbedderInitError, listInstalledLocal } from '@/lib/embedder'
+import type { composeRetrievalEmbedDeps } from '@/lib/embedder-swap'
 import { __resetCaptureMode, armDeepCapture, decompressPayload } from '@/lib/probe'
 import {
   buildStructuralFloor,
@@ -58,10 +59,13 @@ import type { PhaseEmittedEvent, PhaseResult } from '../types'
 
 // Typed rather than a bare `vi.fn()` so a mocked resolution missing `partial`
 // fails to compile instead of silently feeding the phase `undefined`.
-const { runRetrievalMock, refreshEmbeddingStatusMock } = vi.hoisted(() => ({
-  runRetrievalMock: vi.fn<typeof runRetrieval>(),
-  refreshEmbeddingStatusMock: vi.fn(),
-}))
+const { runRetrievalMock, refreshEmbeddingStatusMock, composeRetrievalEmbedDepsMock } = vi.hoisted(
+  () => ({
+    runRetrievalMock: vi.fn<typeof runRetrieval>(),
+    refreshEmbeddingStatusMock: vi.fn(),
+    composeRetrievalEmbedDepsMock: vi.fn<typeof composeRetrievalEmbedDeps>(),
+  }),
+)
 
 vi.mock('@/lib/retrieval', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
@@ -70,7 +74,15 @@ vi.mock('@/lib/retrieval', async (importOriginal) => {
 
 vi.mock('@/lib/embedder-swap', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  return { ...actual, refreshEmbeddingStatus: refreshEmbeddingStatusMock }
+  // The real composition, watched: which action id the phase hands it is under test.
+  composeRetrievalEmbedDepsMock.mockImplementation(
+    actual.composeRetrievalEmbedDeps as typeof composeRetrievalEmbedDeps,
+  )
+  return {
+    ...actual,
+    refreshEmbeddingStatus: refreshEmbeddingStatusMock,
+    composeRetrievalEmbedDeps: composeRetrievalEmbedDepsMock,
+  }
 })
 
 // The phase resolves the story's embedder live; no bridge exists here to list through.
@@ -391,6 +403,7 @@ beforeEach(() => {
   vi.restoreAllMocks()
   runRetrievalMock.mockReset().mockResolvedValue(OK_OUTCOME)
   refreshEmbeddingStatusMock.mockReset().mockResolvedValue(undefined)
+  composeRetrievalEmbedDepsMock.mockClear()
   vi.mocked(listInstalledLocal).mockReset()
   resetAllStores()
   __resetCaptureMode()
@@ -730,6 +743,18 @@ describe('retrieval phase — success', () => {
     expect(log.debug).not.toHaveBeenCalledWith(
       'retrieval.bump_dispatch',
       expect.anything() as unknown as Record<string, unknown>,
+    )
+  })
+
+  it("composes the embed deps under the run's action id", async () => {
+    seedOpenStory()
+
+    await runRetrievalPhase()
+
+    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledTimes(1)
+    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ backend: 'local' }),
+      'act_1',
     )
   })
 

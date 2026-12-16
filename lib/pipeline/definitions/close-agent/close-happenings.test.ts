@@ -22,6 +22,7 @@ import {
   EmbedderInitError,
   listInstalledLocal,
 } from '@/lib/embedder'
+import type { composeRetrievalEmbedDeps } from '@/lib/embedder-swap'
 import { rehydrateStories, resetAllStores, storiesStore } from '@/lib/stores'
 
 import { __setCloseEmbedDepsForTest, embedRangeStep, type CloseEmbedDeps } from './close-happenings'
@@ -44,11 +45,21 @@ import {
   setCloseRange,
 } from '../close-intermediates'
 
-const { refreshEmbeddingStatusMock } = vi.hoisted(() => ({ refreshEmbeddingStatusMock: vi.fn() }))
+const { refreshEmbeddingStatusMock, composeRetrievalEmbedDepsMock } = vi.hoisted(() => ({
+  refreshEmbeddingStatusMock: vi.fn(),
+  composeRetrievalEmbedDepsMock: vi.fn<typeof composeRetrievalEmbedDeps>(),
+}))
 
 vi.mock('@/lib/embedder-swap', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  return { ...actual, refreshEmbeddingStatus: refreshEmbeddingStatusMock }
+  composeRetrievalEmbedDepsMock.mockImplementation(
+    actual.composeRetrievalEmbedDeps as typeof composeRetrievalEmbedDeps,
+  )
+  return {
+    ...actual,
+    refreshEmbeddingStatus: refreshEmbeddingStatusMock,
+    composeRetrievalEmbedDeps: composeRetrievalEmbedDepsMock,
+  }
 })
 
 // The range embed resolves the story's embedder live; no bridge exists here to list through.
@@ -308,6 +319,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.useRealTimers()
   refreshEmbeddingStatusMock.mockReset()
+  composeRetrievalEmbedDepsMock.mockClear()
   vi.mocked(listInstalledLocal).mockReset()
   __setCloseEmbedDepsForTest(undefined)
   __setCloseAgentSlots(undefined)
@@ -774,6 +786,30 @@ describe('the range embed', () => {
     vi.mocked(listInstalledLocal).mockRejectedValueOnce(new Error('ipc down'))
 
     await expect(runStep(phaseOf())).rejects.toThrow('ipc down')
+  })
+
+  it("composes the production embed deps under the run's action id", async () => {
+    await seedPair()
+    await rehydrateStories(fx.ctx.db)
+    const stop = new AbortController()
+    // A stop inside the composition ends the step at its post-resolve check, before the deps run.
+    composeRetrievalEmbedDepsMock.mockImplementationOnce(() => {
+      stop.abort()
+      return {
+        embedTexts: async () => ({ vectors: [], dim: 0 }),
+        embedRows: async () => [],
+        loadStaleRows: async () => [],
+        revalidateRows: async (rows) => ({ staleRows: rows, freshOps: [] }),
+      }
+    })
+
+    expect(await runStep(phaseOf({ abortSignal: stop.signal }))).toEqual({ status: 'aborted' })
+
+    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledTimes(1)
+    expect(composeRetrievalEmbedDepsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ backend: 'local' }),
+      ACTION_ID,
+    )
   })
 })
 

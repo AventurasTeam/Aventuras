@@ -138,7 +138,7 @@ export {
 } from './local/model-cleanup'
 
 export { embedAndBuildVecOps, embedRowsToVecOps, embedTexts, testEmbedder } from './service'
-export type { EmbedIntent } from './service'
+export type { EmbedCallOptions, EmbedIntent } from './service'
 
 export { testInstalledModel } from './test-installed'
 export type { EmbedderTestResult } from './test-installed'

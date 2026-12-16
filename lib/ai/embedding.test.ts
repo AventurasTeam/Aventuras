@@ -620,4 +620,25 @@ describe('embed call capture', () => {
     expect(JSON.stringify(calls)).not.toContain(KEY)
     expect(JSON.stringify(calls)).not.toContain(PROXY_VALUE)
   })
+
+  it('stamps every captured call with the action id passed', async () => {
+    stubNetwork(indexedResponse)
+
+    await embedViaProvider(provider, 'm', texts(192), { actionId: 'act_1' })
+
+    expect(getDiagnosticsSnapshot().httpCalls.map((call) => call.actionId)).toEqual([
+      'act_1',
+      'act_1',
+    ])
+  })
+
+  it('stamps no action id when none is passed', async () => {
+    stubNetwork(indexedResponse)
+
+    await embedViaProvider(provider, 'm', texts(192))
+
+    const calls = getDiagnosticsSnapshot().httpCalls
+    expect(calls).toHaveLength(2)
+    expect(calls.some((call) => 'actionId' in call)).toBe(false)
+  })
 })

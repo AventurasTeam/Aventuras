@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { deleteStory } from '@/lib/actions'
+import { embedViaProvider } from '@/lib/ai'
 import {
   APP_SETTINGS_DEFAULTS,
   APP_SETTINGS_SINGLETON_ID,
@@ -96,6 +97,17 @@ vi.mock('@/lib/embedder', async (importOriginal) => {
     embedTexts: vi.fn(actual.embedTexts as typeof embedTexts),
     embedRowsToVecOps: vi.fn(actual.embedRowsToVecOps as typeof embedRowsToVecOps),
     createDrainController: vi.fn(actual.createDrainController as typeof createDrainController),
+  }
+})
+
+// Wrapped, not replaced, like the embedder spies above: one test reads what reaches the provider
+// call, and every other test keeps the real one. Mocked at the module that defines it: a mock on
+// the '@/lib/ai' barrel never reaches the embedder's lazy `import('@/lib/ai')`.
+vi.mock('@/lib/ai/embedding', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>()
+  return {
+    ...actual,
+    embedViaProvider: vi.fn(actual.embedViaProvider as typeof embedViaProvider),
   }
 })
 
@@ -1643,13 +1655,11 @@ describe('composeRetrievalEmbedDeps', () => {
     // The whole argument list, because the intent is the load-bearing one: the
     // local model's query prefix is what puts these vectors in the same space as
     // the stored rows, and 'document' would degrade every similarity silently.
-    expect(embedTexts).toHaveBeenCalledWith(
-      LOCAL_CONFIG,
-      ['q1', 'q2'],
-      'query',
-      undefined,
-      undefined,
-    )
+    expect(embedTexts).toHaveBeenCalledWith(LOCAL_CONFIG, ['q1', 'q2'], 'query', {
+      provider: undefined,
+      abortSignal: undefined,
+      actionId: undefined,
+    })
   })
 
   it('resolves the provider instance a provider-backed config is served by', async () => {
@@ -1662,13 +1672,11 @@ describe('composeRetrievalEmbedDeps', () => {
 
     // Positive control against the `undefined` the local case asserts above: a
     // dropped providerFor() would send a provider embed with no instance to call.
-    expect(embedTexts).toHaveBeenCalledWith(
-      PROVIDER_CONFIG,
-      ['q1'],
-      'query',
-      expect.objectContaining({ id: 'prov1' }),
-      undefined,
-    )
+    expect(embedTexts).toHaveBeenCalledWith(PROVIDER_CONFIG, ['q1'], 'query', {
+      provider: expect.objectContaining({ id: 'prov1' }),
+      abortSignal: undefined,
+      actionId: undefined,
+    })
   })
 
   it('unwraps the ops from a row embed and keeps the raw-DDL seam', async () => {
@@ -1682,13 +1690,41 @@ describe('composeRetrievalEmbedDeps', () => {
 
     // execRaw, not the ops batch: vec0 CREATE VIRTUAL TABLE cannot run inside the
     // atomic transaction the sync stage then applies these ops in.
-    expect(embedRowsToVecOps).toHaveBeenCalledWith(
-      LOCAL_CONFIG,
-      rows,
-      execRaw,
-      undefined,
-      undefined,
-    )
+    expect(embedRowsToVecOps).toHaveBeenCalledWith(LOCAL_CONFIG, rows, execRaw, {
+      provider: undefined,
+      abortSignal: undefined,
+      actionId: undefined,
+    })
+  })
+
+  it("attributes both embeds' provider calls to the run's action id", async () => {
+    await seedStores(storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1'), [
+      cachedProvider('prov1', [{ id: PROVIDER_MODEL }]),
+    ])
+    // The row embed creates its vec family through the raw-DDL bridge before building ops.
+    vi.stubGlobal('window', { aventurasDb: { exec: async () => {} } })
+    vi.mocked(embedViaProvider).mockResolvedValue({
+      vectors: [new Float32Array([0.6, 0.8])],
+      dim: 2,
+    })
+    const config: EmbedderConfig = {
+      backend: 'provider',
+      providerId: 'prov1',
+      modelId: PROVIDER_MODEL,
+      dim: 2,
+      truncation: null,
+    }
+    const deps = composeRetrievalEmbedDeps(config, 'act_1')
+
+    await deps.embedTexts(['q1'])
+    await deps.embedRows([
+      { kind: 'entity', id: 'ent_1', branchId: 'b1', fields: ['Kael', 'A knight.'] },
+    ])
+
+    expect(vi.mocked(embedViaProvider).mock.calls.map((call) => call[3]?.actionId)).toEqual([
+      'act_1',
+      'act_1',
+    ])
   })
 
   it('loads the dirty set across every vec family for the branches it is given', async () => {
@@ -2081,8 +2117,7 @@ describe('embedClassifierDescriptions', () => {
       expect.objectContaining({ backend: 'local', modelId: MINILM }),
       ['a knight', 'a sellsword'],
       'document',
-      undefined,
-      signal,
+      { provider: undefined, abortSignal: signal },
     )
   })
 
@@ -2093,7 +2128,7 @@ describe('embedClassifierDescriptions', () => {
 
     await embedClassifierDescriptions(['a knight'], signal)
 
-    expect(vi.mocked(embedTexts).mock.lastCall?.[4]).toBe(signal)
+    expect(vi.mocked(embedTexts).mock.lastCall?.[3]?.abortSignal).toBe(signal)
   })
 
   it('resolves the provider instance a provider-backed config is served by', async () => {
@@ -2110,8 +2145,7 @@ describe('embedClassifierDescriptions', () => {
       expect.objectContaining({ backend: 'provider', providerId: 'prov1' }),
       ['a knight'],
       'document',
-      expect.objectContaining({ id: 'prov1' }),
-      signal,
+      { provider: expect.objectContaining({ id: 'prov1' }), abortSignal: signal },
     )
   })
 

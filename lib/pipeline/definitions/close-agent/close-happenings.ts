@@ -56,7 +56,7 @@ async function resolveCloseEmbedDeps(phase: PhaseContext): Promise<CloseEmbedDep
     return embedderInitFailure(`embedder not configured: story ${storyId} isn't loaded`)
   const embedder = await resolveStoryEmbedder(storyId, settings)
   if ('status' in embedder) return embedder
-  const { embedRows, revalidateRows } = composeRetrievalEmbedDeps(embedder.config)
+  const { embedRows, revalidateRows } = composeRetrievalEmbedDeps(embedder.config, phase.actionId)
   return {
     embedRows,
     revalidateRows,

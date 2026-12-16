@@ -114,7 +114,7 @@ export async function* retrievalPhase(
             })
           }
         },
-        ...composeRetrievalEmbedDeps(embedder.config),
+        ...composeRetrievalEmbedDeps(embedder.config, ctx.actionId),
       },
       {
         branchId,
