@@ -52,7 +52,7 @@ export function ModelVirtualList<T>({
   items,
   keyOf,
   renderItem,
-  height,
+  maxHeight,
   estimatedRowHeight,
   onUserScroll,
   testID,
@@ -99,7 +99,7 @@ export function ModelVirtualList<T>({
       // overflow-x-hidden: `overflow-y: auto` alone computes overflow-x to auto, so a row a px too
       // wide would spawn a horizontal scrollbar instead of truncating.
       className="overflow-y-auto overflow-x-hidden"
-      style={{ height }}
+      style={{ maxHeight }}
       onWheel={reportUserScroll}
       onTouchMove={reportUserScroll}
       onKeyDown={onKeyDown}

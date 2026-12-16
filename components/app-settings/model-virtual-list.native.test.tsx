@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type Ref,
 } from 'react'
+import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
@@ -15,6 +16,7 @@ import { ModelVirtualList } from './model-virtual-list.native'
 
 type CapturedProps = {
   data: readonly string[]
+  style?: unknown
   keyExtractor: (item: string) => string
   getItemLayout?: (data: unknown, index: number) => unknown
   renderItem: (info: { item: string; index: number }) => ReactElement<{
@@ -52,7 +54,7 @@ function renderList(handle = createRef<ModelVirtualListHandle>()) {
       items={ITEMS}
       keyOf={(item) => item}
       renderItem={() => <></>}
-      height={420}
+      maxHeight={420}
       estimatedRowHeight={44}
     />,
   )
@@ -119,6 +121,23 @@ describe('the native model list', () => {
     expect(captured().getItemLayout?.(ITEMS, 10)).toEqual({ length: 38.5, offset: 385, index: 10 })
   })
 
+  it("takes its rows' estimated height up to its bound", () => {
+    const list = (items: readonly string[]) => (
+      <ModelVirtualList
+        items={items}
+        keyOf={(item) => item}
+        renderItem={() => <></>}
+        maxHeight={420}
+        estimatedRowHeight={44}
+      />
+    )
+    const { rerender } = render(list(ITEMS.slice(0, 3)))
+    expect(StyleSheet.flatten(captured().style as StyleProp<ViewStyle>).height).toBe(132)
+
+    rerender(list(ITEMS))
+    expect(StyleSheet.flatten(captured().style as StyleProp<ViewStyle>).height).toBe(420)
+  })
+
   it('keeps a row mounted when it moves into or out of the first place', () => {
     const mounts = new Map<string, number>()
     function Row({ id }: { id: string }) {
@@ -132,7 +151,7 @@ describe('the native model list', () => {
         items={items}
         keyOf={(item) => item}
         renderItem={(item) => <Row id={item} />}
-        height={420}
+        maxHeight={420}
         estimatedRowHeight={44}
       />
     )
@@ -195,7 +214,7 @@ describe('the native model list', () => {
         items={items}
         keyOf={(item) => item}
         renderItem={() => <></>}
-        height={420}
+        maxHeight={420}
         estimatedRowHeight={44}
       />
     )
@@ -218,7 +237,7 @@ describe('the native model list', () => {
         items={items}
         keyOf={(item) => item}
         renderItem={() => <></>}
-        height={420}
+        maxHeight={420}
         estimatedRowHeight={44}
       />
     )

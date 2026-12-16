@@ -610,6 +610,37 @@ export const AddCustomRefusesEmptyAndShownIds: Story = {
   },
 }
 
+/** A search that leaves a few rows sizes the list to them: no inner scroll, no blank below. */
+const FEW_QUERY = 'model-02'
+const FEW_MATCHES = CATALOG_TEXT.filter((row) => row.id.includes(FEW_QUERY)).length
+
+function listFitsItsRows(density: 'compact' | 'comfortable'): Story {
+  return {
+    globals: { density },
+    args: { providerId: CATALOG.id },
+    beforeEach: seed([CATALOG]),
+    play: async () => {
+      await waitForTier('desktop', WAIT)
+      await waitFor(() => expect(document.body).toHaveAttribute('data-density', density), WAIT)
+      expect(FEW_MATCHES).toBe(8)
+      await expandSection('text')
+      await openViewAll(CATALOG_TEXT.length)
+      await userEvent.type(await screen.findByRole('textbox', { name: SEARCH }, WAIT), FEW_QUERY)
+      await waitFor(() => expect(mountedTextRows()).toBe(FEW_MATCHES), WAIT)
+      const list = screen.getByTestId('model-section-text-list')
+      const rows = Array.from(list.querySelectorAll('[data-testid^="model-row-text-"]'))
+      const lastBottom = Math.max(...rows.map((row) => row.getBoundingClientRect().bottom))
+      await waitFor(() => {
+        expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight)
+        expect(Math.abs(list.getBoundingClientRect().bottom - lastBottom)).toBeLessThan(1)
+      }, WAIT)
+    },
+  }
+}
+
+export const ViewAllFitsAFewComfortableRows: Story = listFitsItsRows('comfortable')
+export const ViewAllFitsAFewCompactRows: Story = listFitsItsRows('compact')
+
 // ── The handle ──────────────────────────────────────────────────────────────
 
 /** A filter left open would hide the landing's row: the reveal clears it and finds the row. */

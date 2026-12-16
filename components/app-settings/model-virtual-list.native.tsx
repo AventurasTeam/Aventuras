@@ -21,12 +21,13 @@ export function ModelVirtualList<T>({
   items,
   keyOf,
   renderItem,
-  height,
+  maxHeight,
   estimatedRowHeight,
   onUserScroll,
   testID,
   ref,
 }: ModelVirtualListProps<T>): ReactElement {
+  const height = Math.min(maxHeight, items.length * estimatedRowHeight)
   const listRef = useRef<FlatList<T>>(null)
   const [measuredRowHeight, setMeasuredRowHeight] = useState<number | null>(null)
   const rowHeight = measuredRowHeight ?? estimatedRowHeight

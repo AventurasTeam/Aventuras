@@ -32,7 +32,7 @@ function Harness({ onUserScroll }: { onUserScroll: () => void }) {
         testID={LIST_ID}
         items={MODELS}
         keyOf={(model) => model.id}
-        height={MODEL_LIST_HEIGHT}
+        maxHeight={MODEL_LIST_HEIGHT}
         estimatedRowHeight={MODEL_ROW_ESTIMATE}
         onUserScroll={onUserScroll}
         renderItem={(model, index) => (

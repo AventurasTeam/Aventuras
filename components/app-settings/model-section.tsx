@@ -463,7 +463,7 @@ export function ModelSection({
           items={shown}
           keyOf={rowKey}
           renderItem={renderRow}
-          height={Math.min(MODEL_LIST_HEIGHT, shown.length * MODEL_ROW_ESTIMATE)}
+          maxHeight={MODEL_LIST_HEIGHT}
           estimatedRowHeight={MODEL_ROW_ESTIMATE}
           onUserScroll={() => void closeTracked(openEditorId, editorFor)}
           testID={sub('list')}
