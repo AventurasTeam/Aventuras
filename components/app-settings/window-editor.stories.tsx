@@ -150,6 +150,8 @@ function EditorHarness({ provider, openThroughHandle = false, ...props }: Harnes
       window.removeEventListener(UNMOUNT_EDITOR, unmount)
     }
   }, [modelId])
+  // gorhom's container takes the story's height: a short one leaves the phone Sheet no room to
+  // rest below canvas a scrim press can hit, or to leave past its rest.
   return (
     <View className="min-h-[480px] w-full gap-2">
       <Text testID="close-status">{`${record.call} ${record.status}`}</Text>

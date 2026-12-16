@@ -48,7 +48,7 @@ export type ModelListHandlers = {
   changeCapability: (modelId: string, change: CapabilityOverrideChange) => Promise<void>
   saveWindow: (modelId: string, tokens: number) => Promise<WindowWriteOutcome>
   windowSecondary: (modelId: string, action: WindowSecondaryAction) => Promise<WindowWriteOutcome>
-  /** Runs the plan's writes in order; resolves whether every write landed (a stale store counts). */
+  /** Runs the plan's writes in order; resolves whether all landed (a stale store counts). */
   addCustomId: (plan: Extract<CustomIdAddPlan, { ok: true }>) => Promise<boolean>
   removeCustomId: (modelId: string) => Promise<void>
 }
@@ -57,7 +57,8 @@ export type ModelSectionHandle = {
   expand: () => void
   /**
    * Expands, opens `View all` if the row isn't inline, clears search and chips (NO_MODEL_FILTER),
-   * scrolls it in without animation; resolves its View once mounted, or null.
+   * and scrolls a windowed list to it (the caller scrolls the pane); resolves its View once
+   * mounted, or null.
    */
   revealRow: (modelId: string) => Promise<View | null>
   openEditor: (modelId: string) => void
@@ -66,7 +67,10 @@ export type ModelSectionHandle = {
    * included, whoever closed it, or after MOUNT_WAIT_MS at most.
    */
   closeEditor: () => Promise<void>
-  /** Expands and resolves the add control's View; it shows highlighted until `clearHighlight` or the input takes focus. */
+  /**
+   * Expands and resolves the add control's View; it shows highlighted until `clearHighlight` or
+   * the input takes focus.
+   */
   highlightAddControl: () => Promise<View | null>
   clearHighlight: () => void
 }
@@ -127,7 +131,7 @@ function useMountRegistry<T>() {
 
   const get = useCallback((id: string): T | undefined => values.current.get(id), [])
 
-  /** The value once its element mounts; null after MOUNT_WAIT_MS, or when a later wait replaces it. */
+  /** The value once mounted; null after MOUNT_WAIT_MS, or when a later wait replaces it. */
   const waitFor = useCallback(
     (id: string) =>
       new Promise<T | null>((resolve) => {

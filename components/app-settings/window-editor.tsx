@@ -43,7 +43,7 @@ export type WindowEditorProps = {
 
 type WindowWrite = 'save' | WindowSecondaryAction
 
-// The copy of a write that fails once the editor, and its inline line, has gone.
+// Toast copy for a write that fails after its editor closed, reopened or not: its line is gone.
 const FAILED_AFTER_CLOSE = {
   save: 'settings:immediate.failed.setWindow',
   'reset-to-detected': 'settings:immediate.failed.setWindow',
