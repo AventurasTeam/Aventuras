@@ -110,6 +110,7 @@ const ADD = {
   input: t('settings:providers.models.sections.addCustom.inputLabel'),
   empty: t('settings:providers.models.sections.addCustom.empty'),
   submit: t('settings:providers.models.sections.addCustom.submit'),
+  cancel: t('settings:providers.models.sections.addCustom.cancel'),
 }
 const SEARCH = t('settings:providers.models.sections.searchLabel')
 const REVEAL = 'Reveal the deep row'
@@ -572,6 +573,23 @@ export const AddCustomKeepsTextTypedWhileItRuns: Story = {
       WAIT,
     )
     expect(input).toHaveValue('new-model-2')
+  },
+}
+
+/** hit-slop.ts: the cancel `×`'s side slop of 10 stops short of `Add`, which has none. */
+export const AddRowCancelSlopStaysClearOfAdd: Story = {
+  globals: PHONE_360,
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const submit = (
+      await screen.findByRole('button', { name: ADD.submit }, WAIT)
+    ).getBoundingClientRect()
+    const cancel = screen.getByRole('button', { name: ADD.cancel }).getBoundingClientRect()
+    expect(cancel.left - submit.right).toBeGreaterThanOrEqual(10)
   },
 }
 

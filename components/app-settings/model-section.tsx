@@ -401,9 +401,11 @@ export function ModelSection({
               <Button variant="secondary" size="sm" loading={busy} onPress={submit}>
                 <Text>{t('settings:providers.models.sections.addCustom.submit')}</Text>
               </Button>
+              {/* hit-slop.ts: past the gap-2, so its 10 px side slop stops short of `Add`. */}
               <IconAction
                 icon={X}
                 size="sm"
+                className="ml-1.5"
                 label={t('settings:providers.models.sections.addCustom.cancel')}
                 onPress={cancelAdd}
               />

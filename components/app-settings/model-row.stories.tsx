@@ -404,3 +404,22 @@ export const NarrowPhoneKeepsEveryControl: Story = {
     expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
   },
 }
+
+/**
+ * hit-slop.ts: no two slops overlap, or Android hands the overlap to the later sibling and a tap on
+ * the chip's right edge removes the row. The chip's side slop is 4 and the `×`'s is 10.
+ */
+export const RemoveSlopStaysClearOfTheChip: Story = {
+  globals: PHONE_360,
+  args: { initial: rowData(CUSTOM_MODEL, { custom: true }) },
+  play: async () => {
+    await waitForTier('phone', WAIT)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
+    const row = rowOf('text', CUSTOM_MODEL)
+    const chip = within(row).getByTestId('model-window-chip').getBoundingClientRect()
+    const remove = within(row)
+      .getByRole('button', { name: removeName(CUSTOM_MODEL) })
+      .getBoundingClientRect()
+    expect(remove.left - chip.right).toBeGreaterThanOrEqual(14)
+  },
+}
