@@ -1585,3 +1585,94 @@ slice-planning gate forces its resolution before that slice is planned.
   Slice 7.7's `+ Add custom model id` submit after an add finished
   (2026-12-16). **Settled by** clearing the description when loading
   ends, or giving loading buttons an explicit label.
+
+- **Google custom JSON aliases beyond Slice 7.11's reserved spellings
+  stay unreserved.** `GEMINI` in `lib/ai/custom-json.ts:43-53` reserves
+  `system_instruction`, `tool_config`,
+  `generationConfig.max_output_tokens` and `generation_config` whole,
+  but not `safety_settings`, while the app sends `safetySettings` on
+  every Google call (`lib/ai/provider-options.ts:36-41`; the adapter
+  places it at `node_modules/@ai-sdk/google/dist/index.js:3715`). The
+  snake_case twins nested inside `generationConfig` (`top_p`,
+  `thinking_config`, `response_json_schema`) go out beside the
+  adapter's `topP`, `thinkingConfig` and `responseJsonSchema`
+  (`index.js:3696-3711`). How Gemini treats the duplicate field is
+  unverified. Found at Slice 7.11's implementation (2026-12-16).
+  **Settled by** a probe of a duplicate field against Gemini, then
+  reserving the aliases or leaving them to the user.
+
+- **`reasoningIsEnforced` flags a NanoGPT `:thinking` id whose reasoning
+  `none` turns off.** `lib/ai/reasoning.ts:28-33` treats any NanoGPT id
+  ending in `-thinking` or `:thinking` as always reasoning. Slice 7.11's
+  probe (2026-12-16, NanoGPT, the app's `streamText`):
+  `qwen/qwen3.6-35b-a3b:thinking` at `none` reported 0 reasoning chars
+  and 0 reasoning tokens against 2619 chars and 706 tokens at `high`,
+  while `z-ai/glm-5.3:thinking` refused `none` outright ("GLM 5.3 always
+  thinks and does not support disabling reasoning."). The form's hedged
+  note (`modelSettings.reasoning.noneMayFail`, `locales/en/common.json:412`)
+  shows on both. Found at Slice 7.11's implementation (2026-12-16).
+  **Settled by** a per-id signal that separates the two, or keeping the
+  hedge.
+
+- **The whole Storybook vitest project aborts on many-core machines.**
+  On a 24-core box (Slice 7.11's Task 6 debugging, 2026-12-16), with
+  `VITEST_PW_DEBUG=1` and `DEBUG=vitest:browser:pool`, Chromium refuses
+  a burst of requests with `net::ERR_INSUFFICIENT_RESOURCES`: module
+  scripts and the tester iframes' own navigations, across several
+  sessions within about 300 ms. A failed iframe navigation lands on a
+  cross-origin error page, so the orchestrator throws `Cannot connect to
+the iframe … Received URL: unknown due to CORS`
+  (`node_modules/@vitest/browser/dist/client/__vitest_browser__/orchestrator-DM4mHHP0.js:170`),
+  which ends the run, and queued files never run. Reproduced on main
+  `d9486b402` (3 of 4 full runs failed, with 35, 95 and 121 refused
+  requests) and on the branch without its new stories (1 of 4). Failures
+  track fast runs (died 70-127 s in; passing runs took 144-217 s).
+  vitest opens `min(12, cpus - 1)` tester sessions
+  (`node_modules/vitest/dist/chunks/cli-api.Cjt90eJu.js:2392`): 12 here,
+  3 on CI's 4-vCPU runner, which is green. `maxWorkers: 6`, Chromium's
+  `--disable-features=MojoIpcz` and `taskset -c 0-5` did not fix it (two
+  full runs still aborted). Unknown: which Chromium limit is hit, the
+  per-process 2700 outstanding-requests cap or a failed response-buffer
+  allocation. [The lesson on zero-failed-test files](lessons-learned/storybook-load-flake-zero-failed-tests.md)
+  names a different cause, and this evidence does not settle the
+  mechanism. Pre-existing. Found at Slice 7.11's implementation
+  (2026-12-16). **Settled by** a fix to the session count or a retry for
+  the refused burst, and the lesson revisited against it.
+
+- **The provider model picker departs from canon in three places.**
+  `components/compounds/provider-model-picker.tsx:575` sets
+  `initialScrollRowId` to `rowId('provider', value)` even for a
+  `model-not-in-catalog` value, a row that doesn't exist, where
+  [`provider-model-picker.md`](../ui/patterns/provider-model-picker.md)
+  (→ the broken-trigger states, line 440) anchors on that provider's
+  first model row. A broken favourite row (`:161-164`) shows only a
+  warning icon with no accessible name, where canon (line 264) asks for
+  the trigger's warning Tag. The `offered: false` rule (canon line 41
+  and lines 231-243: embedding models aren't offered) isn't read
+  anywhere in `components/`, and nothing under `docs/implementation`
+  schedules it. Pre-existing. Found at Slice 7.11's implementation
+  (2026-12-16). **Settled by** one fix per gap, or canon reworded to
+  what the picker does.
+
+- **Story Settings' models panel reads a stale store as a failed
+  favourite or custom-id write.** `components/story-settings/models-panel.tsx:56-66`
+  and its two callers (`:108-127`) log and toast every rejection as a
+  failure, including `AppSettingsStaleStoreError`, which means the write
+  landed (C2). The new `useModelListWrites`
+  (`components/compounds/model-list-writes.ts`) already applies that
+  rule and could replace this code. Pre-existing. Found at Slice 7.11's
+  implementation (2026-12-16). **Settled by** the panel calling
+  `useModelListWrites`.
+
+- **CI's comment on skipped fonts is no longer true.**
+  `.github/workflows/ci.yml:15-17` skips `playwright install-deps`
+  because "it only added fonts no test renders", but the Slider and model
+  settings form stories now assert that text fits the phone-width input
+  by measured font metrics (`fitsInInput` in
+  `components/ui/slider.stories.tsx:87`, `placeholderFits` in
+  `components/compounds/model-settings-form.stories.tsx:308`; `no limit`
+  measured 44.4 px in 46 px of room in local Chromium with Liberation
+  Sans). If CI resolves a wider fallback font, those plays go red.
+  Pre-existing comment. Found at Slice 7.11's implementation
+  (2026-12-16). **Settled by** the CI result: green keeps the comment
+  reworded, red pins a font in the stories or installs fonts.
