@@ -88,6 +88,10 @@ slice plans when relevant.
   — Fabric merges the region into its parent and TalkBack stays silent;
   give it `collapsable={false}`, keep it mounted before the change, and
   check `nodeLiveRegion` in TalkBack's logcat.
+- [A focused `TextInput` that unmounts hands its focus to another field on Android](./rn-textinput-unmount-keeps-focus.md)
+  — RN 0.83 unregisters it before its blur, which then does nothing;
+  `patches/react-native.patch` backports the upstream reorder until
+  RN 0.88.
 - [A bubble-phase global hotkey never sees a key pressed inside a field](./rnweb-textinput-stops-keydown.md)
   — RN-Web's `TextInput` stops keydown propagation, so a shortcut that
   must fire from a field passes `capture: true` to `useGlobalHotkey`.

@@ -30,4 +30,5 @@ patchedDependencies:
   expo: patches/expo.patch
   js-tiktoken: patches/js-tiktoken.patch
   onnxruntime-react-native: patches/onnxruntime-react-native.patch
+  react-native: patches/react-native.patch
   react-native-reanimated-dnd: patches/react-native-reanimated-dnd.patch
