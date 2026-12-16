@@ -5,6 +5,7 @@ import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
 import { SettingsShell, type RailGroup } from '@/components/shells/settings-shell'
 import { Button } from '@/components/ui/button'
+import { pressSheetScrim } from '@/components/ui/sheet-scrim-probe'
 import { Text } from '@/components/ui/text'
 import { Toaster } from '@/components/ui/toast'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
@@ -30,6 +31,7 @@ import type { SettingsLinkRequest } from './use-app-settings-tabs'
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
 const PHONE_360 = { viewport: { value: 'phone360' }, density: 'compact' }
+const PHONE = { viewport: { value: 'phone390' } }
 
 function idAt(rows: readonly ModelRowData[], index: number): string {
   const row = rows[index]
@@ -159,6 +161,18 @@ function sectionOf(provider: ProviderInstance, kind: ModelSectionKind) {
   return kind === 'text' ? sections.text : sections.embedding
 }
 
+// Plays call the section's `closeEditor()` through a window event: a press on a harness button
+// would land on an open Sheet's scrim.
+const CLOSE_EDITOR = 'story:model-section-close-editor'
+
+type CloseRecord = {
+  status: 'idle' | 'pending' | 'resolved'
+  /** Whether `closeEditor()` had resolved when the task that called it ended. */
+  afterOneTask: 'pending' | 'resolved' | null
+  /** An editor dialog's top when `closeEditor()` resolved; null when none was in the document. */
+  dialogTop: number | null
+}
+
 type HarnessProps = {
   providerId: string
   kind: ModelSectionKind
@@ -186,6 +200,35 @@ function SectionHarness({
   )
   const section = useRef<ModelSectionHandle>(null)
   const [revealed, setRevealed] = useState('')
+  const [closeRecord, setCloseRecord] = useState<CloseRecord>({
+    status: 'idle',
+    afterOneTask: null,
+    dialogTop: null,
+  })
+  useEffect(() => {
+    const closeEditor = () => {
+      const handle = section.current
+      if (handle === null) return
+      let resolved = false
+      setCloseRecord({ status: 'pending', afterOneTask: null, dialogTop: null })
+      void handle.closeEditor().then(() => {
+        resolved = true
+        const dialogTop = document.querySelector('[role="dialog"]')?.getBoundingClientRect().top
+        setCloseRecord((current) => ({
+          ...current,
+          status: 'resolved',
+          dialogTop: dialogTop ?? null,
+        }))
+      })
+      setTimeout(() => {
+        const afterOneTask = resolved ? 'resolved' : 'pending'
+        setCloseRecord((current) => ({ ...current, afterOneTask }))
+      }, 0)
+    }
+    window.addEventListener(CLOSE_EDITOR, closeEditor)
+    return () => window.removeEventListener(CLOSE_EDITOR, closeEditor)
+  }, [])
+  const closeStatus = `${closeRecord.status} ${closeRecord.afterOneTask ?? 'unset'}`
   const reveal = () => {
     if (revealId === undefined) return
     void section.current
@@ -211,6 +254,10 @@ function SectionHarness({
         </Button>
       ) : null}
       <Text testID="revealed">{revealed}</Text>
+      <Text testID="close-status">{closeStatus}</Text>
+      <Text testID="close-dialog-top">
+        {closeRecord.dialogTop === null ? 'none' : String(closeRecord.dialogTop)}
+      </Text>
       {provider === undefined || sectionData === undefined ? null : (
         <View className="rounded-md border border-border px-3">
           <ModelSection
@@ -266,6 +313,33 @@ async function openEditorOf(modelId: string): Promise<HTMLElement> {
   // The Popover fades in once it has measured its anchor.
   await waitFor(() => expect(dialog).toBeVisible(), WAIT)
   return dialog
+}
+
+// gorhom's content keeps rising after it turns visible; typing into a field still moving can
+// scroll the container.
+async function waitForSheetSettled(dialog: HTMLElement) {
+  let last = Number.NaN
+  let still = 0
+  await waitFor(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    const top = dialog.getBoundingClientRect().top
+    still = Math.abs(top - last) < 0.5 ? still + 1 : 0
+    last = top
+    expect(still).toBeGreaterThanOrEqual(5)
+  }, WAIT)
+}
+
+function closeEditorThroughHandle() {
+  window.dispatchEvent(new Event(CLOSE_EDITOR))
+}
+
+/** `closeEditor()` stayed pending past its task, then resolved with no Sheet left on screen. */
+async function expectCloseEditorWaitedForTheSheet(rested: DOMRect) {
+  const status = screen.getByTestId('close-status')
+  await waitFor(() => expect(status).toHaveTextContent('pending pending'), WAIT)
+  await waitFor(() => expect(status).toHaveTextContent(/^resolved/), WAIT)
+  const top = screen.getByTestId('close-dialog-top').textContent
+  if (top !== 'none') expect(Number(top)).toBeGreaterThanOrEqual(rested.bottom - 1)
 }
 
 const mountedTextRows = () => document.querySelectorAll('[data-testid^="model-row-text-"]').length
@@ -467,6 +541,69 @@ export const UserScrollClosesTheEditor: Story = {
       WAIT,
     )
     expect(row).toBeInTheDocument()
+  },
+}
+
+const WINDOW_INPUT = t('settings:providers.models.window.inputLabel')
+const WINDOW_SAVE = t('settings:providers.models.window.save')
+
+/** Opens a phone row's editor Sheet and waits for it to rest; resolves where it rested. */
+async function openSettledSheet(
+  modelId: string,
+): Promise<{ dialog: HTMLElement; rested: DOMRect }> {
+  await waitForTier('phone', WAIT)
+  await expandSection('text')
+  const dialog = await openEditorOf(modelId)
+  await waitForSheetSettled(dialog)
+  return { dialog, rested: dialog.getBoundingClientRect() }
+}
+
+const chipOf = async (modelId: string) =>
+  within(await findRow('text', modelId)).getByTestId('model-window-chip')
+
+/** Phone: a Sheet its own Save closed is still leaving, and `closeEditor()` waits it out. */
+export const PhoneCloseEditorWaitsForTheSheetASaveClosed: Story = {
+  globals: PHONE,
+  beforeEach: seed([SMALL]),
+  play: async ({ args }) => {
+    const { dialog, rested } = await openSettledSheet('alpha')
+    await userEvent.type(within(dialog).getByLabelText(WINDOW_INPUT), '8192')
+    await userEvent.click(within(dialog).getByRole('button', { name: WINDOW_SAVE }))
+    const chip = await chipOf('alpha')
+    await waitFor(() => expect(chip).toHaveAttribute('aria-expanded', 'false'), WAIT)
+    expect(args.handlers.saveWindow).toHaveBeenCalledWith('alpha', 8192)
+    closeEditorThroughHandle()
+    await expectCloseEditorWaitedForTheSheet(rested)
+  },
+}
+
+/** Phone: Escape, like Android back, closes at once and the Sheet leaves; `closeEditor()` waits. */
+export const PhoneCloseEditorWaitsForTheSheetEscapeClosed: Story = {
+  globals: PHONE,
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    const { rested } = await openSettledSheet('alpha')
+    await userEvent.keyboard('{Escape}')
+    const chip = await chipOf('alpha')
+    await waitFor(() => expect(chip).toHaveAttribute('aria-expanded', 'false'), WAIT)
+    closeEditorThroughHandle()
+    await expectCloseEditorWaitedForTheSheet(rested)
+  },
+}
+
+/** Phone: a scrim press starts the Sheet's exit; `closeEditor()` sent during it waits. */
+export const PhoneCloseEditorWaitsForTheSheetTheScrimClosed: Story = {
+  globals: PHONE,
+  beforeEach: seed([SMALL]),
+  play: async () => {
+    const { dialog, rested } = await openSettledSheet('alpha')
+    await pressSheetScrim(screen.getByTestId('revealed'))
+    await waitFor(
+      () => expect(dialog.getBoundingClientRect().top).toBeGreaterThan(rested.top + 8),
+      WAIT,
+    )
+    closeEditorThroughHandle()
+    await expectCloseEditorWaitedForTheSheet(rested)
   },
 }
 
@@ -688,7 +825,6 @@ export const HighlightLastsUntilTheInputTakesFocus: Story = {
 
 // ── The Providers landings ──────────────────────────────────────────────────
 
-const PHONE = { viewport: { value: 'phone390' } }
 const NO_LINK: SettingsLinkRequest = {
   seq: 0,
   link: { tab: null, request: null },

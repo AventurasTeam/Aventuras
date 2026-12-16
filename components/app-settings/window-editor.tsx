@@ -144,6 +144,7 @@ export function WindowEditor({
   useImperativeHandle(ref, () => ({
     open: () => editor.current?.open(),
     close: () => editor.current?.close() ?? Promise.resolve(),
+    whenGone: () => editor.current?.whenGone() ?? Promise.resolve(),
   }))
 
   const { configured, detected } = rowWindow

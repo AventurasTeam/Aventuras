@@ -62,8 +62,8 @@ export type ModelSectionHandle = {
   revealRow: (modelId: string) => Promise<View | null>
   openEditor: (modelId: string) => void
   /**
-   * Closes the open editor; resolves once it is gone, a phone Sheet's exit included, and so does
-   * a call that finds the editor an earlier one closed still exiting.
+   * Closes the open editor; resolves once every editor exit under way has ended, a phone Sheet's
+   * included, whoever closed it, or after MOUNT_WAIT_MS at most.
    */
   closeEditor: () => Promise<void>
   /** Expands and resolves the add control's View; it shows highlighted until `clearHighlight` or the input takes focus. */
@@ -155,10 +155,18 @@ function useMountRegistry<T>() {
 
 type EditorTracking = { openId: string | null; closing: Promise<void> | null }
 
-/**
- * Closes the tracked open editor; resolves once it, and any editor a previous call closed, is gone,
- * or after MOUNT_WAIT_MS at most.
- */
+/** Adds an editor's exit to the ones under way, each waited for MOUNT_WAIT_MS at most. */
+function trackExit(state: EditorTracking, exit: Promise<void>): void {
+  const bounded = Promise.race([exit, wait(MOUNT_WAIT_MS)])
+  const closing =
+    state.closing === null ? bounded : Promise.all([state.closing, bounded]).then(() => {})
+  state.closing = closing
+  void closing.then(() => {
+    if (state.closing === closing) state.closing = null
+  })
+}
+
+/** Closes the tracked open editor; resolves once every editor exit under way has ended. */
 function closeTracked(
   tracking: RefObject<EditorTracking>,
   editorFor: (id: string) => RowEditorHandle | undefined,
@@ -167,15 +175,8 @@ function closeTracked(
   const id = state.openId
   state.openId = null
   const exit = id === null ? undefined : editorFor(id)?.close()
-  if (exit === undefined) return state.closing ?? Promise.resolve()
-  const bounded = Promise.race([exit, wait(MOUNT_WAIT_MS)])
-  const closing =
-    state.closing === null ? bounded : Promise.all([state.closing, bounded]).then(() => {})
-  state.closing = closing
-  void closing.then(() => {
-    if (state.closing === closing) state.closing = null
-  })
-  return closing
+  if (exit !== undefined) trackExit(state, exit)
+  return state.closing ?? Promise.resolve()
 }
 
 function refusalLine(refusal: Refusal, modelId: string, typeName: string): string {
@@ -281,9 +282,16 @@ export function ModelSection({
     clearHighlight: () => setHighlighted(false),
   }))
 
+  // layout.md → Stacking: a Sheet still leaving holds the next, whoever closed it (Save, back).
   const editorOpenChanged = (modelId: string, open: boolean) => {
-    if (open) editors.current.openId = modelId
-    else if (editors.current.openId === modelId) editors.current.openId = null
+    const state = editors.current
+    if (open) {
+      state.openId = modelId
+      return
+    }
+    if (state.openId === modelId) state.openId = null
+    const exit = editorFor(modelId)?.whenGone()
+    if (exit !== undefined) trackExit(state, exit)
   }
 
   const toggle = () => {

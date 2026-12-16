@@ -1,8 +1,10 @@
 import type { TriggerRef } from '@rn-primitives/popover'
 import {
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -19,8 +21,14 @@ import { useTier } from '@/hooks/use-tier'
 
 export type RowEditorHandle = {
   open: () => void
-  /** Resolves once the editor is gone: at once for the Popover or a closed editor; after the phone Sheet's exit (`onDismissed`); and when a tier change cuts the exit short (`useHeldUntilDismissed`). */
+  /** Closes the editor; resolves as `whenGone` does. */
   close: () => Promise<void>
+  /**
+   * Resolves once nothing of the editor is on screen or on its way, closing nothing: at once for
+   * the Popover or no Sheet; else when the phone Sheet's exit ends, the editor unmounts, or a tier
+   * change cuts the exit short.
+   */
+  whenGone: () => Promise<void>
 }
 
 export type RowEditorProps = {
@@ -122,6 +130,7 @@ function PopoverArm({
       triggerRef.current?.close()
       return Promise.resolve()
     },
+    whenGone: () => Promise.resolve(),
   }))
   return (
     <Popover ariaLabelledBy={headingId} onOpenChange={changeOpen} style={ROOT_STYLE}>
@@ -157,29 +166,44 @@ function SheetArm({
   onDismissed,
 }: SheetArmProps) {
   const [open, changeOpen] = useReportedOpen(onOpenChange)
-  // gorhom renders the content only while its modal is presented: a Sheet closed before it
-  // presented never shows, and no `onDismissed` follows.
+  // gorhom renders the content only while its modal is presented.
   const presented = useRef(false)
+  // A close while opening may follow sheet.tsx's present, and the Sheet still rises and leaves,
+  // or precede it and show nothing. No telling which from here: it waits for the content.
+  const closeOnPresent = useRef(false)
+  const latestChange = useRef(changeOpen)
+  useLayoutEffect(() => {
+    latestChange.current = changeOpen
+  })
+  const change = (next: boolean) => {
+    closeOnPresent.current = !next && open && !presented.current
+    if (!closeOnPresent.current) changeOpen(next)
+  }
+  const whenGone = () =>
+    presented.current || closeOnPresent.current ? awaitExit() : Promise.resolve()
   useImperativeHandle(ref, () => ({
-    open: () => changeOpen(true),
+    open: () => change(true),
     close: () => {
-      if (open) changeOpen(false)
-      return presented.current ? awaitExit() : Promise.resolve()
+      change(false)
+      return whenGone()
     },
+    whenGone,
   }))
+  const presenceChanged = useCallback((mounted: boolean) => {
+    presented.current = mounted
+    if (!mounted || !closeOnPresent.current) return
+    closeOnPresent.current = false
+    latestChange.current(false)
+  }, [])
   const dismissed = () => {
     presented.current = false
     onDismissed()
   }
   return (
-    <Sheet open={open} onOpenChange={changeOpen} ariaLabelledBy={headingId} style={ROOT_STYLE}>
+    <Sheet open={open} onOpenChange={change} ariaLabelledBy={headingId} style={ROOT_STYLE}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
       <SheetContent size="auto" dismissable={!holdOpen} onDismissed={dismissed}>
-        <PresenceMark
-          onChange={(mounted) => {
-            presented.current = mounted
-          }}
-        />
+        <PresenceMark onChange={presenceChanged} />
         <EditorBody title={title} actions={actions} headingId={headingId}>
           {children}
         </EditorBody>

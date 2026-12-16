@@ -664,18 +664,59 @@ export const PhoneCloseWaitsForAnExitAlreadyUnderWay: Story = {
   },
 }
 
-/** Phone: a Sheet closed before gorhom presented it has no exit coming, so `close()` settles. */
-export const PhoneCloseBeforeThePresentSettlesAtOnce: Story = {
+/**
+ * The first `close()` resolved with the Sheet gone: at or below where its bottom rose to, or out
+ * of the document; and none rose after it.
+ */
+async function expectCloseResolvedWithNoSheetLeft() {
+  let restBottom = Number.POSITIVE_INFINITY
+  let watching = true
+  const watch = () => {
+    const bottom = screen.queryByRole('dialog', { name: title() })?.getBoundingClientRect().bottom
+    if (bottom !== undefined) restBottom = Math.min(restBottom, bottom)
+    if (watching) requestAnimationFrame(watch)
+  }
+  watch()
+  try {
+    await waitFor(() => expect(closeStatus()).toHaveTextContent('1 resolved'), WAIT)
+  } finally {
+    watching = false
+  }
+  const top = screen.getByTestId('close-dialog-top').textContent
+  if (top !== 'none') expect(Number(top)).toBeGreaterThanOrEqual(restBottom - 1)
+  // Well past gorhom's mount, so a Sheet still to rise would be in the document.
+  await settle(500)
+  expect(screen.queryByRole('dialog', { name: title() })).toBeNull()
+}
+
+/** Phone: a `close()` as the press returns, before the Sheet shows, waits for it to rise and go. */
+export const PhoneCloseRightAfterThePressWaitsForTheSheet: Story = {
+  globals: PHONE,
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    await userEvent.click(screen.getByRole('button', { name: CHIP.detected }))
+    closeThroughHandle()
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('1 pending'), WAIT)
+    await expectCloseResolvedWithNoSheetLeft()
+    await expect(args.onOpenChange).toHaveBeenLastCalledWith(false)
+  },
+}
+
+/**
+ * Phone: a `close()` in the task of the press, before sheet.tsx presents, waits the same way: the
+ * editor can't see whether the present went out, so the Sheet rises, then leaves.
+ */
+export const PhoneCloseBeforeThePresentWaitsForTheSheet: Story = {
   globals: PHONE,
   play: async ({ args }) => {
     await waitForTier('phone', WAIT)
     screen.getByRole('button', { name: CHIP.detected }).click()
     await Promise.resolve()
     closeThroughHandle()
-    await waitFor(() => expect(closeStatus()).toHaveTextContent('1 resolved'), WAIT)
+    await waitFor(() => expect(closeAfterOneTask()).toHaveTextContent('1 pending'), WAIT)
+    await expectCloseResolvedWithNoSheetLeft()
     await expect(args.onOpenChange).toHaveBeenNthCalledWith(1, true)
     await expect(args.onOpenChange).toHaveBeenLastCalledWith(false)
-    expect(screen.queryByRole('dialog', { name: title() })).toBeNull()
   },
 }
 
