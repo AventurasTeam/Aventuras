@@ -1842,7 +1842,6 @@ describe('useSystemEntryActions', () => {
       },
     )
 
-    // The gate is the cause, not the stored model: a cut-off carries its model too.
     it('keeps Fix profile on a max-output cut, though it names its model', () => {
       const failure = toSystemFailureMeta(TURN_CUT, undefined)
       expect(failure.modelRef).toEqual({ providerId: 'prov_local', modelId: 'qwen3-32b' })

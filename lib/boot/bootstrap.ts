@@ -55,7 +55,7 @@ export function setTruncationSetWindowHandler(handler: TruncationSetWindowHandle
   truncationSetWindow = handler
 }
 
-// Null for a provider the settings no longer hold or a blank name: the toast never prints a raw id.
+// Null for a provider gone from the settings or a blank name: the toast never prints a provider id.
 function providerNameOf(providerId: string): string | null {
   const name = appSettingsStore
     .getAppSettings()
