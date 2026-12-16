@@ -25,6 +25,7 @@ function NativeTrack({
   muted,
   disabled,
   label,
+  valueText,
   onTrackChange,
   testID,
 }: SliderTrackProps): ReactElement {
@@ -45,6 +46,7 @@ function NativeTrack({
       maximumTrackTintColor={theme.colors['--border-strong']}
       thumbTintColor={fill}
       accessibilityLabel={label}
+      accessibilityValue={valueText === undefined ? undefined : { text: valueText }}
       testID={testID}
     />
   )
