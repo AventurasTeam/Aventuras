@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 
 import type { ProviderInstance } from '@/lib/db'
+import { i18n } from '@/lib/i18n'
 
 import {
   parseWindowInput,
@@ -160,6 +161,58 @@ describe('windowChipLabel', () => {
     [1, '1'],
     [999, '999'],
   ])('reads %i in decimal: %s', (tokens, label) => {
+    expect(windowChipLabel(tokens)).toBe(label)
+  })
+
+  it.each<[number, string]>([
+    [100_500, '100.5k'],
+    [1_000_000_000, '1000M'],
+    [1_500_000_000, '1500M'],
+  ])('reads %i in English with a decimal point and no grouping: %s', (tokens, label) => {
+    expect(windowChipLabel(tokens)).toBe(label)
+  })
+})
+
+describe('windowChipLabel — in a locale with its own suffixes and decimal comma', () => {
+  const LANG = 'de'
+
+  beforeAll(() => {
+    i18n.addResourceBundle(
+      LANG,
+      'settings',
+      {
+        providers: {
+          models: {
+            window: {
+              chip: {
+                tokensLabel: '{{value, number}} Tok.',
+                thousandsLabel: '{{value, number}} Tsd.',
+                millionsLabel: '{{value, number}} Mio.',
+              },
+            },
+          },
+        },
+      },
+      true,
+      true,
+    )
+  })
+
+  beforeEach(async () => {
+    await i18n.changeLanguage(LANG)
+  })
+
+  afterEach(async () => {
+    await i18n.changeLanguage('en')
+  })
+
+  it.each<[number, string]>([
+    [900, '900 Tok.'],
+    [100_500, '100,5 Tsd.'],
+    [65_536, '64 Tsd.'],
+    [1_572_864, '1,5 Mio.'],
+    [2_000_000, '2 Mio.'],
+  ])("reads %i through the locale's copy: %s", (tokens, label) => {
     expect(windowChipLabel(tokens)).toBe(label)
   })
 })

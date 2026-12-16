@@ -159,7 +159,10 @@
           "configured": "Context window: {{tokens, number}} tokens, set by you",
           "detected": "Context window: {{tokens, number}} tokens, detected",
           "unknown": "Context window: unknown",
-          "unknownLabel": "ctx ?"
+          "unknownLabel": "ctx ?",
+          "tokensLabel": "{{value, number}}",
+          "thousandsLabel": "{{value, number}}k",
+          "millionsLabel": "{{value, number(useGrouping: false)}}M"
         }
       },
       "row": {

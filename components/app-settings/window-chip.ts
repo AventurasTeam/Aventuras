@@ -1,5 +1,6 @@
 import { generationWindow, resolveModelCapabilities, type GenerationWindow } from '@/lib/ai'
 import type { ProviderInstance } from '@/lib/db'
+import { t } from '@/lib/i18n'
 
 export type RowWindow = {
   window: GenerationWindow
@@ -33,9 +34,15 @@ export function windowChipLabel(tokens: number): string {
   // 128,000 is a whole multiple of both: a catalog publishing it means 128k, not 125k.
   const base = tokens % 1000 !== 0 && tokens % 1024 === 0 ? 1024 : 1000
   const thousands = oneDecimal(tokens / base)
-  if (thousands >= 1000) return `${oneDecimal(tokens / (base * base))}M`
-  if (tokens >= base) return `${thousands}k`
-  return String(tokens)
+  if (thousands >= 1000) {
+    return t('settings:providers.models.window.chip.millionsLabel', {
+      value: oneDecimal(tokens / (base * base)),
+    })
+  }
+  if (tokens >= base) {
+    return t('settings:providers.models.window.chip.thousandsLabel', { value: thousands })
+  }
+  return t('settings:providers.models.window.chip.tokensLabel', { value: tokens })
 }
 
 const DIGITS = /^\d+$/
