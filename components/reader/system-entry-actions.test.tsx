@@ -1907,6 +1907,81 @@ describe('useSystemEntryActions', () => {
       expect(router.push).toHaveBeenCalledTimes(1)
       expect(router.push).toHaveBeenCalledWith(windowHref('llama3.1%3A70b'))
     })
+
+    // The reader awaits the press across the document's bridge, where a rejection lands unlogged
+    // (reader-document.md → Bridge contract).
+    describe('a press that fails', () => {
+      afterEach(() => {
+        vi.restoreAllMocks()
+      })
+
+      function refusePush() {
+        router.push.mockImplementation(() => {
+          throw new Error('navigation refused')
+        })
+      }
+
+      it('settles a push that throws, logging it with a toast', async () => {
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        const toasted = vi.spyOn(toast, 'error').mockReturnValue('')
+        refusePush()
+        const actions = actionsFor(toCloseFailureMeta(CLOSE_OVERFLOW, undefined))
+
+        await expect((async () => actions.fixAction?.onPress())()).resolves.toBeUndefined()
+
+        expect(router.push).toHaveBeenCalledTimes(1)
+        expect(toasted).toHaveBeenCalledExactlyOnceWith(t('reader:systemEntry.setWindowFailed'))
+        expect(logged).toHaveBeenCalledExactlyOnceWith('reader.set_window_failed', {
+          storyId: 'story_1',
+          error: 'navigation refused',
+        })
+      })
+
+      // The reader runs the press inside its edit guard, which may run it after a Save or Discard.
+      it('settles a push that throws when a guard runs the press later', () => {
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        const toasted = vi.spyOn(toast, 'error').mockReturnValue('')
+        refusePush()
+        const actions = actionsFor(toCloseFailureMeta(CLOSE_OVERFLOW, undefined))
+        let held: () => void = () => {
+          throw new Error('The guard holds no press')
+        }
+        const guard = (proceed: () => void) => {
+          held = proceed
+        }
+        guard(() => actions.fixAction?.onPress())
+        expect(router.push).not.toHaveBeenCalled()
+
+        expect(() => held()).not.toThrow()
+
+        expect(toasted).toHaveBeenCalledExactlyOnceWith(t('reader:systemEntry.setWindowFailed'))
+        expect(logged).toHaveBeenCalledExactlyOnceWith('reader.set_window_failed', {
+          storyId: 'story_1',
+          error: 'navigation refused',
+        })
+      })
+
+      // encodeURIComponent throws on a lone UTF-16 surrogate.
+      it('settles a model id its link cannot encode, pushing nothing', () => {
+        const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+        const toasted = vi.spyOn(toast, 'error').mockReturnValue('')
+        const actions = actionsFor({
+          kind: 'context-window',
+          failure: 'check',
+          target: 'narrative',
+          modelRef: { providerId: 'prov_local', modelId: '\ud800' },
+        })
+
+        expect(() => actions.fixAction?.onPress()).not.toThrow()
+
+        expect(router.push).not.toHaveBeenCalled()
+        expect(toasted).toHaveBeenCalledExactlyOnceWith(t('reader:systemEntry.setWindowFailed'))
+        expect(logged).toHaveBeenCalledExactlyOnceWith('reader.set_window_failed', {
+          storyId: 'story_1',
+          error: 'URI malformed',
+        })
+      })
+    })
   })
 })
 

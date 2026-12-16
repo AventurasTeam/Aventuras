@@ -28,19 +28,54 @@ export function setWindowHref(
   return settingsTabHref('providers')
 }
 
+/** A `Set window` press that failed, logged and toasted: nothing else would show it. */
+export function reportSetWindowFailure(error: unknown, fields: Record<string, unknown>): void {
+  logger.error('reader.set_window_failed', { ...fields, error: messageOf(error) })
+  toast.error(t('reader:systemEntry.setWindowFailed'))
+}
+
+export type OpenSetWindowDeps<H> = {
+  href: () => H
+  guard: (proceed: () => void) => void
+  open: (href: H) => void
+  /** Logged with a failure. */
+  fields: Record<string, unknown>
+}
+
+/**
+ * Builds a `Set window` link and opens it once `guard` lets it through. Settles, reporting a throw
+ * from any step, the open's when the guard runs it later included: no caller of a press catches.
+ */
+export function openSetWindow<H>({ href, guard, open, fields }: OpenSetWindowDeps<H>): void {
+  try {
+    const target = href()
+    guard(() => {
+      try {
+        open(target)
+      } catch (error: unknown) {
+        reportSetWindowFailure(error, fields)
+      }
+    })
+  } catch (error: unknown) {
+    reportSetWindowFailure(error, fields)
+  }
+}
+
 export type PushSetWindowDeps = {
   modelRef: FailureModelRef | null | undefined
   readConfig: () => ResolveModelConfig
   push: (href: SetWindowHref) => void
-  /** The inline-edit guard: runs `proceed` at once, after a Save or Discard, or never (Cancel). */
+  /**
+   * The reader's leave guard: runs `proceed` at once, or once the edit answers clean, saves or
+   * discards; never on Cancel, while the reader is held, or once the screen loses focus.
+   */
   guard: (proceed: () => void) => void
   branchId: string
 }
 
 /**
  * The reader document's `Set window`: the narrative's link, resolved at the press and pushed once
- * the guard lets it through. Settles, logging and toasting a failure, the push's after a Save or
- * Discard included, since a rejection would re-reject inside the WebView, unlogged.
+ * the guard lets it through. Settles: a rejection would re-reject inside the WebView, unlogged.
  */
 export function pushSetWindow({
   modelRef,
@@ -49,22 +84,12 @@ export function pushSetWindow({
   guard,
   branchId,
 }: PushSetWindowDeps): void {
-  const report = (error: unknown) => {
-    logger.error('reader.set_window_failed', { branchId, error: messageOf(error) })
-    toast.error(t('reader:systemEntry.setWindowFailed'))
-  }
-  try {
-    const href = setWindowHref(modelRef, 'narrative', readConfig())
-    guard(() => {
-      try {
-        push(href)
-      } catch (error: unknown) {
-        report(error)
-      }
-    })
-  } catch (error: unknown) {
-    report(error)
-  }
+  openSetWindow({
+    href: () => setWindowHref(modelRef, 'narrative', readConfig()),
+    guard,
+    open: push,
+    fields: { branchId },
+  })
 }
 
 /** The `Set window` label every reader surface shows. */

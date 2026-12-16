@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { ResolveModelConfig, StoryOverrideTarget } from '@/lib/ai'
 import type { ModelProfile, ProviderInstance } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import { hasCopy } from '@/lib/i18n/__tests__/locale-keys'
 import { toastStore, type ToastItem } from '@/lib/toast'
 
-import { pushSetWindow, setWindowHref, setWindowLabel } from './set-window'
+import { openSetWindow, pushSetWindow, setWindowHref, setWindowLabel } from './set-window'
 
 const LOCAL: ProviderInstance = {
   id: 'prov_local',
@@ -101,32 +102,37 @@ describe('setWindowHref', () => {
   )
 })
 
+const FAILED = "Couldn't open the context window setting. Try again."
+
+const runAtOnce = (proceed: () => void) => proceed()
+
+/** An inline edit's guard asking Save / Discard / Cancel: `answer` stands for a Save or Discard. */
+function askingGuard() {
+  let held: (() => void) | null = null
+  return {
+    guard: (proceed: () => void) => {
+      held = proceed
+    },
+    answer: () => {
+      if (held === null) throw new Error('The guard holds no leave')
+      held()
+    },
+  }
+}
+
+function watchToasts(): () => [string, string][] {
+  let shown: ToastItem[] = []
+  toastStore.subscribe((next) => {
+    shown = next
+  })
+  return () => shown.map((item) => [item.severity, item.message])
+}
+
 describe('pushSetWindow', () => {
-  afterEach(() => toastStore.__reset())
-
-  const runAtOnce = (proceed: () => void) => proceed()
-
-  /** An inline edit's guard asking Save / Discard / Cancel: `answer` stands for a Save or Discard. */
-  function askingGuard() {
-    let held: (() => void) | null = null
-    return {
-      guard: (proceed: () => void) => {
-        held = proceed
-      },
-      answer: () => {
-        if (held === null) throw new Error('The guard holds no leave')
-        held()
-      },
-    }
-  }
-
-  function watchToasts(): () => [string, string][] {
-    let shown: ToastItem[] = []
-    toastStore.subscribe((next) => {
-      shown = next
-    })
-    return () => shown.map((item) => [item.severity, item.message])
-  }
+  afterEach(() => {
+    toastStore.__reset()
+    vi.restoreAllMocks()
+  })
 
   it('pushes the link the model resolves to, toasting nothing', () => {
     const toasts = watchToasts()
@@ -142,7 +148,8 @@ describe('pushSetWindow', () => {
     expect(toasts()).toEqual([])
   })
 
-  it('settles a push that throws, with a toast', () => {
+  it('settles a push that throws, logging it with a toast', () => {
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const toasts = watchToasts()
     const push = vi.fn(() => {
       throw new Error('navigation refused')
@@ -157,7 +164,11 @@ describe('pushSetWindow', () => {
       }),
     ).not.toThrow()
     expect(hasCopy('reader:systemEntry.setWindowFailed')).toBe(true)
-    expect(toasts()).toEqual([['error', "Couldn't open the context window setting. Try again."]])
+    expect(toasts()).toEqual([['error', FAILED]])
+    expect(logged).toHaveBeenCalledExactlyOnceWith('reader.set_window_failed', {
+      branchId: 'br_1',
+      error: 'navigation refused',
+    })
   })
 
   it('pushes through the guard, once it lets the leave through', () => {
@@ -193,7 +204,8 @@ describe('pushSetWindow', () => {
     expect(toasts()).toEqual([])
   })
 
-  it('settles a push that throws after the guard lets it through, with one toast', () => {
+  it('settles a push that throws after the guard lets it through, logging it with one toast', () => {
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const toasts = watchToasts()
     const push = vi.fn(() => {
       throw new Error('navigation refused')
@@ -207,13 +219,19 @@ describe('pushSetWindow', () => {
       branchId: 'br_1',
     })
     expect(toasts()).toEqual([])
+    expect(logged).not.toHaveBeenCalled()
 
     expect(() => asking.answer()).not.toThrow()
 
-    expect(toasts()).toEqual([['error', "Couldn't open the context window setting. Try again."]])
+    expect(toasts()).toEqual([['error', FAILED]])
+    expect(logged).toHaveBeenCalledExactlyOnceWith('reader.set_window_failed', {
+      branchId: 'br_1',
+      error: 'navigation refused',
+    })
   })
 
-  it('settles a settings read that throws, with a toast', () => {
+  it('settles a settings read that throws, logging it with a toast', () => {
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
     const toasts = watchToasts()
     const push = vi.fn()
     const readConfig = (): ResolveModelConfig => {
@@ -223,7 +241,61 @@ describe('pushSetWindow', () => {
       pushSetWindow({ modelRef: undefined, readConfig, push, guard: runAtOnce, branchId: 'br_1' }),
     ).not.toThrow()
     expect(push).not.toHaveBeenCalled()
-    expect(toasts()).toEqual([['error', "Couldn't open the context window setting. Try again."]])
+    expect(toasts()).toEqual([['error', FAILED]])
+    expect(logged).toHaveBeenCalledExactlyOnceWith('reader.set_window_failed', {
+      branchId: 'br_1',
+      error: 'settings unreadable',
+    })
+  })
+})
+
+describe('openSetWindow', () => {
+  afterEach(() => {
+    toastStore.__reset()
+    vi.restoreAllMocks()
+  })
+
+  const FIELDS = { providerId: 'prov_local', modelId: 'seed/narrative' }
+  const LINK = '/settings?tab=providers'
+
+  it('opens the link once the guard lets it through', () => {
+    const open = vi.fn()
+    const asking = askingGuard()
+    openSetWindow({ href: () => LINK, guard: asking.guard, open, fields: FIELDS })
+    expect(open).not.toHaveBeenCalled()
+
+    asking.answer()
+
+    expect(open.mock.calls).toEqual([[LINK]])
+  })
+
+  // A press handler that throws skips whatever its caller does next, such as a toast's dismiss.
+  it.each<[string, () => string, (proceed: () => void) => void, string]>([
+    [
+      'a model id the link cannot encode',
+      () => encodeURIComponent('\ud800'),
+      runAtOnce,
+      'URI malformed',
+    ],
+    [
+      'a guard that throws',
+      () => LINK,
+      () => {
+        throw new Error('guard failed')
+      },
+      'guard failed',
+    ],
+  ])('settles %s, logging it with a toast and opening nothing', (_label, href, guard, error) => {
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    const toasts = watchToasts()
+    const open = vi.fn()
+    expect(() => openSetWindow({ href, guard, open, fields: FIELDS })).not.toThrow()
+    expect(open).not.toHaveBeenCalled()
+    expect(toasts()).toEqual([['error', FAILED]])
+    expect(logged).toHaveBeenCalledExactlyOnceWith('reader.set_window_failed', {
+      ...FIELDS,
+      error,
+    })
   })
 })
 

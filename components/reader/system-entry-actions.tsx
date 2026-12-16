@@ -47,7 +47,7 @@ import {
   turnCutOffContent,
 } from './cut-off-copy'
 import type { PassRefusal } from './send-run'
-import { setWindowHref, setWindowLabel } from './set-window'
+import { reportSetWindowFailure, setWindowHref, setWindowLabel } from './set-window'
 
 export type SystemEntryFixAction = { label: string; onPress: () => void } | undefined
 
@@ -618,9 +618,13 @@ function modelConfigNow(storyModels: StorySettings['models'] | undefined): Resol
   return { providers, profiles, assignments, storyModels }
 }
 
-/** `Set window` to the failing model's window editor; App Settings opens above the story. */
+/**
+ * `Set window` to the failing model's window editor; App Settings opens above the story. Its press
+ * settles: the reader runs it across the document's bridge, where a throw would reject unlogged.
+ */
 function useSetWindowFixAction(
   failure: SystemFailureMeta | undefined,
+  storyId: string | null,
   storyModels: StorySettings['models'] | undefined,
 ): SystemEntryFixAction {
   const router = useRouter()
@@ -630,9 +634,15 @@ function useSetWindowFixAction(
     const slot = profileFixSlot(failure)
     return {
       label: setWindowLabel(),
-      onPress: () => router.push(setWindowHref(modelRef, slot, modelConfigNow(storyModels))),
+      onPress: () => {
+        try {
+          router.push(setWindowHref(modelRef, slot, modelConfigNow(storyModels)))
+        } catch (error: unknown) {
+          reportSetWindowFailure(error, { storyId })
+        }
+      },
     }
-  }, [failure, storyModels, router])
+  }, [failure, storyId, storyModels, router])
 }
 
 export function useSystemEntryActions(
@@ -655,7 +665,7 @@ export function useSystemEntryActions(
     overridden,
     storyId,
   )
-  const windowFix = useSetWindowFixAction(failure, storyModels)
+  const windowFix = useSetWindowFixAction(failure, storyId, storyModels)
   // A held branch can't run a pass, and a resolved entry has nothing left to retry, so either
   // offers Dismiss alone. The fix gates are kind-exclusive, so the `??` order carries no meaning.
   const retryWithheld =
