@@ -43,14 +43,7 @@ async function embedRaw(
   const dimensions =
     config.truncation?.serverSide === true ? config.truncation.effectiveDim : undefined
   // null, not []: a provider neither reports truncation nor lets this side predict it.
-  const raw = await embedViaProvider(
-    provider,
-    config.modelId,
-    texts,
-    undefined,
-    dimensions,
-    abortSignal,
-  )
+  const raw = await embedViaProvider(provider, config.modelId, texts, { dimensions, abortSignal })
   return { ...raw, truncated: null }
 }
 

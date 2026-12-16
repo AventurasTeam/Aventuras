@@ -45,3 +45,20 @@ export function boundedSignal(
     },
   }
 }
+
+/** A signal that aborts when `outer` does or when `abort()` is called; `dispose` unhooks `outer`. */
+export function linkedAbort(outer: AbortSignal | undefined): {
+  signal: AbortSignal
+  abort: () => void
+  dispose: () => void
+} {
+  const controller = new AbortController()
+  const relay = () => controller.abort(outer?.reason)
+  if (outer?.aborted) relay()
+  else outer?.addEventListener('abort', relay)
+  return {
+    signal: controller.signal,
+    abort: () => controller.abort(),
+    dispose: () => outer?.removeEventListener('abort', relay),
+  }
+}
