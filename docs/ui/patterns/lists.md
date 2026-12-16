@@ -8,7 +8,7 @@ specifics that compose with these), [`forms.md`](./forms.md), and
 Used by:
 
 - [App Settings · Providers · "View all" model list](../screens/app-settings/app-settings.md#provider-list)
-  (virtual list — OpenRouter 340+ entries)
+  (virtual list — OpenRouter 340+ entries; search bar scope)
 - [Vault calendars](../screens/vault/calendars/calendars.md)
   (search bar scope + empty list state)
 - [World panel](../screens/world/world.md)
@@ -153,6 +153,7 @@ this is the cross-cutting summary:
 | Plot panel — threads    | `title`, `description`, `category`, `tags`                                                                                                                                                          |
 | Plot panel — happenings | `title`, `description`, `category`, `tags`                                                                                                                                                          |
 | Vault calendars         | `name`                                                                                                                                                                                              |
+| Providers model list    | model `id`, a case-insensitive substring                                                                                                                                                            |
 | History tab (any panel) | structurally different — field-path strings, op (`create`/`update`/`delete`), field-name change summary (not the change prose), link-row target line (link label, other end's name)                 |
 
 ---

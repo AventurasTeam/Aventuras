@@ -85,7 +85,8 @@ suggestion list. A standalone `VirtualList` primitive isn't built:
 the candidate second consumer — the reader narrative — resolved to
 no virtualization at all (fully rendered flow inside the
 [reader document](./patterns/reader-document.md)), so a shared
-primitive waits for a consumer that actually needs one. `ModelVirtualList` (`components/app-settings/`) is the first list
+primitive waits for a consumer that actually needs one.
+`ModelVirtualList` (`components/app-settings/`) is the first list
 windowed inside a scrolling pane on native: a fixed-height `FlatList`
 with its own scroll, nested in the settings pane's `ScrollView`. It
 stays domain-scoped; a second consumer of an inline windowed list is

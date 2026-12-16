@@ -377,10 +377,11 @@ slice-planning gate forces its resolution before that slice is planned.
   calls `addCustomModelId` for any id, so a model the fetched list
   already names is stored as a custom id too, where Story Settings'
   add selects it without a write. Pre-existing. Found at Slice 7.3's
-  review (2026-12-05). **Settled by** the form's removal: Slice 7.4's
-  provider cards and Slice 7.7's custom-id control replace it, and the
-  standing rule puts no stopgap in the interim form; delete this item
-  when they land.
+  review (2026-12-05). **Settled by** the form's removal: Slice 7.7's
+  custom-id control on 7.4's provider cards already replaces it on
+  Providers, and Slice 7.11 removes the form from Profiles; the
+  standing rule puts no stopgap in the interim form. Delete this item
+  when 7.11 lands.
 
 - **No settings write touches `app_settings.updated_at`.** The column
   (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
@@ -1553,11 +1554,23 @@ slice-planning gate forces its resolution before that slice is planned.
   gaps, or rewording the doc to what the code does.
 
 - **A reader-surface story comment misstates `useSystemEntryActions`.**
-  `components/reader/reader-surface.stories.tsx:1674` says the hook
+  `components/reader/reader-surface.stories.tsx:1675-1676` says the hook
   yields a fix "only for config-resolver and embedder failures", which
   was false before Slice 7.7 and is more so with `Set window`. Found at
   its review (2026-12-16). **Settled by** rewording or deleting the
   comment.
+
+- **A reader entry's fix can reject across the document's bridge.**
+  `handleFixSystemEntry` and `handleFixCutOff`
+  (`app/reader-composer/[branchId].tsx:1911-1923`) run the fix inside
+  `guardEdit` with no catch, so a throw from a `Fix profile`, config or
+  embedder fix's `router.push` rejects into the reader document,
+  unlogged and untoasted, against
+  [`reader-document.md → Bridge contract`](../ui/patterns/reader-document.md#bridge-contract).
+  `Set window` settles on its own since Slice 7.7's review; the other
+  fixes push fixed routes, so a throw is unlikely. Pre-existing. Found
+  at Slice 7.7's review (2026-12-16). **Settled by** a catch in both
+  handlers that logs and toasts, as `dismissSystemEntry` does.
 
 - **Android keeps announcing a `Button` as busy after it loads.** A
   `Button` with no `accessibilityLabel` keeps the "busy" content
