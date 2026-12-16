@@ -1227,4 +1227,25 @@ describe('embedder-swap engine', () => {
     expect(s?.embedding_model_id).toBe(NEW)
     expect(s).not.toHaveProperty('effectiveDim')
   })
+
+  it('11f. phase 2 onto a local target drops effectiveDim', async () => {
+    const { sqlite, runInTransaction, embedded } = await setup()
+    seedOldVectors(sqlite, embedded)
+    seedProviderStoryAt(sqlite, 512)
+    const { fn } = makeEmbedRows(sqlite)
+    const { deps } = makeDeps(sqlite, runInTransaction, fn)
+
+    const result = await startSwap(deps, {
+      storyId: 's1',
+      branchIds: ['b1'],
+      currentModelId: OLD,
+      currentSwapTarget: null,
+      targetConfig: cfg(NEW),
+    })
+
+    expect(result).toBe('completed')
+    const s = storySettings(sqlite)
+    expect(s?.embeddingBackend).toBe('local')
+    expect(s).not.toHaveProperty('effectiveDim')
+  })
 })

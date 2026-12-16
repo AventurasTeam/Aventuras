@@ -1835,7 +1835,7 @@ stories.settings: {
     cascade: boolean                 // default false; whether an injected row's own text is rescanned for further hits
     cascadeMaxDepth: number          // default 2; ignored while cascade is false
   }
-  effectiveDim?: number              // Matryoshka effective dim — null = use model native dim, <N> = truncate stored vectors and queries to N. Set at story creation, locked thereafter same as embedding_model_id. Provider-only (local model is small enough that truncation isn't worth the quality tail). See docs/memory/retrieval.md → Matryoshka effective dim
+  effectiveDim?: number              // Matryoshka effective dim — null = use model native dim, <N> = truncate stored vectors and queries to N. Set at story creation; changes only through an embedder swap or re-index, which drops it when the target can't serve it (see docs/memory/retrieval.md → Edge cases). Provider-only (local model is small enough that truncation isn't worth the quality tail). See docs/memory/retrieval.md → Matryoshka effective dim
   probe_mode_active: boolean        // per-story activation of the memory probe. No-op while app_settings.diagnostics.enabled is off. Default false. See docs/memory/probe.md and docs/observability.md → Gating model
 
   // Composer
