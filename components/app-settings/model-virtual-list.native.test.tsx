@@ -9,7 +9,7 @@ import {
   type Ref,
 } from 'react'
 import { StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
 import { ModelVirtualList } from './model-virtual-list.native'
@@ -168,16 +168,52 @@ describe('the native model list', () => {
     expect(Object.fromEntries(mounts)).toEqual({ a: 1, b: 1, c: 1 })
   })
 
-  it('centres a row without animation, and ignores an index out of range', () => {
+  it('takes a row by its key, never by an index the caller counted in its own rows', () => {
+    expectTypeOf<ModelVirtualListHandle>().toEqualTypeOf<{ scrollToKey: (key: string) => void }>()
+  })
+
+  it("centres a row by its key without animation, and ignores a key it doesn't hold", () => {
     const handle = renderList()
 
-    handle.current?.scrollToIndex(300)
-    handle.current?.scrollToIndex(469)
-    handle.current?.scrollToIndex(-1)
+    handle.current?.scrollToKey('model-300')
+    handle.current?.scrollToKey('model-469')
+    handle.current?.scrollToKey('')
 
     expect(flatList.scrollToIndex.mock.calls).toEqual([
       [{ index: 300, viewPosition: 0.5, animated: false }],
     ])
+  })
+
+  it('finds the key in the items it holds when asked, wherever new items moved it', () => {
+    const handle = createRef<ModelVirtualListHandle>()
+    const list = (items: readonly string[]) => (
+      <ModelVirtualList
+        ref={handle}
+        items={items}
+        keyOf={(item) => item}
+        renderItem={() => <></>}
+        maxHeight={420}
+        estimatedRowHeight={44}
+      />
+    )
+    const inserted = Array.from({ length: 40 }, (_, index) => `new-${index}`)
+    const { rerender } = render(list(ITEMS))
+    layOutFirstRow(38.5)
+
+    rerender(list([...inserted, ...ITEMS]))
+    handle.current?.scrollToKey('model-300')
+
+    expect(flatList.scrollToIndex.mock.calls.map(([call]) => call.index)).toEqual([340])
+  })
+
+  it("ignores a key it doesn't hold asked before the first row measured, keeping the held one", () => {
+    const handle = renderList()
+
+    handle.current?.scrollToKey('model-300')
+    handle.current?.scrollToKey('model-469')
+    layOutFirstRow(38.5)
+
+    expect(flatList.scrollToIndex.mock.calls.map(([call]) => call.index)).toEqual([300, 300])
   })
 
   it('scrolls again once the first row measures, laid out at the measured height', () => {
@@ -187,7 +223,7 @@ describe('the native model list', () => {
     })
     const handle = renderList()
 
-    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToKey('model-300')
     layOutFirstRow(38.5)
 
     expect(flatList.scrollToIndex.mock.calls).toEqual([
@@ -204,7 +240,7 @@ describe('the native model list', () => {
     const handle = renderList()
     layOutFirstRow(38.5)
 
-    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToKey('model-300')
     layOutFirstRow(50)
 
     expect(flatList.scrollToIndex.mock.calls).toEqual([
@@ -227,7 +263,7 @@ describe('the native model list', () => {
     const { rerender } = render(list(ITEMS))
     layOutFirstRow(38.5)
 
-    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToKey('model-300')
     rerender(list(ITEMS.slice(0, 400)))
 
     expect(flatList.scrollToIndex.mock.calls).toEqual([
@@ -249,7 +285,7 @@ describe('the native model list', () => {
     )
     const { rerender } = render(list(ITEMS))
 
-    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToKey('model-300')
     layOutFirstRow(38.5)
     rerender(list(ITEMS.slice(0, 400)))
 
@@ -271,7 +307,7 @@ describe('the native model list', () => {
     const inserted = Array.from({ length: 40 }, (_, index) => `new-${index}`)
     const { rerender } = render(list(ITEMS))
 
-    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToKey('model-300')
     rerender(list([...inserted, ...ITEMS]))
     layOutFirstRow(38.5)
 
@@ -292,18 +328,18 @@ describe('the native model list', () => {
     )
     const { rerender } = render(list(ITEMS))
 
-    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToKey('model-300')
     rerender(list(ITEMS.filter((item) => item !== 'model-300')))
     layOutFirstRow(38.5)
 
     expect(flatList.scrollToIndex.mock.calls.map(([call]) => call.index)).toEqual([300])
   })
 
-  it('scrolls again to the last index asked for before the first row measured', () => {
+  it('scrolls again to the last row asked for before the first row measured', () => {
     const handle = renderList()
 
-    handle.current?.scrollToIndex(300)
-    handle.current?.scrollToIndex(120)
+    handle.current?.scrollToKey('model-300')
+    handle.current?.scrollToKey('model-120')
     layOutFirstRow(38.5)
 
     expect(flatList.scrollToIndex.mock.calls.map(([call]) => call.index)).toEqual([300, 120, 120])
@@ -319,7 +355,7 @@ describe('the native model list', () => {
     const onUserScroll = vi.fn()
     const handle = renderList(createRef<ModelVirtualListHandle>(), onUserScroll)
 
-    handle.current?.scrollToIndex(300)
+    handle.current?.scrollToKey('model-300')
     layOutFirstRow(38.5)
 
     expect(flatList.scrollToIndex).toHaveBeenCalledTimes(2)

@@ -249,12 +249,11 @@ export function ModelSection({
     const pending = pendingReveal.current
     if (reveal === null || pending === null || pending.request !== reveal) return
     pendingReveal.current = null
-    const index = shown.findIndex((row) => row.id === reveal.modelId)
-    if (index < 0) {
+    if (!shown.some((row) => row.id === reveal.modelId)) {
       pending.resolve(null)
       return
     }
-    if (virtualized) listRef.current?.scrollToIndex(index)
+    if (virtualized) listRef.current?.scrollToKey(reveal.modelId)
     void waitForRow(reveal.modelId).then(pending.resolve)
   }, [reveal, shown, virtualized, waitForRow])
 

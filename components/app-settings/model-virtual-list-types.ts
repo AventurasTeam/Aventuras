@@ -1,8 +1,11 @@
 import type { ReactElement, Ref } from 'react'
 
 export type ModelVirtualListHandle = {
-  /** Scrolls the list so row `index` is centered, without animation; a no-op out of range. */
-  scrollToIndex: (index: number) => void
+  /**
+   * Centers the row whose `keyOf` is `key`, found in the list's own items when called, without
+   * animation; a no-op for a key it doesn't hold.
+   */
+  scrollToKey: (key: string) => void
 }
 
 export type ModelVirtualListProps<T> = {
@@ -13,7 +16,7 @@ export type ModelVirtualListProps<T> = {
    * so it takes `estimatedRowHeight` rows, up to this. */
   maxHeight: number
   estimatedRowHeight: number
-  /** A user-initiated scroll of the list; never fired by `scrollToIndex`. */
+  /** A user-initiated scroll of the list; never fired by `scrollToKey`. */
   onUserScroll?: () => void
   testID?: string
   ref?: Ref<ModelVirtualListHandle>

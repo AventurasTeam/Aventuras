@@ -16,8 +16,10 @@ import type { ModelVirtualListHandle } from './model-virtual-list-types'
 const WAIT = { timeout: 5000 }
 const MODELS = providerWithModels(340).cachedModels ?? []
 const TARGET = 300
+const TARGET_ID = MODELS[TARGET]!.id
 const LIST_ID = 'model-virtual-list'
 const SCROLL_TO_TARGET = `Scroll to row ${TARGET}`
+const SCROLL_TO_UNKNOWN = 'Scroll to a model the list lacks'
 const MOUNTED_CEILING = 60
 
 const PORTALED_ID = 'portaled-from-row'
@@ -36,8 +38,15 @@ function Harness({ onUserScroll, portalFromRow }: HarnessProps) {
   const list = useRef<ModelVirtualListHandle>(null)
   return (
     <View className="gap-3 p-4">
-      <Button variant="secondary" size="sm" onPress={() => list.current?.scrollToIndex(TARGET)}>
+      <Button variant="secondary" size="sm" onPress={() => list.current?.scrollToKey(TARGET_ID)}>
         <Text>{SCROLL_TO_TARGET}</Text>
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        onPress={() => list.current?.scrollToKey('no-such-model')}
+      >
+        <Text>{SCROLL_TO_UNKNOWN}</Text>
       </Button>
       <ModelVirtualList
         ref={list}
@@ -104,8 +113,8 @@ export const MountsOnlyTheWindow: Story = {
   },
 }
 
-/** The handle centers row 300, still windowed, and reports no user scroll. */
-export const ScrollToIndexShowsTheRow: Story = {
+/** The handle centers row 300 by its key, still windowed, and reports no user scroll. */
+export const ScrollToKeyShowsTheRow: Story = {
   args: { onUserScroll: fn() },
   play: async ({ args }) => {
     await screen.findByTestId(rowId(0), {}, WAIT)
@@ -117,6 +126,20 @@ export const ScrollToIndexShowsTheRow: Story = {
     // react-virtual keeps scrolling for frames after the call: a negative check needs a settle window.
     await new Promise((resolve) => setTimeout(resolve, 300))
     await expect(args.onUserScroll).not.toHaveBeenCalled()
+  },
+}
+
+/** A key the list doesn't hold scrolls nothing. */
+export const ScrollToAnUnknownKeyMovesNothing: Story = {
+  args: { onUserScroll: fn() },
+  play: async () => {
+    await screen.findByTestId(rowId(0), {}, WAIT)
+
+    await userEvent.click(screen.getByRole('button', { name: SCROLL_TO_UNKNOWN }))
+
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await expect(screen.getByTestId(LIST_ID).scrollTop).toBe(0)
+    await expect(screen.getByTestId(rowId(0))).toBeInTheDocument()
   },
 }
 

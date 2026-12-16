@@ -37,9 +37,10 @@ export function ModelVirtualList<T>({
   useImperativeHandle(
     ref,
     () => ({
-      scrollToIndex: (index) => {
-        if (!Number.isInteger(index) || index < 0 || index >= items.length) return
-        if (!measured) pendingKey.current = keyOf(items[index] as T)
+      scrollToKey: (key) => {
+        const index = items.findIndex((item) => keyOf(item) === key)
+        if (index < 0) return
+        if (!measured) pendingKey.current = key
         listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false })
       },
     }),

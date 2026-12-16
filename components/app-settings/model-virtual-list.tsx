@@ -101,12 +101,12 @@ export function ModelVirtualList<T>({
   useImperativeHandle(
     ref,
     () => ({
-      scrollToIndex: (index) => {
-        if (!Number.isInteger(index) || index < 0 || index >= items.length) return
-        virtualizer.scrollToIndex(index, { align: 'center' })
+      scrollToKey: (key) => {
+        const index = items.findIndex((item) => keyOf(item) === key)
+        if (index >= 0) virtualizer.scrollToIndex(index, { align: 'center' })
       },
     }),
-    [items.length, virtualizer],
+    [items, keyOf, virtualizer],
   )
 
   // Read from input, not `scroll` events: react-virtual keeps scrolling for frames after its own
