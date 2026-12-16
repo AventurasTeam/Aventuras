@@ -375,6 +375,27 @@ export const RefusesAMalformedFigure: Story = {
   },
 }
 
+/** Enter writes nothing Save refuses: an unchanged, a malformed or an empty figure. */
+export const EnterSavesNothingSaveRefuses: Story = {
+  args: { provider: OVERRIDE_OVER_DETECTED },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.configured)
+    const field = within(dialog).getByLabelText(COPY.input)
+    await expect(field).toHaveValue('32768')
+    await userEvent.type(field, '{Enter}')
+    await expect(args.onSave).not.toHaveBeenCalled()
+    for (const typed of ['32,768', '128k', '']) {
+      await userEvent.clear(field)
+      await userEvent.type(field, `${typed}{Enter}`)
+      await expect(args.onSave).not.toHaveBeenCalled()
+    }
+    await settle()
+    await expect(args.onSave).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
+  },
+}
+
 /** A failed Save keeps the editor and the typed figure, with the error; the next open starts over. */
 export const AFailedSaveKeepsItOpen: Story = {
   args: { onSave: fn(async (): Promise<WindowWriteOutcome> => 'failed') },
@@ -400,6 +421,29 @@ export const AFailedSaveKeepsItOpen: Story = {
     const reopened = await openFromChip(CHIP.detected)
     await expect(within(reopened).getByLabelText(COPY.input)).toHaveValue('')
     expect(within(reopened).queryByText(COPY.writeFailed)).toBeNull()
+  },
+}
+
+/** After a failed Save, Save writes again, and its success closes the editor. */
+export const AFailedSaveCanBeSavedAgain: Story = {
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await userEvent.type(within(dialog).getByLabelText(COPY.input), '4096')
+    const save = within(dialog).getByRole('button', { name: COPY.save })
+    await userEvent.click(save)
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledTimes(1), WAIT)
+    held.resolve('failed')
+    await expect(await within(dialog).findByText(COPY.writeFailed, {}, WAIT)).toBeVisible()
+
+    held = Promise.withResolvers<WindowWriteOutcome>()
+    await userEvent.click(save)
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledTimes(2), WAIT)
+    await expect(args.onSave).toHaveBeenLastCalledWith(4_096)
+    held.resolve('ok')
+    await expectClosed()
   },
 }
 
