@@ -1,6 +1,7 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
+import { ReasonTooltip } from '@/components/ui/reason-tooltip'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Text } from '@/components/ui/text'
@@ -79,11 +80,18 @@ function isNarrativeOwner(owner: ModelSettingsOwner): boolean {
 
 function temperatureNote(
   send: TemperatureSend,
+  reasoningIsOff: boolean,
   cap: { max: number; value: number } | null,
 ): string | undefined {
   if (send === 'dropped') return t('modelSettings.temperature.notSent')
-  if (send === 'dropped-while-reasoning')
-    return t('modelSettings.temperature.notSentWhileReasoning')
+  // A model flagged off gets no level, so "set reasoning to None" is advice the row can't take.
+  if (send === 'dropped-while-reasoning') {
+    return t(
+      reasoningIsOff
+        ? 'modelSettings.temperature.notSent'
+        : 'modelSettings.temperature.notSentWhileReasoning',
+    )
+  }
   return cap === null ? undefined : t('modelSettings.temperature.capHint', cap)
 }
 
@@ -264,6 +272,7 @@ function CustomJsonField({
   parsed,
   invalid,
   disabled,
+  disabledReason,
   idOf,
 }: {
   text: string
@@ -274,6 +283,7 @@ function CustomJsonField({
   parsed: Readonly<Record<string, unknown>> | undefined
   invalid: 'unparseable' | 'not-object' | undefined
   disabled: boolean
+  disabledReason?: string
   idOf: (part: string) => string | undefined
 }): ReactElement {
   const isPhone = useTier() === 'phone'
@@ -297,19 +307,22 @@ function CustomJsonField({
                 paths: RESERVED_CUSTOM_JSON_PATHS[type].join(', '),
               })}
         </Text>
-        <Textarea
-          value={text}
-          onChangeText={onChange}
-          accessibilityLabel={t('modelSettings.customJson.field')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          rows={4}
-          editable={!disabled}
-          aria-invalid={invalid !== undefined}
-          // font-mono's stack reaches an Android TextInput as an array and crashes it.
-          className="text-xs web:font-mono"
-        />
+        <ReasonTooltip reason={disabled ? disabledReason : undefined}>
+          <Textarea
+            value={text}
+            onChangeText={onChange}
+            accessibilityLabel={t('modelSettings.customJson.field')}
+            accessibilityHint={disabled ? disabledReason : undefined}
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            rows={4}
+            editable={!disabled}
+            aria-invalid={invalid !== undefined}
+            // font-mono's stack reaches an Android TextInput as an array and crashes it.
+            className="text-xs web:font-mono"
+          />
+        </ReasonTooltip>
         {invalid !== undefined ? (
           <Text size="xs" className="text-danger" testID={idOf('customJsonInvalid')}>
             {t(INVALID_COPY[invalid])}
@@ -364,7 +377,7 @@ export function ModelSettingsForm({
     settings.temperature > temperatureMax
       ? { max: temperatureMax, value: settings.temperature }
       : null
-  const temperatureLine = temperatureNote(temperatureSend, cap)
+  const temperatureLine = temperatureNote(temperatureSend, capabilities?.reasoning === false, cap)
   const temperatureOff = temperatureSend !== 'sent'
   const noneMayFail =
     settings.reasoning === 'none' &&
@@ -482,6 +495,7 @@ export function ModelSettingsForm({
           parsed={customJson}
           invalid={customJsonInvalid}
           disabled={disabled}
+          disabledReason={disabledReason}
           idOf={idOf}
         />
       ) : null}

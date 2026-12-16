@@ -59,6 +59,11 @@ const OPENAI: ProviderInstance = {
   cachedAt: 1,
   cachedModels: [{ id: 'gpt-5.4', listed: true, capabilities: { reasoning: true } }],
 }
+// A detected `reasoning: true` the user turned off, on a model that samples only at level none.
+const OPENAI_REASONING_OFF: ProviderInstance = {
+  ...OPENAI,
+  capabilityOverrides: { 'gpt-5.4': { reasoning: false } },
+}
 const FLAGS: ProviderInstance = {
   id: 'prov-flags',
   type: 'openai-compatible',
@@ -203,6 +208,7 @@ const COPY = {
   timeout: t('modelSettings.timeout.label'),
   noModel: t('modelSettings.model.placeholder'),
   setWindow: t('modelSettings.window.setWindow'),
+  inFlight: t('generationGate.inFlight'),
   notSent: t('modelSettings.temperature.notSent'),
   notSentWhileReasoning: t('modelSettings.temperature.notSentWhileReasoning'),
   custom: t('slider.custom'),
@@ -643,6 +649,21 @@ export const GptReasoningNone: Story = {
   },
 }
 
+/** A model flagged off gets no level, so the note can't tell the user to set one. */
+export const GptReasoningOffSaysNotSent: Story = {
+  beforeEach: async () => {
+    await seedProviders([COMPAT, ANTHROPIC, OPENAI_REASONING_OFF])
+  },
+  args: { initial: draft(GPT_54, { temperature: 0.7 }) },
+  play: async () => {
+    await expect(sliderTrack('temperature', COPY.temperature)).resolves.toBeDisabled()
+    const field = await fieldOf('temperature')
+    expect(within(field).getByText(COPY.notSent)).toBeVisible()
+    expect(within(field).queryByText(COPY.notSentWhileReasoning)).not.toBeInTheDocument()
+    await expect(sliderInput('temperature', COPY.temperature)).resolves.toHaveValue('0.7')
+  },
+}
+
 // ── Disabled ──────────────────────────────────────────────────────────────
 
 export const Disabled: Story = {
@@ -661,7 +682,9 @@ export const Disabled: Story = {
     for (const name of [COPY.inPrompt, COPY.native]) {
       expect(within(segment).getByRole('radio', { name })).toHaveAttribute('aria-disabled', 'true')
     }
-    await expect(openCustomJson()).resolves.toHaveAttribute('readonly')
+    const customJson = await openCustomJson()
+    expect(customJson).toHaveAttribute('readonly')
+    expect(customJson.closest('[title]')).toHaveAttribute('title', COPY.inFlight)
     // Navigation, not an edit: the link stays live while the form is disabled.
     const line = await fieldOf('window')
     expect(within(line).getByRole('button', { name: COPY.setWindow })).toBeEnabled()
@@ -861,6 +884,7 @@ export const CustomJsonNotAnObject: Story = {
   play: async () => {
     const textarea = await openCustomJson()
     expect(await fieldOf('customJsonInvalid')).toHaveTextContent(COPY.notObject)
+    expect(textarea).toHaveAttribute('aria-invalid', 'true')
     await replaceCustomJson(textarea, '3')
     expect(await fieldOf('customJsonInvalid')).toHaveTextContent(COPY.notObject)
     await replaceCustomJson(textarea, '{"a": null}')
@@ -868,14 +892,16 @@ export const CustomJsonNotAnObject: Story = {
       () => expect(screen.queryByTestId('form-customJsonInvalid')).not.toBeInTheDocument(),
       WAIT,
     )
+    expect(textarea).toHaveAttribute('aria-invalid', 'false')
   },
 }
 
 export const CustomJsonUnparseable: Story = {
   args: { initial: draft(LOCAL_A, {}, '{') },
   play: async () => {
-    await openCustomJson()
+    const textarea = await openCustomJson()
     expect(await fieldOf('customJsonInvalid')).toHaveTextContent(COPY.unparseable)
+    expect(textarea).toHaveAttribute('aria-invalid', 'true')
   },
 }
 

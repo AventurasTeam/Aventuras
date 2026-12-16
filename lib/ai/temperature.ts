@@ -90,7 +90,10 @@ function openAiSend(modelId: string, reasoning: ReasoningLevel | undefined): Tem
   return isOpenAiReasoningId(modelId) ? 'dropped' : 'sent'
 }
 
-/** Whether the adapter sends a set temperature for this model at this reasoning level. */
+/**
+ * Whether the adapter sends a set temperature for this model at this reasoning level. `reasoning` is
+ * the level the call sends: undefined for a model whose reasoning flag is false, whatever is stored.
+ */
 export function temperatureSendOf(
   type: ProviderTypeWithStub,
   modelId: string,

@@ -251,7 +251,7 @@ export const UnparseableTextRevertsOnBlur: Story = {
   },
 }
 
-/** D2: a stored value above the cap stays as stored until the user types over it. */
+/** A stored value above the cap stays as stored until the user types over it. */
 export const FocusWithoutTypingKeepsAValuePastMax: Story = {
   args: { ...TEMPERATURE_ARGS, max: 1, value: 1.5 },
   play: async ({ canvas, args }) => {
