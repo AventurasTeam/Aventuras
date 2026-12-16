@@ -119,6 +119,16 @@ export function EffectiveDimPicker({
       setCustomRaw(isOffLadder(value) ? String(value) : '')
     }
   }
+  // A capabilities change can push the retained value off the ladder with nothing typed to show
+  // for it; an empty draft is seeded, a typed one or one with writes in flight is left alone.
+  const ladderKey = ladder.join(',')
+  const [syncedLadderKey, setSyncedLadderKey] = useState(ladderKey)
+  if (ladderKey !== syncedLadderKey) {
+    setSyncedLadderKey(ladderKey)
+    if (isOffLadder(value) && customRaw === '' && pending.length === 0) {
+      setCustomRaw(String(value))
+    }
+  }
 
   const customActive = customOpen || isOffLadder(value)
   const draft = validateCustomDim(customRaw, nativeDim)

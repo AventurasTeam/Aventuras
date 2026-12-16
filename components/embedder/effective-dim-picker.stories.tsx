@@ -5,6 +5,7 @@ import { expect, fn, screen, userEvent, waitFor } from 'storybook/test'
 
 import { Button } from '@/components/ui/button'
 import { Text } from '@/components/ui/text'
+import type { ProviderCapabilities } from '@/lib/db'
 
 import { EffectiveDimPicker } from './effective-dim-picker'
 
@@ -16,6 +17,8 @@ type HarnessProps = {
   outside: number | null
   /** Hold each write until `Land next write`, oldest first. */
   queued?: boolean
+  /** What `Change capabilities` swaps in, `value` left alone. */
+  capabilitiesAfter?: ProviderCapabilities
   onChange: (dim: number | null) => void
   onCustomInvalidChange: (invalid: boolean) => void
 }
@@ -24,15 +27,17 @@ function Harness({
   initial,
   outside,
   queued = false,
+  capabilitiesAfter,
   onChange,
   onCustomInvalidChange,
 }: HarnessProps) {
   const [value, setValue] = useState(initial)
   const [queue, setQueue] = useState<(number | null)[]>([])
+  const [capabilities, setCapabilities] = useState<ProviderCapabilities>(CAPS)
   return (
     <View className="w-[480px] gap-4 rounded-md bg-bg-base p-6">
       <EffectiveDimPicker
-        capabilities={CAPS}
+        capabilities={capabilities}
         value={value}
         suggestion={null}
         onChange={(dim) => {
@@ -44,6 +49,12 @@ function Harness({
       />
       <Button testID="set-from-outside" onPress={() => setValue(outside)}>
         <Text>Set from outside</Text>
+      </Button>
+      <Button
+        testID="change-capabilities"
+        onPress={() => capabilitiesAfter && setCapabilities(capabilitiesAfter)}
+      >
+        <Text>Change capabilities</Text>
       </Button>
       <Button
         testID="land-next-write"
@@ -123,5 +134,44 @@ export const QueuedWritesKeepTheTypedDraft: Story = {
       expect(screen.getByTestId('memory-cost-custom')).toHaveValue('768')
     }
     expect(screen.queryByText('Enter a positive whole number.')).not.toBeInTheDocument()
+  },
+}
+
+export const CapabilitiesMakingTheValueOffLadderSeedTheDraft: Story = {
+  args: {
+    initial: 512,
+    capabilitiesAfter: {
+      matryoshkaSupported: true,
+      matryoshkaDims: [256, 1024],
+      embeddingDim: 3072,
+    },
+  },
+  play: async ({ args }) => {
+    expect(screen.queryByTestId('memory-cost-custom')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByTestId('change-capabilities'))
+    expect(await screen.findByTestId('memory-cost-custom')).toHaveValue('512')
+    expect(screen.queryByText('Enter a positive whole number.')).not.toBeInTheDocument()
+    await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(false))
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+export const CapabilitiesChangeKeepsATypedDraft: Story = {
+  args: {
+    initial: 512,
+    capabilitiesAfter: {
+      matryoshkaSupported: true,
+      matryoshkaDims: [256, 1024],
+      embeddingDim: 3072,
+    },
+  },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByText('Custom…'))
+    await userEvent.type(await screen.findByTestId('memory-cost-custom'), 'abc')
+    await waitFor(() => expect(args.onCustomInvalidChange).toHaveBeenLastCalledWith(true))
+
+    await userEvent.click(screen.getByTestId('change-capabilities'))
+    expect(screen.getByTestId('memory-cost-custom')).toHaveValue('abc')
+    expect(args.onChange).not.toHaveBeenCalled()
   },
 }
