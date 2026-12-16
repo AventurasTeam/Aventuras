@@ -40,7 +40,10 @@ type SuggestionStripProps = {
   errorMessage?: string
   /** Set only for deterministic failures — replaces Retry, which could not succeed. */
   errorFix?: { label: string; onPress: () => void }
-  /** Shown beside Retry in the error state (a window failure's `Set window`); unlike errorFix it doesn't replace Retry. */
+  /**
+   * Shown beside Retry in the error state (a window failure's `Set window`); unlike errorFix it
+   * doesn't replace Retry.
+   */
   errorAside?: { label: string; onPress: () => void }
   /** False when no category is enabled (the phase would no-op) or a run holds ⟳ alone. */
   canRefresh?: boolean
