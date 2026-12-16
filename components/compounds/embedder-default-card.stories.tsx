@@ -680,3 +680,59 @@ export const FailedLocalCommitReadsAsFailed: Story = {
     expect(screen.queryByText(t('settings:save.stale'))).not.toBeInTheDocument()
   },
 }
+
+export const LocalTestResultClearsOnToggle: Story = {
+  args: {
+    listInstalled: localInstalled,
+    testLocal: fn(async (): Promise<EmbedderTestResult> => ({ ok: true, dim: 384, ms: 7 })),
+  },
+  beforeEach: seed({
+    embeddingModelId: LOCAL_ENTRY.id,
+    defaultStorySettings: { embeddingBackend: 'local' },
+  }),
+  play: async () => {
+    const testButton = await screen.findByRole('button', {
+      name: t('settings:embedderDefault.testButton'),
+    })
+    await waitFor(() => expect(testButton).not.toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(testButton)
+    const ok = t('settings:embedderDefault.testOk', { dim: 384, ms: 7 })
+    expect(await screen.findByText(ok)).toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
+    )
+    expect(screen.queryByText(ok)).not.toBeInTheDocument()
+  },
+}
+
+// A failed probe records nothing, so its result shows without a database write.
+export const ProviderTestResultClearsOnToggle: Story = {
+  args: {
+    listInstalled: localInstalled,
+    runTest: fn(
+      async (): Promise<EmbedderTestResult> => ({
+        ok: false,
+        kind: 'call',
+        message: 'HTTP 500 from /embeddings',
+      }),
+    ),
+  },
+  beforeEach: seed({
+    providers: [COMPAT_A],
+    embeddingProviderId: 'prov-compat-a',
+    embeddingModelId: 'text-embedding-3-small',
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    await userEvent.click(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    expect(await screen.findByText('HTTP 500 from /embeddings')).toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendLocal') }),
+    )
+    expect(screen.queryByText('HTTP 500 from /embeddings')).not.toBeInTheDocument()
+  },
+}

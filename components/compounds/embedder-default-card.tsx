@@ -238,6 +238,7 @@ export function EmbedderDefaultCard({
     setToggle({ stored: backend, shown: next })
     setProviderPick(IDLE_PICK)
     setLocalNotice(null)
+    setTestState('idle')
   }
 
   const onTest = async () => {
