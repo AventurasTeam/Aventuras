@@ -35,10 +35,7 @@ vi.mock('react-native', async (importOriginal) => {
     ...rn,
     FlatList: (props: CapturedProps & { ref?: Ref<unknown> }) => {
       flatList.props = props
-      useImperativeHandle(props.ref, () => ({
-        scrollToIndex: flatList.scrollToIndex,
-        scrollToOffset: vi.fn(),
-      }))
+      useImperativeHandle(props.ref, () => ({ scrollToIndex: flatList.scrollToIndex }))
       return props.data.map((item, index) => (
         <Fragment key={props.keyExtractor(item)}>{props.renderItem({ item, index })}</Fragment>
       ))
@@ -211,6 +208,27 @@ describe('the native model list', () => {
     expect(flatList.scrollToIndex.mock.calls).toEqual([
       [{ index: 300, viewPosition: 0.5, animated: false }],
     ])
+  })
+
+  it('drops a held scroll once it lands, so a new item count moves nothing', () => {
+    const handle = createRef<ModelVirtualListHandle>()
+    const list = (items: readonly string[]) => (
+      <ModelVirtualList
+        ref={handle}
+        items={items}
+        keyOf={(item) => item}
+        renderItem={() => <></>}
+        height={420}
+        estimatedRowHeight={44}
+      />
+    )
+    const { rerender } = render(list(ITEMS))
+
+    handle.current?.scrollToIndex(300)
+    layOutFirstRow(38.5)
+    rerender(list(ITEMS.slice(0, 400)))
+
+    expect(flatList.scrollToIndex.mock.calls.map(([call]) => call.index)).toEqual([300, 300])
   })
 
   it('scrolls again to the last index asked for before the first row measured', () => {
