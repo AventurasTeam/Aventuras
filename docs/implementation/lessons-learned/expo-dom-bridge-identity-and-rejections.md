@@ -33,7 +33,7 @@ so an `undefined` argument arrives at the host as `null`.
   is the worked example.
 - A host handler taking an optional argument reads `null` as absent:
   `handleSetWindow` in `app/reader-composer/[branchId].tsx` hands the
-  bridge's value to `setWindowHref`
+  bridge's value through `pushSetWindow` to `setWindowHref`
   (`components/reader/set-window.ts`), which tests `modelRef != null`.
 - This was read from the expo source. What the identity loss costs on a
   grown window was then measured on a device

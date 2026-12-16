@@ -780,8 +780,8 @@ chose a uniform row height (below).
   then), so `scrollToIndex` is exact and instant. Model rows stay
   single-line by design, 7.12's Embedding-row `🪆` badge and
   input-window chip included; [Slice
-  7.12](./12-provider-embedding-embedder-block.md) says so. A
-  `scrollToIndex` asked before the first row has measured is held and
+  7.12](./12-provider-embedding-embedder-block.md) says so. A scroll
+  asked for before the first row has measured is held, by row key, and
   re-issued once it has.
 - **One refresh per provider (D1).** One `/models` call returns both
   categories and C2 stores a whole fetch, so 7.4's
