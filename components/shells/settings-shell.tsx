@@ -16,7 +16,11 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import { cn } from '@/lib/utils'
 
-import { SettingsPaneScrollContext, type SettingsPaneScroll } from './settings-pane-scroll'
+import {
+  centredPaneOffset,
+  SettingsPaneScrollContext,
+  type SettingsPaneScroll,
+} from './settings-pane-scroll'
 
 const SETTINGS_RAIL_WIDTH = 240
 
@@ -143,8 +147,12 @@ function PaneScroller({ children }: { children: ReactNode }) {
         if (pane == null) return
         pane.measureInWindow((_paneX, paneY, _paneWidth, paneHeight) => {
           view.measureInWindow((_x, y, _width, height) => {
-            const target = offset.current + y + height / 2 - (paneY + paneHeight / 2)
-            scrollRef.current?.scrollTo({ y: Math.max(0, target), animated: false })
+            const target = centredPaneOffset(
+              offset.current,
+              { y: paneY, height: paneHeight },
+              { y, height },
+            )
+            scrollRef.current?.scrollTo({ y: target, animated: false })
           })
         })
       },
