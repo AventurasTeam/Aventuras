@@ -464,5 +464,8 @@
   },
   "toast": {
     "dismiss": "Dismiss"
+  },
+  "slider": {
+    "custom": "✎ custom"
   }
 }
