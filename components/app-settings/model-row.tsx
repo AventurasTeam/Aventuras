@@ -19,27 +19,42 @@ import {
   type BadgeCapability,
   type BadgeVisual,
 } from './capability-badge'
-import type { ModelRowData, ModelSectionKind } from './model-sections'
+import type { ModelRowData } from './model-sections'
 import type { RowEditorHandle } from './row-editor'
 import type { RowWindow, WindowSecondaryAction } from './window-chip'
 import { WindowEditor, type WindowWriteOutcome } from './window-editor'
 
-export type ModelRowProps = {
+type ModelRowShared = {
   row: ModelRowData
-  section: ModelSectionKind
-  /** Text rows only. */
-  rowWindow?: RowWindow
   onToggleFavorite: () => Promise<void>
+  /** Draws `×`; the section passes it for custom rows and no other (R23). */
+  onRemove?: () => Promise<void>
+}
+
+type TextModelRowProps = ModelRowShared & {
+  section: 'text'
+  rowWindow: RowWindow
   onBadgeChange: (change: CapabilityOverrideChange) => Promise<void>
   onSaveWindow: (tokens: number) => Promise<WindowWriteOutcome>
   onWindowSecondary: (action: WindowSecondaryAction) => Promise<WindowWriteOutcome>
-  /** Custom rows only (R23). */
-  onRemove?: () => Promise<void>
-  /** After the id on Embedding rows: the Matryoshka badge and input-window chip (M7). */
-  embeddingSlot?: ReactNode
   editorRef?: Ref<RowEditorHandle>
   onEditorOpenChange?: (open: boolean) => void
+  embeddingSlot?: never
 }
+
+type EmbeddingModelRowProps = ModelRowShared & {
+  section: 'embedding'
+  /** After the id: the Matryoshka badge and input-window chip (M7). */
+  embeddingSlot?: ReactNode
+  rowWindow?: never
+  onBadgeChange?: never
+  onSaveWindow?: never
+  onWindowSecondary?: never
+  editorRef?: never
+  onEditorOpenChange?: never
+}
+
+export type ModelRowProps = TextModelRowProps | EmbeddingModelRowProps
 
 /** Drops a press while the last one's write runs, so the next press reads the store it left. */
 function useOneAtATime(): (run: () => Promise<void>) => void {
@@ -208,7 +223,7 @@ export function ModelRow({
           ))}
         </View>
       ) : null}
-      {section === 'text' && rowWindow !== undefined ? (
+      {section === 'text' ? (
         <WindowEditor
           ref={editorRef}
           modelId={row.id}
@@ -221,7 +236,7 @@ export function ModelRow({
       {section === 'embedding' && embeddingSlot !== undefined ? (
         <View className="shrink-0 flex-row items-center gap-2 self-stretch">{embeddingSlot}</View>
       ) : null}
-      {row.custom && onRemove !== undefined ? (
+      {onRemove !== undefined ? (
         // hit-slop.ts: its 10 side slop and the chip's 4 need 14 dp, which native's 14 px rem makes
         // gap-2 plus ml-2.
         <IconAction

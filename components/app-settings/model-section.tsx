@@ -355,22 +355,31 @@ export function ModelSection({
     submit()
   }
 
-  const renderRow = (row: ModelRowData) => (
-    <View key={row.id} ref={rowRef(row.id)}>
-      <ModelRow
-        row={row}
-        section={section.kind}
-        rowWindow={section.kind === 'text' ? rowWindow(provider, row.id) : undefined}
-        onToggleFavorite={() => handlers.toggleFavorite(row.id, !row.favorite)}
-        onBadgeChange={(change) => handlers.changeCapability(row.id, change)}
-        onSaveWindow={(tokens) => handlers.saveWindow(row.id, tokens)}
-        onWindowSecondary={(action) => handlers.windowSecondary(row.id, action)}
-        onRemove={row.custom ? () => handlers.removeCustomId(row.id) : undefined}
-        editorRef={editorRef(row.id)}
-        onEditorOpenChange={(open) => editorOpenChanged(row.id, open)}
-      />
-    </View>
-  )
+  const renderRow = (row: ModelRowData) => {
+    const shared = {
+      row,
+      onToggleFavorite: () => handlers.toggleFavorite(row.id, !row.favorite),
+      onRemove: row.custom ? () => handlers.removeCustomId(row.id) : undefined,
+    }
+    return (
+      <View key={row.id} ref={rowRef(row.id)}>
+        {section.kind === 'text' ? (
+          <ModelRow
+            {...shared}
+            section="text"
+            rowWindow={rowWindow(provider, row.id)}
+            onBadgeChange={(change) => handlers.changeCapability(row.id, change)}
+            onSaveWindow={(tokens) => handlers.saveWindow(row.id, tokens)}
+            onWindowSecondary={(action) => handlers.windowSecondary(row.id, action)}
+            editorRef={editorRef(row.id)}
+            onEditorOpenChange={(open) => editorOpenChanged(row.id, open)}
+          />
+        ) : (
+          <ModelRow {...shared} section="embedding" />
+        )}
+      </View>
+    )
+  }
 
   const name = t(
     section.kind === 'text'

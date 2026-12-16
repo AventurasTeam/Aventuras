@@ -63,7 +63,8 @@ function withChange(row: ModelRowData, change: CapabilityOverrideChange): ModelR
 type RowHarnessProps = {
   initial: ModelRowData
   section: ModelSectionKind
-  rowWindow?: RowWindow
+  /** Read by a Text row alone. */
+  rowWindow: RowWindow
   /** Each write waits for a `Settle writes` press, so a play can press again while it runs. */
   held?: boolean
   onToggleFavorite: () => void
@@ -73,7 +74,10 @@ type RowHarnessProps = {
   onWindowSecondary: (action: WindowSecondaryAction) => Promise<WindowWriteOutcome>
 }
 
-/** Holds the row as the store would: a write lands in it once its promise settles. */
+/**
+ * Holds the row as the store would: a write lands in it once its promise settles. As the section
+ * does, it hands `onRemove` to a custom row alone.
+ */
 function RowHarness({
   initial,
   section,
@@ -94,6 +98,20 @@ function RowHarness({
           gates.current.push(resolve)
         })
       : Promise.resolve()
+  const shared = {
+    row,
+    onToggleFavorite: async () => {
+      onToggleFavorite()
+      await landed()
+      setRow((current) => ({ ...current, favorite: !current.favorite }))
+    },
+    onRemove: initial.custom
+      ? async () => {
+          onRemove()
+          await landed()
+        }
+      : undefined,
+  }
   return (
     <View className="w-full gap-3">
       {held ? (
@@ -107,7 +125,7 @@ function RowHarness({
           <Text>{SETTLE}</Text>
         </Pressable>
       ) : null}
-      {rowWindow !== undefined ? (
+      {section === 'text' ? (
         <Pressable
           accessibilityRole="button"
           aria-label={OPEN_EDITOR}
@@ -116,31 +134,27 @@ function RowHarness({
           <Text>{OPEN_EDITOR}</Text>
         </Pressable>
       ) : null}
-      <ModelRow
-        row={row}
-        section={section}
-        rowWindow={rowWindow}
-        onToggleFavorite={async () => {
-          onToggleFavorite()
-          await landed()
-          setRow((current) => ({ ...current, favorite: !current.favorite }))
-        }}
-        onBadgeChange={async (change) => {
-          onBadgeChange(change)
-          await landed()
-          setRow((current) => withChange(current, change))
-        }}
-        onSaveWindow={onSaveWindow}
-        onWindowSecondary={onWindowSecondary}
-        onRemove={async () => {
-          onRemove()
-          await landed()
-        }}
-        embeddingSlot={
-          section === 'embedding' ? <Text testID="embedding-slot">🪆</Text> : undefined
-        }
-        editorRef={editor}
-      />
+      {section === 'text' ? (
+        <ModelRow
+          {...shared}
+          section="text"
+          rowWindow={rowWindow}
+          onBadgeChange={async (change) => {
+            onBadgeChange(change)
+            await landed()
+            setRow((current) => withChange(current, change))
+          }}
+          onSaveWindow={onSaveWindow}
+          onWindowSecondary={onWindowSecondary}
+          editorRef={editor}
+        />
+      ) : (
+        <ModelRow
+          {...shared}
+          section="embedding"
+          embeddingSlot={<Text testID="embedding-slot">🪆</Text>}
+        />
+      )}
     </View>
   )
 }
@@ -308,7 +322,7 @@ export const StarIgnoresAPressWhileItsWriteRuns: Story = {
   },
 }
 
-/** R23: `×` on a custom id, none on a listed one even with a handler passed. */
+/** `×` on a row handed `onRemove`, as a custom id is; none on a listed one. */
 export const RemoveSitsOnCustomRowsOnly: Story = {
   render: (args) => (
     <View className="w-full gap-3">

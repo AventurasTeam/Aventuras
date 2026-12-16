@@ -98,6 +98,22 @@ const FILTERS: ProviderInstance = {
   ],
   cachedAt: Date.UTC(2026, 11, 1),
 }
+// A custom id and a listed one in each section.
+const MIXED: ProviderInstance = {
+  id: 'prov_mixed',
+  type: 'openai-compatible',
+  displayName: 'Mixed',
+  apiKey: '',
+  endpoint: 'http://localhost:5000/v1',
+  favoriteModelIds: [],
+  cachedModels: [
+    { id: 'listed-chat', listed: true },
+    { id: 'listed-embed', listed: true, capabilities: { embedding: true } },
+  ],
+  cachedAt: Date.UTC(2026, 11, 1),
+  customModelIds: ['custom-chat', 'custom-embed'],
+  capabilityOverrides: { 'custom-embed': { embedding: true } },
+}
 const NATIVE: ProviderInstance = {
   id: 'prov_anthropic',
   type: 'anthropic',
@@ -471,6 +487,36 @@ export const NarrowPhoneRowKeepsItsControls: Story = {
       expect(box.width).toBeGreaterThan(0)
       expect(box.right).toBeLessThanOrEqual(window.innerWidth)
     }
+  },
+}
+
+/** R23: `×` on every custom row and no other, in both sections. */
+export const RemoveSitsOnCustomRowsOnly: Story = {
+  args: { providerId: MIXED.id },
+  beforeEach: seed([MIXED]),
+  render: (args) => (
+    <>
+      <SectionHarness {...args} kind="text" />
+      <SectionHarness {...args} kind="embedding" />
+    </>
+  ),
+  play: async ({ args }) => {
+    await expandSection('text')
+    await expandSection('embedding')
+    const removeOf = async (kind: ModelSectionKind, modelId: string) =>
+      within(await findRow(kind, modelId)).queryByRole('button', { name: removeLabel(modelId) })
+    await expect(await removeOf('text', 'custom-chat')).toBeVisible()
+    await expect(await removeOf('embedding', 'custom-embed')).toBeVisible()
+    expect(await removeOf('text', 'listed-chat')).toBeNull()
+    expect(await removeOf('embedding', 'listed-embed')).toBeNull()
+
+    const remove = await removeOf('embedding', 'custom-embed')
+    if (remove === null) throw new Error('The custom Embedding row has no remove')
+    await userEvent.click(remove)
+    await waitFor(
+      () => expect(args.handlers.removeCustomId).toHaveBeenCalledWith('custom-embed'),
+      WAIT,
+    )
   },
 }
 
