@@ -164,6 +164,7 @@ export { entryMetadataSchema } from './story-entries/entry-metadata'
 export type {
   CutOffMark,
   EntryMetadata,
+  FailureModelRef,
   PromptSections,
   SystemFailureMeta,
   TokenCounts,

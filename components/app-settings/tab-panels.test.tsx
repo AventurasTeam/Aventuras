@@ -12,8 +12,8 @@ import { APP_SETTINGS_RAIL_TAB_IDS, type AppSettingsRailTabId } from './tabs'
 
 // The unit project can't load the panels' real chrome; each stub names the body the map chose.
 vi.mock('./providers-panel', () => ({
-  ProvidersPanel: ({ addProviderRequest }: ProvidersPanelProps) => (
-    <p data-testid="panel">{`providers ${addProviderRequest}`}</p>
+  ProvidersPanel: ({ linkRequest, active }: ProvidersPanelProps) => (
+    <p data-testid="panel">{`providers ${linkRequest.seq} ${active ? 'shown' : 'hidden'}`}</p>
   ),
 }))
 vi.mock('./panels/profiles-tab-panel', () => ({
@@ -46,7 +46,7 @@ vi.mock('@/components/compounds/embedder-default-card', () => ({
 }))
 
 const BODY: Record<AppSettingsRailTabId, string> = {
-  providers: 'providers 3',
+  providers: 'providers 3 shown',
   profiles: 'profiles',
   'embedding-models': 'embedding models',
   memory: 'embedder default',
@@ -58,7 +58,12 @@ const BODY: Record<AppSettingsRailTabId, string> = {
 }
 
 function data(overrides: Partial<AppSettingsPanelData> = {}): AppSettingsPanelData {
-  return { requestTab: vi.fn(), addProviderRequest: 3, ...overrides }
+  return {
+    requestTab: vi.fn(),
+    activeTab: 'providers',
+    linkRequest: { seq: 3, link: { tab: 'providers', request: { kind: 'add-provider' } } },
+    ...overrides,
+  }
 }
 
 afterEach(() => {
@@ -76,10 +81,21 @@ describe('APP_SETTINGS_PANELS', () => {
     expect(screen.getByTestId('panel').textContent).toBe(BODY[id])
   })
 
-  it('passes the add request to the Providers panel', () => {
-    render(renderAppSettingsPanel('providers', data({ addProviderRequest: 7 })))
-    expect(screen.getByTestId('panel').textContent).toBe('providers 7')
-  })
+  it.each([
+    ['providers', 'shown'],
+    ['profiles', 'hidden'],
+    [null, 'hidden'],
+  ] as [AppSettingsRailTabId | null, string][])(
+    'passes the link request to the Providers panel, read as active tab %s: %s',
+    (activeTab, shown) => {
+      const linkRequest = {
+        seq: 7,
+        link: { tab: 'profiles', request: null },
+      } as const
+      render(renderAppSettingsPanel('providers', data({ activeTab, linkRequest })))
+      expect(screen.getByTestId('panel').textContent).toBe(`providers 7 ${shown}`)
+    },
+  )
 
   it("routes Memory's Manage to Embedding models through requestTab", () => {
     const requestTab = vi.fn()

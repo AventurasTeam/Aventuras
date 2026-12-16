@@ -422,7 +422,7 @@ describe('resetProfiles', () => {
     })
     await storeModelCatalog(ANTHROPIC.id, { endpoint: undefined, models: [], fetchedAt: 5 }, ctx())
     await removeCustomModelId(ANTHROPIC.id, 'c2', ctx())
-    expect(storedProvider(ANTHROPIC.id).cachedModels).toEqual([{ id: 'c2' }])
+    expect(storedProvider(ANTHROPIC.id).cachedModels).toEqual([])
     expect(hasFetchedModelList(storedProvider(ANTHROPIC.id))).toBe(false)
 
     await resetProfiles(ctx(), { table: TABLE })
@@ -430,7 +430,7 @@ describe('resetProfiles', () => {
     expect(seededModels()).toEqual(AS_WRITTEN)
   })
 
-  it("doesn't count a removed custom id's leftover entry among the listed ids", async () => {
+  it("doesn't count a removed custom id among the listed ids", async () => {
     const table: ProviderDefaultsTable = {
       anthropic: { ...ANTHROPIC_DEFAULTS, narrative: { modelId: 'c9', temperature: 0.9 } },
     }
@@ -444,10 +444,7 @@ describe('resetProfiles', () => {
       ctx(),
     )
     await removeCustomModelId(ANTHROPIC.id, 'c9', ctx())
-    expect(storedProvider(ANTHROPIC.id).cachedModels).toEqual([
-      { id: 'm1', listed: true },
-      { id: 'c9' },
-    ])
+    expect(storedProvider(ANTHROPIC.id).cachedModels).toEqual([{ id: 'm1', listed: true }])
 
     await resetProfiles(ctx(), { table })
 

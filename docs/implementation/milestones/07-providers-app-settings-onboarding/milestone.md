@@ -999,7 +999,11 @@ entries). Consumer: 7.13.
 - `lib/ai/embedding.ts`: 7.1 migrates it to v7, then 7.12 rebuilds the
   embed path. 7.6 leaves embedding construction alone.
 - `app/settings/index.tsx`: 7.4 owns it. 7.7, 7.9, 7.10, 7.11 and 7.12
-  add panels through the shell's tab registry and don't edit the route.
+  add panels through the shell's tab registry and don't edit the route,
+  except 7.7's two edits: it passes each applied link to the panels as
+  `linkRequest`, which 7.11's Profiles landings read with no further
+  route edit, and it reads the link keys from the route's own params
+  ([7.7's notes](./slices/07-model-lists-capability-editors.md#developer-decisions)).
 - `electron/main.ts`: 7.2 edits the `onHeadersReceived` listener; 7.5
   and 7.8 add embedder IPC handlers; 7.10 makes the menu and the
   failed-boot dialog follow the UI language.

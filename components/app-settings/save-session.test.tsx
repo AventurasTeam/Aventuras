@@ -36,6 +36,7 @@ import {
 } from './save-session'
 import {
   SETTINGS_LINK_PARAM_KEYS,
+  type SettingsLink,
   type SettingsLinkParamKey,
   type SettingsLinkParams,
 } from './settings-links'
@@ -1187,6 +1188,19 @@ describe('useAppSettingsTabs — requestTab', () => {
 })
 
 describe('useAppSettingsTabs — links', () => {
+  const ADD_LINK: SettingsLink = { tab: 'providers', request: { kind: 'add-provider' } }
+  const WINDOW_LINK_PARAMS: SettingsLinkParams = {
+    tab: 'providers',
+    providerId: 'prov_a',
+    modelId: 'org/model:v1',
+    edit: 'window',
+  }
+  const WINDOW_LINK: SettingsLink = {
+    tab: 'providers',
+    request: { kind: 'edit-window', providerId: 'prov_a', modelId: 'org/model:v1' },
+  }
+  const WINDOW_LINK_KEYS: SettingsLinkParamKey[] = ['tab', 'providerId', 'modelId', 'edit']
+
   it('shows Providers on desktop and the tab list on phone for a bare /settings', () => {
     const desktop = mountTabs()
     const phone = mountTabs({ isPhone: true })
@@ -1194,6 +1208,7 @@ describe('useAppSettingsTabs — links', () => {
     expect(desktop.tabs().activeTab).toBe('providers')
     expect(phone.tabs().activeTab).toBeNull()
     expect(desktop.clearParams).not.toHaveBeenCalled()
+    expect(desktop.tabs().linkRequest.seq).toBe(0)
   })
 
   it("renders a cold link's tab from the first render and consumes it", () => {
@@ -1209,7 +1224,7 @@ describe('useAppSettingsTabs — links', () => {
     const h = mountTabs({ params: { tab: 'providers', add: '1' } })
 
     expect(h.tabs().activeTab).toBe('providers')
-    expect(h.tabs().addProviderRequest).toBe(1)
+    expect(h.tabs().linkRequest).toEqual({ seq: 1, link: ADD_LINK })
     expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
   })
 
@@ -1250,11 +1265,14 @@ describe('useAppSettingsTabs — links', () => {
     expect(h.params()).toEqual({})
   })
 
-  it('opens nothing for add=1 on another tab', () => {
+  it('hands add=1 on another tab over without the add picker', () => {
     const h = mountTabs({ params: { tab: 'profiles', add: '1' } })
 
     expect(h.tabs().activeTab).toBe('profiles')
-    expect(h.tabs().addProviderRequest).toBe(0)
+    expect(h.tabs().linkRequest).toEqual({
+      seq: 1,
+      link: { tab: 'profiles', request: null },
+    })
     expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
   })
 
@@ -1326,7 +1344,7 @@ describe('useAppSettingsTabs — links', () => {
     act(() => view.rerender({ tab: 'providers', add: '1' }))
 
     expect(view.result.current.activeTab).toBe('providers')
-    expect(view.result.current.addProviderRequest).toBe(1)
+    expect(view.result.current.linkRequest).toEqual({ seq: 2, link: ADD_LINK })
     expect(clearParams.mock.calls).toEqual([[['tab']], [['tab', 'add']]])
   })
 
@@ -1338,7 +1356,7 @@ describe('useAppSettingsTabs — links', () => {
     h.arrive({ tab: 'providers', add: '1' })
 
     expect(h.session().pendingLeave).toBe(false)
-    expect(h.tabs().addProviderRequest).toBe(1)
+    expect(h.tabs().linkRequest).toEqual({ seq: 1, link: ADD_LINK })
     expect(key.shown()).toBe(NEW_KEY)
     expect(h.session().snapshot.dirtyFields).toEqual(['Local: API key'])
     expect(h.clearParams).toHaveBeenCalledExactlyOnceWith(['tab', 'add'])
@@ -1348,23 +1366,67 @@ describe('useAppSettingsTabs — links', () => {
     const profile = staticSection('profile:prof_n', 'profiles', ['Narrative: temperature'])
     const h = mountTabs({ params: { tab: 'profiles' }, children: staticSections(profile) })
     expect(h.tabs().activeTab).toBe('profiles')
+    const before = h.tabs().linkRequest
 
     h.arrive({ tab: 'providers', add: '1' })
 
     expect(h.session().pendingLeave).toBe(true)
-    expect(h.tabs().addProviderRequest).toBe(0)
+    expect(h.tabs().linkRequest).toBe(before)
 
     act(() => h.session().resolveLeave('cancel'))
 
     expect(h.tabs().activeTab).toBe('profiles')
-    expect(h.tabs().addProviderRequest).toBe(0)
+    expect(h.tabs().linkRequest).toBe(before)
 
     h.arrive({ tab: 'providers', add: '1' })
     act(() => h.session().resolveLeave('discard'))
 
     expect(h.tabs().activeTab).toBe('providers')
-    expect(h.tabs().addProviderRequest).toBe(1)
+    expect(h.tabs().linkRequest).toEqual({ seq: before.seq + 1, link: ADD_LINK })
     expect(profile.reset).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands the same edit=window link over again each time it arrives', () => {
+    const h = mountTabs()
+
+    h.arrive(WINDOW_LINK_PARAMS)
+    const first = h.tabs().linkRequest
+    h.arrive(WINDOW_LINK_PARAMS)
+
+    expect(first).toEqual({ seq: 1, link: WINDOW_LINK })
+    expect(h.tabs().linkRequest).toEqual({ seq: 2, link: WINDOW_LINK })
+    expect(h.clearParams.mock.calls).toEqual([[WINDOW_LINK_KEYS], [WINDOW_LINK_KEYS]])
+    expect(h.params()).toEqual({})
+  })
+
+  it('hands over a link naming add=1 and a landing as the landing alone, consuming both', () => {
+    const h = mountTabs()
+
+    h.arrive({ ...WINDOW_LINK_PARAMS, add: '1' })
+
+    expect(h.tabs().linkRequest).toEqual({ seq: 1, link: WINDOW_LINK })
+    expect(h.clearParams).toHaveBeenCalledExactlyOnceWith([
+      'tab',
+      'add',
+      'providerId',
+      'modelId',
+      'edit',
+    ])
+    expect(h.params()).toEqual({})
+  })
+
+  it('hands over no edit=window link whose tab switch the guard cancels, consuming it', () => {
+    const profile = staticSection('profile:prof_n', 'profiles', ['Narrative: temperature'])
+    const h = mountTabs({ params: { tab: 'profiles' }, children: staticSections(profile) })
+    const before = h.tabs().linkRequest
+
+    h.arrive(WINDOW_LINK_PARAMS)
+    act(() => h.session().resolveLeave('cancel'))
+
+    expect(h.tabs().activeTab).toBe('profiles')
+    expect(h.tabs().linkRequest).toBe(before)
+    expect(h.clearParams).toHaveBeenLastCalledWith(WINDOW_LINK_KEYS)
+    expect(h.params()).toEqual({})
   })
 })
 

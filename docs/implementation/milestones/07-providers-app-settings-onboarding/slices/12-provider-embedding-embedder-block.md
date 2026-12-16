@@ -439,7 +439,10 @@ as the developer ruled at the final audit:
 ### App Settings · Providers: the embedder's editors
 
 On 7.7's Embedding models rows, listed and custom alike, which render
-only on OpenAI-compatible cards (R9):
+only on OpenAI-compatible cards (R9), the `🪆` badge and the
+input-window chip sit inline on
+[7.7's single-line row](./07-model-lists-capability-editors.md#developer-decisions),
+whose native list scrolls by a uniform measured row height:
 
 - **`🪆` badge and the Matryoshka editor.** The badge shows canon's
   tooltip states (detected, set by you, click to configure, disabled by

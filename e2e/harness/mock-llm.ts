@@ -216,6 +216,8 @@ export type MockLlm = {
   cutNextStructured: (agentName: string, raw: string) => void
   /** One-shot: the next narrative stream to report usage claims a tenth of its prompt tokens. */
   underReportNextUsage: () => void
+  /** One-shot: the next narrative stream to report usage claims `tokens` prompt tokens. */
+  reportNextPromptTokens: (tokens: number) => void
   /** One-shot: the next narrative call is rejected with an overflow 400 in `shape`. */
   overflowNextNarrative: (shape?: OverflowShape) => void
   /**
@@ -286,6 +288,7 @@ export async function startMockLlm(): Promise<MockLlm> {
   // Shape name → the raw reply its next answered call sends.
   const cutStructured = new Map<string, string>()
   let underReportNext = false
+  let reportPromptNext: number | null = null
   let overflowNarrativeNext: OverflowShape | null = null
   // Shape name → the overflow shape its next call is rejected with.
   const overflowStructured = new Map<string, OverflowShape>()
@@ -309,9 +312,16 @@ export async function startMockLlm(): Promise<MockLlm> {
   const narrativeUsage = (body: Record<string, unknown>): MockUsage | undefined => {
     if (!wantsStreamUsage(body)) return undefined
     const usage = mockUsage(promptText(body), narrative)
-    if (!underReportNext) return usage
-    underReportNext = false
-    const prompt = Math.max(1, Math.floor(usage.prompt_tokens / 10))
+    let prompt: number
+    if (reportPromptNext !== null) {
+      prompt = reportPromptNext
+      reportPromptNext = null
+    } else if (underReportNext) {
+      underReportNext = false
+      prompt = Math.max(1, Math.floor(usage.prompt_tokens / 10))
+    } else {
+      return usage
+    }
     return { ...usage, prompt_tokens: prompt, total_tokens: prompt + usage.completion_tokens }
   }
 
@@ -550,6 +560,9 @@ export async function startMockLlm(): Promise<MockLlm> {
     },
     underReportNextUsage: () => {
       underReportNext = true
+    },
+    reportNextPromptTokens: (tokens) => {
+      reportPromptNext = tokens
     },
     overflowNextNarrative: (shape = 'llamacpp') => {
       overflowNarrativeNext = shape

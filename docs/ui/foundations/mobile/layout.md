@@ -41,7 +41,9 @@ This file is session 3 of the mobile-foundations multi-session pass
 
 Anchored to a trigger element. Small content (≤ ~200px tall,
 informal limit). No scrim. Transient — dismisses on tap-outside,
-Esc key, or trigger re-tap. No drag-to-dismiss.
+Esc key, or trigger re-tap, unless it holds a pending save
+([`patterns/overlays.md → Popover — API surface`](../../patterns/overlays.md#popover--api-surface),
+`dismissable`). No drag-to-dismiss.
 
 **Use when**: a small menu, picker, tooltip, or inline status
 display should anchor visually to its trigger and not interrupt

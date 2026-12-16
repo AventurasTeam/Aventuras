@@ -4,9 +4,18 @@ import type { CapabilityOverride, ProviderCapabilities, ProviderInstance } from 
 export type ModelCapabilities = ProviderCapabilities & CapabilityOverride
 
 /**
- * Cached (detected) capabilities with the model's override spread over them: an own override key
- * wins, `false` included; a missing key inherits detection. No entry and no override: `undefined`.
+ * The override spread over detection: an own override key wins, `false` included; a missing key
+ * inherits detection. Neither: `undefined`.
  */
+export function mergeModelCapabilities(
+  detected: ProviderCapabilities | undefined,
+  override: CapabilityOverride | undefined,
+): ModelCapabilities | undefined {
+  if (override === undefined) return detected
+  return detected === undefined ? override : { ...detected, ...override }
+}
+
+/** A model's cached (detected) capabilities merged with its override. */
 export function resolveModelCapabilities(
   providerId: string,
   modelId: string,
@@ -19,6 +28,5 @@ export function resolveModelCapabilities(
   // hasOwn: a model id such as `constructor` must not read Object.prototype.
   const override =
     overrides !== undefined && Object.hasOwn(overrides, modelId) ? overrides[modelId] : undefined
-  if (override === undefined) return detected
-  return detected === undefined ? override : { ...detected, ...override }
+  return mergeModelCapabilities(detected, override)
 }

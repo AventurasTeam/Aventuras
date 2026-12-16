@@ -1,5 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
 
+import type { BadgeCapability, BadgeVisual } from '@/components/app-settings/capability-badge'
+import type { ModelSectionKind } from '@/components/app-settings/model-sections'
 import type { ProviderType } from '@/lib/ai'
 import type { ReaderFontScale } from '@/lib/db'
 import type { DensitySetting } from '@/lib/density'
@@ -16,6 +18,19 @@ function knownCopy(key: string): string {
   }
   return text
 }
+
+// Keyed so a state the badge gains fails the typecheck here.
+const BADGE_STATES = {
+  'detected-on': true,
+  'user-on': true,
+  off: true,
+  'user-off': true,
+  unknown: true,
+} as const satisfies Record<BadgeVisual, true>
+
+// Tier 3, section scope: both sections repeat `+ Add custom model id` and its input.
+const modelSectionOf = (card: Locator, section: ModelSectionKind): Locator =>
+  card.getByTestId(`model-section-${section}`)
 
 // The themes barrel loads react-native, which Playwright's Node can't parse, so the palette is
 // restated; a swatch's accessible name is its hex (color-picker.tsx).
@@ -106,6 +121,116 @@ export const appSettings = {
 
   modelsNotFetched: (card: Locator): Locator =>
     card.getByText(knownCopy('settings:providers.card.models.notFetched')),
+
+  modelSection: modelSectionOf,
+
+  // The toggle's name carries the count (`Text models · 3`), which the pattern leaves open.
+  modelSectionHead: (card: Locator, section: ModelSectionKind): Locator =>
+    modelSectionOf(card, section).getByRole('button', {
+      name: copyPattern('settings:providers.models.sections.headLabel', {
+        fixed: { name: knownCopy(`settings:providers.models.sections.${section}`) },
+        texts: ['count'],
+      }),
+    }),
+
+  // Tier 3, virtualized-row anchor; the id is part of the test id.
+  providerModelRow: (card: Locator, section: ModelSectionKind, modelId: string): Locator =>
+    card.getByTestId(`model-row-${section}-${modelId}`),
+
+  // A badge's name follows its state, so any state's name for its capability finds it.
+  badge: (row: Locator, capability: BadgeCapability): Locator => {
+    const label = knownCopy(`settings:providers.models.badges.${capability}`)
+    const names = Object.keys(BADGE_STATES).map((visual) => {
+      const key = `settings:providers.models.badgeState.${visual}`
+      knownCopy(key)
+      return escapeRegExp(t(key, { capability: label }))
+    })
+    return row.getByRole('button', { name: new RegExp(`^(?:${names.join('|')})$`) })
+  },
+
+  // The star is named for what a press does; either name finds it.
+  favoriteStar: (row: Locator, modelId: string): Locator => {
+    knownCopy('settings:providers.models.row.favorite')
+    knownCopy('settings:providers.models.row.unfavorite')
+    return row
+      .getByRole('button', {
+        name: t('settings:providers.models.row.favorite', { model: modelId }),
+        exact: true,
+      })
+      .or(
+        row.getByRole('button', {
+          name: t('settings:providers.models.row.unfavorite', { model: modelId }),
+          exact: true,
+        }),
+      )
+  },
+
+  // The chip's name carries its figure and state, so each state's pattern finds it.
+  windowChip: (row: Locator): Locator => {
+    const chip = (key: string, numbers: string[] = []) =>
+      row.getByRole('button', {
+        name: copyPattern(`settings:providers.models.window.chip.${key}`, { numbers }),
+      })
+    knownCopy('settings:providers.models.window.chip.unknown')
+    return chip('configured', ['tokens'])
+      .or(chip('detected', ['tokens']))
+      .or(chip('unknown'))
+  },
+
+  // A Popover on desktop, named for its model; it portals out of the row, so it is page-scoped.
+  windowEditor: (page: Page, modelId: string): Locator => {
+    knownCopy('settings:providers.models.window.title')
+    return page.getByRole('dialog', {
+      name: t('settings:providers.models.window.title', { model: modelId }),
+      exact: true,
+    })
+  },
+
+  windowInput: (editor: Locator): Locator =>
+    editor.getByRole('textbox', {
+      name: knownCopy('settings:providers.models.window.inputLabel'),
+      exact: true,
+    }),
+
+  windowSave: (editor: Locator): Locator =>
+    editor.getByRole('button', {
+      name: knownCopy('settings:providers.models.window.save'),
+      exact: true,
+    }),
+
+  windowClear: (editor: Locator): Locator =>
+    editor.getByRole('button', {
+      name: knownCopy('settings:providers.models.window.clear'),
+      exact: true,
+    }),
+
+  addCustomModel: (section: Locator): Locator =>
+    section.getByRole('button', {
+      name: knownCopy('settings:providers.models.sections.addCustom.open'),
+      exact: true,
+    }),
+
+  addCustomModelInput: (section: Locator): Locator =>
+    section.getByRole('textbox', {
+      name: knownCopy('settings:providers.models.sections.addCustom.inputLabel'),
+      exact: true,
+    }),
+
+  // Exact: a row's star is named `Add <id> to favorites`.
+  addCustomModelSubmit: (section: Locator): Locator =>
+    section.getByRole('button', {
+      name: knownCopy('settings:providers.models.sections.addCustom.submit'),
+      exact: true,
+    }),
+
+  // Exact: `Remove a/b` is inside `Remove a/b:v2`.
+  removeCustomModel: (row: Locator, modelId: string): Locator => {
+    knownCopy('settings:providers.models.row.remove')
+    return row.getByRole('button', {
+      name: t('settings:providers.models.row.remove', { model: modelId }),
+      exact: true,
+    })
+  },
 
   addProvider: (page: Page): Locator =>
     page.getByRole('button', { name: knownCopy('settings:providers.add.button') }),

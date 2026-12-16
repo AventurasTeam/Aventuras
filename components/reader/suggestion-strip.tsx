@@ -40,6 +40,8 @@ type SuggestionStripProps = {
   errorMessage?: string
   /** Set only for deterministic failures — replaces Retry, which could not succeed. */
   errorFix?: { label: string; onPress: () => void }
+  /** Beside Retry on error (a window failure's `Set window`); unlike errorFix, keeps it. */
+  errorAside?: { label: string; onPress: () => void }
   /** False when no category is enabled (the phase would no-op) or a run holds ⟳ alone. */
   canRefresh?: boolean
   /** Why ⟳ is held while `canRefresh` is false for a run's sake; every refresh control shows it. */
@@ -148,6 +150,7 @@ export function SuggestionStrip({
   onToggleCollapsed,
   errorMessage,
   errorFix,
+  errorAside,
   canRefresh = true,
   refreshDisabledReason,
   disabled = false,
@@ -218,6 +221,11 @@ export function SuggestionStrip({
           <Text size="sm" variant="muted" className="min-w-0 flex-1">
             {errorMessage ?? t('reader:suggestions.errorBody')}
           </Text>
+          {errorAside ? (
+            <Button variant="secondary" size="sm" onPress={errorAside.onPress}>
+              <Text>{errorAside.label}</Text>
+            </Button>
+          ) : null}
           {errorFix ? (
             // A deterministic failure (no profile assigned, profile or provider
             // missing) cannot be retried into success, so the only honest

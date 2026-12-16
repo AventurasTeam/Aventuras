@@ -14,6 +14,8 @@ import { providerFieldLabel } from './provider-card-reasons'
 import { ProvidersPanel } from './providers-panel'
 import { AppSettingsSaveSessionProvider } from './save-session'
 import { AppSettingsSaveBar } from './save-session-chrome'
+import type { SettingsLink } from './settings-links'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -41,6 +43,11 @@ const BLANK_NAME_REASON = t('settings:providers.panel.fault', {
 // The label carries the platform's shortcut hint after the word.
 const SAVE = new RegExp(`^${t('saveBar.save')}`)
 const SIMULATE_ADD_LINK = 'Simulate an add link'
+const ADD_LINK: SettingsLink = { tab: 'providers', request: { kind: 'add-provider' } }
+const NO_LINK_REQUEST: SettingsLinkRequest = {
+  seq: 0,
+  link: { tab: null, request: null },
+}
 
 const seed = (providers: ProviderInstance[]) => async () => {
   await hydrateAppSettings(async () => ({ ...APP_SETTINGS_DEFAULTS, providers }))
@@ -50,12 +57,16 @@ const noCommit = async () => {}
 
 /** The tab as the route hosts it: one session, the panel in a scroller, the bar below. */
 function PanelHost() {
-  const [addRequest, setAddRequest] = useState(0)
+  const [linkRequest, setLinkRequest] = useState(NO_LINK_REQUEST)
   return (
     <AppSettingsSaveSessionProvider onCommit={noCommit}>
       <View style={{ height: 640 }}>
         <TierMark />
-        <Button variant="ghost" size="sm" onPress={() => setAddRequest((count) => count + 1)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onPress={() => setLinkRequest((current) => ({ seq: current.seq + 1, link: ADD_LINK }))}
+        >
           <Text>{SIMULATE_ADD_LINK}</Text>
         </Button>
         <ScrollView
@@ -63,7 +74,7 @@ function PanelHost() {
           contentContainerClassName="gap-4 p-4"
           keyboardShouldPersistTaps="handled"
         >
-          <ProvidersPanel addProviderRequest={addRequest} />
+          <ProvidersPanel linkRequest={linkRequest} active />
         </ScrollView>
         <AppSettingsSaveBar enabled />
       </View>

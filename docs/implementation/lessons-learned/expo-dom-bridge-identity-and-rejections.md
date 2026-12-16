@@ -1,8 +1,8 @@
 # The expo-dom bridge keeps neither identity nor rejections
 
 A `'use dom'` component looks like a normal React child, but its props
-and callbacks cross a bridge. Two things a caller would assume stop being
-true there, and neither fails loudly.
+and callbacks cross a bridge. Three things a caller would assume stop being
+true there, and none fails loudly.
 
 **Identity.** Every prop crosses as a fresh JSON copy
 (`node_modules/expo/src/dom/injection.ts`), the wrapper emits on every
@@ -18,6 +18,11 @@ inside the WebView, where no handler is registered, so nothing logs:
 the web build's unhandled-rejection backstop doesn't exist there. A tap
 that fails does nothing at all.
 
+**Arguments.** A call from the document to a host callback is posted
+through `JSON.stringify` in `emit`
+(`node_modules/expo/src/dom/marshal.tsx:12-17`),
+so an `undefined` argument arrives at the host as `null`.
+
 ## How to apply
 
 - Don't reason about memoization across the bridge from the web build.
@@ -26,6 +31,10 @@ that fails does nothing at all.
   catch it host-side, log and toast there.
   `dismissSystemEntry` in `components/reader/system-entry-actions.tsx`
   is the worked example.
+- A host handler taking an optional argument reads `null` as absent:
+  `handleSetWindow` in `app/reader-composer/[branchId].tsx` hands the
+  bridge's value through `pushSetWindow` to `setWindowHref`
+  (`components/reader/set-window.ts`), which tests `modelRef != null`.
 - This was read from the expo source. What the identity loss costs on a
   grown window was then measured on a device
   ([Slice 5.3's measure](../milestones/05-chapters-chapter-close/slices/03-reader-chapters.md#android-measure)),

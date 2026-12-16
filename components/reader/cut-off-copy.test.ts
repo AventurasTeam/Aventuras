@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ReplyCutOffFailure } from '@/lib/ai'
+import type { CutOffMark } from '@/lib/db'
 
 import {
   closeCutOffContent,
   cutOffNoticeText,
   offersProfileFix,
+  offersSetWindow,
   passCutOffContent,
   turnCutOffContent,
 } from './cut-off-copy'
@@ -207,6 +209,23 @@ describe('offersProfileFix', () => {
 
   it.each(['window', 'interrupted', 'content-filter'])('offers no profile for %s', (cause) => {
     expect(offersProfileFix(cause)).toBe(false)
+  })
+})
+
+describe('offersSetWindow', () => {
+  it('offers the window for a cut at the window, with its model or without', () => {
+    const modelRef = { providerId: 'prov_local', modelId: 'seed/narrative' }
+    expect(offersSetWindow({ cause: 'window', limit: 65536, modelRef })).toBe(true)
+    expect(offersSetWindow({ cause: 'window', limit: 65536 })).toBe(true)
+  })
+
+  it.each<CutOffMark>([
+    { cause: 'max-output', limit: 4096 },
+    { cause: 'unknown', maxOutput: 512 },
+    { cause: 'interrupted' },
+    { cause: 'content-filter' },
+  ])('offers no window for a $cause cut', (mark) => {
+    expect(offersSetWindow(mark)).toBe(false)
   })
 })
 

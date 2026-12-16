@@ -377,10 +377,11 @@ slice-planning gate forces its resolution before that slice is planned.
   calls `addCustomModelId` for any id, so a model the fetched list
   already names is stored as a custom id too, where Story Settings'
   add selects it without a write. Pre-existing. Found at Slice 7.3's
-  review (2026-12-05). **Settled by** the form's removal: Slice 7.4's
-  provider cards and Slice 7.7's custom-id control replace it, and the
-  standing rule puts no stopgap in the interim form; delete this item
-  when they land.
+  review (2026-12-05). **Settled by** the form's removal: Slice 7.7's
+  custom-id control on 7.4's provider cards already replaces it on
+  Providers, and Slice 7.11 removes the form from Profiles; the
+  standing rule puts no stopgap in the interim form. Delete this item
+  when 7.11 lands.
 
 - **No settings write touches `app_settings.updated_at`.** The column
   (`lib/db/app-settings/app-settings.table.ts:53`) keeps the value the
@@ -1486,3 +1487,113 @@ slice-planning gate forces its resolution before that slice is planned.
   `{ kind: 'broken' } & ModelFilesMissing`, whose one production
   constructor is now `brokenHealthOf`, through which every resolver
   failure maps.
+
+- **An external `aventuras://` deep link decodes its query values a
+  third time.** `extractExactPathFromURL` in expo-router's
+  `build/fork/extractPathFromURL.js:99` decodes each `searchParams`
+  value (already decoded once by `URLSearchParams`) and re-joins the
+  pairs unencoded, so a value holding `&`, `=`, `#` or `%XX` splits the
+  query or lands as a different value. In-app `router.push` links don't
+  take that path; the App Settings route reads its link keys from the
+  route's own params to avoid the hook's second decode, but an external
+  link to a model id with those characters still arrives mangled. Found
+  at Slice 7.7's Task 3 review (2026-12-15). Dev builds only:
+  `lib/external-link.ts:6-12` drops external links in release, and for
+  the initial URL that redirect runs before path extraction
+  (`getLinkingConfig.js:68-72`). The decode has no try/catch, so a value
+  whose once-decoded form holds a lone `%` throws `URIError` instead of
+  arriving mangled. **Settled by** a deep-link entry that re-encodes
+  values before the path is extracted, a patch, or recording that no
+  external link carries such an id.
+
+- **`P1`'s cached entry misleads in `model-lists.test.ts`.**
+  `lib/actions/settings/model-lists.test.ts:37` gives the fixture's
+  cached entry the id `'listed'` but no `listed: true`, which misleads
+  now that the flag decides what the remove writer drops. Older than
+  Slice 7.7 (M7.3's fixture); found by its review (2026-12-16). **Settled by**
+  renaming the id or setting the flag, whichever the tests that read it
+  mean.
+
+- **`useReportedOpen` loses a second change in the same task.**
+  `hooks/use-reported-open.ts:12` compares the next value against the
+  last render's `open`, so a second change before a render is dropped:
+  a `RowEditor` handle's `open()` then `close()` in one task on phone
+  loses the close. Found at Slice 7.7's review (2026-12-16). **Settled
+  by** comparing against a ref that the call updates, or recording that
+  no caller changes twice in a task.
+
+- **A short story's phone Sheet exits less than its height.**
+  `.storybook/preview.tsx:67`'s `GestureHandlerRootView { flex: 1 }`
+  sizes gorhom's container to the story's own height, so the Sheet in a
+  short story slides out over less than its full height. Found at Slice
+  7.7's review (2026-12-16). **Settled by** a root that fills the
+  viewport, or recording that no story asserts the exit's distance.
+
+- **The "RN-Web blurs after Enter" submit shim is copied five times.**
+  `components/reader/branch-create-modal.tsx:59`,
+  `components/app-settings/add-provider.tsx:278`,
+  `components/reader/branch-rename-input.tsx:108`, and from Slice 7.7
+  `components/app-settings/window-editor.tsx` and
+  `components/app-settings/model-section.tsx`'s custom-id input each
+  guard Enter on web, skip IME composition and `preventDefault` by
+  hand. Found at Slice 7.7's review (2026-12-16). **Settled by** a
+  shared helper (a hook or an `Input` prop), or recording that five
+  copies are the right cost.
+
+- **`touch.md` says horizontal hit slop never overlaps in `gap-2`
+  rows; `IconAction` can.** `docs/ui/foundations/mobile/touch.md:199-201`
+  says horizontal slop stays bounded so adjacent controls in `gap-2`
+  rows never overlap, but `components/ui/hit-slop.ts:17-35` gives
+  `IconAction` sm and md 10 and 8 px of horizontal slop, more than half
+  of `gap-2` (8 px). On native the gap is narrower still: NativeWind's
+  rem is 14 px there, so `gap-2` is 7 dp and two neighbouring 4 dp chip
+  slops overlap by 1 dp; the arithmetic in `hit-slop.ts:9-10` assumes a
+  16 px rem. Slice 7.7 widened its own model row's `×` gap after an
+  Android tap on a chip's edge removed the row. Found at Slice 7.7's
+  review (2026-12-16). **Settled by** shrinking the slop, widening the
+  gaps, or rewording the doc to what the code does.
+
+- **A reader-surface story comment misstates `useSystemEntryActions`.**
+  `components/reader/reader-surface.stories.tsx:1675-1676` says the hook
+  yields a fix "only for config-resolver and embedder failures", which
+  was false before Slice 7.7 and is more so with `Set window`. Found at
+  its review (2026-12-16). **Settled by** rewording or deleting the
+  comment.
+
+- **Four E2E specs read the stored providers each their own way.**
+  `e2e/tests/provider-models.spec.ts:24` (Slice 7.7),
+  `app-settings-providers.spec.ts:44-56`, `catalog-cors.spec.ts:87`
+  and `settings-corrupt.spec.ts:43` each query
+  `app_settings.providers` and parse it by hand. Found at Slice 7.7's
+  review (2026-12-16). **Settled by** one reader in
+  `e2e/harness/db.ts` that the four specs share.
+
+- **The Providers landing's card settle is a copied timing.**
+  `components/app-settings/providers-panel.tsx:64` waits a local 250 ms
+  for `AccordionItem`'s native 200 ms transition, and its web wait
+  matches the `accordion-` keyframe names that `tailwind.config.js`
+  defines, so a change to either moves the landing's scroll without a
+  failing test. Found at Slice 7.7's review (2026-12-16). **Settled
+  by** a timing and name the accordion exports and the landing reads,
+  or a settle signal from the accordion itself.
+
+- **A reader entry's fix can reject across the document's bridge.**
+  `handleFixSystemEntry` and `handleFixCutOff`
+  (`app/reader-composer/[branchId].tsx:1911-1923`) run the fix inside
+  `guardEdit` with no catch, so a throw from a `Fix profile`, config or
+  embedder fix's `router.push` rejects into the reader document,
+  unlogged and untoasted, against
+  [`reader-document.md → Bridge contract`](../ui/patterns/reader-document.md#bridge-contract).
+  `Set window` settles on its own since Slice 7.7's review; the other
+  fixes push fixed routes, so a throw is unlikely. Pre-existing. Found
+  at Slice 7.7's review (2026-12-16). **Settled by** a catch in both
+  handlers that logs and toasts, as `dismissSystemEntry` does.
+
+- **Android keeps announcing a `Button` as busy after it loads.** A
+  `Button` with no `accessibilityLabel` keeps the "busy" content
+  description `components/ui/button.tsx:105` sets while it loads,
+  because React Native's `BaseViewManager.updateViewContentDescription`
+  writes a content description only when its list is non-empty. Seen on
+  Slice 7.7's `+ Add custom model id` submit after an add finished
+  (2026-12-16). **Settled by** clearing the description when loading
+  ends, or giving loading buttons an explicit label.

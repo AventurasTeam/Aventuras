@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { Platform, View } from 'react-native'
 
+import { settingsWindowEditHref } from '@/components/app-settings/settings-links'
 import { type ActionGroup } from '@/components/compounds/actions-menu'
 import { AppActionsMenu } from '@/components/compounds/app-actions-menu'
 import { StoryStatusPill } from '@/components/compounds/story-status-pill'
@@ -103,12 +104,16 @@ import {
   settleLeadRefusal,
   type PassRefusal,
 } from '@/components/reader/send-run'
+import { pushSetWindow, setWindowLabel } from '@/components/reader/set-window'
 import {
   NO_STREAMING_TOKENS,
   withChunk,
   type StreamingTokens,
 } from '@/components/reader/streaming-tokens'
-import { describeSuggestionFailure } from '@/components/reader/suggestion-failure'
+import {
+  describeSuggestionFailure,
+  suggestionWindowTargetOf,
+} from '@/components/reader/suggestion-failure'
 import {
   suggestionRefreshBlocked,
   suggestionRefreshHoldReason,
@@ -121,6 +126,7 @@ import {
   describePassFailure,
   describeTurnFailure,
   dismissSystemEntry,
+  modelConfigNow,
   passResolvedEntry,
   retryCloseEntry,
   retryPassEntry,
@@ -193,7 +199,7 @@ import {
 } from '@/lib/actions'
 import { copyText } from '@/lib/clipboard'
 import { wrapComposerText, type ComposerMode } from '@/lib/composer-wrap'
-import { db, runInTransaction, type SystemFailureMeta } from '@/lib/db'
+import { db, runInTransaction, type FailureModelRef, type SystemFailureMeta } from '@/lib/db'
 import { useDensity } from '@/lib/density'
 import { logger } from '@/lib/diagnostics'
 import { refreshEmbeddingStatus } from '@/lib/embedder-swap'
@@ -511,6 +517,10 @@ function ReaderComposerBody({
     storyId,
     openForBranch?.settings.models.suggestion != null,
   )
+  // A window failure keeps Retry and gains `Set window` beside it, on the model the error names.
+  const stripWindowTarget = suggestionWindowTargetOf(stripError)
+  const stripWindowProviderId = stripWindowTarget?.providerId
+  const stripWindowModelId = stripWindowTarget?.modelId
 
   // The failure belongs to the entry it was fired on; a turn or a rollback replaces the strip's
   // contents, so the error must not ride along. branchId backstops the per-branch remount.
@@ -947,6 +957,19 @@ function ReaderComposerBody({
         ? undefined
         : { ...stripErrorFix, onPress: () => guardEdit(stripErrorFix.onPress) },
     [stripErrorFix, guardEdit],
+  )
+  const stripSetWindow = useMemo(
+    () =>
+      stripWindowProviderId == null || stripWindowModelId == null
+        ? undefined
+        : {
+            label: setWindowLabel(),
+            onPress: () =>
+              guardEdit(() =>
+                router.push(settingsWindowEditHref(stripWindowProviderId, stripWindowModelId)),
+              ),
+          },
+    [stripWindowProviderId, stripWindowModelId, guardEdit, router],
   )
   const handleEditAnswer = useCallback(
     async (requestId: string, answer: EditBridgeAnswer) => editRequests.answer(requestId, answer),
@@ -1901,6 +1924,20 @@ function ReaderComposerBody({
     async () => guardEdit(() => cutOffFix?.onPress()),
     [cutOffFix, guardEdit],
   )
+  const storyModels = openForBranch?.settings.models
+  // The mark's model, else the narrative's as the story stands at the press. The bridge sends an
+  // absent model as null.
+  const handleSetWindow = useCallback(
+    async (modelRef: FailureModelRef | null | undefined) =>
+      pushSetWindow({
+        modelRef,
+        readConfig: () => modelConfigNow(storyModels),
+        push: (href) => router.push(href),
+        guard: guardEdit,
+        branchId,
+      }),
+    [branchId, storyModels, guardEdit, router],
+  )
   // Editable-target exclusion keeps End moving the caret inside the composer.
   useGlobalHotkey(matchesJumpToBottomShortcut, jumpToBottom, {
     ignoreEditableTargets: true,
@@ -2052,6 +2089,7 @@ function ReaderComposerBody({
     onCopySystemText: copyText,
     onFixSystemEntry: handleFixSystemEntry,
     onFixCutOff: handleFixCutOff,
+    onSetWindow: handleSetWindow,
     onEntryLanded: handleEntryLanded,
     onEditSession: handleEditSession,
   }
@@ -2192,6 +2230,7 @@ function ReaderComposerBody({
               categories={suggestionCategories}
               errorMessage={stripErrorMessage}
               errorFix={guardedStripFix}
+              errorAside={stripSetWindow}
               canRefresh={canRefreshSuggestions && refreshHoldReason == null}
               refreshDisabledReason={refreshHoldReason}
               onTapChip={handleTapChip}

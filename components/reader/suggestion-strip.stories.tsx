@@ -68,6 +68,9 @@ const meta = {
 export default meta
 type Story = StoryObj<typeof meta>
 
+const SET_WINDOW = t('reader:systemEntry.setWindow')
+const RETRY = t('reader:suggestions.retry')
+
 export const Visible: Story = {}
 
 /** Re-roll over an existing stack: spinner rides on top, outgoing chips stay put. */
@@ -92,6 +95,34 @@ export const ErrorNeedsProfile: Story = {
     phase: 'error',
     errorMessage: 'The suggestion agent has no profile assigned.',
     errorFix: { label: 'Assign profile', onPress: fn() },
+  },
+  play: async ({ args }) => {
+    await userEvent.click(screen.getByRole('button', { name: 'Assign profile' }))
+    await waitFor(() => expect(args.errorFix?.onPress).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('button', { name: RETRY })).not.toBeInTheDocument()
+  },
+}
+
+/** A window failure can succeed once the window changes: `Set window` sits beside Retry. */
+export const ErrorWindowKeepsRetry: Story = {
+  args: {
+    phase: 'error',
+    errorMessage:
+      "The suggestion model's reply was cut off where the prompt and reply filled the model's 8,192-token window.",
+    errorAside: { label: SET_WINDOW, onPress: fn() },
+  },
+  play: async ({ args }) => {
+    const setWindow = screen.getByRole('button', { name: SET_WINDOW })
+    const retry = screen.getByRole('button', { name: RETRY })
+    const aside = setWindow.getBoundingClientRect()
+    const next = retry.getBoundingClientRect()
+    expect(aside.right).toBeLessThanOrEqual(next.left)
+    expect(Math.abs(aside.top - next.top)).toBeLessThan(1)
+    await userEvent.click(setWindow)
+    await waitFor(() => expect(args.errorAside?.onPress).toHaveBeenCalledTimes(1))
+    expect(args.onRefresh).not.toHaveBeenCalled()
+    await userEvent.click(retry)
+    await waitFor(() => expect(args.onRefresh).toHaveBeenCalledTimes(1))
   },
 }
 

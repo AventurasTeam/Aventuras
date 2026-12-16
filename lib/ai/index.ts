@@ -14,9 +14,12 @@ export {
   describeContextWindow,
   displayEstimate,
   generationWindow,
+  generationWindowOf,
   primePromptCount,
+  windowFigures,
   type ContextWindowFailure,
   type GenerationWindow,
+  type WindowFigures,
 } from './context-window'
 export type { PromptSectionsInput } from './prompt-sections'
 export { tokenFiguresOf, type TokenFigures } from './usage-figures'
@@ -60,7 +63,11 @@ export {
   type ResolveModelResult,
   type ResolveFailureKind,
 } from './resolve-model'
-export { resolveModelCapabilities, type ModelCapabilities } from './model-capabilities'
+export {
+  mergeModelCapabilities,
+  resolveModelCapabilities,
+  type ModelCapabilities,
+} from './model-capabilities'
 export { modelSettingsOf, overrideFieldsOf, overrideSettingsOf } from './model-settings'
 export {
   describeReplyCutOff,

@@ -423,7 +423,13 @@ convention, and the expectation that subsystems route through
   `clipboard_copy_failed` (a copy whose write threw) and
   `clipboard_unavailable` (warn, a copy on web with no Clipboard API),
   both from `lib/clipboard`; the user sees the copy-failed toast after
-  either. `row_signals_read_failed`
+  either. `providers_landing_dropped` (warn,
+  `components/app-settings/providers-panel.tsx`: a Providers landing
+  stopped short, its section, row or `+ Add custom model id` not
+  mounted in time or its row gone after a refresh, with `cause`
+  (`section`, `row` or `anchor`), `providerId` and, for `edit=window`,
+  `modelId`; a landing a newer one replaced, or one the tab's hiding
+  ended, logs nothing). `row_signals_read_failed`
   (`hooks/use-row-signals.ts`, a bounded-read failure),
   `entry_index_read_failed` (`hooks/use-entry-index.ts`, same shape),
   `chapter_progress_read_failed` (`hooks/use-chapter-progress.ts`, same

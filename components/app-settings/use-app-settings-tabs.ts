@@ -5,6 +5,7 @@ import { usePinDirtyTab } from '@/components/settings/use-pin-dirty-tab'
 import {
   readSettingsLink,
   SETTINGS_LINK_PARAM_KEYS,
+  type SettingsLink,
   type SettingsLinkParamKey,
   type SettingsLinkParams,
 } from './settings-links'
@@ -19,13 +20,21 @@ export type AppSettingsTabsInput = {
   requestLeave: (proceed: () => void) => void
 }
 
+/** One applied arrival of a link; a panel acts on each new `seq` once, by what `link` carries. */
+export type SettingsLinkRequest = { seq: number; link: SettingsLink }
+
 export type AppSettingsTabs = {
   activeTab: AppSettingsRailTabId | null
   selectedTab: AppSettingsRailTabId | null
   /** The guarded entry: rail, phone back (null), arriving links, panel jumps. */
   requestTab: (id: AppSettingsRailTabId | null, then?: () => void) => void
-  /** Increments each time an `add=1` link applies, after its switch ran. */
-  addProviderRequest: number
+  /** `seq` 0 until the first link applies; each applied arrival increments it. */
+  linkRequest: SettingsLinkRequest
+}
+
+const NO_LINK_REQUEST: SettingsLinkRequest = {
+  seq: 0,
+  link: { tab: null, request: null },
 }
 
 function presentKeys(params: SettingsLinkParams): SettingsLinkParamKey[] {
@@ -49,7 +58,7 @@ export function useAppSettingsTabs({
   const [selectedTab, setSelectedTab] = useState<AppSettingsRailTabId | null>(
     () => readSettingsLink(params).tab,
   )
-  const [addProviderRequest, setAddProviderRequest] = useState(0)
+  const [linkRequest, setLinkRequest] = useState(NO_LINK_REQUEST)
   const activeTab = selectedTab ?? (isPhone ? null : APP_SETTINGS_DEFAULT_TAB)
 
   const requestTab = useCallback(
@@ -78,11 +87,12 @@ export function useAppSettingsTabs({
     if (appliedArrival.current === arrival) return
     appliedArrival.current = arrival
     const link = readSettingsLink(params)
-    const openAdd = link.addProvider ? () => setAddProviderRequest((n) => n + 1) : undefined
-    if (link.tab !== null) requestTab(link.tab, openAdd)
+    // Handed over after the switch, so a link the guard cancels reaches no panel.
+    const handOver = () => setLinkRequest((current) => ({ seq: current.seq + 1, link }))
+    if (link.tab !== null) requestTab(link.tab, handOver)
     // Consumed whatever the guard answers, so a Cancel drops the link for good.
     clearParams(presentKeys(params))
   }, [arrival, params, requestTab, clearParams])
 
-  return { activeTab, selectedTab, requestTab, addProviderRequest }
+  return { activeTab, selectedTab, requestTab, linkRequest }
 }

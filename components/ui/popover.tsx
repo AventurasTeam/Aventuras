@@ -8,7 +8,13 @@ import {
   useState,
   type ComponentProps,
 } from 'react'
-import { Platform, StyleSheet, useWindowDimensions, type ViewStyle } from 'react-native'
+import {
+  BackHandler,
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  type ViewStyle,
+} from 'react-native'
 import { FadeIn, FadeOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { FullWindowOverlay as RNFullWindowOverlay } from 'react-native-screens'
@@ -104,6 +110,12 @@ type PopoverContentProps = Omit<
 > & {
   portalHost?: string
   accessibilityRole?: PopoverRole
+  /**
+   * `false` holds the popover open against an outside press, Android back (which it swallows) and,
+   * on web, Escape and focus moving out, for a pending action. `TriggerRef.close()` still closes
+   * it, and so does a trigger press on web, where no overlay covers the trigger.
+   */
+  dismissable?: boolean
 }
 
 const POPOVER_EDGE_GAP_PX = 8
@@ -114,6 +126,9 @@ function PopoverContent({
   sideOffset = 4,
   portalHost,
   accessibilityRole = 'dialog',
+  dismissable = true,
+  onInteractOutside,
+  onEscapeKeyDown,
   ...props
 }: PopoverContentProps) {
   const { ariaLabel, ariaLabelledBy, ariaDescribedBy, onOpenAutoFocus, onCloseAutoFocus, setRole } =
@@ -126,7 +141,18 @@ function PopoverContent({
   // aria-describedby and onCloseAutoFocus are web-only — absent from the native API surface.
   const webProps =
     Platform.OS === 'web'
-      ? ({ 'aria-describedby': ariaDescribedBy, onCloseAutoFocus } as object)
+      ? ({
+          'aria-describedby': ariaDescribedBy,
+          onCloseAutoFocus,
+          onInteractOutside: (event: Parameters<NonNullable<typeof onInteractOutside>>[0]) => {
+            onInteractOutside?.(event)
+            if (!dismissable) event.preventDefault()
+          },
+          onEscapeKeyDown: (event: KeyboardEvent) => {
+            onEscapeKeyDown?.(event)
+            if (!dismissable) event.preventDefault()
+          },
+        } as object)
       : null
 
   return (
@@ -137,6 +163,7 @@ function PopoverContent({
             — lifting the overlay is the only thing that raises it
             (lessons-learned/rnweb-view-stacking-context.md). */}
         <PopoverPrimitive.Overlay
+          closeOnPress={dismissable}
           style={
             Platform.OS === 'web'
               ? ({ zIndex: 100 } as ViewStyle)
@@ -172,12 +199,24 @@ function PopoverContent({
                 )}
                 {...props}
               />
+              <HeldBack held={!dismissable} />
             </TextClassContext.Provider>
           </NativeOnlyAnimatedView>
         </PopoverPrimitive.Overlay>
       </FullWindowOverlay>
     </PopoverPrimitive.Portal>
   )
+}
+
+// The library's native Content closes on Android back whatever `dismissable` says. Rendered after
+// it, this subscribes later, and Android calls the newest back listener first.
+function HeldBack({ held }: { held: boolean }): null {
+  useEffect(() => {
+    if (!held || Platform.OS !== 'android') return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true)
+    return () => sub.remove()
+  }, [held])
+  return null
 }
 
 // Wraps PopoverPrimitive.Content with native-only screen-position awareness:

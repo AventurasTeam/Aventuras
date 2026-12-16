@@ -22,13 +22,17 @@ import {
 import { EntryCard } from '@/components/compounds/entry-card'
 import type { SceneEdit, SceneOptions } from '@/components/compounds/scene-edit-form'
 import { resolveContentEditNotice } from '@/components/reader/content-edit-notice'
-import { cutOffNoticeText, offersProfileFix } from '@/components/reader/cut-off-copy'
+import {
+  cutOffNoticeText,
+  offersProfileFix,
+  offersSetWindow,
+} from '@/components/reader/cut-off-copy'
 import { JumpButtons } from '@/components/reader/jump-buttons'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTier } from '@/hooks/use-tier'
 import type { Tier } from '@/hooks/use-tier'
 import type { CalendarFrame } from '@/lib/calendar'
-import type { StoryEntry } from '@/lib/db'
+import type { CutOffMark, FailureModelRef, StoryEntry } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import {
   computeScrollMetrics,
@@ -202,9 +206,26 @@ type ReaderRowProps = {
   onBranch: (entryId: string) => Promise<void>
   onFixSystemEntry: () => Promise<void>
   onFixCutOff: () => Promise<void>
+  onSetWindow: (modelRef: FailureModelRef | undefined) => Promise<void>
   onRetrySystemEntry?: () => Promise<void>
   onDismissSystemEntry: () => Promise<void>
   onCopySystemText: (text: string) => Promise<void>
+}
+
+type NoticeAction = { label: string; onPress: () => void }
+
+// Called while the row renders: the label is read after ReaderLanguageGate applied the language.
+function cutOffActionOf(
+  cutOff: CutOffMark,
+  onSetWindow: (modelRef: FailureModelRef | undefined) => Promise<void>,
+  fixProfile: NoticeAction | undefined,
+): NoticeAction | undefined {
+  if (offersSetWindow(cutOff)) {
+    // A window row written before C9 has no model; the host falls back to the narrative's.
+    const { modelRef } = cutOff
+    return { label: t('reader:systemEntry.setWindow'), onPress: () => void onSetWindow(modelRef) }
+  }
+  return offersProfileFix(cutOff.cause) ? fixProfile : undefined
 }
 
 // Memo: on web committed-row props are referentially stable, so a stream chunk re-renders only the
@@ -247,6 +268,7 @@ const ReaderRow = memo(function ReaderRow({
   onBranch,
   onFixSystemEntry,
   onFixCutOff,
+  onSetWindow,
   onRetrySystemEntry,
   onDismissSystemEntry,
   onCopySystemText,
@@ -274,10 +296,13 @@ const ReaderRow = memo(function ReaderRow({
     cutOff != null
       ? {
           text: cutOffNoticeText(cutOff),
-          action:
-            offersProfileFix(cutOff.cause) && cutOffFixLabel != null
+          action: cutOffActionOf(
+            cutOff,
+            onSetWindow,
+            cutOffFixLabel != null
               ? { label: cutOffFixLabel, onPress: () => void onFixCutOff() }
               : undefined,
+          ),
         }
       : undefined
   return (
@@ -420,6 +445,7 @@ export function ReaderSurface({
     onCopySystemText,
     onFixSystemEntry,
     onFixCutOff,
+    onSetWindow,
     onEntryLanded,
     onEditSession,
   } = shown
@@ -1386,6 +1412,7 @@ export function ReaderSurface({
                     onBranch={onBranch}
                     onFixSystemEntry={onFixSystemEntry}
                     onFixCutOff={onFixCutOff}
+                    onSetWindow={onSetWindow}
                     onRetrySystemEntry={onRetrySystemEntry}
                     onDismissSystemEntry={onDismissSystemEntry}
                     onCopySystemText={onCopySystemText}

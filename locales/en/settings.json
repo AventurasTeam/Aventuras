@@ -142,6 +142,79 @@
       "emptyBody": "Connect one with Add provider above.",
       "gone": "{{name}} was removed, so its unsaved edits can't be saved. Discard them.",
       "fault": "{{name}}: {{reason}}"
+    },
+    "models": {
+      "window": {
+        "title": "Context window · {{model}}",
+        "inputLabel": "Window, in tokens",
+        "serverReports": "Server reports {{tokens, number}}",
+        "note": "A lower figure caps every role on this model: narrative calls past it are refused, not shortened. A small window also splits a chapter close into parts and trims periodic classifier passes, which can lower their quality.",
+        "save": "Save",
+        "resetToDetected": "Reset to detected",
+        "clear": "Clear",
+        "clearDetected": "Clear detected",
+        "invalid": "Enter a whole number of tokens, digits only.",
+        "writeFailed": "Couldn't update the window. Try again.",
+        "chip": {
+          "configured": "Context window: {{tokens, number}} tokens, set by you",
+          "detected": "Context window: {{tokens, number}} tokens, detected",
+          "unknown": "Context window: unknown",
+          "unknownLabel": "ctx ?",
+          "tokensLabel": "{{value, number}}",
+          "thousandsLabel": "{{value, number}}k",
+          "millionsLabel": "{{value, number(useGrouping: false)}}M"
+        }
+      },
+      "row": {
+        "favorite": "Add {{model}} to favorites",
+        "unfavorite": "Take {{model}} out of favorites",
+        "remove": "Remove {{model}}"
+      },
+      "badges": {
+        "reasoning": "Reasoning",
+        "structuredOutput": "Structured output",
+        "toolCalling": "Tool calling"
+      },
+      "badgeState": {
+        "detected-on": "{{capability}}: detected",
+        "user-on": "{{capability}}: on, set by you",
+        "off": "{{capability}}: off",
+        "user-off": "{{capability}}: off, set by you",
+        "unknown": "{{capability}}: unknown"
+      },
+      "sections": {
+        "text": "Text models",
+        "embedding": "Embedding models",
+        "count": "{{count}}",
+        "none": "none",
+        "headLabel": "{{name}} · {{count}}",
+        "embeddingUnavailable": "{{type}} providers don't embed in this version: only an OpenAI-compatible provider does.",
+        "empty": "No models listed yet: refresh the list above, or add a model id.",
+        "viewAll": "View all {{count}} models →",
+        "collapse": "↑ Collapse",
+        "showing": "Showing {{shown}} of {{total}}",
+        "searchLabel": "Search models",
+        "searchPlaceholder": "Search by model id…",
+        "chips": {
+          "reasoning": "🧠 reasoning",
+          "structured": "⚙ structured",
+          "favoritesOnly": "★ favorites only"
+        },
+        "noResults": "No results. Try clearing the search or a filter.",
+        "addCustom": {
+          "open": "+ Add custom model id",
+          "inputLabel": "Custom model id",
+          "inputPlaceholder": "e.g. my-org/fine-tune-v2",
+          "submit": "Add",
+          "cancel": "Cancel adding a model id",
+          "empty": "Enter a model id.",
+          "duplicate": "{{model}} is already in this list."
+        }
+      }
+    },
+    "landing": {
+      "modelNotInText": "{{model}} isn't a text model on {{provider}}.",
+      "providerGone": "The provider that link named no longer exists."
     }
   },
   "immediate": {
@@ -149,7 +222,13 @@
       "addProvider": "Couldn't add the provider.",
       "setDefaultProvider": "Couldn't set the default provider.",
       "clearModelCache": "Couldn't clear the model cache.",
-      "refreshCatalog": "Couldn't refresh the model list."
+      "refreshCatalog": "Couldn't refresh the model list.",
+      "toggleFavorite": "Couldn't update the favorites.",
+      "setCapability": "Couldn't change the model's capability.",
+      "setWindow": "Couldn't save the context window.",
+      "clearDetectedWindow": "Couldn't clear the detected context window.",
+      "addCustomModel": "Couldn't add the model id.",
+      "removeCustomModel": "Couldn't remove the model id."
     }
   },
   "embedding": {

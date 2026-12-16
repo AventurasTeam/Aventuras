@@ -12,6 +12,7 @@ import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/
 import { relativeTimeLabel, t } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+import type { ModelListHandlers } from './model-section'
 import {
   ProviderCard,
   type ProviderCardProps,
@@ -66,6 +67,28 @@ const PROBED: ProviderInstance = {
   id: 'prov_probed',
   displayName: 'Embeddings box',
   cachedModels: [{ id: 'nomic-embed-text', capabilities: { embedding: true, embeddingDim: 768 } }],
+}
+
+const MODEL_HANDLERS: ModelListHandlers = {
+  toggleFavorite: fn(async () => {}),
+  changeCapability: fn(async () => {}),
+  saveWindow: fn(async () => 'ok' as const),
+  windowSecondary: fn(async () => 'ok' as const),
+  addCustomId: fn(async () => true),
+  removeCustomId: fn(async () => {}),
+}
+
+// A fetched list and a custom id, so a wipe leaves one row of three.
+const WIPEABLE: ProviderInstance = {
+  ...OLLAMA,
+  id: 'prov_wipeable',
+  displayName: 'Llama box',
+  cachedModels: [
+    { id: 'qwen2.5:32b', listed: true },
+    { id: 'llama3.1:8b', listed: true },
+  ],
+  cachedAt: NOW - HOUR,
+  customModelIds: ['my-finetune'],
 }
 
 const FIELD = {
@@ -123,7 +146,13 @@ const APPLY_STORED_CHANGE = 'Apply stored change'
 
 type HarnessProps = Pick<
   ProviderCardProps,
-  'provider' | 'isDefault' | 'onSetDefault' | 'onClearModelCache' | 'onRefresh' | 'onTest'
+  | 'provider'
+  | 'isDefault'
+  | 'onSetDefault'
+  | 'onClearModelCache'
+  | 'onRefresh'
+  | 'onTest'
+  | 'modelHandlers'
 > & {
   initialDraft?: Partial<ProviderCardDraft>
   initialExpanded?: boolean
@@ -211,6 +240,7 @@ const meta: Meta<typeof CardHarness> = {
     onClearModelCache: fn(),
     onRefresh: fn(async (): Promise<ProviderCardRefreshOutcome> => ({ ok: true, count: 2 })),
     onTest: fn(async (): Promise<TestProviderResult> => ({ ok: true })),
+    modelHandlers: MODEL_HANDLERS,
   },
 }
 export default meta
@@ -1004,6 +1034,52 @@ export const ALateRefreshFailureAfterASavedKeyShowsNoLine: Story = {
 
 export const RefreshSupersededShowsNoLine = refreshShowsNoLine({ ok: false, kind: 'superseded' })
 export const RefreshAlreadyToastedShowsNoLine = refreshShowsNoLine({ ok: false, kind: 'toasted' })
+
+function textHead(count: number): string {
+  return t('settings:providers.models.sections.headLabel', {
+    name: t('settings:providers.models.sections.text'),
+    count: t('settings:providers.models.sections.count', { count }),
+  })
+}
+
+/**
+ * An endpoint-changing save wipes the cache mid-refresh: `superseded` shows nothing, the
+ * sections show the store.
+ */
+export const SupersededAfterAnEndpointWipeShowsTheStore: Story = {
+  beforeEach: () => {
+    refreshGate = Promise.withResolvers<ProviderCardRefreshOutcome>()
+  },
+  args: {
+    provider: WIPEABLE,
+    isDefault: false,
+    storedChange: {
+      endpoint: 'http://localhost:8080/v1',
+      cachedModels: undefined,
+      cachedAt: undefined,
+    },
+    storedChangeResetsDraft: true,
+    onRefresh: fn(() => refreshGate.promise),
+  },
+  play: async () => {
+    const c = inCard(WIPEABLE)
+    const text = within(c.getByTestId('model-section-text'))
+    await userEvent.click(text.getByRole('button', { name: textHead(3) }))
+    await expect(await text.findByTestId('model-row-text-qwen2.5:32b', {}, WAIT)).toBeVisible()
+
+    await press(REFRESH.label, WIPEABLE)
+    await expect(await c.findByRole('button', { name: REFRESH.running }, WAIT)).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: APPLY_STORED_CHANGE }))
+    refreshGate.resolve({ ok: false, kind: 'superseded' })
+
+    await waitFor(() => expect(c.getByRole('button', { name: REFRESH.label })).toBeEnabled(), WAIT)
+    await expect(refreshRegion(WIPEABLE)).toBeEmptyDOMElement()
+    await expect(c.getByText(t('settings:providers.card.models.notFetched'))).toBeVisible()
+    await expect(text.getByRole('button', { name: textHead(1) })).toBeVisible()
+    expect(text.queryByTestId('model-row-text-qwen2.5:32b')).not.toBeInTheDocument()
+    await expect(text.getByTestId('model-row-text-my-finetune')).toBeVisible()
+  },
+}
 
 export const ProbedEntryReadsNotFetched: Story = {
   args: { provider: PROBED, isDefault: false },

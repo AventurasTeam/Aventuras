@@ -2,32 +2,41 @@ import { BottomSheetModalProvider } from '@gorhom/bottom-sheet'
 import { PortalHost } from '@rn-primitives/portal'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { getLocales } from 'expo-localization'
-import { Stack } from 'expo-router'
+import { Stack, useNavigationContainerRef, useRouter } from 'expo-router'
 import { useEffect, type ReactElement, type ReactNode } from 'react'
 import { I18nextProvider } from 'react-i18next'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider, useResizeMode } from 'react-native-keyboard-controller'
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context'
 
+import { settingsWindowEditHref } from '@/components/app-settings/settings-links'
 import { ChapterOverlaysHost } from '@/components/chapters/chapter-overlays-host'
 import { EmbeddingUpgradeHost } from '@/components/embedder/embedding-upgrade-host'
 import { SwapResumeHost } from '@/components/embedder/swap-resume-host'
 import { RailViewportWatcher } from '@/components/reader/rail/rail-viewport-watcher'
+import { openSetWindow } from '@/components/reader/set-window'
 import { SettingsRecoveryScreen } from '@/components/shells/settings-recovery-screen'
 import { CrashRecoveryModalHost } from '@/components/story/crash-recovery-modal-host'
 import { registerKeyRepeatGuard } from '@/components/ui/key-repeat-guard'
 import { ABOVE_SHEETS_PORTAL_HOST } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/toast'
 import '@/global.css'
+import { reusesAppSettings } from '@/hooks/story-stack'
 import { useMemoryRunOutcomes } from '@/hooks/use-memory-run-outcomes'
 import { useMouseHistoryButtons } from '@/hooks/use-mouse-history-buttons'
-import { registerRejectionHandler, useBootstrap } from '@/lib/boot'
+import { appStackOf, type StackContainer } from '@/hooks/use-replace-story-stack'
+import { registerRejectionHandler, setTruncationSetWindowHandler, useBootstrap } from '@/lib/boot'
 import { queryClient } from '@/lib/cache'
 import { DrizzleStudioDevTools, useDbMigrations } from '@/lib/db'
 import { DensityProvider } from '@/lib/density'
 import { i18n, resolveOsUiLanguage, UiLanguageRebuildRoot } from '@/lib/i18n'
 import '@/lib/polyfills'
-import { appSettingsStore } from '@/lib/stores'
+import {
+  appSettingsStore,
+  branchesStore,
+  chapterOverlaysStore,
+  currentStoryStore,
+} from '@/lib/stores'
 import { ThemeProvider, useReaderFontScaleRoot } from '@/lib/themes'
 
 // Read here, never in lib/: no module the unit project loads may import expo-localization.
@@ -43,6 +52,20 @@ const OS_UI_LANGUAGE = resolveOsUiLanguage(getLocales().map((locale) => locale.l
 function AndroidResizeMode() {
   useResizeMode()
   return null
+}
+
+const PROCEED_AT_ONCE = (proceed: () => void) => proceed()
+
+function reusesStackAppSettings(container: Omit<StackContainer, 'dispatch'>): boolean {
+  if (!container.isReady()) return false
+  const stack = appStackOf(container.getRootState())
+  if (stack == null) return false
+  const open = currentStoryStore.getCurrentStory()
+  return reusesAppSettings(
+    stack.routes,
+    stack.index,
+    open == null ? null : { ...open, storyBranches: branchesStore.getBranches(open.storyId) },
+  )
 }
 
 function MemoryRunToasts() {
@@ -68,11 +91,30 @@ function AppearanceProviders({ children }: { children: ReactNode }): ReactElemen
 export default function RootLayout() {
   const { success, error } = useDbMigrations()
   const { phase, resetSettings } = useBootstrap(success, OS_UI_LANGUAGE)
+  const router = useRouter()
+  const container = useNavigationContainerRef()
 
   // ALWAYS_RECORDED kinds bypass the diagnostics gate, so this doesn't depend
   // on app_settings being hydrated and can run before migrations finish.
   useEffect(() => registerRejectionHandler(), [])
   useEffect(() => registerKeyRepeatGuard(), [])
+  // The truncation toast's `Set window` goes through the focused route's unsaved-edit guard. It
+  // settles: the toast calls it with no catch, so a throw would skip the toast's dismiss.
+  useEffect(() => {
+    setTruncationSetWindowHandler(({ providerId, modelId }) => {
+      const surface = chapterOverlaysStore.currentSurface()
+      openSetWindow({
+        href: () => settingsWindowEditHref(providerId, modelId),
+        guard: surface?.guard ?? PROCEED_AT_ONCE,
+        open: (href) => {
+          if (surface != null && reusesStackAppSettings(container)) surface.navigate(href)
+          else router.push(href)
+        },
+        fields: { providerId, modelId },
+      })
+    })
+    return () => setTruncationSetWindowHandler(null)
+  }, [router, container])
   useMouseHistoryButtons()
 
   if (error) throw error

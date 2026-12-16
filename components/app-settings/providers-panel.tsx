@@ -1,12 +1,23 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { View } from 'react-native'
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { Platform, View } from 'react-native'
 
+import {
+  useSettingsPaneScroll,
+  type SettingsPaneScroll,
+} from '@/components/shells/settings-pane-scroll'
 import { Accordion } from '@/components/ui/accordion'
 import { EmptyState } from '@/components/ui/empty-state'
 import {
+  addCustomModelId,
+  addFavoriteModel,
   addProvider,
+  clearDetectedContextWindow,
   clearModelCache,
   refreshProviderCatalog,
+  removeCustomModelId,
+  removeFavoriteModel,
+  setCapabilityOverride,
+  setContextWindowOverride,
   setDefaultProvider,
 } from '@/lib/actions'
 import {
@@ -16,27 +27,241 @@ import {
   type ProviderType,
 } from '@/lib/ai'
 import { db, runInTransaction, type DbCtx, type ProviderInstance } from '@/lib/db'
+import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { generateId } from '@/lib/ids'
 import { appSettingsStore } from '@/lib/stores'
+import { toast } from '@/lib/toast'
 
 import { AddProviderControl } from './add-provider'
 import { runImmediateWrite } from './immediate-write'
+import type { ModelListHandlers, ModelSectionHandle } from './model-section'
+import type { CustomIdWrite } from './model-sections'
 import { ProviderCard, type ProviderCardRefreshOutcome } from './provider-card'
 import { ProviderDraftSection } from './provider-draft-section'
+import { resolveProvidersLanding, type ProvidersLandingOutcome } from './providers-landing'
+import type { ProvidersLanding } from './settings-links'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import { useMountRegistry } from './use-mount-registry'
 import { useProviderDrafts } from './use-provider-drafts'
+import type { WindowWriteOutcome } from './window-editor'
 
 export type ProvidersPanelProps = {
-  /** Bumped by an `add=1` link; each new non-zero value opens the type picker. */
-  addProviderRequest: number
+  /** Each new `seq` applies its link's request once: the type picker opens, or a landing lands. */
+  linkRequest: SettingsLinkRequest
+  /**
+   * Whether Providers is the shown tab: a landing waits for it; leaving ends a landing and its
+   * highlight.
+   */
+  active: boolean
   ctx?: DbCtx
 }
 
 const DEFAULT_CTX: DbCtx = { db, runInTransaction }
 
+// The longest a landing waits for the card's Text section to mount.
+const SECTION_WAIT_MS = 3000
+// AccordionItem's native frame transition runs 200 ms; a scroll before it ends clamps short.
+const NATIVE_CARD_SETTLE_MS = 250
+// Two passes seen in practice — Radix cancels and restarts the expand once — plus slack.
+const MAX_SETTLE_PASSES = 4
+
+const withCardOpen =
+  (id: string) =>
+  (current: string[]): string[] =>
+    current.includes(id) ? current : [...current, id]
+
+// The window editor shows its own failure, so its writes toast none, and it reads only the status.
+function windowWrite(
+  kind: 'set-window' | 'clear-detected-window',
+  detail: { providerId: string; modelId: string },
+  write: () => Promise<void>,
+): Promise<WindowWriteOutcome> {
+  return runImmediateWrite(kind, write, { ...detail, toastFailure: false }).then(
+    (result) => result.status,
+  )
+}
+
+function customIdWrite(
+  step: CustomIdWrite,
+  providerId: string,
+  modelId: string,
+  ctx: DbCtx,
+): Promise<void> {
+  if (step.kind === 'override') return setCapabilityOverride(providerId, modelId, step.change, ctx)
+  if (step.override === undefined) return addCustomModelId(providerId, modelId, ctx)
+  return addCustomModelId(providerId, modelId, ctx, { override: step.override })
+}
+
+/** One card's model controls, each a write at once through the settings writers. */
+function modelHandlersFor(providerId: string, ctx: DbCtx): ModelListHandlers {
+  return {
+    toggleFavorite: async (modelId, favorite) => {
+      const write = favorite ? addFavoriteModel : removeFavoriteModel
+      await runImmediateWrite('toggle-favorite', () => write(providerId, modelId, ctx), {
+        providerId,
+        modelId,
+      })
+    },
+    changeCapability: async (modelId, change) => {
+      await runImmediateWrite(
+        'set-capability',
+        () => setCapabilityOverride(providerId, modelId, change, ctx),
+        { providerId, modelId },
+      )
+    },
+    saveWindow: (modelId, tokens) =>
+      windowWrite('set-window', { providerId, modelId }, () =>
+        setContextWindowOverride(providerId, modelId, tokens, ctx),
+      ),
+    windowSecondary: (modelId, action) =>
+      action === 'clear-detected'
+        ? windowWrite('clear-detected-window', { providerId, modelId }, () =>
+            clearDetectedContextWindow(providerId, modelId, ctx),
+          )
+        : windowWrite('set-window', { providerId, modelId }, () =>
+            setContextWindowOverride(providerId, modelId, null, ctx),
+          ),
+    // In order, so a failed override leaves no row in the wrong section.
+    addCustomId: async (plan) => {
+      for (const step of plan.writes) {
+        const result = await runImmediateWrite(
+          'add-custom-model',
+          () => customIdWrite(step, providerId, plan.modelId, ctx),
+          { providerId, modelId: plan.modelId, step: step.kind },
+        )
+        if (result.status === 'failed') return false
+      }
+      return true
+    },
+    removeCustomId: async (modelId) => {
+      await runImmediateWrite(
+        'remove-custom-model',
+        () => removeCustomModelId(providerId, modelId, ctx),
+        { providerId, modelId },
+      )
+    },
+  }
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve())
+  })
+}
+
+// A scroll while the card's expand runs clamps short of the row.
+async function cardSettled(): Promise<void> {
+  if (Platform.OS !== 'web') {
+    await new Promise((resolve) => setTimeout(resolve, NATIVE_CARD_SETTLE_MS))
+    return
+  }
+  const doc = document as Partial<Pick<Document, 'getAnimations'>>
+  if (typeof doc.getAnimations !== 'function') return
+  for (let pass = 0; pass < MAX_SETTLE_PASSES; pass++) {
+    const running = doc
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.playState === 'running' &&
+          animation instanceof CSSAnimation &&
+          animation.animationName.startsWith('accordion-'),
+      )
+    if (running.length === 0) return
+    await Promise.allSettled(running.map((animation) => animation.finished))
+  }
+}
+
+type MountedSection = { providerId: string; handle: ModelSectionHandle }
+
+/** The mounted model sections' handles, a registry per kind keyed by provider id. */
+function useSectionHandles() {
+  const text = useMountRegistry<ModelSectionHandle>(SECTION_WAIT_MS)
+  const embedding = useMountRegistry<ModelSectionHandle>(SECTION_WAIT_MS)
+  const mounted = useCallback(
+    (): MountedSection[] =>
+      [...text.mounted(), ...embedding.mounted()].map(([providerId, handle]) => ({
+        providerId,
+        handle,
+      })),
+    [text, embedding],
+  )
+  return { text, embedding, mounted }
+}
+
+type LandingDeps = {
+  isCurrent: () => boolean
+  /** The arrival's closes of every open editor; a phone Sheet resolves after its exit. */
+  editorsClosed: Promise<unknown>
+  cardWasOpen: boolean
+  openCard: (providerId: string) => void
+  textSection: (providerId: string) => Promise<ModelSectionHandle | null>
+  paneScroll: SettingsPaneScroll | null
+}
+
+type LandingTarget = Extract<
+  ProvidersLandingOutcome,
+  { kind: 'open-editor' | 'highlight-custom-id' }
+>
+
+/** Where a landing still current stopped short: its section, row or add control never showed. */
+function logLandingDropped(target: LandingTarget, cause: 'section' | 'row' | 'anchor'): void {
+  logger.warn('app.providers_landing_dropped', {
+    cause,
+    providerId: target.providerId,
+    ...(target.kind === 'open-editor' ? { modelId: target.modelId } : {}),
+  })
+}
+
+/** app-settings.md → Context window → Deep-link routing, on the stored providers as they stand. */
+async function runLanding(landing: ProvidersLanding, deps: LandingDeps): Promise<void> {
+  const outcome = resolveProvidersLanding(landing, appSettingsStore.getAppSettings().providers)
+  if (outcome.kind === 'provider-gone') {
+    toast.info(t('settings:providers.landing.providerGone'))
+    return
+  }
+  deps.openCard(outcome.providerId)
+  if (outcome.kind === 'model-not-in-text') {
+    toast.info(
+      t('settings:providers.landing.modelNotInText', {
+        model: outcome.modelId,
+        provider: outcome.providerName,
+      }),
+    )
+    return
+  }
+  // gorhom restores a Sheet a later one covered: the next editor waits for the last to be gone.
+  await deps.editorsClosed
+  await nextFrame()
+  if (!deps.isCurrent()) return
+  const section = await deps.textSection(outcome.providerId)
+  if (!deps.isCurrent()) return
+  if (section === null) return logLandingDropped(outcome, 'section')
+  if (!deps.cardWasOpen) await cardSettled()
+  if (!deps.isCurrent()) return
+  if (outcome.kind === 'highlight-custom-id') {
+    const control = await section.highlightAddControl()
+    if (!deps.isCurrent()) return
+    if (control === null) return logLandingDropped(outcome, 'anchor')
+    deps.paneScroll?.scrollIntoView(control)
+    return
+  }
+  const row = await section.revealRow(outcome.modelId)
+  if (!deps.isCurrent()) return
+  if (row === null) return logLandingDropped(outcome, 'row')
+  await nextFrame()
+  if (!deps.isCurrent()) return
+  deps.paneScroll?.scrollIntoView(row)
+  // The Popover measures its anchor as it opens, so the scroll lands first.
+  await nextFrame()
+  await nextFrame()
+  if (deps.isCurrent()) section.openEditor(outcome.modelId)
+}
+
 /** The Providers tab: the add step, one card per stored provider, and their save sections. */
 export function ProvidersPanel({
-  addProviderRequest,
+  linkRequest,
+  active,
   ctx = DEFAULT_CTX,
 }: ProvidersPanelProps): ReactElement {
   const stored = appSettingsStore.useAppSettings((s) => s.providers)
@@ -45,13 +270,61 @@ export function ProvidersPanel({
   const [openCards, setOpenCards] = useState<string[]>([])
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<string, number>>>({})
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [pendingLanding, setPendingLanding] = useState<{
+    seq: number
+    landing: ProvidersLanding
+  } | null>(null)
+  const paneScroll = useSettingsPaneScroll()
+  const {
+    text: textSections,
+    embedding: embeddingSections,
+    mounted: mountedSections,
+  } = useSectionHandles()
+  const landingRun = useRef(0)
+  const landedSeq = useRef<number | null>(null)
 
-  const seenRequest = useRef(addProviderRequest)
+  // Applied once per arrival; the request the panel mounted with has been applied already.
+  const seenSeq = useRef(linkRequest.seq)
   useEffect(() => {
-    if (addProviderRequest === seenRequest.current) return
-    seenRequest.current = addProviderRequest
-    if (addProviderRequest !== 0) setPickerOpen(true)
-  }, [addProviderRequest])
+    if (linkRequest.seq === seenSeq.current) return
+    seenSeq.current = linkRequest.seq
+    const { request } = linkRequest.link
+    if (request === null) return
+    if (request.kind === 'add-provider') setPickerOpen(true)
+    else setPendingLanding({ seq: linkRequest.seq, landing: request })
+  }, [linkRequest])
+
+  useEffect(() => {
+    if (pendingLanding === null || !active || landedSeq.current === pendingLanding.seq) return
+    landedSeq.current = pendingLanding.seq
+    const run = ++landingRun.current
+    // C3: a link while open closes the editor or highlight showing before its own applies.
+    const sections = mountedSections()
+    for (const { handle } of sections) handle.clearHighlight()
+    const editorsClosed = Promise.all(sections.map(({ handle }) => handle.closeEditor()))
+    const { landing } = pendingLanding
+    void runLanding(landing, {
+      isCurrent: () => run === landingRun.current,
+      editorsClosed,
+      cardWasOpen: openCards.includes(landing.providerId),
+      openCard: (id) => setOpenCards(withCardOpen(id)),
+      textSection: (id) => textSections.waitFor(id),
+      paneScroll,
+    })
+  }, [pendingLanding, active, openCards, paneScroll, textSections, mountedSections])
+
+  // Leaving the tab ends a landing still on its way as well as the highlight one left.
+  useEffect(() => {
+    if (active) return
+    landingRun.current++
+    for (const { handle } of mountedSections()) handle.clearHighlight()
+  }, [active, mountedSections])
+
+  useEffect(() => {
+    for (const { providerId, handle } of mountedSections()) {
+      if (!openCards.includes(providerId)) handle.clearHighlight()
+    }
+  }, [openCards, mountedSections])
 
   // Keyed by provider id: a provider that leaves the store takes its keys with it.
   useEffect(() => {
@@ -60,8 +333,7 @@ export function ProvidersPanel({
     setFocusRequests((current) => keepKnownKeys(current, ids))
   }, [stored])
 
-  const openCard = (id: string) =>
-    setOpenCards((current) => (current.includes(id) ? current : [...current, id]))
+  const openCard = (id: string) => setOpenCards(withCardOpen(id))
 
   const rename = (id: string) => {
     openCard(id)
@@ -146,6 +418,11 @@ export function ProvidersPanel({
               }
               onRefresh={() => refresh(provider.id)}
               onTest={(value, signal) => testProvider(value, { signal })}
+              modelHandlers={modelHandlersFor(provider.id, ctx)}
+              sectionRefs={{
+                text: textSections.refFor(provider.id),
+                embedding: embeddingSections.refFor(provider.id),
+              }}
             />
           ))}
         </Accordion>

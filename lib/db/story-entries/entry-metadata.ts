@@ -26,6 +26,10 @@ const tokenCountsSchema = z.object({
   cacheWrite: z.number().optional(),
 })
 
+// The provider and model a window or cut-off failure ran on: `Set window` lands on that model's
+// row after a restart or a reassignment (C9).
+const modelRefSchema = z.object({ providerId: z.string(), modelId: z.string() })
+
 // `condition` as emitted, before the bound; a reused place's isn't written.
 const createEmission = {
   handle: z.string(),
@@ -71,12 +75,20 @@ export const entryMetadataSchema = z.object({
   // The story text ended early; authored, never inherited (data-model.md → Entry metadata shape).
   // `limit` is the number the cause names; an `unknown` cut's `maxOutput` is what the call sent.
   // `fromOverride`: the call's settings were the story's narrative override's; absent = the profile's.
+  // `modelRef`: a window mark's model; a window row written before it may carry `fromOverride`.
   cutOff: z
     .discriminatedUnion('cause', [
       z.strictObject({
-        cause: z.enum(['max-output', 'window']),
+        cause: z.literal('max-output'),
         outputTokens: z.number().optional(),
         limit: z.number(),
+        fromOverride: z.literal(true).optional(),
+      }),
+      z.strictObject({
+        cause: z.literal('window'),
+        outputTokens: z.number().optional(),
+        limit: z.number(),
+        modelRef: modelRefSchema.optional(),
         fromOverride: z.literal(true).optional(),
       }),
       z.strictObject({
@@ -202,6 +214,8 @@ export const entryMetadataSchema = z.object({
       // The agent target the error named (config-resolver, cut-off, window): the slot a fix follows.
       // Open, as `kind` is; absent on errors that name none and on entries written before it.
       target: z.string().optional(),
+      // A context-window or reply-cut-off failure's model; absent on other kinds and older entries.
+      modelRef: modelRefSchema.optional(),
       submission: z.object({ content: z.string(), composerMode: z.string() }).optional(),
       // A turn's context-window failure only: the refused narrative prompt by section.
       promptSections: promptSectionsSchema.optional(),
@@ -221,3 +235,4 @@ export type SystemFailureMeta = NonNullable<EntryMetadata['systemFailure']>
 export type CutOffMark = NonNullable<EntryMetadata['cutOff']>
 export type PromptSections = z.infer<typeof promptSectionsSchema>
 export type TokenCounts = z.infer<typeof tokenCountsSchema>
+export type FailureModelRef = z.infer<typeof modelRefSchema>

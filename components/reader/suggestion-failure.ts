@@ -1,4 +1,5 @@
 import type { ResolveFailureKind } from '@/lib/ai'
+import type { FailureModelRef } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { SUGGESTIONS_UNUSABLE, type PipelineError } from '@/lib/pipeline'
 
@@ -39,4 +40,16 @@ export function describeSuggestionFailure(error: PipelineError | null | undefine
       ? t('reader:suggestions.errorBody')
       : t(SUGGESTION_RESOLVER_COPY[error.failure])
   return t('reader:suggestions.errorBody')
+}
+
+/** The model a window failure names, for `Set window`; null for failures a window can't mend. */
+export function suggestionWindowTargetOf(
+  error: PipelineError | null | undefined,
+): FailureModelRef | null {
+  if (
+    error?.kind === 'context-window' ||
+    (error?.kind === 'reply-cut-off' && error.cause === 'window')
+  )
+    return { providerId: error.providerId, modelId: error.modelId }
+  return null
 }

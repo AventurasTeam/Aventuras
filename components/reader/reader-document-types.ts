@@ -1,6 +1,6 @@
 // components/reader/reader-document-types.ts
 import type { CalendarFrame } from '@/lib/calendar'
-import type { StoryEntry } from '@/lib/db'
+import type { FailureModelRef, StoryEntry } from '@/lib/db'
 
 import type { ChapterBreaks } from './chapter-breaks'
 import type { SliceRequest, TrimRequest } from './reader-slice'
@@ -136,6 +136,11 @@ export type ReaderSurfaceProps = {
   onCopySystemText: (text: string) => Promise<void>
   onFixSystemEntry: () => Promise<void>
   onFixCutOff: () => Promise<void>
+  /**
+   * A window cut-off notice's `Set window`, with the mark's `modelRef` (undefined before C9). Must
+   * settle, never reject.
+   */
+  onSetWindow: (modelRef: FailureModelRef | undefined) => Promise<void>
   /** A landing's first frame has painted, or its target was dropped. Must settle, never reject. */
   onEntryLanded: (entryId: string) => Promise<void>
   /**

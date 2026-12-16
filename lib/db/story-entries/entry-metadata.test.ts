@@ -298,6 +298,24 @@ describe('systemFailure', () => {
       systemFailure,
     )
   })
+
+  // C9: a window or cut-off failure keeps the model that failed, so `Set window` lands on it.
+  it('keeps the model a failure names', () => {
+    const systemFailure = {
+      kind: 'context-window',
+      failure: 'check',
+      target: 'narrative',
+      modelRef: { providerId: 'prov_local', modelId: 'seed/narrative' },
+    }
+    expect(entryMetadataSchema.parse({ ...base, systemFailure }).systemFailure).toEqual(
+      systemFailure,
+    )
+  })
+
+  it('rejects a model reference without its model', () => {
+    const systemFailure = { kind: 'context-window', modelRef: { providerId: 'prov_local' } }
+    expect(entryMetadataSchema.safeParse({ ...base, systemFailure }).success).toBe(false)
+  })
 })
 
 // data-model.md → Entry metadata shape.
@@ -374,10 +392,12 @@ describe('stateReport conditions and drops', () => {
 // data-model.md → Entry metadata shape → Cut-off mark.
 describe('cutOff', () => {
   const base = { sceneEntities: [], currentLocationId: null, worldTime: 0 }
+  const MODEL_REF = { providerId: 'prov_local', modelId: 'seed/narrative' }
 
   it.each([
     { cause: 'max-output', outputTokens: 4096, limit: 4096 },
     { cause: 'window', outputTokens: 1200, limit: 65536 },
+    { cause: 'window', outputTokens: 1200, limit: 65536, modelRef: MODEL_REF },
     { cause: 'unknown' },
     { cause: 'unknown', outputTokens: 300, maxOutput: 512 },
     { cause: 'interrupted' },
@@ -413,6 +433,16 @@ describe('cutOff', () => {
     { cause: 'interrupted', fromOverride: true },
     { cause: 'content-filter', fromOverride: true },
   ])('rejects fromOverride $fromOverride on a $cause mark', (mark) => {
+    expect(entryMetadataSchema.safeParse({ ...base, cutOff: mark }).success).toBe(false)
+  })
+
+  // The arms stay strict: only a window mark carries a model, and nothing else rides.
+  it.each([
+    { cause: 'max-output', limit: 4096, modelRef: MODEL_REF },
+    { cause: 'unknown', modelRef: MODEL_REF },
+    { cause: 'interrupted', modelRef: MODEL_REF },
+    { cause: 'window', limit: 65536, modelRef: MODEL_REF, model: 'seed/narrative' },
+  ])('rejects a $cause mark carrying a key its arm lacks', (mark) => {
     expect(entryMetadataSchema.safeParse({ ...base, cutOff: mark }).success).toBe(false)
   })
 

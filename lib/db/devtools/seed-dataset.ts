@@ -1997,6 +1997,7 @@ const LEDGER_REFUSAL: EntryMetadata['systemFailure'] = {
   kind: 'context-window',
   failure: 'check',
   target: 'narrative',
+  modelRef: { providerId: 'prov_local', modelId: 'seed/narrative' },
   detail:
     'prompt over the context window (check): estimate 11163 tokens, window 8192 (configured); model seed/narrative on provider prov_local',
   submission: { content: 'I ask the clerk to read the whole ledger back.', composerMode: 'free' },

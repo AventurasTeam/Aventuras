@@ -63,3 +63,20 @@ export function appSettingsOnStoryStack(
   const index = routes.findLastIndex((route) => APP_SETTINGS_ROUTE_NAMES.has(route.name))
   return index < 0 || isStoryRoute(routeBelow(routes, index), storyId, branchId, storyBranches)
 }
+
+/**
+ * Whether a press from the app root opens App Settings by reusing one on the stack: the focused
+ * one, in place, or the last one while it sits on the open story's stack. Otherwise it pushes:
+ * popping back to an App Settings off that stack would leave the story past both guards.
+ */
+export function reusesAppSettings(
+  routes: readonly StackRoute[],
+  focusedIndex: number,
+  open: { storyId: string; branchId: string; storyBranches: readonly { id: string }[] } | null,
+): boolean {
+  const isAppSettings = (route: StackRoute | undefined) =>
+    route != null && APP_SETTINGS_ROUTE_NAMES.has(route.name)
+  if (isAppSettings(routes[focusedIndex])) return true
+  if (open == null || !routes.some(isAppSettings)) return false
+  return appSettingsOnStoryStack(routes, open.storyId, open.branchId, open.storyBranches)
+}

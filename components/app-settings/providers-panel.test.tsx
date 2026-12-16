@@ -1,26 +1,44 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { View } from 'react-native'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
+import {
+  SettingsPaneScrollContext,
+  type SettingsPaneScroll,
+} from '@/components/shells/settings-pane-scroll'
 import { AppSettingsStaleStoreError, type CatalogRefreshResult, type DbCtx } from '@/lib/actions'
 import { BUILT_PROVIDER_TYPES } from '@/lib/ai'
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings, resetAllStores } from '@/lib/stores'
+import { toastStore, type ToastItem } from '@/lib/toast'
 
 import type { AddProviderControlProps } from './add-provider'
+import type { ModelSectionHandle } from './model-section'
+import type { CustomIdAddPlan, ModelSectionKind } from './model-sections'
 import type { ProviderCardProps, ProviderCardRefreshOutcome } from './provider-card'
 import { providerFaultReason, providerFieldLabel } from './provider-card-reasons'
 import { ProvidersPanel } from './providers-panel'
 import { AppSettingsSaveSessionProvider, useAppSettingsSaveSession } from './save-session'
+import { readSettingsLink, type ProvidersLanding, type SettingsLink } from './settings-links'
+import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import type { WindowWriteOutcome } from './window-editor'
 
 const writes = vi.hoisted(() => ({
   addProvider: vi.fn(),
   setDefaultProvider: vi.fn(),
   clearModelCache: vi.fn(),
   refreshProviderCatalog: vi.fn(),
+  addFavoriteModel: vi.fn(),
+  removeFavoriteModel: vi.fn(),
+  setCapabilityOverride: vi.fn(),
+  setContextWindowOverride: vi.fn(),
+  clearDetectedContextWindow: vi.fn(),
+  addCustomModelId: vi.fn(),
+  removeCustomModelId: vi.fn(),
 }))
 vi.mock('@/lib/actions', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -36,54 +54,170 @@ vi.mock('@/lib/ai', async (importOriginal) => ({
 const refreshOutcomes = vi.hoisted(() => [] as ProviderCardRefreshOutcome[])
 const compatibleAdds = vi.hoisted(() => [] as boolean[])
 const testAbort = vi.hoisted(() => new AbortController())
+const windowOutcomes = vi.hoisted(() => [] as string[])
+const customAdds = vi.hoisted(() => [] as boolean[])
+const VIEWS = vi.hoisted(() => ({ row: { fakeView: 'row' }, control: { fakeView: 'control' } }))
+const sectionLog = vi.hoisted(() => ({
+  calls: [] as string[],
+  /** What `revealRow` resolves; null as a row a refresh dropped. */
+  row: VIEWS.row as object | null,
+  /** What `highlightAddControl` resolves; null as a control that never shows. */
+  control: VIEWS.control as object | null,
+  /** Holds every fake section's `closeEditor()` open until it settles; null closes at once. */
+  closeGate: null as Promise<void> | null,
+  /** Holds every fake section's `revealRow()` until it settles; null reveals at once. */
+  revealGate: null as Promise<void> | null,
+  /** False keeps every card's Text section from attaching its handle. */
+  textMounts: true,
+  /** Runs right after the pane scrolls a view. */
+  afterScroll: null as (() => void) | null,
+}))
 
 // The unit project can't load the cards' and the picker's chrome; each stub exposes the props the
 // panel passes and fires the callbacks it wires.
-vi.mock('./provider-card', () => ({
-  ProviderCard: (props: ProviderCardProps) => (
-    <div
-      data-testid={`card-${props.provider.id}`}
-      data-default={String(props.isDefault)}
-      data-focus={String(props.focusNameRequest)}
-    >
-      <button type="button" onClick={props.onSetDefault}>{`default ${props.provider.id}`}</button>
-      <button type="button" onClick={props.onClearModelCache}>
-        {`clear ${props.provider.id}`}
-      </button>
-      <button type="button" onClick={props.onRename}>{`rename ${props.provider.id}`}</button>
-      <button
-        type="button"
-        onClick={() => props.onDraftChange({ ...props.draft, displayName: 'Edited' })}
+vi.mock('./provider-card', async () => {
+  const { useImperativeHandle } = await import('react')
+
+  const TEXT_MOVE: Extract<CustomIdAddPlan, { ok: true }> = {
+    ok: true,
+    modelId: 'm2',
+    writes: [{ kind: 'override', change: { set: { embedding: false } } }, { kind: 'add-custom' }],
+  }
+  const EMBEDDING_ADD: Extract<CustomIdAddPlan, { ok: true }> = {
+    ok: true,
+    modelId: 'e1',
+    writes: [{ kind: 'add-custom', override: { embedding: true } }],
+  }
+
+  function fakeSection(providerId: string, kind: ModelSectionKind): ModelSectionHandle {
+    const log = (entry: string) => {
+      sectionLog.calls.push(`${providerId} ${kind} ${entry}`)
+    }
+    return {
+      expand: () => log('expand'),
+      revealRow: async (modelId) => {
+        log(`reveal ${modelId}`)
+        await sectionLog.revealGate
+        return sectionLog.row as unknown as View | null
+      },
+      openEditor: (modelId) => log(`open ${modelId}`),
+      closeEditor: async () => {
+        log('close')
+        await sectionLog.closeGate
+      },
+      highlightAddControl: async () => {
+        log('highlight')
+        return sectionLog.control as unknown as View | null
+      },
+      clearHighlight: () => log('clear'),
+    }
+  }
+
+  function StubProviderCard(props: ProviderCardProps) {
+    const id = props.provider.id
+    useImperativeHandle(
+      sectionLog.textMounts ? props.sectionRefs?.text : undefined,
+      () => fakeSection(id, 'text'),
+      [id],
+    )
+    useImperativeHandle(props.sectionRefs?.embedding, () => fakeSection(id, 'embedding'), [id])
+    const models = props.modelHandlers
+    const recordWindow = (outcome: Promise<WindowWriteOutcome>) => {
+      void outcome.then((value) => {
+        windowOutcomes.push(value)
+      })
+    }
+    const recordAdd = (landed: Promise<boolean>) => {
+      void landed.then((value) => {
+        customAdds.push(value)
+      })
+    }
+    return (
+      <div
+        data-testid={`card-${id}`}
+        data-default={String(props.isDefault)}
+        data-focus={String(props.focusNameRequest)}
       >
-        {`edit ${props.provider.id}`}
-      </button>
-      <button
-        type="button"
-        onClick={() => props.onDraftChange({ ...props.draft, displayName: '' })}
-      >
-        {`blank ${props.provider.id}`}
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          void props.onRefresh().then((outcome) => {
-            refreshOutcomes.push(outcome)
-          })
-        }}
-      >
-        {`refresh ${props.provider.id}`}
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          void props.onTest(props.provider, testAbort.signal)
-        }}
-      >
-        {`test ${props.provider.id}`}
-      </button>
-    </div>
-  ),
-}))
+        <button type="button" onClick={props.onSetDefault}>{`default ${id}`}</button>
+        <button type="button" onClick={props.onClearModelCache}>
+          {`clear ${id}`}
+        </button>
+        <button type="button" onClick={props.onRename}>{`rename ${id}`}</button>
+        <button
+          type="button"
+          onClick={() => props.onDraftChange({ ...props.draft, displayName: 'Edited' })}
+        >
+          {`edit ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => props.onDraftChange({ ...props.draft, displayName: '' })}
+        >
+          {`blank ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            void props.onRefresh().then((outcome) => {
+              refreshOutcomes.push(outcome)
+            })
+          }}
+        >
+          {`refresh ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            void props.onTest(props.provider, testAbort.signal)
+          }}
+        >
+          {`test ${id}`}
+        </button>
+        <button type="button" onClick={() => void models.toggleFavorite('m1', true)}>
+          {`favorite ${id}`}
+        </button>
+        <button type="button" onClick={() => void models.toggleFavorite('m1', false)}>
+          {`unfavorite ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => void models.changeCapability('m1', { set: { toolCalling: true } })}
+        >
+          {`badge ${id}`}
+        </button>
+        <button type="button" onClick={() => recordWindow(models.saveWindow('m1', 32768))}>
+          {`save window ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => recordWindow(models.windowSecondary('m1', 'reset-to-detected'))}
+        >
+          {`reset window ${id}`}
+        </button>
+        <button type="button" onClick={() => recordWindow(models.windowSecondary('m1', 'clear'))}>
+          {`clear window ${id}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => recordWindow(models.windowSecondary('m1', 'clear-detected'))}
+        >
+          {`clear detected ${id}`}
+        </button>
+        <button type="button" onClick={() => recordAdd(models.addCustomId(TEXT_MOVE))}>
+          {`add text ${id}`}
+        </button>
+        <button type="button" onClick={() => recordAdd(models.addCustomId(EMBEDDING_ADD))}>
+          {`add embedding ${id}`}
+        </button>
+        <button type="button" onClick={() => void models.removeCustomId('m1')}>
+          {`remove ${id}`}
+        </button>
+      </div>
+    )
+  }
+
+  return { ProviderCard: StubProviderCard }
+})
 vi.mock('./add-provider', () => ({
   AddProviderControl: (props: AddProviderControlProps) => (
     <div data-testid="add" data-open={String(props.open)} data-types={props.types.join(',')}>
@@ -106,10 +240,21 @@ vi.mock('./add-provider', () => ({
     </div>
   ),
 }))
-// Stands in for the Accordion root: it exposes which cards are open.
+// Stands in for the Accordion root: it exposes which cards are open, and can close them all.
 vi.mock('@/components/ui/accordion', () => ({
-  Accordion: ({ value, children }: { value: string[]; children: ReactNode }) => (
+  Accordion: ({
+    value,
+    onValueChange,
+    children,
+  }: {
+    value: string[]
+    onValueChange: (next: string[]) => void
+    children: ReactNode
+  }) => (
     <div data-testid="open-cards" data-value={value.join(' ')}>
+      <button type="button" onClick={() => onValueChange([])}>
+        collapse all
+      </button>
       {children}
     </div>
   ),
@@ -134,6 +279,15 @@ const LOCAL: ProviderInstance = {
   favoriteModelIds: [],
 }
 const CTX: DbCtx = { db, runInTransaction }
+
+const NO_LINK: SettingsLink = { tab: null, request: null }
+const ADD_LINK: SettingsLink = { tab: 'providers', request: { kind: 'add-provider' } }
+// A link to another tab still moves `seq`; Providers has nothing to do for it.
+const OTHER_TAB_LINK: SettingsLink = { tab: 'profiles', request: null }
+
+function linkRequest(seq: number, link: SettingsLink = ADD_LINK): SettingsLinkRequest {
+  return { seq, link }
+}
 
 async function seed(providers: ProviderInstance[], defaultProviderId: string | null = null) {
   expect(
@@ -163,18 +317,20 @@ function SessionProbe() {
   )
 }
 
-function Host({ request }: { request: number }) {
+function Host({ request }: { request: SettingsLinkRequest }) {
   return (
     <AppSettingsSaveSessionProvider onCommit={async () => {}}>
-      <ProvidersPanel addProviderRequest={request} ctx={CTX} />
+      <ProvidersPanel linkRequest={request} active ctx={CTX} />
       <SessionProbe />
     </AppSettingsSaveSessionProvider>
   )
 }
 
-function mount(request = 0) {
+function mount(request: SettingsLinkRequest = linkRequest(0, NO_LINK)) {
   const view = render(<Host request={request} />)
-  return { rerender: (next: number) => view.rerender(<Host request={next} />) }
+  return {
+    rerender: (next: SettingsLinkRequest) => view.rerender(<Host request={next} />),
+  }
 }
 
 async function press(name: string) {
@@ -201,6 +357,15 @@ function addedProvider(): ProviderInstance {
 beforeEach(() => {
   refreshOutcomes.length = 0
   compatibleAdds.length = 0
+  windowOutcomes.length = 0
+  customAdds.length = 0
+  sectionLog.calls.length = 0
+  sectionLog.row = VIEWS.row
+  sectionLog.control = VIEWS.control
+  sectionLog.closeGate = null
+  sectionLog.revealGate = null
+  sectionLog.textMounts = true
+  sectionLog.afterScroll = null
   for (const write of Object.values(writes)) write.mockReset()
   ai.testProvider.mockReset()
   ai.testProvider.mockResolvedValue({ ok: true })
@@ -210,6 +375,13 @@ beforeEach(() => {
   writes.setDefaultProvider.mockResolvedValue(undefined)
   writes.clearModelCache.mockResolvedValue(undefined)
   writes.refreshProviderCatalog.mockResolvedValue({ ok: true, count: 3 })
+  writes.addFavoriteModel.mockResolvedValue(undefined)
+  writes.removeFavoriteModel.mockResolvedValue(undefined)
+  writes.setCapabilityOverride.mockResolvedValue(undefined)
+  writes.setContextWindowOverride.mockResolvedValue(undefined)
+  writes.clearDetectedContextWindow.mockResolvedValue(undefined)
+  writes.addCustomModelId.mockResolvedValue(undefined)
+  writes.removeCustomModelId.mockResolvedValue(undefined)
 })
 afterEach(() => {
   cleanup()
@@ -351,18 +523,25 @@ describe('ProvidersPanel', () => {
     await waitFor(() => expect(refreshOutcomes).toEqual([{ ok: false, kind: 'toasted' }]))
   })
 
-  it('opens the picker when the add request moves to a new count, not for the one it mounted with', async () => {
+  it('opens the picker for an add link with a new seq, not for the one it mounted with', async () => {
     await seed([LOCAL])
-    const view = mount(1)
+    const view = mount(linkRequest(1))
     expect(attr('add', 'data-open')).toBe('false')
-    view.rerender(2)
+    view.rerender(linkRequest(2))
     await waitFor(() => expect(attr('add', 'data-open')).toBe('true'))
     await press('close picker')
     expect(attr('add', 'data-open')).toBe('false')
-    view.rerender(2)
+    view.rerender(linkRequest(2))
     expect(attr('add', 'data-open')).toBe('false')
-    view.rerender(3)
+    view.rerender(linkRequest(3))
     await waitFor(() => expect(attr('add', 'data-open')).toBe('true'))
+  })
+
+  it('opens no picker for a new seq whose link carries no add', async () => {
+    await seed([LOCAL])
+    const view = mount()
+    view.rerender(linkRequest(1, OTHER_TAB_LINK))
+    expect(attr('add', 'data-open')).toBe('false')
   })
 
   it('Rename expands the card and asks it to focus the name, each time', async () => {
@@ -465,5 +644,560 @@ describe('ProvidersPanel', () => {
     await press('test prov_local')
     await waitFor(() => expect(ai.testProvider).toHaveBeenCalledTimes(1))
     expect(ai.testProvider).toHaveBeenCalledWith(LOCAL, { signal: testAbort.signal })
+  })
+})
+
+describe('ProvidersPanel — model list writes', () => {
+  let toasts: ToastItem[] = []
+  const shownToasts = () => toasts.map(({ severity, message }) => ({ severity, message }))
+
+  beforeEach(() => {
+    toastStore.__reset()
+    toasts = []
+    toastStore.subscribe((next) => {
+      toasts = next
+    })
+    vi.spyOn(logger, 'error').mockImplementation(() => {})
+    vi.spyOn(logger, 'warn').mockImplementation(() => {})
+  })
+
+  it.each([
+    ['favorite', 'addFavoriteModel', ['prov_local', 'm1', CTX]],
+    ['unfavorite', 'removeFavoriteModel', ['prov_local', 'm1', CTX]],
+    ['badge', 'setCapabilityOverride', ['prov_local', 'm1', { set: { toolCalling: true } }, CTX]],
+    ['save window', 'setContextWindowOverride', ['prov_local', 'm1', 32768, CTX]],
+    ['reset window', 'setContextWindowOverride', ['prov_local', 'm1', null, CTX]],
+    ['clear window', 'setContextWindowOverride', ['prov_local', 'm1', null, CTX]],
+    ['clear detected', 'clearDetectedContextWindow', ['prov_local', 'm1', CTX]],
+    ['remove', 'removeCustomModelId', ['prov_local', 'm1', CTX]],
+  ] as [string, keyof typeof writes, unknown[]][])(
+    '%s writes through %s with the provider and model ids',
+    async (control, writer, args) => {
+      await seed([LOCAL])
+      mount()
+      await press(`${control} prov_local`)
+      await waitFor(() => expect(writes[writer]).toHaveBeenCalledExactlyOnceWith(...args))
+    },
+  )
+
+  type WindowControl = [control: string, writer: keyof typeof writes, kind: string]
+  type WindowResult = [
+    label: string,
+    outcome: WindowWriteOutcome,
+    toasted: unknown[],
+    error: () => Error | undefined,
+  ]
+  const WINDOW_CONTROLS: WindowControl[] = [
+    ['save window', 'setContextWindowOverride', 'set-window'],
+    ['reset window', 'setContextWindowOverride', 'set-window'],
+    ['clear window', 'setContextWindowOverride', 'set-window'],
+    ['clear detected', 'clearDetectedContextWindow', 'clear-detected-window'],
+  ]
+  const STALE_TOAST = {
+    severity: 'warning',
+    message: "Saved, but the app's copy is stale. Restart the app to see it.",
+  }
+  const WINDOW_RESULTS: WindowResult[] = [
+    ['lands', 'ok', [], () => undefined],
+    ['leaves the store stale', 'stale', [STALE_TOAST], () => new AppSettingsStaleStoreError()],
+    ['fails', 'failed', [], () => new Error('disk I/O error')],
+  ]
+
+  it.each(
+    WINDOW_CONTROLS.flatMap((control) =>
+      WINDOW_RESULTS.map((result): [...WindowControl, ...WindowResult] => [...control, ...result]),
+    ),
+  )(
+    '%s through %s (%s) that %s resolves %s for the editor, with no failure toast',
+    async (control, writer, kind, _label, outcome, toasted, error) => {
+      await seed([LOCAL])
+      const thrown = error()
+      if (thrown !== undefined) writes[writer].mockRejectedValue(thrown)
+      mount()
+      await press(`${control} prov_local`)
+      await waitFor(() => expect(windowOutcomes).toEqual([outcome]))
+      expect(writes[writer]).toHaveBeenCalledTimes(1)
+      expect(shownToasts()).toEqual(toasted)
+      if (outcome !== 'failed') return
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        'action_layer.app_settings_write_failed',
+        { kind, providerId: 'prov_local', modelId: 'm1', error: 'disk I/O error' },
+      )
+    },
+  )
+
+  it('runs a Text add’s override before its id, and resolves landed', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('add text prov_local')
+    await waitFor(() => expect(customAdds).toEqual([true]))
+    expect(writes.setCapabilityOverride).toHaveBeenCalledExactlyOnceWith(
+      'prov_local',
+      'm2',
+      { set: { embedding: false } },
+      CTX,
+    )
+    expect(writes.addCustomModelId).toHaveBeenCalledExactlyOnceWith('prov_local', 'm2', CTX)
+    expect(writes.setCapabilityOverride.mock.invocationCallOrder[0]).toBeLessThan(
+      writes.addCustomModelId.mock.invocationCallOrder[0],
+    )
+  })
+
+  it('stops a Text add whose override fails before its id, toasting the add', async () => {
+    await seed([LOCAL])
+    writes.setCapabilityOverride.mockRejectedValue(new Error('disk I/O error'))
+    mount()
+    await press('add text prov_local')
+    await waitFor(() => expect(customAdds).toEqual([false]))
+    expect(writes.addCustomModelId).not.toHaveBeenCalled()
+    expect(shownToasts()).toEqual([
+      { severity: 'error', message: t('settings:immediate.failed.addCustomModel') },
+    ])
+  })
+
+  it('goes on to the id after a stale override, which landed', async () => {
+    await seed([LOCAL])
+    writes.setCapabilityOverride.mockRejectedValue(new AppSettingsStaleStoreError())
+    mount()
+    await press('add text prov_local')
+    await waitFor(() => expect(customAdds).toEqual([true]))
+    expect(writes.addCustomModelId).toHaveBeenCalledExactlyOnceWith('prov_local', 'm2', CTX)
+  })
+
+  it('adds an Embedding id and its override in one write', async () => {
+    await seed([LOCAL])
+    mount()
+    await press('add embedding prov_local')
+    await waitFor(() => expect(customAdds).toEqual([true]))
+    expect(writes.addCustomModelId).toHaveBeenCalledExactlyOnceWith('prov_local', 'e1', CTX, {
+      override: { embedding: true },
+    })
+    expect(writes.setCapabilityOverride).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['favorite', 'addFavoriteModel', "Couldn't update the favorites.", { kind: 'toggle-favorite' }],
+    [
+      'unfavorite',
+      'removeFavoriteModel',
+      "Couldn't update the favorites.",
+      { kind: 'toggle-favorite' },
+    ],
+    [
+      'badge',
+      'setCapabilityOverride',
+      "Couldn't change the model's capability.",
+      { kind: 'set-capability' },
+    ],
+    [
+      'remove',
+      'removeCustomModelId',
+      "Couldn't remove the model id.",
+      { kind: 'remove-custom-model' },
+    ],
+    [
+      'add text',
+      'setCapabilityOverride',
+      "Couldn't add the model id.",
+      { kind: 'add-custom-model', modelId: 'm2', step: 'override' },
+    ],
+    [
+      'add text',
+      'addCustomModelId',
+      "Couldn't add the model id.",
+      { kind: 'add-custom-model', modelId: 'm2', step: 'add-custom' },
+    ],
+    [
+      'add embedding',
+      'addCustomModelId',
+      "Couldn't add the model id.",
+      { kind: 'add-custom-model', modelId: 'e1', step: 'add-custom' },
+    ],
+  ] as [string, keyof typeof writes, string, { kind: string; modelId?: string }][])(
+    '%s whose %s fails toasts its copy and logs the model',
+    async (control, writer, copy, logged) => {
+      await seed([LOCAL])
+      writes[writer].mockRejectedValue(new Error('disk I/O error'))
+      mount()
+      await press(`${control} prov_local`)
+      await waitFor(() => expect(shownToasts()).toEqual([{ severity: 'error', message: copy }]))
+      expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+        'action_layer.app_settings_write_failed',
+        { providerId: 'prov_local', modelId: 'm1', error: 'disk I/O error', ...logged },
+      )
+    },
+  )
+})
+
+describe('ProvidersPanel — landings', () => {
+  const NO_LANDING_REQUEST = linkRequest(0, NO_LINK)
+  const LANDING_LOCAL: ProviderInstance = {
+    ...LOCAL,
+    cachedModels: [
+      { id: 'alpha', listed: true },
+      { id: 'beta', listed: true },
+      { id: 'embed-1', listed: true, capabilities: { embedding: true } },
+    ],
+    cachedAt: 1,
+  }
+
+  let toasts: ToastItem[] = []
+  const shownToasts = () => toasts.map(({ severity, message }) => ({ severity, message }))
+  let warn: MockInstance<typeof logger.warn>
+  const dropLogs = () =>
+    warn.mock.calls.filter(([kind]) => kind === 'app.providers_landing_dropped')
+
+  beforeEach(() => {
+    toastStore.__reset()
+    toasts = []
+    toastStore.subscribe((next) => {
+      toasts = next
+    })
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+  })
+
+  function LandingHost({
+    request,
+    active,
+    pane,
+  }: {
+    request: SettingsLinkRequest
+    active: boolean
+    pane: SettingsPaneScroll
+  }) {
+    return (
+      <AppSettingsSaveSessionProvider onCommit={async () => {}}>
+        <SettingsPaneScrollContext.Provider value={pane}>
+          <ProvidersPanel linkRequest={request} active={active} ctx={CTX} />
+        </SettingsPaneScrollContext.Provider>
+      </AppSettingsSaveSessionProvider>
+    )
+  }
+
+  function mountLanding({ active = true }: { active?: boolean } = {}) {
+    const pane: SettingsPaneScroll = {
+      scrollIntoView: vi.fn((view: View) => {
+        sectionLog.calls.push(view === (VIEWS.row as unknown as View) ? 'pane row' : 'pane control')
+        sectionLog.afterScroll?.()
+      }),
+    }
+    let request = NO_LANDING_REQUEST
+    let isActive = active
+    const view = render(<LandingHost request={request} active={isActive} pane={pane} />)
+    const update = () =>
+      view.rerender(<LandingHost request={request} active={isActive} pane={pane} />)
+    return {
+      land: (landing: ProvidersLanding) => {
+        request = { seq: request.seq + 1, link: { tab: 'providers', request: landing } }
+        update()
+      },
+      follow: (link: SettingsLink) => {
+        request = { seq: request.seq + 1, link }
+        update()
+      },
+      setActive: (next: boolean) => {
+        isActive = next
+        update()
+      },
+      rerender: update,
+    }
+  }
+
+  /** The landing's own steps: the arrival's closes and clears left out. */
+  const steps = () =>
+    sectionLog.calls.filter((entry) => !entry.endsWith(' close') && !entry.endsWith(' clear'))
+
+  const settle = () =>
+    act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    })
+
+  it('opens the card, reveals the row, scrolls the pane to it, then opens its editor', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() =>
+      expect(steps()).toEqual([
+        'prov_local text reveal beta',
+        'pane row',
+        'prov_local text open beta',
+      ]),
+    )
+    expect(expanded('prov_local')).toBe('true')
+    expect(shownToasts()).toEqual([])
+  })
+
+  it('opens the card and names the model and the provider when the model isn’t a Text row', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'embed-1' })
+    await waitFor(() =>
+      expect(shownToasts()).toEqual([
+        {
+          severity: 'info',
+          message: t('settings:providers.landing.modelNotInText', {
+            model: 'embed-1',
+            provider: 'Local llama.cpp',
+          }),
+        },
+      ]),
+    )
+    expect(expanded('prov_local')).toBe('true')
+    expect(steps()).toEqual([])
+  })
+
+  it.each([
+    ['edit=window', { kind: 'edit-window', providerId: 'prov_gone', modelId: 'alpha' }],
+    ['highlight=custom-id', { kind: 'highlight-custom-id', providerId: 'prov_gone' }],
+  ] as [string, ProvidersLanding][])(
+    'toasts a %s landing on a provider that is gone, opening no card',
+    async (_label, landing) => {
+      await seed([LANDING_LOCAL])
+      const h = mountLanding()
+      h.land(landing)
+      await waitFor(() =>
+        expect(shownToasts()).toEqual([
+          { severity: 'info', message: t('settings:providers.landing.providerGone') },
+        ]),
+      )
+      expect(expanded('prov_local')).toBe('false')
+      expect(steps()).toEqual([])
+    },
+  )
+
+  it('lands a link that names both a landing and add=1, opening no picker', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.follow(
+      readSettingsLink({
+        tab: 'providers',
+        add: '1',
+        providerId: 'prov_local',
+        highlight: 'custom-id',
+      }),
+    )
+    await waitFor(() => expect(steps()).toEqual(['prov_local text highlight', 'pane control']))
+    await settle()
+    expect(attr('add', 'data-open')).toBe('false')
+  })
+
+  it('highlights the add control and scrolls the pane to it', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'highlight-custom-id', providerId: 'prov_local' })
+    await waitFor(() => expect(steps()).toEqual(['prov_local text highlight', 'pane control']))
+    expect(expanded('prov_local')).toBe('true')
+  })
+
+  it('waits for the Providers tab to show before it acts', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding({ active: false })
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await settle()
+    expect(steps()).toEqual([])
+    expect(expanded('prov_local')).toBe('false')
+    h.setActive(true)
+    await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
+  })
+
+  it('acts once per landing: a re-render or a card change after it does nothing more', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
+    h.rerender()
+    await press('collapse all')
+    await press('rename prov_local')
+    await settle()
+    expect(steps()).toEqual([
+      'prov_local text reveal beta',
+      'pane row',
+      'prov_local text open beta',
+    ])
+  })
+
+  it('opens no editor when the tab stops showing between the scroll and the open', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    sectionLog.afterScroll = () => h.setActive(false)
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('pane row'))
+    await settle()
+    expect(steps()).toEqual(['prov_local text reveal beta', 'pane row'])
+  })
+
+  it('logs a landing whose row is gone by the time it reveals, and opens nothing', async () => {
+    await seed([LANDING_LOCAL])
+    sectionLog.row = null
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(dropLogs()).toHaveLength(1))
+    expect(dropLogs()).toEqual([
+      [
+        'app.providers_landing_dropped',
+        { cause: 'row', providerId: 'prov_local', modelId: 'beta' },
+      ],
+    ])
+    await settle()
+    expect(steps()).toEqual(['prov_local text reveal beta'])
+  })
+
+  it('logs a highlight landing whose add control never shows', async () => {
+    await seed([LANDING_LOCAL])
+    sectionLog.control = null
+    const h = mountLanding()
+    h.land({ kind: 'highlight-custom-id', providerId: 'prov_local' })
+    await waitFor(() => expect(dropLogs()).toHaveLength(1))
+    expect(dropLogs()).toEqual([
+      ['app.providers_landing_dropped', { cause: 'anchor', providerId: 'prov_local' }],
+    ])
+    expect(steps()).toEqual(['prov_local text highlight'])
+  })
+
+  it('logs a landing whose Text section never mounts, once its wait runs out', async () => {
+    await seed([LANDING_LOCAL])
+    sectionLog.textMounts = false
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await settle()
+    expect(dropLogs()).toEqual([])
+    await waitFor(() => expect(dropLogs()).toHaveLength(1), { timeout: 5000 })
+    expect(dropLogs()).toEqual([
+      [
+        'app.providers_landing_dropped',
+        { cause: 'section', providerId: 'prov_local', modelId: 'beta' },
+      ],
+    ])
+    expect(expanded('prov_local')).toBe('true')
+  }, 10_000)
+
+  it('logs only the current landing when a newer one replaced the first mid-reveal', async () => {
+    await seed([LANDING_LOCAL])
+    const revealing = Promise.withResolvers<void>()
+    sectionLog.revealGate = revealing.promise
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'alpha' })
+    await waitFor(() => expect(steps()).toContain('prov_local text reveal alpha'))
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('prov_local text reveal beta'))
+    sectionLog.row = null
+    revealing.resolve()
+    await waitFor(() => expect(dropLogs()).toHaveLength(1))
+    await settle()
+    expect(dropLogs()).toEqual([
+      [
+        'app.providers_landing_dropped',
+        { cause: 'row', providerId: 'prov_local', modelId: 'beta' },
+      ],
+    ])
+  })
+
+  it('logs nothing for a landing that ends because the tab stopped showing', async () => {
+    await seed([LANDING_LOCAL])
+    const revealing = Promise.withResolvers<void>()
+    sectionLog.revealGate = revealing.promise
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('prov_local text reveal beta'))
+    h.setActive(false)
+    sectionLog.row = null
+    revealing.resolve()
+    await settle()
+    expect(dropLogs()).toEqual([])
+    expect(steps()).toEqual(['prov_local text reveal beta'])
+  })
+
+  it('closes every open editor and waits for it to be gone before the next landing reveals', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'alpha' })
+    await waitFor(() => expect(steps()).toContain('prov_local text open alpha'))
+
+    sectionLog.calls.length = 0
+    const closing = Promise.withResolvers<void>()
+    sectionLog.closeGate = closing.promise
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() =>
+      expect(sectionLog.calls).toEqual(
+        expect.arrayContaining(['prov_local text close', 'prov_local embedding close']),
+      ),
+    )
+    await settle()
+    expect(sectionLog.calls).not.toContain('prov_local text reveal beta')
+
+    closing.resolve()
+    await waitFor(() => expect(sectionLog.calls).toContain('prov_local text open beta'))
+  })
+
+  it('clears a landing’s highlight when the Providers tab stops showing', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'highlight-custom-id', providerId: 'prov_local' })
+    await waitFor(() => expect(steps()).toContain('prov_local text highlight'))
+    sectionLog.calls.length = 0
+    h.setActive(false)
+    await waitFor(() => expect(sectionLog.calls).toContain('prov_local text clear'))
+  })
+
+  it.each([
+    ['edit=window', { kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' }],
+    ['highlight=custom-id', { kind: 'highlight-custom-id', providerId: 'prov_local' }],
+  ] as [string, ProvidersLanding][])(
+    'drops a landing (%s) still waiting when the Providers tab stops showing',
+    async (_label, landing) => {
+      await seed([LANDING_LOCAL])
+      const h = mountLanding()
+      const closing = Promise.withResolvers<void>()
+      sectionLog.closeGate = closing.promise
+      h.land(landing)
+      await waitFor(() => expect(sectionLog.calls).toContain('prov_local text close'))
+
+      h.setActive(false)
+      closing.resolve()
+      await settle()
+      h.setActive(true)
+      await settle()
+
+      expect(steps()).toEqual([])
+    },
+  )
+
+  it('clears a landing’s highlight when its card collapses', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'highlight-custom-id', providerId: 'prov_local' })
+    await waitFor(() => expect(steps()).toContain('prov_local text highlight'))
+    sectionLog.calls.length = 0
+    await press('collapse all')
+    await waitFor(() => expect(sectionLog.calls).toContain('prov_local text clear'))
+    expect(expanded('prov_local')).toBe('false')
+  })
+
+  it('clears a landing’s highlight when another landing arrives', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    h.land({ kind: 'highlight-custom-id', providerId: 'prov_local' })
+    await waitFor(() => expect(steps()).toContain('prov_local text highlight'))
+    sectionLog.calls.length = 0
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
+    expect(sectionLog.calls).toContain('prov_local text clear')
+  })
+
+  it('drops a landing that a newer one superseded while it waited', async () => {
+    await seed([LANDING_LOCAL])
+    const h = mountLanding()
+    const closing = Promise.withResolvers<void>()
+    sectionLog.closeGate = closing.promise
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'alpha' })
+    h.land({ kind: 'edit-window', providerId: 'prov_local', modelId: 'beta' })
+    closing.resolve()
+    await waitFor(() => expect(steps()).toContain('prov_local text open beta'))
+    await settle()
+    expect(steps()).toEqual([
+      'prov_local text reveal beta',
+      'pane row',
+      'prov_local text open beta',
+    ])
   })
 })

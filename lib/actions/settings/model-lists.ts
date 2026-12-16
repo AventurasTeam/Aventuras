@@ -30,11 +30,15 @@ function withIdAdded(elem: SQL, list: ModelList, modelId: string): SQL {
     END`
 }
 
+function withoutId(elem: SQL, list: ModelList, modelId: string): SQL {
+  return sql`json_set(${elem}, ${LIST_PATH[list]}, json((
+    SELECT json_group_array(lst.value) FROM json_each(${listOf(elem, list)}) lst
+    WHERE lst.value <> ${modelId})))`
+}
+
 function withIdRemoved(elem: SQL, list: ModelList, modelId: string): SQL {
   return sql`CASE WHEN ${listHas(elem, list, modelId)}
-    THEN json_set(${elem}, ${LIST_PATH[list]}, json((
-      SELECT json_group_array(lst.value) FROM json_each(${listOf(elem, list)}) lst
-      WHERE lst.value <> ${modelId})))
+    THEN ${withoutId(elem, list, modelId)}
     ELSE ${elem} END`
 }
 
@@ -95,16 +99,33 @@ export async function addCustomModelId(
   )
 }
 
-/** Removes the id from `customModelIds` alone: its favourite and overrides are keyed by id and stay. */
+// A listed entry stays: the next refresh lists it again (C10). Guarded on the array, so a provider
+// with no cache doesn't gain an empty one.
+function withUnlistedEntryDropped(elem: SQL, modelId: string): SQL {
+  return sql`CASE WHEN json_type(${elem}, '$.cachedModels') = 'array'
+    THEN json_set(${elem}, '$.cachedModels', json((
+      SELECT json_group_array(json(cm.value)) FROM json_each(${elem}, '$.cachedModels') cm
+      WHERE json_extract(cm.value, '$.id') IS NOT ${modelId}
+         OR json_extract(cm.value, '$.listed') IS NOT NULL)))
+    ELSE ${elem} END`
+}
+
+/**
+ * Removes the id from `customModelIds`, and its cached entry when no fetch listed it (C10); its
+ * favourite and overrides stay.
+ */
 export async function removeCustomModelId(
   providerId: string,
   modelId: string,
   ctx: DbCtx,
 ): Promise<void> {
+  // Guarded on membership: an id that isn't custom keeps its entry, a probe's included.
   await writeList(
     providerId,
     modelId,
-    (elem) => withIdRemoved(elem, 'customModelIds', modelId),
+    (elem) => sql`CASE WHEN ${listHas(elem, 'customModelIds', modelId)}
+      THEN ${withoutId(withUnlistedEntryDropped(elem, modelId), 'customModelIds', modelId)}
+      ELSE ${elem} END`,
     ctx,
   )
 }

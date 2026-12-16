@@ -7,6 +7,7 @@ import {
   useState,
   type ReactElement,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
@@ -29,6 +30,7 @@ import { relativeTimeLabel, t } from '@/lib/i18n'
 import { messageOf } from '@/lib/thrown'
 import { cn } from '@/lib/utils'
 
+import { ModelSection, type ModelListHandlers, type ModelSectionHandle } from './model-section'
 import {
   effectiveApiKey,
   maskApiKey,
@@ -57,6 +59,10 @@ export type ProviderCardProps = {
   onClearModelCache: () => void
   onRefresh: () => Promise<ProviderCardRefreshOutcome>
   onTest: (value: ProviderInstance, signal: AbortSignal) => Promise<TestProviderResult>
+  /** Each model control's write, bound to this provider; the card calls none of them itself. */
+  modelHandlers: ModelListHandlers
+  /** The Text and Embedding sections' handles, for a settings link's landing. */
+  sectionRefs?: { text?: Ref<ModelSectionHandle>; embedding?: Ref<ModelSectionHandle> }
   /** Clock for the head row; stories pin it. */
   now?: () => number
 }
@@ -222,6 +228,8 @@ export function ProviderCard({
   onClearModelCache,
   onRefresh,
   onTest,
+  modelHandlers,
+  sectionRefs,
   now = Date.now,
 }: ProviderCardProps): ReactElement {
   const isPhone = useTier() === 'phone'
@@ -679,6 +687,22 @@ export function ProviderCard({
                 {refreshFailureLine(refresh.failure)}
               </Text>
             ) : null}
+          </View>
+          <View className="gap-1 pt-1">
+            <ModelSection
+              provider={provider}
+              kind="text"
+              handlers={modelHandlers}
+              testID="model-section-text"
+              ref={sectionRefs?.text}
+            />
+            <ModelSection
+              provider={provider}
+              kind="embedding"
+              handlers={modelHandlers}
+              testID="model-section-embedding"
+              ref={sectionRefs?.embedding}
+            />
           </View>
         </View>
       </AccordionContent>
