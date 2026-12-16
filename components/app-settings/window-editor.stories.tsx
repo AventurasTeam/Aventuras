@@ -265,6 +265,24 @@ export const SavesTheTypedFigure: Story = {
   },
 }
 
+/** An ordinary close hands focus back to the chip: Escape, then Save. */
+export const ClosingReturnsFocusToTheChip: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const chip = screen.getByRole('button', { name: CHIP.detected })
+    await openFromChip(CHIP.detected)
+    await userEvent.keyboard('{Escape}')
+    await expectClosed()
+    await waitFor(() => expect(chip).toHaveFocus(), WAIT)
+
+    const dialog = await openFromChip(CHIP.detected)
+    await userEvent.type(within(dialog).getByLabelText(COPY.input), '8192')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await expectClosed()
+    await waitFor(() => expect(chip).toHaveFocus(), WAIT)
+  },
+}
+
 /** Enter in the field saves too, once. */
 export const SavesOnEnter: Story = {
   play: async ({ args }) => {

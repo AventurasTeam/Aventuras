@@ -111,6 +111,12 @@ function EditorBody({
   )
 }
 
+// An editor closed because another opened would pull focus back to its trigger, out of the new
+// editor, which then dismisses itself.
+function keepFocusInAnotherDialog(event: Event): void {
+  if (document.activeElement?.closest('[role="dialog"]') != null) event.preventDefault()
+}
+
 function PopoverArm({
   title,
   trigger,
@@ -133,7 +139,12 @@ function PopoverArm({
     whenGone: () => Promise.resolve(),
   }))
   return (
-    <Popover ariaLabelledBy={headingId} onOpenChange={changeOpen} style={ROOT_STYLE}>
+    <Popover
+      ariaLabelledBy={headingId}
+      onOpenChange={changeOpen}
+      onCloseAutoFocus={keepFocusInAnotherDialog}
+      style={ROOT_STYLE}
+    >
       <PopoverTrigger ref={triggerRef} asChild>
         {trigger}
       </PopoverTrigger>
