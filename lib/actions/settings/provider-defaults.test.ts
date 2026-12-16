@@ -261,6 +261,122 @@ describe('buildProfileSeedOps', () => {
   })
 })
 
+describe('buildProfileSeedOps — the shipped entries', () => {
+  const FAST_DESCRIPTION = 'Cheap and quick, for routine agent tasks'
+  const HEAVY_DESCRIPTION = 'Deeper reasoning, for chapter close'
+  const shipped = (provider: ProviderInstance) => buildProfileSeedOps({ provider }, t.db)
+
+  beforeEach(async () => {
+    await seedRow({ providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id })
+  })
+
+  it("seeds Anthropic's entry: its ids, lore-mgmt on Heavy reasoning and every other agent on Fast tasks", async () => {
+    await t.runInTransaction(
+      shipped(withFetchedList(ANTHROPIC, ['claude-opus-5-5', 'claude-sonnet-5-5'])),
+    )
+
+    const { profiles, assignments } = await storedSeed()
+    expect(profiles).toStrictEqual([
+      {
+        id: expect.stringMatching(PROF_ID),
+        kind: 'narrative',
+        name: 'Narrative',
+        modelRef: { providerId: 'prov-a', modelId: 'claude-opus-5-5' },
+      },
+      {
+        id: expect.stringMatching(PROF_ID),
+        kind: 'agent',
+        name: 'Fast tasks',
+        description: FAST_DESCRIPTION,
+        reasoning: 'low',
+        modelRef: { providerId: 'prov-a', modelId: 'claude-sonnet-5-5' },
+      },
+      {
+        id: expect.stringMatching(PROF_ID),
+        kind: 'agent',
+        name: 'Heavy reasoning',
+        description: HEAVY_DESCRIPTION,
+        reasoning: 'high',
+        modelRef: { providerId: 'prov-a', modelId: 'claude-opus-5-5' },
+      },
+    ])
+    const fast = named(profiles, 'Fast tasks').id
+    const heavy = named(profiles, 'Heavy reasoning').id
+    expect(assignments).toStrictEqual({
+      classifier: fast,
+      translation: fast,
+      suggestion: fast,
+      'lore-mgmt': heavy,
+      retrieval: fast,
+      'wizard-assist': fast,
+    })
+  })
+
+  it('seeds every Anthropic default with its model as written when no list was fetched (R25)', async () => {
+    await t.runInTransaction(shipped(ANTHROPIC))
+
+    const { profiles } = await storedSeed()
+    expect(profiles.map((p) => [p.name, p.modelRef?.modelId])).toEqual([
+      ['Narrative', 'claude-opus-5-5'],
+      ['Fast tasks', 'claude-sonnet-5-5'],
+      ['Heavy reasoning', 'claude-opus-5-5'],
+    ])
+  })
+
+  it('seeds every profile on claude-opus-5-5 without a model from a list lacking it, keeping lore-mgmt', async () => {
+    await t.runInTransaction(
+      shipped(withFetchedList(ANTHROPIC, ['claude-sonnet-5-5', 'claude-haiku-5'])),
+    )
+
+    const { profiles, assignments } = await storedSeed()
+    expect(profiles.map((p) => [p.name, p.modelRef?.modelId])).toEqual([
+      ['Narrative', undefined],
+      ['Fast tasks', 'claude-sonnet-5-5'],
+      ['Heavy reasoning', undefined],
+    ])
+    expect(named(profiles, 'Heavy reasoning').reasoning).toBe('high')
+    expect(assignments['lore-mgmt']).toBe(named(profiles, 'Heavy reasoning').id)
+  })
+})
+
+describe('buildProfileSeedOps — a name an entry holds twice', () => {
+  const FAST = ANTHROPIC_DEFAULTS.agentProfiles[0]
+  const tableWith = (
+    agentProfiles: ProviderTypeDefaults['agentProfiles'],
+  ): ProviderDefaultsTable => ({
+    anthropic: {
+      ...ANTHROPIC_DEFAULTS,
+      agentProfiles,
+      defaultAssignments: { classifier: FAST.name },
+    },
+  })
+
+  it.each<[string, ProviderTypeDefaults['agentProfiles'], string]>([
+    ['two agent profiles of one name', [FAST, { ...FAST, description: 'Again' }], 'Fast tasks'],
+    ['an agent profile named Narrative', [FAST, { ...FAST, name: 'Narrative' }], 'Narrative'],
+    [
+      'names that differ only by case and edge spaces',
+      [FAST, { ...FAST, name: ' fast tasks ' }],
+      ' fast tasks ',
+    ],
+  ])('throws on %s', (_label, agentProfiles, name) => {
+    expect(() =>
+      buildProfileSeedOps({ provider: ANTHROPIC, table: tableWith(agentProfiles) }, t.db),
+    ).toThrow(`Provider defaults name "${name}" twice`)
+  })
+
+  it('refuses the reset before it writes anything', async () => {
+    await seedRow({ providers: [ANTHROPIC], defaultProviderId: ANTHROPIC.id })
+    const before = rawSeed()
+
+    await expect(
+      resetProfiles(ctx(), { table: tableWith([FAST, { ...FAST, description: 'Again' }]) }),
+    ).rejects.toThrow('Provider defaults name "Fast tasks" twice')
+
+    expect(rawSeed()).toEqual(before)
+  })
+})
+
 describe('resetProfiles', () => {
   it("re-seeds from the default provider's listed ids and replaces both columns", async () => {
     await seedRow({

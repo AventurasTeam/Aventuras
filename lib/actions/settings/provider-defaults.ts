@@ -24,10 +24,23 @@ export type ResetProfilesResult =
 
 type ProfileSeed = { profiles: ModelProfile[]; assignments: Record<string, string> }
 
+const NARRATIVE_NAME = 'Narrative'
+
+// Assignments resolve by name, and the Profiles tab refuses a name another profile has ignoring
+// case, so a repeated name would seed a profile that can't be assigned or saved.
+function assertNamesUnique(entry: ProviderTypeDefaults): void {
+  const seen = new Set<string>()
+  for (const name of [NARRATIVE_NAME, ...entry.agentProfiles.map((profile) => profile.name)]) {
+    const folded = name.trim().toLowerCase()
+    if (seen.has(folded)) throw new Error(`Provider defaults name "${name}" twice`)
+    seen.add(folded)
+  }
+}
+
 function unsetSeed(): ProfileSeed {
   return {
     profiles: [
-      modelProfileSchema.parse({ id: generateId('prof'), kind: 'narrative', name: 'Narrative' }),
+      modelProfileSchema.parse({ id: generateId('prof'), kind: 'narrative', name: NARRATIVE_NAME }),
     ],
     assignments: {},
   }
@@ -38,6 +51,7 @@ function entrySeed(
   providerId: string,
   modelIds: readonly string[],
 ): ProfileSeed {
+  assertNamesUnique(entry)
   const listed = new Set(modelIds)
   // An empty list is unknown, not wrong (R25): only a list that lacks the model leaves it unset.
   const modelRefOf = (modelId: string) =>
@@ -47,7 +61,7 @@ function entrySeed(
     ...modelRefOf(entry.narrative.modelId),
     id: generateId('prof'),
     kind: 'narrative',
-    name: 'Narrative',
+    name: NARRATIVE_NAME,
   })
   const agents = entry.agentProfiles.map(({ name, description, defaults }) =>
     modelProfileSchema.parse({
@@ -76,7 +90,8 @@ function entrySeed(
 
 /**
  * The profiles and assignments a provider's type seeds, as one `UPDATE` replacing both columns;
- * runs nothing. A type with no entry seeds one unset narrative profile and no assignments.
+ * runs nothing. A type with no entry seeds one unset narrative profile and no assignments. Throws
+ * on an entry that names a profile twice (trimmed, ignoring case) or assigns an unknown name.
  */
 export function buildProfileSeedOps(
   input: {
