@@ -663,6 +663,31 @@ describe('retrieval phase — the run-time dim probe', () => {
     expect(lastParams().dim).toBe(1536)
   })
 
+  it('disposes the bound when a failed probe ends the phase before the pass', async () => {
+    await seedUnprobedProviderStory()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let armed = -1
+    configureRunTimeEmbeddingProbe(async () => {
+      armed = vi.getTimerCount()
+      return { ok: false, kind: 'call', message: 'HTTP 503' }
+    })
+
+    const { result } = await runRetrievalPhase()
+
+    expect(result).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'init',
+        detail: 'embedder dim probe failed for model text-embedding-3-small: HTTP 503',
+        staleCount: null,
+      },
+    })
+    expect(armed).toBe(1)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(runRetrievalMock).not.toHaveBeenCalled()
+  })
+
   it('reports a cancel that lands during the probe as aborted, running no pass', async () => {
     await seedUnprobedProviderStory()
     const controller = new AbortController()

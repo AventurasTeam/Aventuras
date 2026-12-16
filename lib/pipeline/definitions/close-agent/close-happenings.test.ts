@@ -882,7 +882,8 @@ describe('the range embed bound', () => {
 })
 
 describe('the run-time dim probe in the range embed', () => {
-  it('probes an unprobed provider embedder under the range bound, and disposes the bound on its failure', async () => {
+  /** A pair to embed on a provider-backed story whose model has no cached dimension. */
+  async function seedUnprobedPair(): Promise<void> {
     await seedPair()
     await fx.ctx.db
       .update(stories)
@@ -896,6 +897,10 @@ describe('the run-time dim probe in the range embed', () => {
       })
       .where(eq(stories.id, fx.storyId))
     await rehydrateStories(fx.ctx.db)
+  }
+
+  it('probes an unprobed provider embedder under the range bound', async () => {
+    await seedUnprobedPair()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const probe = vi.fn<RunTimeEmbeddingProbe>(async (_provider, _modelId, signal) => {
       vi.advanceTimersByTime(300_000)
@@ -913,6 +918,27 @@ describe('the run-time dim probe in the range embed', () => {
       },
     })
     expect(probe).toHaveBeenCalledTimes(1)
+  })
+
+  it('disposes the bound when a failed probe ends the step before the sync stage', async () => {
+    await seedUnprobedPair()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let armed = -1
+    configureRunTimeEmbeddingProbe(async () => {
+      armed = vi.getTimerCount()
+      return { ok: false, kind: 'call', message: 'HTTP 503' }
+    })
+
+    expect(await runStep(phaseOf())).toEqual({
+      status: 'failed',
+      error: {
+        kind: 'embedder',
+        reason: 'init',
+        detail: 'embedder dim probe failed for model embed-close: HTTP 503',
+        staleCount: null,
+      },
+    })
+    expect(armed).toBe(1)
     expect(vi.getTimerCount()).toBe(0)
   })
 })
