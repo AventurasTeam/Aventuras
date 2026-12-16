@@ -110,6 +110,8 @@ describe('snapToStep', () => {
     [0.7000000000000001, 0, 0.05, 0.7],
     [4100, 256, 256, 4096],
     [7, 5, 5, 5],
+    [300, 5, 10, 305],
+    [1.4, 0.5, 1, 1.5],
   ])('snaps %s on a grid from %s by %s to %s', (value, min, step, expected) => {
     expect(snapToStep(value, { min, step })).toBe(expected)
   })
