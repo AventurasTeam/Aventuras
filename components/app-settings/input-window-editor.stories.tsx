@@ -1,0 +1,224 @@
+import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
+import { View } from 'react-native'
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+
+import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import { t } from '@/lib/i18n'
+import { toastStore, type ToastItem } from '@/lib/toast'
+
+import { InputWindowEditor } from './input-window-editor'
+import type { WindowWriteOutcome } from './window-editor'
+
+// CI runs plays several times slower than local; every wait uses this.
+const WAIT = { timeout: 5000 }
+const MODEL = 'nomic-embed-text'
+
+const COPY = {
+  title: t('settings:providers.inputWindow.title', { model: MODEL }),
+  label: t('settings:providers.inputWindow.label'),
+  save: t('settings:providers.inputWindow.save'),
+  clear: t('settings:providers.inputWindow.clear'),
+  invalid: t('settings:providers.inputWindow.invalid'),
+  writeFailed: t('settings:providers.inputWindow.writeFailed'),
+  setFailed: t('settings:immediate.failed.setInputWindow'),
+}
+// The embedder's assumed window, in every spelling the chip or editor could show it.
+const ASSUMED = /8,?192|8k/i
+
+const meta: Meta<typeof InputWindowEditor> = {
+  title: 'Compounds/AppSettings/InputWindowEditor',
+  component: InputWindowEditor,
+  parameters: { layout: 'padded' },
+  decorators: [
+    (Story) => (
+      // Room below the row for the Popover to open in.
+      <View className="min-h-[480px] w-full gap-3">
+        <TierMark />
+        <View className="min-h-touch w-full flex-row items-center justify-end">
+          <Story />
+        </View>
+      </View>
+    ),
+  ],
+  args: {
+    modelId: MODEL,
+    maxInputTokens: undefined,
+    onWrite: fn(async (): Promise<WindowWriteOutcome> => 'ok'),
+  },
+}
+export default meta
+type Story = StoryObj<typeof InputWindowEditor>
+
+/** A promise the play settles itself; `beforeEach` makes a fresh one per story. */
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((settle) => {
+    resolve = settle
+  })
+  return { promise, resolve }
+}
+
+let heldWrite = deferred<WindowWriteOutcome>()
+
+/** The toasts shown from now on, as `[severity, message]`. */
+function watchToasts(): { read: () => [string, string][]; stop: () => void } {
+  toastStore.__reset()
+  let shown: ToastItem[] = []
+  const stop = toastStore.subscribe((next) => {
+    shown = next
+  })
+  return { read: () => shown.map((item) => [item.severity, item.message]), stop }
+}
+
+const isDisabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true'
+
+async function openEditor(): Promise<HTMLElement> {
+  await userEvent.click(screen.getByTestId('model-input-window-chip'))
+  const dialog = await screen.findByRole('dialog', { name: COPY.title }, WAIT)
+  await waitFor(() => expect(dialog).toBeVisible(), WAIT)
+  return dialog
+}
+
+async function expectClosed() {
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: COPY.title })).toBeNull(), WAIT)
+}
+
+/** Unset: the dashed unknown chip, and no figure in it, its name, or the editor. */
+export const UnsetShowsNoFigure: Story = {
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const chip = screen.getByTestId('model-input-window-chip')
+    await expect(chip).toHaveAttribute('aria-label', 'Input window: unknown')
+    await expect(chip).toHaveTextContent('in ?')
+    await expect(chip).not.toHaveTextContent(ASSUMED)
+    expect(chip.getAttribute('aria-label')).not.toMatch(ASSUMED)
+    await expect(chip).toHaveClass('border-dashed')
+    expect(within(chip).queryByTestId('input-window-chip-mark')).toBeNull()
+
+    const dialog = await openEditor()
+    const field = within(dialog).getByLabelText(COPY.label)
+    await expect(field).toHaveValue('')
+    expect(field.getAttribute('placeholder') ?? '').not.toMatch(ASSUMED)
+    await expect(dialog).not.toHaveTextContent(ASSUMED)
+    expect(within(dialog).queryByRole('button', { name: COPY.clear })).toBeNull()
+  },
+}
+
+/** Set: the user's figure, filled and marked. */
+export const SetReadsAsSetByYou: Story = {
+  args: { maxInputTokens: 512 },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const chip = screen.getByTestId('model-input-window-chip')
+    await expect(chip).toHaveAttribute('aria-label', 'Input window: 512 tokens, set by you')
+    await expect(chip).toHaveTextContent('512')
+    await expect(chip).not.toHaveClass('border-dashed')
+    await expect(within(chip).getByTestId('input-window-chip-mark')).toBeInTheDocument()
+  },
+}
+
+/** A typed figure saves and closes. */
+export const SavesTheTypedFigure: Story = {
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    const save = within(dialog).getByRole('button', { name: COPY.save })
+    expect(isDisabled(save)).toBe(true)
+    await userEvent.type(within(dialog).getByLabelText(COPY.label), '512')
+    expect(isDisabled(save)).toBe(false)
+    await userEvent.click(save)
+    await expectClosed()
+    await expect(args.onWrite).toHaveBeenCalledTimes(1)
+    await expect(args.onWrite).toHaveBeenCalledWith(512)
+  },
+}
+
+/** A set figure: the field holds it, Save waits for a change, Clear removes it. */
+export const ClearRemovesTheFigure: Story = {
+  args: { maxInputTokens: 512 },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await expect(within(dialog).getByLabelText(COPY.label)).toHaveValue('512')
+    expect(isDisabled(within(dialog).getByRole('button', { name: COPY.save }))).toBe(true)
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.clear }))
+    await expectClosed()
+    await expect(args.onWrite).toHaveBeenCalledTimes(1)
+    await expect(args.onWrite).toHaveBeenCalledWith(null)
+  },
+}
+
+/** A fraction is no window: the error shows and Save stays off. */
+export const RefusesAFraction: Story = {
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await userEvent.type(within(dialog).getByLabelText(COPY.label), '1.5')
+    await expect(within(dialog).getByText(COPY.invalid)).toBeVisible()
+    expect(isDisabled(within(dialog).getByRole('button', { name: COPY.save }))).toBe(true)
+    await expect(args.onWrite).not.toHaveBeenCalled()
+  },
+}
+
+/** A failed write keeps the editor open with its error. */
+export const FailedWriteStaysOpen: Story = {
+  args: { onWrite: fn(async (): Promise<WindowWriteOutcome> => 'failed') },
+  play: async () => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    await userEvent.type(within(dialog).getByLabelText(COPY.label), '2048')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await expect(await within(dialog).findByText(COPY.writeFailed, {}, WAIT)).toBeVisible()
+    await expect(dialog).toBeVisible()
+  },
+}
+
+/** Chromium blurs a button as it disables; the field must hold focus while Save runs. */
+export const FocusStaysInTheEditorWhileSaving: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openEditor()
+    const field = within(dialog).getByLabelText(COPY.label)
+    await userEvent.type(field, '512')
+    const save = within(dialog).getByRole('button', { name: COPY.save })
+    save.focus()
+    await expect(save).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(args.onWrite).toHaveBeenCalledTimes(1), WAIT)
+    await waitFor(() => expect(isDisabled(save)).toBe(true), WAIT)
+    await expect(field).toHaveFocus()
+
+    heldWrite.resolve('ok')
+    await expectClosed()
+  },
+}
+
+/** A write that fails after the editor closed has no inline line left to show, so it toasts. */
+export const AWriteFailingAfterTheEditorClosedToasts: Story = {
+  args: { onWrite: fn(() => heldWrite.promise) },
+  beforeEach: () => {
+    heldWrite = deferred()
+  },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const toasts = watchToasts()
+    try {
+      const dialog = await openEditor()
+      await userEvent.type(within(dialog).getByLabelText(COPY.label), '2048')
+      await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+      await waitFor(() => expect(args.onWrite).toHaveBeenCalledTimes(1), WAIT)
+      // A held editor still closes on a press of its trigger.
+      await userEvent.click(screen.getByTestId('model-input-window-chip'))
+      await expectClosed()
+
+      heldWrite.resolve('failed')
+      await waitFor(() => expect(toasts.read()).toEqual([['error', COPY.setFailed]]), WAIT)
+    } finally {
+      toasts.stop()
+    }
+  },
+}

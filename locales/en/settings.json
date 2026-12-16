@@ -241,6 +241,18 @@
       "clear": "Clear",
       "writeFailed": "Couldn't update Matryoshka. Try again."
     },
+    "inputWindow": {
+      "chipSet": "Input window: {{tokens, number}} tokens, set by you",
+      "chipUnset": "Input window: unknown",
+      "chipUnsetLabel": "in ?",
+      "title": "Input window · {{model}}",
+      "label": "Longest input, in tokens",
+      "note": "The longest input this endpoint accepts. No server publishes it: take it from the server's documentation or launch flags.",
+      "invalid": "Enter a whole number of tokens, digits only.",
+      "save": "Save",
+      "clear": "Clear",
+      "writeFailed": "Couldn't update the input window. Try again."
+    },
     "landing": {
       "modelNotInText": "{{model}} isn't a text model on {{provider}}.",
       "providerGone": "The provider that link named no longer exists."
@@ -258,7 +270,8 @@
       "clearDetectedWindow": "Couldn't clear the detected context window.",
       "addCustomModel": "Couldn't add the model id.",
       "removeCustomModel": "Couldn't remove the model id.",
-      "setMatryoshka": "Couldn't save the Matryoshka settings."
+      "setMatryoshka": "Couldn't save the Matryoshka settings.",
+      "setInputWindow": "Couldn't save the input window."
     }
   },
   "embedding": {
