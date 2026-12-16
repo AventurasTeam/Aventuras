@@ -30,6 +30,11 @@ export type RowEditorProps = {
   children: ReactNode
   actions: ReactNode
   onOpenChange?: (open: boolean) => void
+  /**
+   * While true, an outside or scrim press, a drag, Escape or Android back leaves it open, as a
+   * pending write needs (overlays.md); the handle's `close` still closes it.
+   */
+  holdOpen?: boolean
   ref?: Ref<RowEditorHandle>
 }
 
@@ -103,6 +108,7 @@ function PopoverArm({
   children,
   actions,
   onOpenChange,
+  holdOpen = false,
   ref,
   headingId,
 }: RowEditorProps & HeadingProps) {
@@ -121,7 +127,7 @@ function PopoverArm({
       <PopoverTrigger ref={triggerRef} asChild>
         {trigger}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent align="end" className="w-72" dismissable={!holdOpen}>
         <EditorBody title={title} actions={actions} headingId={headingId}>
           {children}
         </EditorBody>
@@ -143,6 +149,7 @@ function SheetArm({
   children,
   actions,
   onOpenChange,
+  holdOpen = false,
   ref,
   headingId,
   awaitExit,
@@ -166,7 +173,7 @@ function SheetArm({
   return (
     <Sheet open={open} onOpenChange={changeOpen} ariaLabelledBy={headingId} style={ROOT_STYLE}>
       <SheetTrigger asChild>{trigger}</SheetTrigger>
-      <SheetContent size="auto" onDismissed={dismissed}>
+      <SheetContent size="auto" dismissable={!holdOpen} onDismissed={dismissed}>
         <PresenceMark
           onChange={(mounted) => {
             presented.current = mounted

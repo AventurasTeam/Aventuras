@@ -16,6 +16,7 @@ import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import type { GenerationWindow } from '@/lib/ai'
 import { t } from '@/lib/i18n'
+import { toast } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 import { RowEditor, type RowEditorHandle } from './row-editor'
@@ -41,6 +42,14 @@ export type WindowEditorProps = {
 }
 
 type WindowWrite = 'save' | WindowSecondaryAction
+
+// The copy of a write that fails once the editor, and its inline line, has gone.
+const FAILED_AFTER_CLOSE = {
+  save: 'settings:immediate.failed.setWindow',
+  'reset-to-detected': 'settings:immediate.failed.setWindow',
+  clear: 'settings:immediate.failed.setWindow',
+  'clear-detected': 'settings:immediate.failed.clearDetectedWindow',
+} as const satisfies Record<WindowWrite, string>
 
 const SECONDARY_LABEL = {
   'reset-to-detected': 'settings:providers.models.window.resetToDetected',
@@ -110,7 +119,8 @@ function WindowChip({ figure, className, ...slotProps }: WindowChipProps): React
 
 /**
  * The window chip and its editor (app-settings.md → Context window). Each write is the caller's
- * and commits at once; `failed` keeps the editor open with an inline error.
+ * and commits at once, holding the editor open while it runs; `failed` keeps the editor open with
+ * an inline error, or toasts when a programmatic close took the editor first.
  */
 export function WindowEditor({
   modelId,
@@ -123,6 +133,7 @@ export function WindowEditor({
   const actionSize = useTier() === 'phone' ? 'md' : 'sm'
   const editor = useRef<RowEditorHandle>(null)
   const running = useRef(false)
+  const isOpen = useRef(false)
   const fieldId = useId()
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState<WindowWrite | null>(null)
@@ -142,6 +153,7 @@ export function WindowEditor({
 
   // Each open starts from the stored figure, with no error left from the last one.
   const changeOpen = (open: boolean) => {
+    isOpen.current = open
     if (open) {
       setDraft(configured === undefined ? '' : String(configured))
       setFailed(false)
@@ -164,8 +176,9 @@ export function WindowEditor({
     }
     running.current = false
     setBusy(null)
-    if (outcome === 'failed') setFailed(true)
-    else void editor.current?.close()
+    if (outcome !== 'failed') void editor.current?.close()
+    else if (isOpen.current) setFailed(true)
+    else toast.error(t(FAILED_AFTER_CLOSE[kind]))
   }
 
   const save = () => {
@@ -186,6 +199,7 @@ export function WindowEditor({
       title={t('settings:providers.models.window.title', { model: modelId })}
       trigger={<WindowChip figure={rowWindow.window} />}
       onOpenChange={changeOpen}
+      holdOpen={busy !== null}
       actions={
         <>
           {secondary !== null ? (

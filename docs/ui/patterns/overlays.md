@@ -501,7 +501,7 @@ content as closing and step 3 skips a row inside it.
   onOpenAutoFocus onCloseAutoFocus
 >
   <PopoverTrigger asChild>...</PopoverTrigger>
-  <PopoverContent side align sideOffset accessibilityRole>
+  <PopoverContent side align sideOffset accessibilityRole dismissable>
     {children}
   </PopoverContent>
 </Popover>
@@ -533,6 +533,11 @@ namespace.
   with arrow-key menuitem navigation). Drives both Content's role
   and Trigger's `aria-haspopup`; see
   [Popover — ARIA contract](#popover--aria-contract) below.
+- `<PopoverContent dismissable?>` — `boolean`, default `true`.
+  `false` holds the popover open against an outside press and, on
+  web, Escape and focus leaving it, as Sheet's `dismissable` does: set
+  it for a pending save. A trigger press and `TriggerRef.close()`
+  still close it.
 - `ariaLabel?: string` / `ariaLabelledBy?: string` /
   `ariaDescribedBy?: string` — same routing as Sheet's; see
   [Popover — ARIA contract](#popover--aria-contract).

@@ -401,7 +401,9 @@ detected value, or **`Clear detected`** when only a detected value is
 present (deleting `cachedModels[i].capabilities.contextWindow` back to
 `ctx ?` so a stale router figure can be dropped without hardcoding an
 override). Custom model ids carry the chip too: their figure is stored
-by model id on the provider, not on the catalog row.
+by model id on the provider, not on the catalog row. A write holds the
+editor open while it runs; one that fails shows its error in the
+editor, or as a toast when the editor closed before it failed.
 
 Lowering a figure below the model's maximum caps every role using the
 model: narrative calls past it are refused rather than shortened. A

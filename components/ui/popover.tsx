@@ -104,6 +104,11 @@ type PopoverContentProps = Omit<
 > & {
   portalHost?: string
   accessibilityRole?: PopoverRole
+  /**
+   * `false` holds the popover open against an outside press and, on web, Escape and focus moving
+   * out, for a pending action. A trigger press or `TriggerRef.close()` still closes it.
+   */
+  dismissable?: boolean
 }
 
 const POPOVER_EDGE_GAP_PX = 8
@@ -114,6 +119,9 @@ function PopoverContent({
   sideOffset = 4,
   portalHost,
   accessibilityRole = 'dialog',
+  dismissable = true,
+  onInteractOutside,
+  onEscapeKeyDown,
   ...props
 }: PopoverContentProps) {
   const { ariaLabel, ariaLabelledBy, ariaDescribedBy, onOpenAutoFocus, onCloseAutoFocus, setRole } =
@@ -126,7 +134,18 @@ function PopoverContent({
   // aria-describedby and onCloseAutoFocus are web-only — absent from the native API surface.
   const webProps =
     Platform.OS === 'web'
-      ? ({ 'aria-describedby': ariaDescribedBy, onCloseAutoFocus } as object)
+      ? ({
+          'aria-describedby': ariaDescribedBy,
+          onCloseAutoFocus,
+          onInteractOutside: (event: Parameters<NonNullable<typeof onInteractOutside>>[0]) => {
+            onInteractOutside?.(event)
+            if (!dismissable) event.preventDefault()
+          },
+          onEscapeKeyDown: (event: KeyboardEvent) => {
+            onEscapeKeyDown?.(event)
+            if (!dismissable) event.preventDefault()
+          },
+        } as object)
       : null
 
   return (
@@ -137,6 +156,7 @@ function PopoverContent({
             — lifting the overlay is the only thing that raises it
             (lessons-learned/rnweb-view-stacking-context.md). */}
         <PopoverPrimitive.Overlay
+          closeOnPress={dismissable}
           style={
             Platform.OS === 'web'
               ? ({ zIndex: 100 } as ViewStyle)

@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
 
-import { pressSheetScrim } from '@/components/ui/sheet-scrim-probe'
+import { pressSheetScrim, SHEET_NO_CLOSE_MS } from '@/components/ui/sheet-scrim-probe'
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import { useTier } from '@/hooks/use-tier'
 import type { ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
+import { toastStore, type ToastItem } from '@/lib/toast'
 
 import { LONGEST_FIXTURE_ID } from './model-fixtures'
 import type { RowEditorHandle } from './row-editor'
@@ -57,6 +58,8 @@ const COPY = {
   clearDetected: t('settings:providers.models.window.clearDetected'),
   invalid: t('settings:providers.models.window.invalid'),
   writeFailed: t('settings:providers.models.window.writeFailed'),
+  setWindowFailed: t('settings:immediate.failed.setWindow'),
+  clearDetectedFailed: t('settings:immediate.failed.clearDetectedWindow'),
 }
 const title = (modelId: string = MODEL) =>
   t('settings:providers.models.window.title', { model: modelId })
@@ -65,6 +68,9 @@ const CHIP = {
   detected: t('settings:providers.models.window.chip.detected', { tokens: 65_536 }),
   unknown: t('settings:providers.models.window.chip.unknown'),
 }
+
+// Long enough for a close the editor should have refused to have landed.
+const settle = (ms = 300) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const isDisabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true'
 const inPopover = (element: Element) =>
@@ -213,6 +219,22 @@ async function waitForSheetSettled(dialog: HTMLElement) {
   }, WAIT)
 }
 
+/** The toasts shown from now on, as `[severity, message]`. */
+function watchToasts(): { read: () => [string, string][]; stop: () => void } {
+  let shown: ToastItem[] = []
+  const stop = toastStore.subscribe((next) => {
+    shown = next
+  })
+  return { read: () => shown.map((item) => [item.severity, item.message]), stop }
+}
+
+/** A write the play settles: `held.resolve(outcome)`. */
+let held = Promise.withResolvers<WindowWriteOutcome>()
+const holdWrites = () => {
+  held = Promise.withResolvers<WindowWriteOutcome>()
+  toastStore.__reset()
+}
+
 /** Save writes the typed figure and closes; the field starts empty with the detected placeholder. */
 export const SavesTheTypedFigure: Story = {
   play: async ({ args }) => {
@@ -326,7 +348,7 @@ export const AnUnknownWindowOffersNoSecondary: Story = {
   },
 }
 
-/** Review Focus 1: a separator, a suffix or an exponent is refused with a reason, never cut short. */
+/** A separator, a suffix or an exponent is refused with a reason, never cut short. */
 export const RefusesAMalformedFigure: Story = {
   play: async ({ args }) => {
     await waitForTier('desktop', WAIT)
@@ -356,7 +378,9 @@ export const RefusesAMalformedFigure: Story = {
 /** A failed Save keeps the editor and the typed figure, with the error; the next open starts over. */
 export const AFailedSaveKeepsItOpen: Story = {
   args: { onSave: fn(async (): Promise<WindowWriteOutcome> => 'failed') },
+  beforeEach: () => toastStore.__reset(),
   play: async ({ args }) => {
+    const toasts = watchToasts()
     await waitForTier('desktop', WAIT)
     const dialog = await openFromChip(CHIP.detected)
     const field = within(dialog).getByLabelText(COPY.input)
@@ -368,6 +392,8 @@ export const AFailedSaveKeepsItOpen: Story = {
     await expect(field).toHaveFocus()
     expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
     await expect(args.onOpenChange).not.toHaveBeenCalledWith(false)
+    expect(toasts.read()).toEqual([])
+    toasts.stop()
 
     await userEvent.keyboard('{Escape}')
     await expectClosed()
@@ -660,5 +686,98 @@ export const PhoneCloseBeforeThePresentSettlesAtOnce: Story = {
     await expect(args.onOpenChange).toHaveBeenNthCalledWith(1, true)
     await expect(args.onOpenChange).toHaveBeenLastCalledWith(false)
     expect(screen.queryByRole('dialog', { name: title() })).toBeNull()
+  },
+}
+
+/** overlays.md: a pending save holds the Popover against an outside click and Escape. */
+export const AHeldSaveRefusesAnOutsideClose: Story = {
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await userEvent.type(within(dialog).getByLabelText(COPY.input), '4096')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(4_096), WAIT)
+
+    await userEvent.click(closeStatus())
+    await userEvent.keyboard('{Escape}')
+    await settle()
+    expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
+    await expect(args.onOpenChange).not.toHaveBeenCalledWith(false)
+
+    held.resolve('ok')
+    await expectClosed()
+  },
+}
+
+/** Phone: a pending save holds the Sheet against a scrim press. */
+export const PhoneAHeldSaveRefusesTheScrim: Story = {
+  globals: PHONE,
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    await waitForTier('phone', WAIT)
+    const dialog = await openFromChip(CHIP.detected)
+    await waitForSheetSettled(dialog)
+    await userEvent.type(within(dialog).getByLabelText(COPY.input), '4096')
+    await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(4_096), WAIT)
+
+    await pressSheetScrim(closeStatus())
+    await new Promise((resolve) => setTimeout(resolve, SHEET_NO_CLOSE_MS))
+    expect(screen.getByRole('dialog', { name: title() })).toBe(dialog)
+    await expect(args.onOpenChange).not.toHaveBeenCalledWith(false)
+
+    held.resolve('ok')
+    await waitFor(() => expect(args.onOpenChange).toHaveBeenLastCalledWith(false), WAIT)
+  },
+}
+
+/** A Save that fails after the editor closed has no inline line to show, so it toasts. */
+export const ASaveFailingAfterTheEditorClosedToasts: Story = {
+  args: { onSave: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    const toasts = watchToasts()
+    try {
+      await waitForTier('desktop', WAIT)
+      const dialog = await openFromChip(CHIP.detected)
+      await userEvent.type(within(dialog).getByLabelText(COPY.input), '4096')
+      await userEvent.click(within(dialog).getByRole('button', { name: COPY.save }))
+      await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(4_096), WAIT)
+      closeThroughHandle()
+      await expectClosed()
+
+      held.resolve('failed')
+      await waitFor(() => expect(toasts.read()).toEqual([['error', COPY.setWindowFailed]]), WAIT)
+    } finally {
+      toasts.stop()
+    }
+  },
+}
+
+/** `Clear detected` failing after the close toasts its own copy. */
+export const AClearDetectedFailingAfterTheEditorClosedToasts: Story = {
+  args: { onSecondary: fn(() => held.promise) },
+  beforeEach: holdWrites,
+  play: async ({ args }) => {
+    const toasts = watchToasts()
+    try {
+      await waitForTier('desktop', WAIT)
+      const dialog = await openFromChip(CHIP.detected)
+      await userEvent.click(within(dialog).getByRole('button', { name: COPY.clearDetected }))
+      await waitFor(() => expect(args.onSecondary).toHaveBeenCalledWith('clear-detected'), WAIT)
+      closeThroughHandle()
+      await expectClosed()
+
+      held.resolve('failed')
+      await waitFor(
+        () => expect(toasts.read()).toEqual([['error', COPY.clearDetectedFailed]]),
+        WAIT,
+      )
+    } finally {
+      toasts.stop()
+    }
   },
 }
