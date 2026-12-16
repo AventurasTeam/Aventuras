@@ -308,13 +308,15 @@ const CASES = {
 } satisfies Record<string, Case>
 
 // Out of the table by design: the boot normalize writes before the first load, the recovery
-// screen's reset returns its hydrate result, the op builders run nothing, and the error classes.
+// screen's reset returns its hydrate result, the op builders run nothing, the value-form probe
+// writes nothing, and the error classes.
 const EXCLUDED = [
   'AppSettingsStaleReferenceError',
   'AppSettingsStaleStoreError',
   'addProviderOps',
   'buildProfileSeedOps',
   'normalizeAppSettingsRow',
+  'probeEmbeddingDimForProvider',
   'resetAppSettings',
 ]
 

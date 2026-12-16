@@ -21,6 +21,7 @@ export {
 export { setDebugLevelEnabled, setDiagnosticsEnabled } from './diagnostics'
 export {
   ensureProviderEmbeddingDim,
+  probeEmbeddingDimForProvider,
   probeProviderEmbeddingDim,
   setEmbedderDefaults,
   type ProviderEmbeddingDimInput,

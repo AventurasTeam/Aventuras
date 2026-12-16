@@ -119,6 +119,7 @@ export {
   duplicateProfile,
   ensureProviderEmbeddingDim,
   normalizeAppSettingsRow,
+  probeEmbeddingDimForProvider,
   probeProviderEmbeddingDim,
   quickWireModel,
   recordProviderEmbeddingDim,
@@ -152,8 +153,11 @@ export {
   type FetchedCatalog,
   type GuardedWriteResult,
   type ProfilePatch,
+  type ProviderEmbeddingDimInput,
+  type ProviderEmbeddingDimResult,
   type ProviderPatch,
   type ResetProfilesResult,
+  type RunEmbedderProbe,
 } from './settings'
 export {
   createStoryWithBranch,
