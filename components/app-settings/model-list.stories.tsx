@@ -635,6 +635,7 @@ export const AddCustomIgnoresASecondSubmit: Story = {
   },
 }
 
+/** A failed add keeps the text, and a second submit tries again. */
 export const AddCustomKeepsTheTextWhenItFails: Story = {
   args: { handlers: handlers({ addCustomId: fn(async () => false) }) },
   beforeEach: seed([SMALL]),
@@ -646,6 +647,28 @@ export const AddCustomKeepsTheTextWhenItFails: Story = {
     await waitFor(() => expect(args.handlers.addCustomId).toHaveBeenCalledTimes(1), WAIT)
     await settle()
     expect(input).toHaveValue('new-model')
+    await userEvent.type(input, '{Enter}')
+    await waitFor(() => expect(args.handlers.addCustomId).toHaveBeenCalledTimes(2), WAIT)
+  },
+}
+
+/** Once an add lands, the next id adds too. */
+export const AddCustomTakesTheNextIdAfterOneLands: Story = {
+  args: { handlers: handlers() },
+  beforeEach: seed([SMALL]),
+  play: async ({ args }) => {
+    await expandSection('text')
+    await userEvent.click(screen.getByRole('button', { name: ADD.open }))
+    const input = await screen.findByRole('textbox', { name: ADD.input }, WAIT)
+    await userEvent.type(input, 'new-model{Enter}')
+    await waitFor(() => expect(input).toHaveValue(''), WAIT)
+    await userEvent.type(input, 'other-model{Enter}')
+    await waitFor(() => expect(args.handlers.addCustomId).toHaveBeenCalledTimes(2), WAIT)
+    expect(args.handlers.addCustomId).toHaveBeenLastCalledWith({
+      ok: true,
+      modelId: 'other-model',
+      writes: [{ kind: 'add-custom' }],
+    })
   },
 }
 
