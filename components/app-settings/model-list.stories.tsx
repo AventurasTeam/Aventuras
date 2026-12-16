@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, screen, userEvent, waitFor, within, type UserEvent } from 'storybook/test'
 
 import { SettingsShell, type RailGroup } from '@/components/shells/settings-shell'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { pressSheetScrim } from '@/components/ui/sheet-scrim-probe'
 import { Text } from '@/components/ui/text'
 import { Toaster } from '@/components/ui/toast'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
+import type { CapabilityOverrideChange } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, type ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore, hydrateAppSettings } from '@/lib/stores'
@@ -27,6 +28,7 @@ import { ProvidersPanel } from './providers-panel'
 import { AppSettingsSaveSessionProvider } from './save-session'
 import type { ProvidersLanding } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import { ROW_SHIFT_QUIET_MS } from './use-row-shift-guard'
 
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
@@ -1007,6 +1009,194 @@ export const ViewAllKeepsTheOpenAddRow: Story = {
     await settle()
     expect(input).not.toHaveFocus()
     expect(input).toHaveValue('draft-id')
+  },
+}
+
+// ── A double press as the rows move ─────────────────────────────────────────
+
+// A section of three, all inline: nothing listed, three custom ids.
+const CUSTOMS: ProviderInstance = {
+  id: 'prov_customs',
+  type: 'openai-compatible',
+  displayName: 'Customs',
+  apiKey: '',
+  endpoint: 'http://localhost:6000/v1',
+  favoriteModelIds: [],
+  customModelIds: ['my-a', 'my-b', 'my-c'],
+}
+// A refresh that lists one model ahead of the custom ids, moving every row down one.
+const CUSTOMS_REFRESHED: ProviderInstance = {
+  ...CUSTOMS,
+  cachedModels: [{ id: 'aardvark', listed: true }],
+  cachedAt: Date.UTC(2026, 11, 1),
+}
+
+/** Rewrites the stored provider, then re-reads the store, as the providers panel's writes do. */
+async function rewriteStored(
+  providerId: string,
+  rewrite: (provider: ProviderInstance) => ProviderInstance,
+): Promise<void> {
+  const { providers } = appSettingsStore.getAppSettings()
+  await seed(
+    providers.map((provider) => (provider.id === providerId ? rewrite(provider) : provider)),
+  )()
+}
+
+/** The row writes as the store sees them: a press moves the rows the way the real write would. */
+function writingHandlers(providerId: string): ModelListHandlers {
+  return handlers({
+    toggleFavorite: fn((modelId: string, favorite: boolean) =>
+      rewriteStored(providerId, (provider) => ({
+        ...provider,
+        favoriteModelIds: favorite
+          ? [...provider.favoriteModelIds, modelId]
+          : provider.favoriteModelIds.filter((id) => id !== modelId),
+      })),
+    ),
+    // The plays here only set a capability.
+    changeCapability: fn((modelId: string, change: CapabilityOverrideChange) =>
+      rewriteStored(providerId, (provider) => ({
+        ...provider,
+        capabilityOverrides: {
+          ...provider.capabilityOverrides,
+          [modelId]: { ...provider.capabilityOverrides?.[modelId], ...change.set },
+        },
+      })),
+    ),
+    removeCustomId: fn((modelId: string) =>
+      rewriteStored(providerId, (provider) => ({
+        ...provider,
+        customModelIds: (provider.customModelIds ?? []).filter((id) => id !== modelId),
+      })),
+    ),
+  })
+}
+
+const storedProvider = (providerId: string) =>
+  appSettingsStore.getAppSettings().providers.find((provider) => provider.id === providerId)
+
+/**
+ * A double-click's two presses at one point: the first on `first`, the second, as soon as `moved`
+ * passes, on whichever control the rows have moved under that point. Resolves that control.
+ */
+async function pressTwiceAsTheRowsMove(
+  user: UserEvent,
+  first: HTMLElement,
+  moved: () => void,
+): Promise<HTMLElement> {
+  const { left, top, width, height } = first.getBoundingClientRect()
+  await user.click(first)
+  await waitFor(moved, { ...WAIT, interval: 5 })
+  const under = document
+    .elementFromPoint(left + width / 2, top + height / 2)
+    ?.closest('[role="button"]')
+  if (!(under instanceof HTMLElement)) throw new Error('No control under the first press')
+  await user.click(under)
+  return under
+}
+
+/** The id of the Text row a control sits in. */
+const textRowOf = (control: HTMLElement) =>
+  control
+    .closest('[data-testid^="model-row-text-"]')
+    ?.getAttribute('data-testid')
+    ?.replace('model-row-text-', '')
+
+/** R12: the second click of a double-click on `×` lands on the next row's `×`, and is dropped. */
+export const DoubleClickOnRemoveTakesOneRow: Story = {
+  args: { providerId: CUSTOMS.id, handlers: writingHandlers(CUSTOMS.id) },
+  beforeEach: seed([CUSTOMS]),
+  play: async ({ args }) => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    await expandSection('text')
+    await waitFor(() => expect(shownTextIds()).toEqual(['my-a', 'my-b', 'my-c']), WAIT)
+    const remove = within(await findRow('text', 'my-a')).getByRole('button', {
+      name: removeLabel('my-a'),
+    })
+
+    const second = await pressTwiceAsTheRowsMove(user, remove, () =>
+      expect(shownTextIds()).toEqual(['my-b', 'my-c']),
+    )
+    expect(textRowOf(second)).toBe('my-b')
+    expect(second).toHaveAccessibleName(removeLabel('my-b'))
+    await settle()
+    expect(args.handlers.removeCustomId).toHaveBeenCalledTimes(1)
+    expect(storedProvider(CUSTOMS.id)?.customModelIds).toEqual(['my-b', 'my-c'])
+
+    // Past the window, a press acts again.
+    await settle(ROW_SHIFT_QUIET_MS)
+    await user.click(second)
+    await waitFor(() => expect(storedProvider(CUSTOMS.id)?.customModelIds).toEqual(['my-c']), WAIT)
+    expect(args.handlers.removeCustomId).toHaveBeenLastCalledWith('my-b')
+  },
+}
+
+/** R12: starring floats the row to the top; the second click lands on the next row's `☆`. */
+export const DoubleClickOnTheStarStarsOneModel: Story = {
+  args: { providerId: CUSTOMS.id, handlers: writingHandlers(CUSTOMS.id) },
+  beforeEach: seed([CUSTOMS]),
+  play: async ({ args }) => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    await expandSection('text')
+    await waitFor(() => expect(shownTextIds()).toEqual(['my-a', 'my-b', 'my-c']), WAIT)
+    const star = within(await findRow('text', 'my-c')).getByRole('button', {
+      name: favoriteLabel('my-c'),
+    })
+
+    const second = await pressTwiceAsTheRowsMove(user, star, () =>
+      expect(shownTextIds()).toEqual(['my-c', 'my-a', 'my-b']),
+    )
+    expect(textRowOf(second)).toBe('my-b')
+    await settle()
+    expect(args.handlers.toggleFavorite).toHaveBeenCalledTimes(1)
+    expect(second).toHaveAccessibleName(favoriteLabel('my-b'))
+    expect(storedProvider(CUSTOMS.id)?.favoriteModelIds).toEqual(['my-c'])
+  },
+}
+
+/** R12: under `🧠`, turning a row's reasoning off filters it out; the next row's `🧠` slides in. */
+export const DoubleClickOnABadgeUnderAChipFlipsOneRow: Story = {
+  args: { providerId: FILTERS.id, handlers: writingHandlers(FILTERS.id) },
+  beforeEach: seed([FILTERS]),
+  play: async ({ args }) => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 })
+    await expandSection('text')
+    await openViewAll(12)
+    await user.click(screen.getByRole('button', { name: CHIP.reasoning }))
+    await waitFor(() => expect(shownTextIds()).toEqual(['m-01', 'm-03']), WAIT)
+    const badge = within(await findRow('text', 'm-01')).getByTestId('model-badge-reasoning')
+
+    const second = await pressTwiceAsTheRowsMove(user, badge, () =>
+      expect(shownTextIds()).toEqual(['m-03']),
+    )
+    expect(textRowOf(second)).toBe('m-03')
+    expect(second).toHaveAttribute('data-testid', 'model-badge-reasoning')
+    await settle()
+    expect(args.handlers.changeCapability).toHaveBeenCalledTimes(1)
+    expect(args.handlers.changeCapability).toHaveBeenCalledWith('m-01', {
+      set: { reasoning: false },
+    })
+    expect(storedProvider(FILTERS.id)?.capabilityOverrides).toEqual({
+      'm-01': { reasoning: false },
+    })
+  },
+}
+
+/** R12: rows a refresh moves, with no write of the section's own behind it, keep every control. */
+export const PressAsARefreshLandsActs: Story = {
+  args: { providerId: CUSTOMS.id },
+  beforeEach: seed([CUSTOMS]),
+  play: async ({ args }) => {
+    await expandSection('text')
+    await waitFor(() => expect(shownTextIds()).toEqual(['my-a', 'my-b', 'my-c']), WAIT)
+
+    await seed([CUSTOMS_REFRESHED])()
+    await waitFor(() => expect(shownTextIds()).toEqual(['aardvark', 'my-a', 'my-b', 'my-c']), {
+      ...WAIT,
+      interval: 5,
+    })
+    await userEvent.click(screen.getByRole('button', { name: removeLabel('my-b') }))
+    await waitFor(() => expect(args.handlers.removeCustomId).toHaveBeenCalledWith('my-b'), WAIT)
   },
 }
 

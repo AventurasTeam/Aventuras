@@ -41,6 +41,7 @@ import { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE, ModelVirtualList } from './model
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
 import type { RowEditorHandle } from './row-editor'
 import { useMountRegistry } from './use-mount-registry'
+import { useRowShiftGuard } from './use-row-shift-guard'
 import { rowWindow, type WindowSecondaryAction } from './window-chip'
 import type { WindowWriteOutcome } from './window-editor'
 
@@ -186,6 +187,7 @@ export function ModelSection({
     seenShownKey.current = shownKey
     void closeTracked(editors, editorFor)
   }, [shownKey, editorFor])
+  const rowWrite = useRowShiftGuard(shownKey)
 
   // Runs after the commit that expanded the section and opened its list, so the list is mounted.
   useEffect(() => {
@@ -300,8 +302,8 @@ export function ModelSection({
   const renderRow = (row: ModelRowData) => {
     const shared = {
       row,
-      onToggleFavorite: () => handlers.toggleFavorite(row.id, !row.favorite),
-      onRemove: row.custom ? () => handlers.removeCustomId(row.id) : undefined,
+      onToggleFavorite: () => rowWrite(() => handlers.toggleFavorite(row.id, !row.favorite)),
+      onRemove: row.custom ? () => rowWrite(() => handlers.removeCustomId(row.id)) : undefined,
     }
     return (
       <View key={row.id} ref={rowRef(row.id)}>
@@ -310,7 +312,7 @@ export function ModelSection({
             {...shared}
             section="text"
             rowWindow={rowWindow(provider, row.id)}
-            onBadgeChange={(change) => handlers.changeCapability(row.id, change)}
+            onBadgeChange={(change) => rowWrite(() => handlers.changeCapability(row.id, change))}
             onSaveWindow={(tokens) => handlers.saveWindow(row.id, tokens)}
             onWindowSecondary={(action) => handlers.windowSecondary(row.id, action)}
             editorRef={editorRef(row.id)}
