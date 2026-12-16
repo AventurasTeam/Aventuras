@@ -6,9 +6,13 @@ import { wizardStore } from '@/lib/stores'
 
 import { MemoryCostDisclosure } from './memory-cost-disclosure'
 
-const MATRYOSHKA_CAPS = { matryoshkaSupported: true, matryoshkaDims: [512, 1024, 2048] }
-// `embeddingDim` only lands once a probe has run, so it is the flag that
-// distinguishes a known ceiling from an unmeasured one.
+// Probed at 3072, so all three rungs sit below native and the disclosure shows.
+const MATRYOSHKA_CAPS = {
+  matryoshkaSupported: true,
+  matryoshkaDims: [512, 1024, 2048],
+  embeddingDim: 3072,
+}
+// Probed lower: 2048 drops off the ladder and is the ceiling a custom dim must stay under.
 const PROBED_CAPS = { ...MATRYOSHKA_CAPS, embeddingDim: 2048 }
 
 const meta: Meta<typeof MemoryCostDisclosure> = {
@@ -142,19 +146,6 @@ export const CustomAboveNativeDimIsRejected: Story = {
     expect(await screen.findByText(/no larger than 2048/)).toBeInTheDocument()
     expect(wizardStore.getWizard().customDimInvalid).toBe(true)
     expect(wizardStore.getWizard().state.effectiveDim).not.toBe(4096)
-  },
-}
-
-// An unprobed model has no ceiling to compare against, so the same value stands.
-export const CustomAboveLadderPassesWhenNativeDimUnknown: Story = {
-  render: () => <MemoryCostDisclosure embeddingBackend="provider" capabilities={MATRYOSHKA_CAPS} />,
-  play: async () => {
-    await userEvent.click(screen.getByRole('button'))
-    await userEvent.click(await screen.findByText('Custom…'))
-    await userEvent.type(await screen.findByTestId('memory-cost-custom'), '4096')
-
-    expect(wizardStore.getWizard().state.effectiveDim).toBe(4096)
-    expect(wizardStore.getWizard().customDimInvalid).toBe(false)
   },
 }
 

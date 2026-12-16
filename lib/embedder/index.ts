@@ -60,6 +60,25 @@ export {
 } from './input-window'
 export type { InputPressure, InputWindow, InputWindowSource } from './input-window'
 
+export {
+  PROJECTED_CHAPTERS,
+  PROJECTED_ROWS,
+  clampEffectiveDim,
+  dimLadder,
+  disclosureVisible,
+  parseMatryoshkaRungs,
+  planMatryoshkaWrite,
+  storagePreviewBytes,
+  suggestedDim,
+  validateCustomDim,
+} from './matryoshka'
+export type {
+  CustomDimResult,
+  MatryoshkaFooterAction,
+  MatryoshkaOverrideWrite,
+  RungParseResult,
+} from './matryoshka'
+
 export { resolveEmbedderGate } from './gate'
 export type { EmbedderGateResult } from './gate'
 

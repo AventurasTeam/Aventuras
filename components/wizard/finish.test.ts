@@ -66,8 +66,8 @@ const EMBED_CTX: FinishEmbedCtx = {
 
 const PROVIDER_MODEL = 'text-embedding-3-large'
 
-// Provider backend on a Matryoshka-capable model — the only shape where an
-// effectiveDim is applicable and threaded into committed settings.
+// Provider backend on a Matryoshka-capable, probed model (native 1536) — the only
+// shape where an effectiveDim is applicable and threaded into committed settings.
 const MATRYOSHKA_PROVIDER_DEFAULTS: FinishAppDefaults = {
   defaultStorySettings: { embeddingBackend: 'provider' },
   embeddingModelId: PROVIDER_MODEL,
@@ -84,7 +84,11 @@ const MATRYOSHKA_PROVIDER_DEFAULTS: FinishAppDefaults = {
       cachedModels: [
         {
           id: PROVIDER_MODEL,
-          capabilities: { matryoshkaSupported: true, matryoshkaDims: [512, 1024, 2048] },
+          capabilities: {
+            matryoshkaSupported: true,
+            matryoshkaDims: [512, 1024],
+            embeddingDim: 1536,
+          },
         },
       ],
     },

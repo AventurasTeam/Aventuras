@@ -7,18 +7,17 @@ import { Input } from '@/components/ui/input'
 import { Text } from '@/components/ui/text'
 import { useTier } from '@/hooks/use-tier'
 import type { ProviderCapabilities, StorySettings } from '@/lib/db'
-import { t } from '@/lib/i18n'
-import { wizardStore } from '@/lib/stores'
-import { cn } from '@/lib/utils'
-
 import {
+  PROJECTED_CHAPTERS,
   dimLadder,
   disclosureVisible,
-  PROJECTED_CHAPTERS,
   storagePreviewBytes,
   suggestedDim,
   validateCustomDim,
-} from './memory-cost-logic'
+} from '@/lib/embedder'
+import { t } from '@/lib/i18n'
+import { wizardStore } from '@/lib/stores'
+import { cn } from '@/lib/utils'
 
 type MemoryCostDisclosureProps = {
   embeddingBackend: StorySettings['embeddingBackend']
@@ -142,7 +141,7 @@ export function MemoryCostDisclosure({
       wizardStore.setEffectiveDim(result.dim)
     } else {
       setCustomError(
-        result.reason === 'above-native' && nativeDim != null
+        result.reason === 'not-below-native' && nativeDim != null
           ? t('wizard:memoryCost.customErrorTooLarge', { max: nativeDim })
           : t('wizard:memoryCost.customError'),
       )

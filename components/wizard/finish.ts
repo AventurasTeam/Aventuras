@@ -29,6 +29,7 @@ import { logger } from '@/lib/diagnostics'
 import {
   EmbedderCallError,
   EmbedderInitError,
+  clampEffectiveDim,
   getCatalogEntry,
   resolveEmbedderConfig,
   resolveEmbedderGate,
@@ -39,7 +40,6 @@ import {
 } from '@/lib/embedder'
 import { checkParentChain, needsLead, parentOfLocations, withPlacement } from '@/lib/world'
 
-import { clampEffectiveDim } from './memory-cost-logic'
 import { activeLead, castPlacement, invalidCastRowIds } from './step-cast-logic'
 import { invalidLoreRowIds, type LabeledPrompt } from './step-world-logic'
 
