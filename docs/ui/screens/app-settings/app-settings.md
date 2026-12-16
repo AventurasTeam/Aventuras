@@ -443,7 +443,8 @@ window Popover/Sheet; if the provider exists but `modelId` is not in
 **Text models**, it expands the provider card and shows an
 informational toast naming the model and provider; if the provider no
 longer exists, it lands on the Providers tab with an informational
-toast.
+toast. A link that also carries `add=1` takes the landing and opens no
+type picker.
 
 ### Override semantic — trust-the-user
 
