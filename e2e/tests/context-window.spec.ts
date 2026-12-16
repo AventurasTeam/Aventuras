@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 
 import type { ProviderInstance } from '@/lib/db'
 
-import { gatedPassReply, passProbe } from '../flows/classifier-pass'
+import { gatedPassReply, heldRun, passProbe } from '../flows/classifier-pass'
 import { waitForTurnTerminal } from '../flows/turn'
 import { currentBranchId, entryIdOf, pollEntryIdOf, queryApp } from '../harness/db'
 import { installEmbedderModel } from '../harness/embedder'
@@ -192,8 +192,7 @@ test.describe('context window — a turn over a configured window', () => {
     expect(await storedWindow(page, SEED_MODEL)).toBe(WINDOW)
 
     await reader.setWindow(entry).click()
-    // Idle story: reaching App Settings shows no guard held the push. system-entry-actions.test.tsx
-    // covers only the fix action's push with a run in flight; the toast's busy case is below.
+    // Idle story: a busy one can't be pressed, since the edit gate disables the entry's fix.
     await page.waitForURL(/\/settings/)
     await expect(appSettings.providersTab(page)).toHaveAttribute('aria-selected', 'true')
     const editor = appSettings.windowEditor(page, SEED_MODEL)
@@ -209,6 +208,36 @@ test.describe('context window — a turn over a configured window', () => {
     await chrome.back(page).click()
     await page.waitForURL(/\/reader-composer\//)
     await expect(reader.setWindow(entry)).toBeVisible()
+  })
+
+  test("its Set window can't be pressed while a run on the story is in flight", async () => {
+    const page = app.window
+    const branchId = await currentBranchId(page, 'story_hero')
+    const entry = reader.row(page, await systemEntryId(page, branchId))
+    const { runOutcome } = passProbe(
+      () => page,
+      () => mock,
+    )
+    const refreshCalls = () => mock.requests.filter((r) => r.agent === 'suggestion-refresh').length
+    await expect(reader.setWindow(entry)).toBeEnabled()
+
+    // The raised window lets a suggestion refresh through to the mock, which holds it: the story
+    // is busy, and the refresh leaves the entry standing.
+    const before = refreshCalls()
+    mock.holdNextStructured('suggestion-refresh')
+    await reader.suggestionRefreshAny(page).click()
+    const refresh = await heldRun(
+      page,
+      { kind: 'suggestion-refresh', storyId: 'story_hero', calls: refreshCalls },
+      before,
+    )
+    // Every run on a story holds the edit gate, which disables the entry's fix: no press reaches
+    // a leave guard while the story is busy.
+    await expect(reader.setWindow(entry)).toBeDisabled()
+
+    mock.releaseStructured()
+    await expect.poll(() => runOutcome(refresh), { timeout: 20_000 }).toBe('completed')
+    await expect(reader.setWindow(entry)).toBeEnabled()
   })
 })
 
