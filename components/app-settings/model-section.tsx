@@ -1,6 +1,5 @@
 import { ChevronDown, ChevronRight, X } from 'lucide-react-native'
 import {
-  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -41,6 +40,7 @@ import {
 import { MODEL_LIST_HEIGHT, MODEL_ROW_ESTIMATE, ModelVirtualList } from './model-virtual-list'
 import type { ModelVirtualListHandle } from './model-virtual-list-types'
 import type { RowEditorHandle } from './row-editor'
+import { useMountRegistry } from './use-mount-registry'
 import { rowWindow, type WindowSecondaryAction } from './window-chip'
 import type { WindowWriteOutcome } from './window-editor'
 
@@ -94,7 +94,6 @@ const ADD_CONTROL = 'add-control'
 const NO_ROWS: readonly ModelRowData[] = []
 
 type Refusal = Extract<CustomIdAddPlan, { ok: false }>['reason']
-type MountWaiter<T> = { resolve: (value: T | null) => void; timer: ReturnType<typeof setTimeout> }
 type PendingReveal = { request: { modelId: string }; resolve: (view: View | null) => void }
 
 const rowKey = (row: ModelRowData): string => row.id
@@ -103,60 +102,6 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
   })
-}
-
-// One cached callback per id: a fresh one each render would detach and reattach every row.
-function useMountRegistry<T>() {
-  const values = useRef(new Map<string, T>())
-  const refs = useRef(new Map<string, (value: T) => () => void>())
-  const waiters = useRef(new Map<string, MountWaiter<T>>())
-
-  const refFor = useCallback((id: string) => {
-    const cached = refs.current.get(id)
-    if (cached !== undefined) return cached
-    const ref = (value: T) => {
-      values.current.set(id, value)
-      const waiter = waiters.current.get(id)
-      if (waiter !== undefined) {
-        waiters.current.delete(id)
-        clearTimeout(waiter.timer)
-        waiter.resolve(value)
-      }
-      return () => {
-        if (values.current.get(id) === value) values.current.delete(id)
-        if (refs.current.get(id) === ref) refs.current.delete(id)
-      }
-    }
-    refs.current.set(id, ref)
-    return ref
-  }, [])
-
-  const get = useCallback((id: string): T | undefined => values.current.get(id), [])
-
-  /** The value once mounted; null after MOUNT_WAIT_MS, or when a later wait replaces it. */
-  const waitFor = useCallback(
-    (id: string) =>
-      new Promise<T | null>((resolve) => {
-        const mounted = values.current.get(id)
-        if (mounted !== undefined) {
-          resolve(mounted)
-          return
-        }
-        const previous = waiters.current.get(id)
-        if (previous !== undefined) {
-          clearTimeout(previous.timer)
-          previous.resolve(null)
-        }
-        const timer = setTimeout(() => {
-          waiters.current.delete(id)
-          resolve(null)
-        }, MOUNT_WAIT_MS)
-        waiters.current.set(id, { resolve, timer })
-      }),
-    [],
-  )
-
-  return { refFor, get, waitFor }
 }
 
 type EditorTracking = { openId: string | null; closing: Promise<void> | null }
@@ -223,9 +168,9 @@ export function ModelSection({
   const listRef = useRef<ModelVirtualListHandle>(null)
   const editors = useRef<EditorTracking>({ openId: null, closing: null })
   const pendingReveal = useRef<PendingReveal | null>(null)
-  const { refFor: rowRef, waitFor: waitForRow } = useMountRegistry<View>()
-  const { refFor: anchorRef, waitFor: waitForAnchor } = useMountRegistry<View>()
-  const { refFor: editorRef, get: editorFor } = useMountRegistry<RowEditorHandle>()
+  const { refFor: rowRef, waitFor: waitForRow } = useMountRegistry<View>(MOUNT_WAIT_MS)
+  const { refFor: anchorRef, waitFor: waitForAnchor } = useMountRegistry<View>(MOUNT_WAIT_MS)
+  const { refFor: editorRef, get: editorFor } = useMountRegistry<RowEditorHandle>(MOUNT_WAIT_MS)
 
   const typeName = t(`settings:providers.types.${provider.type}`)
   const rows = section.available ? section.rows : NO_ROWS

@@ -36,14 +36,15 @@ import { toast } from '@/lib/toast'
 import { AddProviderControl } from './add-provider'
 import { runImmediateWrite } from './immediate-write'
 import type { ModelListHandlers, ModelSectionHandle } from './model-section'
-import type { CustomIdWrite, ModelSectionKind } from './model-sections'
+import type { CustomIdWrite } from './model-sections'
 import { ProviderCard, type ProviderCardRefreshOutcome } from './provider-card'
 import { ProviderDraftSection } from './provider-draft-section'
+import { resolveProvidersLanding, type ProvidersLandingOutcome } from './providers-landing'
 import type { ProvidersLanding } from './settings-links'
 import type { SettingsLinkRequest } from './use-app-settings-tabs'
+import { useMountRegistry } from './use-mount-registry'
 import { useProviderDrafts } from './use-provider-drafts'
 import type { WindowWriteOutcome } from './window-editor'
-import { resolveProvidersLanding, type ProvidersLandingOutcome } from './window-landing'
 
 export type ProvidersPanelProps = {
   /** Each new `seq` applies its link's request once: the type picker opens, or a landing lands. */
@@ -171,66 +172,21 @@ async function cardSettled(): Promise<void> {
   }
 }
 
-type MountedSection = { providerId: string; kind: ModelSectionKind; handle: ModelSectionHandle }
-type SectionWaiter = {
-  resolve: (handle: ModelSectionHandle | null) => void
-  timer: ReturnType<typeof setTimeout>
-}
+type MountedSection = { providerId: string; handle: ModelSectionHandle }
 
-/** The mounted model sections' handles by provider and kind; a wait resolves once one mounts. */
+/** The mounted model sections' handles, a registry per kind keyed by provider id. */
 function useSectionHandles() {
-  const sections = useRef(new Map<string, MountedSection>())
-  const refs = useRef(new Map<string, (handle: ModelSectionHandle) => () => void>())
-  const waiters = useRef(new Map<string, SectionWaiter>())
-
-  // Stable per section while attached, so a handle with deps re-attaches only when they change.
-  const refFor = useCallback((providerId: string, kind: ModelSectionKind) => {
-    const key = `${kind}:${providerId}`
-    const cached = refs.current.get(key)
-    if (cached !== undefined) return cached
-    const ref = (handle: ModelSectionHandle) => {
-      sections.current.set(key, { providerId, kind, handle })
-      const waiter = waiters.current.get(key)
-      if (waiter !== undefined) {
-        waiters.current.delete(key)
-        clearTimeout(waiter.timer)
-        waiter.resolve(handle)
-      }
-      return () => {
-        if (sections.current.get(key)?.handle === handle) sections.current.delete(key)
-        if (refs.current.get(key) === ref) refs.current.delete(key)
-      }
-    }
-    refs.current.set(key, ref)
-    return ref
-  }, [])
-
-  const waitFor = useCallback(
-    (providerId: string, kind: ModelSectionKind) =>
-      new Promise<ModelSectionHandle | null>((resolve) => {
-        const key = `${kind}:${providerId}`
-        const mounted = sections.current.get(key)
-        if (mounted !== undefined) {
-          resolve(mounted.handle)
-          return
-        }
-        const previous = waiters.current.get(key)
-        if (previous !== undefined) {
-          clearTimeout(previous.timer)
-          previous.resolve(null)
-        }
-        const timer = setTimeout(() => {
-          waiters.current.delete(key)
-          resolve(null)
-        }, SECTION_WAIT_MS)
-        waiters.current.set(key, { resolve, timer })
-      }),
-    [],
+  const text = useMountRegistry<ModelSectionHandle>(SECTION_WAIT_MS)
+  const embedding = useMountRegistry<ModelSectionHandle>(SECTION_WAIT_MS)
+  const mounted = useCallback(
+    (): MountedSection[] =>
+      [...text.mounted(), ...embedding.mounted()].map(([providerId, handle]) => ({
+        providerId,
+        handle,
+      })),
+    [text, embedding],
   )
-
-  const mounted = useCallback((): MountedSection[] => [...sections.current.values()], [])
-
-  return { refFor, waitFor, mounted }
+  return { text, embedding, mounted }
 }
 
 type LandingDeps = {
@@ -320,8 +276,8 @@ export function ProvidersPanel({
   } | null>(null)
   const paneScroll = useSettingsPaneScroll()
   const {
-    refFor: sectionRef,
-    waitFor: waitForSection,
+    text: textSections,
+    embedding: embeddingSections,
     mounted: mountedSections,
   } = useSectionHandles()
   const landingRun = useRef(0)
@@ -352,10 +308,10 @@ export function ProvidersPanel({
       editorsClosed,
       cardWasOpen: openCards.includes(landing.providerId),
       openCard: (id) => setOpenCards(withCardOpen(id)),
-      textSection: (id) => waitForSection(id, 'text'),
+      textSection: (id) => textSections.waitFor(id),
       paneScroll,
     })
-  }, [pendingLanding, active, openCards, paneScroll, waitForSection, mountedSections])
+  }, [pendingLanding, active, openCards, paneScroll, textSections, mountedSections])
 
   // Leaving the tab ends a landing still on its way as well as the highlight one left.
   useEffect(() => {
@@ -464,8 +420,8 @@ export function ProvidersPanel({
               onTest={(value, signal) => testProvider(value, { signal })}
               modelHandlers={modelHandlersFor(provider.id, ctx)}
               sectionRefs={{
-                text: sectionRef(provider.id, 'text'),
-                embedding: sectionRef(provider.id, 'embedding'),
+                text: textSections.refFor(provider.id),
+                embedding: embeddingSections.refFor(provider.id),
               }}
             />
           ))}
