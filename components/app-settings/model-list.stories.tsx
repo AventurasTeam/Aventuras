@@ -1,7 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-native-web-vite'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { expect, fn, screen, userEvent, waitFor, within, type UserEvent } from 'storybook/test'
+import {
+  expect,
+  fn,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+  type UserEventObject,
+} from 'storybook/test'
 
 import { SettingsShell, type RailGroup } from '@/components/shells/settings-shell'
 import { Button } from '@/components/ui/button'
@@ -1080,7 +1088,7 @@ const storedProvider = (providerId: string) =>
  * passes, on whichever control the rows have moved under that point. Resolves that control.
  */
 async function pressTwiceAsTheRowsMove(
-  user: UserEvent,
+  user: UserEventObject,
   first: HTMLElement,
   moved: () => void,
 ): Promise<HTMLElement> {
