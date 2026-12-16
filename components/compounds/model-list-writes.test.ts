@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AppSettingsStaleStoreError } from '@/lib/actions'
 import { APP_SETTINGS_DEFAULTS, db, runInTransaction, type ProviderInstance } from '@/lib/db'
-import { logger } from '@/lib/diagnostics'
+import { __resetHttpCallKnownSecrets, logger, registerProviderSecrets } from '@/lib/diagnostics'
 import { hydrateAppSettings, resetAllStores } from '@/lib/stores'
 import { toast } from '@/lib/toast'
 
@@ -60,6 +60,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup()
+  __resetHttpCallKnownSecrets()
   vi.restoreAllMocks()
 })
 
@@ -124,5 +125,18 @@ describe('useModelListWrites', () => {
       error: 'disk full',
     })
     expect(toast.warning).not.toHaveBeenCalled()
+  })
+
+  it('redacts a registered provider key from the logged error', async () => {
+    registerProviderSecrets({ apiKey: 'sk-story-secret-0123456789' })
+    writers.addCustomModelId.mockRejectedValue(new Error('401 for key sk-story-secret-0123456789'))
+    writes().addCustom({ providerId: 'prov-a', modelId: 'new-1' })
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(FAILED))
+    expect(logger.error).toHaveBeenCalledWith('action_layer.app_settings_write_failed', {
+      kind: 'add-custom-model',
+      providerId: 'prov-a',
+      modelId: 'new-1',
+      error: '401 for key ***',
+    })
   })
 })
