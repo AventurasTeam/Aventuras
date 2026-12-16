@@ -40,6 +40,8 @@ type ProviderSource = {
   id: string
   name: string
   models: ModelEntry[]
+  /** false: no catalog fetch stored a list, so nothing reads as missing from it (R25). */
+  hasFetchedList?: boolean
 }
 
 type ProviderModelPickerProps = {
