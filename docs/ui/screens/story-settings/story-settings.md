@@ -675,8 +675,9 @@ and
   when `resolveModelCapabilities` supplies a `nativeDim > effectiveDim`,
   or `<N> dim (Matryoshka)` otherwise. Locked at story creation (not a
   per-swap picker in v1): a same-model re-index keeps the stored
-  `effectiveDim`, while a cross-model swap via `Switch embedder` drops
-  `effectiveDim` to native when targeting a local, non-Matryoshka, or
+  `effectiveDim`, unless the model's known native dimension is now `≤`
+  it, which drops it to native; a cross-model swap via `Switch embedder`
+  drops `effectiveDim` to native when targeting a local, non-Matryoshka, or
   smaller-dim (`nativeDim ≤ effectiveDim`) provider model. Full
   contract in
   [`retrieval.md → Matryoshka effective dim`](../../../memory/retrieval.md#matryoshka-effective-dim).

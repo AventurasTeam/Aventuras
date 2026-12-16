@@ -502,16 +502,12 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
   it('keeps the story locked effectiveDim rather than re-picking it', async () => {
     await seedStores(
       storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 512),
-      [cachedProvider('prov1', [{ id: TARGET_MODEL }])],
+      [cachedProvider('prov1', [{ id: PROVIDER_MODEL }])],
     )
 
     const resolution = resolveStorySwapConfig(
       's1',
-      {
-        modelId: TARGET_MODEL,
-        backend: 'provider',
-        providerId: 'prov1',
-      },
+      { modelId: PROVIDER_MODEL, backend: 'provider', providerId: 'prov1' },
       [],
     )
 
@@ -523,12 +519,12 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
 
   it('threads the probed provider native dimension into the resolved target config', async () => {
     await seedStores(
-      storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 2048),
+      storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 512),
       [
         cachedProvider('prov1', [
           {
             id: TARGET_MODEL,
-            capabilities: { embeddingDim: 1536, matryoshkaSupported: false },
+            capabilities: { embeddingDim: 1536, matryoshkaSupported: true },
           },
         ]),
       ],
@@ -536,11 +532,7 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
 
     const resolution = resolveStorySwapConfig(
       's1',
-      {
-        modelId: TARGET_MODEL,
-        backend: 'provider',
-        providerId: 'prov1',
-      },
+      { modelId: TARGET_MODEL, backend: 'provider', providerId: 'prov1' },
       [],
     )
 
@@ -548,7 +540,7 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
       ok: true,
       config: {
         dim: 1536,
-        truncation: { effectiveDim: 2048, serverSide: false },
+        truncation: { effectiveDim: 512, serverSide: true },
       },
     })
   })
@@ -561,6 +553,160 @@ describe('resolveStorySwapConfig cross-backend targets', () => {
         installedModel(MINILM),
       ]),
     ).toEqual({ ok: false, reason: 'no-model' })
+  })
+})
+
+// retrieval.md → Edge cases. The story: provider model A (PROVIDER_MODEL) at effectiveDim 512.
+describe('the swap rule: what a target keeps of the story effective dim', () => {
+  const TO_A: EmbeddingTarget = {
+    modelId: PROVIDER_MODEL,
+    backend: 'provider',
+    providerId: 'prov1',
+  }
+  const TO_B: EmbeddingTarget = { modelId: TARGET_MODEL, backend: 'provider', providerId: 'prov1' }
+  const A_MATRYOSHKA_1536 = {
+    id: PROVIDER_MODEL,
+    capabilities: { matryoshkaSupported: true, embeddingDim: 1536 },
+  }
+
+  async function resolveFrom512(
+    models: Parameters<typeof cachedProvider>[1],
+    target: EmbeddingTarget,
+    capabilityOverrides?: ProviderInstance['capabilityOverrides'],
+  ) {
+    await seedStores(
+      storySettings({ embeddingBackend: 'provider' }, PROVIDER_MODEL, 'prov1', 512),
+      [
+        {
+          ...cachedProvider('prov1', models),
+          ...(capabilityOverrides ? { capabilityOverrides } : {}),
+        },
+      ],
+    )
+    return resolveStorySwapConfig('s1', target, [installedModel(MINILM)])
+  }
+
+  it('keeps it on another Matryoshka model whose native dim is above it', async () => {
+    const resolution = await resolveFrom512(
+      [
+        A_MATRYOSHKA_1536,
+        { id: TARGET_MODEL, capabilities: { matryoshkaSupported: true, embeddingDim: 1024 } },
+      ],
+      TO_B,
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: {
+        modelId: TARGET_MODEL,
+        dim: 1024,
+        truncation: { effectiveDim: 512, serverSide: true },
+      },
+    })
+  })
+
+  it('drops it on another model that is not Matryoshka', async () => {
+    const resolution = await resolveFrom512(
+      [A_MATRYOSHKA_1536, { id: TARGET_MODEL, capabilities: { embeddingDim: 1024 } }],
+      TO_B,
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: { modelId: TARGET_MODEL, dim: 1024, truncation: null },
+    })
+  })
+
+  it('drops it on another Matryoshka model whose native dim is 512', async () => {
+    const resolution = await resolveFrom512(
+      [
+        A_MATRYOSHKA_1536,
+        { id: TARGET_MODEL, capabilities: { matryoshkaSupported: true, embeddingDim: 512 } },
+      ],
+      TO_B,
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: { modelId: TARGET_MODEL, dim: 512, truncation: null },
+    })
+  })
+
+  it('drops it on a local target, whose config carries no truncation', async () => {
+    const resolution = await resolveFrom512([A_MATRYOSHKA_1536], {
+      modelId: MINILM,
+      backend: 'local',
+    })
+
+    expect(resolution).toEqual({
+      ok: true,
+      config: { backend: 'local', modelId: MINILM, dim: 384, documentPrefix: '', queryPrefix: '' },
+    })
+  })
+
+  it("keeps it on the story's own model", async () => {
+    const resolution = await resolveFrom512([A_MATRYOSHKA_1536], TO_A)
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: {
+        modelId: PROVIDER_MODEL,
+        dim: 1536,
+        truncation: { effectiveDim: 512, serverSide: true },
+      },
+    })
+  })
+
+  it('drops it on a model whose Matryoshka support the user turned off', async () => {
+    const resolution = await resolveFrom512(
+      [
+        A_MATRYOSHKA_1536,
+        { id: TARGET_MODEL, capabilities: { matryoshkaSupported: true, embeddingDim: 1024 } },
+      ],
+      TO_B,
+      { [TARGET_MODEL]: { matryoshkaSupported: false } },
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: { modelId: TARGET_MODEL, dim: 1024, truncation: null },
+    })
+  })
+
+  it.each<[number]>([[512], [384]])(
+    "drops it on the story's own model once its known native dim is %s (D2)",
+    async (nativeDim) => {
+      const resolution = await resolveFrom512(
+        [
+          {
+            id: PROVIDER_MODEL,
+            capabilities: { matryoshkaSupported: true, embeddingDim: nativeDim },
+          },
+        ],
+        TO_A,
+      )
+
+      expect(resolution).toMatchObject({
+        ok: true,
+        config: { modelId: PROVIDER_MODEL, dim: nativeDim, truncation: null },
+      })
+    },
+  )
+
+  it("keeps it on the story's own model while its native dim is unknown", async () => {
+    const resolution = await resolveFrom512(
+      [{ id: PROVIDER_MODEL, capabilities: { matryoshkaSupported: true } }],
+      TO_A,
+    )
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      config: {
+        modelId: PROVIDER_MODEL,
+        dim: null,
+        truncation: { effectiveDim: 512, serverSide: true },
+      },
+    })
   })
 })
 

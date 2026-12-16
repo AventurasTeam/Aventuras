@@ -145,19 +145,19 @@ export function clearSwapTargetOp(storyId: string, nowMs: number): SqlOp {
 }
 
 /**
- * Phase-2's flip. Writes the backend and provider id alongside the model id so a
- * cross-backend swap lands a coherent trio — a model-id-only flip would leave
- * the story pointing at a provider model under its old local backend.
+ * Phase 2's flip, and relabel's. Writes the backend and provider id alongside the model id so a
+ * cross-backend swap lands a coherent trio — a model-id-only flip would leave the story pointing
+ * at a provider model under its old local backend.
  *
- * A local target also drops `effectiveDim`: truncation is provider-only, so on a
- * local story the value describes nothing while still reading as a live setting.
- * Note this is one-way — dim selection is wizard-only until M7, so a story that
- * moves to a local backend cannot get its truncation preference back.
+ * `dropEffectiveDim` removes `effectiveDim`; each caller decides. Truncation is provider-only, so
+ * a flip to local drops it, and Phase 2 also drops it onto a target that can't serve it
+ * (retrieval.md → Edge cases).
  */
 export function setEmbeddingTargetOp(
   storyId: string,
   target: EmbeddingTarget,
   nowMs: number,
+  opts: { dropEffectiveDim: boolean },
 ): SqlOp {
   const isProvider = target.backend === 'provider'
   return patchSettingsOp(
@@ -166,7 +166,7 @@ export function setEmbeddingTargetOp(
       embedding_model_id: target.modelId,
       embeddingBackend: target.backend,
       embedding_provider_id: isProvider ? (target.providerId ?? null) : null,
-      ...(isProvider ? {} : { effectiveDim: null }),
+      ...(opts.dropEffectiveDim ? { effectiveDim: null } : {}),
     },
     nowMs,
   )

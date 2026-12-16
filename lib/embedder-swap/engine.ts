@@ -263,7 +263,10 @@ async function runPhases(deps: SwapDeps, p: SwapParams): Promise<'completed' | '
   }
   await deps.runInTransaction([
     ...deleteOldOps,
-    setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now()),
+    // Phase 1 embedded at what the target config truncates to; the story keeps exactly that.
+    setEmbeddingTargetOp(p.storyId, targetOf(p.targetConfig), deps.now(), {
+      dropEffectiveDim: p.targetConfig.backend === 'local' || p.targetConfig.truncation === null,
+    }),
     clearSwapTargetOp(p.storyId, deps.now()),
   ])
   return 'completed'
@@ -388,7 +391,13 @@ export async function relabelModel(
       )
     }
   }
-  ops.push(setEmbeddingTargetOp(storyId, target, deps.now()))
+  // The read guard above holds the dim unchanged, so only a flip to local, which can't truncate,
+  // drops it.
+  ops.push(
+    setEmbeddingTargetOp(storyId, target, deps.now(), {
+      dropEffectiveDim: target.backend !== 'provider',
+    }),
+  )
   await deps.runInTransaction(ops)
 }
 

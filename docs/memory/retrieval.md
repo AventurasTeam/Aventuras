@@ -982,7 +982,9 @@ relabel` path is already user-attested-only. Effective dim
   asserts unchanged.
 - **Bulk re-index and cross-model swap.** `effectiveDim` is locked at
   story creation (not a per-swap picker in v1). A same-model re-index
-  keeps the story's stored `effectiveDim`. On a **cross-model swap**
+  keeps the story's stored `effectiveDim`, unless the model's known
+  native dimension is now `≤` it, which drops it to native. On a
+  **cross-model swap**
   (`target.modelId !== story.embedding_model_id` or backend switch),
   `resolveStorySwapConfig` drops `effectiveDim` to `null` (native)
   whenever the target is `local`, non-Matryoshka

@@ -1,7 +1,7 @@
 import { eq, sql, type SQL } from 'drizzle-orm'
 import { alias, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
-import type { ProviderInstanceWithStub } from '@/lib/ai'
+import type { ModelCapabilities, ProviderInstanceWithStub } from '@/lib/ai'
 import { resolveModelCapabilities } from '@/lib/ai'
 import {
   branches,
@@ -328,6 +328,27 @@ type StorySwapResolveInput = {
   opts: Omit<EmbedderResolveOpts, 'installedLocal'>
 }
 
+/**
+ * The story's effectiveDim as `target` can serve it (retrieval.md → Edge cases): a cross-model
+ * target keeps it only as a Matryoshka provider model, and a target whose known native dim is at
+ * or below it drops to native, the story's own model included.
+ */
+function targetEffectiveDim(
+  settings: StorySettings,
+  target: EmbeddingTarget,
+  caps: ModelCapabilities | undefined,
+): number | undefined {
+  const dim = settings.effectiveDim
+  if (dim == null) return undefined
+  const crossModel =
+    target.modelId !== settings.embedding_model_id || target.backend !== settings.embeddingBackend
+  if (crossModel && (target.backend === 'local' || caps?.matryoshkaSupported !== true)) {
+    return undefined
+  }
+  if (caps?.embeddingDim != null && caps.embeddingDim <= dim) return undefined
+  return dim
+}
+
 function storySwapResolveInput(
   storyId: string,
   target: EmbeddingTarget,
@@ -345,13 +366,14 @@ function storySwapResolveInput(
       ? resolveModelCapabilities(providerId, target.modelId, app.providers)
       : undefined
   return {
-    // Target overrides backend/id/provider, else a provider model is looked up among the
-    // local installs. effectiveDim stays the story's locked dim (re-index never re-picks).
+    // Target overrides backend/id/provider, else a provider model is looked up among the local
+    // installs; effectiveDim is what the target can serve of the story's locked dim.
     story: {
       ...settings,
       embeddingBackend: target.backend,
       embedding_model_id: target.modelId,
       embedding_provider_id: providerId ?? undefined,
+      effectiveDim: targetEffectiveDim(settings, target, caps),
     },
     app: appEmbedderDefaults(app),
     opts:
