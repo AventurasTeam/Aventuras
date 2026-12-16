@@ -129,12 +129,13 @@ configured provider renders as a collapsible row:
   ▸ Endpoint override
   ▸ Custom headers
   ─────
-  Models   12 cached · last 2h ago · ⟳
-  ★ claude-sonnet-4-7    🧠 ⚙   200k       [×]
-  ☆ claude-haiku-4-5     ⚙      200k       [×]
-  ★ claude-opus-4-7      🧠 ⚙   200k       [×]
-  …
-  + Add custom model id
+  Models   12 cached · 2h ago · ⟳
+  ▾ Text models · 12
+    ★ claude-sonnet-4-7    🧠 ⚙ 🔧   200k
+    ★ claude-opus-4-7      🧠 ⚙ 🔧   200k
+    View all 12 models →
+    + Add custom model id
+  ▸ Embedding models · none
 
 ▸ Anthropic (personal)   [Anthropic]              [⋯]
 ▸ OpenRouter (work)      [OpenRouter]             [⋯]
@@ -192,8 +193,9 @@ models →` toggle that expands to a search + filter view of the
     by design; this is the user's quick-access set. Opening `View all`
     puts the full list, favorites first, in its place, so no model
     shows twice.
-  - **View all expanded** — search input (filter by name) + capability
-    filter chips (`🧠 reasoning`, `⚙ structured`, `★ favorites only`) +
+  - **View all expanded** — search input (filter by name) + filter
+    chips (`🧠 reasoning`, `⚙ structured` and `★ favorites only` on
+    Text models; `★ favorites only` alone on Embedding models) +
     scrollable list. Virtualized for large catalogs per
     [patterns → Large lists](../../patterns/lists.md#large-lists--virtualization-rule)
     (OpenRouter ships 340+ models). Favorites float to the top of the
@@ -207,14 +209,15 @@ models →` toggle that expands to a search + filter view of the
     row whose id isn't a custom id has no `×`: the next refresh would
     list it again. Removing a custom id keeps its favorite and
     overrides, which are keyed by model id. It also drops the id's
-    cached entry when no fetch listed it (one a dimension probe
-    appended), so the row goes at once; an entry the catalog listed
-    stays, and its row with it, now without `×`.
-  - **Threshold for showing "View all"** — providers with very few
-    models (e.g., a local Ollama instance with 3 models) skip the
-    favorites/all distinction and just show the full list inline. The
-    smart pattern only earns its weight when the catalog is
-    non-trivial.
+    cached entry when the last fetch didn't list it (a dimension probe
+    appended it, or a refresh kept it only because the id is custom),
+    so the row goes at once; an entry the last fetch listed stays, and
+    its row with it, now without `×`.
+  - **Threshold for showing "View all"** — a section of at most 10
+    models (e.g., a local Ollama instance with 3 models) skips the
+    favorites/all distinction and shows its full list inline; each
+    section counts on its own. The smart pattern only earns its weight
+    when the catalog is non-trivial.
 - **Add custom model id** — always available below the model list,
   except in a native card's Embedding section, where no type embeds.
   For fine-tunes / local models / anything the provider's `/models`
@@ -301,8 +304,8 @@ chips. User overrides persist in `capabilityOverrides[modelId]`;
 disabling a detected-on flag stores an **explicit `false`** so future
 refreshes do not re-enable it, while deleting the override key (and
 pruning empty per-model override objects) inherits detection again.
-For 2-state click-to-toggle flags (`reasoning`, `structuredOutput`,
-`embedding`), clicking flips the effective boolean and stores only
+For 2-state click-to-toggle flags (`reasoning`, `structuredOutput`),
+clicking flips the effective boolean and stores only
 values that differ from detection (writing `true` or `false`, or
 deleting the key when returning to the detected state). For 3-state
 `toolCalling` (where `unknown` allows closes and `false` blocks them
@@ -432,9 +435,10 @@ pushes `/settings?tab=providers&providerId=<id>&modelId=<id>&edit=window`
 (or `/settings?tab=providers` when a legacy pre-M7.1 entry has no
 `modelRef` and its fallback slot is unconfigured). Providers consumes
 the params once on landing: if the provider exists and `modelId` is in
-**Text models** (a listed or custom id not classified as
+**Text models** (a cached or custom id not classified as
 embedding), it expands the provider card and **Text models**
-(and `View all` if not pinned), scrolls to `modelId`, and opens its
+(and `View all` when the row isn't shown inline), scrolls to
+`modelId`, and opens its
 window Popover/Sheet; if the provider exists but `modelId` is not in
 **Text models**, it expands the provider card and shows an
 informational toast naming the model and provider; if the provider no
@@ -1339,8 +1343,9 @@ reader's `Fix profile`.
 - **Instant tabs:** Embedding models, Appearance, Language, Data,
   About, Diagnostics.
 - **Write-at-once controls on form tabs:** adding a provider or
-  profile, deleting one behind a confirm, favorites, custom model ids,
-  the window and Matryoshka popovers, refresh, `Test`, `Set as default`,
+  profile, deleting one behind a confirm, favorites, capability
+  badges, custom model ids, the window and Matryoshka popovers,
+  refresh, `Test`, `Set as default`,
   reset, and Memory's embedder card with its effective-dimension row.
 - **A draft that names something gone is invalid.** A draft pointing
   at a provider or profile no longer stored refuses the save with its

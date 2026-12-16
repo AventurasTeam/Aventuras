@@ -550,12 +550,12 @@
                   <span class="meta">12</span>
                 </div>
                 <div class="model-section-body" hidden>
-                  <!-- Pinned favourites show while View all is closed; opening it puts the full list, favourites first, in their place. -->
+                  <!-- Favourites show while View all is closed; opening it puts the full list, favourites first, in their place. -->
                   <div data-pinned-block="anthropic-text">
-                    <div style="font-size: 10px; color: var(--ink-faint); margin: 4px 0;">PINNED &middot; quick access in pickers</div>
+                    <div style="font-size: 10px; color: var(--ink-faint); margin: 4px 0;">FAVORITES &middot; quick access</div>
                     <div class="model-list">
                       <div class="model-row">
-                        <span class="pin on" title="pinned &mdash; floats to top of pickers">&#9733;</span>
+                        <span class="pin on" title="favorite &mdash; leads the full list">&#9733;</span>
                         <span class="m-name">claude-sonnet-4-7</span>
                         <span class="m-caps">
                           <span class="cap-badge on" title="reasoning">&#129504;</span>
@@ -571,7 +571,7 @@
                         <div class="win-actions"><span>Clear detected</span></div>
                       </div>
                       <div class="model-row">
-                        <span class="pin on" title="pinned">&#9733;</span>
+                        <span class="pin on" title="favorite">&#9733;</span>
                         <span class="m-name">claude-opus-4-7</span>
                         <span class="m-caps">
                           <span class="cap-badge on" title="reasoning">&#129504;</span>
@@ -583,13 +583,13 @@
                     </div>
                   </div>
                   <div class="model-actions">
-                    <span class="view-all-cta" data-toggle-models="anthropic-text">View all 12 models &rarr;</span>
+                    <span class="view-all-cta" data-toggle-models="anthropic-text" data-view-all-open="anthropic-text">View all 12 models &rarr;</span>
                     <div class="view-all-section" data-models-section="anthropic-text">
                       <div class="models-search-bar">
                         <span class="search-input">Search models&hellip;</span>
                         <span class="cap-filter">&#129504; reasoning</span>
                         <span class="cap-filter">&#9881; structured</span>
-                        <span class="cap-filter">&#9733; pinned only</span>
+                        <span class="cap-filter">&#9733; favorites only</span>
                       </div>
                       <div class="all-models-list">
                         <div class="model-row">
@@ -619,7 +619,7 @@
                         <div style="font-size: 10px; color: var(--ink-faint); padding: 6px 8px; text-align: center;">&hellip; 8 more &hellip;</div>
                       </div>
                       <div class="all-models-foot">
-                        <span>showing 4 of 12 &middot; pinned float to top across all pickers</span>
+                        <span>showing 4 of 12 &middot; favorites first</span>
                         <span class="view-all-cta" style="padding: 0;" data-toggle-models="anthropic-text">&uarr; Collapse</span>
                       </div>
                     </div>
@@ -1900,8 +1900,13 @@
             const target = t.dataset.toggleModels;
             const section = document.querySelector('[data-models-section="' + target + '"]');
             if (section) section.classList.toggle('open');
+            const open = section != null && section.classList.contains('open');
             const pinned = document.querySelector('[data-pinned-block="' + target + '"]');
-            if (pinned && section) pinned.hidden = section.classList.contains('open');
+            if (pinned && section) pinned.hidden = open;
+            // The open list carries its own Collapse, so the CTA steps aside.
+            document.querySelectorAll('[data-view-all-open="' + target + '"]').forEach((cta) => {
+              cta.style.display = open ? 'none' : '';
+            });
           });
         });
 
