@@ -8,7 +8,7 @@ import { captureWire, wireProvider, type WireType } from './__tests__/wire-fixtu
 import { buildCallSettings } from './generate'
 import { createProviderModel } from './providers'
 import { REASONING_LEVELS } from './reasoning'
-import { temperatureSendOf } from './temperature'
+import { temperatureMaxOf, temperatureSendOf } from './temperature'
 import type { ProviderInstanceWithStub } from './types'
 
 type Target = { readonly provider: ProviderInstanceWithStub; readonly wire: WireType }
@@ -196,9 +196,11 @@ describe('temperatureSendOf agrees with the adapters it mirrors', () => {
 describe('temperatureMaxOf agrees with the adapters', () => {
   it('the Anthropic adapter sends 1.5 as 1', async () => {
     expect(await sentTemperature(ANTHROPIC, 'claude-opus-4-1', 1.5, undefined)).toBe(1)
+    expect(temperatureMaxOf('anthropic')).toBe(1)
   })
 
   it('an OpenAI-compatible server gets 2 as set', async () => {
     expect(await sentTemperature(COMPATIBLE, 'local-model', 2, undefined)).toBe(2)
+    expect(temperatureMaxOf('openai-compatible')).toBe(2)
   })
 })
