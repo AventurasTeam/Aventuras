@@ -104,6 +104,22 @@ describe('setWindowHref', () => {
 describe('pushSetWindow', () => {
   afterEach(() => toastStore.__reset())
 
+  const runAtOnce = (proceed: () => void) => proceed()
+
+  /** An inline edit's guard asking Save / Discard / Cancel: `answer` stands for a Save or Discard. */
+  function askingGuard() {
+    let held: (() => void) | null = null
+    return {
+      guard: (proceed: () => void) => {
+        held = proceed
+      },
+      answer: () => {
+        if (held === null) throw new Error('The guard holds no leave')
+        held()
+      },
+    }
+  }
+
   function watchToasts(): () => [string, string][] {
     let shown: ToastItem[] = []
     toastStore.subscribe((next) => {
@@ -115,7 +131,13 @@ describe('pushSetWindow', () => {
   it('pushes the link the model resolves to, toasting nothing', () => {
     const toasts = watchToasts()
     const push = vi.fn()
-    pushSetWindow({ modelRef: null, readConfig: () => CHAIN, push, branchId: 'br_1' })
+    pushSetWindow({
+      modelRef: null,
+      readConfig: () => CHAIN,
+      push,
+      guard: runAtOnce,
+      branchId: 'br_1',
+    })
     expect(push.mock.calls).toEqual([[windowEdit('prov_local', 'seed%2Fnarrative')]])
     expect(toasts()).toEqual([])
   })
@@ -126,9 +148,68 @@ describe('pushSetWindow', () => {
       throw new Error('navigation refused')
     })
     expect(() =>
-      pushSetWindow({ modelRef: undefined, readConfig: () => CHAIN, push, branchId: 'br_1' }),
+      pushSetWindow({
+        modelRef: undefined,
+        readConfig: () => CHAIN,
+        push,
+        guard: runAtOnce,
+        branchId: 'br_1',
+      }),
     ).not.toThrow()
     expect(hasCopy('reader:systemEntry.setWindowFailed')).toBe(true)
+    expect(toasts()).toEqual([['error', "Couldn't open the context window setting. Try again."]])
+  })
+
+  it('pushes through the guard, once it lets the leave through', () => {
+    const toasts = watchToasts()
+    const push = vi.fn()
+    const asking = askingGuard()
+    pushSetWindow({
+      modelRef: null,
+      readConfig: () => CHAIN,
+      push,
+      guard: asking.guard,
+      branchId: 'br_1',
+    })
+    expect(push).not.toHaveBeenCalled()
+
+    asking.answer()
+
+    expect(push.mock.calls).toEqual([[windowEdit('prov_local', 'seed%2Fnarrative')]])
+    expect(toasts()).toEqual([])
+  })
+
+  it('pushes nothing and toasts nothing while the guard holds the leave back', () => {
+    const toasts = watchToasts()
+    const push = vi.fn()
+    pushSetWindow({
+      modelRef: null,
+      readConfig: () => CHAIN,
+      push,
+      guard: () => {},
+      branchId: 'br_1',
+    })
+    expect(push).not.toHaveBeenCalled()
+    expect(toasts()).toEqual([])
+  })
+
+  it('settles a push that throws after the guard lets it through, with one toast', () => {
+    const toasts = watchToasts()
+    const push = vi.fn(() => {
+      throw new Error('navigation refused')
+    })
+    const asking = askingGuard()
+    pushSetWindow({
+      modelRef: null,
+      readConfig: () => CHAIN,
+      push,
+      guard: asking.guard,
+      branchId: 'br_1',
+    })
+    expect(toasts()).toEqual([])
+
+    expect(() => asking.answer()).not.toThrow()
+
     expect(toasts()).toEqual([['error', "Couldn't open the context window setting. Try again."]])
   })
 
@@ -139,7 +220,7 @@ describe('pushSetWindow', () => {
       throw new Error('settings unreadable')
     }
     expect(() =>
-      pushSetWindow({ modelRef: undefined, readConfig, push, branchId: 'br_1' }),
+      pushSetWindow({ modelRef: undefined, readConfig, push, guard: runAtOnce, branchId: 'br_1' }),
     ).not.toThrow()
     expect(push).not.toHaveBeenCalled()
     expect(toasts()).toEqual([['error', "Couldn't open the context window setting. Try again."]])

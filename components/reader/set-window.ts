@@ -32,19 +32,38 @@ export type PushSetWindowDeps = {
   modelRef: FailureModelRef | null | undefined
   readConfig: () => ResolveModelConfig
   push: (href: SetWindowHref) => void
+  /** The inline-edit guard: runs `proceed` at once, after a Save or Discard, or never (Cancel). */
+  guard: (proceed: () => void) => void
   branchId: string
 }
 
 /**
- * The reader document's `Set window`: the narrative's link, pushed. Settles, logging and toasting
- * a failure, since a rejection would re-reject inside the WebView, unlogged.
+ * The reader document's `Set window`: the narrative's link, resolved at the press and pushed once
+ * the guard lets it through. Settles, logging and toasting a failure, the push's after a Save or
+ * Discard included, since a rejection would re-reject inside the WebView, unlogged.
  */
-export function pushSetWindow({ modelRef, readConfig, push, branchId }: PushSetWindowDeps): void {
-  try {
-    push(setWindowHref(modelRef, 'narrative', readConfig()))
-  } catch (error: unknown) {
+export function pushSetWindow({
+  modelRef,
+  readConfig,
+  push,
+  guard,
+  branchId,
+}: PushSetWindowDeps): void {
+  const report = (error: unknown) => {
     logger.error('reader.set_window_failed', { branchId, error: messageOf(error) })
     toast.error(t('reader:systemEntry.setWindowFailed'))
+  }
+  try {
+    const href = setWindowHref(modelRef, 'narrative', readConfig())
+    guard(() => {
+      try {
+        push(href)
+      } catch (error: unknown) {
+        report(error)
+      }
+    })
+  } catch (error: unknown) {
+    report(error)
   }
 }
 

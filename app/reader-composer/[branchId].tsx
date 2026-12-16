@@ -1934,7 +1934,8 @@ function ReaderComposerBody({
           const { providers, profiles, assignments } = appSettingsStore.getAppSettings()
           return { providers, profiles, assignments, storyModels }
         },
-        push: (href) => guardEdit(() => router.push(href)),
+        push: (href) => router.push(href),
+        guard: guardEdit,
         branchId,
       }),
     [branchId, storyModels, guardEdit, router],
