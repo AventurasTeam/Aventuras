@@ -59,6 +59,43 @@ const OPENAI: ProviderInstance = {
   cachedAt: 1,
   cachedModels: [{ id: 'gpt-5.4', listed: true, capabilities: { reasoning: true } }],
 }
+const FLAGS: ProviderInstance = {
+  id: 'prov-flags',
+  type: 'openai-compatible',
+  displayName: 'Flags',
+  apiKey: '',
+  endpoint: 'http://localhost:8080/v1',
+  favoriteModelIds: [],
+  cachedAt: 1,
+  cachedModels: [
+    { id: 'thinker', listed: true, capabilities: { reasoning: true, structuredOutput: true } },
+    { id: 'plain', listed: true, capabilities: { reasoning: false, structuredOutput: false } },
+    { id: 'switched-off', listed: true, capabilities: { reasoning: true } },
+  ],
+  capabilityOverrides: { 'switched-off': { reasoning: false } },
+}
+const GOOGLE: ProviderInstance = {
+  id: 'prov-google',
+  type: 'google',
+  displayName: 'Google',
+  apiKey: 'story-google-key',
+  favoriteModelIds: [],
+  cachedAt: 1,
+  cachedModels: [{ id: 'gemini-pro-latest', listed: true }],
+}
+// The `:thinking` id is one the app treats as always reasoning; its base id is not.
+const NANO: ProviderInstance = {
+  id: 'prov-nano',
+  type: 'nanogpt',
+  displayName: 'NanoGPT',
+  apiKey: 'story-nano-key',
+  favoriteModelIds: [],
+  cachedAt: 1,
+  cachedModels: [
+    { id: 'qwen/qwen3.6-35b-a3b:thinking', listed: true, capabilities: { reasoning: true } },
+    { id: 'qwen/qwen3.6-35b-a3b', listed: true, capabilities: { reasoning: true } },
+  ],
+}
 
 async function seedProviders(providers: ProviderInstance[] = [COMPAT, ANTHROPIC, OPENAI]) {
   appSettingsStore.__reset()
@@ -66,6 +103,9 @@ async function seedProviders(providers: ProviderInstance[] = [COMPAT, ANTHROPIC,
   // A rejected seed leaves no provider, and a window or temperature play would pass on that.
   if (result.status !== 'ok') throw new Error(`App settings seed rejected: ${result.error}`)
 }
+
+const seedFlags = () => seedProviders([COMPAT, FLAGS, GOOGLE])
+const seedNano = () => seedProviders([NANO])
 
 const NARRATIVE_PROFILE: ModelSettingsOwner = { kind: 'narrative-profile' }
 const AGENT_PROFILE: ModelSettingsOwner = { kind: 'agent-profile' }
@@ -79,6 +119,12 @@ const LOCAL_C = ref('prov-compat', 'local-c')
 const OPUS_55 = ref('prov-anthropic', 'claude-opus-5-5')
 const SONNET_46 = ref('prov-anthropic', 'claude-sonnet-4-6')
 const GPT_54 = ref('prov-openai', 'gpt-5.4')
+const THINKER = ref('prov-flags', 'thinker')
+const PLAIN = ref('prov-flags', 'plain')
+const SWITCHED_OFF = ref('prov-flags', 'switched-off')
+const GEMINI = ref('prov-google', 'gemini-pro-latest')
+const NANO_THINKING = ref('prov-nano', 'qwen/qwen3.6-35b-a3b:thinking')
+const NANO_BASE = ref('prov-nano', 'qwen/qwen3.6-35b-a3b')
 
 function draft(
   model: ModelRef | null,
@@ -167,6 +213,19 @@ const COPY = {
   customIdPlaceholder: t('modelPicker.modelIdPlaceholder'),
   addCustomConfirm: t('modelPicker.add'),
   favoriteAdd: t('modelPicker.favoriteAdd'),
+  reasoning: t('modelSettings.reasoning.label'),
+  providerDefault: t('modelSettings.reasoning.providerDefault'),
+  reasoningUnavailable: t('modelSettings.reasoning.unavailable'),
+  reasoningNotSent: t('modelSettings.reasoning.notSent'),
+  noneMayFail: t('modelSettings.reasoning.noneMayFail'),
+  inPrompt: t('modelSettings.structuredOutput.inPrompt'),
+  native: t('modelSettings.structuredOutput.native'),
+  sentAnyway: t('modelSettings.structuredOutput.sentAnyway'),
+  advanced: t('modelSettings.customJson.label'),
+  customJson: t('modelSettings.customJson.field'),
+  helpNoModel: t('modelSettings.customJson.helpNoModel'),
+  notObject: t('modelSettings.customJson.invalid.notObject'),
+  unparseable: t('modelSettings.customJson.invalid.unparseable'),
 }
 
 const selectedModel = (modelId: string) => t('modelPicker.selectedModel', { modelId })
@@ -214,6 +273,32 @@ async function expectTimeoutPlaceholder(text: string) {
   expect(input).toHaveAttribute('placeholder', text)
 }
 
+async function expectStructuredOutput(shown: boolean) {
+  await fieldOf('timeout')
+  if (shown) expect(screen.getByTestId('form-structuredOutput')).toBeVisible()
+  else expect(screen.queryByTestId('form-structuredOutput')).not.toBeInTheDocument()
+}
+
+async function pickReasoning(level: string) {
+  await userEvent.click(
+    within(await fieldOf('reasoning')).getByRole('button', { name: COPY.reasoning }),
+  )
+  await userEvent.click(await screen.findByRole('option', { name: level }, WAIT))
+}
+
+async function openCustomJson(): Promise<HTMLElement> {
+  const block = await fieldOf('customJson')
+  await userEvent.click(within(block).getByRole('button', { name: COPY.advanced }))
+  return within(block).findByRole('textbox', { name: COPY.customJson }, WAIT)
+}
+
+async function replaceCustomJson(textarea: HTMLElement, text: string) {
+  await userEvent.click(textarea)
+  await userEvent.keyboard('{Control>}a{/Control}')
+  await userEvent.paste(text)
+  await waitFor(() => expect(textarea).toHaveValue(text), WAIT)
+}
+
 function placeholderFits(input: HTMLInputElement): boolean {
   const style = getComputedStyle(input)
   const context = document.createElement('canvas').getContext('2d')
@@ -241,6 +326,7 @@ export const NarrativeProfile: Story = {
   args: { owner: NARRATIVE_PROFILE },
   play: async () => {
     await expectTimeoutPlaceholder('no limit')
+    await expectStructuredOutput(false)
   },
 }
 
@@ -249,6 +335,7 @@ export const AgentProfile: Story = {
   args: { owner: AGENT_PROFILE },
   play: async () => {
     await expectTimeoutPlaceholder('300 s')
+    await expectStructuredOutput(true)
   },
 }
 
@@ -256,6 +343,7 @@ export const NarrativeOverride: Story = {
   args: { owner: NARRATIVE_OVERRIDE },
   play: async () => {
     await expectTimeoutPlaceholder('no limit')
+    await expectStructuredOutput(false)
   },
 }
 
@@ -263,6 +351,7 @@ export const AgentOverride: Story = {
   args: { owner: CLASSIFIER_OVERRIDE },
   play: async () => {
     await expectTimeoutPlaceholder('300 s')
+    await expectStructuredOutput(true)
   },
 }
 
@@ -449,7 +538,15 @@ export const SettingsWrapper: Story = {
     const wrapper = await screen.findByTestId('host-wrapper', {}, WAIT)
     expect(screen.getByTestId('form-model')).toBeVisible()
     expect(within(wrapper).queryByTestId('form-model')).not.toBeInTheDocument()
-    for (const part of ['temperature', 'maxOutput', 'window', 'timeout']) {
+    for (const part of [
+      'temperature',
+      'maxOutput',
+      'window',
+      'reasoning',
+      'timeout',
+      'structuredOutput',
+      'customJson',
+    ]) {
       expect(within(wrapper).getByTestId(`form-${part}`)).toBeVisible()
     }
   },
@@ -556,8 +653,242 @@ export const Disabled: Story = {
     await expect(sliderTrack('temperature', COPY.temperature)).resolves.toBeDisabled()
     await expect(sliderTrack('maxOutput', COPY.maxOutput)).resolves.toBeDisabled()
     await expect(sliderTrack('timeout', COPY.timeout)).resolves.toBeDisabled()
+    expect(
+      within(await fieldOf('reasoning')).getByRole('button', { name: COPY.reasoning }),
+    ).toBeDisabled()
+    const segment = await fieldOf('structuredOutput')
+    // A segment radio is a div: disabled shows as aria-disabled, not a native attribute.
+    for (const name of [COPY.inPrompt, COPY.native]) {
+      expect(within(segment).getByRole('radio', { name })).toHaveAttribute('aria-disabled', 'true')
+    }
+    await expect(openCustomJson()).resolves.toHaveAttribute('readonly')
     // Navigation, not an edit: the link stays live while the form is disabled.
     const line = await fieldOf('window')
     expect(within(line).getByRole('button', { name: COPY.setWindow })).toBeEnabled()
+  },
+}
+
+// ── Structured output ─────────────────────────────────────────────────────
+
+export const NativeWritesForceOnAndInThePromptAuto: Story = {
+  args: { initial: draft(LOCAL_A) },
+  play: async ({ args }) => {
+    const segment = await fieldOf('structuredOutput')
+    expect(within(segment).getByRole('radio', { name: COPY.inPrompt })).toBeChecked()
+    await userEvent.click(within(segment).getByRole('radio', { name: COPY.native }))
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { structuredOutput: 'force-on' }))
+    await userEvent.click(within(segment).getByRole('radio', { name: COPY.inPrompt }))
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, { structuredOutput: 'auto' }))
+  },
+}
+
+/** A stored `force-off` behaves as the prompt route, so it shows as one, unrewritten. */
+export const StoredForceOffShowsInThePrompt: Story = {
+  args: { initial: draft(LOCAL_A, { structuredOutput: 'force-off' }) },
+  play: async ({ args }) => {
+    const segment = await fieldOf('structuredOutput')
+    expect(within(segment).getByRole('radio', { name: COPY.inPrompt })).toBeChecked()
+    expect(within(segment).getByRole('radio', { name: COPY.native })).not.toBeChecked()
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+/** Trust-the-user: `Native` is sent even where the model reports none. */
+export const NativeOnUnsupportedModel: Story = {
+  beforeEach: seedFlags,
+  args: { initial: draft(PLAIN, { structuredOutput: 'force-on' }) },
+  play: async () => {
+    expect(within(await fieldOf('structuredOutput')).getByText(COPY.sentAnyway)).toBeVisible()
+  },
+}
+
+export const NativeOnSupportedModel: Story = {
+  beforeEach: seedFlags,
+  args: { initial: draft(THINKER, { structuredOutput: 'force-on' }) },
+  play: async () => {
+    const segment = await fieldOf('structuredOutput')
+    expect(within(segment).getByRole('radio', { name: COPY.native })).toBeChecked()
+    expect(within(segment).queryByText(COPY.sentAnyway)).not.toBeInTheDocument()
+  },
+}
+
+// ── Reasoning ─────────────────────────────────────────────────────────────
+
+export const ReasoningSupported: Story = {
+  beforeEach: seedFlags,
+  args: { initial: draft(THINKER) },
+  play: async () => {
+    const field = await fieldOf('reasoning')
+    expect(within(field).getByRole('button', { name: COPY.reasoning })).toBeVisible()
+    expect(within(field).queryByText(COPY.reasoningUnavailable)).not.toBeInTheDocument()
+    expect(within(field).queryByText('Reasoning: not supported')).not.toBeInTheDocument()
+  },
+}
+
+/** A model flagged off gets no level whatever is stored, so the control hides and says so. */
+export const ReasoningNotSupported: Story = {
+  beforeEach: seedFlags,
+  args: { initial: draft(PLAIN, { reasoning: 'high' }) },
+  play: async ({ args }) => {
+    const field = await fieldOf('reasoning')
+    expect(within(field).getByText('Reasoning: not supported')).toBeVisible()
+    expect(within(field).getByText(COPY.reasoningNotSent)).toBeVisible()
+    expect(within(field).queryByRole('button', { name: COPY.reasoning })).not.toBeInTheDocument()
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+/** The user's override decides: a detected `true` turned off hides it the same way. */
+export const ReasoningTurnedOffByOverride: Story = {
+  beforeEach: seedFlags,
+  args: { initial: draft(SWITCHED_OFF, { reasoning: 'high' }) },
+  play: async () => {
+    const field = await fieldOf('reasoning')
+    expect(within(field).getByText('Reasoning: not supported')).toBeVisible()
+    expect(within(field).queryByRole('button', { name: COPY.reasoning })).not.toBeInTheDocument()
+  },
+}
+
+export const ReasoningUnknown: Story = {
+  args: { initial: draft(LOCAL_A) },
+  play: async () => {
+    const field = await fieldOf('reasoning')
+    expect(within(field).getByRole('button', { name: COPY.reasoning })).toBeVisible()
+    expect(within(field).getByText(COPY.reasoningUnavailable)).toBeVisible()
+  },
+}
+
+export const ReasoningWithNoModel: Story = {
+  args: { initial: draft(null) },
+  play: async () => {
+    const field = await fieldOf('reasoning')
+    expect(within(field).getByRole('button', { name: COPY.reasoning })).toBeVisible()
+    expect(within(field).getByText(COPY.reasoningUnavailable)).toBeVisible()
+  },
+}
+
+export const ReasoningPicksALevelAndUnsets: Story = {
+  beforeEach: seedFlags,
+  args: { initial: draft(THINKER) },
+  play: async ({ args }) => {
+    await pickReasoning(t('modelSettings.reasoning.level.high'))
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(THINKER, { reasoning: 'high' }))
+    await pickReasoning(COPY.providerDefault)
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(THINKER))
+    expect(args.onChange).toHaveBeenCalledTimes(2)
+  },
+}
+
+/** Some always-reasoning ids refuse `none`, so the form warns without rewriting the value. */
+export const EnforcedReasoningNoneNotes: Story = {
+  beforeEach: seedNano,
+  args: { initial: draft(NANO_THINKING, { reasoning: 'none' }) },
+  play: async ({ args }) => {
+    expect(within(await fieldOf('reasoning')).getByText(COPY.noneMayFail)).toBeVisible()
+    expect(args.onChange).not.toHaveBeenCalled()
+  },
+}
+
+export const EnforcedReasoningHighNoNote: Story = {
+  beforeEach: seedNano,
+  args: { initial: draft(NANO_THINKING, { reasoning: 'high' }) },
+  play: async () => {
+    const field = await fieldOf('reasoning')
+    expect(within(field).getByRole('button', { name: COPY.reasoning })).toBeVisible()
+    expect(within(field).queryByText(COPY.noneMayFail)).not.toBeInTheDocument()
+  },
+}
+
+export const NotEnforcedReasoningNoneNoNote: Story = {
+  beforeEach: seedNano,
+  args: { initial: draft(NANO_BASE, { reasoning: 'none' }) },
+  play: async () => {
+    const field = await fieldOf('reasoning')
+    expect(within(field).getByRole('button', { name: COPY.reasoning })).toBeVisible()
+    expect(within(field).queryByText(COPY.noneMayFail)).not.toBeInTheDocument()
+  },
+}
+
+// ── Custom JSON ───────────────────────────────────────────────────────────
+
+export const CustomJsonReservedKeysChatCompletions: Story = {
+  args: { initial: draft(LOCAL_A) },
+  play: async ({ args }) => {
+    const textarea = await openCustomJson()
+    expect(screen.getByTestId('form-customJsonHelp')).toHaveTextContent('max_tokens')
+    await replaceCustomJson(textarea, '{"max_tokens": 10}')
+    const warning = await fieldOf('customJsonReserved')
+    expect(warning).toHaveTextContent('max_tokens')
+    await replaceCustomJson(textarea, '{"top_k": 40}')
+    await waitFor(
+      () => expect(screen.queryByTestId('form-customJsonReserved')).not.toBeInTheDocument(),
+      WAIT,
+    )
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A, {}, '{"top_k": 40}'))
+  },
+}
+
+/** Gemini's snake_case spelling of a reserved key is reserved too. */
+export const CustomJsonReservedKeysGoogle: Story = {
+  beforeEach: seedFlags,
+  args: { initial: draft(GEMINI) },
+  play: async () => {
+    const textarea = await openCustomJson()
+    await replaceCustomJson(textarea, '{"generationConfig": 4}')
+    expect(await fieldOf('customJsonReserved')).toHaveTextContent('generationConfig')
+    await replaceCustomJson(textarea, '{"generationConfig": {"topK": 40}}')
+    await waitFor(
+      () => expect(screen.queryByTestId('form-customJsonReserved')).not.toBeInTheDocument(),
+      WAIT,
+    )
+    await replaceCustomJson(textarea, '{"system_instruction": "x"}')
+    expect(await fieldOf('customJsonReserved')).toHaveTextContent('system_instruction')
+  },
+}
+
+export const CustomJsonWithNoModel: Story = {
+  args: { initial: draft(null) },
+  play: async () => {
+    await openCustomJson()
+    const help = screen.getByTestId('form-customJsonHelp')
+    expect(help).toHaveTextContent(COPY.helpNoModel)
+    expect(help).not.toHaveTextContent('max_tokens')
+  },
+}
+
+export const CustomJsonNotAnObject: Story = {
+  args: { initial: draft(LOCAL_A, {}, '[1]') },
+  play: async () => {
+    const textarea = await openCustomJson()
+    expect(await fieldOf('customJsonInvalid')).toHaveTextContent(COPY.notObject)
+    await replaceCustomJson(textarea, '3')
+    expect(await fieldOf('customJsonInvalid')).toHaveTextContent(COPY.notObject)
+    await replaceCustomJson(textarea, '{"a": null}')
+    await waitFor(
+      () => expect(screen.queryByTestId('form-customJsonInvalid')).not.toBeInTheDocument(),
+      WAIT,
+    )
+  },
+}
+
+export const CustomJsonUnparseable: Story = {
+  args: { initial: draft(LOCAL_A, {}, '{') },
+  play: async () => {
+    await openCustomJson()
+    expect(await fieldOf('customJsonInvalid')).toHaveTextContent(COPY.unparseable)
+  },
+}
+
+/** Collapsed, the block names what it holds; emptied, the field reads as unset. */
+export const CustomJsonEmptied: Story = {
+  args: { initial: draft(LOCAL_A, {}, '{\n  "top_k": 40\n}') },
+  play: async ({ args }) => {
+    // Unnormalised: the one-line summary is the point, and the matcher folds newlines by default.
+    expect(await fieldOf('customJson')).toHaveTextContent('{ "top_k": 40 }', {
+      normalizeWhitespace: false,
+    })
+    const textarea = await openCustomJson()
+    await userEvent.clear(textarea)
+    expect(args.onChange).toHaveBeenLastCalledWith(draft(LOCAL_A))
   },
 }

@@ -1,26 +1,34 @@
-import type { ReactElement, ReactNode } from 'react'
+import { useState, type ReactElement, type ReactNode } from 'react'
 import { Platform, Pressable, View } from 'react-native'
 
+import { Select, type SelectOption } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Text } from '@/components/ui/text'
+import { Textarea } from '@/components/ui/textarea'
 import { useTier } from '@/hooks/use-tier'
 import {
+  droppedCustomJsonPaths,
   generationWindow,
   ownerFieldsOf,
+  REASONING_LEVELS,
+  reasoningCapabilityOf,
+  RESERVED_CUSTOM_JSON_PATHS,
   resolveModelCapabilities,
   temperatureMaxOf,
   temperatureSendOf,
   type ModelSettingsOwner,
+  type ReasoningLevel,
   type TemperatureSend,
 } from '@/lib/ai'
-import type { ProviderInstance } from '@/lib/db'
+import type { ModelSettings, ProviderInstance } from '@/lib/db'
 import { t } from '@/lib/i18n'
 import { appSettingsStore } from '@/lib/stores'
 import { cn } from '@/lib/utils'
 
+import { Disclosure } from './disclosure'
 import { FormRow } from './form-row'
 import { useModelListWrites } from './model-list-writes'
-import type { ModelSettingsDraft } from './model-settings-draft'
+import { parseDraft, type ModelSettingsDraft } from './model-settings-draft'
 import { ProviderModelPicker, type ModelRef } from './provider-model-picker'
 import { providerFavorites, providerSources } from './provider-model-picker-sources'
 
@@ -133,6 +141,190 @@ function WindowLine({
   )
 }
 
+// Select reads '' as its placeholder, so unset needs a value of its own.
+const PROVIDER_DEFAULT = 'provider-default'
+
+const INVALID_COPY = {
+  unparseable: 'modelSettings.customJson.invalid.unparseable',
+  'not-object': 'modelSettings.customJson.invalid.notObject',
+} as const
+
+function reasoningOptions(): SelectOption[] {
+  return [
+    { value: PROVIDER_DEFAULT, label: t('modelSettings.reasoning.providerDefault') },
+    ...REASONING_LEVELS.map((level) => ({
+      value: level,
+      label: t(`modelSettings.reasoning.level.${level}`),
+    })),
+  ]
+}
+
+function ReasoningField({
+  flag,
+  value,
+  onChange,
+  noneMayFail,
+  disabled,
+  disabledReason,
+  testID,
+}: {
+  /** The model's resolved `reasoning` flag; undefined when unknown, with no model or no provider. */
+  flag: boolean | undefined
+  value: ReasoningLevel | undefined
+  onChange: (next: ReasoningLevel | undefined) => void
+  /** A stored `none` on an id the app treats as always reasoning. */
+  noneMayFail: boolean
+  disabled: boolean
+  disabledReason?: string
+  testID?: string
+}): ReactElement {
+  const label = t('modelSettings.reasoning.label')
+  if (flag === false) {
+    return (
+      <FormRow label={label}>
+        <View testID={testID} className="gap-1">
+          <Text size="sm" variant="secondary">
+            {t('modelSettings.reasoning.notSupported')}
+          </Text>
+          <Note>{t('modelSettings.reasoning.notSent')}</Note>
+        </View>
+      </FormRow>
+    )
+  }
+  return (
+    <FormRow label={label}>
+      <View testID={testID} className="gap-1">
+        <Select
+          mode="dropdown"
+          label={label}
+          options={reasoningOptions()}
+          value={value ?? PROVIDER_DEFAULT}
+          onValueChange={(next) => {
+            if (next === PROVIDER_DEFAULT) {
+              onChange(undefined)
+              return
+            }
+            const level = REASONING_LEVELS.find((candidate) => candidate === next)
+            if (level !== undefined) onChange(level)
+          }}
+          disabled={disabled}
+          disabledReason={disabledReason}
+        />
+        {flag === undefined ? <Note>{t('modelSettings.reasoning.unavailable')}</Note> : null}
+        {noneMayFail ? <Note>{t('modelSettings.reasoning.noneMayFail')}</Note> : null}
+      </View>
+    </FormRow>
+  )
+}
+
+function StructuredOutputField({
+  value,
+  flag,
+  onChange,
+  disabled,
+  disabledReason,
+  testID,
+}: {
+  value: ModelSettings['structuredOutput']
+  /** The model's resolved `structuredOutput` flag. */
+  flag: boolean | undefined
+  onChange: (next: 'auto' | 'force-on') => void
+  disabled: boolean
+  disabledReason?: string
+  testID?: string
+}): ReactElement {
+  const label = t('modelSettings.structuredOutput.label')
+  return (
+    <FormRow label={label}>
+      <View testID={testID} className="gap-1">
+        <Select
+          mode="segment"
+          label={label}
+          options={[
+            { value: 'auto', label: t('modelSettings.structuredOutput.inPrompt') },
+            { value: 'force-on', label: t('modelSettings.structuredOutput.native') },
+          ]}
+          value={value === 'force-on' ? 'force-on' : 'auto'}
+          onValueChange={(next) => onChange(next === 'force-on' ? 'force-on' : 'auto')}
+          disabled={disabled}
+          disabledReason={disabledReason}
+        />
+        {value === 'force-on' && flag === false ? (
+          <Note>{t('modelSettings.structuredOutput.sentAnyway')}</Note>
+        ) : null}
+      </View>
+    </FormRow>
+  )
+}
+
+function CustomJsonField({
+  text,
+  onChange,
+  type,
+  parsed,
+  invalid,
+  disabled,
+  idOf,
+}: {
+  text: string
+  onChange: (text: string) => void
+  /** The drafted model's provider type; undefined with no model, or its provider gone. */
+  type: ProviderInstance['type'] | undefined
+  /** The text as an object, when it is one. */
+  parsed: Readonly<Record<string, unknown>> | undefined
+  invalid: 'unparseable' | 'not-object' | undefined
+  disabled: boolean
+  idOf: (part: string) => string | undefined
+}): ReactElement {
+  const isPhone = useTier() === 'phone'
+  const [open, setOpen] = useState(false)
+  const dropped =
+    type === undefined || parsed === undefined ? [] : droppedCustomJsonPaths(type, parsed)
+  const summary = text.trim() === '' ? undefined : text.replace(/\s+/g, ' ').trim()
+  return (
+    <View testID={idOf('customJson')}>
+      <Disclosure
+        label={t('modelSettings.customJson.label')}
+        summary={summary}
+        open={open}
+        onToggle={() => setOpen(!open)}
+        isPhone={isPhone}
+      >
+        <Text size="xs" variant="muted" testID={idOf('customJsonHelp')}>
+          {type === undefined
+            ? t('modelSettings.customJson.helpNoModel')
+            : t('modelSettings.customJson.help', {
+                paths: RESERVED_CUSTOM_JSON_PATHS[type].join(', '),
+              })}
+        </Text>
+        <Textarea
+          value={text}
+          onChangeText={onChange}
+          accessibilityLabel={t('modelSettings.customJson.field')}
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          rows={4}
+          editable={!disabled}
+          aria-invalid={invalid !== undefined}
+          // font-mono's stack reaches an Android TextInput as an array and crashes it.
+          className="text-xs web:font-mono"
+        />
+        {invalid !== undefined ? (
+          <Text size="xs" className="text-danger" testID={idOf('customJsonInvalid')}>
+            {t(INVALID_COPY[invalid])}
+          </Text>
+        ) : null}
+        {dropped.length > 0 ? (
+          <Text size="xs" className="text-warning" testID={idOf('customJsonReserved')}>
+            {t('modelSettings.customJson.reserved', { paths: dropped.join(', ') })}
+          </Text>
+        ) : null}
+      </Disclosure>
+    </View>
+  )
+}
+
 /** model-settings.md → Fields: the fields its owner shows, over a draft the host holds and wraps. */
 export function ModelSettingsForm({
   owner,
@@ -174,6 +366,17 @@ export function ModelSettingsForm({
       : null
   const temperatureLine = temperatureNote(temperatureSend, cap)
   const temperatureOff = temperatureSend !== 'sent'
+  const noneMayFail =
+    settings.reasoning === 'none' &&
+    model !== null &&
+    provider !== undefined &&
+    reasoningCapabilityOf(provider.type, model.modelId, capabilities?.reasoning) === 'enforced'
+
+  // The draft's own numbers as `stored` judge none of them, so custom JSON is the only reason left.
+  const parsed = parseDraft(value, owner, settings)
+  const customJson = parsed.ok ? parsed.value.settings.customJson : undefined
+  const customJsonInvalid =
+    !parsed.ok && parsed.reason.kind === 'custom-json' ? parsed.reason.detail : undefined
 
   const fields = (
     <View className="gap-4">
@@ -228,6 +431,17 @@ export function ModelSettingsForm({
           </View>
         </FormRow>
       ) : null}
+      {shown.includes('reasoning') ? (
+        <ReasoningField
+          flag={capabilities?.reasoning}
+          value={settings.reasoning}
+          onChange={(next) => setSetting('reasoning', next)}
+          noneMayFail={noneMayFail}
+          disabled={disabled}
+          disabledReason={disabledReason}
+          testID={idOf('reasoning')}
+        />
+      ) : null}
       {shown.includes('timeout') ? (
         <FormRow label={t('modelSettings.timeout.label')} hint={t('modelSettings.timeout.hint')}>
           <View testID={idOf('timeout')}>
@@ -249,6 +463,27 @@ export function ModelSettingsForm({
             />
           </View>
         </FormRow>
+      ) : null}
+      {shown.includes('structuredOutput') ? (
+        <StructuredOutputField
+          value={settings.structuredOutput}
+          flag={capabilities?.structuredOutput}
+          onChange={(next) => setSetting('structuredOutput', next)}
+          disabled={disabled}
+          disabledReason={disabledReason}
+          testID={idOf('structuredOutput')}
+        />
+      ) : null}
+      {shown.includes('customJson') ? (
+        <CustomJsonField
+          text={value.customJsonText}
+          onChange={(customJsonText) => onChange({ ...value, customJsonText })}
+          type={provider?.type}
+          parsed={customJson}
+          invalid={customJsonInvalid}
+          disabled={disabled}
+          idOf={idOf}
+        />
       ) : null}
     </View>
   )

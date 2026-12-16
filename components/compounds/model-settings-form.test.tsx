@@ -28,8 +28,10 @@ vi.mock('@/components/compounds/provider-model-picker', () => ({
   },
 }))
 
-// Neither loads in the unit project (Flow, JSX in node_modules), and the star needs neither.
+// None of these loads in the unit project (Flow, JSX in node_modules), and the star needs none.
 vi.mock('@/components/ui/slider', () => ({ Slider: () => null }))
+vi.mock('@/components/ui/select', () => ({ Select: () => null }))
+vi.mock('./disclosure', () => ({ Disclosure: () => null }))
 vi.mock('@/components/ui/text', () => ({
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }))
