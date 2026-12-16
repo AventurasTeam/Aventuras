@@ -1508,8 +1508,8 @@ slice-planning gate forces its resolution before that slice is planned.
 - **`P1`'s cached entry misleads in `model-lists.test.ts`.**
   `lib/actions/settings/model-lists.test.ts:37` gives the fixture's
   cached entry the id `'listed'` but no `listed: true`, which misleads
-  now that the flag decides what the remove writer drops. Predates
-  Slice 7.7's Task 20; found by its reviews (2026-12-16). **Settled by**
+  now that the flag decides what the remove writer drops. Older than
+  Slice 7.7 (M7.3's fixture); found by its review (2026-12-16). **Settled by**
   renaming the id or setting the flag, whichever the tests that read it
   mean.
 
@@ -1528,14 +1528,16 @@ slice-planning gate forces its resolution before that slice is planned.
   7.7's review (2026-12-16). **Settled by** a root that fills the
   viewport, or recording that no story asserts the exit's distance.
 
-- **The "RN-Web blurs after Enter" submit shim is copied four times.**
+- **The "RN-Web blurs after Enter" submit shim is copied five times.**
   `components/reader/branch-create-modal.tsx:59`,
   `components/app-settings/add-provider.tsx:278`,
-  `components/reader/branch-rename-input.tsx:108` and now
-  `components/app-settings/window-editor.tsx` each guard Enter on web,
-  skip IME composition and `preventDefault` by hand. Found at Slice
-  7.7's review (2026-12-16). **Settled by** a shared helper (a hook or
-  an `Input` prop), or recording that four copies are the right cost.
+  `components/reader/branch-rename-input.tsx:108`, and from Slice 7.7
+  `components/app-settings/window-editor.tsx` and
+  `components/app-settings/model-section.tsx`'s custom-id input each
+  guard Enter on web, skip IME composition and `preventDefault` by
+  hand. Found at Slice 7.7's review (2026-12-16). **Settled by** a
+  shared helper (a hook or an `Input` prop), or recording that five
+  copies are the right cost.
 
 - **`touch.md` says horizontal hit slop never overlaps in `gap-2`
   rows; `IconAction` can.** `docs/ui/foundations/mobile/touch.md:199-201`

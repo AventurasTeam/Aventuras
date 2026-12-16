@@ -19,7 +19,8 @@ the web build's unhandled-rejection backstop doesn't exist there. A tap
 that fails does nothing at all.
 
 **Arguments.** A call from the document to a host callback is posted
-through `JSON.stringify` (`node_modules/expo/src/dom/marshal.tsx:36-69`),
+through `JSON.stringify` in `emit`
+(`node_modules/expo/src/dom/marshal.tsx:12-17`),
 so an `undefined` argument arrives at the host as `null`.
 
 ## How to apply

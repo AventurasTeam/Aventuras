@@ -200,8 +200,8 @@ models →` toggle that expands to a search + filter view of the
     unified list.
   - **Per-row actions** — favorite star (☆ / ★), capability badges
     (🧠 reasoning, ⚙ structured output, 🔧 tool calling; every text row
-    carries all three, in the on, off and unknown states of
-    [the badge table](#models--split-by-capability)), the
+    carries all three, in the on, off and (on `🔧` only) unknown
+    states of [the badge table](#models--split-by-capability)), the
     [context-window chip](#context-window) on text models, and `×` on
     custom ids alone, whether or not the catalog also lists the id. A
     row whose id isn't a custom id has no `×`: the next refresh would
@@ -432,8 +432,8 @@ pushes `/settings?tab=providers&providerId=<id>&modelId=<id>&edit=window`
 (or `/settings?tab=providers` when a legacy pre-M7.1 entry has no
 `modelRef` and its fallback slot is unconfigured). Providers consumes
 the params once on landing: if the provider exists and `modelId` is in
-**Text models** (a `cachedModels` entry or a custom id not
-classified as embedding), it expands the provider card and **Text models**
+**Text models** (a listed or custom id not classified as
+embedding), it expands the provider card and **Text models**
 (and `View all` if not pinned), scrolls to `modelId`, and opens its
 window Popover/Sheet; if the provider exists but `modelId` is not in
 **Text models**, it expands the provider card and shows an
