@@ -301,7 +301,7 @@ export const TabletWidth: Story = {
   play: async ({ canvas }) => {
     await waitForTier('tablet')
     const input = textbox(canvas, MAX_OUTPUT)
-    await waitFor(() => expect(input.getBoundingClientRect().width).toBe(54))
+    await waitFor(() => expect(input.getBoundingClientRect().width).toBe(60))
     await expect(fitsInInput(input)).toBe(true)
   },
 }
@@ -313,7 +313,7 @@ export const PhoneWidth: Story = {
   play: async ({ canvas }) => {
     await waitForTier('phone')
     const input = textbox(canvas, MAX_OUTPUT)
-    await waitFor(() => expect(input.getBoundingClientRect().width).toBe(54))
+    await waitFor(() => expect(input.getBoundingClientRect().width).toBe(60))
     await expect(fitsInInput(input)).toBe(true)
   },
 }

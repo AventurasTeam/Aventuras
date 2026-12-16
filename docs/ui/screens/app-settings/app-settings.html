@@ -285,10 +285,11 @@
            outside these editors stay at 120 px. */
         .profile-body .field-row,
         .narrative-card .field-row { grid-template-columns: 90px 1fr; gap: 10px; }
-        /* Slider numeric input shrinks from 80 → 54 px on narrow tiers
-           (54 px fits five digits; wider boxes felt visually heavy). The
-           slider itself takes the freed space via flex: 1. */
-        .slider-value-input { width: 54px; }
+        /* Slider numeric input shrinks from 80 → 60 px on narrow tiers
+           (60 px fits five digits and the unset placeholders; wider boxes
+           felt visually heavy). The slider itself takes the freed space
+           via flex: 1. */
+        .slider-value-input { width: 60px; }
       }
       @container (max-width: 639px) {
         header.topbar { padding: 8px 12px; gap: 8px; }

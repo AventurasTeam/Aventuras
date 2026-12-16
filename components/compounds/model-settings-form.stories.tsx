@@ -214,6 +214,26 @@ async function expectTimeoutPlaceholder(text: string) {
   expect(input).toHaveAttribute('placeholder', text)
 }
 
+function placeholderFits(input: HTMLInputElement): boolean {
+  const style = getComputedStyle(input)
+  const context = document.createElement('canvas').getContext('2d')
+  if (context == null) throw new Error('no 2d canvas context')
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+  return context.measureText(input.placeholder).width <= room
+}
+
+/** Each unset field's placeholder shows whole in the narrow input. */
+async function expectPlaceholdersFit(placeholders: [part: string, label: string, text: string][]) {
+  for (const [part, label, text] of placeholders) {
+    const input = (await sliderInput(part, label)) as HTMLInputElement
+    // RN-Web's Dimensions lag the viewport: the 80 px desktop input would fit anything.
+    await waitFor(() => expect(input.getBoundingClientRect().width).toBeLessThan(80), WAIT)
+    expect(input).toHaveAttribute('placeholder', text)
+    expect(placeholderFits(input)).toBe(true)
+  }
+}
+
 // ── Owners ────────────────────────────────────────────────────────────────
 
 /** An unset timeout says what the call falls back to: a narrative stream has no limit. */
@@ -252,6 +272,20 @@ export const AgentProfilePhone: Story = {
   play: async () => {
     await expect(sliderInput('temperature', COPY.temperature)).resolves.toBeVisible()
     await expectTimeoutPlaceholder('300 s')
+    await expectPlaceholdersFit([
+      ['temperature', COPY.temperature, 'default'],
+      ['maxOutput', COPY.maxOutput, 'default'],
+      ['timeout', COPY.timeout, '300 s'],
+    ])
+  },
+}
+
+/** `no limit` is the widest placeholder the form passes. */
+export const NarrativeProfilePhone: Story = {
+  globals: PHONE,
+  args: { owner: NARRATIVE_PROFILE, width: 340 },
+  play: async () => {
+    await expectPlaceholdersFit([['timeout', COPY.timeout, 'no limit']])
   },
 }
 

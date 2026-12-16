@@ -51,7 +51,7 @@ export type SliderTrackProps = {
 // app-settings.md → Mobile expression; the tier stands in for the container (forms.md →
 // Implementation note).
 const WIDE_INPUT_STYLE = { width: 80 } as const
-const NARROW_INPUT_STYLE = { width: 54 } as const
+const NARROW_INPUT_STYLE = { width: 60 } as const
 
 export function SliderField({
   value,
