@@ -19,6 +19,7 @@ import type { WindowWriteOutcome } from './window-editor'
 // CI runs plays several times slower than local; every wait uses this.
 const WAIT = { timeout: 5000 }
 const PHONE_360 = { viewport: { value: 'phone360' }, density: 'compact' }
+const PHONE_360_REGULAR = { viewport: { value: 'phone360' }, density: 'regular' }
 const SETTLE = 'Settle writes'
 const OPEN_EDITOR = 'Open the window editor'
 
@@ -133,6 +134,7 @@ function RowHarness({
         onWindowSecondary={onWindowSecondary}
         onRemove={async () => {
           onRemove()
+          await landed()
         }}
         embeddingSlot={
           section === 'embedding' ? <Text testID="embedding-slot">🪆</Text> : undefined
@@ -327,6 +329,24 @@ export const RemoveSitsOnCustomRowsOnly: Story = {
   },
 }
 
+/** `×` drops a press while its write runs; once the write settles, a press removes again. */
+export const RemoveIgnoresAPressWhileItsWriteRuns: Story = {
+  args: { held: true, initial: rowData(CUSTOM_MODEL, { custom: true }) },
+  play: async ({ args }) => {
+    await waitForTier('desktop', WAIT)
+    const remove = within(rowOf('text', CUSTOM_MODEL)).getByRole('button', {
+      name: 'Remove my-finetune:7b',
+    })
+    await userEvent.click(remove)
+    await userEvent.click(remove)
+    await expect(args.onRemove).toHaveBeenCalledTimes(1)
+
+    await userEvent.click(screen.getByRole('button', { name: SETTLE }))
+    await userEvent.click(remove)
+    await expect(args.onRemove).toHaveBeenCalledTimes(2)
+  },
+}
+
 /** Embedding: the star, the id, the slot after it and `×`; no badges, no window chip. */
 export const EmbeddingRowHasNoBadgesOrChip: Story = {
   args: {
@@ -365,16 +385,10 @@ export const EditorRefOpensTheWindowEditor: Story = {
   },
 }
 
-/** At 360 px the id truncates first; the star, three badges, the chip and `×` stay on screen. */
-export const NarrowPhoneKeepsEveryControl: Story = {
-  globals: PHONE_360,
-  args: {
-    initial: rowData(LONGEST_FIXTURE_ID, { custom: true }),
-    rowWindow: CONFIGURED_WINDOW,
-  },
-  play: async () => {
+function keepsEveryControlAt(density: 'compact' | 'regular'): Story['play'] {
+  return async () => {
     await waitForTier('phone', WAIT)
-    await waitFor(() => expect(document.body).toHaveAttribute('data-density', 'compact'), WAIT)
+    await waitFor(() => expect(document.body).toHaveAttribute('data-density', density), WAIT)
     const row = rowOf('text', LONGEST_FIXTURE_ID)
     const id = within(row).getByText(LONGEST_FIXTURE_ID)
     await waitFor(() => expect(id.scrollWidth).toBeGreaterThan(id.clientWidth), WAIT)
@@ -393,7 +407,26 @@ export const NarrowPhoneKeepsEveryControl: Story = {
     }
     // touch.md: a phone row is at least 44 px, so Android keeps each control's hit slop.
     expect(row.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-  },
+  }
+}
+
+const NARROW_ROW = {
+  initial: rowData(LONGEST_FIXTURE_ID, { custom: true }),
+  rowWindow: CONFIGURED_WINDOW,
+}
+
+/** At 360 px the id truncates first; the star, three badges, the chip and `×` stay on screen. */
+export const NarrowPhoneKeepsEveryControl: Story = {
+  globals: PHONE_360,
+  args: NARROW_ROW,
+  play: keepsEveryControlAt('compact'),
+}
+
+/** The same at the phone's default density, whose controls are larger. */
+export const NarrowPhoneKeepsEveryControlAtRegularDensity: Story = {
+  globals: PHONE_360_REGULAR,
+  args: NARROW_ROW,
+  play: keepsEveryControlAt('regular'),
 }
 
 // hit-slop.ts: Android gives overlapping slops to the later sibling, so a tap by the chip's edge
