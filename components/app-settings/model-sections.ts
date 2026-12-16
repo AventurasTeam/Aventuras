@@ -1,5 +1,5 @@
 import type { CapabilityOverrideChange } from '@/lib/actions'
-import { resolveModelCapabilities, type ModelCapabilities } from '@/lib/ai'
+import { mergeModelCapabilities, resolveModelCapabilities } from '@/lib/ai'
 import type { CapabilityOverride, ProviderCapabilities, ProviderInstance } from '@/lib/db'
 import { providerTypeSupportsEmbedding } from '@/lib/embedder'
 
@@ -17,8 +17,6 @@ export type ModelRowData = {
   detected: ProviderCapabilities | undefined
   /** `capabilityOverrides[id]`, own key only. */
   override: CapabilityOverride | undefined
-  /** C2's merge. */
-  resolved: ModelCapabilities | undefined
 }
 
 export type AvailableModelSection<K extends ModelSectionKind = ModelSectionKind> = {
@@ -50,7 +48,6 @@ function rowsOf(provider: ProviderInstance): ModelRowData[] {
     detected: provider.cachedModels?.find((model) => model.id === id)?.capabilities,
     // hasOwn: an id such as `constructor` must not read Object.prototype.
     override: overrides !== undefined && Object.hasOwn(overrides, id) ? overrides[id] : undefined,
-    resolved: resolveModelCapabilities(provider.id, id, [provider]),
   }))
 }
 
@@ -67,7 +64,9 @@ function availableSection<K extends ModelSectionKind>(
   }
 }
 
-const isEmbeddingRow = (row: ModelRowData): boolean => row.resolved?.embedding === true
+const resolvedOf = (row: ModelRowData) => mergeModelCapabilities(row.detected, row.override)
+
+const isEmbeddingRow = (row: ModelRowData): boolean => resolvedOf(row)?.embedding === true
 
 /** One row per id, `cachedModels` then `customModelIds`, filed by C2's merge into its section. */
 export function buildModelSections(provider: ProviderInstance): ProviderModelSections {
@@ -111,8 +110,8 @@ export function filterModelRows(
   return rows.filter(
     (row) =>
       (needle === '' || row.id.toLowerCase().includes(needle)) &&
-      (!filter.reasoning || row.resolved?.reasoning === true) &&
-      (!filter.structuredOutput || row.resolved?.structuredOutput === true) &&
+      (!filter.reasoning || resolvedOf(row)?.reasoning === true) &&
+      (!filter.structuredOutput || resolvedOf(row)?.structuredOutput === true) &&
       (!filter.favoritesOnly || row.favorite),
   )
 }

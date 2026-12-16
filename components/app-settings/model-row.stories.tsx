@@ -6,7 +6,6 @@ import { expect, fn, mocked, screen, userEvent, waitFor, within } from 'storyboo
 import { Text } from '@/components/ui/text'
 import { TierMark, waitForTier } from '@/hooks/tier-probe'
 import type { CapabilityOverrideChange } from '@/lib/actions'
-import type { ModelCapabilities } from '@/lib/ai'
 import type { CapabilityOverride, ProviderCapabilities } from '@/lib/db'
 import { t } from '@/lib/i18n'
 
@@ -37,14 +36,6 @@ const CONFIGURED_WINDOW: RowWindow = {
   detected: undefined,
 }
 
-function merged(
-  detected: ProviderCapabilities | undefined,
-  override: CapabilityOverride | undefined,
-): ModelCapabilities | undefined {
-  if (override === undefined) return detected
-  return detected === undefined ? override : { ...detected, ...override }
-}
-
 function rowData(
   id: string,
   patch: {
@@ -55,7 +46,7 @@ function rowData(
   } = {},
 ): ModelRowData {
   const { custom = false, favorite = false, detected, override } = patch
-  return { id, custom, favorite, detected, override, resolved: merged(detected, override) }
+  return { id, custom, favorite, detected, override }
 }
 
 // The row once a badge write lands: C2's writer sets or removes the key and prunes an empty object.
@@ -65,7 +56,7 @@ function withChange(row: ModelRowData, change: CapabilityOverrideChange): ModelR
     Object.entries({ ...row.override, ...change.set }).filter(([key]) => !removed.has(key)),
   ) as CapabilityOverride
   const override = Object.keys(next).length > 0 ? next : undefined
-  return { ...row, override, resolved: merged(row.detected, override) }
+  return { ...row, override }
 }
 
 type RowHarnessProps = {

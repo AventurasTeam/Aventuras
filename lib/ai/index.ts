@@ -60,7 +60,11 @@ export {
   type ResolveModelResult,
   type ResolveFailureKind,
 } from './resolve-model'
-export { resolveModelCapabilities, type ModelCapabilities } from './model-capabilities'
+export {
+  mergeModelCapabilities,
+  resolveModelCapabilities,
+  type ModelCapabilities,
+} from './model-capabilities'
 export { modelSettingsOf, overrideFieldsOf, overrideSettingsOf } from './model-settings'
 export {
   describeReplyCutOff,

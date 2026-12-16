@@ -127,7 +127,7 @@ describe('buildModelSections — rows', () => {
     expect(rowOf(provider, 'mine').custom).toBe(true)
   })
 
-  it('reads detection, the override and their merge for a row', () => {
+  it('reads detection and the override for a row', () => {
     const provider = compatible({
       cachedModels: [listed('m', { reasoning: true, contextWindow: 8192 })],
       capabilityOverrides: { m: { reasoning: false } },
@@ -139,7 +139,6 @@ describe('buildModelSections — rows', () => {
       favorite: true,
       detected: { reasoning: true, contextWindow: 8192 },
       override: { reasoning: false },
-      resolved: { reasoning: false, contextWindow: 8192 },
     })
   })
 
@@ -167,7 +166,6 @@ describe('buildModelSections — rows', () => {
           favorite: false,
           detected: undefined,
           override: undefined,
-          resolved: undefined,
         })
       }
       const rows = buildModelSections(provider).text.rows
