@@ -219,14 +219,13 @@ export const ProviderEmpty: Story = {
   beforeEach: seed({ defaultStorySettings: { embeddingBackend: 'provider' } }),
 }
 
-// A provider probe must declare an unknown dim, since the probe is what
-// discovers it. Pinned because 0 type-checks in the same slot as a real dim
-// and silently makes the service reject every response.
-export const ProviderProbeDeclaresUnknownDim: Story = {
+export const ProviderTestProbesTheStoredPair: Story = {
   args: {
     listInstalled: noneInstalled,
     onManage: fn(),
-    runTest: fn(async () => ({ ok: true as const, dim: 1024, ms: 1 })),
+    probeProvider: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({ ok: true, dim: 1024, ms: 1 }),
+    ),
   },
   beforeEach: seed({
     providers: [PROVIDER_WITH_EMBEDDING_MODELS],
@@ -236,15 +235,87 @@ export const ProviderProbeDeclaresUnknownDim: Story = {
   }),
   play: async ({ args }) => {
     await userEvent.click(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testOk', { dim: 1024, ms: 1 })),
+    ).toBeInTheDocument()
+    expect(args.probeProvider).toHaveBeenCalledTimes(1)
+    expect(args.probeProvider).toHaveBeenCalledWith({
+      providerId: 'prov-openai-compat',
+      modelId: 'text-embedding-3-small',
+    })
+  },
+}
+
+export const ProviderTestReadsStaleStoreAsSaved: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    probeProvider: fn(async (): Promise<ProviderEmbeddingDimResult> => {
+      throw new AppSettingsStaleStoreError()
+    }),
+  },
+  beforeEach: seed({
+    providers: [PROVIDER_WITH_EMBEDDING_MODELS],
+    embeddingProviderId: PROVIDER_WITH_EMBEDDING_MODELS.id,
+    embeddingModelId: 'text-embedding-3-small',
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    await userEvent.click(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    expect(await screen.findByText(t('settings:save.stale'))).toBeInTheDocument()
+    expect(
+      screen.queryByText(t('settings:embedderDefault.testFailed.init')),
+    ).not.toBeInTheDocument()
+  },
+}
+
+let probePending = deferred<ProviderEmbeddingDimResult>()
+
+export const TestResultForAnOldDefaultIsDropped: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    probeProvider: fn(() => probePending.promise),
+    commitProvider: fn(async (pick: ProviderModelPick): Promise<ProviderEmbeddingDimResult> => {
+      await storeProviderDefault(pick)
+      return { ok: true, dim: 3072, ms: 0 }
+    }),
+  },
+  beforeEach: () => {
+    probePending = deferred<ProviderEmbeddingDimResult>()
+    return seed({
+      providers: [COMPAT_A],
+      embeddingProviderId: 'prov-compat-a',
+      embeddingModelId: 'text-embedding-3-small',
+      defaultStorySettings: { embeddingBackend: 'provider' },
+    })()
+  },
+  play: async ({ args }) => {
+    await userEvent.click(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    )
+    await screen.findByRole('button', { name: t('settings:embedderDefault.testing') })
+    expect(args.probeProvider).toHaveBeenCalledWith({
+      providerId: 'prov-compat-a',
+      modelId: 'text-embedding-3-small',
+    })
+
+    await pickProviderModel('Home llama.cpp', 'text-embedding-3-large')
+    await waitFor(() =>
+      expect(appSettingsStore.getAppSettings().embeddingModelId).toBe('text-embedding-3-large'),
+    )
+
+    probePending.resolve({ ok: true, dim: 1536, ms: 3 })
+    // A result landing now would render within a few ticks.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(
+      screen.queryByText(t('settings:embedderDefault.testOk', { dim: 1536, ms: 3 })),
+    ).not.toBeInTheDocument()
+    expect(
       screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
-    )
-    await waitFor(() => expect(args.runTest).toHaveBeenCalled())
-    expect(args.runTest).toHaveBeenCalledWith(
-      expect.objectContaining({ backend: 'provider', dim: null }),
-      expect.anything(),
-      expect.anything(),
-      undefined,
-    )
+    ).toBeInTheDocument()
   },
 }
 
@@ -710,8 +781,8 @@ export const LocalTestResultClearsOnToggle: Story = {
 export const ProviderTestResultClearsOnToggle: Story = {
   args: {
     listInstalled: localInstalled,
-    runTest: fn(
-      async (): Promise<EmbedderTestResult> => ({
+    probeProvider: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({
         ok: false,
         kind: 'call',
         message: 'HTTP 500 from /embeddings',
@@ -734,5 +805,338 @@ export const ProviderTestResultClearsOnToggle: Story = {
       screen.getByRole('radio', { name: t('settings:embedderDefault.backendLocal') }),
     )
     expect(screen.queryByText('HTTP 500 from /embeddings')).not.toBeInTheDocument()
+  },
+}
+
+const MATRYOSHKA_PROVIDER = {
+  id: 'prov-matryoshka',
+  type: 'openai-compatible',
+  displayName: 'Matryoshka server',
+  apiKey: '',
+  endpoint: 'http://localhost:8080/v1',
+  favoriteModelIds: [],
+  cachedModels: [
+    {
+      id: 'nomic-embed-v2',
+      capabilities: {
+        embedding: true,
+        matryoshkaSupported: true,
+        embeddingDim: 1536,
+        matryoshkaDims: [512, 1024],
+      },
+    },
+    {
+      id: 'unprobed-embed',
+      capabilities: { embedding: true, matryoshkaSupported: true, matryoshkaDims: [512, 1024] },
+    },
+  ],
+}
+
+const DIM_ROW = 'embedder-default-effective-dim'
+
+function seedMatryoshka(modelId: string, storyDefaults: Record<string, unknown>) {
+  return seed({
+    providers: [MATRYOSHKA_PROVIDER],
+    embeddingProviderId: MATRYOSHKA_PROVIDER.id,
+    embeddingModelId: modelId,
+    defaultStorySettings: { embeddingBackend: 'provider', ...storyDefaults },
+  })
+}
+
+/** What setDefaultEffectiveDim leaves in the store: null removes the key. */
+async function storeEffectiveDim(dim: number | null): Promise<void> {
+  const current = appSettingsStore.getAppSettings()
+  const { effectiveDim: _replaced, ...rest } = current.defaultStorySettings
+  await hydrateAppSettings(async () => ({
+    ...current,
+    defaultStorySettings: dim === null ? rest : { ...rest, effectiveDim: dim },
+  }))
+}
+
+// A row's name also holds its storage preview and suggested marker, so match its leading label.
+function dimOption(label: string): HTMLElement {
+  const option = within(screen.getByTestId(DIM_ROW))
+    .getAllByRole('radio')
+    .find((radio) => radio.textContent?.startsWith(label) === true)
+  if (option === undefined) throw new Error(`No effective-dim option starts with "${label}"`)
+  return option
+}
+
+const DIM_512 = () => t('wizard:memoryCost.dimOption', { dim: 512 })
+const DIM_1024 = () => t('wizard:memoryCost.dimOption', { dim: 1024 })
+const NATIVE_1536 = () => t('wizard:memoryCost.nativeOption', { dim: 1536 })
+
+export const EffectiveDimRowShowsForMatryoshkaModel: Story = {
+  args: { listInstalled: noneInstalled, setEffectiveDim: fn(async () => {}) },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    expect(screen.getByText(t('settings:embedderDefault.effectiveDimLabel'))).toBeInTheDocument()
+    expect(dimOption(DIM_512())).not.toBeChecked()
+    expect(dimOption(DIM_1024())).not.toBeChecked()
+    expect(dimOption(NATIVE_1536())).toBeChecked()
+    expect(dimOption(t('wizard:memoryCost.customOption'))).not.toBeChecked()
+
+    await userEvent.click(dimOption(DIM_1024()))
+    await waitFor(() => expect(args.setEffectiveDim).toHaveBeenCalledTimes(1))
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(1024)
+  },
+}
+
+export const EffectiveDimRowHiddenWithoutEmbeddingDim: Story = {
+  args: { listInstalled: noneInstalled },
+  beforeEach: seedMatryoshka('unprobed-embed', {}),
+  play: async () => {
+    expect(
+      await screen.findByRole('button', { name: t('settings:embedderDefault.modelSelectLabel') }),
+    ).toHaveTextContent('unprobed-embed')
+    expect(screen.queryByTestId(DIM_ROW)).not.toBeInTheDocument()
+  },
+}
+
+export const EffectiveDimRowHidesOffTheProviderToggle: Story = {
+  args: { listInstalled: noneInstalled },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendLocal') }),
+    )
+    await waitFor(() => expect(screen.queryByTestId(DIM_ROW)).not.toBeInTheDocument())
+    await userEvent.click(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
+    )
+    expect(await screen.findByTestId(DIM_ROW)).toBeInTheDocument()
+  },
+}
+
+export const FailedPickHidesTheStoredModelsRow: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(
+      async (): Promise<ProviderEmbeddingDimResult> => ({
+        ok: false,
+        kind: 'call',
+        message: 'HTTP 404 from /embeddings',
+      }),
+    ),
+  },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await pickProviderModel('Matryoshka server', 'unprobed-embed')
+    expect(
+      await screen.findByText(t('settings:embedderDefault.testFailed.call')),
+    ).toBeInTheDocument()
+    expect(screen.queryByTestId(DIM_ROW)).not.toBeInTheDocument()
+  },
+}
+
+export const StoredDimAboveNativeReadsNative: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { listInstalled: noneInstalled },
+  beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 2048 }),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    // The phone suggestion is 512, so a stored 2048 reading as the suggestion would check it.
+    await waitFor(() =>
+      expect(dimOption(DIM_512())).toHaveTextContent(t('wizard:memoryCost.suggested')),
+    )
+    expect(dimOption(NATIVE_1536())).toBeChecked()
+    expect(dimOption(DIM_512())).not.toBeChecked()
+    expect(dimOption(DIM_1024())).not.toBeChecked()
+  },
+}
+
+export const NothingStoredShowsTheSuggestion: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { listInstalled: noneInstalled },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await waitFor(() => expect(dimOption(DIM_512())).toBeChecked())
+    expect(dimOption(NATIVE_1536())).not.toBeChecked()
+  },
+}
+
+// D3: an absent key means the platform suggestion, so a phone `Native` pick reads back as it.
+export const PhoneNativePickShowsTheSuggestion: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { listInstalled: noneInstalled, setEffectiveDim: fn(storeEffectiveDim) },
+  beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 1024 }),
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    await waitFor(() => expect(dimOption(DIM_1024())).toBeChecked())
+
+    await userEvent.click(dimOption(NATIVE_1536()))
+    await waitFor(() => expect(args.setEffectiveDim).toHaveBeenCalledWith(null))
+    await waitFor(() => expect(dimOption(DIM_512())).toBeChecked())
+    expect(dimOption(NATIVE_1536())).not.toBeChecked()
+    expect(appSettingsStore.getAppSettings().defaultStorySettings).not.toHaveProperty(
+      'effectiveDim',
+    )
+  },
+}
+
+export const InvalidCustomDraftWritesNothing: Story = {
+  args: { listInstalled: noneInstalled, setEffectiveDim: fn(async () => {}) },
+  beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 512 }),
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    expect(dimOption(DIM_512())).toBeChecked()
+
+    await userEvent.click(dimOption(t('wizard:memoryCost.customOption')))
+    const draft = await within(screen.getByTestId(DIM_ROW)).findByRole('textbox')
+    await userEvent.clear(draft)
+    await userEvent.type(draft, '0')
+
+    expect(draft).toHaveValue('0')
+    expect(await screen.findByText(t('wizard:memoryCost.customError'))).toBeInTheDocument()
+    expect(args.setEffectiveDim).not.toHaveBeenCalled()
+    expect(appSettingsStore.getAppSettings().defaultStorySettings.effectiveDim).toBe(512)
+  },
+}
+
+export const EffectiveDimWriteFailureShowsInline: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    setEffectiveDim: fn(async (): Promise<void> => {
+      throw new Error('database is locked')
+    }),
+  },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(dimOption(DIM_1024()))
+    expect(await screen.findByText(t('settings:save.failed'))).toBeInTheDocument()
+    expect(args.setEffectiveDim).toHaveBeenCalledWith(1024)
+    await waitFor(() => expect(dimOption(NATIVE_1536())).toBeChecked())
+  },
+}
+
+export const EffectiveDimStaleWriteReadsAsSaved: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    setEffectiveDim: fn(async (): Promise<void> => {
+      throw new AppSettingsStaleStoreError()
+    }),
+  },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    await userEvent.click(dimOption(DIM_1024()))
+    expect(await screen.findByText(t('settings:save.stale'))).toBeInTheDocument()
+    expect(screen.queryByText(t('settings:save.failed'))).not.toBeInTheDocument()
+  },
+}
+const MATRYOSHKA_NOT_EMBEDDING = {
+  ...MATRYOSHKA_PROVIDER,
+  capabilityOverrides: { 'nomic-embed-v2': { embedding: false } },
+}
+
+const NOT_AVAILABLE = () =>
+  t('settings:embedderDefault.providerNotAvailable', {
+    model: 'nomic-embed-v2',
+    provider: 'Matryoshka server',
+  })
+
+export const UnlistedStoredDefaultReadsNotAvailable: Story = {
+  args: {
+    listInstalled: noneInstalled,
+    commitProvider: fn(async (pick: ProviderModelPick): Promise<ProviderEmbeddingDimResult> => {
+      await storeProviderDefault(pick)
+      return OK_PROBE
+    }),
+  },
+  beforeEach: seed({
+    providers: [MATRYOSHKA_NOT_EMBEDDING],
+    embeddingProviderId: MATRYOSHKA_PROVIDER.id,
+    embeddingModelId: 'nomic-embed-v2',
+    defaultStorySettings: { embeddingBackend: 'provider' },
+  }),
+  play: async () => {
+    expect(await screen.findByText(NOT_AVAILABLE())).toBeInTheDocument()
+    expect(providerPicker()).toHaveTextContent(t('settings:embedderDefault.modelSelectPlaceholder'))
+    expect(
+      screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    ).toBeDisabled()
+    // The model would serve a dimension row if it were listed.
+    expect(screen.queryByTestId(DIM_ROW)).not.toBeInTheDocument()
+    const stored = appSettingsStore.getAppSettings()
+    expect(stored.embeddingProviderId).toBe('prov-matryoshka')
+    expect(stored.embeddingModelId).toBe('nomic-embed-v2')
+
+    await pickProviderModel('Matryoshka server', 'unprobed-embed')
+    await waitFor(() => expect(screen.queryByText(NOT_AVAILABLE())).not.toBeInTheDocument())
+    expect(
+      screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    ).not.toBeDisabled()
+  },
+}
+
+export const ListedStoredDefaultHasNoNotice: Story = {
+  args: { listInstalled: noneInstalled },
+  beforeEach: seedMatryoshka('nomic-embed-v2', {}),
+  play: async () => {
+    await screen.findByTestId(DIM_ROW)
+    expect(providerPicker()).toHaveTextContent('nomic-embed-v2')
+    expect(screen.queryByText(NOT_AVAILABLE())).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: t('settings:embedderDefault.testButton') }),
+    ).not.toBeDisabled()
+  },
+}
+
+export const StoredDimOffTheLadderOpensCustom: Story = {
+  args: { listInstalled: noneInstalled, setEffectiveDim: fn(async () => {}) },
+  beforeEach: seedMatryoshka('nomic-embed-v2', { effectiveDim: 768 }),
+  play: async ({ args }) => {
+    await screen.findByTestId(DIM_ROW)
+    expect(dimOption(t('wizard:memoryCost.customOption'))).toBeChecked()
+    expect(dimOption(DIM_512())).not.toBeChecked()
+    expect(dimOption(DIM_1024())).not.toBeChecked()
+    expect(dimOption(NATIVE_1536())).not.toBeChecked()
+    expect(await within(screen.getByTestId(DIM_ROW)).findByRole('textbox')).toHaveValue('768')
+    expect(screen.queryByText(t('wizard:memoryCost.customError'))).not.toBeInTheDocument()
+    expect(args.setEffectiveDim).not.toHaveBeenCalled()
+  },
+}
+
+let localTestHeld = deferred<EmbedderTestResult>()
+
+export const InFlightTestDoesNotFollowTheToggle: Story = {
+  args: {
+    listInstalled: localInstalled,
+    testLocal: fn(() => localTestHeld.promise),
+  },
+  beforeEach: () => {
+    localTestHeld = deferred<EmbedderTestResult>()
+    return seed({
+      providers: [COMPAT_A],
+      embeddingModelId: LOCAL_ENTRY.id,
+      defaultStorySettings: { embeddingBackend: 'local' },
+    })()
+  },
+  play: async ({ args }) => {
+    const testButton = await screen.findByRole('button', {
+      name: t('settings:embedderDefault.testButton'),
+    })
+    await waitFor(() => expect(testButton).not.toHaveAttribute('aria-disabled', 'true'))
+    await userEvent.click(testButton)
+    await waitFor(() => expect(args.testLocal).toHaveBeenCalledTimes(1))
+
+    await userEvent.click(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendProvider') }),
+    )
+    localTestHeld.resolve({ ok: true, dim: 384, ms: 9 })
+    // A result landing now would render within a few ticks.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const ok = t('settings:embedderDefault.testOk', { dim: 384, ms: 9 })
+    expect(screen.queryByText(ok)).not.toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole('radio', { name: t('settings:embedderDefault.backendLocal') }),
+    )
+    expect(screen.queryByText(ok)).not.toBeInTheDocument()
   },
 }

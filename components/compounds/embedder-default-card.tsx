@@ -1,31 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 
+import { EffectiveDimPicker } from '@/components/embedder/effective-dim-picker'
 import { ProbeFailureText, type ProbeFailure } from '@/components/embedder/probe-failure-text'
 import { Button } from '@/components/ui/button'
 import { Heading } from '@/components/ui/heading'
 import { Select, type SelectOption } from '@/components/ui/select'
 import { Text } from '@/components/ui/text'
 import { useInstalledModels, type InstalledModelInfo } from '@/hooks/use-installed-models'
+import { useTier } from '@/hooks/use-tier'
 import {
   AppSettingsStaleStoreError,
   commitProviderEmbedderDefault,
   probeProviderEmbeddingDim,
+  setDefaultEffectiveDim,
   setEmbedderDefaults,
   type ProviderEmbeddingDimResult,
-  type RunEmbedderProbe,
 } from '@/lib/actions'
+import { resolveModelCapabilities } from '@/lib/ai'
 import { db, runInTransaction } from '@/lib/db'
 import { logger } from '@/lib/diagnostics'
 import {
+  dimLadder,
+  disclosureVisible,
   getCatalogEntry,
   isInstalledModelReady,
-  testEmbedder,
+  suggestedDim,
   testInstalledModel,
   type EmbedderTestResult,
 } from '@/lib/embedder'
 import { t } from '@/lib/i18n'
-import { appSettingsStore } from '@/lib/stores'
+import { appSettingsStore, type AppSettingsSnapshot } from '@/lib/stores'
 import { attempt, messageOf } from '@/lib/thrown'
 
 import {
@@ -48,8 +53,10 @@ type EmbedderDefaultCardProps = {
   commitLocal?: (modelId: string) => Promise<void>
   /** Probes, then commits only on ok; defaults to commitProviderEmbedderDefault(pick, ctx). */
   commitProvider?: (pick: ProviderModelPick) => Promise<ProviderEmbeddingDimResult>
-  /** The provider Test's probe runner; defaults to lib/embedder's testEmbedder. */
-  runTest?: RunEmbedderProbe
+  /** Defaults to probeProviderEmbeddingDim(pick, ctx). */
+  probeProvider?: (pick: ProviderModelPick) => Promise<ProviderEmbeddingDimResult>
+  /** Defaults to setDefaultEffectiveDim(dim, ctx); null removes the stored default. */
+  setEffectiveDim?: (dim: number | null) => Promise<void>
 }
 
 type ProviderPickState =
@@ -58,11 +65,22 @@ type ProviderPickState =
   | { status: 'failed'; pick: ProviderModelPick; failure: ProbeFailure }
   | { status: 'stale'; pick: ProviderModelPick }
 
-type TestState = 'idle' | 'running' | ProviderEmbeddingDimResult
+type TestState =
+  | { status: 'idle' }
+  | { status: 'running' }
+  | { status: 'done'; result: ProviderEmbeddingDimResult }
+  | { status: 'stale' }
 
 type SaveNoticeKind = 'stale' | 'failed'
 
+type StoredEmbedder = {
+  backend: 'local' | 'provider'
+  providerId: string | null
+  modelId: string | null
+}
+
 const IDLE_PICK: ProviderPickState = { status: 'idle' }
+const IDLE_TEST: TestState = { status: 'idle' }
 
 function commitLocalDefault(modelId: string): Promise<void> {
   return setEmbedderDefaults({ backend: 'local', modelId, providerId: null }, ctx)
@@ -72,8 +90,38 @@ function commitProviderDefault(pick: ProviderModelPick): Promise<ProviderEmbeddi
   return commitProviderEmbedderDefault(pick, ctx)
 }
 
+function probeProviderDefault(pick: ProviderModelPick): Promise<ProviderEmbeddingDimResult> {
+  return probeProviderEmbeddingDim(pick, ctx)
+}
+
+function setEffectiveDimDefault(dim: number | null): Promise<void> {
+  return setDefaultEffectiveDim(dim, ctx)
+}
+
 function nonBlank(id: string | null): id is string {
   return id != null && id.trim() !== ''
+}
+
+function storedEmbedderOf(settings: AppSettingsSnapshot): StoredEmbedder {
+  return {
+    backend: settings.defaultStorySettings.embeddingBackend ?? 'local',
+    providerId: settings.embeddingProviderId,
+    modelId: settings.embeddingModelId,
+  }
+}
+
+function sameEmbedder(a: StoredEmbedder, b: StoredEmbedder): boolean {
+  return a.backend === b.backend && a.providerId === b.providerId && a.modelId === b.modelId
+}
+
+/** The stored dim when the model serves it, native when it can't, the suggestion when unset. */
+function shownEffectiveDim(
+  stored: number | undefined,
+  nativeDim: number | undefined,
+  suggestion: number | null,
+): number | null {
+  if (stored === undefined) return suggestion
+  return nativeDim !== undefined && stored < nativeDim ? stored : null
 }
 
 async function providerCommitOutcome(
@@ -96,6 +144,18 @@ async function providerCommitOutcome(
     error: message,
   })
   return { status: 'failed', pick, failure: { kind: 'init', message } }
+}
+
+async function testOutcome(
+  run: () => Promise<ProviderEmbeddingDimResult>,
+  fields: Record<string, unknown>,
+): Promise<TestState> {
+  const outcome = await attempt(run)
+  if (outcome.ok) return { status: 'done', result: outcome.value }
+  if (outcome.error instanceof AppSettingsStaleStoreError) return { status: 'stale' }
+  const message = messageOf(outcome.error)
+  logger.error('embedder.default_test_failed', { ...fields, error: message })
+  return { status: 'done', result: { ok: false, kind: 'init', message } }
 }
 
 async function saveNotice(
@@ -135,19 +195,24 @@ function TestRow({
     <View className="flex-row flex-wrap items-center gap-3">
       <Button variant="secondary" size="sm" disabled={disabled} onPress={onPress}>
         <Text>
-          {testState === 'running'
+          {testState.status === 'running'
             ? t('settings:embedderDefault.testing')
             : t('settings:embedderDefault.testButton')}
         </Text>
       </Button>
-      {testState !== 'idle' && testState !== 'running' ? (
-        testState.ok ? (
+      {testState.status === 'done' ? (
+        testState.result.ok ? (
           <Text size="sm" className="text-success">
-            {t('settings:embedderDefault.testOk', { dim: testState.dim, ms: testState.ms })}
+            {t('settings:embedderDefault.testOk', {
+              dim: testState.result.dim,
+              ms: testState.result.ms,
+            })}
           </Text>
         ) : (
-          <ProbeFailureText failure={testState} />
+          <ProbeFailureText failure={testState.result} />
         )
+      ) : testState.status === 'stale' ? (
+        <SaveNotice notice="stale" />
       ) : null}
     </View>
   )
@@ -159,14 +224,19 @@ export function EmbedderDefaultCard({
   testLocal = testInstalledModel,
   commitLocal = commitLocalDefault,
   commitProvider = commitProviderDefault,
-  runTest = testEmbedder,
+  probeProvider = probeProviderDefault,
+  setEffectiveDim = setEffectiveDimDefault,
 }: EmbedderDefaultCardProps) {
   const backend = appSettingsStore.useAppSettings(
     (s) => s.defaultStorySettings.embeddingBackend ?? 'local',
   )
   const embeddingModelId = appSettingsStore.useAppSettings((s) => s.embeddingModelId)
   const embeddingProviderId = appSettingsStore.useAppSettings((s) => s.embeddingProviderId)
+  const storedEffectiveDim = appSettingsStore.useAppSettings(
+    (s) => s.defaultStorySettings.effectiveDim,
+  )
   const providers = appSettingsStore.useAppSettings((s) => s.providers)
+  const platform = useTier() === 'phone' ? 'mobile' : 'desktop'
 
   const {
     installed,
@@ -183,8 +253,22 @@ export function EmbedderDefaultCard({
   const [providerPick, setProviderPick] = useState<ProviderPickState>(IDLE_PICK)
   const [localNotice, setLocalNotice] = useState<SaveNoticeKind | null>(null)
 
-  const [testState, setTestState] = useState<TestState>('idle')
-  useEffect(() => setTestState('idle'), [backend, embeddingModelId, embeddingProviderId])
+  const testRun = useRef(0)
+  const [testState, setTestState] = useState<TestState>(IDLE_TEST)
+
+  const dimRun = useRef(0)
+  // Holds the picked dim until its write settles, so a landed keystroke never rewrites the draft.
+  const [dimPending, setDimPending] = useState<{ dim: number | null } | null>(null)
+  const [dimNotice, setDimNotice] = useState<SaveNoticeKind | null>(null)
+
+  // A Test or effective-dim write started for another default never lands on this one.
+  useEffect(() => {
+    testRun.current += 1
+    dimRun.current += 1
+    setTestState(IDLE_TEST)
+    setDimPending(null)
+    setDimNotice(null)
+  }, [backend, embeddingProviderId, embeddingModelId])
 
   const readyInstalls = (installed ?? []).filter(isInstalledModelReady)
   const localOptions: SelectOption[] = readyInstalls.map((model) => ({
@@ -204,6 +288,14 @@ export function EmbedderDefaultCard({
     backend === 'provider' && nonBlank(embeddingProviderId) && nonBlank(embeddingModelId)
       ? { providerId: embeddingProviderId, modelId: embeddingModelId }
       : null
+  const storedListed =
+    storedPair !== null &&
+    providerOptions.some((option) => option.value === providerModelOptionValue(storedPair))
+  const storedProviderName =
+    storedPair !== null
+      ? (providers.find((provider) => provider.id === storedPair.providerId)?.displayName ??
+        storedPair.providerId)
+      : null
   const committing = providerPick.status === 'probing'
   const shownPick =
     providerPick.status !== 'idle'
@@ -211,6 +303,23 @@ export function EmbedderDefaultCard({
       : shownBackend === 'provider'
         ? storedPair
         : null
+
+  const storedCaps =
+    storedPair !== null
+      ? resolveModelCapabilities(storedPair.providerId, storedPair.modelId, providers)
+      : undefined
+  // The row belongs to the stored model, so it shows only while the picker shows that model.
+  const dimRowCaps =
+    providerPick.status === 'idle' &&
+    storedListed &&
+    disclosureVisible({ embeddingBackend: 'provider' }, storedCaps)
+      ? storedCaps
+      : undefined
+  const suggestion = suggestedDim(dimLadder(storedCaps), platform)
+  const dimValue =
+    dimPending !== null
+      ? dimPending.dim
+      : shownEffectiveDim(storedEffectiveDim, storedCaps?.embeddingDim, suggestion)
 
   const runProviderCommit = async (pick: ProviderModelPick) => {
     commitRun.current += 1
@@ -235,28 +344,59 @@ export function EmbedderDefaultCard({
   const onBackendChange = (next: string) => {
     if (next !== 'local' && next !== 'provider') return
     commitRun.current += 1
+    testRun.current += 1
     setToggle({ stored: backend, shown: next })
     setProviderPick(IDLE_PICK)
     setLocalNotice(null)
-    setTestState('idle')
+    setTestState(IDLE_TEST)
+  }
+
+  // The reset effect bumps the token; the live read catches a change it hasn't run for yet.
+  const applyTest = (run: number, ranFor: StoredEmbedder, next: TestState) => {
+    if (run !== testRun.current) return
+    if (!sameEmbedder(storedEmbedderOf(appSettingsStore.getAppSettings()), ranFor)) return
+    setTestState(next)
   }
 
   const onTest = async () => {
+    testRun.current += 1
+    const run = testRun.current
+    const ranFor = storedEmbedderOf(appSettingsStore.getAppSettings())
     if (shownBackend === 'local') {
       if (defaultInstall === undefined) return
-      setTestState('running')
-      setTestState(await testLocal(defaultInstall))
+      const install = defaultInstall
+      setTestState({ status: 'running' })
+      applyTest(run, ranFor, await testOutcome(() => testLocal(install), { modelId: install.id }))
       // The recorded outcome reaches every row that shows it only through a fresh listing.
       refreshInstalled()
       return
     }
     if (storedPair === null) return
     const pair = storedPair
-    setTestState('running')
-    const outcome = await attempt(() => probeProviderEmbeddingDim(pair, ctx, runTest))
-    setTestState(
-      outcome.ok ? outcome.value : { ok: false, kind: 'init', message: messageOf(outcome.error) },
+    setTestState({ status: 'running' })
+    applyTest(
+      run,
+      ranFor,
+      await testOutcome(() => probeProvider(pair), {
+        providerId: pair.providerId,
+        modelId: pair.modelId,
+      }),
     )
+  }
+
+  const onPickDim = async (dim: number | null) => {
+    dimRun.current += 1
+    const run = dimRun.current
+    setDimPending({ dim })
+    setDimNotice(null)
+    const notice = await saveNotice(
+      () => setEffectiveDim(dim),
+      'embedder.default_effective_dim_failed',
+      { dim },
+    )
+    if (run !== dimRun.current) return
+    setDimPending(null)
+    setDimNotice(notice)
   }
 
   const backendOptions: SelectOption[] = [
@@ -327,7 +467,7 @@ export function EmbedderDefaultCard({
           ) : null}
           {localNotice !== null ? <SaveNotice notice={localNotice} /> : null}
           <TestRow
-            disabled={testState === 'running' || defaultInstall === undefined}
+            disabled={testState.status === 'running' || defaultInstall === undefined}
             onPress={() => void onTest()}
             testState={testState}
           />
@@ -374,12 +514,38 @@ export function EmbedderDefaultCard({
               </View>
             ) : null}
             {providerPick.status === 'stale' ? <SaveNotice notice="stale" /> : null}
+            {storedPair !== null && !storedListed ? (
+              <Text size="sm" className="text-warning">
+                {t('settings:embedderDefault.providerNotAvailable', {
+                  model: storedPair.modelId,
+                  provider: storedProviderName,
+                })}
+              </Text>
+            ) : null}
           </View>
           <TestRow
-            disabled={testState === 'running' || committing || storedPair === null}
+            disabled={testState.status === 'running' || committing || !storedListed}
             onPress={() => void onTest()}
             testState={testState}
           />
+          {dimRowCaps !== undefined ? (
+            <View className="gap-2">
+              <Text size="sm" variant="muted">
+                {t('settings:embedderDefault.effectiveDimLabel')}
+              </Text>
+              <EffectiveDimPicker
+                testID="embedder-default-effective-dim"
+                capabilities={dimRowCaps}
+                value={dimValue}
+                suggestion={suggestion}
+                onChange={(dim) => void onPickDim(dim)}
+              />
+              <Text size="xs" variant="muted">
+                {t('settings:embedderDefault.effectiveDimHelp')}
+              </Text>
+              {dimNotice !== null ? <SaveNotice notice={dimNotice} /> : null}
+            </View>
+          ) : null}
         </View>
       )}
     </View>

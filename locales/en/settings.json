@@ -334,6 +334,9 @@
     "notInstalled": "{{id}} — not installed",
     "probing": "Checking the model's dimension…",
     "retry": "Retry",
+    "effectiveDimLabel": "Effective dim default",
+    "effectiveDimHelp": "New stories start from this in the wizard. Existing stories keep the dimension they were created with.",
+    "providerNotAvailable": "{{model}} ({{provider}}) — not available",
     "testFailed": {
       "init": "The embedder couldn’t start. Check the model’s install or its provider’s settings.",
       "call": "The embedder started but the test embed failed.",
