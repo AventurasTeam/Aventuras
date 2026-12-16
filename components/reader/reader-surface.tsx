@@ -220,9 +220,9 @@ function cutOffActionOf(
   onSetWindow: (modelRef: FailureModelRef | undefined) => Promise<void>,
   fixProfile: NoticeAction | undefined,
 ): NoticeAction | undefined {
-  if (offersSetWindow(cutOff.cause)) {
+  if (offersSetWindow(cutOff)) {
     // A window row written before C9 has no model; the host falls back to the narrative's.
-    const modelRef = 'modelRef' in cutOff ? cutOff.modelRef : undefined
+    const { modelRef } = cutOff
     return { label: t('reader:systemEntry.setWindow'), onPress: () => void onSetWindow(modelRef) }
   }
   return offersProfileFix(cutOff.cause) ? fixProfile : undefined

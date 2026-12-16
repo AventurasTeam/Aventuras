@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ReplyCutOffFailure } from '@/lib/ai'
+import type { CutOffMark } from '@/lib/db'
 
 import {
   closeCutOffContent,
@@ -212,16 +213,20 @@ describe('offersProfileFix', () => {
 })
 
 describe('offersSetWindow', () => {
-  it('offers the window for a cut at the window', () => {
-    expect(offersSetWindow('window')).toBe(true)
+  it('offers the window for a cut at the window, with its model or without', () => {
+    const modelRef = { providerId: 'prov_local', modelId: 'seed/narrative' }
+    expect(offersSetWindow({ cause: 'window', limit: 65536, modelRef })).toBe(true)
+    expect(offersSetWindow({ cause: 'window', limit: 65536 })).toBe(true)
   })
 
-  it.each(['max-output', 'unknown', 'interrupted', 'content-filter', undefined])(
-    'offers no window for cause %s',
-    (cause) => {
-      expect(offersSetWindow(cause)).toBe(false)
-    },
-  )
+  it.each<CutOffMark>([
+    { cause: 'max-output', limit: 4096 },
+    { cause: 'unknown', maxOutput: 512 },
+    { cause: 'interrupted' },
+    { cause: 'content-filter' },
+  ])('offers no window for a $cause cut', (mark) => {
+    expect(offersSetWindow(mark)).toBe(false)
+  })
 })
 
 // generation-pipeline.md → Cut-off replies → Whose setting it was: a call on the story's override
