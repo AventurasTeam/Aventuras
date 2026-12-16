@@ -31,8 +31,9 @@ export type RowEditorProps = {
   actions: ReactNode
   onOpenChange?: (open: boolean) => void
   /**
-   * While true, an outside or scrim press, a drag, Escape or Android back leaves it open, as a
-   * pending write needs (overlays.md); the handle's `close` still closes it.
+   * While true, an outside or scrim press, a Sheet drag, Android back, and on web Escape or focus
+   * moving out leave it open, as a pending write needs (overlays.md). The handle's `close`, a
+   * Popover trigger press on web, and a tier change, which swaps the arm, still close it.
    */
   holdOpen?: boolean
   ref?: Ref<RowEditorHandle>

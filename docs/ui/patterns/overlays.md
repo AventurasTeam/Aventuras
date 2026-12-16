@@ -534,10 +534,11 @@ namespace.
   and Trigger's `aria-haspopup`; see
   [Popover — ARIA contract](#popover--aria-contract) below.
 - `<PopoverContent dismissable?>` — `boolean`, default `true`.
-  `false` holds the popover open against an outside press and, on
-  web, Escape and focus leaving it, as Sheet's `dismissable` does: set
-  it for a pending save. A trigger press and `TriggerRef.close()`
-  still close it.
+  `false` holds the popover open against an outside press, Android
+  back (which it then swallows) and, on web, Escape and focus leaving
+  it, as Sheet's `dismissable` does: set it for a pending save.
+  `TriggerRef.close()` still closes it, and so does a trigger press on
+  web, where no overlay covers the trigger.
 - `ariaLabel?: string` / `ariaLabelledBy?: string` /
   `ariaDescribedBy?: string` — same routing as Sheet's; see
   [Popover — ARIA contract](#popover--aria-contract).
