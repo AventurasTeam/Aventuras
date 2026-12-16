@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import type { ProviderInstance } from '@/lib/db'
 
+import { resolveProvidersLanding } from './providers-landing'
 import { readSettingsLink, type SettingsLinkParams } from './settings-links'
-import { resolveProvidersLanding } from './window-landing'
 
 const LOCAL: ProviderInstance = {
   id: 'prov_local',

@@ -605,7 +605,7 @@ If the batch has missed one when this slice starts, the PR makes it.
   through the URL and the module's parameter reader unchanged.
 - `rg -F -e "edit=window" -e "highlight=custom-id" app components lib --glob '!components/app-settings/settings-links.ts' --glob '!*.test.*' --glob '!*.stories.*'`
   returns nothing: no emitter writes either link by hand (C6).
-- `components/app-settings/window-landing.test.ts`: a listed Text id
+- `components/app-settings/providers-landing.test.ts`: a listed Text id
   opens the editor; a custom Text id opens it; a favourite opens it
   without `View all`, a non-favourite in a section above 10 with it; an
   Embedding-classified id and an unknown id take the toast outcome; a
