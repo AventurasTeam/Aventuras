@@ -76,7 +76,7 @@ export async function setEmbedderDefaults(input: EmbedderDefaultsInput, ctx: DbC
 
 /** The effective dim the wizard pre-selects; `null` removes it, leaving the platform suggestion. */
 export async function setDefaultEffectiveDim(dim: number | null, ctx: DbCtx): Promise<void> {
-  if (dim !== null && !(Number.isInteger(dim) && dim > 0)) {
+  if (dim !== null && !(Number.isSafeInteger(dim) && dim > 0)) {
     throw new Error(`Invalid effective dimension: ${dim}`)
   }
   await persistAppSettingsOps(

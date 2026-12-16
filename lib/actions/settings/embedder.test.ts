@@ -674,12 +674,15 @@ describe('setDefaultEffectiveDim', () => {
     )
   })
 
-  it.each([0, -1, 1.5, Number.NaN])('rejects %s before writing anything', async (dim) => {
-    await expect(setDefaultEffectiveDim(dim, ctx())).rejects.toThrow(
-      `Invalid effective dimension: ${dim}`,
-    )
-    expect((await storedDefaults()).defaults).not.toHaveProperty('effectiveDim')
-  })
+  it.each([0, -1, 1.5, Number.NaN, 9007199254740992])(
+    'rejects %s before writing anything',
+    async (dim) => {
+      await expect(setDefaultEffectiveDim(dim, ctx())).rejects.toThrow(
+        `Invalid effective dimension: ${dim}`,
+      )
+      expect((await storedDefaults()).defaults).not.toHaveProperty('effectiveDim')
+    },
+  )
 })
 
 describe('commitProviderEmbedderDefault (probe, then commit)', () => {
